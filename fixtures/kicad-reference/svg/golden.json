@@ -30,7 +30,7 @@
     "distinct_texts": 188
   },
   "ref_secure_element": {
-    "sha256": "c9f7dadcd16dd90e8f1ab20cccfd3ac4c1580e92641c031c52f0f82960659fce",
+    "sha256": "837ec276a8302da7c96318bc486e8ccb26c7e3e87fa7d0226bc6597a5735eb49",
     "width": "297.0022mm",
     "height": "210.0072mm",
     "paths": 9943,
@@ -46,7 +46,7 @@
     "distinct_texts": 204
   },
   "ref_uart_bridge": {
-    "sha256": "e0dfada9f41e566068a92e885321d444fc8fd89183a61a66f46ad15e88852cb8",
+    "sha256": "941e070c8b04ce53e2ba8405250413ea6f1a5bf34d3ffd52d51032c9f99cf9d6",
     "width": "419.9890mm",
     "height": "297.0022mm",
     "paths": 18170,
@@ -62,18 +62,17 @@
     "distinct_texts": 240
   },
   "secure_tracker": {
-    "sha256": "630fdc159daed2d8b9e1d5fba545ac6759b703e045fd64eedbcc0c2f3dcdc4e5",
+    "sha256": "798348dba8ec4f5ad4065591525b9e79ca658226c6d2a747ee6796d82f0a641c",
     "width": "419.9890mm",
     "height": "297.0022mm",
     "paths": 26187,
     "texts": 697
   },
   "sensor_logger": {
-    "sha256": "4c8eb96a4eb8199d05a6b64715ff823972d48ffc5b80a01cadea3ae334398e19",
+    "sha256": "6780b0bd04f20b39bdfadf270c45e664b7f8c2c55d422aa77584119b00430008",
     "width": "297.0022mm",
     "height": "210.0072mm",
-    "paths": 13189,
-    "texts": 389,
-    "distinct_texts": 223
+    "paths": 13209,
+    "texts": 390
   }
 }
