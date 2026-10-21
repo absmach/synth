@@ -8,12 +8,11 @@
     "distinct_texts": 132
   },
   "ref_crystal_mcu": {
-    "sha256": "a4dc920870f5b9f4c904cef9572feb5b4bb2a07dc946772e9effeae4010dea55",
+    "sha256": "44a00de40e75ec8ba128cf8f93a9f6fd51ade22e1d28b408f0f8b4681a55a406",
     "width": "297.0022mm",
     "height": "210.0072mm",
-    "paths": 8843,
-    "texts": 220,
-    "distinct_texts": 188
+    "paths": 8516,
+    "texts": 211
   },
   "ref_ldo_sensor": {
     "sha256": "ea9b96ba8fe30f5e96583443942e342a6f229dc1faac0a63bbbced405452f622",
@@ -64,12 +63,11 @@
     "distinct_texts": 240
   },
   "secure_tracker": {
-    "sha256": "08d2f8d5933cbba0a5f477cc4872f1be0e63d7d513a35b324d93f3a95b3d252c",
+    "sha256": "edceeacba20e52e901e9d77b5c8f46a61bc1365e550b49ab3d48f1a6467c645f",
     "width": "419.9890mm",
     "height": "297.0022mm",
-    "paths": 26229,
-    "texts": 694,
-    "distinct_texts": 457
+    "paths": 26125,
+    "texts": 695
   },
   "sensor_logger": {
     "sha256": "4c8eb96a4eb8199d05a6b64715ff823972d48ffc5b80a01cadea3ae334398e19",
