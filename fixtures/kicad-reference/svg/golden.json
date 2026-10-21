@@ -1,11 +1,10 @@
 {
   "ref_battery_charger": {
-    "sha256": "a2eab393e289fc4b63babb32cc93194b0fe842c50e8ddc82ff1586fe9001e2ad",
+    "sha256": "b750c4c4d127b264fa00bf8dc43cda625161b537a850f5071b745bc1c8e3dda4",
     "width": "297.0022mm",
     "height": "210.0072mm",
-    "paths": 6801,
-    "texts": 214,
-    "distinct_texts": 132
+    "paths": 6853,
+    "texts": 216
   },
   "ref_crystal_mcu": {
     "sha256": "44a00de40e75ec8ba128cf8f93a9f6fd51ade22e1d28b408f0f8b4681a55a406",
@@ -63,11 +62,11 @@
     "distinct_texts": 240
   },
   "secure_tracker": {
-    "sha256": "edceeacba20e52e901e9d77b5c8f46a61bc1365e550b49ab3d48f1a6467c645f",
+    "sha256": "630fdc159daed2d8b9e1d5fba545ac6759b703e045fd64eedbcc0c2f3dcdc4e5",
     "width": "419.9890mm",
     "height": "297.0022mm",
-    "paths": 26125,
-    "texts": 695
+    "paths": 26187,
+    "texts": 697
   },
   "sensor_logger": {
     "sha256": "4c8eb96a4eb8199d05a6b64715ff823972d48ffc5b80a01cadea3ae334398e19",
