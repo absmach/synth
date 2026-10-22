@@ -16,11 +16,11 @@
     "distinct_texts": 190
   },
   "ref_ldo_sensor": {
-    "sha256": "ea9b96ba8fe30f5e96583443942e342a6f229dc1faac0a63bbbced405452f622",
+    "sha256": "022a1c9ae917df5626a283ee5284a6118b5574df336752f02d89d886aa19dfe4",
     "width": "297.0022mm",
     "height": "210.0072mm",
-    "paths": 3946,
-    "texts": 113,
+    "paths": 3985,
+    "texts": 115,
     "distinct_texts": 94
   },
   "ref_led_driver": {
