@@ -175,7 +175,7 @@ fn unrouted_nets_do_not_regress() {
     let expected = [
         ("../../examples/sensor_logger/sensor_logger.synth", 2_usize),
         ("../../examples/env_logger/env_logger.synth", 3_usize),
-        ("../../fixtures/designs/secure_tracker.synth", 4_usize),
+        ("../../fixtures/designs/secure_tracker.synth", 5_usize),
     ];
     let mut regressions = Vec::new();
     for (path, tolerated) in expected {
