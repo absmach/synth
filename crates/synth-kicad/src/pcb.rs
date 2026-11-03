@@ -450,7 +450,7 @@ pub fn build_pcb(
         children.push(build_round_keepout(
             placed.center,
             mm_to_nm(width_mm / 2.0) + mm_to_nm(MOUNTING_HOLE_KEEPOUT_MM),
-            &ground_plane_layers(board.layers),
+            &copper_layers(board.layers),
             project,
             &format!("{} screw head", component.refdes),
             &format!("mounting-hole-keepout {}", component.refdes),
@@ -717,6 +717,19 @@ fn ordered_vias(vias: &[synth_pcb::Via]) -> Vec<&synth_pcb::Via> {
 fn ground_plane_layers(layer_count: u32) -> Vec<&'static str> {
     match layer_count {
         4 => vec!["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"],
+        // A 6-layer board keeps In2/In3 free for signal routing; In1/In4 are
+        // the ground planes. Flooding all four inner layers would leave the
+        // fine-pitch escapes nowhere to go.
+        6 => vec!["F.Cu", "In1.Cu", "In4.Cu", "B.Cu"],
+        _ => vec!["F.Cu", "B.Cu"],
+    }
+}
+
+/// Every copper layer, for rules that must apply to signal inner layers too
+/// (the mounting-hole keepout is the one that matters).
+fn copper_layers(layer_count: u32) -> Vec<&'static str> {
+    match layer_count {
+        4 => vec!["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"],
         6 => vec!["F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"],
         _ => vec!["F.Cu", "B.Cu"],
     }
@@ -726,7 +739,7 @@ fn ground_plane_layers(layer_count: u32) -> Vec<&'static str> {
 /// when a power plane is declared. Empty for a board with no inner layer.
 fn inner_plane_layers(layer_count: u32) -> Vec<&'static str> {
     match layer_count {
-        6 => vec!["In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu"],
+        6 => vec!["In1.Cu", "In4.Cu"],
         4 => vec!["In1.Cu", "In2.Cu"],
         _ => Vec::new(),
     }
@@ -2353,9 +2366,11 @@ fn build_layers(layer_count: u32) -> Sexp {
     let mut layers = vec![layer(0, "F.Cu", "signal", None)];
     if layer_count >= 6 {
         // KiCad 10 uses even IDs for copper layers in this stack model.
+        // In1/In4 carry the ground planes; In2/In3 are signal layers so a
+        // 0.4 mm-pitch package has somewhere to escape.
         layers.push(layer(4, "In1.Cu", "power", None));
-        layers.push(layer(6, "In2.Cu", "power", None));
-        layers.push(layer(8, "In3.Cu", "power", None));
+        layers.push(layer(6, "In2.Cu", "signal", None));
+        layers.push(layer(8, "In3.Cu", "signal", None));
         layers.push(layer(10, "In4.Cu", "power", None));
         layers.push(layer(2, "B.Cu", "signal", None));
     } else if layer_count == 4 {
@@ -4229,7 +4244,7 @@ mod tests {
     fn a_mounting_hole_gets_a_copper_keepout_the_size_of_its_screw_head() {
         let project = Uuid::nil();
         let (centre, radius) = hole(3.5, 3.45, 1.6);
-        let layers = ground_plane_layers(4);
+        let layers = copper_layers(4);
 
         let zone = build_round_keepout(
             centre,
@@ -4273,7 +4288,7 @@ mod tests {
     fn the_same_hole_gives_the_same_keepout_bytes() {
         let project = Uuid::nil();
         let (centre, radius) = hole(47.0, 3.45, 1.6);
-        let layers = ground_plane_layers(4);
+        let layers = copper_layers(4);
         let a = build_round_keepout(
             centre,
             radius + mm_to_nm(MOUNTING_HOLE_KEEPOUT_MM),
@@ -5237,16 +5252,21 @@ mod tests {
     }
 
     #[test]
-    fn six_layer_ground_planes_cover_every_copper_layer() {
+    fn six_layer_ground_planes_leave_the_signal_inner_layers_free() {
         assert_eq!(
             ground_plane_layers(6),
-            vec!["F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"]
+            vec!["F.Cu", "In1.Cu", "In4.Cu", "B.Cu"]
         );
         assert_eq!(
             ground_plane_layers(4),
             vec!["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"]
         );
         assert_eq!(ground_plane_layers(2), vec!["F.Cu", "B.Cu"]);
+        // The mounting-hole keepout still has to cover the signal inners.
+        assert_eq!(
+            copper_layers(6),
+            vec!["F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"]
+        );
     }
 
     #[test]
