@@ -115,3 +115,12 @@ class = "D"
 status = "experimental"
 skip_reason = "not run by this job: the route takes longer than the CI budget. The committed baseline package comes from the author's `synth check` (READY); the negative and experimental variants are claim-gate tests."
 rationale = "Dual-MCU, two-relay safety monitor (SYN-410). Baseline routes and DRC passes; an unsupported SIL claim is rejected with E-SYNTH-CLAIM-001, and the experimental claim is W-SYNTH-CLAIM-002 with an untrusted release. No functional-safety evidence is claimed."
+
+[[board]]
+id = "cm4-carrier"
+path = "qualification/class-d/cm4-carrier/cm4_carrier.synth"
+class = "D"
+status = "experimental"
+expect = "fail"
+expect_fab = "fail"
+rationale = "Class D board 1: Raspberry Pi CM4 carrier with two 100-pin DF40 connectors, 12 V in, 5 V/4 A and 3V3/1V8 bucks with PG sequencing, a 4-port USB2514B hub, GbE magjack, HDMI0, microSD, two 22-pin FFCs, a 40-pin GPIO header and a PCF85063A RTC. The source lowers with no netlist errors and Synth ERC reports 0 blocking diagnostics, but the board is not releasable: `synth validate` does not finish its schematic layout in 10 minutes, `synth place` exits 1 with no placement, and `synth export-kicad` takes about 30 minutes to write the schematic and then times out before the PCB. `synth check` therefore reports `drc: unknown` and `synth check --fab` cannot run. The first exported schematic has 13 KiCad ERC errors (QOD/VOUT pin-type conflicts on five TPS22918s, unconnected FFC mounting pads, a Q_LED gate input, and power-pin-not-driven flags). No copper, DRC, Gerber or fab package exists. Every authored part is unreviewed."
