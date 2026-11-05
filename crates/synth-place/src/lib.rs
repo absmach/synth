@@ -3024,17 +3024,27 @@ fn place_with_outline<S: ::std::hash::BuildHasher>(
                 courtyard_offset,
                 pad_extra_nm,
             );
-            // Centre-only on purpose: the strict test here costs secure_tracker
-            // a routed net, and the strict gates in the passes after this one
-            // already keep a courtyard from entering a keepout.
-            if placed.iter().all(|(_, _, r)| !candidate.intersects(r))
-                && !intersects_keepout(candidate, id, board, board_outline, |pid| {
+            // A functional macro's whole courtyard must clear a keepout, not
+            // just its centre: a modem wired to the antenna otherwise parks
+            // its pads inside the antenna's no-route circle. Small parts keep
+            // the centre test, where the strict one costs secure_tracker a
+            // routed net without moving the part out anyway.
+            let in_keepout = if is_macro(id) {
+                overlaps_keepout(candidate, id, board, board_outline, |pid| {
                     placed
                         .iter()
                         .find(|(placed_id, _, _)| *placed_id == pid)
                         .map(|(_, _, r)| *r)
                 })
-            {
+            } else {
+                intersects_keepout(candidate, id, board, board_outline, |pid| {
+                    placed
+                        .iter()
+                        .find(|(placed_id, _, _)| *placed_id == pid)
+                        .map(|(_, _, r)| *r)
+                })
+            };
+            if placed.iter().all(|(_, _, r)| !candidate.intersects(r)) && !in_keepout {
                 found = Some(*pt);
                 grid_start_indices[order_idx] = cell_idx;
                 break;
