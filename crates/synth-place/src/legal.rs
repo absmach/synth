@@ -45,7 +45,8 @@ pub const DEFAULT_LEGAL_BUDGET: Duration = Duration::from_secs(60);
 /// Default attempt ceiling: one production solve plus six canvases at four
 /// hint levels, so the full cross-product is reachable. Six is the most
 /// `fixed_canvases` returns: a declared outline smaller than the estimate,
-/// the estimate, then 1.2, 1.4, 1.7 and 2.0 times the estimate. The wall-clock
+/// the estimate, then 1.2, 1.4, 1.7 and 2.0 times the larger of the two on
+/// each axis. The wall-clock
 /// budget is the real bound on a slow board; this only stops a retry loop
 /// that would never end.
 pub const DEFAULT_LEGAL_ATTEMPTS: usize = 25;
@@ -370,10 +371,14 @@ fn fixed_canvases(board: &Board, needed: &(f64, f64), grow_canvas: bool) -> Vec<
         if needed.0 > base.0 || needed.1 > base.1 {
             push(*needed);
         }
+        // Growth steps start from the larger of the declared outline and the
+        // estimate on each axis, so a declared outline far below the estimate
+        // does not spend its steps on canvases the parts cannot fill.
+        let start = (base.0.max(needed.0), base.1.max(needed.1));
         for factor in &CANVAS_GROWTH[1..] {
             push((
-                (base.0 * factor).min(MAX_CANVAS_SIDE_MM),
-                (base.1 * factor).min(MAX_CANVAS_SIDE_MM),
+                (start.0 * factor).min(MAX_CANVAS_SIDE_MM),
+                (start.1 * factor).min(MAX_CANVAS_SIDE_MM),
             ));
         }
     }
@@ -653,6 +658,27 @@ mod tests {
     }
 
     #[test]
+    fn growth_steps_start_from_the_estimate_when_it_exceeds_the_declared_outline() {
+        let declared = crate::tests::board_from_source(
+            &TIGHT.replace("outline 40mm x 70mm", "outline 40mm x 40mm"),
+            "tight_hints.synth",
+        );
+        let canvases = fixed_canvases(&declared, &(100.0, 100.0), true);
+        assert_eq!(
+            canvases,
+            vec![
+                (40.0, 40.0),
+                (100.0, 100.0),
+                (120.0, 120.0),
+                (140.0, 140.0),
+                (170.0, 170.0),
+                (200.0, 200.0),
+            ],
+            "every growth step is larger than the estimate"
+        );
+    }
+
+    #[test]
     fn a_declared_outline_smaller_than_a_part_ends_in_a_clean_failure() {
         let board = crate::tests::board_from_source(
             &TIGHT.replace("outline 40mm x 70mm", "outline 10mm x 10mm"),
@@ -663,9 +689,13 @@ mod tests {
                 grow_canvas,
                 ..LegalOptions::default()
             };
-            // Must return, not panic in the solver's clamp.
-            let failure = place_legal(&board, &options).expect_err("no canvas holds the parts");
-            assert!(!failure.refdes.is_empty(), "{failure:?}");
+            // Must return, not panic in the solver's clamp. Growth starts from
+            // the estimate, so a grown canvas may now hold the parts; the
+            // declared one never does.
+            match place_legal(&board, &options) {
+                Err(failure) => assert!(!failure.refdes.is_empty(), "{failure:?}"),
+                Ok(legal) => assert!(grow_canvas && legal.final_canvas.0 > 10.0, "{legal:?}"),
+            }
         }
     }
 

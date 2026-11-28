@@ -36,9 +36,11 @@ The ladder, in order:
 3. **The hint levels** on that canvas: as written, every hard hint demoted to
    soft, every hint dropped except a connector's edge, then every hint
    dropped. Each level reports exactly which hints it relaxed.
-4. **Canvas growth** from the fixed size in 1.2× steps to a ceiling of 2×, and
-   never past 300 mm a side. The estimate is tried before the growth when the
-   declared outline is smaller than it.
+4. **Canvas growth** in 1.2×, 1.4×, 1.7× and 2× steps and never past 300 mm a
+   side. The estimate is tried before the growth when the declared outline is
+   smaller than it, and the steps multiply the larger of the declared outline
+   and the estimate on each axis, so every step is a size the parts could
+   fill.
 
 A connector's `edge` is where the enclosure puts it, so it stays hard through
 step 3. Only the last level drops it, and the diagnostic then names it.
