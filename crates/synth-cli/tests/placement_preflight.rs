@@ -220,7 +220,7 @@ fn a_sidecar_board_reports_both_placements() {
 }
 
 #[test]
-fn synth_place_falls_back_to_the_legal_ladder() {
+fn synth_place_falls_back_to_the_legal_ladder_but_fails_the_exit_code_on_a_dropped_hard_hint() {
     let root = workspace_root();
     let scratch = std::env::temp_dir().join(format!("synth_place_ladder_{}", std::process::id()));
     let path = write(&scratch, "ladder_only.synth", LADDER_ONLY);
@@ -231,11 +231,12 @@ fn synth_place_falls_back_to_the_legal_ladder() {
         .current_dir(&root)
         .output()
         .expect("run synth place");
-    assert!(
-        out.status.success(),
-        "the ladder must place a board the normal solve fails: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    // The placement is still printed, but a relaxed hard hint is a broken
+    // contract: the exit code is the validation-error code, not success.
+    assert_eq!(out.status.code(), Some(1), "{stderr}");
+    assert!(stderr.contains("W-SYNTH-PLACE-004"), "{stderr}");
+    assert!(stderr.contains("J1"), "{stderr}");
     let placement: serde_json::Value =
         serde_json::from_slice(&out.stdout).expect("place emits JSON");
     assert_eq!(

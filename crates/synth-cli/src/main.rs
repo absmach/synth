@@ -4684,6 +4684,7 @@ fn dump_place(
     let loader = synth_ir::FsImportLoader { root: import_root };
 
     let mut has_errors = parse.has_errors();
+    let mut hard_hint_dropped = false;
     let placement = if let Some(ast) = parse.ast.as_ref() {
         let resolved = synth_ir::resolve_imports(ast, &loader, &file);
         write_diagnostics_to_stderr(&resolved.diagnostics)?;
@@ -4741,18 +4742,19 @@ fn dump_place(
                     // places normally returns on the first attempt and never
                     // pays for the hint levels or the canvas growth.
                     None => synth_place::place(b).or_else(|normal| {
-                        // A declared outline is authoritative (ADR 0001): keep
-                        // it and never grow the canvas, but still let the hint
-                        // levels relax a hint that cannot fit it.
-                        let options = synth_place::LegalOptions {
-                            grow_canvas: b.outline.is_none(),
-                            ..synth_place::LegalOptions::default()
-                        };
-                        synth_place::place_legal(b, &options)
-                            .map_err(|_| normal)
+                        // The same policy as the export fallback: a declared
+                        // outline is kept and never grown (ADR 0001), but its
+                        // hints may be relaxed. A relaxed hard hint is a
+                        // broken contract, so it fails the exit code.
+                        synth_place::fallback_placement(b, false)
+                            .ok_or(normal)
                             .map(|legal| {
                                 if let Some(warning) = legal.relaxation_warning() {
                                     eprintln!("note: {warning}");
+                                }
+                                if let Some(diagnostic) = legal.hard_hint_diagnostic(b, &file) {
+                                    let _ = write_diagnostics_to_stderr(&[diagnostic]);
+                                    hard_hint_dropped = true;
                                 }
                                 legal.placement
                             })
@@ -4787,7 +4789,7 @@ fn dump_place(
     }
     writeln!(&mut out)?;
 
-    Ok(if has_errors {
+    Ok(if has_errors || hard_hint_dropped {
         EXIT_VALIDATION_ERRORS
     } else {
         EXIT_SUCCESS

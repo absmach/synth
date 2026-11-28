@@ -23,6 +23,7 @@
 
 use std::time::{Duration, Instant};
 
+use synth_diagnostics::{Diagnostic, DiagnosticBuilder, Location, Severity};
 use synth_ir::{Board, PlacementPriority, PlacementRegion};
 
 use crate::{PlaceError, Placement, place, place_with_dimensions};
@@ -121,6 +122,9 @@ pub struct DroppedHint {
     pub hint: String,
     /// The level that relaxed it.
     pub action: &'static str,
+    /// Whether the hint was hard as the source wrote it. Relaxing a hard hint
+    /// breaks a contract the author stated; relaxing a soft one does not.
+    pub hard: bool,
 }
 
 /// A legal placement and the evidence of what it cost.
@@ -174,6 +178,65 @@ impl LegalPlacement {
             }
         ))
     }
+}
+
+impl LegalPlacement {
+    /// The hints the source declared hard that the ladder softened or dropped.
+    /// Not empty means the placement does not honour a stated contract.
+    #[must_use]
+    pub fn dropped_hard_hints(&self) -> Vec<&DroppedHint> {
+        self.dropped.iter().filter(|dropped| dropped.hard).collect()
+    }
+
+    /// A `W-SYNTH-PLACE-004` warning naming every hard hint the ladder
+    /// relaxed, or `None` when it relaxed none. `file` is the location's file.
+    #[must_use]
+    pub fn hard_hint_diagnostic(&self, board: &Board, file: &str) -> Option<Diagnostic> {
+        let hard = self.dropped_hard_hints();
+        if hard.is_empty() {
+            return None;
+        }
+        let hints = hard
+            .iter()
+            .map(|dropped| format!("`{}` {} ({})", dropped.refdes, dropped.hint, dropped.action))
+            .collect::<Vec<_>>()
+            .join("; ");
+        Some(
+            DiagnosticBuilder::new(
+                HARD_HINT_DROPPED_CODE,
+                Severity::Warning,
+                "placement relaxed a hard hint",
+            )
+            .location(Location::from_span(file.to_string(), board.source_span))
+            .message(format!(
+                "the placement is legal only because {} hard placement hint(s) were relaxed to \
+                 {}: {hints}",
+                hard.len(),
+                self.level.label(),
+            ))
+            .expected("every hard placement hint honoured, or a larger declared outline")
+            .found(format!("{} hard hint(s) relaxed", hard.len()))
+            .build(),
+        )
+    }
+}
+
+/// The diagnostic code for a placement that relaxed a hard hint.
+pub const HARD_HINT_DROPPED_CODE: &str = "W-SYNTH-PLACE-004";
+
+/// The one fallback policy for a placement the single shot could not make:
+/// `synth place`, the export fallback and the RePlAce fallback all use it.
+///
+/// A sidecar is the author's own floorplan, so it never falls back (`None`).
+/// A declared outline is authoritative and never grown (ADR 0001), but its
+/// hints may be relaxed; an auto-sized board may also grow. There is no
+/// wall-clock budget, so the answer does not depend on machine speed.
+#[must_use]
+pub fn fallback_placement(board: &Board, has_sidecar: bool) -> Option<LegalPlacement> {
+    if has_sidecar {
+        return None;
+    }
+    place_legal(board, &LegalOptions::fallback(board)).ok()
 }
 
 /// Why no placement was found inside the budget.
@@ -398,6 +461,7 @@ fn relaxed_board(board: &Board, level: HintLevel) -> (Board, Vec<DroppedHint>) {
             continue;
         };
         let description = describe_hint(hint);
+        let was_hard = hint.priority == PlacementPriority::Hard;
         let keep = level == HintLevel::AsWritten
             || (level == HintLevel::Soft && hint.priority == PlacementPriority::Soft)
             || (level == HintLevel::DroppedEdgesKept && keep_connector_edge(&component.kind, hint));
@@ -417,6 +481,7 @@ fn relaxed_board(board: &Board, level: HintLevel) -> (Board, Vec<DroppedHint>) {
             refdes: component.refdes.clone(),
             hint: description,
             action,
+            hard: was_hard,
         });
     }
     (relaxed, dropped)
@@ -457,6 +522,7 @@ fn failure(
                 refdes: component.refdes.clone(),
                 hint: describe_hint(hint),
                 action: "blocks",
+                hard: hint.priority == PlacementPriority::Hard,
             })
         });
     LegalFailure {
@@ -725,6 +791,45 @@ mod tests {
             "{failed:?}"
         );
         assert!(failed.hint.is_none());
+    }
+
+    #[test]
+    fn the_fallback_policy_relaxes_a_declared_outline_without_growing_it() {
+        let board = board();
+        let legal = fallback_placement(&board, false).expect("the ladder places");
+        assert_eq!(legal.final_canvas, (40.0, 70.0), "never grown");
+        let hard = legal.dropped_hard_hints();
+        assert_eq!(hard.len(), 1, "{:?}", legal.dropped);
+        assert_eq!(hard[0].refdes, "J1");
+        let diagnostic = legal
+            .hard_hint_diagnostic(&board, "tight_hints.synth")
+            .expect("a hard hint was dropped");
+        assert_eq!(diagnostic.code, HARD_HINT_DROPPED_CODE);
+        assert_eq!(diagnostic.severity, Severity::Warning);
+        let message = diagnostic.message.as_deref().expect("message");
+        assert!(message.contains("J1"), "{message}");
+        assert!(message.contains("edge: top"), "{message}");
+    }
+
+    #[test]
+    fn a_sidecar_means_the_authors_floorplan_and_no_fallback() {
+        assert!(fallback_placement(&board(), true).is_none());
+    }
+
+    #[test]
+    fn a_dropped_soft_hint_is_not_a_hard_drop() {
+        let board = crate::tests::board_from_source(
+            r#"board "soft_only" {
+                layers 2
+                component R1: resistor "r_generic_0603" {
+                    placement_hint { region: centre priority: soft }
+                }
+            }"#,
+            "soft_only.synth",
+        );
+        let (_, dropped) = relaxed_board(&board, HintLevel::DroppedAll);
+        assert_eq!(dropped.len(), 1);
+        assert!(!dropped[0].hard);
     }
 
     #[test]

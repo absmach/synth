@@ -65,6 +65,17 @@ their output does not depend on machine speed.
 An error means the ladder exhausted every combination it was allowed, not that
 a mathematical proof exists.
 
+### One fallback policy
+
+`synth place`, the export and the RePlAce fallback share
+`synth_place::fallback_placement`: no wall-clock budget, a declared outline is
+kept and never grown, a sidecar (the author's floorplan) gets no fallback. So
+`synth export` places a declared-outline board the same way `synth place`
+does. When the ladder softened or dropped a hint the source declared **hard**,
+`synth place` still prints the placement and the note but exits 1, and prints
+`W-SYNTH-PLACE-004` on stderr; the export returns the placement with the same
+warning in `ExportResult.warnings`. Relaxing a soft hint stays a note.
+
 ## Test points
 
 **Test points are placed after all other parts, nearest free spot to their

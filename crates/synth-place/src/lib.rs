@@ -110,7 +110,10 @@ pub use default_rules::{
 };
 pub use fitness::{FitnessMetric, PlacementFitness, fitness};
 pub use judge::{JudgeMetric, PlacementJudgement, judge};
-pub use legal::{DroppedHint, HintLevel, LegalFailure, LegalOptions, LegalPlacement, place_legal};
+pub use legal::{
+    DroppedHint, HARD_HINT_DROPPED_CODE, HintLevel, LegalFailure, LegalOptions, LegalPlacement,
+    fallback_placement, place_legal,
+};
 pub use routability::{RoutabilityEstimate, routability};
 
 /// Final position + orientation of a single component on the PCB.
@@ -2379,14 +2382,14 @@ fn compact_replace_envelope(board: &Board, placement: &mut Placement, frozen: &[
 fn replace_fallback(board: &Board) -> Result<Placement, PlaceError> {
     match place_with_export_sweep(board) {
         Ok(placement) => Ok(placement),
-        Err(sweep_error) => match place_legal(board, &LegalOptions::fallback(board)) {
-            Ok(legal) => {
+        Err(sweep_error) => match fallback_placement(board, false) {
+            Some(legal) => {
                 if let Some(warning) = legal.relaxation_warning() {
                     replace_note(format_args!("REPLACE fallback: {warning}"));
                 }
                 Ok(legal.placement)
             }
-            Err(_) => Err(sweep_error),
+            None => Err(sweep_error),
         },
     }
 }
