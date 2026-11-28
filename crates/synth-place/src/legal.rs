@@ -179,8 +179,12 @@ impl LegalPlacement {
 /// Why no placement was found inside the budget.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LegalFailure {
-    /// The part the last attempt could not place.
-    pub refdes: String,
+    /// The part the last attempt could not place. `None` when the last error
+    /// named no part (see `cause`).
+    pub refdes: Option<String>,
+    /// The last attempt's error text, when it was not a `NoLegalPosition` and
+    /// so has no single part to blame.
+    pub cause: Option<String>,
     /// Its hint as written, when the source gave it one.
     pub hint: Option<DroppedHint>,
     /// Every canvas tried, in millimetres.
@@ -435,23 +439,29 @@ fn failure(
     attempts: usize,
     budget_exhausted: bool,
 ) -> LegalFailure {
-    let refdes = match last_error {
-        Some(PlaceError::NoLegalPosition { refdes, .. }) => refdes.clone(),
-        Some(error) => error.to_string(),
-        None => "board".to_string(),
+    let (refdes, cause) = match last_error {
+        Some(PlaceError::NoLegalPosition { refdes, .. }) => (Some(refdes.clone()), None),
+        Some(error) => (None, Some(error.to_string())),
+        None => (None, None),
     };
-    let hint = board
-        .components
-        .iter()
-        .find(|component| component.refdes == refdes)
-        .and_then(|component| component.placement_hint.as_ref())
-        .map(|hint| DroppedHint {
-            refdes: refdes.clone(),
-            hint: describe_hint(hint),
-            action: "blocks",
+    let hint = refdes
+        .as_deref()
+        .and_then(|refdes| {
+            board
+                .components
+                .iter()
+                .find(|component| component.refdes == refdes)
+        })
+        .and_then(|component| {
+            component.placement_hint.as_ref().map(|hint| DroppedHint {
+                refdes: component.refdes.clone(),
+                hint: describe_hint(hint),
+                action: "blocks",
+            })
         });
     LegalFailure {
         refdes,
+        cause,
         hint,
         canvases,
         needed,
@@ -635,7 +645,7 @@ mod tests {
             "impossible.synth",
         );
         let failure = place_legal(&board, &LegalOptions::default()).expect_err("no canvas fits");
-        assert_eq!(failure.refdes, "J1");
+        assert_eq!(failure.refdes.as_deref(), Some("J1"));
         assert!(!failure.budget_exhausted, "the ladder ran to the ceiling");
         assert!(!failure.canvases.is_empty());
         assert!(failure.hint.is_none(), "the source gives J1 no hint");
@@ -702,6 +712,22 @@ mod tests {
     }
 
     #[test]
+    fn an_error_without_a_single_part_keeps_its_text_out_of_refdes() {
+        let error = PlaceError::OutsideOutline {
+            refdes: "U1".to_string(),
+            width_mm: 40.0,
+            height_mm: 70.0,
+        };
+        let failed = failure(&board(), Some(&error), Vec::new(), (1.0, 1.0), 3, false);
+        assert_eq!(failed.refdes, None, "a refdes is a refdes");
+        assert!(
+            failed.cause.as_deref().is_some_and(|c| c.contains("U1")),
+            "{failed:?}"
+        );
+        assert!(failed.hint.is_none());
+    }
+
+    #[test]
     fn a_declared_outline_smaller_than_a_part_ends_in_a_clean_failure() {
         let board = crate::tests::board_from_source(
             &TIGHT.replace("outline 40mm x 70mm", "outline 10mm x 10mm"),
@@ -716,7 +742,10 @@ mod tests {
             // the estimate, so a grown canvas may now hold the parts; the
             // declared one never does.
             match place_legal(&board, &options) {
-                Err(failure) => assert!(!failure.refdes.is_empty(), "{failure:?}"),
+                Err(failure) => assert!(
+                    failure.refdes.is_some() || failure.cause.is_some(),
+                    "{failure:?}"
+                ),
                 Ok(legal) => assert!(grow_canvas && legal.final_canvas.0 > 10.0, "{legal:?}"),
             }
         }

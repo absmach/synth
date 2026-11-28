@@ -315,41 +315,61 @@ fn failure_diagnostic(
         || "no hint".to_string(),
         |dropped| format!("its `{}`", dropped.hint),
     );
-    let span = board
-        .components
-        .iter()
-        .find(|component| component.refdes == failure.refdes)
+    let refdes = failure.refdes.as_deref();
+    let span = refdes
+        .and_then(|refdes| {
+            board
+                .components
+                .iter()
+                .find(|component| component.refdes == refdes)
+        })
         .map_or(board.source_span, |component| component.source_span);
-    DiagnosticBuilder::new(
-        NO_PLACEMENT_CODE,
-        Severity::Error,
-        format!("No legal placement for {}", failure.refdes),
-    )
-    .location(Location::from_span(file.to_string(), span))
-    .message(format!(
-        "the placer found no position for `{}` on any canvas ({}; {} attempt(s)); {hint} \
-         blocks it, and the parts need about {:.1} x {:.1} mm",
-        failure.refdes,
-        if canvases.is_empty() {
-            "the declared outline and the estimate".to_string()
-        } else {
-            canvases
-        },
-        failure.attempts,
-        failure.needed.0,
-        failure.needed.1,
-    ))
-    .expected(format!(
-        "a canvas of at least {:.1} x {:.1} mm, or a soft/removed hint on `{}`",
-        failure.needed.0, failure.needed.1, failure.refdes,
-    ))
-    .found(format!(
-        "no legal placement on {} canvas(es) in {} attempt(s)",
-        failure.canvases.len(),
-        failure.attempts,
-    ))
-    .explanation_url(format!("synth.docs/diagnostics/{NO_PLACEMENT_CODE}"))
-    .build()
+    let canvas_list = if canvases.is_empty() {
+        "the declared outline and the estimate".to_string()
+    } else {
+        canvases
+    };
+    let (title, message, expected) = if let Some(refdes) = refdes {
+        (
+            format!("No legal placement for {refdes}"),
+            format!(
+                "the placer found no position for `{refdes}` on any canvas ({canvas_list}; {} \
+                 attempt(s)); {hint} blocks it, and the parts need about {:.1} x {:.1} mm",
+                failure.attempts, failure.needed.0, failure.needed.1,
+            ),
+            format!(
+                "a canvas of at least {:.1} x {:.1} mm, or a soft/removed hint on `{refdes}`",
+                failure.needed.0, failure.needed.1,
+            ),
+        )
+    } else {
+        (
+            "No legal placement".to_string(),
+            format!(
+                "the placer failed on every canvas ({canvas_list}; {} attempt(s)): {}; the \
+                 parts need about {:.1} x {:.1} mm",
+                failure.attempts,
+                failure.cause.as_deref().unwrap_or("no error was recorded"),
+                failure.needed.0,
+                failure.needed.1,
+            ),
+            format!(
+                "a canvas of at least {:.1} x {:.1} mm",
+                failure.needed.0, failure.needed.1,
+            ),
+        )
+    };
+    DiagnosticBuilder::new(NO_PLACEMENT_CODE, Severity::Error, title)
+        .location(Location::from_span(file.to_string(), span))
+        .message(message)
+        .expected(expected)
+        .found(format!(
+            "no legal placement on {} canvas(es) in {} attempt(s)",
+            failure.canvases.len(),
+            failure.attempts,
+        ))
+        .explanation_url(format!("synth.docs/diagnostics/{NO_PLACEMENT_CODE}"))
+        .build()
 }
 
 fn unproven_diagnostic(
@@ -370,11 +390,14 @@ fn unproven_diagnostic(
         ),
     )
     .message(format!(
-        "the placement preflight reached its {}s budget before `{}` could be placed or \
+        "the placement preflight reached its {}s budget before {} could be placed or \
          ruled out; the board may still place, but this run did not prove it. \
          Re-run with a longer budget or without the budget for a verdict",
         budget.as_secs(),
-        failure.refdes,
+        failure
+            .refdes
+            .as_deref()
+            .map_or_else(|| "the board".to_string(), |refdes| format!("`{refdes}`")),
     ))
     .expected("a placement preflight that finishes inside its budget")
     .build()
