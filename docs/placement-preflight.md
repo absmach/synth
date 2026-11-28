@@ -137,6 +137,14 @@ reference placement snapshots are 31, 25 and 62 parts, below the threshold;
 `dense_board_above_the_review_budget_snapshot` (103 synthetic parts) pins the
 bounded path. Boards at or below 96 parts are unchanged.
 
+The keep/drop decision after the rules is not part of the budgeted search: one
+review is always allowed for it. Once the 32 reviews are spent `findings()`
+returns a sentinel no arrangement can match, so without that exemption the
+final check read the spent budget as a new finding and restored the
+spacing-only placement, silently dropping connector docking and group
+cohesion. The snapshot is unchanged: the rules do not spend the budget on
+`dense_101`.
+
 ## What the preflight does not do
 
 - It does not replace the visual review, the judge or the fitness report; it

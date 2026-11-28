@@ -554,7 +554,8 @@ pub(crate) fn apply_with_budget(
         }
         state = run(with_usb, with_groups, usb_only);
     }
-    if state.needs_revision() {
+    // The keep/drop decision is not part of the budgeted search.
+    if state.needs_revision_final() {
         // The rules are dropped, but the spacing is a promise, not a layout rule.
         state = State {
             board,
@@ -2615,6 +2616,16 @@ impl State<'_> {
         self.finding_keys()
             .iter()
             .any(|key| !self.known.contains(key))
+    }
+
+    /// [`Self::needs_revision`] for the decision after the rules: one review is
+    /// always allowed, so a spent budget cannot read as a new finding and drop
+    /// the rules' finished work.
+    fn needs_revision_final(&self) -> bool {
+        if self.reviews.get() == 0 {
+            self.reviews.set(1);
+        }
+        self.needs_revision()
     }
 
     /// The review findings of this arrangement, each cut to the part before the
@@ -5904,6 +5915,28 @@ mod tests {
         let spent = apply_with_budget(&board, &mut placement, true, 3);
         assert!(spent <= 3, "spent {spent} reviews on a budget of 3");
         assert_eq!(placement.components.len(), parts);
+    }
+
+    /// With the review budget spent, `findings()` returns the sentinel, which
+    /// no `known` set contains, so `needs_revision()` is true for any
+    /// arrangement. The keep/drop decision after the rules must read a real
+    /// review instead, or a dense board's finished rules are thrown away.
+    #[test]
+    fn the_final_keep_or_drop_check_reads_a_real_review_after_the_budget_is_spent() {
+        let board = load_group_corner_hole();
+        let placement = crate::place(&board).expect("place");
+        let mut state = compression_state(&board, &placement);
+        state.known = state.finding_keys();
+        state.reviews.set(0);
+        assert!(
+            state.needs_revision(),
+            "the exhausted budget reads as a new finding"
+        );
+        state.reviews.set(0);
+        assert!(
+            !state.needs_revision_final(),
+            "the same arrangement as the known one needs no revision"
+        );
     }
 
     #[test]
