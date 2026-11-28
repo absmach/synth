@@ -395,6 +395,7 @@ fn relaxed_board(board: &Board, level: HintLevel) -> (Board, Vec<DroppedHint>) {
         };
         let description = describe_hint(hint);
         let keep = level == HintLevel::AsWritten
+            || (level == HintLevel::Soft && hint.priority == PlacementPriority::Soft)
             || (level == HintLevel::DroppedEdgesKept && keep_connector_edge(&component.kind, hint));
         if keep {
             continue;
@@ -676,6 +677,28 @@ mod tests {
             ],
             "every growth step is larger than the estimate"
         );
+    }
+
+    #[test]
+    fn the_soft_level_reports_only_the_hints_it_changed() {
+        let board = crate::tests::board_from_source(
+            r#"board "mixed" {
+                layers 2
+                component J1: connector "header_1x20" {
+                    placement_hint { edge: top priority: hard }
+                }
+                component R1: resistor "r_generic_0603" {
+                    placement_hint { region: centre priority: soft }
+                }
+                component R2: resistor "r_generic_0603" {
+                    placement_hint { region: centre priority: soft }
+                }
+            }"#,
+            "mixed.synth",
+        );
+        let (_, dropped) = relaxed_board(&board, HintLevel::Soft);
+        let refdes: Vec<_> = dropped.iter().map(|hint| hint.refdes.as_str()).collect();
+        assert_eq!(refdes, ["J1"], "soft hints are already soft: {dropped:?}");
     }
 
     #[test]
