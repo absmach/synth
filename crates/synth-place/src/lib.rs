@@ -2371,21 +2371,6 @@ fn compact_replace_envelope(board: &Board, placement: &mut Placement, frozen: &[
     *placement = keep_unless_worse(board, original, current);
 }
 
-/// Full RePlAce-style analytical placement.
-///
-/// Above this many components the dense RePlAce solve is not worth its
-/// memory and legalizer cost; the default export sweep is used instead.
-const MAX_REPLACE_COMPONENTS: usize = 200;
-
-/// The default [`place`] supplies the outline, usable rectangle and layers;
-/// the RePlAce solve (weighted-average wirelength plus bin density, optimised
-/// with Nesterov) owns the continuous geometry; the displacement-minimising
-/// legalizer makes it a valid PCB placement. This is an opt-in experiment,
-/// not the production default.
-///
-/// The flag reports a guard, veto or keepout rejection. When it is set the
-/// placement is only the sweep the solve started from: the caller must use
-/// its own default export placement instead of finishing this one.
 /// The placement a refused RePlAce solve falls back to.
 ///
 /// The export sweep is the historical fallback and still comes first; if it
@@ -2413,6 +2398,21 @@ fn replace_fallback(board: &Board) -> Result<Placement, PlaceError> {
     }
 }
 
+/// Full RePlAce-style analytical placement.
+///
+/// Above this many components the dense RePlAce solve is not worth its
+/// memory and legalizer cost; the default export sweep is used instead.
+const MAX_REPLACE_COMPONENTS: usize = 200;
+
+/// The default [`place`] supplies the outline, usable rectangle and layers;
+/// the RePlAce solve (weighted-average wirelength plus bin density, optimised
+/// with Nesterov) owns the continuous geometry; the displacement-minimising
+/// legalizer makes it a valid PCB placement. This is an opt-in experiment,
+/// not the production default.
+///
+/// The flag reports a guard, veto or keepout rejection. When it is set the
+/// placement is only the sweep the solve started from: the caller must use
+/// its own default export placement instead of finishing this one.
 pub fn place_with_replace(board: &Board) -> Result<(Placement, bool), PlaceError> {
     let (mut placement, fell_back) = place_with_replace_unspaced(board)?;
     if !fell_back {
