@@ -2379,14 +2379,7 @@ fn compact_replace_envelope(board: &Board, placement: &mut Placement, frozen: &[
 fn replace_fallback(board: &Board) -> Result<Placement, PlaceError> {
     match place_with_export_sweep(board) {
         Ok(placement) => Ok(placement),
-        Err(sweep_error) => match place_legal(
-            board,
-            &LegalOptions {
-                // A declared outline is authoritative (ADR 0001): never grown.
-                grow_canvas: board.outline.is_none(),
-                ..LegalOptions::default()
-            },
-        ) {
+        Err(sweep_error) => match place_legal(board, &LegalOptions::fallback(board)) {
             Ok(legal) => {
                 if let Some(warning) = legal.relaxation_warning() {
                     replace_note(format_args!("REPLACE fallback: {warning}"));

@@ -53,7 +53,9 @@ pub const DEFAULT_LEGAL_ATTEMPTS: usize = 25;
 /// What a caller will spend on the ladder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LegalOptions {
-    /// Wall-clock budget, checked between attempts. `None` means unbounded.
+    /// Wall-clock budget, checked between attempts. `None` means unbounded:
+    /// only `max_attempts` bounds the ladder, so the result does not depend on
+    /// machine speed.
     pub budget: Option<Duration>,
     /// Maximum number of solves, the production one included.
     pub max_attempts: usize,
@@ -67,6 +69,21 @@ impl Default for LegalOptions {
             budget: Some(DEFAULT_LEGAL_BUDGET),
             max_attempts: DEFAULT_LEGAL_ATTEMPTS,
             grow_canvas: true,
+        }
+    }
+}
+
+impl LegalOptions {
+    /// The options for a fallback that must not depend on machine speed (the
+    /// export and RePlAce fallbacks): no wall-clock budget, so the attempt
+    /// count alone bounds the ladder, and a declared outline is never grown
+    /// (ADR 0001). The opt-in preflight keeps its wall-clock budget.
+    #[must_use]
+    pub fn fallback(board: &Board) -> Self {
+        Self {
+            budget: None,
+            grow_canvas: board.outline.is_none(),
+            ..Self::default()
         }
     }
 }
@@ -512,6 +529,20 @@ mod tests {
 
     fn board() -> Board {
         crate::tests::board_from_source(TIGHT, "tight_hints.synth")
+    }
+
+    #[test]
+    fn the_fallback_options_have_no_wall_clock_budget() {
+        let declared = board();
+        let options = LegalOptions::fallback(&declared);
+        assert_eq!(options.budget, None, "a fallback must not depend on load");
+        assert!(!options.grow_canvas, "a declared outline is authoritative");
+        assert_eq!(options.max_attempts, DEFAULT_LEGAL_ATTEMPTS);
+        let auto = crate::tests::board_from_source(
+            r#"board "auto" { layers 2 component R1: resistor "r_generic_0603" }"#,
+            "auto.synth",
+        );
+        assert!(LegalOptions::fallback(&auto).grow_canvas);
     }
 
     #[test]

@@ -43,10 +43,12 @@ The ladder, in order:
 A connector's `edge` is where the enclosure puts it, so it stays hard through
 step 3. Only the last level drops it, and the diagnostic then names it.
 
-Every attempt is bounded by a wall-clock budget (60 s) and an attempt ceiling
-(21 solves). The budget is checked between attempts: one solve cannot be
-interrupted, so a board that places slowly can overrun it, and the first rung
-(the production solve) has no internal deadline.
+Every attempt is bounded by an attempt ceiling (25 solves). The opt-in
+preflight adds a wall-clock budget (60 s), checked between attempts: one solve
+cannot be interrupted, so a board that places slowly can overrun it, and the
+first rung (the production solve) has no internal deadline. The export and
+RePlAce fallbacks run with no wall-clock budget (`LegalOptions::fallback`), so
+their output does not depend on machine speed.
 
 ### Severities
 

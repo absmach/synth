@@ -871,7 +871,7 @@ fn place_for_export_default(
             if board.outline.is_none()
                 && !has_sidecar
                 && let Ok(legal) =
-                    synth_place::place_legal(board, &synth_place::LegalOptions::default())
+                    synth_place::place_legal(board, &synth_place::LegalOptions::fallback(board))
             {
                 if let Some(warning) = legal.relaxation_warning() {
                     eprintln!("placement fallback: {warning}");
