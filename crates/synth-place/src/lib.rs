@@ -8020,9 +8020,9 @@ pub fn describe_placement(board: &Board, placement: &Placement) -> PlacementDesc
     // top is full), but the author should know why it is not on top.
     for placed in &placement.components {
         if placed.layer == Layer::Bottom
-            && board
-                .component(placed.id)
-                .is_some_and(|component| component.kind == "testpoint")
+            && board.component(placed.id).is_some_and(|component| {
+                component.kind == "testpoint" && component.placement_hint.is_none()
+            })
         {
             let refdes = board.component(placed.id).map_or_else(
                 || format!("#{}", placed.id.0),
@@ -8124,6 +8124,7 @@ pub fn describe_placement(board: &Board, placement: &Placement) -> PlacementDesc
     // overrides that move a component into an otherwise legal automatic slot.
     let mut courtyard_rects = Vec::with_capacity(placement.components.len());
     let mut courtyard_layers = Vec::with_capacity(placement.components.len());
+    let mut courtyard_both_sides = Vec::with_capacity(placement.components.len());
     let mut courtyard_is_probe = Vec::with_capacity(placement.components.len());
     for placed in &placement.components {
         let Some(component) = board.component(placed.id) else {
@@ -8146,6 +8147,7 @@ pub fn describe_placement(board: &Board, placement: &Placement) -> PlacementDesc
             ),
         ));
         courtyard_layers.push(placed.layer);
+        courtyard_both_sides.push(occupies_both_sides(board, placed));
         courtyard_is_probe.push(component.kind == "testpoint");
     }
 
@@ -8248,9 +8250,12 @@ pub fn describe_placement(board: &Board, placement: &Placement) -> PlacementDesc
 
     for i in 0..courtyard_rects.len() {
         for j in (i + 1)..courtyard_rects.len() {
-            // A top and a bottom courtyard occupy different copper; only the
-            // same side can collide.
-            if courtyard_layers[i] != courtyard_layers[j] {
+            // A top and a bottom courtyard occupy different copper, unless one
+            // is drilled through (a through-hole connector, a mounting hole).
+            if courtyard_layers[i] != courtyard_layers[j]
+                && !courtyard_both_sides[i]
+                && !courtyard_both_sides[j]
+            {
                 continue;
             }
             if courtyard_rects[i].1.intersects(&courtyard_rects[j].1) {
@@ -12676,6 +12681,52 @@ board "near" {
             "expected a keep_courtyard_inside_board recommendation, got {:?}",
             desc.visual_review.recommended_actions
         );
+    }
+
+    /// A bottom-side part under a through-hole connector shares its drill, so
+    /// the cross-layer skip must not hide it; two plain parts on opposite
+    /// sides still do not collide.
+    #[test]
+    fn a_bottom_part_under_a_through_hole_connector_is_reported() {
+        let board = crate::tests::board_from_source(
+            r#"board "both_sides" {
+                layers 2
+                component J1: connector "header_1x20"
+                component R1: resistor "r_generic_0603"
+                component R2: resistor "r_generic_0603"
+            }"#,
+            "both_sides.synth",
+        );
+        let placement = place(&board).expect("place");
+        let overlaps = |placement: &Placement| {
+            describe_placement(&board, placement)
+                .visual_review
+                .findings
+                .iter()
+                .any(|f| f.contains("courtyard overlap"))
+        };
+        let index = |refdes: &str| {
+            let id = board
+                .components
+                .iter()
+                .find(|c| c.refdes == refdes)
+                .expect("component")
+                .id;
+            placement
+                .components
+                .iter()
+                .position(|p| p.id == id)
+                .expect("placed")
+        };
+        let mut under_connector = placement.clone();
+        under_connector.components[index("R1")].center = placement.components[index("J1")].center;
+        under_connector.components[index("R1")].layer = synth_geometry::Layer::Bottom;
+        assert!(overlaps(&under_connector), "a drilled part occupies both sides");
+
+        let mut opposite_sides = placement.clone();
+        opposite_sides.components[index("R2")].center = placement.components[index("R1")].center;
+        opposite_sides.components[index("R2")].layer = synth_geometry::Layer::Bottom;
+        assert!(!overlaps(&opposite_sides), "plain parts on two sides are fine");
     }
 
     /// Two components sharing a spot must be reported with a separating move.
