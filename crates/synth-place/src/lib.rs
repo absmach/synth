@@ -12721,12 +12721,18 @@ board "near" {
         let mut under_connector = placement.clone();
         under_connector.components[index("R1")].center = placement.components[index("J1")].center;
         under_connector.components[index("R1")].layer = synth_geometry::Layer::Bottom;
-        assert!(overlaps(&under_connector), "a drilled part occupies both sides");
+        assert!(
+            overlaps(&under_connector),
+            "a drilled part occupies both sides"
+        );
 
         let mut opposite_sides = placement.clone();
         opposite_sides.components[index("R2")].center = placement.components[index("R1")].center;
         opposite_sides.components[index("R2")].layer = synth_geometry::Layer::Bottom;
-        assert!(!overlaps(&opposite_sides), "plain parts on two sides are fine");
+        assert!(
+            !overlaps(&opposite_sides),
+            "plain parts on two sides are fine"
+        );
     }
 
     /// Two components sharing a spot must be reported with a separating move.

@@ -28,7 +28,8 @@ fn board() -> synth_ir::Board {
         .join("..")
         .canonicalize()
         .expect("workspace root");
-    let registry = synth_registry::load_dir(&root.join("registry").join("parts")).expect("registry");
+    let registry =
+        synth_registry::load_dir(&root.join("registry").join("parts")).expect("registry");
     let parsed = synth_parser::parse(SOURCE, "ladder_only.synth");
     synth_ir::lower(&parsed.ast.expect("ast"), &registry, "ladder_only.synth")
         .board
