@@ -2394,7 +2394,14 @@ const MAX_REPLACE_COMPONENTS: usize = 200;
 fn replace_fallback(board: &Board) -> Result<Placement, PlaceError> {
     match place_with_export_sweep(board) {
         Ok(placement) => Ok(placement),
-        Err(sweep_error) => match place_legal(board, &LegalOptions::default()) {
+        Err(sweep_error) => match place_legal(
+            board,
+            &LegalOptions {
+                // A declared outline is authoritative (ADR 0001): never grown.
+                grow_canvas: board.outline.is_none(),
+                ..LegalOptions::default()
+            },
+        ) {
             Ok(legal) => {
                 if let Some(warning) = legal.relaxation_warning() {
                     replace_note(format_args!("REPLACE fallback: {warning}"));
@@ -11252,6 +11259,38 @@ mod tests {
             auto_fit_courtyard_edge_inset_nm(hole),
             mm_to_nm(COPPER_EDGE_CLEARANCE_MM)
         );
+    }
+
+    #[test]
+    fn the_replace_fallback_never_returns_a_board_larger_than_the_declared_outline() {
+        let board = board_from_source(
+            r#"board "tight_hints" {
+                layers 2
+                outline 40mm x 60mm
+                component J1: connector "header_1x20" {
+                    placement_hint { edge: top priority: hard }
+                }
+                component U1: mcu "rp2350"
+                component C1: capacitor "c_generic_0603"
+                component C2: capacitor "c_generic_0603"
+                component C3: capacitor "c_generic_0603"
+                component R1: resistor "r_generic_0603"
+                component R2: resistor "r_generic_0603"
+                connect J1.p1 -> U1.vdd_io
+                connect U1.gnd -> C1.p2
+            }"#,
+            "tight_hints.synth",
+        );
+        if let Ok(placement) = replace_fallback(&board) {
+            let (w, h) = (
+                nm_to_mm(placement.board_outline.width_nm()),
+                nm_to_mm(placement.board_outline.height_nm()),
+            );
+            assert!(
+                w <= 40.0 + 1e-6 && h <= 60.0 + 1e-6,
+                "a declared outline is authoritative, got {w} x {h}"
+            );
+        }
     }
 
     #[test]
