@@ -566,15 +566,14 @@ fn export_inner(
     // different placement, making routing feedback and the delivered PCB
     // disagree. Repair/retry belongs to the agent loop; export is a
     // serialization boundary.
-    let placement = match placement_override {
-        Some(placement) => placement.clone(),
-        None => {
-            let (placement, placement_warnings) =
-                place_for_export_warned(board, sidecars.placement_path(), allow_replace)
-                    .map_err(|source| ExportError::Placement { source })?;
-            warnings.extend(placement_warnings);
-            placement
-        }
+    let placement = if let Some(placement) = placement_override {
+        placement.clone()
+    } else {
+        let (placement, placement_warnings) =
+            place_for_export_warned(board, sidecars.placement_path(), allow_replace)
+                .map_err(|source| ExportError::Placement { source })?;
+        warnings.extend(placement_warnings);
+        placement
     };
     let fitness_path = out_dir.join(format!("{stem}.fitness.json"));
     if std::env::var_os("SYNTH_EXPORT_FITNESS").is_some() {
