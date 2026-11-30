@@ -776,6 +776,48 @@ exit 0"#
     }
 
     #[test]
+    fn check_forwards_the_selected_router_to_its_stages() {
+        // #95: a gate that cannot name the engine its DRC used is not a
+        // verdict. `check` must pass an explicit --router down to the child
+        // that actually routes, not just accept it on its own command line.
+        let dir = scratch("gate_router_flag");
+        let cli = stub(&dir, &clean_stub());
+        let router = stub_router::install(&dir);
+        let output = Command::new(SYNTH)
+            .envs(router.envs())
+            .envs(non_empty_design_env())
+            .arg("check")
+            .arg(two_resistors("gate_router_flag"))
+            .args(non_empty_design_args())
+            .args(["--router", "free-routing", "--json"])
+            .env("KICAD_CLI", cli)
+            .env("SYNTH_KICAD_CLI_TIMEOUT_SECS", "5")
+            .output()
+            .expect("run synth check --router");
+
+        let report: serde_json::Value =
+            serde_json::from_slice(&output.stdout).unwrap_or_else(|e| {
+                panic!(
+                    "check must emit JSON: {e}\nstdout:\n{}\nstderr:\n{}",
+                    String::from_utf8_lossy(&output.stdout),
+                    String::from_utf8_lossy(&output.stderr)
+                )
+            });
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "report: {report:#}\nstderr:\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        let drc = &report["stages"]["drc"];
+        assert_eq!(drc["status"], "pass", "report: {report:#}");
+        assert_eq!(
+            drc["result"]["engine"], "freerouting",
+            "the flag must reach the DRC child: {report:#}"
+        );
+    }
+
+    #[test]
     fn a_broken_tool_makes_manufacturing_unknown() {
         let dir = scratch("gate_broken");
         let script = r#"case "$1 $2" in

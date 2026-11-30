@@ -653,6 +653,13 @@ pub fn finalize_candidate(
             repair_unavailable.push(format!("via-in-pad repair did not run: {detail}"));
         }
     }
+    // A fine via the engine fanned out between pads is judged as an ordinary via, so
+    // it takes the board's via floor where the copper around it leaves room.
+    match island_vias::grow_undersized_vias(&candidate.candidate_path) {
+        Ok(0) => {}
+        Ok(grown) => info!("enlarged {grown} via(s) outside a pad to the board's via floor"),
+        Err(detail) => warn!("undersized vias were not enlarged: {detail}"),
+    }
     match island_vias::drop_edge_tracks(&candidate.candidate_path, &request.ground_nets) {
         Ok(0) => {}
         Ok(dropped) => info!(
