@@ -44,9 +44,9 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | Parts in the BOM        | 63 lines: 56 parts with manufacturer, MPN, rating, datasheet and order number, and 7 board features with no part identity (2 mounting holes, 5 test points). |
 | Parts placed in the CPL | 56                                                                                                                                                           |
 | Nets                    | 31, all routed                                                                                                                                               |
-| Track segments          | 366                                                                                                                                                          |
+| Track segments          | 371                                                                                                                                                          |
 | Vias                    | 83: 18 at 0.35/0.2 mm, 16 at 0.46/0.2 mm, 49 at 0.6/0.3 mm.                                                                                                  |
-| Track length            | 979.8 mm                                                                                                                                                    |
+| Track length            | 980.2 mm                                                                                                                                                    |
 | Zones and planes        | `+3V3` is poured on the inner layers and ground on the outer layers. The 1.2 V core rail and the PLL supply are routed.                                      |
 | USB-C placement         | `J1` sits on the left edge with its opening facing out (rotation 270). `escape { off }` is set on `J1`, which is not a ball grid.                            |
 | BGA escape              | `escape { method underpad }` on `U1`. The 18 vias at 0.35/0.2 mm are filled and capped vias in the ball pads.                                                |
@@ -67,7 +67,7 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | Routing engine policy                | `rules_below_board_floor: none reported`           | The routing record states no rule was below the board floor. |
 | Routing engine via counts          | `claimed_total_vias: 30`, `claimed_via_in_pad: 33` | These count only the vias its own routing and fanout steps placed. Synth's later steps add plane, return and stitch vias and move vias out of pads that do not declare an under-pad escape. The Layout table gives the delivered values. |
 | Synth DFM check                      | 1 Danger, 3 warnings on copper                     | Danger: `U1.A1` to a via is 0.078 mm, under Synth's 0.100 mm and JLCPCB's 0.0889 mm minimum. Warnings: 3 vias with a trace 0.236 to 0.242 mm from the hole, under 0.280 mm. The check only warns by default. Silkscreen findings are also listed in the verification report. |
-| Synth build                          | `main` `a36584fc` plus unmerged fixes              | The export used #529, #531 and #532, all unmerged. A plain `main` build does not reproduce this package. |
+| Synth build                          | `main` `c7a5c0cb`                                  | A plain `main` build with no extra branches. It includes #529, #531 and #532. |
 
 ### Design figures
 
