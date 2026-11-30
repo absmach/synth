@@ -467,10 +467,10 @@ enum Command {
     /// against the baseline the router was given, connectivity re-derived
     /// from copper, and `kicad-cli pcb drc` with zones refilled.
     ///
-    /// The selected external router generates the copper, falling back to the
-    /// workspace's own router when none is installed. Dumps the routing run
-    /// record as JSON to stdout, and exits with the validation error code
-    /// unless the board is fabrication-ready.
+    /// The selected external router generates the copper; when it is not
+    /// installed the run reports `router_unavailable` with no DRC counts.
+    /// Dumps the routing run record as JSON to stdout, and exits with the
+    /// validation error code unless the board is fabrication-ready.
     Drc {
         /// Path to a `.synth` source file.
         input: PathBuf,
@@ -538,6 +538,11 @@ enum Command {
         input: PathBuf,
         #[arg(long, value_name = "DIR")]
         registry: Option<PathBuf>,
+        /// External router the DRC and manufacturing stages use. Unset, each
+        /// stage resolves its own engine; `SYNTH_QUALIFY_ROUTER` still pins
+        /// the engine a qualification run records and outranks this flag.
+        #[arg(long, value_enum)]
+        router: Option<ExternalRouter>,
         /// Run the manufacturing export gate as well as source, simulation and
         /// DRC checks.
         #[arg(long)]
@@ -1379,6 +1384,7 @@ fn main() -> ExitCode {
         Command::Check {
             input,
             registry,
+            router,
             fab,
             allow_unverified_parts,
             override_exception,
@@ -1390,6 +1396,7 @@ fn main() -> ExitCode {
                 Ok(exception) => check(
                     &input,
                     registry.as_deref(),
+                    router,
                     fab,
                     allow_unverified_parts,
                     Some(&exception),
@@ -1401,6 +1408,7 @@ fn main() -> ExitCode {
             _ => check(
                 &input,
                 registry.as_deref(),
+                router,
                 fab,
                 allow_unverified_parts,
                 None,
@@ -1972,6 +1980,7 @@ fn unverified_claims(source: &[u8], input: &Path, registry: Option<&Path>) -> Ve
 fn check(
     input: &Path,
     registry: Option<&Path>,
+    router: Option<ExternalRouter>,
     fab: bool,
     allow_unverified_parts: bool,
     exception: Option<&release::Exception>,
@@ -2041,6 +2050,15 @@ fn check(
     std::fs::create_dir_all(&work)?;
 
     let base = vec!["--jobs".to_string(), "1".to_string()];
+    // An explicit `--router` is forwarded to the stages that generate copper.
+    // Unset, no flag is passed and each stage resolves its own engine, so a
+    // qualification run's `SYNTH_QUALIFY_ROUTER` pin stays authoritative.
+    let router_args: Vec<String> = router.map_or_default(|engine| {
+        let possible = engine
+            .to_possible_value()
+            .expect("a selected router has a clap value name");
+        vec!["--router".to_string(), possible.get_name().to_string()]
+    });
 
     let mut validate_args = base.clone();
     validate_args.extend([
@@ -2075,6 +2093,7 @@ fn check(
         if let Some(dir) = registry {
             drc_args.extend(["--registry".into(), dir.display().to_string()]);
         }
+        drc_args.extend(router_args.iter().cloned());
         // The stage routes the board with the selected external engine and
         // then runs `kicad-cli pcb drc`, so its budget is the stage budget,
         // not a parse-and-print one.
@@ -2159,6 +2178,7 @@ fn check(
         if allow_unverified_parts {
             export_args.push("--allow-unverified-parts".into());
         }
+        export_args.extend(router_args.iter().cloned());
         let (export_output, export_timed_out) = run_check_child(&exe, &export_args, budget)?;
         fab_pass = !export_timed_out && export_output.status.success();
         let native = std::fs::read_to_string(&verification_path)
