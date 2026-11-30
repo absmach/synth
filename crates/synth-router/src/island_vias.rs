@@ -1368,7 +1368,16 @@ fn declared_via_floors(candidate: &Path) -> ViaDeclarations {
     let rules = std::fs::read_to_string(candidate.with_extension("kicad_pro"))
         .ok()
         .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
-        .and_then(|value| value.get("design_settings")?.get("rules").cloned());
+        .and_then(|value| {
+            // KiCad 10 keeps the design settings under `board`; older files and the
+            // tests keep them at the top.
+            value
+                .get("board")
+                .and_then(|board| board.get("design_settings"))
+                .or_else(|| value.get("design_settings"))?
+                .get("rules")
+                .cloned()
+        });
     let nm = |key: &str| {
         rules
             .as_ref()
@@ -4658,6 +4667,22 @@ mod tests {
             "the moved via takes the floor"
         );
         assert_eq!(moved.vias[0].drill_nm, 200_000, "the drill is unchanged");
+    }
+
+    #[test]
+    fn via_floors_are_read_from_the_boards_own_design_settings() {
+        let dir = std::env::temp_dir().join(format!("via-floors-board-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("board.kicad_pcb");
+        std::fs::write(
+            dir.join("board.kicad_pro"),
+            r#"{"board":{"design_settings":{"rules":{"min_via_diameter":0.46,"min_via_annular_width":0.13,"min_through_hole_diameter":0.2}}}}"#,
+        )
+        .unwrap();
+        let floors = declared_via_floors(&path);
+        assert_eq!(floors.min_via_nm, 460_000);
+        assert_eq!(floors.min_annular_nm, 130_000);
+        assert_eq!(floors.min_hole_nm, 200_000);
     }
 
     #[test]
