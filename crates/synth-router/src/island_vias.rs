@@ -2785,6 +2785,7 @@ fn moved_via_size_nm(size_nm: i64, drill_nm: i64, floors: &ViaDeclarations) -> i
 ///
 /// # Errors
 /// When the board cannot be read, parsed or written.
+#[allow(clippy::cast_precision_loss)]
 pub fn grow_undersized_vias(candidate: &Path) -> Result<usize, String> {
     let text = std::fs::read_to_string(candidate)
         .map_err(|e| format!("could not read {}: {e}", candidate.display()))?;
@@ -2816,7 +2817,7 @@ pub fn grow_undersized_vias(candidate: &Path) -> Result<usize, String> {
         // repair passes keep when they place a new via: this via is already here.
         let need = radius + gap;
         let room = board.pads().all(|pad| {
-            pad.net == via.net || pad.signed_distance_nm(via.at) as f64 / NM_PER_MM >= need - EPS
+            pad.net == via.net || pad.signed_distance_nm(via.at) / NM_PER_MM >= need - EPS
         }) && keepout
             .tracks
             .iter()
