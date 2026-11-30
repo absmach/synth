@@ -200,7 +200,11 @@ const ORDERING_RETRIES: [&str; 3] = ["inside_out", "original", "bus"];
 fn retry_orderings(request: &RouteRequest) -> &'static [&'static str] {
     if request.engine != RouterEngine::KiCadRoutingTools
         || request.kicad_routing_tools.ordering.is_some()
+        || request.kicad_routing_tools.fast
     {
+        // A fast run is one diagnosis pass. Repeating the whole chain in
+        // three more net orders is exactly the cost the mode exists to
+        // avoid; a net left open is the signal, not something to hide.
         return &[];
     }
     &ORDERING_RETRIES[..ordering_retries().min(ORDERING_RETRIES.len())]
@@ -553,6 +557,29 @@ fn with_diff_pair_findings(
     verdict
 }
 
+/// Record that a fast route skipped the passes a shipping board needs.
+///
+/// An unavailable check rather than a blocking one: the copper may be fine,
+/// but the passes that would have rescued a stranded net or finalised the
+/// planes did not run. `state_for_verdict` therefore maps this to
+/// `ReviewRequired`, and the candidate is retained rather than installed
+/// over the un-routed baseline.
+fn with_fast_findings(
+    request: &RouteRequest,
+    mut verdict: validate::FabricationVerdict,
+) -> validate::FabricationVerdict {
+    if request.kicad_routing_tools.fast {
+        verdict.fabrication_ready = false;
+        verdict.unavailable_checks.push(
+            "fast route: KRT ran --quick 2 and Synth skipped the net-order retries; \
+             the shipping passes (net rescue, terminal escalation, plane finalize, \
+             copper cleanup) were not performed"
+                .to_string(),
+        );
+    }
+    verdict
+}
+
 /// Say what the post-routing silkscreen pass did, and return the findings that
 /// must reach the verdict. A hidden designator is a blocking finding: a board
 /// with an unreadable reference is not fabrication-ready. A pass that could not
@@ -728,6 +755,13 @@ pub fn finalize_candidate(
         None => Vec::new(),
     };
     let verdict = with_diff_pair_findings(verdict, skew_findings);
+    // `--quick` routes to judge, not to ship: the engine skips its net
+    // rescue, terminal escalation, plane finalize and shipping polish. A
+    // fast board may be perfectly clean under the checks that did run, but
+    // nobody has performed the checks that were skipped, so it can never be
+    // promotion-ready. Record that as an unavailable check (review, not a
+    // blocking failure) and leave the candidate on disk for inspection.
+    let verdict = with_fast_findings(request, verdict);
 
     let state = RouteReport::state_for_verdict(&verdict);
 
@@ -1039,6 +1073,44 @@ mod repair_tests {
         );
     }
 
+    /// `--quick` omits passes a shipping board needs. Even a candidate the
+    /// remaining checks call clean must stop at review, never at `routed`.
+    #[test]
+    fn a_fast_route_can_never_be_fabrication_ready() {
+        let dir = std::env::temp_dir();
+        let mut request = RouteRequest::new(
+            &dir.join("demo.kicad_pcb"),
+            &dir,
+            RouterEngine::KiCadRoutingTools,
+        );
+        request.kicad_routing_tools.fast = true;
+        let verdict = with_fast_findings(&request, FabricationVerdict::ready());
+        assert!(!verdict.fabrication_ready);
+        assert!(verdict.blocking_reasons.is_empty());
+        assert!(
+            verdict
+                .unavailable_checks
+                .iter()
+                .any(|check| check.contains("fast route: KRT ran --quick 2"))
+        );
+        assert_eq!(
+            RouteReport::state_for_verdict(&verdict),
+            RouteState::ReviewRequired
+        );
+    }
+
+    #[test]
+    fn a_slow_route_keeps_a_verdict_unchanged() {
+        let dir = std::env::temp_dir();
+        let request = RouteRequest::new(
+            &dir.join("demo.kicad_pcb"),
+            &dir,
+            RouterEngine::KiCadRoutingTools,
+        );
+        let verdict = with_fast_findings(&request, FabricationVerdict::ready());
+        assert_eq!(verdict, FabricationVerdict::ready());
+    }
+
     #[test]
     fn an_island_the_repair_could_not_tie_blocks_the_candidate() {
         let verdict = with_repair_findings(
@@ -1207,6 +1279,21 @@ mod order_tests {
         assert!(retry_orderings(&request).is_empty());
         request.kicad_routing_tools.ordering = None;
         request.engine = RouterEngine::Freerouting;
+        assert!(retry_orderings(&request).is_empty());
+    }
+
+    /// A fast run is one diagnosis pass: repeating it in three net orders
+    /// would multiply the cost it exists to avoid, and the open nets it
+    /// reports are the congestion signal rather than something to retry away.
+    #[test]
+    fn a_fast_run_is_not_retried_in_other_net_orders() {
+        let dir = std::env::temp_dir();
+        let mut request = RouteRequest::new(
+            &dir.join("demo.kicad_pcb"),
+            &dir,
+            RouterEngine::KiCadRoutingTools,
+        );
+        request.kicad_routing_tools.fast = true;
         assert!(retry_orderings(&request).is_empty());
     }
 

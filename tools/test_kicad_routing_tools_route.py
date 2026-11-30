@@ -38,11 +38,12 @@ sys.exit(step.get("exit", 0))
 """
 
 
-def run_adapter(summaries, extra=(), calls_out=None):
+def run_adapter(summaries, extra=(), calls_out=None, stats_out=None):
     """Run the adapter against the stub; return (exit code, via costs requested).
 
     Each step is a summary, or `{"summary": ..., "exit": n, "board": bool}`;
-    a `None` summary means the attempt writes no report, `board: False` no board."""
+    a `None` summary means the attempt writes no report, `board: False` no board.
+    `stats_out` receives the parsed summary the adapter annotated and kept."""
     with tempfile.TemporaryDirectory() as tmp:
         repo = Path(tmp) / "krt"
         (repo / "py_router").mkdir(parents=True)
@@ -69,6 +70,9 @@ def run_adapter(summaries, extra=(), calls_out=None):
         calls = (repo / "py_router" / "calls.log").read_text().splitlines()
         if calls_out is not None:
             calls_out.extend(calls)
+        if stats_out is not None:
+            stats = Path(tmp) / "out.krt-stats.json"
+            stats_out.append(json.loads(stats.read_text()) if stats.exists() else None)
         costs = [
             line.split("--via-cost ")[1].split()[0] if "--via-cost" in line else "default"
             for line in calls
@@ -97,7 +101,7 @@ print("JSON_SUMMARY: " + json.dumps({
 """
 
 
-def run_perimeter(plan=None, summaries=None):
+def run_perimeter(plan=None, summaries=None, extra=()):
     """Run the adapter with one perimeter package; return (exit code, last route input, qfn calls)."""
     with tempfile.TemporaryDirectory() as tmp:
         repo = Path(tmp) / "krt"
@@ -113,7 +117,7 @@ def run_perimeter(plan=None, summaries=None):
         done = subprocess.run(
             [sys.executable, str(ADAPTER), str(board), str(Path(tmp) / "out.kicad_pcb"),
              "--repo", str(repo), "--python", sys.executable,
-             "--perimeter-component", "U2"],
+             "--perimeter-component", "U2", *extra],
             capture_output=True, text=True, check=False,
         )
         routed = (repo / "py_router" / "calls.log").read_text().splitlines()[-1].split()[0]
@@ -781,6 +785,56 @@ class StagedAdapterTest(unittest.TestCase):
             )
             self.assertEqual(done.returncode, 4, done.stderr)
             self.assertFalse(output.exists())
+
+
+class FastModeTest(unittest.TestCase):
+    """A diagnosis route is one KRT pass, with no ladder and no second pass."""
+
+    def test_fast_routes_once_with_quick_and_the_engines_own_via_cost(self):
+        calls, stats = [], []
+        code, costs = run_adapter(
+            [CLEAN], extra=("--fast",), calls_out=calls, stats_out=stats
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(len(calls), 1, calls)
+        self.assertIn("--quick 2", calls[0])
+        self.assertNotIn("--via-cost", calls[0])
+        self.assertEqual(costs, ["default"])
+        self.assertTrue(stats[0]["fast"])
+        self.assertEqual(stats[0]["quick_level"], 2)
+
+    def test_an_explicit_via_cost_is_used_once_in_fast_mode(self):
+        calls = []
+        code, costs = run_adapter(
+            [CLEAN], extra=("--fast", "--via-cost", "250"), calls_out=calls
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(len(calls), 1, calls)
+        self.assertIn("--via-cost 250", calls[0])
+        self.assertEqual(costs, ["250"])
+
+    def test_fast_does_not_hide_an_open_net_in_a_second_pass(self):
+        calls = []
+        bad = {"summary": {"successful": 1, "failed": 1, "failed_single": ["N1"]}}
+        code, costs = run_adapter([bad], extra=("--fast",), calls_out=calls)
+        self.assertEqual(code, 3, "the engine's own policy gate rejects open nets")
+        self.assertEqual(len(calls), 1, "no via-cost retry in fast mode")
+        self.assertEqual(costs, ["default"])
+
+    def test_fast_skips_the_perimeter_retry(self):
+        _, routed, calls = run_perimeter(
+            summaries=[FAILED], extra=("--fast",)
+        )
+        self.assertEqual(routed, "in.kicad_pcb")
+        self.assertEqual(calls, [], "no second pass after the failed route")
+
+    def test_a_shipping_route_is_unchanged(self):
+        calls = []
+        code, costs = run_adapter([FAILED, CLEAN], calls_out=calls)
+        self.assertEqual(code, 0)
+        self.assertEqual(len(calls), 2, "the via-cost ladder still runs")
+        self.assertEqual(costs, ["1000", "default"])
+        self.assertNotIn("--quick", calls[0])
 
 
 if __name__ == "__main__":

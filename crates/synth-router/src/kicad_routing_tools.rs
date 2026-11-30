@@ -66,6 +66,12 @@ pub struct KrtReport {
     /// `default` for the engine's own.
     #[serde(default)]
     pub via_cost: Option<String>,
+    /// Written by the adapter's helper when it ran in diagnosis-speed mode.
+    #[serde(default)]
+    pub fast: Option<bool>,
+    /// `--quick` level KRT was given; 0 for a shipping route.
+    #[serde(default)]
+    pub quick_level: Option<u8>,
 }
 
 impl KrtReport {
@@ -277,6 +283,13 @@ pub fn build_command(
     if let Some(ordering) = &options.ordering {
         args.extend(["--ordering".to_string(), ordering.clone()]);
     }
+    if options.fast {
+        // Reaches the helper, which turns it into KRT's `--quick 2` and
+        // drops the retry ladders. It must not be inferred from a short
+        // wall clock: an operator who lowers --router-timeout still wants
+        // a shipping route if it finishes in time.
+        args.push("--fast".to_string());
+    }
     args
 }
 
@@ -444,6 +457,10 @@ pub fn route(request: &RouteRequest) -> Result<Candidate, RouterFailure> {
     settings.insert(
         "wall_clock_secs".to_string(),
         request.limits.wall_clock.as_secs().to_string(),
+    );
+    settings.insert(
+        "fast".to_string(),
+        request.kicad_routing_tools.fast.to_string(),
     );
     // Discovery ran KRT's own capability manifest before this point, so the
     // run record can say the checkout was verified rather than merely found.
@@ -647,6 +664,13 @@ pub fn statistics_from(
             "claimed_via_in_pad".to_string(),
             report.via_in_pad.count.to_string(),
         );
+        if report.fast.unwrap_or(false) {
+            findings.insert("fast_mode".to_string(), "true".to_string());
+            findings.insert(
+                "quick_level".to_string(),
+                report.quick_level.unwrap_or(0).to_string(),
+            );
+        }
         let below = report.below_floor();
         findings.insert(
             "rules_below_board_floor".to_string(),
@@ -838,6 +862,7 @@ mod tests {
                 strict_sizes: true,
                 ordering: None,
                 via_cost: None,
+                fast: false,
             },
             ..request()
         };
@@ -1157,6 +1182,37 @@ mod tests {
         );
         // Absent, the helper keeps its own 1000-then-default ladder.
         assert!(!argv(&request()).contains("--via-cost"));
+    }
+
+    /// Fast mode is explicit: the adapter asks the helper for one quick pass
+    /// and does not put its own via-cost ladder on top of it.
+    #[test]
+    fn a_fast_request_asks_for_one_quick_pass() {
+        let mut fast = request();
+        fast.kicad_routing_tools.fast = true;
+        let joined = argv(&fast);
+        assert!(joined.contains("--fast"), "{joined}");
+        assert!(
+            !joined.contains("--via-cost"),
+            "the helper must not run its via-cost ladder in fast mode: {joined}"
+        );
+        assert!(
+            !argv(&request()).contains("--fast"),
+            "the default route stays a shipping route"
+        );
+    }
+
+    #[test]
+    fn a_fast_report_records_the_quick_level() {
+        let report: KrtReport = serde_json::from_str(
+            r#"{"successful": 7, "failed": 2, "fast": true, "quick_level": 2}"#,
+        )
+        .expect("parses");
+        assert_eq!(report.fast, Some(true));
+        assert_eq!(report.quick_level, Some(2));
+        let findings = statistics_from(None, Some(&report)).engine_findings;
+        assert_eq!(findings.get("fast_mode").map(String::as_str), Some("true"));
+        assert_eq!(findings.get("quick_level").map(String::as_str), Some("2"));
     }
 
     #[test]
