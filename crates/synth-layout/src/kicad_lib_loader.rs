@@ -173,8 +173,9 @@ fn extract_balanced_sub_block(text: &str) -> Option<String> {
 /// exporter must agree on this offset or the wires miss the pins.
 pub const UNIT_PITCH_MM: f64 = 12.7;
 
-/// Clear space kept between two stacked units, in mm: two grid squares.
-const UNIT_GAP_MM: f64 = 5.08;
+/// Clear space kept between two stacked units, in mm: room for the power
+/// symbols on the edge pins and the unit label.
+const UNIT_GAP_MM: f64 = 12.7;
 
 /// Offset of unit `unit` (1-based) of the symbol `lib_id` from the package
 /// anchor, in KiCad sheet coordinates (y grows downward, so units stack
@@ -184,11 +185,36 @@ const UNIT_GAP_MM: f64 = 5.08;
 /// fixed [`UNIT_PITCH_MM`].
 #[must_use]
 pub fn unit_offset_mm(lib_id: &str, unit: u32) -> (f64, f64) {
+    let dy = raw_unit_offset(lib_id, unit);
+    let count = symbol_units(lib_id).map_or(1, |(_, count)| count);
+    if count < 2 {
+        return (0.0, dy);
+    }
+    // The placer reserves a box centred on the anchor, as tall as the first
+    // unit plus the whole stack. Drawing the stack downward from the anchor
+    // left the upper half of that box blank, so a tall stack is centred on the
+    // anchor instead, in whole grid steps. A short stack (a dual op-amp) leaves
+    // too little blank to matter and keeps its place.
+    let height = raw_unit_offset(lib_id, count);
+    if height < TALL_STACK_MM {
+        return (0.0, dy);
+    }
+    let half = (height / 2.0 / UNIT_CENTRE_GRID_MM).round() * UNIT_CENTRE_GRID_MM;
+    (0.0, dy - half)
+}
+
+/// Stack height, in mm, from which the stack is centred on its anchor.
+const TALL_STACK_MM: f64 = UNIT_PITCH_MM * 4.0;
+
+/// Grid the centred stack snaps to, in mm: pins stay on the 1.27 mm grid.
+const UNIT_CENTRE_GRID_MM: f64 = 2.54;
+
+/// Offset of a unit from the first unit, before the stack is centred.
+fn raw_unit_offset(lib_id: &str, unit: u32) -> f64 {
     let index = unit.saturating_sub(1) as usize;
-    let dy = unit_stack_offsets(lib_id)
+    unit_stack_offsets(lib_id)
         .and_then(|offsets| offsets.get(index).copied())
-        .unwrap_or_else(|| f64::from(unit.saturating_sub(1)) * UNIT_PITCH_MM);
-    (0.0, dy)
+        .unwrap_or_else(|| f64::from(unit.saturating_sub(1)) * UNIT_PITCH_MM)
 }
 
 /// The offset of every unit of `lib_id`, in order, from the pin extents of its
@@ -242,6 +268,26 @@ fn unit_stack_offsets_uncached(lib_id: &str) -> Option<Vec<f64>> {
     Some(offsets)
 }
 
+/// The pin extent of one unit of a multi-unit symbol as `(min_y, max_y)` in
+/// library coordinates (y up) from the unit's own origin. `None` for a
+/// single-unit symbol, a unit without pins, or unreadable pins.
+#[must_use]
+pub fn unit_pin_extent_mm(lib_id: &str, unit: u32) -> Option<(f64, f64)> {
+    let (units, count) = symbol_units(lib_id)?;
+    if count < 2 {
+        return None;
+    }
+    let positions = pin_positions(lib_id)?;
+    let slot = unit.saturating_sub(1).min(count - 1);
+    units
+        .iter()
+        .filter(|(_, u)| u.saturating_sub(1).min(count - 1) == slot)
+        .filter_map(|(number, _)| positions.get(number).map(|&(_, y, _)| y))
+        .fold(None, |acc: Option<(f64, f64)>, y| {
+            Some(acc.map_or((y, y), |(lo, hi)| (lo.min(y), hi.max(y))))
+        })
+}
+
 /// The height the stack of units of `lib_id` adds below its first unit, in mm.
 #[must_use]
 pub fn unit_stack_height_mm(lib_id: &str) -> f64 {
@@ -256,7 +302,7 @@ pub fn unit_stack_height_mm(lib_id: &str) -> f64 {
         return *hit;
     }
     let count = symbol_units(lib_id).map_or(1, |(_, count)| count);
-    let height = unit_offset_mm(lib_id, count).1;
+    let height = raw_unit_offset(lib_id, count);
     guard.insert(lib_id.to_string(), height);
     height
 }
@@ -932,6 +978,26 @@ mod unit_tests {
             "units A and B sit {} mm apart, tighter than {UNIT_PITCH_MM}",
             unit_offset_mm(lib, 2).1
         );
+    }
+
+    #[test]
+    fn a_tall_stack_is_centred_on_its_anchor() {
+        let lib = "FPGA_Lattice:ICE40HX4K-TQ144";
+        // Skipped when KiCad's bundled libraries are not installed.
+        let Some((_, count)) = symbol_units(lib) else {
+            return;
+        };
+        let first = unit_offset_mm(lib, 1).1;
+        let last = unit_offset_mm(lib, count).1;
+        // The reserved box is centred on the anchor, so the stack spans the
+        // anchor evenly (to one grid step) instead of hanging below it.
+        assert!(first < 0.0, "the first unit sits above the anchor: {first}");
+        assert!(
+            (first + last).abs() <= UNIT_CENTRE_GRID_MM + 1e-9,
+            "units run {first}..{last} mm, not centred on the anchor"
+        );
+        // The height the placer reserves is the stack's own, as before.
+        assert!(((last - first) - unit_stack_height_mm(lib)).abs() < 1e-9);
     }
 
     #[test]
