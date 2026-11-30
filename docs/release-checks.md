@@ -1,6 +1,6 @@
 # Release checks
 
-For CI and agent workflows, `synth check DESIGN.synth --json` is the single deterministic gate for compiler validation, DRC, and simulation when a testbench exists. Add `--fab` to require a complete KiCad manufacturing export and receive SHA-256 hashes for the emitted files. A timed-out or unavailable physical stage is reported as `unknown` and blocks the command; it is never treated as a pass.
+For CI and agent workflows, `synth check DESIGN.synth --json` is the single deterministic gate for compiler validation, DRC, and simulation when a testbench exists. Add `--fab` to require a complete KiCad manufacturing export and receive SHA-256 hashes for the emitted files. `--router <engine>` selects the engine the DRC and manufacturing stages route with, so a gate run names the engine behind its DRC counts; when it is omitted the stages resolve their own engine. A timed-out or unavailable physical stage is reported as `unknown` and blocks the command; it is never treated as a pass.
 
 ## Simulation stage
 
