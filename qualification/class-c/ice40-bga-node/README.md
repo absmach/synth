@@ -38,7 +38,7 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 
 | Item                    | Value                                                                                                                                                        |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Outline                 | 59.9 x 45.7 mm                                                                                                                                               |
+| Outline                 | 59.9 x 43.5 mm                                                                                                                                               |
 | Copper layers           | 6                                                                                                                                                            |
 | Stackup                 | `manufacturer "jlc-advanced"` (the JLCPCB tier with the 0.2 mm drill and via-in-pad on six layers) and `requires via_in_pad`.                                |
 | Parts in the BOM        | 63 lines: 56 parts with manufacturer, MPN, rating, datasheet and order number, and 7 board features with no part identity (2 mounting holes, 5 test points). |
