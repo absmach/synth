@@ -136,7 +136,7 @@ board "ice40_bga_node" {
 
   group "LEDS" color "#ca8a04" {
     component R7: resistor "r_generic_0603" value "1k"
-    component D2: led "led_green_0603"
+    component D2: led "ltst_c190kgkt"
     component R8: resistor "r_generic_0603" value "1k"
     component D3: led "led_amber_0603"
     component Q2: transistor "ao3400a_nmos" { placement_hint { near: "D3" priority: hard } }
