@@ -2514,7 +2514,7 @@ fn move_vias_off_pads_with(candidate: &Path, spare: &BTreeSet<String>) -> Result
         };
         out = move_via_in_text(&out, from, to);
         if moved_size_nm != via.size_nm {
-            out = resize_via_in_text(&out, to, nm_to_mm(moved_size_nm));
+            out = resize_via_in_text(&out, to, &mm(moved_size_nm));
         }
         if let Some(layer) = &stub_layer {
             out = add_stub(&out, &board, &net, layer, pad_centre, to);
@@ -2792,6 +2792,7 @@ pub fn grow_undersized_vias(candidate: &Path) -> Result<usize, String> {
     let board = PcbBoard::parse(&text).map_err(|e| e.to_string())?;
     let floors = declared_via_floors(candidate);
     let gap = declared_clearance_mm(candidate).unwrap_or(VIA_GAP_MM);
+    let edge_gap = declared_edge_clearance_mm(candidate).unwrap_or(DEFAULT_EDGE_CLEARANCE_MM);
     let mut out = text.clone();
     let mut grown: Vec<((f64, f64), f64)> = Vec::new();
     for via in &board.vias {
@@ -2802,8 +2803,13 @@ pub fn grow_undersized_vias(candidate: &Path) -> Result<usize, String> {
         let Some(net) = net_of(&board, via.net, via.net_name.as_ref()) else {
             continue;
         };
+        // Nets are compared by name: a KiCad 10 board writes `(net "GND")` with no
+        // code, so every pad and via on it has `net == None`.
+        let own_pad = |pad: &crate::pcb_read::Pad| {
+            net_of(&board, pad.net, pad.net_name.as_ref()).as_deref() == Some(net.as_str())
+        };
         let in_own_pad = board.pads().any(|pad| {
-            pad.net == via.net
+            own_pad(pad)
                 && (pad.kind == "thru_hole" || pad.layers.iter().any(|l| via.layers.contains(l)))
                 && pad.signed_distance_nm(via.at) <= (via.drill_nm / 2) as f64
         });
@@ -2816,23 +2822,29 @@ pub fn grow_undersized_vias(candidate: &Path) -> Result<usize, String> {
         // The copper clearance the board asks of any net, not the wider margin the
         // repair passes keep when they place a new via: this via is already here.
         let need = radius + gap;
-        let room = board.pads().all(|pad| {
-            pad.net == via.net || pad.signed_distance_nm(via.at) / NM_PER_MM >= need - EPS
-        }) && keepout
-            .tracks
-            .iter()
-            .all(|(a, b, half)| point_segment(at, *a, *b) >= need + half - EPS)
+        let room = board
+            .pads()
+            .all(|pad| own_pad(pad) || pad.signed_distance_nm(via.at) / NM_PER_MM >= need - EPS)
+            && keepout
+                .tracks
+                .iter()
+                .all(|(a, b, half)| point_segment(at, *a, *b) >= need + half - EPS)
             && keepout.vias.iter().all(|(other_at, other)| {
                 (other_at.0 - at.0).hypot(other_at.1 - at.1) < 0.002
                     || (other_at.0 - at.0).hypot(other_at.1 - at.1) >= need + other - EPS
             })
             && grown.iter().all(|(other_at, other)| {
                 (other_at.0 - at.0).hypot(other_at.1 - at.1) >= need + other - EPS
-            });
+            })
+            && clear_of_outline(&board, at, radius, edge_gap)
+            && keepout
+                .no_via_areas
+                .iter()
+                .all(|area| !area.contains(at) && area.edge_distance(at) >= radius - EPS);
         if !room {
             continue;
         }
-        out = resize_via_in_text(&out, at, nm_to_mm(want_nm));
+        out = resize_via_in_text(&out, at, &mm(want_nm));
         grown.push((at, radius));
     }
     if !grown.is_empty() {
@@ -2842,8 +2854,8 @@ pub fn grow_undersized_vias(candidate: &Path) -> Result<usize, String> {
     Ok(grown.len())
 }
 
-/// `text` with the size of the via at `at` set to `size_mm`.
-fn resize_via_in_text(text: &str, at: (f64, f64), size_mm: f64) -> String {
+/// `text` with the size of the via at `at` set to `size_mm`, already formatted.
+fn resize_via_in_text(text: &str, at: (f64, f64), size_mm: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(i) = rest.find("(via") {
@@ -2858,7 +2870,7 @@ fn resize_via_in_text(text: &str, at: (f64, f64), size_mm: f64) -> String {
             Some(k) if here => {
                 let after = &head[k + 6..];
                 let close = after.find(')').unwrap_or(after.len());
-                let _ = write!(out, "{}{size_mm:.6}{}", &head[..k + 6], &after[close..]);
+                let _ = write!(out, "{}{size_mm}{}", &head[..k + 6], &after[close..]);
             }
             _ => out.push_str(head),
         }
@@ -4687,6 +4699,84 @@ mod tests {
         assert_eq!(floors.min_via_nm, 460_000);
         assert_eq!(floors.min_annular_nm, 130_000);
         assert_eq!(floors.min_hole_nm, 200_000);
+    }
+
+    /// A KiCad 10 board names every net and writes no net codes, so every pad and
+    /// via has `net == None`. A via beside a foreign pad must still be judged
+    /// against that pad.
+    #[test]
+    fn a_fine_via_on_a_name_only_board_is_judged_against_foreign_pads() {
+        let pad = |n: &str, x: f64, net: &str| {
+            format!(
+                "(pad \"{n}\" smd circle (at {x} 0) (size 0.35 0.35) (layers \"F.Cu\") (net \"{net}\"))"
+            )
+        };
+        let board = |gap: f64| {
+            format!(
+                r#"(kicad_pcb
+          (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+          (footprint "U" (at 10 10) (layer "F.Cu") {} {})
+          (via (at {} 10.0) (size 0.35) (drill 0.2) (layers "F.Cu" "B.Cu") (net "+3V3"))
+          (via (at 20.0 10.0) (size 0.35) (drill 0.2) (layers "F.Cu" "B.Cu") (net "+3V3"))
+        )"#,
+                pad("1", -0.6, "SIG_A"),
+                pad("2", 0.6, "SIG_B"),
+                10.0 + gap
+            )
+        };
+        let dir = std::env::temp_dir().join(format!("via-grow-names-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("board.kicad_pro"),
+            r#"{"board":{"design_settings":{"defaults":{"min_via_diameter":0.46,"min_via_annular_width":0.13},"rules":{"min_clearance":0.127}}},"net_settings":{"classes":[{"clearance":0.127}]}}"#,
+        )
+        .unwrap();
+        let path = dir.join("board.kicad_pcb");
+        // Pads 1.2 mm apart: a 0.35 mm via between them leaves 0.425 mm to each
+        // pad edge, but a 0.46 mm via needs 0.23 + 0.127 = 0.357 mm, so it grows.
+        std::fs::write(&path, board(0.0)).unwrap();
+        assert_eq!(grow_undersized_vias(&path), Ok(2), "both vias have room");
+        // Pads 0.8 mm apart leave only 0.225 mm to each pad edge: no room.
+        let tight = board(0.0)
+            .replace("(at -0.6 0)", "(at -0.4 0)")
+            .replace("(at 0.6 0)", "(at 0.4 0)");
+        std::fs::write(&path, tight).unwrap();
+        assert_eq!(
+            grow_undersized_vias(&path),
+            Ok(1),
+            "only the open via grows"
+        );
+        let after = PcbBoard::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let size_at = |x: f64| {
+            after
+                .vias
+                .iter()
+                .find(|v| (v.at.x_mm() - x).abs() < 0.01)
+                .map(|v| v.size_nm)
+        };
+        assert_eq!(size_at(10.0), Some(350_000), "no room beside foreign pads");
+        assert_eq!(size_at(20.0), Some(460_000));
+    }
+
+    #[test]
+    fn a_grown_via_keeps_clear_of_the_board_outline() {
+        let text = r#"(kicad_pcb
+          (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+          (gr_line (start 0 0) (end 10 0) (layer "Edge.Cuts"))
+          (gr_line (start 0 0) (end 0 10) (layer "Edge.Cuts"))
+          (via (at 0.4 5.0) (size 0.35) (drill 0.2) (layers "F.Cu" "B.Cu") (net "GND"))
+        )"#;
+        let dir = std::env::temp_dir().join(format!("via-grow-edge-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("board.kicad_pcb");
+        std::fs::write(&path, text).unwrap();
+        std::fs::write(
+            dir.join("board.kicad_pro"),
+            r#"{"board":{"design_settings":{"defaults":{"min_via_diameter":0.46,"min_via_annular_width":0.13}}}}"#,
+        )
+        .unwrap();
+        // 0.23 + 0.3 mm edge clearance is more than the 0.4 mm to the edge.
+        assert_eq!(grow_undersized_vias(&path), Ok(0));
     }
 
     #[test]
