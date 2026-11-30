@@ -196,6 +196,8 @@ impl KeptAttempt {
             request.candidate_path(),
             request.drc_report_path(),
             request.router_report_path(),
+            // KiCadRoutingTools, the only engine retried, writes its stats here.
+            request.krt_stats_path(),
         ] {
             let Some(name) = original.file_name() else {
                 continue;
@@ -1486,6 +1488,8 @@ mod order_tests {
             std::fs::write(attempt.candidate_path(), board).expect("candidate");
             std::fs::write(attempt.drc_report_path(), format!("{board} drc")).expect("drc");
             std::fs::write(attempt.router_report_path(), format!("{board} stats")).expect("stats");
+            std::fs::write(attempt.krt_stats_path(), format!("{board} krt stats"))
+                .expect("krt stats");
             if calls.get() == 1 {
                 judged_with(attempt, vec!["first finding".to_string()])
             } else {
@@ -1511,6 +1515,10 @@ mod order_tests {
             std::fs::read(request.router_report_path()).expect("router report"),
             b"first stats"
         );
+        assert_eq!(
+            std::fs::read(request.krt_stats_path()).expect("krt stats"),
+            b"first krt stats"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1526,6 +1534,8 @@ mod order_tests {
             std::fs::write(attempt.candidate_path(), board).expect("candidate");
             std::fs::write(attempt.drc_report_path(), format!("{board} drc")).expect("drc");
             std::fs::write(attempt.router_report_path(), format!("{board} stats")).expect("stats");
+            std::fs::write(attempt.krt_stats_path(), format!("{board} krt stats"))
+                .expect("krt stats");
             let mut judged = judged_with(attempt, vec!["same finding".to_string()]);
             judged.statistics.vias = 4;
             judged
@@ -1545,6 +1555,10 @@ mod order_tests {
         assert_eq!(
             std::fs::read(request.router_report_path()).expect("router report"),
             b"first stats"
+        );
+        assert_eq!(
+            std::fs::read(request.krt_stats_path()).expect("krt stats"),
+            b"first krt stats"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

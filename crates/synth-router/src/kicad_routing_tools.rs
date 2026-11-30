@@ -415,6 +415,21 @@ pub fn route(request: &RouteRequest) -> Result<Candidate, RouterFailure> {
         .open(&log_path)
     {
         use std::io::Write as _;
+        let header = format!(
+            "=== attempt: ordering {}, wall budget {}s, {} ===\n",
+            request
+                .kicad_routing_tools
+                .ordering
+                .as_deref()
+                .unwrap_or("default"),
+            request.limits.wall_clock.as_secs(),
+            if invocation.timed_out {
+                "timed out"
+            } else {
+                "finished"
+            },
+        );
+        let _ = log.write_all(header.as_bytes());
         let _ = log.write_all(invocation.combined_output().as_bytes());
     }
 
