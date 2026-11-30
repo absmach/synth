@@ -11032,15 +11032,15 @@
 			(uuid "bced5daa-534d-556c-a5b7-3cc64fa2a28d")
 		)
 		(embedded_fonts no)
-		(model "${KIPRJMOD}/../models/USB_C_Receptacle_HRO_TYPE-C-31-M-12.step"
+		(model "${KIPRJMOD}/../models/TYPE-C-31-M-12.step"
 			(offset
-				(xyz 0 0 -1.6)
+				(xyz 0 -1.05 0)
 			)
 			(scale
 				(xyz 1 1 1)
 			)
 			(rotate
-				(xyz 0 0 0)
+				(xyz 270 0 0)
 			)
 		)
 	)
