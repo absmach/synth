@@ -1586,7 +1586,14 @@ fn maze_route(
             if next.0.abs() > limit || next.1.abs() > limit || parent.contains_key(&next) {
                 continue;
             }
-            if free(at(next)) {
+            // A step is checked at its end and at three points along it, so a
+            // diagonal step cannot pass an obstacle's corner closer than the
+            // spacing of those points, about 0.009 mm, allows.
+            let (from, to) = (at(node), at(next));
+            let along_clear = [0.25_f64, 0.5, 0.75]
+                .iter()
+                .all(|t| free((from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t)));
+            if free(to) && along_clear {
                 parent.insert(next, node);
                 queue.push_back(next);
             }
@@ -1601,8 +1608,8 @@ fn maze_route(
 /// too along its whole length, so the tie never shorts the pad's neighbours.
 ///
 /// A fine pad is boxed in by its neighbours' tracks, so a straight track from
-/// its centre rarely reaches open copper. The track may bend once: it leaves
-/// the pad on a straight line, then runs to the via.
+/// its centre rarely reaches open copper. The track follows the free corridor
+/// from the pad to the via and bends as often as that corridor does.
 fn stub_tie(
     board: &PcbBoard,
     regions: &[Region],
@@ -1760,9 +1767,20 @@ fn spells_nets_by_code(text: &str, board: &PcbBoard) -> bool {
     !board.nets.is_empty() && !tracks_name_their_nets(text)
 }
 
-/// Whether the first track or via in `text` that carries a net writes it as a
-/// name, `(net "GND")`, rather than a code, `(net 1)`.
+/// Whether the board's copper writes its nets as names, `(net "GND")`, rather
+/// than as codes, `(net 1)`.
+///
+/// The first real track or via decides: only `(segment` and `(via` followed by
+/// whitespace count, so the board setup's `(via_min_size ...)` does not. A board
+/// with no tracks or vias yet is decided by its first pad that carries a net,
+/// which a KiCad 10 board writes as `(net 6 "GND")` and a name-only board as
+/// `(net "GND")`.
 pub(crate) fn tracks_name_their_nets(text: &str) -> bool {
+    let named = |start: usize| -> Option<bool> {
+        let window = &text[start..text.len().min(start + 400)];
+        let at = window.find("(net ")?;
+        Some(window[at + 5..].starts_with('"'))
+    };
     let mut from = 0;
     while let Some(rel) = text[from..]
         .find("(segment")
@@ -1771,11 +1789,26 @@ pub(crate) fn tracks_name_their_nets(text: &str) -> bool {
         .min()
     {
         let start = from + rel;
-        let window = &text[start..text.len().min(start + 400)];
-        if let Some(at) = window.find("(net ") {
-            return window[at + 5..].starts_with('"');
+        let tag_end = if text[start..].starts_with("(segment") {
+            8
+        } else {
+            4
+        };
+        let after = text[start + tag_end..].chars().next();
+        if after.is_some_and(char::is_whitespace)
+            && let Some(answer) = named(start)
+        {
+            return answer;
         }
-        from = start + 4;
+        from = start + tag_end;
+    }
+    let mut from = 0;
+    while let Some(rel) = text[from..].find("(pad ") {
+        let start = from + rel;
+        if let Some(answer) = named(start) {
+            return answer;
+        }
+        from = start + 5;
     }
     false
 }
@@ -3332,6 +3365,40 @@ mod tests {
                 (filled_polygon (layer "B.Cu") (pts (xy 0 0) (xy 40 0) (xy 40 20) (xy 0 20)))))
             "#
         )
+    }
+
+    #[test]
+    fn a_via_min_size_setting_does_not_decide_how_nets_are_spelled() {
+        // KiCad 8/9 setup writes `(via_min_size ...)` before the net table; the
+        // first real track names its net by code.
+        let text = "(kicad_pcb (setup (via_min_size 0.46) (net 0 \"\"))\n (segment (start 0 0) (end 1 0) (width 0.2) (layer \"F.Cu\") (net 1)))";
+        assert!(!tracks_name_their_nets(text));
+        let named = "(kicad_pcb (setup (via_min_size 0.46))\n (segment (start 0 0) (end 1 0) (width 0.2) (layer \"F.Cu\") (net \"GND\")))";
+        assert!(tracks_name_their_nets(named));
+    }
+
+    #[test]
+    fn a_board_with_no_copper_yet_is_decided_by_its_pads() {
+        let name_only =
+            "(kicad_pcb (footprint \"U\" (pad \"1\" smd rect (at 0 0) (size 1 1) (net \"GND\"))))";
+        assert!(tracks_name_their_nets(name_only));
+        let numbered = "(kicad_pcb (footprint \"U\" (pad \"1\" smd rect (at 0 0) (size 1 1) (net 6 \"GND\"))))";
+        assert!(!tracks_name_their_nets(numbered));
+    }
+
+    #[test]
+    fn a_maze_step_is_checked_along_its_length() {
+        // A one-node wall that only a mid-step sample can see: the diagonal from
+        // (0,0) to (1,1) passes it, so the route has to go round.
+        let wall = |p: (f64, f64)| (p.0 - 0.025).hypot(p.1 - 0.025) > 0.02;
+        let route = maze_route((0.0, 0.0), 1.0, &wall, &|p| {
+            (p.0 - 0.1).abs() < 1e-9 && (p.1 - 0.1).abs() < 1e-9
+        });
+        let route = route.expect("a route exists round the wall");
+        assert!(
+            route.len() > 2,
+            "the diagonal through the wall was refused: {route:?}"
+        );
     }
 
     #[test]
