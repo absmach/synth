@@ -881,6 +881,16 @@ fn place_for_export_default(
                 synth_place::passive_edge_margin_mm(&source),
             );
             synth_place::trim_outline_to_grid(&source, &mut best);
+            // The fitted outline is the same placement the export would have
+            // written before compaction, so a plane pad it blocks fails the
+            // export with its own PlaneFanoutError. Say so here, so that error
+            // is not read as a compaction regression.
+            if !pcb::plane_pad_rim_kept(&source, &best) {
+                eprintln!(
+                    "note: a plane pad has no stitching-via room even on the uncompacted \
+                     outline; the export will report the pad"
+                );
+            }
         }
     }
     Ok(best)

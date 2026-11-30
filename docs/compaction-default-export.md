@@ -35,8 +35,12 @@ stitching-via search for every declared-plane pad on the compacted placement:
 `plane_via_offset`, then via-in-pad where the board allows it, then
 `plane_via_past_tips`, in the exporter's order and against the vias already
 placed. When any pad gets no via, the export falls back to the fitted,
-uncompacted placement. The check calls the same functions as the exporter, so
-the two cannot drift. A pad close to one edge still compacts when its via can
+uncompacted placement, and that placement is checked the same way: if it is
+also blocked, a `note:` says the export will report the pad. The check and the
+exporter both plan each via through `PlaneStitching::plan` over the same rails
+and layers (`plane_rails`, `plane_rail_layers`), and the check records the
+radius of the via the exporter writes, a filled or micro land included, so the
+two cannot drift. A pad close to one edge still compacts when its via can
 move inward; a pad whose neighbours block every direction no longer slips
 through. Boards without a plane take the same path as before.
 

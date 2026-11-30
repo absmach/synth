@@ -571,20 +571,7 @@ pub fn build_pcb(
     // beside-pad via needs more clearance than that leaves. The export failed
     // and told the user to "allow via-in-pad explicitly", which nothing could
     // do — the CLI's flag is a router option and never reached here.
-    let process = synth_drc::ManufacturerProfile::from_name(
-        board.manufacturer.as_deref().unwrap_or("jlc-standard"),
-    );
-    let via_in_pad_allowed = board
-        .required_processes
-        .contains(&synth_ir::ProcessRequirement::ViaInPad)
-        && process.via_in_pad;
-    // The via is the process's own: its drill at least the minimum and its pad
-    // the drill plus two minimum annular rings.
-    let plane_via = PlaneVia::for_process(&process);
-    // The land of a via filled and capped in a pad, where the process offers one
-    // and a component declares the under-pad escape that makes it legal.
-    let pad_via = PlaneVia::for_via_in_pad(&process);
-    let filled_via = PlaneVia::for_filled_in_pad(&process);
+    let stitching = PlaneStitching::new(board);
     // One rail per layer. Pouring every plane net on every power layer puts
     // two rails at the same priority on the same copper, which is the
     // starvation described above with ground swapped out for a second rail:
@@ -598,33 +585,13 @@ pub fn build_pcb(
     // With a stride they take In1/In4, In2 and In3. Only when the rails
     // outnumber the layers does a layer carry two, and then each rail still
     // gets exactly one.
-    let rails: Vec<(u32, &synth_ir::Net)> = board
-        .netclasses
-        .iter()
-        .filter(|class| class.plane)
-        .flat_map(|class| {
-            board
-                .nets
-                .iter()
-                .filter(move |net| net.netclass.as_deref() == Some(class.name.as_str()))
-        })
-        .filter_map(|net| net_id_lookup.get(&net.id).copied().map(|id| (id, net)))
-        .collect();
+    let rails = plane_rails(board, &net_id_lookup);
 
     let mut plane_via_index = 0usize;
     let mut plane_stub_index = 0usize;
     if !power_layers.is_empty() {
         for (rail_index, (pcb_net, net)) in rails.iter().copied().enumerate() {
-            let rail_layers: Vec<&'static str> = if rails.len() >= power_layers.len() {
-                vec![power_layers[rail_index % power_layers.len()]]
-            } else {
-                power_layers
-                    .iter()
-                    .skip(rail_index)
-                    .step_by(rails.len())
-                    .copied()
-                    .collect()
-            };
+            let rail_layers = plane_rail_layers(&power_layers, rails.len(), rail_index);
             // A microvia can reach one plane layer. A rail that owns more than
             // one layer keeps the through via so every layer it pours is tied.
             let rail_microvia_layer = (rail_layers.len() == 1).then_some(rail_layers[0]);
@@ -643,47 +610,16 @@ pub fn build_pcb(
             }
             for target in plane_pad_targets(board, placement, net) {
                 let (pad, pad_layer) = (target.centre, target.layer);
-                let beside = plane_via_offset(
-                    pad,
-                    target.origin,
+                let plan = stitching.plan(
+                    board,
+                    &target,
                     placement.board_outline,
-                    &PlaneCopper {
-                        pads: &pad_rects,
-                        vias: &placed_vias,
-                    },
-                    &plane_via,
+                    &pad_rects,
+                    &placed_vias,
+                    rail_microvia_layer,
                 );
-                let in_pad_rules = InPadRules {
-                    pads: &pad_rects,
-                    vias: &placed_vias,
-                    clearance_nm: process.min_copper_clearance_nm,
-                    drill_to_copper_nm: process.min_drill_to_copper_nm,
-                };
-                // The plane via goes in the pad first, where it fits. Only a
-                // component that declares `escape { method underpad }` may take
-                // the smaller filled and capped via, the one the DRC exempts from
-                // the plain ring. A pad that holds neither is tried past the pin
-                // tips before it is refused; see `choose_plane_via`.
-                let in_pad = |land: &PlaneVia| plane_via_in_pad(&target, land, &in_pad_rules);
-                let (chosen, land) = choose_plane_via(
-                    beside,
-                    via_in_pad_allowed.then_some(&in_pad as &InPadAttempt<'_>),
-                    pad_via.filter(|_| target.underpad),
-                    plane_via,
-                    || {
-                        plane_via_past_tips(
-                            pad,
-                            target.origin,
-                            placement.board_outline,
-                            &PlaneCopper {
-                                pads: &pad_rects,
-                                vias: &placed_vias,
-                            },
-                            &plane_via,
-                        )
-                    },
-                );
-                let via = match chosen {
+                let land = plan.land;
+                let via = match plan.chosen {
                     Ok(at) => at,
                     Err(refusal) => {
                         return Err(PlaneFanoutError {
@@ -694,64 +630,22 @@ pub fn build_pcb(
                                 pad_layer,
                                 &ViaAttempt {
                                     via: land,
-                                    filled_and_capped: target.underpad && pad_via == Some(land),
-                                    offered: pad_via.filter(|_| !target.underpad),
+                                    filled_and_capped: target.underpad
+                                        && stitching.pad_via == Some(land),
+                                    offered: stitching.pad_via.filter(|_| !target.underpad),
                                 },
                             ),
                         }
                         .into());
                     }
                 };
-                // A microvia must land on the rail's own layer. Hard-coding
-                // F.Cu-In1.Cu left a rail on In2 unconnected: the via stopped
-                // one dielectric short. Span from the ball's outer layer to the
-                // layer this zone is poured on. Only a span to the adjacent
-                // inner layer is a microvia; a deeper rail is a blind via with
-                // the through land, because a 0.10 mm microvia drill is below
-                // the through-via floor and cannot reach it.
-                let outer = match pad_layer {
-                    Layer::Bottom => "B.Cu",
-                    _ => "F.Cu",
-                };
-                let inner_layers = inner_plane_layers(board.layers);
-                let adjacent = if outer == "F.Cu" {
-                    "In1.Cu"
-                } else {
-                    inner_layers.last().copied().unwrap_or("B.Cu")
-                };
-                let span_buf: [&str; 2];
-                let (used, span, kind): (PlaneVia, &[&str], Option<&str>) = if Some(&land)
-                    == pad_via.as_ref()
-                    && process.microvia_drill_nm > 0
-                    && process.microvia_diameter_nm > 0
-                    && board.layers >= 4
-                {
-                    match rail_microvia_layer {
-                        Some(plane_layer) if plane_layer == adjacent => {
-                            span_buf = [outer, plane_layer];
-                            (land, &span_buf, Some("micro"))
-                        }
-                        Some(plane_layer) => {
-                            span_buf = [outer, plane_layer];
-                            match filled_via {
-                                Some(filled) => (filled, &span_buf, Some("blind")),
-                                None => (land, &THROUGH_VIA_LAYERS, None),
-                            }
-                        }
-                        None => match filled_via {
-                            Some(filled) => (filled, &THROUGH_VIA_LAYERS, None),
-                            None => (land, &THROUGH_VIA_LAYERS, None),
-                        },
-                    }
-                } else {
-                    (land, &THROUGH_VIA_LAYERS, None)
-                };
+                let (used, span, kind) = (plan.used, plan.span, plan.kind);
                 placed_vias.push((via, used.pad_radius_nm));
                 children.push(build_plane_via(
                     via.x_nm,
                     via.y_nm,
                     &used,
-                    span,
+                    &span,
                     kind,
                     pcb_net,
                     project,
@@ -994,33 +888,166 @@ fn plane_pad_targets(board: &Board, placement: &Placement, net: &synth_ir::Net) 
     out
 }
 
-/// Whether every declared-plane pad still gets a stitching via on `placement`.
-///
-/// Runs the exporter's own search for each pad, in the exporter's order and
-/// against the vias already placed: beside the pad ([`plane_via_offset`]),
-/// then in it on a board that allows via-in-pad, then past the pin tips
-/// ([`plane_via_past_tips`]), through [`choose_plane_via`]. A pad no step
-/// reaches would make the export fail with a [`PlaneFanoutError`], so
-/// compaction uses this after shrinking and a board that fails falls back to
-/// its fitted outline. The check cannot drift from the exporter: both call the
-/// same search. The one approximation is the radius it records for a placed
-/// via, the plane via's rather than a filled or micro land's.
-pub(crate) fn plane_pad_rim_kept(board: &Board, placement: &Placement) -> bool {
-    if board.layers < 4 || !board.netclasses.iter().any(|class| class.plane) {
-        return true;
+/// The process-derived vias and permissions a plane stitching uses. The
+/// exporter and [`plane_pad_rim_kept`] both build one, so they plan every via
+/// through the same [`PlaneStitching::plan`].
+struct PlaneStitching {
+    process: synth_drc::ManufacturerProfile,
+    /// Whether a stitching via may go *in* a pad rather than beside it: the
+    /// board has to have declared `requires via_in_pad` and the tier it named
+    /// has to offer the process. ERC already refuses the required-but-not-offered
+    /// combination with E-SYNTH-PROCESS-002, so both true is the only way the
+    /// permission is live.
+    via_in_pad_allowed: bool,
+    /// The via the process allows: its drill at least the minimum and its pad
+    /// the drill plus two minimum annular rings.
+    plane_via: PlaneVia,
+    /// The land of a via filled and capped in a pad, where the process offers
+    /// one and a component declares the under-pad escape that makes it legal.
+    pad_via: Option<PlaneVia>,
+    filled_via: Option<PlaneVia>,
+}
+
+/// One planned stitching via: where it goes (or why it cannot), the land
+/// tried, and the via, layer span and kind the exporter writes for it.
+struct PlannedVia {
+    chosen: Result<synth_geometry::Point, ViaRefusal>,
+    land: PlaneVia,
+    used: PlaneVia,
+    span: Vec<&'static str>,
+    kind: Option<&'static str>,
+}
+
+impl PlaneStitching {
+    fn new(board: &Board) -> Self {
+        let process = synth_drc::ManufacturerProfile::from_name(
+            board.manufacturer.as_deref().unwrap_or("jlc-standard"),
+        );
+        let via_in_pad_allowed = board
+            .required_processes
+            .contains(&synth_ir::ProcessRequirement::ViaInPad)
+            && process.via_in_pad;
+        Self {
+            plane_via: PlaneVia::for_process(&process),
+            pad_via: PlaneVia::for_via_in_pad(&process),
+            filled_via: PlaneVia::for_filled_in_pad(&process),
+            via_in_pad_allowed,
+            process,
+        }
     }
-    let pad_rects = all_pad_rects(board, placement);
-    let process = synth_drc::ManufacturerProfile::from_name(
-        board.manufacturer.as_deref().unwrap_or("jlc-standard"),
-    );
-    let via_in_pad_allowed = board
-        .required_processes
-        .contains(&synth_ir::ProcessRequirement::ViaInPad)
-        && process.via_in_pad;
-    let plane_via = PlaneVia::for_process(&process);
-    let pad_via = PlaneVia::for_via_in_pad(&process);
-    let mut placed_vias: Vec<(synth_geometry::Point, i64)> = Vec::new();
-    let rails = board
+
+    /// Plan the stitching via for one plane pad, against the vias already
+    /// placed. Beside the pad ([`plane_via_offset`]) first, then in it on a
+    /// board that allows via-in-pad, then past the pin tips
+    /// ([`plane_via_past_tips`]), through [`choose_plane_via`]; then the span
+    /// and kind the rail's layer allows. A microvia can reach one plane layer,
+    /// so `rail_microvia_layer` is the rail's only layer, or `None` when it
+    /// owns several and keeps the through via.
+    fn plan(
+        &self,
+        board: &Board,
+        target: &PlanePad,
+        outline: synth_geometry::Rect,
+        pad_rects: &[PadRect],
+        placed_vias: &[(synth_geometry::Point, i64)],
+        rail_microvia_layer: Option<&'static str>,
+    ) -> PlannedVia {
+        let copper = || PlaneCopper {
+            pads: pad_rects,
+            vias: placed_vias,
+        };
+        let beside = plane_via_offset(
+            target.centre,
+            target.origin,
+            outline,
+            &copper(),
+            &self.plane_via,
+        );
+        let in_pad_rules = InPadRules {
+            pads: pad_rects,
+            vias: placed_vias,
+            clearance_nm: self.process.min_copper_clearance_nm,
+            drill_to_copper_nm: self.process.min_drill_to_copper_nm,
+        };
+        // The plane via goes in the pad first, where it fits. Only a component
+        // that declares `escape { method underpad }` may take the smaller
+        // filled and capped via, the one the DRC exempts from the plain ring.
+        // A pad that holds neither is tried past the pin tips before it is
+        // refused; see `choose_plane_via`.
+        let in_pad = |land: &PlaneVia| plane_via_in_pad(target, land, &in_pad_rules);
+        let (chosen, land) = choose_plane_via(
+            beside,
+            self.via_in_pad_allowed
+                .then_some(&in_pad as &InPadAttempt<'_>),
+            self.pad_via.filter(|_| target.underpad),
+            self.plane_via,
+            || {
+                plane_via_past_tips(
+                    target.centre,
+                    target.origin,
+                    outline,
+                    &copper(),
+                    &self.plane_via,
+                )
+            },
+        );
+        // A microvia must land on the rail's own layer. Hard-coding
+        // F.Cu-In1.Cu left a rail on In2 unconnected: the via stopped one
+        // dielectric short. Span from the ball's outer layer to the layer the
+        // zone is poured on. Only a span to the adjacent inner layer is a
+        // microvia; a deeper rail is a blind via with the through land, because
+        // a 0.10 mm microvia drill is below the through-via floor and cannot
+        // reach it.
+        let outer = match target.layer {
+            Layer::Bottom => "B.Cu",
+            _ => "F.Cu",
+        };
+        let inner_layers = inner_plane_layers(board.layers);
+        let adjacent = if outer == "F.Cu" {
+            "In1.Cu"
+        } else {
+            inner_layers.last().copied().unwrap_or("B.Cu")
+        };
+        let through = || THROUGH_VIA_LAYERS.to_vec();
+        let (used, span, kind): (PlaneVia, Vec<&'static str>, Option<&'static str>) = if Some(&land)
+            == self.pad_via.as_ref()
+            && self.process.microvia_drill_nm > 0
+            && self.process.microvia_diameter_nm > 0
+            && board.layers >= 4
+        {
+            match rail_microvia_layer {
+                Some(plane_layer) if plane_layer == adjacent => {
+                    (land, vec![outer, plane_layer], Some("micro"))
+                }
+                Some(plane_layer) => match self.filled_via {
+                    Some(filled) => (filled, vec![outer, plane_layer], Some("blind")),
+                    None => (land, through(), None),
+                },
+                None => match self.filled_via {
+                    Some(filled) => (filled, through(), None),
+                    None => (land, through(), None),
+                },
+            }
+        } else {
+            (land, through(), None)
+        };
+        PlannedVia {
+            chosen,
+            land,
+            used,
+            span,
+            kind,
+        }
+    }
+}
+
+/// The declared-plane rails with their PCB net ids. A rail with no id on the
+/// board is dropped, as the exporter drops it.
+fn plane_rails<'a>(
+    board: &'a Board,
+    net_id_lookup: &HashMap<synth_ir::NetId, u32>,
+) -> Vec<(u32, &'a synth_ir::Net)> {
+    board
         .netclasses
         .iter()
         .filter(|class| class.plane)
@@ -1029,46 +1056,76 @@ pub(crate) fn plane_pad_rim_kept(board: &Board, placement: &Placement) -> bool {
                 .nets
                 .iter()
                 .filter(move |net| net.netclass.as_deref() == Some(class.name.as_str()))
-        });
-    for net in rails {
+        })
+        .filter_map(|net| net_id_lookup.get(&net.id).copied().map(|id| (id, net)))
+        .collect()
+}
+
+/// The power layers rail `rail_index` of `rail_count` floods. Rails are dealt
+/// across the layers with a stride, so no two share one while there are enough
+/// layers to go round. Dealing contiguous blocks instead reintroduces the
+/// starvation bug as soon as the counts do not divide: three rails over four
+/// layers would give the first and third the same pair. With a stride they take
+/// In1/In4, In2 and In3. Only when the rails outnumber the layers does a layer
+/// carry two, and then each rail still gets exactly one.
+fn plane_rail_layers(
+    power_layers: &[&'static str],
+    rail_count: usize,
+    rail_index: usize,
+) -> Vec<&'static str> {
+    if rail_count >= power_layers.len() {
+        vec![power_layers[rail_index % power_layers.len()]]
+    } else {
+        power_layers
+            .iter()
+            .skip(rail_index)
+            .step_by(rail_count)
+            .copied()
+            .collect()
+    }
+}
+
+/// Whether every declared-plane pad still gets a stitching via on `placement`.
+///
+/// Replays the exporter's plane stitching: the same rails (those with a PCB
+/// net id), the same layer for each, and each via planned through
+/// [`PlaneStitching::plan`] against the vias already placed, recording the
+/// radius of the via the exporter would write (a filled or micro land
+/// included). A pad no step reaches would make the export fail with a
+/// [`PlaneFanoutError`], so compaction uses this after shrinking and a board
+/// that fails falls back to its fitted outline, which is checked the same way.
+pub(crate) fn plane_pad_rim_kept(board: &Board, placement: &Placement) -> bool {
+    if board.layers < 4 || !board.netclasses.iter().any(|class| class.plane) {
+        return true;
+    }
+    let power_layers = power_plane_layers(board);
+    if power_layers.is_empty() {
+        return true;
+    }
+    let net_id_lookup: HashMap<synth_ir::NetId, u32> = board
+        .nets
+        .iter()
+        .enumerate()
+        .map(|(idx, net)| (net.id, (idx as u32) + 1))
+        .collect();
+    let pad_rects = all_pad_rects(board, placement);
+    let stitching = PlaneStitching::new(board);
+    let mut placed_vias: Vec<(synth_geometry::Point, i64)> = Vec::new();
+    let rails = plane_rails(board, &net_id_lookup);
+    for (rail_index, (_, net)) in rails.iter().copied().enumerate() {
+        let rail_layers = plane_rail_layers(&power_layers, rails.len(), rail_index);
+        let rail_microvia_layer = (rail_layers.len() == 1).then_some(rail_layers[0]);
         for target in plane_pad_targets(board, placement, net) {
-            let beside = plane_via_offset(
-                target.centre,
-                target.origin,
+            let plan = stitching.plan(
+                board,
+                &target,
                 placement.board_outline,
-                &PlaneCopper {
-                    pads: &pad_rects,
-                    vias: &placed_vias,
-                },
-                &plane_via,
+                &pad_rects,
+                &placed_vias,
+                rail_microvia_layer,
             );
-            let in_pad_rules = InPadRules {
-                pads: &pad_rects,
-                vias: &placed_vias,
-                clearance_nm: process.min_copper_clearance_nm,
-                drill_to_copper_nm: process.min_drill_to_copper_nm,
-            };
-            let in_pad = |land: &PlaneVia| plane_via_in_pad(&target, land, &in_pad_rules);
-            let (chosen, land) = choose_plane_via(
-                beside,
-                via_in_pad_allowed.then_some(&in_pad as &InPadAttempt<'_>),
-                pad_via.filter(|_| target.underpad),
-                plane_via,
-                || {
-                    plane_via_past_tips(
-                        target.centre,
-                        target.origin,
-                        placement.board_outline,
-                        &PlaneCopper {
-                            pads: &pad_rects,
-                            vias: &placed_vias,
-                        },
-                        &plane_via,
-                    )
-                },
-            );
-            match chosen {
-                Ok(at) => placed_vias.push((at, land.pad_radius_nm)),
+            match plan.chosen {
+                Ok(at) => placed_vias.push((at, plan.used.pad_radius_nm)),
                 Err(_) => return false,
             }
         }
