@@ -2363,6 +2363,9 @@ fn move_vias_off_pads_with(candidate: &Path, spare: &BTreeSet<String>) -> Result
                 .map(|pitch| (footprint.reference.clone(), (pitch * NM_PER_MM) as i64))
         })
         .collect();
+    // The board's own via floors: a via that leaves its pad is no longer a filled
+    // and capped via-in-pad, so it takes the size the fab asks of an ordinary via.
+    let floors = declared_via_floors(candidate);
     for via in &board.vias {
         let Some(net) = net_of(&board, via.net, via.net_name.as_ref()) else {
             continue;
@@ -2400,10 +2403,12 @@ fn move_vias_off_pads_with(candidate: &Path, spare: &BTreeSet<String>) -> Result
         let pad_centre = (host.at.x_mm(), host.at.y_mm());
         let stub_keepout = Keepout::from_board_in_pad(&board, &net, VIA_GAP_MM);
         let from = (via.at.x_mm(), via.at.y_mm());
-        let radius = nm_to_mm(via.size_nm) / 2.0;
+        let from_radius = nm_to_mm(via.size_nm) / 2.0;
+        let moved_size_nm = moved_via_size_nm(via.size_nm, via.drill_nm, &floors);
+        let radius = nm_to_mm(moved_size_nm) / 2.0;
         // A track of the net on any layer that meets the via's copper but not its
         // centre would be left behind by a move: the via stays.
-        if touched_off_centre(&board, &net, from, radius) {
+        if touched_off_centre(&board, &net, from, from_radius) {
             continue;
         }
         let keepout = Keepout::from_board(&board, &net, VIA_GAP_MM);
@@ -2496,6 +2501,9 @@ fn move_vias_off_pads_with(candidate: &Path, spare: &BTreeSet<String>) -> Result
             continue;
         };
         out = move_via_in_text(&out, from, to);
+        if moved_size_nm != via.size_nm {
+            out = resize_via_in_text(&out, to, nm_to_mm(moved_size_nm));
+        }
         if let Some(layer) = &stub_layer {
             out = add_stub(&out, &board, &net, layer, pad_centre, to);
             added.push(AddedTrack::new(&net, pad_centre, to, STUB_WIDTH_MM / 2.0));
@@ -2735,6 +2743,46 @@ fn move_via_in_text(text: &str, from: (f64, f64), to: (f64, f64)) -> String {
         let (head, body) = block.split_at(end);
         out.push_str(&rewrite_points(head, from, to));
         rest = body;
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The size a via takes once it leaves a pad: at least the board's via diameter
+/// floor, and large enough that its ring around the drill meets the annular
+/// floor. A land sized for a filled via-in-pad (a 0.35 mm land on a 0.2 mm drill)
+/// is exempt from that floor only inside a pad, so a moved via keeps no such land.
+/// A board that states no floor leaves the size as it is.
+fn moved_via_size_nm(size_nm: i64, drill_nm: i64, floors: &ViaDeclarations) -> i64 {
+    if floors.min_via_nm == 0 && floors.min_annular_nm == 0 {
+        return size_nm;
+    }
+    size_nm
+        .max(floors.min_via_nm)
+        .max(drill_nm + 2 * floors.min_annular_nm)
+}
+
+/// `text` with the size of the via at `at` set to `size_mm`.
+fn resize_via_in_text(text: &str, at: (f64, f64), size_mm: f64) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(i) = rest.find("(via") {
+        let block = &rest[i..];
+        let Some(end) = block_end(block) else {
+            break;
+        };
+        let head = &block[..end];
+        out.push_str(&rest[..i]);
+        let here = rewrite_points(head, at, (f64::NAN, f64::NAN)).contains("NaN");
+        match head.find("(size ") {
+            Some(k) if here => {
+                let after = &head[k + 6..];
+                let close = after.find(')').unwrap_or(after.len());
+                let _ = write!(out, "{}{size_mm:.6}{}", &head[..k + 6], &after[close..]);
+            }
+            _ => out.push_str(head),
+        }
+        rest = &block[end..];
     }
     out.push_str(rest);
     out
@@ -4514,6 +4562,35 @@ mod tests {
         assert_eq!(moved.footprints[0].pads.len(), 1, "nothing else changed");
         // A second pass finds nothing to move.
         assert_eq!(move_vias_off_pads(&path), Ok(0));
+    }
+
+    #[test]
+    fn a_via_moved_off_a_pad_takes_the_boards_via_floor() {
+        // A 0.35 / 0.2 mm filled-via land sits 0.025 mm outside a ground pad. Moved
+        // off the pad it is an ordinary via and takes the 0.46 mm floor.
+        let text = r#"(kicad_pcb
+          (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+          (net 0 "") (net 1 "GND")
+          (footprint "J" (at 10 10) (layer "F.Cu")
+            (pad "1" thru_hole rect (at 0 0) (size 1.8 1.8) (drill 0.8) (layers "*.Cu") (net 1 "GND")))
+          (via (at 9.0 10.0) (size 0.35) (drill 0.2) (layers "F.Cu" "B.Cu") (net 1))
+        )"#;
+        let dir = std::env::temp_dir().join(format!("via-floor-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("board.kicad_pcb");
+        std::fs::write(&path, text).unwrap();
+        std::fs::write(
+            dir.join("board.kicad_pro"),
+            r#"{"design_settings":{"rules":{"min_via_diameter":0.46,"min_via_annular_width":0.13}}}"#,
+        )
+        .unwrap();
+        assert_eq!(move_vias_off_pads(&path), Ok(1));
+        let moved = PcbBoard::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(
+            moved.vias[0].size_nm, 460_000,
+            "the moved via takes the floor"
+        );
+        assert_eq!(moved.vias[0].drill_nm, 200_000, "the drill is unchanged");
     }
 
     #[test]
