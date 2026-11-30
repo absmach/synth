@@ -685,6 +685,11 @@ pub struct Pad {
     pub copper_layers: PadCopperLayers,
     /// True when this pad is a non-plated through hole (NPTH mechanical mounting hole).
     pub is_npth: bool,
+    /// True when the copper is a circle (`circle`, or an `oval` as wide as it is
+    /// tall), so its edge is `size_mm.0 / 2` from the centre in every
+    /// direction. A ball-grid ball is one; judging it as its bounding square
+    /// puts its corner 0.07 mm closer to a dog-bone via than the copper is.
+    pub round: bool,
 }
 
 /// A parsed footprint.
@@ -762,6 +767,11 @@ fn parse_pad(block: &str) -> Option<Pad> {
         .unwrap_or("");
 
     let is_npth = pad_type.contains("np_thru_hole");
+    let shape = after_number
+        .split(|c: char| c.is_ascii_whitespace())
+        .filter(|t| !t.is_empty())
+        .nth(1)
+        .unwrap_or("");
     let copper_layers = parse_copper_layers(block, pad_type);
 
     // Stencil paste-only apertures (no copper, not NPTH) are not electrical or physical pads.
@@ -771,12 +781,14 @@ fn parse_pad(block: &str) -> Option<Pad> {
 
     let center = xy_after(block, "(at ").unwrap_or((0.0, 0.0));
     let size = xy_after(block, "(size ").unwrap_or((0.0, 0.0));
+    let round = shape == "circle" || (shape == "oval" && (size.0 - size.1).abs() < 1e-9);
     Some(Pad {
         number,
         center_mm: center,
         size_mm: size,
         copper_layers,
         is_npth,
+        round,
     })
 }
 
@@ -934,6 +946,7 @@ pub fn synth_part_pads(part: &synth_registry::Part) -> Option<Vec<Pad>> {
             size_mm: (pad_w, pad_h),
             copper_layers: PadCopperLayers::Front,
             is_npth: false,
+            round: false,
         });
     }
     Some(pads)
@@ -1009,6 +1022,21 @@ mod tests {
         assert!((pad.center_mm.1).abs() < 1e-9);
         assert_eq!(pad.size_mm, (0.8, 0.95));
         assert_eq!(pad.copper_layers, PadCopperLayers::Front);
+        assert!(!pad.round, "a rounded rectangle is not a circle");
+    }
+
+    #[test]
+    fn a_ball_and_a_square_oval_are_round_and_a_long_oval_is_not() {
+        let pad = |shape: &str, size: &str| {
+            parse_pad(&format!(
+                "(pad \"A1\" smd {shape} (at 0 0) (size {size}) (layers \"F.Cu\"))"
+            ))
+            .unwrap()
+        };
+        assert!(pad("circle", "0.35 0.35").round);
+        assert!(pad("oval", "1.7 1.7").round);
+        assert!(!pad("oval", "1.7 1.0").round);
+        assert!(!pad("rect", "0.35 0.35").round);
     }
 
     const CACHE_FOOTPRINT: &str = r#"(footprint "CachePart"

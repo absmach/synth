@@ -557,6 +557,11 @@ pub fn build_pcb(
     } else {
         Vec::new()
     };
+    let pad_round = if plane_wanted {
+        all_pad_round(board, placement)
+    } else {
+        Vec::new()
+    };
     let mut placed_vias: Vec<(synth_geometry::Point, i64)> = Vec::new();
     // Whether a stitching via may go *in* a pad rather than beside it.
     //
@@ -585,6 +590,9 @@ pub fn build_pcb(
     // and a component declares the under-pad escape that makes it legal.
     let pad_via = PlaneVia::for_via_in_pad(&process);
     let filled_via = PlaneVia::for_filled_in_pad(&process);
+    // The smallest through via the process builds, for a pad no plane via fits
+    // beside, in, or past.
+    let compact_via = PlaneVia::compact(&process);
     // One rail per layer. Pouring every plane net on every power layer puts
     // two rails at the same priority on the same copper, which is the
     // starvation described above with ground swapped out for a second rail:
@@ -683,6 +691,23 @@ pub fn build_pcb(
                         )
                     },
                 );
+                // The last resort for a pad nothing above could stitch: the
+                // process's smallest through via between the pad and its
+                // neighbours, held to the process's own clearances (#512).
+                let (chosen, land) = match chosen {
+                    Ok(at) => (Ok(at), land),
+                    Err(refusal) => match plane_via_dogbone(
+                        pad,
+                        target.origin,
+                        placement.board_outline,
+                        &in_pad_rules,
+                        &pad_round,
+                        &compact_via,
+                    ) {
+                        Some(at) => (Ok(at), compact_via),
+                        None => (Err(refusal), land),
+                    },
+                };
                 let via = match chosen {
                     Ok(at) => at,
                     Err(refusal) => {
@@ -1041,6 +1066,18 @@ impl PlaneVia {
         })
     }
 
+    /// The smallest through via the process builds: its minimum drill and a pad
+    /// of that drill plus two minimum annular rings (0.46 / 0.2 mm on JLCPCB).
+    /// It is the dog-bone via of a fine-pitch array, for a pad whose neighbours
+    /// leave no room for the plane via; see [`plane_via_dogbone`].
+    fn compact(profile: &synth_drc::ManufacturerProfile) -> Self {
+        let drill_nm = profile.min_drill_diameter_nm;
+        Self {
+            pad_radius_nm: (drill_nm + 2 * profile.min_annular_ring_nm + 1) / 2,
+            drill_nm,
+        }
+    }
+
     /// The filled and capped land for a *through* via in a pad, on a tier that
     /// also offers a microvia. The microvia's 0.10 mm drill is below the
     /// through-via floor, so a deeper rail must use the through land.
@@ -1181,6 +1218,69 @@ fn all_pad_rects(board: &Board, placement: &Placement) -> Vec<(synth_geometry::P
     out
 }
 
+/// Whether each pad [`all_pad_rects`] returns is round, in the same order.
+fn all_pad_round(board: &Board, placement: &Placement) -> Vec<bool> {
+    let mut out = Vec::new();
+    for component in &board.components {
+        let Some(part) = component.part.as_ref() else {
+            continue;
+        };
+        if !placement
+            .components
+            .iter()
+            .any(|placed| placed.id == component.id)
+        {
+            continue;
+        }
+        let Some(pads) = part_pads(part) else {
+            continue;
+        };
+        out.extend(pads.iter().filter(|pad| !pad.is_npth).map(|pad| pad.round));
+    }
+    out
+}
+
+/// Distance in nanometres from `p` to a pad's copper: its rectangle, or the
+/// circle inscribed in it when the pad is round.
+#[allow(clippy::cast_precision_loss)] // nanometres on a board are far below 2^52
+fn point_to_pad_nm(
+    p: synth_geometry::Point,
+    centre: synth_geometry::Point,
+    half: (i64, i64),
+    round: bool,
+) -> f64 {
+    if round {
+        let d = ((p.x_nm - centre.x_nm) as f64).hypot((p.y_nm - centre.y_nm) as f64);
+        (d - half.0.min(half.1) as f64).max(0.0)
+    } else {
+        point_to_rect_nm(p, centre, half)
+    }
+}
+
+/// Distance in nanometres from the segment `a`–`b` to a pad's copper, as
+/// [`point_to_pad_nm`] measures it.
+#[allow(clippy::cast_precision_loss)] // nanometres on a board are far below 2^52
+fn segment_to_pad_nm(
+    a: synth_geometry::Point,
+    b: synth_geometry::Point,
+    centre: synth_geometry::Point,
+    half: (i64, i64),
+    round: bool,
+) -> f64 {
+    if !round {
+        return segment_to_rect_nm(a, b, centre, half);
+    }
+    let (ax, ay) = ((a.x_nm - centre.x_nm) as f64, (a.y_nm - centre.y_nm) as f64);
+    let (dx, dy) = ((b.x_nm - a.x_nm) as f64, (b.y_nm - a.y_nm) as f64);
+    let len2 = dx * dx + dy * dy;
+    let t = if len2 == 0.0 {
+        0.0
+    } else {
+        (-(ax * dx + ay * dy) / len2).clamp(0.0, 1.0)
+    };
+    ((ax + t * dx).hypot(ay + t * dy) - half.0.min(half.1) as f64).max(0.0)
+}
+
 /// Distance in nanometres from `p` to the axis-aligned rectangle centred on
 /// `centre` with half sizes `half`, zero inside it.
 #[allow(clippy::cast_precision_loss)] // nanometres on a board are far below 2^52
@@ -1293,6 +1393,85 @@ fn plane_via_past_tips(
     via: &PlaneVia,
 ) -> Option<synth_geometry::Point> {
     plane_via_search(pad, origin, outline, copper, via, &PLANE_VIA_FAR_NM)
+}
+
+/// The diagonal distances, in nanometres, [`plane_via_dogbone`] tries: half the
+/// common array pitches (0.8, 1.0, 1.27, 1.5 and 2.0 mm), where a via sits
+/// between four balls.
+const PLANE_VIA_DOGBONE_NM: [i64; 5] = [400_000, 500_000, 635_000, 750_000, 1_000_000];
+
+/// The last resort for a pad that no plane via fits beside, in or past: the
+/// process's smallest through via (`via`, [`PlaneVia::compact`]) on a diagonal
+/// between the pad and its neighbours, where a fine-pitch array has its
+/// dog-bone channel, then on the four axes at every distance the other searches
+/// try.
+///
+/// The plane via is 0.6 mm and keeps the fixed 0.2 mm fabrication clearance, so
+/// between the balls of a 0.8 mm array, 0.39 mm from each ball's edge, it never
+/// fits. The compact via is held to the clearances the process states instead:
+/// `rules.clearance_nm` from its copper and the stub's, and
+/// `rules.drill_to_copper_nm` from its hole, each measured to a ball's real
+/// circle (`round`, aligned with `rules.pads`), not its bounding square.
+/// Without this a board that did not
+/// declare `requires via_in_pad` could not stitch an inner supply ball at all
+/// (#512).
+#[allow(clippy::cast_precision_loss)] // nanometres on a board are far below 2^52
+fn plane_via_dogbone(
+    pad: synth_geometry::Point,
+    origin: synth_geometry::Point,
+    outline: synth_geometry::Rect,
+    rules: &InPadRules<'_>,
+    round: &[bool],
+    via: &PlaneVia,
+) -> Option<synth_geometry::Point> {
+    let inset = PLANE_EDGE_MARGIN_NM;
+    let usable = synth_geometry::Rect::new(
+        synth_geometry::Point::new(outline.min.x_nm + inset, outline.min.y_nm + inset),
+        synth_geometry::Point::new(outline.max.x_nm - inset, outline.max.y_nm - inset),
+    );
+    let sx = if pad.x_nm >= origin.x_nm { 1 } else { -1 };
+    let sy = if pad.y_nm >= origin.y_nm { 1 } else { -1 };
+    // Away from the package first, so a via keeps out of the array's middle
+    // where it can.
+    let diagonals = [(sx, sy), (sx, -sy), (-sx, sy), (-sx, -sy)];
+    let axes = [(sx, 0), (0, sy), (0, -sy), (-sx, 0)];
+    let candidates = PLANE_VIA_DOGBONE_NM
+        .iter()
+        .flat_map(|&d| diagonals.map(|(ux, uy)| (ux * d, uy * d)))
+        .chain(
+            PLANE_VIA_NEAR_NM
+                .iter()
+                .rev()
+                .chain(PLANE_VIA_FAR_NM.iter())
+                .flat_map(|&d| axes.map(|(ux, uy)| (ux * d, uy * d))),
+        );
+    let stub_half_nm = PLANE_STUB_WIDTH_NM / 2;
+    let copper_gap = (via.pad_radius_nm + rules.clearance_nm) as f64;
+    let hole_gap = (via.drill_nm / 2 + rules.drill_to_copper_nm) as f64;
+    let clear = |candidate: synth_geometry::Point| -> bool {
+        let pads_clear = rules
+            .pads
+            .iter()
+            .enumerate()
+            .filter(|(_, (centre, _))| *centre != pad)
+            .all(|(i, (centre, half))| {
+                let is_round = round.get(i).copied().unwrap_or(false);
+                let to_pad = point_to_pad_nm(candidate, *centre, *half, is_round);
+                segment_to_pad_nm(pad, candidate, *centre, *half, is_round)
+                    >= (stub_half_nm + rules.clearance_nm) as f64
+                    && to_pad >= copper_gap
+                    && to_pad >= hole_gap
+            });
+        let vias_clear = rules.vias.iter().all(|(other, radius)| {
+            let gap =
+                ((candidate.x_nm - other.x_nm) as f64).hypot((candidate.y_nm - other.y_nm) as f64);
+            gap >= copper_gap + *radius as f64 && gap >= hole_gap + *radius as f64
+        });
+        pads_clear && vias_clear
+    };
+    candidates
+        .map(|(dx, dy)| synth_geometry::Point::new(pad.x_nm + dx, pad.y_nm + dy))
+        .find(|&candidate| usable.contains(candidate) && clear(candidate))
 }
 
 /// Tries one land in the pad: the position it takes, or why the pad refused it.
@@ -5783,8 +5962,8 @@ mod tests {
 mod plane_via_in_pad_tests {
     use super::{
         InPadRules, Layer, PLANE_VIA_DRILL_NM, PLANE_VIA_RADIUS_NM, PadRect, PlaneCopper, PlanePad,
-        PlaneVia, ViaRefusal, choose_plane_via, plane_via_in_pad, plane_via_offset,
-        plane_via_past_tips,
+        PlaneVia, ViaRefusal, choose_plane_via, plane_via_dogbone, plane_via_in_pad,
+        plane_via_offset, plane_via_past_tips,
     };
     use synth_geometry::{Point, Rect};
 
@@ -5857,6 +6036,120 @@ mod plane_via_in_pad_tests {
         assert_eq!(
             plane_via_offset(pad.centre, pad.origin, outline(), &copper, &via()),
             None
+        );
+    }
+
+    /// The balls of an 11 x 11, 0.8 mm array (a BG121) centred on `centre`, each
+    /// 0.35 mm across.
+    fn ball_grid(centre: Point) -> Vec<PadRect> {
+        (-5..=5)
+            .flat_map(|row| {
+                (-5..=5).map(move |col| {
+                    (
+                        Point::new(centre.x_nm + col * PITCH_NM, centre.y_nm + row * PITCH_NM),
+                        (175_000, 175_000),
+                    )
+                })
+            })
+            .collect()
+    }
+
+    /// JLCPCB's smallest through via: a 0.2 mm drill and two 0.13 mm rings.
+    fn compact() -> PlaneVia {
+        PlaneVia::compact(&synth_drc::ManufacturerProfile::jlc_standard())
+    }
+
+    #[test]
+    fn the_compact_via_is_the_process_drill_and_two_rings() {
+        assert_eq!(
+            compact(),
+            PlaneVia {
+                pad_radius_nm: 230_000,
+                drill_nm: 200_000,
+            }
+        );
+    }
+
+    /// #512: an inner supply ball of a 0.8 mm array, on a board that did not
+    /// declare via-in-pad. No 0.6 mm plane via fits beside it or past it, but the
+    /// process's 0.46 mm via fits on the diagonal between four balls, 0.39 mm
+    /// from each ball's edge, and takes the side away from the package centre.
+    #[test]
+    fn an_inner_ball_is_stitched_by_a_dog_bone_via() {
+        let origin = Point::new(50_000_000, 50_000_000);
+        let pads = ball_grid(origin);
+        let pad = Point::new(origin.x_nm + PITCH_NM, origin.y_nm + 2 * PITCH_NM);
+        let copper = PlaneCopper {
+            pads: &pads,
+            vias: &[],
+        };
+        assert_eq!(
+            plane_via_offset(pad, origin, outline(), &copper, &via()),
+            None
+        );
+        assert_eq!(
+            plane_via_past_tips(pad, origin, outline(), &copper, &via()),
+            None
+        );
+        let round = vec![true; pads.len()];
+        let at = plane_via_dogbone(
+            pad,
+            origin,
+            outline(),
+            &rules(&pads, &[]),
+            &round,
+            &compact(),
+        );
+        assert_eq!(
+            at,
+            Some(Point::new(pad.x_nm + 400_000, pad.y_nm + 400_000)),
+            "the via sits between four balls, away from the package centre"
+        );
+    }
+
+    /// The same ball judged as squares: a square's corner is 0.32 mm from the
+    /// diagonal, too close for any via, so the shape has to be the ball's own.
+    #[test]
+    fn a_dog_bone_is_judged_against_the_balls_real_circles() {
+        let origin = Point::new(50_000_000, 50_000_000);
+        let pads = ball_grid(origin);
+        let pad = Point::new(origin.x_nm + PITCH_NM, origin.y_nm + 2 * PITCH_NM);
+        let square = vec![false; pads.len()];
+        assert_eq!(
+            plane_via_dogbone(
+                pad,
+                origin,
+                outline(),
+                &rules(&pads, &[]),
+                &square,
+                &compact()
+            ),
+            None
+        );
+    }
+
+    /// A dog-bone already taken by a neighbouring ball's via sends the next one
+    /// to another diagonal, never onto the same spot.
+    #[test]
+    fn a_taken_dog_bone_moves_the_next_via_to_another_diagonal() {
+        let origin = Point::new(50_000_000, 50_000_000);
+        let pads = ball_grid(origin);
+        let pad = Point::new(origin.x_nm + PITCH_NM, origin.y_nm + 2 * PITCH_NM);
+        let taken = [(Point::new(pad.x_nm + 400_000, pad.y_nm + 400_000), 230_000)];
+        let round = vec![true; pads.len()];
+        let at = plane_via_dogbone(
+            pad,
+            origin,
+            outline(),
+            &rules(&pads, &taken),
+            &round,
+            &compact(),
+        )
+        .expect("another diagonal is free");
+        assert_ne!(at, taken[0].0);
+        assert_eq!(
+            ((at.x_nm - pad.x_nm).abs(), (at.y_nm - pad.y_nm).abs()),
+            (400_000, 400_000)
         );
     }
 
