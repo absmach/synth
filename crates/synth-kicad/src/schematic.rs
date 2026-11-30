@@ -80,9 +80,10 @@ use crate::symbol_lib::{self, LIBRARY_NICKNAME};
 use crate::uuid_v5::derive_entity_uuid;
 
 pub use synth_layout::route::pin_terminal_xy;
+use synth_layout::route::stock_pin_terminal_xy;
 use synth_layout::route::{
     PIN_LENGTH, TWOPIN_HALF_W, classify_ic_pin, is_two_pin_symbol_kind, natural_rotation_offset,
-    snap_grid_127, synthesized_body,
+    snap_grid_127, synthesized_body_for_pins,
 };
 
 /// Build the entire `.kicad_sch` s-expression for `board`.
@@ -1209,10 +1210,20 @@ fn build_net_label(
                 Sexp::list("font", font),
                 // KiCad centres a label's text on its anchor unless the
                 // file says which way it runs, which drops half of it on
-                // the stub and the pin. Run it away from the pin.
+                // the stub and the pin. Run it away from the pin. A local
+                // label also sits on the wire the way a global flag does
+                // unless it is told to sit above it, and then the wire cuts
+                // through its text (absmach/synth#203).
                 Sexp::list(
                     "justify",
-                    vec![Sexp::atom(if angle == 180.0 { "right" } else { "left" })],
+                    if global {
+                        vec![Sexp::atom(if angle == 180.0 { "right" } else { "left" })]
+                    } else {
+                        vec![
+                            Sexp::atom(if angle == 180.0 { "right" } else { "left" }),
+                            Sexp::atom("bottom"),
+                        ]
+                    },
                 ),
             ],
         ),
@@ -1287,7 +1298,10 @@ fn build_hierarchical_label(
                     Sexp::list("font", vec![Sexp::list("size", vec![num(1.27), num(1.27)])]),
                     Sexp::list(
                         "justify",
-                        vec![Sexp::atom(if angle == 0.0 { "left" } else { "right" })],
+                        vec![
+                            Sexp::atom(if angle == 0.0 { "left" } else { "right" }),
+                            Sexp::atom("bottom"),
+                        ],
                     ),
                 ],
             ),
@@ -1488,7 +1502,9 @@ fn build_local_label(net: &str, at_mm: (f64, f64), uuid: Uuid) -> Sexp {
                 "effects",
                 vec![
                     Sexp::list("font", vec![Sexp::list("size", vec![num(1.27), num(1.27)])]),
-                    Sexp::list("justify", vec![Sexp::atom("left")]),
+                    // Sit above the stub: centred on it, the wire runs
+                    // through the text (absmach/synth#203).
+                    Sexp::list("justify", vec![Sexp::atom("left"), Sexp::atom("bottom")]),
                 ],
             ),
             str_pair("uuid", uuid.to_string()),
@@ -2631,6 +2647,41 @@ fn label_rects(
 
 /// Every wire, body, pin, net label, power flag and caption on the sheet as an
 /// obstacle for the Reference and Value text of the symbols.
+/// The box a pin's line, number and name cover, from its terminal back toward
+/// the body. The number is centred on the line, so one longer than the line
+/// runs past the terminal; `name` is `None` for a passive with no pin name.
+fn pin_text_obstacle(
+    x: f64,
+    y: f64,
+    dx: f64,
+    dy: f64,
+    name: Option<&str>,
+    number: &str,
+) -> field_clear::Rect {
+    let name = name.map_or(0.0, |name| {
+        name.chars().count() as f64 * FIELD_CHAR_WIDTH_MM
+    });
+    let over = ((number.chars().count() as f64 * FIELD_CHAR_WIDTH_MM - PIN_LENGTH) / 2.0).max(0.0);
+    let (front, back) = (over, -(PIN_LENGTH + name));
+    if dx.abs() >= dy.abs() {
+        let (a, b) = (x + dx.signum() * front, x + dx.signum() * back);
+        field_clear::Rect {
+            x0: a.min(b),
+            y0: y - PIN_TEXT_HALF_MM,
+            x1: a.max(b),
+            y1: y + PIN_TEXT_HALF_MM,
+        }
+    } else {
+        let (a, b) = (y + dy.signum() * front, y + dy.signum() * back);
+        field_clear::Rect {
+            x0: x - PIN_TEXT_HALF_MM,
+            y0: a.min(b),
+            x1: x + PIN_TEXT_HALF_MM,
+            y1: a.max(b),
+        }
+    }
+}
+
 fn field_obstacles(
     board: &Board,
     layout: &synth_layout::Layout,
@@ -2683,36 +2734,49 @@ fn field_obstacles(
             let Some((x, y, dx, dy)) = pin_terminal_xy(board, component.id, pin, placements) else {
                 continue;
             };
-            // The pin line, its number and its name, from the terminal back
-            // toward the body. The number is centred on the line, so one
-            // longer than the line runs past the terminal.
-            let name = if names {
-                part_pin.name.chars().count() as f64 * FIELD_CHAR_WIDTH_MM
-            } else {
-                0.0
+            out.push(fixed(pin_text_obstacle(
+                x,
+                y,
+                dx,
+                dy,
+                names.then_some(part_pin.name.as_str()),
+                &part_pin.number.0,
+            )));
+        }
+    }
+    // A stock symbol can draw pins the registry does not model — the USB-C
+    // receptacle's B10/B11 are the ones #203 caught. They print a number and a
+    // name like any other pin, so Reference and Value must keep off them too;
+    // iterating only `part.pins` left those two unguarded.
+    for component in &board.components {
+        let (Some(part), Some(placement)) =
+            (component.part.as_ref(), placements.get(&component.id))
+        else {
+            continue;
+        };
+        let Some(lib_id) = part.kicad_symbol.as_deref() else {
+            continue;
+        };
+        let Some(physical) = synth_layout::kicad_lib_loader::physical_pins(lib_id) else {
+            continue;
+        };
+        let modelled: std::collections::HashSet<&str> =
+            part.pins.iter().map(|pin| pin.number.0.as_str()).collect();
+        for pin in physical
+            .iter()
+            .filter(|pin| !modelled.contains(pin.number.as_str()))
+        {
+            let Some((x, y, dx, dy)) = stock_pin_terminal_xy(part, placement, &pin.number) else {
+                continue;
             };
-            let over = ((part_pin.number.0.chars().count() as f64 * FIELD_CHAR_WIDTH_MM
-                - PIN_LENGTH)
-                / 2.0)
-                .max(0.0);
-            let (front, back) = (over, -(PIN_LENGTH + name));
-            out.push(fixed(if dx.abs() >= dy.abs() {
-                let (a, b) = (x + dx.signum() * front, x + dx.signum() * back);
-                field_clear::Rect {
-                    x0: a.min(b),
-                    y0: y - PIN_TEXT_HALF_MM,
-                    x1: a.max(b),
-                    y1: y + PIN_TEXT_HALF_MM,
-                }
-            } else {
-                let (a, b) = (y + dy.signum() * front, y + dy.signum() * back);
-                field_clear::Rect {
-                    x0: x - PIN_TEXT_HALF_MM,
-                    y0: a.min(b),
-                    x1: x + PIN_TEXT_HALF_MM,
-                    y1: a.max(b),
-                }
-            }));
+            out.push(fixed(pin_text_obstacle(
+                x,
+                y,
+                dx,
+                dy,
+                Some(pin.name.as_str()),
+                &pin.number,
+            )));
         }
     }
     // Each flag where it is drawn, which is off the pin's own stub when a
@@ -2802,7 +2866,7 @@ fn symbol_body_size(part: &synth_registry::Part, rotation: Rotation) -> (f64, f6
         }
     } else {
         let sides: Vec<PinSide> = part.pins.iter().map(classify_ic_pin).collect();
-        let body = synthesized_body(&sides);
+        let body = synthesized_body_for_pins(&sides, &part.pins);
         (body.width, body.height)
     }
 }
@@ -4360,6 +4424,18 @@ mod tests {
                 "a global label would join same-named nets across sheets"
             );
             assert!(sub(entry, "shape").is_none(), "a local label has no shape");
+            let effects = sub(entry, "effects").expect("effects");
+            let justify = effects
+                .iter()
+                .find_map(|c| match c {
+                    Sexp::List { head, children } if head == "justify" => Some(children),
+                    _ => None,
+                })
+                .expect("justify");
+            assert!(
+                matches!(justify.last(), Some(Sexp::Atom(a)) if a == "bottom"),
+                "a local label sits above its wire, not through it"
+            );
         }
     }
 

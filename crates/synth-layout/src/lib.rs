@@ -3061,6 +3061,10 @@ pub(crate) fn route_and_label(board: &Board, layout: &mut Layout) {
     let route = route::route_board(board, layout);
     layout.wires = route.wires;
     layout.junctions = route.junctions;
+    // A label was placed before the wires existed, so a flag on a wired net
+    // could still land on its own copper. Now that the wires are known, give
+    // every label a second chance to move its text off them (absmach/synth#203).
+    label_spots::clear_net_labels(board, layout, 0);
     // Nets truncated to per-endpoint net labels instead of wires —
     // either unroutable (every L-route candidate crossed a body, A*
     // found nothing) or routed but crossing too many other nets
@@ -3716,7 +3720,7 @@ pub fn body_size_for_part(part: &synth_registry::Part) -> (f64, f64) {
         return (7.62, 4.0);
     }
     let sides: Vec<PinSide> = part.pins.iter().map(classify_ic_pin_layout).collect();
-    let body = route::synthesized_body(&sides);
+    let body = route::synthesized_body_for_pins(&sides, &part.pins);
     (body.width, body.height)
 }
 

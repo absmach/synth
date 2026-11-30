@@ -138,6 +138,11 @@ pub struct SynthesizedBody {
     pub width: f64,
     pub height: f64,
     pub corner_pad: f64,
+    /// Space reserved above the left/right pin rows for the names of top-side
+    /// pins, which run down into the body.
+    pub top_band: f64,
+    /// The same below the left/right rows for bottom-side pin names.
+    pub bottom_band: f64,
 }
 
 pub fn synthesized_body(sides: &[PinSide]) -> SynthesizedBody {
@@ -154,7 +159,73 @@ pub fn synthesized_body(sides: &[PinSide]) -> SynthesizedBody {
         width: ((horiz_max as f64) * PIN_PITCH + 2.0 * corner_pad).max(BODY_HALF_WIDTH * 2.0),
         height: ((vert_max as f64) * PIN_PITCH + 2.0 * BODY_PIN_PADDING).max(MIN_BODY_HEIGHT),
         corner_pad,
+        top_band: 0.0,
+        bottom_band: 0.0,
     }
+}
+
+/// Width one pin-name character takes on the sheet, in mm.
+///
+/// The 1.27 mm stroke font averages about this much for the lower-case and
+/// mixed-case names a generated symbol carries. It is deliberately generous:
+/// a body a little too wide is readable, one too narrow prints two names over
+/// each other (absmach/synth#203).
+const PIN_NAME_CHAR_MM: f64 = 1.1;
+
+/// Room between the two name columns that keeps a left name and a right name
+/// from touching.
+const PIN_NAME_CLEARANCE_MM: f64 = 1.27;
+
+/// Whether a pin name is drawn at all: a two-pin passive has no names.
+fn names_drawn(sides: &[PinSide], pins: &[Pin]) -> bool {
+    !(pins.len() == 2 && sides.len() == 2 && pins.iter().all(|p| p.name.is_empty()))
+}
+
+/// [`synthesized_body`] sized for the names the pins print inside it.
+///
+/// The count-only body was wide enough for the pitches but not for the text:
+/// a CH342F's `ud_minus` on the left and `dtr1_tnow1` on the right met in the
+/// middle of the rectangle. The body now grows until the longest left name and
+/// the longest right name have `PIN_NAME_CLEARANCE_MM` between them, and the
+/// same for a top and bottom name (absmach/synth#203).
+pub fn synthesized_body_for_pins(sides: &[PinSide], pins: &[Pin]) -> SynthesizedBody {
+    let mut body = synthesized_body(sides);
+    if !names_drawn(sides, pins) {
+        return body;
+    }
+    let longest = |wanted| {
+        sides
+            .iter()
+            .zip(pins)
+            .filter(|(side, _)| **side == wanted)
+            .map(|(_, pin)| pin.name.chars().count() as f64 * PIN_NAME_CHAR_MM)
+            .fold(0.0, f64::max)
+    };
+    // Every body dimension must stay a multiple of two grid steps: the
+    // symbol's pins and the layout's wire terminals are snapped to the 1.27 mm
+    // grid, and a half-width off the grid leaves every wire a fraction short of
+    // its pin (the netlist then reports the whole part unconnected).
+    let step = 2.0 * GRID_STEP;
+    let up = |value: f64| (value / step).ceil() * step;
+    let width = longest(PinSide::Left) + longest(PinSide::Right);
+    if width > 0.0 {
+        body.width = up(body.width.max(width + 2.0 * 0.508 + PIN_NAME_CLEARANCE_MM));
+    }
+    // A top or bottom pin's name runs along the pin, into the body. Reserve a
+    // band for it so it stops before the left/right rows: growing the body
+    // symmetrically did not move those rows, and `vdd5` still met `ud_minus`.
+    body.top_band = if longest(PinSide::Top) > 0.0 {
+        up(longest(PinSide::Top) + 2.0 * 0.508 + PIN_NAME_CLEARANCE_MM)
+    } else {
+        0.0
+    };
+    body.bottom_band = if longest(PinSide::Bottom) > 0.0 {
+        up(longest(PinSide::Bottom) + 2.0 * 0.508 + PIN_NAME_CLEARANCE_MM)
+    } else {
+        0.0
+    };
+    body.height = up(body.height + body.top_band + body.bottom_band);
+    body
 }
 
 /// Whether a part is drawn and routed as a bare two-pin symbol.
@@ -193,55 +264,67 @@ pub fn pin_terminal_xy(
     let component = board.component(component_id)?;
     let part = component.part.as_ref()?;
     let placement = placements.get(&component.id)?;
+
+    let pin = part.pins.get(pin_id.0 as usize)?;
+
+    if let Some(found) = stock_pin_terminal_xy(part, placement, &pin.number.0)
+        .or_else(|| stock_pin_terminal_xy(part, placement, &pin.name.to_lowercase()))
+    {
+        return Some(found);
+    }
+
+    endpoint_xy(board, component_id, pin_id, placements)
+}
+
+/// The sheet terminal of a pin named `number` in the part's stock KiCad
+/// symbol, for a part placed at `placement`.
+///
+/// This is [`pin_terminal_xy`]'s stock-symbol half, shared with the exporter so
+/// it can place text obstacles for every pin the symbol draws — including pins
+/// the registry does not model (absmach/synth#203: the USB-C symbol draws B10
+/// and B11, which the part entry leaves out, and Reference/Value landed on
+/// them).
+pub fn stock_pin_terminal_xy(
+    part: &Part,
+    placement: &ComponentPlacement,
+    number: &str,
+) -> Option<(f64, f64, f64, f64)> {
+    let lib_id = part.kicad_symbol.as_deref()?;
+    let pin_map = crate::kicad_lib_loader::pin_positions(lib_id)?;
+    let &(px, py, pin_angle) = pin_map.get(number)?;
     let (cx, cy) = (
         snap_grid_127(placement.center_mm.0),
         snap_grid_127(placement.center_mm.1),
     );
+    let natural_offset = natural_rotation_offset(part);
+    let logical_deg = match placement.rotation {
+        Rotation::Zero => 0.0,
+        Rotation::Ninety => 90.0,
+        Rotation::OneEighty => 180.0,
+        Rotation::TwoSeventy => 270.0,
+    };
+    let total_deg = (logical_deg + natural_offset).rem_euclid(360.0);
+    let rad = total_deg.to_radians();
 
-    let pin = part.pins.get(pin_id.0 as usize)?;
+    let rot_x = px * rad.cos() - py * rad.sin();
+    let rot_y = px * rad.sin() + py * rad.cos();
 
-    if let Some(lib_id) = part.kicad_symbol.as_deref()
-        && let Some(pin_map) = crate::kicad_lib_loader::pin_positions(lib_id)
-    {
-        let pin_data = pin_map
-            .get(&pin.number.0)
-            .or_else(|| pin_map.get(&pin.name.to_lowercase()));
-        if let Some(&(px, py, pin_angle)) = pin_data {
-            let natural_offset = natural_rotation_offset(part);
-            let logical_deg = match placement.rotation {
-                Rotation::Zero => 0.0,
-                Rotation::Ninety => 90.0,
-                Rotation::OneEighty => 180.0,
-                Rotation::TwoSeventy => 270.0,
-            };
-            let total_deg = (logical_deg + natural_offset).rem_euclid(360.0);
-            let rad = total_deg.to_radians();
+    // Multi-unit symbols are drawn as a vertical stack; a pin of unit 2..N is
+    // shifted down by its unit slot, in sheet space (the stack does not rotate).
+    let (_, unit_dy) = crate::kicad_lib_loader::pin_unit_offset(lib_id, number);
+    let term_x = cx + rot_x;
+    let term_y = cy - rot_y + unit_dy;
 
-            let rot_x = px * rad.cos() - py * rad.sin();
-            let rot_y = px * rad.sin() + py * rad.cos();
+    // KiCad's pin `angle` points INWARD (terminal → body); the outward stub
+    // direction is angle+180°. The loader frame is y-up while the sheet is
+    // y-down (`term_y` negates), which flips the sign of the y component:
+    // outward = (-cos θ, +sin θ).
+    let dir_deg = (pin_angle + total_deg).rem_euclid(360.0);
+    let dir_rad = dir_deg.to_radians();
+    let dx = -dir_rad.cos().round();
+    let dy = dir_rad.sin().round();
 
-            // Multi-unit symbols are drawn as a vertical stack; a
-            // pin of unit 2..N is shifted down by its unit slot,
-            // in sheet space (the stack does not rotate).
-            let (_, unit_dy) = crate::kicad_lib_loader::pin_unit_offset(lib_id, &pin.number.0);
-            let term_x = cx + rot_x;
-            let term_y = cy - rot_y + unit_dy;
-
-            // KiCad's pin `angle` points INWARD (terminal →
-            // body); the outward stub direction is angle+180°.
-            // The loader frame is y-up while the sheet is
-            // y-down (`term_y` negates), which flips the sign
-            // of the y component: outward = (-cos θ, +sin θ).
-            let dir_deg = (pin_angle + total_deg).rem_euclid(360.0);
-            let dir_rad = dir_deg.to_radians();
-            let dx = -dir_rad.cos().round();
-            let dy = dir_rad.sin().round();
-
-            return Some((snap_grid_127(term_x), snap_grid_127(term_y), dx, dy));
-        }
-    }
-
-    endpoint_xy(board, component_id, pin_id, placements)
+    Some((snap_grid_127(term_x), snap_grid_127(term_y), dx, dy))
 }
 
 /// Synthetic-body fallback for [`pin_terminal_xy`] — computes a pin's
@@ -292,7 +375,9 @@ fn endpoint_xy(
             width: body_w,
             height: body_h,
             corner_pad,
-        } = synthesized_body(&sides);
+            top_band,
+            ..
+        } = synthesized_body_for_pins(&sides, &part.pins);
         let bx = cx - body_w / 2.0;
         let by = cy - body_h / 2.0;
 
@@ -323,14 +408,14 @@ fn endpoint_xy(
                 }
                 PinSide::Left => {
                     px = bx - PIN_LENGTH;
-                    py = by + BODY_PIN_PADDING + PIN_PITCH * (left_idx as f64);
+                    py = by + top_band + BODY_PIN_PADDING + PIN_PITCH * (left_idx as f64);
                     dx = -1.0;
                     dy = 0.0;
                     left_idx += 1;
                 }
                 PinSide::Right => {
                     px = bx + body_w + PIN_LENGTH;
-                    py = by + BODY_PIN_PADDING + PIN_PITCH * (right_idx as f64);
+                    py = by + top_band + BODY_PIN_PADDING + PIN_PITCH * (right_idx as f64);
                     dx = 1.0;
                     dy = 0.0;
                     right_idx += 1;
@@ -1676,6 +1761,26 @@ pub fn route_board(board: &Board, layout: &Layout) -> RouteResult {
                     }
                 }
             }
+        }
+    }
+
+    // 4b. Re-mark the net label obstacles the pin corridors punched
+    // through. A corridor is carved outward from one pin so that pin's wire
+    // can reach it, but the same cells pass every other pin's label stub.
+    // Leaving them open let a foreign net's trunk run down a column of
+    // labels, crossing each stub (absmach/synth#203). A labelled pin needs no
+    // routed wire (`labeled_nets` are skipped below), so closing the corridor
+    // again over a label costs nothing.
+    for label in &layout.net_labels {
+        if let Some((x_min, y_min, x_max, y_max)) = net_label_rect(
+            board,
+            &label.label,
+            label.component,
+            label.pin,
+            &placements,
+            label.spot,
+        ) {
+            grid.mark_obstacle_rect(x_min, y_min, x_max, y_max);
         }
     }
 
@@ -3437,5 +3542,87 @@ mod label_obstacle_tests {
             "not oversized: {}",
             x_max - x_min
         );
+    }
+}
+
+#[cfg(test)]
+mod generated_body_tests {
+    use super::{GRID_STEP, PinSide, synthesized_body_for_pins};
+
+    fn part() -> synth_registry::Part {
+        let toml = r#"
+id = "probe_ic"
+kind = "ic"
+version = 0
+description = "generated-body test"
+kicad_footprint = "Package_DFN_QFN:QFN-24-1EP_4x4mm_P0.5mm_EP2.6x2.6mm"
+
+[footprint_dimensions]
+width_mm = 4.0
+height_mm = 4.0
+
+[operating_conditions]
+min_voltage_v = 1.7
+max_voltage_v = 5.5
+max_current_ma = 15.0
+
+[[pins]]
+name = "vdd5"
+number = "1"
+electrical_type = "power_input"
+
+[[pins]]
+name = "ud_minus"
+number = "2"
+electrical_type = "bidirectional"
+
+[[pins]]
+name = "dtr1_tnow1"
+number = "3"
+electrical_type = "output"
+"#;
+        synth_registry::load_from_strs(&[("probe_ic.synth.toml", toml)])
+            .expect("registry")
+            .lookup("probe_ic")
+            .expect("part")
+            .clone()
+    }
+
+    /// A generated symbol grows until its longest left and right names clear
+    /// each other (absmach/synth#203: `ud_minus` met `dtr1_tnow1`).
+    #[test]
+    fn a_generated_body_grows_for_its_pin_names() {
+        let part = part();
+        let sides: Vec<PinSide> = part.pins.iter().map(super::classify_ic_pin).collect();
+        let body = synthesized_body_for_pins(&sides, &part.pins);
+        let left = "ud_minus".len() as f64 * super::PIN_NAME_CHAR_MM;
+        let right = "dtr1_tnow1".len() as f64 * super::PIN_NAME_CHAR_MM;
+        assert!(
+            body.width >= left + right,
+            "the two name columns must fit: {} < {left} + {right}",
+            body.width
+        );
+    }
+
+    /// A top pin's name runs down into the body, so it gets a band above the
+    /// side rows, and every dimension stays on the pin grid.
+    #[test]
+    fn a_top_pin_name_gets_a_band_and_the_body_stays_on_grid() {
+        let part = part();
+        let sides: Vec<PinSide> = part.pins.iter().map(super::classify_ic_pin).collect();
+        let body = synthesized_body_for_pins(&sides, &part.pins);
+        assert!(body.top_band > 0.0, "{body:?}");
+        let step = 2.0 * GRID_STEP;
+        for (name, value) in [
+            ("width", body.width),
+            ("height", body.height),
+            ("top_band", body.top_band),
+            ("bottom_band", body.bottom_band),
+        ] {
+            assert!(
+                (value / step).fract().abs() < 1e-9,
+                "{name} {value} is not a multiple of {step}"
+            );
+        }
     }
 }
