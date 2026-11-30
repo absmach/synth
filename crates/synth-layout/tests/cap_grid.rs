@@ -801,14 +801,14 @@ fn long_refdes_rows_stay_within_the_limit() {
 }
 
 const SHORT_ROW_EXPECTED: [(f64, f64); 4] = [
-    (40.64, 436.88),
-    (60.96, 436.88),
-    (81.28, 436.88),
-    (101.600_000_000_000_01, 436.88),
+    (40.64, 464.82),
+    (60.96, 464.82),
+    (81.28, 464.82),
+    (101.600_000_000_000_01, 464.82),
 ];
-const SHORT_ROW_ANCHOR: (f64, f64) = (71.12, 228.6);
-const MEMBER_ANCHOR: (f64, f64) = (193.04, 228.6);
+const SHORT_ROW_ANCHOR: (f64, f64) = (71.12, 241.299_999_999_999_98);
+const MEMBER_ANCHOR: (f64, f64) = (193.04, 241.299_999_999_999_98);
 /// Left body edge of the pre-change 16-cap member row; the page margin
 /// anchors the drawing on it, so it must survive the wrap.
 const MEMBER_CONTENT_LEFT: f64 = 36.83;
-const SINGLETON_ANCHOR: (f64, f64) = (53.34, 228.6);
+const SINGLETON_ANCHOR: (f64, f64) = (53.34, 241.299_999_999_999_98);

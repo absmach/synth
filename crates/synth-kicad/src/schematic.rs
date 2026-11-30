@@ -2842,8 +2842,17 @@ fn build_symbol_unit(
 
     let (body_w, body_h) = symbol_body_size(part, placement.rotation);
 
-    let body_top = y - body_h / 2.0;
-    let body_bottom = y + body_h / 2.0;
+    // A unit of a multi-unit part is its own box: the whole-part body is the
+    // reserved stack, so fields measured against it land far from the unit
+    // and inside its neighbours.
+    let unit_extent = part
+        .kicad_symbol
+        .as_deref()
+        .and_then(|lib| synth_layout::kicad_lib_loader::unit_pin_extent_mm(lib, unit));
+    let (body_top, body_bottom) = match unit_extent {
+        Some((lo, hi)) => (y - hi, y - lo),
+        None => (y - body_h / 2.0, y + body_h / 2.0),
+    };
     let body_left = x - body_w / 2.0;
     let body_right = x + body_w / 2.0;
     let body_edges: BodyEdges = (body_left, body_right, body_top, body_bottom);

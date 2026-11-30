@@ -173,8 +173,9 @@ fn extract_balanced_sub_block(text: &str) -> Option<String> {
 /// exporter must agree on this offset or the wires miss the pins.
 pub const UNIT_PITCH_MM: f64 = 12.7;
 
-/// Clear space kept between two stacked units, in mm: two grid squares.
-const UNIT_GAP_MM: f64 = 5.08;
+/// Clear space kept between two stacked units, in mm: room for the power
+/// symbols on the edge pins and the unit label.
+const UNIT_GAP_MM: f64 = 12.7;
 
 /// Offset of unit `unit` (1-based) of the symbol `lib_id` from the package
 /// anchor, in KiCad sheet coordinates (y grows downward, so units stack
@@ -265,6 +266,26 @@ fn unit_stack_offsets_uncached(lib_id: &str) -> Option<Vec<f64>> {
         previous = current;
     }
     Some(offsets)
+}
+
+/// The pin extent of one unit of a multi-unit symbol as `(min_y, max_y)` in
+/// library coordinates (y up) from the unit's own origin. `None` for a
+/// single-unit symbol, a unit without pins, or unreadable pins.
+#[must_use]
+pub fn unit_pin_extent_mm(lib_id: &str, unit: u32) -> Option<(f64, f64)> {
+    let (units, count) = symbol_units(lib_id)?;
+    if count < 2 {
+        return None;
+    }
+    let positions = pin_positions(lib_id)?;
+    let slot = unit.saturating_sub(1).min(count - 1);
+    units
+        .iter()
+        .filter(|(_, u)| u.saturating_sub(1).min(count - 1) == slot)
+        .filter_map(|(number, _)| positions.get(number).map(|&(_, y, _)| y))
+        .fold(None, |acc: Option<(f64, f64)>, y| {
+            Some(acc.map_or((y, y), |(lo, hi)| (lo.min(y), hi.max(y))))
+        })
 }
 
 /// The height the stack of units of `lib_id` adds below its first unit, in mm.
