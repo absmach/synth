@@ -2778,6 +2778,7 @@ pub fn grow_undersized_vias(candidate: &Path) -> Result<usize, String> {
         .map_err(|e| format!("could not read {}: {e}", candidate.display()))?;
     let board = PcbBoard::parse(&text).map_err(|e| e.to_string())?;
     let floors = declared_via_floors(candidate);
+    let gap = declared_clearance_mm(candidate).unwrap_or(VIA_GAP_MM);
     let mut out = text.clone();
     let mut grown: Vec<((f64, f64), f64)> = Vec::new();
     for via in &board.vias {
@@ -2799,15 +2800,15 @@ pub fn grow_undersized_vias(candidate: &Path) -> Result<usize, String> {
         let at = (via.at.x_mm(), via.at.y_mm());
         let radius = nm_to_mm(want_nm) / 2.0;
         let keepout = Keepout::from_board(&board, &net, VIA_GAP_MM);
-        let need = radius + keepout.gap_mm;
-        let room = keepout
-            .pads
+        // The copper clearance the board asks of any net, not the wider margin the
+        // repair passes keep when they place a new via: this via is already here.
+        let need = radius + gap;
+        let room = board.pads().all(|pad| {
+            pad.net == via.net || pad.signed_distance_nm(via.at) as f64 / NM_PER_MM >= need - EPS
+        }) && keepout
+            .tracks
             .iter()
-            .all(|pad| pad.distance(at) >= need - EPS)
-            && keepout
-                .tracks
-                .iter()
-                .all(|(a, b, half)| point_segment(at, *a, *b) >= need + half - EPS)
+            .all(|(a, b, half)| point_segment(at, *a, *b) >= need + half - EPS)
             && keepout.vias.iter().all(|(other_at, other)| {
                 (other_at.0 - at.0).hypot(other_at.1 - at.1) < 0.002
                     || (other_at.0 - at.0).hypot(other_at.1 - at.1) >= need + other - EPS
