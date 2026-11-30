@@ -79,6 +79,17 @@ pub struct ManufacturerProfile {
     /// nanometers. JLCPCB's published minimum is 0.28 mm.
     #[serde(default)]
     pub min_pth_to_trace_nm: i64,
+    /// Minimum copper gap between a through-hole pad and an SMD pad of a
+    /// different part, in nanometers. JLCDFM reports a closer pair as a
+    /// Danger; the placement compaction keeps parts 2.1 mm apart courtyard to
+    /// courtyard to stay clear of it.
+    #[serde(default)]
+    pub min_tht_to_smd_nm: i64,
+    /// Minimum solder-mask sliver between two openings on the same side, in
+    /// nanometers. JLCDFM reports a thinner strip as a Danger; JLCPCB's
+    /// published minimum is 0.1 mm.
+    #[serde(default)]
+    pub min_solder_mask_opening_nm: i64,
     /// Dielectric heights of parallel run two traces must share before
     /// `W-SYNTH-DRC-013` calls it edge coupling. A process-neutral default;
     /// tighter than this and ordinary boards warn.
@@ -389,6 +400,8 @@ impl ManufacturerProfile {
             pad_to_pad_danger_nm: default_pad_to_pad_danger_nm(),
             copper_merge_below_nm: default_copper_merge_below_nm(),
             min_pth_to_trace_nm: default_min_pth_to_trace_nm(),
+            min_tht_to_smd_nm: mm_to_nm(2.1),
+            min_solder_mask_opening_nm: mm_to_nm(0.1),
             crosstalk_run_multiple: default_crosstalk_run_multiple(),
             ampacity_delta_t_milli_c: default_ampacity_delta_t_milli_c(),
             ir_drop_budget_mv: default_ir_drop_budget_mv(),
@@ -428,6 +441,8 @@ impl ManufacturerProfile {
             pad_to_pad_danger_nm: 0,
             copper_merge_below_nm: default_copper_merge_below_nm(),
             min_pth_to_trace_nm: drill_to_copper_nm,
+            min_tht_to_smd_nm: 0,
+            min_solder_mask_opening_nm: 0,
             crosstalk_run_multiple: default_crosstalk_run_multiple(),
             ampacity_delta_t_milli_c: default_ampacity_delta_t_milli_c(),
             ir_drop_budget_mv: default_ir_drop_budget_mv(),
@@ -464,6 +479,8 @@ impl ManufacturerProfile {
             pad_to_pad_danger_nm: 0,
             copper_merge_below_nm: default_copper_merge_below_nm(),
             min_pth_to_trace_nm: drill_to_copper_nm,
+            min_tht_to_smd_nm: 0,
+            min_solder_mask_opening_nm: 0,
             crosstalk_run_multiple: default_crosstalk_run_multiple(),
             ampacity_delta_t_milli_c: default_ampacity_delta_t_milli_c(),
             ir_drop_budget_mv: default_ir_drop_budget_mv(),
@@ -651,6 +668,8 @@ impl ManufacturerProfile {
             pad_to_pad_danger_nm: mm_to_nm(raw.pad_to_pad_danger_mm),
             copper_merge_below_nm: mm_to_nm(raw.copper_merge_below_mm),
             min_pth_to_trace_nm: mm_to_nm(raw.min_pth_to_trace_mm),
+            min_tht_to_smd_nm: mm_to_nm(raw.min_tht_to_smd_mm),
+            min_solder_mask_opening_nm: mm_to_nm(raw.min_solder_mask_opening_mm),
             crosstalk_run_multiple: raw.crosstalk_run_multiple,
             ampacity_delta_t_milli_c: raw.ampacity_delta_t_milli_c,
             ir_drop_budget_mv: raw.ir_drop_budget_mv,
@@ -746,6 +765,10 @@ struct TomlProfile {
     copper_merge_below_mm: f64,
     #[serde(default)]
     min_pth_to_trace_mm: f64,
+    #[serde(default)]
+    min_tht_to_smd_mm: f64,
+    #[serde(default)]
+    min_solder_mask_opening_mm: f64,
     #[serde(default = "default_crosstalk_run_multiple")]
     crosstalk_run_multiple: i64,
     #[serde(default = "default_ampacity_delta_t_milli_c")]
@@ -1154,10 +1177,14 @@ min_drill_to_copper_mm = 0.25
         assert_eq!(p.min_pad_to_pad_nm, 0);
         assert_eq!(p.pad_to_pad_danger_nm, 0);
         assert_eq!(p.min_pth_to_trace_nm, 0);
+        assert_eq!(p.min_tht_to_smd_nm, 0);
+        assert_eq!(p.min_solder_mask_opening_nm, 0);
         // The JLC built-ins set their figures explicitly.
         let jlc = ManufacturerProfile::jlc_standard();
         assert_eq!(jlc.min_silk_to_pad_nm, mm_to_nm(0.15));
         assert_eq!(jlc.min_pth_to_trace_nm, mm_to_nm(0.28));
+        assert_eq!(jlc.min_tht_to_smd_nm, mm_to_nm(2.1));
+        assert_eq!(jlc.min_solder_mask_opening_nm, mm_to_nm(0.1));
     }
 
     #[test]
@@ -1184,6 +1211,8 @@ via_in_pad = true
         ] {
             assert_eq!(p.min_silk_to_pad_nm, 0, "{}", p.name);
             assert_eq!(p.min_pad_to_pad_nm, 0, "{}", p.name);
+            assert_eq!(p.min_tht_to_smd_nm, 0, "{}", p.name);
+            assert_eq!(p.min_solder_mask_opening_nm, 0, "{}", p.name);
             // Plated hole to trace follows the fab's own drill-to-copper floor.
             assert_eq!(
                 p.min_pth_to_trace_nm, p.min_drill_to_copper_nm,
