@@ -67,7 +67,7 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | Routing engine policy                | `rules_below_board_floor: none reported`           | The routing record states no rule was below the board floor. |
 | Routing engine via counts          | `claimed_total_vias: 30`, `claimed_via_in_pad: 33` | These count only the vias its own routing and fanout steps placed. Synth's later steps add plane, return and stitch vias and move vias out of pads that do not declare an under-pad escape. The Layout table gives the delivered values. |
 | Synth DFM check                      | 1 Danger, 3 warnings on copper                     | Danger: `U1.A1` to a via is 0.078 mm, under Synth's 0.100 mm and JLCPCB's 0.0889 mm minimum. Warnings: 3 vias with a trace 0.236 to 0.242 mm from the hole, under 0.280 mm. The check only warns by default. Silkscreen findings are also listed in the verification report. |
-| Synth build                          | `main` `a36584fc` plus unmerged fixes              | The export used #529 and #531, and a via-size fix not yet opened as a pull request. A plain `main` build does not reproduce this package. |
+| Synth build                          | `main` `a36584fc` plus unmerged fixes              | The export used #529, #531 and #532, all unmerged. A plain `main` build does not reproduce this package. |
 
 ### Design figures
 
