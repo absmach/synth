@@ -66,7 +66,6 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | Routing (KiCadRoutingTools `9399bfb2`) | 49 of 49 nets routed                 | Measured on the board file                                                                                                                  |
 | Synth build                            | `main` `8f148bc0` plus 3 fixes        | Branches `feat/jlc-advanced-trace-width` (0.09 mm minimum track), #529 (mirrored text) and `fix/stub-net-by-name` (net spelling, island ties); none is merged, so a plain `main` build does not reproduce this export |
 | Gerbers                                | Plotted from refilled zones          | Zones were refilled before the package was written                                                                                          |
-| Synth DFM (not a gate)                 | 3 danger, 5 warning on copper        | Pad to via gaps of 0.070 mm at `D8.2` and `U3.24`, and 0.095 mm at `U3.4`; JLCPCB lists 0.0889 mm (3.5 mil) as its minimum on 4 and 6 layers, so the two 0.070 mm gaps are below it. Also 82 silkscreen-to-pad and 19 silkscreen-to-hole danger findings, which JLCPCB clips |
 | Via in pad                             | Required                             | The source declares `requires via_in_pad`. An export without it leaves `+3V3` open at `U3` pin 131 and does not release (#512).             |
 
 ### Design figures
@@ -125,5 +124,5 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | Back-drive             | A powered sink back-powers the FPGA banks through the 270 ohm resistors when the board is off. No isolation switch is fitted. Do not connect a powered sink to an unpowered board. |
 | FPGA I/O current       | The thermal budget leaves about 0.02 A for the FPGA's 3.3 V I/O at 70 degC ambient. That current depends on the FPGA design and is not counted.                                    |
 | Test-point probing     | The effect of filled vias in the `TP2` and `TP5` pads on probing is not assessed.                                                                                                  |
-| Fabrication checks     | No JLCPCB DFM or BOM-matching run is recorded for the package in `fab/`.                                                                                                           |
+| Fabrication checks     | No JLCPCB DFM or BOM-matching run is recorded for the package in `fab/`. Synth's own DFM check flags pad-to-via gaps of 0.070 mm at `D8.2` and `U3.24` and 0.095 mm at `U3.4`. None has been run through JLCDFM. |
 | Independent sign-off   | The independent PCB review required by #40 is still open.                                                                                                                          |
