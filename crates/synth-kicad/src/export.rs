@@ -566,10 +566,14 @@ fn export_inner(
     // different placement, making routing feedback and the delivered PCB
     // disagree. Repair/retry belongs to the agent loop; export is a
     // serialization boundary.
-    let placement = match placement_override {
-        Some(placement) => placement.clone(),
-        None => place_for_export(board, sidecars.placement_path(), allow_replace)
-            .map_err(|source| ExportError::Placement { source })?,
+    let placement = if let Some(placement) = placement_override {
+        placement.clone()
+    } else {
+        let (placement, placement_warnings) =
+            place_for_export_warned(board, sidecars.placement_path(), allow_replace)
+                .map_err(|source| ExportError::Placement { source })?;
+        warnings.extend(placement_warnings);
+        placement
     };
     let fitness_path = out_dir.join(format!("{stem}.fitness.json"));
     if std::env::var_os("SYNTH_EXPORT_FITNESS").is_some() {
@@ -822,6 +826,16 @@ fn place_for_export(
     sidecar: Option<&Path>,
     allow_replace: bool,
 ) -> Result<synth_place::Placement, synth_place::PlaceError> {
+    place_for_export_warned(board, sidecar, allow_replace).map(|(placement, _)| placement)
+}
+
+/// [`place_for_export`] plus the warnings the placement earned: today, the
+/// hard hints the fallback ladder had to relax.
+fn place_for_export_warned(
+    board: &Board,
+    sidecar: Option<&Path>,
+    allow_replace: bool,
+) -> Result<(synth_place::Placement, Vec<synth_diagnostics::Diagnostic>), synth_place::PlaceError> {
     // Local experiment seam for the RePlAce params loop; production never sets
     // it. The route-free export still validates and fits the outline below.
     if allow_replace && synth_place::replace_enabled() && sidecar.is_none_or(|path| !path.exists())
@@ -831,7 +845,7 @@ fn place_for_export(
                 // Match the export candidate set: fit the tight rim before the
                 // PCB is serialized, or the score compares different outlines.
                 synth_place::finish_outline(board, &mut placement);
-                return Ok(placement);
+                return Ok((placement, Vec::new()));
             }
             // The solver already named its reason; its sweep is not the
             // export's default placement, so take that path below.
@@ -841,7 +855,7 @@ fn place_for_export(
             }
         }
     }
-    place_for_export_default(board, sidecar)
+    place_for_export_default_warned(board, sidecar)
 }
 
 /// The export's own route-free winner, ignoring the RePlAce seam.
@@ -849,6 +863,13 @@ fn place_for_export_default(
     board: &Board,
     sidecar: Option<&Path>,
 ) -> Result<synth_place::Placement, synth_place::PlaceError> {
+    place_for_export_default_warned(board, sidecar).map(|(placement, _)| placement)
+}
+
+fn place_for_export_default_warned(
+    board: &Board,
+    sidecar: Option<&Path>,
+) -> Result<(synth_place::Placement, Vec<synth_diagnostics::Diagnostic>), synth_place::PlaceError> {
     let has_sidecar = sidecar.is_some_and(Path::exists);
     // An auto-sized board without an author's floorplan is the margin/seed
     // sweep. The rules do the same work for every candidate, so generate the
@@ -858,7 +879,41 @@ fn place_for_export_default(
     // judge's 0.5 mm limit, because placement_key does not score the rules'
     // centring. One finish keeps the arrangement the key already chose.
     let finish_after = board.outline.is_none() && !has_sidecar;
-    let candidates = place_candidates(board, sidecar, !finish_after)?;
+    let candidates = place_candidates(board, sidecar, !finish_after);
+    let candidates = match candidates {
+        Ok(candidates) if !candidates.is_empty() => candidates,
+        // The candidate sweep failing used to end the export. The legal
+        // ladder is the fallback, and it costs nothing on a board the sweep
+        // already placed.
+        failed => {
+            // The same policy as `synth place`: a declared outline is kept
+            // and never grown, its hints may be relaxed, and a sidecar is the
+            // author's floorplan, so it gets no fallback.
+            if let Some(legal) = synth_place::fallback_placement(board, has_sidecar) {
+                if let Some(warning) = legal.relaxation_warning() {
+                    eprintln!("placement fallback: {warning}");
+                }
+                let warnings = legal
+                    .hard_hint_diagnostic(board, &board.name)
+                    .into_iter()
+                    .collect();
+                let mut placement = legal.placement;
+                synth_place::finish_outline(board, &mut placement);
+                return Ok((placement, warnings));
+            }
+            return Err(failed
+                .err()
+                .unwrap_or_else(|| synth_place::PlaceError::NoLegalPosition {
+                    refdes: board
+                        .components
+                        .first()
+                        .map_or_else(|| "board".to_string(), |component| component.refdes.clone()),
+                    board_w_mm: board.outline.as_ref().map_or(0.0, |o| o.width.to_mm()),
+                    board_h_mm: board.outline.as_ref().map_or(0.0, |o| o.height.to_mm()),
+                    tried: board.components.len(),
+                }));
+        }
+    };
     let (source, mut best) = candidates
         .into_iter()
         .min_by_key(|(source, placement)| placement_key(source, placement))
@@ -873,7 +928,7 @@ fn place_for_export_default(
         );
         synth_place::trim_outline_to_grid(&source, &mut best);
     }
-    Ok(best)
+    Ok((best, Vec::new()))
 }
 
 /// Every placement the export chooses among, in a deterministic order.
