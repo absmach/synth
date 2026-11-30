@@ -7371,15 +7371,15 @@
 			(uuid "c7fcb023-1123-5af1-9d00-2e3762b60194")
 		)
 		(embedded_fonts no)
-		(model "${KIPRJMOD}/../models/Oscillator_SMD_SiT_PQFN-4Pin_5.0x3.2mm.step"
+		(model "${KIPRJMOD}/../models/SiT8008_QFN_5032_4pins.stp"
 			(offset
-				(xyz 0 0 0)
+				(xyz 0 0 0.08)
 			)
 			(scale
 				(xyz 1 1 1)
 			)
 			(rotate
-				(xyz 0 0 0)
+				(xyz -90 0 90)
 			)
 		)
 	)
@@ -11034,7 +11034,7 @@
 		(embedded_fonts no)
 		(model "${KIPRJMOD}/../models/USB_C_Receptacle_HRO_TYPE-C-31-M-12.step"
 			(offset
-				(xyz 0 0 0)
+				(xyz 0 0 -1.6)
 			)
 			(scale
 				(xyz 1 1 1)
