@@ -14951,7 +14951,7 @@
 			(uuid "6b42af6f-2df7-5c63-9df7-7359cf1999e8")
 		)
 		(embedded_fonts no)
-		(model "${KIPRJMOD}/../models/TQFP-144_20x20mm_P0.5mm.step"
+		(model "${KIPRJMOD}/../models/ICE40HX4K-TQ144.step"
 			(offset
 				(xyz 0 0 0)
 			)
@@ -14959,7 +14959,7 @@
 				(xyz 1 1 1)
 			)
 			(rotate
-				(xyz 0 0 0)
+				(xyz 270 0 0)
 			)
 		)
 	)
