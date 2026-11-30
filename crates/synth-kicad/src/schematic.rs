@@ -2807,6 +2807,9 @@ fn symbol_body_size(part: &synth_registry::Part, rotation: Rotation) -> (f64, f6
     }
 }
 
+/// Grid step the body outline extends past a unit's outermost pins.
+const UNIT_BODY_PAD_MM: f64 = 1.27;
+
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 fn build_symbol_unit(
     component: &Component,
@@ -2845,12 +2848,16 @@ fn build_symbol_unit(
     // A unit of a multi-unit part is its own box: the whole-part body is the
     // reserved stack, so fields measured against it land far from the unit
     // and inside its neighbours.
+    // Pins are not the body: the outline reaches past the outermost pins by
+    // about a grid step, so the extent is padded by one. Pin extents are read
+    // unrotated, so a rotated part keeps the whole-part body.
     let unit_extent = part
         .kicad_symbol
         .as_deref()
+        .filter(|_| placement.rotation == Rotation::Zero)
         .and_then(|lib| synth_layout::kicad_lib_loader::unit_pin_extent_mm(lib, unit));
     let (body_top, body_bottom) = match unit_extent {
-        Some((lo, hi)) => (y - hi, y - lo),
+        Some((lo, hi)) => (y - hi - UNIT_BODY_PAD_MM, y - lo + UNIT_BODY_PAD_MM),
         None => (y - body_h / 2.0, y + body_h / 2.0),
     };
     let body_left = x - body_w / 2.0;
