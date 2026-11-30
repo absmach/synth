@@ -120,6 +120,7 @@ fn two_row_board_and_layout() -> (Board, Layout) {
     let board = Board {
         outline: None,
         schematic_overflow: None,
+        placement_spacing_nm: None,
         schematic_paper: None,
         groups: Vec::new(),
         legends: false,
@@ -157,6 +158,7 @@ fn two_row_board_and_layout() -> (Board, Layout) {
         notes: vec![],
         keepouts: Vec::new(),
         no_connects: Vec::new(),
+        ground_domains: Vec::new(),
         stackup: None,
         netclasses: vec![],
         buses: vec![],

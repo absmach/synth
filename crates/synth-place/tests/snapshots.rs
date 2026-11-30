@@ -106,9 +106,16 @@ fn feather_m4_express_outline_area_does_not_grow_past_baseline() {
     );
 }
 
-/// `secure_tracker`'s outline before the 25 MHz oscillator's courtyard was
-/// corrected from 5.0 x 5.0 to its real 6.0 x 4.32 mm: 64.90 x 63.85 mm.
-const SECURE_TRACKER_BASELINE_OUTLINE_AREA_MM2_64_90_X_63_85: f64 = 64.90 * 63.85;
+/// `secure_tracker`'s outline: 66.43 x 37.78 mm, 2509.7 mm2.
+///
+/// This board packs on no canvas sized from its courtyards, only on the fixed
+/// 100 x 80 mm fallback, so its outline was the spread it reached there:
+/// 84.43 x 41.50 mm, 3503.8 mm2. Re-placing on the envelope the parts occupied
+/// (#233) takes it to the figure above, an intended 28% improvement; the
+/// placement judge passes both with no gate failure (scores 98.6 and 98.4).
+/// The 3503.8 mm2 baseline was itself 15.4% below the 4143.9 mm2 the #158
+/// guard was written against.
+const SECURE_TRACKER_BASELINE_OUTLINE_AREA_MM2: f64 = 2509.7;
 
 /// A 1 mm part correction must not move the board 44%.
 ///
@@ -133,7 +140,7 @@ fn secure_tracker_outline_area_stays_within_baseline_tolerance() {
     let placement = synth_place::place(&board).expect("place");
     let area = nm_to_mm(placement.board_outline.width_nm())
         * nm_to_mm(placement.board_outline.height_nm());
-    let baseline = SECURE_TRACKER_BASELINE_OUTLINE_AREA_MM2_64_90_X_63_85;
+    let baseline = SECURE_TRACKER_BASELINE_OUTLINE_AREA_MM2;
     assert!(
         (area - baseline).abs() <= baseline * OUTLINE_AREA_TOLERANCE,
         "outline area {area:.1} mm2 deviates more than 10% from baseline \

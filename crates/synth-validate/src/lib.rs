@@ -51,6 +51,9 @@ pub trait ErcRule {
 pub mod anomaly;
 pub mod config;
 pub mod deep_erc;
+pub mod divider_tolerance;
+pub mod ground_domains;
+mod module_deviations;
 pub use anomaly::{BoardFeatureVec, GraphAnomalyDetectorRule, extract_features};
 pub use config::{ErcConfig, PinConflictTable};
 
@@ -62,6 +65,11 @@ pub mod patch_mlp;
 mod stackup;
 mod thermal;
 pub use patch_mlp::PatchMlp;
+
+pub mod board_estimate;
+pub use board_estimate::{
+    BoardEstimate, board_size_diagnostics, estimate_board_size, hard_hint_diagnostics,
+};
 
 pub mod placement;
 pub use placement::validate_placement;
@@ -103,6 +111,10 @@ pub fn run_erc_with_config(board: &Board, file: &str, config: &ErcConfig) -> Vec
 
 fn all_rules(config: &ErcConfig) -> Vec<Box<dyn ErcRule>> {
     vec![
+        // Board-shape advisories run first so their estimate reaches the
+        // agent before the per-connection findings.
+        Box::new(board_estimate::BoardSizeEstimateRule),
+        Box::new(board_estimate::HardHintRule),
         Box::new(RequiredPinsConnectedRule),
         Box::new(SingleEndpointNetRule),
         Box::new(NoConnectMismatchRule),
@@ -128,6 +140,7 @@ fn all_rules(config: &ErcConfig) -> Vec<Box<dyn ErcRule>> {
         Box::new(ResetCapabilityFloatingRule),
         Box::new(BootModeFloatingRule),
         Box::new(AnalogDigitalMixingRule),
+        Box::new(PlacementSpacingRangeRule),
         Box::new(KeepoutMissingRadiusRule),
         Box::new(KeepoutZeroRadiusRule),
         Box::new(KeepoutWithoutAnchorRule),
@@ -195,6 +208,9 @@ fn all_rules(config: &ErcConfig) -> Vec<Box<dyn ErcRule>> {
         Box::new(deep_erc::PinFunctionSupportRule),
         Box::new(deep_erc::CeramicDcBiasDeratingRule::new(config)),
         Box::new(RegulatorFeedbackOnSwitchNodeRule),
+        Box::new(divider_tolerance::FeedbackDividerToleranceRule),
+        Box::new(ground_domains::GroundDomainRule),
+        Box::new(module_deviations::ModuleDeviationsRule),
     ]
 }
 
@@ -1786,7 +1802,7 @@ impl ErcRule for ClockSourceCollisionRule {
 /// A net that reaches one of these leaves the design, and what drives it on
 /// the other side is not in the source Synth is reading. `E-SYNTH-ESD-001`
 /// already uses this notion for its own reason, in `deep_erc`.
-const BOARD_EDGE_KINDS: [&str; 3] = ["connector", "jack", "receptacle"];
+pub(crate) const BOARD_EDGE_KINDS: [&str; 3] = ["connector", "jack", "receptacle"];
 
 /// Whether any endpoint of `net` is something that drives a clock: a pin
 /// declaring `clock_output`, a crystal or oscillator, or the board edge.
@@ -2150,6 +2166,56 @@ impl ErcRule for KeepoutMissingRadiusRule {
 // E-SYNTH-KEEPOUT-002 — keepout with non-positive radius
 // -----------------------------------------------------------------------------
 
+/// Least and greatest `placement { spacing }` the placer is tuned for, in mm.
+const SPACING_RANGE_MM: (f64, f64) = (1.0, 5.0);
+
+/// The board's spacing when it is outside `SPACING_RANGE_MM`, in mm.
+///
+/// Callers without the ERC pass (`synth place`, `synth route`) use this to
+/// fail the same way `export-kicad` does instead of silently placing with a
+/// value the export would reject.
+#[must_use]
+pub fn placement_spacing_out_of_range(board: &synth_ir::Board) -> Option<f64> {
+    let mm = synth_geometry::nm_to_mm(board.placement_spacing_nm?);
+    let (low, high) = SPACING_RANGE_MM;
+    (!(low..=high).contains(&mm)).then_some(mm)
+}
+
+struct PlacementSpacingRangeRule;
+
+impl ErcRule for PlacementSpacingRangeRule {
+    fn code(&self) -> &'static str {
+        "E-SYNTH-PLACE-005"
+    }
+
+    fn category(&self) -> ErcCategory {
+        ErcCategory::Geometry
+    }
+
+    fn check(&self, board: &Board, file: &str) -> Vec<Diagnostic> {
+        let Some(nm) = board.placement_spacing_nm else {
+            return Vec::new();
+        };
+        let mm = synth_geometry::nm_to_mm(nm);
+        let (low, high) = SPACING_RANGE_MM;
+        if (low..=high).contains(&mm) {
+            return Vec::new();
+        }
+        vec![DiagnosticBuilder::new(
+            self.code(),
+            Severity::Error,
+            format!(
+                "placement spacing {mm} mm is outside the supported range {low:.1} mm to {high:.1} mm"
+            ),
+        )
+        .location(Location::from_span(file.to_string(), synth_diagnostics::Span::new(0, 0)))
+        .expected(format!("a spacing from {low:.1} mm to {high:.1} mm"))
+        .found(format!("{mm} mm"))
+        .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
+        .build()]
+    }
+}
+
 struct KeepoutZeroRadiusRule;
 
 impl ErcRule for KeepoutZeroRadiusRule {
@@ -2367,12 +2433,24 @@ impl ErcRule for RefdesPrefixRule {
                 continue;
             };
             // Leading letter run of the refdes (e.g. "SW3" -> "SW").
-            let prefix: String = component
-                .refdes
-                .chars()
-                .take_while(char::is_ascii_alphabetic)
-                .collect();
-            if accepted.contains(&prefix.as_str()) {
+            let prefix = letter_run(&component.refdes);
+            if accepted.contains(&prefix) {
+                continue;
+            }
+            // A module instance prefixes every refdes with its label
+            // (`CH1_U1`) and puts its parts on a sheet named after it, so on
+            // a sheet the run after the last `_` is judged too. Only as a
+            // second chance: a part in a user `sheet {}` block is on a sheet
+            // as well, and `J_SOIL1` there is a connector named `J`, not
+            // `SOIL`. The board does not record which sheets are module
+            // instances, and a `use` may set its own prefix, so the whole
+            // refdes cannot be told apart from an instance prefix by shape.
+            let local_accepted = component.sheet.is_some()
+                && component
+                    .refdes
+                    .rsplit_once('_')
+                    .is_some_and(|(_, local)| accepted.contains(&letter_run(local)));
+            if local_accepted {
                 continue;
             }
             out.push(
@@ -2405,6 +2483,14 @@ impl ErcRule for RefdesPrefixRule {
         }
         out
     }
+}
+
+/// The leading run of ASCII letters in a refdes (`"SW3"` gives `"SW"`).
+fn letter_run(refdes: &str) -> &str {
+    let end = refdes
+        .find(|c: char| !c.is_ascii_alphabetic())
+        .unwrap_or(refdes.len());
+    &refdes[..end]
 }
 
 // -----------------------------------------------------------------------------
@@ -4559,6 +4645,7 @@ mod tests {
         Board {
             outline: None,
             schematic_overflow: None,
+            placement_spacing_nm: None,
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -4574,6 +4661,7 @@ mod tests {
             notes: vec![],
             keepouts: vec![],
             no_connects: Vec::new(),
+            ground_domains: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],
@@ -4811,6 +4899,10 @@ mod tests {
             current: None,
             plane: false,
             layers: Vec::new(),
+            voltage: None,
+            protected: None,
+            target_length: None,
+            length_reference: None,
             source_span: Span::new(0, 0),
         }];
         board
@@ -4960,6 +5052,7 @@ mod tests {
         Board {
             outline: None,
             schematic_overflow: None,
+            placement_spacing_nm: None,
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -4988,6 +5081,7 @@ mod tests {
             notes: vec![],
             keepouts: vec![],
             no_connects: Vec::new(),
+            ground_domains: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],
@@ -5117,6 +5211,7 @@ mod tests {
         Board {
             outline: None,
             schematic_overflow: None,
+            placement_spacing_nm: None,
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -5161,6 +5256,7 @@ mod tests {
             notes: vec![],
             keepouts: vec![],
             no_connects: Vec::new(),
+            ground_domains: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],
@@ -5210,6 +5306,7 @@ mod tests {
         Board {
             outline: None,
             schematic_overflow: None,
+            placement_spacing_nm: None,
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -5271,6 +5368,7 @@ mod tests {
             notes: vec![],
             keepouts: vec![],
             no_connects: Vec::new(),
+            ground_domains: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],
@@ -5309,6 +5407,7 @@ mod tests {
         Board {
             outline: None,
             schematic_overflow: None,
+            placement_spacing_nm: None,
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -5341,6 +5440,7 @@ mod tests {
             notes: vec![],
             keepouts: vec![],
             no_connects: Vec::new(),
+            ground_domains: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],
@@ -5465,6 +5565,7 @@ mod tests {
         Board {
             outline: None,
             schematic_overflow: None,
+            placement_spacing_nm: None,
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -5507,6 +5608,7 @@ mod tests {
             notes: vec![],
             keepouts: vec![],
             no_connects: Vec::new(),
+            ground_domains: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],
@@ -5624,6 +5726,7 @@ mod tests {
         let board = Board {
             outline: None,
             schematic_overflow: None,
+            placement_spacing_nm: None,
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -5652,6 +5755,7 @@ mod tests {
             notes: vec![],
             keepouts: vec![],
             no_connects: Vec::new(),
+            ground_domains: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],
@@ -5697,6 +5801,7 @@ mod tests {
         let board = Board {
             outline: None,
             schematic_overflow: None,
+            placement_spacing_nm: None,
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -5725,6 +5830,7 @@ mod tests {
             notes: vec![],
             keepouts: vec![],
             no_connects: Vec::new(),
+            ground_domains: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],

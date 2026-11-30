@@ -2304,6 +2304,7 @@ name = "synth-diagnostics"
 version = "0.1.4"
 dependencies = [
  "insta",
+ "proptest",
  "schemars",
  "serde",
  "serde_json",
@@ -2527,6 +2528,7 @@ dependencies = [
  "synth-ir",
  "synth-kicad",
  "synth-parser",
+ "synth-pcb",
  "synth-place",
  "synth-registry",
  "thiserror 2.0.21",
@@ -2538,6 +2540,7 @@ name = "synth-sim"
 version = "0.1.4"
 dependencies = [
  "serde",
+ "serde_json",
  "synth-diagnostics",
  "synth-ir",
  "synth-parser",

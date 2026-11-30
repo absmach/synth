@@ -2315,6 +2315,7 @@ mod cleanup_tests {
         Board {
             outline: None,
             schematic_overflow: None,
+            placement_spacing_nm: None,
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -2330,6 +2331,7 @@ mod cleanup_tests {
             notes: vec![],
             keepouts: Vec::new(),
             no_connects: Vec::new(),
+            ground_domains: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],
@@ -2851,6 +2853,7 @@ mod channel_router_tests {
         let board = Board {
             outline: None,
             schematic_overflow: None,
+            placement_spacing_nm: None,
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -2869,6 +2872,7 @@ mod channel_router_tests {
             notes: vec![],
             keepouts: Vec::new(),
             no_connects: Vec::new(),
+            ground_domains: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],
@@ -3029,6 +3033,7 @@ mod drc_tests {
         let board = Board {
             outline: None,
             schematic_overflow: None,
+            placement_spacing_nm: None,
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -3079,6 +3084,7 @@ mod drc_tests {
             notes: vec![],
             keepouts: Vec::new(),
             no_connects: Vec::new(),
+            ground_domains: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],
@@ -3222,6 +3228,7 @@ mod net_termination_tests {
         Board {
             outline: None,
             schematic_overflow: None,
+            placement_spacing_nm: None,
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -3284,6 +3291,7 @@ mod net_termination_tests {
             notes: vec![],
             keepouts: Vec::new(),
             no_connects: Vec::new(),
+            ground_domains: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],

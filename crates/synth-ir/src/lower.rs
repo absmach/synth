@@ -163,6 +163,7 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
     let mut notes: Vec<Note> = Vec::new();
     let mut keepouts: Vec<Keepout> = Vec::new();
     let mut no_connects: Vec<NoConnect> = Vec::new();
+    let mut ground_domains: Vec<crate::board::GroundDomain> = Vec::new();
     let mut stackup: Option<Stackup> = None;
     let mut outline: Option<BoardOutline> = None;
     let mut netclasses: Vec<NetClass> = Vec::new();
@@ -185,6 +186,8 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
     // wherever it appears rather than being scoped to its block.
     let mut schematic_paper: Option<SchematicPaper> = None;
     let mut schematic_overflow: Option<SchematicOverflow> = None;
+    let mut placement_spacing_nm: Option<i64> = None;
+    let mut placement_span: Option<synth_diagnostics::Span> = None;
     // Declared fabrication processes. A set, because declaring the same
     // requirement in two places is a duplicate rather than a conflict.
     let mut required_processes: std::collections::BTreeSet<ProcessRequirement> =
@@ -211,6 +214,19 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
             StatementAst::Company(c) => company = Some(c.name.clone()),
             StatementAst::Legends(l) => legends = l.enabled,
             StatementAst::Labels(l) => labels = l.enabled,
+            StatementAst::Placement(pl) => {
+                if let Some(first) = placement_span {
+                    ctx.emit_duplicate_placement(first, pl.span);
+                } else {
+                    placement_span = Some(pl.span);
+                    if let Some(v) = &pl.spacing {
+                        match Length::try_from(v) {
+                            Ok(l) => placement_spacing_nm = Some(l.0),
+                            Err(e) => ctx.emit_unit_error(&e, "placement spacing"),
+                        }
+                    }
+                }
+            }
             StatementAst::Schematic(sc) => {
                 if let Some(paper) = sc.paper {
                     schematic_paper = Some(match paper {
@@ -270,6 +286,24 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
                     });
                 }
             }
+            StatementAst::GroundDomain(d) => ground_domains.push(crate::board::GroundDomain {
+                net: d.net.clone(),
+                join: d.join.clone(),
+                crossings: d
+                    .crossings
+                    .iter()
+                    .map(|c| crate::board::GroundCrossing {
+                        net: c.net.clone(),
+                        stitch: if c.stitch == "join" {
+                            crate::board::GroundStitch::Join
+                        } else {
+                            crate::board::GroundStitch::Part(c.stitch.clone())
+                        },
+                        source_span: c.span,
+                    })
+                    .collect(),
+                source_span: d.span,
+            }),
             StatementAst::Stackup(st) => stackup = Some(ctx.lower_stackup(st)),
             StatementAst::Outline(st) => {
                 // A board can declare one exact outline. A second `outline`
@@ -481,6 +515,7 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
         labels,
         schematic_paper,
         schematic_overflow,
+        placement_spacing_nm,
         name: ast.board.name.clone(),
         layers,
         manufacturer,
@@ -492,6 +527,7 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
         notes,
         keepouts,
         no_connects,
+        ground_domains,
         stackup,
         outline,
         netclasses,
@@ -893,6 +929,7 @@ impl<'a> LowerCtx<'a> {
         }
     }
 
+    #[allow(clippy::too_many_lines)]
     fn lower_netclass(&mut self, n: &NetclassStmt) -> NetClass {
         use synth_ast::NetclassAttr;
         let mut trace_width: Option<Length> = None;
@@ -907,6 +944,10 @@ impl<'a> LowerCtx<'a> {
         let mut max_skew: Option<Length> = None;
         let mut edge_rate: Option<EdgeRate> = None;
         let mut layers: Vec<String> = Vec::new();
+        let mut voltage: Option<Voltage> = None;
+        let mut protected: Option<bool> = None;
+        let mut target_length: Option<Length> = None;
+        let mut length_reference: Option<String> = None;
         for attr in &n.attrs {
             match attr {
                 NetclassAttr::TraceWidth(v) => match Length::try_from(v) {
@@ -945,6 +986,16 @@ impl<'a> LowerCtx<'a> {
                 // The parser accepts only `slow`/`fast`, so this is a
                 // belt-and-braces fallback to the unknown (fast) default.
                 NetclassAttr::EdgeRate { rate, .. } => edge_rate = EdgeRate::parse(rate),
+                NetclassAttr::Voltage(v) => match Voltage::try_from(v) {
+                    Ok(volts) => voltage = Some(volts),
+                    Err(e) => self.emit_unit_error(&e, "netclass voltage"),
+                },
+                NetclassAttr::Protection { protected: p } => protected = Some(*p),
+                NetclassAttr::TargetLength(v) => match Length::try_from(v) {
+                    Ok(l) => target_length = Some(l),
+                    Err(e) => self.emit_unit_error(&e, "netclass target_length"),
+                },
+                NetclassAttr::Reference(net) => length_reference = Some(net.clone()),
                 NetclassAttr::Layers { layers: names } => {
                     for name in names {
                         if !layers.contains(name) {
@@ -991,6 +1042,10 @@ impl<'a> LowerCtx<'a> {
             max_skew,
             edge_rate,
             layers,
+            voltage,
+            protected,
+            target_length,
+            length_reference,
             source_span: n.span,
         }
     }
@@ -1163,6 +1218,7 @@ impl<'a> LowerCtx<'a> {
         Some(BoardOutline {
             width,
             height,
+            reason: st.reason.clone(),
             source_span: st.span,
         })
     }
@@ -1834,6 +1890,30 @@ impl<'a> LowerCtx<'a> {
             pin: pid,
             source_span: ep.span,
         })
+    }
+
+    /// A second `placement` block. The first one stands; the duplicate is
+    /// reported so the later block cannot silently replace it.
+    fn emit_duplicate_placement(
+        &mut self,
+        first: synth_diagnostics::Span,
+        again: synth_diagnostics::Span,
+    ) {
+        self.diagnostics.push(
+            DiagnosticBuilder::new(
+                "E-SYNTH-PLACE-006",
+                Severity::Error,
+                "duplicate placement statement",
+            )
+            .location(Location::from_span(self.file.to_string(), first))
+            .expected("a board declares one `placement` block at most")
+            .found(format!(
+                "a second `placement` at bytes {}..{}; the first one stands",
+                again.byte_start, again.byte_end
+            ))
+            .explanation_url("synth.docs/diagnostics/E-SYNTH-PLACE-006")
+            .build(),
+        );
     }
 
     /// A second `outline` statement on the board. The first one stands; the

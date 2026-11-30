@@ -55,6 +55,7 @@ pub mod freerouting;
 pub mod island_vias;
 pub mod kicad_routing_tools;
 pub mod label_vias;
+pub mod length_tune;
 pub mod outcomes;
 pub mod process;
 pub mod quality;
@@ -70,8 +71,8 @@ use tracing::{debug, info, warn};
 
 pub use capability::{RouterCapability, discover};
 pub use contract::{
-    FabricationPolicy, FastrouteOptions, FreeroutingOptions, KiCadRoutingToolsOptions,
-    KrtEscalation, NetLayers, RouteRequest, RouterEngine, RouterLimits,
+    DiffPairRequest, FabricationPolicy, FastrouteOptions, FreeroutingOptions,
+    KiCadRoutingToolsOptions, KrtEscalation, NetLayers, RouteRequest, RouterEngine, RouterLimits,
 };
 pub use failure::{RouterFailure, RouterFailureReason, RouterStage};
 pub use quality::RouteQuality;
@@ -104,14 +105,31 @@ pub const ROUTE_REPORT_SCHEMA: &str = "synth.routing.v1";
 /// [`RouteRequest::report_path`] before this function returns, so a run
 /// that fails is as auditable as one that succeeds.
 pub fn route(request: &RouteRequest) -> RouteReport {
-    let mut report = route_once(request);
+    route_with(request, route_once)
+}
+
+/// [`route`] with the single-attempt runner supplied, so the retry policy can
+/// be tested without an engine.
+fn route_with(request: &RouteRequest, run: impl Fn(&RouteRequest) -> RouteReport) -> RouteReport {
+    let started = std::time::Instant::now();
+    let mut report = run(request);
     // Whether the engine puts a via in a pad, or leaves a net open, depends on
     // the order it routes the nets in, and the same board can route cleanly in
     // one order and not in another. A board the independent validation rejected
     // is therefore tried again in the engine's other orders before it is given
     // up on; the first one that validates is kept.
     for ordering in retry_orderings(request) {
-        if report.state != result::RouteState::ValidationFailed {
+        if !report.retryable() {
+            break;
+        }
+        // The wall clock bounds the retry loop, not the whole command: the
+        // first attempt gets the full router budget, each retry gets what is
+        // left, and a retry with less than the minimum run time is not started
+        // (it would only delete the rejected candidate's copper and time out).
+        // The independent DRC has its own budget after routing.
+        let remaining = request.limits.wall_clock.saturating_sub(started.elapsed());
+        if !retry_has_budget(remaining) {
+            info!("the route budget is spent; not retrying with the {ordering} net order");
             break;
         }
         info!(
@@ -123,9 +141,54 @@ pub fn route(request: &RouteRequest) -> RouteReport {
         );
         let mut again = request.clone();
         again.kicad_routing_tools.ordering = Some((*ordering).to_string());
-        report = route_once(&again);
+        again.limits.wall_clock = remaining;
+        // A retry removes the previous candidate before it routes, and writes
+        // its own report over the earlier one. Keep both until the retry has
+        // produced something to judge, so a retry that times out cannot
+        // replace the findings of the board it was meant to improve on.
+        let kept = KeptAttempt::save(request);
+        let retried = run(&again);
+        if retried.state == result::RouteState::Routed || retried.validation.is_some() {
+            report = retried;
+        } else {
+            info!("the {ordering} retry produced no candidate; keeping the earlier findings");
+            kept.restore();
+            write_report(&mut report, request);
+            break;
+        }
     }
     report
+}
+
+/// The rejected candidate's board file, held aside while a retry runs.
+struct KeptAttempt {
+    held: Option<(std::path::PathBuf, std::path::PathBuf)>,
+}
+
+impl KeptAttempt {
+    fn save(request: &RouteRequest) -> Self {
+        let candidate = request.candidate_path();
+        let aside = candidate.with_extension("kicad_pcb.rejected");
+        let held = std::fs::copy(&candidate, &aside)
+            .ok()
+            .map(|_| (candidate, aside));
+        Self { held }
+    }
+
+    /// Put the held board back; the retry's own file is dropped.
+    fn restore(&self) {
+        if let Some((candidate, aside)) = &self.held {
+            let _ = std::fs::copy(aside, candidate);
+        }
+    }
+}
+
+impl Drop for KeptAttempt {
+    fn drop(&mut self) {
+        if let Some((_, aside)) = &self.held {
+            let _ = std::fs::remove_file(aside);
+        }
+    }
 }
 
 /// The engine's net orders other than its default, in the order they are tried.
@@ -150,6 +213,15 @@ fn ordering_retries() -> usize {
         .ok()
         .and_then(|v| v.trim().parse::<usize>().ok())
         .unwrap_or(ORDERING_RETRIES.len())
+}
+
+/// Whether a retry has enough of the wall clock left to finish.
+///
+/// A run given less than [`crate::search_budget::MIN_RUN_SECS`] cannot finish,
+/// so it is not started: it would only delete the rejected attempt's candidate
+/// and replace its findings with a timeout.
+fn retry_has_budget(remaining: std::time::Duration) -> bool {
+    remaining >= std::time::Duration::from_secs(crate::search_budget::MIN_RUN_SECS)
 }
 
 fn route_once(request: &RouteRequest) -> RouteReport {
@@ -448,9 +520,9 @@ fn write_report(report: &mut RouteReport, request: &RouteRequest) {
 
 /// The verdict with the findings of the mandatory island repair added. A
 /// repair that did not run is a required check that could not be performed,
-/// which is review-required; an island it left untied is a blocking finding.
+/// which is review-required; a pad tie with no legal via is a blocking finding.
 /// Either way the candidate is not fabrication-ready, whatever the other checks
-/// said.
+/// said. An island left untied and a return via not placed are advisories.
 fn with_repair_findings(
     mut verdict: validate::FabricationVerdict,
     blocking: Vec<String>,
@@ -469,7 +541,7 @@ fn with_repair_findings(
 
 /// The verdict with a declared pair outside its skew budget marked blocking.
 /// The finding names the pair and its budget; the candidate is not
-/// fabrication-ready, the same way a return-via blocker holds it.
+/// fabrication-ready, the same way an unfittable pad tie holds it.
 fn with_diff_pair_findings(
     mut verdict: validate::FabricationVerdict,
     findings: Vec<String>,
@@ -565,8 +637,9 @@ pub fn finalize_candidate(
     // A pour that tracks cut into regions leaves some of them tied to nothing
     // else. Tie each back before the candidate is judged, so the verdict is on
     // the board that would be delivered. The repair is mandatory: when it did
-    // not run, or an island is left that it cannot tie, the candidate is not
-    // promoted, because the island is a zone against itself and KiCad refuses it.
+    // not run, or a pad tie has no legal via, the candidate is not promoted. An
+    // island it leaves untied, and a return via it cannot place, are advisories
+    // for the review; the board's DRC decides whether an island blocks.
     let mut repair_blocking: Vec<String> = Vec::new();
     let mut repair_unavailable: Vec<String> = Vec::new();
     // A via the engine left in a pad of its own net is moved off it, with the tracks
@@ -593,6 +666,10 @@ pub fn finalize_candidate(
     let (stub_blocking, stub_unavailable) = repair_dropped_stubs(&candidate.candidate_path);
     repair_blocking.extend(stub_blocking);
     repair_unavailable.extend(stub_unavailable);
+    // Length-match the declared groups and pairs on the routed copper, before
+    // it is judged: the meanders face the same DRC and skew checks as the
+    // engine's own tracks.
+    let length_tuning = tune_lengths(request, &candidate.candidate_path, &mut repair_unavailable);
     let mut repair_advisory: Vec<String> = Vec::new();
     let mut ground = island_vias::Ground::new(&request.ground_nets)
         .with_fine_pitch_advisory(request.fine_pitch_return_via_advisory);
@@ -643,7 +720,7 @@ pub fn finalize_candidate(
         repair_advisory,
     );
     // A declared pair the copper does not length-match to its budget blocks
-    // the release here, in the same verdict the return-via blockers do: a
+    // the release here, in the same verdict the pad-tie blockers do: a
     // board that releases with 9.9 mm of skew on a `max_skew 0.15mm` pair is
     // the failure #447 shipped, and it stops being silent.
     let skew_findings = match &delivered_board {
@@ -715,6 +792,46 @@ pub fn finalize_candidate(
         failure: None,
         escape: Vec::new(),
         recommended_routing_order,
+        length_tuning,
+    }
+}
+
+/// Run the length-tuning pass when the request declares anything to tune.
+fn tune_lengths(
+    request: &RouteRequest,
+    candidate: &Path,
+    unavailable: &mut Vec<String>,
+) -> Option<length_tune::TuneReport> {
+    let pairs: Vec<DiffPairRequest> = request
+        .diff_pairs
+        .iter()
+        .filter(|pair| pair.declares_skew())
+        .cloned()
+        .collect();
+    if request.match_groups.is_empty() && pairs.is_empty() {
+        return None;
+    }
+    let rules = length_tune::TuneRules {
+        clearance_nm: request.policy.min_clearance_nm.max(1),
+        delay: request.length_delay.clone(),
+        ..length_tune::TuneRules::default()
+    };
+    match length_tune::tune_file(candidate, &request.match_groups, &pairs, &rules) {
+        Ok(report) => {
+            if report.added_nm() > 0 {
+                info!(
+                    "length tuning added {:.2} mm of meander; every group in budget: {}",
+                    synth_geometry::nm_to_mm(report.added_nm()),
+                    report.all_met()
+                );
+            }
+            Some(report)
+        }
+        Err(detail) => {
+            warn!("length tuning did not run: {detail}");
+            unavailable.push(format!("length tuning did not run: {detail}"));
+            None
+        }
     }
 }
 
@@ -1006,7 +1123,7 @@ mod repair_tests {
     }
 
     /// A declared pair outside its skew budget blocks the candidate in the
-    /// same verdict the return-via blockers do: the finding names the pair,
+    /// same verdict the pad-tie blockers do: the finding names the pair,
     /// the board lands in validation-failed, and the release gate keeps it
     /// (absmach/synth#447).
     #[test]
@@ -1091,6 +1208,96 @@ mod order_tests {
         request.kicad_routing_tools.ordering = None;
         request.engine = RouterEngine::Freerouting;
         assert!(retry_orderings(&request).is_empty());
+    }
+
+    #[test]
+    fn a_retry_that_times_out_keeps_the_rejected_candidates_findings() {
+        use std::cell::Cell;
+        let dir = std::env::temp_dir().join(format!("synth_retry_keep_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+        let mut request = RouteRequest::new(
+            &dir.join("demo.kicad_pcb"),
+            &dir,
+            RouterEngine::KiCadRoutingTools,
+        );
+        request.stem = "demo".to_string();
+        request.limits.wall_clock = std::time::Duration::from_secs(3600);
+        std::fs::write(request.candidate_path(), b"first candidate").expect("candidate");
+
+        let calls = Cell::new(0);
+        let report = route_with(&request, |attempt| {
+            calls.set(calls.get() + 1);
+            if calls.get() == 1 {
+                let mut judged = RouteReport::failed(
+                    attempt,
+                    &None,
+                    failure::RouterFailure::for_stage(
+                        attempt.engine,
+                        RouterStage::Route,
+                        RouterFailureReason::Rejected,
+                        "judged",
+                    ),
+                );
+                judged.validation = Some(result::ValidationSummary {
+                    fabrication_ready: false,
+                    topology: validate::TopologyReport::default(),
+                    connectivity: validate::ConnectivityReport::default(),
+                    kicad_drc: None,
+                    blocking_reasons: vec!["net +12V is not fully connected".to_string()],
+                    unavailable_checks: Vec::new(),
+                    advisories: Vec::new(),
+                });
+                judged
+            } else {
+                // The retry removes the board it replaces, then times out
+                // before it produces one.
+                let _ = std::fs::remove_file(attempt.candidate_path());
+                RouteReport::failed(
+                    attempt,
+                    &None,
+                    failure::RouterFailure::for_stage(
+                        attempt.engine,
+                        RouterStage::Route,
+                        RouterFailureReason::Timeout,
+                        "timed out",
+                    ),
+                )
+            }
+        });
+
+        assert_eq!(calls.get(), 2, "one retry, then the loop stops");
+        let validation = report.validation.as_ref().expect("the first findings");
+        assert!(
+            validation
+                .blocking_reasons
+                .iter()
+                .any(|reason| reason.contains("+12V")),
+            "{report:#?}"
+        );
+        assert_eq!(
+            std::fs::read(request.candidate_path()).expect("candidate restored"),
+            b"first candidate"
+        );
+        assert!(
+            !request
+                .candidate_path()
+                .with_extension("kicad_pcb.rejected")
+                .exists(),
+            "the held copy is cleaned up"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_retry_below_the_minimum_run_budget_is_not_started() {
+        use std::time::Duration;
+        assert!(retry_has_budget(Duration::from_secs(
+            crate::search_budget::MIN_RUN_SECS
+        )));
+        assert!(!retry_has_budget(Duration::from_secs(
+            crate::search_budget::MIN_RUN_SECS - 1
+        )));
+        assert!(!retry_has_budget(Duration::ZERO));
     }
 }
 
