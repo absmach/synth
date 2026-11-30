@@ -10530,6 +10530,114 @@
 		(uuid "3b81175d-3391-5263-a620-0b2c6886768c")
 	)
 	(text
+		"synth-group-box 16.09 21.156316731203262 103.40055674554056 143.96383869981838"
+		(at 0 0 0)
+		(effects
+			(font
+				(size 0.001 0.001)
+			)
+			(justify left bottom)
+			(hide yes)
+		)
+		(uuid "d9e7c78a-6a3f-573e-8e9d-3e72cbaaf98f")
+	)
+	(text
+		"synth-group-box 15.200000000000006 183.72 225.836 247.65545533835063"
+		(at 0 0 0)
+		(effects
+			(font
+				(size 0.001 0.001)
+			)
+			(justify left bottom)
+			(hide yes)
+		)
+		(uuid "ffa2ea88-35a7-5824-9c4a-386e4b3066a5")
+	)
+	(text
+		"synth-group-box 225.0227520094265 15.812793834542516 284.6011378763324 98.37599999999999"
+		(at 0 0 0)
+		(effects
+			(font
+				(size 0.001 0.001)
+			)
+			(justify left bottom)
+			(hide yes)
+		)
+		(uuid "2458b5a1-c842-5048-b543-7efeaafd11d4")
+	)
+	(text
+		"synth-group-box 103.65455674554056 22.430000000000007 224.76875200942652 183.466"
+		(at 0 0 0)
+		(effects
+			(font
+				(size 0.001 0.001)
+			)
+			(justify left bottom)
+			(hide yes)
+		)
+		(uuid "b3fcc299-256c-53a0-8cd8-478e3e945034")
+	)
+	(text
+		"synth-group-box 242.22000000000003 201.65179141207275 286.42 246.53179141207275"
+		(at 0 0 0)
+		(effects
+			(font
+				(size 0.001 0.001)
+			)
+			(justify left bottom)
+			(hide yes)
+		)
+		(uuid "4538ef55-2025-5f36-b3f6-e8e44b38fd1e")
+	)
+	(text
+		"synth-group-box 276.96 200.5281274857949 405.41972002285064 247.65545533835063"
+		(at 0 0 0)
+		(effects
+			(font
+				(size 0.001 0.001)
+			)
+			(justify left bottom)
+			(hide yes)
+		)
+		(uuid "69170c26-e4ce-5d99-abde-e631466d07c6")
+	)
+	(text
+		"synth-group-box 226.09 98.63 405.41972002285064 200.2741274857949"
+		(at 0 0 0)
+		(effects
+			(font
+				(size 0.001 0.001)
+			)
+			(justify left bottom)
+			(hide yes)
+		)
+		(uuid "d034818a-cd03-5260-9159-b80ed1b31b89")
+	)
+	(text
+		"synth-group-box 284.85513787633244 16.080000000000005 405.41972002285064 98.37599999999999"
+		(at 0 0 0)
+		(effects
+			(font
+				(size 0.001 0.001)
+			)
+			(justify left bottom)
+			(hide yes)
+		)
+		(uuid "9f03bb8c-86c6-54e8-b251-f53081b9e7a3")
+	)
+	(text
+		"synth-group-box 14.991836163767093 144.21783869981837 97.71550193382333 172.01783869981838"
+		(at 0 0 0)
+		(effects
+			(font
+				(size 0.001 0.001)
+			)
+			(justify left bottom)
+			(hide yes)
+		)
+		(uuid "c80ead17-0a7c-5d8e-a7d0-4eba10a2e9df")
+	)
+	(text
 		"MOUNTING"
 		(at 46.7017 147.7578 0)
 		(effects

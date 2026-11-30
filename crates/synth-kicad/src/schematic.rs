@@ -705,6 +705,37 @@ pub(crate) fn build_sheet_schematic(
         }
     }
 
+    // A machine-readable copy of each region box, hidden from the plot. The
+    // visible outline is drawn once per shared boundary below, so its segments
+    // cannot say which cell is which; the schematic-quality tool needs the
+    // cells themselves to score region coverage (absmach/synth#204).
+    for (index, group) in layout.group_boxes.iter().enumerate() {
+        let (x0, y0) = group.min_mm;
+        let (x1, y1) = group.max_mm;
+        children.push(Sexp::list(
+            "text",
+            vec![
+                Sexp::str(format!("synth-group-box {x0} {y0} {x1} {y1}")),
+                Sexp::list("at", vec![num(0.0), num(0.0), num(0.0)]),
+                Sexp::list(
+                    "effects",
+                    vec![
+                        Sexp::list(
+                            "font",
+                            vec![Sexp::list("size", vec![num(0.001), num(0.001)])],
+                        ),
+                        Sexp::list("justify", vec![Sexp::atom("left"), Sexp::atom("bottom")]),
+                        Sexp::list("hide", vec![Sexp::atom("yes")]),
+                    ],
+                ),
+                str_pair(
+                    "uuid",
+                    derive_entity_uuid(project, "group_box", &index.to_string()).to_string(),
+                ),
+            ],
+        ));
+    }
+
     // Sub-circuit captions: one text run per declared `group`, drawn
     // inside the group's box at the top-left. These are pure
     // annotation — KiCad treats `(text)` as a graphic with no

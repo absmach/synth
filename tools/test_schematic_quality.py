@@ -152,6 +152,28 @@ class RegionCoverage(unittest.TestCase):
         got = sq.score([], [], (100.0, 80.0), (), group_boxes=[(0, 0, 10, 20), (10, 0, 30, 10)])
         self.assertAlmostEqual(got["region_coverage"], 400.0 / 600.0, places=4)
 
+    def test_a_hidden_marker_gives_the_cell_exactly(self):
+        sch_text = """(kicad_sch
+	(text
+		"synth-group-box 1.5 2.5 10.5 20.5"
+		(at 0 0 0)
+		(effects (font (size 0.001 0.001)) (hide yes))
+	)
+)"""
+        self.assertEqual(sq.parse_group_boxes(sch_text), [(1.5, 2.5, 10.5, 20.5)])
+
+    def test_a_hidden_marker_wins_over_a_deduped_outline(self):
+        sch_text = """(kicad_sch
+	(text
+		"synth-group-box 10 20 30 40"
+		(at 0 0 0)
+	)
+	(polyline
+		(pts (xy 0 0) (xy 10 0))
+	)
+)"""
+        self.assertEqual(sq.parse_group_boxes(sch_text), [(10.0, 20.0, 30.0, 40.0)])
+
 
 # A page whose frame, inside the 20 mm margin and above the title block band, is
 # (20, 20) to (180, 120): 160 x 100 mm.
