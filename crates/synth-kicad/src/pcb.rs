@@ -611,7 +611,7 @@ pub fn build_pcb(
             for target in plane_pad_targets(board, placement, net) {
                 let (pad, pad_layer) = (target.centre, target.layer);
                 let plan = stitching.plan(
-                    board,
+                    board.layers,
                     &target,
                     placement.board_outline,
                     &pad_rects,
@@ -945,7 +945,7 @@ impl PlaneStitching {
     /// owns several and keeps the through via.
     fn plan(
         &self,
-        board: &Board,
+        layers: u32,
         target: &PlanePad,
         outline: synth_geometry::Rect,
         pad_rects: &[PadRect],
@@ -1002,7 +1002,7 @@ impl PlaneStitching {
             Layer::Bottom => "B.Cu",
             _ => "F.Cu",
         };
-        let inner_layers = inner_plane_layers(board.layers);
+        let inner_layers = inner_plane_layers(layers);
         let adjacent = if outer == "F.Cu" {
             "In1.Cu"
         } else {
@@ -1013,7 +1013,7 @@ impl PlaneStitching {
             == self.pad_via.as_ref()
             && self.process.microvia_drill_nm > 0
             && self.process.microvia_diameter_nm > 0
-            && board.layers >= 4
+            && layers >= 4
         {
             match rail_microvia_layer {
                 Some(plane_layer) if plane_layer == adjacent => {
@@ -1117,7 +1117,7 @@ pub(crate) fn plane_pad_rim_kept(board: &Board, placement: &Placement) -> bool {
         let rail_microvia_layer = (rail_layers.len() == 1).then_some(rail_layers[0]);
         for target in plane_pad_targets(board, placement, net) {
             let plan = stitching.plan(
-                board,
+                board.layers,
                 &target,
                 placement.board_outline,
                 &pad_rects,
@@ -5113,7 +5113,7 @@ mod tests {
 mod plane_via_in_pad_tests {
     use super::{
         InPadRules, Layer, PLANE_VIA_DRILL_NM, PLANE_VIA_RADIUS_NM, PadRect, PlaneCopper, PlanePad,
-        PlaneVia, ViaRefusal, choose_plane_via, plane_via_in_pad, plane_via_offset,
+        PlaneStitching, PlaneVia, ViaRefusal, choose_plane_via, plane_via_in_pad, plane_via_offset,
         plane_via_past_tips,
     };
     use synth_geometry::{Point, Rect};
@@ -5471,5 +5471,44 @@ mod plane_via_in_pad_tests {
                 drill_nm: 400_000
             }
         );
+    }
+
+    /// The via the exporter writes decides the radius the rim check records: on
+    /// a filled-via tier a ball pad takes the micro land on the adjacent plane
+    /// layer, but the filled through land when the rail owns a deeper layer or
+    /// several, so the check must not record the plain plane via's radius.
+    #[test]
+    fn the_planned_via_is_the_land_the_exporter_writes() {
+        let process = synth_drc::ManufacturerProfile::jlc_advanced();
+        let stitching = PlaneStitching {
+            via_in_pad_allowed: true,
+            plane_via: PlaneVia::for_process(&process),
+            pad_via: PlaneVia::for_via_in_pad(&process),
+            filled_via: PlaneVia::for_filled_in_pad(&process),
+            process,
+        };
+        let mut pad = pad_at(350_000);
+        pad.underpad = true;
+        let rects = ring(pad.centre, 350_000);
+        let outline = Rect::new(Point::new(0, 0), Point::new(100_000_000, 100_000_000));
+        let plan = |rail_layer| stitching.plan(4, &pad, outline, &rects, &[], rail_layer);
+
+        let micro = plan(Some("In1.Cu"));
+        assert_eq!(
+            (micro.kind, micro.span),
+            (Some("micro"), vec!["F.Cu", "In1.Cu"])
+        );
+        assert_eq!(Some(micro.used), stitching.pad_via);
+
+        let blind = plan(Some("In2.Cu"));
+        assert_eq!(
+            (blind.kind, blind.span),
+            (Some("blind"), vec!["F.Cu", "In2.Cu"])
+        );
+        assert_eq!(Some(blind.used), stitching.filled_via);
+
+        let through = plan(None);
+        assert_eq!((through.kind, through.span), (None, vec!["F.Cu", "B.Cu"]));
+        assert_eq!(Some(through.used), stitching.filled_via);
     }
 }
