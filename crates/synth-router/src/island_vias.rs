@@ -1365,7 +1365,7 @@ fn declared_vias(candidate: &Path, board: &PcbBoard) -> ViaDeclarations {
 /// board, in nm; 0 for any it does not state.
 fn declared_via_floors(candidate: &Path) -> ViaDeclarations {
     let mut floors = ViaDeclarations::default();
-    let rules = std::fs::read_to_string(candidate.with_extension("kicad_pro"))
+    let settings = std::fs::read_to_string(candidate.with_extension("kicad_pro"))
         .ok()
         .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
         .and_then(|value| {
@@ -1374,15 +1374,18 @@ fn declared_via_floors(candidate: &Path) -> ViaDeclarations {
             value
                 .get("board")
                 .and_then(|board| board.get("design_settings"))
-                .or_else(|| value.get("design_settings"))?
-                .get("rules")
+                .or_else(|| value.get("design_settings"))
                 .cloned()
         });
+    // The fab's floor is the larger of the two blocks: the exporter lowers `rules`
+    // for a via-in-pad escape and keeps the process floor in `defaults`.
     let nm = |key: &str| {
-        rules
-            .as_ref()
-            .and_then(|r| r.get(key)?.as_f64())
-            .map_or(0, mm_to_nm)
+        ["rules", "defaults"]
+            .iter()
+            .filter_map(|block| settings.as_ref()?.get(block)?.get(key)?.as_f64())
+            .map(mm_to_nm)
+            .max()
+            .unwrap_or(0)
     };
     floors.min_via_nm = nm("min_via_diameter");
     floors.min_annular_nm = nm("min_via_annular_width");
@@ -4676,7 +4679,7 @@ mod tests {
         let path = dir.join("board.kicad_pcb");
         std::fs::write(
             dir.join("board.kicad_pro"),
-            r#"{"board":{"design_settings":{"rules":{"min_via_diameter":0.46,"min_via_annular_width":0.13,"min_through_hole_diameter":0.2}}}}"#,
+            r#"{"board":{"design_settings":{"defaults":{"min_via_diameter":0.46,"min_via_annular_width":0.13},"rules":{"min_via_diameter":0.35,"min_via_annular_width":0.075,"min_through_hole_diameter":0.2}}}}"#,
         )
         .unwrap();
         let floors = declared_via_floors(&path);
