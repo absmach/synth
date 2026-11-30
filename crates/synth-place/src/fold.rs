@@ -2257,6 +2257,33 @@ mod tests {
     }
 
     #[test]
+    fn a_declared_mating_face_turns_the_connector_outward() {
+        // A jack declares which way it opens. On a wall, that face wins over
+        // the plain long-axis rule: the opening must face out of the board.
+        // Without this branch the fold would seat the jack facing along the
+        // wall, which looks docked but has its plug pointing into the board.
+        let mut jack = piece(0, "jack", 0.0, 0.0, 5.0, 5.0);
+        jack.part = "jack".to_string();
+        jack.hint = Some(TOP);
+        jack.hint_hard = true;
+        for face in [
+            MatingFace::Top,
+            MatingFace::Right,
+            MatingFace::Bottom,
+            MatingFace::Left,
+        ] {
+            jack.mating = Some(face);
+            let expected =
+                (rotation_for_mating_edge(face, BoardEdge::Top).degrees() / 90).rem_euclid(4) as u8;
+            assert_eq!(
+                connector_turn(&jack, TOP),
+                expected,
+                "{face:?} must face out of the top wall"
+            );
+        }
+    }
+
+    #[test]
     fn a_rotated_connector_keeps_its_quarter_and_docks_flush() {
         // A 1x04 header already turned a quarter; the wall turn is relative
         // to that quarter and the courtyard still reaches the top edge.
