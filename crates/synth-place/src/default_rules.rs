@@ -2307,6 +2307,16 @@ fn nearest_wall(rect: Rect, outline: Rect) -> Option<BoardEdge> {
 /// bounding box sits at the middle of its wall. One connector moves exactly as
 /// the single-connector rule did; a group keeps its spacing.
 fn centre_usb(state: &mut State<'_>) {
+    // Every connector's wall is read once, before anything moves: a connector a
+    // pass clamps into a corner would otherwise read as on the next wall and be
+    // slid off the one it was docked to.
+    let walls: Vec<Option<BoardEdge>> = (0..state.placed.len())
+        .map(|index| {
+            is_usb_connector(state.component(index))
+                .then(|| wall_of(state.rect(index), state.outline))
+                .flatten()
+        })
+        .collect();
     for side in [
         BoardEdge::Left,
         BoardEdge::Right,
@@ -2314,10 +2324,7 @@ fn centre_usb(state: &mut State<'_>) {
         BoardEdge::Bottom,
     ] {
         let usbs: Vec<usize> = (0..state.placed.len())
-            .filter(|&index| {
-                is_usb_connector(state.component(index))
-                    && wall_of(state.rect(index), state.outline) == Some(side)
-            })
+            .filter(|&index| walls[index] == Some(side))
             .collect();
         let Some(&first) = usbs.first() else {
             continue;
@@ -2358,7 +2365,7 @@ fn centre_usb(state: &mut State<'_>) {
         } else {
             width > outline.width_nm()
         };
-        if usbs.len() > 1 && along_wall {
+        if along_wall {
             continue;
         }
         // Keep the group inside the wall it just joined.
@@ -2372,9 +2379,15 @@ fn centre_usb(state: &mut State<'_>) {
         );
         dx = x - group.min.x_nm;
         dy = y - group.min.y_nm;
+        // Two connectors of one group share its passives, so the frames are
+        // merged and every part is shifted once: shifting per connector moved a
+        // shared passive twice as far as the connectors.
+        let mut moving: std::collections::BTreeSet<usize> = usbs.iter().copied().collect();
         for &index in &usbs {
-            let frame = state.attached_frame(index).unwrap_or_default();
-            state.shift_with_attached(index, dx, dy, &frame);
+            moving.extend(state.attached_frame(index).unwrap_or_default());
+        }
+        for index in moving {
+            state.shift(index, dx, dy);
         }
     }
 }
@@ -5813,13 +5826,18 @@ mod tests {
     }
 
     fn load_usb_group() -> Board {
-        let source = r#"board "usb-group" {
+        load_usb_source(
+            r#"board "usb-group" {
   layers 2
   manufacturer "jlcpcb"
   component J1: connector "usb_c_receptacle"
   component J2: connector "usb_c_receptacle"
 }
-"#;
+"#,
+        )
+    }
+
+    fn load_usb_source(source: &str) -> Board {
         let file = "usb_group.synth".to_string();
         let parse = synth_parser::parse(source, file.clone());
         let ast = parse.ast.as_ref().expect("parse");
@@ -5881,6 +5899,111 @@ mod tests {
         centre_usb(&mut state);
 
         assert_eq!(state.placed, before, "an over-long group was moved");
+    }
+
+    fn place_at(board: &Board, outline: Rect, centres: &[(&str, f64, f64)]) -> Placement {
+        Placement {
+            board_outline: outline,
+            components: board
+                .components
+                .iter()
+                .map(|component| {
+                    let (_, x, y) = centres
+                        .iter()
+                        .find(|(refdes, _, _)| *refdes == component.refdes)
+                        .copied()
+                        .expect("every part is placed");
+                    ComponentPlacement {
+                        id: component.id,
+                        center: Point::new(mm_to_nm(x), mm_to_nm(y)),
+                        rotation: Rotation::Zero,
+                        layer: synth_geometry::Layer::Top,
+                    }
+                })
+                .collect(),
+        }
+    }
+
+    /// A single connector longer than its wall is left alone too, as a pair
+    /// of the same size is: centring it would only clamp it against the wall.
+    #[test]
+    fn a_lone_usb_longer_than_its_wall_is_not_moved() {
+        let board = load_usb_group();
+        // Measure the connector, then cut the wall 0.1 mm shorter than it and
+        // seat it flush on the right: it still counts as on that wall, within
+        // the flush slack (right 0.15 mm out, top and bottom under 0.1 mm), yet
+        // is longer than the wall and 0.02 mm off its middle.
+        let probe = place_at(
+            &board,
+            rect(0.0, 0.0, 50.0, 40.0),
+            &[("J1", 40.0, 20.0), ("J2", 25.0, 20.0)],
+        );
+        let probe = compression_state(&board, &probe);
+        let (width, height) = (
+            nm_to_mm(probe.rect(0).width_nm()),
+            nm_to_mm(probe.rect(0).height_nm()),
+        );
+        let wall = height - 0.1;
+        let placement = place_at(
+            &board,
+            rect(0.0, 0.0, 50.0, wall),
+            &[
+                ("J1", 50.15 - width / 2.0, wall / 2.0 + 0.02),
+                ("J2", 25.0, wall / 2.0),
+            ],
+        );
+        let before = placement.components.clone();
+        let mut state = compression_state(&board, &placement);
+        assert_eq!(
+            wall_of(state.rect(0), state.outline),
+            Some(BoardEdge::Right)
+        );
+        assert!(state.rect(0).height_nm() > state.outline.height_nm());
+
+        centre_usb(&mut state);
+
+        assert_eq!(state.placed, before, "an over-long connector was moved");
+    }
+
+    /// Two connectors of one group share its passive. Shifting the frame once
+    /// per connector moved the passive twice as far as the connectors.
+    #[test]
+    fn a_passive_shared_by_two_usbs_moves_with_them_once() {
+        let board = load_usb_source(
+            r#"board "usb-shared" {
+  layers 2
+  manufacturer "jlcpcb"
+  group "G" {
+    component J1: connector "usb_c_receptacle"
+    component J2: connector "usb_c_receptacle"
+    component C1: capacitor "c_generic_0603" value "100nF"
+  }
+}
+"#,
+        );
+        let placement = place_at(
+            &board,
+            rect(0.0, 0.0, 80.0, 60.0),
+            &[("J1", 74.83, 20.0), ("J2", 74.83, 30.0), ("C1", 68.0, 25.0)],
+        );
+        let before = placement.components.clone();
+        let mut state = compression_state(&board, &placement);
+        assert_eq!(
+            state.attached_frame(0).map(|frame| frame.len()),
+            Some(1),
+            "the fixture's passive is not in the connectors' frame"
+        );
+
+        centre_usb(&mut state);
+
+        let moved = |index: usize| state.placed[index].center.y_nm - before[index].center.y_nm;
+        assert_ne!(moved(0), 0, "the group did not move");
+        assert_eq!(moved(1), moved(0), "the connectors moved apart");
+        assert_eq!(
+            moved(2),
+            moved(0),
+            "the shared passive moved a different distance"
+        );
     }
 
     fn load_fixture(relative: &str) -> Board {

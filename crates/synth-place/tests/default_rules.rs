@@ -1936,9 +1936,9 @@ fn compression_translates_a_usb_group_as_a_block() {
     assert_no_overlap(&parts);
 }
 
-/// The pair already spans the wall midpoint; the right wall jump must move the
-/// pair along the wall without collapsing it. Resistors flush to the top and
-/// bottom walls keep the wall length fixed, so the midpoint cannot move.
+/// The pair already spans the wall midpoint; the right wall jump must leave it
+/// where it is, spacing included. Resistors flush to the top and bottom walls
+/// keep the wall length fixed, so the midpoint cannot move.
 #[test]
 fn compression_leaves_a_centred_usb_group_where_it_is() {
     let _guard = lock_compress_env();
