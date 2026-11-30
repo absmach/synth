@@ -2762,6 +2762,72 @@ fn moved_via_size_nm(size_nm: i64, drill_nm: i64, floors: &ViaDeclarations) -> i
         .max(drill_nm + 2 * floors.min_annular_nm)
 }
 
+/// Enlarge each via that sits in no pad of its own net and falls short of the
+/// board's via floor, to that floor, where the copper around it leaves room.
+///
+/// The router fans a plane net out between the balls of a fine-pitch array with
+/// the filled-via land (0.35 mm on a 0.2 mm drill). That land is exempt from the
+/// annular floor only inside a pad of the via's own net; a via in the gap between
+/// pads is an ordinary via and a fab judges it by the plain 0.13 mm ring. A via
+/// with no room to grow is left, and the release gate reports it.
+///
+/// # Errors
+/// When the board cannot be read, parsed or written.
+pub fn grow_undersized_vias(candidate: &Path) -> Result<usize, String> {
+    let text = std::fs::read_to_string(candidate)
+        .map_err(|e| format!("could not read {}: {e}", candidate.display()))?;
+    let board = PcbBoard::parse(&text).map_err(|e| e.to_string())?;
+    let floors = declared_via_floors(candidate);
+    let mut out = text.clone();
+    let mut grown: Vec<((f64, f64), f64)> = Vec::new();
+    for via in &board.vias {
+        let want_nm = moved_via_size_nm(via.size_nm, via.drill_nm, &floors);
+        if want_nm <= via.size_nm {
+            continue;
+        }
+        let Some(net) = net_of(&board, via.net, via.net_name.as_ref()) else {
+            continue;
+        };
+        let in_own_pad = board.pads().any(|pad| {
+            pad.net == via.net
+                && (pad.kind == "thru_hole" || pad.layers.iter().any(|l| via.layers.contains(l)))
+                && pad.signed_distance_nm(via.at) <= (via.drill_nm / 2) as f64
+        });
+        if in_own_pad {
+            continue;
+        }
+        let at = (via.at.x_mm(), via.at.y_mm());
+        let radius = nm_to_mm(want_nm) / 2.0;
+        let keepout = Keepout::from_board(&board, &net, VIA_GAP_MM);
+        let need = radius + keepout.gap_mm;
+        let room = keepout
+            .pads
+            .iter()
+            .all(|pad| pad.distance(at) >= need - EPS)
+            && keepout
+                .tracks
+                .iter()
+                .all(|(a, b, half)| point_segment(at, *a, *b) >= need + half - EPS)
+            && keepout.vias.iter().all(|(other_at, other)| {
+                (other_at.0 - at.0).hypot(other_at.1 - at.1) < 0.002
+                    || (other_at.0 - at.0).hypot(other_at.1 - at.1) >= need + other - EPS
+            })
+            && grown.iter().all(|(other_at, other)| {
+                (other_at.0 - at.0).hypot(other_at.1 - at.1) >= need + other - EPS
+            });
+        if !room {
+            continue;
+        }
+        out = resize_via_in_text(&out, at, nm_to_mm(want_nm));
+        grown.push((at, radius));
+    }
+    if !grown.is_empty() {
+        std::fs::write(candidate, out)
+            .map_err(|e| format!("could not write {}: {e}", candidate.display()))?;
+    }
+    Ok(grown.len())
+}
+
 /// `text` with the size of the via at `at` set to `size_mm`.
 fn resize_via_in_text(text: &str, at: (f64, f64), size_mm: f64) -> String {
     let mut out = String::with_capacity(text.len());
@@ -4591,6 +4657,45 @@ mod tests {
             "the moved via takes the floor"
         );
         assert_eq!(moved.vias[0].drill_nm, 200_000, "the drill is unchanged");
+    }
+
+    #[test]
+    fn a_fine_via_between_pads_grows_to_the_floor_and_one_in_its_pad_stays() {
+        // Two 0.35 / 0.2 mm vias: one in a +3V3 pad, one in the open gap.
+        let text = r#"(kicad_pcb
+          (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+          (net 0 "") (net 1 "+3V3") (net 2 "SIG")
+          (footprint "U" (at 10 10) (layer "F.Cu")
+            (pad "1" smd circle (at 0 0) (size 0.35 0.35) (layers "F.Cu") (net 1 "+3V3"))
+            (pad "2" smd circle (at 0.8 0) (size 0.35 0.35) (layers "F.Cu") (net 2 "SIG")))
+          (via (at 10.0 10.0) (size 0.35) (drill 0.2) (layers "F.Cu" "B.Cu") (net 1))
+          (via (at 14.0 14.0) (size 0.35) (drill 0.2) (layers "F.Cu" "B.Cu") (net 1))
+        )"#;
+        let dir = std::env::temp_dir().join(format!("via-grow-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("board.kicad_pcb");
+        std::fs::write(&path, text).unwrap();
+        std::fs::write(
+            dir.join("board.kicad_pro"),
+            r#"{"design_settings":{"rules":{"min_via_diameter":0.46,"min_via_annular_width":0.13}}}"#,
+        )
+        .unwrap();
+        assert_eq!(grow_undersized_vias(&path), Ok(1));
+        let after = PcbBoard::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let size_at = |x: f64| {
+            after
+                .vias
+                .iter()
+                .find(|v| (v.at.x_mm() - x).abs() < 0.01)
+                .map(|v| v.size_nm)
+        };
+        assert_eq!(
+            size_at(10.0),
+            Some(350_000),
+            "the in-pad via stays filled-via sized"
+        );
+        assert_eq!(size_at(14.0), Some(460_000), "the gap via takes the floor");
+        assert_eq!(grow_undersized_vias(&path), Ok(0));
     }
 
     #[test]
