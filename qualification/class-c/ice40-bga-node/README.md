@@ -66,7 +66,6 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | Dog-bone escape                    | Does not fit                                       | An export with `escape { method channel }` and without `requires via_in_pad` stopped at the plane stage: `net +3V3: no legal stitching-via position beside the pad at (38.00, 36.40) mm on Top`.                                         |
 | Routing engine policy                | `rules_below_board_floor: none reported`           | The routing record states no rule was below the board floor. |
 | Routing engine via counts          | `claimed_total_vias: 30`, `claimed_via_in_pad: 33` | These count only the vias its own routing and fanout steps placed. Synth's later steps add plane, return and stitch vias and move vias out of pads that do not declare an under-pad escape. The Layout table gives the delivered values. |
-| Synth DFM check                      | 1 Danger, 3 warnings on copper                     | Danger: `U1.A1` to a via is 0.078 mm, under Synth's 0.100 mm and JLCPCB's 0.0889 mm minimum. Warnings: 3 vias with a trace 0.236 to 0.242 mm from the hole, under 0.280 mm. The check only warns by default. Silkscreen findings are also listed in the verification report. |
 | Synth build                          | `main` `c7a5c0cb`                                  | A plain `main` build with no extra branches. It includes #529, #531 and #532. |
 
 ### Design figures
@@ -81,6 +80,7 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | Power         | `+3V3` load: `U4` TLV70012                | 200 mA (rated output; a linear regulator draws it from the input)                                                                            | TI TLV700 datasheet SBVS173, recommended operating conditions             |
 | Power         | `+3V3` load: `U2` W25Q128JV               | 25 mA (`ICC5` and `ICC7` maximum, program and erase)                                                                                         | Winbond W25Q128JV datasheet, DC electrical characteristics                |
 | Power         | `+3V3` load: four LEDs with 1 k resistors | 1.3 mA                                                                                                                                       | calculated in the source                                                  |
+| Power | `D2` current | 0.9 to 1.4 mA at 3.3 V through 1 k, for Vf 2.4 to 1.9 V. The earlier NationStar LED (Vf 2.6 to 3.6 V) gave 0.7 mA or less. | calculated, registry entry `ltst_c190kgkt` |
 | Power         | `+3V3` total load                         | 226 mA. The loads are datasheet maxima added together; no operating state reaches all of them at once.                                       | calculated                                                                |
 | Thermal       | `U3` at 226 mA                            | 0.38 W, a 35 degC rise: Tj 60 degC at 25 degC ambient, 105 degC at 70 degC ambient                                                           | calculated                                                                |
 | Thermal       | Headroom for `J3`                         | About 0.43 A more at 25 degC ambient, or 0.13 A at 70 degC, before Tj reaches 125 degC                                                       | calculated                                                                |
@@ -98,7 +98,7 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | `U2` W25Q128JVSIQ package | Checked                   | Manufacturer listings (LCSC, Arrow, RS, JITX) give an 8-pin SOIC of 208 mil. The footprint is `Package_SO:SOIC-8_5.3x5.3mm_P1.27mm`.        |
 | `U4` TLV70012 package     | Checked                   | Listed at LCSC only in the DDC (thin) package, which the footprint `TSOT-23-5` matches. Pinout same as DBV: 1 IN, 2 GND, 3 EN, 4 NC, 5 OUT. |
 | `D8`, `D9`                | Ordered as TPD1E10B06DYAR | SOD-523, LCSC C3712135, not the DPY X1SON package.                                                                                          |
-| `D2` | LTST-C190KGKT, LCSC C125094 | Registry part reviewed 2026-10-29. The LCSC page was not re-read. |
+| `D2` | LTST-C190KGKT, LCSC C125094 | LCSC lists LITEON LTST-C190KGKT, 0603, yellow-green, Vf 2 V at 20 mA (page summary). Stock is not shown on the page. The Lite-On datasheet was not fetched. |
 | `U1` stock                | Unclear                   | The LCSC page for `U1` does not show clear stock. DigiKey 220-2147-ND is the alternative.                                                   |
 | LCSC stock figures        | Not firm                  | Stock figures changed between page reads in 2026-11.                                                                                        |
 
@@ -111,5 +111,5 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | CC attach            | No attach test on a 3 A charger was run with the CC diodes `D8` and `D9` fitted.           |
 | ESD level            | The board is a bench programming node. No IEC 61000-4-2 level is claimed.                  |
 | Thermal              | The 3.3 V budget is calculated from datasheet figures. No temperature was measured.        |
-| DFM                  | No JLCDFM or BOM-matching run is recorded.                                                 |
+| DFM                  | No JLCDFM or BOM-matching run is recorded. Synth's own DFM check flags a same-net gap of 0.078 mm between `U1.A1` and a via, and three vias with a trace 0.236 to 0.242 mm from the hole. None has been run through JLCDFM. |
 | Independent sign-off | The independent PCB review required by #40 is still open.                                  |
