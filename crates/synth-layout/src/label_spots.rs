@@ -323,3 +323,44 @@ fn part_boxes(
     }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A label whose stub runs from (0, 10) to its flag at x 10..20, both as
+    /// the widened boxes `pieces` keeps.
+    fn label() -> Pieces {
+        Pieces {
+            flag: (10.0, 9.0, 20.0, 11.0),
+            wire: vec![wire_box((0.0, 10.0), (10.0, 10.0))],
+        }
+    }
+
+    /// A stub that meets a foreign net's wire is refused: the touch would join
+    /// the two nets (absmach/synth#203).
+    #[test]
+    fn a_label_stub_meeting_a_foreign_wire_is_refused() {
+        let foreign = vec![(NetId(2), wire_box((5.0, 0.0), (5.0, 20.0)))];
+        assert!(
+            overlap_cost(&label(), ComponentId(0), NetId(1), &[], &[], &[], &foreign).is_none()
+        );
+    }
+
+    /// The same crossing on the label's own net is the connection it names.
+    #[test]
+    fn a_label_stub_meeting_its_own_net_wire_is_allowed() {
+        let own = vec![(NetId(1), wire_box((5.0, 0.0), (5.0, 20.0)))];
+        assert!(overlap_cost(&label(), ComponentId(0), NetId(1), &[], &[], &[], &own).is_some());
+    }
+
+    /// A routed wire under the flag costs the spot even when the stub is clear,
+    /// so a later pass moves the text off its own copper.
+    #[test]
+    fn a_wire_under_the_flag_costs_the_spot() {
+        let own = vec![(NetId(1), wire_box((10.0, 10.0), (20.0, 10.0)))];
+        let cost =
+            overlap_cost(&label(), ComponentId(0), NetId(1), &[], &[], &[], &own).expect("own net");
+        assert!(cost > 0.0, "the wire under the flag must cost: {cost}");
+    }
+}

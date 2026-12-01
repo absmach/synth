@@ -170,21 +170,6 @@ def parse_group_boxes(sch_text):
     no `(rectangle)` boxes has its cells reconstructed from those lines
     instead of reading zero coverage.
     """
-    # The exporter writes one hidden text per region: the visible outline is
-    # deduplicated across shared boundaries, so the cells cannot be recovered
-    # from it reliably.
-    marked = [
-        tuple(float(v) for v in match.groups())
-        for match in re.finditer(
-            rf'\(text\s+"synth-group-box ({_NUMBER}) ({_NUMBER}) ({_NUMBER}) ({_NUMBER})"',
-            sch_text,
-        )
-    ]
-    if marked:
-        return [
-            (min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
-            for x0, y0, x1, y1 in marked
-        ]
     boxes = []
     for opening in re.finditer(r"\n\t\(rectangle\b", sch_text):
         block = _balanced(sch_text, opening.start() + 2)
@@ -198,6 +183,22 @@ def parse_group_boxes(sch_text):
     if boxes:
         return boxes
     return _boxes_from_outline_lines(sch_text)
+
+
+def group_boxes_for(sch_path, sch_text):
+    """The region boxes for `sch_path`: its sidecar when the exporter wrote one,
+    otherwise the boxes drawn in the sheet."""
+    sidecar = sch_path.with_suffix(".groups.json")
+    if sidecar.is_file():
+        try:
+            doc = json.loads(sidecar.read_text())
+            return [
+                (min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
+                for x0, y0, x1, y1 in doc.get("boxes", [])
+            ]
+        except (OSError, ValueError, TypeError):
+            pass
+    return parse_group_boxes(sch_text)
 
 
 def _outline_segments(sch_text):
@@ -654,7 +655,7 @@ def parse_texts(svg_text):
             (float(x), float(y))
             for x, y in re.findall(rf"[ML]({_NUMBER}) ({_NUMBER})", group.group(2))
         ]
-        if points and not group.group(1).startswith("synth-group-box "):
+        if points:
             xs, ys = zip(*points)
             texts.append((group.group(1), min(xs), min(ys), max(xs), max(ys)))
     return _without_doubles(texts)
@@ -903,7 +904,7 @@ def score_file(sch_path):
         parse_texts(plot),
         page_size(plot),
         parse_content_points(sch_text),
-        parse_group_boxes(sch_text),
+        group_boxes_for(sch_path, sch_text),
         passive_pin_distances(sch_text, netlist_text),
         label_pin_pairs(sch_text),
         parse_symbol_boxes(sch_text),

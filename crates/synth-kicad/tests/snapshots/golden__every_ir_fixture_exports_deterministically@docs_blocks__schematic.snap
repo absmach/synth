@@ -1051,18 +1051,6 @@ expression: schematic
 		(uuid "0828e7fe-ac33-5549-9ba5-f40fe414d5c0")
 	)
 	(text
-		"synth-group-box 20.209999999999997 21.160000000000004 57.47 58.419999999999995"
-		(at 0 0 0)
-		(effects
-			(font
-				(size 0.001 0.001)
-			)
-			(justify left bottom)
-			(hide yes)
-		)
-		(uuid "278fdb6f-ae00-51fa-89de-20af22383fbb")
-	)
-	(text
 		"Input"
 		(at 32.8075 24.7 0)
 		(effects

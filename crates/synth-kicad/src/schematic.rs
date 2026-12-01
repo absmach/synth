@@ -705,37 +705,6 @@ pub(crate) fn build_sheet_schematic(
         }
     }
 
-    // A machine-readable copy of each region box, hidden from the plot. The
-    // visible outline is drawn once per shared boundary below, so its segments
-    // cannot say which cell is which; the schematic-quality tool needs the
-    // cells themselves to score region coverage (absmach/synth#204).
-    for (index, group) in layout.group_boxes.iter().enumerate() {
-        let (x0, y0) = group.min_mm;
-        let (x1, y1) = group.max_mm;
-        children.push(Sexp::list(
-            "text",
-            vec![
-                Sexp::str(format!("synth-group-box {x0} {y0} {x1} {y1}")),
-                Sexp::list("at", vec![num(0.0), num(0.0), num(0.0)]),
-                Sexp::list(
-                    "effects",
-                    vec![
-                        Sexp::list(
-                            "font",
-                            vec![Sexp::list("size", vec![num(0.001), num(0.001)])],
-                        ),
-                        Sexp::list("justify", vec![Sexp::atom("left"), Sexp::atom("bottom")]),
-                        Sexp::list("hide", vec![Sexp::atom("yes")]),
-                    ],
-                ),
-                str_pair(
-                    "uuid",
-                    derive_entity_uuid(project, "group_box", &index.to_string()).to_string(),
-                ),
-            ],
-        ));
-    }
-
     // Sub-circuit captions: one text run per declared `group`, drawn
     // inside the group's box at the top-left. These are pure
     // annotation — KiCad treats `(text)` as a graphic with no
@@ -2713,6 +2682,37 @@ fn pin_text_obstacle(
     }
 }
 
+/// Text obstacles for the pins a stock symbol draws that the registry does not
+/// model: they still print a number and a name on the sheet.
+fn unmodelled_pin_obstacles(
+    part: &synth_registry::Part,
+    placement: &ComponentPlacement,
+) -> Vec<field_clear::Rect> {
+    let Some(lib_id) = part.kicad_symbol.as_deref() else {
+        return Vec::new();
+    };
+    let Some(physical) = synth_layout::kicad_lib_loader::physical_pins(lib_id) else {
+        return Vec::new();
+    };
+    let modelled: std::collections::HashSet<&str> =
+        part.pins.iter().map(|pin| pin.number.0.as_str()).collect();
+    physical
+        .iter()
+        .filter(|pin| !modelled.contains(pin.number.as_str()))
+        .filter_map(|pin| {
+            let (x, y, dx, dy) = stock_pin_terminal_xy(part, placement, &pin.number)?;
+            Some(pin_text_obstacle(
+                x,
+                y,
+                dx,
+                dy,
+                Some(pin.name.as_str()),
+                &pin.number,
+            ))
+        })
+        .collect()
+}
+
 fn field_obstacles(
     board: &Board,
     layout: &synth_layout::Layout,
@@ -2785,30 +2785,11 @@ fn field_obstacles(
         else {
             continue;
         };
-        let Some(lib_id) = part.kicad_symbol.as_deref() else {
-            continue;
-        };
-        let Some(physical) = synth_layout::kicad_lib_loader::physical_pins(lib_id) else {
-            continue;
-        };
-        let modelled: std::collections::HashSet<&str> =
-            part.pins.iter().map(|pin| pin.number.0.as_str()).collect();
-        for pin in physical
-            .iter()
-            .filter(|pin| !modelled.contains(pin.number.as_str()))
-        {
-            let Some((x, y, dx, dy)) = stock_pin_terminal_xy(part, placement, &pin.number) else {
-                continue;
-            };
-            out.push(fixed(pin_text_obstacle(
-                x,
-                y,
-                dx,
-                dy,
-                Some(pin.name.as_str()),
-                &pin.number,
-            )));
-        }
+        out.extend(
+            unmodelled_pin_obstacles(part, placement)
+                .into_iter()
+                .map(fixed),
+        );
     }
     // Each flag where it is drawn, which is off the pin's own stub when a
     // neighbour is in the way, together with its stub and any bend.
@@ -4323,6 +4304,54 @@ mod tests {
             !boxes_overlap((*x0, *y0, *x1, *y1), rect),
             "{text} still on the label {rect:?}"
         );
+    }
+
+    /// The USB-C symbol draws B10/B11, which `usb_c_receptacle` does not
+    /// model. They still print text, so they must be obstacles (absmach/synth#203).
+    #[test]
+    fn a_stock_symbols_unmodelled_pins_are_obstacles() {
+        let toml = r#"
+id = "probe_usb"
+kind = "connector"
+version = 0
+description = "unmodelled-pin test"
+kicad_symbol = "Connector:USB_C_Receptacle"
+kicad_footprint = "Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12"
+
+[footprint_dimensions]
+width_mm = 9.64
+height_mm = 6.62
+
+[operating_conditions]
+min_voltage_v = 0.0
+max_voltage_v = 5.5
+max_current_ma = 55.0
+
+[[pins]]
+name = "cc1"
+number = "A5"
+electrical_type = "bidirectional"
+"#;
+        let part = synth_registry::load_from_strs(&[("probe_usb.synth.toml", toml)])
+            .expect("registry")
+            .lookup("probe_usb")
+            .expect("part")
+            .clone();
+        let placement = ComponentPlacement {
+            id: ComponentId(0),
+            center_mm: (50.0, 50.0),
+            rotation: Rotation::Zero,
+        };
+        let rects = unmodelled_pin_obstacles(&part, &placement);
+        for number in ["B10", "B11"] {
+            let (x, y, _, _) = stock_pin_terminal_xy(&part, &placement, number).expect("stock pin");
+            assert!(
+                rects
+                    .iter()
+                    .any(|r| { x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1 }),
+                "{number} at ({x}, {y}) has no text obstacle: {rects:?}"
+            );
+        }
     }
 
     #[test]

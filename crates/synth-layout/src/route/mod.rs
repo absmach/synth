@@ -141,8 +141,6 @@ pub struct SynthesizedBody {
     /// Space reserved above the left/right pin rows for the names of top-side
     /// pins, which run down into the body.
     pub top_band: f64,
-    /// The same below the left/right rows for bottom-side pin names.
-    pub bottom_band: f64,
 }
 
 pub fn synthesized_body(sides: &[PinSide]) -> SynthesizedBody {
@@ -160,7 +158,6 @@ pub fn synthesized_body(sides: &[PinSide]) -> SynthesizedBody {
         height: ((vert_max as f64) * PIN_PITCH + 2.0 * BODY_PIN_PADDING).max(MIN_BODY_HEIGHT),
         corner_pad,
         top_band: 0.0,
-        bottom_band: 0.0,
     }
 }
 
@@ -219,12 +216,12 @@ pub fn synthesized_body_for_pins(sides: &[PinSide], pins: &[Pin]) -> Synthesized
     } else {
         0.0
     };
-    body.bottom_band = if longest(PinSide::Bottom) > 0.0 {
+    let bottom_band = if longest(PinSide::Bottom) > 0.0 {
         up(longest(PinSide::Bottom) + 2.0 * 0.508 + PIN_NAME_CLEARANCE_MM)
     } else {
         0.0
     };
-    body.height = up(body.height + body.top_band + body.bottom_band);
+    body.height = up(body.height + body.top_band + bottom_band);
     body
 }
 
@@ -1909,7 +1906,22 @@ pub fn route_board(board: &Board, layout: &Layout) -> RouteResult {
 
     // Stage C pass 6 (§7.8.6): align parallel bus runs between the
     // same component pair onto evenly spaced 2.54 mm rails.
-    align_bus_rails(board, &placements, &grid, &mut wires);
+    let label_rects: Vec<LabelRect> = layout
+        .net_labels
+        .iter()
+        .filter_map(|label| {
+            net_label_rect(
+                board,
+                &label.label,
+                label.component,
+                label.pin,
+                &placements,
+                label.spot,
+            )
+            .map(|rect| (label.net, rect))
+        })
+        .collect();
+    align_bus_rails(board, &placements, &grid, &label_rects, &mut wires);
 
     // Junction dots from the final wire set: every grid point where
     // three or more segment endpoints meet. Derived *after* all
@@ -2078,10 +2090,34 @@ fn polylines_conflict(a: &[(f64, f64)], b: &[(f64, f64)]) -> bool {
 /// terminals, and every other *adjusted* member of the group. If any
 /// member fails, the whole group keeps its original routing — the
 /// pass improves presentation only, never risks correctness.
+/// Whether an orthogonal path passes through the interior of `rect`.
+fn path_crosses_rect(points: &[(f64, f64)], rect: (f64, f64, f64, f64)) -> bool {
+    const EPS: f64 = 0.01;
+    let (x0, y0, x1, y1) = rect;
+    for pair in points.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        if (a.1 - b.1).abs() < EPS {
+            let (lo, hi) = (a.0.min(b.0), a.0.max(b.0));
+            if a.1 > y0 + EPS && a.1 < y1 - EPS && hi > x0 + EPS && lo < x1 - EPS {
+                return true;
+            }
+        } else if (a.0 - b.0).abs() < EPS {
+            let (lo, hi) = (a.1.min(b.1), a.1.max(b.1));
+            if a.0 > x0 + EPS && a.0 < x1 - EPS && hi > y0 + EPS && lo < y1 - EPS {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+type LabelRect = (NetId, (f64, f64, f64, f64));
+
 fn align_bus_rails(
     board: &Board,
     placements: &HashMap<ComponentId, &ComponentPlacement>,
     grid: &SchematicGrid,
+    labels: &[LabelRect],
     wires: &mut [WirePath],
 ) {
     // Group wire indices by unordered endpoint component pair; only
@@ -2156,6 +2192,14 @@ fn align_bus_rails(
             } else {
                 pts[run.mid].1 += delta;
                 pts[run.mid + 1].1 += delta;
+            }
+            // Spreading the rails must not push one through another net's
+            // label, which the route kept clear (absmach/synth#203).
+            let crosses_label = labels.iter().any(|(net, rect)| {
+                *net != wires[run.wire_idx].net && path_crosses_rect(&pts, *rect)
+            });
+            if crosses_label {
+                continue;
             }
             adjusted.push((run.wire_idx, pts));
         }
@@ -2660,7 +2704,7 @@ mod cleanup_tests {
             wire(1, &[(12.0, 24.0), (26.0, 24.0), (26.0, 29.0), (46.0, 29.0)]),
             wire(2, &[(14.0, 28.0), (22.0, 28.0), (22.0, 33.0), (42.0, 33.0)]),
         ];
-        align_bus_rails(&board, &placements, &grid, &mut wires);
+        align_bus_rails(&board, &placements, &grid, &[], &mut wires);
 
         let mid_x = |w: &WirePath| w.points[1].0;
         let rails: Vec<f64> = wires.iter().map(mid_x).collect();
@@ -2684,7 +2728,7 @@ mod cleanup_tests {
             wire(0, &[(10.0, 40.0), (40.0, 40.0), (40.0, 45.4), (60.0, 45.4)]),
             wire(1, &[(12.0, 50.0), (36.0, 50.0), (36.0, 55.0), (58.0, 55.0)]),
         ];
-        align_bus_rails(&board, &placements, &grid, &mut wires);
+        align_bus_rails(&board, &placements, &grid, &[], &mut wires);
         assert!(
             wires[1].points[1].0 > wires[0].points[1].0,
             "lower-entering net got the lower rail (mids: {:?} vs {:?})",
@@ -2715,7 +2759,7 @@ mod cleanup_tests {
             ),
         ];
         let mut wires = original.clone();
-        align_bus_rails(&board, &placements, &grid, &mut wires);
+        align_bus_rails(&board, &placements, &grid, &[], &mut wires);
         assert_eq!(wires, original, "non-Z shapes are left untouched");
     }
 }
@@ -3617,7 +3661,6 @@ electrical_type = "output"
             ("width", body.width),
             ("height", body.height),
             ("top_band", body.top_band),
-            ("bottom_band", body.bottom_band),
         ] {
             assert!(
                 (value / step).fract().abs() < 1e-9,
