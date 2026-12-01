@@ -3081,17 +3081,24 @@ fn place_with_dimensions_rotated(
         Point::new(0, 0),
         Point::new(mm_to_nm(width_mm), mm_to_nm(height_mm)),
     );
-    let placement = place_with_outline(
-        board,
-        outline,
-        &courtyards_mm,
-        rotation_overrides,
-        false,
-        board_margin_mm(),
-        0,
-        &PinnedPlacements::new(),
-        SeedMode::Cem,
-    )?;
+    let solve = |wrap_rings| {
+        place_with_outline(
+            board,
+            outline,
+            &courtyards_mm,
+            rotation_overrides,
+            false,
+            board_margin_mm(),
+            0,
+            &PinnedPlacements::new(),
+            SeedMode::Cem,
+            wrap_rings,
+        )
+    };
+    // One fixed canvas has no other rung to try. A request that fails as
+    // written retries with the passive fallback's whole-ring search before the
+    // failure is reported; a board that places keeps its placement.
+    let placement = solve(false).or_else(|first| solve(true).map_err(|_| first))?;
 
     // `place_with_outline` tightens automatic outlines after solving. For an
     // explicit request, retain the requested rectangle only when the solved
@@ -3228,7 +3235,6 @@ pub fn place_with_tuning_seeded<S: ::std::hash::BuildHasher>(
 /// `compact` squeezes the finished layout. A caller that is about to apply a
 /// placement sidecar passes false: the sidecar was written against the
 /// uncompacted layout, and every part it leaves alone must stay where it was.
-#[allow(clippy::too_many_lines)]
 fn place_with_tuning_impl<S: ::std::hash::BuildHasher>(
     board: &Board,
     extra_margin_mm: f64,
@@ -3237,6 +3243,48 @@ fn place_with_tuning_impl<S: ::std::hash::BuildHasher>(
     compact: bool,
     pinned: &PinnedPlacements,
     seed_mode: SeedMode,
+) -> Result<Placement, PlaceError> {
+    // A board that places as written keeps exactly that placement. Only a
+    // board the as-written solve cannot pack retries with the passive
+    // fallback's whole-ring search, which finds the slots its eight probe rays
+    // miss on a dense canvas (E-SYNTH-PLACE-002).
+    match place_with_tuning_pass(
+        board,
+        extra_margin_mm,
+        rotation_overrides,
+        seed,
+        compact,
+        pinned,
+        seed_mode,
+        false,
+    ) {
+        Ok(placement) => Ok(placement),
+        Err(error) => place_with_tuning_pass(
+            board,
+            extra_margin_mm,
+            rotation_overrides,
+            seed,
+            compact,
+            pinned,
+            seed_mode,
+            true,
+        )
+        .map_err(|_| error),
+    }
+}
+
+/// One solve pass of [`place_with_tuning_impl`]; `wrap_rings` enables the
+/// whole-ring passive fallback for a retry after the as-written pass failed.
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
+fn place_with_tuning_pass<S: ::std::hash::BuildHasher>(
+    board: &Board,
+    extra_margin_mm: f64,
+    rotation_overrides: &std::collections::HashMap<ComponentId, synth_geometry::Rotation, S>,
+    seed: u64,
+    compact: bool,
+    pinned: &PinnedPlacements,
+    seed_mode: SeedMode,
+    wrap_rings: bool,
 ) -> Result<Placement, PlaceError> {
     use synth_layout::pcb_courtyard_geometry_for_part;
 
@@ -3279,6 +3327,7 @@ fn place_with_tuning_impl<S: ::std::hash::BuildHasher>(
             seed,
             pinned,
             seed_mode,
+            wrap_rings,
         );
     }
 
@@ -3323,6 +3372,7 @@ fn place_with_tuning_impl<S: ::std::hash::BuildHasher>(
             seed,
             pinned,
             seed_mode,
+            wrap_rings,
         )
     };
     for (rung, (board_w_mm, board_h_mm, square_family)) in candidates.into_iter().enumerate() {
@@ -4429,6 +4479,7 @@ fn seeded_order_key(seed: u64, id: u32) -> u64 {
     x ^ (x >> 31)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn place_with_outline<S: ::std::hash::BuildHasher>(
     board: &Board,
     board_outline: Rect,
@@ -4439,6 +4490,7 @@ fn place_with_outline<S: ::std::hash::BuildHasher>(
     seed: u64,
     pinned: &PinnedPlacements,
     seed_mode: SeedMode,
+    wrap_rings: bool,
 ) -> Result<Placement, PlaceError> {
     // Test points stay in the packing order while they fit, so a board that
     // already places is unchanged. Only a failed solve retries with the probes
@@ -4455,6 +4507,7 @@ fn place_with_outline<S: ::std::hash::BuildHasher>(
         pinned,
         seed_mode,
         false,
+        wrap_rings,
     ) {
         Ok(placement) => Ok(placement),
         Err(error) => {
@@ -4476,6 +4529,7 @@ fn place_with_outline<S: ::std::hash::BuildHasher>(
                 pinned,
                 seed_mode,
                 true,
+                wrap_rings,
             )
         }
     }
@@ -4498,6 +4552,7 @@ fn place_with_outline_impl<S: ::std::hash::BuildHasher>(
     pinned: &PinnedPlacements,
     seed_mode: SeedMode,
     defer_probes: bool,
+    wrap_rings: bool,
 ) -> Result<Placement, PlaceError> {
     use synth_geometry::nm_to_mm;
     let mut resolved_rotation_overrides: std::collections::HashMap<
@@ -5349,6 +5404,7 @@ fn place_with_outline_impl<S: ::std::hash::BuildHasher>(
             &courtyard_offset_lookup,
             &pad_offsets,
             usable,
+            wrap_rings,
         )?;
     }
 
@@ -13828,6 +13884,7 @@ board "near" {
             0,
             &PinnedPlacements::new(),
             SeedMode::Cem,
+            false,
         )
         .expect("place");
         let rects = authoritative_courtyards(&board, &placed);

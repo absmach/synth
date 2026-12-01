@@ -156,6 +156,7 @@ pub(crate) fn pack_passives_along_outline(
     courtyard_offset_lookup: &HashMap<ComponentId, (f64, f64)>,
     pad_offsets: &PadOffsetLookup,
     usable: Rect,
+    wrap_rings: bool,
 ) -> Result<(), PlaceError> {
     let mut largest_first = passives.to_vec();
     largest_first.sort_by(|a, b| {
@@ -176,6 +177,7 @@ pub(crate) fn pack_passives_along_outline(
         courtyard_offset_lookup,
         pad_offsets,
         usable,
+        wrap_rings,
     )?;
     let best_area = envelope_area_mm2(&best, courtyard_lookup, courtyard_offset_lookup);
     let best_hpwl = hpwl_total(board, &best, pad_offsets);
@@ -198,6 +200,7 @@ pub(crate) fn pack_passives_along_outline(
         courtyard_offset_lookup,
         pad_offsets,
         usable,
+        wrap_rings,
     )
     .is_ok()
     {
@@ -331,6 +334,7 @@ fn pack_passives_in_order(
     courtyard_offset_lookup: &HashMap<ComponentId, (f64, f64)>,
     pad_offsets: &PadOffsetLookup,
     usable: Rect,
+    wrap_rings: bool,
 ) -> Result<(), PlaceError> {
     let mut hull = OutlineHull::new();
     let exact_contact = !board.components.iter().any(crate::is_edge_flush_connector);
@@ -512,42 +516,52 @@ fn pack_passives_in_order(
                 passive_gap_nm,
             );
             update_net_pad_positions(board, placements, pad_offsets, &mut net_pad_positions);
-        } else if let Some(fallback_pt) = find_nearest_legal_slot(
-            comp_id,
-            board,
-            target_point,
-            unrot_half_w,
-            unrot_half_h,
-            passive_offset,
-            usable,
-            placements,
-            passives,
-            courtyard_lookup,
-            courtyard_offset_lookup,
-            exact_contact,
-        ) {
-            let fallback = ComponentPlacement {
-                id: comp_id,
-                center: fallback_pt,
-                rotation: Rotation::Zero,
-                layer: synth_geometry::Layer::Top,
-            };
-            placements.push(fallback);
-            hull.add_center(
-                crate::courtyard_rect_for_placement(&fallback, w_mm, h_mm, Some(passive_offset), 0),
-                passive_gap_nm,
-            );
-            update_net_pad_positions(board, placements, pad_offsets, &mut net_pad_positions);
         } else {
-            let refdes = board
-                .component(comp_id)
-                .map_or_else(|| format!("#{}", comp_id.0), |c| c.refdes.clone());
-            return Err(PlaceError::NoLegalPosition {
-                refdes,
-                board_w_mm: synth_geometry::nm_to_mm(usable.width_nm()),
-                board_h_mm: synth_geometry::nm_to_mm(usable.height_nm()),
-                tried: 150,
-            });
+            let (fallback_pt, fallback_probes) = find_nearest_legal_slot(
+                comp_id,
+                board,
+                target_point,
+                unrot_half_w,
+                unrot_half_h,
+                passive_offset,
+                usable,
+                placements,
+                passives,
+                courtyard_lookup,
+                courtyard_offset_lookup,
+                exact_contact,
+                wrap_rings,
+            );
+            if let Some(fallback_pt) = fallback_pt {
+                let fallback = ComponentPlacement {
+                    id: comp_id,
+                    center: fallback_pt,
+                    rotation: Rotation::Zero,
+                    layer: synth_geometry::Layer::Top,
+                };
+                placements.push(fallback);
+                hull.add_center(
+                    crate::courtyard_rect_for_placement(
+                        &fallback,
+                        w_mm,
+                        h_mm,
+                        Some(passive_offset),
+                        0,
+                    ),
+                    passive_gap_nm,
+                );
+                update_net_pad_positions(board, placements, pad_offsets, &mut net_pad_positions);
+            } else {
+                let refdes = board
+                    .component(comp_id)
+                    .map_or_else(|| format!("#{}", comp_id.0), |c| c.refdes.clone());
+                return Err(PlaceError::NoLegalPosition {
+                    refdes,
+                    board_w_mm: synth_geometry::nm_to_mm(usable.width_nm()),
+                    board_h_mm: synth_geometry::nm_to_mm(usable.height_nm()),
+                    tried: candidates.len() + fallback_probes,
+                });
+            }
         }
     }
     Ok(())
@@ -566,8 +580,10 @@ fn find_nearest_legal_slot(
     courtyard_lookup: &HashMap<ComponentId, (f64, f64)>,
     courtyard_offset_lookup: &HashMap<ComponentId, (f64, f64)>,
     exact_contact: bool,
-) -> Option<Point> {
+    wrap_rings: bool,
+) -> (Option<Point>, usize) {
     let pitch = 500_000; // 0.5 mm grid step
+    let mut tried = 0_usize;
     let passive_gap_nm = mm_to_nm(crate::default_part_margin_mm());
     let temp_placed: Vec<(ComponentId, Rect)> = placements
         .iter()
@@ -585,7 +601,36 @@ fn find_nearest_legal_slot(
             )
         })
         .collect();
+    let legal = |cand: Point| {
+        let cand_rect = crate::courtyard_rect_at_anchor(
+            cand,
+            Rotation::Zero,
+            unrot_half_w,
+            unrot_half_h,
+            passive_offset,
+            0,
+        );
+        usable.contains(cand_rect.min)
+            && usable.contains(cand_rect.max)
+            && !intersects_placed(
+                cand_rect,
+                passives,
+                placements,
+                courtyard_lookup,
+                courtyard_offset_lookup,
+                exact_contact,
+                passive_gap_nm,
+            )
+            && !overlaps_keepout(cand_rect, id, board, usable, |pid| {
+                temp_placed
+                    .iter()
+                    .find(|(placed_id, _)| *placed_id == pid)
+                    .map(|(_, r)| *r)
+            })
+    };
 
+    // The eight compass/diagonal probes stay first so a board that already
+    // places through this fallback gets the same slot it gets today.
     for ring in 1..100 {
         let offset = ring * pitch;
         let coords = [
@@ -599,37 +644,56 @@ fn find_nearest_legal_slot(
             Point::new(target.x_nm - offset, target.y_nm + offset),
         ];
         for cand in coords {
-            let cand_rect = crate::courtyard_rect_at_anchor(
-                cand,
-                Rotation::Zero,
-                unrot_half_w,
-                unrot_half_h,
-                passive_offset,
-                0,
-            );
-            if usable.contains(cand_rect.min)
-                && usable.contains(cand_rect.max)
-                && !intersects_placed(
-                    cand_rect,
-                    passives,
-                    placements,
-                    courtyard_lookup,
-                    courtyard_offset_lookup,
-                    exact_contact,
-                    passive_gap_nm,
-                )
-                && !overlaps_keepout(cand_rect, id, board, usable, |pid| {
-                    temp_placed
-                        .iter()
-                        .find(|(placed_id, _)| *placed_id == pid)
-                        .map(|(_, r)| *r)
-                })
-            {
-                return Some(cand);
+            tried += 1;
+            if legal(cand) {
+                return (Some(cand), tried);
             }
         }
     }
-    None
+
+    // The eight probes miss the pockets between their rays. A dense board can
+    // leave a legal slot only there (E-SYNTH-PLACE-002), so walk the whole ring
+    // at the same pitch. This second pass runs only after the ray probes found
+    // nothing, so it cannot move a placement that already worked, and only on
+    // the retry of a solve that failed as written.
+    if !wrap_rings {
+        return (None, tried);
+    }
+    let centre_min_x = usable.min.x_nm + unrot_half_w;
+    let centre_max_x = usable.max.x_nm - unrot_half_w;
+    let centre_min_y = usable.min.y_nm + unrot_half_h;
+    let centre_max_y = usable.max.y_nm - unrot_half_h;
+    let reach = (centre_min_x - target.x_nm)
+        .abs()
+        .max((centre_max_x - target.x_nm).abs())
+        .max((centre_min_y - target.y_nm).abs())
+        .max((centre_max_y - target.y_nm).abs());
+    let max_ring = (reach + pitch - 1) / pitch;
+    let mut ring_points = Vec::new();
+    for ring in 1..=max_ring {
+        let offset = ring * pitch;
+        ring_points.clear();
+        let mut d = -offset;
+        while d <= offset {
+            ring_points.push((d, -offset));
+            ring_points.push((d, offset));
+            d += pitch;
+        }
+        let mut d = -offset + pitch;
+        while d < offset {
+            ring_points.push((-offset, d));
+            ring_points.push((offset, d));
+            d += pitch;
+        }
+        for (dx, dy) in ring_points.drain(..) {
+            tried += 1;
+            let cand = Point::new(target.x_nm + dx, target.y_nm + dy);
+            if legal(cand) {
+                return (Some(cand), tried);
+            }
+        }
+    }
+    (None, tried)
 }
 
 fn get_component_nets(board: &Board, id: ComponentId) -> Vec<NetId> {
@@ -774,4 +838,127 @@ fn intersects_placed(
         }
     }
     false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use synth_geometry::Layer;
+
+    fn mm(value: f64) -> i64 {
+        mm_to_nm(value)
+    }
+
+    fn placed(id: u32, x_mm: f64, y_mm: f64) -> ComponentPlacement {
+        ComponentPlacement {
+            id: ComponentId(id),
+            center: Point::new(mm(x_mm), mm(y_mm)),
+            rotation: Rotation::Zero,
+            layer: Layer::Top,
+        }
+    }
+
+    fn board_with_resistors(count: usize) -> Board {
+        use std::fmt::Write as _;
+        let mut components = String::new();
+        for n in 1..=count {
+            let _ = writeln!(components, " component R{n}: resistor \"r_generic_0603\"");
+        }
+        crate::tests::board_from_source(
+            &format!("board \"blocked\" {{\n layers 2\n{components}}}"),
+            "blocked.synth",
+        )
+    }
+
+    fn slot(
+        board: &Board,
+        id: ComponentId,
+        target: (f64, f64),
+        usable: Rect,
+        placements: &[ComponentPlacement],
+        sizes: &HashMap<ComponentId, (f64, f64)>,
+    ) -> (Option<Point>, usize) {
+        find_nearest_legal_slot(
+            id,
+            board,
+            Point::new(mm(target.0), mm(target.1)),
+            mm(0.5),
+            mm(0.5),
+            (0.0, 0.0),
+            usable,
+            placements,
+            &placements.iter().map(|p| p.id).collect::<Vec<_>>(),
+            sizes,
+            &HashMap::new(),
+            true,
+            true,
+        )
+    }
+
+    #[test]
+    fn the_error_reports_the_positions_it_actually_tried() {
+        let board = board_with_resistors(2);
+        let blocker = board.components[0].id;
+        let part = board.components[1].id;
+        let sizes = HashMap::from([(blocker, (10.0, 10.0)), (part, (1.0, 1.0))]);
+        let usable = Rect::new(Point::new(0, 0), Point::new(mm(10.0), mm(10.0)));
+        let mut placements = vec![placed(blocker.0, 5.0, 5.0)];
+        let err = pack_passives_along_outline(
+            &board,
+            &mut placements,
+            &[part],
+            &sizes,
+            &HashMap::new(),
+            &crate::build_pad_offset_lookup(&board),
+            usable,
+            true,
+        )
+        .unwrap_err();
+        let PlaceError::NoLegalPosition { tried, .. } = &err else {
+            panic!("expected NoLegalPosition, got {err:?}");
+        };
+        // 99 compass rings of 8, then the whole ring at 0.5 mm pitch out to the
+        // 4.5 mm a 1 mm part can still reach on a 10 mm board: 8 * (1 + .. + 9).
+        let expected = 99 * 8 + 8 * (1 + 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9);
+        assert_eq!(*tried, expected);
+        assert!(
+            err.to_string().contains(&format!(
+                "after {expected} positions tried"
+            )),
+            "the message must carry the real count: {err}"
+        );
+    }
+
+    #[test]
+    fn the_fallback_finds_a_slot_between_the_compass_rays() {
+        let board = board_with_resistors(5);
+        let ids: Vec<ComponentId> = board.components.iter().map(|c| c.id).collect();
+        // Pinned parts tile a 40 x 40 mm board except for a 5 x 5 mm pocket in
+        // the sector between the +x axis and the +45 diagonal (x 32..37,
+        // y 26..31 mm). The pocket is off every compass and diagonal ray, so
+        // the eight-point ring search never sees it.
+        let placements = [
+            placed(ids[0].0, 20.0, 13.0),
+            placed(ids[1].0, 16.0, 28.5),
+            placed(ids[2].0, 38.5, 28.5),
+            placed(ids[3].0, 20.0, 35.5),
+        ];
+        let sizes = HashMap::from([
+            (ids[0], (40.0, 26.0)),
+            (ids[1], (32.0, 5.0)),
+            (ids[2], (3.0, 5.0)),
+            (ids[3], (40.0, 9.0)),
+            (ids[4], (1.0, 1.0)),
+        ]);
+        let usable = Rect::new(Point::new(0, 0), Point::new(mm(40.0), mm(40.0)));
+        let (slot, _) = slot(&board, ids[4], (20.0, 20.0), usable, &placements, &sizes);
+        let slot = slot.expect("the open pocket at x 34..35, y 28..29 mm is legal");
+        assert!(
+            (mm(34.0)..=mm(35.0)).contains(&slot.x_nm)
+                && (mm(28.0)..=mm(29.0)).contains(&slot.y_nm),
+            "expected a point in the pocket, got ({}, {}) nm",
+            slot.x_nm,
+            slot.y_nm
+        );
+    }
 }
