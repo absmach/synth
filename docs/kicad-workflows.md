@@ -109,7 +109,7 @@ synth export-kicad board.synth --out output/board
 scripts/setup-routing-engines.sh
 ```
 
-It downloads the pinned FreeRouting JAR into `tools/freerouting/`, clones KiCadRoutingTools under `~/.local/share/synth/`, layers a virtualenv over an interpreter that can import `pcbnew` so the Python dependencies install without touching your system packages, builds KRT's Rust router, and prints the environment Synth needs. Re-run it whenever you like — it skips whatever is already in place.
+It downloads the pinned FreeRouting JAR into `tools/freerouting/`, clones KiCadRoutingTools under `~/.local/share/synth/`, layers a virtualenv over an interpreter that can import `pcbnew` so the Python dependencies install without touching your system packages, builds KRT's Rust router, installs the pinned FastRoute binary for your platform into `~/.local/share/synth/fastroute/` (checksum-verified against the release's `SHA256SUMS.txt`), and prints the environment Synth needs. Re-run it whenever you like — it skips whatever is already in place. `--freerouting-only`, `--krt-only` and `--fastroute-only` each install just that engine.
 
 **Step 2 — confirm what you have.**
 
