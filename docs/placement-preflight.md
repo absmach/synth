@@ -76,6 +76,20 @@ does. When the ladder softened or dropped a hint the source declared **hard**,
 `W-SYNTH-PLACE-004` on stderr; the export returns the placement with the same
 warning in `ExportResult.warnings`. Relaxing a soft hint stays a note.
 
+### The passive fallback
+
+A passive packs from the hull boundary first and, when every boundary candidate
+is illegal, from eight compass and diagonal rays around its target at the
+0.5 mm pitch. The rays stop at 49.5 mm and miss the pockets between them, so a
+dense canvas can leave one legal slot that no probe sees. When every rung of a
+solve pass has failed, the solve runs once more with the whole ring walked at
+the same pitch across the usable rectangle. A board that packed on any rung
+never reaches that second pass, so its placement is unchanged; a board that
+only places this way is reported as placed as written, with no hint relaxed
+and no canvas grown. The second pass is the price on a board that still fails,
+and the `tried` count in `E-SYNTH-PLACE-002` is the as-written pass's count, so
+it does not include the retry's probes.
+
 ## Test points
 
 **Test points are placed after all other parts, nearest free spot to their

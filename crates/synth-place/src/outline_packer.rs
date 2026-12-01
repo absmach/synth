@@ -659,10 +659,15 @@ fn find_nearest_legal_slot(
     if !wrap_rings {
         return (None, tried);
     }
-    let centre_min_x = usable.min.x_nm + unrot_half_w;
-    let centre_max_x = usable.max.x_nm - unrot_half_w;
-    let centre_min_y = usable.min.y_nm + unrot_half_h;
-    let centre_max_y = usable.max.y_nm - unrot_half_h;
+    // The courtyard sits at anchor + offset, so the anchors that keep it on the
+    // canvas are the board's range shifted the other way. Without the shift the
+    // ring stops short on the side the offset moves the courtyard toward.
+    let off_x = mm_to_nm(passive_offset.0);
+    let off_y = mm_to_nm(passive_offset.1);
+    let centre_min_x = usable.min.x_nm - off_x + unrot_half_w;
+    let centre_max_x = usable.max.x_nm - off_x - unrot_half_w;
+    let centre_min_y = usable.min.y_nm - off_y + unrot_half_h;
+    let centre_max_y = usable.max.y_nm - off_y - unrot_half_h;
     let reach = (centre_min_x - target.x_nm)
         .abs()
         .max((centre_max_x - target.x_nm).abs())
@@ -872,16 +877,17 @@ mod tests {
 
     fn slot(
         board: &Board,
-        id: ComponentId,
-        target: (f64, f64),
-        usable: Rect,
         placements: &[ComponentPlacement],
+        id: ComponentId,
+        target: Point,
+        usable: Rect,
         sizes: &HashMap<ComponentId, (f64, f64)>,
+        wrap_rings: bool,
     ) -> (Option<Point>, usize) {
         find_nearest_legal_slot(
             id,
             board,
-            Point::new(mm(target.0), mm(target.1)),
+            target,
             mm(0.5),
             mm(0.5),
             (0.0, 0.0),
@@ -891,7 +897,7 @@ mod tests {
             sizes,
             &HashMap::new(),
             true,
-            true,
+            wrap_rings,
         )
     }
 
@@ -922,11 +928,40 @@ mod tests {
         let expected = 99 * 8 + 8 * (1 + 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9);
         assert_eq!(*tried, expected);
         assert!(
-            err.to_string().contains(&format!(
-                "after {expected} positions tried"
-            )),
+            err.to_string()
+                .contains(&format!("after {expected} positions tried")),
             "the message must carry the real count: {err}"
         );
+    }
+
+    #[test]
+    fn the_ring_bound_follows_the_courtyard_offset() {
+        let board = board_with_resistors(2);
+        let blocker = board.components[0].id;
+        let part = board.components[1].id;
+        let sizes = HashMap::from([(blocker, (10.0, 10.0)), (part, (1.0, 1.0))]);
+        let usable = Rect::new(Point::new(0, 0), Point::new(mm(10.0), mm(10.0)));
+        let placements = [placed(blocker.0, 5.0, 5.0)];
+        // A courtyard 20 mm right of its anchor only fits at anchors -19.5 to
+        // -10.5 mm. The ring must reach that range, not stop at the board's.
+        let (slot, tried) = find_nearest_legal_slot(
+            part,
+            &board,
+            Point::new(mm(5.0), mm(5.0)),
+            mm(0.5),
+            mm(0.5),
+            (20.0, 0.0),
+            usable,
+            &placements,
+            &[part],
+            &sizes,
+            &HashMap::new(),
+            true,
+            true,
+        );
+        assert_eq!(slot, None, "the blocker covers every anchor");
+        let expected = 99 * 8 + 8 * (1..=49).sum::<usize>();
+        assert_eq!(tried, expected);
     }
 
     #[test]
@@ -951,8 +986,13 @@ mod tests {
             (ids[4], (1.0, 1.0)),
         ]);
         let usable = Rect::new(Point::new(0, 0), Point::new(mm(40.0), mm(40.0)));
-        let (slot, _) = slot(&board, ids[4], (20.0, 20.0), usable, &placements, &sizes);
-        let slot = slot.expect("the open pocket at x 34..35, y 28..29 mm is legal");
+        let target = Point::new(mm(20.0), mm(20.0));
+        // The as-written pass stays on the eight rays and cannot reach it.
+        let (as_written, _) = slot(&board, &placements, ids[4], target, usable, &sizes, false);
+        assert_eq!(as_written, None, "the rays must not see the pocket");
+        // The retry walks the ring and finds it.
+        let (slot, _) = slot(&board, &placements, ids[4], target, usable, &sizes, true);
+        let slot = slot.expect("the ring finds the pocket");
         assert!(
             (mm(34.0)..=mm(35.0)).contains(&slot.x_nm)
                 && (mm(28.0)..=mm(29.0)).contains(&slot.y_nm),
