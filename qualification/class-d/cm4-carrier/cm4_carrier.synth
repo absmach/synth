@@ -570,6 +570,10 @@ board "cm4_carrier" {
   net "HUB_PLLFILT" {
     U4.pllfilt, C_PLLFILT.p1
   }
+  // USB2514B TEST: DS00001692E Table 3-2, page 14 says "treat as a no connect
+  // pin or connect to ground. No trace or signal should be routed or attached
+  // to this pin." The pad has no trace.
+  no_connect U4.test
   net "HDMI_D2_P" class "HDMI" {
     J_CM4B.p70, J_HDMI.d2_p, D_HDMI1.io1
   }

@@ -307,7 +307,6 @@ fn pcb_only_export_writes_the_pcb_without_a_schematic() {
 const ERC_TRIAGE: &[(&str, &str, usize)] = &[
     ("info", "W-SYNTH-BOARD-004", 1),
     ("info", "W-SYNTH-PLACE-004", 1),
-    ("warning", "E-SYNTH-CONNECT-008", 1),
     ("warning", "E-SYNTH-CONNECT-009", 3),
     ("warning", "E-SYNTH-KG-001", 2),
     ("warning", "E-SYNTH-POWER-004", 2),
@@ -326,7 +325,7 @@ const ERC_TRIAGE: &[(&str, &str, usize)] = &[
 
 /// Defects this file records as fixed. Their return fails the test even if
 /// some other count drops to keep the total.
-const ERC_FIXED: &[&str] = &[];
+const ERC_FIXED: &[&str] = &["E-SYNTH-CONNECT-008"];
 
 /// The triage is the board's external behaviour, so the test reads the CLI's
 /// JSON diagnostics. `synth validate` on the 185-component carrier takes

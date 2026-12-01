@@ -214,3 +214,71 @@ Files the source change makes stale:
 
 The PCB input netlist does not change, so `kicad/cm4_carrier.kicad_pcb`,
 `fab/cpl.csv` and `fab/gerbers.zip` are not affected by this ticket.
+
+## USB hub TEST pin
+
+`E-SYNTH-CONNECT-008` named `U4.test` on the USB2514B. The datasheet allows
+two treatments:
+
+- Microchip USB251xB/xBi data sheet DS00001692E (revision E, dated 07-11-23),
+  Table 3-2 "USB251xB/xBi Pin Descriptions", page 14: `TEST` has buffer type
+  `IPD` and is described as "Test Pin: treat as a no connect pin or connect to
+  ground. No trace or signal should be routed or attached to this pin."
+
+The board had no trace on the pad, so the datasheet's first option is the
+change: `no_connect U4.test` in `cm4_carrier.synth`. That is a schematic
+annotation; the PCB pad stays unconnected and no copper moves.
+
+## IC decoupling findings
+
+`E-SYNTH-KG-001` is reported twice, and both targets are connectors, not ICs:
+the ticket's "two ICs" do not exist on this board.
+
+| Target   | Offending net | Datasheet and actual capacitors                                                                                                                                                                     | Verdict        |
+| -------- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| `J_CM4A` | `CM4_3V3`     | CM4 datasheet RP-008168-DS-4, Table 6, page 18: pins 84/86 are `CM4_3.3V (Output)`, 3.3 V ±2.5 %, 600 mA total. The output is a source; the board loads it with `TP_CM4_3V3` only. Its `+5V` pins are decoupled by `C_OUT1`-`C_OUT3`. | tool limitation |
+| `J_BT1`  | `RTC_BAT`     | Keystone 1058 holder; the battery side of the diode-OR carries no switching current. `C_RTC` (100 nF) decouples `RTC_VDD` after `D_RTC2`.                                                            | tool limitation |
+
+The rule identifies a part by its pin types (`check_ic_decoupling`,
+`crates/synth-knowledge/src/lib.rs:446`), so every component whose power pin
+sits on a net without a capacitor is treated as an IC. A connector's power
+output and a coin-cell terminal are not. The USB2514B itself is properly
+decoupled (`C_HUB1`-`C_HUB4`, `C_CRFILT`, `C_PLLFILT`) and is not flagged.
+
+Exact changes if the warnings had to go (both add parts and copper, so they
+are not applied):
+
+- `CM4_3V3`: a 100 nF 0603 from `CM4_3V3` to `GND` beside `J_CM4A` pins 84/86,
+  if that output is ever loaded.
+- `RTC_BAT`: none is electrically justified. A capacitor across the coin cell
+  would leak into the cell when the board is off; do not fit one.
+
+Suggested rule change, not applied: skip connector-like kinds in
+`check_ic_decoupling`, or flag only a part that has an input pin drawing
+current from the net.
+
+### Registry note: CM4 output pin types
+
+`hirose_df40c_100ds_0v4_51` types p84 as `power_output` and p86/p88/p90 as
+`passive`, while the CM4 datasheet (Table 6, page 18) makes all four module
+outputs. Correcting p86 would put two `power_output` pins on `CM4_3V3` and
+make `E-SYNTH-POWER-002` (error) fire, because that rule does not group pins
+of one component. The registry is left as-is; the tool fix is to let
+`E-SYNTH-POWER-002` ignore repeated pins of the same component before the pin
+types are corrected.
+
+### Ticket 03 results
+
+```sh
+cargo test -p synth-cli --test cm4_carrier_board -- --ignored the_synth_erc_triage_is_pinned
+#   red first: found CONNECT-008 1, expected none (0 passed, 1 failed, 127.65 s)
+#   after no_connect: 1 passed, 0 failed, 159.11 s
+```
+
+The result is 85 diagnostics: 0 error, 83 warning, 2 info. `KG-001` stays at 2
+by design (tool limitation).
+
+Files the source change makes stale: `kicad/cm4_carrier_Interfaces.kicad_sch`
+(the `no_connect` marker on `U4.test`), `images/schematic.pdf`, and the
+`SHA256SUMS` entry for `cm4_carrier.synth`. The BOM, PCB, CPL and Gerbers are
+unchanged: no part and no net changes.
