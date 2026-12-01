@@ -18,6 +18,7 @@ mod stub_router;
 #[path = "../../synth-sim/tests/support/real_ngspice.rs"]
 mod real_ngspice;
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -295,6 +296,99 @@ fn pcb_only_export_writes_the_pcb_without_a_schematic() {
         !out.join("cm4_carrier.kicad_sch").exists(),
         "--pcb-only must not write a schematic"
     );
+}
+
+/// Every Synth ERC diagnostic on the carrier, as `(severity, code, count)`.
+///
+/// Each row has a verdict in
+/// `docs/verification/syn-407-cm4-carrier-erc-triage.md`. A new code, a changed
+/// count or an error-severity finding fails the test, so the triage cannot go
+/// stale without someone deciding what the new warning means.
+const ERC_TRIAGE: &[(&str, &str, usize)] = &[
+    ("info", "W-SYNTH-BOARD-004", 1),
+    ("info", "W-SYNTH-PLACE-004", 1),
+    ("warning", "E-SYNTH-CONNECT-008", 1),
+    ("warning", "E-SYNTH-CONNECT-009", 3),
+    ("warning", "E-SYNTH-KG-001", 2),
+    ("warning", "E-SYNTH-POWER-004", 2),
+    ("warning", "E-SYNTH-POWER-015", 3),
+    ("warning", "E-SYNTH-SCHEM-001", 3),
+    ("warning", "E-SYNTH-SCHEM-003", 7),
+    ("warning", "E-SYNTH-SCHEM-004", 6),
+    ("warning", "E-SYNTH-SCHEM-005", 1),
+    ("warning", "W-SYNTH-ANOMALY-001", 1),
+    ("warning", "W-SYNTH-BOARD-005", 2),
+    ("warning", "W-SYNTH-IMPEDANCE-001", 19),
+    ("warning", "W-SYNTH-PART-UNVERIFIED", 15),
+    ("warning", "W-SYNTH-PROCESS-001", 1),
+    ("warning", "W-SYNTH-SUPPLY-002", 20),
+];
+
+/// Defects this file records as fixed. Their return fails the test even if
+/// some other count drops to keep the total.
+const ERC_FIXED: &[&str] = &[];
+
+/// The triage is the board's external behaviour, so the test reads the CLI's
+/// JSON diagnostics. `synth validate` on the 185-component carrier takes
+/// minutes, so it is ignored for a quick local run and CI runs it alone.
+#[test]
+#[ignore = "synth validate on the 185-component carrier takes minutes; CI runs it"]
+fn the_synth_erc_triage_is_pinned() {
+    let scratch = SimScratch::new("erc-triage");
+    let xdg = scratch.join("xdg");
+    std::fs::create_dir_all(&xdg).expect("xdg dir");
+    let output = Command::new(env!("CARGO_BIN_EXE_synth"))
+        .args(["validate", "--format", "json", SOURCE])
+        .env("XDG_DATA_HOME", &xdg)
+        .output()
+        .expect("run synth validate");
+    let (stdout, stderr) = text(&output);
+    assert!(
+        output.status.success(),
+        "synth validate must exit clean\nstdout:\n{stdout}\nstderr:\n{stderr}"
+    );
+
+    let report: serde_json::Value =
+        serde_json::from_str(&stdout).expect("synth validate --format json prints JSON");
+    let diagnostics = report["diagnostics"]
+        .as_array()
+        .expect("the report has a diagnostics array");
+
+    let mut found = BTreeMap::new();
+    for diagnostic in diagnostics {
+        let severity = diagnostic["severity"]
+            .as_str()
+            .expect("every diagnostic has a severity");
+        let code = diagnostic["code"]
+            .as_str()
+            .expect("every diagnostic has a code");
+        assert_ne!(
+            severity,
+            "error",
+            "an error-severity diagnostic appeared: {code} ({})",
+            diagnostic["title"].as_str().unwrap_or("no title")
+        );
+        *found
+            .entry((severity.to_string(), code.to_string()))
+            .or_insert(0) += 1;
+    }
+
+    let mut expected = BTreeMap::new();
+    for (severity, code, count) in ERC_TRIAGE {
+        expected.insert(((*severity).to_string(), (*code).to_string()), *count);
+    }
+    assert_eq!(
+        found, expected,
+        "the Synth ERC result moved; retriage it in \
+         docs/verification/syn-407-cm4-carrier-erc-triage.md and update ERC_TRIAGE"
+    );
+
+    for code in ERC_FIXED {
+        assert!(
+            !found.keys().any(|(_, c)| c == code),
+            "fixed defect {code} is back; the fix regressed"
+        );
+    }
 }
 
 const SIM_SIDECAR: &str = concat!(
