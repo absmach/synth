@@ -106,7 +106,7 @@ The test points were first on the top side. They were moved to the back side **a
 
 ## Not verified by Synth
 
-Synth does not check any of the following, and this board has not been powered, so none of it is measured.
+The following is not verified by Synth, and this board has not been powered. The one simulated check is named in the Power-up sequencing row.
 
 | Area                      | What is not verified                                                                                                                                                                                                                              |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

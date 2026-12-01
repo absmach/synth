@@ -396,7 +396,11 @@ mod tests {
         let mut part = sample();
         part.operating_conditions = Some(OperatingConditions {
             enable_rising_v_min: Some(1.2),
+            enable_rising_v_typ: Some(1.231),
             enable_rising_v_max: Some(1.26),
+            enable_falling_v_min: Some(0.95),
+            enable_falling_v_typ: Some(1.1),
+            enable_falling_v_max: Some(1.22),
             enable_hysteresis_v_typ: Some(0.1),
             pg_vol_max_v: Some(0.2),
             pg_test_current_ma: Some(0.05),
