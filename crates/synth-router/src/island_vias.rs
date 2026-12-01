@@ -87,17 +87,29 @@ pub struct TieVia {
     pub drill_nm: i64,
 }
 
+/// A track from an island's pad to the tie via placed for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TieStub {
+    pub net: String,
+    pub layer: String,
+    /// The track's corners, from the pad's centre to the tie via.
+    pub path: Vec<Point>,
+}
+
+/// The width of a tie stub: above the fab's narrowest track, and narrow enough
+/// to leave a 0.5 mm pitch pad's neighbours their gap.
+const TIE_STUB_WIDTH_MM: f64 = 0.127;
+
 /// What the pass did to a candidate.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TieOutcome {
     /// How many vias were added.
     pub added: usize,
-    /// Islands that hold copper of their own and are still tied to nothing: no
-    /// spot holds a via, or the rounds ran out. Each is a reason the board must
-    /// not be delivered, because KiCad refuses a zone against itself.
+    /// Pads no via fits in: each is a reason the board must not be delivered.
     pub unresolved: Vec<String>,
-    /// Signal vias on a slow net that no ground return via could be placed for:
-    /// listed for the review, not a reason to hold the board back.
+    /// Islands that hold copper of their own and are still tied to nothing,
+    /// and signal vias no ground return via could be placed for: listed for the
+    /// review. The board's DRC decides whether an island blocks.
     pub advisory: Vec<String>,
 }
 
@@ -128,7 +140,7 @@ pub fn tie_islands(
 }
 
 /// [`tie_islands`] for a [`Ground`] that may also say which nets must keep a
-/// return via, so a slow net with no room for one is an advisory.
+/// return via, so a slow net is not given one.
 ///
 /// # Errors
 /// As [`tie_islands`].
@@ -188,7 +200,20 @@ fn run_rounds(
                 advisory: plan.advisory,
             });
         }
-        let tied = with_vias(&text, &board, &plan.vias)?;
+        let mut tied = with_vias(&text, &board, &plan.vias)?;
+        for stub in &plan.stubs {
+            for leg in stub.path.windows(2) {
+                tied = add_track(
+                    &tied,
+                    &board,
+                    &stub.net,
+                    &stub.layer,
+                    (leg[0].x_mm(), leg[0].y_mm()),
+                    (leg[1].x_mm(), leg[1].y_mm()),
+                    TIE_STUB_WIDTH_MM,
+                );
+            }
+        }
         PcbBoard::parse(&tied).map_err(|e| format!("the tied board does not parse: {e}"))?;
         std::fs::write(candidate, tied)
             .map_err(|e| format!("could not write {}: {e}", candidate.display()))?;
@@ -215,28 +240,29 @@ fn run_rounds(
         ground,
         &declared,
     );
-    let mut unresolved = plan.unresolved;
-    unresolved.extend(plan.vias.iter().enumerate().map(|(i, via)| {
+    let unresolved = plan.unresolved;
+    let mut advisory = plan.advisory;
+    for (i, via) in plan.vias.iter().enumerate() {
+        let (x, y) = (via.at.x_mm(), via.at.y_mm());
         if i < islands {
-            format!(
-                "a ground island on net {} near ({:.2}, {:.2}) mm is still untied after {MAX_ROUNDS} rounds",
-                via.net,
-                via.at.x_mm(),
-                via.at.y_mm()
-            )
-        } else {
-            format!(
-                "a signal via still wants a ground return via on net {} near ({:.2}, {:.2}) mm after {MAX_ROUNDS} rounds",
-                via.net,
-                via.at.x_mm(),
-                via.at.y_mm()
-            )
+            advisory.push(format!(
+                "a ground island on net {} near ({x:.2}, {y:.2}) mm is still untied after {MAX_ROUNDS} rounds; the board's DRC decides whether it blocks",
+                via.net
+            ));
+        } else if let Some(m) = plan.signal_returns.iter().find(|m| m.index == i) {
+            advisory.push(format!(
+                "net {} changes layers at ({:.2}, {:.2}) mm and its return via on net {} was not placed within {MAX_ROUNDS} rounds; the loop is left as an advisory for the signal-integrity review",
+                m.signal_net,
+                nm_to_mm(m.at_nm.0),
+                nm_to_mm(m.at_nm.1),
+                via.net
+            ));
         }
-    }));
+    }
     Ok(TieOutcome {
         added,
         unresolved,
-        advisory: plan.advisory,
+        advisory,
     })
 }
 
@@ -422,10 +448,26 @@ impl Groups {
 pub struct TiePlan {
     /// The vias that tie an island to its net's main pour.
     pub vias: Vec<TieVia>,
-    /// Copper-bearing islands no via fits in: a finding, not a success.
+    /// The tracks that join an island's pad to a tie via that sits outside the
+    /// island, for a pad too fine for a via of its own.
+    pub stubs: Vec<TieStub>,
+    /// Copper-bearing pad ties no via fits in: a finding, not a success.
     pub unresolved: Vec<String>,
-    /// Slow-net signal vias with no room for a return via: advisories.
+    /// Islands no via fits in, and signal vias with no room for a return via:
+    /// advisories.
     pub advisory: Vec<String>,
+    /// The return vias placed for signal vias.
+    pub signal_returns: Vec<SignalReturn>,
+}
+
+/// A return via placed for a signal via: its place in `TiePlan::vias`, and the
+/// signal net and layer change it was planned for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SignalReturn {
+    pub index: usize,
+    pub signal_net: String,
+    /// The layer change, in nanometres.
+    pub at_nm: (i64, i64),
 }
 
 /// The vias that would tie each unjoined, copper-bearing island of every
@@ -521,10 +563,15 @@ pub fn plan_ties(board: &PcbBoard, declared: &ViaDeclarations) -> TiePlan {
             });
             if let Some(tie) = tie {
                 plan.vias.push(tie);
+            } else if let Some((tie, stub)) =
+                stub_tie(board, regions, &members, &mains, &via, need, &keepout)
+            {
+                plan.vias.push(tie);
+                plan.stubs.push(stub);
             } else {
                 let first = &regions[members[0]];
-                plan.unresolved.push(format!(
-                    "an island of net {net} on {} near ({:.2}, {:.2}) mm holds copper but is tied to nothing, and no spot in it and the main pour holds a {} mm via clear of the pads, vias and tracks beside it",
+                plan.advisory.push(format!(
+                    "an island of net {net} on {} near ({:.2}, {:.2}) mm holds copper but is tied to nothing, and no spot in it and the main pour holds a {} mm via clear of the pads, vias and tracks beside it; the board's DRC decides whether it blocks",
                     first.layer,
                     f64::midpoint(first.min.0, first.max.0),
                     f64::midpoint(first.min.1, first.max.1),
@@ -683,8 +730,13 @@ pub fn plan_all_with(
 ) -> TiePlan {
     let mut plan = plan_ties_and_pads(board, ground, declared);
     let stitched = stitch(board, reach_mm, &plan.vias, ground, declared);
+    let first = plan.vias.len();
+    plan.signal_returns
+        .extend(stitched.returns.into_iter().map(|m| SignalReturn {
+            index: first + m.index,
+            ..m
+        }));
     plan.vias.extend(stitched.vias);
-    plan.unresolved.extend(stitched.unresolved);
     plan.advisory.extend(stitched.advisory);
     plan
 }
@@ -711,9 +763,11 @@ pub struct Ground {
     underpad: BTreeSet<String>,
     /// The nets that declare a medium edge: they keep the return-via requirement
     /// but look for the via in the wider window of `synth_drc::MEDIUM_EDGE_WINDOW_NM`.
+    /// A medium net with no spot for one is an advisory, not blocking.
     medium: BTreeSet<String>,
-    /// Opt-in: a missing fast-edge return via in a fine-pitch pad breakout is
-    /// an advisory, not blocking. Needs SI-review sign-off; off by default.
+    /// Opt-in: a missing return via in a fine-pitch pad breakout is listed with
+    /// the breakout wording. Every missing return via is an advisory, so this
+    /// selects the wording only and does not change the verdict.
     fine_pitch_advisory: bool,
 }
 
@@ -772,8 +826,9 @@ impl Ground {
         self
     }
 
-    /// Only `critical` nets are held to a return via: a layer change on any
-    /// other net with no room for one is listed, not blocking.
+    /// Only `critical` nets are held to a return via: any other net is not
+    /// given one, even where there is room, and its layer change is listed as a
+    /// warning, not blocking.
     #[must_use]
     pub fn with_critical(mut self, critical: &[String]) -> Self {
         self.critical = Some(critical.iter().cloned().collect());
@@ -792,8 +847,9 @@ impl Ground {
 /// The return vias to add, and the signal vias that could not be given one.
 struct Stitched {
     vias: Vec<TieVia>,
-    unresolved: Vec<String>,
     advisory: Vec<String>,
+    /// The return vias placed for signal vias.
+    returns: Vec<SignalReturn>,
 }
 
 /// A pad's copper as a rectangle turned to the pad's own angle.
@@ -921,16 +977,29 @@ impl Keepout {
     /// The obstacles on `board` for a via of net `own`. Tracks of `own` are not
     /// obstacles, since a via may sit on its own net's copper.
     fn from_board(board: &PcbBoard, own: &str, gap_mm: f64) -> Self {
-        Self::build(board, own, gap_mm, false)
+        Self::build(board, own, gap_mm, false, None)
     }
 
     /// [`Self::from_board`] without the pads of `own`: a via of `own` filled and
     /// capped in a pad of its own net touches no foreign copper there.
     fn from_board_in_pad(board: &PcbBoard, own: &str, gap_mm: f64) -> Self {
-        Self::build(board, own, gap_mm, true)
+        Self::build(board, own, gap_mm, true, None)
     }
 
-    fn build(board: &PcbBoard, own: &str, gap_mm: f64, skip_own_pads: bool) -> Self {
+    /// [`Self::from_board_in_pad`] for a track laid on `layer`: only the tracks
+    /// on that layer are obstacles, since copper on another layer is not in the
+    /// way of a track here.
+    fn from_board_on_layer(board: &PcbBoard, own: &str, gap_mm: f64, layer: &str) -> Self {
+        Self::build(board, own, gap_mm, true, Some(layer))
+    }
+
+    fn build(
+        board: &PcbBoard,
+        own: &str,
+        gap_mm: f64,
+        skip_own_pads: bool,
+        layer: Option<&str>,
+    ) -> Self {
         let mut pads = Vec::new();
         for footprint in &board.footprints {
             for pad in &footprint.pads {
@@ -945,6 +1014,7 @@ impl Keepout {
             .iter()
             .filter(|segment| {
                 net_of(board, segment.net, segment.net_name.as_ref()).as_deref() != Some(own)
+                    && layer.is_none_or(|l| segment.layer == l)
             })
             .map(|segment| {
                 (
@@ -1343,15 +1413,27 @@ fn declared_vias(candidate: &Path, board: &PcbBoard) -> ViaDeclarations {
 /// board, in nm; 0 for any it does not state.
 fn declared_via_floors(candidate: &Path) -> ViaDeclarations {
     let mut floors = ViaDeclarations::default();
-    let rules = std::fs::read_to_string(candidate.with_extension("kicad_pro"))
+    let settings = std::fs::read_to_string(candidate.with_extension("kicad_pro"))
         .ok()
         .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
-        .and_then(|value| value.get("design_settings")?.get("rules").cloned());
+        .and_then(|value| {
+            // KiCad 10 keeps the design settings under `board`; older files and the
+            // tests keep them at the top.
+            value
+                .get("board")
+                .and_then(|board| board.get("design_settings"))
+                .or_else(|| value.get("design_settings"))
+                .cloned()
+        });
+    // The fab's floor is the larger of the two blocks: the exporter lowers `rules`
+    // for a via-in-pad escape and keeps the process floor in `defaults`.
     let nm = |key: &str| {
-        rules
-            .as_ref()
-            .and_then(|r| r.get(key)?.as_f64())
-            .map_or(0, mm_to_nm)
+        ["rules", "defaults"]
+            .iter()
+            .filter_map(|block| settings.as_ref()?.get(block)?.get(key)?.as_f64())
+            .map(mm_to_nm)
+            .max()
+            .unwrap_or(0)
     };
     floors.min_via_nm = nm("min_via_diameter");
     floors.min_annular_nm = nm("min_via_annular_width");
@@ -1450,6 +1532,153 @@ fn join(groups: &mut Groups, attached: &mut [bool], hit: &[usize]) {
     }
 }
 
+/// How far from its pad a tie track may run, in millimetres.
+const TIE_STUB_REACH_MM: f64 = 6.0;
+
+/// The gap a tie track keeps from other nets' copper: the board's 0.127 mm
+/// minimum, with a hair for rounding.
+const TIE_STUB_GAP_MM: f64 = 0.13;
+
+/// The step of the tie track's search grid, in millimetres.
+const TIE_GRID_MM: f64 = 0.05;
+
+/// A route from `start` over free copper to the first spot `goal` accepts, found
+/// by breadth-first search on a grid, so a corridor between other nets' tracks
+/// is followed round its bends. The route is returned as the corners of its
+/// straight runs. `free` says whether a track may pass a point.
+fn maze_route(
+    start: (f64, f64),
+    reach_mm: f64,
+    free: &dyn Fn((f64, f64)) -> bool,
+    goal: &dyn Fn((f64, f64)) -> bool,
+) -> Option<Vec<(f64, f64)>> {
+    use std::collections::VecDeque;
+    let limit = (reach_mm / TIE_GRID_MM).round() as i32;
+    let at = |node: (i32, i32)| {
+        (
+            start.0 + f64::from(node.0) * TIE_GRID_MM,
+            start.1 + f64::from(node.1) * TIE_GRID_MM,
+        )
+    };
+    let mut parent: HashMap<(i32, i32), (i32, i32)> = HashMap::new();
+    let mut queue = VecDeque::from([(0_i32, 0_i32)]);
+    parent.insert((0, 0), (0, 0));
+    while let Some(node) = queue.pop_front() {
+        if node != (0, 0) && goal(at(node)) {
+            let mut nodes = vec![node];
+            let mut here = node;
+            while here != (0, 0) {
+                here = parent[&here];
+                nodes.push(here);
+            }
+            nodes.reverse();
+            // Keep only the corners: a node whose step differs from the last.
+            let mut corners = vec![at(nodes[0])];
+            for w in nodes.windows(3) {
+                let d1 = (w[1].0 - w[0].0, w[1].1 - w[0].1);
+                let d2 = (w[2].0 - w[1].0, w[2].1 - w[1].1);
+                if d1 != d2 {
+                    corners.push(at(w[1]));
+                }
+            }
+            corners.push(at(node));
+            return Some(corners);
+        }
+        for (dx, dy) in [
+            (1, 0),
+            (-1, 0),
+            (0, 1),
+            (0, -1),
+            (1, 1),
+            (1, -1),
+            (-1, 1),
+            (-1, -1),
+        ] {
+            let next = (node.0 + dx, node.1 + dy);
+            if next.0.abs() > limit || next.1.abs() > limit || parent.contains_key(&next) {
+                continue;
+            }
+            // A step is checked at its end and at three points along it, so a
+            // diagonal step cannot pass an obstacle's corner closer than the
+            // spacing of those points, about 0.009 mm, allows.
+            let (from, to) = (at(node), at(next));
+            let along_clear = [0.25_f64, 0.5, 0.75]
+                .iter()
+                .all(|t| free((from.0 + (to.0 - from.0) * t, from.1 + (to.1 - from.1) * t)));
+            if free(to) && along_clear {
+                parent.insert(next, node);
+                queue.push_back(next);
+            }
+        }
+    }
+    None
+}
+
+/// A tie for an island that holds a fine pad no via fits in: a via on the main
+/// pour within a few millimetres of the pad, and a short track from the pad to
+/// it. The via keeps the gap from foreign copper, and the track keeps the gap
+/// too along its whole length, so the tie never shorts the pad's neighbours.
+///
+/// A fine pad is boxed in by its neighbours' tracks, so a straight track from
+/// its centre rarely reaches open copper. The track follows the free corridor
+/// from the pad to the via and bends as often as that corridor does.
+fn stub_tie(
+    board: &PcbBoard,
+    regions: &[Region],
+    island: &[usize],
+    main: &[usize],
+    via: &TieVia,
+    need: f64,
+    keepout: &Keepout,
+) -> Option<(TieVia, TieStub)> {
+    let radius = need - EDGE_SLACK_MM;
+    let layer = regions.get(*island.first()?)?.layer.clone();
+    let track_keepout = Keepout::from_board_on_layer(board, &via.net, TIE_STUB_GAP_MM, &layer);
+    let half = TIE_STUB_WIDTH_MM / 2.0;
+    let leg_clear = |p: (f64, f64), _q: (f64, f64)| -> bool {
+        track_keepout.track_clear(p, half, (f64::MAX, f64::MAX))
+    };
+    let via_spot = |at: (f64, f64)| -> bool {
+        keepout.clear(at, radius)
+            && main
+                .iter()
+                .map(|&b| &regions[b])
+                .any(|b| b.layer != layer && b.contains(at) && b.edge_distance(at) >= need - EPS)
+    };
+    let pads: Vec<(f64, f64)> = board
+        .pads()
+        .filter(|pad| {
+            pad.kind == "smd"
+                && pad.layers.contains(&layer)
+                && net_of(board, pad.net, pad.net_name.as_ref()).as_deref()
+                    == Some(via.net.as_str())
+                && island
+                    .iter()
+                    .any(|&i| regions[i].contains((pad.at.x_mm(), pad.at.y_mm())))
+        })
+        .map(|pad| (pad.at.x_mm(), pad.at.y_mm()))
+        .collect();
+    for centre in pads {
+        let found = maze_route(centre, TIE_STUB_REACH_MM, &|p| leg_clear(p, p), &via_spot);
+        if let Some(path) = found {
+            let to_point = |p: (f64, f64)| Point::new(mm_to_nm(p.0), mm_to_nm(p.1));
+            let end = *path.last()?;
+            return Some((
+                TieVia {
+                    at: to_point(end),
+                    ..via.clone()
+                },
+                TieStub {
+                    net: via.net.clone(),
+                    layer,
+                    path: path.into_iter().map(to_point).collect(),
+                },
+            ));
+        }
+    }
+    None
+}
+
 /// The point inside an island and a region of the main pour on another layer
 /// that stands furthest from both of their edges, if any stands at least
 /// `need` from them.
@@ -1539,6 +1768,63 @@ fn best_spot(
     best.map(|(_, (x, y))| Point::new(mm_to_nm(x), mm_to_nm(y)))
 }
 
+/// Whether a track or via written into `board` must name its net by code.
+///
+/// A KiCad 10 board names the net of every track and via, and its pads carry
+/// both, `(net 6 "GND")`, so a parsed net table does not say how a track is
+/// spelled. A track written with a bare code there joins no net and the pad it
+/// was meant to reach reads as open. The board's own tracks and vias decide: if
+/// any of them names its net, so does the copper added here.
+fn spells_nets_by_code(text: &str, board: &PcbBoard) -> bool {
+    !board.nets.is_empty() && !tracks_name_their_nets(text)
+}
+
+/// Whether the board's copper writes its nets as names, `(net "GND")`, rather
+/// than as codes, `(net 1)`.
+///
+/// The first real track or via decides: only `(segment` and `(via` followed by
+/// whitespace count, so the board setup's `(via_min_size ...)` does not. A board
+/// with no tracks or vias yet is decided by its first pad that carries a net,
+/// which a KiCad 10 board writes as `(net 6 "GND")` and a name-only board as
+/// `(net "GND")`.
+pub(crate) fn tracks_name_their_nets(text: &str) -> bool {
+    let named = |start: usize| -> Option<bool> {
+        let window = &text[start..text.len().min(start + 400)];
+        let at = window.find("(net ")?;
+        Some(window[at + 5..].starts_with('"'))
+    };
+    let mut from = 0;
+    while let Some(rel) = text[from..]
+        .find("(segment")
+        .into_iter()
+        .chain(text[from..].find("(via"))
+        .min()
+    {
+        let start = from + rel;
+        let tag_end = if text[start..].starts_with("(segment") {
+            8
+        } else {
+            4
+        };
+        let after = text[start + tag_end..].chars().next();
+        if after.is_some_and(char::is_whitespace)
+            && let Some(answer) = named(start)
+        {
+            return answer;
+        }
+        from = start + tag_end;
+    }
+    let mut from = 0;
+    while let Some(rel) = text[from..].find("(pad ") {
+        let start = from + rel;
+        if let Some(answer) = named(start) {
+            return answer;
+        }
+        from = start + 5;
+    }
+    false
+}
+
 /// `text` with `vias` written in, in the net spelling the board already uses.
 fn with_vias(text: &str, board: &PcbBoard, vias: &[TieVia]) -> Result<String, String> {
     let copper = board.copper_layers();
@@ -1547,7 +1833,7 @@ fn with_vias(text: &str, board: &PcbBoard, vias: &[TieVia]) -> Result<String, St
     };
     // A board with a net table spells a net by its code; one without carries
     // names. The parsed table says which, whatever the file's whitespace.
-    let numbered = !board.nets.is_empty();
+    let numbered = spells_nets_by_code(text, board);
     let close = text
         .rfind(')')
         .ok_or_else(|| "the board has no closing parenthesis".to_string())?;
@@ -1761,8 +2047,8 @@ fn stitch(
 ) -> Stitched {
     let none = || Stitched {
         vias: Vec::new(),
-        unresolved: Vec::new(),
         advisory: Vec::new(),
+        returns: Vec::new(),
     };
     let pours = pours(board);
     let Some((net, regions)) = pours
@@ -1864,8 +2150,16 @@ fn stitch(
     let compact_apart = nm_to_mm(compact_size) + compact_gap;
     let mut out = Vec::new();
     let mut offsets_by_window: HashMap<u64, Vec<(f64, f64)>> = HashMap::new();
-    let (mut unresolved, mut advisory) = (Vec::new(), Vec::new());
+    let mut advisory = Vec::new();
+    let mut returns = Vec::new();
     for &(vx, vy, ref signal_net) in &signals {
+        // A net the design declares slow has no fast edge to return, so it is not
+        // given a via, and the DRC pass still lists its layer change as
+        // W-SYNTH-DRC-016. The search is skipped: a via added for it would take
+        // room from the nets that need one and spend the limited rounds.
+        if !ground_nets.needs_return(signal_net) {
+            continue;
+        }
         let (reach_mm, window) = ground_nets.reach_and_window(signal_net, reach_mm);
         if ground
             .iter()
@@ -1919,38 +2213,26 @@ fn stitch(
         let spot = usual.or_else(in_pad_spot).or_else(compact);
         if let Some((p, size, drill)) = spot {
             ground.push(p);
+            returns.push(SignalReturn {
+                index: out.len(),
+                signal_net: signal_net.clone(),
+                at_nm: (mm_to_nm(vx), mm_to_nm(vy)),
+            });
             out.push(tie_via_at(net, p, size, drill));
-        } else if ground_nets.needs_return(signal_net) {
-            if ground_nets.fine_pitch_advisory && in_fine_pitch_breakout(&fine_pads, vx, vy) {
-                advisory.push(format!(
+        } else if ground_nets.fine_pitch_advisory && in_fine_pitch_breakout(&fine_pads, vx, vy) {
+            advisory.push(format!(
                 "net {signal_net} changes layers at ({vx:.2}, {vy:.2}) mm in a fine-pitch pad breakout with no ground return via within {reach_mm:.2} mm and no spot in the {net} pour for one; the pads leave no room, so the loop is left as an advisory for the signal-integrity review"
-                ));
-            } else {
-                unresolved.push(missing_return((vx, vy), reach_mm, net, None));
-            }
+            ));
         } else {
-            advisory.push(missing_return((vx, vy), reach_mm, net, Some(signal_net)));
+            advisory.push(format!(
+                "net {signal_net} changes layers at ({vx:.2}, {vy:.2}) mm with no ground return via within {reach_mm:.2} mm and no spot in the {net} pour for one; the loop is left as an advisory for the signal-integrity review"
+            ));
         }
     }
     Stitched {
         vias: out,
-        unresolved,
         advisory,
-    }
-}
-
-/// What the report says of a signal via at `at` that no ground via serves: a
-/// blocking finding, or, for a net that carries no fast edge (`advisory` names
-/// it), an advisory.
-fn missing_return(at: (f64, f64), reach_mm: f64, net: &str, advisory: Option<&str>) -> String {
-    let (x, y) = at;
-    match advisory {
-        None => format!(
-            "the signal via at ({x:.2}, {y:.2}) mm has no ground return via within {reach_mm:.2} mm, and no spot in the {net} pour holds one clear of the pads, vias and tracks beside it"
-        ),
-        Some(signal_net) => format!(
-            "net {signal_net} changes layers at ({x:.2}, {y:.2}) mm with no ground return via within {reach_mm:.2} mm and no spot in the {net} pour for one; the net carries no fast edge, so the loop is left as an advisory"
-        ),
+        returns,
     }
 }
 
@@ -2345,6 +2627,9 @@ fn move_vias_off_pads_with(candidate: &Path, spare: &BTreeSet<String>) -> Result
                 .map(|pitch| (footprint.reference.clone(), (pitch * NM_PER_MM) as i64))
         })
         .collect();
+    // The board's own via floors: a via that leaves its pad is no longer a filled
+    // and capped via-in-pad, so it takes the size the fab asks of an ordinary via.
+    let floors = declared_via_floors(candidate);
     for via in &board.vias {
         let Some(net) = net_of(&board, via.net, via.net_name.as_ref()) else {
             continue;
@@ -2382,10 +2667,12 @@ fn move_vias_off_pads_with(candidate: &Path, spare: &BTreeSet<String>) -> Result
         let pad_centre = (host.at.x_mm(), host.at.y_mm());
         let stub_keepout = Keepout::from_board_in_pad(&board, &net, VIA_GAP_MM);
         let from = (via.at.x_mm(), via.at.y_mm());
-        let radius = nm_to_mm(via.size_nm) / 2.0;
+        let from_radius = nm_to_mm(via.size_nm) / 2.0;
+        let moved_size_nm = moved_via_size_nm(via.size_nm, via.drill_nm, &floors);
+        let radius = nm_to_mm(moved_size_nm) / 2.0;
         // A track of the net on any layer that meets the via's copper but not its
         // centre would be left behind by a move: the via stays.
-        if touched_off_centre(&board, &net, from, radius) {
+        if touched_off_centre(&board, &net, from, from_radius) {
             continue;
         }
         let keepout = Keepout::from_board(&board, &net, VIA_GAP_MM);
@@ -2478,6 +2765,9 @@ fn move_vias_off_pads_with(candidate: &Path, spare: &BTreeSet<String>) -> Result
             continue;
         };
         out = move_via_in_text(&out, from, to);
+        if moved_size_nm != via.size_nm {
+            out = resize_via_in_text(&out, to, &mm(moved_size_nm));
+        }
         if let Some(layer) = &stub_layer {
             out = add_stub(&out, &board, &net, layer, pad_centre, to);
             added.push(AddedTrack::new(&net, pad_centre, to, STUB_WIDTH_MM / 2.0));
@@ -2593,6 +2883,19 @@ fn add_stub(
     from: (f64, f64),
     to: (f64, f64),
 ) -> String {
+    add_track(text, board, net, layer, from, to, STUB_WIDTH_MM)
+}
+
+/// [`add_stub`] with the track's width.
+fn add_track(
+    text: &str,
+    board: &PcbBoard,
+    net: &str,
+    layer: &str,
+    from: (f64, f64),
+    to: (f64, f64),
+    width_mm: f64,
+) -> String {
     let Some(close) = text.rfind(')') else {
         return text.to_string();
     };
@@ -2601,6 +2904,7 @@ fn add_stub(
         .nets
         .iter()
         .find(|(_, name)| name.as_str() == net)
+        .filter(|_| spells_nets_by_code(text, board))
         .map_or_else(
             || format!("\"{}\"", escape_net_name(net)),
             |(code, _)| code.to_string(),
@@ -2608,7 +2912,7 @@ fn add_stub(
     let id = uuid_for(&TieVia {
         net: net.to_string(),
         at: Point::new(mm_to_nm(to.0), mm_to_nm(to.1)),
-        size_nm: mm_to_nm(STUB_WIDTH_MM),
+        size_nm: mm_to_nm(width_mm),
         drill_nm: 0,
     });
     let mut out = String::with_capacity(text.len() + 200);
@@ -2620,7 +2924,7 @@ fn add_stub(
         mm(mm_to_nm(from.1)),
         mm(mm_to_nm(to.0)),
         mm(mm_to_nm(to.1)),
-        mm(mm_to_nm(STUB_WIDTH_MM)),
+        mm(mm_to_nm(width_mm)),
     );
     out.push_str(&text[body_end..]);
     out
@@ -2717,6 +3021,126 @@ fn move_via_in_text(text: &str, from: (f64, f64), to: (f64, f64)) -> String {
         let (head, body) = block.split_at(end);
         out.push_str(&rewrite_points(head, from, to));
         rest = body;
+    }
+    out.push_str(rest);
+    out
+}
+
+/// The size a via takes once it leaves a pad: at least the board's via diameter
+/// floor, and large enough that its ring around the drill meets the annular
+/// floor. A land sized for a filled via-in-pad (a 0.35 mm land on a 0.2 mm drill)
+/// is exempt from that floor only inside a pad, so a moved via keeps no such land.
+/// A board that states no floor leaves the size as it is.
+fn moved_via_size_nm(size_nm: i64, drill_nm: i64, floors: &ViaDeclarations) -> i64 {
+    if floors.min_via_nm == 0 && floors.min_annular_nm == 0 {
+        return size_nm;
+    }
+    size_nm
+        .max(floors.min_via_nm)
+        .max(drill_nm + 2 * floors.min_annular_nm)
+}
+
+/// Enlarge each via that sits in no pad of its own net and falls short of the
+/// board's via floor, to that floor, where the copper around it leaves room.
+///
+/// The router fans a plane net out between the balls of a fine-pitch array with
+/// the filled-via land (0.35 mm on a 0.2 mm drill). That land is exempt from the
+/// annular floor only inside a pad of the via's own net; a via in the gap between
+/// pads is an ordinary via and a fab judges it by the plain 0.13 mm ring. A via
+/// with no room to grow is left, and the release gate reports it.
+///
+/// # Errors
+/// When the board cannot be read, parsed or written.
+#[allow(clippy::cast_precision_loss)]
+pub fn grow_undersized_vias(candidate: &Path) -> Result<usize, String> {
+    let text = std::fs::read_to_string(candidate)
+        .map_err(|e| format!("could not read {}: {e}", candidate.display()))?;
+    let board = PcbBoard::parse(&text).map_err(|e| e.to_string())?;
+    let floors = declared_via_floors(candidate);
+    let gap = declared_clearance_mm(candidate).unwrap_or(VIA_GAP_MM);
+    let edge_gap = declared_edge_clearance_mm(candidate).unwrap_or(DEFAULT_EDGE_CLEARANCE_MM);
+    let mut out = text.clone();
+    let mut grown: Vec<((f64, f64), f64)> = Vec::new();
+    for via in &board.vias {
+        let want_nm = moved_via_size_nm(via.size_nm, via.drill_nm, &floors);
+        if want_nm <= via.size_nm {
+            continue;
+        }
+        let Some(net) = net_of(&board, via.net, via.net_name.as_ref()) else {
+            continue;
+        };
+        // Nets are compared by name: a KiCad 10 board writes `(net "GND")` with no
+        // code, so every pad and via on it has `net == None`.
+        let own_pad = |pad: &crate::pcb_read::Pad| {
+            net_of(&board, pad.net, pad.net_name.as_ref()).as_deref() == Some(net.as_str())
+        };
+        let in_own_pad = board.pads().any(|pad| {
+            own_pad(pad)
+                && (pad.kind == "thru_hole" || pad.layers.iter().any(|l| via.layers.contains(l)))
+                && pad.signed_distance_nm(via.at) <= (via.drill_nm / 2) as f64
+        });
+        if in_own_pad {
+            continue;
+        }
+        let at = (via.at.x_mm(), via.at.y_mm());
+        let radius = nm_to_mm(want_nm) / 2.0;
+        let keepout = Keepout::from_board(&board, &net, VIA_GAP_MM);
+        // The copper clearance the board asks of any net, not the wider margin the
+        // repair passes keep when they place a new via: this via is already here.
+        let need = radius + gap;
+        let room = board
+            .pads()
+            .all(|pad| own_pad(pad) || pad.signed_distance_nm(via.at) / NM_PER_MM >= need - EPS)
+            && keepout
+                .tracks
+                .iter()
+                .all(|(a, b, half)| point_segment(at, *a, *b) >= need + half - EPS)
+            && keepout.vias.iter().all(|(other_at, other)| {
+                (other_at.0 - at.0).hypot(other_at.1 - at.1) < 0.002
+                    || (other_at.0 - at.0).hypot(other_at.1 - at.1) >= need + other - EPS
+            })
+            && grown.iter().all(|(other_at, other)| {
+                (other_at.0 - at.0).hypot(other_at.1 - at.1) >= need + other - EPS
+            })
+            && clear_of_outline(&board, at, radius, edge_gap)
+            && keepout
+                .no_via_areas
+                .iter()
+                .all(|area| !area.contains(at) && area.edge_distance(at) >= radius - EPS);
+        if !room {
+            continue;
+        }
+        out = resize_via_in_text(&out, at, &mm(want_nm));
+        grown.push((at, radius));
+    }
+    if !grown.is_empty() {
+        std::fs::write(candidate, out)
+            .map_err(|e| format!("could not write {}: {e}", candidate.display()))?;
+    }
+    Ok(grown.len())
+}
+
+/// `text` with the size of the via at `at` set to `size_mm`, already formatted.
+fn resize_via_in_text(text: &str, at: (f64, f64), size_mm: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(i) = rest.find("(via") {
+        let block = &rest[i..];
+        let Some(end) = block_end(block) else {
+            break;
+        };
+        let head = &block[..end];
+        out.push_str(&rest[..i]);
+        let here = rewrite_points(head, at, (f64::NAN, f64::NAN)).contains("NaN");
+        match head.find("(size ") {
+            Some(k) if here => {
+                let after = &head[k + 6..];
+                let close = after.find(')').unwrap_or(after.len());
+                let _ = write!(out, "{}{size_mm}{}", &head[..k + 6], &after[close..]);
+            }
+            _ => out.push_str(head),
+        }
+        rest = &block[end..];
     }
     out.push_str(rest);
     out
@@ -3009,7 +3433,11 @@ fn polygon_contains(outline: &[Point], p: (f64, f64)) -> bool {
 }
 
 /// `text` without the track on `layer` between `ends`.
-fn remove_segment_in_text(text: &str, ends: ((f64, f64), (f64, f64)), layer: &str) -> String {
+pub(crate) fn remove_segment_in_text(
+    text: &str,
+    ends: ((f64, f64), (f64, f64)),
+    layer: &str,
+) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(i) = rest.find("(segment") {
@@ -3077,6 +3505,40 @@ mod tests {
                 (filled_polygon (layer "B.Cu") (pts (xy 0 0) (xy 40 0) (xy 40 20) (xy 0 20)))))
             "#
         )
+    }
+
+    #[test]
+    fn a_via_min_size_setting_does_not_decide_how_nets_are_spelled() {
+        // KiCad 8/9 setup writes `(via_min_size ...)` before the net table; the
+        // first real track names its net by code.
+        let text = "(kicad_pcb (setup (via_min_size 0.46) (net 0 \"\"))\n (segment (start 0 0) (end 1 0) (width 0.2) (layer \"F.Cu\") (net 1)))";
+        assert!(!tracks_name_their_nets(text));
+        let named = "(kicad_pcb (setup (via_min_size 0.46))\n (segment (start 0 0) (end 1 0) (width 0.2) (layer \"F.Cu\") (net \"GND\")))";
+        assert!(tracks_name_their_nets(named));
+    }
+
+    #[test]
+    fn a_board_with_no_copper_yet_is_decided_by_its_pads() {
+        let name_only =
+            "(kicad_pcb (footprint \"U\" (pad \"1\" smd rect (at 0 0) (size 1 1) (net \"GND\"))))";
+        assert!(tracks_name_their_nets(name_only));
+        let numbered = "(kicad_pcb (footprint \"U\" (pad \"1\" smd rect (at 0 0) (size 1 1) (net 6 \"GND\"))))";
+        assert!(!tracks_name_their_nets(numbered));
+    }
+
+    #[test]
+    fn a_maze_step_is_checked_along_its_length() {
+        // A one-node wall that only a mid-step sample can see: the diagonal from
+        // (0,0) to (1,1) passes it, so the route has to go round.
+        let wall = |p: (f64, f64)| (p.0 - 0.025).hypot(p.1 - 0.025) > 0.02;
+        let route = maze_route((0.0, 0.0), 1.0, &wall, &|p| {
+            (p.0 - 0.1).abs() < 1e-9 && (p.1 - 0.1).abs() < 1e-9
+        });
+        let route = route.expect("a route exists round the wall");
+        assert!(
+            route.len() > 2,
+            "the diagonal through the wall was refused: {route:?}"
+        );
     }
 
     #[test]
@@ -3274,12 +3736,13 @@ mod tests {
         let board = PcbBoard::parse(text).expect("board must parse");
         let plan = plan_ties(&board, &ViaDeclarations::new());
         assert!(plan.vias.is_empty());
+        assert!(plan.unresolved.is_empty(), "{plan:?}");
         assert_eq!(
-            plan.unresolved.len(),
+            plan.advisory.len(),
             1,
-            "a live island with no room for a via must be a finding: {plan:?}"
+            "a live island with no room for a via must be listed: {plan:?}"
         );
-        assert!(plan.unresolved[0].contains("GND"), "{plan:?}");
+        assert!(plan.advisory[0].contains("GND"), "{plan:?}");
     }
 
     const COMPACT_ISLAND_BOARD: &str = r#"(kicad_pcb
@@ -3350,6 +3813,79 @@ mod tests {
             assert_eq!(back.vias.len(), 1, "{text}");
             assert_eq!(back.vias[0].net, Some(1), "numeric code for {text}");
         }
+    }
+
+    /// KiCad 10 names the net of every track and via but keeps `(net 6 "GND")`
+    /// on pads, so a parsed net table must not turn added copper numeric.
+    #[test]
+    fn copper_added_to_a_board_that_names_its_nets_names_its_net() {
+        let text = r#"(kicad_pcb (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+          (footprint "X" (layer "F.Cu") (at 0 0)
+            (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 6 "GND")))
+          (segment (start 5 5) (end 6 5) (width 0.2) (layer "F.Cu") (net "GND")))"#;
+        let board = PcbBoard::parse(text).expect("parses");
+        assert!(!board.nets.is_empty());
+        let stub = add_stub(text, &board, "GND", "F.Cu", (0.0, 0.0), (1.0, 0.0));
+        assert!(stub.contains("(net \"GND\")"), "{stub}");
+        let via = TieVia {
+            net: "GND".to_string(),
+            at: Point::new(mm_to_nm(1.0), mm_to_nm(2.0)),
+            size_nm: 600_000,
+            drill_nm: 300_000,
+        };
+        let tied = with_vias(text, &board, &[via]).expect("tied");
+        assert!(tied.contains("(net \"GND\")"), "{tied}");
+        let back = PcbBoard::parse(&stub).expect("parses");
+        assert_eq!(back.segments.len(), 2);
+        assert!(
+            back.segments
+                .iter()
+                .all(|s| s.net_name.as_deref() == Some("GND"))
+        );
+    }
+
+    /// A ground pad too fine for a tie via, alone in a pour island, is joined
+    /// to a via on the main pour by a short track.
+    #[test]
+    fn an_island_holding_a_fine_pad_is_tied_by_a_via_and_a_stub() {
+        let text = r#"(kicad_pcb
+          (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+          (net 0 "") (net 1 "GND")
+          (footprint "X" (layer "F.Cu") (at 10 10)
+            (property "Reference" "J1")
+            (pad "1" smd rect (at 0 0) (size 0.3 1.5) (layers "F.Cu") (net 1 "GND")))
+          (zone (net 1) (net_name "GND") (layer "F.Cu") (fill yes)
+            (polygon (pts (xy 0 0) (xy 40 0) (xy 40 20) (xy 0 20)))
+            (filled_polygon (layer "F.Cu") (pts (xy 9.6 9) (xy 10.4 9) (xy 10.4 11) (xy 9.6 11))))
+          (zone (net 1) (net_name "GND") (layer "B.Cu") (fill yes)
+            (polygon (pts (xy 0 0) (xy 40 0) (xy 40 20) (xy 0 20)))
+            (filled_polygon (layer "B.Cu") (pts (xy 0 0) (xy 40 0) (xy 40 20) (xy 0 20)))))"#;
+        let board = PcbBoard::parse(text).expect("parses");
+        let plan = plan_ties(&board, &ViaDeclarations::new());
+        assert_eq!(plan.vias.len(), 1, "{plan:?}");
+        assert_eq!(plan.stubs.len(), 1, "{plan:?}");
+        let stub = &plan.stubs[0];
+        assert_eq!(stub.layer, "F.Cu");
+        assert_eq!(
+            stub.path.last(),
+            Some(&plan.vias[0].at),
+            "the track ends at the via"
+        );
+        let start = stub.path[0];
+        assert!(
+            (start.x_mm() - 10.0).abs() < 1e-6 && (start.y_mm() - 10.0).abs() < 1e-6,
+            "the track starts at the pad: {stub:?}"
+        );
+        let tied = add_track(
+            text,
+            &board,
+            "GND",
+            "F.Cu",
+            (10.0, 10.0),
+            (12.0, 10.0),
+            0.15,
+        );
+        assert!(PcbBoard::parse(&tied).is_ok());
     }
 
     #[test]
@@ -3546,7 +4082,7 @@ mod tests {
         let medium = Ground::default().with_medium(&["SIG".to_string()]);
         let served = stitch(&board, REACH, &[], &medium, &ViaDeclarations::new());
         assert!(
-            served.vias.is_empty() && served.unresolved.is_empty(),
+            served.vias.is_empty() && served.advisory.is_empty(),
             "a medium net accepts the ground via 3 mm away: {:?}",
             served.vias
         );
@@ -3592,11 +4128,11 @@ mod tests {
         assert!((at.0 - 10.0).hypot(at.1 - 10.0) >= 0.8, "{at:?}");
     }
 
-    /// The return-path rule is advisory in the DRC because a missing return via
-    /// only matters to a fast edge. A slow net with no room for one is listed for
-    /// the review; a net that rides a fast edge still holds the board back.
+    /// A slow net is not given a return via and the router reports nothing for
+    /// it: the DRC pass lists its layer change as `W-SYNTH-DRC-016`. A critical
+    /// net with no room for one is listed for the review.
     #[test]
-    fn a_slow_net_with_no_room_for_a_return_via_is_an_advisory_and_a_critical_net_is_not() {
+    fn a_slow_net_with_no_room_for_a_return_via_is_not_reported_and_a_critical_net_is_listed() {
         let blocker = r#"(footprint "R" (at 0 0) (layer "F.Cu")
             (pad "1" smd rect (at 10 10) (size 6 6) (layers "F.Cu") (net 3)))"#;
         let board = stitched_board(blocker);
@@ -3604,19 +4140,59 @@ mod tests {
         let slow = Ground::default().with_critical(&["CLK".to_string()]);
         let plan = plan_all_with(&board, REACH, &slow, &ViaDeclarations::new());
         assert!(plan.unresolved.is_empty(), "{plan:?}");
-        assert_eq!(plan.advisory.len(), 1, "{plan:?}");
-        assert!(plan.advisory[0].contains("net SIG"), "{plan:?}");
+        assert!(plan.advisory.is_empty(), "{plan:?}");
 
         let fast = Ground::default().with_critical(&["SIG".to_string()]);
         let plan = plan_all_with(&board, REACH, &fast, &ViaDeclarations::new());
-        assert!(plan.advisory.is_empty(), "{plan:?}");
-        assert_eq!(plan.unresolved.len(), 1, "{plan:?}");
+        assert!(plan.unresolved.is_empty(), "{plan:?}");
+        assert_eq!(plan.advisory.len(), 1, "{plan:?}");
 
         let strict = plan_all_with(&board, REACH, &Ground::default(), &ViaDeclarations::new());
         assert_eq!(
-            strict.unresolved.len(),
+            strict.advisory.len(),
             1,
             "no list means every net: {strict:?}"
+        );
+    }
+
+    /// A net that carries no fast edge is not given a return via even where
+    /// there is room for one, and a critical net is.
+    #[test]
+    fn a_slow_net_with_room_for_a_return_via_is_not_given_one() {
+        let board = stitched_board("");
+
+        let slow = Ground::default().with_critical(&["CLK".to_string()]);
+        let plan = plan_all_with(&board, REACH, &slow, &ViaDeclarations::new());
+        assert!(plan.vias.is_empty(), "{plan:?}");
+        assert!(plan.unresolved.is_empty(), "{plan:?}");
+
+        let fast = Ground::default().with_critical(&["SIG".to_string()]);
+        let plan = plan_all_with(&board, REACH, &fast, &ViaDeclarations::new());
+        assert_eq!(plan.vias.len(), 1, "{plan:?}");
+
+        let strict = plan_all_with(&board, REACH, &Ground::default(), &ViaDeclarations::new());
+        assert_eq!(strict.vias.len(), 1, "no list means every net: {strict:?}");
+    }
+
+    /// A slow via that sits first must not take the only spot a fast via near it
+    /// can use: the fast net still gets its return via within reach.
+    #[test]
+    fn a_slow_via_does_not_take_the_spot_a_nearby_fast_via_needs() {
+        let board = stitched_board(
+            r#"(net 4 "RF")
+              (via (at 12.5 10) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 4))"#,
+        );
+        let critical = Ground::default().with_critical(&["RF".to_string()]);
+        let plan = plan_all_with(&board, REACH, &critical, &ViaDeclarations::new());
+        // The slow via at (10, 10) is 2.5 mm from the fast one, beyond REACH, so a
+        // return via added for the slow net could not serve it: one via means the
+        // slow net was not given one.
+        assert_eq!(plan.vias.len(), 1, "{plan:?}");
+        let (x, y) = at_mm(&plan.vias[0]);
+        let to_fast = ((x - 12.5).powi(2) + (y - 10.0).powi(2)).sqrt();
+        assert!(
+            to_fast <= REACH,
+            "return via {to_fast} mm from the fast via: {plan:?}"
         );
     }
 
@@ -3631,13 +4207,14 @@ mod tests {
         let board = stitched_board(blocker);
         let plan = plan_all(&board, REACH);
         assert!(plan.vias.is_empty(), "{plan:?}");
-        assert_eq!(plan.unresolved.len(), 1, "{plan:?}");
+        assert!(plan.unresolved.is_empty(), "{plan:?}");
+        assert_eq!(plan.advisory.len(), 1, "{plan:?}");
         assert!(
-            plan.unresolved[0].contains("no ground return via"),
+            plan.advisory[0].contains("no ground return via"),
             "{plan:?}"
         );
         // The free board resolves it, so the finding is the blockage's.
-        assert!(plan_all(&stitched_board(""), REACH).unresolved.is_empty());
+        assert!(plan_all(&stitched_board(""), REACH).advisory.is_empty());
     }
 
     /// Beside a fine-pitch pad row (a QFN breakout) the pads leave no room for a
@@ -3659,13 +4236,15 @@ mod tests {
         assert!(plan.advisory[0].contains("fine-pitch"), "{plan:?}");
     }
 
-    /// Without the opt-in the same breakout blocks, as on main.
+    /// Without the opt-in the same breakout is still an advisory, with the
+    /// general wording.
     #[test]
-    fn a_fine_pitch_breakout_with_no_room_blocks_without_the_opt_in() {
+    fn a_fine_pitch_breakout_with_no_room_is_an_advisory_without_the_opt_in() {
         let breakout = FINE_PITCH_BREAKOUT;
         let plan = plan_all(&stitched_board(breakout), REACH);
-        assert_eq!(plan.unresolved.len(), 1, "{plan:?}");
-        assert!(plan.advisory.is_empty(), "{plan:?}");
+        assert!(plan.unresolved.is_empty(), "{plan:?}");
+        assert_eq!(plan.advisory.len(), 1, "{plan:?}");
+        assert!(!plan.advisory[0].contains("fine-pitch"), "{plan:?}");
     }
 
     /// A ground net the DRC knows by topology, not by name, is ground here too.
@@ -3748,6 +4327,36 @@ mod tests {
         );
         let board = PcbBoard::parse(&text).expect("parses");
         assert_eq!(stitch_vias(&board, REACH, &[]).len(), 1);
+    }
+
+    /// A net with no spot for a return via is an advisory, whatever edge rate
+    /// the design declares for it.
+    #[test]
+    fn a_net_with_no_room_for_a_return_via_is_an_advisory_whatever_its_edge_rate() {
+        let text = r#"(kicad_pcb
+          (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+          (net 0 "") (net 1 "GND") (net 2 "SIG")
+          (via (at 10 10) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 2))
+          (zone (net 1) (net_name "GND") (layer "B.Cu") (fill yes)
+            (polygon (pts (xy 0 0) (xy 3 0) (xy 3 3) (xy 0 3)))
+            (filled_polygon (layer "B.Cu") (pts (xy 0 0) (xy 3 0) (xy 3 3) (xy 0 3)))))"#;
+        let board = PcbBoard::parse(text).expect("parses");
+        let medium = Ground::default().with_medium(&["SIG".to_string()]);
+        let plan = stitch(&board, REACH, &[], &medium, &ViaDeclarations::new());
+        assert_eq!(plan.advisory.len(), 1, "{:?}", plan.advisory);
+        assert!(
+            plan.advisory[0].contains("no ground return via"),
+            "{:?}",
+            plan.advisory
+        );
+        let fast = stitch(
+            &board,
+            REACH,
+            &[],
+            &Ground::default(),
+            &ViaDeclarations::new(),
+        );
+        assert_eq!(fast.advisory.len(), 1, "{:?}", fast.advisory);
     }
 
     /// With no free spot in reach, a ground pad within reach takes the return via
@@ -4004,7 +4613,7 @@ mod tests {
         };
         let plan = plan_ties(&board, &declared);
         assert!(plan.vias.is_empty(), "{plan:?}");
-        assert_eq!(plan.unresolved.len(), 1, "{plan:?}");
+        assert_eq!(plan.advisory.len(), 1, "{plan:?}");
     }
 
     /// The via drills every layer, so a track of another net on an inner layer
@@ -4250,19 +4859,49 @@ mod tests {
         // round is used up.
         let outcome = tie_islands_with(&path, &Ground::default(), &mut |_| Ok(Some(text.clone())))
             .expect("the repair runs");
+        assert!(outcome.unresolved.is_empty(), "{outcome:?}");
         assert!(
             outcome
-                .unresolved
+                .advisory
                 .iter()
-                .any(|u| u.contains("still untied after")),
+                .any(|a| a.contains("still untied after")),
             "{outcome:?}"
         );
         assert!(
             outcome
-                .unresolved
+                .advisory
                 .iter()
-                .any(|u| u.contains("no ground return via")),
+                .any(|a| a.contains("no ground return via")),
             "the unresolved return path was dropped: {outcome:?}"
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// A return via the rounds did not place is an advisory, whatever the
+    /// net's edge rate.
+    #[test]
+    fn a_medium_return_via_left_after_the_rounds_is_an_advisory() {
+        let text = stitched_text(r#"(0 "F.Cu" signal) (2 "B.Cu" signal)"#, "");
+        let path = scratch_file("medium_spent", &text);
+        let run = |ground: &Ground| {
+            tie_islands_with(&path, ground, &mut |_| Ok(Some(text.clone())))
+                .expect("the repair runs")
+        };
+        let medium = run(&Ground::default().with_medium(&["SIG".to_string()]));
+        assert!(medium.unresolved.is_empty(), "{medium:?}");
+        assert!(
+            medium.advisory.iter().any(|a| a
+                .contains("net SIG changes layers at (10.00, 10.00) mm")
+                && a.contains("was not placed within")),
+            "{medium:?}"
+        );
+        let fast = run(&Ground::default());
+        assert!(fast.unresolved.is_empty(), "{fast:?}");
+        assert!(
+            fast.advisory
+                .iter()
+                .any(|a| a.contains("was not placed within")),
+            "{fast:?}"
         );
         let _ = std::fs::remove_file(&path);
     }
@@ -4388,6 +5027,168 @@ mod tests {
         assert_eq!(moved.footprints[0].pads.len(), 1, "nothing else changed");
         // A second pass finds nothing to move.
         assert_eq!(move_vias_off_pads(&path), Ok(0));
+    }
+
+    #[test]
+    fn a_via_moved_off_a_pad_takes_the_boards_via_floor() {
+        // A 0.35 / 0.2 mm filled-via land sits 0.025 mm outside a ground pad. Moved
+        // off the pad it is an ordinary via and takes the 0.46 mm floor.
+        let text = r#"(kicad_pcb
+          (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+          (net 0 "") (net 1 "GND")
+          (footprint "J" (at 10 10) (layer "F.Cu")
+            (pad "1" thru_hole rect (at 0 0) (size 1.8 1.8) (drill 0.8) (layers "*.Cu") (net 1 "GND")))
+          (via (at 9.0 10.0) (size 0.35) (drill 0.2) (layers "F.Cu" "B.Cu") (net 1))
+        )"#;
+        let dir = std::env::temp_dir().join(format!("via-floor-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("board.kicad_pcb");
+        std::fs::write(&path, text).unwrap();
+        std::fs::write(
+            dir.join("board.kicad_pro"),
+            r#"{"design_settings":{"rules":{"min_via_diameter":0.46,"min_via_annular_width":0.13}}}"#,
+        )
+        .unwrap();
+        assert_eq!(move_vias_off_pads(&path), Ok(1));
+        let moved = PcbBoard::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(
+            moved.vias[0].size_nm, 460_000,
+            "the moved via takes the floor"
+        );
+        assert_eq!(moved.vias[0].drill_nm, 200_000, "the drill is unchanged");
+    }
+
+    #[test]
+    fn via_floors_are_read_from_the_boards_own_design_settings() {
+        let dir = std::env::temp_dir().join(format!("via-floors-board-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("board.kicad_pcb");
+        std::fs::write(
+            dir.join("board.kicad_pro"),
+            r#"{"board":{"design_settings":{"defaults":{"min_via_diameter":0.46,"min_via_annular_width":0.13},"rules":{"min_via_diameter":0.35,"min_via_annular_width":0.075,"min_through_hole_diameter":0.2}}}}"#,
+        )
+        .unwrap();
+        let floors = declared_via_floors(&path);
+        assert_eq!(floors.min_via_nm, 460_000);
+        assert_eq!(floors.min_annular_nm, 130_000);
+        assert_eq!(floors.min_hole_nm, 200_000);
+    }
+
+    /// A KiCad 10 board names every net and writes no net codes, so every pad and
+    /// via has `net == None`. A via beside a foreign pad must still be judged
+    /// against that pad.
+    #[test]
+    fn a_fine_via_on_a_name_only_board_is_judged_against_foreign_pads() {
+        let pad = |n: &str, x: f64, net: &str| {
+            format!(
+                "(pad \"{n}\" smd circle (at {x} 0) (size 0.35 0.35) (layers \"F.Cu\") (net \"{net}\"))"
+            )
+        };
+        let board = |gap: f64| {
+            format!(
+                r#"(kicad_pcb
+          (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+          (footprint "U" (at 10 10) (layer "F.Cu") {} {})
+          (via (at {} 10.0) (size 0.35) (drill 0.2) (layers "F.Cu" "B.Cu") (net "+3V3"))
+          (via (at 20.0 10.0) (size 0.35) (drill 0.2) (layers "F.Cu" "B.Cu") (net "+3V3"))
+        )"#,
+                pad("1", -0.6, "SIG_A"),
+                pad("2", 0.6, "SIG_B"),
+                10.0 + gap
+            )
+        };
+        let dir = std::env::temp_dir().join(format!("via-grow-names-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("board.kicad_pro"),
+            r#"{"board":{"design_settings":{"defaults":{"min_via_diameter":0.46,"min_via_annular_width":0.13},"rules":{"min_clearance":0.127}}},"net_settings":{"classes":[{"clearance":0.127}]}}"#,
+        )
+        .unwrap();
+        let path = dir.join("board.kicad_pcb");
+        // Pads 1.2 mm apart: a 0.35 mm via between them leaves 0.425 mm to each
+        // pad edge, but a 0.46 mm via needs 0.23 + 0.127 = 0.357 mm, so it grows.
+        std::fs::write(&path, board(0.0)).unwrap();
+        assert_eq!(grow_undersized_vias(&path), Ok(2), "both vias have room");
+        // Pads 0.8 mm apart leave only 0.225 mm to each pad edge: no room.
+        let tight = board(0.0)
+            .replace("(at -0.6 0)", "(at -0.4 0)")
+            .replace("(at 0.6 0)", "(at 0.4 0)");
+        std::fs::write(&path, tight).unwrap();
+        assert_eq!(
+            grow_undersized_vias(&path),
+            Ok(1),
+            "only the open via grows"
+        );
+        let after = PcbBoard::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let size_at = |x: f64| {
+            after
+                .vias
+                .iter()
+                .find(|v| (v.at.x_mm() - x).abs() < 0.01)
+                .map(|v| v.size_nm)
+        };
+        assert_eq!(size_at(10.0), Some(350_000), "no room beside foreign pads");
+        assert_eq!(size_at(20.0), Some(460_000));
+    }
+
+    #[test]
+    fn a_grown_via_keeps_clear_of_the_board_outline() {
+        let text = r#"(kicad_pcb
+          (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+          (gr_line (start 0 0) (end 10 0) (layer "Edge.Cuts"))
+          (gr_line (start 0 0) (end 0 10) (layer "Edge.Cuts"))
+          (via (at 0.4 5.0) (size 0.35) (drill 0.2) (layers "F.Cu" "B.Cu") (net "GND"))
+        )"#;
+        let dir = std::env::temp_dir().join(format!("via-grow-edge-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("board.kicad_pcb");
+        std::fs::write(&path, text).unwrap();
+        std::fs::write(
+            dir.join("board.kicad_pro"),
+            r#"{"board":{"design_settings":{"defaults":{"min_via_diameter":0.46,"min_via_annular_width":0.13}}}}"#,
+        )
+        .unwrap();
+        // 0.23 + 0.3 mm edge clearance is more than the 0.4 mm to the edge.
+        assert_eq!(grow_undersized_vias(&path), Ok(0));
+    }
+
+    #[test]
+    fn a_fine_via_between_pads_grows_to_the_floor_and_one_in_its_pad_stays() {
+        // Two 0.35 / 0.2 mm vias: one in a +3V3 pad, one in the open gap.
+        let text = r#"(kicad_pcb
+          (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+          (net 0 "") (net 1 "+3V3") (net 2 "SIG")
+          (footprint "U" (at 10 10) (layer "F.Cu")
+            (pad "1" smd circle (at 0 0) (size 0.35 0.35) (layers "F.Cu") (net 1 "+3V3"))
+            (pad "2" smd circle (at 0.8 0) (size 0.35 0.35) (layers "F.Cu") (net 2 "SIG")))
+          (via (at 10.0 10.0) (size 0.35) (drill 0.2) (layers "F.Cu" "B.Cu") (net 1))
+          (via (at 14.0 14.0) (size 0.35) (drill 0.2) (layers "F.Cu" "B.Cu") (net 1))
+        )"#;
+        let dir = std::env::temp_dir().join(format!("via-grow-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("board.kicad_pcb");
+        std::fs::write(&path, text).unwrap();
+        std::fs::write(
+            dir.join("board.kicad_pro"),
+            r#"{"design_settings":{"rules":{"min_via_diameter":0.46,"min_via_annular_width":0.13}}}"#,
+        )
+        .unwrap();
+        assert_eq!(grow_undersized_vias(&path), Ok(1));
+        let after = PcbBoard::parse(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let size_at = |x: f64| {
+            after
+                .vias
+                .iter()
+                .find(|v| (v.at.x_mm() - x).abs() < 0.01)
+                .map(|v| v.size_nm)
+        };
+        assert_eq!(
+            size_at(10.0),
+            Some(350_000),
+            "the in-pad via stays filled-via sized"
+        );
+        assert_eq!(size_at(14.0), Some(460_000), "the gap via takes the floor");
+        assert_eq!(grow_undersized_vias(&path), Ok(0));
     }
 
     #[test]

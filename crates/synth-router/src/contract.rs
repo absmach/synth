@@ -283,6 +283,11 @@ pub struct KiCadRoutingToolsOptions {
     /// others (see `route`).
     #[serde(default)]
     pub ordering: Option<String>,
+    /// The engine's via cost. Absent, the helper prices vias at 1000 first,
+    /// to keep signals on one layer, and retries at the engine's default; set,
+    /// every attempt uses this cost (absmach/synth#434).
+    #[serde(default)]
+    pub via_cost: Option<u32>,
 }
 
 impl Default for KiCadRoutingToolsOptions {
@@ -294,6 +299,7 @@ impl Default for KiCadRoutingToolsOptions {
             same_net_pad_clearance_mm: 0.1,
             strict_sizes: true,
             ordering: None,
+            via_cost: None,
         }
     }
 }
@@ -529,6 +535,30 @@ impl RouteRequest {
             })
             .filter(|pair| !pair.positive.is_empty() && !pair.negative.is_empty())
             .collect();
+        // A class with a skew budget is a match group for the tuning pass.
+        // Taken here so every entry point that enforces the pairs also tunes.
+        self.match_groups = board
+            .netclasses
+            .iter()
+            .filter_map(|class| {
+                let max_skew = class.max_skew?;
+                let nets: Vec<String> = board
+                    .nets
+                    .iter()
+                    .filter(|net| net.netclass.as_deref() == Some(class.name.as_str()))
+                    .map(|net| net.name.clone())
+                    .collect();
+                (nets.len() >= 2).then(|| crate::length_tune::MatchGroupRequest {
+                    name: class.name.clone(),
+                    nets,
+                    max_skew_nm: max_skew.0,
+                    target_length_nm: class.target_length.map(|l| l.0),
+                    reference: class.length_reference.clone(),
+                })
+            })
+            .collect();
+        self.length_delay = synth_geometry::StackupProfile::declared(board)
+            .map(|stackup| crate::length_tune::delay_model(&stackup));
     }
 
     /// Adopt the fabrication floor a manufacturer profile imposes.
@@ -608,8 +638,9 @@ pub struct RouteRequest {
     /// they keep the return via, and look for it in the wider medium-edge window.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub return_via_medium_nets: Vec<String>,
-    /// Opt-in: a missing fast-edge return via beside a fine-pitch pad row is an
-    /// advisory instead of blocking. Off by default; needs SI-review sign-off.
+    /// Opt-in: a missing return via beside a fine-pitch pad row is listed with
+    /// the breakout wording. Every missing return via is an advisory, so this
+    /// selects the wording only and does not change the verdict.
     #[serde(default)]
     pub fine_pitch_return_via_advisory: bool,
     /// Nets the design pins to copper layers (`netclass { layers … }`), by
@@ -644,6 +675,14 @@ pub struct RouteRequest {
     /// delivered copper and blocks a pair outside its budget.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub diff_pairs: Vec<DiffPairRequest>,
+    /// Netclasses with a `max_skew`, by member net name, that the
+    /// length-tuning pass matches with meanders after routing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub match_groups: Vec<crate::length_tune::MatchGroupRequest>,
+    /// Per-layer propagation delay from a declared stackup: tuning then
+    /// matches delay instead of length.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length_delay: Option<crate::length_tune::DelayModel>,
 }
 
 /// One net's layer pin: the copper layers it may be routed on.
@@ -879,6 +918,8 @@ impl RouteRequest {
 
             declared_layers: None,
             diff_pairs: Vec::new(),
+            match_groups: Vec::new(),
+            length_delay: None,
         }
     }
 
@@ -995,6 +1036,7 @@ mod tests {
             company: None,
             schematic_paper: None,
             schematic_overflow: None,
+            placement_spacing_nm: None,
             components: Vec::new(),
             nets: Vec::new(),
             diff_pairs: Vec::new(),
@@ -1003,6 +1045,7 @@ mod tests {
             labels: true,
             keepouts: Vec::new(),
             no_connects: Vec::new(),
+            ground_domains: Vec::new(),
             stackup: None,
             netclasses: Vec::new(),
             buses: Vec::new(),

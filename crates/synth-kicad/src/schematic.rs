@@ -881,6 +881,20 @@ pub(crate) fn build_sheet_schematic(
         }
     }
 
+    // The root sheet's own page belongs in a `sheet_instances` block,
+    // exactly as KiCad writes it (dev-docs: Root Sheet Instance Section).
+    // Every sub-sheet carries its page in its own `instances` block above;
+    // without this one the root's page is only implicit.
+    if render.root_furniture.is_some() {
+        children.push(Sexp::list(
+            "sheet_instances",
+            vec![Sexp::list(
+                "path",
+                vec![Sexp::str("/"), Sexp::list("page", vec![Sexp::str("1")])],
+            )],
+        ));
+    }
+
     Sexp::list("kicad_sch", children)
 }
 
@@ -1357,7 +1371,12 @@ fn build_sheet_instance(
                 Sexp::list(
                     "path",
                     vec![
-                        Sexp::str(format!("/{root_uuid}/{}", instance.uuid)),
+                        // The path names the *parent* sheet instance; the
+                        // sheet object's own uuid identifies this child.
+                        // KiCad writes top-level sheets as `/<root_uuid>`
+                        // and ignores a `(page …)` keyed to any other path,
+                        // falling back to box order for the page number.
+                        Sexp::str(format!("/{root_uuid}")),
                         Sexp::list("page", vec![Sexp::str(page.to_string())]),
                     ],
                 ),
@@ -2788,6 +2807,9 @@ fn symbol_body_size(part: &synth_registry::Part, rotation: Rotation) -> (f64, f6
     }
 }
 
+/// Grid step the body outline extends past a unit's outermost pins.
+const UNIT_BODY_PAD_MM: f64 = 1.27;
+
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 fn build_symbol_unit(
     component: &Component,
@@ -2823,8 +2845,21 @@ fn build_symbol_unit(
 
     let (body_w, body_h) = symbol_body_size(part, placement.rotation);
 
-    let body_top = y - body_h / 2.0;
-    let body_bottom = y + body_h / 2.0;
+    // A unit of a multi-unit part is its own box: the whole-part body is the
+    // reserved stack, so fields measured against it land far from the unit
+    // and inside its neighbours.
+    // Pins are not the body: the outline reaches past the outermost pins by
+    // about a grid step, so the extent is padded by one. Pin extents are read
+    // unrotated, so a rotated part keeps the whole-part body.
+    let unit_extent = part
+        .kicad_symbol
+        .as_deref()
+        .filter(|_| placement.rotation == Rotation::Zero)
+        .and_then(|lib| synth_layout::kicad_lib_loader::unit_pin_extent_mm(lib, unit));
+    let (body_top, body_bottom) = match unit_extent {
+        Some((lo, hi)) => (y - hi - UNIT_BODY_PAD_MM, y - lo + UNIT_BODY_PAD_MM),
+        None => (y - body_h / 2.0, y + body_h / 2.0),
+    };
     let body_left = x - body_w / 2.0;
     let body_right = x + body_w / 2.0;
     let body_edges: BodyEdges = (body_left, body_right, body_top, body_bottom);

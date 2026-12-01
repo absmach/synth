@@ -74,6 +74,7 @@ fn create_test_board() -> Board {
     Board {
         outline: None,
         schematic_overflow: None,
+        placement_spacing_nm: None,
         schematic_paper: None,
         groups: Vec::new(),
         legends: false,
@@ -89,6 +90,7 @@ fn create_test_board() -> Board {
         notes: vec![],
         keepouts: vec![],
         no_connects: Vec::new(),
+        ground_domains: Vec::new(),
         stackup: None,
         netclasses: vec![],
         buses: vec![],

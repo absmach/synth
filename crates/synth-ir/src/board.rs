@@ -56,6 +56,11 @@ pub struct Board {
     /// [`SchematicOverflow::Grow`], the default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schematic_overflow: Option<SchematicOverflow>,
+    /// Least courtyard-to-courtyard gap between any two parts, in nanometres
+    /// (`placement { spacing = 2.0mm }`, or `export-kicad --spacing`). `None`
+    /// leaves the placer's own clearances untouched.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placement_spacing_nm: Option<i64>,
     pub components: Vec<Component>,
     pub nets: Vec<Net>,
     pub diff_pairs: Vec<DiffPair>,
@@ -81,6 +86,10 @@ pub struct Board {
     /// Pins declared intentionally unused (`no_connect U1.L9`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub no_connects: Vec<NoConnect>,
+    /// Declared ground domains (`ground_domain AGND { … }`), each with its
+    /// join and the signals that cross it (absmach/synth#464).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ground_domains: Vec<GroundDomain>,
     /// Declared physical layer stack (`stackup { … }`). `None` when the
     /// design does not declare one; the exported board then keeps its fixed
     /// default thickness and carries no stackup section.
@@ -126,10 +135,14 @@ pub struct Board {
 }
 
 /// The board rectangle a design declares, in integer nanometres.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BoardOutline {
     pub width: Length,
     pub height: Length,
+    /// Why the size is fixed (`reason "<text>"`). `None` when the design did
+    /// not state one; a stated reason suppresses `W-SYNTH-BOARD-004`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
     pub source_span: Span,
 }
 
@@ -483,6 +496,38 @@ pub struct Note {
     pub source_span: Span,
 }
 
+/// A declared ground domain: its ground net, the one part that joins it to
+/// another ground, and the signals that cross its boundary (absmach/synth#464).
+/// Names stay unresolved here; validation resolves and judges them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GroundDomain {
+    pub net: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub join: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub crossings: Vec<GroundCrossing>,
+    pub source_span: Span,
+}
+
+/// A signal declared to cross a ground domain boundary, and how its return
+/// current crosses.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GroundCrossing {
+    pub net: String,
+    pub stitch: GroundStitch,
+    pub source_span: Span,
+}
+
+/// How a crossing signal's return current gets across the boundary.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "refdes", rename_all = "snake_case")]
+pub enum GroundStitch {
+    /// The signal is routed over the domain's join.
+    Join,
+    /// A part (a stitching capacitor) between the two grounds.
+    Part(String),
+}
+
 /// A pin the design declares intentionally unused (`no_connect U1.L9`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NoConnect {
@@ -627,8 +672,8 @@ pub struct NetClass {
     pub max_skew: Option<Length>,
     /// How fast the class's nets switch (`edge_rate slow`). `None` is the
     /// unknown case and is treated as fast: a generic output pin can carry a
-    /// fast edge, so only a class that says `slow` may lose its return via as
-    /// an advisory. Used by `synth_drc::return_path_critical_net_names`.
+    /// fast edge, so only a class that says `slow` is not given a return via, and
+    /// its layer change is a warning. Used by `synth_drc::return_path_critical_net_names`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edge_rate: Option<EdgeRate>,
     /// Copper layers the class's nets may be routed on (`layers "F.Cu"`),
@@ -637,6 +682,20 @@ pub struct NetClass {
     /// layers is a blocking DRC violation.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub layers: Vec<String>,
+    /// Working voltage of the class's nets (`voltage 12v`). Overrides the
+    /// inferred rail voltage for voltage-aware clearance.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voltage: Option<Voltage>,
+    /// `Some(true)` for `protected`, `Some(false)` for `unprotected`, `None`
+    /// to infer: an input-connector rail is unprotected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub protected: Option<bool>,
+    /// Length the router tunes every member to (`target_length 42mm`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_length: Option<Length>,
+    /// The member net the others are tuned to (`reference "DQS_P"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length_reference: Option<String>,
     pub source_span: Span,
 }
 
@@ -762,6 +821,10 @@ pub enum EscapeMethod {
     /// Drop a via inside each pad and route away underneath. The only
     /// method a fully populated fine-pitch array leaves open.
     Underpad,
+    /// For a two-row fine-pitch connector: a short stub from each pad into
+    /// the channel between the rows, to a microvia on a staggered grid there
+    /// (absmach/synth#433). No via lands in a pad.
+    ConnectorDogbone,
 }
 
 impl EscapeMethod {
@@ -771,6 +834,7 @@ impl EscapeMethod {
         match name {
             "channel" => Some(Self::Channel),
             "underpad" => Some(Self::Underpad),
+            "connector_dogbone" => Some(Self::ConnectorDogbone),
             _ => None,
         }
     }
@@ -781,11 +845,12 @@ impl EscapeMethod {
         match self {
             Self::Channel => "channel",
             Self::Underpad => "underpad",
+            Self::ConnectorDogbone => "connector_dogbone",
         }
     }
 
     /// Every method this build knows, for an unknown name's error.
-    pub const ALL: &'static [Self] = &[Self::Channel, Self::Underpad];
+    pub const ALL: &'static [Self] = &[Self::Channel, Self::Underpad, Self::ConnectorDogbone];
 }
 
 /// What a component's `escape { … }` block asked for.

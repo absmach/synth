@@ -11,7 +11,7 @@
 //! The split plans the page boundaries first, then lays each non-empty
 //! partition out as its own small board through the single-sheet
 //! pipeline. A page therefore chooses the smallest standard sheet its
-//! own content needs and its regions tile that page, instead of
+//! own content needs and packs its regions on that page, instead of
 //! inheriting the long strip the global layout gave them. Cross-sheet
 //! wires become [`HierarchicalLabel`] stubs, and captions, boxes,
 //! legends, and notes are recomputed per sheet. A design with
@@ -313,7 +313,7 @@ fn split_layout_with_pinned(
                     .filter(|(_, home)| home.as_deref() == partition.name.as_deref())
                     .map(|(note, _)| note.clone())
                     .collect();
-                place_design_notes(&root, &mut layout);
+                place_design_notes(&root, &mut layout, false);
             }
             // The re-laid-out page already carries this sheet's captions,
             // legends and notes: its sub-board was cut down to those notes
@@ -321,6 +321,9 @@ fn split_layout_with_pinned(
             grow_boxes_for_stubs(board, &mut layout, &stubs);
             anchor_sheet(board, &mut layout, &stubs);
             resolve_text_overlaps(board, &mut layout);
+            if !pinned && pi > 0 {
+                fit_one_group_sheet(board, &mut layout);
+            }
             if pinned {
                 grow_sheet_to_fit(board, &mut layout);
                 compact_sheet_to_fit(board, &mut layout);
@@ -332,9 +335,8 @@ fn split_layout_with_pinned(
             // The re-laid-out page already went through the same sizing
             // passes, and its notes were cut down to this sheet's before it
             // was laid out, so its page is already the smallest this content
-            // needs. Re-running them here would grow it around the bottom
-            // edge `extend_boxes_to_frame_bottom` just filled, so only the
-            // annotations are clamped.
+            // needs. Re-running them here would grow it around the region
+            // boxes' bottom edge, so only the annotations are clamped.
             clamp_annotations_to_sheet(&mut layout);
             SheetLayout {
                 name: partition.name.clone(),
@@ -651,6 +653,48 @@ fn anchor_sheet(
     }
 }
 
+/// Fit a split sheet that holds one group to what it draws.
+///
+/// The floorplan skips a sheet with fewer than two regions, and the page
+/// pipeline sizes the page from the drawing's position before
+/// [`anchor_sheet`] slides it onto the sheet border. For a tall drawing that
+/// leaves a mostly blank A1 (or A0): no standard page between A2 and A1 holds
+/// the content, while a page measured to the drawing does. Only an auto page
+/// changes — a `schematic { paper }` request is kept verbatim — and only when
+/// the measured page saves at least [`crate::CUSTOM_SHEET_MIN_SAVING`] of the
+/// standard page, so a marginal trim keeps the standard frame. The root page
+/// and multi-group sheets never reach this pass.
+fn fit_one_group_sheet(board: &Board, layout: &mut Layout) {
+    if board.schematic_paper.is_some() || layout.group_boxes.len() != 1 {
+        return;
+    }
+    let (have_w, have_h) = layout.sheet_size.dims_mm();
+    // A4/A3/A2 are already the compact standard choice; only the roomy rungs
+    // need a measured alternative.
+    if !matches!(layout.sheet_size, SheetSize::A1 | SheetSize::A0) {
+        return;
+    }
+    let Some((_, max_x, _, max_y)) = crate::content_bounds(board, layout) else {
+        return;
+    };
+    // The page is only as wide as the drawing plus the border, so the title
+    // block always sits under the drawing's right edge: reserve its band, as
+    // `page_needs` does for a box that overlaps the block's column.
+    let grid = crate::CUSTOM_SHEET_QUANTUM_MM;
+    let width = ((max_x + SHEET_BORDER_MM).max(crate::TITLE_BLOCK_W + 2.0 * crate::FRAME_INSET)
+        / grid)
+        .ceil()
+        * grid;
+    let height = ((max_y + crate::FRAME_INSET + crate::TITLE_BLOCK_H) / grid).ceil() * grid;
+    if width * height >= have_w * have_h * crate::CUSTOM_SHEET_MIN_SAVING {
+        return;
+    }
+    layout.sheet_size = SheetSize::Custom {
+        width_mm: width,
+        height_mm: height,
+    };
+}
+
 /// Design notes for one sheet: its own `notes` (by sheet name),
 /// group notes whose group lands mostly here, and — on the root
 /// sheet only — unscoped board notes. Mirrors `place_design_notes`
@@ -670,6 +714,7 @@ fn place_sheet_notes(
         labels: board.labels,
         schematic_paper: board.schematic_paper,
         schematic_overflow: board.schematic_overflow,
+        placement_spacing_nm: board.placement_spacing_nm,
         name: board.name.clone(),
         layers: board.layers,
         manufacturer: board.manufacturer.clone(),
@@ -687,8 +732,9 @@ fn place_sheet_notes(
             .collect(),
         keepouts: board.keepouts.clone(),
         no_connects: Vec::new(),
+        ground_domains: Vec::new(),
         stackup: board.stackup.clone(),
-        outline: board.outline,
+        outline: board.outline.clone(),
         netclasses: board.netclasses.clone(),
         buses: vec![],
         modules: vec![],
@@ -698,7 +744,7 @@ fn place_sheet_notes(
     };
     // Group boxes were recomputed for this subset already, so group
     // notes resolve against page-local geometry.
-    place_design_notes(&scoped, layout);
+    place_design_notes(&scoped, layout, false);
 }
 
 /// True when point `p` lies on segment `a→b` within tolerance.
@@ -809,6 +855,7 @@ mod tests {
         Board {
             outline: None,
             schematic_overflow: None,
+            placement_spacing_nm: None,
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -824,6 +871,7 @@ mod tests {
             notes: Vec::new(),
             keepouts: Vec::new(),
             no_connects: Vec::new(),
+            ground_domains: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],
@@ -1342,6 +1390,7 @@ mod tests {
         sidecar.merge_override(
             "R1".to_string(),
             SidecarPlacement {
+                layer: None,
                 x: 30.0,
                 y: 30.0,
                 rotation: 0,
@@ -1403,6 +1452,9 @@ mod tests {
             .iter()
             .find(|s| s.name.as_deref() == Some("S"))
             .expect("the S sheet");
+        // The smallest standard sheet that holds the content; A5 is not on
+        // the ladder.
+        assert_eq!(sheet.layout.sheet_size, SheetSize::A4);
         let (min_x, max_x, min_y, max_y) =
             crate::drawing_bounds(&b, &sheet.layout).expect("the sheet draws something");
         let (sheet_w, sheet_h) = sheet.layout.sheet_size.dims_mm();
@@ -1460,10 +1512,10 @@ mod tests {
             .iter()
             .find(|s| s.name.as_deref() == Some("S"))
             .expect("the S sheet");
-        assert_ne!(
+        assert_eq!(
             sheet.layout.sheet_size,
-            SheetSize::A0,
-            "the S page is still the global strip"
+            SheetSize::A4,
+            "the S page is the smallest ladder page, not the global strip"
         );
         let (min_x, max_x, min_y, max_y) =
             crate::drawing_bounds(&b, &sheet.layout).expect("the sheet draws something");
@@ -1478,9 +1530,9 @@ mod tests {
         );
     }
 
-    /// Region boxes fill the page out to the sheet border, so a layout whose
-    /// boxes end inside the border fits the largest single page, however
-    /// close that leaves them to the edge.
+    /// A region box may reach close to the sheet border, so a layout whose box
+    /// ends inside the border must fit the largest single page rather than be
+    /// reported as overflow.
     #[test]
     fn region_boxes_out_to_the_sheet_border_do_not_overflow() {
         let two = || vec![pin("p1"), pin("p2")];
@@ -1501,6 +1553,34 @@ mod tests {
         assert!(
             !sheet_overflow(&b, &layout),
             "a box 0.5 mm inside the border fits the page"
+        );
+    }
+
+    /// The bottom row runs on beside the title block, so a box whose right
+    /// edge clears the block may reach the sheet border; that is not overflow.
+    #[test]
+    fn a_box_beside_the_title_block_reaches_the_sheet_border() {
+        let two = || vec![pin("p1"), pin("p2")];
+        let mut b = board(
+            vec![grouped_component(0, "R1", "Filter", two())],
+            Vec::new(),
+        );
+        b.schematic_overflow = Some(synth_ir::SchematicOverflow::Hierarchy);
+        let (ceiling_w, ceiling_h) = crate::max_single_sheet(&b).dims_mm();
+        let (block_x, _) = crate::title_block_origin((ceiling_w, ceiling_h));
+        // The part sits in the bottom-left corner of the frame, like a tiled
+        // region that runs on beside the title block.
+        let mut layout = layout(vec![placed(0, 40.0, ceiling_h - 30.0)], Vec::new());
+        layout.group_boxes.push(crate::GroupBox {
+            group: "Filter".to_string(),
+            min_mm: (SHEET_BORDER_MM, 60.0),
+            max_mm: (block_x - 10.0, ceiling_h - SHEET_BORDER_MM),
+            color: [0, 0, 0],
+            caption_inside: true,
+        });
+        assert!(
+            !sheet_overflow(&b, &layout),
+            "a box beside the title block may reach the sheet border"
         );
     }
 
@@ -2004,6 +2084,36 @@ mod tests {
             1,
             "a partial global flag set left the Load sheet isolated: {:?}",
             load.layout.power_flags
+        );
+    }
+
+    #[test]
+    fn a_narrow_page_that_only_grows_its_height_still_fits() {
+        let b = board(
+            vec![component(0, "R1", None, vec![pin("p1"), pin("p2")])],
+            vec![],
+        );
+        let mut page = layout(vec![placed(0, 75.0, 275.0)], vec![]);
+        page.group_boxes.push(crate::GroupBox {
+            group: "G".to_string(),
+            min_mm: (0.0, 0.0),
+            max_mm: (150.0, 550.0),
+            color: [0, 0, 0],
+            caption_inside: true,
+        });
+        page.sheet_size = SheetSize::A1;
+
+        fit_one_group_sheet(&b, &mut page);
+
+        assert_ne!(
+            page.sheet_size,
+            SheetSize::A1,
+            "a 150 x 550 mm page on A1 was left blank; the fit refused because the measured height rounded 1 mm over A1"
+        );
+        let (width, height) = page.sheet_size.dims_mm();
+        assert!(
+            width < 841.0 && height <= 600.0,
+            "the fitted page is {width} x {height}, not the measured narrow page"
         );
     }
 }

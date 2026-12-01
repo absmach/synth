@@ -195,6 +195,7 @@ mod tests {
         let board = Board {
             outline: None,
             schematic_overflow: None,
+            placement_spacing_nm: None,
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -210,6 +211,7 @@ mod tests {
             notes: vec![],
             keepouts: vec![],
             no_connects: Vec::new(),
+            ground_domains: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],
@@ -242,6 +244,7 @@ mod tests {
         let board = Board {
             schematic_overflow: None,
             schematic_paper: None,
+            placement_spacing_nm: None,
             groups: Vec::new(),
             legends: false,
             labels: true,
@@ -270,6 +273,7 @@ mod tests {
             notes: vec![],
             keepouts: vec![],
             no_connects: Vec::new(),
+            ground_domains: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],
