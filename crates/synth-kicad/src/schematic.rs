@@ -440,6 +440,9 @@ pub(crate) fn build_sheet_schematic(
     ));
     let bounds = field_bounds(board, layout);
     let mut power_names = Vec::new();
+    // Every power symbol already drawn, so a later flag on another net does
+    // not land on the same point and short the two stubs (#539).
+    let mut power_spots: Vec<PowerSymbolSpot> = Vec::new();
     for component in &board.components {
         if let Some(placement) = placements.get(&component.id) {
             let overrides = variant_dnp.get(component.refdes.as_str());
@@ -574,6 +577,7 @@ pub(crate) fn build_sheet_schematic(
             &mut *power_refs,
             &mut obstacles,
             &mut power_names,
+            &mut power_spots,
             bounds.get(&flag.component).copied(),
         ) {
             children.append(&mut sexps);
@@ -809,6 +813,7 @@ pub(crate) fn build_sheet_schematic(
                     &mut *power_refs,
                     &mut obstacles,
                     &mut power_names,
+                    &mut power_spots,
                     bounds.get(&leg.component).copied(),
                 )
             {
@@ -1027,11 +1032,27 @@ fn build_fanned_power_symbol(
     power_refs: &mut PowerRefAllocator,
     obstacles: &mut Vec<FieldObstacle>,
     power_names: &mut Vec<PowerName>,
+    power_spots: &mut Vec<PowerSymbolSpot>,
     bounds: Option<field_clear::Rect>,
 ) -> Option<Vec<Sexp>> {
     let rail_label = rail.label.as_str();
     let component = board.component(leg.component)?;
-    let ((x, y), (flag_x, flag_y)) = fanned_leg_stub(board, leg, placements)?;
+    let ((x, y), (mut flag_x, mut flag_y)) = fanned_leg_stub(board, leg, placements)?;
+    // A fanned leg's natural point may already carry another net's symbol;
+    // move along the rail's axis so the two stubs do not meet.
+    if power_spot_taken(power_spots, (flag_x, flag_y), leg.net) {
+        for step in [2.54, -2.54, 5.08, -5.08] {
+            let candidate = (flag_x + step, flag_y);
+            if !power_spot_taken(power_spots, candidate, leg.net) {
+                (flag_x, flag_y) = candidate;
+                break;
+            }
+        }
+    }
+    power_spots.push(PowerSymbolSpot {
+        at: (flag_x, flag_y),
+        net: leg.net,
+    });
 
     let label = match leg.family {
         // Both families fly the *net's own* power-flag label: since
@@ -1775,6 +1796,25 @@ struct PinAnchor {
     dy: f64,
 }
 
+/// A power symbol already drawn on the sheet.
+///
+/// Two symbols on *different* nets at the same point join their stubs at
+/// one coordinate, which KiCad reads as one net. That is how a tall
+/// multi-unit stack shift once merged `+5V_REG` and `GND` (#539). The
+/// emitter keeps every placed symbol's point so a later flag steps off it.
+#[derive(Clone, Copy)]
+struct PowerSymbolSpot {
+    at: (f64, f64),
+    net: NetId,
+}
+
+/// Whether `at` is already a power symbol's point on another net.
+fn power_spot_taken(spots: &[PowerSymbolSpot], at: (f64, f64), net: NetId) -> bool {
+    spots.iter().any(|spot| {
+        spot.net != net && (spot.at.0 - at.0).abs() < 0.01 && (spot.at.1 - at.1).abs() < 0.01
+    })
+}
+
 /// Pick a power-flag position whose stub cannot short a neighbour.
 ///
 /// The natural spot is one stub length out from the anchor pin's
@@ -1799,11 +1839,13 @@ fn clear_power_flag_position(
     placements: &HashMap<ComponentId, &ComponentPlacement>,
     layout: &synth_layout::Layout,
     anchor: PinAnchor,
+    spots: &[PowerSymbolSpot],
 ) -> (f64, f64, Option<(f64, f64)>) {
     let (x, y, dx, dy) = (anchor.x, anchor.y, anchor.dx, anchor.dy);
     let stub_len = POWER_FLAG_STUB_LEN;
     let natural = (x + dx * stub_len, y + dy * stub_len);
-    let natural_is_clear = !stub_is_blocked(board, flag, placements, layout, (x, y), natural);
+    let natural_is_clear = !stub_is_blocked(board, flag, placements, layout, (x, y), natural)
+        && !power_spot_taken(spots, natural, flag.net);
     // A ground on a top edge pin would hang its triangle back over its own
     // stub, so run the stub up and across and let the triangle drop beside
     // the pin's column.
@@ -1813,6 +1855,7 @@ fn clear_power_flag_position(
             let hangs = power_flag_rect(candidate.0, candidate.1, upright(flag.kind));
             if !stub_is_blocked(board, flag, placements, layout, natural, candidate)
                 && !body_is_blocked(board, layout, placements, flag, &hangs)
+                && !power_spot_taken(spots, candidate, flag.net)
             {
                 return (candidate.0, candidate.1, Some(natural));
             }
@@ -1831,6 +1874,7 @@ fn clear_power_flag_position(
         let corner = (x + perp_x * step, y + perp_y * step);
         if !stub_is_blocked(board, flag, placements, layout, (x, y), corner)
             && !stub_is_blocked(board, flag, placements, layout, corner, candidate)
+            && !power_spot_taken(spots, candidate, flag.net)
         {
             return (candidate.0, candidate.1, Some(corner));
         }
@@ -1838,7 +1882,18 @@ fn clear_power_flag_position(
     // Fall back to reaching further out along the stub axis, straight.
     for reach in [2.0 * stub_len, 3.0 * stub_len, -stub_len, -2.0 * stub_len] {
         let candidate = (x + dx * reach, y + dy * reach);
-        if !stub_is_blocked(board, flag, placements, layout, (x, y), candidate) {
+        if !stub_is_blocked(board, flag, placements, layout, (x, y), candidate)
+            && !power_spot_taken(spots, candidate, flag.net)
+        {
+            return (candidate.0, candidate.1, None);
+        }
+    }
+    // Last resort: the anchor itself may be on a symbol another net already
+    // drew. Step along the pin axis to the first free grid point; the stub
+    // then runs from the anchor to that point, so the two nets stay apart.
+    for step in [stub_len, -stub_len, 2.0 * stub_len, -2.0 * stub_len] {
+        let candidate = (x + dx * step, y + dy * step);
+        if !power_spot_taken(spots, candidate, flag.net) {
             return (candidate.0, candidate.1, None);
         }
     }
@@ -1877,6 +1932,7 @@ fn build_power_symbol(
     power_refs: &mut PowerRefAllocator,
     obstacles: &mut Vec<FieldObstacle>,
     power_names: &mut Vec<PowerName>,
+    power_spots: &mut Vec<PowerSymbolSpot>,
     bounds: Option<field_clear::Rect>,
 ) -> Option<Vec<Sexp>> {
     let component = board.component(flag.component)?;
@@ -1896,8 +1952,18 @@ fn build_power_symbol(
 
     // Offset the symbol one grid unit outward from the pin so it
     // sits clear of the body.
-    let (flag_x, flag_y, stub_corner) =
-        clear_power_flag_position(board, flag, placements, layout, PinAnchor { x, y, dx, dy });
+    let (flag_x, flag_y, stub_corner) = clear_power_flag_position(
+        board,
+        flag,
+        placements,
+        layout,
+        PinAnchor { x, y, dx, dy },
+        power_spots,
+    );
+    power_spots.push(PowerSymbolSpot {
+        at: (flag_x, flag_y),
+        net: flag.net,
+    });
 
     let lib_id = power_symbol_lib_id(&flag.label);
     let key = format!("power_{}_{}", component.refdes, flag.pin.0);
@@ -2792,7 +2858,9 @@ fn field_obstacles(
         );
     }
     // Each flag where it is drawn, which is off the pin's own stub when a
-    // neighbour is in the way, together with its stub and any bend.
+    // neighbour is in the way, together with its stub and any bend. The spot
+    // list follows the same order as emission, so both agree on a moved flag.
+    let mut power_spots: Vec<PowerSymbolSpot> = Vec::new();
     for flag in &layout.power_flags {
         if let Some((x, y, dx, dy)) = pin_terminal_xy(board, flag.component, flag.pin, placements) {
             // The spot the symbol is drawn at, so the turn is decided where
@@ -2803,7 +2871,12 @@ fn field_obstacles(
                 placements,
                 layout,
                 PinAnchor { x, y, dx, dy },
+                &power_spots,
             );
+            power_spots.push(PowerSymbolSpot {
+                at: (cx, cy),
+                net: flag.net,
+            });
             let body = power_body(board, layout, placements, flag, (cx, cy), dx);
             out.push(fixed(power_flag_rect(cx, cy, body)));
             out.extend(
@@ -3388,6 +3461,94 @@ mod tests {
     /// disappeared into `+3V3`. The stub must also stay clear of wires
     /// belonging to other nets: an overlap is electrically separate,
     /// but it reads as a short to anyone checking the sheet.
+    /// A flag on one net must not land on a symbol already drawn for another
+    /// net: two power symbols at one point join at that coordinate, which is
+    /// how #539 merged `+5V_REG` and `GND`. A symbol on the same net may share
+    /// the point, as stacked same-net legs do.
+    #[test]
+    fn a_power_flag_steps_off_another_nets_symbol() {
+        use std::collections::HashMap;
+
+        use synth_layout::{ComponentPlacement, PowerFlag, PowerFlagKind, Rotation};
+
+        let board = lower_lenient(
+            r#"board "b" {
+                component R1: resistor "r_generic_0603" value "4.7k"
+                connect R1.p1 -> "SIG"
+                connect R1.p2 -> "GND"
+            }"#,
+        );
+        let r1_id = board.components[0].id;
+        let rail = board
+            .nets
+            .iter()
+            .find(|n| n.name == "GND")
+            .expect("GND is declared");
+        let pin = rail
+            .endpoints
+            .iter()
+            .find(|e| e.component == r1_id)
+            .expect("R1 is on GND")
+            .pin;
+        let flag = PowerFlag {
+            net: rail.id,
+            component: r1_id,
+            pin,
+            kind: PowerFlagKind::Gnd,
+            label: "GND".to_string(),
+        };
+        let placement = ComponentPlacement {
+            id: r1_id,
+            center_mm: (100.0, 100.0),
+            rotation: Rotation::Zero,
+        };
+        let placements: HashMap<_, &ComponentPlacement> =
+            [(placement.id, &placement)].into_iter().collect();
+        let mut layout = synth_layout::layout(&board);
+        layout.wires.clear();
+
+        let (x, y, dx, dy) = pin_terminal_xy(&board, flag.component, flag.pin, &placements)
+            .expect("the GND pin has a terminal");
+        let natural = (x + dx * POWER_FLAG_STUB_LEN, y + dy * POWER_FLAG_STUB_LEN);
+
+        let reserved = [PowerSymbolSpot {
+            at: natural,
+            net: board
+                .nets
+                .iter()
+                .find(|n| n.name == "SIG")
+                .expect("SIG is declared")
+                .id,
+        }];
+        let (cx, cy, _) = clear_power_flag_position(
+            &board,
+            &flag,
+            &placements,
+            &layout,
+            PinAnchor { x, y, dx, dy },
+            &reserved,
+        );
+        assert_ne!(
+            (cx, cy),
+            natural,
+            "a different net's symbol must move this flag off the shared point"
+        );
+
+        let same_net = [PowerSymbolSpot {
+            at: natural,
+            net: flag.net,
+        }];
+        let (sx, sy, _) = clear_power_flag_position(
+            &board,
+            &flag,
+            &placements,
+            &layout,
+            PinAnchor { x, y, dx, dy },
+            &same_net,
+        );
+        assert_eq!((sx, sy), natural, "the same net may share a symbol point");
+    }
+
     #[test]
     fn power_flag_steps_clear_of_a_neighbouring_signal_pin() {
         use std::collections::HashMap;
@@ -3493,6 +3654,7 @@ mod tests {
                 dx,
                 dy,
             },
+            &[],
         );
         let cleared = (cx, cy);
         assert_ne!(cleared, naive, "flag must move off the foreign pin");
@@ -3654,6 +3816,7 @@ mod tests {
                 dx,
                 dy,
             },
+            &[],
         );
         let cleared = (cx, cy);
         // The route must bend off the axis rather than run straight down
@@ -5384,7 +5547,7 @@ electrical_type = "bidirectional"
             {
                 let anchor = PinAnchor { x, y, dx, dy };
                 let (symbol_x, symbol_y, _) =
-                    clear_power_flag_position(board, flag, &placements, layout, anchor);
+                    clear_power_flag_position(board, flag, &placements, layout, anchor, &[]);
                 terminals.push((flag.label.clone(), (symbol_x, symbol_y)));
             }
         }
