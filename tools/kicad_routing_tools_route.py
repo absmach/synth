@@ -494,8 +494,11 @@ def main() -> int:
         action="store_true",
         help="Diagnosis-speed route: hand KRT --quick 2 and make one pass at "
         "the engine's own via cost. Skips the via-cost ladder, the perimeter "
-        "retry and the shipping-polish laps. The board is for review, not "
-        "for fabrication; Synth records it as review_required.",
+        "retry and the shipping-polish laps. KRT's level 2 also leaves the "
+        "phase-3 rip-up ladder off and A* at its fixed iteration budget, so "
+        "a walled net stays open and names what to fix; the extra open nets "
+        "are the diagnosis. The board is for review, not for fabrication; "
+        "Synth records it as review_required.",
     )
     parser.add_argument(
         "--fanout-component",

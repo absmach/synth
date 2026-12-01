@@ -572,8 +572,9 @@ fn with_fast_findings(
         verdict.fabrication_ready = false;
         verdict.unavailable_checks.push(
             "fast route: KRT ran --quick 2 and Synth skipped the net-order retries; \
-             the shipping passes (net rescue, terminal escalation, plane finalize, \
-             copper cleanup) were not performed"
+             the shipping passes (net rescue, terminal escalation, phase-3 rip-up, \
+             plane finalize, copper cleanup) were not performed, and A* kept its \
+             fixed iteration budget instead of extending toward completion"
                 .to_string(),
         );
     }
@@ -1092,6 +1093,12 @@ mod repair_tests {
                 .unavailable_checks
                 .iter()
                 .any(|check| check.contains("fast route: KRT ran --quick 2"))
+        );
+        assert!(
+            verdict
+                .unavailable_checks
+                .iter()
+                .any(|check| check.contains("phase-3 rip-up"))
         );
         assert_eq!(
             RouteReport::state_for_verdict(&verdict),
