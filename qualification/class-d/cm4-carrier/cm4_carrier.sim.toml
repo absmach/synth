@@ -1,0 +1,255 @@
+# Testbench for `cm4_carrier.synth` (SYN-407).
+#
+# Scope: the LMR33640 input UVLO divider only. R_UV_T / R_UV_B set the U1 EN
+# midpoint, and the two measures below check it against the LMR33640 EN
+# thresholds in `registry/parts/regulators/lmr33640.synth.toml`. The feedback
+# dividers are covered by the worst-case ERC (E-SYNTH-POWER-013) and are not
+# repeated here. No regulator has a SPICE model, so every part outside the
+# divider is in `ignore`; nothing below claims a regulator works.
+#
+# Not measured: the PG_5V / PG_3V3 enable levels. Their only modelled
+# connection would be the 100 k pull-up (R_PG, R_PG2); the open-drain PG pin
+# and the next EN pin belong to regulators with no SPICE model, so the net has
+# one simulated connection and `synth sim` rejects it with E-SYNTH-SIM-008.
+# The check those levels need, from the datasheets: released level = rail (the
+# 100 k pull-up drops 0.5 mV at the 5 nA EN leakage) against LMR38010 VEN-H
+# 1.4 V max; pulled low, LMR33640 VPG 0.2 V max at 50 uA and the 100 k asks
+# 48 uA, below LMR38010 VEN-L 0.95 V min; PG_3V3 low = 140 ohm typ * 33 uA =
+# 4.6 mV. See docs/verification/syn-407-power-enable-sim.md.
+
+ground = "GND"
+
+# Parts with no built-in SPICE model: the regulators under test, the ICs,
+# connectors, crystals, transistors, the fuse, the switch, the test points and
+# the mounting holes. Ignoring them is the stated gap, not a way to pass.
+ignore = [
+  "J1",
+  "F1",
+  "Q1",
+  "U1",
+  "TP_5V",
+  "U2",
+  "TP_3V3",
+  "U3",
+  "TP_1V8",
+  "J_CM4A",
+  "J_CM4B",
+  "TP_CM4_3V3",
+  "TP_CM4_1V8",
+  "TP_RUN_PG",
+  "TP_NEXTRST",
+  "TP_GLOBAL_EN",
+  "TP_PG5V",
+  "TP_PG3V3",
+  "TP_PG1V8",
+  "J_VREF",
+  "J_BOOT",
+  "SW1",
+  "Q_LED",
+  "H1",
+  "H2",
+  "H3",
+  "H4",
+  "U4",
+  "Y1",
+  "U5",
+  "U6",
+  "U7",
+  "U8",
+  "J_USB1",
+  "J_USB2",
+  "J_ETH",
+  "J_HDMI",
+  "U9",
+  "U10",
+  "J_SD",
+  "U11",
+  "J_CAM",
+  "J_DSI",
+  "J_GPIO1",
+  "J_GPIO2",
+  "U12",
+  "Y2",
+  "J_BT1",
+  "J_FAN",
+
+  # Passives outside the UVLO divider. The deck measures the enable path only,
+  # so every other resistor, capacitor, inductor, diode and LED is left out.
+  "R_G1",
+  "D1",
+  "C1",
+  "C2",
+  "C3",
+  "L_FB1",
+  "C_AUX",
+  "C_VCC",
+  "C_BOOT",
+  "L1",
+  "C_OUT1",
+  "C_OUT2",
+  "C_OUT3",
+  "R_FB_T",
+  "R_FB_B",
+  "C_FF",
+  "R_PG",
+  "D_PWR",
+  "R_PWR",
+  "C_IN2_1",
+  "C_IN2_2",
+  "R_RT2",
+  "C_BOOT2",
+  "L2",
+  "C_OUT4",
+  "C_OUT5",
+  "C_OUT6",
+  "R_FB2_T",
+  "R_FB2_B",
+  "C_FF2",
+  "R_PG2",
+  "D_3V3",
+  "R_3V3",
+  "C_IN3_1",
+  "C_IN3_2",
+  "R_RT3",
+  "C_BOOT3",
+  "L3",
+  "C_OUT7",
+  "C_OUT8",
+  "C_OUT9",
+  "R_FB3_T",
+  "R_FB3_B",
+  "C_FF3",
+  "R_PG3",
+  "C_GEN",
+  "R_GEN",
+  "R_LED_PWR",
+  "D_PWR_CM4",
+  "D_ACT",
+  "R_ACT",
+  "D_ETH",
+  "R_ETH",
+  "D_ETH2",
+  "R_ETH2",
+  "C_X1",
+  "C_X2",
+  "R_RBIAS",
+  "C_HUB1",
+  "C_HUB2",
+  "C_HUB3",
+  "C_HUB4",
+  "C_CRFILT",
+  "C_PLLFILT",
+  "R_CFG0",
+  "R_CFG1",
+  "R_LOCAL",
+  "R_OCS1",
+  "R_OCS2",
+  "R_OCS3",
+  "R_OCS4",
+  "R_RESET",
+  "C_RESET",
+  "R_VBUS",
+  "C_USB1",
+  "C_USB2",
+  "C_USB3",
+  "C_USB4",
+  "C_USB1B",
+  "C_USB2B",
+  "C_USB3B",
+  "C_USB4B",
+  "C_CT1",
+  "C_CT2",
+  "C_CT3",
+  "C_CT4",
+  "D_USB1",
+  "D_USB2",
+  "D_USB3",
+  "D_USB4",
+  "D_USB_UP",
+  "C_TCT",
+  "D_ETH_ESD1",
+  "D_ETH_ESD2",
+  "D_ETH_ESD3",
+  "D_ETH_ESD4",
+  "D_HDMI1",
+  "D_HDMI2",
+  "D_HDMI3",
+  "D_HDMI4",
+  "D_HDMI5",
+  "C_HDMI1",
+  "C_HDMI2",
+  "C_HDMI_CT",
+  "R_HDMI_SDA",
+  "R_HDMI_SCL",
+  "R_HDMI_SDA_MCU",
+  "R_HDMI_SCL_MCU",
+  "R_OE",
+  "C_HDMI_VCCA",
+  "C_HDMI_VCCB",
+  "C_SD1",
+  "C_SD_IN",
+  "C_SD2",
+  "C_SD_CT",
+  "R_SD_CMD",
+  "R_SD_DAT0",
+  "R_SD_DAT1",
+  "R_SD_DAT2",
+  "R_SD_DAT3",
+  "R_SD_PWR",
+  "D_SD1",
+  "D_SD2",
+  "D_SD3",
+  "C_CAM",
+  "C_DSI",
+  "D_RTC1",
+  "D_RTC2",
+  "C_RTC",
+  "R_RTC_SDA",
+  "R_RTC_SCL",
+  "R_RTC_INT",
+  "D_FAN",
+]
+
+# VIN_PROT steps between the design's turn-on input (9.0 V) and its intended
+# turn-off input (8.3 V: the 1.131 V falling threshold times
+# (R_UV_T + R_UV_B) / R_UV_B = 7.34). 10 ms period, high for the first 5 ms.
+[[source]]
+net = "VIN_PROT"
+kind = "pulse"
+low = 8.3
+high = 9.0
+period = "10ms"
+duty = 0.5
+rise = "1us"
+fall = "1us"
+
+[analysis.tran]
+step = "10us"
+stop = "10ms"
+
+# VIN_PROT = 9.0 V, midpoint = 9.0 V * 10k / 73.4k = 1.2262 V.
+# Limit: LMR33640 SNVSB99C 7.5 Electrical Characteristics, ENABLE (page 6),
+# VEN-H rising threshold `enable_rising_v_min` 1.2 V to `enable_rising_v_max`
+# 1.26 V. Inside the window means the divider midpoint at the stated turn-on
+# input is inside the device's own turn-on window over temperature.
+[[measure]]
+name = "uvlo_on"
+kind = "average"
+node = "EN_5V"
+window_start = "1ms"
+window_end = "4ms"
+min = 1.2   # enable_rising_v_min (SNVSB99C 7.5, page 6)
+max = 1.26  # enable_rising_v_max (SNVSB99C 7.5, page 6)
+
+# VIN_PROT = 8.3 V, midpoint = 8.3 V * 10k / 73.4k = 1.1308 V, below the 1.2 V
+# rising minimum: the regulator stays off on the way down.
+# Limit: LMR33640 SNVSB99C 7.5 ENABLE (page 6), VEN-H min/max less VEN-HYS
+# 100 mV typ: 1.2 - 0.1 = 1.1 V and 1.26 - 0.1 = 1.16 V.
+[[measure]]
+name = "uvlo_off"
+kind = "average"
+node = "EN_5V"
+window_start = "6ms"
+window_end = "9ms"
+min = 1.1   # enable_rising_v_min - enable_hysteresis_v_typ
+max = 1.16  # enable_rising_v_max - enable_hysteresis_v_typ
