@@ -51,15 +51,17 @@ The custom 3D models are `UDE_RB1-125B8G1A.step` (`J_ETH`), `Same_Sky_UJ2-ADH-3-
 
 | Check                                 | Result                                                         | Notes                                                                                                                                                                              |
 | ------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| KiCad DRC (10.0.7, `--refill-zones`)  | 0 violations, 0 unconnected          | Run on the committed `kicad/cm4_carrier.kicad_pcb`.                                                                                                                                |
-| KiCad ERC (10.0.7)                    | 0 errors, 3 warnings                                           | Run on the schematic re-exported from `cm4_carrier.synth`: two `label_multiple_wires` (`SW_3V3`, `SW_1V8`) and one `lib_symbol_issues` (`Q1` Si2301CDS is not in KiCad's `Transistor_FET` library). |
+| KiCad DRC (10.0.7, `--refill-zones`)  | 0 errors, 0 unconnected, 9 warnings | Run on the committed `kicad/cm4_carrier.kicad_pcb`. The nine warnings are `track_dangling`: short stub ends left on `+3V3`, `+5V`, `+1V8`, `USB_CT1`, `SD_DAT1`, `SD_DAT3` and `SD_PWR_ON` by the re-route. They are not opens or shorts. |
+| KiCad ERC (10.0.7)                    | 0 errors, 1 warning | Run on the schematic exported from `cm4_carrier.synth`: one `lib_symbol_issues` (`Q1` Si2301CDS is not in KiCad's `Transistor_FET` library). A `multiple_net_names` finding on `FB_5V` / `VCC_5V` is a real short between the buck's VCC and feedback pins and counts as an **error**, not a warning; an earlier export of this board had it. |
 | Synth ERC                             | 0 blocking diagnostics                                         | `synth dump-ir` lowers the source with no netlist errors.                                                                                                                          |
-| Routing                               | All 158 nets routed                                            | KiCadRoutingTools routed the board, with a targeted re-route of `DSI_D1_N`. See Routing history below.                                                                             |
+| Routing                               | All 161 nets routed | KiCadRoutingTools routed the board; see Routing history below. |
 | Test points on the back side          | Relocated after routing, DRC clean                             | A script moved the eleven test points to `B.Cu` and kept their nets connected. See Routing history below.                                                                          |
 | Synth validate                        | Does not finish                                                | `synth validate` times out on the schematic layout, so `synth check` and `synth check --fab` report `source: fail` with `drc: unknown`. This is a tool-pipeline block, not a routing block. |
 | Gerbers plotted from refilled zones   | Yes                                                            | Plotted with `kicad-cli pcb export gerbers` from the committed board.                                                                                                              |
 
 #### Routing history
+
+Placement was reworked after review: the 82 decoupling and bulk caps and the resistors that sit next to an IC were moved beside the IC pin of their net (median 5.2 mm pad to pin, none farther than 13 mm; 22 parts with no free spot near their pin stayed where they were). The copper that conflicted with the new positions, 508 items, was ripped, and the 87 nets it touched were re-routed with KiCadRoutingTools (the DF40 fanout was kept). Two design defects were fixed in `cm4_carrier.synth` in the same pass: the 5 V buck `EN` pin (`U1.en`) was not connected to the UVLO divider (`net "EN_5V"`), and the `D_PWR` and `D_3V3` status LEDs had floating anodes (`net "LED_5V_A"`, `net "LED_3V3_A"`).
 
 The board was routed with KiCadRoutingTools on the 6-layer HDI profile, using the CM4 `underpad` escape on `In2.Cu` and `In3.Cu`. The fanout escaped 57 of 57 signals, and the route reached 359 of 360 pad pairs. A targeted re-route of `DSI_D1_N` closed the last one. In a later review the two FFC connectors were turned 180 degrees so that the cable entry faces the board edge; the 20 nets that touch them (the camera and display lanes, `SCL0`, `SDA0`, `GPIO22`, `HUB_OCS1`, `USB2_N`, `USB3_P` and `+3V3`) were ripped up and re-routed with KiCadRoutingTools, and the vias set back to 0.1 mm drill.
 
@@ -122,6 +124,7 @@ export XDG_DATA_HOME=$(mktemp -d)
 B=qualification/class-d/cm4-carrier
 synth dump-ir $B/cm4_carrier.synth                                   # lowers: 184 components
 kicad-cli sch erc --severity-all $B/kicad/cm4_carrier.kicad_sch
+kicad-cli sch export netlist --format kicadsexpr -o /tmp/cm4.net $B/kicad/cm4_carrier.kicad_sch   # FB_5V = C_FF.1 R_FB_B.1 R_FB_T.2 U1.5; VCC_5V = C_VCC.1 U1.6; EN_5V = U1.3 R_UV_T.2 R_UV_B.1
 kicad-cli pcb drc --severity-all --refill-zones $B/kicad/cm4_carrier.kicad_pcb
 kicad-cli sch export pdf -o $B/images/schematic.pdf $B/kicad/cm4_carrier.kicad_sch
 kicad-cli pcb export gerbers --no-protel-ext $B/kicad/cm4_carrier.kicad_pcb
