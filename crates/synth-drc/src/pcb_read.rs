@@ -429,6 +429,11 @@ pub struct Pad {
     /// from its hole, in the pad's own frame, in nanometres. The hole stays at
     /// the pad's `at`; the copper is centred at `at + offset`.
     pub drill_offset_nm: (i64, i64),
+    /// The footprint's `solder_mask_margin` plus the pad's own, in
+    /// nanometres. The board's `pad_to_mask_clearance` is added by the DFM
+    /// rule that needs the opening, because it is a property of the board
+    /// rather than the pad.
+    pub solder_mask_margin_nm: i64,
     /// For a `custom` pad, the bounding box of its anchor and primitives; for
     /// a `trapezoid`, the box around its corners (`size` plus `rect_delta`);
     /// as `(centre offset, size)` in the pad's own frame. `None` for every
@@ -983,6 +988,9 @@ pub struct PcbBoard {
     pub silk_unread: usize,
     /// Tracks (segments or arcs) missing a start, mid or end point; not measured.
     pub track_unread: usize,
+    /// The board's `(setup (pad_to_mask_clearance X))`, in nanometres: how
+    /// far every solder-mask opening extends past its pad's copper.
+    pub pad_to_mask_clearance_nm: i64,
 }
 
 impl PcbBoard {
@@ -1019,6 +1027,7 @@ impl PcbBoard {
             silk_text: 0,
             silk_unread: 0,
             track_unread: 0,
+            pad_to_mask_clearance_nm: pad_to_mask_clearance_nm(&root),
         };
 
         board.layers = root.layer_names();
@@ -1544,6 +1553,27 @@ fn pad_size_nm(pad: &Node) -> (i64, i64) {
     (axis(0), axis(1))
 }
 
+/// The board's `(setup (pad_to_mask_clearance X))`, in nanometres.
+fn pad_to_mask_clearance_nm(root: &Node) -> i64 {
+    root.find("setup")
+        .and_then(|setup| setup.find("pad_to_mask_clearance"))
+        .and_then(|clearance| clearance.body().first().and_then(Node::as_str))
+        .and_then(|value| value.parse::<f64>().ok())
+        .map_or(0, mm_to_nm)
+}
+
+/// A pad's effective `solder_mask_margin`: its footprint's plus its own, in
+/// nanometres. The board's `pad_to_mask_clearance` is added separately.
+fn solder_mask_margin_nm(footprint: &Node, pad: &Node) -> i64 {
+    let margin = |node: &Node| {
+        node.find("solder_mask_margin")
+            .and_then(|m| m.body().first().and_then(Node::as_str))
+            .and_then(|s| s.parse::<f64>().ok())
+            .map_or(0, mm_to_nm)
+    };
+    margin(footprint) + margin(pad)
+}
+
 /// A pad's `(drill ... (offset x y))`, in nanometres.
 fn pad_drill_offset_nm(pad: &Node) -> (i64, i64) {
     pad.find("drill")
@@ -1718,6 +1748,7 @@ fn parse_footprint(node: &Node) -> Footprint {
                 corner_ratio,
                 drill_nm: pad_drill_nm(pad),
                 drill_offset_nm: pad_drill_offset_nm(pad),
+                solder_mask_margin_nm: solder_mask_margin_nm(node, pad),
                 bbox,
                 layers,
                 net,
@@ -1906,6 +1937,7 @@ mod tests {
             corner_ratio: ratio,
             drill_nm: (0, 0),
             drill_offset_nm: (0, 0),
+            solder_mask_margin_nm: 0,
             bbox: None,
             layers: vec!["F.Cu".to_string()],
             net: None,

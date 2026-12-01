@@ -73,6 +73,7 @@ They are a floor, not a grade: a schematic can score zero on all of them and
 still be badly grouped. Lower is better for all but `content_density` and `region_coverage`.
 """
 
+import itertools
 import json
 import math
 import re
@@ -164,7 +165,11 @@ def parse_group_boxes(sch_text):
     """The group boxes of a `.kicad_sch` as (x1, y1, x2, y2).
 
     They are the rectangles directly under the sheet; the rectangles inside a
-    symbol definition are one level deeper and are not boxes."""
+    symbol definition are one level deeper and are not boxes. The exporter
+    draws a tiled boundary once, as `(polyline ...)` segments, so a sheet with
+    no `(rectangle)` boxes has its cells reconstructed from those lines
+    instead of reading zero coverage.
+    """
     boxes = []
     for opening in re.finditer(r"\n\t\(rectangle\b", sch_text):
         block = _balanced(sch_text, opening.start() + 2)
@@ -175,9 +180,132 @@ def parse_group_boxes(sch_text):
         if len(corners) == 2:
             (x1, y1), (x2, y2) = corners
             boxes.append((min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)))
+    if boxes:
+        return boxes
+    return _boxes_from_outline_lines(sch_text)
+
+
+def group_boxes_for(sch_path, sch_text):
+    """The region boxes for `sch_path`: its sidecar when the exporter wrote one,
+    otherwise the boxes drawn in the sheet."""
+    sidecar = sch_path.with_suffix(".groups.json")
+    if sidecar.is_file():
+        try:
+            doc = json.loads(sidecar.read_text())
+            return [
+                (min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
+                for x0, y0, x1, y1 in doc.get("boxes", [])
+            ]
+        except (OSError, ValueError, TypeError):
+            pass
+    return parse_group_boxes(sch_text)
+
+
+def _outline_segments(sch_text):
+    """Top-level `(polyline ...)` segments as ((x1, y1), (x2, y2)) pairs."""
+    segments = []
+    for opening in re.finditer(r"\n\t\(polyline\b", sch_text):
+        block = _balanced(sch_text, opening.start() + 2)
+        points = [
+            (float(x), float(y))
+            for x, y in re.findall(rf"\(xy ({_NUMBER}) ({_NUMBER})\)", block)
+        ]
+        if len(points) == 2:
+            segments.append((points[0], points[1]))
+    return segments
+
+
+def _merge_spans(spans, tol=0.01):
+    """Merge collinear 1-D spans: [(key, start, end)] -> [(key, start, end)]."""
+    merged = []
+    for key, start, end in sorted(spans):
+        for i, (k, a, b) in enumerate(merged):
+            if abs(k - key) <= tol and start <= b + tol and end >= a - tol:
+                merged[i] = (k, min(a, start), max(b, end))
+                break
+        else:
+            merged.append((key, start, end))
+    # A merge can make two earlier entries touch; run once more.
+    changed = True
+    while changed:
+        changed = False
+        for i in range(len(merged)):
+            for j in range(i + 1, len(merged)):
+                k1, a1, b1 = merged[i]
+                k2, a2, b2 = merged[j]
+                if abs(k1 - k2) <= tol and a2 <= b1 + tol and b2 >= a1 - tol:
+                    merged[i] = (k1, min(a1, a2), max(b1, b2))
+                    del merged[j]
+                    changed = True
+                    break
+            if changed:
+                break
+    return merged
+
+
+def _boxes_from_outline_lines(sch_text):
+    """Rebuild the tiled cells from the boundary segments.
+
+    The exporter draws each shared boundary once and may split an edge where a
+    neighbouring box starts, so the segments are merged into full horizontal
+    and vertical lines first. Four lines enclose a cell when every one of them
+    covers both corners. The union of two neighbouring cells also has four
+    lines around it, so any rectangle that contains a smaller one is dropped.
+    """
+    segments = _outline_segments(sch_text)
+    if not segments:
+        return []
+    # The exporter treats two lines within REGION_JOIN_MM (0.3 mm) as one
+    # shared boundary and draws only one of them, so a cell's edge can sit up
+    # to that far from its neighbour's. Merge at the same tolerance.
+    tol = 0.3
+    horiz = _merge_spans(
+        [(round(y, 3), min(x1, x2), max(x1, x2)) for (x1, y1), (x2, y2) in segments if abs(y1 - y2) <= tol for y in (y1,)],
+        tol,
+    )
+    vert = _merge_spans(
+        [(round(x, 3), min(y1, y2), max(y1, y2)) for (x1, y1), (x2, y2) in segments if abs(x1 - x2) <= tol for x in (x1,)],
+        tol,
+    )
+
+    def covers(spans, coord, low, high):
+        return any(abs(k - coord) <= tol and a <= low + tol and b >= high - tol for k, a, b in spans)
+
+    candidates = []
+    for (y1, hx1a, hx1b), (y2, hx2a, hx2b) in itertools.combinations(horiz, 2):
+        if abs(y1 - y2) <= tol:
+            continue
+        low_y, high_y = sorted((y1, y2))
+        for (x1, vy1a, vy1b), (x2, vy2a, vy2b) in itertools.combinations(vert, 2):
+            if abs(x1 - x2) <= tol:
+                continue
+            low_x, high_x = sorted((x1, x2))
+            if (
+                hx1a <= low_x + tol
+                and hx1b >= high_x - tol
+                and hx2a <= low_x + tol
+                and hx2b >= high_x - tol
+                and vy1a <= low_y + tol
+                and vy1b >= high_y - tol
+                and vy2a <= low_y + tol
+                and vy2b >= high_y - tol
+            ):
+                candidates.append((low_x, low_y, high_x, high_y))
+    boxes = []
+    for box in candidates:
+        area = (box[2] - box[0]) * (box[3] - box[1])
+        contains_smaller = any(
+            other != box
+            and other[0] >= box[0] - tol
+            and other[1] >= box[1] - tol
+            and other[2] <= box[2] + tol
+            and other[3] <= box[3] + tol
+            and (other[2] - other[0]) * (other[3] - other[1]) < area - tol
+            for other in candidates
+        )
+        if not contains_smaller:
+            boxes.append(box)
     return boxes
-
-
 def parse_titles(sch_text):
     """The bold group captions of a `.kicad_sch` as (text, x, y); `(at)` is the
     left end of the baseline."""
@@ -776,7 +904,7 @@ def score_file(sch_path):
         parse_texts(plot),
         page_size(plot),
         parse_content_points(sch_text),
-        parse_group_boxes(sch_text),
+        group_boxes_for(sch_path, sch_text),
         passive_pin_distances(sch_text, netlist_text),
         label_pin_pairs(sch_text),
         parse_symbol_boxes(sch_text),

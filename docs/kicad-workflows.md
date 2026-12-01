@@ -569,12 +569,18 @@ Which findings are safe to gate on, against JLCDFM on the CM4 carrier board:
 | `silk_line_width` | Warning below 0.15 mm | Advisory; counts are far above JLCDFM's (560 vs 50) |
 | `pad_to_pad` | Danger below 0.10 mm, Warning below 0.15 mm | Same order of magnitude as JLCDFM (12 + 50 vs 5 + 40); the 0.07 mm same-net merge tolerance is uncalibrated |
 | `pth_to_trace` | Warning below 0.28 mm (pads and vias) on the JLC profiles (pcbway and oshpark use their own 0.2 mm drill-to-copper floor) | Implemented but **known not to match JLCDFM**. Advisory only: it never blocks |
+| `tht_to_smd` | Danger below 2.1 mm **pad edge to pad edge** between a through-hole pad and an SMD pad of another part, one finding per pad pair | JLCDFM's THT-to-SMD row measures the pads, not the courtyards; `synth-place` keeps 2.1 mm courtyard to courtyard as a conservative proxy. On the CM4 carrier board this rule and JLCDFM both report 7 Dangers at 1.42–1.98 mm |
+| `solder_mask_opening` | Danger below 0.1 mm between two solder-mask openings on the same side | JLCPCB's published 0.1 mm minimum. The opening is the pad grown by the board's `pad_to_mask_clearance` and the pad's `solder_mask_margin`; openings that meet or overlap are one opening |
 
 Until these are calibrated, no rule is authoritative enough to block releases
 by default. Silk text and silk curves are counted, not measured; custom and
 trapezoid pads are measured by their bounding box (a trapezoid's `rect_delta`
 included) and counted. `pth_to_trace` measures through-hole pad drills and via
-barrels against tracks, arc tracks included. A track
+barrels against tracks, arc tracks included. `tht_to_smd` compares the copper
+outlines of through-hole and SMD pads on different parts and reports each pair
+under the floor; `solder_mask_opening` measures the mask gap whatever
+the nets, because the openings stay apart even where same-net copper merges. A
+track
 missing its start, mid or end point cannot be measured and is listed under
 `unsupported` as `track_read`. A `(drill ... (offset x y))` leaves the hole at the pad and
 moves the copper by the offset. A TOML profile that omits the DFM floors runs

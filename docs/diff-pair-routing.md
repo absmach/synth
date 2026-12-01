@@ -81,6 +81,10 @@ for its own reason, the same as it would have without the budget.
 diameter. That land fits a 0.35 mm ball at 0.8 mm pitch. A tier without a
 microvia keeps the through-via land and is refused, naming the sizes.
 
+It also carries a 0.09 mm (3.5 mil) minimum track, JLCPCB's figure for 4- and
+6-layer boards on standard 1 oz outer copper
+(<https://jlcpcb.com/capabilities/Capabilities>). Clearance stays at 0.127 mm.
+
 ## Follow-ups
 
 - Pass the per-component escape set to the KiCadRoutingTools helper so the

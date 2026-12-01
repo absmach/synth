@@ -13,7 +13,9 @@
 
 #![allow(clippy::cast_precision_loss)] // Board counts and nanometres are far below 2^53.
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use synth_geometry::{Point, Rect, Rotation, mm_to_nm, nm_to_mm};
 use synth_ir::{Board, Component};
@@ -69,6 +71,34 @@ const SPACED_TRIED_PACKINGS: usize = 80;
 
 /// How many of the best-scoring packings are tried before the group rule gives up.
 const TRIED_PACKINGS: usize = 12;
+
+/// Parts above which the rules run under a review budget.
+///
+/// A review of a dense board is expensive, and the connector and group rules
+/// call it once per candidate edge or packing. On the 121-part CM4 carrier
+/// that made `place()` run past 900 s with no output. Boards at or below this
+/// many parts keep the unbounded search they have always had, so their
+/// placements are bit-identical.
+const REVIEW_BUDGET_PARTS: usize = 96;
+
+/// Review evaluations a large board's rules may spend before they stop.
+const LARGE_BOARD_REVIEW_BUDGET: usize = 32;
+
+/// Cohesion rounds a large board's group rule may run.
+const LARGE_BOARD_COHESION_ROUNDS: usize = 1;
+
+/// Push-apart passes a large board's group rule may run per settle.
+///
+/// The clean 121-part CM4 carrier did not converge in 200 passes: one
+/// `relax()` took 86 s, and the group rule calls it once per candidate.
+const LARGE_BOARD_RELAX_PASSES: usize = 5;
+
+/// Group packings a large board tries before it keeps the current block.
+const LARGE_BOARD_TRIED_PACKINGS: usize = 2;
+
+/// `findings()` result once the budget is spent. It is never in `known`, so a
+/// rule that guards on the review reverts instead of keeping a half move.
+const REVIEW_BUDGET_SENTINEL: &str = "placement rule review budget exhausted";
 
 /// Packings within this much outline area (2% of a 2750 mm2 board) count as the
 /// same size, so the link score decides between them; a smaller one always wins.
@@ -298,6 +328,8 @@ fn largest_empty_rect(hull: Rect, boxes: &[Rect], inflate: i64) -> (i64, Rect) {
 
 struct State<'a> {
     board: &'a Board,
+    /// Review evaluations this run may spend; shared across the rule runs.
+    reviews: Rc<Cell<usize>>,
     placed: Vec<ComponentPlacement>,
     /// Courtyard size of each placed part, in `placed` order. Read once when
     /// the state is built: `rect` only rotates and translates the size, so a
@@ -385,6 +417,27 @@ fn spacing_gaps(board: &Board) -> (i64, i64, i64) {
 
 /// Apply the three rules to `placement`, refitting the outline if any moved a part.
 pub(crate) fn apply(board: &Board, placement: &mut Placement, with_groups: bool) {
+    let _ = apply_with_budget(board, placement, with_groups, review_budget(board));
+}
+
+/// The review budget for a board: unbounded on the sizes that always finished,
+/// bounded on a dense one.
+fn review_budget(board: &Board) -> usize {
+    if board.components.len() > REVIEW_BUDGET_PARTS {
+        LARGE_BOARD_REVIEW_BUDGET
+    } else {
+        usize::MAX
+    }
+}
+
+/// [`apply`] with an explicit review budget. Returns the evaluations spent.
+pub(crate) fn apply_with_budget(
+    board: &Board,
+    placement: &mut Placement,
+    with_groups: bool,
+    budget: usize,
+) -> usize {
+    let reviews = Rc::new(Cell::new(budget));
     // A hinted part is pinned, and so is one another hint says to sit `near`.
     let near_targets: Vec<&str> = board
         .components
@@ -408,6 +461,7 @@ pub(crate) fn apply(board: &Board, placement: &mut Placement, with_groups: bool)
     // blocked escape corridor included; the spacing does not excuse one.
     let known_state = State {
         board,
+        reviews: reviews.clone(),
         anchored: Vec::new(),
         pinned: Vec::new(),
         placed: placement.components.clone(),
@@ -429,6 +483,7 @@ pub(crate) fn apply(board: &Board, placement: &mut Placement, with_groups: bool)
     let run = |with_usb: bool, with_groups: bool, usb_only: bool| {
         let mut state = State {
             board,
+            reviews: reviews.clone(),
             anchored: pinned.clone(),
             pinned: pinned.clone(),
             placed: placement.components.clone(),
@@ -490,15 +545,21 @@ pub(crate) fn apply(board: &Board, placement: &mut Placement, with_groups: bool)
         (true, false, false),
         (false, false, false),
     ] {
-        if !state.needs_revision() && grouped.get() {
+        // A dense board's retries each cost a full group settle; the first
+        // arrangement it produced is the one it keeps.
+        if board.components.len() > REVIEW_BUDGET_PARTS
+            || (!state.needs_revision() && grouped.get())
+        {
             break;
         }
         state = run(with_usb, with_groups, usb_only);
     }
-    if state.needs_revision() {
+    // The keep/drop decision is not part of the budgeted search.
+    if state.needs_revision_final() {
         // The rules are dropped, but the spacing is a promise, not a layout rule.
         state = State {
             board,
+            reviews: reviews.clone(),
             anchored: pinned.clone(),
             pinned: pinned.clone(),
             placed: placement.components.clone(),
@@ -541,6 +602,7 @@ pub(crate) fn apply(board: &Board, placement: &mut Placement, with_groups: bool)
         placement.components = state.placed;
         fit_outline_docked(board, placement, rim);
     }
+    budget.saturating_sub(reviews.get())
 }
 
 /// Pull the edge connectors in with the outline once the arrangement is final.
@@ -596,6 +658,7 @@ fn settle_edges(board: &Board, placement: &mut Placement, push_groups: bool) {
     let rim = rim_nm(board, &placement.components, true);
     let mut state = State {
         board,
+        reviews: Rc::new(Cell::new(usize::MAX)),
         anchored: pinned.clone(),
         pinned,
         placed: placement.components.clone(),
@@ -1822,6 +1885,7 @@ fn compression_state<'a>(board: &'a Board, placement: &Placement) -> State<'a> {
     let (gap_nm, infl, group_gap_nm) = spacing_gaps(board);
     State {
         board,
+        reviews: Rc::new(Cell::new(usize::MAX)),
         anchored: pinned.clone(),
         pinned,
         placed: placement.components.clone(),
@@ -2243,6 +2307,16 @@ fn nearest_wall(rect: Rect, outline: Rect) -> Option<BoardEdge> {
 /// bounding box sits at the middle of its wall. One connector moves exactly as
 /// the single-connector rule did; a group keeps its spacing.
 fn centre_usb(state: &mut State<'_>) {
+    // Every connector's wall is read once, before anything moves: a connector a
+    // pass clamps into a corner would otherwise read as on the next wall and be
+    // slid off the one it was docked to.
+    let walls: Vec<Option<BoardEdge>> = (0..state.placed.len())
+        .map(|index| {
+            is_usb_connector(state.component(index))
+                .then(|| wall_of(state.rect(index), state.outline))
+                .flatten()
+        })
+        .collect();
     for side in [
         BoardEdge::Left,
         BoardEdge::Right,
@@ -2250,10 +2324,7 @@ fn centre_usb(state: &mut State<'_>) {
         BoardEdge::Bottom,
     ] {
         let usbs: Vec<usize> = (0..state.placed.len())
-            .filter(|&index| {
-                is_usb_connector(state.component(index))
-                    && wall_of(state.rect(index), state.outline) == Some(side)
-            })
+            .filter(|&index| walls[index] == Some(side))
             .collect();
         let Some(&first) = usbs.first() else {
             continue;
@@ -2294,7 +2365,7 @@ fn centre_usb(state: &mut State<'_>) {
         } else {
             width > outline.width_nm()
         };
-        if usbs.len() > 1 && along_wall {
+        if along_wall {
             continue;
         }
         // Keep the group inside the wall it just joined.
@@ -2308,9 +2379,15 @@ fn centre_usb(state: &mut State<'_>) {
         );
         dx = x - group.min.x_nm;
         dy = y - group.min.y_nm;
+        // Two connectors of one group share its passives, so the frames are
+        // merged and every part is shifted once: shifting per connector moved a
+        // shared passive twice as far as the connectors.
+        let mut moving: std::collections::BTreeSet<usize> = usbs.iter().copied().collect();
         for &index in &usbs {
-            let frame = state.attached_frame(index).unwrap_or_default();
-            state.shift_with_attached(index, dx, dy, &frame);
+            moving.extend(state.attached_frame(index).unwrap_or_default());
+        }
+        for index in moving {
+            state.shift(index, dx, dy);
         }
     }
 }
@@ -2333,6 +2410,7 @@ pub(crate) fn enforce_spacing(board: &Board, placement: &mut Placement) {
         .collect();
     let mut state = State {
         board,
+        reviews: Rc::new(Cell::new(usize::MAX)),
         anchored: pinned.clone(),
         pinned,
         placed: placement.components.clone(),
@@ -2553,6 +2631,16 @@ impl State<'_> {
             .any(|key| !self.known.contains(key))
     }
 
+    /// [`Self::needs_revision`] for the decision after the rules: one review is
+    /// always allowed, so a spent budget cannot read as a new finding and drop
+    /// the rules' finished work.
+    fn needs_revision_final(&self) -> bool {
+        if self.reviews.get() == 0 {
+            self.reviews.set(1);
+        }
+        self.needs_revision()
+    }
+
     /// The review findings of this arrangement, each cut to the part before the
     /// blocker list (which changes as parts move). A connector the placer
     /// cannot seat flush is always reported as "not on an edge", so that
@@ -2573,6 +2661,10 @@ impl State<'_> {
 
     /// Every finding of the visual review of this arrangement.
     fn findings(&self) -> Vec<String> {
+        if self.reviews.get() == 0 {
+            return vec![REVIEW_BUDGET_SENTINEL.to_string()];
+        }
+        self.reviews.set(self.reviews.get() - 1);
         let Some(outline) = self.hull(|_| true) else {
             return Vec::new();
         };
@@ -3190,7 +3282,12 @@ impl State<'_> {
     }
 
     fn relax(&mut self) {
-        for _ in 0..RELAX_PASSES {
+        self.relax_with(RELAX_PASSES);
+    }
+
+    /// [`Self::relax`] with an explicit pass cap.
+    fn relax_with(&mut self, passes: usize) {
+        for _ in 0..passes {
             if !self.relax_pass() {
                 break;
             }
@@ -3516,6 +3613,9 @@ impl State<'_> {
         wants.sort_by_key(|w| (w.0, w.1));
         let mut taken: Vec<BoardEdge> = Vec::new();
         for (_, index, sides) in wants {
+            if self.reviews.get() == 0 {
+                return;
+            }
             // Nearest free edge first, then the next free one; a connector no
             // edge takes without a new review finding (a blocked escape
             // corridor) stays undocked where it was.
@@ -5409,11 +5509,22 @@ impl State<'_> {
         }
         let (area0, aspect0) = self.shape();
         let start = (self.placed.clone(), self.anchored.clone());
-        for _ in 0..COHESION_ROUNDS {
+        let large = self.placed.len() > REVIEW_BUDGET_PARTS;
+        let rounds = if large {
+            LARGE_BOARD_COHESION_ROUNDS
+        } else {
+            COHESION_ROUNDS
+        };
+        let passes = if large {
+            LARGE_BOARD_RELAX_PASSES
+        } else {
+            RELAX_PASSES
+        };
+        for _ in 0..rounds {
             self.cohere(&groups);
             self.relax_pass();
         }
-        self.relax();
+        self.relax_with(passes);
         let usbs: Vec<usize> = self
             .docks()
             .into_iter()
@@ -5645,11 +5756,18 @@ impl State<'_> {
             let folded = (self.placed.clone(), self.anchored.clone());
             // The best few packings are tried in turn: the one that scores best
             // can still block a connector's escape corridor.
-            for (_, _, free, spots, reserved) in cands.into_iter().take(if self.infl > 0 {
+            let tried_packings = if large {
+                LARGE_BOARD_TRIED_PACKINGS
+            } else if self.infl > 0 {
                 SPACED_TRIED_PACKINGS
             } else {
                 TRIED_PACKINGS
-            }) {
+            };
+            for (_, _, free, spots, reserved) in cands.into_iter().take(tried_packings) {
+                if self.reviews.get() == 0 {
+                    (self.placed, self.anchored) = start.clone();
+                    return;
+                }
                 (self.placed, self.anchored) = folded.clone();
                 for (members, spot) in free.iter().zip(spots) {
                     self.move_block(members, spot);
@@ -5677,7 +5795,7 @@ impl State<'_> {
                 {
                     self.anchored[i] = true;
                 }
-                self.relax();
+                self.relax_with(passes);
                 self.anchored = loose;
                 for &placed in holes.iter().chain(&usb_members) {
                     self.anchored[placed] = true;
@@ -5708,13 +5826,18 @@ mod tests {
     }
 
     fn load_usb_group() -> Board {
-        let source = r#"board "usb-group" {
+        load_usb_source(
+            r#"board "usb-group" {
   layers 2
   manufacturer "jlcpcb"
   component J1: connector "usb_c_receptacle"
   component J2: connector "usb_c_receptacle"
 }
-"#;
+"#,
+        )
+    }
+
+    fn load_usb_source(source: &str) -> Board {
         let file = "usb_group.synth".to_string();
         let parse = synth_parser::parse(source, file.clone());
         let ast = parse.ast.as_ref().expect("parse");
@@ -5778,6 +5901,111 @@ mod tests {
         assert_eq!(state.placed, before, "an over-long group was moved");
     }
 
+    fn place_at(board: &Board, outline: Rect, centres: &[(&str, f64, f64)]) -> Placement {
+        Placement {
+            board_outline: outline,
+            components: board
+                .components
+                .iter()
+                .map(|component| {
+                    let (_, x, y) = centres
+                        .iter()
+                        .find(|(refdes, _, _)| *refdes == component.refdes)
+                        .copied()
+                        .expect("every part is placed");
+                    ComponentPlacement {
+                        id: component.id,
+                        center: Point::new(mm_to_nm(x), mm_to_nm(y)),
+                        rotation: Rotation::Zero,
+                        layer: synth_geometry::Layer::Top,
+                    }
+                })
+                .collect(),
+        }
+    }
+
+    /// A single connector longer than its wall is left alone too, as a pair
+    /// of the same size is: centring it would only clamp it against the wall.
+    #[test]
+    fn a_lone_usb_longer_than_its_wall_is_not_moved() {
+        let board = load_usb_group();
+        // Measure the connector, then cut the wall 0.1 mm shorter than it and
+        // seat it flush on the right: it still counts as on that wall, within
+        // the flush slack (right 0.15 mm out, top and bottom under 0.1 mm), yet
+        // is longer than the wall and 0.02 mm off its middle.
+        let probe = place_at(
+            &board,
+            rect(0.0, 0.0, 50.0, 40.0),
+            &[("J1", 40.0, 20.0), ("J2", 25.0, 20.0)],
+        );
+        let probe = compression_state(&board, &probe);
+        let (width, height) = (
+            nm_to_mm(probe.rect(0).width_nm()),
+            nm_to_mm(probe.rect(0).height_nm()),
+        );
+        let wall = height - 0.1;
+        let placement = place_at(
+            &board,
+            rect(0.0, 0.0, 50.0, wall),
+            &[
+                ("J1", 50.15 - width / 2.0, wall / 2.0 + 0.02),
+                ("J2", 25.0, wall / 2.0),
+            ],
+        );
+        let before = placement.components.clone();
+        let mut state = compression_state(&board, &placement);
+        assert_eq!(
+            wall_of(state.rect(0), state.outline),
+            Some(BoardEdge::Right)
+        );
+        assert!(state.rect(0).height_nm() > state.outline.height_nm());
+
+        centre_usb(&mut state);
+
+        assert_eq!(state.placed, before, "an over-long connector was moved");
+    }
+
+    /// Two connectors of one group share its passive. Shifting the frame once
+    /// per connector moved the passive twice as far as the connectors.
+    #[test]
+    fn a_passive_shared_by_two_usbs_moves_with_them_once() {
+        let board = load_usb_source(
+            r#"board "usb-shared" {
+  layers 2
+  manufacturer "jlcpcb"
+  group "G" {
+    component J1: connector "usb_c_receptacle"
+    component J2: connector "usb_c_receptacle"
+    component C1: capacitor "c_generic_0603" value "100nF"
+  }
+}
+"#,
+        );
+        let placement = place_at(
+            &board,
+            rect(0.0, 0.0, 80.0, 60.0),
+            &[("J1", 74.83, 20.0), ("J2", 74.83, 30.0), ("C1", 68.0, 25.0)],
+        );
+        let before = placement.components.clone();
+        let mut state = compression_state(&board, &placement);
+        assert_eq!(
+            state.attached_frame(0).map(|frame| frame.len()),
+            Some(1),
+            "the fixture's passive is not in the connectors' frame"
+        );
+
+        centre_usb(&mut state);
+
+        let moved = |index: usize| state.placed[index].center.y_nm - before[index].center.y_nm;
+        assert_ne!(moved(0), 0, "the group did not move");
+        assert_eq!(moved(1), moved(0), "the connectors moved apart");
+        assert_eq!(
+            moved(2),
+            moved(0),
+            "the shared passive moved a different distance"
+        );
+    }
+
     fn load_fixture(relative: &str) -> Board {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
         let path = dir.join(relative);
@@ -5797,6 +6025,41 @@ mod tests {
 
     fn load_group_corner_hole() -> Board {
         load_fixture("tests/fixtures/group_corner_hole.synth")
+    }
+
+    /// The rule review budget is a hard stop on the expensive evaluations:
+    /// the rules may still snap a hole to its corner, but they cannot spend
+    /// more reviews than they were given and they always return a placement.
+    #[test]
+    fn a_review_budget_bounds_the_rule_evaluations() {
+        let board = load_group_corner_hole();
+        let mut placement = crate::place(&board).expect("place");
+        let parts = placement.components.len();
+        let spent = apply_with_budget(&board, &mut placement, true, 3);
+        assert!(spent <= 3, "spent {spent} reviews on a budget of 3");
+        assert_eq!(placement.components.len(), parts);
+    }
+
+    /// With the review budget spent, `findings()` returns the sentinel, which
+    /// no `known` set contains, so `needs_revision()` is true for any
+    /// arrangement. The keep/drop decision after the rules must read a real
+    /// review instead, or a dense board's finished rules are thrown away.
+    #[test]
+    fn the_final_keep_or_drop_check_reads_a_real_review_after_the_budget_is_spent() {
+        let board = load_group_corner_hole();
+        let placement = crate::place(&board).expect("place");
+        let mut state = compression_state(&board, &placement);
+        state.known = state.finding_keys();
+        state.reviews.set(0);
+        assert!(
+            state.needs_revision(),
+            "the exhausted budget reads as a new finding"
+        );
+        state.reviews.set(0);
+        assert!(
+            !state.needs_revision_final(),
+            "the same arrangement as the known one needs no revision"
+        );
     }
 
     #[test]
@@ -5901,6 +6164,7 @@ mod tests {
             let geometry = courtyard_geometries(&board, &placed);
             let mut state = State {
                 board: &board,
+                reviews: Rc::new(Cell::new(usize::MAX)),
                 anchored: vec![false; placed.len()],
                 pinned: vec![false; placed.len()],
                 placed,

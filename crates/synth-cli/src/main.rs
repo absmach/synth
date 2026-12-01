@@ -106,6 +106,12 @@ enum Command {
         /// Skip resolution and lowering; run parsing only.
         #[arg(long)]
         parse_only: bool,
+
+        /// Run the real placer through its bounded ladder and report the board
+        /// it gets. Off by default: the cheap checks (the board estimate and
+        /// the hard-hint warning) are what the agent loop re-runs.
+        #[arg(long)]
+        placement_preflight: bool,
     },
 
     /// Simulate a design against its `<design>.sim.toml` testbench
@@ -1173,6 +1179,7 @@ fn main() -> ExitCode {
             user_registry,
             strict_registry,
             parse_only,
+            placement_preflight,
         } => validate(
             &input,
             format,
@@ -1180,6 +1187,7 @@ fn main() -> ExitCode {
             user_registry.as_deref(),
             strict_registry,
             parse_only,
+            placement_preflight,
         ),
         Command::Sim {
             input,
@@ -4398,6 +4406,7 @@ fn draft_testbench(board: &synth_ir::Board, input: &Path, force: bool) -> u8 {
     EXIT_SUCCESS
 }
 
+#[allow(clippy::too_many_arguments)]
 fn validate(
     input: &Path,
     format: Format,
@@ -4405,6 +4414,7 @@ fn validate(
     user_registry: Option<&Path>,
     strict_registry: bool,
     parse_only: bool,
+    placement_preflight: bool,
 ) -> anyhow::Result<u8> {
     let (source, file) = read_source(input)?;
     let parse = synth_parser::parse(&source, file.clone());
@@ -4437,6 +4447,19 @@ fn validate(
                     &file,
                     &erc_config,
                 ));
+                // The placer is the only thing that knows whether the parts
+                // actually pack, and it costs minutes on a dense board. It is
+                // opt-in; the cheap run points at the flag instead.
+                if placement_preflight {
+                    diagnostics.extend(synth_validate::placement_preflight(
+                        board,
+                        &file,
+                        input,
+                        &synth_validate::PreflightOptions::default(),
+                    ));
+                } else if let Some(hint) = synth_validate::preflight_hint(board, &file) {
+                    diagnostics.push(hint);
+                }
                 // Aesthetic schematic ERC (E-SYNTH-SCHEM-*): advisory
                 // warnings; never blocking. Per-sheet on §P26 split
                 // boards so findings attribute to their page (and the
@@ -4681,6 +4704,7 @@ fn dump_place(
     let loader = synth_ir::FsImportLoader { root: import_root };
 
     let mut has_errors = parse.has_errors();
+    let mut hard_hint_dropped = false;
     let placement = if let Some(ast) = parse.ast.as_ref() {
         let resolved = synth_ir::resolve_imports(ast, &loader, &file);
         write_diagnostics_to_stderr(&resolved.diagnostics)?;
@@ -4734,7 +4758,27 @@ fn dump_place(
             lowered.board.as_ref().and_then(|b| {
                 let result = match requested_dimensions {
                     Some((w, h)) => synth_place::place_with_dimensions(b, w, h),
-                    None => synth_place::place(b),
+                    // The ladder is the fallback, not the path: a board that
+                    // places normally returns on the first attempt and never
+                    // pays for the hint levels or the canvas growth.
+                    None => synth_place::place(b).or_else(|normal| {
+                        // The same policy as the export fallback: a declared
+                        // outline is kept and never grown (ADR 0001), but its
+                        // hints may be relaxed. A relaxed hard hint is a
+                        // broken contract, so it fails the exit code.
+                        synth_place::fallback_placement(b, false)
+                            .ok_or(normal)
+                            .map(|legal| {
+                                if let Some(warning) = legal.relaxation_warning() {
+                                    eprintln!("note: {warning}");
+                                }
+                                if let Some(diagnostic) = legal.hard_hint_diagnostic(b, &file) {
+                                    let _ = write_diagnostics_to_stderr(&[diagnostic]);
+                                    hard_hint_dropped = true;
+                                }
+                                legal.placement
+                            })
+                    }),
                 };
                 match result {
                     // Publish the external coordinate space (footprint origin),
@@ -4765,7 +4809,7 @@ fn dump_place(
     }
     writeln!(&mut out)?;
 
-    Ok(if has_errors {
+    Ok(if has_errors || hard_hint_dropped {
         EXIT_VALIDATION_ERRORS
     } else {
         EXIT_SUCCESS
@@ -6189,6 +6233,7 @@ fn dfm_stage(
                 "pth_to_trace: graded Warning only, known not to match JLCDFM".to_string(),
                 "silk_text_clearance: text is counted, not measured".to_string(),
                 "filled_silk: ink covering a pad or hole is tested at sampled points, not by exact area".to_string(),
+                "solder_mask_opening: only pad openings are measured; a via's tenting/covering is not read".to_string(),
             ];
             // Assumed figures only matter when their rule ran on this profile.
             if profile.min_silk_to_hole_nm > 0 {
