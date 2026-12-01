@@ -282,3 +282,68 @@ Files the source change makes stale: `kicad/cm4_carrier_Interfaces.kicad_sch`
 (the `no_connect` marker on `U4.test`), `images/schematic.pdf`, and the
 `SHA256SUMS` entry for `cm4_carrier.synth`. The BOM, PCB, CPL and Gerbers are
 unchanged: no part and no net changes.
+
+## Residual-energy anomalies
+
+`E-SYNTH-POWER-004` fires on two power nets. The rule
+(`crates/synth-validate/src/lib.rs:3494`) counts, per power net, every
+component that is not a capacitor, connector, jack, test point, mounting hole
+or fiducial as a load, and computes `residual_score = loads / (capacitors + 1)`.
+It fires at `residual_score >= 3.0`, while its message says "> 3.0σ".
+
+| Net       | Loads | Capacitors                    | Score | What the counted "loads" are                                                                                                |
+| --------- | ----- | ----------------------------- | ----- | --------------------------------------------------------------------------------------------------------------------------- |
+| `SD_VDD`  | 9     | 2 (`C_SD1` 10 µF, `C_SD2` 100 nF) | 3.00  | `U11` (the switch that **sources** the net), five 10 k pull-ups (`R_SD_CMD`, `R_SD_DAT0`-`3`), three ESD arrays (`D_SD1`-`3`) |
+| `RTC_VDD` | 6     | 1 (`C_RTC` 100 nF)            | 3.00  | `U12` (its `vdd` and `clkoe` count once), two OR diodes (`D_RTC1`, `D_RTC2`), three 10 k pull-ups (`R_RTC_SDA`/`SCL`/`INT`)   |
+
+Both sit exactly on the boundary: `3.00 >= 3.0` is true, so they fire, but no
+switching load sits on either rail. The pull-ups are DC, the ESD arrays and
+the OR diodes are clamps, and `U11` is the source, not a sink.
+
+Verdict: tool limitation. Suggested change, not applied: count a component as
+a load only when one of its pins on the net is a `power_input` **and** the
+component is not the net's source; exclude series/pull-up resistors and clamp
+diodes; or compare with `>` so the code matches its message. Either change
+clears both.
+
+## Open-drain LED outputs
+
+`E-SYNTH-CONNECT-009` fires on three nets. Each is a CM4 pin to an LED
+cathode; the LED anode goes through a 470 Ω resistor to `+3V3`:
+
+| Net           | CM4 pin                              | Resistor             | LED      |
+| ------------- | ------------------------------------ | -------------------- | -------- |
+| `PI_LED_ACT`  | `J_CM4A.p21` (`Pi_nLED_Activity`)    | `R_ACT` 470 Ω        | `D_ACT`  |
+| `ETH_LED_ACT` | `J_CM4A.p15` (`Ethernet_nLED3`)      | `R_ETH` 470 Ω        | `D_ETH`  |
+| `ETH_LED_SPD` | `J_CM4A.p17` (`Ethernet_nLED2`)      | `R_ETH2` 470 Ω       | `D_ETH2` |
+
+CM4 datasheet RP-008168-DS-4, Table 6, page 16:
+
+- Pin 15 is "Active-low Ethernet activity indicator ... typically a green LED
+  is connected to this pin. IOL = 8mA @ VOL < 0.4V".
+- Pin 17 is "Active-low Ethernet speed indicator ... typically a yellow LED is
+  connected to this pin. ... IOL = 8mA @ VOL < 0.4V".
+- Pin 21 is "Active-low Pi activity LED. 20mA Max, 5V tolerant
+  (VOL < 0.4V)".
+
+The pin sinks the LED current, so the LED and its series resistor are the
+load. A pull-up would be wrong: it would hold the LED off, or add current to
+the sink. Even with the LED forward drop at 0 V and VOL at 0 V the current is
+3.3 V / 470 Ω = 7.0 mA, below the 8 mA of pins 15/17 and the 20 mA of pin 21.
+
+Verdict: benign for all three. Optional rule change: skip a net whose
+open-drain pin reaches a rail through an LED and a series resistor, or limit
+the rule to bus pins (I²C/SMBus), where the pull-up is a protocol requirement.
+
+### Ticket 04 results
+
+No source change was justified, so the pinned set is unchanged:
+`POWER-004` stays at 2 (tool limitation) and `CONNECT-009` at 3 (benign).
+
+```sh
+cargo test -p synth-cli --test cm4_carrier_board -- --ignored the_synth_erc_triage_is_pinned
+#   1 passed, 0 failed, 139.73 s
+```
+
+No generated file changes: the board source, BOM, schematic and PCB are
+untouched by this ticket.
