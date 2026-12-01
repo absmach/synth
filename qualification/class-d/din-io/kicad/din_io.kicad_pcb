@@ -410,7 +410,7 @@
 		"MountingHole:MountingHole_2.5mm"
 		(layer "F.Cu")
 		(uuid "9a58c347-2ee0-52a0-8d37-9bafda9af10f")
-		(at 83.5 34.5)
+		(at 86 32)
 		(property
 			"Reference"
 			"H2"
@@ -566,7 +566,7 @@
 		"Connector_JST:JST_XH_B2B-XH-A_1x02_P2.50mm_Vertical"
 		(layer "F.Cu")
 		(uuid "49f17381-1c6e-5d6b-ada1-cf7986a20c82")
-		(at 3.75 28.475)
+		(at 3.75 30.475)
 		(property
 			"Reference"
 			"J1"
@@ -861,7 +861,7 @@
 		"Fuse:Fuse_1812_4532Metric"
 		(layer "F.Cu")
 		(uuid "7ebe00eb-3716-521b-b646-40e988dda6c9")
-		(at 8 3)
+		(at 12 7)
 		(property
 			"Reference"
 			"F1"
@@ -2275,7 +2275,7 @@
 		"Capacitor_SMD:C_0603_1608Metric"
 		(layer "F.Cu")
 		(uuid "827bdf6d-23f8-5c12-93d6-18df57697c52")
-		(at 33.5 13.5)
+		(at 33 15)
 		(property
 			"Reference"
 			"C3"
@@ -2459,7 +2459,7 @@
 		(property
 			"Reference"
 			"U1"
-			(at 4.85 0 0)
+			(at 0 -3.57 0)
 			(layer "F.SilkS")
 			(uuid "6f287c59-cd87-5aa8-bf71-3409c5e812da")
 			(effects
@@ -2864,7 +2864,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "c1cbedd9-659d-5d1a-82b7-34cea2ccc60f")
-		(at 10 24)
+		(at 11 30.5)
 		(property
 			"Reference"
 			"R_UV_T"
@@ -3050,7 +3050,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "5f9df17f-9617-53be-8ede-78ec8e38e35d")
-		(at 13 24)
+		(at 13 29)
 		(property
 			"Reference"
 			"R_UV_B"
@@ -3422,7 +3422,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "79935bbb-ae8a-5f85-8d3b-837ff4d84d8a")
-		(at 16 24)
+		(at 16 29)
 		(property
 			"Reference"
 			"R_RT"
@@ -3883,7 +3883,7 @@
 		"Capacitor_SMD:C_1206_3216Metric"
 		(layer "F.Cu")
 		(uuid "05cae3d2-aa9f-5cff-a04d-97fbf38cc1be")
-		(at 48 4)
+		(at 51 7)
 		(property
 			"Reference"
 			"C5"
@@ -4063,7 +4063,7 @@
 		"Capacitor_SMD:C_1206_3216Metric"
 		(layer "F.Cu")
 		(uuid "daf1f903-e9e8-591a-91e4-d50746a370ae")
-		(at 55 11)
+		(at 51 11)
 		(property
 			"Reference"
 			"C6"
@@ -4243,7 +4243,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "68602ec7-3deb-5e5b-b025-60e4a47edde0")
-		(at 19 24)
+		(at 19 29)
 		(property
 			"Reference"
 			"R_FB_T"
@@ -4429,7 +4429,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "2f36fef7-d24e-57e2-b1bb-3846ac1407f1")
-		(at 22 24)
+		(at 22 29)
 		(property
 			"Reference"
 			"R_FB_B"
@@ -4615,7 +4615,7 @@
 		"Capacitor_SMD:C_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "4d8ee8ae-c3f3-5cd8-a4fc-aa62409e37e0")
-		(at 25 24)
+		(at 25 29)
 		(property
 			"Reference"
 			"C_FB"
@@ -4801,7 +4801,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "d176e924-1fe8-5e65-baa7-e3cec364b019")
-		(at 28 24)
+		(at 28 29)
 		(property
 			"Reference"
 			"R_PG"
@@ -5748,7 +5748,7 @@
 		(property
 			"Reference"
 			"U3"
-			(at 0 6.05 0)
+			(at 0 -8.68 0)
 			(layer "F.SilkS")
 			(uuid "f5523e60-18f9-5521-b598-7b71d96dbf45")
 			(effects
@@ -6375,7 +6375,7 @@
 		"Capacitor_SMD:C_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "a96081aa-fa1e-5c83-8393-909370330f85")
-		(at 41 22)
+		(at 43 18)
 		(property
 			"Reference"
 			"C9"
@@ -6561,7 +6561,7 @@
 		"Capacitor_SMD:C_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "1ef2fe1c-49f5-52d6-b90d-c68573f86468")
-		(at 55 17)
+		(at 50 18)
 		(property
 			"Reference"
 			"C10"
@@ -6747,7 +6747,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "7359e651-f6ea-55d4-a6e8-5910d0f15d5c")
-		(at 33 24)
+		(at 30 25)
 		(property
 			"Reference"
 			"R_RST"
@@ -6933,7 +6933,7 @@
 		"Capacitor_SMD:C_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "d8d6bf1f-4b03-53c8-8202-4f8293636184")
-		(at 36 24)
+		(at 35.5 33.5)
 		(property
 			"Reference"
 			"C_RST"
@@ -7744,7 +7744,7 @@
 		"Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical"
 		(layer "F.Cu")
 		(uuid "b7e8a901-b609-539d-a8cc-08dcc77b0cf5")
-		(at 30 27.725)
+		(at 32 29.725)
 		(property
 			"Reference"
 			"J3"
@@ -8266,7 +8266,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "819d98ec-dad5-5382-9491-6f2d2f3ae2ea")
-		(at 9 6)
+		(at 8 4)
 		(property
 			"Reference"
 			"R_DI1_A"
@@ -8452,7 +8452,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "88fa3ecd-e1d4-513c-9b6c-e755d7628fbc")
-		(at 9 9)
+		(at 7.5 5.5)
 		(property
 			"Reference"
 			"R_DI1_B"
@@ -8638,7 +8638,7 @@
 		"Capacitor_SMD:C_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "12505892-384f-5493-a1ad-3271e0232097")
-		(at 9 15)
+		(at 9 11)
 		(property
 			"Reference"
 			"C_DI1"
@@ -8824,7 +8824,7 @@
 		"Diode_SMD:D_SOD-123"
 		(layer "B.Cu")
 		(uuid "8466809e-7ebb-5142-9cba-383f104d3926")
-		(at 9 18)
+		(at 9 13)
 		(property
 			"Reference"
 			"D_DI1"
@@ -9147,7 +9147,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "7ce096d3-64b4-56ba-9663-f3d4f928f78f")
-		(at 9 12)
+		(at 7.5 7.5)
 		(property
 			"Reference"
 			"R_DI1_S"
@@ -9333,7 +9333,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "66f58aaa-d101-5354-aa5c-a430475179c1")
-		(at 11.5 7.5)
+		(at 14.5 2.5)
 		(property
 			"Reference"
 			"R_DI2_A"
@@ -9519,7 +9519,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "c818deb6-382f-56e5-8f88-ffbb11409630")
-		(at 12 11.5)
+		(at 16 11.5)
 		(property
 			"Reference"
 			"R_DI2_B"
@@ -9705,7 +9705,7 @@
 		"Capacitor_SMD:C_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "e87733ff-eb2e-5117-8d7a-d641ac6243f3")
-		(at 15 15)
+		(at 13 11.5)
 		(property
 			"Reference"
 			"C_DI2"
@@ -9891,7 +9891,7 @@
 		"Diode_SMD:D_SOD-123"
 		(layer "B.Cu")
 		(uuid "1ef0ea06-c573-596a-8bf5-5c23314586a6")
-		(at 15 18)
+		(at 15.5 13.5)
 		(property
 			"Reference"
 			"D_DI2"
@@ -10214,7 +10214,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "21421413-d107-5cd0-950a-1b1be150d39c")
-		(at 15 12)
+		(at 17 9)
 		(property
 			"Reference"
 			"R_DI2_S"
@@ -10400,7 +10400,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "e8ae5096-3da0-51e8-9bb7-11fa00841762")
-		(at 17.5 2.5)
+		(at 22.5 2.5)
 		(property
 			"Reference"
 			"R_DI3_A"
@@ -10586,7 +10586,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "061c85a9-bf61-554f-b35a-144529f34ce2")
-		(at 16.5 13.5)
+		(at 25 7)
 		(property
 			"Reference"
 			"R_DI3_B"
@@ -10772,7 +10772,7 @@
 		"Capacitor_SMD:C_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "c4607422-4ce9-5bab-bc8b-61b7483e7a5d")
-		(at 18 12)
+		(at 21 11.5)
 		(property
 			"Reference"
 			"C_DI3"
@@ -10958,7 +10958,7 @@
 		"Diode_SMD:D_SOD-123"
 		(layer "B.Cu")
 		(uuid "91c86226-d56f-5cb5-aa6d-0f319304d3db")
-		(at 20.5 18.5)
+		(at 28.5 15.5)
 		(property
 			"Reference"
 			"D_DI3"
@@ -11281,7 +11281,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "85432729-2287-581a-9e8a-e00e0531d723")
-		(at 21 12)
+		(at 25 9)
 		(property
 			"Reference"
 			"R_DI3_S"
@@ -11467,7 +11467,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "96694696-6c75-5379-969f-9d3369beadb2")
-		(at 23 2)
+		(at 29.5 1.5)
 		(property
 			"Reference"
 			"R_DI4_A"
@@ -11653,7 +11653,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "ae5184e7-6e2b-52e1-b664-bf62e26e7169")
-		(at 30 12.5)
+		(at 37 6)
 		(property
 			"Reference"
 			"R_DI4_B"
@@ -11839,7 +11839,7 @@
 		"Capacitor_SMD:C_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "49946a64-11f2-5c16-9e99-f2e2ecb4a9fe")
-		(at 27.5 14.5)
+		(at 29 12.5)
 		(property
 			"Reference"
 			"C_DI4"
@@ -12025,7 +12025,7 @@
 		"Diode_SMD:D_SOD-123"
 		(layer "B.Cu")
 		(uuid "df7a12ff-f79e-58c4-ac96-920df5320445")
-		(at 26.5 18.5)
+		(at 33 13)
 		(property
 			"Reference"
 			"D_DI4"
@@ -12348,7 +12348,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "d50ff6ae-30cf-5902-b6d3-34b857b38b5f")
-		(at 27.5 16)
+		(at 37 13.5)
 		(property
 			"Reference"
 			"R_DI4_S"
@@ -12534,7 +12534,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "0fa793d4-845f-5b99-8535-11d9fe7a3aae")
-		(at 37 2)
+		(at 9 18)
 		(property
 			"Reference"
 			"R_DI5_A"
@@ -12720,7 +12720,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "53721ebe-f794-596f-8035-7ff6f88748de")
-		(at 33 9)
+		(at 9 20)
 		(property
 			"Reference"
 			"R_DI5_B"
@@ -12906,7 +12906,7 @@
 		"Capacitor_SMD:C_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "84398764-5b33-5b4f-9f04-faf431093656")
-		(at 33 15)
+		(at 9 24)
 		(property
 			"Reference"
 			"C_DI5"
@@ -13092,7 +13092,7 @@
 		"Diode_SMD:D_SOD-123"
 		(layer "B.Cu")
 		(uuid "838fbe13-22ea-5cef-86b9-1d7bb08bcad9")
-		(at 32 17)
+		(at 9 26)
 		(property
 			"Reference"
 			"D_DI5"
@@ -13415,7 +13415,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "42abd1b5-2dcc-5173-82e2-827f258c702e")
-		(at 33 12)
+		(at 9 22)
 		(property
 			"Reference"
 			"R_DI5_S"
@@ -13601,7 +13601,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "144601c3-2890-5ca6-84a2-b203df5e5fed")
-		(at 39 6)
+		(at 17 18)
 		(property
 			"Reference"
 			"R_DI6_A"
@@ -13787,7 +13787,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "8c3870bf-43fb-53a0-a84d-1504d4253070")
-		(at 42 6)
+		(at 17 20)
 		(property
 			"Reference"
 			"R_DI6_B"
@@ -13973,7 +13973,7 @@
 		"Capacitor_SMD:C_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "d28da38e-24f7-506e-84a7-7e135b945705")
-		(at 38 14)
+		(at 17 24)
 		(property
 			"Reference"
 			"C_DI6"
@@ -14159,7 +14159,7 @@
 		"Diode_SMD:D_SOD-123"
 		(layer "B.Cu")
 		(uuid "6a9d9d81-b21e-55e0-ac40-6651fa8a94f8")
-		(at 39 18)
+		(at 17 26)
 		(property
 			"Reference"
 			"D_DI6"
@@ -14482,7 +14482,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "05182d21-9622-5e0e-b75e-f5f4fd454443")
-		(at 41 13.5)
+		(at 17 22)
 		(property
 			"Reference"
 			"R_DI6_S"
@@ -14668,7 +14668,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "6d79bbe8-43bb-52a3-b62b-6f705a04c4ce")
-		(at 45 6)
+		(at 25 18)
 		(property
 			"Reference"
 			"R_DI7_A"
@@ -14854,7 +14854,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "c5d32691-9bed-5139-8f27-1887680ed244")
-		(at 46.5 7.5)
+		(at 25 20)
 		(property
 			"Reference"
 			"R_DI7_B"
@@ -15040,7 +15040,7 @@
 		"Capacitor_SMD:C_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "33d54eb8-becc-57bc-b017-8f227207c7b4")
-		(at 45 15)
+		(at 25 24)
 		(property
 			"Reference"
 			"C_DI7"
@@ -15226,7 +15226,7 @@
 		"Diode_SMD:D_SOD-123"
 		(layer "B.Cu")
 		(uuid "37844946-c403-5c3d-b469-997fbc354258")
-		(at 44.5 17.5)
+		(at 25 26)
 		(property
 			"Reference"
 			"D_DI7"
@@ -15549,7 +15549,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "ea3788aa-894f-5d37-9317-864296c25617")
-		(at 44 13.5)
+		(at 25 22)
 		(property
 			"Reference"
 			"R_DI7_S"
@@ -15735,7 +15735,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "0b76d6fa-e4e1-5503-85dc-d46be1914daa")
-		(at 51 6)
+		(at 33 18)
 		(property
 			"Reference"
 			"R_DI8_A"
@@ -15921,7 +15921,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "506977be-4a72-5057-998b-5eca525b3276")
-		(at 51 9)
+		(at 33 20)
 		(property
 			"Reference"
 			"R_DI8_B"
@@ -16107,7 +16107,7 @@
 		"Capacitor_SMD:C_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "a344e2df-a0d5-5f43-a64e-f05eb5b567f5")
-		(at 51 15)
+		(at 33 24)
 		(property
 			"Reference"
 			"C_DI8"
@@ -16293,7 +16293,7 @@
 		"Diode_SMD:D_SOD-123"
 		(layer "B.Cu")
 		(uuid "772e0695-6969-5403-a402-f14d38ea6d20")
-		(at 50.5 17.5)
+		(at 29 22)
 		(property
 			"Reference"
 			"D_DI8"
@@ -16616,7 +16616,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "59c25cff-3345-5931-8890-9b55cf674bf8")
-		(at 51 12)
+		(at 33 22)
 		(property
 			"Reference"
 			"R_DI8_S"
@@ -16802,7 +16802,7 @@
 		"Package_TO_SOT_SMD:SOT-23"
 		(layer "F.Cu")
 		(uuid "951a9fc2-3768-5e53-bf8d-eb49ef0a5861")
-		(at 79 9)
+		(at 75 11.5)
 		(property
 			"Reference"
 			"Q_DO1_P"
@@ -17438,7 +17438,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "e7364cc1-36b9-5fdb-a41d-375dee0413b4")
-		(at 73 9)
+		(at 76 9)
 		(property
 			"Reference"
 			"R_DO1_B"
@@ -17624,7 +17624,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "9d850d4d-6d3a-5941-938c-1cbcaa36f764")
-		(at 72 5)
+		(at 77.5 7.5)
 		(property
 			"Reference"
 			"R_DO1_PU"
@@ -17810,7 +17810,7 @@
 		"Diode_SMD:D_SOD-123"
 		(layer "B.Cu")
 		(uuid "79768f31-d0f4-56cf-941c-ebf30404787d")
-		(at 76 6)
+		(at 78 5)
 		(property
 			"Reference"
 			"D_DO1_Z"
@@ -18133,7 +18133,7 @@
 		"Fuse:Fuse_1812_4532Metric"
 		(layer "B.Cu")
 		(uuid "c14dd116-eefc-55a0-b326-9aebbd08de68")
-		(at 84 9 -90)
+		(at 86 9 -90)
 		(property
 			"Reference"
 			"F_DO1"
@@ -18319,7 +18319,7 @@
 		"Diode_SMD:D_SMC"
 		(layer "B.Cu")
 		(uuid "ca2f3781-82ed-56d7-9c63-66cb0f24f0d9")
-		(at 84 11.6)
+		(at 84 13)
 		(property
 			"Reference"
 			"D_DO1_FLY"
@@ -19268,7 +19268,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "f2847ebb-e05a-58b8-a836-48602ada4e38")
-		(at 70.5 12)
+		(at 71.5 10)
 		(property
 			"Reference"
 			"R_DO2_B"
@@ -19454,7 +19454,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "f1c63349-86cc-59c9-9fa1-80d01b6dad5c")
-		(at 76 14.5)
+		(at 79 14.5)
 		(property
 			"Reference"
 			"R_DO2_PU"
@@ -19640,7 +19640,7 @@
 		"Diode_SMD:D_SOD-123"
 		(layer "B.Cu")
 		(uuid "92d02ba5-578a-519f-b2ff-b9a2f6fa2ec7")
-		(at 74.5 11)
+		(at 82 14.5)
 		(property
 			"Reference"
 			"D_DO2_Z"
@@ -19963,7 +19963,7 @@
 		"Fuse:Fuse_1812_4532Metric"
 		(layer "B.Cu")
 		(uuid "afdeb090-148d-557c-9b25-cf5828aabeef")
-		(at 84 14.5 -90)
+		(at 86 14.5 -90)
 		(property
 			"Reference"
 			"F_DO2"
@@ -20149,7 +20149,7 @@
 		"Diode_SMD:D_SMC"
 		(layer "B.Cu")
 		(uuid "db46564b-e28b-53d5-a1c0-0d9b253b0530")
-		(at 84 17.1)
+		(at 84 18.5)
 		(property
 			"Reference"
 			"D_DO2_FLY"
@@ -21098,7 +21098,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "e752472d-cadb-595f-aa20-47ec07a185d3")
-		(at 73 20)
+		(at 74.5 21.5)
 		(property
 			"Reference"
 			"R_DO3_B"
@@ -21284,7 +21284,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "2f59f7b4-b246-5170-a190-e31005aa9eb6")
-		(at 74.5 21.5)
+		(at 79 20)
 		(property
 			"Reference"
 			"R_DO3_PU"
@@ -21470,7 +21470,7 @@
 		"Diode_SMD:D_SOD-123"
 		(layer "B.Cu")
 		(uuid "42787358-5d76-543a-b79e-9f52616a68fc")
-		(at 79 20)
+		(at 82 20)
 		(property
 			"Reference"
 			"D_DO3_Z"
@@ -21793,7 +21793,7 @@
 		"Fuse:Fuse_1812_4532Metric"
 		(layer "B.Cu")
 		(uuid "7eb09f70-9504-58ce-8aae-d7a686c29454")
-		(at 84 20 -90)
+		(at 86 20 -90)
 		(property
 			"Reference"
 			"F_DO3"
@@ -21979,7 +21979,7 @@
 		"Diode_SMD:D_SMC"
 		(layer "B.Cu")
 		(uuid "cdb534c1-d26e-5c12-83a0-c4ab3c830b48")
-		(at 84 22.6)
+		(at 84 24)
 		(property
 			"Reference"
 			"D_DO3_FLY"
@@ -22928,7 +22928,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "100cfc35-9188-5add-b9ed-c6bb6921b871")
-		(at 73 25.5)
+		(at 71.5 21.5)
 		(property
 			"Reference"
 			"R_DO4_B"
@@ -23114,7 +23114,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "b971f3a9-5402-57c5-8cc1-b2d7a5a04bb5")
-		(at 74.5 24)
+		(at 79 25.5)
 		(property
 			"Reference"
 			"R_DO4_PU"
@@ -23300,7 +23300,7 @@
 		"Diode_SMD:D_SOD-123"
 		(layer "B.Cu")
 		(uuid "06af4b2d-ea8b-5ba9-921e-9ceee41553f8")
-		(at 79 25.5)
+		(at 82 25.5)
 		(property
 			"Reference"
 			"D_DO4_Z"
@@ -23623,7 +23623,7 @@
 		"Fuse:Fuse_1812_4532Metric"
 		(layer "B.Cu")
 		(uuid "9241b896-d101-50cb-805b-70b6c6f27f6f")
-		(at 84 25.5 -90)
+		(at 86 25.5 -90)
 		(property
 			"Reference"
 			"F_DO4"
@@ -23809,7 +23809,7 @@
 		"Diode_SMD:D_SMC"
 		(layer "B.Cu")
 		(uuid "b83209a9-c47d-5f98-a12e-69928224f898")
-		(at 84 28.1)
+		(at 84 29.5)
 		(property
 			"Reference"
 			"D_DO4_FLY"
@@ -24698,7 +24698,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "04389b09-29af-515f-bb9a-356c931002e8")
-		(at 55 24)
+		(at 48 24)
 		(property
 			"Reference"
 			"R_AI1_S"
@@ -24884,7 +24884,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "f1b19145-fb28-5c57-bd31-236d14a50f24")
-		(at 58 24)
+		(at 55 20)
 		(property
 			"Reference"
 			"R_AI1_F"
@@ -25070,7 +25070,7 @@
 		"Capacitor_SMD:C_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "9e95f30e-b026-59b0-b3e4-0309b5fec88c")
-		(at 58.5 22.5)
+		(at 55 22.5)
 		(property
 			"Reference"
 			"C_AI1_F"
@@ -25256,7 +25256,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "278d12ab-9730-5b47-ae1b-3d6ac354ba20")
-		(at 64 24)
+		(at 57 24)
 		(property
 			"Reference"
 			"R_AI1_D1"
@@ -25442,7 +25442,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "edec6d5e-1e7b-58c9-ba45-cef9f379f23c")
-		(at 67 24)
+		(at 58.5 25.5)
 		(property
 			"Reference"
 			"R_AI1_D2"
@@ -25628,7 +25628,7 @@
 		"Capacitor_SMD:C_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "f6005218-9bc9-526e-8776-b875925dd2c3")
-		(at 71.5 23)
+		(at 58.5 19.5)
 		(property
 			"Reference"
 			"C_AI1_D"
@@ -25814,7 +25814,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "04edab12-adb4-554b-9298-a52f7f060297")
-		(at 55 27)
+		(at 51 30)
 		(property
 			"Reference"
 			"R_AI2_S"
@@ -26000,7 +26000,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "8b5ab2bd-16c4-5be3-9590-602ac9e635a4")
-		(at 58 27)
+		(at 48 30)
 		(property
 			"Reference"
 			"R_AI2_F"
@@ -26186,7 +26186,7 @@
 		"Capacitor_SMD:C_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "520fb0b2-7de7-57a3-9c79-ef9301b77ccd")
-		(at 58.5 25.5)
+		(at 55 25.5)
 		(property
 			"Reference"
 			"C_AI2_F"
@@ -26372,7 +26372,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "eb083ca5-38dc-5d83-af7c-005aab7dad9a")
-		(at 59.5 31.5)
+		(at 57 27)
 		(property
 			"Reference"
 			"R_AI2_D1"
@@ -26558,7 +26558,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "bc54708c-952b-549d-9d6d-19dda22fbe64")
-		(at 62.5 31.5)
+		(at 58.5 28.5)
 		(property
 			"Reference"
 			"R_AI2_D2"
@@ -26744,7 +26744,7 @@
 		"Capacitor_SMD:C_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "f0cc1243-ff90-5884-a2de-5c74e4054c75")
-		(at 65.5 31.5)
+		(at 58.5 22.5)
 		(property
 			"Reference"
 			"C_AI2_D"
@@ -26930,7 +26930,7 @@
 		"Capacitor_SMD:C_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "9d24e6fc-38b1-583f-868b-615b229a1168")
-		(at 58.5 19.5)
+		(at 58.5 21)
 		(property
 			"Reference"
 			"C_U4"
@@ -27116,7 +27116,7 @@
 		"Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
 		(layer "F.Cu")
 		(uuid "1cdc540e-4fbd-58e4-96ca-dec6c54e5bd2")
-		(at 70.5 15.5)
+		(at 73 16)
 		(property
 			"Reference"
 			"U5"
@@ -27489,7 +27489,7 @@
 		"Capacitor_SMD:C_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "61b1115c-7277-54ba-91b5-68ad8de50f9a")
-		(at 71.5 21.5)
+		(at 73 20)
 		(property
 			"Reference"
 			"C11"
@@ -27675,7 +27675,7 @@
 		"Resistor_SMD:R_0603_1608Metric"
 		(layer "B.Cu")
 		(uuid "5a47e33e-f0e6-55c2-863f-98d2fd25919f")
-		(at 76 30)
+		(at 73 33)
 		(property
 			"Reference"
 			"R_TERM"
@@ -28122,7 +28122,7 @@
 		"Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical"
 		(layer "F.Cu")
 		(uuid "b05d9483-0cfa-5b62-ba2c-6560bf8b22cf")
-		(at 55 29.725)
+		(at 64 29.225)
 		(property
 			"Reference"
 			"J10"
@@ -28741,7 +28741,7 @@
 		"Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical"
 		(layer "F.Cu")
 		(uuid "8ed868d4-89f2-5803-b2e1-bbc93260e1ce")
-		(at 72 28.46)
+		(at 72.5 24.96)
 		(property
 			"Reference"
 			"J8"
@@ -30244,7 +30244,7 @@
 		"TestPoint:TestPoint_Pad_D1.5mm"
 		(layer "B.Cu")
 		(uuid "0b57e1f0-1204-598d-8bbc-2abc6e70c479")
-		(at 10 33.8)
+		(at 10.5 33.3)
 		(property
 			"Reference"
 			"TP2"
@@ -31204,30 +31204,30 @@
 		)
 		(polygon
 			(pts
-				(xy 86.25 34.5)
-				(xy 86.1563 35.2118)
-				(xy 85.8816 35.875)
-				(xy 85.4445 36.4445)
-				(xy 84.875 36.8816)
-				(xy 84.2118 37.1563)
-				(xy 83.5 37.25)
-				(xy 82.7882 37.1563)
-				(xy 82.125 36.8816)
-				(xy 81.5555 36.4445)
-				(xy 81.1184 35.875)
-				(xy 80.8437 35.2118)
-				(xy 80.75 34.5)
-				(xy 80.8437 33.7882)
-				(xy 81.1184 33.125)
-				(xy 81.5555 32.5555)
-				(xy 82.125 32.1184)
-				(xy 82.7882 31.8437)
-				(xy 83.5 31.75)
-				(xy 84.2118 31.8437)
-				(xy 84.875 32.1184)
-				(xy 85.4445 32.5555)
-				(xy 85.8816 33.125)
-				(xy 86.1563 33.7882)
+				(xy 88.75 32)
+				(xy 88.6563 32.7118)
+				(xy 88.3816 33.375)
+				(xy 87.9445 33.9445)
+				(xy 87.375 34.3816)
+				(xy 86.7118 34.6563)
+				(xy 86 34.75)
+				(xy 85.2882 34.6563)
+				(xy 84.625 34.3816)
+				(xy 84.0555 33.9445)
+				(xy 83.6184 33.375)
+				(xy 83.3437 32.7118)
+				(xy 83.25 32)
+				(xy 83.3437 31.2882)
+				(xy 83.6184 30.625)
+				(xy 84.0555 30.0555)
+				(xy 84.625 29.6184)
+				(xy 85.2882 29.3437)
+				(xy 86 29.25)
+				(xy 86.7118 29.3437)
+				(xy 87.375 29.6184)
+				(xy 87.9445 30.0555)
+				(xy 88.3816 30.625)
+				(xy 88.6563 31.2882)
 			)
 		)
 	)

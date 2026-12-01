@@ -90,14 +90,14 @@ priority = "hard"
 
 [components.R_UV_T]
 x = 10.000
-y = 24.000
+y = 29.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_UV_B]
 x = 13.000
-y = 24.000
+y = 29.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
@@ -111,7 +111,7 @@ priority = "hard"
 
 [components.R_RT]
 x = 16.000
-y = 24.000
+y = 29.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
@@ -139,28 +139,28 @@ priority = "hard"
 
 [components.R_FB_T]
 x = 19.000
-y = 24.000
+y = 29.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_FB_B]
 x = 22.000
-y = 24.000
+y = 29.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.C_FB]
 x = 25.000
-y = 24.000
+y = 29.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_PG]
 x = 28.000
-y = 24.000
+y = 29.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
@@ -208,15 +208,15 @@ layer = "bottom"
 priority = "hard"
 
 [components.R_RST]
-x = 33.000
-y = 24.000
+x = 34.000
+y = 29.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.C_RST]
-x = 36.000
-y = 24.000
+x = 37.000
+y = 29.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
@@ -251,280 +251,280 @@ priority = "hard"
 
 [components.R_DI1_A]
 x = 9.000
-y = 6.000
+y = 5.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_DI1_B]
 x = 9.000
-y = 9.000
+y = 7.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.C_DI1]
 x = 9.000
-y = 15.000
+y = 11.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.D_DI1]
 x = 9.000
-y = 18.000
+y = 13.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_DI1_S]
 x = 9.000
-y = 12.000
+y = 9.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_DI2_A]
-x = 15.000
-y = 6.000
+x = 17.000
+y = 5.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_DI2_B]
-x = 15.000
-y = 9.000
+x = 17.000
+y = 7.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.C_DI2]
-x = 15.000
-y = 15.000
+x = 17.000
+y = 11.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.D_DI2]
-x = 15.000
-y = 18.000
+x = 17.000
+y = 13.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_DI2_S]
-x = 15.000
-y = 12.000
+x = 17.000
+y = 9.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_DI3_A]
-x = 21.000
-y = 6.000
+x = 25.000
+y = 5.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_DI3_B]
-x = 21.000
-y = 9.000
+x = 25.000
+y = 7.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.C_DI3]
-x = 21.000
-y = 15.000
+x = 25.000
+y = 11.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.D_DI3]
-x = 21.000
-y = 18.000
+x = 25.000
+y = 13.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_DI3_S]
-x = 21.000
-y = 12.000
+x = 25.000
+y = 9.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_DI4_A]
-x = 27.000
-y = 6.000
+x = 33.000
+y = 5.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_DI4_B]
-x = 27.000
-y = 9.000
+x = 33.000
+y = 7.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.C_DI4]
-x = 27.000
-y = 15.000
+x = 33.000
+y = 11.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.D_DI4]
-x = 27.000
-y = 18.000
+x = 33.000
+y = 13.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_DI4_S]
-x = 27.000
-y = 12.000
+x = 33.000
+y = 9.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_DI5_A]
-x = 33.000
-y = 6.000
+x = 9.000
+y = 18.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_DI5_B]
-x = 33.000
-y = 9.000
+x = 9.000
+y = 20.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.C_DI5]
-x = 33.000
-y = 15.000
+x = 9.000
+y = 24.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.D_DI5]
-x = 33.000
-y = 18.000
+x = 9.000
+y = 26.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_DI5_S]
-x = 33.000
-y = 12.000
+x = 9.000
+y = 22.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_DI6_A]
-x = 39.000
-y = 6.000
+x = 17.000
+y = 18.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_DI6_B]
-x = 39.000
-y = 9.000
+x = 17.000
+y = 20.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.C_DI6]
-x = 39.000
-y = 15.000
+x = 17.000
+y = 24.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.D_DI6]
-x = 39.000
-y = 18.000
+x = 17.000
+y = 26.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_DI6_S]
-x = 39.000
-y = 12.000
+x = 17.000
+y = 22.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_DI7_A]
-x = 45.000
-y = 6.000
+x = 25.000
+y = 18.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_DI7_B]
-x = 45.000
-y = 9.000
+x = 25.000
+y = 20.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.C_DI7]
-x = 45.000
-y = 15.000
+x = 25.000
+y = 24.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.D_DI7]
-x = 45.000
-y = 18.000
+x = 25.000
+y = 26.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_DI7_S]
-x = 45.000
-y = 12.000
+x = 25.000
+y = 22.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_DI8_A]
-x = 51.000
-y = 6.000
-rotation = 0
-layer = "bottom"
-priority = "hard"
-
-[components.R_DI8_B]
-x = 51.000
-y = 9.000
-rotation = 0
-layer = "bottom"
-priority = "hard"
-
-[components.C_DI8]
-x = 51.000
-y = 15.000
-rotation = 0
-layer = "bottom"
-priority = "hard"
-
-[components.D_DI8]
-x = 51.000
+x = 33.000
 y = 18.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
+[components.R_DI8_B]
+x = 33.000
+y = 20.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.C_DI8]
+x = 33.000
+y = 24.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.D_DI8]
+x = 33.000
+y = 26.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
 [components.R_DI8_S]
-x = 51.000
-y = 12.000
+x = 33.000
+y = 22.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
@@ -544,28 +544,28 @@ layer = "top"
 priority = "hard"
 
 [components.R_DO1_B]
-x = 73.000
-y = 9.000
-rotation = 0
-layer = "bottom"
-priority = "hard"
-
-[components.R_DO1_PU]
 x = 76.000
 y = 9.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
-[components.D_DO1_Z]
+[components.R_DO1_PU]
 x = 79.000
 y = 9.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
+[components.D_DO1_Z]
+x = 82.000
+y = 9.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
 [components.F_DO1]
-x = 84.000
+x = 86.000
 y = 9.000
 rotation = 90
 layer = "bottom"
@@ -573,7 +573,7 @@ priority = "hard"
 
 [components.D_DO1_FLY]
 x = 84.000
-y = 11.600
+y = 13.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
@@ -593,28 +593,28 @@ layer = "top"
 priority = "hard"
 
 [components.R_DO2_B]
-x = 73.000
-y = 14.500
-rotation = 0
-layer = "bottom"
-priority = "hard"
-
-[components.R_DO2_PU]
 x = 76.000
 y = 14.500
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
-[components.D_DO2_Z]
+[components.R_DO2_PU]
 x = 79.000
 y = 14.500
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
+[components.D_DO2_Z]
+x = 82.000
+y = 14.500
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
 [components.F_DO2]
-x = 84.000
+x = 86.000
 y = 14.500
 rotation = 90
 layer = "bottom"
@@ -622,7 +622,7 @@ priority = "hard"
 
 [components.D_DO2_FLY]
 x = 84.000
-y = 17.100
+y = 18.500
 rotation = 0
 layer = "bottom"
 priority = "hard"
@@ -642,28 +642,28 @@ layer = "top"
 priority = "hard"
 
 [components.R_DO3_B]
-x = 73.000
-y = 20.000
-rotation = 0
-layer = "bottom"
-priority = "hard"
-
-[components.R_DO3_PU]
 x = 76.000
 y = 20.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
-[components.D_DO3_Z]
+[components.R_DO3_PU]
 x = 79.000
 y = 20.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
+[components.D_DO3_Z]
+x = 82.000
+y = 20.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
 [components.F_DO3]
-x = 84.000
+x = 86.000
 y = 20.000
 rotation = 90
 layer = "bottom"
@@ -671,7 +671,7 @@ priority = "hard"
 
 [components.D_DO3_FLY]
 x = 84.000
-y = 22.600
+y = 24.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
@@ -691,28 +691,28 @@ layer = "top"
 priority = "hard"
 
 [components.R_DO4_B]
-x = 73.000
-y = 25.500
-rotation = 0
-layer = "bottom"
-priority = "hard"
-
-[components.R_DO4_PU]
 x = 76.000
 y = 25.500
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
-[components.D_DO4_Z]
+[components.R_DO4_PU]
 x = 79.000
 y = 25.500
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
+[components.D_DO4_Z]
+x = 82.000
+y = 25.500
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
 [components.F_DO4]
-x = 84.000
+x = 86.000
 y = 25.500
 rotation = 90
 layer = "bottom"
@@ -720,7 +720,7 @@ priority = "hard"
 
 [components.D_DO4_FLY]
 x = 84.000
-y = 28.100
+y = 29.500
 rotation = 0
 layer = "bottom"
 priority = "hard"
@@ -740,84 +740,84 @@ layer = "top"
 priority = "hard"
 
 [components.R_AI1_S]
-x = 55.000
+x = 48.000
 y = 24.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_AI1_F]
-x = 58.000
+x = 51.000
 y = 24.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.C_AI1_F]
-x = 61.000
+x = 54.000
 y = 24.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_AI1_D1]
-x = 64.000
+x = 57.000
 y = 24.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_AI1_D2]
-x = 67.000
+x = 60.000
 y = 24.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.C_AI1_D]
-x = 70.000
+x = 63.000
 y = 24.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_AI2_S]
-x = 55.000
+x = 48.000
 y = 27.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_AI2_F]
-x = 58.000
+x = 51.000
 y = 27.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.C_AI2_F]
-x = 61.000
+x = 54.000
 y = 27.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_AI2_D1]
-x = 64.000
+x = 57.000
 y = 27.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_AI2_D2]
-x = 67.000
+x = 60.000
 y = 27.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.C_AI2_D]
-x = 70.000
+x = 63.000
 y = 27.000
 rotation = 0
 layer = "bottom"
@@ -859,7 +859,7 @@ layer = "top"
 priority = "hard"
 
 [components.J10]
-x = 50.000
+x = 64.000
 y = 29.225
 rotation = 0
 layer = "top"
