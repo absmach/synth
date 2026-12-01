@@ -134,6 +134,13 @@ jobs:
           cargo nextest run --workspace --locked \
             --partition count:${{ matrix.shard }}/3
 
+      # `nextest` skips `#[ignore]`d tests, and this one runs a minutes-long
+      # `synth validate` on the CM4 carrier. Run it alone so the triage in
+      # docs/verification/syn-407-cm4-carrier-erc-triage.md stays true.
+      - name: Run the pinned CM4 carrier ERC triage
+        if: matrix.shard == 1
+        run: cargo test -p synth-cli --locked --test cm4_carrier_board -- --ignored the_synth_erc_triage_is_pinned
+
       - name: Run doctests
         if: matrix.shard == 1
         run: cargo test --workspace --locked --doc
