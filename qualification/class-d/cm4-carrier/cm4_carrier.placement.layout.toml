@@ -1352,7 +1352,7 @@ timestamp = "2026-11-03T00:00:00+00:00"
 [components.J_CAM]
 x = 6.00
 y = 32.00
-rotation = 90
+rotation = 270
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
@@ -1360,7 +1360,7 @@ timestamp = "2026-11-03T00:00:00+00:00"
 [components.J_DSI]
 x = 6.00
 y = 14.40
-rotation = 90
+rotation = 270
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
