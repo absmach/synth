@@ -27,8 +27,8 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.R_G1]
-x = 18.98
-y = 51.23
+x = 70.49
+y = 27.00
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -51,16 +51,16 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C2]
-x = 19.80
-y = 45.65
-rotation = 0
+x = 77.87
+y = 46.70
+rotation = 180
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C3]
-x = 23.48
-y = 51.23
+x = 91.87
+y = 29.70
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -75,8 +75,8 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_AUX]
-x = 25.80
-y = 45.65
+x = 34.85
+y = 62.13
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -91,8 +91,8 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.R_UV_T]
-x = 32.48
-y = 51.23
+x = 95.12
+y = 29.70
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -107,17 +107,17 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_VCC]
-x = 41.48
-y = 51.23
-rotation = 0
+x = 22.90
+y = 62.88
+rotation = 180
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_BOOT]
-x = 45.98
-y = 51.23
-rotation = 0
+x = 23.65
+y = 54.37
+rotation = 270
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
@@ -131,56 +131,56 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_OUT1]
-x = 31.80
-y = 45.65
-rotation = 0
+x = 53.90
+y = 47.79
+rotation = 180
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_OUT2]
-x = 64.80
-y = 45.65
+x = 64.40
+y = 45.04
 rotation = 0
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_OUT3]
-x = 50.48
-y = 51.23
+x = 61.91
+y = 19.32
 rotation = 0
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.R_FB_T]
-x = 54.98
-y = 51.23
-rotation = 0
+x = 20.65
+y = 65.41
+rotation = 270
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.R_FB_B]
-x = 59.48
-y = 51.23
-rotation = 0
+x = 22.40
+y = 65.41
+rotation = 90
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_FF]
-x = 63.98
-y = 52.73
-rotation = 0
+x = 19.65
+y = 62.91
+rotation = 180
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.R_PG]
-x = 68.48
-y = 52.73
+x = 27.85
+y = 54.62
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -195,9 +195,9 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.R_PWR]
-x = 72.98
-y = 52.73
-rotation = 0
+x = 62.91
+y = 42.07
+rotation = 90
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
@@ -220,33 +220,33 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_IN2_1]
-x = 70.80
-y = 47.15
+x = 34.85
+y = 64.63
 rotation = 0
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_IN2_2]
-x = 77.48
-y = 52.73
-rotation = 0
+x = 33.35
+y = 53.38
+rotation = 270
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.R_RT2]
-x = 18.98
-y = 54.23
-rotation = 0
+x = 29.10
+y = 63.41
+rotation = 180
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_BOOT2]
-x = 23.48
-y = 54.23
-rotation = 0
+x = 37.90
+y = 54.12
+rotation = 180
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
@@ -260,9 +260,9 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_OUT4]
-x = 76.80
-y = 47.15
-rotation = 0
+x = 71.16
+y = 46.82
+rotation = 180
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
@@ -276,41 +276,41 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_OUT6]
-x = 27.98
-y = 54.23
+x = 11.80
+y = 15.40
 rotation = 0
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.R_FB2_T]
-x = 66.98
-y = 55.73
-rotation = 0
+x = 38.65
+y = 65.91
+rotation = 270
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.R_FB2_B]
-x = 71.48
-y = 55.73
-rotation = 0
+x = 40.40
+y = 63.16
+rotation = 90
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_FF2]
-x = 75.98
-y = 55.73
-rotation = 0
+x = 38.65
+y = 62.66
+rotation = 90
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.R_PG2]
-x = 66.98
-y = 58.73
-rotation = 0
+x = 40.40
+y = 52.88
+rotation = 90
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
@@ -349,33 +349,33 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_IN3_1]
-x = 19.80
-y = 48.65
-rotation = 0
+x = 30.85
+y = 53.13
+rotation = 270
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_IN3_2]
-x = 75.98
-y = 58.73
-rotation = 0
+x = 31.60
+y = 64.13
+rotation = 90
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.R_RT3]
-x = 2.48
-y = 60.23
-rotation = 0
+x = 49.35
+y = 65.91
+rotation = 90
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_BOOT3]
-x = 6.98
-y = 60.23
-rotation = 0
+x = 54.65
+y = 53.37
+rotation = 270
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
@@ -389,9 +389,9 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_OUT7]
-x = 25.80
-y = 48.65
-rotation = 0
+x = 75.02
+y = 16.85
+rotation = 270
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
@@ -405,41 +405,41 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_OUT9]
-x = 11.48
-y = 60.23
-rotation = 0
+x = 74.52
+y = 12.85
+rotation = 270
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.R_FB3_T]
-x = 2.48
-y = 63.23
-rotation = 0
+x = 52.90
+y = 53.41
+rotation = 90
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.R_FB3_B]
-x = 15.98
-y = 63.23
-rotation = 0
+x = 52.15
+y = 65.91
+rotation = 90
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_FF3]
-x = 20.48
-y = 63.23
-rotation = 0
+x = 53.90
+y = 65.91
+rotation = 90
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.R_PG3]
-x = 35.48
-y = 63.23
-rotation = 0
+x = 56.40
+y = 52.88
+rotation = 90
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
@@ -566,9 +566,9 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_GEN]
-x = 39.98
-y = 63.23
-rotation = 0
+x = 62.80
+y = 38.79
+rotation = 270
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
@@ -702,16 +702,16 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_X1]
-x = 29.48
-y = 64.73
-rotation = 0
+x = 57.00
+y = 18.31
+rotation = 270
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_X2]
-x = 2.48
-y = 66.23
+x = 53.75
+y = 11.81
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -726,56 +726,56 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_HUB1]
-x = 20.48
-y = 66.23
-rotation = 0
+x = 11.05
+y = 26.15
+rotation = 90
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_HUB2]
-x = 33.98
-y = 66.23
-rotation = 0
+x = 11.05
+y = 29.40
+rotation = 90
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_HUB3]
-x = 38.48
-y = 66.23
-rotation = 0
+x = 74.41
+y = 47.07
+rotation = 90
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_HUB4]
-x = 37.80
-y = 48.65
-rotation = 0
+x = 11.55
+y = 22.15
+rotation = 90
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_CRFILT]
-x = 42.98
-y = 66.23
-rotation = 0
+x = 48.75
+y = 18.44
+rotation = 270
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_PLLFILT]
-x = 47.48
-y = 66.23
-rotation = 0
+x = 55.25
+y = 18.56
+rotation = 270
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.R_CFG0]
-x = 51.98
-y = 66.23
+x = 66.19
+y = 27.00
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -838,8 +838,8 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_RESET]
-x = 38.48
-y = 69.23
+x = 57.44
+y = 28.50
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -886,97 +886,97 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_USB1]
-x = 85.20
-y = 6.48
-rotation = 0
+x = 84.47
+y = 69.50
+rotation = 90
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_USB2]
-x = 89.70
-y = 6.48
+x = 59.44
+y = 34.32
 rotation = 0
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_USB3]
-x = 70.20
-y = 40.98
+x = 66.44
+y = 20.57
 rotation = 0
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_USB4]
-x = 49.20
-y = 48.48
-rotation = 0
+x = 85.69
+y = 35.07
+rotation = 90
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_USB1B]
-x = 47.48
-y = 69.23
-rotation = 0
+x = 86.47
+y = 69.25
+rotation = 90
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_USB2B]
-x = 51.98
-y = 69.23
-rotation = 0
+x = 54.19
+y = 28.57
+rotation = 180
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_USB3B]
-x = 56.48
-y = 69.23
-rotation = 0
+x = 61.94
+y = 28.57
+rotation = 180
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_USB4B]
-x = 83.48
-y = 69.23
+x = 78.69
+y = 28.57
 rotation = 0
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_CT1]
-x = 87.98
-y = 69.23
-rotation = 0
+x = 49.94
+y = 33.97
+rotation = 180
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_CT2]
-x = 92.48
-y = 69.23
-rotation = 0
+x = 55.94
+y = 33.97
+rotation = 180
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_CT3]
-x = 96.98
-y = 69.23
-rotation = 0
+x = 62.94
+y = 34.72
+rotation = 90
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_CT4]
-x = 24.98
-y = 70.73
-rotation = 0
+x = 76.19
+y = 27.72
+rotation = 270
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
@@ -1046,9 +1046,9 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_TCT]
-x = 29.48
-y = 70.73
-rotation = 0
+x = 75.46
+y = 20.96
+rotation = 180
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
@@ -1150,41 +1150,41 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_HDMI1]
-x = 53.70
-y = 48.48
+x = 88.44
+y = 29.32
 rotation = 0
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_HDMI2]
-x = 2.48
-y = 72.23
-rotation = 0
+x = 82.94
+y = 28.57
+rotation = 180
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_HDMI_CT]
-x = 15.98
-y = 72.23
-rotation = 0
+x = 85.69
+y = 31.47
+rotation = 270
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.R_HDMI_SDA]
-x = 20.48
-y = 72.23
-rotation = 0
+x = 79.52
+y = 49.50
+rotation = 180
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.R_HDMI_SCL]
-x = 33.98
-y = 72.23
-rotation = 0
+x = 80.27
+y = 52.00
+rotation = 90
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
@@ -1214,17 +1214,17 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_HDMI_VCCA]
-x = 51.98
-y = 72.23
+x = 11.80
+y = 18.90
 rotation = 0
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_HDMI_VCCB]
-x = 56.48
-y = 72.23
-rotation = 0
+x = 50.91
+y = 28.57
+rotation = 180
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
@@ -1246,81 +1246,81 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_SD1]
-x = 43.80
-y = 48.65
-rotation = 0
+x = 70.44
+y = 40.57
+rotation = 180
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_SD_IN]
-x = 83.48
-y = 72.23
-rotation = 0
+x = 11.05
+y = 12.90
+rotation = 270
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_SD2]
-x = 87.98
-y = 72.23
-rotation = 0
+x = 73.69
+y = 26.82
+rotation = 180
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_SD_CT]
-x = 92.48
-y = 72.23
-rotation = 0
+x = 73.44
+y = 35.97
+rotation = 270
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.R_SD_CMD]
-x = 96.98
-y = 72.23
-rotation = 0
+x = 5.90
+y = 60.26
+rotation = 270
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.R_SD_DAT0]
-x = 8.48
-y = 73.73
+x = 5.15
+y = 41.60
 rotation = 0
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.R_SD_DAT1]
-x = 24.98
-y = 73.73
-rotation = 0
+x = 17.40
+y = 46.01
+rotation = 180
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.R_SD_DAT2]
-x = 29.48
-y = 73.73
-rotation = 0
+x = 4.15
+y = 60.20
+rotation = 270
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.R_SD_DAT3]
-x = 12.98
-y = 75.23
-rotation = 0
+x = 7.65
+y = 60.10
+rotation = 270
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.R_SD_PWR]
-x = 17.48
-y = 75.23
-rotation = 0
+x = 67.91
+y = 47.22
+rotation = 270
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
@@ -1366,17 +1366,17 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_CAM]
-x = 33.98
-y = 75.23
+x = 11.80
+y = 17.15
 rotation = 0
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_DSI]
-x = 38.48
-y = 75.23
-rotation = 0
+x = 8.05
+y = 4.65
+rotation = 180
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
@@ -1438,33 +1438,33 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_RTC]
-x = 42.98
-y = 75.23
+x = 49.48
+y = 11.25
 rotation = 0
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.R_RTC_SDA]
-x = 47.48
-y = 75.23
-rotation = 0
+x = 11.05
+y = 32.65
+rotation = 270
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.R_RTC_SCL]
-x = 51.98
-y = 75.23
-rotation = 0
+x = 63.02
+y = 9.75
+rotation = 90
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.R_RTC_INT]
-x = 56.48
-y = 75.23
-rotation = 0
+x = 63.02
+y = 6.50
+rotation = 270
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
