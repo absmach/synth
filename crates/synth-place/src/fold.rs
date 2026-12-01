@@ -2262,24 +2262,49 @@ mod tests {
         // the plain long-axis rule: the opening must face out of the board.
         // Without this branch the fold would seat the jack facing along the
         // wall, which looks docked but has its plug pointing into the board.
+        //
+        // The expectation is derived from geometry, not from
+        // `rotation_for_mating_edge`, so a wrong angle convention fails here:
+        // turn the face's local direction by the part's final quarter turns
+        // ((x, y) -> (y, -x) per quarter, KiCad's y-down frame) and require it
+        // to equal the wall's outward normal. A jack that already carries a
+        // quarter turn checks that the fold's turn is relative to it.
+        fn turned((x, y): (i8, i8), quarters: u8) -> (i8, i8) {
+            (0..quarters % 4).fold((x, y), |(x, y), _| (y, -x))
+        }
+        let local = |face| match face {
+            MatingFace::Top => (0, -1),
+            MatingFace::Right => (1, 0),
+            MatingFace::Bottom => (0, 1),
+            MatingFace::Left => (-1, 0),
+        };
+        let outward = [
+            (TOP, (0, -1)),
+            (RIGHT, (1, 0)),
+            (BOTTOM, (0, 1)),
+            (LEFT, (-1, 0)),
+        ];
+
         let mut jack = piece(0, "jack", 0.0, 0.0, 5.0, 5.0);
         jack.part = "jack".to_string();
-        jack.hint = Some(TOP);
-        jack.hint_hard = true;
-        for face in [
-            MatingFace::Top,
-            MatingFace::Right,
-            MatingFace::Bottom,
-            MatingFace::Left,
-        ] {
-            jack.mating = Some(face);
-            let expected =
-                (rotation_for_mating_edge(face, BoardEdge::Top).degrees() / 90).rem_euclid(4) as u8;
-            assert_eq!(
-                connector_turn(&jack, TOP),
-                expected,
-                "{face:?} must face out of the top wall"
-            );
+        for quarter in 0..4 {
+            jack.quarter = quarter;
+            for (wall, normal) in outward {
+                for face in [
+                    MatingFace::Top,
+                    MatingFace::Right,
+                    MatingFace::Bottom,
+                    MatingFace::Left,
+                ] {
+                    jack.mating = Some(face);
+                    let turn = connector_turn(&jack, wall);
+                    assert_eq!(
+                        turned(local(face), quarter + turn),
+                        normal,
+                        "{face:?} face, pre-turned {quarter}, must open out of wall {wall}"
+                    );
+                }
+            }
         }
     }
 
