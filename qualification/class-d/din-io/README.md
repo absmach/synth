@@ -46,9 +46,10 @@ field side.
 | Outline | 90 x 36 mm, four copper layers, `jlcpcb` profile |
 | Parts in the BOM | 134 lines |
 | Parts placed in the CPL | 134 |
-| Placement | double-sided: 40 parts on top, 94 on the bottom |
+| Placement | double-sided: 41 parts on top, 93 on the bottom |
 | Field headers | pin rows 2.5 mm from the board edge: `J2` left, `J4`/`J7` right, `J6`/`J8`/`J9`/`J10` bottom |
 | Silkscreen | every non-IC reference label is hidden; only `U1`..`U5` are printed |
+| Through-hole keepout | each header and mounting hole reserves its courtyard on **both** sides, so no bottom part sits under one; the placer reports the top-under-bottom direction too |
 | Nets | 70 declared nets; 40 connected and 28 open in the current route |
 | Routing | `NOT_READY`; FastRoute 40 connected / 28 open; KRT timed out at 1200 s |
 | Board file | `kicad/din_io.kicad_pcb` is the un-routed baseline, not a released route |
@@ -63,7 +64,11 @@ and the passives, PTCs, flybacks, small diodes and all test points on the
 bottom. This board therefore needs double-sided assembly and a two-side CPL.
 The header pin rows sit about 2.5 mm from their board edge. All non-IC
 reference labels are hidden from the silkscreen, so the board reads as
-functional blocks rather than a refdes grid.
+functional blocks rather than a refdes grid. Through-hole parts reserve
+their courtyard on both sides; the bottom placement keeps out of those
+keepouts. The placer flags both directions of that rule
+(`a_bottom_part_under_a_through_hole_connector_is_reported` and
+`a_top_part_over_a_bottom_through_hole_connector_is_reported`).
 The bottom-side support depends on #544.
 
 ### Checks

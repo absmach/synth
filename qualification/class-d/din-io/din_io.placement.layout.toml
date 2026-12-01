@@ -47,7 +47,7 @@ layer = "top"
 priority = "hard"
 
 [components.D1]
-x = 18.000
+x = 20.000
 y = 7.000
 rotation = 0
 layer = "top"
@@ -61,14 +61,14 @@ layer = "top"
 priority = "hard"
 
 [components.C1]
-x = 30.000
+x = 31.000
 y = 7.000
 rotation = 0
 layer = "top"
 priority = "hard"
 
 [components.C2]
-x = 39.000
+x = 40.000
 y = 4.000
 rotation = 0
 layer = "top"
@@ -89,29 +89,29 @@ layer = "top"
 priority = "hard"
 
 [components.R_UV_T]
-x = 10.000
-y = 29.000
+x = 12.000
+y = 28.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_UV_B]
-x = 13.000
-y = 29.000
+x = 15.000
+y = 28.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.C4]
-x = 45.000
-y = 31.000
+x = 46.000
+y = 14.000
 rotation = 0
-layer = "bottom"
+layer = "top"
 priority = "hard"
 
 [components.R_RT]
-x = 16.000
-y = 29.000
+x = 18.000
+y = 28.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
@@ -138,29 +138,29 @@ layer = "top"
 priority = "hard"
 
 [components.R_FB_T]
-x = 19.000
-y = 29.000
+x = 21.000
+y = 28.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_FB_B]
-x = 22.000
-y = 29.000
+x = 24.000
+y = 28.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.C_FB]
-x = 25.000
-y = 29.000
+x = 27.000
+y = 28.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_PG]
-x = 28.000
-y = 29.000
+x = 30.000
+y = 28.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
@@ -208,22 +208,22 @@ layer = "bottom"
 priority = "hard"
 
 [components.R_RST]
-x = 34.000
-y = 29.000
+x = 33.000
+y = 28.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.C_RST]
-x = 37.000
-y = 29.000
+x = 36.000
+y = 28.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.SW1]
-x = 37.000
-y = 29.000
+x = 30.000
+y = 25.000
 rotation = 0
 layer = "top"
 priority = "hard"
@@ -236,8 +236,8 @@ layer = "top"
 priority = "hard"
 
 [components.J3]
-x = 32.000
-y = 29.725
+x = 36.000
+y = 30.725
 rotation = 0
 layer = "top"
 priority = "hard"
@@ -530,197 +530,197 @@ layer = "bottom"
 priority = "hard"
 
 [components.Q_DO1_P]
-x = 79.000
-y = 9.000
+x = 77.000
+y = 9.800
 rotation = 0
 layer = "top"
 priority = "hard"
 
 [components.Q_DO1_N]
-x = 81.730
-y = 9.360
+x = 80.730
+y = 10.160
 rotation = 0
 layer = "top"
 priority = "hard"
 
 [components.R_DO1_B]
-x = 76.000
-y = 9.000
+x = 57.000
+y = 7.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_DO1_PU]
-x = 79.000
-y = 9.000
+x = 60.500
+y = 7.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.D_DO1_Z]
-x = 82.000
-y = 9.000
+x = 64.500
+y = 7.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.F_DO1]
-x = 86.000
-y = 9.000
-rotation = 90
+x = 80.000
+y = 7.000
+rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.D_DO1_FLY]
-x = 84.000
-y = 13.000
+x = 72.000
+y = 9.600
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.Q_DO2_P]
-x = 79.000
-y = 14.000
+x = 77.000
+y = 14.800
 rotation = 0
 layer = "top"
 priority = "hard"
 
 [components.Q_DO2_N]
-x = 81.730
-y = 14.360
+x = 80.730
+y = 15.160
 rotation = 0
 layer = "top"
 priority = "hard"
 
 [components.R_DO2_B]
-x = 76.000
+x = 57.000
 y = 14.500
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_DO2_PU]
-x = 79.000
+x = 60.500
 y = 14.500
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.D_DO2_Z]
-x = 82.000
+x = 64.500
 y = 14.500
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.F_DO2]
-x = 86.000
+x = 80.000
 y = 14.500
-rotation = 90
+rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.D_DO2_FLY]
-x = 84.000
-y = 18.500
+x = 72.000
+y = 17.100
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.Q_DO3_P]
-x = 79.000
-y = 19.000
+x = 77.000
+y = 19.800
 rotation = 0
 layer = "top"
 priority = "hard"
 
 [components.Q_DO3_N]
-x = 81.730
-y = 19.360
+x = 80.730
+y = 20.160
 rotation = 0
 layer = "top"
 priority = "hard"
 
 [components.R_DO3_B]
-x = 76.000
-y = 20.000
+x = 57.000
+y = 22.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_DO3_PU]
-x = 79.000
-y = 20.000
+x = 60.500
+y = 22.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.D_DO3_Z]
-x = 82.000
-y = 20.000
+x = 64.500
+y = 22.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.F_DO3]
-x = 86.000
-y = 20.000
-rotation = 90
+x = 80.000
+y = 22.000
+rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.D_DO3_FLY]
-x = 84.000
-y = 24.000
+x = 72.000
+y = 24.600
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.Q_DO4_P]
-x = 79.000
-y = 24.000
+x = 77.000
+y = 24.800
 rotation = 0
 layer = "top"
 priority = "hard"
 
 [components.Q_DO4_N]
-x = 81.730
-y = 24.360
+x = 80.730
+y = 25.160
 rotation = 0
 layer = "top"
 priority = "hard"
 
 [components.R_DO4_B]
-x = 76.000
-y = 25.500
+x = 57.000
+y = 29.500
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_DO4_PU]
-x = 79.000
-y = 25.500
+x = 60.500
+y = 29.500
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.D_DO4_Z]
-x = 82.000
-y = 25.500
+x = 64.500
+y = 29.500
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.F_DO4]
-x = 86.000
-y = 25.500
-rotation = 90
+x = 80.000
+y = 29.500
+rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.D_DO4_FLY]
-x = 84.000
-y = 29.500
+x = 72.000
+y = 32.100
 rotation = 0
 layer = "bottom"
 priority = "hard"
@@ -733,8 +733,8 @@ layer = "top"
 priority = "hard"
 
 [components.U4]
-x = 61.195
-y = 21.190
+x = 56.195
+y = 19.190
 rotation = 0
 layer = "top"
 priority = "hard"
@@ -824,29 +824,29 @@ layer = "bottom"
 priority = "hard"
 
 [components.C_U4]
-x = 60.000
-y = 21.000
+x = 50.000
+y = 18.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.U5]
-x = 73.000
+x = 69.000
 y = 16.000
 rotation = 0
 layer = "top"
 priority = "hard"
 
 [components.C11]
-x = 73.000
-y = 20.000
+x = 56.000
+y = 18.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.R_TERM]
-x = 76.000
-y = 30.000
+x = 44.000
+y = 32.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
@@ -859,98 +859,98 @@ layer = "top"
 priority = "hard"
 
 [components.J10]
-x = 64.000
-y = 29.225
+x = 46.000
+y = 2.725
 rotation = 0
 layer = "top"
 priority = "hard"
 
 [components.D_RS]
-x = 81.000
-y = 30.000
+x = 50.000
+y = 32.000
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.J8]
-x = 74.000
-y = 26.460
-rotation = 0
+x = 73.460
+y = 2.500
+rotation = 90
 layer = "top"
 priority = "hard"
 
 [components.J9]
-x = 78.000
-y = 23.420
-rotation = 0
+x = 54.920
+y = 2.500
+rotation = 90
 layer = "top"
 priority = "hard"
 
 [components.D_PWR]
-x = 68.000
-y = 4.000
+x = 72.000
+y = 6.000
 rotation = 0
 layer = "top"
 priority = "hard"
 
 [components.R_LED_PWR]
-x = 64.000
-y = 4.000
+x = 68.000
+y = 6.000
 rotation = 0
 layer = "top"
 priority = "hard"
 
 [components.D_RUN]
-x = 68.000
-y = 7.000
+x = 72.000
+y = 8.000
 rotation = 0
 layer = "top"
 priority = "hard"
 
 [components.R_LED_RUN]
-x = 64.000
-y = 7.000
+x = 68.000
+y = 8.000
 rotation = 0
 layer = "top"
 priority = "hard"
 
 [components.TP1]
-x = 6.000
+x = 12.000
 y = 33.800
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.TP2]
-x = 10.000
+x = 16.000
 y = 33.800
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.TP3]
-x = 14.000
+x = 20.000
 y = 33.800
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.TP4]
-x = 18.000
+x = 24.000
 y = 33.800
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.TP5]
-x = 22.000
+x = 28.000
 y = 33.800
 rotation = 0
 layer = "bottom"
 priority = "hard"
 
 [components.TP6]
-x = 26.000
+x = 32.000
 y = 33.800
 rotation = 0
 layer = "bottom"
@@ -960,9 +960,6 @@ priority = "hard"
 hide = true
 
 [labels.H2]
-hide = true
-
-[labels.J1]
 hide = true
 
 [labels.F1]
@@ -1037,13 +1034,7 @@ hide = true
 [labels.SW1]
 hide = true
 
-[labels.J2]
-hide = true
-
 [labels.J3]
-hide = true
-
-[labels.J4]
 hide = true
 
 [labels.R_DI1_A]
@@ -1250,9 +1241,6 @@ hide = true
 [labels.D_DO4_FLY]
 hide = true
 
-[labels.J6]
-hide = true
-
 [labels.R_AI1_S]
 hide = true
 
@@ -1298,19 +1286,10 @@ hide = true
 [labels.R_TERM]
 hide = true
 
-[labels.J7]
-hide = true
-
 [labels.J10]
 hide = true
 
 [labels.D_RS]
-hide = true
-
-[labels.J8]
-hide = true
-
-[labels.J9]
 hide = true
 
 [labels.D_PWR]
