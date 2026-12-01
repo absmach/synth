@@ -20,6 +20,19 @@ feedback_leakage_max_a = 50e-9
 min_voltage_v = 3.8
 max_voltage_v = 36.0
 max_current_ma = 4000.0
+# SNVSB99C 7.5, ENABLE, page 6: VEN-H rising threshold 1.2 / 1.231 / 1.26 V over
+# TJ = -40 to +125 C. VEN-HYS is 100 mV typ below VEN-H, so the falling
+# threshold is 1.1 / 1.131 / 1.16 V; no separate falling min/max is published.
+# UNREVIEWED (SYN-407): added 2026-12-01, after the part review; no human has
+# checked these fields against the datasheet.
+enable_rising_v_min = 1.2
+enable_rising_v_typ = 1.231
+enable_rising_v_max = 1.26
+enable_hysteresis_v_typ = 0.1
+# SNVSB99C 7.5, POWER GOOD (PG PIN), page 7: VPG PG logic low output at
+# 50 uA, EN = 0 V, VIN = 2 V, 0.2 V max. UNREVIEWED (SYN-407).
+pg_vol_max_v = 0.2
+pg_test_current_ma = 0.05
 
 [[pins]]
 name = "gnd"
