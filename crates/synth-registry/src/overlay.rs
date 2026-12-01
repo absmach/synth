@@ -82,6 +82,16 @@ pub fn part_to_toml(part: &Part, header: &[&str]) -> String {
             ("feedback_vref_min_v", c.feedback_vref_min_v),
             ("feedback_vref_max_v", c.feedback_vref_max_v),
             ("feedback_leakage_max_a", c.feedback_leakage_max_a),
+            ("enable_rising_v_min", c.enable_rising_v_min),
+            ("enable_rising_v_typ", c.enable_rising_v_typ),
+            ("enable_rising_v_max", c.enable_rising_v_max),
+            ("enable_falling_v_min", c.enable_falling_v_min),
+            ("enable_falling_v_typ", c.enable_falling_v_typ),
+            ("enable_falling_v_max", c.enable_falling_v_max),
+            ("enable_hysteresis_v_typ", c.enable_hysteresis_v_typ),
+            ("pg_vol_max_v", c.pg_vol_max_v),
+            ("pg_test_current_ma", c.pg_test_current_ma),
+            ("pg_rds_on_typ_ohm", c.pg_rds_on_typ_ohm),
             ("load_regulation_pct", c.load_regulation_pct),
             ("line_regulation_pct", c.line_regulation_pct),
         ] {
@@ -379,6 +389,23 @@ mod tests {
                 .and_then(|c| c.power_budget),
             Some(false)
         );
+    }
+
+    #[test]
+    fn enable_and_power_good_thresholds_survive_overlay_round_trip() {
+        let mut part = sample();
+        part.operating_conditions = Some(OperatingConditions {
+            enable_rising_v_min: Some(1.2),
+            enable_rising_v_max: Some(1.26),
+            enable_hysteresis_v_typ: Some(0.1),
+            pg_vol_max_v: Some(0.2),
+            pg_test_current_ma: Some(0.05),
+            pg_rds_on_typ_ohm: Some(140.0),
+            ..Default::default()
+        });
+        let text = part_to_toml(&part, &[]);
+        let back: Part = toml::from_str(&text).expect("emitted TOML must parse");
+        assert_eq!(back.operating_conditions, part.operating_conditions);
     }
 
     #[test]

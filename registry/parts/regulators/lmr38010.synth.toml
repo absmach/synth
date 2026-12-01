@@ -18,6 +18,20 @@ feedback_vref_max_v = 1.015
 min_voltage_v = 4.2
 max_voltage_v = 80.0
 max_current_ma = 1000.0
+# SNVSBM3B 7.5, ENABLE, page 5: VEN-H rising threshold 1.1 / 1.25 / 1.4 V and
+# VEN-L falling threshold 0.95 / 1.10 / 1.22 V over TJ = -40 to +150 C.
+# UNREVIEWED (SYN-407): added 2026-12-01, after the part review; no human has
+# checked these fields against the datasheet.
+enable_rising_v_min = 1.1
+enable_rising_v_typ = 1.25
+enable_rising_v_max = 1.4
+enable_falling_v_min = 0.95
+enable_falling_v_typ = 1.1
+enable_falling_v_max = 1.22
+# SNVSBM3B 7.5, POWER GOOD, page 6: no PG low-level voltage and no test current
+# are published. The flag is given as an on-resistance, RPG 140 ohm typ at
+# VEN = 0 V (92 ohm at VEN = 3.3 V), with no min/max. UNREVIEWED (SYN-407).
+pg_rds_on_typ_ohm = 140.0
 
 [[pins]]
 name = "gnd"
