@@ -57,7 +57,7 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | 3D models               | Every part that KiCad's 3D library has a model for uses that model, through `${KICAD10_3DMODEL_DIR}`, so `models/` holds no copies of it. `models/` holds the STEP files the library lacks (`X1`, a simplified 1812 fuse body and a simplified test-point body) and the board model `ice40_hdmi_node.step`. The board file reaches them by `${KIPRJMOD}/../models/`. Mounting holes have no body. |
 | 3D model `X1`           | SiTime's own 5032 4-pin STEP (`sitime.com`, `QFN_5032_4pins.stp`). It is the package model, not one for the SiT8008AI variant: body 5.0 x 3.2 x 0.75 mm, as in the SiT8008 datasheet. The board file turns it upright (rotate -90 0 90) and sets it 0.08 mm up so its pads rest on the board. |
 | 3D model `U3`           | KiCad's `TQFP-144_20x20mm_P0.5mm` body, 22.0 mm over the leads and 1.10 mm high. It is a package model, not Lattice's. |
-| 3D models `J1`, `J2`    | Every part that KiCad's 3D library has a model for uses that model, through `${KICAD10_3DMODEL_DIR}`, so `models/` holds no copies of it. `models/` holds the STEP files the library lacks (`X1`, a simplified 1812 fuse body and a simplified test-point body) and the board model `ice40_hdmi_node.step`. The board file reaches them by `${KIPRJMOD}/../models/`. Mounting holes have no body. |
+| 3D models `J1`, `J2`    | KiCad's models for the JST B2B-XH-A and the Amphenol 10029449 HDMI receptacle. Their through-hole tails and shield pegs go through the board. |
 | Schematic               | `images/schematic.pdf`: one vector page, because the board fits one sheet, plotted by `kicad-cli sch export pdf`. |
 
 ### Checks
