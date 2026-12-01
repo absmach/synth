@@ -2822,6 +2822,7 @@ impl ErcRule for RequiredProcessOfferedRule {
                 synth_ir::ProcessRequirement::ViaInPad => {
                     !profile.via_in_pad && !self.via_in_pad_override
                 }
+                synth_ir::ProcessRequirement::DoubleSidedAssembly => !profile.double_sided_assembly,
             })
             .map(|requirement| {
                 DiagnosticBuilder::new(
@@ -2839,8 +2840,15 @@ impl ErcRule for RequiredProcessOfferedRule {
                      declare `manufacturer \"{}\"` to use it",
                     requirement.as_source(),
                     profile.name,
-                    synth_drc::ManufacturerProfile::OFFERING_VIA_IN_PAD
-                        .join("\"` or `manufacturer \"")
+                    match requirement {
+                        synth_ir::ProcessRequirement::ViaInPad => {
+                            synth_drc::ManufacturerProfile::OFFERING_VIA_IN_PAD
+                        }
+                        synth_ir::ProcessRequirement::DoubleSidedAssembly => {
+                            synth_drc::ManufacturerProfile::OFFERING_DOUBLE_SIDED_ASSEMBLY
+                        }
+                    }
+                    .join("\"` or `manufacturer \"")
                 ))
                 .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
                 .build()

@@ -359,6 +359,11 @@ pub struct FabricationPolicy {
     /// existed, and absence reads as "not offered".
     #[serde(default)]
     pub process_fills_via_in_pad: bool,
+    /// Whether the manufacturer's assembly places parts on both sides, from
+    /// the profile. Absent from older policies, where absence reads as "not
+    /// offered".
+    #[serde(default)]
+    pub process_offers_double_sided_assembly: bool,
     /// How far a filled and capped via's land exceeds its drill, in
     /// nanometres, from the manufacturer profile; `0` where the process does
     /// not offer via-in-pad.
@@ -401,6 +406,7 @@ impl Default for FabricationPolicy {
         Self {
             allow_via_in_pad: false,
             process_fills_via_in_pad: false,
+            process_offers_double_sided_assembly: false,
             via_in_pad_land_extra_nm: 0,
             min_track_width_nm: 127_000,
             min_clearance_nm: 127_000,
@@ -424,6 +430,7 @@ impl FabricationPolicy {
         Self {
             allow_via_in_pad: false,
             process_fills_via_in_pad: profile.via_in_pad,
+            process_offers_double_sided_assembly: profile.double_sided_assembly,
             via_in_pad_land_extra_nm: profile.via_in_pad_land_extra_nm,
             min_track_width_nm: profile.min_trace_width_nm,
             min_clearance_nm: profile.min_copper_clearance_nm,
@@ -486,6 +493,9 @@ impl RouteRequest {
         for requirement in &board.required_processes {
             let granted = match requirement {
                 synth_ir::ProcessRequirement::ViaInPad => self.policy.grant_via_in_pad(),
+                synth_ir::ProcessRequirement::DoubleSidedAssembly => {
+                    self.policy.process_offers_double_sided_assembly
+                }
             };
             if !granted {
                 unmet.push(*requirement);

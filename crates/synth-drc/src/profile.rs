@@ -122,6 +122,13 @@ pub struct ManufacturerProfile {
     /// via-in-pad; this says whether the tier offers it.
     #[serde(default)]
     pub via_in_pad: bool,
+    /// Whether the assembly house places parts on both sides of the board.
+    ///
+    /// A capability, like [`Self::via_in_pad`]: a board that declares
+    /// `requires double_sided_assembly` is placed with its parts split between
+    /// the two sides, and this says whether the tier's assembly offers it.
+    #[serde(default)]
+    pub double_sided_assembly: bool,
     /// How far a filled and capped via's land exceeds its drill, in
     /// nanometers, or `0` where the process does not offer via-in-pad.
     ///
@@ -407,6 +414,7 @@ impl ManufacturerProfile {
             ir_drop_budget_mv: default_ir_drop_budget_mv(),
             voltage_clearance: VoltageClearanceRules::default(),
             via_in_pad: false,
+            double_sided_assembly: true,
             via_in_pad_land_extra_nm: 0,
         }
     }
@@ -448,6 +456,7 @@ impl ManufacturerProfile {
             ir_drop_budget_mv: default_ir_drop_budget_mv(),
             voltage_clearance: VoltageClearanceRules::default(),
             via_in_pad: false,
+            double_sided_assembly: false,
             via_in_pad_land_extra_nm: 0,
         }
     }
@@ -486,6 +495,7 @@ impl ManufacturerProfile {
             ir_drop_budget_mv: default_ir_drop_budget_mv(),
             voltage_clearance: VoltageClearanceRules::default(),
             via_in_pad: false,
+            double_sided_assembly: false,
             via_in_pad_land_extra_nm: 0,
         }
     }
@@ -504,6 +514,7 @@ impl ManufacturerProfile {
         Self {
             name: "jlc-filled-via".to_string(),
             via_in_pad: true,
+            double_sided_assembly: true,
             via_in_pad_land_extra_nm: mm_to_nm(0.15),
             // JLCPCB offers the filled-via process on 2- and 4-layer builds.
             supported_layers: vec![2, 4],
@@ -514,6 +525,12 @@ impl ManufacturerProfile {
     /// The built-in profiles that offer via-in-pad, by the name a board writes
     /// in `manufacturer "<name>"`. The test beside this keeps it true.
     pub const OFFERING_VIA_IN_PAD: &'static [&'static str] = &["jlc-filled-via", "jlc-advanced"];
+
+    /// The built-in profiles whose assembly places parts on both sides, by the
+    /// name a board writes in `manufacturer "<name>"`. The test beside this keeps
+    /// it true.
+    pub const OFFERING_DOUBLE_SIDED_ASSEMBLY: &'static [&'static str] =
+        &["jlc-standard", "jlc-filled-via", "jlc-advanced"];
 
     /// JLCPCB's advanced tier: the filled-via process plus the 0.2 mm
     /// minimum via hole, which JLCPCB offers on four- and six-layer builds
@@ -674,6 +691,7 @@ impl ManufacturerProfile {
             ampacity_delta_t_milli_c: raw.ampacity_delta_t_milli_c,
             ir_drop_budget_mv: raw.ir_drop_budget_mv,
             via_in_pad: raw.via_in_pad,
+            double_sided_assembly: raw.double_sided_assembly,
             microvia_drill_nm: mm_to_nm(raw.microvia_drill_mm),
             microvia_diameter_nm: mm_to_nm(raw.microvia_diameter_mm),
             via_in_pad_land_extra_nm: mm_to_nm(raw.via_in_pad_land_extra_mm),
@@ -779,6 +797,8 @@ struct TomlProfile {
     /// existed, and absence means the process does not offer it.
     #[serde(default)]
     via_in_pad: bool,
+    #[serde(default)]
+    double_sided_assembly: bool,
     /// Absent means no via-in-pad land allowance.
     #[serde(default)]
     via_in_pad_land_extra_mm: f64,
@@ -1032,6 +1052,34 @@ min_drill_to_copper_mm = 0.25
         assert_eq!(p.min_drill_diameter_nm, mm_to_nm(0.4));
         assert_eq!(p.min_annular_ring_nm, mm_to_nm(0.15));
         assert_eq!(p.min_drill_to_copper_nm, mm_to_nm(0.25));
+    }
+
+    /// A profile that offers two-sided assembly and is missing from
+    /// `OFFERING_DOUBLE_SIDED_ASSEMBLY` fails here, and so does one listed that
+    /// does not offer it.
+    #[test]
+    fn the_list_of_profiles_offering_double_sided_assembly_is_true() {
+        for name in ManufacturerProfile::OFFERING_DOUBLE_SIDED_ASSEMBLY {
+            assert!(
+                ManufacturerProfile::from_name(name).double_sided_assembly,
+                "{name}"
+            );
+        }
+        for profile in [
+            ManufacturerProfile::jlc_standard(),
+            ManufacturerProfile::pcbway_standard(),
+            ManufacturerProfile::oshpark_4layer(),
+            ManufacturerProfile::jlc_filled_via(),
+            ManufacturerProfile::jlc_advanced(),
+        ] {
+            assert_eq!(
+                profile.double_sided_assembly,
+                ManufacturerProfile::OFFERING_DOUBLE_SIDED_ASSEMBLY
+                    .contains(&profile.name.as_str()),
+                "{}",
+                profile.name
+            );
+        }
     }
 
     /// Via-in-pad is a paid process option, so no standard tier may

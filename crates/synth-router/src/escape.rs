@@ -745,6 +745,7 @@ mod tests {
             min_annular_ring_nm: 130_000,
             allow_via_in_pad: true,
             process_fills_via_in_pad: true,
+            process_offers_double_sided_assembly: false,
             via_in_pad_land_extra_nm: 150_000,
             min_copper_to_edge_nm: 150_000,
         };
