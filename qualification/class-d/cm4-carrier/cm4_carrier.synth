@@ -75,8 +75,8 @@ board "cm4_carrier" {
       component C_OUT1: capacitor "c_generic_1206" value "22uF" { placement_hint { near: "L1" priority: hard } }
       component C_OUT2: capacitor "c_generic_1206" value "22uF" { placement_hint { near: "L1" priority: soft } }
       component C_OUT3: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "L1" priority: soft } }
-      component R_FB_T: resistor "r_generic_0603" value "100k" { placement_hint { near: "U1" priority: hard } }
-      component R_FB_B: resistor "r_generic_0603" value "24.9k" { placement_hint { near: "U1" priority: hard } }
+      component R_FB_T: resistor "r_generic_0603" value "100k" tolerance "1%" { placement_hint { near: "U1" priority: hard } }
+      component R_FB_B: resistor "r_generic_0603" value "24.9k" tolerance "1%" { placement_hint { near: "U1" priority: hard } }
       component C_FF: capacitor "c_generic_0603" value "100pF" { placement_hint { near: "U1" priority: soft } }
       component R_PG: resistor "r_generic_0603" value "100k" { placement_hint { near: "U1" priority: soft } }
       component D_PWR: led "ltst_c190kgkt" value "5V" 
@@ -98,8 +98,8 @@ board "cm4_carrier" {
       component C_OUT4: capacitor "c_generic_1206" value "22uF" { placement_hint { near: "L2" priority: hard } }
       component C_OUT5: capacitor "c_generic_1206" value "22uF" { placement_hint { near: "L2" priority: soft } }
       component C_OUT6: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "L2" priority: soft } }
-      component R_FB2_T: resistor "r_generic_0603" value "100k" { placement_hint { near: "U2" priority: hard } }
-      component R_FB2_B: resistor "r_generic_0603" value "43.2k" { placement_hint { near: "U2" priority: hard } }
+      component R_FB2_T: resistor "r_generic_0603" value "100k" tolerance "1%" { placement_hint { near: "U2" priority: hard } }
+      component R_FB2_B: resistor "r_generic_0603" value "43.2k" tolerance "1%" { placement_hint { near: "U2" priority: hard } }
       component C_FF2: capacitor "c_generic_0603" value "56pF" { placement_hint { near: "U2" priority: soft } }
       component R_PG2: resistor "r_generic_0603" value "100k" { placement_hint { near: "U2" priority: soft } }
       component D_3V3: led "ltst_c190kgkt" value "3V3" 
