@@ -290,6 +290,11 @@ fn script_body(behaviour: Behaviour) -> String {
 # Flag values are skipped, so the last positional really is the board this
 # engine must write — and the board it is handed is the baseline, never the
 # delivery path.
+#
+# A value-taking flag has to be listed below. Left out, its *value* is read
+# as a positional and becomes the path this stub writes the board to, so the
+# candidate never appears and every case fails as a validation failure rather
+# than as the argv mismatch it is.
 POSITIONAL=""
 BASELINE=""
 POSITIONAL_COUNT=0
@@ -297,7 +302,7 @@ REPORT=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --report) REPORT="$2"; shift 2 ;;
-    --ses-output|--stats|--passes|--threads|--jar|--java|--repo|--python|--escalation|--fab-tier|--fab-overrides|--same-net-pad-clearance)
+    --ses-output|--stats|--passes|--threads|--jar|--java|--repo|--python|--escalation|--fab-tier|--fab-overrides|--same-net-pad-clearance|--copper-to-edge-clearance-um)
       shift 2
       ;;
     --*) shift ;;

@@ -535,6 +535,18 @@ def main() -> int:
     # Dense RP2350 boards often improve through the mid-30s before the
     # router's stagnation guard stops.  Keep the default bounded while
     # allowing explicit overrides for more difficult boards.
+    parser.add_argument(
+        "--copper-to-edge-clearance-um",
+        type=int,
+        help=(
+            "Minimum copper-to-board-edge clearance, in whole micrometres, "
+            "from the board's manufacturer profile. KiCad keeps this in a "
+            "custom .kicad_dru rule that Specctra DSN export does not carry, "
+            "so it has to be handed to the engine separately. FreeRouting "
+            "2.5.0+ honours it; 2.4.1 accepts and ignores it. Not forwarded "
+            "to FastRoute, which has no such setting."
+        ),
+    )
     parser.add_argument("--passes", type=int, default=40)
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument(
@@ -654,6 +666,14 @@ def main() -> int:
                 str(args.threads),
                 "--user_data_path=" + data,
             ]
+            # Absent, or zero, leaves the engine's own default in place: a
+            # profile that declares no edge clearance is not a licence to
+            # route into the outline.
+            if args.copper_to_edge_clearance_um:
+                command.append(
+                    "--router.copper_to_edge_clearance_um="
+                    f"{args.copper_to_edge_clearance_um}"
+                )
         completed = subprocess.run(command, capture_output=True, text=True)
         if completed.returncode != 0:
             write_report(

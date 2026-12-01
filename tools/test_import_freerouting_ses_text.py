@@ -48,6 +48,39 @@ def run_importer(directory: Path, name: str, board_text: str = BOARD) -> str:
     return out.read_text()
 
 
+class FractionalCoordinates(unittest.TestCase):
+    def test_a_fractional_ses_unit_is_read_rather_than_rejected(self):
+        # FreeRouting 2.5.0 and later can place a wire point on half a SES
+        # unit. `int()` rejects the literal outright, so the whole session
+        # failed to parse and the route was reported as a crash with no copper
+        # -- while the engine had in fact routed the board. A unit is 0.1 um,
+        # so the fraction is below the precision the importer writes out.
+        ses = (
+            "(session board.ses\n"
+            "  (routes\n"
+            "    (resolution um 10)\n"
+            "    (network_out\n"
+            "      (net A\n"
+            "        (wire (path F.Cu 1270 0 0"
+            " 80207.500000000000000000000000 -12.5))\n"
+            "      )\n"
+            "    )\n"
+            "  )\n"
+            ")\n"
+        )
+        records = importer.route_records(ses, {"A": 1})
+        self.assertEqual(len(records), 1)
+        # 80207.5 units at 0.1 um is 8.02075 mm, rounded to the importer's
+        # 0.1 um output grid; y is negated on the way into KiCad.
+        self.assertIn("8.0207", records[0])
+        self.assertIn("0.0013", records[0])
+
+    def test_a_whole_ses_unit_still_reads_exactly(self):
+        records = importer.route_records(SES, {"A": 1, "B": 2})
+        self.assertTrue(records)
+        self.assertTrue(any("10" in record for record in records))
+
+
 class NameOnlyNets(unittest.TestCase):
     def test_a_board_without_a_numeric_net_table_still_imports(self):
         # A previous textual merge, or a portfolio run whose baseline came
