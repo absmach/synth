@@ -91,3 +91,126 @@ cargo clippy -p synth-cli --all-targets -- -D warnings
 
 The test was pinned to the baseline here (88 diagnostics: 86 warning, 2 info).
 Tickets 02 to 04 update the pinned set as they fix defects.
+
+## Feedback dividers
+
+`E-SYNTH-POWER-015` named three dividers. The source declared no resistor
+tolerance, so the worst-case analysis had no input beyond the nominal value.
+`cm4_carrier.synth` now declares `tolerance "1%"` on all six divider resistors:
+`R_FB_T`/`R_FB_B`, `R_FB2_T`/`R_FB2_B` and `R_FB3_T`/`R_FB3_B`.
+
+The class comes from the series specification, not from memory:
+
+| Document                                                                                                | Revision                                              | Where                                             | Value                                                |
+| ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------- | ---------------------------------------------------- |
+| Yageo, General Purpose Chip Resistors RC_L series, ±0.1 %, ±0.5 %, ±1 %, ±5 %                           | Product specification, November 14, 2025, V.14        | Ordering information, page 2                      | tolerance code `F` = ±1.0 %                          |
+| same                                                                                                    | same                                                  | Table 2 Electrical characteristics, RC0603 row, page 5 | 1 % (E24/E96), 1 Ω ≤ R ≤ 10 MΩ, 1/10 W, 75 V working |
+
+The part is `r_generic_0603` (0603 thick film, any value), so the BOM line
+stays generic: the new field specifies the tolerance class that line must be
+bought at. All six values (24.9k, 43.2k, 100k, 125k) sit inside the 1 Ω to
+10 MΩ 1 % range and are E24/E96 values; an example ordering code is
+`RC0603FR-07...L`.
+
+Worst case from the rule's own formula (`divider_tolerance.rs`, vref
+0.985–1.015 V, both legs ±1 %, FB leakage 50 nA on U1):
+
+| Stage                 | Nominal | Worst case      | Load window | Verdict    |
+| --------------------- | ------- | --------------- | ----------- | ---------- |
+| 5 V (U1, 100k/24.9k)  | 5.016 V | 4.857–5.179 V   | 4.75–5.5 V  | inside     |
+| 3.3 V (U2, 100k/43.2k)| 3.315 V | 3.220–3.412 V   | 3.0–3.6 V   | inside     |
+| 1.8 V (U3, 100k/125k) | 1.800 V | 1.757–1.843 V   | none declared | not judged |
+
+The 5 V window is the CM4 `+5V` pins (4.75–5.5 V) and the 3.3 V window the
+USB2514B (3.0–3.6 V), both from the registry. No `E-SYNTH-POWER-013` or `-014`
+appeared, so no rail left its window.
+
+### The 1.8 V divider's missing window (tool limitation)
+
+The 1.8 V divider keeps one `E-SYNTH-POWER-015`: it has no load window. The
+net's only endpoints are `J_VREF.p3` (a passive header contact) and
+`TP_1V8`; the actual load, the CM4 `GPIO_VREF` pin, is one jumper away on net
+`GPIO_VREF`. The rule follows nets, not fitted shunts, so it cannot see a
+window. This is a limit of the rule for a jumper-selected rail, not a missing
+value on the divider.
+
+## Manufacturer profile
+
+`W-SYNTH-PROCESS-001` claims `manufacturer "jlc-hdi"` is not a known profile
+and that `jlc-standard` floors apply. That is false in this build:
+
+- `synth_drc::ManufacturerProfile::jlc_hdi()` defines the tier and
+  `from_name("jlc-hdi")` returns it (`crates/synth-drc/src/profile.rs`).
+- `E-SYNTH-PROCESS-003` uses `from_name`, so the board is already judged
+  against the HDI floors.
+- `ManufacturerProfile::OFFERING_VIA_IN_PAD` lists `jlc-hdi`.
+- Only `recognises_name` (`crates/synth-drc/src/profile.rs:623`) omits it, and
+  the diagnostic's `expected` text and `docs/diagnostics/W-SYNTH-PROCESS-001.md`
+  repeat the older list.
+
+The board is right and the rule is wrong, so the name is not changed: renaming
+it to `jlc-advanced` would make `E-SYNTH-PROCESS-003` judge the declared
+0.25/0.1 mm vias against a 0.2 mm drill floor and fail.
+
+Suggested change, not applied because ERC rules are out of scope here: add
+`Self::jlc_hdi().name` to the array in `recognises_name`, and add `jlc-hdi` to
+the diagnostic's expected list and to `docs/diagnostics/W-SYNTH-PROCESS-001.md`.
+
+### GPIO_VREF wiring (reported, not fixed)
+
+This is the finding behind the 1.8 V divider's missing window, and a board
+defect the diagnostics did not name.
+
+Raspberry Pi CM4 datasheet RP-008168-DS-4:
+
+- Table 3 note, page 13: "VGPIO_VREF is the GPIO bank voltage, which must be
+  tied to either the 3.3V or the 1.8V rail of the CM4."
+- Table 6, page 18, pin 78: "GPIO_VREF Must be connected to CM4_3.3V (pins 84
+  and 86) for 3.3V GPIO or CM4_1.8V (pins 88 and 90) for 1.8V GPIO. This pin
+  cannot be floating or connected to ground."
+- Table 6, page 18, pins 84/86 and 88/90: the module outputs are 3.3 V and
+  1.8 V ±2.5 %, and "will be powered down during power-off or GLOBAL_EN being
+  set low".
+
+The board wires `J_VREF` pin 1 to the carrier `+3V3` (U2) and pin 3 to the
+carrier `+1V8` (U3), with pin 2 to `J_CM4A.p78`; `CM4_3V3` and `CM4_1V8` reach
+test points only. So the GPIO bank is referenced to rails that stay up while
+the module's own 3.3 V and 1.8 V outputs are down, and the datasheet requires
+the module's rails instead.
+
+Exact change, not applied because it needs copper:
+
+- Keep `net "GPIO_VREF"` as `J_CM4A.p78` and `J_VREF.p2`.
+- Move `J_VREF.p1` from `+3V3` to `CM4_3V3`, and `J_VREF.p3` from `+1V8` to
+  `CM4_1V8` (both nets already exist).
+- Re-route the two links and the `CM4_3V3`/`CM4_1V8` test-point nets.
+- Decide what happens to U3 and its chain (`L3`, `C_OUT7`-`C_OUT9`, `R_FB3*`,
+  `C_FF3`, `R_PG3`, `TP_1V8`): with `CM4_1V8` as the source they have no load
+  and should leave the BOM. That is a design decision for the reviewer.
+
+For reference, the module's own 1.8 V is 1.755–1.845 V. The U3 divider's
+worst case (1.757–1.843 V) sits inside that band, so the 1.8 V option's
+accuracy is not the problem; the rail it comes from is.
+
+### Ticket 02 results
+
+```sh
+cargo test -p synth-cli --test cm4_carrier_board -- --ignored the_synth_erc_triage_is_pinned
+#   red first: expected POWER-015 1, found 3 (0 passed, 1 failed, 156.64 s)
+#   after the tolerance change: 1 passed, 0 failed, 221.51 s
+```
+
+The result is 86 diagnostics: 0 error, 84 warning, 2 info. `POWER-015` fell
+from 3 to 1 (the 1.8 V window), and no `POWER-013`/`014` appeared.
+
+Files the source change makes stale:
+
+- `kicad/cm4_carrier_Power.kicad_sch` (the six divider resistors gain a
+  `Tolerance` field), and any other file `synth export-kicad` rewrites on
+  regeneration. The committed project predates the `EN_5V` net as well.
+- `images/schematic.pdf`, plotted from that schematic.
+- `fab/bom.csv`: the BOM carries the `Tolerance` attribute.
+- The `SHA256SUMS` entries for `cm4_carrier.synth` and the files above.
+
+The PCB input netlist does not change, so `kicad/cm4_carrier.kicad_pcb`,
+`fab/cpl.csv` and `fab/gerbers.zip` are not affected by this ticket.
