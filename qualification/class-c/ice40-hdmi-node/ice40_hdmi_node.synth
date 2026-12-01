@@ -5,9 +5,10 @@
 //   HDMI Type-A: 3 data pairs + clock pair, DDC (level-shifted), HPD, +5V through PTC fuse
 board "ice40_hdmi_node" {
   layers 6
-  outline 88.5mm x 82mm
+  outline 60mm x 56mm
   manufacturer "jlc-advanced"
   requires via_in_pad
+  requires double_sided_assembly
 
   // JLCPCB's six-layer stackup JLC06161H-3313 (https://jlcpcb.com/impedance): prepreg 3313 4.1,
   // prepreg 2116 4.16, core 4.6; outer copper 0.035 mm, inner copper 0.0152 mm.
