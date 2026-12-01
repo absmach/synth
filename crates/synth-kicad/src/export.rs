@@ -38,6 +38,11 @@ pub enum ExportError {
         #[source]
         source: serde_json::Error,
     },
+    #[error("could not serialize group boxes: {source}")]
+    SerializeGroups {
+        #[source]
+        source: serde_json::Error,
+    },
     #[error("could not serialize placement fitness: {source}")]
     SerializeFitness {
         #[source]
@@ -378,6 +383,7 @@ fn export_inner(
     // before) or one file per sheet boundary (large boards only).
     // The project file below lists every sheet, so it comes after.
     let global_layout = synth_layout::layout_with_sidecar(board, sidecars.schematic_path());
+    let group_boxes = global_layout.group_boxes.clone();
     let sheets =
         synth_layout::sheets::layout_sheets(board, global_layout, sidecars.schematic_path());
     let project_namespace = uuid_v5::project_namespace(&board.name);
@@ -549,6 +555,7 @@ fn export_inner(
         warnings.extend(sheet_warnings);
         let schematic_text = schematic.to_string_pretty();
         write_file(&schematic_path, &schematic_text)?;
+        write_group_boxes(&out_dir.join(format!("{stem}.groups.json")), &group_boxes)?;
     } else {
         crate::multisheet::export_sheets(
             board,
@@ -699,6 +706,7 @@ pub fn export_schematic_only(
     let library_path = out_dir.join(format!("{stem}.kicad_sym"));
 
     let global_layout = synth_layout::layout_with_sidecar(board, schematic_sidecar);
+    let group_boxes = global_layout.group_boxes.clone();
     let sheets = synth_layout::sheets::layout_sheets(board, global_layout, schematic_sidecar);
     let project_namespace = uuid_v5::project_namespace(&board.name);
 
@@ -765,6 +773,7 @@ pub fn export_schematic_only(
         warnings.extend(sheet_warnings);
         let schematic_text = schematic.to_string_pretty();
         write_file(&schematic_path, &schematic_text)?;
+        write_group_boxes(&out_dir.join(format!("{stem}.groups.json")), &group_boxes)?;
     } else {
         crate::multisheet::export_sheets(
             board,
@@ -784,6 +793,25 @@ pub fn export_schematic_only(
         sheet_count,
         warnings,
     })
+}
+
+/// Write the layout's region boxes beside the schematic.
+///
+/// The visible outline is deduplicated across shared boundaries, so the cells
+/// cannot be recovered from the drawing. The schematic-quality tool reads this
+/// sidecar instead of scanning the sheet (absmach/synth#204).
+fn write_group_boxes(path: &Path, boxes: &[synth_layout::GroupBox]) -> Result<(), ExportError> {
+    let rows: Vec<[f64; 4]> = boxes
+        .iter()
+        .map(|b| [b.min_mm.0, b.min_mm.1, b.max_mm.0, b.max_mm.1])
+        .collect();
+    let doc = serde_json::json!({
+        "schema": "synth.schematic.groups.v1",
+        "boxes": rows,
+    });
+    let text = serde_json::to_string_pretty(&doc)
+        .map_err(|source| ExportError::SerializeGroups { source })?;
+    write_file(path, &text)
 }
 
 pub(crate) fn write_file(path: &Path, contents: &str) -> Result<(), ExportError> {

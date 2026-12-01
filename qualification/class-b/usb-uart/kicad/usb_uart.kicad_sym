@@ -170,7 +170,7 @@
 		(property
 			"Reference"
 			"U"
-			(at 0 24.13 0)
+			(at 0 31.75 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -180,7 +180,7 @@
 		(property
 			"Value"
 			"ch342f"
-			(at 0 26.67 0)
+			(at 0 34.29 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -212,8 +212,8 @@
 		(symbol
 			"ch342f_0_1"
 			(rectangle
-				(start -8.89 -21.59)
-				(end 8.89 21.59)
+				(start -11.43 -29.21)
+				(end 11.43 29.21)
 				(stroke
 					(width 0.254)
 					(type default)
@@ -228,7 +228,7 @@
 			(pin
 				input
 				line
-				(at -11.43 19.05 0)
+				(at -13.97 19.05 0)
 				(length 2.54)
 				(name
 					"ri0"
@@ -250,7 +250,7 @@
 			(pin
 				power_in
 				line
-				(at -3.81 -24.13 90)
+				(at -6.35 -31.75 90)
 				(length 2.54)
 				(name
 					"gnd"
@@ -272,7 +272,7 @@
 			(pin
 				bidirectional
 				line
-				(at -11.43 16.51 0)
+				(at -13.97 16.51 0)
 				(length 2.54)
 				(name
 					"ud_plus"
@@ -295,7 +295,7 @@
 			(pin
 				bidirectional
 				line
-				(at -11.43 13.97 0)
+				(at -13.97 13.97 0)
 				(length 2.54)
 				(name
 					"ud_minus"
@@ -317,7 +317,7 @@
 			(pin
 				power_in
 				line
-				(at -3.81 24.13 270)
+				(at -6.35 31.75 270)
 				(length 2.54)
 				(name
 					"vio"
@@ -339,7 +339,7 @@
 			(pin
 				passive
 				line
-				(at -11.43 11.43 0)
+				(at -13.97 11.43 0)
 				(length 2.54)
 				(name
 					"v3"
@@ -361,7 +361,7 @@
 			(pin
 				power_in
 				line
-				(at -1.27 24.13 270)
+				(at -3.81 31.75 270)
 				(length 2.54)
 				(name
 					"vdd5"
@@ -383,7 +383,7 @@
 			(pin
 				input
 				line
-				(at -11.43 8.89 0)
+				(at -13.97 8.89 0)
 				(length 2.54)
 				(name
 					"vbus"
@@ -405,7 +405,7 @@
 			(pin
 				no_connect
 				line
-				(at -11.43 6.35 0)
+				(at -13.97 6.35 0)
 				(length 2.54)
 				(name
 					"rst"
@@ -427,7 +427,7 @@
 			(pin
 				input
 				line
-				(at -11.43 3.81 0)
+				(at -13.97 3.81 0)
 				(length 2.54)
 				(name
 					"cts1"
@@ -449,7 +449,7 @@
 			(pin
 				output
 				line
-				(at 11.43 19.05 180)
+				(at 13.97 19.05 180)
 				(length 2.54)
 				(name
 					"rts1"
@@ -471,7 +471,7 @@
 			(pin
 				input
 				line
-				(at -11.43 1.27 0)
+				(at -13.97 1.27 0)
 				(length 2.54)
 				(name
 					"rxd1"
@@ -493,7 +493,7 @@
 			(pin
 				output
 				line
-				(at 11.43 16.51 180)
+				(at 13.97 16.51 180)
 				(length 2.54)
 				(name
 					"txd1"
@@ -515,10 +515,10 @@
 			(pin
 				input
 				line
-				(at -11.43 -1.27 0)
+				(at -13.97 -1.27 0)
 				(length 2.54)
 				(name
-					"dsr1_tnow1"
+					"dsr1"
 					(effects
 						(font
 							(size 1.27 1.27)
@@ -537,7 +537,7 @@
 			(pin
 				output
 				line
-				(at 11.43 13.97 180)
+				(at 13.97 13.97 180)
 				(length 2.54)
 				(name
 					"dtr1_tnow1"
@@ -559,7 +559,7 @@
 			(pin
 				input
 				line
-				(at -11.43 -3.81 0)
+				(at -13.97 -3.81 0)
 				(length 2.54)
 				(name
 					"dcd1"
@@ -581,7 +581,7 @@
 			(pin
 				input
 				line
-				(at -11.43 -6.35 0)
+				(at -13.97 -6.35 0)
 				(length 2.54)
 				(name
 					"ri1"
@@ -603,7 +603,7 @@
 			(pin
 				input
 				line
-				(at -11.43 -8.89 0)
+				(at -13.97 -8.89 0)
 				(length 2.54)
 				(name
 					"cts0"
@@ -625,7 +625,7 @@
 			(pin
 				output
 				line
-				(at 11.43 11.43 180)
+				(at 13.97 11.43 180)
 				(length 2.54)
 				(name
 					"rts0"
@@ -647,7 +647,7 @@
 			(pin
 				input
 				line
-				(at -11.43 -11.43 0)
+				(at -13.97 -11.43 0)
 				(length 2.54)
 				(name
 					"rxd0"
@@ -669,7 +669,7 @@
 			(pin
 				output
 				line
-				(at 11.43 8.89 180)
+				(at 13.97 8.89 180)
 				(length 2.54)
 				(name
 					"txd0"
@@ -691,7 +691,7 @@
 			(pin
 				input
 				line
-				(at -11.43 -13.97 0)
+				(at -13.97 -13.97 0)
 				(length 2.54)
 				(name
 					"dsr0"
@@ -713,7 +713,7 @@
 			(pin
 				output
 				line
-				(at 11.43 6.35 180)
+				(at 13.97 6.35 180)
 				(length 2.54)
 				(name
 					"dtr0_tnow0"
@@ -735,7 +735,7 @@
 			(pin
 				input
 				line
-				(at -11.43 -16.51 0)
+				(at -13.97 -16.51 0)
 				(length 2.54)
 				(name
 					"dcd0"
@@ -757,7 +757,7 @@
 			(pin
 				power_in
 				line
-				(at 1.27 24.13 270)
+				(at -1.27 31.75 270)
 				(length 2.54)
 				(name
 					"ep"
