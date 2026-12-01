@@ -377,6 +377,22 @@ fn the_uvlo_divider_meets_the_lmr33640_enable_window() {
     );
 }
 
+/// The simulated inputs are the design's turn-on (9.0 V) and turn-off (8.3 V)
+/// voltages. A source edited within the limits would still pass, so pin them.
+#[test]
+fn the_uvlo_source_steps_between_the_turn_off_and_turn_on_voltages() {
+    let sidecar: toml::Value =
+        toml::from_str(&std::fs::read_to_string(SIM_SIDECAR).expect("read the UVLO testbench"))
+            .expect("the UVLO testbench is TOML");
+    let sources = sidecar["source"].as_array().expect("sources");
+    let source = sources
+        .iter()
+        .find(|source| source["net"].as_str() == Some("VIN_PROT"))
+        .expect("a source on VIN_PROT");
+    assert_eq!(source["low"].as_float(), Some(8.3));
+    assert_eq!(source["high"].as_float(), Some(9.0));
+}
+
 /// The sidecar limits are the registry fields, not numbers typed twice: the
 /// turn-on band is `enable_rising_v_min`..`enable_rising_v_max` and the
 /// turn-off band is the same pair less `enable_hysteresis_v_typ`.
