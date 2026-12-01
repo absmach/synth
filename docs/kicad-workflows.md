@@ -270,21 +270,13 @@ This shortens the route stage only. The deterministic export, schematic auto-lay
 
 [FastRoute](https://github.com/parisxmas/fastroute) is a Rust port of FreeRouting speaking the same Specctra DSN→SES contract, so Synth reuses the same export, clean-netlist, import, and independent validation path. It is a separate optional GPLv3 binary — Synth invokes it, never links or vendors it, and the Apache-2.0 core stays unaffected.
 
-`scripts/setup-routing-engines.sh` installs it, so on a machine set up that way no flag is needed:
-
-```text
-synth route board.synth --router fastroute
-```
-
-To point at a binary you built or installed yourself:
-
 ```text
 synth route board.synth --router fastroute \
   --fastroute-binary /path/to/fastroute \
   --freerouting-python /usr/bin/python3   # the interpreter that can import pcbnew
 ```
 
-`SYNTH_FASTROUTE_BIN` replaces the flag. Without either, Synth looks in `$XDG_DATA_HOME/synth/fastroute/`, then a bundled `tools/fastroute/`, then `PATH`. The pass/thread limits are shared with FreeRouting; FastRoute-specific switches come from `SYNTH_FASTROUTE_PARITY`, `SYNTH_FASTROUTE_ENHANCEMENTS=0`, and `SYNTH_FASTROUTE_MULTI_START=N`. Capability discovery checks `fastroute --version`, and both the quality report and the run record name the exact binary revision. `--best-of` considers KiCadRoutingTools, FreeRouting, and FastRoute and keeps the attempt that passes independent validation with the best cost — never the engine's own claim.
+`SYNTH_FASTROUTE_BIN` replaces the flag. The pass/thread limits are shared with FreeRouting; FastRoute-specific switches come from `SYNTH_FASTROUTE_PARITY`, `SYNTH_FASTROUTE_ENHANCEMENTS=0`, and `SYNTH_FASTROUTE_MULTI_START=N`. Capability discovery checks `fastroute --version`, and both the quality report and the run record name the exact binary revision. `--best-of` considers KiCadRoutingTools, FreeRouting, and FastRoute and keeps the attempt that passes independent validation with the best cost — never the engine's own claim.
 
 KRT may adapt to fabrication floors and may write project DRC settings; review those changes explicitly rather than treating a zero-unconnected result as automatic production approval.
 
