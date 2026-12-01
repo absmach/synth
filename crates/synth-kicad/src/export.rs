@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use serde_json::json;
 use thiserror::Error;
 
-use synth_geometry::{mm_to_nm, Layer, Point, Rect, Rotation};
+use synth_geometry::{Layer, Point, Rect, Rotation, mm_to_nm};
 use synth_ir::Board;
 
 use crate::bom;
@@ -452,20 +452,27 @@ pub fn export_pcb_only(
     )?;
     write_file(
         &out_dir.join(format!("{stem}.kicad_dru")),
-        &design_rules(&manufacturer_profile(board)),
+        &design_rules(&manufacturer_profile(board), board),
     )?;
 
     let placement = sidecars
         .placement_path()
         .and_then(synth_layout::sidecar::SidecarLayout::load_from_file)
         .and_then(|sidecar| placement_from_sidecar(board, &sidecar))
-        .map_or_else(|| place_for_export(board, sidecars.placement_path()), Ok)
+        .map_or_else(
+            || place_for_export(board, sidecars.placement_path(), true),
+            Ok,
+        )
         .map_err(|source| ExportError::Placement { source })?;
-    let (label_overrides, fixed_vias) = sidecars
+    let placement_sidecar = sidecars
         .placement_path()
-        .and_then(synth_layout::sidecar::SidecarLayout::load_from_file)
-        .map(|sidecar| (sidecar.labels, sidecar.vias))
-        .unwrap_or_default();
+        .and_then(synth_layout::sidecar::SidecarLayout::load_from_file);
+    let (label_overrides, fixed_vias) = placement_sidecar
+        .as_ref()
+        .map_or_default(|sidecar| (sidecar.labels.clone(), sidecar.vias.clone()));
+    let outline: &[synth_layout::sidecar::SidecarPoint] = placement_sidecar
+        .as_ref()
+        .map_or(&[], |sidecar| sidecar.outline.as_slice());
     let pcb_text = pcb::build_pcb(
         board,
         &placement,
@@ -473,10 +480,17 @@ pub fn export_pcb_only(
         &project_namespace,
         &label_overrides,
         &fixed_vias,
+        outline,
     )
-    .map_err(|error| ExportError::PlaneFanout {
-        net: error.net,
-        detail: error.detail,
+    .map_err(|error| match error {
+        pcb::PcbBuildError::PlaneFanout(e) => ExportError::PlaneFanout {
+            net: e.net,
+            detail: e.detail,
+        },
+        pcb::PcbBuildError::Keepout(e) => ExportError::Keepout {
+            name: e.name,
+            detail: e.detail,
+        },
     })?
     .to_string_pretty();
     write_file(&pcb_path, &pcb_text)?;
@@ -501,6 +515,7 @@ pub fn export_pcb_only(
         library_path,
         pcb_path,
         bom_path,
+        warnings: Vec::new(),
     })
 }
 
