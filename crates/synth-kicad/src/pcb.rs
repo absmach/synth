@@ -913,8 +913,11 @@ struct PlaneStitching {
     pad_via: Option<PlaneVia>,
     filled_via: Option<PlaneVia>,
     /// The smallest through via the process builds, for a pad no plane via
-    /// fits beside, in, or past ([`plane_via_dogbone`], #512).
-    compact_via: PlaneVia,
+    /// fits beside, in, or past ([`plane_via_dogbone`], #512). `None` turns
+    /// that last resort off: [`plane_pad_rim_kept`] judges a compacted board
+    /// by the plane via alone, so compaction never spends the rim a regular
+    /// stitching via needs and leaves the pad to the compact via.
+    compact_via: Option<PlaneVia>,
 }
 
 /// One planned stitching via: where it goes (or why it cannot), the land
@@ -940,7 +943,7 @@ impl PlaneStitching {
             plane_via: PlaneVia::for_process(&process),
             pad_via: PlaneVia::for_via_in_pad(&process),
             filled_via: PlaneVia::for_filled_in_pad(&process),
-            compact_via: PlaneVia::compact(&process),
+            compact_via: Some(PlaneVia::compact(&process)),
             via_in_pad_allowed,
             process,
         }
@@ -1008,17 +1011,18 @@ impl PlaneStitching {
         // The last resort for a pad nothing above could stitch: the process's
         // smallest through via between the pad and its neighbours, held to the
         // process's own clearances (#512).
-        let (chosen, land) = match chosen {
-            Ok(at) => (Ok(at), land),
-            Err(refusal) => match plane_via_dogbone(
+        let (chosen, land) = match (chosen, self.compact_via) {
+            (Ok(at), _) => (Ok(at), land),
+            (Err(refusal), None) => (Err(refusal), land),
+            (Err(refusal), Some(compact)) => match plane_via_dogbone(
                 target.centre,
                 target.origin,
                 outline,
                 &in_pad_rules,
                 pad_round,
-                &self.compact_via,
+                &compact,
             ) {
-                Some(at) => (Ok(at), self.compact_via),
+                Some(at) => (Ok(at), compact),
                 None => (Err(refusal), land),
             },
         };
@@ -1116,16 +1120,31 @@ fn plane_rail_layers(
     }
 }
 
-/// Whether every declared-plane pad still gets a stitching via on `placement`.
+/// Whether every declared-plane pad still gets a regular stitching via on
+/// `placement`: beside, in, or past its pad, without the compact dog-bone via.
 ///
+/// Compaction uses this after shrinking, and a board that fails falls back to
+/// its fitted outline. The dog-bone via ([`plane_via_dogbone`]) is the
+/// exporter's last resort, not a budget compaction may plan around: shrinking a
+/// board until only the compact via fits would trade the plane via's rim for
+/// it. See [`plane_pads_stitchable`] for whether the export can stitch at all.
+pub(crate) fn plane_pad_rim_kept(board: &Board, placement: &Placement) -> bool {
+    plane_pads_stitched(board, placement, false)
+}
+
+/// Whether the exporter can stitch every declared-plane pad on `placement`,
+/// the dog-bone last resort included. A pad no step reaches makes the export
+/// fail with a [`PlaneFanoutError`].
+pub(crate) fn plane_pads_stitchable(board: &Board, placement: &Placement) -> bool {
+    plane_pads_stitched(board, placement, true)
+}
+
 /// Replays the exporter's plane stitching: the same rails (those with a PCB
 /// net id), the same layer for each, and each via planned through
 /// [`PlaneStitching::plan`] against the vias already placed, recording the
 /// radius of the via the exporter would write (a filled or micro land
-/// included). A pad no step reaches would make the export fail with a
-/// [`PlaneFanoutError`], so compaction uses this after shrinking and a board
-/// that fails falls back to its fitted outline, which is checked the same way.
-pub(crate) fn plane_pad_rim_kept(board: &Board, placement: &Placement) -> bool {
+/// included). `dogbone` says whether the compact last-resort via may be used.
+fn plane_pads_stitched(board: &Board, placement: &Placement, dogbone: bool) -> bool {
     if board.layers < 4 || !board.netclasses.iter().any(|class| class.plane) {
         return true;
     }
@@ -1141,7 +1160,10 @@ pub(crate) fn plane_pad_rim_kept(board: &Board, placement: &Placement) -> bool {
         .collect();
     let pad_rects = all_pad_rects(board, placement);
     let pad_round = all_pad_round(board, placement);
-    let stitching = PlaneStitching::new(board);
+    let mut stitching = PlaneStitching::new(board);
+    if !dogbone {
+        stitching.compact_via = None;
+    }
     let mut placed_vias: Vec<(synth_geometry::Point, i64)> = Vec::new();
     let rails = plane_rails(board, &net_id_lookup);
     for (rail_index, (_, net)) in rails.iter().copied().enumerate() {
@@ -6595,7 +6617,7 @@ mod plane_via_in_pad_tests {
             plane_via: PlaneVia::for_process(&process),
             pad_via: PlaneVia::for_via_in_pad(&process),
             filled_via: PlaneVia::for_filled_in_pad(&process),
-            compact_via: PlaneVia::compact(&process),
+            compact_via: Some(PlaneVia::compact(&process)),
             process,
         };
         let mut pad = pad_at(350_000);
