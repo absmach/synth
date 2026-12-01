@@ -7,6 +7,7 @@
 
 use std::path::Path;
 
+use synth_registry::ElectricalType;
 use synth_registry::load_dir;
 
 fn registry() -> synth_registry::Registry {
@@ -257,6 +258,97 @@ fn the_lmr38010_carries_the_datasheets_ratings_and_pin_map() {
         .map(|d| (d.net.as_str(), d.value.as_str(), d.count))
         .collect();
     assert_eq!(caps, vec![("vin", "10uf", 1), ("vin", "220nf", 1)]);
+}
+
+// ----- USB / HDMI / SD load switch -----
+
+#[test]
+fn the_tps22918_carries_the_datasheets_ratings_and_pin_types() {
+    let part = part("tps22918_sot23_6");
+    let oc = part.operating_conditions.expect("operating conditions");
+
+    // TI SLVSD76C (February 2016, revised July 2017), Features, page 1:
+    // "Input Voltage Range: 1 V to 5.5 V" and "2-A Maximum Continuous
+    // Switch Current". Recommended Operating Conditions, page 4, sets the
+    // 5.5 V maximum and gives VIN a 0 V minimum, the switch held off; the
+    // 1 V figure is the range the device operates over (section 10, page
+    // 20: "designed to operate from a VIN range of 1 V to 5.5 V").
+    assert_eq!(oc.min_voltage_v, Some(1.0));
+    assert_eq!(oc.max_voltage_v, Some(5.5));
+    assert_eq!(oc.max_current_ma, Some(2000.0));
+
+    // Pin Functions, page 3: VIN 1, GND 2, ON 3, CT 4, QOD 5, VOUT 6.
+    let pins: Vec<(&str, &str)> = part
+        .pins
+        .iter()
+        .map(|p| (p.name.as_str(), p.number.0.as_str()))
+        .collect();
+    assert_eq!(
+        pins,
+        vec![
+            ("vin", "1"),
+            ("gnd", "2"),
+            ("on", "3"),
+            ("ct", "4"),
+            ("qod", "5"),
+            ("vout", "6"),
+        ]
+    );
+
+    // Same table: ON is "Active high switch control input. Do not leave
+    // floating", repeated in 8.3.1 On and Off Control, page 13 ("This pin
+    // cannot be left floating and must be driven either high or low").
+    let on = part
+        .pins
+        .iter()
+        .find(|p| p.name == "on")
+        .expect("the ON pin");
+    assert!(on.required, "ON must not be left floating");
+
+    // Same table, I/O column: CT is an output. The KiCad
+    // Power_Management:TPS22917DBV symbol this part names also types it
+    // output, so the registry must not downgrade it to passive.
+    let ct = part
+        .pins
+        .iter()
+        .find(|p| p.name == "ct")
+        .expect("the CT pin");
+    assert_eq!(ct.electrical_type, ElectricalType::Output);
+
+    // QOD is an output in the same column, but its only documented
+    // connections are to VOUT through an external resistor or directly
+    // (page 3; Table 4, page 15). Typing it as a driver would make that
+    // wiring an ERC conflict against VOUT's power_output, so it stays
+    // passive on purpose.
+    let qod = part
+        .pins
+        .iter()
+        .find(|p| p.name == "qod")
+        .expect("the QOD pin");
+    assert_eq!(qod.electrical_type, ElectricalType::Passive);
+
+    // Recommended Operating Conditions, page 4: CIN 1 uF minimum.
+    // 9.2.2.1 Input Capacitor (CIN), page 17: "A 1 uF ceramic capacitor,
+    // CIN, placed close to the pins, is usually sufficient."
+    let caps: Vec<(&str, &str, u32)> = part
+        .required_decoupling
+        .iter()
+        .map(|d| (d.net.as_str(), d.value.as_str(), d.count))
+        .collect();
+    assert_eq!(caps, vec![("vin", "1uf", 1)]);
+
+    // The description cites the document number only. The audited copy is
+    // revision C (every page header: SLVSD76C - FEBRUARY 2016 - REVISED
+    // JULY 2017), so the revision belongs next to the number.
+    let description = part.description.as_deref().expect("a description");
+    assert!(
+        description.contains("SLVSD76C"),
+        "the description must name the revision read: {description}"
+    );
+
+    // Package Option Addendum, page 23: TPS22918DBVR, Active, SOT-23
+    // (DBV) 6, 3000 large T&R.
+    assert_eq!(part.mpn.as_deref(), Some("TPS22918DBVR"));
 }
 
 // ----- Buck inductor -----
