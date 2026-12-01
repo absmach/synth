@@ -418,10 +418,18 @@ fn underpad_pads(board: &synth_ir::Board, placement: &Placement) -> Vec<Rect> {
         };
         // The footprint's origin, the point its pad offsets are measured from.
         let origin = synth_place::footprint_origin(Some(part), cp);
+        let footprint_rotation = if cp.layer == synth_geometry::Layer::Bottom {
+            inverse_rotation(cp.rotation)
+        } else {
+            cp.rotation
+        };
         for pad in pads.iter().filter(|pad| !pad.is_npth) {
-            let (dx, dy) = cp
-                .rotation
-                .rotate_offset(mm_to_nm(pad.center_mm.0), mm_to_nm(pad.center_mm.1));
+            let local_y = if cp.layer == synth_geometry::Layer::Bottom {
+                -mm_to_nm(pad.center_mm.1)
+            } else {
+                mm_to_nm(pad.center_mm.1)
+            };
+            let (dx, dy) = footprint_rotation.rotate_offset(mm_to_nm(pad.center_mm.0), local_y);
             let (w, h) = match cp.rotation {
                 Rotation::Zero | Rotation::OneEighty => pad.size_mm,
                 Rotation::Ninety | Rotation::TwoSeventy => (pad.size_mm.1, pad.size_mm.0),
@@ -434,6 +442,17 @@ fn underpad_pads(board: &synth_ir::Board, placement: &Placement) -> Vec<Rect> {
         }
     }
     out
+}
+
+/// The rotation KiCad stores for a bottom footprint, the negative of the
+/// placement rotation.
+fn inverse_rotation(rotation: Rotation) -> Rotation {
+    match rotation {
+        Rotation::Zero => Rotation::Zero,
+        Rotation::Ninety => Rotation::TwoSeventy,
+        Rotation::OneEighty => Rotation::OneEighty,
+        Rotation::TwoSeventy => Rotation::Ninety,
+    }
 }
 
 /// [`check_min_annular_ring`] with the via-in-pad test given: `in_declared_pad`

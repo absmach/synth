@@ -279,21 +279,38 @@ fn collect_obstacles(board: &Board, placement: &Placement) -> Vec<Obstacle> {
         let Some(pads) = kicad_footprint_loader::pads(lib_id) else {
             continue;
         };
+        let bottom = comp_placement.layer == synth_geometry::Layer::Bottom;
+        let footprint_rotation = if bottom {
+            inverse_rotation(comp_placement.rotation)
+        } else {
+            comp_placement.rotation
+        };
         for pad in pads {
             let (pad_w_mm, pad_h_mm) = pad.size_mm;
-            // KiCad's file convention via the shared helper, so
-            // DRC inspects pads exactly where pcbnew renders them.
-            let (rot_x, rot_y) = comp_placement
-                .rotation
-                .rotate_offset(mm_to_nm(pad.center_mm.0), mm_to_nm(pad.center_mm.1));
+            // KiCad's file convention via the shared helper, so DRC inspects
+            // pads exactly where pcbnew renders them. A bottom footprint is
+            // mirrored across X and stores the negative rotation, so its local
+            // y is negated before the inverse rotation.
+            let local_y = if bottom {
+                -mm_to_nm(pad.center_mm.1)
+            } else {
+                mm_to_nm(pad.center_mm.1)
+            };
+            let (rot_x, rot_y) =
+                footprint_rotation.rotate_offset(mm_to_nm(pad.center_mm.0), local_y);
             let (rot_w_nm, rot_h_nm) = if comp_placement.rotation.swaps_extents() {
                 (mm_to_nm(pad_h_mm), mm_to_nm(pad_w_mm))
             } else {
                 (mm_to_nm(pad_w_mm), mm_to_nm(pad_h_mm))
             };
+            let (court_dx, court_dy) = if bottom {
+                footprint_rotation.rotate_offset(mm_to_nm(court_cx_mm), -mm_to_nm(court_cy_mm))
+            } else {
+                (rot_cx, rot_cy)
+            };
             let pad_centre = Point::new(
-                comp_placement.center.x_nm - rot_cx + rot_x,
-                comp_placement.center.y_nm - rot_cy + rot_y,
+                comp_placement.center.x_nm - court_dx + rot_x,
+                comp_placement.center.y_nm - court_dy + rot_y,
             );
             let net = pad_net_lookup
                 .get(&(component.id, pad.number.clone()))
@@ -321,6 +338,17 @@ fn collect_obstacles(board: &Board, placement: &Placement) -> Vec<Obstacle> {
         }
     }
     obstacles
+}
+
+/// The rotation KiCad stores for a bottom footprint, the negative of the
+/// placement rotation.
+fn inverse_rotation(rotation: Rotation) -> Rotation {
+    match rotation {
+        Rotation::Zero => Rotation::Zero,
+        Rotation::Ninety => Rotation::TwoSeventy,
+        Rotation::OneEighty => Rotation::OneEighty,
+        Rotation::TwoSeventy => Rotation::Ninety,
+    }
 }
 
 /// The copper rectangle a segment actually occupies: its
@@ -432,6 +460,52 @@ mod tests {
             "a trace through a component body must be flagged"
         );
         assert!(violations.iter().all(|v| v.code == "E-SYNTH-DRC-007"));
+    }
+
+    /// A bottom footprint is mirrored across X and stores the negative
+    /// rotation, so DRC must judge its pads where pcbnew puts them, not at the
+    /// top-side position (absmach/synth#540).
+    #[test]
+    fn a_bottom_footprint_pad_is_judged_at_its_mirrored_position() {
+        let board = load_board("../../examples/sensor_logger/sensor_logger.synth");
+        let mut placement = synth_place::place(&board).expect("place");
+        let usb = board
+            .components
+            .iter()
+            .find(|component| component.refdes == "J1")
+            .expect("Micro-USB component");
+        let part = usb.part.as_ref().expect("J1 has a part");
+        let pads = synth_layout::kicad_footprint_loader::pads(
+            part.kicad_footprint.as_deref().expect("J1 has a footprint"),
+        )
+        .expect("footprint pads load");
+        let index = placement
+            .components
+            .iter()
+            .position(|component| component.id == usb.id)
+            .expect("J1 is placed");
+        placement.components[index].layer = Layer::Bottom;
+        placement.components[index].rotation = Rotation::Ninety;
+
+        let obstacles = collect_obstacles(&board, &placement);
+        let origin = synth_place::footprint_origin(Some(part), &placement.components[index]);
+        let footprint_rotation = inverse_rotation(placement.components[index].rotation);
+        for pad in &pads {
+            let (dx, dy) = footprint_rotation
+                .rotate_offset(mm_to_nm(pad.center_mm.0), -mm_to_nm(pad.center_mm.1));
+            let expected = Point::new(origin.x_nm + dx, origin.y_nm + dy);
+            assert!(
+                obstacles.iter().any(|obstacle| {
+                    obstacle.component_id == Some(usb.id)
+                        && Point::new(
+                            i64::midpoint(obstacle.rect.min.x_nm, obstacle.rect.max.x_nm),
+                            i64::midpoint(obstacle.rect.min.y_nm, obstacle.rect.max.y_nm),
+                        ) == expected
+                }),
+                "no bottom obstacle at {expected:?} for pad {}",
+                pad.number
+            );
+        }
     }
 
     #[test]
