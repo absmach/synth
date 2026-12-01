@@ -115,3 +115,172 @@ fn the_smaj15a_tvs_states_its_standoff_and_breakdown_window() {
     assert_eq!(dims.width_mm, 5.28);
     assert_eq!(dims.height_mm, 2.79);
 }
+
+// ----- 5 V buck regulator -----
+
+#[test]
+fn the_lmr33640_carries_the_datasheets_ratings_and_pin_map() {
+    let part = part("lmr33640");
+    let oc = part.operating_conditions.expect("operating conditions");
+
+    // TI SNVSB99C, 7.3 Recommended Operating Conditions, page 5:
+    // VIN 3.8 V to 36 V, IOUT 0 to 4 A.
+    assert_eq!(oc.min_voltage_v, Some(3.8));
+    assert_eq!(oc.max_voltage_v, Some(36.0));
+    assert_eq!(oc.max_current_ma, Some(4000.0));
+
+    // 7.5 Electrical Characteristics, page 6: VFB 0.985 / 1 / 1.015 V and
+    // IFB 50 nA maximum.
+    assert_eq!(oc.feedback_vref_min_v, Some(0.985));
+    assert_eq!(oc.feedback_vref_max_v, Some(1.015));
+    assert_eq!(oc.feedback_leakage_max_a, Some(50e-9));
+
+    // Device Comparison Table, page 3: LMR33640ADDA is the 4 A, 400 kHz
+    // option. The 1 MHz option is LMR33640DDDA.
+    assert_eq!(part.mpn.as_deref(), Some("LMR33640ADDA"));
+
+    // Table 6-1 Pin Functions, page 4: PGND 1, VIN 2, EN 3, PG 4, FB 5,
+    // VCC 6, BOOT 7, SW 8 and the thermal pad (AGND). The pad has no number
+    // in the datasheet; 9 is the KiCad PowerPAD convention.
+    let pins: Vec<(&str, &str)> = part
+        .pins
+        .iter()
+        .map(|p| (p.name.as_str(), p.number.0.as_str()))
+        .collect();
+    assert_eq!(
+        pins,
+        vec![
+            ("gnd", "1"),
+            ("vin", "2"),
+            ("en", "3"),
+            ("pg", "4"),
+            ("fb", "5"),
+            ("vcc", "6"),
+            ("boot", "7"),
+            ("sw", "8"),
+            ("pad", "9"),
+        ]
+    );
+
+    // Table 6-1, page 4: EN "Can be connected directly to VIN; Do not
+    // float." A pin with a do-not-float rule is required, as the LMR38010's
+    // EN already is.
+    let en = part
+        .pins
+        .iter()
+        .find(|p| p.name == "en")
+        .expect("the EN pin");
+    assert!(en.required, "EN must not be left floating");
+
+    // 9.2.2.5 Input Capacitor Selection, page 21: a minimum of 10 uF of
+    // ceramic input capacitance plus a 220 nF high-frequency bypass. Table
+    // 9-2, page 19, repeats 10 uF + 220 nF for the 5 V, 400 kHz row.
+    let caps: Vec<(&str, &str, u32)> = part
+        .required_decoupling
+        .iter()
+        .map(|d| (d.net.as_str(), d.value.as_str(), d.count))
+        .collect();
+    assert_eq!(caps, vec![("vin", "10uf", 1), ("vin", "220nf", 1)]);
+}
+
+// ----- 3.3 V and 1.8 V buck regulator -----
+
+#[test]
+fn the_lmr38010_carries_the_datasheets_ratings_and_pin_map() {
+    let part = part("lmr38010");
+    let oc = part.operating_conditions.expect("operating conditions");
+
+    // TI SNVSC73B, 7.3 Recommended Operating Conditions, page 4: 4.2 V to
+    // 80 V input, 0 to 1 A output.
+    assert_eq!(oc.min_voltage_v, Some(4.2));
+    assert_eq!(oc.max_voltage_v, Some(80.0));
+    assert_eq!(oc.max_current_ma, Some(1000.0));
+
+    // 7.5 Electrical Characteristics, page 5: VREF 0.985 / 1 / 1.015 V over
+    // temperature. The datasheet publishes no IFB, so the registry carries
+    // no feedback leakage.
+    assert_eq!(oc.feedback_vref_min_v, Some(0.985));
+    assert_eq!(oc.feedback_vref_max_v, Some(1.015));
+    assert_eq!(oc.feedback_leakage_max_a, None);
+
+    // Device Comparison Table, page 3: LMR38010SDDAR, 1 A, PFM (FPWM No)
+    // with spread spectrum.
+    assert_eq!(part.mpn.as_deref(), Some("LMR38010SDDAR"));
+
+    // Features, page 1 ("200-kHz to 2.2-MHz adjustable switching
+    // frequency") and 7.3, page 4 (frequency adjustment range 200 to
+    // 2200 kHz): the RT resistor spans 200 kHz to 2.2 MHz.
+    let description = part.description.as_deref().expect("a description");
+    assert!(
+        description.contains("200 kHz-2.2 MHz"),
+        "the description must state the published RT range: {description}"
+    );
+
+    // Table 6-1 Pin Functions, page 3: GND 1, EN 2, VIN 3, RT/SYNC 4, FB 5,
+    // PG 6, BOOT 7, SW 8 and the exposed pad (EP, unnumbered; 9 is the
+    // KiCad convention).
+    let pins: Vec<(&str, &str)> = part
+        .pins
+        .iter()
+        .map(|p| (p.name.as_str(), p.number.0.as_str()))
+        .collect();
+    assert_eq!(
+        pins,
+        vec![
+            ("gnd", "1"),
+            ("en", "2"),
+            ("vin", "3"),
+            ("rt_sync", "4"),
+            ("fb", "5"),
+            ("pg", "6"),
+            ("boot", "7"),
+            ("sw", "8"),
+            ("pad", "9"),
+        ]
+    );
+
+    // Table 6-1, page 3, and 8.3.4, page 11: the RT/SYNC pin "cannot be
+    // left floating or shorted to ground".
+    let rt = part
+        .pins
+        .iter()
+        .find(|p| p.name == "rt_sync")
+        .expect("the RT/SYNC pin");
+    assert!(rt.required);
+
+    // 9.2.2.6 Input Capacitor Selection, page 21: at least 4.7 uF of
+    // ceramic input capacitance plus 100 nF to 220 nF at the pin. The
+    // registry carries 10 uF, above the minimum, and 220 nF.
+    let caps: Vec<(&str, &str, u32)> = part
+        .required_decoupling
+        .iter()
+        .map(|d| (d.net.as_str(), d.value.as_str(), d.count))
+        .collect();
+    assert_eq!(caps, vec![("vin", "10uf", 1), ("vin", "220nf", 1)]);
+}
+
+// ----- Buck inductor -----
+
+#[test]
+fn the_srn6045ta_inductor_carries_the_datasheets_rated_current() {
+    let part = part("l_bourns_srn6045ta_6r8m");
+
+    // Bourns SRN6045TA series, REV. 06/24 (page 3 footer), Electrical
+    // Specifications @ 25 C, page 1: SRN6045TA-6R8M, 6.8 uH +-20 %, DCR
+    // 34 mOhm +-20 %, Irms 3.60 A typ, Isat 5.70 A typ.
+    assert_eq!(part.mpn.as_deref(), Some("SRN6045TA-6R8M"));
+
+    // Irms is the datasheet's rated current: General Specifications,
+    // page 1, "Temperature Rise 40 C at rated Irms".
+    let oc = part.operating_conditions.expect("operating conditions");
+    assert_eq!(oc.max_current_ma, Some(3600.0));
+
+    // The saturation current has no registry field. It is defined in the
+    // same General Specifications block ("Rated Current ... Inductance
+    // drops 30 % at Isat") and is carried in the description only.
+    let description = part.description.as_deref().expect("a description");
+    assert!(
+        description.contains("Isat 5.7 A"),
+        "the saturation current must stay on the record: {description}"
+    );
+}

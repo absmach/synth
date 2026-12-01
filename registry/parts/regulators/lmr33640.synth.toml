@@ -49,7 +49,9 @@ required = true
 [[pins]]
 name = "en"
 number = "3"
+# SNVSB99C Table 6-1, page 4: "Can be connected directly to VIN; Do not float."
 electrical_type = "input"
+required = true
 
 [[pins]]
 name = "pg"
