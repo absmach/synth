@@ -1,0 +1,275 @@
+{
+  "board": {
+    "design_settings": {
+      "defaults": {
+        "min_clearance": 0.127,
+        "min_copper_edge_clearance": 0.3,
+        "min_hole_clearance": 0.2,
+        "min_through_hole_diameter": 0.2,
+        "min_track_width": 0.127,
+        "min_via_annular_width": 0.13,
+        "min_via_diameter": 0.46
+      },
+      "rules": {
+        "min_clearance": 0.127,
+        "min_copper_edge_clearance": 0.3,
+        "min_hole_clearance": 0.2,
+        "min_through_hole_diameter": 0.2,
+        "min_track_width": 0.127,
+        "min_via_annular_width": 0.13,
+        "min_via_diameter": 0.46
+      }
+    }
+  },
+  "boards": [],
+  "meta": {
+    "filename": "din_io.kicad_pro",
+    "uuid": "0f7b3922-15ef-594a-b213-7674d6d32916",
+    "version": 1
+  },
+  "net_settings": {
+    "classes": [
+      {
+        "bus_width": 12,
+        "clearance": 0.127,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "SPI",
+        "pcb_color": "rgba(0, 158, 115, 1.000)",
+        "priority": 0,
+        "schematic_color": "rgba(0, 158, 115, 1.000)",
+        "track_width": 0.2,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.127,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "UART",
+        "pcb_color": "rgba(204, 121, 167, 1.000)",
+        "priority": 1,
+        "schematic_color": "rgba(204, 121, 167, 1.000)",
+        "track_width": 0.2,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.127,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "Reset",
+        "pcb_color": "rgba(192, 57, 43, 1.000)",
+        "priority": 2,
+        "schematic_color": "rgba(192, 57, 43, 1.000)",
+        "track_width": 0.2,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.127,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "Default",
+        "pcb_color": "rgba(0, 0, 0, 1.000)",
+        "priority": 2147483647,
+        "schematic_color": "rgba(0, 0, 0, 1.000)",
+        "track_width": 0.2,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.2,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "PWR",
+        "pcb_color": "rgba(191, 67, 171, 1.000)",
+        "priority": 4,
+        "schematic_color": "rgba(191, 67, 171, 1.000)",
+        "track_width": 0.5,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.3,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "FIELD",
+        "pcb_color": "rgba(67, 152, 191, 1.000)",
+        "priority": 5,
+        "schematic_color": "rgba(67, 152, 191, 1.000)",
+        "track_width": 0.4,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6
+      }
+    ],
+    "meta": {
+      "version": 4
+    },
+    "net_colors": null,
+    "netclass_assignments": {
+      "+3V3": "PWR",
+      "/AI1_ADC": "SPI",
+      "/AI2_ADC": "SPI",
+      "/DI1_NODE": "SPI",
+      "/DI4_NODE": "SPI",
+      "/DI5_NODE": "SPI",
+      "/DI6_NODE": "SPI",
+      "/DI7_NODE": "SPI",
+      "/DO1_CTRL": "SPI",
+      "/DO2_CTRL": "SPI",
+      "/DO3_CTRL": "SPI",
+      "/DO4_CTRL": "UART",
+      "/NRST": "Reset",
+      "/RS485_DE": "SPI",
+      "/RUN_LED": "SPI",
+      "/SW": "PWR",
+      "/SWCLK": "UART",
+      "/UART_RX": "UART",
+      "/UART_TX": "SPI",
+      "AI1_ADC": "SPI",
+      "AI2_ADC": "SPI",
+      "DI1_NODE": "SPI",
+      "DI4_NODE": "SPI",
+      "DI5_NODE": "SPI",
+      "DI6_NODE": "SPI",
+      "DI7_NODE": "SPI",
+      "DO1_CTRL": "SPI",
+      "DO2_CTRL": "SPI",
+      "DO3_CTRL": "SPI",
+      "DO4_CTRL": "UART",
+      "GND": "PWR",
+      "NRST": "Reset",
+      "RS485_DE": "SPI",
+      "RUN_LED": "SPI",
+      "SW": "PWR",
+      "SWCLK": "UART",
+      "UART_RX": "UART",
+      "UART_TX": "SPI",
+      "V24": "PWR",
+      "V24_FUSED": "PWR",
+      "V24_IN": "PWR",
+      "V5": "PWR"
+    },
+    "netclass_patterns": [
+      {
+        "netclass": "SPI",
+        "pattern": "/*/DI1_NODE"
+      },
+      {
+        "netclass": "SPI",
+        "pattern": "/*/DI4_NODE"
+      },
+      {
+        "netclass": "SPI",
+        "pattern": "/*/DI5_NODE"
+      },
+      {
+        "netclass": "SPI",
+        "pattern": "/*/DI6_NODE"
+      },
+      {
+        "netclass": "SPI",
+        "pattern": "/*/DI7_NODE"
+      },
+      {
+        "netclass": "SPI",
+        "pattern": "/*/DO1_CTRL"
+      },
+      {
+        "netclass": "SPI",
+        "pattern": "/*/DO2_CTRL"
+      },
+      {
+        "netclass": "SPI",
+        "pattern": "/*/DO3_CTRL"
+      },
+      {
+        "netclass": "UART",
+        "pattern": "/*/DO4_CTRL"
+      },
+      {
+        "netclass": "SPI",
+        "pattern": "/*/AI1_ADC"
+      },
+      {
+        "netclass": "SPI",
+        "pattern": "/*/AI2_ADC"
+      },
+      {
+        "netclass": "SPI",
+        "pattern": "/*/UART_TX"
+      },
+      {
+        "netclass": "UART",
+        "pattern": "/*/UART_RX"
+      },
+      {
+        "netclass": "SPI",
+        "pattern": "/*/RS485_DE"
+      },
+      {
+        "netclass": "UART",
+        "pattern": "/*/SWCLK"
+      },
+      {
+        "netclass": "Reset",
+        "pattern": "/*/NRST"
+      },
+      {
+        "netclass": "SPI",
+        "pattern": "/*/RUN_LED"
+      },
+      {
+        "netclass": "PWR",
+        "pattern": "/*/SW"
+      }
+    ]
+  },
+  "schematic": {
+    "annotate_start_num": 0,
+    "drawing": {},
+    "variants": []
+  },
+  "sheets": [
+    [
+      "3e61cdc2-4684-5204-ac89-d39443d56ba0",
+      ""
+    ]
+  ]
+}

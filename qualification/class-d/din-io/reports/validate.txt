@@ -1,2 +1,0 @@
-$ synth validate qualification/class-d/din-io/din_io.synth
-exit 0; 0 errors; warnings only (decoupling separation, schematic style).
