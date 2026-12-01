@@ -35,8 +35,7 @@ fn mounting_holes_sit_one_per_corner_and_keep_a_rim_inside_edge_cuts() {
     let dir = std::env::temp_dir().join(format!("synth_cm4_board_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("scratch dir");
-    let _lock = stub_router::serialised();
-    let _router = stub_router::install(&dir);
+    let router = stub_router::install(&dir);
 
     let source = concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -48,6 +47,7 @@ fn mounting_holes_sit_one_per_corner_and_keep_a_rim_inside_edge_cuts() {
     Command::new(env!("CARGO_BIN_EXE_synth"))
         .args(["export-kicad", source, "--router", "free-routing", "--out"])
         .arg(&out)
+        .envs(router.envs())
         .output()
         .expect("run synth export-kicad");
     let text =
@@ -219,8 +219,7 @@ fn pcb_only_export_writes_the_pcb_without_a_schematic() {
     let dir = std::env::temp_dir().join(format!("synth_cm4_pcb_only_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("scratch dir");
-    let _lock = stub_router::serialised();
-    let _router = stub_router::install(&dir);
+    let router = stub_router::install(&dir);
 
     let out = dir.join("out");
     Command::new(env!("CARGO_BIN_EXE_synth"))
@@ -234,6 +233,7 @@ fn pcb_only_export_writes_the_pcb_without_a_schematic() {
             "--router",
             "kicad-routing-tools",
         ])
+        .envs(router.envs())
         .output()
         .expect("run synth export-kicad --pcb-only");
 
