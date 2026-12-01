@@ -537,8 +537,8 @@ layer = "top"
 priority = "hard"
 
 [components.Q_DO1_N]
-x = 80.730
-y = 10.160
+x = 82.000
+y = 9.800
 rotation = 0
 layer = "top"
 priority = "hard"
@@ -586,8 +586,8 @@ layer = "top"
 priority = "hard"
 
 [components.Q_DO2_N]
-x = 80.730
-y = 15.160
+x = 82.000
+y = 14.800
 rotation = 0
 layer = "top"
 priority = "hard"
@@ -635,8 +635,8 @@ layer = "top"
 priority = "hard"
 
 [components.Q_DO3_N]
-x = 80.730
-y = 20.160
+x = 82.000
+y = 19.800
 rotation = 0
 layer = "top"
 priority = "hard"
@@ -684,8 +684,8 @@ layer = "top"
 priority = "hard"
 
 [components.Q_DO4_N]
-x = 80.730
-y = 25.160
+x = 82.000
+y = 24.800
 rotation = 0
 layer = "top"
 priority = "hard"
@@ -733,8 +733,8 @@ layer = "top"
 priority = "hard"
 
 [components.U4]
-x = 56.195
-y = 19.190
+x = 60.000
+y = 23.000
 rotation = 0
 layer = "top"
 priority = "hard"

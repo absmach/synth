@@ -9,11 +9,13 @@ evidence — derating, thermal budget, enclosure constraints and sourcing —
 rather than a compute or motor design. The board carries no firmware and was
 not built or measured.
 
-**Status: engineering draft.** The source validates with zero errors, but the
-autoroute is not complete. `synth check` returns `NOT_READY`: FastRoute
-connects 40 nets and leaves 28 open, and KiCadRoutingTools timed out at
-1200 s. No DRC, Gerber, DFM or fabrication result exists for a complete route.
-Do not fabricate this revision.
+**Status: routed engineering draft.** `synth check` returns `READY`: the
+source passes, all 68 nets are connected and the DRC gate passes. KiCad DRC
+reports 0 errors, 0 unconnected items and 4 silkscreen warnings; KiCad ERC
+reports 0 errors and 12 warnings. The Gerbers, drill files, CPL and STEP are
+generated. The board is **not fabricated or tested**, the DFM run has 495
+findings and a part-review override is recorded, and every human gate is
+open. Do not submit this revision to a fab.
 
 The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md).
 
@@ -50,13 +52,13 @@ field side.
 | Field headers | pin rows 2.5 mm from the board edge: `J2` left, `J4`/`J7` right, `J6`/`J8`/`J9`/`J10` bottom |
 | Silkscreen | every non-IC reference label is hidden; only `U1`..`U5` are printed |
 | Through-hole keepout | each header and mounting hole reserves its courtyard on **both** sides, so no bottom part sits under one; the placer reports the top-under-bottom direction too |
-| Nets | 70 declared nets; 40 connected and 28 open in the current route |
-| Routing | `NOT_READY`; FastRoute 40 connected / 28 open; KRT timed out at 1200 s |
-| Board file | `kicad/din_io.kicad_pcb` is the un-routed baseline, not a released route |
-| Fab package | `fab/bom.csv` and `fab/cpl.csv` only. No Gerbers or drill files: the route is incomplete |
-| 3D model | `models/din_io.step`, exported with `kicad-cli pcb export step` |
+| Nets | 68 connected, 0 open |
+| Routing | `READY`; 68 connected / 0 open, 844 segments, 231 vias |
+| Board file | `kicad/din_io.kicad_pcb` is the routed board |
+| Fab package | `fab/gerbers.zip`, `fab/bom.csv`, `fab/cpl.csv` |
+| 3D models | all 134 footprints have a model; `models/din_io.step` is the board assembly. `models/patch_models.py` assigns the two footprints KiCad ships without one (mounting hole, test pad) |
 | Schematic | `images/schematic.pdf`, one vector page per sheet |
-| Images | `images/top.png`, `images/bottom.png`, `images/angled.png`, rendered from the un-routed board |
+| Images | `images/top.png`, `images/bottom.png`, `images/angled.png`, rendered from the routed board |
 | Test points | `TP1`..`TP6` are on the bottom layer, not the top |
 
 The placement sidecar puts the field connectors, ICs, MOSFETs and LEDs on top
@@ -76,16 +78,15 @@ The bottom-side support depends on #544.
 | Check | Result | Notes |
 | --- | --- | --- |
 | `synth validate` | pass, 0 errors | warnings only: decoupling separation and schematic style |
-| `synth check --router fastroute --json` | `NOT_READY` | source pass; drc fail; 40 connected, 28 open |
-| KiCadRoutingTools | timeout | did not finish within 1200 s |
-| KiCad PCB DRC | not run | no complete route to check |
-| KiCad schematic ERC | not run | needs a final export and dispositions |
-| Fabrication / DFM | not run | no complete route, Gerbers or drill files |
+| `synth check --json` | `READY` | source pass, DRC pass |
+| Routing | 68 connected / 0 open | 844 segments, 231 vias |
+| KiCad PCB DRC | 0 errors, 0 unconnected, 4 silk warnings | `kicad-cli pcb drc --severity-all --refill-zones` |
+| KiCad schematic ERC | 0 errors, 12 warnings | 4 `lib_symbol_issues`, 7 `lib_symbol_mismatch`, 1 `label_multiple_wires` |
+| Through-hole keepout | 0 `pth_inside_courtyard`, 0 shorts | no bottom part crosses a THT pad |
+| 3D models | 134 / 134 | every footprint has a model; 0 unresolved files |
+| DFM | 495 findings, not a pass | 419 silk-line-width warnings, 53 silk-to-hole, 10 silk-to-pad, 13 THT-to-SMD dangers; no JLCDFM run |
+| Fabrication | package generated, not approved | `--allow-unverified-parts` override for four unreviewed parts |
 | `cargo test -p synth-cli --test din_io_board` | pass | source validates and declares 8 DI / 4 DO / 2 AI |
-
-Open nets include `+3V3`, `AI1_BUF`, `DI1_IN`..`DI8_NODE`, `DO1_SW`,
-`DO1_OUT`, `DO2_SW`, `DO2_OUT`, `DO3_SW`, `FB_5V`, `NRST`, `PG_5V`,
-`RS485_B`, `RS485_DE`, `RT_5V`, `SWCLK`, `SWDIO` and `UART_RX`.
 
 ### Design figures
 
@@ -126,8 +127,9 @@ Every non-passive line without an alternate is an open sourcing finding.
 
 | Area | What is not verified |
 | --- | --- |
-| Routing | The current route is incomplete; no copper claim is made. |
-| DRC/ERC | Not run on a complete route; ERC findings are not dispositioned. |
+| DFM | The DFM run is not a pass: 495 findings, including THT-to-SMD clearance dangers and silkscreen items. JLCPCB's own DFM was not run. |
+| Part review | Four parts have no reviewer (DMP3098L, MMBT3904, MCP6022, header_1x3); the fab export needed `--allow-unverified-parts`. |
+| DRC/ERC | KiCad DRC has 4 silk warnings, and ERC has 12 warnings. None is an error, but the warning dispositions are not signed off. |
 | Isolation | The digital and analog inputs are not isolated. No creepage/clearance analysis beyond DRC. |
 | Surge/EMC | No IEC 61000-4 burst/surge test or EMC review. |
 | Thermal | Estimates only; no thermal test or simulation. |
@@ -136,5 +138,5 @@ Every non-passive line without an alternate is an open sourcing finding.
 | Output diagnostics | No per-channel current-sense or fault output. |
 | Analog accuracy | The 250 ohm shunt, divider tolerance and ADC calibration were not measured. |
 | Firmware/bring-up | No firmware, bring-up or functional test was run. |
-| Fabrication | No Gerbers, drill files, DFM result, assembly or hardware test. |
+| Fabrication | The Gerber/drill/CPL/STEP package exists, but nothing was fabricated, assembled or tested. |
 | Independent review | No independent SI/PI, thermal, EMC or functional-safety sign-off. |

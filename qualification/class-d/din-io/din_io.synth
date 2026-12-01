@@ -158,7 +158,7 @@ board "din_io" {
   }
   group "DO 1" color "#b45309" {
     component Q_DO1_P: transistor "p_mosfet_dmp3098l" value "DMP3098L"
-    component Q_DO1_N: transistor "npn_bjt_2n3904" value "2N3904"
+    component Q_DO1_N: transistor "mmbt3904" value "MMBT3904"
     component R_DO1_B: resistor "r_generic_0603" value "10k"
     component R_DO1_PU: resistor "r_generic_0603" value "100k"
     component D_DO1_Z: diode "d_zener_12v" value "12V"
@@ -170,7 +170,7 @@ board "din_io" {
   }
   group "DO 2" color "#b45309" {
     component Q_DO2_P: transistor "p_mosfet_dmp3098l" value "DMP3098L"
-    component Q_DO2_N: transistor "npn_bjt_2n3904" value "2N3904"
+    component Q_DO2_N: transistor "mmbt3904" value "MMBT3904"
     component R_DO2_B: resistor "r_generic_0603" value "10k"
     component R_DO2_PU: resistor "r_generic_0603" value "100k"
     component D_DO2_Z: diode "d_zener_12v" value "12V"
@@ -182,7 +182,7 @@ board "din_io" {
   }
   group "DO 3" color "#b45309" {
     component Q_DO3_P: transistor "p_mosfet_dmp3098l" value "DMP3098L"
-    component Q_DO3_N: transistor "npn_bjt_2n3904" value "2N3904"
+    component Q_DO3_N: transistor "mmbt3904" value "MMBT3904"
     component R_DO3_B: resistor "r_generic_0603" value "10k"
     component R_DO3_PU: resistor "r_generic_0603" value "100k"
     component D_DO3_Z: diode "d_zener_12v" value "12V"
@@ -194,7 +194,7 @@ board "din_io" {
   }
   group "DO 4" color "#b45309" {
     component Q_DO4_P: transistor "p_mosfet_dmp3098l" value "DMP3098L"
-    component Q_DO4_N: transistor "npn_bjt_2n3904" value "2N3904"
+    component Q_DO4_N: transistor "mmbt3904" value "MMBT3904"
     component R_DO4_B: resistor "r_generic_0603" value "10k"
     component R_DO4_PU: resistor "r_generic_0603" value "100k"
     component D_DO4_Z: diode "d_zener_12v" value "12V"
@@ -206,7 +206,7 @@ board "din_io" {
   }
   group "ANALOG INPUTS" color "#7c3aed" {
     component J6: connector "header_1x4" value "AI1+ AI1- AI2+ AI2-"
-    component U4: opamp "mcp6022_dual" { escape { off } } value "MCP6022"
+    component U4: opamp "mcp6022_sn" value "MCP6022" { escape { off } }
     component R_AI1_S: resistor "r_generic_0603" value "250" tolerance "0.1%"
     component R_AI1_F: resistor "r_generic_0603" value "1k"
     component C_AI1_F: capacitor "c_generic_0603" value "100nF" dielectric "C0G" voltage "16V"
@@ -277,7 +277,7 @@ board "din_io" {
     R_DI1_B.p2, R_DI2_B.p2, R_DI3_B.p2, R_DI4_B.p2, R_DI5_B.p2, R_DI6_B.p2, R_DI7_B.p2, R_DI8_B.p2,
     Q_DO1_N.emitter, Q_DO2_N.emitter, Q_DO3_N.emitter, Q_DO4_N.emitter,
     J6.p2, J6.p4, R_AI1_S.p2, R_AI2_S.p2, C_AI1_F.p2, C_AI2_F.p2, R_AI1_D2.p2, R_AI2_D2.p2, C_AI1_D.p2, C_AI2_D.p2, U4.vss, C_U4.p2,
-    U5.gnd, C11.p2, J7.p3, D_RS.gnd,
+    U5.gnd, U5.re_n, C11.p2, J7.p3, D_RS.gnd,
     J8.p3, J9.p4, D_PWR.cathode, D_RUN.cathode, TP4.p1
   }
   net "V5" class "PWR" {
@@ -367,7 +367,7 @@ board "din_io" {
   connect Q_DO3_P.d -> F_DO3.p1 as "DO3_SW"
   connect F_DO3.p2 -> J4.p3 as "DO3_OUT"
   connect F_DO3.p2 -> D_DO3_FLY.anode as "DO3_OUT"
-  connect U3.PA9 -> R_DO4_B.p1 as "DO4_CTRL"
+  connect U3.PB3 -> R_DO4_B.p1 as "DO4_CTRL"
   connect R_DO4_B.p2 -> Q_DO4_N.base as "DO4_BASE"
   connect Q_DO4_N.collector -> Q_DO4_P.g as "DO4_GATE"
   connect Q_DO4_N.collector -> R_DO4_PU.p2 as "DO4_GATE"
@@ -395,9 +395,8 @@ board "din_io" {
   connect R_AI2_D1.p2 -> U3.PA1 as "AI2_ADC"
   connect U3.PA2 -> U5.di as "UART_TX"
   connect U5.ro -> U3.PA3 as "UART_RX"
-  connect U3.PA10 -> U5.de as "RS485_DE"
-  connect U3.PA10 -> U5.re_n as "RS485_DE"
-  connect U5.a -> J7.p1 as "RS485_A"
+  connect U3.PB4 -> U5.de as "RS485_DE"
+    connect U5.a -> J7.p1 as "RS485_A"
   connect U5.a -> D_RS.ch1 as "RS485_A"
   connect U5.a -> R_TERM.p1 as "RS485_A"
   connect U5.b -> J7.p2 as "RS485_B"
@@ -420,6 +419,6 @@ board "din_io" {
   connect R_LED_PWR.p2 -> D_PWR.anode as "LED_PWR_A"
   connect D_PWR.cathode -> TP4.p1 as "GND"
 
-  no_connect U3.PB3, U3.PB4, U3.PB5, U3.PB6, U3.PB7, U3.PB8, U3.PC6, U3.PA11, U3.PA12
+  no_connect U3.PB5, U3.PB6, U3.PB7, U3.PB8, U3.PC6, U3.PA9, U3.PA10, U3.PA11, U3.PA12
 
 }
