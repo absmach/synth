@@ -68,8 +68,8 @@ Read from the TI PDFs, not from memory:
 | ---- | -------- | ----------- | ----- |
 | LMR33640 | SNVSB99C (revised November 2020) | 7.5 Electrical Characteristics, ENABLE, page 6 | `VEN-H` rising 1.2 / 1.231 / 1.26 V over TJ −40…+125 °C; `VEN-HYS` 100 mV typ |
 | LMR33640 | SNVSB99C | 7.5, POWER GOOD (PG PIN), page 7 | `VPG` logic low output 0.2 V max at 50 µA, EN = 0 V, VIN = 2 V |
-| LMR38010 | SNVSBM3B (revised September 2023) | 7.5 Electrical Characteristics, ENABLE, page 5 | `VEN-H` 1.1 / 1.25 / 1.4 V; `VEN-L` 0.95 / 1.10 / 1.22 V over TJ −40…+150 °C |
-| LMR38010 | SNVSBM3B | 7.5, POWER GOOD, page 6 | `RPG` 140 Ω typ at VEN = 0 V, 92 Ω at VEN = 3.3 V; no PG low-level voltage is published |
+| LMR38010 | SNVSC73B (revised September 2023) | 7.5 Electrical Characteristics, ENABLE, page 5 | `VEN-H` 1.1 / 1.25 / 1.4 V; `VEN-L` 0.95 / 1.10 / 1.22 V over TJ −40…+150 °C |
+| LMR38010 | SNVSC73B | 7.5, POWER GOOD, page 6 | `RPG` 140 Ω typ at VEN = 0 V, 92 Ω at VEN = 3.3 V; no PG low-level voltage is published |
 
 The LMR33640 gives hysteresis instead of an absolute falling threshold, so
 the turn-off window is derived: `VEN-H` min/max less `VEN-HYS` typ =
@@ -93,10 +93,9 @@ is typical-value based.
 3. **The divider tolerance is undeclared.** The board can only take 1.26 V
    at 9.0 V within about ±2.8 % of the nominal ratio, while a ±1 % pair
    already moves it by ±1.7 % and a ±5 % pair by ±8.9 %. The source does not
-   carry a `tolerance` property on `R_UV_T`/`R_UV_B`, so the worst case
-   cannot be bounded from the design. This is a data gap, not a widened
-   limit; it also feeds the ERC's `E-SYNTH-POWER-015` for the feedback
-   dividers.
+   carry a `tolerance` property on `R_UV_T`/`R_UV_B` (nor on `R_FB_T`/
+   `R_FB_B`, which is why the feedback-divider worst case is also unproven:
+   `E-SYNTH-POWER-015`). This is a data gap, not a widened limit.
 
 4. **The PG/EN high-level check cannot be simulated today.** `PG_5V` and
    `PG_3V3` each have exactly one modelled connection, the 100 k pull-up
@@ -123,11 +122,11 @@ is typical-value based.
 ## PG/EN arithmetic (datasheet comparison, not simulated)
 
 `PG_5V` drives `U2.EN`, `PG_3V3` drives `U3.EN`. Writing `R` for the 100 k
-pull-up, `V_rail` for the rail it pulls to. SNVSBM3B 8.3.5 itself suggests a
+pull-up, `V_rail` for the rail it pulls to. SNVSC73B 8.3.5 itself suggests a
 100 kΩ pull-up to a suitable logic supply.
 
 - **Released (high).** The only load is the LMR38010 EN leakage, 5.0 nA typ
-  (SNVSBM3B 7.5 ENABLE, page 5), so the drop is
+  (SNVSC73B 7.5 ENABLE, page 5), so the drop is
   `100 kΩ × 5 nA = 0.5 mV`. `PG_5V` ≈ 4.9995 V and `PG_3V3` ≈ 3.2995 V,
   against `VEN-H` max 1.4 V: margins of 3.6 V and 1.9 V.
 - **Pulled low, `PG_5V`.** LMR33640 `VPG` ≤ 0.2 V at a 50 µA sink
@@ -138,7 +137,7 @@ pull-up, `V_rail` for the rail it pulls to. SNVSBM3B 8.3.5 itself suggests a
 - **Pulled low, `PG_3V3`.** LMR38010 `RPG` 140 Ω typ at VEN = 0 V (page 6).
   Solving `I = (3.3 − 140 Ω·I)/100 kΩ` gives `I = 33 µA` and
   `VOL = 4.6 mV`, far below `VEN-L` min 0.95 V and far below the 5 mA DC
-  pin limit (SNVSBM3B 8.3.5).
+  pin limit (SNVSC73B 8.3.5).
 
 ## What this does not prove
 
@@ -146,6 +145,8 @@ pull-up, `V_rail` for the rail it pulls to. SNVSBM3B 8.3.5 itself suggests a
   regulators are ignored parts, not models.
 - No sequencing timing: the CM4 1 ms / 10 ms / 1 s order and the LMR33640
   soft-start 4 ms typ are not simulated.
+- No PG/EN levels: `PG_5V` and `PG_3V3` are not simulated (finding 4). The
+  arithmetic above is a datasheet comparison, not a measurement.
 - No tolerances: the run uses nominal `value` fields and nominal datasheet
   thresholds, so it checks the divider ratio against the threshold window,
   not the worst case.
