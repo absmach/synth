@@ -8,8 +8,8 @@ kicad_symbol = "Device:D_Zener"
 kicad_footprint = "Diode_SMD:D_SMA"
 
 [footprint_dimensions]
-width_mm = 6.5
-height_mm = 1.8
+width_mm = 5.28
+height_mm = 2.79
 courtyard_margin_mm = 0.25
 
 # Standoff, not clamp. A TVS conducts nothing below its standoff voltage and
@@ -21,6 +21,11 @@ courtyard_margin_mm = 0.25
 # operating maximum: a transient at the clamp is survived, not operated in.
 [operating_conditions]
 max_voltage_v = 15.0
+# SMAJ15A VBR is a window at IT = 1 mA, not a nominal: Littelfuse SMAJ
+# series, Revised BA 10/21/20, Electrical Characteristics, page 2.
+breakdown_voltage_min_v = 16.7
+breakdown_voltage_max_v = 18.5
+breakdown_test_current_ma = 1.0
 
 [[pins]]
 name = "cathode"
