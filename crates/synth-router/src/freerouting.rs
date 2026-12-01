@@ -756,7 +756,8 @@ mod tests {
             &request(),
             Path::new("/repo/tools/freeroute_autoroute.py"),
             Path::new("/opt/fastroute"),
-        ).join(" ");
+        )
+        .join(" ");
         assert!(!fast.contains("--copper-to-edge-clearance-um"), "{fast}");
 
         // The DSN export drops KiCad's custom edge rule, so the engine has to
@@ -765,14 +766,15 @@ mod tests {
         let mut request = request();
         assert!(
             argv(&request).contains("--copper-to-edge-clearance-um 300"),
-            "{}", argv(&request)
+            "{}",
+            argv(&request)
         );
         request.policy.min_copper_to_edge_nm = 150_500;
         assert!(
             argv(&request).contains("--copper-to-edge-clearance-um 151"),
-            "{}", argv(&request)
+            "{}",
+            argv(&request)
         );
-
     }
 
     fn invocation(stderr: &str, exit_code: Option<i32>) -> crate::process::Invocation {
