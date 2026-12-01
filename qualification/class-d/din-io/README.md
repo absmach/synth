@@ -53,7 +53,7 @@ field side.
 | Silkscreen | every non-IC reference label is hidden; only `U1`..`U5` are printed |
 | Through-hole keepout | each header and mounting hole reserves its courtyard on **both** sides, so no bottom part sits under one; the placer reports the top-under-bottom direction too |
 | Nets | 68 connected, 0 open |
-| Routing | `READY`; 68 connected / 0 open, 844 segments, 231 vias |
+| Routing | `READY`; 68 connected / 0 open, 854 segments, 237 vias |
 | Board file | `kicad/din_io.kicad_pcb` is the routed board |
 | Fab package | `fab/gerbers.zip`, `fab/bom.csv`, `fab/cpl.csv` |
 | 3D models | all 134 footprints have a model; `models/din_io.step` is the board assembly. `models/patch_models.py` assigns the two footprints KiCad ships without one (mounting hole, test pad) |
@@ -79,12 +79,12 @@ The bottom-side support depends on #544.
 | --- | --- | --- |
 | `synth validate` | pass, 0 errors | warnings only: decoupling separation and schematic style |
 | `synth check --json` | `READY` | source pass, DRC pass |
-| Routing | 68 connected / 0 open | 844 segments, 231 vias |
+| Routing | 68 connected / 0 open | 854 segments, 237 vias |
 | KiCad PCB DRC | 0 errors, 0 unconnected, 4 silk warnings | `kicad-cli pcb drc --severity-all --refill-zones` |
 | KiCad schematic ERC | 0 errors, 12 warnings | 4 `lib_symbol_issues`, 7 `lib_symbol_mismatch`, 1 `label_multiple_wires` |
 | Through-hole keepout | 0 `pth_inside_courtyard`, 0 shorts | no bottom part crosses a THT pad |
 | 3D models | 134 / 134 | every footprint has a model; 0 unresolved files |
-| DFM | 495 findings, not a pass | 419 silk-line-width warnings, 53 silk-to-hole, 10 silk-to-pad, 13 THT-to-SMD dangers; no JLCDFM run |
+| DFM | 502 findings, not a pass | 419 silk-line-width warnings, 60 silk-to-hole, 10 silk-to-pad, 13 THT-to-SMD dangers; no JLCDFM run |
 | Fabrication | package generated, not approved | `--allow-unverified-parts` override for four unreviewed parts |
 | `cargo test -p synth-cli --test din_io_board` | pass | source validates and declares 8 DI / 4 DO / 2 AI |
 
@@ -127,7 +127,7 @@ Every non-passive line without an alternate is an open sourcing finding.
 
 | Area | What is not verified |
 | --- | --- |
-| DFM | The DFM run is not a pass: 495 findings, including THT-to-SMD clearance dangers and silkscreen items. JLCPCB's own DFM was not run. |
+| DFM | The DFM run is not a pass: 502 findings, including THT-to-SMD clearance dangers and silkscreen items. JLCPCB's own DFM was not run. |
 | Part review | Four parts have no reviewer (DMP3098L, MMBT3904, MCP6022, header_1x3); the fab export needed `--allow-unverified-parts`. |
 | DRC/ERC | KiCad DRC has 4 silk warnings, and ERC has 12 warnings. None is an error, but the warning dispositions are not signed off. |
 | Isolation | The digital and analog inputs are not isolated. No creepage/clearance analysis beyond DRC. |
