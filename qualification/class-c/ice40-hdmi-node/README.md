@@ -56,7 +56,7 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | Fab package             | `fab/gerbers.zip`, `fab/bom.csv`, `fab/cpl.csv`                                                                                                |
 | 3D models               | `models/` holds the STEP body of every part the board references and the board model `ice40_hdmi_node.step`. The board file reaches them by the relative path `${KIPRJMOD}/../models/`. Mounting holes have no body. A part that KiCad's library has no model for is a simplified box of its envelope. |
 | 3D model `X1`           | SiTime's own 5032 4-pin STEP (`sitime.com`, `QFN_5032_4pins.stp`). It is the package model, not one for the SiT8008AI variant: body 5.0 x 3.2 x 0.75 mm, as in the SiT8008 datasheet. The board file turns it upright (rotate -90 0 90) and sets it 0.08 mm up so its pads rest on the board. |
-| 3D model `U3`           | A Lattice-package TQFP-144 STEP, 22.0 mm over the leads and 1.6 mm high, as supplied for `ICE40HX4K-TQ144`. The file's own name is `LCMXO2-1200ZE-1TG144C`, a MachXO2 part in the same 20 x 20 mm, 0.5 mm TQFP-144 package, so it is the package model and not an iCE40 drawing. The board file turns it upright (rotate 270 0 0). It has no pin-1 mark. |
+| 3D model `U3`           | KiCad's `TQFP-144_20x20mm_P0.5mm` body, 22.0 mm over the leads and 1.10 mm high. It is a package model, not Lattice's. |
 | 3D models `J1`, `J2`    | KiCad's models for the JST B2B-XH-A and the Amphenol 10029449 HDMI receptacle. Their through-hole tails and shield pegs go through the board. |
 | Schematic               | `images/schematic.pdf`: one vector page, because the board fits one sheet, plotted by `kicad-cli sch export pdf`. |
 
