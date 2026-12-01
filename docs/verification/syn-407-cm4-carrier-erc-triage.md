@@ -347,3 +347,125 @@ cargo test -p synth-cli --test cm4_carrier_board -- --ignored the_synth_erc_tria
 
 No generated file changes: the board source, BOM, schematic and PCB are
 untouched by this ticket.
+
+### Anomaly score
+
+`W-SYNTH-ANOMALY-001` reports a whole-board graph score of -2.431 against a
+0.0 baseline boundary. It names no component or net, and this board is a
+185-part carrier outside the corpus the score was fitted on. There is nothing
+to act on. Tool limitation; the suggested change is to name the features that
+moved the score so a reviewer can check them, or to leave the score out of the
+ERC stage.
+
+### Schematic drawing warnings
+
+`E-SYNTH-SCHEM-001` (three), `-003` (seven), `-004` (six) and `-005` (one) are
+aesthetic rules over the schematic auto-layout
+(`crates/synth-kicad/src/schem_erc.rs`). The board has no
+`cm4_carrier.schematic.layout.toml`, so every sheet position comes from the
+auto-layout and these codes describe that drawing: three rail flags pointing
+the wrong way, seven capacitors further than 25 mm on the sheet, six wires
+longer than 100 mm and one four-way junction.
+
+None of them measures the PCB: the routed board keeps the decoupling
+capacitors within 13 mm of their pin (README, Routing history). `-003` is the
+clearest case of the wrong measurement: a 25 mm PCB rule applied to schematic
+sheet coordinates, and `C_CAM`/`C_DSI` attributed to `U11` because it is the
+nearest `+3V3` source, not to the connector they serve. Fixing these means
+tuning the layout engine or committing a schematic layout sidecar, not editing
+the board source, so they are recorded as tool limitations. The suggested
+change is to measure decoupling distance on the PCB (placement sidecar) and
+draw long nets as labels in the layout engine.
+
+## Final result
+
+After this PR, `synth validate --format json` on the board reports **85
+diagnostics: 0 error, 83 warning, 2 info**, and the pinned test holds that
+exact set.
+
+| Verdict         | Baseline | Remaining |
+| --------------- | -------- | --------- |
+| fixed           | 3        | 0         |
+| benign          | 27       | 27        |
+| tool limitation | 43       | 43        |
+| human sign-off  | 15       | 15        |
+| **total**       | **88**   | **85**    |
+
+### Real defects fixed
+
+1. The six feedback-divider resistors carried no tolerance, so the worst-case
+   divider analysis had no evidence (`E-SYNTH-POWER-015` on the 5 V and 3.3 V
+   stages). The 1 % class is now declared, from the Yageo RC_L series
+   specification.
+2. The USB2514B `TEST` pin was not declared at all. It is now `no_connect`,
+   the datasheet's first allowed treatment, with the citation in the source
+   (`E-SYNTH-CONNECT-008`).
+
+### Reported, not fixed (needs copper or a part)
+
+1. `GPIO_VREF` is fed from the carrier `+3V3`/`+1V8` instead of `CM4_3V3`/
+   `CM4_1V8`, which the CM4 datasheet forbids. See
+   [GPIO_VREF wiring](#gpiovref-wiring-reported-not-fixed). This is the only
+   real electrical defect found in the triage; the fix is a `J_VREF` rewire
+   and a decision on `U3`.
+2. `CM4_3V3` has no local capacitor. Only needed if that module output is
+   ever loaded; the exact change is in
+   [IC decoupling findings](#ic-decoupling-findings).
+3. The CM4 connector's pin types for pins 86, 88 and 90 are `passive` while
+   the datasheet makes them outputs; correcting them naively makes
+   `E-SYNTH-POWER-002` fire. Registry note in
+   [IC decoupling findings](#ic-decoupling-findings).
+
+The tool limitations (43 diagnostics) are listed in the table above with a
+suggested rule change each; none is edited in this PR, per the spec. No source
+waiver is added either: every accepted finding stays visible here and in the
+pinned test, and a waiver mechanism is issue #546 (out of scope).
+
+### Datasheet gaps
+
+None. Every value cited here was read from the manufacturer PDF: Microchip
+DS00001692E (USB2514B), Raspberry Pi RP-008168-DS-4 (CM4) and Yageo RC_L
+V.14 (0603 resistor series). Document number, revision and page are recorded
+beside each value.
+
+### Generated files now stale
+
+Not regenerated, by the spec (the route is not reproducible on this
+checkout):
+
+- `kicad/cm4_carrier_Power.kicad_sch` (six resistors gain a `Tolerance`
+  field) and `kicad/cm4_carrier_Interfaces.kicad_sch` (the `U4.test`
+  no-connect marker), plus any other file `synth export-kicad` rewrites. The
+  committed project already predates the `EN_5V` net from the earlier ticket.
+- `images/schematic.pdf`, plotted from that schematic.
+- `fab/bom.csv` (the BOM carries the `Tolerance` attribute).
+- The `SHA256SUMS` entries for those files. This PR refreshes only the entries
+  for `README.md` and `cm4_carrier.synth`, which it changed.
+
+Not stale: `kicad/cm4_carrier.kicad_pcb`, `fab/cpl.csv` and
+`fab/gerbers.zip` see no net, part or footprint change.
+
+### SHA256SUMS
+
+```sh
+cd qualification/class-d/cm4-carrier && sha256sum -c SHA256SUMS
+# 29 files OK
+# audit.jsonl: FAILED open or read
+# sha256sum: WARNING: 1 listed file could not be read
+```
+
+`audit.jsonl` is listed but was never committed. That is a pre-existing defect
+from PR 417, reported here and not fixed.
+
+### Ticket 05 results
+
+```sh
+cargo test -p synth-cli --test cm4_carrier_board -- --ignored the_synth_erc_triage_is_pinned
+#   1 passed, 0 failed, 92.96 s
+cargo test -p synth-cli --test cm4_carrier_board
+#   8 passed, 0 failed, 2 ignored, 53.30 s
+cargo fmt --all -- --check
+#   clean
+cargo clippy -p synth-cli --all-targets -- -D warnings
+#   clean, 46.84 s
+```
