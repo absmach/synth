@@ -251,6 +251,21 @@ Use `--krt-escalation fab` only when the selected fabrication process has been e
 
 On a routed board, each approved via-in-pad site is listed under `routing.fabrication_notes` in `release.json` and printed as a `fabrication note:` line, so the order can carry the filled-and-capped requirement. A board that is not routed gets no such note.
 
+##### Fast diagnosis route (`--krt-fast`)
+
+Dense qualification boards (the class C and class D contributions under issues #40 and #41) pay for several full router passes before a human learns where the congestion is: the helper's 1000-then-default via-cost ladder, an optional perimeter re-fan, and Synth's three further net-order retries after a rejected candidate. `--krt-fast` collapses that to one pass:
+
+```text
+synth route board.synth --router kicad-routing-tools \
+  --kicad-routing-tools-repo /path/to/KiCadRoutingTools --krt-fast
+```
+
+It works on `synth route`, `synth drc` and `synth export-kicad`, and the same flag is available directly to the helper (`python3 tools/kicad_routing_tools_route.py in.kicad_pcb out.kicad_pcb --repo … --fast`). In this mode the helper hands KRT `--quick 2` (its seed-judge level: main pass only, no net rescue, terminal escalation, phase-3 rip-up ladder, plane finalize, cleanup or smoothing, and no #529 A* iteration extension), uses the engine's own via cost (or the one explicitly given by `--krt-via-cost`), does not re-fan perimeter packages, and Synth does not retry in other net orders. The open nets it reports are the diagnosis, not something to hide behind a second pass: dropping the rip-up ladder deliberately leaves a walled net open instead of rescuing it by moving a bystander, which is where most of a dense board's route time went (measured on the class-C SDRAM node: 47 s to 23 s, with 10 rather than 2 open nets).
+
+A fast run is **review material only**. `--quick` explicitly omits the passes that make a board shippable, so Synth marks every fast result `review_required` — never `routed` — even when the checks that did run found nothing blocking, and it does not install the copper over the un-routed baseline. The candidate is still written beside the run record (`<name>.kicadroutingtools.kicad_pcb`) for inspection, and `krt-stats.json` records `"fast": true` and `"quick_level": 2`; the run record's `validation.unavailable_checks` names the passes that were skipped. Route again without `--krt-fast` before manufacturing.
+
+This shortens the route stage only. The deterministic export, schematic auto-layout and the independent DRC still run in full — on the class-D CM4 carrier the reported 30-minute schematic layout is a separate bottleneck, and a fast route does not turn an `experimental` class-C/D package into a qualified one.
+
 #### FastRoute (Java-free FreeRouting)
 
 [FastRoute](https://github.com/parisxmas/fastroute) is a Rust port of FreeRouting speaking the same Specctra DSN→SES contract, so Synth reuses the same export, clean-netlist, import, and independent validation path. It is a separate optional GPLv3 binary — Synth invokes it, never links or vendors it, and the Apache-2.0 core stays unaffected.

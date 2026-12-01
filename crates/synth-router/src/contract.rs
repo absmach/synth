@@ -288,6 +288,16 @@ pub struct KiCadRoutingToolsOptions {
     /// every attempt uses this cost (absmach/synth#434).
     #[serde(default)]
     pub via_cost: Option<u32>,
+    /// Diagnose-speed routing: one KRT pass at `--quick 2`, without the
+    /// via-cost ladder, the perimeter retry, Synth's net-order retries or the
+    /// engine's shipping-polish laps.
+    ///
+    /// A fast board is review material, never fabrication-ready: `--quick`
+    /// explicitly omits the passes that make a board shippable. The seed
+    /// routes are for finding where a dense board congests (the class C/D
+    /// qualification boards) before paying for a full route.
+    #[serde(default)]
+    pub fast: bool,
 }
 
 impl Default for KiCadRoutingToolsOptions {
@@ -300,6 +310,7 @@ impl Default for KiCadRoutingToolsOptions {
             strict_sizes: true,
             ordering: None,
             via_cost: None,
+            fast: false,
         }
     }
 }
