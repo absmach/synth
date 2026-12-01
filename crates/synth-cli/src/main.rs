@@ -6233,6 +6233,7 @@ fn dfm_stage(
                 "pth_to_trace: graded Warning only, known not to match JLCDFM".to_string(),
                 "silk_text_clearance: text is counted, not measured".to_string(),
                 "filled_silk: ink covering a pad or hole is tested at sampled points, not by exact area".to_string(),
+                "solder_mask_opening: only pad openings are measured; a via's tenting/covering is not read".to_string(),
             ];
             // Assumed figures only matter when their rule ran on this profile.
             if profile.min_silk_to_hole_nm > 0 {
