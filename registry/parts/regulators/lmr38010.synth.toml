@@ -2,7 +2,7 @@ id = "lmr38010"
 kind = "regulator"
 version = 0
 lifecycle = "active"
-description = "TI LMR38010SDDAR 4.2-80 V input, 1 A synchronous step-down converter, adjustable 400 kHz-2.2 MHz through RT, PFM with spread spectrum, HSOIC-8 (DDA) with exposed thermal pad and open-drain power-good. VFB 1.0 V; VIN abs max 85 V"
+description = "TI LMR38010SDDAR 4.2-80 V input, 1 A synchronous step-down converter, adjustable 200 kHz-2.2 MHz through RT, PFM with spread spectrum, HSOIC-8 (DDA) with exposed thermal pad and open-drain power-good. VFB 1.0 V; VIN abs max 85 V"
 mpn = "LMR38010SDDAR"
 kicad_footprint = "Package_SO:HSOP-8-1EP_3.9x4.9mm_P1.27mm_EP2.41x3.1mm"
 
