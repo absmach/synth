@@ -194,8 +194,8 @@ board "ice40_hdmi_node" {
     component Q4: transistor "ao3400a_nmos" { placement_hint { near: "D5" priority: hard } }
     component R22: resistor "r_generic_0603" value "470" { placement_hint { near: "D6" priority: hard } }
     component R23: resistor "r_generic_0603" value "470" { placement_hint { near: "D7" priority: hard } }
-    component D4: led "led_green_0603" { placement_hint { edge: bottom priority: hard } }
-    component D5: led "led_green_0603" { placement_hint { edge: bottom priority: hard } }
+    component D4: led "ltst_c190kgkt" { placement_hint { edge: bottom priority: hard } }
+    component D5: led "ltst_c190kgkt" { placement_hint { edge: bottom priority: hard } }
     component D6: led "led_red_0603" { placement_hint { edge: bottom priority: hard } }
     component D7: led "led_red_0603" { placement_hint { edge: bottom priority: hard } }
     component H1: mounting_hole "mounting_hole_m2_5" { placement_hint { region: top_left priority: hard } }

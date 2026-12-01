@@ -175,6 +175,7 @@
       "/HDMI_SCL": "SIG",
       "/HDMI_SDA": "SIG",
       "/HPD_FPGA": "SIG",
+      "/LED_DONE_K": "SIG",
       "/LED_USER1": "SIG",
       "/LED_USER2": "SIG",
       "/Q3_GATE": "SIG",
@@ -184,7 +185,6 @@
       "/SPI_MOSI": "SIG",
       "/SPI_SCK": "SIG",
       "/SPI_SS": "SIG",
-      "/VIN_FUSED": "PWR",
       "CDONE": "SIG",
       "CK_N_SRC": "TMDS_SRC",
       "CK_P_SRC": "TMDS_SRC",
@@ -228,10 +228,6 @@
       "VIN_FUSED": "PWR"
     },
     "netclass_patterns": [
-      {
-        "netclass": "PWR",
-        "pattern": "/*/VIN_FUSED"
-      },
       {
         "netclass": "SIG",
         "pattern": "/*/Q3_GATE"
@@ -343,6 +339,10 @@
       {
         "netclass": "SIG",
         "pattern": "/*/CDONE"
+      },
+      {
+        "netclass": "SIG",
+        "pattern": "/*/LED_DONE_K"
       },
       {
         "netclass": "SIG",
