@@ -455,15 +455,20 @@ pub fn export_pcb_only(
         &design_rules(&manufacturer_profile(board), board),
     )?;
 
-    let placement = sidecars
+    let mut warnings: Vec<synth_diagnostics::Diagnostic> = Vec::new();
+    let placement = if let Some(placement) = sidecars
         .placement_path()
         .and_then(synth_layout::sidecar::SidecarLayout::load_from_file)
         .and_then(|sidecar| placement_from_sidecar(board, &sidecar))
-        .map_or_else(
-            || place_for_export(board, sidecars.placement_path(), true),
-            Ok,
-        )
-        .map_err(|source| ExportError::Placement { source })?;
+    {
+        placement
+    } else {
+        let (placement, placement_warnings) =
+            place_for_export_warned(board, sidecars.placement_path(), true)
+                .map_err(|source| ExportError::Placement { source })?;
+        warnings.extend(placement_warnings);
+        placement
+    };
     let placement_sidecar = sidecars
         .placement_path()
         .and_then(synth_layout::sidecar::SidecarLayout::load_from_file);
@@ -515,7 +520,7 @@ pub fn export_pcb_only(
         library_path,
         pcb_path,
         bom_path,
-        warnings: Vec::new(),
+        warnings,
     })
 }
 
