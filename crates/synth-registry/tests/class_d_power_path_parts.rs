@@ -376,3 +376,60 @@ fn the_srn6045ta_inductor_carries_the_datasheets_rated_current() {
         "the saturation current must stay on the record: {description}"
     );
 }
+
+// ----- 12 V input bulk electrolytic -----
+
+#[test]
+fn the_input_bulk_electrolytic_carries_the_series_voltage_and_part_number() {
+    let part = part("c_electrolytic_smd_8x10");
+    let oc = part.operating_conditions.expect("operating conditions");
+
+    // Honor Elec "RVT-VT.pdf" (RVT series chip aluminium electrolytic), no
+    // revision marked, Explanation of Part Number, page 4: the voltage code
+    // 1H is 50 V, 470 is 47 uF, M is +-20 % and 0810 is the 8 x 10.2 mm
+    // case. Specifications, page 1: rated voltage range 4-100 V DC and
+    // nominal tolerance +-20 % at 120 Hz, +20 C.
+    assert_eq!(oc.max_voltage_v, Some(50.0));
+    assert_eq!(part.mpn.as_deref(), Some("RVT1H470M0810"));
+
+    // Standard Size, page 2, 47 uF row, 50 V column: the 8 x 10.2 mm case
+    // is offered at that voltage, rated 120 mA ripple at 105 C, 120 Hz.
+    // There is no capacitance field in the schema, so the value lives in
+    // the description and this test keeps it there.
+    let description = part.description.as_deref().expect("a description");
+    assert!(
+        description.contains("47 uF 50 V"),
+        "the capacitance and voltage must stay on the record: {description}"
+    );
+
+    // The provenance link must serve the document itself. The old
+    // wmsc.lcsc.com URL answers HTTP 200 with a 142-byte HTML redirect
+    // stub, not a PDF; this URL serves the audited five-page PDF
+    // (SHA-256 285ae57a...). LCSC is the only host found for it.
+    let prov = part.provenance.as_ref().expect("provenance");
+    assert_eq!(
+        prov.datasheet_url.as_deref(),
+        Some(
+            "https://datasheet.lcsc.com/datasheet/pdf/4ec4cfc2b89f173d2532ed891957b1a7.pdf?productCode=C2895739"
+        )
+    );
+}
+
+// ----- Generic ceramics -----
+
+#[test]
+fn the_generic_ceramics_keep_their_unsourced_placeholder_rating() {
+    // These parts have no MPN and no manufacturer document, so the 50 V
+    // below is not a datasheet value and no derating margin can be claimed
+    // from it. The assertions pin what the registry says today: a later
+    // part that replaces one of these fails here and must be re-audited
+    // rather than inheriting this row.
+    for id in ["c_generic_1206", "c_generic_0603", "c_generic_0805"] {
+        let part = part(id);
+        let oc = part.operating_conditions.expect("operating conditions");
+        assert_eq!(oc.max_voltage_v, Some(50.0), "{id}");
+        assert_eq!(part.mpn, None, "{id} has no manufacturer part number");
+        let prov = part.provenance.as_ref().expect("provenance");
+        assert_eq!(prov.datasheet_url, None, "{id} has no document");
+    }
+}
