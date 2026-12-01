@@ -1,6 +1,6 @@
-# E-SYNTH-CONNECT-008 — floating digital input
+# E-SYNTH-CONNECT-008 — floating control input
 
-**Severity:** warning
+**Severity:** error
 **Stage:** erc — connectivity
 
 ## What this means
@@ -8,9 +8,10 @@
 An `input` pin on an active part that is otherwise in use has no
 connection at all. A floating CMOS input sits at an undefined level and
 draws crowbar current; an unused gate input can oscillate and inject
-noise. Required pins are handled by `E-SYNTH-CONNECT-001`, and a wholly
-unconnected part by `E-SYNTH-CONNECT-006`, so this rule covers the
-middle case: a used part with a stray input.
+noise, and an unconnected enable leaves a regulator off. Required pins
+are handled by `E-SYNTH-CONNECT-001`, a wholly unconnected part by
+`E-SYNTH-CONNECT-006`, and reset/boot pins by their own rules, so this
+rule covers the middle case: a used part with a stray input.
 
 ## Minimal reproduction
 

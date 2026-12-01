@@ -18,4 +18,8 @@ board "impedance_pair_no_stackup" {
   diff_pair USB_DP USB_DN {
     impedance 90ohm
   }
+  no_connect R1.p2
+  no_connect R2.p2
+  no_connect R3.p2
+  no_connect R4.p2
 }

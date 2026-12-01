@@ -18,7 +18,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use synth_diagnostics::{Diagnostic, DiagnosticBuilder, Location, Severity};
+use synth_diagnostics::{Diagnostic, DiagnosticBuilder, Location, Patch, PatchKind, Severity};
 use synth_ir::{Board, ComponentId, NetId, PinId};
 use synth_registry::{ElectricalType, Part, PinCapability};
 
@@ -70,6 +70,20 @@ fn pin_net(board: &Board, component: ComponentId, pin: PinId) -> Option<NetId> {
         .nets_containing(component, pin)
         .next()
         .map(|(id, _)| id)
+}
+
+/// True when the design declares this pin intentionally unused
+/// (`no_connect U1.en`).
+fn is_declared_no_connect(
+    board: &Board,
+    component: &synth_ir::Component,
+    pin: &synth_registry::Pin,
+) -> bool {
+    board.no_connects.iter().any(|declared| {
+        declared.refdes.eq_ignore_ascii_case(&component.refdes)
+            && (declared.pin.eq_ignore_ascii_case(&pin.name)
+                || declared.pin.eq_ignore_ascii_case(&pin.number.0))
+    })
 }
 
 /// A component's positive supply voltage: the voltage of the net feeding
@@ -1028,12 +1042,14 @@ impl ErcRule for PowerBudgetRule {
 }
 
 // -----------------------------------------------------------------------------
-// E-SYNTH-CONNECT-008 — floating digital input on a used part
+// E-SYNTH-CONNECT-008 — floating control input on a used part
 // -----------------------------------------------------------------------------
 
 /// An unconnected `input` pin on a part that is otherwise in use. A
 /// floating CMOS input sits at an undefined level and draws crowbar
-/// current, so it must be tied off or explicitly no-connect. Only
+/// current, so it must be tied off or explicitly no-connect. This is
+/// blocking: an unconnected enable leaves a regulator off, and an
+/// unconnected logic input takes whatever the noise says. Only
 /// non-`required` pins reach here, so `E-SYNTH-CONNECT-001` still owns
 /// the required-power/control cases.
 pub(crate) struct FloatingCmosInputRule;
@@ -1088,41 +1104,146 @@ impl ErcRule for FloatingCmosInputRule {
                 if pin.electrical_type != ElectricalType::Input || pin.required {
                     continue;
                 }
+                // Reset and boot pins have dedicated blocking rules with a
+                // better fix (wire the strap); reporting them here too would
+                // make an agent apply a no-connect and a wire to one pin.
+                if pin.capabilities.contains(&PinCapability::Reset)
+                    || pin.capabilities.contains(&PinCapability::BootMode)
+                {
+                    continue;
+                }
                 let pid = PinId(idx as u32);
                 if board.nets_containing(component.id, pid).next().is_some() {
                     continue;
                 }
-                if board.no_connects.iter().any(|declared| {
-                    declared.refdes.eq_ignore_ascii_case(&component.refdes)
-                        && (declared.pin.eq_ignore_ascii_case(&pin.name)
-                            || declared.pin.eq_ignore_ascii_case(&pin.number.0))
-                }) {
+                if is_declared_no_connect(board, component, pin) {
                     continue;
                 }
-                out.push(
-                    DiagnosticBuilder::new(
-                        self.code(),
-                        Severity::Warning,
-                        "floating digital input",
-                    )
-                    .location(Location::from_span(file.to_string(), component.source_span))
-                    .expected(format!(
-                        "{} to be driven, tied to a rail, or marked no-connect",
-                        component.describe_pin(&pin.name)
-                    ))
-                    .found(format!(
-                        "input {} is unconnected on a part that is otherwise in use",
-                        component.describe_pin(&pin.name)
-                    ))
-                    .message(format!(
-                        "a floating CMOS input is undefined and draws crowbar current; tie {} to a \
-                         rail through a resistor or add a no-connect marker",
-                        component.describe_pin(&pin.name)
-                    ))
-                    .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
-                    .build(),
-                );
+                let mut builder = DiagnosticBuilder::new(
+                    self.code(),
+                    Severity::Error,
+                    "floating control input",
+                )
+                .location(Location::from_span(file.to_string(), component.source_span))
+                .expected(format!(
+                    "{} to be driven, tied to a rail, or marked no-connect",
+                    component.describe_pin(&pin.name)
+                ))
+                .found(format!(
+                    "input {} is unconnected on a part that is otherwise in use",
+                    component.describe_pin(&pin.name)
+                ))
+                .message(format!(
+                    "a floating CMOS input is undefined and draws crowbar current; tie {} to a \
+                     rail through a resistor or add a no-connect marker",
+                    component.describe_pin(&pin.name)
+                ))
+                .explanation_url(format!("synth.docs/diagnostics/{}", self.code()));
+                // Never offer no-connect for a regulator's control pin: it
+                // silences the finding and leaves the rail switched off. The
+                // author has to wire the divider or tie it to a rail.
+                if !part.kind.eq_ignore_ascii_case("regulator") {
+                    builder = builder.suggested_fix(Patch {
+                        confidence: 0.5,
+                        rationale: Some(
+                            "declare the pin unused; wire it to its driver instead when it is \
+                             needed"
+                                .into(),
+                        ),
+                        patch_consequence_preview: None,
+                        kind: PatchKind::InsertAt {
+                            at: component.source_span.byte_end,
+                            text: format!("\n  no_connect {}.{}", component.refdes, pin.name),
+                        },
+                    });
+                }
+                out.push(builder.build());
             }
+        }
+        out
+    }
+}
+
+// -----------------------------------------------------------------------------
+// E-SYNTH-CONNECT-010 — dangling passive terminal
+// -----------------------------------------------------------------------------
+
+/// A two-terminal passive with exactly one terminal on a net. The part is
+/// in the BOM and in the layout but not in the circuit: the status LED
+/// whose anode reaches nothing, or the divider resistor whose free end
+/// was meant to reach EN.
+pub(crate) struct DanglingPassiveRule;
+
+/// Two-terminal kinds where one floating terminal always means the part
+/// is electrically absent. A switch or jumper can legitimately have one
+/// side unused; these cannot.
+const TWO_TERMINAL_KINDS: [&str; 4] = ["resistor", "capacitor", "led", "diode"];
+
+impl ErcRule for DanglingPassiveRule {
+    fn code(&self) -> &'static str {
+        "E-SYNTH-CONNECT-010"
+    }
+
+    fn category(&self) -> ErcCategory {
+        ErcCategory::Connectivity
+    }
+
+    fn check(&self, board: &Board, file: &str) -> Vec<Diagnostic> {
+        let mut out = Vec::new();
+        for component in &board.components {
+            let Some(part) = component.part.as_ref() else {
+                continue;
+            };
+            if part.pins.len() != 2
+                || !TWO_TERMINAL_KINDS
+                    .iter()
+                    .any(|k| part.kind.eq_ignore_ascii_case(k))
+            {
+                continue;
+            }
+            let mut connected = None;
+            let mut dangling = None;
+            for idx in 0..2 {
+                let pin_idx = PinId(idx);
+                match pin_net(board, component.id, pin_idx) {
+                    Some(net) => connected = Some((pin_idx, net)),
+                    None => dangling = Some(pin_idx),
+                }
+            }
+            // Zero connected terminals is E-SYNTH-CONNECT-006's story.
+            let (Some((wired_idx, wired_net)), Some(dangling_idx)) = (connected, dangling) else {
+                continue;
+            };
+            let dangling_pin = &part.pins[dangling_idx.0 as usize];
+            if is_declared_no_connect(board, component, dangling_pin) {
+                continue;
+            }
+            let wired_pin = &part.pins[wired_idx.0 as usize];
+            let wired_net = board.net(wired_net).map_or("a net", |n| n.name.as_str());
+            out.push(
+                DiagnosticBuilder::new(
+                    self.code(),
+                    Severity::Warning,
+                    "dangling passive terminal",
+                )
+                .location(Location::from_span(file.to_string(), component.source_span))
+                .expected(format!(
+                    "both terminals of {} to be wired, or the spare terminal declared no-connect",
+                    component.describe_pin(&dangling_pin.name)
+                ))
+                .found(format!(
+                    "{} is on no net while {} is on `{wired_net}`",
+                    component.describe_pin(&dangling_pin.name),
+                    component.describe_pin(&wired_pin.name),
+                ))
+                .message(format!(
+                    "{} is a two-terminal part with one terminal floating, so it carries no \
+                     current; connect the terminal or add a no-connect marker",
+                    component.refdes
+                ))
+                .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
+                .build(),
+            );
         }
         out
     }

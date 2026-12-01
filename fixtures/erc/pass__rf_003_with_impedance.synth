@@ -12,4 +12,5 @@ board "rf_pass" {
   keepout antenna {
     radius 10mm
   }
+  no_connect R1.p2
 }

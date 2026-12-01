@@ -684,7 +684,7 @@ fn gpio_driven_led_with_a_resistor_is_not_flagged() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn floating_input_on_a_used_part_warns_only_for_non_required_pins() {
+fn floating_input_on_a_used_part_flags_only_for_non_required_pins() {
     let src = r#"board "t" {
       layers 2
       component U1: ic "lm555_timer"
@@ -707,6 +707,98 @@ fn floating_input_on_a_used_part_warns_only_for_non_required_pins() {
     assert!(
         !codes(&diags, "E-SYNTH-CONNECT-001").is_empty(),
         "required floating pins are E-SYNTH-CONNECT-001's job"
+    );
+}
+
+#[test]
+fn floating_enable_pin_on_a_regulator_is_blocking() {
+    // The UVLO divider hanging off VIN_PROT with nothing on EN leaves the
+    // buck disabled: an unconnected control input is not a cosmetic warning.
+    let src = r#"board "t" {
+      layers 2
+      component U1: regulator "lmr33640"
+      component R1: resistor "r_generic_0603"
+      connect U1.vin -> R1.p1
+      connect U1.gnd -> R1.p2
+    }"#;
+    let diags = validate(src);
+    let hits = codes(&diags, "E-SYNTH-CONNECT-008");
+    assert_eq!(hits.len(), 1, "only EN floats on U1: {hits:?}");
+    assert_eq!(hits[0].severity, Severity::Error);
+    assert!(
+        hits[0].suggested_fixes.is_empty(),
+        "no auto no-connect on a regulator control pin: that would leave the rail off"
+    );
+    let found = hits[0].found.clone().unwrap_or_default();
+    assert!(found.contains("en"), "{found}");
+}
+
+#[test]
+fn declared_no_connect_silences_a_floating_enable_pin() {
+    let src = r#"board "t" {
+      layers 2
+      component U1: regulator "lmr33640"
+      component R1: resistor "r_generic_0603"
+      connect U1.vin -> R1.p1
+      connect U1.gnd -> R1.p2
+      no_connect U1.en
+    }"#;
+    let diags = validate(src);
+    assert!(
+        codes(&diags, "E-SYNTH-CONNECT-008").is_empty(),
+        "an intentional no-connect is not a floating input"
+    );
+}
+
+#[test]
+fn dangling_led_anode_is_flagged() {
+    // The status LED's resistor sits in GND and its anode is on nothing, so
+    // the LED can never light. One connected terminal is a dangling passive.
+    let src = r#"board "t" {
+      layers 2
+      component D1: led "ltst_c190kgkt"
+      component U1: ic "lm555_timer"
+      connect D1.cathode -> U1.gnd
+    }"#;
+    let diags = validate(src);
+    let hits = codes(&diags, "E-SYNTH-CONNECT-010");
+    assert_eq!(hits.len(), 1, "only D1 has a dangling terminal: {hits:?}");
+    assert_eq!(hits[0].severity, Severity::Warning);
+    let found = hits[0].found.clone().unwrap_or_default();
+    assert!(found.contains("D1.anode"), "{found}");
+}
+
+#[test]
+fn dangling_series_resistor_on_a_signal_net_is_flagged() {
+    // The HDMI DDC series resistor pattern: one end on a connector signal,
+    // the other on nothing. Only checking parts tied to a rail would miss it.
+    let src = r#"board "t" {
+      layers 2
+      component J1: connector "header_1x2"
+      component R1: resistor "r_generic_0603" value "2.2k"
+      connect J1.p1 -> R1.p1 as "DDC_SDA"
+    }"#;
+    let diags = validate(src);
+    assert_eq!(
+        codes(&diags, "E-SYNTH-CONNECT-010").len(),
+        1,
+        "a series resistor with one floating end is dangling"
+    );
+}
+
+#[test]
+fn two_terminal_part_with_both_terminals_connected_is_not_dangling() {
+    let src = r#"board "t" {
+      layers 2
+      component D1: led "ltst_c190kgkt"
+      component R1: resistor "r_generic_0603"
+      connect D1.anode -> R1.p1
+      connect D1.cathode -> R1.p2
+    }"#;
+    let diags = validate(src);
+    assert!(
+        codes(&diags, "E-SYNTH-CONNECT-010").is_empty(),
+        "a fully wired passive is not dangling"
     );
 }
 

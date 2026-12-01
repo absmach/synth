@@ -20,4 +20,12 @@ board "diff_004_pass" {
   diff_pair r5_p1 r7_p1 {
     impedance 90ohm
   }
+  no_connect R1.p2
+  no_connect R2.p2
+  no_connect R3.p2
+  no_connect R4.p2
+  no_connect R5.p2
+  no_connect R6.p2
+  no_connect R7.p2
+  no_connect R8.p2
 }

@@ -1,0 +1,7 @@
+board "c10" {
+  layers 2
+  component D1: led "ltst_c190kgkt"
+  component U1: ic "lm555_timer"
+  connect D1.cathode -> U1.gnd
+  // D1.anode is on no net, so the LED can never light
+}

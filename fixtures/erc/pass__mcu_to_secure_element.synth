@@ -23,4 +23,6 @@ board "mcu_to_secure_element" {
   // I²C bus: GP0/GP1 muxed to SDA/SCL, ATECC608's I²C pins.
   connect U1.gp0 -> U2.sda
   connect U1.gp1 -> U2.scl
+  no_connect U1.swclk
+  no_connect U1.vreg_fb
 }

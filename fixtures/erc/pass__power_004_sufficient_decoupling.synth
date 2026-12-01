@@ -18,4 +18,18 @@ board "power_anomaly_pass" {
 
   connect U1.v3 -> J1.p3
   connect U2.v3 -> J1.p4
+  no_connect U1.rxd
+  no_connect U1.xi
+  no_connect U1.cts
+  no_connect U1.dsr
+  no_connect U1.ri
+  no_connect U1.dcd
+  no_connect U1.r232
+  no_connect U2.rxd
+  no_connect U2.xi
+  no_connect U2.cts
+  no_connect U2.dsr
+  no_connect U2.ri
+  no_connect U2.dcd
+  no_connect U2.r232
 }

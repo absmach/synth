@@ -7,4 +7,5 @@ board "level_shifter_clean" {
 
   connect U1.a1 -> U2.b1
   connect U1.a2 -> C1.p1
+  no_connect C1.p2
 }

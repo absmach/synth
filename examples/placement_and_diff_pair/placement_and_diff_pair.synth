@@ -45,4 +45,8 @@ board "placement_and_diff_pair" {
   keepout usb_connector_zone {
     radius 8mm
   }
+
+  // The SWD clock and regulator feedback are unused in this demo.
+  no_connect U1.swclk
+  no_connect U1.vreg_fb
 }
