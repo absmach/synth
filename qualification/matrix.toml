@@ -77,6 +77,14 @@ skip_reason = "the route does not validate on this branch: the FreeRouting coppe
 rationale = "PT100 four-wire RTD front end (ADS124S08, REF5025, RP2350 as the host side). The committed evidence was routed by FreeRouting and passed Synth's release gate at its recorded revision, with the parts reviewed in the registry; its own QUALIFICATION.md records what is still open (SI/PI review, historical committed package)."
 
 [[board]]
+id = "ice40-bga-node"
+path = "qualification/class-c/ice40-bga-node/ice40_bga_node.synth"
+class = "C"
+status = "experimental"
+skip_reason = "not run by this job: the route takes longer than the CI budget, so no verdict is asserted here. The committed package comes from the author's own export."
+rationale = "iCE40HX4K in a 121-ball BGA with a USB-C power input and a programming header (six layers, via-in-pad escape). Its package comes from the author's `synth mcp` export. See its README for what is and is not claimed."
+
+[[board]]
 id = "ice40-sdram-node"
 path = "qualification/class-c/ice40-sdram-node/ice40_sdram_node.synth"
 class = "C"
