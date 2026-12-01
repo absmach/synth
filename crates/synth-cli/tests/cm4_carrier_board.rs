@@ -7,12 +7,20 @@
 //! reads the exported PCB, where the sidecar and the fitted outline are both
 //! applied. The net checks read the IR, which is the netlist the PCB is built
 //! from.
+//!
+//! The simulation checks run the real `synth sim` on the board's UVLO
+//! testbench; they skip with a message when ngspice is not installed.
 
 #![cfg(unix)]
 
 mod stub_router;
 
-use std::process::Command;
+#[path = "../../synth-sim/tests/support/real_ngspice.rs"]
+mod real_ngspice;
+
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// `mounting_hole_m2_5` is a 2.5 mm NPTH, so its edge is 1.25 mm from its centre.
 const HOLE_RADIUS_MM: f64 = 1.25;
@@ -287,4 +295,192 @@ fn pcb_only_export_writes_the_pcb_without_a_schematic() {
         !out.join("cm4_carrier.kicad_sch").exists(),
         "--pcb-only must not write a schematic"
     );
+}
+
+const SIM_SIDECAR: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../qualification/class-d/cm4-carrier/cm4_carrier.sim.toml"
+);
+
+/// A scratch directory removed when the guard drops.
+struct SimScratch(PathBuf);
+
+impl SimScratch {
+    fn new(label: &str) -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let nonce = NEXT.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!(
+            "synth_cm4_sim_{label}_{}_{nonce}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&path);
+        std::fs::create_dir_all(&path).expect("scratch dir");
+        Self(path)
+    }
+}
+
+impl std::ops::Deref for SimScratch {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for SimScratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Run `synth sim` on `design` with an empty XDG data home, so a user registry
+/// cannot shadow the checkout's parts.
+fn run_sim(scratch: &Path, design: &Path) -> Output {
+    let xdg = scratch.join("xdg");
+    std::fs::create_dir_all(&xdg).expect("xdg dir");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_synth"));
+    command.args(["sim"]).arg(design).env("XDG_DATA_HOME", &xdg);
+    if let Some(ngspice) = real_ngspice::real_ngspice() {
+        command.env("NGSPICE", ngspice);
+    }
+    command.output().expect("run synth sim")
+}
+
+fn text(output: &Output) -> (String, String) {
+    (
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
+}
+
+/// The board's UVLO divider: at the 9.0 V turn-on input the midpoint sits
+/// inside the LMR33640 rising-threshold window, and at the 8.3 V turn-off
+/// input it sits at the falling threshold, below the rising minimum.
+#[test]
+fn the_uvlo_divider_meets_the_lmr33640_enable_window() {
+    if real_ngspice::real_ngspice().is_none() {
+        eprintln!("{}", real_ngspice::SKIP_MESSAGE);
+        return;
+    }
+    let scratch = SimScratch::new("uvlo");
+    let output = run_sim(&scratch, Path::new(SOURCE));
+    let (stdout, stderr) = text(&output);
+
+    assert!(
+        output.status.success(),
+        "synth sim must pass on the UVLO testbench\nstdout:\n{stdout}\nstderr:\n{stderr}"
+    );
+    assert!(stdout.contains("PASS uvlo_on"), "stdout:\n{stdout}");
+    assert!(stdout.contains("PASS uvlo_off"), "stdout:\n{stdout}");
+    assert!(
+        stdout.contains("limits_checked=2"),
+        "both measures must carry a limit; stdout:\n{stdout}"
+    );
+}
+
+/// The sidecar limits are the registry fields, not numbers typed twice: the
+/// turn-on band is `enable_rising_v_min`..`enable_rising_v_max` and the
+/// turn-off band is the same pair less `enable_hysteresis_v_typ`.
+#[test]
+fn the_uvlo_limits_are_the_registry_enable_thresholds() {
+    let sidecar: toml::Value =
+        toml::from_str(&std::fs::read_to_string(SIM_SIDECAR).expect("read the UVLO testbench"))
+            .expect("the UVLO testbench is TOML");
+    let measure = |name: &str| {
+        sidecar["measure"]
+            .as_array()
+            .expect("measures")
+            .iter()
+            .find(|measure| measure["name"].as_str() == Some(name))
+            .unwrap_or_else(|| panic!("measure `{name}`"))
+    };
+
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let registry = synth_registry::load_dir(&root.join("registry/parts")).expect("the registry");
+    let part = registry.lookup("lmr33640").expect("the LMR33640 part");
+    let conditions = part
+        .operating_conditions
+        .as_ref()
+        .expect("the part declares its operating conditions");
+    // The fields round-trip through the loader and carry the datasheet values.
+    assert_eq!(conditions.enable_rising_v_min, Some(1.2));
+    assert_eq!(conditions.enable_rising_v_typ, Some(1.231));
+    assert_eq!(conditions.enable_rising_v_max, Some(1.26));
+    assert_eq!(conditions.enable_hysteresis_v_typ, Some(0.1));
+    assert_eq!(conditions.pg_vol_max_v, Some(0.2));
+    assert_eq!(conditions.pg_test_current_ma, Some(0.05));
+
+    // The next stages read the LMR38010 thresholds; they carry no PG low-level
+    // voltage because the datasheet specifies the flag as a resistance.
+    let lmr38010 = registry.lookup("lmr38010").expect("the LMR38010 part");
+    let en = lmr38010
+        .operating_conditions
+        .as_ref()
+        .expect("the part declares its operating conditions");
+    assert_eq!(en.enable_rising_v_min, Some(1.1));
+    assert_eq!(en.enable_rising_v_typ, Some(1.25));
+    assert_eq!(en.enable_rising_v_max, Some(1.4));
+    assert_eq!(en.enable_falling_v_min, Some(0.95));
+    assert_eq!(en.enable_falling_v_typ, Some(1.1));
+    assert_eq!(en.enable_falling_v_max, Some(1.22));
+    assert_eq!(en.pg_vol_max_v, None);
+    assert_eq!(en.pg_rds_on_typ_ohm, Some(140.0));
+
+    let on = measure("uvlo_on");
+    assert_eq!(on["min"].as_float(), conditions.enable_rising_v_min);
+    assert_eq!(on["max"].as_float(), conditions.enable_rising_v_max);
+    let off = measure("uvlo_off");
+    let expect = |rising: Option<f64>| {
+        rising
+            .zip(conditions.enable_hysteresis_v_typ)
+            .map(|(rising, hysteresis)| rising - hysteresis)
+    };
+    assert_close(
+        off["min"].as_float(),
+        expect(conditions.enable_rising_v_min),
+    );
+    assert_close(
+        off["max"].as_float(),
+        expect(conditions.enable_rising_v_max),
+    );
+}
+
+/// Compare two optional volts values to 1 µV, so a subtraction that lands on
+/// 1.0999999999999999 still matches the 1.1 a reviewer reads.
+fn assert_close(actual: Option<f64>, expected: Option<f64>) {
+    let (Some(actual), Some(expected)) = (actual, expected) else {
+        panic!("actual {actual:?} and expected {expected:?} must both be present");
+    };
+    assert!(
+        (actual - expected).abs() < 1e-6,
+        "expected {expected} V, got {actual} V"
+    );
+}
+
+/// A divider that no longer matches the design must fail, so a green run
+/// means something. R_UV_B 10k -> 20k doubles the midpoint.
+#[test]
+fn a_wrong_uvlo_divider_value_fails_the_check() {
+    if real_ngspice::real_ngspice().is_none() {
+        eprintln!("{}", real_ngspice::SKIP_MESSAGE);
+        return;
+    }
+    let scratch = SimScratch::new("uvlo-wrong");
+    let design = scratch.join("cm4_carrier.synth");
+    let source = std::fs::read_to_string(SOURCE).expect("read the board source");
+    let wrong = source.replace(
+        r#"component R_UV_B: resistor "r_generic_0603" value "10k""#,
+        r#"component R_UV_B: resistor "r_generic_0603" value "20k""#,
+    );
+    assert_ne!(wrong, source, "the divider resistor is in the board source");
+    std::fs::write(&design, wrong).expect("write the edited board");
+    std::fs::copy(SIM_SIDECAR, scratch.join("cm4_carrier.sim.toml")).expect("copy the testbench");
+
+    let output = run_sim(&scratch, &design);
+    let (stdout, stderr) = text(&output);
+    assert!(
+        !output.status.success(),
+        "a 20k bottom resistor must fail\nstdout:\n{stdout}\nstderr:\n{stderr}"
+    );
+    assert!(stdout.contains("FAIL uvlo_on"), "stdout:\n{stdout}");
+    assert!(stdout.contains("FAIL uvlo_off"), "stdout:\n{stdout}");
 }
