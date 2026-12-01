@@ -1,0 +1,3 @@
+$ synth export-kicad ... --allow-incomplete
+KiCadRoutingTools did not finish within 1200 s and was terminated.
+The baseline un-routed board was preserved; no partial route was installed.

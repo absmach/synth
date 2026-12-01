@@ -1,0 +1,3384 @@
+{
+  "claims": {
+    "unverified": []
+  },
+  "design_hash": "3dd340a9c9ce15ca6acdd71cc1532876695ad14c017743a3a1917414da552e04",
+  "design_hash_files": [
+    {
+      "path": "din_io.placement.layout.toml",
+      "sha256": "369f5255a86ea4c0357c06f46fa7ab0c5437b32e51055c8698a518a652bdbb71"
+    },
+    {
+      "path": "din_io.synth",
+      "sha256": "f4e6137ab972d103a0a873f8e922f43c92a3d917e0090ca4cf80c8a466d848f7"
+    },
+    {
+      "path": "fabrication.json",
+      "sha256": "1bd45c0eee1c23cad01f0c6f563ff9034bffa018d5f1a572b17a3a98ff644721"
+    },
+    {
+      "path": "registry/bzt52c3v3.synth.toml",
+      "sha256": "011b071891f7a0a8b095e4946ca18cd88968e09cff6345215408311f37773b47"
+    },
+    {
+      "path": "registry/c_electrolytic_smd_8x10.synth.toml",
+      "sha256": "649c881fae20341104466b12212e80135fbdca968823fbe5807b103ae7b9533c"
+    },
+    {
+      "path": "registry/c_generic_0603.synth.toml",
+      "sha256": "1f418d2abbd46d549422ebc71b2e37f500c44077264f3622c27eafa3870b20be"
+    },
+    {
+      "path": "registry/c_generic_1206.synth.toml",
+      "sha256": "df82b95e570f1268b39c0db7ab4fd1b91ec2e5c05954a4121912f6900611bffa"
+    },
+    {
+      "path": "registry/d_zener_12v.synth.toml",
+      "sha256": "6b7201f1d19398a413c21be22c91c0e2435bf30144c350b4cf555bbb75db09e4"
+    },
+    {
+      "path": "registry/header_1x2.synth.toml",
+      "sha256": "e75a1ad3da0d245d1a2c25945b1fa92ccf6f4e529dc6bd4e71860ce8d1a9a0d2"
+    },
+    {
+      "path": "registry/header_1x3.synth.toml",
+      "sha256": "00c4808948bf42bd6bbade7a6a98b0c2c11628d70f702424976e382c0dbbde5f"
+    },
+    {
+      "path": "registry/header_1x4.synth.toml",
+      "sha256": "e15a4c53fd2a9e847f9bb99d09c08cddf22f1ee26527be9298825fad473b512a"
+    },
+    {
+      "path": "registry/header_1x5.synth.toml",
+      "sha256": "d8c863b8dd2b9e389c6315747eec9657496eb79b07b7977b6d89576b35aff77b"
+    },
+    {
+      "path": "registry/header_1x8.synth.toml",
+      "sha256": "5dd0f09bb9a9511df295e0d73091e5eaa8ba11deb5f2c2f1ec417cd9e31d4d01"
+    },
+    {
+      "path": "registry/jst_b2b_xh_a_2pin.synth.toml",
+      "sha256": "fcfedbe58ae26224566fed2581e840bebba6b6ceaec4d16592201e6dfa5e63dc"
+    },
+    {
+      "path": "registry/l_power_10uh_6045.synth.toml",
+      "sha256": "ae8786493e58248149657420e9a1e3e8aeecca7cf28deef5cce9480ee6200061"
+    },
+    {
+      "path": "registry/lmr38010.synth.toml",
+      "sha256": "2198644e305cf2bc456c8f61f155b7231c49333ea3e87df1d3d200b8ecc0ee26"
+    },
+    {
+      "path": "registry/lp5907_3v3.synth.toml",
+      "sha256": "16b0bfc0ffa868dacc88fa521e32051ad4e242aedb9dc2a6c22463ef93f72621"
+    },
+    {
+      "path": "registry/ltst_c190kgkt.synth.toml",
+      "sha256": "2a0c396a1c959dd77488a1759ccde20ea561fd6e2b5eb274371dee2a7c616bbc"
+    },
+    {
+      "path": "registry/mcp6022_dual.synth.toml",
+      "sha256": "14a447fc7f4c991344e9304cc8d1304cf13de397f1b225f38adcdcac3f14c732"
+    },
+    {
+      "path": "registry/mf_msmf110_33x.synth.toml",
+      "sha256": "f0a52adb3a112febb81cb44d9cec79eb8a2a745913768348cee3f81867884d83"
+    },
+    {
+      "path": "registry/mounting_hole_m2_5.synth.toml",
+      "sha256": "3d7f5d68fdf6543875234bf065b4e2ef588c401fbd785e7e1834a5ccef0dd306"
+    },
+    {
+      "path": "registry/npn_bjt_2n3904.synth.toml",
+      "sha256": "16183656d813d3d994da7a37dd26e230c0e1cf442894fc3a85132ac2511bb530"
+    },
+    {
+      "path": "registry/p_mosfet_dmp3098l.synth.toml",
+      "sha256": "8efe137b01c39a5ca4446994f182baa005d58a8c9951ece3c8f4eaf80b1a4b88"
+    },
+    {
+      "path": "registry/r_generic_0603.synth.toml",
+      "sha256": "641d81018bd63ed075ce1e4d83b78ff4a90ee98a613582912022edaf359188b9"
+    },
+    {
+      "path": "registry/smbj30a.synth.toml",
+      "sha256": "45e338ec71ac4514aff4085073390a085b1afc12acb32f9c2ab70b8c95c4ef26"
+    },
+    {
+      "path": "registry/spst_tactile.synth.toml",
+      "sha256": "a7d6ee6168cd635b323f0f920e20b6be2c7d8b8e90fbb7bc15542627af3b8cb6"
+    },
+    {
+      "path": "registry/ss36.synth.toml",
+      "sha256": "5362f8424eea0922645fc2d5b066008e540468789872264a56b15a8c1517237e"
+    },
+    {
+      "path": "registry/stm32g030k8_lqfp32.synth.toml",
+      "sha256": "cc3275e1758d9bc025561e7166ac4bcc58bcabc7ab581404fcb7c676975ea636"
+    },
+    {
+      "path": "registry/testpoint_pad_1_5.synth.toml",
+      "sha256": "29b4800f483b8a12fa80c0170d7e693b1034f54e2dca17a7470b02c839463d81"
+    },
+    {
+      "path": "registry/thvd1450d.synth.toml",
+      "sha256": "a75db64ce7da1782982b880ec84fa4c2f00fe07d79663cdeb3b2f958fd431942"
+    },
+    {
+      "path": "registry/tvs_array_5v.synth.toml",
+      "sha256": "2e3d708b22dd94821ba4401e86b4263aaf762848bf72b70b00c046bea93ce1a3"
+    }
+  ],
+  "gates": [
+    {
+      "evidence_ref": "stages.drc",
+      "name": "drc",
+      "reason": "the drc stage failed",
+      "status": "fail"
+    },
+    {
+      "evidence_ref": "stages.source",
+      "name": "source",
+      "status": "pass"
+    }
+  ],
+  "input": "qualification/class-d/din-io/din_io.synth",
+  "model": "not_used",
+  "network": "not_used",
+  "schema_version": "synth.check.v1",
+  "source_sha256": "f4e6137ab972d103a0a873f8e922f43c92a3d917e0090ca4cf80c8a466d848f7",
+  "stages": {
+    "drc": {
+      "result": {
+        "artifacts": {
+          "baseline": "/tmp/synth-route-din_io-214019/din_io.synth.kicad_pcb",
+          "candidate": "/tmp/synth-route-din_io-214019/din_io.fastroute.kicad_pcb",
+          "connectivity_report": null,
+          "delivered": "/tmp/synth-route-din_io-214019/din_io.kicad_pcb",
+          "drc_report": null,
+          "quality_report": "/tmp/synth-route-din_io-214019/din_io.quality.json",
+          "router_report": "/tmp/synth-route-din_io-214019/din_io.fastroute.json",
+          "ses": "/tmp/synth-route-din_io-214019/din_io.fastroute.ses",
+          "session_log": "/tmp/synth-route-din_io-214019/din_io.fastroute.log"
+        },
+        "capability": {
+          "available": true,
+          "detail": null,
+          "engine": "fastroute",
+          "failure": null,
+          "runtime_version": null,
+          "version": "fastroute 0.1.14"
+        },
+        "engine": "fastroute",
+        "failure": null,
+        "provenance": {
+          "command": [
+            "/usr/bin/python3.14",
+            "/home/rodneyosodo/code/absmach/synth/tools/freeroute_autoroute.py",
+            "/tmp/synth-route-din_io-214019/din_io.synth.kicad_pcb",
+            "/tmp/synth-route-din_io-214019/din_io.fastroute.kicad_pcb",
+            "--binary",
+            "/home/rodneyosodo/.local/share/synth/fastroute/fastroute",
+            "--passes",
+            "40",
+            "--threads",
+            "4",
+            "--ses-output",
+            "/tmp/synth-route-din_io-214019/din_io.fastroute.ses",
+            "--report",
+            "/tmp/synth-route-din_io-214019/din_io.fastroute.json",
+            "--clean-netlist"
+          ],
+          "duration_ms": 316066,
+          "engine": "fastroute",
+          "engine_version": "fastroute 0.1.14",
+          "input_hash": "9059fa0f36b4c30eb29d4d3bc17cec08b150c78e8a039fefd60e14f29adc688c",
+          "output_hash": "",
+          "profile": "jlcpcb",
+          "runtime_version": null,
+          "settings": {
+            "clean_netlist": "true",
+            "enhancements": "true",
+            "parity": "false",
+            "passes": "40",
+            "threads": "4",
+            "wall_clock_secs": "1200"
+          },
+          "source_revision": null
+        },
+        "recommended_routing_order": [
+          "V24",
+          "+3V3",
+          "DI1_NODE",
+          "DI6_NODE",
+          "DI8_NODE",
+          "NRST",
+          "FB_5V",
+          "RS485_B",
+          "AI1_BUF",
+          "DO1_OUT",
+          "DO2_OUT",
+          "DO3_OUT",
+          "RS485_DE",
+          "SWCLK",
+          "SWDIO",
+          "UART_RX",
+          "UART_TX",
+          "DI1_IN",
+          "DI2_IN",
+          "DI3_IN",
+          "DI4_IN",
+          "DI5_IN",
+          "DI6_IN",
+          "DI8_IN",
+          "DO1_SW",
+          "DO2_SW",
+          "PG_5V",
+          "RT_5V"
+        ],
+        "schema_version": "synth.routing.v1",
+        "signal_integrity": [
+          {
+            "code": "W-SYNTH-DRC-013",
+            "components": [],
+            "message": "nets 3 and 32 run parallel for 6.0 mm on B.Cu 0.177 mm apart, within a dielectric height; risk of crosstalk",
+            "nets": [
+              3,
+              32
+            ],
+            "pos_mm": [
+              21.5604,
+              20.3229
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 21560400,
+                "y_nm": 20322900
+              },
+              {
+                "x_nm": 21560400,
+                "y_nm": 12042700
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-013",
+            "components": [],
+            "message": "nets 3 and 46 run parallel for 2.8 mm on B.Cu 0.129 mm apart, within a dielectric height; risk of crosstalk",
+            "nets": [
+              3,
+              46
+            ],
+            "pos_mm": [
+              30.1057,
+              12.6341
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 30105700,
+                "y_nm": 12634100
+              },
+              {
+                "x_nm": 27275600,
+                "y_nm": 12634100
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-013",
+            "components": [],
+            "message": "nets 9 and 13 run parallel for 13.5 mm on F.Cu 0.131 mm apart, within a dielectric height; risk of crosstalk",
+            "nets": [
+              9,
+              13
+            ],
+            "pos_mm": [
+              47.3677,
+              14.4132
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 47367700,
+                "y_nm": 14413200
+              },
+              {
+                "x_nm": 32832200,
+                "y_nm": 14413200
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-013",
+            "components": [],
+            "message": "nets 9 and 36 run parallel for 12.9 mm on F.Cu 0.130 mm apart, within a dielectric height; risk of crosstalk",
+            "nets": [
+              9,
+              36
+            ],
+            "pos_mm": [
+              47.3677,
+              14.4132
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 47367700,
+                "y_nm": 14413200
+              },
+              {
+                "x_nm": 32832200,
+                "y_nm": 14413200
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-013",
+            "components": [],
+            "message": "nets 11 and 17 run parallel for 5.9 mm on F.Cu 0.129 mm apart, within a dielectric height; risk of crosstalk",
+            "nets": [
+              11,
+              17
+            ],
+            "pos_mm": [
+              53.2458,
+              11.9463
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 53245800,
+                "y_nm": 11946300
+              },
+              {
+                "x_nm": 37548600,
+                "y_nm": 11946300
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-013",
+            "components": [],
+            "message": "nets 13 and 63 run parallel for 12.4 mm on F.Cu 0.202 mm apart, within a dielectric height; risk of crosstalk",
+            "nets": [
+              13,
+              63
+            ],
+            "pos_mm": [
+              31.8022,
+              19.3875
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 31802200,
+                "y_nm": 19387500
+              },
+              {
+                "x_nm": 44194400,
+                "y_nm": 19387500
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-013",
+            "components": [],
+            "message": "nets 18 and 49 run parallel for 7.1 mm on B.Cu 0.173 mm apart, within a dielectric height; risk of crosstalk",
+            "nets": [
+              18,
+              49
+            ],
+            "pos_mm": [
+              41.511,
+              13.5165
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 41511000,
+                "y_nm": 13516500
+              },
+              {
+                "x_nm": 41511000,
+                "y_nm": 20702600
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-013",
+            "components": [],
+            "message": "nets 20 and 25 run parallel for 11.2 mm on F.Cu 0.129 mm apart, within a dielectric height; risk of crosstalk",
+            "nets": [
+              20,
+              25
+            ],
+            "pos_mm": [
+              54.2166,
+              29.4143
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 54216600,
+                "y_nm": 29414300
+              },
+              {
+                "x_nm": 38581500,
+                "y_nm": 29414300
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-013",
+            "components": [],
+            "message": "nets 20 and 62 run parallel for 8.9 mm on F.Cu 0.202 mm apart, within a dielectric height; risk of crosstalk",
+            "nets": [
+              20,
+              62
+            ],
+            "pos_mm": [
+              54.2166,
+              29.4143
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 54216600,
+                "y_nm": 29414300
+              },
+              {
+                "x_nm": 38581500,
+                "y_nm": 29414300
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-013",
+            "components": [],
+            "message": "nets 22 and 61 run parallel for 5.3 mm on B.Cu 0.202 mm apart, within a dielectric height; risk of crosstalk",
+            "nets": [
+              22,
+              61
+            ],
+            "pos_mm": [
+              14.7954,
+              15.6765
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 14795400,
+                "y_nm": 15676500
+              },
+              {
+                "x_nm": 8739700,
+                "y_nm": 15676500
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-013",
+            "components": [],
+            "message": "nets 27 and 54 run parallel for 4.2 mm on B.Cu 0.129 mm apart, within a dielectric height; risk of crosstalk",
+            "nets": [
+              27,
+              54
+            ],
+            "pos_mm": [
+              36.7693,
+              7.6634
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 36769300,
+                "y_nm": 7663400
+              },
+              {
+                "x_nm": 31183900,
+                "y_nm": 7663400
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-013",
+            "components": [],
+            "message": "nets 30 and 37 run parallel for 10.4 mm on F.Cu 0.160 mm apart, within a dielectric height; risk of crosstalk",
+            "nets": [
+              30,
+              37
+            ],
+            "pos_mm": [
+              24.4624,
+              15.2564
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 24462400,
+                "y_nm": 15256400
+              },
+              {
+                "x_nm": 14059600,
+                "y_nm": 15256400
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-013",
+            "components": [],
+            "message": "nets 31 and 34 run parallel for 3.0 mm on B.Cu 0.164 mm apart, within a dielectric height; risk of crosstalk",
+            "nets": [
+              31,
+              34
+            ],
+            "pos_mm": [
+              68.278,
+              30.4379
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 68278000,
+                "y_nm": 30437900
+              },
+              {
+                "x_nm": 64919400,
+                "y_nm": 30437900
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-013",
+            "components": [],
+            "message": "nets 31 and 42 run parallel for 2.2 mm on F.Cu 0.129 mm apart, within a dielectric height; risk of crosstalk",
+            "nets": [
+              31,
+              42
+            ],
+            "pos_mm": [
+              7.7473,
+              28.5814
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 7747300,
+                "y_nm": 28581400
+              },
+              {
+                "x_nm": 7747300,
+                "y_nm": 25808600
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-013",
+            "components": [],
+            "message": "nets 31 and 61 run parallel for 21.2 mm on B.Cu 0.186 mm apart, within a dielectric height; risk of crosstalk",
+            "nets": [
+              31,
+              61
+            ],
+            "pos_mm": [
+              21.6785,
+              35.6636
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 21678500,
+                "y_nm": 35663600
+              },
+              {
+                "x_nm": 44656900,
+                "y_nm": 35663600
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-013",
+            "components": [],
+            "message": "nets 36 and 38 run parallel for 8.4 mm on B.Cu 0.158 mm apart, within a dielectric height; risk of crosstalk",
+            "nets": [
+              36,
+              38
+            ],
+            "pos_mm": [
+              74.0217,
+              15.5887
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 74021700,
+                "y_nm": 15588700
+              },
+              {
+                "x_nm": 82456700,
+                "y_nm": 15588700
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-013",
+            "components": [],
+            "message": "nets 36 and 55 run parallel for 4.3 mm on B.Cu 0.173 mm apart, within a dielectric height; risk of crosstalk",
+            "nets": [
+              36,
+              55
+            ],
+            "pos_mm": [
+              88.6025,
+              21.7345
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 88602500,
+                "y_nm": 21734500
+              },
+              {
+                "x_nm": 88602500,
+                "y_nm": 26024700
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-013",
+            "components": [],
+            "message": "nets 37 and 38 run parallel for 2.7 mm on F.Cu 0.144 mm apart, within a dielectric height; risk of crosstalk",
+            "nets": [
+              37,
+              38
+            ],
+            "pos_mm": [
+              16.0942,
+              0.6705
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 16094200,
+                "y_nm": 670500
+              },
+              {
+                "x_nm": 13438000,
+                "y_nm": 670500
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-013",
+            "components": [],
+            "message": "nets 37 and 55 run parallel for 6.3 mm on B.Cu 0.180 mm apart, within a dielectric height; risk of crosstalk",
+            "nets": [
+              37,
+              55
+            ],
+            "pos_mm": [
+              51.5352,
+              2.0978
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 51535200,
+                "y_nm": 2097800
+              },
+              {
+                "x_nm": 44800700,
+                "y_nm": 2097800
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-013",
+            "components": [],
+            "message": "nets 39 and 43 run parallel for 19.2 mm on B.Cu 0.131 mm apart, within a dielectric height; risk of crosstalk",
+            "nets": [
+              39,
+              43
+            ],
+            "pos_mm": [
+              0.3764,
+              8.4318
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 376400,
+                "y_nm": 8431800
+              },
+              {
+                "x_nm": 376400,
+                "y_nm": 29750900
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-013",
+            "components": [],
+            "message": "nets 43 and 52 run parallel for 14.6 mm on B.Cu 0.127 mm apart, within a dielectric height; risk of crosstalk",
+            "nets": [
+              43,
+              52
+            ],
+            "pos_mm": [
+              0.634,
+              28.913
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 634000,
+                "y_nm": 28913000
+              },
+              {
+                "x_nm": 634000,
+                "y_nm": 9739100
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-013",
+            "components": [],
+            "message": "nets 49 and 64 run parallel for 4.4 mm on F.Cu 0.198 mm apart, within a dielectric height; risk of crosstalk",
+            "nets": [
+              49,
+              64
+            ],
+            "pos_mm": [
+              43.5514,
+              25.3525
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 43551400,
+                "y_nm": 25352500
+              },
+              {
+                "x_nm": 37718500,
+                "y_nm": 25352500
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-013",
+            "components": [],
+            "message": "nets 52 and 53 run parallel for 13.9 mm on B.Cu 0.127 mm apart, within a dielectric height; risk of crosstalk",
+            "nets": [
+              52,
+              53
+            ],
+            "pos_mm": [
+              0.8882,
+              28.2282
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 888200,
+                "y_nm": 28228200
+              },
+              {
+                "x_nm": 888200,
+                "y_nm": 13588400
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-013",
+            "components": [],
+            "message": "nets 54 and 61 run parallel for 5.5 mm on F.Cu 0.208 mm apart, within a dielectric height; risk of crosstalk",
+            "nets": [
+              54,
+              61
+            ],
+            "pos_mm": [
+              52.1995,
+              2.7716
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 52199500,
+                "y_nm": 2771600
+              },
+              {
+                "x_nm": 46706600,
+                "y_nm": 2771600
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-013",
+            "components": [],
+            "message": "nets 61 and 65 run parallel for 3.3 mm on B.Cu 0.202 mm apart, within a dielectric height; risk of crosstalk",
+            "nets": [
+              61,
+              65
+            ],
+            "pos_mm": [
+              8.3916,
+              16.7532
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 8391600,
+                "y_nm": 16753200
+              },
+              {
+                "x_nm": 8391600,
+                "y_nm": 22558400
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 3 changes layers at (26.20, 13.71) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              3
+            ],
+            "pos_mm": [
+              26.2046,
+              13.7051
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 26204600,
+                "y_nm": 13705100
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 3 changes layers at (21.76, 11.84) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              3
+            ],
+            "pos_mm": [
+              21.7634,
+              11.8397
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 21763400,
+                "y_nm": 11839700
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 3 changes layers at (14.40, 24.28) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              3
+            ],
+            "pos_mm": [
+              14.3953,
+              24.2758
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 14395300,
+                "y_nm": 24275800
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 3 changes layers at (18.48, 24.42) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              3
+            ],
+            "pos_mm": [
+              18.4816,
+              24.4157
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 18481600,
+                "y_nm": 24415700
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 5 changes layers at (36.91, 25.19) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              5
+            ],
+            "pos_mm": [
+              36.9107,
+              25.1918
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 36910700,
+                "y_nm": 25191800
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 5 changes layers at (33.67, 25.35) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              5
+            ],
+            "pos_mm": [
+              33.67,
+              25.3509
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 33670000,
+                "y_nm": 25350900
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 5 changes layers at (31.04, 26.43) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              5
+            ],
+            "pos_mm": [
+              31.0436,
+              26.4284
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 31043600,
+                "y_nm": 26428400
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 7 changes layers at (42.74, 12.69) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              7
+            ],
+            "pos_mm": [
+              42.7417,
+              12.6942
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 42741700,
+                "y_nm": 12694200
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 14 changes layers at (16.89, 29.66) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              14
+            ],
+            "pos_mm": [
+              16.8944,
+              29.6563
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 16894400,
+                "y_nm": 29656300
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 15 changes layers at (36.34, 13.66) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              15
+            ],
+            "pos_mm": [
+              36.3351,
+              13.6627
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 36335100,
+                "y_nm": 13662700
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 18 changes layers at (40.26, 30.77) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              18
+            ],
+            "pos_mm": [
+              40.2618,
+              30.7668
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 40261800,
+                "y_nm": 30766800
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 18 changes layers at (41.16, 13.17) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              18
+            ],
+            "pos_mm": [
+              41.1598,
+              13.1653
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 41159800,
+                "y_nm": 13165300
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 20 changes layers at (54.70, 29.90) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              20
+            ],
+            "pos_mm": [
+              54.6984,
+              29.8961
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 54698400,
+                "y_nm": 29896100
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 25 changes layers at (55.87, 29.62) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              25
+            ],
+            "pos_mm": [
+              55.8655,
+              29.6199
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 55865500,
+                "y_nm": 29619900
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 27 changes layers at (36.73, 6.78) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              27
+            ],
+            "pos_mm": [
+              36.7254,
+              6.7838
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 36725400,
+                "y_nm": 6783800
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 27 changes layers at (36.77, 7.66) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              27
+            ],
+            "pos_mm": [
+              36.7708,
+              7.6619
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 36770800,
+                "y_nm": 7661900
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 27 changes layers at (12.71, 17.35) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              27
+            ],
+            "pos_mm": [
+              12.7084,
+              17.3533
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 12708400,
+                "y_nm": 17353300
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 30 changes layers at (43.94, 30.68) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              30
+            ],
+            "pos_mm": [
+              43.9362,
+              30.6812
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 43936200,
+                "y_nm": 30681200
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 30 changes layers at (48.35, 17.67) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              30
+            ],
+            "pos_mm": [
+              48.352,
+              17.6706
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 48352000,
+                "y_nm": 17670600
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 30 changes layers at (29.35, 14.10) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              30
+            ],
+            "pos_mm": [
+              29.3484,
+              14.1004
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 29348400,
+                "y_nm": 14100400
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 30 changes layers at (26.12, 15.53) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              30
+            ],
+            "pos_mm": [
+              26.1199,
+              15.533
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 26119900,
+                "y_nm": 15533000
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 31 changes layers at (50.82, 33.73) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              31
+            ],
+            "pos_mm": [
+              50.821,
+              33.7306
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 50821000,
+                "y_nm": 33730600
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 31 changes layers at (68.28, 30.44) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              31
+            ],
+            "pos_mm": [
+              68.278,
+              30.4379
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 68278000,
+                "y_nm": 30437900
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 32 changes layers at (28.22, 5.04) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              32
+            ],
+            "pos_mm": [
+              28.2184,
+              5.0422
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 28218400,
+                "y_nm": 5042200
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 32 changes layers at (24.07, 9.94) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              32
+            ],
+            "pos_mm": [
+              24.0692,
+              9.9436
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 24069200,
+                "y_nm": 9943600
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 32 changes layers at (21.68, 10.51) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              32
+            ],
+            "pos_mm": [
+              21.677,
+              10.5149
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 21677000,
+                "y_nm": 10514900
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 36 changes layers at (28.28, 14.08) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              36
+            ],
+            "pos_mm": [
+              28.276,
+              14.0849
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 28276000,
+                "y_nm": 14084900
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 36 changes layers at (25.25, 16.54) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              36
+            ],
+            "pos_mm": [
+              25.25,
+              16.5422
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 25250000,
+                "y_nm": 16542200
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 37 changes layers at (25.06, 14.97) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              37
+            ],
+            "pos_mm": [
+              25.0611,
+              14.9699
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 25061100,
+                "y_nm": 14969900
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 38 changes layers at (27.17, 0.58) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              38
+            ],
+            "pos_mm": [
+              27.1673,
+              0.5766
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 27167300,
+                "y_nm": 576600
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 41 changes layers at (12.15, 34.54) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              41
+            ],
+            "pos_mm": [
+              12.1481,
+              34.5416
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 12148100,
+                "y_nm": 34541600
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 41 changes layers at (22.89, 13.62) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              41
+            ],
+            "pos_mm": [
+              22.8892,
+              13.6171
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 22889200,
+                "y_nm": 13617100
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 42 changes layers at (6.98, 22.76) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              42
+            ],
+            "pos_mm": [
+              6.9761,
+              22.7626
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 6976100,
+                "y_nm": 22762600
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 43 changes layers at (6.06, 35.14) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              43
+            ],
+            "pos_mm": [
+              6.0571,
+              35.1401
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 6057100,
+                "y_nm": 35140100
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 43 changes layers at (22.60, 34.41) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              43
+            ],
+            "pos_mm": [
+              22.5999,
+              34.4126
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 22599900,
+                "y_nm": 34412600
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 44 changes layers at (1.63, 27.28) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              44
+            ],
+            "pos_mm": [
+              1.6346,
+              27.2781
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 1634600,
+                "y_nm": 27278100
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 46 changes layers at (26.99, 22.86) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              46
+            ],
+            "pos_mm": [
+              26.9872,
+              22.8566
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 26987200,
+                "y_nm": 22856600
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 46 changes layers at (31.51, 14.16) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              46
+            ],
+            "pos_mm": [
+              31.5139,
+              14.1567
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 31513900,
+                "y_nm": 14156700
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 47 changes layers at (26.39, 20.62) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              47
+            ],
+            "pos_mm": [
+              26.3865,
+              20.6225
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 26386500,
+                "y_nm": 20622500
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 47 changes layers at (29.83, 13.15) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              47
+            ],
+            "pos_mm": [
+              29.8256,
+              13.1478
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 29825600,
+                "y_nm": 13147800
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 49 changes layers at (40.71, 23.24) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              49
+            ],
+            "pos_mm": [
+              40.7113,
+              23.2357
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 40711300,
+                "y_nm": 23235700
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 50 changes layers at (30.28, 16.53) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              50
+            ],
+            "pos_mm": [
+              30.2781,
+              16.533
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 30278100,
+                "y_nm": 16533000
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 50 changes layers at (29.40, 22.96) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              50
+            ],
+            "pos_mm": [
+              29.4012,
+              22.9593
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 29401200,
+                "y_nm": 22959300
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 53 changes layers at (24.79, 1.80) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              53
+            ],
+            "pos_mm": [
+              24.7853,
+              1.7972
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 24785300,
+                "y_nm": 1797200
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 55 changes layers at (76.48, 4.49) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              55
+            ],
+            "pos_mm": [
+              76.4838,
+              4.4902
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 76483800,
+                "y_nm": 4490200
+              }
+            ]
+          },
+          {
+            "code": "W-SYNTH-DRC-016",
+            "components": [],
+            "message": "net 55 changes layers at (52.00, 3.27) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+            "nets": [
+              55
+            ],
+            "pos_mm": [
+              52.0001,
+              3.2683
+            ],
+            "suggested_override": null,
+            "witness": [
+              {
+                "x_nm": 52000100,
+                "y_nm": 3268300
+              }
+            ]
+          }
+        ],
+        "state": "validation_failed",
+        "statistics": {
+          "connected_nets": 40,
+          "engine_findings": {
+            "claimed_imported_segments": "1563",
+            "claimed_imported_vias": "213"
+          },
+          "open_net_names": [
+            "+3V3",
+            "AI1_BUF",
+            "DI1_IN",
+            "DI1_NODE",
+            "DI2_IN",
+            "DI3_IN",
+            "DI4_IN",
+            "DI5_IN",
+            "DI6_IN",
+            "DI6_NODE",
+            "DI8_IN",
+            "DI8_NODE",
+            "DO1_OUT",
+            "DO1_SW",
+            "DO2_OUT",
+            "DO2_SW",
+            "DO3_OUT",
+            "FB_5V",
+            "NRST",
+            "PG_5V",
+            "RS485_B",
+            "RS485_DE",
+            "RT_5V",
+            "SWCLK",
+            "SWDIO",
+            "UART_RX",
+            "UART_TX",
+            "V24"
+          ],
+          "open_nets": 28,
+          "pad_escape_rejections": 0,
+          "segments": 1576,
+          "vias": 315,
+          "wire_length_mm": 3571.222706
+        },
+        "validation": {
+          "advisories": [
+            "an island of net GND on B.Cu near (31.41, 24.96) mm holds copper but is tied to nothing, and no spot in it and the main pour holds a 0.6 mm via clear of the pads, vias and tracks beside it; the board's DRC decides whether it blocks",
+            "an island of net GND on B.Cu near (36.03, 19.88) mm holds copper but is tied to nothing, and no spot in it and the main pour holds a 0.6 mm via clear of the pads, vias and tracks beside it; the board's DRC decides whether it blocks",
+            "an island of net GND on B.Cu near (30.66, 19.32) mm holds copper but is tied to nothing, and no spot in it and the main pour holds a 0.6 mm via clear of the pads, vias and tracks beside it; the board's DRC decides whether it blocks",
+            "an island of net GND on B.Cu near (38.34, 18.46) mm holds copper but is tied to nothing, and no spot in it and the main pour holds a 0.6 mm via clear of the pads, vias and tracks beside it; the board's DRC decides whether it blocks",
+            "net DI1_NODE changes layers at (26.20, 13.71) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net DI1_NODE changes layers at (21.76, 11.84) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net DI1_NODE changes layers at (14.40, 24.28) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net DI1_NODE changes layers at (18.48, 24.42) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net DI2_NODE changes layers at (36.91, 25.19) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net DI2_NODE changes layers at (33.67, 25.35) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net DI2_NODE changes layers at (31.04, 26.43) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net DI3_NODE changes layers at (42.74, 12.69) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net DI7_IN changes layers at (16.89, 29.66) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net DI7_NODE changes layers at (36.34, 13.66) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net DO1_CTRL changes layers at (40.26, 30.77) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net DO1_CTRL changes layers at (41.16, 13.17) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net DO1_GATE changes layers at (54.70, 29.90) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net DO2_GATE changes layers at (55.87, 29.62) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net DO2_OUT changes layers at (36.73, 6.78) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net DO2_OUT changes layers at (36.77, 7.66) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net DO2_OUT changes layers at (12.71, 17.35) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net DO3_GATE changes layers at (43.94, 30.68) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net DO3_GATE changes layers at (48.35, 17.67) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net DO3_GATE changes layers at (29.35, 14.10) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net DO3_GATE changes layers at (26.12, 15.53) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net DO3_SW changes layers at (50.82, 33.73) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net DO3_SW changes layers at (68.28, 30.44) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net DO3_OUT changes layers at (28.22, 5.04) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net DO3_OUT changes layers at (24.07, 9.94) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net DO3_OUT changes layers at (21.68, 10.51) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net DO4_SW changes layers at (28.28, 14.08) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net DO4_SW changes layers at (25.25, 16.54) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net DO4_OUT changes layers at (25.06, 14.97) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net AI1_IN changes layers at (27.17, 0.58) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net AI1_ADC changes layers at (12.15, 34.54) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net AI1_ADC changes layers at (22.89, 13.62) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net AI2_IN changes layers at (6.98, 22.76) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net AI2_FILT changes layers at (6.06, 35.14) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net AI2_FILT changes layers at (22.60, 34.41) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net AI2_BUF changes layers at (1.63, 27.28) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net UART_TX changes layers at (26.99, 22.86) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net UART_TX changes layers at (31.51, 14.16) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net UART_RX changes layers at (26.39, 20.62) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net UART_RX changes layers at (29.83, 13.15) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net RS485_A changes layers at (40.71, 23.24) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net RS485_B changes layers at (30.28, 16.53) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net RS485_B changes layers at (29.40, 22.96) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net SWCLK changes layers at (24.79, 1.80) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net RUN_LED changes layers at (76.48, 4.49) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+            "net RUN_LED changes layers at (52.00, 3.27) mm with no ground return via within 0.80 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review"
+          ],
+          "blocking_reasons": [
+            "net +3V3 is not fully connected: pad R_RST.1 reaches only 1 of 12 pads",
+            "net AI1_BUF is not fully connected: pad R_AI1_D1.1 reaches only 1 of 3 pads",
+            "net DI1_IN is not fully connected: pad J2.1 reaches only 1 of 2 pads",
+            "net DI1_NODE is not fully connected: pad R_DI1_A.2 reaches only 1 of 7 pads",
+            "net DI2_IN is not fully connected: pad J2.2 reaches only 1 of 2 pads",
+            "net DI3_IN is not fully connected: pad J2.3 reaches only 1 of 2 pads",
+            "net DI4_IN is not fully connected: pad J2.4 reaches only 1 of 2 pads",
+            "net DI5_IN is not fully connected: pad J2.5 reaches only 1 of 2 pads",
+            "net DI6_IN is not fully connected: pad J2.6 reaches only 1 of 2 pads",
+            "net DI6_NODE is not fully connected: pad R_DI6_A.2 reaches only 1 of 7 pads",
+            "net DI8_IN is not fully connected: pad J2.8 reaches only 1 of 2 pads",
+            "net DI8_NODE is not fully connected: pad R_DI8_A.2 reaches only 1 of 7 pads",
+            "net DO1_OUT is not fully connected: pad J4.1 reaches only 1 of 3 pads",
+            "net DO1_SW is not fully connected: pad Q_DO1_P.3 reaches only 1 of 2 pads",
+            "net DO2_OUT is not fully connected: pad J4.2 reaches only 1 of 3 pads",
+            "net DO2_SW is not fully connected: pad Q_DO2_P.3 reaches only 1 of 2 pads",
+            "net DO3_OUT is not fully connected: pad J4.3 reaches only 1 of 3 pads",
+            "net FB_5V is not fully connected: pad U1.5 reaches only 1 of 4 pads",
+            "net NRST is not fully connected: pad R_RST.2 reaches only 1 of 5 pads",
+            "net PG_5V is not fully connected: pad U1.6 reaches only 1 of 2 pads",
+            "net RS485_B is not fully connected: pad J10.2 reaches only 1 of 4 pads",
+            "net RS485_DE is not fully connected: pad U3.21 reaches only 1 of 3 pads",
+            "net RT_5V is not fully connected: pad U1.4 reaches only 1 of 2 pads",
+            "net SWCLK is not fully connected: pad J9.3 reaches only 1 of 3 pads",
+            "net SWDIO is not fully connected: pad J9.2 reaches only 1 of 3 pads",
+            "net UART_RX is not fully connected: pad J8.2 reaches only 1 of 3 pads",
+            "net UART_TX is not fully connected: pad J8.1 reaches only 1 of 3 pads",
+            "net V24 is not fully connected: pad D1.1 reaches only 1 of 24 pads",
+            "kicad-cli pcb drc reported 454 blocking violation(s): solder_mask_bridge: Rear solder mask aperture bridges items with different nets (Pad 1 [DO1_SW] of F_DO1 on B.Cu / PTH pad 6 [DI6_IN] of J2); solder_mask_bridge: Rear solder mask aperture bridges items with different nets (Pad 1 [DO1_SW] of F_DO1 on B.Cu / PTH pad 7 [DI7_IN] of J2); solder_mask_bridge: Rear solder mask aperture bridges items with different nets (Pad 1 [V24] of D_DO1_FLY on B.Cu / PTH pad 7 [AI2_BUF] of U4); solder_mask_bridge: Rear solder mask aperture bridges items with different nets (Pad 1 [V24] of D_DO1_FLY on B.Cu / PTH pad 8 [V5] of U4); solder_mask_bridge: Front solder mask aperture bridges items with different nets (PTH pad 1 [DI1_IN] of J2 / PTH pad 5 [NRST] of J9); solder_mask_bridge: Rear solder mask aperture bridges items with different nets (PTH pad 1 [DI1_IN] of J2 / PTH pad 5 [NRST] of J9); solder_mask_bridge: Front solder mask aperture bridges items with different nets (PTH pad 2 [DI2_IN] of J2 / PTH pad 4 [GND] of J9); solder_mask_bridge: Rear solder mask aperture bridges items with different nets (PTH pad 2 [DI2_IN] of J2 / PTH pad 4 [GND] of J9); and 446 more"
+          ],
+          "connectivity": {
+            "connected_nets": 40,
+            "open": [
+              {
+                "island_size": 1,
+                "net": "+3V3",
+                "pad": "R_RST.1",
+                "pad_count": 12
+              },
+              {
+                "island_size": 1,
+                "net": "AI1_BUF",
+                "pad": "R_AI1_D1.1",
+                "pad_count": 3
+              },
+              {
+                "island_size": 1,
+                "net": "DI1_IN",
+                "pad": "J2.1",
+                "pad_count": 2
+              },
+              {
+                "island_size": 1,
+                "net": "DI1_NODE",
+                "pad": "R_DI1_A.2",
+                "pad_count": 7
+              },
+              {
+                "island_size": 1,
+                "net": "DI2_IN",
+                "pad": "J2.2",
+                "pad_count": 2
+              },
+              {
+                "island_size": 1,
+                "net": "DI3_IN",
+                "pad": "J2.3",
+                "pad_count": 2
+              },
+              {
+                "island_size": 1,
+                "net": "DI4_IN",
+                "pad": "J2.4",
+                "pad_count": 2
+              },
+              {
+                "island_size": 1,
+                "net": "DI5_IN",
+                "pad": "J2.5",
+                "pad_count": 2
+              },
+              {
+                "island_size": 1,
+                "net": "DI6_IN",
+                "pad": "J2.6",
+                "pad_count": 2
+              },
+              {
+                "island_size": 1,
+                "net": "DI6_NODE",
+                "pad": "R_DI6_A.2",
+                "pad_count": 7
+              },
+              {
+                "island_size": 1,
+                "net": "DI8_IN",
+                "pad": "J2.8",
+                "pad_count": 2
+              },
+              {
+                "island_size": 1,
+                "net": "DI8_NODE",
+                "pad": "R_DI8_A.2",
+                "pad_count": 7
+              },
+              {
+                "island_size": 1,
+                "net": "DO1_OUT",
+                "pad": "J4.1",
+                "pad_count": 3
+              },
+              {
+                "island_size": 1,
+                "net": "DO1_SW",
+                "pad": "Q_DO1_P.3",
+                "pad_count": 2
+              },
+              {
+                "island_size": 1,
+                "net": "DO2_OUT",
+                "pad": "J4.2",
+                "pad_count": 3
+              },
+              {
+                "island_size": 1,
+                "net": "DO2_SW",
+                "pad": "Q_DO2_P.3",
+                "pad_count": 2
+              },
+              {
+                "island_size": 1,
+                "net": "DO3_OUT",
+                "pad": "J4.3",
+                "pad_count": 3
+              },
+              {
+                "island_size": 1,
+                "net": "FB_5V",
+                "pad": "U1.5",
+                "pad_count": 4
+              },
+              {
+                "island_size": 1,
+                "net": "NRST",
+                "pad": "R_RST.2",
+                "pad_count": 5
+              },
+              {
+                "island_size": 1,
+                "net": "PG_5V",
+                "pad": "U1.6",
+                "pad_count": 2
+              },
+              {
+                "island_size": 1,
+                "net": "RS485_B",
+                "pad": "J10.2",
+                "pad_count": 4
+              },
+              {
+                "island_size": 1,
+                "net": "RS485_DE",
+                "pad": "U3.21",
+                "pad_count": 3
+              },
+              {
+                "island_size": 1,
+                "net": "RT_5V",
+                "pad": "U1.4",
+                "pad_count": 2
+              },
+              {
+                "island_size": 1,
+                "net": "SWCLK",
+                "pad": "J9.3",
+                "pad_count": 3
+              },
+              {
+                "island_size": 1,
+                "net": "SWDIO",
+                "pad": "J9.2",
+                "pad_count": 3
+              },
+              {
+                "island_size": 1,
+                "net": "UART_RX",
+                "pad": "J8.2",
+                "pad_count": 3
+              },
+              {
+                "island_size": 1,
+                "net": "UART_TX",
+                "pad": "J8.1",
+                "pad_count": 3
+              },
+              {
+                "island_size": 1,
+                "net": "V24",
+                "pad": "D1.1",
+                "pad_count": 24
+              }
+            ],
+            "open_nets": 28,
+            "unconnected_pads": [],
+            "undersized_tracks": [],
+            "undersized_vias": [],
+            "via_in_pad": []
+          },
+          "fabrication_ready": false,
+          "kicad_drc": {
+            "errors": 413,
+            "unconnected": 41,
+            "warnings": 146
+          },
+          "topology": {
+            "extra_footprints": [],
+            "missing_footprints": [],
+            "missing_layers": [],
+            "missing_nets": [],
+            "missing_pads": [],
+            "outline_present": true,
+            "renet_pads": []
+          },
+          "unavailable_checks": []
+        }
+      },
+      "status": "fail"
+    },
+    "simulation": {
+      "reason": "no testbench sidecar",
+      "status": "skipped"
+    },
+    "source": {
+      "result": {
+        "diagnostics": [
+          {
+            "code": "E-SYNTH-POWER-006",
+            "expected": "at least 4.7uf of decoupling on the net carrying `U3.VDD` (group \"MCU\")",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-POWER-006",
+            "found": "4 capacitor(s) totalling 3.400µF on net `+3V3`",
+            "location": {
+              "byte_end": 3476,
+              "byte_start": 3420,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "schema_version": "1.3",
+            "severity": "warning",
+            "smt_constraint": "(assert (>= decoupling_capacitance 0.000004700))",
+            "title": "decoupling capacitance below required value"
+          },
+          {
+            "code": "E-SYNTH-POWER-004",
+            "expected": "decoupling capacitor density matching net load on `V24`",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-POWER-004",
+            "found": "power net `V24` has 21 load endpoints but only 3 decoupling capacitor(s) (residual score 5.25 > 3.0σ threshold)",
+            "location": {
+              "byte_end": 13362,
+              "byte_start": 13352,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "schema_version": "1.3",
+            "severity": "warning",
+            "smt_constraint": "(assert (<= residual_score 3.0))",
+            "title": "power net residual energy anomaly detected"
+          },
+          {
+            "code": "W-SYNTH-ANOMALY-001",
+            "expected": "board graph topology matching baseline patterns",
+            "explanation_url": "synth.docs/diagnostics/W-SYNTH-ANOMALY-001",
+            "found": "design structure produces an anomaly score of -2.431 (< 0.0 baseline boundary)",
+            "location": {
+              "byte_end": 20945,
+              "byte_start": 487,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "statistically unusual design structure detected"
+          },
+          {
+            "code": "W-SYNTH-SUPPLY-002",
+            "expected": "part `mounting_hole_m2_5` carries an `mpn` and/or `lcsc_pn` so the BOM is quotable",
+            "explanation_url": "synth.docs/diagnostics/W-SYNTH-SUPPLY-002",
+            "found": "`H1` (mounting_hole_m2_5) has neither `mpn` nor `lcsc_pn` — stock, pricing, and substitution checks (W-SYNTH-SUPPLY-001) cannot run for it",
+            "location": {
+              "byte_end": 878,
+              "byte_start": 830,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "message": "add mpn/lcsc_pn to `registry/parts/**/mounting_hole_m2_5.synth.toml` (or a Tier-2 overlay)",
+            "primary_entity": {
+              "id": "H1",
+              "kind": "component"
+            },
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "part has no distributor identity"
+          },
+          {
+            "code": "W-SYNTH-SUPPLY-002",
+            "expected": "part `mounting_hole_m2_5` carries an `mpn` and/or `lcsc_pn` so the BOM is quotable",
+            "explanation_url": "synth.docs/diagnostics/W-SYNTH-SUPPLY-002",
+            "found": "`H2` (mounting_hole_m2_5) has neither `mpn` nor `lcsc_pn` — stock, pricing, and substitution checks (W-SYNTH-SUPPLY-001) cannot run for it",
+            "location": {
+              "byte_end": 929,
+              "byte_start": 881,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "message": "add mpn/lcsc_pn to `registry/parts/**/mounting_hole_m2_5.synth.toml` (or a Tier-2 overlay)",
+            "primary_entity": {
+              "id": "H2",
+              "kind": "component"
+            },
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "part has no distributor identity"
+          },
+          {
+            "code": "W-SYNTH-SUPPLY-002",
+            "expected": "part `stm32g030k8_lqfp32` carries an `mpn` and/or `lcsc_pn` so the BOM is quotable",
+            "explanation_url": "synth.docs/diagnostics/W-SYNTH-SUPPLY-002",
+            "found": "`U3` (group \"MCU\") (stm32g030k8_lqfp32) has neither `mpn` nor `lcsc_pn` — stock, pricing, and substitution checks (W-SYNTH-SUPPLY-001) cannot run for it",
+            "location": {
+              "byte_end": 3476,
+              "byte_start": 3420,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "message": "add mpn/lcsc_pn to `registry/parts/**/stm32g030k8_lqfp32.synth.toml` (or a Tier-2 overlay)",
+            "primary_entity": {
+              "id": "U3",
+              "kind": "component"
+            },
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "part has no distributor identity"
+          },
+          {
+            "code": "W-SYNTH-SUPPLY-002",
+            "expected": "part `mcp6022_dual` carries an `mpn` and/or `lcsc_pn` so the BOM is quotable",
+            "explanation_url": "synth.docs/diagnostics/W-SYNTH-SUPPLY-002",
+            "found": "`U4` (group \"ANALOG INPUTS\") (mcp6022_dual) has neither `mpn` nor `lcsc_pn` — stock, pricing, and substitution checks (W-SYNTH-SUPPLY-001) cannot run for it",
+            "location": {
+              "byte_end": 10258,
+              "byte_start": 10189,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "message": "add mpn/lcsc_pn to `registry/parts/**/mcp6022_dual.synth.toml` (or a Tier-2 overlay)",
+            "primary_entity": {
+              "id": "U4",
+              "kind": "component"
+            },
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "part has no distributor identity"
+          },
+          {
+            "code": "W-SYNTH-SUPPLY-002",
+            "expected": "part `header_1x3` carries an `mpn` and/or `lcsc_pn` so the BOM is quotable",
+            "explanation_url": "synth.docs/diagnostics/W-SYNTH-SUPPLY-002",
+            "found": "`J7` (group \"RS-485\") (header_1x3) has neither `mpn` nor `lcsc_pn` — stock, pricing, and substitution checks (W-SYNTH-SUPPLY-001) cannot run for it",
+            "location": {
+              "byte_end": 11859,
+              "byte_start": 11807,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "message": "add mpn/lcsc_pn to `registry/parts/**/header_1x3.synth.toml` (or a Tier-2 overlay)",
+            "primary_entity": {
+              "id": "J7",
+              "kind": "component"
+            },
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "part has no distributor identity"
+          },
+          {
+            "code": "W-SYNTH-SUPPLY-002",
+            "expected": "part `header_1x3` carries an `mpn` and/or `lcsc_pn` so the BOM is quotable",
+            "explanation_url": "synth.docs/diagnostics/W-SYNTH-SUPPLY-002",
+            "found": "`J8` (group \"SERVICE\") (header_1x3) has neither `mpn` nor `lcsc_pn` — stock, pricing, and substitution checks (W-SYNTH-SUPPLY-001) cannot run for it",
+            "location": {
+              "byte_end": 12305,
+              "byte_start": 12256,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "message": "add mpn/lcsc_pn to `registry/parts/**/header_1x3.synth.toml` (or a Tier-2 overlay)",
+            "primary_entity": {
+              "id": "J8",
+              "kind": "component"
+            },
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "part has no distributor identity"
+          },
+          {
+            "code": "W-SYNTH-SUPPLY-002",
+            "expected": "part `testpoint_pad_1_5` carries an `mpn` and/or `lcsc_pn` so the BOM is quotable",
+            "explanation_url": "synth.docs/diagnostics/W-SYNTH-SUPPLY-002",
+            "found": "`TP1` (group \"SERVICE\") (testpoint_pad_1_5) has neither `mpn` nor `lcsc_pn` — stock, pricing, and substitution checks (W-SYNTH-SUPPLY-001) cannot run for it",
+            "location": {
+              "byte_end": 12649,
+              "byte_start": 12593,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "message": "add mpn/lcsc_pn to `registry/parts/**/testpoint_pad_1_5.synth.toml` (or a Tier-2 overlay)",
+            "primary_entity": {
+              "id": "TP1",
+              "kind": "component"
+            },
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "part has no distributor identity"
+          },
+          {
+            "code": "W-SYNTH-SUPPLY-002",
+            "expected": "part `testpoint_pad_1_5` carries an `mpn` and/or `lcsc_pn` so the BOM is quotable",
+            "explanation_url": "synth.docs/diagnostics/W-SYNTH-SUPPLY-002",
+            "found": "`TP2` (group \"SERVICE\") (testpoint_pad_1_5) has neither `mpn` nor `lcsc_pn` — stock, pricing, and substitution checks (W-SYNTH-SUPPLY-001) cannot run for it",
+            "location": {
+              "byte_end": 12709,
+              "byte_start": 12654,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "message": "add mpn/lcsc_pn to `registry/parts/**/testpoint_pad_1_5.synth.toml` (or a Tier-2 overlay)",
+            "primary_entity": {
+              "id": "TP2",
+              "kind": "component"
+            },
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "part has no distributor identity"
+          },
+          {
+            "code": "W-SYNTH-SUPPLY-002",
+            "expected": "part `testpoint_pad_1_5` carries an `mpn` and/or `lcsc_pn` so the BOM is quotable",
+            "explanation_url": "synth.docs/diagnostics/W-SYNTH-SUPPLY-002",
+            "found": "`TP3` (group \"SERVICE\") (testpoint_pad_1_5) has neither `mpn` nor `lcsc_pn` — stock, pricing, and substitution checks (W-SYNTH-SUPPLY-001) cannot run for it",
+            "location": {
+              "byte_end": 12770,
+              "byte_start": 12714,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "message": "add mpn/lcsc_pn to `registry/parts/**/testpoint_pad_1_5.synth.toml` (or a Tier-2 overlay)",
+            "primary_entity": {
+              "id": "TP3",
+              "kind": "component"
+            },
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "part has no distributor identity"
+          },
+          {
+            "code": "W-SYNTH-SUPPLY-002",
+            "expected": "part `testpoint_pad_1_5` carries an `mpn` and/or `lcsc_pn` so the BOM is quotable",
+            "explanation_url": "synth.docs/diagnostics/W-SYNTH-SUPPLY-002",
+            "found": "`TP4` (group \"SERVICE\") (testpoint_pad_1_5) has neither `mpn` nor `lcsc_pn` — stock, pricing, and substitution checks (W-SYNTH-SUPPLY-001) cannot run for it",
+            "location": {
+              "byte_end": 12831,
+              "byte_start": 12775,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "message": "add mpn/lcsc_pn to `registry/parts/**/testpoint_pad_1_5.synth.toml` (or a Tier-2 overlay)",
+            "primary_entity": {
+              "id": "TP4",
+              "kind": "component"
+            },
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "part has no distributor identity"
+          },
+          {
+            "code": "W-SYNTH-SUPPLY-002",
+            "expected": "part `testpoint_pad_1_5` carries an `mpn` and/or `lcsc_pn` so the BOM is quotable",
+            "explanation_url": "synth.docs/diagnostics/W-SYNTH-SUPPLY-002",
+            "found": "`TP5` (group \"SERVICE\") (testpoint_pad_1_5) has neither `mpn` nor `lcsc_pn` — stock, pricing, and substitution checks (W-SYNTH-SUPPLY-001) cannot run for it",
+            "location": {
+              "byte_end": 12894,
+              "byte_start": 12836,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "message": "add mpn/lcsc_pn to `registry/parts/**/testpoint_pad_1_5.synth.toml` (or a Tier-2 overlay)",
+            "primary_entity": {
+              "id": "TP5",
+              "kind": "component"
+            },
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "part has no distributor identity"
+          },
+          {
+            "code": "W-SYNTH-SUPPLY-002",
+            "expected": "part `testpoint_pad_1_5` carries an `mpn` and/or `lcsc_pn` so the BOM is quotable",
+            "explanation_url": "synth.docs/diagnostics/W-SYNTH-SUPPLY-002",
+            "found": "`TP6` (group \"SERVICE\") (testpoint_pad_1_5) has neither `mpn` nor `lcsc_pn` — stock, pricing, and substitution checks (W-SYNTH-SUPPLY-001) cannot run for it",
+            "location": {
+              "byte_end": 12957,
+              "byte_start": 12899,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "message": "add mpn/lcsc_pn to `registry/parts/**/testpoint_pad_1_5.synth.toml` (or a Tier-2 overlay)",
+            "primary_entity": {
+              "id": "TP6",
+              "kind": "component"
+            },
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "part has no distributor identity"
+          },
+          {
+            "code": "W-SYNTH-PART-UNVERIFIED",
+            "expected": "part `p_mosfet_dmp3098l` carries a `reviewed_by` entry before fab export",
+            "explanation_url": "synth.docs/diagnostics/W-SYNTH-PART-UNVERIFIED",
+            "found": "part `p_mosfet_dmp3098l` has no reviewer (Authored) — escape to PCB/assembly is at your own risk",
+            "location": {
+              "byte_end": 7741,
+              "byte_start": 7675,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "primary_entity": {
+              "id": "Q_DO1_P",
+              "kind": "component"
+            },
+            "schema_version": "1.3",
+            "severity": "warning",
+            "suggested_fixes": [
+              {
+                "at": 7740,
+                "confidence": 0.30000001192092896,
+                "kind": "insert_at",
+                "patch_consequence_preview": {
+                  "model_confidence": 0.6501141786575317,
+                  "predicted_new_diagnostics": [
+                    "E-SYNTH-PARSE-005",
+                    "E-SYNTH-PARSE-010"
+                  ]
+                },
+                "rationale": "add reviewed_by to `registry/parts/**/p_mosfet_dmp3098l.synth.toml` provenance",
+                "text": ""
+              }
+            ],
+            "title": "component uses an unverified part"
+          },
+          {
+            "code": "W-SYNTH-PART-UNVERIFIED",
+            "expected": "part `p_mosfet_dmp3098l` carries a `reviewed_by` entry before fab export",
+            "explanation_url": "synth.docs/diagnostics/W-SYNTH-PART-UNVERIFIED",
+            "found": "part `p_mosfet_dmp3098l` has no reviewer (Authored) — escape to PCB/assembly is at your own risk",
+            "location": {
+              "byte_end": 8350,
+              "byte_start": 8284,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "primary_entity": {
+              "id": "Q_DO2_P",
+              "kind": "component"
+            },
+            "schema_version": "1.3",
+            "severity": "warning",
+            "suggested_fixes": [
+              {
+                "at": 8349,
+                "confidence": 0.30000001192092896,
+                "kind": "insert_at",
+                "patch_consequence_preview": {
+                  "model_confidence": 0.6501141786575317,
+                  "predicted_new_diagnostics": [
+                    "E-SYNTH-PARSE-005",
+                    "E-SYNTH-PARSE-010"
+                  ]
+                },
+                "rationale": "add reviewed_by to `registry/parts/**/p_mosfet_dmp3098l.synth.toml` provenance",
+                "text": ""
+              }
+            ],
+            "title": "component uses an unverified part"
+          },
+          {
+            "code": "W-SYNTH-PART-UNVERIFIED",
+            "expected": "part `p_mosfet_dmp3098l` carries a `reviewed_by` entry before fab export",
+            "explanation_url": "synth.docs/diagnostics/W-SYNTH-PART-UNVERIFIED",
+            "found": "part `p_mosfet_dmp3098l` has no reviewer (Authored) — escape to PCB/assembly is at your own risk",
+            "location": {
+              "byte_end": 8959,
+              "byte_start": 8893,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "primary_entity": {
+              "id": "Q_DO3_P",
+              "kind": "component"
+            },
+            "schema_version": "1.3",
+            "severity": "warning",
+            "suggested_fixes": [
+              {
+                "at": 8958,
+                "confidence": 0.30000001192092896,
+                "kind": "insert_at",
+                "patch_consequence_preview": {
+                  "model_confidence": 0.6501141786575317,
+                  "predicted_new_diagnostics": [
+                    "E-SYNTH-PARSE-005",
+                    "E-SYNTH-PARSE-010"
+                  ]
+                },
+                "rationale": "add reviewed_by to `registry/parts/**/p_mosfet_dmp3098l.synth.toml` provenance",
+                "text": ""
+              }
+            ],
+            "title": "component uses an unverified part"
+          },
+          {
+            "code": "W-SYNTH-PART-UNVERIFIED",
+            "expected": "part `p_mosfet_dmp3098l` carries a `reviewed_by` entry before fab export",
+            "explanation_url": "synth.docs/diagnostics/W-SYNTH-PART-UNVERIFIED",
+            "found": "part `p_mosfet_dmp3098l` has no reviewer (Authored) — escape to PCB/assembly is at your own risk",
+            "location": {
+              "byte_end": 9568,
+              "byte_start": 9502,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "primary_entity": {
+              "id": "Q_DO4_P",
+              "kind": "component"
+            },
+            "schema_version": "1.3",
+            "severity": "warning",
+            "suggested_fixes": [
+              {
+                "at": 9567,
+                "confidence": 0.30000001192092896,
+                "kind": "insert_at",
+                "patch_consequence_preview": {
+                  "model_confidence": 0.6501141786575317,
+                  "predicted_new_diagnostics": [
+                    "E-SYNTH-PARSE-005",
+                    "E-SYNTH-PARSE-010"
+                  ]
+                },
+                "rationale": "add reviewed_by to `registry/parts/**/p_mosfet_dmp3098l.synth.toml` provenance",
+                "text": ""
+              }
+            ],
+            "title": "component uses an unverified part"
+          },
+          {
+            "code": "W-SYNTH-PART-UNVERIFIED",
+            "expected": "part `header_1x3` carries a `reviewed_by` entry before fab export",
+            "explanation_url": "synth.docs/diagnostics/W-SYNTH-PART-UNVERIFIED",
+            "found": "part `header_1x3` has no reviewer — escape to PCB/assembly is at your own risk",
+            "location": {
+              "byte_end": 11859,
+              "byte_start": 11807,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "primary_entity": {
+              "id": "J7",
+              "kind": "component"
+            },
+            "schema_version": "1.3",
+            "severity": "warning",
+            "suggested_fixes": [
+              {
+                "at": 11858,
+                "confidence": 0.30000001192092896,
+                "kind": "insert_at",
+                "patch_consequence_preview": {
+                  "model_confidence": 0.6501141786575317,
+                  "predicted_new_diagnostics": [
+                    "E-SYNTH-PARSE-005",
+                    "E-SYNTH-PARSE-010"
+                  ]
+                },
+                "rationale": "add reviewed_by to `registry/parts/**/header_1x3.synth.toml` provenance",
+                "text": ""
+              }
+            ],
+            "title": "component uses an unverified part"
+          },
+          {
+            "code": "W-SYNTH-PART-UNVERIFIED",
+            "expected": "part `header_1x3` carries a `reviewed_by` entry before fab export",
+            "explanation_url": "synth.docs/diagnostics/W-SYNTH-PART-UNVERIFIED",
+            "found": "part `header_1x3` has no reviewer — escape to PCB/assembly is at your own risk",
+            "location": {
+              "byte_end": 12305,
+              "byte_start": 12256,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "primary_entity": {
+              "id": "J8",
+              "kind": "component"
+            },
+            "schema_version": "1.3",
+            "severity": "warning",
+            "suggested_fixes": [
+              {
+                "at": 12304,
+                "confidence": 0.30000001192092896,
+                "kind": "insert_at",
+                "patch_consequence_preview": {
+                  "model_confidence": 0.6501141786575317,
+                  "predicted_new_diagnostics": [
+                    "E-SYNTH-PARSE-005",
+                    "E-SYNTH-PARSE-010"
+                  ]
+                },
+                "rationale": "add reviewed_by to `registry/parts/**/header_1x3.synth.toml` provenance",
+                "text": ""
+              }
+            ],
+            "title": "component uses an unverified part"
+          },
+          {
+            "code": "E-SYNTH-CONNECT-007",
+            "expected": "net `UART_RX` to carry at most one driver of each type",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-CONNECT-007",
+            "found": "net `UART_RX` joins `U5.ro` (group \"RS-485\") (output) and `U3.PA3` (group \"MCU\") (bidirectional), a `output`/`bidirectional` conflict",
+            "location": {
+              "byte_end": 19857,
+              "byte_start": 19851,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "message": "`output` and `bidirectional` are both driving net `UART_RX`; disable one driver or insert isolation (series resistor, buffer). Configure this pair in `[pin_conflicts]` to change the severity.",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "conflicting pin types on one net"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-001",
+            "entities": [
+              {
+                "component": "77",
+                "kind": "pin",
+                "pin": "1"
+              }
+            ],
+            "expected": "V24 power symbol pointing up",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-001",
+            "found": "points down",
+            "message": "V24 power flag on component 77 pin 1 points down; a V24 symbol should point up",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "inverted power symbol"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-001",
+            "entities": [
+              {
+                "component": "84",
+                "kind": "pin",
+                "pin": "1"
+              }
+            ],
+            "expected": "V24 power symbol pointing up",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-001",
+            "found": "points down",
+            "message": "V24 power flag on component 84 pin 1 points down; a V24 symbol should point up",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "inverted power symbol"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-001",
+            "entities": [
+              {
+                "component": "91",
+                "kind": "pin",
+                "pin": "1"
+              }
+            ],
+            "expected": "V24 power symbol pointing up",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-001",
+            "found": "points down",
+            "message": "V24 power flag on component 91 pin 1 points down; a V24 symbol should point up",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "inverted power symbol"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-001",
+            "entities": [
+              {
+                "component": "98",
+                "kind": "pin",
+                "pin": "1"
+              }
+            ],
+            "expected": "V24 power symbol pointing up",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-001",
+            "found": "points down",
+            "message": "V24 power flag on component 98 pin 1 points down; a V24 symbol should point up",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "inverted power symbol"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-003",
+            "entities": [
+              {
+                "id": "U1",
+                "kind": "component"
+              }
+            ],
+            "expected": "decoupling capacitor within 25 mm of the IC",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-003",
+            "found": "149.5 mm separation",
+            "location": {
+              "byte_end": 1780,
+              "byte_start": 1727,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "message": "decoupling capacitor `C1` (group \"24 V ENTRY\") is 149.5 mm from its target IC `U1` (group \"5 V BUCK\") (rail net \"V24\"), exceeding the 25 mm limit",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "decoupling capacitor separation"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-003",
+            "entities": [
+              {
+                "id": "U1",
+                "kind": "component"
+              }
+            ],
+            "expected": "decoupling capacitor within 25 mm of the IC",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-003",
+            "found": "210.7 mm separation",
+            "location": {
+              "byte_end": 1780,
+              "byte_start": 1727,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "message": "decoupling capacitor `C2` (group \"24 V ENTRY\") is 210.7 mm from its target IC `U1` (group \"5 V BUCK\") (rail net \"V24\"), exceeding the 25 mm limit",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "decoupling capacitor separation"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-003",
+            "entities": [
+              {
+                "id": "U1",
+                "kind": "component"
+              }
+            ],
+            "expected": "decoupling capacitor within 25 mm of the IC",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-003",
+            "found": "166.3 mm separation",
+            "location": {
+              "byte_end": 1780,
+              "byte_start": 1727,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "message": "decoupling capacitor `C3` (group \"24 V ENTRY\") is 166.3 mm from its target IC `U1` (group \"5 V BUCK\") (rail net \"V24\"), exceeding the 25 mm limit",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "decoupling capacitor separation"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-003",
+            "entities": [
+              {
+                "id": "U2",
+                "kind": "component"
+              }
+            ],
+            "expected": "decoupling capacitor within 25 mm of the IC",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-003",
+            "found": "204.2 mm separation",
+            "location": {
+              "byte_end": 3086,
+              "byte_start": 3019,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "message": "decoupling capacitor `C6` (group \"5 V BUCK\") is 204.2 mm from its target IC `U2` (group \"3V3 LDO\") (rail net \"V5\"), exceeding the 25 mm limit",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "decoupling capacitor separation"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-003",
+            "entities": [
+              {
+                "id": "U2",
+                "kind": "component"
+              }
+            ],
+            "expected": "decoupling capacitor within 25 mm of the IC",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-003",
+            "found": "47.7 mm separation",
+            "location": {
+              "byte_end": 3086,
+              "byte_start": 3019,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "message": "decoupling capacitor `C7` (group \"3V3 LDO\") is 47.7 mm from its target IC `U2` (group \"3V3 LDO\") (rail net \"V5\"), exceeding the 25 mm limit",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "decoupling capacitor separation"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-003",
+            "entities": [
+              {
+                "id": "U2",
+                "kind": "component"
+              }
+            ],
+            "expected": "decoupling capacitor within 25 mm of the IC",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-003",
+            "found": "51.2 mm separation",
+            "location": {
+              "byte_end": 3086,
+              "byte_start": 3019,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "message": "decoupling capacitor `C8` (group \"3V3 LDO\") is 51.2 mm from its target IC `U2` (group \"3V3 LDO\") (rail net \"+3V3\"), exceeding the 25 mm limit",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "decoupling capacitor separation"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-003",
+            "entities": [
+              {
+                "id": "U3",
+                "kind": "component"
+              }
+            ],
+            "expected": "decoupling capacitor within 25 mm of the IC",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-003",
+            "found": "52.2 mm separation",
+            "location": {
+              "byte_end": 3476,
+              "byte_start": 3420,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "message": "decoupling capacitor `C9` (group \"MCU\") is 52.2 mm from its target IC `U3` (group \"MCU\") (rail net \"+3V3\"), exceeding the 25 mm limit",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "decoupling capacitor separation"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-003",
+            "entities": [
+              {
+                "id": "U3",
+                "kind": "component"
+              }
+            ],
+            "expected": "decoupling capacitor within 25 mm of the IC",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-003",
+            "found": "52.2 mm separation",
+            "location": {
+              "byte_end": 3476,
+              "byte_start": 3420,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "message": "decoupling capacitor `C10` (group \"MCU\") is 52.2 mm from its target IC `U3` (group \"MCU\") (rail net \"+3V3\"), exceeding the 25 mm limit",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "decoupling capacitor separation"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-003",
+            "entities": [
+              {
+                "id": "U4",
+                "kind": "component"
+              }
+            ],
+            "expected": "decoupling capacitor within 25 mm of the IC",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-003",
+            "found": "180.2 mm separation",
+            "location": {
+              "byte_end": 10258,
+              "byte_start": 10189,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "message": "decoupling capacitor `C_FB` (group \"5 V BUCK\") is 180.2 mm from its target IC `U4` (group \"ANALOG INPUTS\") (rail net \"V5\"), exceeding the 25 mm limit",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "decoupling capacitor separation"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-003",
+            "entities": [
+              {
+                "id": "U4",
+                "kind": "component"
+              }
+            ],
+            "expected": "decoupling capacitor within 25 mm of the IC",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-003",
+            "found": "218.9 mm separation",
+            "location": {
+              "byte_end": 10258,
+              "byte_start": 10189,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "message": "decoupling capacitor `C5` (group \"5 V BUCK\") is 218.9 mm from its target IC `U4` (group \"ANALOG INPUTS\") (rail net \"V5\"), exceeding the 25 mm limit",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "decoupling capacitor separation"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-003",
+            "entities": [
+              {
+                "id": "U4",
+                "kind": "component"
+              }
+            ],
+            "expected": "decoupling capacitor within 25 mm of the IC",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-003",
+            "found": "26.9 mm separation",
+            "location": {
+              "byte_end": 10258,
+              "byte_start": 10189,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "message": "decoupling capacitor `C_U4` (group \"ANALOG INPUTS\") is 26.9 mm from its target IC `U4` (group \"ANALOG INPUTS\") (rail net \"V5\"), exceeding the 25 mm limit",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "decoupling capacitor separation"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-003",
+            "entities": [
+              {
+                "id": "U5",
+                "kind": "component"
+              }
+            ],
+            "expected": "decoupling capacitor within 25 mm of the IC",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-003",
+            "found": "28.5 mm separation",
+            "location": {
+              "byte_end": 11636,
+              "byte_start": 11589,
+              "col_end": 0,
+              "col_start": 0,
+              "file": "qualification/class-d/din-io/din_io.synth",
+              "line_end": 0,
+              "line_start": 0
+            },
+            "message": "decoupling capacitor `C11` (group \"RS-485\") is 28.5 mm from its target IC `U5` (group \"RS-485\") (rail net \"+3V3\"), exceeding the 25 mm limit",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "decoupling capacitor separation"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-004",
+            "entities": [
+              {
+                "kind": "net",
+                "name": "net_5"
+              }
+            ],
+            "expected": "net span at most 100 mm (or a net-label break)",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-004",
+            "found": "104.1 mm",
+            "message": "net 5 spans 104.1 mm as a drawn wire, exceeding the 100 mm limit; truncate it to net labels instead",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "long explicit net without net-label truncation"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-004",
+            "entities": [
+              {
+                "kind": "net",
+                "name": "net_7"
+              }
+            ],
+            "expected": "net span at most 100 mm (or a net-label break)",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-004",
+            "found": "104.1 mm",
+            "message": "net 7 spans 104.1 mm as a drawn wire, exceeding the 100 mm limit; truncate it to net labels instead",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "long explicit net without net-label truncation"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-004",
+            "entities": [
+              {
+                "kind": "net",
+                "name": "net_9"
+              }
+            ],
+            "expected": "net span at most 100 mm (or a net-label break)",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-004",
+            "found": "102.9 mm",
+            "message": "net 9 spans 102.9 mm as a drawn wire, exceeding the 100 mm limit; truncate it to net labels instead",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "long explicit net without net-label truncation"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-004",
+            "entities": [
+              {
+                "kind": "net",
+                "name": "net_11"
+              }
+            ],
+            "expected": "net span at most 100 mm (or a net-label break)",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-004",
+            "found": "104.1 mm",
+            "message": "net 11 spans 104.1 mm as a drawn wire, exceeding the 100 mm limit; truncate it to net labels instead",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "long explicit net without net-label truncation"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-004",
+            "entities": [
+              {
+                "kind": "net",
+                "name": "net_13"
+              }
+            ],
+            "expected": "net span at most 100 mm (or a net-label break)",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-004",
+            "found": "104.1 mm",
+            "message": "net 13 spans 104.1 mm as a drawn wire, exceeding the 100 mm limit; truncate it to net labels instead",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "long explicit net without net-label truncation"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-004",
+            "entities": [
+              {
+                "kind": "net",
+                "name": "net_15"
+              }
+            ],
+            "expected": "net span at most 100 mm (or a net-label break)",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-004",
+            "found": "104.1 mm",
+            "message": "net 15 spans 104.1 mm as a drawn wire, exceeding the 100 mm limit; truncate it to net labels instead",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "long explicit net without net-label truncation"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-004",
+            "entities": [
+              {
+                "kind": "net",
+                "name": "net_17"
+              }
+            ],
+            "expected": "net span at most 100 mm (or a net-label break)",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-004",
+            "found": "102.9 mm",
+            "message": "net 17 spans 102.9 mm as a drawn wire, exceeding the 100 mm limit; truncate it to net labels instead",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "long explicit net without net-label truncation"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-004",
+            "entities": [
+              {
+                "kind": "net",
+                "name": "net_64"
+              }
+            ],
+            "expected": "net span at most 100 mm (or a net-label break)",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-004",
+            "found": "137.2 mm",
+            "message": "net 64 spans 137.2 mm as a drawn wire, exceeding the 100 mm limit; truncate it to net labels instead",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "long explicit net without net-label truncation"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-004",
+            "entities": [
+              {
+                "kind": "net",
+                "name": "net_67"
+              }
+            ],
+            "expected": "net span at most 100 mm (or a net-label break)",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-004",
+            "found": "100.3 mm",
+            "message": "net 67 spans 100.3 mm as a drawn wire, exceeding the 100 mm limit; truncate it to net labels instead",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "long explicit net without net-label truncation"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-005",
+            "expected": "at most 3 lines per node",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-005",
+            "found": "4 lines",
+            "message": "node at (39.37, 224.79) mm carries 4 wire lines, exceeding the 3-line limit; split the node or truncate the net to labels",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "excessive junction fan-out"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-005",
+            "expected": "at most 3 lines per node",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-005",
+            "found": "5 lines",
+            "message": "node at (360.68, 172.72) mm carries 5 wire lines, exceeding the 3-line limit; split the node or truncate the net to labels",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "excessive junction fan-out"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-005",
+            "expected": "at most 3 lines per node",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-005",
+            "found": "6 lines",
+            "message": "node at (364.49, 172.72) mm carries 6 wire lines, exceeding the 3-line limit; split the node or truncate the net to labels",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "excessive junction fan-out"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-005",
+            "expected": "at most 3 lines per node",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-005",
+            "found": "5 lines",
+            "message": "node at (464.82, 30.48) mm carries 5 wire lines, exceeding the 3-line limit; split the node or truncate the net to labels",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "excessive junction fan-out"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-005",
+            "expected": "at most 3 lines per node",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-005",
+            "found": "5 lines",
+            "message": "node at (464.82, 125.73) mm carries 5 wire lines, exceeding the 3-line limit; split the node or truncate the net to labels",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "excessive junction fan-out"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-005",
+            "expected": "at most 3 lines per node",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-005",
+            "found": "4 lines",
+            "message": "node at (468.63, 17.78) mm carries 4 wire lines, exceeding the 3-line limit; split the node or truncate the net to labels",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "excessive junction fan-out"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-005",
+            "expected": "at most 3 lines per node",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-005",
+            "found": "10 lines",
+            "message": "node at (468.63, 30.48) mm carries 10 wire lines, exceeding the 3-line limit; split the node or truncate the net to labels",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "excessive junction fan-out"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-005",
+            "expected": "at most 3 lines per node",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-005",
+            "found": "4 lines",
+            "message": "node at (468.63, 64.77) mm carries 4 wire lines, exceeding the 3-line limit; split the node or truncate the net to labels",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "excessive junction fan-out"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-005",
+            "expected": "at most 3 lines per node",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-005",
+            "found": "4 lines",
+            "message": "node at (468.63, 113.03) mm carries 4 wire lines, exceeding the 3-line limit; split the node or truncate the net to labels",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "excessive junction fan-out"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-005",
+            "expected": "at most 3 lines per node",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-005",
+            "found": "10 lines",
+            "message": "node at (468.63, 125.73) mm carries 10 wire lines, exceeding the 3-line limit; split the node or truncate the net to labels",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "excessive junction fan-out"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-005",
+            "expected": "at most 3 lines per node",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-005",
+            "found": "4 lines",
+            "message": "node at (468.63, 160.02) mm carries 4 wire lines, exceeding the 3-line limit; split the node or truncate the net to labels",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "excessive junction fan-out"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-005",
+            "expected": "at most 3 lines per node",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-005",
+            "found": "5 lines",
+            "message": "node at (609.6, 77.47) mm carries 5 wire lines, exceeding the 3-line limit; split the node or truncate the net to labels",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "excessive junction fan-out"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-005",
+            "expected": "at most 3 lines per node",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-005",
+            "found": "5 lines",
+            "message": "node at (609.6, 172.72) mm carries 5 wire lines, exceeding the 3-line limit; split the node or truncate the net to labels",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "excessive junction fan-out"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-005",
+            "expected": "at most 3 lines per node",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-005",
+            "found": "6 lines",
+            "message": "node at (613.41, 77.47) mm carries 6 wire lines, exceeding the 3-line limit; split the node or truncate the net to labels",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "excessive junction fan-out"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-005",
+            "expected": "at most 3 lines per node",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-005",
+            "found": "6 lines",
+            "message": "node at (613.41, 172.72) mm carries 6 wire lines, exceeding the 3-line limit; split the node or truncate the net to labels",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "excessive junction fan-out"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-005",
+            "expected": "at most 3 lines per node",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-005",
+            "found": "5 lines",
+            "message": "node at (713.74, 30.48) mm carries 5 wire lines, exceeding the 3-line limit; split the node or truncate the net to labels",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "excessive junction fan-out"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-005",
+            "expected": "at most 3 lines per node",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-005",
+            "found": "5 lines",
+            "message": "node at (713.74, 125.73) mm carries 5 wire lines, exceeding the 3-line limit; split the node or truncate the net to labels",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "excessive junction fan-out"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-005",
+            "expected": "at most 3 lines per node",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-005",
+            "found": "4 lines",
+            "message": "node at (717.55, 17.78) mm carries 4 wire lines, exceeding the 3-line limit; split the node or truncate the net to labels",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "excessive junction fan-out"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-005",
+            "expected": "at most 3 lines per node",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-005",
+            "found": "10 lines",
+            "message": "node at (717.55, 30.48) mm carries 10 wire lines, exceeding the 3-line limit; split the node or truncate the net to labels",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "excessive junction fan-out"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-005",
+            "expected": "at most 3 lines per node",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-005",
+            "found": "4 lines",
+            "message": "node at (717.55, 64.77) mm carries 4 wire lines, exceeding the 3-line limit; split the node or truncate the net to labels",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "excessive junction fan-out"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-005",
+            "expected": "at most 3 lines per node",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-005",
+            "found": "4 lines",
+            "message": "node at (717.55, 113.03) mm carries 4 wire lines, exceeding the 3-line limit; split the node or truncate the net to labels",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "excessive junction fan-out"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-005",
+            "expected": "at most 3 lines per node",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-005",
+            "found": "10 lines",
+            "message": "node at (717.55, 125.73) mm carries 10 wire lines, exceeding the 3-line limit; split the node or truncate the net to labels",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "excessive junction fan-out"
+          },
+          {
+            "code": "E-SYNTH-SCHEM-005",
+            "expected": "at most 3 lines per node",
+            "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-005",
+            "found": "4 lines",
+            "message": "node at (717.55, 160.02) mm carries 4 wire lines, exceeding the 3-line limit; split the node or truncate the net to labels",
+            "schema_version": "1.3",
+            "severity": "warning",
+            "title": "excessive junction fan-out"
+          }
+        ],
+        "schema_version": "1.3"
+      },
+      "status": "pass"
+    }
+  },
+  "status": "fail",
+  "verdict": "NOT_READY",
+  "verdict_detail": {
+    "blocked_gates": [],
+    "failing_gates": [
+      "drc"
+    ],
+    "summary": "1 gate(s) failed — drc: the drc stage failed"
+  }
+}
