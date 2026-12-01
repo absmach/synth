@@ -203,12 +203,13 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.TP_5V]
-x = 8.10
-y = 1.95
+x = 7.88
+y = 2.27
 rotation = 0
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
+layer = "bottom"
 
 [components.U2]
 x = 36.00
@@ -331,12 +332,13 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.TP_3V3]
-x = 56.10
-y = 16.95
+x = 58.90
+y = 21.30
 rotation = 0
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
+layer = "bottom"
 
 [components.U3]
 x = 52.00
@@ -443,12 +445,13 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.TP_1V8]
-x = 80.10
-y = 49.95
+x = 81.77
+y = 45.65
 rotation = 0
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
+layer = "bottom"
 
 [components.J_CM4A]
 x = 50.00
@@ -467,60 +470,67 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.TP_CM4_3V3]
-x = 80.10
-y = 55.95
+x = 78.65
+y = 56.41
 rotation = 0
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
+layer = "bottom"
 
 [components.TP_CM4_1V8]
-x = 80.10
-y = 58.95
+x = 80.26
+y = 58.94
 rotation = 0
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
+layer = "bottom"
 
 [components.TP_RUN_PG]
-x = 21.60
-y = 75.45
+x = 21.53
+y = 75.54
 rotation = 0
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
+layer = "bottom"
 
 [components.TP_NEXTRST]
 x = 83.10
-y = 75.45
+y = 75.40
 rotation = 0
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
+layer = "bottom"
 
 [components.TP_GLOBAL_EN]
-x = 86.10
-y = 75.45
+x = 86.06
+y = 75.78
 rotation = 0
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
+layer = "bottom"
 
 [components.TP_PG5V]
-x = 89.10
-y = 75.45
+x = 88.80
+y = 75.40
 rotation = 0
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
+layer = "bottom"
 
 [components.TP_PG3V3]
 x = 92.10
-y = 75.45
+y = 75.60
 rotation = 0
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
+layer = "bottom"
 
 [components.TP_PG1V8]
 x = 8.10
@@ -529,6 +539,7 @@ rotation = 0
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
+layer = "bottom"
 
 [components.J_VREF]
 x = 71.77
