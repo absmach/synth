@@ -31,7 +31,8 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md).
 | Digital outputs | `J4` 1x4 field header, 4 x (`Q_DO*_P` DMP3098L, `Q_DO*_N` 2N3904, `R_DO*_B` 10k, `R_DO*_PU` 100k, `D_DO*_Z` 12 V zener, `F_DO*` 1.1 A PTC, `D_DO*_FLY` SS36) |
 | Analog inputs | `J6` 1x4 field header, `U4` MCP6022, 2 x (`R_AI*_S` 250 ohm 0.1 %, `R_AI*_F` 1k, `C_AI*_F` 100 nF, `R_AI*_D1`/`D2` 10k divider, `C_AI*_D` 100 nF), `C_U4` 100 nF |
 | RS-485 | `U5` THVD1450D, `C11` 100 nF, `R_TERM` 120 ohm, `J7` A/B/GND, `J10` termination jumper, `D_RS` TVS array |
-| Service | `J8` UART 1x3, `J9` SWD 1x5, `D_PWR`/`D_RUN` LEDs with 1k resistors, `TP1`..`TP6` test points |
+| Service | `J8` UART 1x3, `J9` SWD 1x5, `D_PWR`/`D_RUN` LEDs with 1k resistors |
+| Test points | `TP1`..`TP6` on the **bottom side**, along the bottom edge |
 | Mechanical | `H1`/`H2` M2.5 mounting holes |
 
 The high-side outputs have **no per-channel current-sense or diagnostic
@@ -46,6 +47,8 @@ field side.
 | Parts in the BOM | 134 lines |
 | Parts placed in the CPL | 134 |
 | Placement | double-sided: 34 parts on top, 100 on the bottom |
+| Field headers | pin rows 2.5 mm from the board edge: `J2` left, `J4`/`J7` right, `J6`/`J8`/`J9`/`J10` bottom |
+| Silkscreen | every non-IC reference label is hidden; only `U1`..`U5` are printed |
 | Nets | 70 declared nets; 40 connected and 28 open in the current route |
 | Routing | `NOT_READY`; FastRoute 40 connected / 28 open; KRT timed out at 1200 s |
 | Board file | `kicad/din_io.kicad_pcb` is the un-routed baseline, not a released route |
@@ -53,10 +56,14 @@ field side.
 | 3D model | `models/din_io.step`, exported with `kicad-cli pcb export step` |
 | Schematic | `images/schematic.pdf`, one vector page per sheet |
 | Images | `images/top.png`, `images/bottom.png`, `images/angled.png`, rendered from the un-routed board |
+| Test points | `TP1`..`TP6` are on the bottom layer, not the top |
 
-The placement sidecar puts the field connectors, ICs, MOSFETs, LEDs and test
-points on top and the passives, PTCs, flybacks and small diodes on the
+The placement sidecar puts the field connectors, ICs, MOSFETs and LEDs on top
+and the passives, PTCs, flybacks, small diodes and all test points on the
 bottom. This board therefore needs double-sided assembly and a two-side CPL.
+The header pin rows sit about 2.5 mm from their board edge. All non-IC
+reference labels are hidden from the silkscreen, so the board reads as
+functional blocks rather than a refdes grid.
 The bottom-side support depends on #544.
 
 ### Checks
