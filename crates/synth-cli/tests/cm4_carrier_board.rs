@@ -484,3 +484,75 @@ fn a_wrong_uvlo_divider_value_fails_the_check() {
     assert!(stdout.contains("FAIL uvlo_on"), "stdout:\n{stdout}");
     assert!(stdout.contains("FAIL uvlo_off"), "stdout:\n{stdout}");
 }
+
+/// Known gap: the PG_5V / PG_3V3 release levels cannot be simulated today.
+/// Their only modelled connection is the 100 k pull-up; the open-drain PG pin
+/// and the next regulator's EN pin have no SPICE model, so the net has one
+/// simulated connection and `synth sim` rejects it with E-SYNTH-SIM-008
+/// before ngspice starts. This test pins the gap: if the engine ever accepts
+/// the net, it fails and the PG check in the sidecar can be written.
+#[test]
+fn known_gap_pg_release_level_has_one_simulated_connection() {
+    let scratch = SimScratch::new("pg-gap");
+    let mut testbench: toml::Value =
+        toml::from_str(&std::fs::read_to_string(SIM_SIDECAR).expect("read the UVLO testbench"))
+            .expect("the UVLO testbench is TOML");
+    let table = testbench.as_table_mut().expect("a TOML table");
+    require_ignored(&mut table["ignore"], "R_PG");
+    // Hold +5V at its declared power and read the pulled-up PG node.
+    table.remove("source");
+    table.insert(
+        "source".into(),
+        toml::Value::Array(vec![
+            toml::from_str(
+                r#"net = "+5V"
+kind = "dc"
+dc = 5.0"#,
+            )
+            .expect("a source table"),
+        ]),
+    );
+    table.insert(
+        "analysis".into(),
+        toml::from_str("op = true").expect("an analysis table"),
+    );
+    table.insert(
+        "measure".into(),
+        toml::Value::Array(vec![
+            toml::from_str(
+                r#"name = "pg_5v"
+kind = "node_voltage"
+node = "PG_5V"
+min = 1.4"#,
+            )
+            .expect("a measure table"),
+        ]),
+    );
+    let design = scratch.join("cm4_carrier.synth");
+    std::fs::copy(SOURCE, &design).expect("copy the board source");
+    std::fs::write(
+        scratch.join("cm4_carrier.sim.toml"),
+        toml::to_string(&testbench).expect("write the testbench"),
+    )
+    .expect("write the testbench");
+
+    let output = run_sim(&scratch, &design);
+    let (stdout, stderr) = text(&output);
+    assert!(
+        !output.status.success(),
+        "the engine must still reject the PG net\nstdout:\n{stdout}\nstderr:\n{stderr}"
+    );
+    let report = format!("{stdout}\n{stderr}");
+    assert!(
+        report.contains("E-SYNTH-SIM-008") && report.contains("PG_5V"),
+        "the gap is E-SYNTH-SIM-008 on PG_5V; got:\n{report}"
+    );
+}
+
+/// Drop one refdes from a sidecar `ignore` array, leaving the rest.
+fn require_ignored(ignore: &mut toml::Value, refdes: &str) {
+    let entries = ignore.as_array_mut().expect("an ignore array");
+    let before = entries.len();
+    entries.retain(|entry| entry.as_str() != Some(refdes));
+    assert_eq!(entries.len(), before - 1, "`{refdes}` is in ignore");
+}
