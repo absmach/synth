@@ -138,8 +138,28 @@ pub fn build_command(
         "--java".to_string(),
         java.display().to_string(),
     ];
+    // The board-edge floor reaches the engine only here. KiCad carries it as a
+    // custom `.kicad_dru` rule, which Specctra DSN export drops, so without
+    // this the engine routes up to the outline and the independent gate
+    // rejects copper the engine had no way to know was too close.
+    // FreeRouting 2.5.0+ honours it; 2.4.1 accepts and ignores the flag, so it
+    // needs no version gate. Not added to `command_tail`: FastRoute is a port
+    // of the 2.4.x line and has no equivalent setting.
+    args.extend([
+        "--copper-to-edge-clearance-um".to_string(),
+        nm_to_um_ceil(request.policy.min_copper_to_edge_nm).to_string(),
+    ]);
     args.extend(command_tail(request));
     args
+}
+
+/// Nanometres to whole micrometres, rounding **up**.
+///
+/// The value is a floor, so rounding down would hand the engine a clearance
+/// slacker than the process allows and reintroduce the violation this is here
+/// to prevent.
+const fn nm_to_um_ceil(nm: i64) -> i64 {
+    if nm <= 0 { 0 } else { (nm + 999) / 1000 }
 }
 
 /// The same Specctra round trip, driven by a FastRoute binary instead of a
@@ -727,6 +747,34 @@ mod tests {
         assert!(joined.contains("--jar"), "{joined}");
         assert!(!joined.contains("--binary"), "{joined}");
         assert!(!joined.contains("--fastroute"), "{joined}");
+    }
+
+    #[test]
+    fn the_board_edge_floor_reaches_freerouting_but_not_fastroute() {
+        // FastRoute is a port of the 2.4.x line and has no such setting.
+        let fast = build_command_fastroute(
+            &request(),
+            Path::new("/repo/tools/freeroute_autoroute.py"),
+            Path::new("/opt/fastroute"),
+        )
+        .join(" ");
+        assert!(!fast.contains("--copper-to-edge-clearance-um"), "{fast}");
+
+        // The DSN export drops KiCad's custom edge rule, so the engine has to
+        // be told the floor explicitly. Round UP: a 150.5 um floor must not
+        // become a slacker 150 um.
+        let mut request = request();
+        assert!(
+            argv(&request).contains("--copper-to-edge-clearance-um 300"),
+            "{}",
+            argv(&request)
+        );
+        request.policy.min_copper_to_edge_nm = 150_500;
+        assert!(
+            argv(&request).contains("--copper-to-edge-clearance-um 151"),
+            "{}",
+            argv(&request)
+        );
     }
 
     fn invocation(stderr: &str, exit_code: Option<i32>) -> crate::process::Invocation {

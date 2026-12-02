@@ -8309,7 +8309,35 @@ mod tests {
             .expect("write fake synth");
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
             .expect("make fake synth executable");
+        wait_until_executable(&path);
         path
+    }
+
+    /// Block until `path` can actually be executed.
+    ///
+    /// Writing a script and immediately running it races with every other
+    /// thread in this test binary: a concurrent `fork` copies this thread's
+    /// still-open write descriptor into a child that has not `exec`ed yet, and
+    /// until that child does, the kernel refuses to execute the script with
+    /// `ETXTBSY`. The script itself is already complete and correct, so the
+    /// only fix needed is to wait the window out here rather than let a sibling
+    /// test's timing decide whether this one passes.
+    ///
+    /// Once one execution succeeds the wait is permanent: this thread's own
+    /// descriptor is closed, nothing reopens the file for writing, so no new
+    /// `ETXTBSY` window can open.
+    #[cfg(unix)]
+    fn wait_until_executable(path: &Path) {
+        for _ in 0..100 {
+            match std::process::Command::new(path).output() {
+                Ok(_) => return,
+                Err(error) if error.kind() == std::io::ErrorKind::ExecutableFileBusy => {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                Err(error) => panic!("{} is not executable: {error}", path.display()),
+            }
+        }
+        panic!("{} stayed busy", path.display());
     }
 
     #[cfg(unix)]
