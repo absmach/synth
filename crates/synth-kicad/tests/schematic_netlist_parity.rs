@@ -222,18 +222,19 @@ fn two_rail_fixture_has_no_schematic_parity_conflicts() {
 /// The board that exposed the merge. Its 185-component layout is too slow for
 /// the normal test budget, so it is ignored by default; run with `--ignored`
 /// where the board is present. It is absent on main and lands with the Class D
-/// qualification package.
+/// qualification package, so a run there fails on the missing path instead of
+/// reporting green.
 #[test]
 #[ignore = "185-component schematic export does not fit the test budget; run with --ignored"]
 fn cm4_carrier_nets_match_the_exported_schematic() {
     let path = workspace_root().join("qualification/class-d/cm4-carrier/cm4_carrier.synth");
-    let source = match std::fs::read_to_string(&path) {
-        Ok(source) => source,
-        Err(error) => {
-            eprintln!("skipping: {} is not present ({error})", path.display());
-            return;
-        }
-    };
+    let source = std::fs::read_to_string(&path).unwrap_or_else(|error| {
+        panic!(
+            "{} is not present ({error}); run this test on the branch that carries the \
+             Class D qualification package",
+            path.display()
+        )
+    });
     let board = lower(&source, "cm4_carrier.synth");
     let dir = tempfile::tempdir().unwrap();
     let Some(netlist) = kicad_netlist(&board, dir.path()) else {
