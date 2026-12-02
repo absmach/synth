@@ -69,7 +69,14 @@ def children(node, name):
 
 
 def coord(value: str) -> float:
-    return int(value) / 10000.0
+    # FreeRouting <= 2.4.1 wrote whole SES units; 2.5.0 and later can write a
+    # fractional one ("80207.500000000000000000000000"), which `int()` rejects
+    # outright -- the route then fails as an unparseable session rather than as
+    # anything to do with the copper. A unit is 0.1 um at the `um 10`
+    # resolution these sessions declare, so half a unit is 50 pm: far below
+    # both KiCad's nanometre board grid and the 0.1 um `fmt` rounds to, and
+    # therefore no loss of real precision.
+    return float(value) / 10000.0
 
 
 def xy(x: str, y: str) -> tuple[float, float]:
