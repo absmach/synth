@@ -6,6 +6,10 @@ lifecycle = "active"
 signed_by = []
 substitutes = []
 mpn = "TPS2553DBVR"
+# LCSC C55266 is the TPS2553DBVR (auto-retry). C111738 is the -1 latch-off
+# variant, a different part.
+# https://www.lcsc.com/product-detail/C55266.html
+lcsc_pn = "C55266"
 kicad_footprint = "Package_TO_SOT_SMD:SOT-23-6"
 
 # Pin map: SLVS841G page 4, Table 5-1 and Figure 5-1 (TPS2553, SOT-23 column).

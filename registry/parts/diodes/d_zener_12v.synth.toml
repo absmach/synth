@@ -4,6 +4,7 @@ description = "12V Zener diode, SOD-123"
 kicad_symbol = "Device:D_Zener"
 kicad_footprint = "Diode_SMD:D_SOD-123"
 # JSCJ BZT52C12: 12 V nominal zener, 11.4-12.7 V at I_ZT = 5 mA, 500 mW,
+# Z_ZT 25 ohm (JSCJ datasheet Rev. 2.1, page 2, BZT52C12 row, marking WH),
 # SOD-123 — the same package and symbol as the 5V1 and 3V3 zeners.
 # https://www.lcsc.com/product-detail/C43491.html
 mpn = "BZT52C12"
@@ -34,6 +35,6 @@ electrical_type = "passive"
 
 [provenance]
 source = "seed"
-datasheet_url = "https://www.lcsc.com/product-detail/C43491.html"
+datasheet_url = "https://datasheet.lcsc.com/datasheet/pdf/748504625e418aa84c5305d597e87d6d.pdf"
 reviewed_by = "synth-seed-review"
 reviewed_at = "2026-11-13"
