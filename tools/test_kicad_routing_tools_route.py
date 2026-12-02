@@ -530,8 +530,16 @@ class EscapeVerdictTest(unittest.TestCase):
                        plan={"exit": 3, "failed": 1, "unescaped_nets": ["N1"],
                              "design_rules": self.BOARD_FLOOR_ESCALATION})
 
-    def test_a_descent_below_the_boards_floors_is_still_a_failure(self):
+    def test_a_descent_to_the_advanced_tier_is_still_a_failure(self):
         rules = dict(self.BOARD_FLOOR_ESCALATION, fab_tier_target="advanced")
+        with self.assertRaises(RuntimeError):
+            run_fanout(["U1"], required=[], plan={"exit": 3, "design_rules": rules})
+
+    def test_a_narrowed_feature_is_not_excused_by_the_board_floors(self):
+        # The board bounded the tier, but a feature still came out smaller
+        # than requested. Accepting it would hand sub-floor copper to the
+        # general router.
+        rules = dict(self.BOARD_FLOOR_ESCALATION, count=1)
         with self.assertRaises(RuntimeError):
             run_fanout(["U1"], required=[], plan={"exit": 3, "design_rules": rules})
 

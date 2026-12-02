@@ -211,7 +211,7 @@ pub fn build_command(
     python: &Path,
     helper: &Path,
     repo: &Path,
-    fab_overrides: Option<&Path>,
+    fab_overrides: &Path,
 ) -> Vec<String> {
     let options: &KiCadRoutingToolsOptions = &request.kicad_routing_tools;
     let mut args = vec![
@@ -263,12 +263,10 @@ pub fn build_command(
     if request.policy.allow_via_in_pad {
         args.push("--allow-via-in-pad".to_string());
     }
-    if let Some(overrides) = fab_overrides {
-        args.extend([
-            "--fab-overrides".to_string(),
-            overrides.display().to_string(),
-        ]);
-    }
+    args.extend([
+        "--fab-overrides".to_string(),
+        fab_overrides.display().to_string(),
+    ]);
     if options.strict_sizes {
         args.push("--strict-sizes".to_string());
     }
@@ -457,12 +455,13 @@ pub fn route(request: &RouteRequest) -> Result<Candidate, RouterFailure> {
     check_baseline(request)?;
     // The engine's tier is a generic capability; driving it at the board's
     // own process is what keeps a fine-pitch escape from being designed at a
-    // drill and track the pitch cannot take. An operator's file still wins.
+    // drill and track the pitch cannot take. An operator's floor file
+    // replaces the derived one; the escape sizes still come from the profile.
     let fab_overrides = match &request.kicad_routing_tools.fab_overrides {
         Some(path) => path.clone(),
         None => write_profile_fab_overrides(request)?,
     };
-    let argv = build_command(request, &python, &helper, &repo, Some(&fab_overrides));
+    let argv = build_command(request, &python, &helper, &repo, &fab_overrides);
     let start = std::time::Instant::now();
     let invocation = crate::process::run_in_process_group(
         &python,
@@ -880,7 +879,7 @@ mod tests {
             Path::new("/usr/bin/python3"),
             Path::new("/repo/tools/kicad_routing_tools_route.py"),
             Path::new("/opt/krt"),
-            Some(Path::new("/tmp/fab-overrides.txt")),
+            Path::new("/tmp/fab-overrides.txt"),
         )
         .join(" ")
     }
@@ -1123,6 +1122,34 @@ mod tests {
         ] {
             assert!(text.contains(line), "{line} missing from {text}");
         }
+    }
+
+    /// The resolved floor file is written into the run's own directory, so a
+    /// failed or aborted route leaves the floors it used beside its other
+    /// artifacts rather than in a shared temp path.
+    #[test]
+    fn the_profile_floors_are_written_beside_the_run() {
+        let (mut request, dir) = with_baseline(&grid_pads(11, 11, 0.8));
+        request.policy.min_drill_diameter_nm = 100_000;
+        request.policy.min_annular_ring_nm = 75_000;
+        let path = write_profile_fab_overrides(&request).expect("write the floors");
+        assert_eq!(path, dir.join("demo.krt-fab-overrides.txt"));
+        let text = std::fs::read_to_string(&path).expect("read the floors");
+        assert!(text.contains("via_diameter = 0.2500"), "{text}");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// A zero field is "no declared floor", not "zero millimetres": writing
+    /// it would make the engine reject the file, so the key is left out and
+    /// the engine's own tier floor applies.
+    #[test]
+    fn an_unset_profile_floor_is_left_to_the_engine() {
+        let policy = FabricationPolicy {
+            min_clearance_nm: 0,
+            ..FabricationPolicy::default()
+        };
+        let text = profile_fab_overrides(&policy);
+        assert!(!text.contains("clearance ="), "{text}");
     }
 
     /// The escape plan is read off the baseline, so a baseline that cannot be
@@ -1372,7 +1399,7 @@ mod tests {
             Path::new("python3"),
             Path::new("helper.py"),
             Path::new("/opt/krt"),
-            Some(Path::new("/tmp/fab-overrides.txt")),
+            Path::new("/tmp/fab-overrides.txt"),
         );
         assert!(args[1].ends_with("demo.synth.kicad_pcb"), "{args:?}");
         assert!(

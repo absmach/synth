@@ -140,27 +140,22 @@ def _verify_escape(refdes: str, origin: str, summary: dict | None,
 
 
 def _escalated_to_board_floors(summary: dict | None) -> bool:
-    """Whether the engine's policy exit is only a descent to the board's floors.
+    """Whether the engine's policy exit is only a board-bounded fab-tier descent.
 
     bga_fanout exits 3 under --strict-sizes when a feature was narrowed or a
-    fab-tier escalation fired. A board whose declared process sits below the
+    fab-tier escalation fired. Under --escalation board a rung is raised to
+    the board's own declared minimums, so a board whose process sits below the
     engine's generic tier (a 0.1 mm HDI drill under the engine's 0.15 mm
-    standard) records its own floors in that ledger; the descent is the stage
-    doing what it was told, and the escape's own ledger and copper are the
-    verdict. A descent below the board's floors, a narrowed feature, or any
-    other non-zero exit is not excused.
+    standard) records an escalation that never leaves that declaration. The
+    escape's own ledger and copper are the verdict; a narrowed feature or any
+    other non-zero exit is not excused. `min_delivered` is built from the
+    narrowed rows, so `count` already answers the size question.
     """
     rules = (summary or {}).get("design_rules") or {}
-    if not rules or not int(rules.get("fab_tier_escalations") or 0):
-        return False
-    if rules.get("fab_tier_target") != "board_floors":
-        return False
-    if rules.get("narrowed") or int(rules.get("count") or 0):
-        return False
-    delivered = rules.get("min_delivered") or {}
-    return all(
-        delivered.get(key, floor) >= floor - 1e-9
-        for key, floor in (rules.get("board_floors") or {}).items()
+    return (
+        int(rules.get("fab_tier_escalations") or 0) > 0
+        and rules.get("fab_tier_target") == "board_floors"
+        and not int(rules.get("count") or 0)
     )
 
 
@@ -191,7 +186,7 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
     would. Every escape is then held to its own ledger (see `_verify_escape`),
     because bga_fanout exits 0 even when it drops balls it could not escape.
 
-    The fabrication floor travels with every stage. `--fab-tier auto` is
+    The fabrication floor travels with the engine escape. `--fab-tier auto` is
     documented to escalate to an advanced tier when a fine-pitch escape needs
     one, which is the right default for a human at a terminal and the wrong one
     for a board that has already named its manufacturer: measured without these
