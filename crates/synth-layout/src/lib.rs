@@ -3099,9 +3099,13 @@ pub(crate) fn route_and_label(board: &Board, layout: &mut Layout) {
     // a flag. When that flag just repeats the pin's own name it is noise, but
     // it cannot be dropped without disconnecting the pin. Rename the whole
     // net's flags to a non-self-naming form; KiCad still joins equal labels.
+    // Only auto-named nets: a name the author gave is the net's identity on
+    // the PCB and in the `.kicad_pro` net classes (see `pick_net_label`), so
+    // renaming it would split the schematic's net name from the board's.
     let mut renamed: Vec<(NetId, String)> = Vec::new();
     for label in &layout.net_labels {
         if truncated.contains(&label.net)
+            && board.net(label.net).is_some_and(|net| net.auto_named)
             && board
                 .pin(label.component, label.pin)
                 .is_some_and(|pin| pin.name.eq_ignore_ascii_case(&label.label))
@@ -10077,6 +10081,38 @@ mod documentation_tests {
             );
             assert_eq!(flags[0].1, flags[1].1, "both endpoints share the new name");
         }
+    }
+
+    #[test]
+    fn a_truncated_author_named_net_keeps_its_name() {
+        // The author's name is the net's identity on the PCB and in the net
+        // classes, so the rename above must not touch it even when it repeats
+        // a pin name.
+        let source = std::fs::read_to_string("../../fixtures/layout/usb_diff_pair.synth")
+            .expect("read usb_diff_pair fixture")
+            .replace(
+                "connect J1.dp  -> D1.io",
+                "connect J1.dp  -> D1.io as \"dp\"",
+            );
+        let board = board_from_source(&source);
+        let net = board
+            .nets
+            .iter()
+            .find(|net| net.name == "dp")
+            .expect("the named net exists");
+        assert!(!net.auto_named);
+        let layout = layout(&board);
+        let flags: Vec<&str> = layout
+            .net_labels
+            .iter()
+            .filter(|label| label.net == net.id)
+            .map(|label| label.label.as_str())
+            .collect();
+        assert_eq!(flags.len(), 2, "the named net is still label-only");
+        assert!(
+            flags.iter().all(|label| *label == "dp"),
+            "an author-named net keeps its name: {flags:?}"
+        );
     }
 
     #[test]
