@@ -1,0 +1,9 @@
+// The UVLO divider hangs off VIN_PROT with nothing on EN, so the buck is
+// never enabled. An unconnected control input is blocking.
+board "c8_floating_enable" {
+  layers 2
+  component U1: regulator "lmr33640"
+  component R1: resistor "r_generic_0603"
+  connect U1.vin -> R1.p1
+  connect U1.gnd -> R1.p2
+}

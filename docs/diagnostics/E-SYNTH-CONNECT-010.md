@@ -6,13 +6,13 @@
 ## What this means
 
 A two-terminal passive (resistor, capacitor, LED or diode) has one
-terminal on a net and the other on nothing. The part sits in the BOM and
-the layout but carries no current: the status LED whose anode reaches
+terminal on a net and the other on nothing. The part is in the schematic
+and the layout but carries no current: the status LED whose anode reaches
 nothing, or the divider resistor whose free end was meant to reach EN.
 
 A part with neither terminal connected is `E-SYNTH-CONNECT-006`'s story.
-An intentional spare is declared with `no_connect`, which silences this
-rule.
+Declaring the spare terminal `no_connect` does not silence this rule: the
+part still carries no current, so wire the terminal or remove the part.
 
 ## Minimal reproduction
 
@@ -28,5 +28,4 @@ board "x" {
 
 ## Suggested fix
 
-Wire the floating terminal to its net, or add `no_connect D1.anode` if
-the part is deliberately unused.
+Wire the floating terminal, or remove the part if it is genuinely unused.

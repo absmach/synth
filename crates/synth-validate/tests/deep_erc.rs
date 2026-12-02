@@ -705,6 +705,10 @@ fn floating_input_on_a_used_part_flags_only_for_non_required_pins() {
     let found = hits[0].found.clone().unwrap_or_default();
     assert!(found.contains("ctrl"), "{found}");
     assert!(
+        hits[0].suggested_fixes.is_empty(),
+        "wiring or declaring an input unused is a design choice, not an auto-fix"
+    );
+    assert!(
         !codes(&diags, "E-SYNTH-CONNECT-001").is_empty(),
         "required floating pins are E-SYNTH-CONNECT-001's job"
     );
@@ -766,6 +770,57 @@ fn dangling_led_anode_is_flagged() {
     assert_eq!(hits[0].severity, Severity::Warning);
     let found = hits[0].found.clone().unwrap_or_default();
     assert!(found.contains("D1.anode"), "{found}");
+    let expected = hits[0].expected.clone().unwrap_or_default();
+    assert!(
+        expected.contains("both terminals of D1 to be wired"),
+        "the part, not one of its pins, has two terminals: {expected}"
+    );
+}
+
+#[test]
+fn declared_no_connect_does_not_silence_a_dangling_passive() {
+    // A spare terminal declared no-connect still leaves a two-terminal part
+    // carrying no current: declaring it only records the defect.
+    let src = r#"board "t" {
+      layers 2
+      component D1: led "ltst_c190kgkt"
+      component U1: ic "lm555_timer"
+      connect D1.cathode -> U1.gnd
+      no_connect D1.anode
+    }"#;
+    let diags = validate(src);
+    assert_eq!(
+        codes(&diags, "E-SYNTH-CONNECT-010").len(),
+        1,
+        "a no-connect on the spare terminal is not a wired terminal"
+    );
+}
+
+#[test]
+fn floating_reset_pin_is_left_to_the_reset_rule() {
+    let src = r#"board "t" {
+      layers 2
+      component U1: ic "w5500_ethernet"
+      component C1: capacitor "c_generic_0603"
+      connect U1.vdd -> C1.p1
+      connect U1.gnd -> C1.p2
+      connect U1.rxn -> U1.rxp as "RX"
+      connect U1.xi_clkin -> C1.p1 as "CLK"
+      connect U1.intn -> C1.p1 as "INT"
+      connect U1.pmode0 -> C1.p1 as "P0"
+      connect U1.pmode1 -> C1.p1 as "P1"
+      connect U1.pmode2 -> C1.p1 as "P2"
+    }"#;
+    let diags = validate(src);
+    assert_eq!(
+        codes(&diags, "E-SYNTH-RESET-001").len(),
+        1,
+        "the reset rule owns the floating reset pin"
+    );
+    assert!(
+        codes(&diags, "E-SYNTH-CONNECT-008").is_empty(),
+        "a reset pin must not be reported twice"
+    );
 }
 
 #[test]

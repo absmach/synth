@@ -23,8 +23,4 @@ board "pair_inner_layers" {
     insulator 0.2104mm er 4.4 material "FR4"
     copper 0.035mm
   }
-  no_connect R1.p2
-  no_connect R2.p2
-  no_connect R3.p2
-  no_connect R4.p2
 }

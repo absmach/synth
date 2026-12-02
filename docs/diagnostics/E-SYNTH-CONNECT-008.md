@@ -21,7 +21,7 @@ board "x" {
   component C1: capacitor "c_generic_0603"
   connect U1.vcc -> C1.p1
   connect U1.gnd -> C1.p2
-  // trig / rst / ctrl / thr are non-required inputs and float
+  // ctrl is the only non-required input, and it floats
 }
 ```
 

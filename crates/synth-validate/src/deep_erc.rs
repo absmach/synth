@@ -18,7 +18,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use synth_diagnostics::{Diagnostic, DiagnosticBuilder, Location, Patch, PatchKind, Severity};
+use synth_diagnostics::{Diagnostic, DiagnosticBuilder, Location, Severity};
 use synth_ir::{Board, ComponentId, NetId, PinId};
 use synth_registry::{ElectricalType, Part, PinCapability};
 
@@ -1104,9 +1104,9 @@ impl ErcRule for FloatingCmosInputRule {
                 if pin.electrical_type != ElectricalType::Input || pin.required {
                     continue;
                 }
-                // Reset and boot pins have dedicated blocking rules with a
-                // better fix (wire the strap); reporting them here too would
-                // make an agent apply a no-connect and a wire to one pin.
+                // Reset and boot pins have their own rules with a better fix
+                // (wire the strap); reporting them here too would make an
+                // agent apply a no-connect and a wire to one pin.
                 if pin.capabilities.contains(&PinCapability::Reset)
                     || pin.capabilities.contains(&PinCapability::BootMode)
                 {
@@ -1119,7 +1119,7 @@ impl ErcRule for FloatingCmosInputRule {
                 if is_declared_no_connect(board, component, pin) {
                     continue;
                 }
-                let mut builder = DiagnosticBuilder::new(
+                let builder = DiagnosticBuilder::new(
                     self.code(),
                     Severity::Error,
                     "floating control input",
@@ -1139,24 +1139,6 @@ impl ErcRule for FloatingCmosInputRule {
                     component.describe_pin(&pin.name)
                 ))
                 .explanation_url(format!("synth.docs/diagnostics/{}", self.code()));
-                // Never offer no-connect for a regulator's control pin: it
-                // silences the finding and leaves the rail switched off. The
-                // author has to wire the divider or tie it to a rail.
-                if !part.kind.eq_ignore_ascii_case("regulator") {
-                    builder = builder.suggested_fix(Patch {
-                        confidence: 0.5,
-                        rationale: Some(
-                            "declare the pin unused; wire it to its driver instead when it is \
-                             needed"
-                                .into(),
-                        ),
-                        patch_consequence_preview: None,
-                        kind: PatchKind::InsertAt {
-                            at: component.source_span.byte_end,
-                            text: format!("\n  no_connect {}.{}", component.refdes, pin.name),
-                        },
-                    });
-                }
                 out.push(builder.build());
             }
         }
@@ -1169,7 +1151,7 @@ impl ErcRule for FloatingCmosInputRule {
 // -----------------------------------------------------------------------------
 
 /// A two-terminal passive with exactly one terminal on a net. The part is
-/// in the BOM and in the layout but not in the circuit: the status LED
+/// in the schematic and the layout but not in the circuit: the status LED
 /// whose anode reaches nothing, or the divider resistor whose free end
 /// was meant to reach EN.
 pub(crate) struct DanglingPassiveRule;
@@ -1215,34 +1197,27 @@ impl ErcRule for DanglingPassiveRule {
                 continue;
             };
             let dangling_pin = &part.pins[dangling_idx.0 as usize];
-            if is_declared_no_connect(board, component, dangling_pin) {
-                continue;
-            }
             let wired_pin = &part.pins[wired_idx.0 as usize];
             let wired_net = board.net(wired_net).map_or("a net", |n| n.name.as_str());
             out.push(
-                DiagnosticBuilder::new(
-                    self.code(),
-                    Severity::Warning,
-                    "dangling passive terminal",
-                )
-                .location(Location::from_span(file.to_string(), component.source_span))
-                .expected(format!(
-                    "both terminals of {} to be wired, or the spare terminal declared no-connect",
-                    component.describe_pin(&dangling_pin.name)
-                ))
-                .found(format!(
-                    "{} is on no net while {} is on `{wired_net}`",
-                    component.describe_pin(&dangling_pin.name),
-                    component.describe_pin(&wired_pin.name),
-                ))
-                .message(format!(
-                    "{} is a two-terminal part with one terminal floating, so it carries no \
-                     current; connect the terminal or add a no-connect marker",
-                    component.refdes
-                ))
-                .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
-                .build(),
+                DiagnosticBuilder::new(self.code(), Severity::Warning, "dangling passive terminal")
+                    .location(Location::from_span(file.to_string(), component.source_span))
+                    .expected(format!(
+                        "both terminals of {} to be wired",
+                        component.refdes
+                    ))
+                    .found(format!(
+                        "{} is on no net while {} is on `{wired_net}`",
+                        component.describe_pin(&dangling_pin.name),
+                        component.describe_pin(&wired_pin.name),
+                    ))
+                    .message(format!(
+                        "{} is a two-terminal part with one terminal floating, so it carries no \
+                     current; connect the terminal or remove the part",
+                        component.refdes
+                    ))
+                    .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
+                    .build(),
             );
         }
         out

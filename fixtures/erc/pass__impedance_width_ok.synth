@@ -24,5 +24,4 @@ board "impedance_width_ok" {
     insulator 0.2104mm er 4.4
     copper 0.035mm
   }
-  no_connect R1.p2
 }
