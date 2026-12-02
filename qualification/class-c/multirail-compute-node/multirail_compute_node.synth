@@ -1,7 +1,7 @@
 // Multi-rail compute node: STM32F103 + SPI flash + USB-C, 5-12 V in, buck + three LDOs + load switch.
 board "multirail_compute_node" {
   layers 4
-  outline 85mm x 63mm
+  outline 46mm x 46mm
   manufacturer "jlc-filled-via"
   requires via_in_pad
 
@@ -124,7 +124,7 @@ board "multirail_compute_node" {
   group "IO AND TEST" color "#7a3e9d" {
     component D7: diode "led_red_0603"
     component R5: resistor "r_generic_0603" value "680" { placement_hint { near: "D7" priority: hard } }
-    component D8: diode "led_green_0603"
+    component D8: diode "ltst_c190kgkt"
     component R6: resistor "r_generic_0603" value "470" { placement_hint { near: "D8" priority: hard } }
     component D9: diode "led_amber_0603"
     component R7: resistor "r_generic_0603" value "470" { placement_hint { near: "D9" priority: hard } }
@@ -142,9 +142,6 @@ board "multirail_compute_node" {
     component TP9: testpoint "testpoint_pad_1_5" { placement_hint { near: "C14" priority: hard } }
     component H1: mounting_hole "mounting_hole_m2_5" { placement_hint { region: top_left priority: hard } }
     component H2: mounting_hole "mounting_hole_m2_5" { placement_hint { region: bottom_right priority: hard } }
-    component FID1: fiducial "fiducial_1mm"
-    component FID2: fiducial "fiducial_1mm"
-    component FID3: fiducial "fiducial_1mm"
     notes "" {
       "J4 carries 3V6_SW, 3V3, 1V8, 1V2 and two GPIO. TP1 VIN, TP2 3V6, TP3 3V3, TP4 1V8, TP5 1V2, TP6 VBUS, TP7-8 GND, TP9 3V6_SW."
     }
@@ -228,5 +225,5 @@ board "multirail_compute_node" {
   net "GPIO_A"   class "SIG_SLOW" { U6.pb10 J4.p6 }
   net "GPIO_B"   class "SIG_SLOW" { U6.pb11 J4.p7 }
 
-  keepout hot_buck { radius 5mm anchor "U1" allow "VIN", "SW", "BOOT", "VCC_BUCK", "FB", "PG_3V6", "V3V6", "GND" }
+  keepout hot_buck { radius 5mm anchor "U1" allow "VIN", "VIN_RAW", "SW", "BOOT", "VCC_BUCK", "FB", "PG_3V6", "V3V6", "GND" }
 }

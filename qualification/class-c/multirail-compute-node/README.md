@@ -21,36 +21,38 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | 1.2 V rail           | `U4` TI TLV70012DDCR (1.2 V, 200 mA, DDC package) enabled by the 1.8 V rail, with `C15`, `C16`                                                                                                                                                                                                                                                                                             |
 | Compute core         | `U6` STMicroelectronics STM32F103C8T6 (LQFP-48) with decoupling `C20` to `C25`; `Y1` JYJE 3TJ480000FYLBC 8 MHz crystal with `C26`, `C27` 10 pF; reset `R9`, `C28`, `SW1`; `R10` pulls BOOT0 low; `R13` 1.5 k USB D+ pull-up; `J3` 1x5 SWD header                                                                                                                                           |
 | Memory               | `U7` Winbond W25Q128JVSIQ, SOIC-8 208 mil, on SPI1 (`PA4` to `PA7`) with `C29`, `R14`, `R15`                                                                                                                                                                                                                                                                                               |
-| Indicators           | `D7` red (3.6 V), `D8` green (3.3 V), `D9` and `D10` yellow user LEDs, with `R5` to `R8`                                                                                                                                                                                                                                                                                                   |
+| Indicators           | `D7` red (3.6 V), `D8` green (3.3 V, LITEON LTST-C190KGKT), `D9` and `D10` yellow user LEDs, with `R5` to `R8`                                                                                                                                                                                                                                                                                                   |
 | Expansion            | `J4` Harwin M20-9990846 1x8 header: 3.6 V gated, 3.3 V, 1.8 V, 1.2 V, two GPIOs, two grounds                                                                                                                                                                                                                                                                                               |
-| Fabrication features | Test points `TP1` to `TP9`, all on the bottom side of the board; fiducials `FID1` to `FID3`; two M2.5 mounting holes at opposite corners, each 4.0 mm from its two board edges                                                                                                                                                                                                                                                                                                            |
+| Fabrication features | Test points `TP1` to `TP9`, all on the bottom side of the board; two M2.5 mounting holes at opposite corners. The three fiducials of the earlier revision were removed (see Not verified) |
 
 ### Layout
 
 | Item                    | Value                                                                                                                                                                         |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Outline                 | 85.0 x 63.0 mm, declared in the source (`outline 85mm x 63mm`)                                                                                                                                                                |
+| Outline                 | 46.0 x 46.0 mm, declared in the source (`outline 46mm x 46mm`); every part except the test points is on the top |
 | Copper layers           | 4                                                                                                                                                                             |
 | Stackup                 | 1.59 mm total (board file); `manufacturer "jlc-filled-via"` with `requires via_in_pad` (resin-filled, capped vias for the exposed-pad vias); JLCPCB 7628 stack, 1.065 mm core |
-| Parts in the BOM        | 85 lines: 71 parts and 14 board features (test points, fiducials, mounting holes)                                                                                             |
-| Parts placed in the CPL | 74                                                                                                                                                                            |
+| Parts in the BOM        | 82 lines: 71 parts and 11 board features (test points and mounting holes) |
+| Parts placed in the CPL | 71 |
 | Nets                    | 42, all routed                                                                                                                                                                |
-| Track segments          | 456                                                                                                                                                                           |
-| Vias                    | 88: 21 x 0.46/0.2 mm and 67 x 0.6/0.3 mm                                                                                                                                      |
-| Track length            | 1270.8 mm                                                                                                                                                                     |
+| Track segments          | 458 |
+| Vias                    | 96, all 0.46/0.2 mm |
+| Track length            | 1052.2 mm |
 | Zones and planes        | `GND` poured on all four layers; the rails are tracks, not planes; `hot_buck` keepout rule area on `U1`; 2.75 mm screw-head zones on `H1` and `H2`                            |
 | Fab package             | `fab/gerbers.zip` (16 files), `fab/bom.csv`, `fab/cpl.csv`; every file is in `SHA256SUMS`                                                                                     |
-| 3D models               | `models/` holds the STEP body of every part the board references and the board model `multirail_compute_node.step`. The board file reaches them by the relative path `${KIPRJMOD}/../models/`. Mounting holes and fiducials have no body. `J1` uses the HRO TYPE-C-31-M-12 STEP from github.com/ai03-2725/Type-C.pretty (the repository states no licence), placed to match KiCad's footprint. Any other part that KiCad's library has no model for is a simplified box of its envelope. |
+| 3D models               | Every part that KiCad's 3D library has a model for uses that model, through `${KICAD10_3DMODEL_DIR}`. `models/` holds the two STEP files the library lacks (`Fuse_1812_4532Metric.step`, a simplified body, and the HRO `USB_C_Receptacle_HRO_TYPE-C-31-M-12.step`) and the board model `multirail_compute_node.step`. The board file reaches them by `${KIPRJMOD}/../models/`. |
 | Schematic               | `images/schematic.pdf`: vector pages, one per sheet, plotted by `kicad-cli sch export pdf`. |
 
 ### Checks
 
 | Check                              | Result                               | Notes                                                                                                 |
 | ---------------------------------- | ------------------------------------ | ----------------------------------------------------------------------------------------------------- |
-| KiCad DRC (10.0.8, --refill-zones) | 0 errors, 7 warnings, 0 unconnected  | The warnings are 4 `silk_over_copper` and 3 `lib_footprint_mismatch` on the fiducials                                                                 |
-| KiCad ERC (10.0.8)                 | 0 errors, 63 warnings, 0 unconnected | 62 `lib_symbol_issues`, 1 `lib_symbol_mismatch`                                                       |
-| KiCad DRC with the library tables  | 85 `lib_footprint_mismatch`          | The exporter cuts back the silkscreen (#425); pads and courtyards match the library                   |
-| Gerbers                            | Plotted from refilled zones          | Plotted from the refilled zones of the committed board                                                |
+| KiCad DRC (10.0.8, --refill-zones) | 0 errors, 5 warnings, 0 unconnected  | 4 `silk_over_copper` and 1 `silk_overlap` |
+| KiCad ERC (10.0.8)                 | 0 errors, 63 warnings, 0 unconnected | 62 `lib_symbol_issues`, 1 `lib_symbol_mismatch`                                          |
+| Gerbers                            | Plotted from refilled zones          | Plotted by `kicad-cli` from the refilled zones of the committed board, after the reference labels were hidden |
+| Silkscreen reference labels        | Hidden except `U1` to `U7`, `J1` to `J4`, `SW1` and `Y1` | The other labels are hidden in the board file (`hide yes`), as in the DIN-rail board |
+| Courtyard fill                     | 52.1 % on the top                    | Courtyard bounding boxes of the top parts over the 46 x 46 mm board; Synth's own fill metric was not re-run |
+| Synth build                        | PR [#545](https://github.com/absmach/synth/pull/545) `a81ec372` | Board, Gerbers and fab files: that build with a hand-written placement sidecar (every part pinned) and KiCadRoutingTools v0.24.2; a plain `main` build has not been run on this sidecar. Schematic: a build with `42ac97e5` reverted ([#539](https://github.com/absmach/synth/issues/539)). The router's first attempt was accepted. |
 | `synth validate`                   | 0 errors, 40 warnings                | 17 are schematic-layout findings: 9 `E-SYNTH-SCHEM-003`, 7 `E-SYNTH-SCHEM-001`, 1 `E-SYNTH-SCHEM-004` |
 | Schematic-layout findings          | Accepted as a group                  | They concern the drawing of the generated schematic, not the netlist or the board                     |
 | `synth validate` warning count     | Varies                               | The count changes with the Synth version                                                              |
@@ -83,13 +85,12 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | Signal integrity | USB skew                 | The 19.1 mm difference is about 105 ps against a 4 ns minimum edge; the `USB` class declares `edge_rate medium`; no `diff_pair` is declared                          | Calculated                                                                         |
 | Signal integrity | Net classes              | `PWR` 0.6 mm (about 1.6 A), `PWR_LOW` 0.3 mm (about 1.0 A), `GNDC` 0.4 mm, `BUCK_SW` 0.6 mm on `F.Cu`, signals 0.2 mm                                                | IPC-2221, 10 K rise; .synth source                                                 |
 | Signal integrity | Return vias              | `XTAL`, `SPI` and `USB` are locked to `F.Cu`, so they need no return via                                                                                             | .synth source                                                                      |
-| Assembly         | Connector on its edge    | `J1` courtyard 0.1 mm from Edge.Cuts                                                                                                                                 | Measured on the board file                                                         |
-| Assembly         | Headers inboard          | `J3` 0.74 mm, `J4` 2.73 mm, `J2` 2.73 mm from the edge                                                                                                               | Measured on the board file                                                         |
-| Assembly         | Other parts              | The four LEDs 4.77 mm from the edge, everything else further                                                                                                         | Measured on the board file                                                         |
-| Assembly         | Through-hole to SMD pad  | At least 2.58 mm (`J3` pin 5 to `TP8`); the JLCPCB rule is 2.1 mm                                                                                                    | Measured on the board file                                                         |
-| Assembly         | Fiducials                | `FID1` to `FID3`, 1 mm with a 2 mm mask opening                                                                                                                      | Measured on the board file                                                         |
-| Assembly         | Mounting holes           | Nearest courtyard 11.2 mm from `H1` and 13.4 mm from `H2`                                                                                                            | Measured on the board file                                                         |
-| Assembly         | Via rings                | 0.13 mm (0.46/0.2 mm) and 0.15 mm (0.6/0.3 mm), at the `jlc-filled-via` floors                                                                                       | Measured on the board file                                                         |
+| Assembly         | Connectors on their edges | `J1` courtyard 0.75 mm and `J3` 0.73 mm from Edge.Cuts | Measured on the board file |
+| Assembly         | Headers inboard          | `J4` 2.73 mm and `J2` 2.73 mm from the edge | Measured on the board file |
+| Assembly         | Other parts              | The nearest part courtyard is `R11`, 0.74 mm from the edge; the four LEDs are 2.75 to 3.28 mm from it | Measured on the board file |
+| Assembly         | Through-hole to SMD pad  | At least 1.07 mm (`J2` shield pad to `F2`), under the JLCPCB rule of 2.1 mm; Synth's DFM check lists 21 such pairs | Measured on the board file |
+| Assembly         | Mounting holes           | Nearest courtyard 4.93 mm from `H1` and 4.51 mm from `H2` | Measured on the board file |
+| Assembly         | Via rings                | 0.13 mm (0.46/0.2 mm), at the `jlc-filled-via` floor | Measured on the board file |
 
 ### Sourcing
 
@@ -114,11 +115,14 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | Buck output from USB         | The current `U1` can deliver at 4.09 V is not stated, because its efficiency curve was not read.           |
 | Thermal array                | The six vias (2 x 3) are below the 4 x 3 TI recommends.                                                    |
 | Thermal array in the source  | The six vias are in the placement sidecar, not a Synth statement. No copper area per hot part is declared. |
-| Courtyard fill               | 20.5 %, below the Class C target of 30 %.                                                                  |
+| Courtyard fill               | 52.1 % by courtyard bounding box (above the Class C target of 30 %); Synth's own fill metric was not re-run. |
 | Unused rails                 | The 1.8 V and 1.2 V rails carry no load on the board.                                                      |
 | Low-rail limits              | `U3` and `U4` exceed 125 C at their rated current; see the thermal rows in Design figures.                 |
-| Via rings                    | A 0.20 mm annular ring is not met by the 0.46/0.2 mm and 0.6/0.3 mm vias.                                  |
-| JLCPCB reports               | No JLCPCB DFM or BOM-matching run is recorded for this package.                                            |
+| Via rings                    | A 0.20 mm annular ring is not met by the 0.46/0.2 mm vias. |
+| JLCPCB reports               | No JLCPCB DFM or BOM-matching run is recorded for this package. Synth's own DFM check lists 21 through-hole-to-SMD dangers, 3 pad-to-via dangers (`U6.22` 0.070 mm) and 15 solder-mask slivers of 0.100 mm at `J1`. |
+| Fiducials removed            | The three assembly fiducials of the earlier revision were removed: on this 46 x 46 mm board a GND via landed on one, and the board did not release. JLCPCB can assemble without them, but the choice is not confirmed with the fab. |
+| `hot_buck` keepout           | The `allow` list gained `VIN_RAW` (the 12 V input before the reverse diode). With the parts this close, that node has to pass inside the 5 mm ring. |
+| Green LED                    | `D8` changed from `led_green_0603` (now obsolete in the registry) to the reviewed `ltst_c190kgkt`. Its current at 3.3 V through `R6` was not re-calculated. |
 | USB ESD capacitance          | The junction capacitance of the PESD5V0S1BA on D+ and D- was not read.                                     |
 | Stock                        | The stock is not firm.                                                                                     |
 | Independent sign-off         | The independent PCB review required by #40 is still open.                                                  |

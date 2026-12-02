@@ -201,6 +201,7 @@
       "/CC1": "SIG_SLOW",
       "/CC2": "SIG_SLOW",
       "/CT": "SIG_SLOW",
+      "/DC_IN": "PWR",
       "/FB": "SIG_SLOW",
       "/GPIO_A": "SIG_SLOW",
       "/GPIO_B": "SIG_SLOW",
@@ -208,7 +209,7 @@
       "/LED_B": "SIG_SLOW",
       "/NRST": "SIG_SLOW",
       "/PG_3V6": "SIG_SLOW",
-      "/SPI_CLK": "SPI",
+      "/SEQ_ON": "SIG_SLOW",
       "/SPI_CS": "SPI",
       "/SPI_MISO": "SPI",
       "/SPI_MOSI": "SPI",
@@ -217,7 +218,9 @@
       "/SWDIO": "SIG_SLOW",
       "/USB_DN": "USB",
       "/USB_DP": "USB",
+      "/VBUS_F": "PWR",
       "/VCC_BUCK": "PWR_LOW",
+      "/VIN_RAW": "PWR",
       "/XIN": "XTAL",
       "/XOUT": "XTAL",
       "BOOT": "BUCK_SW",
@@ -265,6 +268,18 @@
     },
     "netclass_patterns": [
       {
+        "netclass": "PWR",
+        "pattern": "/*/DC_IN"
+      },
+      {
+        "netclass": "PWR",
+        "pattern": "/*/VIN_RAW"
+      },
+      {
+        "netclass": "PWR",
+        "pattern": "/*/VBUS_F"
+      },
+      {
         "netclass": "BUCK_SW",
         "pattern": "/*/SW"
       },
@@ -283,6 +298,10 @@
       {
         "netclass": "SIG_SLOW",
         "pattern": "/*/PG_3V6"
+      },
+      {
+        "netclass": "SIG_SLOW",
+        "pattern": "/*/SEQ_ON"
       },
       {
         "netclass": "SIG_SLOW",
@@ -327,10 +346,6 @@
       {
         "netclass": "SPI",
         "pattern": "/*/SPI_CS"
-      },
-      {
-        "netclass": "SPI",
-        "pattern": "/*/SPI_CLK"
       },
       {
         "netclass": "SPI",
