@@ -28,15 +28,16 @@ coverage, PFH/PFD, common-cause analysis or certification path.
 | Output | `J2` 2-pin header, `K1` and `K2` contacts in series |
 | Feedback | `K1.9` to U2 PB6, `K2.9` to U1 PB6 |
 | Power | `J1` 3.3 V input, 100 nF/1 uF decoupling |
-| Mechanical | `H1`, `H2` M2.5 mounting holes |
+| Mechanical | `H1`, `H2` M2.5 mounting holes, pinned 3.5 mm in from the edges by `estop_baseline.placement.layout.toml` |
 
 ## Checks
 
 | Check | Result |
 | --- | --- |
 | `synth check estop_baseline.synth` | `READY` (source and DRC pass) |
-| Baseline routing | 18 connected / 0 open, 194 segments, 21 vias |
+| Baseline routing | 18 connected / 0 open, 191 segments, 23 vias |
 | Baseline KiCad DRC | 0 errors, 0 unconnected |
+| Fab package | `fab/gerbers.zip` holds the Gerbers and the PTH/NPTH drill files |
 | Baseline KiCad ERC | 0 errors, 3 warnings |
 | Negative claim | `E-SYNTH-CLAIM-001`, export exits 2, no `kicad/` directory |
 | Experimental claim | `W-SYNTH-CLAIM-002`; `release.json` has `production_status: untrusted`, `release_ready: false`, `experimental: true` |
