@@ -409,19 +409,19 @@
       "/AI2_ADC": [
         "SPI"
       ],
-      "/DI1_NODE": [
+      "/DI1_PIN": [
         "SPI"
       ],
-      "/DI4_NODE": [
+      "/DI4_PIN": [
         "SPI"
       ],
-      "/DI5_NODE": [
+      "/DI5_PIN": [
         "SPI"
       ],
-      "/DI6_NODE": [
+      "/DI6_PIN": [
         "SPI"
       ],
-      "/DI7_NODE": [
+      "/DI7_PIN": [
         "SPI"
       ],
       "/DO1_CTRL": [
@@ -463,19 +463,19 @@
       "AI2_ADC": [
         "SPI"
       ],
-      "DI1_NODE": [
+      "DI1_PIN": [
         "SPI"
       ],
-      "DI4_NODE": [
+      "DI4_PIN": [
         "SPI"
       ],
-      "DI5_NODE": [
+      "DI5_PIN": [
         "SPI"
       ],
-      "DI6_NODE": [
+      "DI6_PIN": [
         "SPI"
       ],
-      "DI7_NODE": [
+      "DI7_PIN": [
         "SPI"
       ],
       "DO1_CTRL": [
@@ -530,23 +530,23 @@
     "netclass_patterns": [
       {
         "netclass": "SPI",
-        "pattern": "/*/DI1_NODE"
+        "pattern": "/*/DI1_PIN"
       },
       {
         "netclass": "SPI",
-        "pattern": "/*/DI4_NODE"
+        "pattern": "/*/DI4_PIN"
       },
       {
         "netclass": "SPI",
-        "pattern": "/*/DI5_NODE"
+        "pattern": "/*/DI5_PIN"
       },
       {
         "netclass": "SPI",
-        "pattern": "/*/DI6_NODE"
+        "pattern": "/*/DI6_PIN"
       },
       {
         "netclass": "SPI",
-        "pattern": "/*/DI7_NODE"
+        "pattern": "/*/DI7_PIN"
       },
       {
         "netclass": "SPI",

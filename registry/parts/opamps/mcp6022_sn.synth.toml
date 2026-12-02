@@ -14,8 +14,8 @@ height_mm = 3.9
 courtyard_margin_mm = 0.25
 
 [operating_conditions]
-min_voltage_v = 3.0
-max_voltage_v = 32.0
+min_voltage_v = 2.5
+max_voltage_v = 5.5
 max_current_ma = 50.0
 
 [[pins]]

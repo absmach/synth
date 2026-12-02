@@ -10,9 +10,9 @@ rather than a compute or motor design. The board carries no firmware and was
 not built or measured.
 
 **Status: routed engineering draft.** `synth check` returns `READY`: the
-source passes, all 68 nets are connected and the DRC gate passes. KiCad DRC
+source passes, all 76 nets are connected and the DRC gate passes. KiCad DRC
 reports 0 errors, 0 unconnected items and 4 silkscreen warnings; KiCad ERC
-reports 0 errors and 12 warnings. The Gerbers, drill files, CPL and STEP are
+reports 0 errors and 13 warnings. The Gerbers, drill files, CPL and STEP are
 generated. The board is **not fabricated or tested**, the DFM run has 495
 findings and a part-review override is recorded, and every human gate is
 open. Do not submit this revision to a fab.
@@ -52,10 +52,10 @@ field side.
 | Field headers | pin rows 2.5 mm from the board edge: `J2` left, `J4`/`J7` right, `J6`/`J8`/`J9`/`J10` bottom |
 | Silkscreen | every non-IC reference label is hidden; only `U1`..`U5` are printed |
 | Through-hole keepout | each header and mounting hole reserves its courtyard on **both** sides, so no bottom part sits under one; the placer reports the top-under-bottom direction too |
-| Nets | 68 connected, 0 open |
-| Routing | `READY`; 68 connected / 0 open, 854 segments, 237 vias |
+| Nets | 76 connected, 0 open |
+| Routing | `READY`; 76 connected / 0 open, 893 segments, 242 vias |
 | Board file | `kicad/din_io.kicad_pcb` is the routed board |
-| Fab package | `fab/gerbers.zip`, `fab/bom.csv`, `fab/cpl.csv` |
+| Fab package | `fab/gerbers.zip` (Gerbers and PTH/NPTH drill files), `fab/bom.csv`, `fab/cpl.csv` |
 | 3D models | all 134 footprints have a model; `models/din_io.step` is the board assembly. `models/patch_models.py` assigns the two footprints KiCad ships without one (mounting hole, test pad) |
 | Schematic | `images/schematic.pdf`, one vector page per sheet |
 | Images | `images/top.png`, `images/bottom.png`, `images/angled.png`, rendered from the routed board |
@@ -79,9 +79,9 @@ The bottom-side support depends on #544.
 | --- | --- | --- |
 | `synth validate` | pass, 0 errors | warnings only: decoupling separation and schematic style |
 | `synth check --json` | `READY` | source pass, DRC pass |
-| Routing | 68 connected / 0 open | 854 segments, 237 vias |
+| Routing | 76 connected / 0 open | 893 segments, 242 vias |
 | KiCad PCB DRC | 0 errors, 0 unconnected, 4 silk warnings | `kicad-cli pcb drc --severity-all --refill-zones` |
-| KiCad schematic ERC | 0 errors, 12 warnings | 4 `lib_symbol_issues`, 7 `lib_symbol_mismatch`, 1 `label_multiple_wires` |
+| KiCad schematic ERC | 0 errors, 13 warnings | 4 `lib_symbol_issues`, 7 `lib_symbol_mismatch`, 2 `label_multiple_wires` |
 | Through-hole keepout | 0 `pth_inside_courtyard`, 0 shorts | no bottom part crosses a THT pad |
 | 3D models | 134 / 134 | every footprint has a model; 0 unresolved files |
 | DFM | 502 findings, not a pass | 419 silk-line-width warnings, 60 silk-to-hole, 10 silk-to-pad, 13 THT-to-SMD dangers; no JLCDFM run |
@@ -114,7 +114,7 @@ qualification sign-off and no enclosure temperature is known.
 | `U1` LMR38010 | registry identity | LMR38010SDDAR; no alternate recorded |
 | `U2` LP5907 | registry identity | LP5907MFX-3.3; no alternate recorded |
 | `U3` STM32G030K8 | registry identity | STM32G030K8T6; no alternate recorded |
-| `U4` MCP6022 | registry identity | MCP6022-I/P; no alternate recorded |
+| `U4` MCP6022 | registry identity | MCP6022-I/SN; no alternate recorded |
 | `U5` THVD1450D | registry identity | THVD1450D; no alternate recorded |
 | `Q_DO*_P` DMP3098L | authored part | DMP3098L-7, LCSC C150492, datasheet in the registry; `reviewed_by` empty |
 | PTCs | registry identity | MF-MSMF110/33X, 33 V max; the 16 V variants are not interchangeable |
