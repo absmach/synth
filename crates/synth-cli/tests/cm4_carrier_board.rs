@@ -300,10 +300,10 @@ fn pcb_only_export_writes_the_pcb_without_a_schematic() {
 
 /// Every Synth ERC diagnostic on the carrier, as `(severity, code, count)`.
 ///
-/// Each row has a verdict in
-/// `docs/verification/syn-407-cm4-carrier-erc-triage.md`. A new code, a changed
-/// count or an error-severity finding fails the test, so the triage cannot go
-/// stale without someone deciding what the new warning means.
+/// Each code was triaged as benign, a tool limitation or human sign-off when
+/// this set was pinned. A new code, a changed count or an error-severity
+/// finding fails the test, so the triage cannot go stale without someone
+/// deciding what the new warning means.
 const ERC_TRIAGE: &[(&str, &str, usize)] = &[
     ("info", "W-SYNTH-BOARD-004", 1),
     ("info", "W-SYNTH-PLACE-004", 1),
@@ -376,8 +376,7 @@ fn the_synth_erc_triage_is_pinned() {
     }
     assert_eq!(
         found, expected,
-        "the Synth ERC result moved; retriage it in \
-         docs/verification/syn-407-cm4-carrier-erc-triage.md and update ERC_TRIAGE"
+        "the Synth ERC result moved; retriage it and update ERC_TRIAGE"
     );
 
     for code in ERC_FIXED {

@@ -15,7 +15,7 @@
 # 100 k pull-up drops 0.5 mV at the 5 nA EN leakage) against LMR38010 VEN-H
 # 1.4 V max; pulled low, LMR33640 VPG 0.2 V max at 50 uA and the 100 k asks
 # 48 uA, below LMR38010 VEN-L 0.95 V min; PG_3V3 low = 140 ohm typ * 33 uA =
-# 4.6 mV. See docs/verification/syn-407-power-enable-sim.md.
+# 4.6 mV.
 
 ground = "GND"
 
