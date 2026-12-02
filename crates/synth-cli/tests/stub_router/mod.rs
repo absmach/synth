@@ -19,6 +19,9 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+#[path = "../support/registry_isolation.rs"]
+pub mod registry_isolation;
+
 /// A stub router, described as the environment a `synth` run needs to use it.
 ///
 /// The adapters read `PATH` to find the interpreter that runs the routing
@@ -105,7 +108,7 @@ pub fn install(out_dir: &Path) -> StubRouter {
     )
     .expect("PATH entries contain no separator");
 
-    let envs = vec![
+    let mut envs = vec![
         ("PATH", path),
         ("SYNTH_FREEROUTING_JAR", jar.into_os_string()),
         ("SYNTH_FREEROUTING_JAVA", java.into_os_string()),
@@ -115,6 +118,7 @@ pub fn install(out_dir: &Path) -> StubRouter {
         ("KICAD_ROUTING_TOOLS_REPO", krt_repo.into_os_string()),
         ("SYNTH_KRT_PYTHON", interpreter.into_os_string()),
     ];
+    envs.extend(registry_isolation::envs(out_dir));
 
     StubRouter { bin_dir, envs }
 }
@@ -153,7 +157,8 @@ impl StubRouter {
         &self.bin_dir
     }
 
-    /// The environment a `synth` command needs to route with this stub:
+    /// The environment a `synth` command needs to route with this stub and to
+    /// resolve parts from the checkout instead of the contributor's registry:
     /// `command.envs(router.envs())`.
     pub fn envs(&self) -> impl Iterator<Item = (&'static str, &OsString)> + '_ {
         self.envs.iter().map(|(key, value)| (*key, value))

@@ -1,0 +1,27 @@
+id = "r_generic_0603"
+kind = "resistor"
+description = "Stale local override of the reviewed 0603 resistor"
+kicad_symbol = "Device:R_US"
+kicad_footprint = "Resistor_SMD:R_0603_1608Metric"
+
+[footprint_dimensions]
+width_mm = 9.0
+height_mm = 1.46
+courtyard_margin_mm = 0.25
+
+[operating_conditions]
+max_voltage_v = 50.0
+
+[[pins]]
+name = "p1"
+number = "1"
+electrical_type = "passive"
+
+[[pins]]
+name = "p2"
+number = "2"
+electrical_type = "passive"
+
+[provenance]
+source = "authored"
+reviewed_by = ""
