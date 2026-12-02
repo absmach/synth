@@ -241,13 +241,25 @@ fn courtyard_board_offset(
     offset_y_mm: f64,
     placement: &ComponentPlacement,
 ) -> (i64, i64) {
+    footprint_board_offset((offset_x_mm, offset_y_mm), placement)
+}
+
+/// Where a point given in footprint-local millimetres (a pad centre, a
+/// courtyard offset) sits relative to the footprint origin on the board.
+///
+/// A bottom footprint is mirrored across the board's X axis and KiCad stores
+/// the negative of the placement rotation, so the local y is negated before
+/// the inverse turn. Every consumer that places a pad in memory goes through
+/// this, so the exporter, the DRC and the placer agree with pcbnew.
+#[must_use]
+pub fn footprint_board_offset(local_mm: (f64, f64), placement: &ComponentPlacement) -> (i64, i64) {
     if placement.layer == Layer::Bottom {
         inverse_rotation(placement.rotation)
-            .rotate_offset(mm_to_nm(offset_x_mm), -mm_to_nm(offset_y_mm))
+            .rotate_offset(mm_to_nm(local_mm.0), -mm_to_nm(local_mm.1))
     } else {
         placement
             .rotation
-            .rotate_offset(mm_to_nm(offset_x_mm), mm_to_nm(offset_y_mm))
+            .rotate_offset(mm_to_nm(local_mm.0), mm_to_nm(local_mm.1))
     }
 }
 
@@ -5910,9 +5922,7 @@ fn exported_pad_bounds(
     let mut min_y = i64::MAX;
     let mut max_y = i64::MIN;
     for pad in pads {
-        let local = placement
-            .rotation
-            .rotate_offset(mm_to_nm(pad.center_mm.0), mm_to_nm(pad.center_mm.1));
+        let local = footprint_board_offset(pad.center_mm, placement);
         let center = Point::new(origin.x_nm + local.0, origin.y_nm + local.1);
         let (w, h) = if placement.rotation.swaps_extents() {
             (mm_to_nm(pad.size_mm.1), mm_to_nm(pad.size_mm.0))

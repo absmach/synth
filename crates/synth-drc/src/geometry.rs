@@ -255,9 +255,6 @@ fn collect_obstacles(board: &Board, placement: &Placement) -> Vec<Obstacle> {
             Rotation::Zero | Rotation::OneEighty => (half_w_nm, half_h_nm),
             Rotation::Ninety | Rotation::TwoSeventy => (half_h_nm, half_w_nm),
         };
-        let (rot_cx, rot_cy) = comp_placement
-            .rotation
-            .rotate_offset(mm_to_nm(court_cx_mm), mm_to_nm(court_cy_mm));
         // The exporter puts the footprint origin at center - rot(offset), so
         // the courtyard is centred on `center` and pads (below) sit at
         // center - rot(offset) + rot(pad).
@@ -279,34 +276,18 @@ fn collect_obstacles(board: &Board, placement: &Placement) -> Vec<Obstacle> {
         let Some(pads) = kicad_footprint_loader::pads(lib_id) else {
             continue;
         };
-        let bottom = comp_placement.layer == synth_geometry::Layer::Bottom;
-        let footprint_rotation = if bottom {
-            inverse_rotation(comp_placement.rotation)
-        } else {
-            comp_placement.rotation
-        };
+        // KiCad's file convention via the shared helper, so DRC inspects pads
+        // exactly where pcbnew renders them, a mirrored bottom footprint
+        // included.
+        let (court_dx, court_dy) =
+            synth_place::footprint_board_offset((court_cx_mm, court_cy_mm), comp_placement);
         for pad in pads {
             let (pad_w_mm, pad_h_mm) = pad.size_mm;
-            // KiCad's file convention via the shared helper, so DRC inspects
-            // pads exactly where pcbnew renders them. A bottom footprint is
-            // mirrored across X and stores the negative rotation, so its local
-            // y is negated before the inverse rotation.
-            let local_y = if bottom {
-                -mm_to_nm(pad.center_mm.1)
-            } else {
-                mm_to_nm(pad.center_mm.1)
-            };
-            let (rot_x, rot_y) =
-                footprint_rotation.rotate_offset(mm_to_nm(pad.center_mm.0), local_y);
+            let (rot_x, rot_y) = synth_place::footprint_board_offset(pad.center_mm, comp_placement);
             let (rot_w_nm, rot_h_nm) = if comp_placement.rotation.swaps_extents() {
                 (mm_to_nm(pad_h_mm), mm_to_nm(pad_w_mm))
             } else {
                 (mm_to_nm(pad_w_mm), mm_to_nm(pad_h_mm))
-            };
-            let (court_dx, court_dy) = if bottom {
-                footprint_rotation.rotate_offset(mm_to_nm(court_cx_mm), -mm_to_nm(court_cy_mm))
-            } else {
-                (rot_cx, rot_cy)
             };
             let pad_centre = Point::new(
                 comp_placement.center.x_nm - court_dx + rot_x,
@@ -338,17 +319,6 @@ fn collect_obstacles(board: &Board, placement: &Placement) -> Vec<Obstacle> {
         }
     }
     obstacles
-}
-
-/// The rotation KiCad stores for a bottom footprint, the negative of the
-/// placement rotation.
-fn inverse_rotation(rotation: Rotation) -> Rotation {
-    match rotation {
-        Rotation::Zero => Rotation::Zero,
-        Rotation::Ninety => Rotation::TwoSeventy,
-        Rotation::OneEighty => Rotation::OneEighty,
-        Rotation::TwoSeventy => Rotation::Ninety,
-    }
 }
 
 /// The copper rectangle a segment actually occupies: its
@@ -390,6 +360,18 @@ mod tests {
     use super::*;
     use synth_geometry::{Layer, mm_to_nm};
     use synth_ir::Board;
+
+    /// The rotation KiCad stores for a bottom footprint, the negative of the
+    /// placement rotation. Kept here as an oracle independent of
+    /// `synth_place::footprint_board_offset`.
+    fn inverse_rotation(rotation: Rotation) -> Rotation {
+        match rotation {
+            Rotation::Zero => Rotation::Zero,
+            Rotation::Ninety => Rotation::TwoSeventy,
+            Rotation::OneEighty => Rotation::OneEighty,
+            Rotation::TwoSeventy => Rotation::Ninety,
+        }
+    }
 
     fn load_board(path: &str) -> Board {
         let source = std::fs::read_to_string(path).expect("read fixture");
