@@ -91,6 +91,22 @@ fn feather_m4_express_placement_snapshot() {
     insta::assert_snapshot!("feather_m4_express_placement", snapshot);
 }
 
+/// The rule review budget is keyed on 96 parts. None of the reference boards
+/// above reaches it, so this synthetic 103-part board pins the bounded path:
+/// `place()` above 96 parts may arrange parts differently from before the
+/// bound, and this snapshot is the record of what it returns now.
+#[test]
+fn dense_board_above_the_review_budget_snapshot() {
+    let board = load_board("crates/synth-place/tests/fixtures/dense_101.synth");
+    assert!(
+        board.components.len() > 96,
+        "the fixture must be above the review-budget threshold"
+    );
+    let placement = synth_place::place(&board).expect("place");
+    let snapshot = render_placement_snapshot(&board, &placement);
+    insta::assert_snapshot!("dense_101_placement", snapshot);
+}
+
 #[test]
 fn feather_m4_express_outline_area_does_not_grow_past_baseline() {
     let board = load_board("fixtures/designs/feather_m4_express.synth");
@@ -106,10 +122,16 @@ fn feather_m4_express_outline_area_does_not_grow_past_baseline() {
     );
 }
 
-/// `secure_tracker`'s outline after the placement rules (64.90 x 61.36 ->
-/// 63.40 x 59.30 mm): 3503.8 mm2, an intended 15.4% improvement over the
-/// 4143.9 mm2 the #158 guard was written against.
-const SECURE_TRACKER_BASELINE_OUTLINE_AREA_MM2: f64 = 3503.8;
+/// `secure_tracker`'s outline: 66.43 x 37.78 mm, 2509.7 mm2.
+///
+/// This board packs on no canvas sized from its courtyards, only on the fixed
+/// 100 x 80 mm fallback, so its outline was the spread it reached there:
+/// 84.43 x 41.50 mm, 3503.8 mm2. Re-placing on the envelope the parts occupied
+/// (#233) takes it to the figure above, an intended 28% improvement; the
+/// placement judge passes both with no gate failure (scores 98.6 and 98.4).
+/// The 3503.8 mm2 baseline was itself 15.4% below the 4143.9 mm2 the #158
+/// guard was written against.
+const SECURE_TRACKER_BASELINE_OUTLINE_AREA_MM2: f64 = 2509.7;
 
 /// A 1 mm part correction must not move the board 44%.
 ///

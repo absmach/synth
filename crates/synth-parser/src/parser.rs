@@ -15,13 +15,13 @@
 use std::collections::BTreeMap;
 use synth_ast::{
     BindStmt, BoardAst, BusDeclStmt, CompanyStmt, ComponentDeclAst, ConnectionAst, DiffPairAttr,
-    DiffPairStmt, EndpointAst, EscapeAst, GroupAttr, GroupStmt, ImportAst, InterfaceDeclStmt,
-    KeepoutAttr, KeepoutStmt, LabelsStmt, LayersStmt, LegendsStmt, ManufacturerStmt,
-    ModuleDeclStmt, NetDeclAst, NetclassAttr, NetclassStmt, NoConnectStmt, NotesDeclAst,
-    OutlineStmt, ParamDeclAst, PlacementHintAst, PlacementHintAttr, PlacementStmt, PortBindingAst,
-    PortDeclAst, PowerDeclAst, ProgramAst, RequiresStmt, RevisionStmt, SchematicOverflowAst,
-    SchematicPaperAst, SchematicStmt, SheetStmt, StackupLayerAst, StackupStmt, StatementAst,
-    UseStmt, ValueWithUnit, VariantDeclStmt,
+    DiffPairStmt, EndpointAst, EscapeAst, GroundCrossingAst, GroundDomainStmt, GroupAttr,
+    GroupStmt, ImportAst, InterfaceDeclStmt, KeepoutAttr, KeepoutStmt, LabelsStmt, LayersStmt,
+    LegendsStmt, ManufacturerStmt, ModuleDeclStmt, NetDeclAst, NetclassAttr, NetclassStmt,
+    NoConnectStmt, NotesDeclAst, OutlineStmt, ParamDeclAst, PlacementHintAst, PlacementHintAttr,
+    PlacementStmt, PortBindingAst, PortDeclAst, PowerDeclAst, ProgramAst, RequiresStmt,
+    RevisionStmt, SchematicOverflowAst, SchematicPaperAst, SchematicStmt, SheetStmt,
+    StackupLayerAst, StackupStmt, StatementAst, UseStmt, ValueWithUnit, VariantDeclStmt,
 };
 
 use synth_diagnostics::{
@@ -107,6 +107,11 @@ impl Parser {
 
     fn peek_kind(&self) -> &TokenKind {
         &self.peek().kind
+    }
+
+    /// The kind of the token `n` places past the current one, if any.
+    fn peek_nth_kind(&self, n: usize) -> Option<&TokenKind> {
+        self.tokens.get(self.pos + n).map(|t| &t.kind)
     }
 
     fn bump(&mut self) -> &Token {
@@ -338,6 +343,11 @@ impl Parser {
             TokenKind::Ident(name) if name == "no_connect" => {
                 Some(StatementAst::NoConnect(self.parse_no_connect()))
             }
+            // Contextual, like `placement`: `ground_domain` stays usable as
+            // a name elsewhere (absmach/synth#464).
+            TokenKind::Ident(name) if name == "ground_domain" => {
+                self.parse_ground_domain().map(StatementAst::GroundDomain)
+            }
             _ => {
                 self.emit(
                     self.peek().span,
@@ -418,8 +428,8 @@ impl Parser {
         })
     }
 
-    /// `outline <width> x <height>` — a fixed board rectangle whose
-    /// bottom-left corner is the board origin.
+    /// `outline <width> x <height> [reason "<text>"]` — a fixed board
+    /// rectangle whose bottom-left corner is the board origin.
     fn parse_outline(&mut self) -> Option<OutlineStmt> {
         let start = self.peek().span.byte_start;
         self.bump(); // consume `outline`
@@ -439,10 +449,39 @@ impl Parser {
         self.bump();
         let height = self.expect_value()?;
         let height = self.outline_dimension(height, "height")?;
+        let mut reason = None;
+        if matches!(self.peek_kind(), TokenKind::Ident(name) if name == "reason") {
+            self.bump();
+            let TokenKind::StringLit(text) = self.peek_kind().clone() else {
+                self.emit(
+                    self.peek().span,
+                    "E-SYNTH-PARSE-047",
+                    "expected a quoted, non-empty outline reason",
+                    "a quoted reason, e.g. `reason \"fits the enclosure\"`",
+                    self.describe_current(),
+                    None,
+                );
+                return None;
+            };
+            if text.trim().is_empty() {
+                self.emit(
+                    self.peek().span,
+                    "E-SYNTH-PARSE-047",
+                    "outline reason must not be empty",
+                    "a non-empty quoted reason, e.g. `reason \"fits the enclosure\"`",
+                    "an empty string".to_string(),
+                    None,
+                );
+                return None;
+            }
+            self.bump();
+            reason = Some(text);
+        }
         let end = self.last_offset();
         Some(OutlineStmt {
             width,
             height,
+            reason,
             span: Span::new(start, end),
         })
     }
@@ -861,7 +900,10 @@ impl Parser {
         // design that already uses `mpn` as a name keeps parsing. Stored
         // lowercase, which never collides with the capitalised KiCad fields.
         if let TokenKind::Ident(name) = self.peek_kind()
-            && (name == "lcsc_pn" || name == "mpn")
+            && matches!(
+                name.as_str(),
+                "lcsc_pn" | "mpn" | "tempco" | "temp_range" | "vout_margin"
+            )
         {
             let key = name.clone();
             self.bump();
@@ -1499,6 +1541,7 @@ impl Parser {
     /// arm every time the language gains one.
     ///
     /// `None` when the token is not an attribute, having already reported it.
+    #[allow(clippy::too_many_lines)]
     fn parse_netclass_attribute(&mut self) -> Option<NetclassAttr> {
         match self.peek_kind() {
             TokenKind::KwTraceWidth => {
@@ -1588,6 +1631,33 @@ impl Parser {
                     None => {}
                 }
             }
+            // `voltage` is the reserved structured-value keyword; inside a
+            // netclass it takes a unit literal.
+            TokenKind::KwVoltage => {
+                self.bump();
+                if let Some(v) = self.expect_value() {
+                    return Some(NetclassAttr::Voltage(v));
+                }
+            }
+            TokenKind::Ident(name) if name == "target_length" => {
+                self.bump();
+                if let Some(v) = self.expect_value() {
+                    return Some(NetclassAttr::TargetLength(v));
+                }
+            }
+            TokenKind::Ident(name) if name == "reference" => {
+                self.bump();
+                if let Some(net) =
+                    self.expect_string("E-SYNTH-PARSE-002", "expected the reference net name")
+                {
+                    return Some(NetclassAttr::Reference(net));
+                }
+            }
+            TokenKind::Ident(name) if name == "protected" || name == "unprotected" => {
+                let protected = name == "protected";
+                self.bump();
+                return Some(NetclassAttr::Protection { protected });
+            }
             TokenKind::Ident(name) if name == "color" => {
                 self.bump();
                 if let Some(hex) = self.expect_string(
@@ -1608,7 +1678,7 @@ impl Parser {
                     self.peek().span,
                     "E-SYNTH-PARSE-019",
                     "unexpected attribute inside netclass",
-                    "`trace_width <value><unit>`, `clearance <value><unit>`, `impedance <value><unit>`, `current <value><unit>`, `max_length <value><unit>`, `max_skew <value><unit>`, `via_diameter <value><unit>`, `via_drill <value><unit>`, `edge_rate slow|medium|fast`, `layers \"<layer>\", …`, `plane`, or `color \"#rrggbb\"`",
+                    "`trace_width <value><unit>`, `clearance <value><unit>`, `impedance <value><unit>`, `current <value><unit>`, `max_length <value><unit>`, `max_skew <value><unit>`, `via_diameter <value><unit>`, `via_drill <value><unit>`, `edge_rate slow|medium|fast`, `layers \"<layer>\", …`, `voltage <value><unit>`, `protected`, `unprotected`, `target_length <value><unit>`, `reference \"<net>\"`, `plane`, or `color \"#rrggbb\"`",
                     self.describe_current(),
                     None,
                 );
@@ -2206,6 +2276,106 @@ impl Parser {
         })
     }
 
+    /// `ground_domain <net> { join <refdes> crossing <net> stitch <join|refdes> }`.
+    fn parse_ground_domain(&mut self) -> Option<GroundDomainStmt> {
+        let start = self.peek().span.byte_start;
+        self.bump(); // consume `ground_domain`
+        let net = self.expect_net_ref("expected the ground domain's net")?;
+        if !matches!(self.peek_kind(), TokenKind::LBrace) {
+            self.emit(
+                self.peek().span,
+                "E-SYNTH-PARSE-003",
+                "expected `{` to open ground_domain body",
+                "`{`",
+                self.describe_current(),
+                None,
+            );
+            return None;
+        }
+        self.bump();
+        let mut join = None;
+        let mut crossings = Vec::new();
+        loop {
+            self.skip_error_tokens();
+            match self.peek_kind().clone() {
+                TokenKind::RBrace | TokenKind::Eof => break,
+                TokenKind::Ident(word) if word == "join" => {
+                    let join_span = self.peek().span;
+                    self.bump();
+                    if let Some(refdes) =
+                        self.expect_ident("E-SYNTH-PARSE-048", "expected the join part's refdes")
+                    {
+                        // A domain joins the other grounds at exactly one
+                        // point; a second `join` must not silently replace
+                        // the first.
+                        if let Some(first) = &join {
+                            self.emit(
+                                join_span,
+                                "E-SYNTH-PARSE-048",
+                                "a ground_domain takes one `join`",
+                                "one `join` per ground_domain",
+                                format!("a second `join {refdes}` after `join {first}`"),
+                                None,
+                            );
+                        } else {
+                            join = Some(refdes);
+                        }
+                    }
+                }
+                TokenKind::Ident(word) if word == "crossing" => {
+                    let item_start = self.peek().span.byte_start;
+                    self.bump();
+                    let Some(crossing) = self.expect_net_ref("expected the crossing signal's net")
+                    else {
+                        continue;
+                    };
+                    if !matches!(self.peek_kind(), TokenKind::Ident(w) if w == "stitch") {
+                        self.emit(
+                            self.peek().span,
+                            "E-SYNTH-PARSE-048",
+                            "expected `stitch` after the crossing net",
+                            "`stitch join` or `stitch <refdes>`",
+                            self.describe_current(),
+                            None,
+                        );
+                        continue;
+                    }
+                    self.bump();
+                    if let Some(stitch) = self.expect_ident(
+                        "E-SYNTH-PARSE-048",
+                        "expected `join` or the stitching part's refdes",
+                    ) {
+                        crossings.push(GroundCrossingAst {
+                            net: crossing,
+                            stitch,
+                            span: Span::new(item_start, self.last_offset()),
+                        });
+                    }
+                }
+                _ => {
+                    self.emit(
+                        self.peek().span,
+                        "E-SYNTH-PARSE-048",
+                        "unexpected item inside ground_domain",
+                        "`join <refdes>` or `crossing <net> stitch <join|refdes>`",
+                        self.describe_current(),
+                        None,
+                    );
+                    self.bump();
+                }
+            }
+        }
+        if matches!(self.peek_kind(), TokenKind::RBrace) {
+            self.bump();
+        }
+        Some(GroundDomainStmt {
+            net,
+            join,
+            crossings,
+            span: Span::new(start, self.last_offset()),
+        })
+    }
+
     fn parse_no_connect(&mut self) -> NoConnectStmt {
         let start = self.peek().span.byte_start;
         self.bump(); // consume `no_connect`
@@ -2484,6 +2654,7 @@ impl Parser {
     }
 
     /// `use "Module" as Label (prefix "P", param = value) { port -> target }`.
+    #[allow(clippy::too_many_lines)]
     fn parse_use(&mut self) -> Option<UseStmt> {
         let start = self.peek().span.byte_start;
         self.bump(); // consume `use`
@@ -2505,6 +2676,7 @@ impl Parser {
         // Optional `( prefix "…", param = value )`.
         let mut prefix = None;
         let mut params = Vec::new();
+        let mut deviations = Vec::new();
         if matches!(self.peek_kind(), TokenKind::LParen) {
             self.bump();
             loop {
@@ -2520,6 +2692,24 @@ impl Parser {
                             "E-SYNTH-PARSE-002",
                             "expected refdes prefix (quoted string after `prefix`)",
                         )?);
+                    }
+                    // `deviation "reason"` on its own: an instance-level
+                    // exception to the reference.
+                    TokenKind::Ident(name)
+                        if name == "deviation"
+                            && matches!(self.peek_nth_kind(1), Some(TokenKind::StringLit(_))) =>
+                    {
+                        let span = self.peek().span;
+                        self.bump();
+                        if let Some(reason) =
+                            self.expect_string("E-SYNTH-PARSE-002", "expected the deviation reason")
+                        {
+                            deviations.push(synth_ast::DeviationAst {
+                                param: None,
+                                reason,
+                                span: Span::new(span.byte_start, self.last_offset()),
+                            });
+                        }
                     }
                     _ => {
                         let span = self.peek().span;
@@ -2542,7 +2732,22 @@ impl Parser {
                         }
                         self.bump();
                         if let Some(v) = self.expect_value() {
-                            params.push((name, v));
+                            params.push((name.clone(), v));
+                        }
+                        // `c_out = 47uF deviation "reason"`.
+                        if matches!(self.peek_kind(), TokenKind::Ident(word) if word == "deviation")
+                        {
+                            let dev_start = self.peek().span.byte_start;
+                            self.bump();
+                            if let Some(reason) = self
+                                .expect_string("E-SYNTH-PARSE-002", "expected the deviation reason")
+                            {
+                                deviations.push(synth_ast::DeviationAst {
+                                    param: Some(name),
+                                    reason,
+                                    span: Span::new(dev_start, self.last_offset()),
+                                });
+                            }
                         }
                     }
                 }
@@ -2579,6 +2784,7 @@ impl Parser {
             prefix,
             params,
             bindings,
+            deviations,
             span: Span::new(start, end),
         })
     }
@@ -2716,11 +2922,16 @@ impl Parser {
             self.bump();
             default = self.expect_value();
         }
+        let fixed = matches!(self.peek_kind(), TokenKind::Ident(word) if word == "fixed");
+        if fixed {
+            self.bump();
+        }
         let end = self.last_offset();
         Some(ParamDeclAst {
             name,
             ty,
             default,
+            fixed,
             span: Span::new(start, end),
         })
     }

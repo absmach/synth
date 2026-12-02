@@ -78,6 +78,7 @@ mod compact_gaps;
 pub use compact_gaps::{GapSpacing, compact_by_gaps, courtyard_rect_probe, hpwl_probe};
 mod alignment;
 mod analytic;
+pub mod board_estimate;
 pub mod board_family;
 pub mod cem;
 mod default_rules;
@@ -85,6 +86,7 @@ pub mod fitness;
 pub mod floorplan;
 mod fold;
 pub mod judge;
+pub mod legal;
 pub mod modules;
 pub mod outline_packer;
 mod repeats;
@@ -102,11 +104,16 @@ use thiserror::Error;
 
 mod routability;
 mod stage_trace;
+pub use board_estimate::{BoardEstimate, estimate_board_size};
 pub use default_rules::{
     RefineReport, RefineStep, compress_outline, pull_groups_inward, refine_by_feedback,
 };
 pub use fitness::{FitnessMetric, PlacementFitness, fitness};
 pub use judge::{JudgeMetric, PlacementJudgement, judge};
+pub use legal::{
+    DroppedHint, HARD_HINT_DROPPED_CODE, HintLevel, LegalFailure, LegalOptions, LegalPlacement,
+    fallback_placement, place_legal,
+};
 pub use routability::{RoutabilityEstimate, routability};
 
 /// Final position + orientation of a single component on the PCB.
@@ -205,6 +212,72 @@ pub fn courtyard_center_from_origin(
     });
     let (rot_x, rot_y) = rotation.rotate_offset(mm_to_nm(offset_x_mm), mm_to_nm(offset_y_mm));
     Point::new(origin.x_nm + rot_x, origin.y_nm + rot_y)
+}
+
+/// The board side a sidecar entry's `layer` puts `comp` on.
+///
+/// The exporter mirrors a bottom footprint, but Synth's own DRC geometry
+/// (`synth_drc::geometry`) places its pads unmirrored and
+/// [`courtyard_center_from_origin`] keeps the top-side courtyard offset. The
+/// two agree only for a part with at most one pad and its courtyard centred
+/// on its origin, such as a test point, so any other part asked onto the
+/// bottom stays on the top with a warning rather than being checked against
+/// pads that are not where the board has them. A value other than `top` or
+/// `bottom` also warns and keeps the part on top.
+fn sidecar_layer(comp: &synth_ir::Component, layer: Option<&str>) -> Layer {
+    let Some(layer) = layer else {
+        return Layer::Top;
+    };
+    if layer.eq_ignore_ascii_case("top") {
+        return Layer::Top;
+    }
+    if !layer.eq_ignore_ascii_case("bottom") {
+        warn_once(
+            &comp.refdes,
+            &format!(
+                "warning: {} stays on the top side: its sidecar layer {layer:?} is not \
+                 \"top\" or \"bottom\"",
+                comp.refdes
+            ),
+        );
+        return Layer::Top;
+    }
+    if bottom_side_supported(comp.part.as_ref()) {
+        return Layer::Bottom;
+    }
+    warn_once(
+        &comp.refdes,
+        &format!(
+            "warning: {} stays on the top side: only a single-pad part centred on its \
+             origin (a test point) can be placed on the bottom",
+            comp.refdes
+        ),
+    );
+    Layer::Top
+}
+
+/// Print `message` the first time `refdes` is warned about. The sidecar
+/// overrides are applied once per placement candidate, so a warning per pass
+/// would repeat the same line many times.
+fn warn_once(refdes: &str, message: &str) {
+    static WARNED: std::sync::Mutex<std::collections::BTreeSet<String>> =
+        std::sync::Mutex::new(std::collections::BTreeSet::new());
+    let first = WARNED
+        .lock()
+        .map_or(true, |mut warned| warned.insert(refdes.to_string()));
+    if first {
+        eprintln!("{message}");
+    }
+}
+
+/// Whether a part can be mirrored to the bottom without moving its pads or
+/// courtyard: at most one pin, and a courtyard centred on the origin.
+fn bottom_side_supported(part: Option<&synth_registry::Part>) -> bool {
+    let Some(part) = part else {
+        return false;
+    };
+    let ((offset_x, offset_y), _) = synth_layout::pcb_courtyard_geometry_for_part(part);
+    part.pins.len() <= 1 && offset_x.abs() < 1e-6 && offset_y.abs() < 1e-6
 }
 
 /// A sidecar entry's rotation in degrees as a [`Rotation`].
@@ -581,6 +654,7 @@ pub fn apply_sidecar_overrides(
             }
             if let Some(p) = placement.components.iter_mut().find(|c| c.id == comp.id) {
                 p.rotation = sidecar_rotation(sidecar_comp.rotation);
+                p.layer = sidecar_layer(comp, sidecar_comp.layer.as_deref());
                 p.center = courtyard_center_from_origin(
                     comp.part.as_ref(),
                     Point::new(mm_to_nm(sidecar_comp.x), mm_to_nm(sidecar_comp.y)),
@@ -633,6 +707,7 @@ pub fn apply_sidecar_overrides(
                 }
                 p.center = center;
                 p.rotation = rotation;
+                p.layer = sidecar_layer(comp, sidecar_comp.layer.as_deref());
             }
         }
         if !changed {
@@ -1145,7 +1220,7 @@ pub fn trim_outline_to_grid(board: &Board, placement: &mut Placement) {
             hard[3] = hard[3].max(copper.max.y_nm);
         }
         if let Some(side) = flush_edge_index(board, placed.id) {
-            let reach = connector_reach(rect, copper.unwrap_or(rect));
+            let reach = mating_reach(component, placed, rect, copper.unwrap_or(rect));
             let reach = [
                 reach.min.x_nm,
                 reach.min.y_nm,
@@ -1240,6 +1315,93 @@ fn connector_reach(real: Rect, copper: Rect) -> Rect {
     )
 }
 
+/// [`connector_reach`], with the mating side held to the connector's declared
+/// mating plane.
+///
+/// A part that declares `mating_plane_offset_mm` states how far past the edge
+/// its plane may sit. The courtyard-flush edge is kept when it already puts
+/// the plane in that range, so a part whose stock courtyard matches its range
+/// docks exactly as before; otherwise the edge moves to the nearest position
+/// in range. That is what lets a mid-mount receptacle hang past the edge by
+/// the amount its footprint asks for instead of being recessed behind its
+/// courtyard rim.
+fn mating_reach(
+    component: &synth_ir::Component,
+    placed: &ComponentPlacement,
+    real: Rect,
+    copper: Rect,
+) -> Rect {
+    let mut reach = connector_reach(real, copper);
+    let Some(plane) = floorplan::mating_plane(component, placed) else {
+        return reach;
+    };
+    let (lo, hi) = plane.overhang_nm;
+    let c = plane.coord_nm;
+    // The copper keeps its edge clearance whatever the plane asks: an edge
+    // pulled in past a pad is a fab violation, and a part whose copper sits
+    // past its own mating plane is left for E-SYNTH-DRC-024 to report.
+    let clearance = mm_to_nm(COPPER_EDGE_CLEARANCE_MM);
+    match plane.side {
+        floorplan::BoardEdge::Left => {
+            reach.min.x_nm = reach
+                .min
+                .x_nm
+                .clamp(c + lo, c + hi)
+                .min(copper.min.x_nm - clearance);
+        }
+        floorplan::BoardEdge::Top => {
+            reach.min.y_nm = reach
+                .min
+                .y_nm
+                .clamp(c + lo, c + hi)
+                .min(copper.min.y_nm - clearance);
+        }
+        floorplan::BoardEdge::Right => {
+            reach.max.x_nm = reach
+                .max
+                .x_nm
+                .clamp(c - hi, c - lo)
+                .max(copper.max.x_nm + clearance);
+        }
+        floorplan::BoardEdge::Bottom => {
+            reach.max.y_nm = reach
+                .max
+                .y_nm
+                .clamp(c - hi, c - lo)
+                .max(copper.max.y_nm + clearance);
+        }
+    }
+    reach
+}
+
+/// The side a wired connector with no hint docks on, and its reach: the side
+/// it sticks out of the body most.
+fn docked_side_and_reach(
+    board: &Board,
+    component: &synth_ir::Component,
+    placed: &ComponentPlacement,
+    body: Option<Rect>,
+) -> Option<(usize, [i64; 4])> {
+    let body = body?;
+    let real = sidecar_courtyard_rect(board, component, placed);
+    let copper = exported_pad_bounds(component, placed).unwrap_or(real);
+    let flush = mating_reach(component, placed, real, copper);
+    let flush = [
+        flush.min.x_nm,
+        flush.min.y_nm,
+        flush.max.x_nm,
+        flush.max.y_nm,
+    ];
+    let reaches = [
+        body.min.x_nm - real.min.x_nm,
+        body.min.y_nm - real.min.y_nm,
+        real.max.x_nm - body.max.x_nm,
+        real.max.y_nm - body.max.y_nm,
+    ];
+    let side = (0..4).max_by_key(|&side| reaches[side])?;
+    Some((side, flush))
+}
+
 /// The sides a flush connector's reach bounds, and the reach value on each.
 ///
 /// A connector sits where the solver or a sidecar put it, which need not be
@@ -1261,7 +1423,7 @@ fn flush_sides_and_reach(
     }
     let real = sidecar_courtyard_rect(board, component, placed);
     let copper = exported_pad_bounds(component, placed).unwrap_or(real);
-    let flush = connector_reach(real, copper);
+    let flush = mating_reach(component, placed, real, copper);
     let flush = [
         flush.min.x_nm,
         flush.min.y_nm,
@@ -1319,9 +1481,17 @@ fn outline_with_flush_connectors(
             ))
         })
         .collect();
+    // The body is the circuit the connectors dock around. A board feature (a
+    // corner mounting hole, a fiducial) sits wherever the outline's corners
+    // are, so counting it made a connector look as if it did not reach its
+    // hinted edge: a hole level with a bottom connector left "bottom" with no
+    // reach, the hint was dropped for the side the connector stuck out of
+    // most, and the hole's rim set the bottom edge past the connector (#334).
     let body = parts
         .iter()
-        .filter(|(component, _, _, _)| !is_flush(component))
+        .filter(|(component, _, _, _)| {
+            !is_flush(component) && !synth_layout::is_board_feature_kind(&component.kind)
+        })
         .map(|(_, _, rect, _)| *rect)
         .reduce(|a, b| {
             Rect::new(
@@ -1380,25 +1550,8 @@ fn outline_with_flush_connectors(
         } else if is_flush(component) {
             // A wired connector with no hint still docks flush: no hint names
             // its edge, so take the side it sticks out of most.
-            let real = sidecar_courtyard_rect(board, component, placed);
-            let copper = exported_pad_bounds(component, placed).unwrap_or(real);
-            let flush = connector_reach(real, copper);
-            let flush = [
-                flush.min.x_nm,
-                flush.min.y_nm,
-                flush.max.x_nm,
-                flush.max.y_nm,
-            ];
-            if let Some(body) = body {
-                let reaches = [
-                    body.min.x_nm - real.min.x_nm,
-                    body.min.y_nm - real.min.y_nm,
-                    real.max.x_nm - body.max.x_nm,
-                    real.max.y_nm - body.max.y_nm,
-                ];
-                if let Some(side) = (0..4).max_by_key(|&side| reaches[side]) {
-                    reach[side] = flush[side];
-                }
+            if let Some((side, flush)) = docked_side_and_reach(board, component, placed, body) {
+                reach[side] = flush[side];
             }
         } else {
             for side in 0..4 {
@@ -1499,7 +1652,7 @@ fn validate_sidecar_inside_outline(
     board: &Board,
     sidecar: &synth_layout::sidecar::SidecarLayout,
 ) -> Result<(), PlaceError> {
-    let Some(outline) = board.outline else {
+    let Some(outline) = board.outline.as_ref() else {
         return Ok(());
     };
     let board_rect = Rect::new(
@@ -1932,7 +2085,7 @@ fn place_with_tuning_and_sidecar_seeded_impl<S: ::std::hash::BuildHasher>(
     // the sidecar already states every coordinate, and running the solver
     // only reproduces them more slowly. Legalisation still runs below.
     if pinned.len() == board.components.len()
-        && let Some(outline) = board.outline
+        && let Some(outline) = board.outline.as_ref()
     {
         let mut components: Vec<ComponentPlacement> = board
             .components
@@ -2221,6 +2374,26 @@ fn compact_replace_envelope(board: &Board, placement: &mut Placement, frozen: &[
     *placement = keep_unless_worse(board, original, current);
 }
 
+/// The placement a refused RePlAce solve falls back to.
+///
+/// The export sweep is the historical fallback and still comes first; if it
+/// cannot pack the board, the bounded legal ladder runs so a hint or a canvas
+/// that the sweep could not use does not become a failed export.
+fn replace_fallback(board: &Board) -> Result<Placement, PlaceError> {
+    match place_with_export_sweep(board) {
+        Ok(placement) => Ok(placement),
+        Err(sweep_error) => match fallback_placement(board, false) {
+            Some(legal) => {
+                if let Some(warning) = legal.relaxation_warning() {
+                    replace_note(format_args!("REPLACE fallback: {warning}"));
+                }
+                Ok(legal.placement)
+            }
+            None => Err(sweep_error),
+        },
+    }
+}
+
 /// Full RePlAce-style analytical placement.
 ///
 /// Above this many components the dense RePlAce solve is not worth its
@@ -2254,18 +2427,19 @@ fn place_with_replace_unspaced(board: &Board) -> Result<(Placement, bool), Place
     let trace_start = std::time::Instant::now();
 
     // The solve starts from the default arrangement without the group rule, so
-    // RePlAce sees the same envelope it would on an ungrouped board; the full
-    // `place()` result is what a rejected solve falls back to.
-    let fallback = place_with_export_sweep(board)?;
-    let baseline =
-        place_with_default_tuning(board, true, false, &default_rotation_overrides(board))?;
-    if board.components.len() > MAX_REPLACE_COMPONENTS {
-        replace_note(format_args!(
-            "REPLACE fallback: {} components is above the {MAX_REPLACE_COMPONENTS}-component guard",
-            board.components.len()
-        ));
-        return Ok((fallback, true));
-    }
+    // RePlAce sees the same envelope it would on an ungrouped board.
+    // Built only when the solve is refused. Building it up front made the
+    // export sweep's failure decide the RePlAce seam's answer: a hard-hinted
+    // board the sweep could not pack never reached the solver at all, which is
+    // how the CM4 carrier failed on `TP_NEXTRST` after the sweep had boxed
+    // itself in. The sweep is the fallback, not the gate.
+    let fallback = || replace_fallback(board);
+    // RePlAce does not hold a hard `near` part: `analytic::hard_anchor_positions`
+    // anchors pinned parts, edge and jack connectors, and hard `region` parts,
+    // not a part a hard `near` names. Nothing after the legalizer checks the
+    // distance either. A hard `near` board therefore stays on the default
+    // path, which is where the hint is anchored; anchoring those parts in the
+    // solver is a separate change.
     if board.components.iter().any(|component| {
         component.placement_hint.as_ref().is_some_and(|hint| {
             hint.priority == synth_ir::PlacementPriority::Hard && hint.near.is_some()
@@ -2274,10 +2448,30 @@ fn place_with_replace_unspaced(board: &Board) -> Result<(Placement, bool), Place
         replace_note(format_args!(
             "REPLACE fallback: hard near hint is anchored by the default path"
         ));
-        return Ok((fallback, true));
+        return fallback().map(|placement| (placement, true));
+    }
+    // The baseline seeds RePlAce and is the arrangement it must beat. When the
+    // default path cannot pack the board at all there is no seed: run the
+    // fallback and return it, rather than spending minutes in a solver whose
+    // legalizer then has to refuse the oversized arrangement anyway. The
+    // fallback is legal, which is what the caller asked for.
+    let baseline =
+        match place_with_default_tuning(board, true, false, &default_rotation_overrides(board)) {
+            Ok(baseline) => baseline,
+            Err(error) => {
+                replace_note(format_args!("REPLACE baseline deferred: {error}"));
+                return fallback().map(|placement| (placement, true));
+            }
+        };
+    if board.components.len() > MAX_REPLACE_COMPONENTS {
+        replace_note(format_args!(
+            "REPLACE fallback: {} components is above the {MAX_REPLACE_COMPONENTS}-component guard",
+            board.components.len()
+        ));
+        return fallback().map(|placement| (placement, true));
     }
     if !board.nets.iter().any(|net| net.endpoints.len() >= 2) {
-        return Ok((fallback, true));
+        return fallback().map(|placement| (placement, true));
     }
     let outline = baseline.board_outline;
     let courtyards_mm: Vec<(ComponentId, (f64, f64), (f64, f64))> = board
@@ -2341,7 +2535,7 @@ fn place_with_replace_unspaced(board: &Board) -> Result<(Placement, bool), Place
             "REPLACE fallback: legalizer failed ({:?})",
             legalized.err()
         ));
-        return Ok((fallback, true));
+        return fallback().map(|placement| (placement, true));
     };
     // The density force never fires on a board this sparse, so the legalised
     // arrangement still holds the seed's spread; the fitted envelope it leaves
@@ -2481,7 +2675,7 @@ fn place_with_replace_unspaced(board: &Board) -> Result<(Placement, bool), Place
                 synth_geometry::nm_to_mm(placement_hpwl),
                 synth_geometry::nm_to_mm(baseline_hpwl)
             ));
-            return Ok((fallback, true));
+            return fallback().map(|placement| (placement, true));
         }
         break;
     }
@@ -2496,7 +2690,7 @@ fn place_with_replace_unspaced(board: &Board) -> Result<(Placement, bool), Place
             keepout_overlaps(board, &baseline),
             keepout_overlaps(board, &placement)
         ));
-        return Ok((fallback, true));
+        return fallback().map(|placement| (placement, true));
     }
     replace_note(format_args!("REPLACE used"));
     Ok((placement, false))
@@ -2952,7 +3146,7 @@ fn place_with_tuning_impl<S: ::std::hash::BuildHasher>(
     // A declared `outline` is the board: solve inside it as given, with no
     // fitting or compaction afterwards. Everything else keeps the historical
     // auto-sized path.
-    if let Some(outline) = board.outline {
+    if let Some(outline) = board.outline.as_ref() {
         return place_with_outline(
             board,
             Rect::new(
@@ -2999,14 +3193,10 @@ fn place_with_tuning_impl<S: ::std::hash::BuildHasher>(
     let mut last_err = None;
     let mut successes: Vec<(bool, Placement)> = Vec::new();
     let mut filled = 0;
-    for (board_w_mm, board_h_mm, square_family) in candidates {
-        let board_outline = Rect::new(
-            Point::new(0, 0),
-            Point::new(mm_to_nm(board_w_mm), mm_to_nm(board_h_mm)),
-        );
-        match place_with_outline(
+    let solve = |canvas: Rect| {
+        place_with_outline(
             board,
-            board_outline,
+            canvas,
             &courtyards_mm,
             rotation_overrides,
             true,
@@ -3014,10 +3204,30 @@ fn place_with_tuning_impl<S: ::std::hash::BuildHasher>(
             seed,
             pinned,
             seed_mode,
-        ) {
+        )
+    };
+    for (rung, (board_w_mm, board_h_mm, square_family)) in candidates.into_iter().enumerate() {
+        let board_outline = Rect::new(
+            Point::new(0, 0),
+            Point::new(mm_to_nm(board_w_mm), mm_to_nm(board_h_mm)),
+        );
+        match solve(board_outline) {
             Ok(p) => {
                 let packed = if compact {
-                    compact_and_fit(board, p)
+                    let fitted = compact_and_fit(board, p);
+                    // A fixed fallback canvas is sized for no circuit in
+                    // particular, and parts hinted to an edge sit on its edge:
+                    // when no canvas sized from the circuit packed, re-place
+                    // on the outline the parts occupied until it stops
+                    // shrinking (#233). A board that packed on a sized canvas
+                    // keeps the result it had.
+                    if rung >= FIRST_FIXED_CANVAS && filled == 0 {
+                        shrink_to_envelope(fitted, board_outline, |canvas| {
+                            solve(canvas).map(|p| compact_and_fit(board, p))
+                        })
+                    } else {
+                        fitted
+                    }
                 } else {
                     p
                 };
@@ -3038,6 +3248,58 @@ fn place_with_tuning_impl<S: ::std::hash::BuildHasher>(
         placed_mm2: total_courtyard_mm2,
         board_mm2: 230.0 * 230.0,
     }))
+}
+
+/// Index of the first fixed canvas in the ladder: the rungs before it are
+/// sized from the circuit's courtyard area, the ones from it on are not.
+const FIRST_FIXED_CANVAS: usize = 2;
+
+/// Re-placements tried on a shrinking envelope before the result is kept.
+const ENVELOPE_STEPS: usize = 4;
+
+/// How much smaller, in percent of area, the next envelope must be for
+/// another re-placement to be worth its run.
+const ENVELOPE_MIN_GAIN_PERCENT: i128 = 2;
+
+/// Re-place a board on the outline its parts occupied, until it stops
+/// shrinking (absmach/synth#233).
+///
+/// A placement solved on one of the fixed fallback canvases is fitted round
+/// parts that spread across that canvas, and a part hinted to an edge sits on
+/// the canvas edge, so the canvas sets the board's size. Once a placement has
+/// succeeded the envelope it occupied is known: solving again on a canvas cut
+/// to it converges on the size the circuit needs, at one placement run per
+/// step. `solve` places and fits on a canvas. A canvas that fails, or a
+/// result that is not smaller, ends the search with the best so far.
+fn shrink_to_envelope(
+    first: Placement,
+    canvas: Rect,
+    solve: impl Fn(Rect) -> Result<Placement, PlaceError>,
+) -> Placement {
+    let area =
+        |rect: &Rect| i128::from(rect.width_nm().max(0)) * i128::from(rect.height_nm().max(0));
+    let mut best = first;
+    let mut canvas_area = area(&canvas);
+    for _ in 0..ENVELOPE_STEPS {
+        let next = Rect::new(
+            Point::new(0, 0),
+            Point::new(
+                best.board_outline.width_nm(),
+                best.board_outline.height_nm(),
+            ),
+        );
+        if area(&next) * 100 > canvas_area * (100 - ENVELOPE_MIN_GAIN_PERCENT) {
+            break;
+        }
+        match solve(next) {
+            Ok(placed) if area(&placed.board_outline) < area(&best.board_outline) => {
+                canvas_area = area(&next);
+                best = placed;
+            }
+            _ => break,
+        }
+    }
+    best
 }
 
 /// How much smaller a wider canvas must be before it displaces the square
@@ -3469,6 +3731,368 @@ fn place_board_features(
     }
 }
 
+/// Place the wired test points after every other part, nearest their net.
+///
+/// A test point is a probe: the circuit around it is settled before it gets a
+/// position. Placing probes with the circuit let a 1.5 mm pad compete for a
+/// fragmented 1 mm grid and made the whole board fail with
+/// `E-SYNTH-PLACE-002` (on the CM4 carrier the search died on `TP_NEXTRST`
+/// after 150 cells while free corners remained). A probe is therefore removed
+/// from the solver's feasibility and placed here, after the circuit and the
+/// board features.
+///
+/// A probe is never a hard failure. When no free cell exists on either side,
+/// the nearest cell to its net is used anyway: the colliding courtyard is a
+/// warning naming the probe, because the probe is still a pad on its net and
+/// dropping it would take the part out of the BOM.
+///
+/// An explicit `near`, `edge` or `region` hint is kept: the search runs inside
+/// the hint's hard region first and falls back to the whole board only when
+/// that region has no free cell. The bottom side is a second copper layer and
+/// is tried after the top; a through-hole part or a mounting hole blocks both
+/// sides.
+fn place_test_points(
+    board: &Board,
+    placements: &mut Vec<ComponentPlacement>,
+    probes: &[ComponentId],
+    courtyard_lookup: &std::collections::HashMap<ComponentId, (f64, f64)>,
+    courtyard_offset_lookup: &std::collections::HashMap<ComponentId, (f64, f64)>,
+    usable: Rect,
+    board_outline: Rect,
+) {
+    let rect_of = |placement: &ComponentPlacement| -> Rect {
+        let (w_mm, h_mm) = courtyard_lookup
+            .get(&placement.id)
+            .copied()
+            .unwrap_or((10.0, 10.0));
+        courtyard_rect_for_placement(
+            placement,
+            w_mm,
+            h_mm,
+            courtyard_offset_lookup.get(&placement.id).copied(),
+            0,
+        )
+    };
+    let pad_offsets = build_pad_offset_lookup(board);
+    let step_nm = mm_to_nm(GRID_PITCH_MM);
+    let mut ordered = probes.to_vec();
+    ordered.sort_by_key(|id| id.0);
+    let centre = Point::new(
+        i64::midpoint(usable.min.x_nm, usable.max.x_nm),
+        i64::midpoint(usable.min.y_nm, usable.max.y_nm),
+    );
+
+    for id in ordered {
+        let (w_mm, h_mm) = courtyard_lookup.get(&id).copied().unwrap_or((10.0, 10.0));
+        let half_w = mm_to_nm(w_mm) / 2;
+        let half_h = mm_to_nm(h_mm) / 2;
+        let offset = courtyard_offset_lookup
+            .get(&id)
+            .copied()
+            .unwrap_or(PLACEMENT_COURTYARD_OFFSET_MM);
+        let (off_x, off_y) = Rotation::Zero.rotate_offset(mm_to_nm(offset.0), mm_to_nm(offset.1));
+        let min_x = usable.min.x_nm + half_w - off_x;
+        let max_x = usable.max.x_nm - half_w - off_x;
+        let min_y = usable.min.y_nm + half_h - off_y;
+        let max_y = usable.max.y_nm - half_h - off_y;
+
+        let hint = board
+            .component(id)
+            .and_then(|component| component.placement_hint.clone());
+        let placed_refdes_rects: std::collections::HashMap<String, Rect> = placements
+            .iter()
+            .filter_map(|placed| {
+                board
+                    .component(placed.id)
+                    .map(|component| (component.refdes.clone(), rect_of(placed)))
+            })
+            .collect();
+        let hint_resolution = hint
+            .as_ref()
+            .map(|hint| resolve_hint_target(hint, usable, &placed_refdes_rects));
+        let pads = net_pad_points(board, placements, &pad_offsets, id);
+        let target = hint_resolution
+            .as_ref()
+            .and_then(|resolution| resolution.target)
+            .or_else(|| {
+                pads.iter()
+                    .min_by_key(|(_, point)| {
+                        let dx = point.x_nm - centre.x_nm;
+                        let dy = point.y_nm - centre.y_nm;
+                        dx.saturating_mul(dx).saturating_add(dy.saturating_mul(dy))
+                    })
+                    .map(|(_, point)| *point)
+            })
+            .unwrap_or(centre);
+
+        let cell_distance = |point: &Point| -> i64 {
+            if hint_resolution.as_ref().is_some_and(|r| r.target.is_some()) {
+                (point.x_nm - target.x_nm).abs() + (point.y_nm - target.y_nm).abs()
+            } else if pads.is_empty() {
+                (point.x_nm - centre.x_nm).abs() + (point.y_nm - centre.y_nm).abs()
+            } else {
+                pads.iter()
+                    .map(|(_, pad)| (point.x_nm - pad.x_nm).abs() + (point.y_nm - pad.y_nm).abs())
+                    .min()
+                    .unwrap_or(i64::MAX)
+            }
+        };
+
+        let mut chosen: Option<ComponentPlacement> = None;
+        // The hint's own region first; then the whole board, so a busy edge
+        // still gets its probe.
+        let mut regions: Vec<Option<Rect>> = Vec::new();
+        if let Some(hard_region) = hint_resolution
+            .as_ref()
+            .and_then(|resolution| resolution.hard_region)
+        {
+            regions.push(Some(hard_region));
+        }
+        regions.push(None);
+        for region in regions {
+            for layer in [Layer::Top, Layer::Bottom] {
+                let occupied: Vec<Rect> = placements
+                    .iter()
+                    .filter(|placed| placed.layer == layer || occupies_both_sides(board, placed))
+                    .map(rect_of)
+                    .collect();
+                let lookup = |pid: ComponentId| -> Option<Rect> {
+                    placements
+                        .iter()
+                        .find(|placed| placed.id == pid)
+                        .map(rect_of)
+                };
+                let mut cells: Vec<Point> = Vec::new();
+                let mut y = min_y;
+                while y <= max_y {
+                    let mut x = min_x;
+                    while x <= max_x {
+                        let point = Point::new(x, y);
+                        if region.is_none_or(|band| band.contains(point)) {
+                            cells.push(point);
+                        }
+                        x += step_nm;
+                    }
+                    y += step_nm;
+                }
+                cells.sort_by(|a, b| {
+                    cell_distance(a)
+                        .cmp(&cell_distance(b))
+                        .then(a.y_nm.cmp(&b.y_nm))
+                        .then(a.x_nm.cmp(&b.x_nm))
+                });
+                for point in cells {
+                    let courtyard =
+                        courtyard_rect_at_anchor(point, Rotation::Zero, half_w, half_h, offset, 0);
+                    if occupied.iter().any(|rect| courtyard.intersects(rect)) {
+                        continue;
+                    }
+                    if overlaps_keepout(courtyard, id, board, board_outline, lookup) {
+                        continue;
+                    }
+                    chosen = Some(ComponentPlacement {
+                        id,
+                        center: point,
+                        rotation: Rotation::Zero,
+                        layer,
+                    });
+                    break;
+                }
+                if chosen.is_some() {
+                    break;
+                }
+            }
+            if chosen.is_some() {
+                break;
+            }
+        }
+
+        let placement = chosen.unwrap_or_else(|| ComponentPlacement {
+            // No free cell anywhere. Keep the probe on the board at the cell
+            // nearest its net; the review warns about the collision instead
+            // of failing the whole placement.
+            id,
+            center: Point::new(
+                target.x_nm.clamp(min_x, max_x.max(min_x)),
+                target.y_nm.clamp(min_y, max_y.max(min_y)),
+            ),
+            rotation: Rotation::Zero,
+            layer: Layer::Top,
+        });
+        placements.push(placement);
+    }
+}
+
+/// Whether a part occupies both copper sides: a through-hole connector or a
+/// mounting hole is drilled through, so a bottom-side probe cannot share its
+/// footprint even though the courtyards are on different layers.
+fn occupies_both_sides(board: &Board, placement: &ComponentPlacement) -> bool {
+    board.component(placement.id).is_some_and(|component| {
+        matches!(
+            component.kind.as_str(),
+            "mounting_hole" | "fiducial" | "connector" | "jack" | "receptacle"
+        ) || component
+            .part
+            .as_ref()
+            .and_then(|part| part.kicad_footprint.as_deref())
+            .is_some_and(|footprint| {
+                let footprint = footprint.to_ascii_lowercase();
+                footprint.contains("pinheader")
+                    || footprint.contains("pinsocket")
+                    || footprint.contains("mountinghole")
+                    || footprint.contains("_tht")
+            })
+    })
+}
+
+/// Every pad on `id`'s nets, as `("U1.pin", point)` in board millimetres.
+fn net_pad_points(
+    board: &Board,
+    placements: &[ComponentPlacement],
+    pad_offsets: &PadOffsetLookup,
+    id: ComponentId,
+) -> Vec<(String, Point)> {
+    let mut out = Vec::new();
+    for net in &board.nets {
+        if !net
+            .endpoints
+            .iter()
+            .any(|endpoint| endpoint.component == id)
+        {
+            continue;
+        }
+        for endpoint in &net.endpoints {
+            if endpoint.component == id {
+                continue;
+            }
+            let Some(component) = board.component(endpoint.component) else {
+                continue;
+            };
+            if component.kind == "testpoint" {
+                continue;
+            }
+            let Some(placed) = placements
+                .iter()
+                .find(|placed| placed.id == endpoint.component)
+            else {
+                continue;
+            };
+            let offset = pad_offsets
+                .lookup(endpoint.component, endpoint.pin.0 as usize)
+                .unwrap_or((0, 0));
+            let point = apply_rotation(*placed, offset);
+            let pin = component
+                .part
+                .as_ref()
+                .and_then(|part| part.pins.get(endpoint.pin.0 as usize))
+                .map_or_else(|| endpoint.pin.0.to_string(), |pin| pin.name.clone());
+            out.push((format!("{}.{pin}", component.refdes), point));
+        }
+    }
+    out
+}
+
+/// One test point's stub-length read: the pad-to-pad distance to the nearest
+/// pad on its net, and the side it was placed on.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TestPointStub {
+    pub refdes: String,
+    /// The nearest pin, as `U1.vdd_io`; absent when the net has no other pad.
+    pub nearest: Option<String>,
+    /// Pad-to-pad distance, millimetres. `f64::INFINITY` when there is no pad.
+    pub mm: f64,
+    pub layer: Layer,
+}
+
+/// The stub-length proxy for every placed test point.
+///
+/// A probe placed late is near its net, but the router still has to reach it;
+/// this measures the pad-to-pad distance an author would see on the board.
+#[must_use]
+pub fn test_point_stubs(board: &Board, placement: &Placement) -> Vec<TestPointStub> {
+    let pad_offsets = build_pad_offset_lookup(board);
+    let mut out = Vec::new();
+    for placed in &placement.components {
+        let Some(component) = board.component(placed.id) else {
+            continue;
+        };
+        if component.kind != "testpoint" {
+            continue;
+        }
+        let mut nearest: Option<(String, f64)> = None;
+        for net in &board.nets {
+            let Some(endpoint) = net
+                .endpoints
+                .iter()
+                .find(|endpoint| endpoint.component == placed.id)
+            else {
+                continue;
+            };
+            let probe = apply_rotation(
+                *placed,
+                pad_offsets
+                    .lookup(placed.id, endpoint.pin.0 as usize)
+                    .unwrap_or((0, 0)),
+            );
+            for other in &net.endpoints {
+                if other.component == placed.id {
+                    continue;
+                }
+                let Some(other_component) = board.component(other.component) else {
+                    continue;
+                };
+                if other_component.kind == "testpoint" {
+                    continue;
+                }
+                let Some(other_placed) = placement
+                    .components
+                    .iter()
+                    .find(|candidate| candidate.id == other.component)
+                else {
+                    continue;
+                };
+                let pad = apply_rotation(
+                    *other_placed,
+                    pad_offsets
+                        .lookup(other.component, other.pin.0 as usize)
+                        .unwrap_or((0, 0)),
+                );
+                let mm = synth_geometry::nm_to_mm(probe.x_nm - pad.x_nm)
+                    .hypot(synth_geometry::nm_to_mm(probe.y_nm - pad.y_nm));
+                let pin = other_component
+                    .part
+                    .as_ref()
+                    .and_then(|part| part.pins.get(other.pin.0 as usize))
+                    .map_or_else(|| other.pin.0.to_string(), |pin| pin.name.clone());
+                let label = format!("{}.{pin}", other_component.refdes);
+                if nearest.as_ref().is_none_or(|(_, best)| mm < *best) {
+                    nearest = Some((label, mm));
+                }
+            }
+        }
+        out.push(TestPointStub {
+            refdes: component.refdes.clone(),
+            nearest: nearest.as_ref().map(|(label, _)| label.clone()),
+            mm: nearest.map_or(f64::INFINITY, |(_, mm)| mm),
+            layer: placed.layer,
+        });
+    }
+    out
+}
+
+/// A test point with a net is a probe; a netless one is board furniture and
+/// already placed by [`place_board_features`].
+fn is_wired_test_point(board: &Board, id: ComponentId) -> bool {
+    board.component(id).is_some_and(|component| {
+        component.kind == "testpoint"
+            && board.nets.iter().any(|net| {
+                net.endpoints
+                    .iter()
+                    .any(|endpoint| endpoint.component == id)
+            })
+    })
+}
+
 /// The flush line each placed hard-hinted connector fixes on its edge.
 ///
 /// Edges 0/1 keep the smallest minimum (the line furthest out), edges 2/3 the
@@ -3489,7 +4113,7 @@ fn flush_bounds_of_placements(
         }
         let rect = sidecar_courtyard_rect(board, component, placed);
         let copper = exported_pad_bounds(component, placed).unwrap_or(rect);
-        let flush = connector_reach(rect, copper);
+        let flush = mating_reach(component, placed, rect, copper);
         let Some(side) = component
             .placement_hint
             .as_ref()
@@ -3697,6 +4321,65 @@ fn place_with_outline<S: ::std::hash::BuildHasher>(
     pinned: &PinnedPlacements,
     seed_mode: SeedMode,
 ) -> Result<Placement, PlaceError> {
+    // Test points stay in the packing order while they fit, so a board that
+    // already places is unchanged. Only a failed solve retries with the probes
+    // deferred, which is what removes them from the board's feasibility: a
+    // probe can no longer be the reason the circuit does not place.
+    match place_with_outline_impl(
+        board,
+        board_outline,
+        courtyards_mm,
+        rotation_overrides,
+        tighten_outline,
+        usable_margin_mm,
+        seed,
+        pinned,
+        seed_mode,
+        false,
+    ) {
+        Ok(placement) => Ok(placement),
+        Err(error) => {
+            if !board
+                .components
+                .iter()
+                .any(|component| is_wired_test_point(board, component.id))
+            {
+                return Err(error);
+            }
+            place_with_outline_impl(
+                board,
+                board_outline,
+                courtyards_mm,
+                rotation_overrides,
+                tighten_outline,
+                usable_margin_mm,
+                seed,
+                pinned,
+                seed_mode,
+                true,
+            )
+        }
+    }
+}
+
+/// [`place_with_outline`], with the probe deferral chosen by the caller.
+///
+/// `defer_probes` takes every wired test point out of the solve and places it
+/// after the circuit: the retry for a board the as-written order could not
+/// pack.
+#[allow(clippy::too_many_arguments)]
+fn place_with_outline_impl<S: ::std::hash::BuildHasher>(
+    board: &Board,
+    board_outline: Rect,
+    courtyards_mm: &[(ComponentId, (f64, f64), (f64, f64))],
+    rotation_overrides: &std::collections::HashMap<ComponentId, synth_geometry::Rotation, S>,
+    tighten_outline: bool,
+    usable_margin_mm: f64,
+    seed: u64,
+    pinned: &PinnedPlacements,
+    seed_mode: SeedMode,
+    defer_probes: bool,
+) -> Result<Placement, PlaceError> {
     use synth_geometry::nm_to_mm;
     let mut resolved_rotation_overrides: std::collections::HashMap<
         ComponentId,
@@ -3825,6 +4508,17 @@ fn place_with_outline<S: ::std::hash::BuildHasher>(
     let (all_components, board_features): (Vec<ComponentId>, Vec<ComponentId>) = all_components
         .into_iter()
         .partition(|&id| !is_netless_board_feature(board, id));
+
+    // On the retry, a wired test point is a probe: placed after the circuit,
+    // on any free cell, exactly like a board feature. A pinned one stays in
+    // the solver's pinned sets, which already keep it out of both searches.
+    let (all_components, test_points): (Vec<ComponentId>, Vec<ComponentId>) = if defer_probes {
+        all_components
+            .into_iter()
+            .partition(|&id| !is_wired_test_point(board, id) || pinned.contains_key(&id))
+    } else {
+        (all_components, Vec::new())
+    };
 
     let (order, mut passives): (Vec<ComponentId>, Vec<ComponentId>) = all_components
         .into_iter()
@@ -4229,14 +4923,14 @@ fn place_with_outline<S: ::std::hash::BuildHasher>(
                     if !net.endpoints.iter().any(|ep| ep.component == id) {
                         continue;
                     }
-                    let Some(anchor_endpoint) =
-                        net.endpoints.iter().find(|ep| ep.component == anchor.id)
-                    else {
+                    // The named pin, not merely the anchor's first pin on
+                    // the net: a sensor's vdd, vddio and csb can all sit on
+                    // one rail.
+                    let Some(anchor_endpoint) = net.endpoints.iter().find(|ep| {
+                        ep.component == anchor.id && anchor_pin.is_none_or(|pin| ep.pin == pin)
+                    }) else {
                         continue;
                     };
-                    if anchor_pin.is_some_and(|pin| anchor_endpoint.pin != pin) {
-                        continue;
-                    }
                     let Some(anchor_offset) =
                         pad_offsets.lookup(anchor.id, anchor_endpoint.pin.0 as usize)
                     else {
@@ -4405,6 +5099,25 @@ fn place_with_outline<S: ::std::hash::BuildHasher>(
                 .then(a.x_nm.cmp(&b.x_nm))
         });
 
+        // The part a hard `near` hint seats this passive beside. The halo
+        // below keeps a routing channel between neighbours; between a
+        // decoupling capacitor and the pin it decouples there is nothing to
+        // route through, so against its anchor only the courtyard counts.
+        let near_anchor = if is_passive && pad_extra_nm > 0 && !dense_connector_edge_override {
+            board
+                .component(id)
+                .and_then(|c| c.placement_hint.as_ref())
+                .filter(|h| h.priority == synth_ir::PlacementPriority::Hard)
+                .and_then(|h| h.near.as_deref())
+                .and_then(|near| resolve_near_target(board, near))
+                // Only a hint that names a pin sits the passive against that
+                // pin's pad; a component-level `near` still keeps the halo
+                // against its anchor, where there may be routing to do.
+                .and_then(|(anchor, pin)| pin.map(|_| anchor))
+        } else {
+            None
+        };
+
         let mut tried = 0_usize;
         let mut found: Option<Point> = None;
         let start_idx = grid_start_indices[order_idx];
@@ -4422,14 +5135,27 @@ fn place_with_outline<S: ::std::hash::BuildHasher>(
             // Centre-only on purpose: the strict test here costs secure_tracker
             // a routed net, and the strict gates in the passes after this one
             // already keep a courtyard from entering a keepout.
-            if placed.iter().all(|(_, _, r)| !candidate.intersects(r))
-                && !intersects_keepout(candidate, id, board, board_outline, |pid| {
-                    placed
-                        .iter()
-                        .find(|(placed_id, _, _)| *placed_id == pid)
-                        .map(|(_, _, r)| *r)
-                })
-            {
+            let tight = courtyard_rect_at_anchor(
+                *pt,
+                rotation,
+                unrot_half_w,
+                unrot_half_h,
+                courtyard_offset,
+                0,
+            );
+            if placed.iter().all(|(placed_id, _, r)| {
+                let own = if Some(*placed_id) == near_anchor {
+                    &tight
+                } else {
+                    &candidate
+                };
+                !own.intersects(r)
+            }) && !intersects_keepout(candidate, id, board, board_outline, |pid| {
+                placed
+                    .iter()
+                    .find(|(placed_id, _, _)| *placed_id == pid)
+                    .map(|(_, _, r)| *r)
+            }) {
                 found = Some(*pt);
                 grid_start_indices[order_idx] = cell_idx;
                 break;
@@ -4590,6 +5316,22 @@ fn place_with_outline<S: ::std::hash::BuildHasher>(
             &board_features,
             &courtyard_lookup,
             &courtyard_offset_lookup,
+        );
+        placements.sort_by_key(|p| p.id.0);
+    }
+
+    // The probes go last: the circuit has taken every cell it needs, so a
+    // probe can only land on what is left, and never makes the board
+    // unplaceable.
+    if !test_points.is_empty() {
+        place_test_points(
+            board,
+            &mut placements,
+            &test_points,
+            &courtyard_lookup,
+            &courtyard_offset_lookup,
+            usable,
+            board_outline,
         );
         placements.sort_by_key(|p| p.id.0);
     }
@@ -7274,6 +8016,23 @@ pub fn describe_placement(board: &Board, placement: &Placement) -> PlacementDesc
         (distance, t)
     };
     let mut functional_warnings = Vec::new();
+    // A probe on the bottom side is legal (the placer only does that when the
+    // top is full), but the author should know why it is not on top.
+    for placed in &placement.components {
+        if placed.layer == Layer::Bottom
+            && board.component(placed.id).is_some_and(|component| {
+                component.kind == "testpoint" && component.placement_hint.is_none()
+            })
+        {
+            let refdes = board.component(placed.id).map_or_else(
+                || format!("#{}", placed.id.0),
+                |component| component.refdes.clone(),
+            );
+            functional_warnings.push(format!(
+                "{refdes} is on the bottom side; no top-side cell was free for it"
+            ));
+        }
+    }
     let mut visual_findings = Vec::new();
     let mut recommended_actions = Vec::new();
     let rp2350_id = board.components.iter().find_map(|component| {
@@ -7364,6 +8123,9 @@ pub fn describe_placement(board: &Board, placement: &Placement) -> PlacementDesc
     // before spending time in the router. This also catches relative sidecar
     // overrides that move a component into an otherwise legal automatic slot.
     let mut courtyard_rects = Vec::with_capacity(placement.components.len());
+    let mut courtyard_layers = Vec::with_capacity(placement.components.len());
+    let mut courtyard_both_sides = Vec::with_capacity(placement.components.len());
+    let mut courtyard_is_probe = Vec::with_capacity(placement.components.len());
     for placed in &placement.components {
         let Some(component) = board.component(placed.id) else {
             continue;
@@ -7384,6 +8146,9 @@ pub fn describe_placement(board: &Board, placement: &Placement) -> PlacementDesc
                 mm_to_nm(rotated_height) / 2,
             ),
         ));
+        courtyard_layers.push(placed.layer);
+        courtyard_both_sides.push(occupies_both_sides(board, placed));
+        courtyard_is_probe.push(component.kind == "testpoint");
     }
 
     // A generic electrical-cluster shortcut may intentionally choose a
@@ -7485,10 +8250,39 @@ pub fn describe_placement(board: &Board, placement: &Placement) -> PlacementDesc
 
     for i in 0..courtyard_rects.len() {
         for j in (i + 1)..courtyard_rects.len() {
+            // A top and a bottom courtyard occupy different copper, unless one
+            // is drilled through (a through-hole connector, a mounting hole).
+            if courtyard_layers[i] != courtyard_layers[j]
+                && !courtyard_both_sides[i]
+                && !courtyard_both_sides[j]
+            {
+                continue;
+            }
             if courtyard_rects[i].1.intersects(&courtyard_rects[j].1) {
-                let overlap_warning = format!(
-                    "courtyard overlap: {} with {}; adjust placement before routing",
-                    courtyard_rects[i].0, courtyard_rects[j].0
+                let probe = (courtyard_is_probe[i] || courtyard_is_probe[j]).then_some(
+                    if courtyard_is_probe[i] {
+                        courtyard_rects[i].0
+                    } else {
+                        courtyard_rects[j].0
+                    },
+                );
+                let overlap_warning = probe.map_or_else(
+                    || {
+                        format!(
+                            "courtyard overlap: {} with {}; adjust placement before routing",
+                            courtyard_rects[i].0, courtyard_rects[j].0
+                        )
+                    },
+                    |probe| {
+                        format!(
+                            "{probe} has no free spot; its courtyard overlaps {}; move the neighbour or enlarge the board",
+                            if courtyard_is_probe[i] {
+                                courtyard_rects[j].0
+                            } else {
+                                courtyard_rects[i].0
+                            }
+                        )
+                    },
                 );
                 functional_warnings.push(overlap_warning.clone());
                 // A physical courtyard collision is not merely advisory:
@@ -7563,12 +8357,25 @@ pub fn describe_placement(board: &Board, placement: &Placement) -> PlacementDesc
         if !outside {
             continue;
         }
-        visual_findings.push(format!(
-            "courtyard for {refdes} extends outside the board outline; move it inside Edge.Cuts before routing"
-        ));
-        functional_warnings.push(format!(
-            "courtyard for {refdes} is outside the board outline"
-        ));
+        let probe = board
+            .components
+            .iter()
+            .find(|component| component.refdes == *refdes)
+            .is_some_and(|component| component.kind == "testpoint");
+        if probe {
+            let warning = format!(
+                "{refdes} has no free spot; its courtyard extends outside the board outline; enlarge the board or move the probe"
+            );
+            visual_findings.push(warning.clone());
+            functional_warnings.push(warning);
+        } else {
+            visual_findings.push(format!(
+                "courtyard for {refdes} extends outside the board outline; move it inside Edge.Cuts before routing"
+            ));
+            functional_warnings.push(format!(
+                "courtyard for {refdes} is outside the board outline"
+            ));
+        }
         let Some(component) = board.components.iter().find(|c| c.refdes == *refdes) else {
             continue;
         };
@@ -8785,7 +9592,7 @@ fn edge_overhang(
             // outline keeps from it, as in `outline_with_flush_connectors`.
             if let (Some(_), Some(component)) = (edge, component) {
                 let copper = exported_pad_bounds(component, p).unwrap_or(real);
-                return (edge, connector_reach(real, copper));
+                return (edge, mating_reach(component, p, real, copper));
             }
             let margin = component.map_or(0, |c| {
                 if synth_layout::is_board_feature_kind(&c.kind) {
@@ -10456,6 +11263,38 @@ mod tests {
     }
 
     #[test]
+    fn the_replace_fallback_never_returns_a_board_larger_than_the_declared_outline() {
+        let board = board_from_source(
+            r#"board "tight_hints" {
+                layers 2
+                outline 40mm x 60mm
+                component J1: connector "header_1x20" {
+                    placement_hint { edge: top priority: hard }
+                }
+                component U1: mcu "rp2350"
+                component C1: capacitor "c_generic_0603"
+                component C2: capacitor "c_generic_0603"
+                component C3: capacitor "c_generic_0603"
+                component R1: resistor "r_generic_0603"
+                component R2: resistor "r_generic_0603"
+                connect J1.p1 -> U1.vdd_io
+                connect U1.gnd -> C1.p2
+            }"#,
+            "tight_hints.synth",
+        );
+        if let Ok(placement) = replace_fallback(&board) {
+            let (w, h) = (
+                nm_to_mm(placement.board_outline.width_nm()),
+                nm_to_mm(placement.board_outline.height_nm()),
+            );
+            assert!(
+                w <= 40.0 + 1e-6 && h <= 60.0 + 1e-6,
+                "a declared outline is authoritative, got {w} x {h}"
+            );
+        }
+    }
+
+    #[test]
     fn replace_notes_are_silent_unless_the_seam_is_on() {
         let mut off = Vec::new();
         super::replace_note_to(&mut off, false, format_args!("REPLACE used"));
@@ -10512,12 +11351,40 @@ mod tests {
         board_from_source(&source, path)
     }
 
+    #[test]
+    fn only_a_single_pad_part_on_its_origin_goes_on_the_bottom() {
+        let board = load_board(
+            "../../qualification/class-a/protected-power-entry/protected_power_entry.synth",
+        );
+        let comp = |refdes: &str| {
+            board
+                .components
+                .iter()
+                .find(|c| c.refdes == refdes)
+                .expect("component")
+        };
+        assert_eq!(sidecar_layer(comp("TP1"), Some("bottom")), Layer::Bottom);
+        assert_eq!(sidecar_layer(comp("TP1"), Some("Bottom")), Layer::Bottom);
+        assert_eq!(sidecar_layer(comp("TP1"), Some("top")), Layer::Top);
+        assert_eq!(sidecar_layer(comp("TP1"), None), Layer::Top);
+        assert_eq!(
+            sidecar_layer(comp("TP1"), Some("botom")),
+            Layer::Top,
+            "a misspelt side keeps the part on top"
+        );
+        assert_eq!(
+            sidecar_layer(comp("R1"), Some("bottom")),
+            Layer::Top,
+            "a two-pad part is not mirrored to the bottom"
+        );
+    }
+
     /// Lower a SynthSpec source held in the test itself.
     ///
     /// No shipped design declares a mounting hole, a fiducial or a test point,
     /// so a board carrying the furniture cannot be exercised through a fixture
     /// file without adding one to the repository for the placer's sake alone.
-    fn board_from_source(source: &str, path: &str) -> Board {
+    pub(crate) fn board_from_source(source: &str, path: &str) -> Board {
         let file = path.to_string();
         let parse = synth_parser::parse(source, file.clone());
         let ast = parse.ast.as_ref().expect("parse");
@@ -10529,6 +11396,152 @@ mod tests {
         let resolved = synth_ir::resolve_imports(ast, &loader, &file);
         let lowered = synth_ir::lower(&resolved.program, &registry, &file);
         lowered.board.expect("board")
+    }
+
+    /// A board of hand-written parts: no KiCad footprint, so each courtyard
+    /// is its body plus the declared rim and centred on the origin, and no
+    /// pads join the reach.
+    fn mechanical_board(connector_extra: &str, hole: bool) -> Board {
+        let conn = format!(
+            "id = \"t_conn\"\nkind = \"connector\"\n\
+             [footprint_dimensions]\nwidth_mm = 9.64\nheight_mm = 6.62\n\
+             courtyard_margin_mm = 0.25\nmating_face = \"bottom\"\n{connector_extra}\n\
+             [[pins]]\nname = \"p1\"\nnumber = \"1\"\nelectrical_type = \"passive\"\n"
+        );
+        let res = "id = \"t_res\"\nkind = \"resistor\"\n\
+            [footprint_dimensions]\nwidth_mm = 1.6\nheight_mm = 0.8\n\
+            [[pins]]\nname = \"p1\"\nnumber = \"1\"\nelectrical_type = \"passive\"\n\
+            [[pins]]\nname = \"p2\"\nnumber = \"2\"\nelectrical_type = \"passive\"\n";
+        // An M2.5 hole as the irrigation board (#334) has it: a 2.7 mm drill
+        // inside a 6 mm keepout courtyard.
+        let hole_part = "id = \"t_hole\"\nkind = \"mounting_hole\"\n\
+            [footprint_dimensions]\nwidth_mm = 6.0\nheight_mm = 6.0\n";
+        let registry = synth_registry::load_from_strs(&[
+            ("t_conn.synth.toml", conn.as_str()),
+            ("t_res.synth.toml", res),
+            ("t_hole.synth.toml", hole_part),
+        ])
+        .expect("test parts must load");
+        let hole_line = if hole {
+            "component H1: mounting_hole \"t_hole\"\n"
+        } else {
+            ""
+        };
+        let source = format!(
+            "board \"b\" {{\n layers 2\n component J1: connector \"t_conn\"\n \
+             component R1: resistor \"t_res\"\n {hole_line} connect J1.p1 -> R1.p1\n}}\n"
+        );
+        let parsed = synth_parser::parse(&source, "mech.synth");
+        synth_ir::lower(&parsed.ast.expect("ast"), &registry, "mech.synth")
+            .board
+            .expect("board")
+    }
+
+    /// J1 sits below R1 with its courtyard reaching y = 20 mm; H1, when
+    /// present, is a corner mounting hole at the right, centred 1.5 mm inside
+    /// that line. Its 2.7 mm drill ends at 19.85 mm, on the board, but its
+    /// 6 mm keepout courtyard reaches 21.5 mm, past the connector: the
+    /// irrigation board's geometry in #334.
+    fn mechanical_placement(board: &Board) -> Placement {
+        let at = |refdes: &str, x: f64, y: f64| {
+            let component = board
+                .components
+                .iter()
+                .find(|c| c.refdes == refdes)
+                .expect(refdes);
+            ComponentPlacement {
+                id: component.id,
+                center: Point::new(mm_to_nm(x), mm_to_nm(y)),
+                rotation: Rotation::Zero,
+                layer: Layer::Top,
+            }
+        };
+        let mut components = vec![at("J1", 10.0, 20.0 - 3.56), at("R1", 10.0, 5.0)];
+        if board.components.iter().any(|c| c.refdes == "H1") {
+            components.push(at("H1", 25.0, 18.5));
+        }
+        Placement {
+            board_outline: Rect::new(Point::new(0, 0), Point::new(mm_to_nm(30.0), mm_to_nm(30.0))),
+            components,
+        }
+    }
+
+    /// A part that must overhang 0.6 to 1.0 mm docks so its plane does: the
+    /// edge comes in from the courtyard to 0.6 mm inside the plane.
+    #[test]
+    fn docking_targets_the_declared_mating_plane() {
+        let board = mechanical_board(
+            "mating_plane_offset_mm = 3.31\nmating_overhang_mm = [0.6, 1.0]",
+            false,
+        );
+        let mut placement = mechanical_placement(&board);
+        fit_outline_at(&board, &mut placement, mm_to_nm(1.0), mm_to_nm(1.0), true);
+        // Plane at 16.44 + 3.31 = 19.75 mm; the edge belongs at 19.15 mm.
+        assert_eq!(placement.board_outline.max.y_nm, mm_to_nm(19.75 - 0.6));
+    }
+
+    /// When the courtyard-flush edge already puts the plane in range the
+    /// declared plane changes nothing.
+    #[test]
+    fn a_plane_in_range_at_courtyard_flush_docks_as_before() {
+        let declared = mechanical_board(
+            "mating_plane_offset_mm = 3.31\nmating_overhang_mm = [-0.5, 0.5]",
+            false,
+        );
+        let plain = mechanical_board("", false);
+        let mut a = mechanical_placement(&declared);
+        let mut b = mechanical_placement(&plain);
+        fit_outline_at(&declared, &mut a, mm_to_nm(1.0), mm_to_nm(1.0), true);
+        fit_outline_at(&plain, &mut b, mm_to_nm(1.0), mm_to_nm(1.0), true);
+        assert_eq!(a.board_outline, b.board_outline);
+    }
+
+    /// A bottom-side connector has no declared plane yet: the exporter does
+    /// not mirror bottom-side footprints, so the plane is left to the
+    /// courtyard check instead of being placed on the wrong side.
+    #[test]
+    fn a_bottom_side_connector_has_no_mating_plane() {
+        let board = mechanical_board(
+            "mating_plane_offset_mm = 3.31\nmating_overhang_mm = [0.6, 1.0]",
+            false,
+        );
+        let placement = mechanical_placement(&board);
+        let j1 = board
+            .components
+            .iter()
+            .find(|c| c.refdes == "J1")
+            .expect("J1");
+        let mut placed = placement
+            .components
+            .iter()
+            .find(|p| p.id == j1.id)
+            .copied()
+            .expect("J1 placed");
+        assert!(floorplan::mating_plane(j1, &placed).is_some());
+        placed.layer = Layer::Bottom;
+        assert!(floorplan::mating_plane(j1, &placed).is_none());
+    }
+
+    /// #334: a mounting hole's keepout must not hold the edge out past a
+    /// connector docked to that edge. The hole's courtyard reaches 21.5 mm,
+    /// its drill only 19.85 mm; the connector's courtyard ends at 20 mm and
+    /// that is the edge.
+    #[test]
+    fn a_mounting_hole_rim_does_not_hold_a_docked_connector_off_the_edge() {
+        let mut board = mechanical_board("", true);
+        let j1 = board
+            .components
+            .iter_mut()
+            .find(|c| c.refdes == "J1")
+            .expect("J1");
+        j1.placement_hint = Some(synth_ir::PlacementConstraint {
+            edge: Some(synth_ir::PlacementEdge::Bottom),
+            priority: synth_ir::PlacementPriority::Hard,
+            ..synth_ir::PlacementConstraint::default()
+        });
+        let mut placement = mechanical_placement(&board);
+        fit_outline_at(&board, &mut placement, mm_to_nm(1.0), mm_to_nm(1.0), true);
+        assert_eq!(placement.board_outline.max.y_nm, mm_to_nm(20.0));
     }
 
     #[test]
@@ -11667,6 +12680,58 @@ board "near" {
                 .any(|a| a.action == "keep_courtyard_inside_board"),
             "expected a keep_courtyard_inside_board recommendation, got {:?}",
             desc.visual_review.recommended_actions
+        );
+    }
+
+    /// A bottom-side part under a through-hole connector shares its drill, so
+    /// the cross-layer skip must not hide it; two plain parts on opposite
+    /// sides still do not collide.
+    #[test]
+    fn a_bottom_part_under_a_through_hole_connector_is_reported() {
+        let board = crate::tests::board_from_source(
+            r#"board "both_sides" {
+                layers 2
+                component J1: connector "header_1x20"
+                component R1: resistor "r_generic_0603"
+                component R2: resistor "r_generic_0603"
+            }"#,
+            "both_sides.synth",
+        );
+        let placement = place(&board).expect("place");
+        let overlaps = |placement: &Placement| {
+            describe_placement(&board, placement)
+                .visual_review
+                .findings
+                .iter()
+                .any(|f| f.contains("courtyard overlap"))
+        };
+        let index = |refdes: &str| {
+            let id = board
+                .components
+                .iter()
+                .find(|c| c.refdes == refdes)
+                .expect("component")
+                .id;
+            placement
+                .components
+                .iter()
+                .position(|p| p.id == id)
+                .expect("placed")
+        };
+        let mut under_connector = placement.clone();
+        under_connector.components[index("R1")].center = placement.components[index("J1")].center;
+        under_connector.components[index("R1")].layer = synth_geometry::Layer::Bottom;
+        assert!(
+            overlaps(&under_connector),
+            "a drilled part occupies both sides"
+        );
+
+        let mut opposite_sides = placement.clone();
+        opposite_sides.components[index("R2")].center = placement.components[index("R1")].center;
+        opposite_sides.components[index("R2")].layer = synth_geometry::Layer::Bottom;
+        assert!(
+            !overlaps(&opposite_sides),
+            "plain parts on two sides are fine"
         );
     }
 
@@ -13897,7 +14962,7 @@ board "near" {
             }"#,
             "fixed_outline.synth",
         );
-        let expected = board.outline.expect("declared outline");
+        let expected = board.outline.clone().expect("declared outline");
         let placement = place(&board).expect("place");
         assert_eq!(placement.board_outline.width_nm(), expected.width.0);
         assert_eq!(placement.board_outline.height_nm(), expected.height.0);
@@ -13919,7 +14984,7 @@ board "near" {
             }"#,
             "fixed_outline_sweep.synth",
         );
-        let expected = board.outline.expect("declared outline");
+        let expected = board.outline.clone().expect("declared outline");
         let placement = place_with_export_sweep(&board).expect("place");
         assert_eq!(placement.board_outline.min.x_nm, 0);
         assert_eq!(placement.board_outline.min.y_nm, 0);
@@ -13943,7 +15008,7 @@ board "near" {
             }"#,
             "fixed_outline_finish.synth",
         );
-        let expected = board.outline.expect("declared outline");
+        let expected = board.outline.clone().expect("declared outline");
         let mut placement = place(&board).expect("place");
         finish_default_placement(&board, &mut placement, false);
         assert_eq!(placement.board_outline.min.x_nm, 0);
@@ -14431,6 +15496,7 @@ board "near" {
             components: [(
                 "C2".to_string(),
                 synth_layout::sidecar::SidecarPlacement {
+                    layer: None,
                     x: synth_geometry::nm_to_mm(victim.center.x_nm),
                     y: synth_geometry::nm_to_mm(victim.center.y_nm),
                     rotation: 0,
@@ -14491,6 +15557,7 @@ board "near" {
             (
                 refdes.to_string(),
                 synth_layout::sidecar::SidecarPlacement {
+                    layer: None,
                     x: synth_geometry::nm_to_mm(center.x_nm),
                     y: synth_geometry::nm_to_mm(center.y_nm),
                     rotation: 0,
@@ -14662,6 +15729,145 @@ board "near" {
                 compacted
             },
             "setup: compaction changes this board"
+        );
+    }
+
+    /// A sidecar that covers every part on a board with a declared outline is
+    /// the placement: the shortcut returns the pinned coordinates without
+    /// running the solver, so a contradicting DSL hint cannot move them.
+    #[test]
+    fn a_full_sidecar_is_placed_verbatim_and_outranks_dsl_hints() {
+        let board = board_from_source(
+            r#"board "sidecar_full" {
+                layers 2
+                outline 40mm x 30mm
+                component U1: ic "stm32g030k8_lqfp32" {
+                    placement_hint { region centre priority: hard }
+                }
+                component R1: resistor "r_generic_0603" {
+                    placement_hint { edge left priority: hard }
+                }
+            }"#,
+            "sidecar_full.synth",
+        );
+        let path = std::env::temp_dir().join(format!(
+            "synth-place-full-sidecar-{}.toml",
+            std::process::id()
+        ));
+        std::fs::write(
+            &path,
+            "schema_version = 2\n\n\
+             [components.U1]\nx = 12.0\ny = 11.0\nrotation = 90\nsource = \"human_drag\"\npriority = \"hard\"\n\n\
+             [components.R1]\nx = 30.0\ny = 20.0\nrotation = 0\nsource = \"human_drag\"\npriority = \"hard\"\n",
+        )
+        .expect("sidecar TOML written");
+
+        let placement = place_with_sidecar(&board, Some(&path)).expect("place");
+        std::fs::remove_file(&path).ok();
+
+        for (refdes, x, y, rotation) in [
+            ("U1", 12.0, 11.0, Rotation::Ninety),
+            ("R1", 30.0, 20.0, Rotation::Zero),
+        ] {
+            let component = board
+                .components
+                .iter()
+                .find(|component| component.refdes == refdes)
+                .expect("component");
+            let placed = placement
+                .components
+                .iter()
+                .find(|placed| placed.id == component.id)
+                .expect("placed");
+            // The sidecar is footprint-origin millimetres; the placement
+            // stores the courtyard centre.
+            let origin = footprint_origin(
+                component.part.as_ref(),
+                &ComponentPlacement {
+                    id: component.id,
+                    center: placed.center,
+                    rotation: placed.rotation,
+                    layer: placed.layer,
+                },
+            );
+            assert_eq!(placed.rotation, rotation, "{refdes} rotation");
+            assert!(
+                (nm_to_mm(origin.x_nm) - x).abs() < 0.001
+                    && (nm_to_mm(origin.y_nm) - y).abs() < 0.001,
+                "{refdes} at ({:.3}, {:.3}) instead of ({x}, {y})",
+                nm_to_mm(origin.x_nm),
+                nm_to_mm(origin.y_nm)
+            );
+        }
+    }
+
+    /// A sidecar written before a part was added is stale: its entries still
+    /// pin, and the parts it does not name are solved normally.
+    #[test]
+    fn a_stale_sidecar_leaves_the_missing_parts_to_the_solver() {
+        let board = board_from_source(
+            r#"board "sidecar_stale" {
+                layers 2
+                outline 40mm x 30mm
+                component U1: ic "stm32g030k8_lqfp32"
+                component R1: resistor "r_generic_0603"
+                component R2: resistor "r_generic_0603"
+            }"#,
+            "sidecar_stale.synth",
+        );
+        let path = std::env::temp_dir().join(format!(
+            "synth-place-stale-sidecar-{}.toml",
+            std::process::id()
+        ));
+        std::fs::write(
+            &path,
+            "schema_version = 2\n\n[components.U1]\nx = 12.0\ny = 11.0\nrotation = 0\nsource = \"human_drag\"\npriority = \"hard\"\n",
+        )
+        .expect("sidecar TOML written");
+
+        let placement = place_with_sidecar(&board, Some(&path)).expect("place");
+        std::fs::remove_file(&path).ok();
+
+        assert_eq!(placement.components.len(), board.components.len());
+        for refdes in ["R1", "R2"] {
+            let component = board
+                .components
+                .iter()
+                .find(|component| component.refdes == refdes)
+                .expect("component");
+            assert!(
+                placement
+                    .components
+                    .iter()
+                    .any(|placed| placed.id == component.id),
+                "{refdes} missing from the placement"
+            );
+        }
+        let u1 = board
+            .components
+            .iter()
+            .find(|component| component.refdes == "U1")
+            .expect("U1");
+        let placed = placement
+            .components
+            .iter()
+            .find(|placed| placed.id == u1.id)
+            .expect("U1 placed");
+        let origin = footprint_origin(
+            u1.part.as_ref(),
+            &ComponentPlacement {
+                id: u1.id,
+                center: placed.center,
+                rotation: placed.rotation,
+                layer: placed.layer,
+            },
+        );
+        assert!(
+            (nm_to_mm(origin.x_nm) - 12.0).abs() < 0.001
+                && (nm_to_mm(origin.y_nm) - 11.0).abs() < 0.001,
+            "the named part stays pinned at ({:.3}, {:.3})",
+            nm_to_mm(origin.x_nm),
+            nm_to_mm(origin.y_nm)
         );
     }
 
@@ -15698,5 +16904,260 @@ board "near" {
                 );
             }
         }
+    }
+
+    /// Eleven probes around a dense circuit: the probes must not compete for
+    /// the cells the circuit needs, and each must sit near its net.
+    #[test]
+    fn eleven_test_points_place_on_a_tight_canvas() {
+        let probes = (1..=11).fold(String::new(), |mut probes, n| {
+            use std::fmt::Write as _;
+            let _ = write!(
+                probes,
+                "\n        component TP{n}: testpoint \"testpoint_pad_1_5\""
+            );
+            probes
+        });
+        let resistors = (1..=12).fold(String::new(), |mut parts, n| {
+            use std::fmt::Write as _;
+            let _ = write!(
+                parts,
+                "\n        component R{n}: resistor \"r_generic_0603\""
+            );
+            parts
+        });
+        let connects = (1..=11).fold(String::new(), |mut connects, n| {
+            use std::fmt::Write as _;
+            let _ = write!(connects, "\n        connect U1.iovdd -> TP{n}.p1");
+            connects
+        });
+        let board = board_from_source(
+            &format!(
+                "board \"probes\" {{
+        layers 2
+        outline 36mm x 36mm
+        component U1: mcu \"rp2350\"{probes}{resistors}{connects}
+    }}"
+            ),
+            "probes.synth",
+        );
+        let placement = place(&board).expect("a board of probes places");
+        assert_eq!(placement.components.len(), board.components.len());
+
+        // Stated budget: a probe is meant to sit beside what it measures, not
+        // merely somewhere on the board.
+        let stubs = test_point_stubs(&board, &placement);
+        assert_eq!(stubs.len(), 11, "{stubs:?}");
+        for stub in &stubs {
+            println!(
+                "{} -> {} at {:.1} mm ({:?})",
+                stub.refdes,
+                stub.nearest.as_deref().unwrap_or("no pad"),
+                stub.mm,
+                stub.layer
+            );
+            assert!(
+                stub.mm <= 22.0,
+                "{} is {:.1} mm from {}; the budget is 22 mm",
+                stub.refdes,
+                stub.mm,
+                stub.nearest.as_deref().unwrap_or("no pad")
+            );
+        }
+    }
+
+    /// A probe's own hint is kept: an `edge: left` probe lands in the left
+    /// band even when the middle of the board is free.
+    #[test]
+    fn a_hinted_test_point_keeps_its_edge() {
+        let board = board_from_source(
+            r#"board "probe_hint" {
+                layers 2
+                outline 40mm x 30mm
+                component U1: ic "stm32g030k8_lqfp32"
+                component TP1: testpoint "testpoint_pad_1_5" {
+                    placement_hint { edge: left priority: hard }
+                }
+                connect U1.vdd -> TP1.p1
+            }"#,
+            "probe_hint.synth",
+        );
+        let placement = place(&board).expect("place");
+        let tp = board
+            .components
+            .iter()
+            .find(|component| component.refdes == "TP1")
+            .expect("TP1");
+        let placed = placement
+            .components
+            .iter()
+            .find(|placed| placed.id == tp.id)
+            .expect("TP1 placed");
+        let width_mm = synth_geometry::nm_to_mm(placement.board_outline.width_nm());
+        assert!(
+            synth_geometry::nm_to_mm(placed.center.x_nm) <= width_mm / 3.0,
+            "TP1 at x={:.1} mm on a {width_mm:.1} mm board ignored its left edge hint",
+            synth_geometry::nm_to_mm(placed.center.x_nm),
+        );
+    }
+
+    /// No probe courtyard overlaps another courtyard on its own side, and no
+    /// probe sits over a mounting hole on either side.
+    #[test]
+    fn test_points_clear_courtyards_and_mounting_holes() {
+        let board = board_from_source(
+            r#"board "probe_clear" {
+                layers 2
+                outline 40mm x 34mm
+                component U1: ic "stm32g030k8_lqfp32"
+                component H1: mounting_hole "mounting_hole_m2_5"
+                component TP1: testpoint "testpoint_pad_1_5"
+                component TP2: testpoint "testpoint_pad_1_5"
+                component TP3: testpoint "testpoint_pad_1_5"
+                component TP4: testpoint "testpoint_pad_1_5"
+                connect U1.vdd -> TP1.p1
+                connect U1.vdd -> TP2.p1
+                connect U1.vdd -> TP3.p1
+                connect U1.vdd -> TP4.p1
+            }"#,
+            "probe_clear.synth",
+        );
+        let placement = place(&board).expect("place");
+        let courtyards = authoritative_courtyards(&board, &placement);
+        let hole = board
+            .components
+            .iter()
+            .find(|component| component.refdes == "H1")
+            .expect("H1");
+        let hole_rect = courtyards[placement
+            .components
+            .iter()
+            .position(|placed| placed.id == hole.id)
+            .expect("H1 placed")];
+        for (index, placed) in placement.components.iter().enumerate() {
+            let Some(component) = board.component(placed.id) else {
+                continue;
+            };
+            if component.kind != "testpoint" {
+                continue;
+            }
+            assert!(
+                !courtyards[index].intersects(&hole_rect),
+                "{} overlaps the mounting hole",
+                component.refdes
+            );
+            for (other_index, other) in placement.components.iter().enumerate() {
+                if index == other_index || other.layer != placed.layer {
+                    continue;
+                }
+                let Some(other_component) = board.component(other.id) else {
+                    continue;
+                };
+                if other_component.kind == "testpoint" {
+                    continue;
+                }
+                assert!(
+                    !courtyards[index].intersects(&courtyards[other_index]),
+                    "{} overlaps {} on {:?}",
+                    component.refdes,
+                    other_component.refdes,
+                    placed.layer
+                );
+            }
+        }
+    }
+
+    /// With no free cell the probe is still placed and the review names it;
+    /// the probe pass itself never returns an error.
+    #[test]
+    fn a_test_point_with_no_free_cell_warns_instead_of_failing() {
+        let board = board_from_source(
+            r#"board "probe_nowhere" {
+                layers 2
+                outline 6mm x 6mm
+                component TP1: testpoint "testpoint_pad_1_5"
+            }"#,
+            "probe_nowhere.synth",
+        );
+        let tp = board
+            .components
+            .iter()
+            .find(|component| component.refdes == "TP1")
+            .expect("TP1");
+        let (w_mm, h_mm) =
+            synth_layout::pcb_courtyard_geometry_for_part(tp.part.as_ref().expect("part")).1;
+        let lookup = std::collections::HashMap::from([(
+            tp.id,
+            (
+                w_mm + default_part_margin_mm(),
+                h_mm + default_part_margin_mm(),
+            ),
+        )]);
+        let offsets = std::collections::HashMap::from([(tp.id, PLACEMENT_COURTYARD_OFFSET_MM)]);
+        // A usable rect smaller than the probe's own courtyard: no cell can
+        // hold it, which is the no-free-spot case.
+        let usable = Rect::new(Point::new(0, 0), Point::new(mm_to_nm(3.0), mm_to_nm(3.0)));
+        let mut placements = Vec::new();
+        place_test_points(
+            &board,
+            &mut placements,
+            &[tp.id],
+            &lookup,
+            &offsets,
+            usable,
+            usable,
+        );
+        assert_eq!(placements.len(), 1, "the probe is placed anyway");
+        let placement = Placement {
+            board_outline: usable,
+            components: placements,
+        };
+        let warnings = describe_placement(&board, &placement).functional_warnings;
+        assert!(
+            warnings
+                .iter()
+                .any(|warning| warning.contains("TP1") && warning.contains("no free spot")),
+            "{warnings:?}"
+        );
+    }
+
+    #[test]
+    fn placing_the_same_board_twice_gives_the_same_test_point_positions() {
+        let board = board_from_source(
+            r#"board "probe_twice" {
+                layers 2
+                outline 34mm x 30mm
+                component U1: ic "stm32g030k8_lqfp32"
+                component TP1: testpoint "testpoint_pad_1_5"
+                component TP2: testpoint "testpoint_pad_1_5"
+                component TP3: testpoint "testpoint_pad_1_5"
+                connect U1.vdd -> TP1.p1
+                connect U1.vdd -> TP2.p1
+                connect U1.vdd -> TP3.p1
+            }"#,
+            "probe_twice.synth",
+        );
+        let first = place(&board).expect("first");
+        let second = place(&board).expect("second");
+        let positions = |placement: &Placement| -> Vec<(String, i64, i64, Layer)> {
+            placement
+                .components
+                .iter()
+                .filter_map(|placed| {
+                    board
+                        .component(placed.id)
+                        .filter(|component| component.kind == "testpoint")
+                        .map(|component| {
+                            (
+                                component.refdes.clone(),
+                                placed.center.x_nm,
+                                placed.center.y_nm,
+                                placed.layer,
+                            )
+                        })
+                })
+                .collect()
+        };
+        assert_eq!(positions(&first), positions(&second));
     }
 }

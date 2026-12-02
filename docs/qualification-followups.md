@@ -21,7 +21,8 @@ release. Remaining release blockers:
    converter stability, derating, switch-node/EMI, grounding/feedback or
    power-good behaviour.
 
-Until the rest close, the board stays `experimental`.
+Until the rest close, the board stays `experimental` and `QUALIFICATION.md`
+says so.
 
 ## Class A I2C sensor node (#423)
 

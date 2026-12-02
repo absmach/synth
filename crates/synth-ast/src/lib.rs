@@ -73,6 +73,7 @@ pub enum StatementAst {
     Stackup(StackupStmt),
     Requires(RequiresStmt),
     NoConnect(NoConnectStmt),
+    GroundDomain(GroundDomainStmt),
 }
 
 impl StatementAst {
@@ -106,6 +107,7 @@ impl StatementAst {
             StatementAst::Stackup(s) => s.span,
             StatementAst::Requires(s) => s.span,
             StatementAst::NoConnect(s) => s.span,
+            StatementAst::GroundDomain(s) => s.span,
         }
     }
 }
@@ -201,6 +203,9 @@ pub struct SchematicStmt {
 pub struct OutlineStmt {
     pub width: ValueWithUnit,
     pub height: ValueWithUnit,
+    /// The stated reason for the fixed size (`reason "<text>"`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
     pub span: Span,
 }
 
@@ -573,6 +578,21 @@ pub struct ParamDeclAst {
     pub ty: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default: Option<ValueWithUnit>,
+    /// `fixed`: the value is part of the reference the module copies.
+    /// Overriding it at a `use` needs a `deviation "reason"`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fixed: bool,
+    pub span: Span,
+}
+
+/// A recorded exception to a reference module: `deviation "reason"`, either
+/// on one parameter override (`c_out = 47uF deviation "…"`) or on the whole
+/// instance.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeviationAst {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub param: Option<String>,
+    pub reason: String,
     pub span: Span,
 }
 
@@ -627,6 +647,9 @@ pub struct UseStmt {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub params: Vec<(String, ValueWithUnit)>,
     pub bindings: Vec<PortBindingAst>,
+    /// Exceptions recorded against the module (`deviation "reason"`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub deviations: Vec<DeviationAst>,
     pub span: Span,
 }
 
@@ -677,6 +700,40 @@ pub struct PowerDeclAst {
     pub netclass: Option<String>,
     #[serde(default)]
     pub endpoints: Vec<EndpointAst>,
+    pub span: Span,
+}
+
+/// A declared ground domain (absmach/synth#464):
+///
+/// ```text
+/// ground_domain AGND {
+///   join R_GND
+///   crossing ADC_SCLK stitch C20
+///   crossing ADC_DOUT stitch join
+/// }
+/// ```
+///
+/// The domain is its ground net. `join` names the one part (a net tie or a
+/// 0 Ω link) that bridges it to another ground. Each `crossing` names a
+/// signal that runs between this domain and another, and how its return
+/// current crosses: over the `join`, or through a stitching part (a
+/// capacitor between the two grounds).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GroundDomainStmt {
+    pub net: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub join: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub crossings: Vec<GroundCrossingAst>,
+    pub span: Span,
+}
+
+/// `crossing <net> stitch <join | refdes>` inside a `ground_domain`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GroundCrossingAst {
+    pub net: String,
+    /// `join`, or the reference designator of the stitching part.
+    pub stitch: String,
     pub span: Span,
 }
 
@@ -763,6 +820,22 @@ pub enum NetclassAttr {
     Layers {
         layers: Vec<String>,
     },
+    /// Working voltage of the class's nets (`voltage 12v`), overriding the
+    /// rail voltage power-domain inference finds. Voltage-aware clearance
+    /// (`E-SYNTH-DRC-025`) reads it.
+    Voltage(ValueWithUnit),
+    /// Whether the class's nets sit behind a fuse or eFuse: `protected` or
+    /// `unprotected`. An input-connector rail is unprotected by default and
+    /// gets the profile's extra clearance margin.
+    Protection {
+        protected: bool,
+    },
+    /// Length every net of the class is tuned to (`target_length 42mm`).
+    /// Without one the router tunes to the longest member or the reference.
+    TargetLength(ValueWithUnit),
+    /// The net the class is matched to (`reference "DQS_P"`), such as a byte
+    /// lane's strobe: the others are tuned to its length.
+    Reference(String),
 }
 
 /// `no_connect U1.L9, U1.J10`: pins that are intentionally unused. The

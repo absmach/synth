@@ -38,6 +38,11 @@ pub enum ExportError {
         #[source]
         source: serde_json::Error,
     },
+    #[error("could not serialize group boxes: {source}")]
+    SerializeGroups {
+        #[source]
+        source: serde_json::Error,
+    },
     #[error("could not serialize placement fitness: {source}")]
     SerializeFitness {
         #[source]
@@ -378,6 +383,7 @@ fn export_inner(
     // before) or one file per sheet boundary (large boards only).
     // The project file below lists every sheet, so it comes after.
     let global_layout = synth_layout::layout_with_sidecar(board, sidecars.schematic_path());
+    let group_boxes = global_layout.group_boxes.clone();
     let sheets =
         synth_layout::sheets::layout_sheets(board, global_layout, sidecars.schematic_path());
     let project_namespace = uuid_v5::project_namespace(&board.name);
@@ -391,13 +397,8 @@ fn export_inner(
         String::new(),
     ]];
     if sheets.len() > 1 {
-        for sheet in &sheets {
-            if let Some(name) = sheet.name.as_deref() {
-                sheet_entries.push(vec![
-                    crate::multisheet::sheet_uuid(&project_namespace, name).to_string(),
-                    crate::multisheet::sheet_filename(&stem, name),
-                ]);
-            }
+        for (_, uuid, file) in crate::multisheet::sheet_files(&stem, &project_namespace, &sheets) {
+            sheet_entries.push(vec![uuid.to_string(), file]);
         }
     }
     // Design variants (KiCad 10): the project file carries the variant
@@ -554,6 +555,7 @@ fn export_inner(
         warnings.extend(sheet_warnings);
         let schematic_text = schematic.to_string_pretty();
         write_file(&schematic_path, &schematic_text)?;
+        write_group_boxes(&out_dir.join(format!("{stem}.groups.json")), &group_boxes)?;
     } else {
         crate::multisheet::export_sheets(
             board,
@@ -571,10 +573,14 @@ fn export_inner(
     // different placement, making routing feedback and the delivered PCB
     // disagree. Repair/retry belongs to the agent loop; export is a
     // serialization boundary.
-    let placement = match placement_override {
-        Some(placement) => placement.clone(),
-        None => place_for_export(board, sidecars.placement_path(), allow_replace)
-            .map_err(|source| ExportError::Placement { source })?,
+    let placement = if let Some(placement) = placement_override {
+        placement.clone()
+    } else {
+        let (placement, placement_warnings) =
+            place_for_export_warned(board, sidecars.placement_path(), allow_replace)
+                .map_err(|source| ExportError::Placement { source })?;
+        warnings.extend(placement_warnings);
+        placement
     };
     let fitness_path = out_dir.join(format!("{stem}.fitness.json"));
     if std::env::var_os("SYNTH_EXPORT_FITNESS").is_some() {
@@ -700,6 +706,7 @@ pub fn export_schematic_only(
     let library_path = out_dir.join(format!("{stem}.kicad_sym"));
 
     let global_layout = synth_layout::layout_with_sidecar(board, schematic_sidecar);
+    let group_boxes = global_layout.group_boxes.clone();
     let sheets = synth_layout::sheets::layout_sheets(board, global_layout, schematic_sidecar);
     let project_namespace = uuid_v5::project_namespace(&board.name);
 
@@ -708,13 +715,8 @@ pub fn export_schematic_only(
         String::new(),
     ]];
     if sheets.len() > 1 {
-        for sheet in &sheets {
-            if let Some(name) = sheet.name.as_deref() {
-                sheet_entries.push(vec![
-                    crate::multisheet::sheet_uuid(&project_namespace, name).to_string(),
-                    crate::multisheet::sheet_filename(&stem, name),
-                ]);
-            }
+        for (_, uuid, file) in crate::multisheet::sheet_files(&stem, &project_namespace, &sheets) {
+            sheet_entries.push(vec![uuid.to_string(), file]);
         }
     }
     let variant_entries: Vec<serde_json::Value> = board
@@ -771,6 +773,7 @@ pub fn export_schematic_only(
         warnings.extend(sheet_warnings);
         let schematic_text = schematic.to_string_pretty();
         write_file(&schematic_path, &schematic_text)?;
+        write_group_boxes(&out_dir.join(format!("{stem}.groups.json")), &group_boxes)?;
     } else {
         crate::multisheet::export_sheets(
             board,
@@ -790,6 +793,25 @@ pub fn export_schematic_only(
         sheet_count,
         warnings,
     })
+}
+
+/// Write the layout's region boxes beside the schematic.
+///
+/// The visible outline is deduplicated across shared boundaries, so the cells
+/// cannot be recovered from the drawing. The schematic-quality tool reads this
+/// sidecar instead of scanning the sheet (absmach/synth#204).
+fn write_group_boxes(path: &Path, boxes: &[synth_layout::GroupBox]) -> Result<(), ExportError> {
+    let rows: Vec<[f64; 4]> = boxes
+        .iter()
+        .map(|b| [b.min_mm.0, b.min_mm.1, b.max_mm.0, b.max_mm.1])
+        .collect();
+    let doc = serde_json::json!({
+        "schema": "synth.schematic.groups.v1",
+        "boxes": rows,
+    });
+    let text = serde_json::to_string_pretty(&doc)
+        .map_err(|source| ExportError::SerializeGroups { source })?;
+    write_file(path, &text)
 }
 
 pub(crate) fn write_file(path: &Path, contents: &str) -> Result<(), ExportError> {
@@ -832,6 +854,16 @@ fn place_for_export(
     sidecar: Option<&Path>,
     allow_replace: bool,
 ) -> Result<synth_place::Placement, synth_place::PlaceError> {
+    place_for_export_warned(board, sidecar, allow_replace).map(|(placement, _)| placement)
+}
+
+/// [`place_for_export`] plus the warnings the placement earned: today, the
+/// hard hints the fallback ladder had to relax.
+fn place_for_export_warned(
+    board: &Board,
+    sidecar: Option<&Path>,
+    allow_replace: bool,
+) -> Result<(synth_place::Placement, Vec<synth_diagnostics::Diagnostic>), synth_place::PlaceError> {
     // Local experiment seam for the RePlAce params loop; production never sets
     // it. The route-free export still validates and fits the outline below.
     if allow_replace && synth_place::replace_enabled() && sidecar.is_none_or(|path| !path.exists())
@@ -841,7 +873,7 @@ fn place_for_export(
                 // Match the export candidate set: fit the tight rim before the
                 // PCB is serialized, or the score compares different outlines.
                 synth_place::finish_outline(board, &mut placement);
-                return Ok(placement);
+                return Ok((placement, Vec::new()));
             }
             // The solver already named its reason; its sweep is not the
             // export's default placement, so take that path below.
@@ -851,7 +883,7 @@ fn place_for_export(
             }
         }
     }
-    place_for_export_default(board, sidecar)
+    place_for_export_default_warned(board, sidecar)
 }
 
 /// The export's own route-free winner, ignoring the RePlAce seam.
@@ -859,6 +891,13 @@ fn place_for_export_default(
     board: &Board,
     sidecar: Option<&Path>,
 ) -> Result<synth_place::Placement, synth_place::PlaceError> {
+    place_for_export_default_warned(board, sidecar).map(|(placement, _)| placement)
+}
+
+fn place_for_export_default_warned(
+    board: &Board,
+    sidecar: Option<&Path>,
+) -> Result<(synth_place::Placement, Vec<synth_diagnostics::Diagnostic>), synth_place::PlaceError> {
     let has_sidecar = sidecar.is_some_and(Path::exists);
     // An auto-sized board without an author's floorplan is the margin/seed
     // sweep. The rules do the same work for every candidate, so generate the
@@ -868,22 +907,76 @@ fn place_for_export_default(
     // judge's 0.5 mm limit, because placement_key does not score the rules'
     // centring. One finish keeps the arrangement the key already chose.
     let finish_after = board.outline.is_none() && !has_sidecar;
-    let candidates = place_candidates(board, sidecar, !finish_after)?;
+    let candidates = place_candidates(board, sidecar, !finish_after);
+    let candidates = match candidates {
+        Ok(candidates) if !candidates.is_empty() => candidates,
+        // The candidate sweep failing used to end the export. The legal
+        // ladder is the fallback, and it costs nothing on a board the sweep
+        // already placed.
+        failed => {
+            // The same policy as `synth place`: a declared outline is kept
+            // and never grown, its hints may be relaxed, and a sidecar is the
+            // author's floorplan, so it gets no fallback.
+            if let Some(legal) = synth_place::fallback_placement(board, has_sidecar) {
+                if let Some(warning) = legal.relaxation_warning() {
+                    eprintln!("placement fallback: {warning}");
+                }
+                let warnings = legal
+                    .hard_hint_diagnostic(board, &board.name)
+                    .into_iter()
+                    .collect();
+                let mut placement = legal.placement;
+                synth_place::finish_outline(board, &mut placement);
+                return Ok((placement, warnings));
+            }
+            return Err(failed
+                .err()
+                .unwrap_or_else(|| synth_place::PlaceError::NoLegalPosition {
+                    refdes: board
+                        .components
+                        .first()
+                        .map_or_else(|| "board".to_string(), |component| component.refdes.clone()),
+                    board_w_mm: board.outline.as_ref().map_or(0.0, |o| o.width.to_mm()),
+                    board_h_mm: board.outline.as_ref().map_or(0.0, |o| o.height.to_mm()),
+                    tried: board.components.len(),
+                }));
+        }
+    };
     let (source, mut best) = candidates
         .into_iter()
         .min_by_key(|(source, placement)| placement_key(source, placement))
         .expect("the hinted placement is always a candidate");
     if finish_after {
         synth_place::finish_default_placement(&source, &mut best, has_sidecar);
-        synth_place::fit_outline_with_passive_margin_mm(
-            &source,
-            &mut best,
-            synth_place::tight_edge_margin_mm(&source),
-            synth_place::passive_edge_margin_mm(&source),
-        );
-        synth_place::trim_outline_to_grid(&source, &mut best);
+        let placed = best.clone();
+        // finish_outline runs the same tight/passive rim fit and grid trim as
+        // the export's other candidates, then the refine loop and compaction.
+        synth_place::finish_outline(&source, &mut best);
+        // A plane pad needs 1 mm of rim for its stitching via. Compaction can
+        // eat that on a small board, so keep the uncompacted fit rather than
+        // export a plane no via can reach.
+        if !pcb::plane_pad_rim_kept(&source, &best) {
+            best = placed;
+            synth_place::fit_outline_with_passive_margin_mm(
+                &source,
+                &mut best,
+                synth_place::tight_edge_margin_mm(&source),
+                synth_place::passive_edge_margin_mm(&source),
+            );
+            synth_place::trim_outline_to_grid(&source, &mut best);
+            // The fitted outline is the same placement the export would have
+            // written before compaction, so a plane pad it blocks fails the
+            // export with its own PlaneFanoutError. Say so here, so that error
+            // is not read as a compaction regression.
+            if !pcb::plane_pad_rim_kept(&source, &best) {
+                eprintln!(
+                    "note: a plane pad has no stitching-via room even on the uncompacted \
+                     outline; the export will report the pad"
+                );
+            }
+        }
     }
-    Ok(best)
+    Ok((best, Vec::new()))
 }
 
 /// Every placement the export chooses among, in a deterministic order.
@@ -1394,6 +1487,10 @@ fn design_rules(profile: &synth_drc::ManufacturerProfile, board: &Board) -> Stri
             );
         }
     }
+    // Spacing a net's working voltage needs past the flat floors
+    // (`E-SYNTH-DRC-025`), so KiCad's zone fill and DRC keep it too. Empty
+    // for a board with no such net.
+    rules.push_str(&synth_drc::voltage_clearance::kicad_rules(board, profile));
     // Length and skew budgets have no KiCad net-class field, so they become
     // custom rules. Without these a board handed to a person carries no trace
     // of the budget the source declared.

@@ -7,7 +7,9 @@ paths). These tests feed it small hand-written files, so they do not need
 kicad-cli.
 """
 
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -151,6 +153,21 @@ class RegionCoverage(unittest.TestCase):
     def test_score_carries_it(self):
         got = sq.score([], [], (100.0, 80.0), (), group_boxes=[(0, 0, 10, 20), (10, 0, 30, 10)])
         self.assertAlmostEqual(got["region_coverage"], 400.0 / 600.0, places=4)
+
+    def test_a_sidecar_gives_the_cells(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sch = Path(tmp) / "b.kicad_sch"
+            sch.write_text("(kicad_sch)")
+            (Path(tmp) / "b.groups.json").write_text(
+                json.dumps({"boxes": [[1.5, 2.5, 10.5, 20.5]]})
+            )
+            self.assertEqual(sq.group_boxes_for(sch, sch.read_text()), [(1.5, 2.5, 10.5, 20.5)])
+
+    def test_without_a_sidecar_the_drawn_boxes_are_used(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sch = Path(tmp) / "b.kicad_sch"
+            sch.write_text(sch_with_boxes((0, 0, 10, 20)))
+            self.assertEqual(sq.group_boxes_for(sch, sch.read_text()), [(0.0, 0.0, 10.0, 20.0)])
 
 
 # A page whose frame, inside the 20 mm margin and above the title block band, is

@@ -82,7 +82,229 @@ pub fn connector_orientation_issues(
     outline: Rect,
     placements: &[crate::ComponentPlacement],
 ) -> Vec<ConnectorOrientationIssue> {
+    edge_connectors(board, outline, placements)
+        .into_iter()
+        .filter(|found| found.placement.rotation != found.expected)
+        .map(|found| ConnectorOrientationIssue {
+            refdes: found.refdes,
+            edge: found.edge,
+            expected: found.expected,
+            actual: found.placement.rotation,
+        })
+        .collect()
+}
+
+/// A connector whose mating plane sits off the board edge it opens through by
+/// more than its footprint allows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConnectorDepthIssue {
+    pub refdes: String,
+    pub edge: BoardEdge,
+    /// Signed distance from the board edge to the mating plane, in nm.
+    /// Positive means the plane sits inside the board (recessed); negative
+    /// means it overhangs the edge.
+    pub offset_nm: i64,
+    /// Largest distance from the flush position the footprint allows, in nm.
+    pub tolerance_nm: i64,
+    /// Offset that puts the connector's courtyard flush with the edge, in nm.
+    pub flush_nm: i64,
+    /// How far to move the connector outward, toward and past `edge`, to put
+    /// its mating plane in the allowed range, in nm. Negative moves it in.
+    pub move_out_nm: i64,
+    /// The part declares `mating_plane_offset_mm`, so the plane position is
+    /// the registry's, not inferred from the courtyard.
+    pub declared: bool,
+    /// The allowed overhang range `[min, max]` past the edge, in nm, when
+    /// the part declares one.
+    pub overhang_range_nm: Option<(i64, i64)>,
+}
+
+/// A connector's declared mating plane in board coordinates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MatingPlane {
+    /// The board side the face points out of after rotation.
+    pub side: BoardEdge,
+    /// The plane's coordinate on the axis normal to `side`, in nm: `x` for
+    /// left/right, `y` for top/bottom.
+    pub coord_nm: i64,
+    /// Allowed overhang `[min, max]` past the edge, in nm.
+    pub overhang_nm: (i64, i64),
+}
+
+impl MatingPlane {
+    /// How far the plane sits past an edge of `outline` on its side, in nm.
+    /// Positive overhangs, negative is recessed.
+    #[must_use]
+    pub fn overhang_past(&self, outline: Rect) -> i64 {
+        match self.side {
+            BoardEdge::Top => outline.min.y_nm - self.coord_nm,
+            BoardEdge::Bottom => self.coord_nm - outline.max.y_nm,
+            BoardEdge::Left => outline.min.x_nm - self.coord_nm,
+            BoardEdge::Right => self.coord_nm - outline.max.x_nm,
+        }
+    }
+
+    /// Where the board edge must sit for the plane to overhang it by the
+    /// middle of its allowed range, on the plane's axis.
+    #[must_use]
+    pub fn target_edge_nm(&self) -> i64 {
+        let target = i64::midpoint(self.overhang_nm.0, self.overhang_nm.1);
+        match self.side {
+            BoardEdge::Top | BoardEdge::Left => self.coord_nm + target,
+            BoardEdge::Bottom | BoardEdge::Right => self.coord_nm - target,
+        }
+    }
+}
+
+/// The declared mating plane of a placed connector, if its part gives a
+/// `mating_face` and a `mating_plane_offset_mm`. The placement's centre is
+/// the courtyard centre; the offset is measured from the footprint origin.
+///
+/// Top side only. A bottom-side footprint is mirrored, which swaps a left or
+/// right face and moves the offset, and the exporter does not mirror
+/// bottom-side footprints yet (see `synth_kicad::pcb`), so no plane computed
+/// here would match the exported copper. A bottom-side connector gets `None`
+/// and keeps the courtyard-based depth check rather than a wrong plane.
+#[must_use]
+pub fn mating_plane(
+    component: &synth_ir::Component,
+    placement: &crate::ComponentPlacement,
+) -> Option<MatingPlane> {
+    if placement.layer != synth_geometry::Layer::Top {
+        return None;
+    }
+    let part = component.part.as_ref()?;
+    let dims = part.footprint_dimensions.as_ref()?;
+    let face = dims.mating_face?;
+    let offset_nm = synth_geometry::mm_to_nm(dims.mating_plane_offset_mm?);
+    let (lo, hi) = dims.mating_overhang_mm.map_or((0, 0), |[lo, hi]| {
+        (synth_geometry::mm_to_nm(lo), synth_geometry::mm_to_nm(hi))
+    });
+    let (ux, uy) = match face {
+        MatingFace::Top => (0_i64, -1_i64),
+        MatingFace::Right => (1, 0),
+        MatingFace::Bottom => (0, 1),
+        MatingFace::Left => (-1, 0),
+    };
+    let (dx, dy) = placement.rotation.rotate_offset(ux, uy);
+    let ((cx_mm, cy_mm), _) = synth_layout::pcb_courtyard_geometry_for_part(part);
+    let (ox, oy) = placement.rotation.rotate_offset(
+        synth_geometry::mm_to_nm(cx_mm),
+        synth_geometry::mm_to_nm(cy_mm),
+    );
+    let origin_x = placement.center.x_nm - ox;
+    let origin_y = placement.center.y_nm - oy;
+    let (side, coord_nm) = match (dx, dy) {
+        (0, -1) => (BoardEdge::Top, origin_y - offset_nm),
+        (0, _) => (BoardEdge::Bottom, origin_y + offset_nm),
+        (1, _) => (BoardEdge::Right, origin_x + offset_nm),
+        _ => (BoardEdge::Left, origin_x - offset_nm),
+    };
+    Some(MatingPlane {
+        side,
+        coord_nm,
+        overhang_nm: (lo, hi),
+    })
+}
+
+/// Smallest depth tolerance, in mm. It only absorbs grid rounding for a part
+/// that declares no courtyard margin.
+pub const MIN_DEPTH_TOLERANCE_MM: f64 = 0.05;
+
+/// Check that an edge-mounted connector's mating plane meets the board edge.
+///
+/// The plane is the connector body's face on its mating side. The courtyard is
+/// centred on the placement and the part's `courtyard_margin_mm` is the rim it
+/// adds around the body, so the plane sits one margin inside the courtyard
+/// edge. A connector whose courtyard is flush with the edge therefore has its
+/// plane one margin inside the board. The check allows the plane to be off
+/// that flush position by one margin either way, and by
+/// [`MIN_DEPTH_TOLERANCE_MM`] at least.
+///
+/// Only connectors that already face the right way are judged here. A
+/// connector that faces inward is reported by [`connector_orientation_issues`].
+#[must_use]
+pub fn connector_depth_issues(
+    board: &Board,
+    outline: Rect,
+    placements: &[crate::ComponentPlacement],
+) -> Vec<ConnectorDepthIssue> {
     let mut issues = Vec::new();
+    for found in edge_connectors(board, outline, placements) {
+        if found.placement.rotation != found.expected {
+            continue;
+        }
+        let min_tol = synth_geometry::mm_to_nm(MIN_DEPTH_TOLERANCE_MM);
+        if let Some(component) = board.component(found.placement.id)
+            && let Some(plane) = mating_plane(component, found.placement)
+        {
+            // The registry states where the plane is and how far past the
+            // edge it may sit: judge that, not the courtyard.
+            let overhang = plane.overhang_past(outline);
+            let (lo, hi) = plane.overhang_nm;
+            let move_out_nm = if overhang < lo - min_tol {
+                lo - overhang
+            } else if overhang > hi + min_tol {
+                hi - overhang
+            } else {
+                continue;
+            };
+            issues.push(ConnectorDepthIssue {
+                refdes: found.refdes,
+                edge: found.edge,
+                offset_nm: -overhang,
+                tolerance_nm: min_tol,
+                flush_nm: 0,
+                move_out_nm,
+                declared: true,
+                overhang_range_nm: Some((lo, hi)),
+            });
+            continue;
+        }
+        let margin_nm = synth_geometry::mm_to_nm(found.margin_mm);
+        let tolerance_nm = margin_nm.max(min_tol);
+        let (distance, half_depth) = match found.edge {
+            BoardEdge::Top => (found.placement.center.y_nm - outline.min.y_nm, found.half.1),
+            BoardEdge::Bottom => (outline.max.y_nm - found.placement.center.y_nm, found.half.1),
+            BoardEdge::Left => (found.placement.center.x_nm - outline.min.x_nm, found.half.0),
+            BoardEdge::Right => (outline.max.x_nm - found.placement.center.x_nm, found.half.0),
+        };
+        let offset_nm = distance - (half_depth - margin_nm);
+        if (offset_nm - margin_nm).abs() > tolerance_nm {
+            issues.push(ConnectorDepthIssue {
+                refdes: found.refdes,
+                edge: found.edge,
+                offset_nm,
+                tolerance_nm,
+                flush_nm: margin_nm,
+                move_out_nm: offset_nm - margin_nm,
+                declared: false,
+                overhang_range_nm: None,
+            });
+        }
+    }
+    issues
+}
+
+/// An edge-mounted connector with the edge it opens through resolved.
+struct EdgeConnector<'a> {
+    refdes: String,
+    placement: &'a crate::ComponentPlacement,
+    edge: BoardEdge,
+    expected: Rotation,
+    /// Rotation-aware courtyard half extents `(x, y)`, in nm.
+    half: (i64, i64),
+    margin_mm: f64,
+}
+
+/// Every connector that declares a mating face and counts as edge-mounted,
+/// with the edge it is judged against.
+fn edge_connectors<'a>(
+    board: &Board,
+    outline: Rect,
+    placements: &'a [crate::ComponentPlacement],
+) -> Vec<EdgeConnector<'a>> {
+    let mut found = Vec::new();
     let edge_slack = synth_geometry::mm_to_nm(6.0);
     for placement in placements {
         let Some(component) = board.component(placement.id) else {
@@ -151,17 +373,21 @@ pub fn connector_orientation_issues(
             }
             edge
         };
-        let expected = rotation_for_mating_edge(face, edge);
-        if placement.rotation != expected {
-            issues.push(ConnectorOrientationIssue {
-                refdes: component.refdes.clone(),
-                edge,
-                expected,
-                actual: placement.rotation,
-            });
-        }
+        found.push(EdgeConnector {
+            refdes: component.refdes.clone(),
+            placement,
+            edge,
+            expected: rotation_for_mating_edge(face, edge),
+            half: (half_x, half_y),
+            margin_mm: component
+                .part
+                .as_ref()
+                .and_then(|part| part.footprint_dimensions.as_ref())
+                .and_then(|dimensions| dimensions.courtyard_margin_mm)
+                .unwrap_or(0.0),
+        });
     }
-    issues
+    found
 }
 
 /// The edge a connector's hard `edge:` hint names, if it has one.
