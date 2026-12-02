@@ -3337,13 +3337,15 @@ fn build_footprint_instance(
         "fp_property",
         &format!("{}:Value", component.refdes),
     );
-    // Empty Datasheet/Description slots, mirroring exactly what KiCad's
+    // Datasheet/Description slots, mirroring exactly what KiCad's
     // `--save-board` backfills for instances that lack them (empty value,
-    // `(at 0 0 0)`, fab layer, hidden, 1.27 mm font). Without these, the
-    // gate fills them with fresh random v4 UUIDs on every export and the
-    // plan §6.2 byte-identical guarantee breaks. The native
-    // `lib_footprint_mismatch` check tolerates them: it already tolerates
-    // the identical blocks KiCad itself backfills (the gate is clean).
+    // `(at 0 0 0)`, fab layer, hidden, 1.27 mm font); the datasheet value is
+    // rewritten from provenance so parity sees the same field as the symbol,
+    // and Description stays empty. Without these, the gate fills them with
+    // fresh random v4 UUIDs on every export and the plan §6.2 byte-identical
+    // guarantee breaks. The native `lib_footprint_mismatch` check tolerates
+    // them: it already tolerates the identical blocks KiCad itself backfills
+    // (the gate is clean).
     let datasheet_prop_uuid = derive_entity_uuid(
         project,
         "fp_property",
@@ -3440,51 +3442,39 @@ fn build_footprint_instance(
             ],
         ));
     }
-    // Sourcing fields must read exactly like the schematic instance's: a
-    // component-level property wins over the registry part, and the
-    // datasheet comes from provenance. KiCad's schematic parity compares
-    // every symbol field against the footprint verbatim, so a field present
-    // on one side only is reported for every part that carries it.
-    let field = |name: &str, from_part: Option<&str>| {
-        component
-            .properties
-            .get(name)
-            .map(String::as_str)
-            .or(from_part)
-            .unwrap_or("")
-            .to_string()
-    };
-    let datasheet = field(
-        "Datasheet",
-        component
-            .part
-            .as_ref()
-            .and_then(|part| part.provenance.as_ref())
-            .and_then(|provenance| provenance.datasheet_url.as_deref()),
-    );
+    // Sourcing fields must read exactly like the schematic instance's: the
+    // datasheet comes from provenance and MPN/LCSC from the part. KiCad's
+    // schematic parity compares every symbol field against the footprint
+    // verbatim, so a field present on one side only is reported for every
+    // part that carries it.
+    let datasheet = component
+        .part
+        .as_ref()
+        .and_then(|part| part.provenance.as_ref())
+        .and_then(|provenance| provenance.datasheet_url.as_deref())
+        .unwrap_or("");
     children.push(assignment_property(
         "Datasheet",
-        &datasheet,
+        datasheet,
         &datasheet_prop_uuid,
     ));
     children.push(doc_property("Description", &description_prop_uuid));
     children.push(assignment_property(
         "MPN",
-        &field(
-            "MPN",
-            component.part.as_ref().and_then(|part| part.mpn.as_deref()),
-        ),
+        component
+            .part
+            .as_ref()
+            .and_then(|part| part.mpn.as_deref())
+            .unwrap_or(""),
         &mpn_prop_uuid,
     ));
     children.push(assignment_property(
         "LCSC",
-        &field(
-            "LCSC",
-            component
-                .part
-                .as_ref()
-                .and_then(|part| part.lcsc_pn.as_deref()),
-        ),
+        component
+            .part
+            .as_ref()
+            .and_then(|part| part.lcsc_pn.as_deref())
+            .unwrap_or(""),
         &lcsc_prop_uuid,
     ));
 
