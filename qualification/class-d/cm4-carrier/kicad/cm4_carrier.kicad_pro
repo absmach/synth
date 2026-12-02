@@ -476,9 +476,6 @@
     },
     "net_colors": {},
     "netclass_assignments": {
-      "+1V8": [
-        "PWR"
-      ],
       "+3V3": [
         "PWR"
       ],
@@ -663,9 +660,6 @@
         "SD"
       ],
       "SD_VDD": [
-        "PWR"
-      ],
-      "SW_1V8": [
         "PWR"
       ],
       "SW_3V3": [

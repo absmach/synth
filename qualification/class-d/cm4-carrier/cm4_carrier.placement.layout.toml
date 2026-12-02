@@ -340,119 +340,6 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 layer = "bottom"
 
-[components.U3]
-x = 52.00
-y = 58.00
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-11-03T00:00:00+00:00"
-
-[components.C_IN3_1]
-x = 30.85
-y = 53.13
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-11-03T00:00:00+00:00"
-
-[components.C_IN3_2]
-x = 31.60
-y = 64.13
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-11-03T00:00:00+00:00"
-
-[components.R_RT3]
-x = 49.35
-y = 65.91
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-11-03T00:00:00+00:00"
-
-[components.C_BOOT3]
-x = 54.65
-y = 53.37
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-11-03T00:00:00+00:00"
-
-[components.L3]
-x = 60.00
-y = 58.00
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-11-03T00:00:00+00:00"
-
-[components.C_OUT7]
-x = 75.02
-y = 16.85
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-11-03T00:00:00+00:00"
-
-[components.C_OUT8]
-x = 31.80
-y = 48.65
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-11-03T00:00:00+00:00"
-
-[components.C_OUT9]
-x = 74.52
-y = 12.85
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-11-03T00:00:00+00:00"
-
-[components.R_FB3_T]
-x = 52.90
-y = 53.41
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-11-03T00:00:00+00:00"
-
-[components.R_FB3_B]
-x = 52.15
-y = 65.91
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-11-03T00:00:00+00:00"
-
-[components.C_FF3]
-x = 53.90
-y = 65.91
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-11-03T00:00:00+00:00"
-
-[components.R_PG3]
-x = 56.40
-y = 52.88
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-11-03T00:00:00+00:00"
-
-[components.TP_1V8]
-x = 81.77
-y = 45.65
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-11-03T00:00:00+00:00"
-layer = "bottom"
-
 [components.J_CM4A]
 x = 50.00
 y = 38.00
@@ -526,15 +413,6 @@ layer = "bottom"
 [components.TP_PG3V3]
 x = 92.10
 y = 75.60
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-11-03T00:00:00+00:00"
-layer = "bottom"
-
-[components.TP_PG1V8]
-x = 8.10
-y = 76.95
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -949,38 +827,6 @@ source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
-[components.C_CT1]
-x = 49.94
-y = 33.97
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-11-03T00:00:00+00:00"
-
-[components.C_CT2]
-x = 55.94
-y = 33.97
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-11-03T00:00:00+00:00"
-
-[components.C_CT3]
-x = 62.94
-y = 34.72
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-11-03T00:00:00+00:00"
-
-[components.C_CT4]
-x = 76.19
-y = 27.72
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-11-03T00:00:00+00:00"
-
 [components.D_USB1]
 x = 74.60
 y = 23.77
@@ -1161,14 +1007,6 @@ timestamp = "2026-11-03T00:00:00+00:00"
 x = 82.94
 y = 28.57
 rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-11-03T00:00:00+00:00"
-
-[components.C_HDMI_CT]
-x = 85.69
-y = 31.47
-rotation = 270
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
@@ -1485,6 +1323,118 @@ source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
+[components.C_HDMIIN]
+x = 80.41
+y = 30.32
+rotation = 180
+source = "agent"
+priority = "hard"
+timestamp = "2026-11-03T00:00:00+00:00"
+layer = "bottom"
+
+[components.C_USBIN1]
+x = 48.41
+y = 31.32
+rotation = 90
+source = "agent"
+priority = "hard"
+timestamp = "2026-11-03T00:00:00+00:00"
+layer = "bottom"
+
+[components.C_USBIN2]
+x = 54.41
+y = 31.32
+rotation = 90
+source = "agent"
+priority = "hard"
+timestamp = "2026-11-03T00:00:00+00:00"
+layer = "bottom"
+
+[components.C_USBIN3]
+x = 60.41
+y = 31.32
+rotation = 90
+source = "agent"
+priority = "hard"
+timestamp = "2026-11-03T00:00:00+00:00"
+layer = "bottom"
+
+[components.C_USBIN4]
+x = 74.41
+y = 30.32
+rotation = 180
+source = "agent"
+priority = "hard"
+timestamp = "2026-11-03T00:00:00+00:00"
+layer = "bottom"
+
+[components.R_FLT_HDMI]
+x = 82.69
+y = 32.22
+rotation = 0
+source = "agent"
+priority = "hard"
+timestamp = "2026-11-03T00:00:00+00:00"
+layer = "bottom"
+
+[components.R_HDMI_EN]
+x = 79.41
+y = 32.22
+rotation = 0
+source = "agent"
+priority = "hard"
+timestamp = "2026-11-03T00:00:00+00:00"
+layer = "bottom"
+
+[components.R_ILIM1]
+x = 49.69
+y = 34.27
+rotation = 180
+source = "agent"
+priority = "hard"
+timestamp = "2026-11-03T00:00:00+00:00"
+
+[components.R_ILIM2]
+x = 55.69
+y = 34.27
+rotation = 180
+source = "agent"
+priority = "hard"
+timestamp = "2026-11-03T00:00:00+00:00"
+
+[components.R_ILIM3]
+x = 63.69
+y = 34.27
+rotation = 0
+source = "agent"
+priority = "hard"
+timestamp = "2026-11-03T00:00:00+00:00"
+
+[components.R_ILIM4]
+x = 76.19
+y = 27.77
+rotation = 270
+source = "agent"
+priority = "hard"
+timestamp = "2026-11-03T00:00:00+00:00"
+
+[components.R_ILIM_HDMI]
+x = 85.69
+y = 30.27
+rotation = 270
+source = "agent"
+priority = "hard"
+timestamp = "2026-11-03T00:00:00+00:00"
+
+[components.TP_HDMI_FLT]
+x = 85.69
+y = 32.22
+rotation = 0
+source = "agent"
+priority = "hard"
+timestamp = "2026-11-03T00:00:00+00:00"
+layer = "bottom"
+
 [labels.Q1]
 hide = true
 
@@ -1599,45 +1549,6 @@ hide = true
 [labels.TP_3V3]
 hide = true
 
-[labels.C_IN3_1]
-hide = true
-
-[labels.C_IN3_2]
-hide = true
-
-[labels.R_RT3]
-hide = true
-
-[labels.C_BOOT3]
-hide = true
-
-[labels.L3]
-hide = true
-
-[labels.C_OUT7]
-hide = true
-
-[labels.C_OUT8]
-hide = true
-
-[labels.C_OUT9]
-hide = true
-
-[labels.R_FB3_T]
-hide = true
-
-[labels.R_FB3_B]
-hide = true
-
-[labels.C_FF3]
-hide = true
-
-[labels.R_PG3]
-hide = true
-
-[labels.TP_1V8]
-hide = true
-
 [labels.J_CM4A]
 hide = true
 
@@ -1663,9 +1574,6 @@ hide = true
 hide = true
 
 [labels.TP_PG3V3]
-hide = true
-
-[labels.TP_PG1V8]
 hide = true
 
 [labels.C_GEN]
@@ -1809,18 +1717,6 @@ hide = true
 [labels.C_USB4B]
 hide = true
 
-[labels.C_CT1]
-hide = true
-
-[labels.C_CT2]
-hide = true
-
-[labels.C_CT3]
-hide = true
-
-[labels.C_CT4]
-hide = true
-
 [labels.D_USB1]
 hide = true
 
@@ -1870,9 +1766,6 @@ hide = true
 hide = true
 
 [labels.C_HDMI2]
-hide = true
-
-[labels.C_HDMI_CT]
 hide = true
 
 [labels.R_HDMI_SDA]
@@ -1978,4 +1871,43 @@ hide = true
 hide = true
 
 [labels.D_FAN]
+hide = true
+
+[labels.C_HDMIIN]
+hide = true
+
+[labels.C_USBIN1]
+hide = true
+
+[labels.C_USBIN2]
+hide = true
+
+[labels.C_USBIN3]
+hide = true
+
+[labels.C_USBIN4]
+hide = true
+
+[labels.R_FLT_HDMI]
+hide = true
+
+[labels.R_HDMI_EN]
+hide = true
+
+[labels.R_ILIM1]
+hide = true
+
+[labels.R_ILIM2]
+hide = true
+
+[labels.R_ILIM3]
+hide = true
+
+[labels.R_ILIM4]
+hide = true
+
+[labels.R_ILIM_HDMI]
+hide = true
+
+[labels.TP_HDMI_FLT]
 hide = true
