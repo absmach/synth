@@ -5428,6 +5428,10 @@ const PULL_COLUMN_GAP_MM: f64 = 12.7;
 /// a half grid steps, so the pin label row stays clear of the body.
 const PULL_ROW_OFFSET_MM: f64 = 3.81;
 
+/// How far above and below a tight pull-resistor column the anchor's flags can
+/// still meet it: the resistor's half length, its stub and half a flag.
+const PULL_COLUMN_ROW_REACH_MM: f64 = 8.89;
+
 #[allow(clippy::too_many_arguments)]
 fn place_cluster_into(
     board: &Board,
@@ -5586,7 +5590,17 @@ fn place_cluster_into(
         let flag_dx = flag_column_dx(board, cluster.anchor, PinSide::Right);
         let clear_of_flags = |x: f64| flag_dx.map_or(x, |dx| x.max(snap_grid(anchor_x + dx)));
         let default_col_x = if tight_pull_column(&right, cluster) {
-            snap_grid(anchor_x + anchor_half_w + PULL_COLUMN_GAP_MM)
+            // Clear of the flags on the rows the column spans, or a
+            // resistor's own flag lands on one of the anchor's.
+            let height: f64 = right
+                .windows(2)
+                .map(|pair| min_member_dy(board, pair[0], pair[1]))
+                .sum();
+            let lo = -height / 2.0 - PULL_COLUMN_ROW_REACH_MM;
+            let hi = height / 2.0 + PULL_COLUMN_ROW_REACH_MM;
+            let x = snap_grid(anchor_x + anchor_half_w + PULL_COLUMN_GAP_MM);
+            flag_column_dx_near(board, cluster.anchor, PinSide::Right, lo, hi)
+                .map_or(x, |dx| x.max(snap_grid(anchor_x + dx)))
         } else {
             clear_of_flags(snap_grid(
                 anchor_x
@@ -7185,6 +7199,20 @@ fn possible_flag_names(board: &Board) -> std::collections::HashMap<NetId, String
 ///
 /// A flag runs from its pin by the stub and the boxed net name.
 fn flag_column_dx(board: &Board, anchor: ComponentId, side: PinSide) -> Option<f64> {
+    flag_column_dx_near(board, anchor, side, f64::NEG_INFINITY, f64::INFINITY)
+}
+
+/// [`flag_column_dx`] for the anchor pins whose rows lie in `rows_lo..=rows_hi`,
+/// offsets from the anchor's y. A tight pull-resistor column only meets the
+/// flags hung on the rows its body, stubs and own flag span; the rest of the
+/// side's flags pass above or below it.
+fn flag_column_dx_near(
+    board: &Board,
+    anchor: ComponentId,
+    side: PinSide,
+    rows_lo: f64,
+    rows_hi: f64,
+) -> Option<f64> {
     let part = board.component(anchor)?.part.as_ref()?;
     let names = possible_flag_names(board);
     let outward = if side == PinSide::Left { -1.0 } else { 1.0 };
@@ -7198,8 +7226,8 @@ fn flag_column_dx(board: &Board, anchor: ComponentId, side: PinSide) -> Option<f
             + route::FLAG_PAD_MM
             + FLAG_COLUMN_PASSIVE_REACH_MM;
         for pin in net.endpoints.iter().filter(|e| e.component == anchor) {
-            let (px, _, pin_side) = compute_anchor_pin_offset(part, pin.pin.0 as usize);
-            if pin_side == side {
+            let (px, py, pin_side) = compute_anchor_pin_offset(part, pin.pin.0 as usize);
+            if pin_side == side && (rows_lo..=rows_hi).contains(&py) {
                 let dx = px + outward * reach;
                 column =
                     Some(column.map_or(dx, |c| if outward > 0.0 { c.max(dx) } else { c.min(dx) }));
