@@ -1,6 +1,6 @@
 # iCE40HX4K HDMI (DVI-style TMDS) node (Class C, case 3)
 
-An iCE40HX4K FPGA in a 144-pin TQFP (0.5 mm pitch) drives an HDMI Type-A receptacle through four TMDS-style pairs with 270 ohm source resistors. The board also has level-shifted DDC lines, a hot-plug-detect divider, a fused +5 V HDMI pin, an SPI boot flash and four status LEDs. It is powered from a 5 V terminal and is 58 x 56 mm on six copper layers.
+An iCE40HX4K FPGA in a 144-pin TQFP (0.5 mm pitch) drives an HDMI Type-A receptacle through four TMDS-style pairs with 270 ohm source resistors. The board also has level-shifted DDC lines, a hot-plug-detect divider, a fused +5 V HDMI pin, an SPI boot flash and four status LEDs. It is powered from a 5 V terminal and is 52 x 50 mm on six copper layers.
 
 This is the Class C case 3 attempt for #330 under #40. The board declares impedance, pair spacing and skew for its TMDS pairs, and the delivered copper is measured against those declarations. Only the skew budget is met; spacing, coupling and impedance are not (see [#447](https://github.com/absmach/synth/issues/447), open). The interface is DVI-style and no HDMI compliance is claimed.
 
@@ -36,38 +36,38 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | HDMI          | HPD divider `R13` (10 k) and `R14` (20 k)                                                                                                     |
 | Indicators    | `D4` and `D5` green, `D6` and `D7` red LEDs with 470 ohm resistors `R20` to `R23`                                                             |
 | Indicators    | `D5` is driven through N-FET `Q4` (AO3400A, gate on `CDONE`), so the open-drain `CDONE` net sees only a gate                                  |
-| Test points   | `TP1` to `TP7` on the bottom side: +5 V, +3.3 V, +1.2 V, GND, CDONE, CRESET_B, +5 V_HDMI                                                      |
+| Test points   | `TP1` to `TP20` on the bottom side: +5 V, +3.3 V, +1.2 V, GND (three), CDONE, CRESET_B, +5 V_HDMI, SPI_SCK, SPI_MOSI, SPI_MISO, SPI_SS, CLK25, HDMI_HPD, SDA_FPGA, SCL_FPGA, LED_USER1, LED_USER2, +1V2_PLL0 |
 | Mechanical    | Two M2.5 mounting holes, `H1` and `H2`                                                                                                        |
 
 ### Layout
 
 | Item                    | Value                                                                                                                                          |
 | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Outline                 | 58.0 x 56.0 mm; 1.47 mm thick in the STEP model. Every part except the test points is on the top |
+| Outline                 | 52.0 x 50.0 mm; 1.47 mm thick in the STEP model. Every part except the test points is on the top |
 | Copper layers           | 6                                                                                                                                              |
 | Stackup                 | JLCPCB `JLC06161H-3313`: prepreg 3313 0.0994 mm er 4.1, core 0.55 mm er 4.6, prepreg 2116 0.1088 mm er 4.16; outer copper 35 um, inner 15.2 um |
-| Parts in the BOM        | 83 (74 parts plus 2 mounting holes and 7 test points, which are board features). Courtyard fill, by courtyard bounding box: 40.4 % of the board on the top; the bottom holds only the test points |
+| Parts in the BOM        | 96 (74 parts plus 2 mounting holes and 20 test points, which are board features). Courtyard fill, by courtyard bounding box: 50.5 % of the board on the top; the bottom holds only the test points |
 | Parts placed in the CPL | 74                                                                                                                                             |
 | Nets                    | 49                                                                                                                                             |
-| Track segments          | 785 |
-| Vias                    | 147, all at 0.46/0.2 mm |
-| Track length            | 1369.1 mm |
+| Track segments          | 780 |
+| Vias                    | 164, all at 0.46/0.2 mm |
+| Track length            | 1306.1 mm |
 | Zones and planes        | GND zone on each of the six copper layers; two keepout areas on all layers for the mounting screw heads (no tracks, vias or pour)              |
 | Fab package             | `fab/gerbers.zip`, `fab/bom.csv`, `fab/cpl.csv`                                                                                                |
 | 3D models               | Every part that KiCad's 3D library has a model for uses that model, through `${KICAD10_3DMODEL_DIR}`, so `models/` holds no copies of it. `models/` holds the STEP files the library lacks (`X1`, a simplified 1812 fuse body and a simplified test-point body) and the board model `ice40_hdmi_node.step`. The board file reaches them by `${KIPRJMOD}/../models/`. Mounting holes have no body. |
 | 3D model `X1`           | SiTime's own 5032 4-pin STEP (`sitime.com`, `QFN_5032_4pins.stp`). It is the package model, not one for the SiT8008AI variant: body 5.0 x 3.2 x 0.75 mm, as in the SiT8008 datasheet. The board file turns it upright (rotate -90 0 90) and sets it 0.08 mm up so its pads rest on the board. |
 | 3D model `U3`           | KiCad's `TQFP-144_20x20mm_P0.5mm` body, 22.0 mm over the leads and 1.10 mm high. It is a package model, not Lattice's. |
 | 3D models `J1`, `J2`    | KiCad's models for the JST B2B-XH-A and the Amphenol 10029449 HDMI receptacle. Their through-hole tails and shield pegs go through the board. |
-| Schematic               | `images/schematic.pdf`: one vector page, because the board fits one sheet, plotted by `kicad-cli sch export pdf`. |
+| Schematic               | `images/schematic.pdf`: 6 vector pages, one per sheet (a main sheet and five function sheets), plotted by `kicad-cli sch export pdf`. |
 
 ### Checks
 
 | Check                                  | Result                               | Notes                                                                                                                                       |
 | -------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| KiCad DRC (10.0.8, --refill-zones)     | 0 errors, 0 unconnected, 2 warnings  | 1 `track_dangling` (a 0.03 mm GND stub on F.Cu) and 1 `silk_edge_clearance` (the `TP3` reference text is clipped by the board edge) |
-| KiCad ERC (10.0.8)                     | 0 errors, 0 unconnected, 25 warnings | 18 `lib_symbol_issues`, 5 `lib_symbol_mismatch`, 2 `pin_to_pin`; the 2 `pin_to_pin` are on `CBSEL0` and `CBSEL1`, tied to ground on purpose |
+| KiCad DRC (10.0.8, --refill-zones)     | 0 errors, 0 unconnected, 5 warnings  | 3 `silk_overlap` and 2 `silk_over_copper`: reference text of `C23`, `TP12`, `R_SURGE` and `C2` over silkscreen or copper |
+| KiCad ERC (10.0.8)                     | 0 errors, 0 unconnected, 26 warnings | 19 `lib_symbol_issues`, 5 `lib_symbol_mismatch`, 2 `pin_to_pin`; the 2 `pin_to_pin` are on `CBSEL0` and `CBSEL1`, tied to ground on purpose |
 | Routing (KiCadRoutingTools `9399bfb2`) | 49 of 49 nets routed                 | Measured on the board file                                                                                                                  |
-| Synth build                            | PR [#545](https://github.com/absmach/synth/pull/545) `a81ec372` | Board, Gerbers and fab files: that build with a hand-written placement sidecar (`ice40_hdmi_node.placement.layout.toml`, every part pinned) and KiCadRoutingTools v0.24.2; a plain `main` build has not been run on this sidecar. Schematic: a build with `42ac97e5` reverted, because that commit puts `+5V_REG` and `GND` on one net ([#539](https://github.com/absmach/synth/issues/539)). The router rejected its first attempt (2 blocking findings) and the delivered board is its second (`inside_out` net order). |
+| Synth build                            | PR [#545](https://github.com/absmach/synth/pull/545) `a81ec372` | Board, Gerbers and fab files: that build with a hand-written placement sidecar (`ice40_hdmi_node.placement.layout.toml`, every part and test point pinned) and KiCadRoutingTools v0.24.2; a plain `main` build has not been run on this sidecar. Schematic: a build with `42ac97e5` reverted, because that commit puts `+5V_REG` and `GND` on one net ([#539](https://github.com/absmach/synth/issues/539)). The router's first attempt was accepted. |
 | Gerbers                                | Plotted from refilled zones          | Zones were refilled before the package was written                                                                                          |
 | Via in pad                             | Required                             | The source declares `requires via_in_pad`. An export without it leaves `+3V3` open at `U3` pin 131 and does not release (#512).             |
 
@@ -79,19 +79,19 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | FPGA             | Part model           | `registry/parts/fpga/ice40hx4k_tq144.synth.toml` is built from KiCad's `FPGA_Lattice:ICE40HX4K-TQ144` symbol with the pin functions of DS1040            | Lattice DS1040                                      |
 | Signal integrity | Lane pin assignment  | Four adjacent pin pairs on the FPGA's left side (1-2, 3-4, 7-8, 9-10), in the connector's lane order, so no pair crosses another                         | Measured on the board file                          |
 | Signal integrity | Leg definition       | Each leg is the FPGA-to-resistor net plus the resistor-to-connector net; gaps are plan-view, centre to centre, regardless of layer                       | Measured on the board file                          |
-| Signal integrity | `D0`                 | P 46.3 mm, N 33.6 mm, skew 12.67 mm, vias 4 / 5, gap min / median 0.02 / 1.54 mm                                                                         | Measured on the board file                          |
-| Signal integrity | `D1`                 | P 30.0 mm, N 28.7 mm, skew 1.29 mm, vias 4 / 5, gap min / median 0.00 / 1.60 mm                                                                         | Measured on the board file                          |
-| Signal integrity | `D2`                 | P 18.2 mm, N 15.0 mm, skew 3.18 mm, vias 4 / 4, gap min / median 0.03 / 1.15 mm                                                                          | Measured on the board file                          |
-| Signal integrity | `CK`                 | P 19.9 mm, N 44.4 mm, skew 24.47 mm, vias 5 / 4, gap min / median 0.00 / 1.84 mm                                                                          | Measured on the board file                          |
+| Signal integrity | `D0`                 | P 38.3 mm, N 36.4 mm, skew 1.90 mm, vias 6 / 5, gap min / median 0.01 / 1.83 mm                                                                         | Measured on the board file                          |
+| Signal integrity | `D1`                 | P 45.5 mm, N 60.0 mm, skew 14.51 mm, vias 6 / 5, gap min / median 0.00 / 1.01 mm                                                                         | Measured on the board file                          |
+| Signal integrity | `D2`                 | P 27.0 mm, N 34.4 mm, skew 7.39 mm, vias 4 / 4, gap min / median 0.00 / 0.91 mm                                                                          | Measured on the board file                          |
+| Signal integrity | `CK`                 | P 51.2 mm, N 55.5 mm, skew 4.24 mm, vias 5 / 5, gap min / median 0.01 / 2.01 mm                                                                          | Measured on the board file                          |
 | Signal integrity | Minimum gaps         | Gaps below the 0.127 mm track width mean the legs cross in plan view on different layers; they are not a copper spacing                                  | Measured on the board file                          |
 | Signal integrity | Skew measure         | Sums of track segments; the DRC's own length-matching figures are not used                                                                               | Measured on the board file                          |
-| Signal integrity | Skew budget          | 25 mm declared, met on all four lanes; `CK` is 24.47 mm, 0.53 mm under it | Measured on the board file |
+| Signal integrity | Skew budget          | 25 mm declared, met on all four lanes; the worst is `D1` at 14.51 mm | Measured on the board file |
 | Signal integrity | Skew limit           | 0.15 Tbit within a pair; at 25 MHz Tbit is 4.0 ns, so 0.6 ns, about 85 mm at 7.0 ps/mm; the 25 mm budget is 29 % of it                                   | TI SLVA747 (secondary source); calculated           |
-| Signal integrity | Inter-pair mismatch  | Mean pair lengths differ by up to 23.3 mm; no inter-pair budget is declared | Measured on the board file |
+| Signal integrity | Inter-pair mismatch  | Mean pair lengths differ by up to 22.6 mm; no inter-pair budget is declared | Measured on the board file |
 | Signal integrity | Impedance estimate   | 54.5 ohm single-ended, 96.7 ohm differential at 0.127 mm width and 0.15 mm gap, outer-layer microstrip only; it does not describe inner-layer runs       | Calculated (closed-form microstrip)                 |
 | Signal integrity | Drive levels         | Each line is LVCMOS33 through 270 ohm into the sink's 50 ohm to 3.3 V: 2.78 V to 3.3 V, 0.52 V single-ended; FPGA pin output impedance not included      | Calculated                                          |
 | Signal integrity | Edge rate            | 20 to 80 % edges of at least 0.728 ns at the fast corner; TMDS and source classes declare `edge_rate medium`, a 6 mm window for `W-SYNTH-DRC-016` (#445) | Lattice IBIS model `ice40.ibs` rev 2.5              |
-| Signal integrity | Return-via distances | `D0` 0.63 to 5.38 mm, `D1` 0.63 to 4.77 mm, `D2` 1.86 to 4.84 mm, `CK` 2.16 to 4.56 mm; all are inside the 6 mm window | Measured on the board file |
+| Signal integrity | Return-via distances | `D0` 0.63 to 3.91 mm, `D1` 0.63 to 4.17 mm, `D2` 0.63 to 3.70 mm, `CK` 0.63 to 4.70 mm; all are inside the 6 mm window | Measured on the board file |
 | Signal integrity | HPD divider          | 5 V x 20 / (10 + 20) = 3.33 V at the FPGA                                                                                                                | Calculated                                          |
 | Power            | Input range          | `J1` takes 5.0 to 5.25 V; protection is sized for a 5.5 V maximum; a 4.75 V low-end check shows why 5.0 V is the minimum                                 | Calculated                                          |
 | Power            | `D1` standoff        | 6.0 V standoff above the 5.5 V maximum input                                                                                                             | Nexperia PTVS6V0S1UR datasheet                      |
@@ -112,7 +112,7 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | Item                        | Status                 | Notes                                         |
 | --------------------------- | ---------------------- | --------------------------------------------- |
 | 74 placed parts             | sourced                | Distributor and order number in `fab/bom.csv` |
-| `H1`, `H2`, `TP1` to `TP7`  | board feature, no part | Not placed                                    |
+| `H1`, `H2`, `TP1` to `TP20`  | board feature, no part | Not placed                                    |
 | JLCPCB DFM and BOM matching | not run                | No run is recorded for the package in `fab/`  |
 
 ## Not verified by Synth
@@ -122,11 +122,11 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | HDMI compliance        | None is claimed. The interface is DVI-style, with LVCMOS33 outputs through series resistors, because the iCE40 cannot source TMDS levels.                                          |
 | Coupled pairs          | The pairs are routed as independent nets on different layers, so they are not a coupled differential interface.                                                                    |
 | Impedance              | The differential impedance is not established. Only an analytic estimate for an outer-layer microstrip is given.                                                                   |
-| Pair spacing           | The median gap between the legs, 1.15 to 1.84 mm, is wider than the declared 0.15 mm coupling gap, so the legs are not coupled.                                                    |
+| Pair spacing           | The median gap between the legs, 0.91 to 2.01 mm, is wider than the declared 0.15 mm coupling gap, so the legs are not coupled.                                                    |
 | Sustained over-voltage | While `D1` holds the rail near 7.0 V until `F1` opens, the regulator input is about 6.75 V, 0.25 V over its 6.5 V rating.                                                          |
 | `R_SURGE` pulse rating | The 5.8 A, 60 ns event is not checked against the resistor's pulse-load curve.                                                                                                     |
 | Back-drive             | A powered sink back-powers the FPGA banks through the 270 ohm resistors when the board is off. No isolation switch is fitted. Do not connect a powered sink to an unpowered board. |
 | FPGA I/O current       | The thermal budget leaves about 0.02 A for the FPGA's 3.3 V I/O at 70 degC ambient. That current depends on the FPGA design and is not counted.                                    |
 | Test-point probing     | The effect of filled vias in the `TP2` and `TP5` pads on probing is not assessed.                                                                                                  |
-| Fabrication checks     | No JLCPCB DFM or BOM-matching run is recorded for the package in `fab/`. Synth's own DFM check flags pad-to-via gaps of 0.070 mm at `U3.128` and 0.095 mm at `U3.19`, `U3.111` and `U3.126`; mask slivers of 0.100 mm at `D8`; and through-hole shield pads of `J2` 1.2 to 2.0 mm from `R_SURGE` and `U1` pads, under its 2.1 mm minimum. None has been run through JLCDFM. |
+| Fabrication checks     | No JLCPCB DFM or BOM-matching run is recorded for the package in `fab/`. Synth's own DFM check flags 7 pad-to-pad dangers (pad-to-via gaps of 0.070 mm at `U3.19`, `U3.23`, `U3.39` and `U3.123`, and 0.095 mm at `U3.10`, `U3.100` and `U3.111`), mask slivers of 0.100 mm at `D8`, and 8 through-hole shield pads of `J2` 1.2 to 2.0 mm from `R3`, `R13` and `U1` pads, under its 2.1 mm minimum. None has been run through JLCDFM. |
 | Independent sign-off   | The independent PCB review required by #40 is still open.                                                                                                                          |

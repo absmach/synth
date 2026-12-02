@@ -5,7 +5,7 @@
 //   HDMI Type-A: 3 data pairs + clock pair, DDC (level-shifted), HPD, +5V through PTC fuse
 board "ice40_hdmi_node" {
   layers 6
-  outline 58mm x 56mm
+  outline 52mm x 50mm
   manufacturer "jlc-advanced"
   requires via_in_pad
 
@@ -181,6 +181,19 @@ board "ice40_hdmi_node" {
     component R13: resistor "r_generic_0603" value "10k" { placement_hint { near: "J2" priority: hard } }
     component R14: resistor "r_generic_0603" value "20k" { placement_hint { near: "R13" priority: hard } }
     component TP7: testpoint "testpoint_pad_1_5" value "+5V_HDMI" { placement_hint { near: "F2" priority: hard } }
+    component TP8: testpoint "testpoint_pad_1_5" value "GND" { placement_hint { near: "U3" priority: hard } }
+    component TP9: testpoint "testpoint_pad_1_5" value "GND" { placement_hint { near: "J2" priority: hard } }
+    component TP10: testpoint "testpoint_pad_1_5" value "SPI_SCK" { placement_hint { near: "U4" priority: hard } }
+    component TP11: testpoint "testpoint_pad_1_5" value "SPI_MOSI" { placement_hint { near: "U4" priority: hard } }
+    component TP12: testpoint "testpoint_pad_1_5" value "SPI_MISO" { placement_hint { near: "U4" priority: hard } }
+    component TP13: testpoint "testpoint_pad_1_5" value "SPI_SS" { placement_hint { near: "U4" priority: hard } }
+    component TP14: testpoint "testpoint_pad_1_5" value "CLK25" { placement_hint { near: "X1" priority: hard } }
+    component TP15: testpoint "testpoint_pad_1_5" value "HDMI_HPD" { placement_hint { near: "R13" priority: hard } }
+    component TP16: testpoint "testpoint_pad_1_5" value "SDA_FPGA" { placement_hint { near: "Q1" priority: hard } }
+    component TP17: testpoint "testpoint_pad_1_5" value "SCL_FPGA" { placement_hint { near: "Q2" priority: hard } }
+    component TP18: testpoint "testpoint_pad_1_5" value "LED_USER1" { placement_hint { near: "R22" priority: hard } }
+    component TP19: testpoint "testpoint_pad_1_5" value "LED_USER2" { placement_hint { near: "R23" priority: hard } }
+    component TP20: testpoint "testpoint_pad_1_5" value "+1V2_PLL0" { placement_hint { near: "L1" priority: hard } }
     notes "" {
       "TMDS drive: FPGA LVCMOS33 output + 270 ohm into 50 ohm sink pull-up to 3.3 V."
       "D8 and D9 are TPD4E05U06 ESD arrays (0.5 pF per channel) on the eight TMDS lines at the connector."
@@ -220,7 +233,7 @@ board "ice40_hdmi_node" {
     U2.vout C7.p1 TP3.p1
     U3.vcc U3.vcc_2 U3.vcc_3 U3.vcc_4 C10.p1 C11.p1 C12.p1 C13.p1 L1.p1 L2.p1
   }
-  net "+1V2_PLL0" class "PWR" { L1.p2 U3.vccpll0 C21.p1 }
+  net "+1V2_PLL0" class "PWR" { L1.p2 U3.vccpll0 C21.p1 TP20.p1 }
   net "+1V2_PLL1" class "PWR" { L2.p2 U3.vccpll1 C22.p1 }
   net "+5V_HDMI" class "PWR" { F2.p2 J2.vcc_5v C8.p1 D3.vcc TP7.p1 R9.p1 R10.p1 }
 
@@ -255,28 +268,28 @@ board "ice40_hdmi_node" {
   // DDC level shifters (3.3 V FPGA side, 5 V connector side) and HPD divider
   net "HDMI_SDA" class "SIG" { J2.sda D3.ch1 Q1.d R9.p2 }
   net "HDMI_SCL" class "SIG" { J2.scl D3.ch2 Q2.d R10.p2 }
-  net "SDA_FPGA" class "SIG" { Q1.s U3.iol_17a R11.p2 }
-  net "SCL_FPGA" class "SIG" { Q2.s U3.iol_17b R12.p2 }
-  net "HDMI_HPD" class "SIG" { J2.hpd D3.ch3 R13.p1 }
+  net "SDA_FPGA" class "SIG" { Q1.s U3.iol_17a R11.p2 TP16.p1 }
+  net "SCL_FPGA" class "SIG" { Q2.s U3.iol_17b R12.p2 TP17.p1 }
+  net "HDMI_HPD" class "SIG" { J2.hpd D3.ch3 R13.p1 TP15.p1 }
   net "HPD_FPGA" class "SIG" { R13.p2 R14.p1 U3.iol_13a }
 
   // Configuration
-  net "SPI_SCK" class "SIG" { U3.iob_107_sck U4.clk }
-  net "SPI_SS" class "SIG" { U3.iob_108_ss U4.cs }
-  net "SPI_MOSI" class "SIG" { U3.iob_105_sdo U4.io0 }
-  net "SPI_MISO" class "SIG" { U3.iob_106_sdi U4.io1 }
+  net "SPI_SCK" class "SIG" { U3.iob_107_sck U4.clk TP10.p1 }
+  net "SPI_SS" class "SIG" { U3.iob_108_ss U4.cs TP13.p1 }
+  net "SPI_MOSI" class "SIG" { U3.iob_105_sdo U4.io0 TP11.p1 }
+  net "SPI_MISO" class "SIG" { U3.iob_106_sdi U4.io1 TP12.p1 }
   net "FLASH_WP" class "SIG" { U4.io2 R32.p2 }
   net "FLASH_HOLD" class "SIG" { U4.io3 R33.p2 }
   net "CDONE" class "SIG" { U3.cdone R30.p2 TP5.p1 Q4.g }
   net "LED_DONE_K" class "SIG" { D5.cathode Q4.d }
   net "CRESET_B" class "SIG" { U3.creset R31.p2 TP6.p1 }
-  net "CLK25" class "CLK" { X1.out U3.iot_197_gbin1 }
+  net "CLK25" class "CLK" { X1.out U3.iot_197_gbin1 TP14.p1 }
 
   // Status LEDs
   net "LED_PWR" class "SIG" { R20.p2 D4.anode }
   net "LED_DONE" class "SIG" { R21.p2 D5.anode }
-  net "LED_USER1" class "SIG" { U3.iob_56 R22.p1 }
-  net "LED_USER2" class "SIG" { U3.iob_61 R23.p1 }
+  net "LED_USER1" class "SIG" { U3.iob_56 R22.p1 TP18.p1 }
+  net "LED_USER2" class "SIG" { U3.iob_61 R23.p1 TP19.p1 }
   net "LED1_A" class "SIG" { R22.p2 D6.anode }
   net "LED2_A" class "SIG" { R23.p2 D7.anode }
 
@@ -286,6 +299,7 @@ board "ice40_hdmi_node" {
   no_connect U3.gndpll0, U3.gndpll1
 
   net "GND" class "PWR" {
+    TP8.p1 TP9.p1
     J1.p2 D1.anode C1.p2 TP4.p1
     U1.gnd C2.p2 C3.p2 C4.p2 C5.p2
     U2.gnd C6.p2 C7.p2

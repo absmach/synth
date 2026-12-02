@@ -77,6 +77,19 @@ TP4,GND,TestPoint:TestPoint_Pad_D1.5mm,TestPoint_Pad_D1.5mm,,,,,,,,"board featur
 TP5,CDONE,TestPoint:TestPoint_Pad_D1.5mm,TestPoint_Pad_D1.5mm,,,,,,,,"board feature, no part",
 TP6,CRESET_B,TestPoint:TestPoint_Pad_D1.5mm,TestPoint_Pad_D1.5mm,,,,,,,,"board feature, no part",
 TP7,+5V_HDMI,TestPoint:TestPoint_Pad_D1.5mm,TestPoint_Pad_D1.5mm,,,,,,,,"board feature, no part",
+TP8,GND,TestPoint:TestPoint_Pad_D1.5mm,TestPoint_Pad_D1.5mm,,,,,,,,"board feature, no part",
+TP9,GND,TestPoint:TestPoint_Pad_D1.5mm,TestPoint_Pad_D1.5mm,,,,,,,,"board feature, no part",
+TP10,SPI_SCK,TestPoint:TestPoint_Pad_D1.5mm,TestPoint_Pad_D1.5mm,,,,,,,,"board feature, no part",
+TP11,SPI_MOSI,TestPoint:TestPoint_Pad_D1.5mm,TestPoint_Pad_D1.5mm,,,,,,,,"board feature, no part",
+TP12,SPI_MISO,TestPoint:TestPoint_Pad_D1.5mm,TestPoint_Pad_D1.5mm,,,,,,,,"board feature, no part",
+TP13,SPI_SS,TestPoint:TestPoint_Pad_D1.5mm,TestPoint_Pad_D1.5mm,,,,,,,,"board feature, no part",
+TP14,CLK25,TestPoint:TestPoint_Pad_D1.5mm,TestPoint_Pad_D1.5mm,,,,,,,,"board feature, no part",
+TP15,HDMI_HPD,TestPoint:TestPoint_Pad_D1.5mm,TestPoint_Pad_D1.5mm,,,,,,,,"board feature, no part",
+TP16,SDA_FPGA,TestPoint:TestPoint_Pad_D1.5mm,TestPoint_Pad_D1.5mm,,,,,,,,"board feature, no part",
+TP17,SCL_FPGA,TestPoint:TestPoint_Pad_D1.5mm,TestPoint_Pad_D1.5mm,,,,,,,,"board feature, no part",
+TP18,LED_USER1,TestPoint:TestPoint_Pad_D1.5mm,TestPoint_Pad_D1.5mm,,,,,,,,"board feature, no part",
+TP19,LED_USER2,TestPoint:TestPoint_Pad_D1.5mm,TestPoint_Pad_D1.5mm,,,,,,,,"board feature, no part",
+TP20,+1V2_PLL0,TestPoint:TestPoint_Pad_D1.5mm,TestPoint_Pad_D1.5mm,,,,,,,,"board feature, no part",
 U1,AP7361C-33E,Package_TO_SOT_SMD:SOT-223-3_TabPin2,SOT-223,Diodes Incorporated,AP7361C-33E-13,"3.3 V, 1 A",https://www.diodes.com/assets/Datasheets/AP7361C.pdf,LCSC,C500795,https://www.lcsc.com/product-detail/C500795.html,sourced,"LCSC C500795 found by search as AP7361C-33E-13 (Diodes, SOT-223); datasheet read: SOT223 pinout IN 1, GND 2 (tab), OUT 3, 360 mV typical dropout at 1 A, RthetaJA 110 C/W; JLCPCB listing and stock to be confirmed by its BOM tool"
 U2,TLV70012DDCR,Package_TO_SOT_SMD:TSOT-23-5,TSOT-23-5 (DDC),Texas Instruments,TLV70012DDCR,"1.2 V fixed LDO, 200 mA, 2.0 to 5.5 V in",https://lcsc.com/datasheet/lcsc_datasheet_2304140030_Texas-Instruments-TLV70012DDCR_C69446.pdf,LCSC,C69446,https://www.lcsc.com/product-detail/C69446.html,sourced,"pins 1 IN, 2 GND, 3 EN, 4 NC, 5 OUT; LCSC lists the DDC (thin) package only, the DBV package has no LCSC listing"
 U3,ICE40HX4K-TQ144,Package_QFP:TQFP-144_20x20mm_P0.5mm,"TQFP-144, 20 x 20 mm, 0.5 mm pitch",Lattice Semiconductor,ICE40HX4K-TQ144,"iCE40 HX4K, 3520 LUTs, 1.14-1.26 V core, 107 I/O",https://www.latticesemi.com/~/media/latticesemi/documents/datasheets/ice/ice40lphxfamilydatasheet.pdf,LCSC,C1521989,https://www.lcsc.com/product-detail/C1521989.html,sourced,LCSC page showed 16 in stock; DigiKey 220-1572-ND; check stock before ordering
