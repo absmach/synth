@@ -31,8 +31,11 @@ impl KicadErcViolation {
     pub fn is_error(&self) -> bool {
         // KiCad defaults `multiple_net_names` to warning, but two names on
         // one net is a short between the two nets it names, not a cosmetic
-        // issue. Synth treats it as blocking wherever it reports ERC.
-        self.severity.eq_ignore_ascii_case("error") || self.violation_type == "multiple_net_names"
+        // issue. Synth's ERC gate treats it as blocking.
+        self.severity.eq_ignore_ascii_case("error")
+            || self
+                .violation_type
+                .eq_ignore_ascii_case("multiple_net_names")
     }
 }
 
@@ -328,6 +331,21 @@ mod tests {
                 .iter()
                 .map(|v| (&v.violation_type, &v.severity))
                 .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn multiple_net_names_matches_its_type_case_insensitively() {
+        let json: serde_json::Value = serde_json::from_str(
+            r#"{"violations": [{"type": "Multiple_Net_Names", "severity": "warning",
+                                "description": "Multiple net names on one wire"}]}"#,
+        )
+        .unwrap();
+        let violations = parse_erc_report(&json).unwrap();
+        assert_eq!(violations.len(), 1);
+        assert!(
+            violations[0].is_error(),
+            "the type comparison must not depend on KiCad's casing"
         );
     }
 
