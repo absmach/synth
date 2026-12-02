@@ -3440,24 +3440,51 @@ fn build_footprint_instance(
             ],
         ));
     }
-    children.push(doc_property("Datasheet", &datasheet_prop_uuid));
-    children.push(doc_property("Description", &description_prop_uuid));
-    children.push(assignment_property(
-        "MPN",
+    // Sourcing fields must read exactly like the schematic instance's: a
+    // component-level property wins over the registry part, and the
+    // datasheet comes from provenance. KiCad's schematic parity compares
+    // every symbol field against the footprint verbatim, so a field present
+    // on one side only is reported for every part that carries it.
+    let field = |name: &str, from_part: Option<&str>| {
+        component
+            .properties
+            .get(name)
+            .map(String::as_str)
+            .or(from_part)
+            .unwrap_or("")
+            .to_string()
+    };
+    let datasheet = field(
+        "Datasheet",
         component
             .part
             .as_ref()
-            .and_then(|part| part.mpn.as_deref())
-            .unwrap_or(""),
+            .and_then(|part| part.provenance.as_ref())
+            .and_then(|provenance| provenance.datasheet_url.as_deref()),
+    );
+    children.push(assignment_property(
+        "Datasheet",
+        &datasheet,
+        &datasheet_prop_uuid,
+    ));
+    children.push(doc_property("Description", &description_prop_uuid));
+    children.push(assignment_property(
+        "MPN",
+        &field(
+            "MPN",
+            component.part.as_ref().and_then(|part| part.mpn.as_deref()),
+        ),
         &mpn_prop_uuid,
     ));
     children.push(assignment_property(
         "LCSC",
-        component
-            .part
-            .as_ref()
-            .and_then(|part| part.lcsc_pn.as_deref())
-            .unwrap_or(""),
+        &field(
+            "LCSC",
+            component
+                .part
+                .as_ref()
+                .and_then(|part| part.lcsc_pn.as_deref()),
+        ),
         &lcsc_prop_uuid,
     ));
 

@@ -1069,6 +1069,42 @@ expression: schematic
 		)
 		(uuid "0828e7fe-ac33-5549-9ba5-f40fe414d5c0")
 	)
+	(global_label
+		"net_0"
+		(shape output)
+		(at 107.315 38.1 0)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify left)
+		)
+		(uuid "a5a62c3f-1268-52bc-b2f7-e4d549991d92")
+	)
+	(global_label
+		"net_3"
+		(shape output)
+		(at 107.315 43.18 0)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify left)
+		)
+		(uuid "cd05dfe4-7f21-5916-b61b-738b2bb01e00")
+	)
+	(global_label
+		"net_4"
+		(shape output)
+		(at 102.235 58.42 0)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify left)
+		)
+		(uuid "706d5f17-a9ce-55d6-8a9f-195915cee9a9")
+	)
 	(text
 		"Input"
 		(at 32.8075 24.7 0)

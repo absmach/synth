@@ -1308,10 +1308,11 @@ mod tests {
         );
     }
 
-    /// A signal label on a sheet of a hierarchy must stay a local `label`.
-    /// A `global_label` would join same-named nets on different sheets.
+    /// A signal label on a sheet of a hierarchy is still a `global_label`.
+    /// A local `label` would be prefixed with its sheet path in KiCad's
+    /// netlist, so the schematic and the PCB would disagree on the net name.
     #[test]
-    fn hierarchical_sheet_net_labels_are_local() {
+    fn hierarchical_sheet_net_labels_are_global() {
         use synth_ir::{NetId, PinId};
 
         let b = board(vec![component(0, None)], vec![]);
@@ -1343,10 +1344,10 @@ mod tests {
         )
         .to_string_pretty();
         assert!(
-            text.contains("\n\t(label\n\t\t\"SIG\""),
-            "local label present:\n{text}"
+            text.contains("\n\t(global_label\n\t\t\"SIG\""),
+            "global label present:\n{text}"
         );
-        assert!(!text.contains("global_label"));
+        assert!(!text.contains("\n\t(label\n"), "no sheet-local name");
     }
 
     /// A cross-sheet **signal** net with a root endpoint must be
@@ -1412,14 +1413,14 @@ mod tests {
         )
         .to_string_pretty();
         assert!(
-            text.contains("(label"),
-            "root cross-sheet endpoint must carry a local label:\n{text}"
+            text.contains("(global_label"),
+            "root cross-sheet endpoint must carry a global label:\n{text}"
         );
         assert!(text.contains("\"SIG\""));
         assert_eq!(
             text.matches("hierarchical_label").count(),
             0,
-            "root has no parent sheet pin, so it uses a local label"
+            "root has no parent sheet pin, so it names the net directly"
         );
     }
 }

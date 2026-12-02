@@ -29,7 +29,10 @@ pub struct KicadErcViolation {
 
 impl KicadErcViolation {
     pub fn is_error(&self) -> bool {
-        self.severity.eq_ignore_ascii_case("error")
+        // KiCad defaults `multiple_net_names` to warning, but two names on
+        // one net is a short between the two nets it names, not a cosmetic
+        // issue. Synth treats it as blocking wherever it reports ERC.
+        self.severity.eq_ignore_ascii_case("error") || self.violation_type == "multiple_net_names"
     }
 }
 
@@ -272,6 +275,81 @@ mod tests {
         let (reason, _) = read_erc_report(&path).expect_err("invalid JSON is not evidence");
         assert_eq!(reason, UnknownReason::ReportMalformed);
         let _ = std::fs::remove_file(&path);
+    }
+
+    /// A real `kicad-cli` report: two labels on one wire. KiCad still calls it
+    /// a warning; `run_kicad_erc` must surface it as an error.
+    #[test]
+    fn kicad_multiple_net_names_reaches_the_error_list() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("two_names.kicad_sch");
+        std::fs::write(
+            &path,
+            r#"(kicad_sch
+	(version 20260306)
+	(generator "test")
+	(generator_version "10.0")
+	(uuid "11111111-1111-5111-8111-111111111111")
+	(paper "A4")
+	(lib_symbols)
+	(wire
+		(pts (xy 50.8 50.8) (xy 76.2 50.8))
+		(stroke (width 0) (type default))
+		(uuid "22222222-2222-5222-8222-222222222222")
+	)
+	(label "NET_A" (at 55.88 50.8 0)
+		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(uuid "33333333-3333-5333-8333-333333333333"))
+	(label "NET_B" (at 66.04 50.8 0)
+		(effects (font (size 1.27 1.27)) (justify left bottom))
+		(uuid "44444444-4444-5444-8444-444444444444"))
+	(sheet_instances (path "/" (page "1")))
+)
+"#,
+        )
+        .unwrap();
+
+        let outcome = run_kicad_erc(&path);
+        match outcome.evidence.reason {
+            Some(UnknownReason::NotInstalled) => {
+                eprintln!("kicad-cli not installed; skipping live multiple-net-name test");
+                return;
+            }
+            Some(_) => panic!("ERC must run: {}", outcome.evidence.summary_line()),
+            None => {}
+        }
+        assert!(
+            outcome
+                .errors()
+                .any(|v| v.violation_type == "multiple_net_names"),
+            "KiCad's multiple_net_names warning must be blocking; got {:?}",
+            outcome
+                .violations
+                .iter()
+                .map(|v| (&v.violation_type, &v.severity))
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn multiple_net_names_is_blocking_even_at_warning_severity() {
+        let json: serde_json::Value = serde_json::from_str(
+            r#"{"violations": [{"type": "multiple_net_names", "severity": "warning",
+                                "description": "Multiple net names on one wire"}]}"#,
+        )
+        .unwrap();
+        let violations = parse_erc_report(&json).unwrap();
+        assert_eq!(violations.len(), 1);
+        assert!(
+            violations[0].is_error(),
+            "two names on one net is a short, not a warning"
+        );
+        let errors = violations.iter().filter(|v| v.is_error()).count();
+        let evidence = NativeCheckEvidence::concluded(ERC_STAGE, "kicad-cli", vec![], errors);
+        assert!(
+            !evidence.is_trusted(),
+            "a multiple-net-name warning must fail the gate"
+        );
     }
 
     #[test]

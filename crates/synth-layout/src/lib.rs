@@ -239,7 +239,10 @@ pub struct NetLabel {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct LabelSpot {
     /// A flag on a pin beside its part rises this many grid steps (2.54 mm;
-    /// negative is up) from the end of its stub.
+    /// negative is up) from the end of its stub. On a pin above or below its
+    /// part each step changes the vertical rise by half a grid step instead,
+    /// so a negative lift shortens the rise and can bring the flag to the
+    /// pin's own row.
     pub lift: i8,
     /// A flag on a pin above or below its part runs left instead of right.
     pub flipped: bool,

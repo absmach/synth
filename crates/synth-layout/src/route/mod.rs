@@ -1512,8 +1512,9 @@ pub struct LabelPlan {
 /// Where the net label on `pin` hangs, moved off the default spot by `spot`.
 /// By default a `LABEL_STUB_MM` stub runs out of the pin. A pin above or
 /// below its part first carries the wire `VERTICAL_LABEL_RISE` further out
-/// along the pin, so the flag clears the part's end and its side fields.
-/// `None` when the pin has no terminal.
+/// along the pin, so the flag clears the part's end and its side fields; a
+/// negative `lift` shortens that rise down to zero. `None` when the pin has
+/// no terminal.
 #[allow(clippy::implicit_hasher)]
 pub fn net_label_plan(
     board: &Board,
@@ -1541,7 +1542,12 @@ pub fn net_label_plan(
     };
     let mut wire = vec![(x, y)];
     let anchor = if above_or_below {
-        let rise_y = y + dy.signum() * VERTICAL_LABEL_RISE;
+        // A vertical pin's label rises one grid step, then turns. `lift`
+        // shortens that rise (a negative lift) as well as extending it, so a
+        // foreign wire that runs across the default rise can be stepped over
+        // instead of under: rising through it would join the two nets.
+        let rise = (VERTICAL_LABEL_RISE + f64::from(spot.lift) * (LABEL_STEP_MM / 2.0)).max(0.0);
+        let rise_y = y + dy.signum() * rise;
         wire.push((x, rise_y));
         (stub_x, rise_y)
     } else {
@@ -1600,7 +1606,12 @@ pub(crate) const FLAG_H_MM: f64 = 2.65;
 /// [`LABEL_CHAR_WIDTH_MM`] per character, so the obstacle does the same.
 /// Centring it on the stub end left the outer half of a long label open to
 /// wires and walled off the pin side.
-fn net_label_obstacle(text: &str, label_x: f64, y: f64, faces_right: bool) -> (f64, f64, f64, f64) {
+pub fn net_label_obstacle(
+    text: &str,
+    label_x: f64,
+    y: f64,
+    faces_right: bool,
+) -> (f64, f64, f64, f64) {
     let label_w = label_text_width(text);
     let label_h = 3.81;
     let (x_min, x_max) = if faces_right {
