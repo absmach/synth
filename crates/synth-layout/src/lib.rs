@@ -253,8 +253,9 @@ pub struct LabelSpot {
 /// Same identity as a [`NetLabel`] — one per in-sheet endpoint of a
 /// net that continues on another sheet — but rendered as a KiCad
 /// hierarchical label (paired with a pin on the parent sheet
-/// instance) instead of a local label. Power nets never need one:
-/// power symbols already connect globally by value.
+/// instance); the net's global label names it on every sheet. Power
+/// nets never need one: power symbols already connect globally by
+/// value.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct HierarchicalLabel {
     pub net: NetId,
@@ -3131,7 +3132,7 @@ fn rename_self_named_label_only_nets(board: &Board, layout: &mut Layout, nets: &
 }
 
 /// Distinct nets must never render the same label string — KiCad merges
-/// same-named local labels into one net. The uniquify pass is a no-op on
+/// same-named global labels into one net. The uniquify pass is a no-op on
 /// collision-free boards. A rename widens a flag, so the spots are chosen
 /// after it; `net_labels[..placed]` keep theirs unless one of them was renamed.
 fn uniquify_and_place(board: &Board, layout: &mut Layout, placed: usize) {
@@ -6601,7 +6602,7 @@ fn label_supplier_refdes(board: &Board, net: NetId, expected: &str) -> Option<St
 /// Post-classification uniqueness pass over rendered signal-net
 /// labels (finding C1).
 ///
-/// The KiCad exporter treats same-named local labels on one sheet as
+/// The KiCad exporter treats same-named global labels as
 /// electrically connected, so two distinct nets rendering the same
 /// string (`I2C1.SDA` and `I2C2.SDA` both picking `SDA`, or two
 /// sensors whose interrupt pins are both named `INT`) export as one

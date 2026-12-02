@@ -217,8 +217,8 @@ Nets are classified (`synth_layout::netclass`) into `Power`, `Ground`, `I2C`, `S
 
 The colour is written **twice**, deliberately:
 
-1. `.kicad_pro` `net_settings` — `classes[]` with `schematic_color` / `pcb_color`, plus `netclass_assignments` and `netclass_patterns`. These are keyed on the name **KiCad** will know the net by, which it derives from the drawing at load time: a power symbol's value (`+3V3`, `GND`, global, unprefixed) or a local label with its sheet path (`/SDA`). Keying them on the IR name (`net_7`) matches nothing, and the colours silently never apply.
-2. An explicit `(stroke … (color …))` on each wire and `(color …)` in each label's font. A net carrying neither a power symbol nor a label is auto-named by KiCad (`Net-(U2-BOOT0)`), so no assignment written ahead of time can reach it; the explicit stroke reaches every net and is what the SVG plot shows.
+1. `.kicad_pro` `net_settings` — `classes[]` with `schematic_color` / `pcb_color`, plus `netclass_assignments` and `netclass_patterns`. These are keyed on the name **KiCad** will know the net by, which it derives from the drawing at load time: a power symbol's value (`+3V3`, `GND`, global, unprefixed) or a global label's bare text (`SDA`). A local label would carry its sheet path (`/SDA`), which is why the exporter labels every net globally. Keying them on the IR name (`net_7`) matches nothing, and the colours silently never apply.
+2. An explicit `(stroke … (color …))` on each wire and `(color …)` in each label's font. Every non-power net now carries a global label, so the assignments above reach it; the explicit stroke still reaches every net and is what the SVG plot shows.
 
 ### 3.1 Multi-sheet export (`sheets.rs`, `multisheet.rs`)
 
@@ -228,7 +228,7 @@ When it does split, `synth-kicad::multisheet` writes:
 
 - one `<board>_<sheet>.kicad_sch` per boundary, and the root `<board>.kicad_sch` with the components declared outside any sheet;
 - one `(sheet …)` instance per sub-sheet, with a pin per cross-sheet net, its `(instances (project (path … (page …))))` block, and the `.kicad_pro` sheet list updated to match;
-- **cross-sheet signal nets** as hierarchical labels in the sub-sheets, joined on the root by same-named local labels (one per sheet pin and per root endpoint); **cross-sheet power nets** need no labels — power symbols connect globally by value. `pin_reconcile` runs board-wide and each sheet emits only its own members, with one `PWR_FLAG` per undriven rail project-wide.
+- **cross-sheet signal nets** as hierarchical labels in the sub-sheets, joined on the root by same-named global labels (one per sheet pin and per root endpoint); **cross-sheet power nets** need no labels — power symbols connect globally by value. `pin_reconcile` runs board-wide and each sheet emits only its own members, with one `PWR_FLAG` per undriven rail project-wide.
 
 `check_sheets` runs the aesthetic rules per sheet and prefixes each finding with `[<sheet>]`, so page overflow and wire crossings are judged page-locally instead of against the stale global layout. Component and net ids are never remapped, so ERC, power inference, and the PCB flow stay sheet-agnostic.
 

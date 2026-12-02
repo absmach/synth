@@ -17,7 +17,7 @@
 //! keeps the unassigned components plus one `(sheet …)` instance per
 //! sub-sheet. Cross-sheet *signal* nets join through hierarchical
 //! labels (one per in-sheet endpoint), matching `(pin …)`s on the
-//! parent instance, and same-named local labels on the root (one per
+//! parent instance, and same-named global labels on the root (one per
 //! sheet pin, plus one per root endpoint of the same net). Cross-sheet
 //! *power* nets need no labels at all — power symbols already connect
 //! globally by value. One `power:PWR_FLAG` drives each undriven rail
@@ -54,7 +54,7 @@ const INSTANCE_MIN_W: f64 = 80.0;
 /// Pin spacing granularity along the box bottom edge, and channel
 /// pitch for root inter-pin wires.
 const PIN_PITCH: f64 = 12.0;
-/// Stub length from a sheet pin down to its local label (4 grid
+/// Stub length from a sheet pin down to its global label (4 grid
 /// units, so the label anchor stays on the connection grid).
 const PIN_STUB: f64 = 5.08;
 
@@ -502,10 +502,10 @@ pub fn plan_multisheet(
     // Root wires: one channel per net below the boxes, vertical stubs
     // from each pin plus a horizontal span. Channels never collide
     // (distinct y) and clear all content (below everything).
-    // Each sheet pin gets a short stub plus a local label carrying the
-    // net name. Same-named local labels on the root sheet are one net,
-    // so a pin joins both the root's own cross-sheet endpoints (which
-    // the schematic emits as local labels) and every other pin of the
+    // Each sheet pin gets a short stub plus a global label carrying the
+    // net name. Same-named global labels are one net board-wide, so a
+    // pin joins both the root's own cross-sheet endpoints (which the
+    // schematic emits as global labels) and every other pin of the
     // same net. This replaces an earlier wire-channel scheme that
     // silently dropped nets with fewer than two sheet pins — i.e. any
     // signal crossing between the root and a single sub-sheet.
@@ -856,7 +856,7 @@ mod tests {
         // components (a regulator + its decoupling), a declared power
         // rail consumed on a sub-sheet (cross-sheet power, no pins),
         // and cross-sheet *signal* links (hierarchical labels on
-        // sub-sheets, local labels on the root).
+        // sub-sheets, global labels on the root).
         let mut src = String::from("board \"multisheet\" {\n  layers 2\n");
         src.push_str("  component U1: regulator \"ams1117_3v3\"\n");
         src.push_str("  component C1: capacitor \"c_generic_0805\" value \"10u\"\n");
