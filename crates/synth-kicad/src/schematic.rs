@@ -1037,18 +1037,8 @@ fn build_fanned_power_symbol(
 ) -> Option<Vec<Sexp>> {
     let rail_label = rail.label.as_str();
     let component = board.component(leg.component)?;
-    let ((x, y), (mut flag_x, mut flag_y)) = fanned_leg_stub(board, leg, placements)?;
-    // A fanned leg's natural point may already carry another net's symbol;
-    // move along the rail's axis so the two stubs do not meet.
-    if power_spot_taken(power_spots, (flag_x, flag_y), leg.net) {
-        for step in [2.54, -2.54, 5.08, -5.08] {
-            let candidate = (flag_x + step, flag_y);
-            if !power_spot_taken(power_spots, candidate, leg.net) {
-                (flag_x, flag_y) = candidate;
-                break;
-            }
-        }
-    }
+    let ((x, y), natural) = fanned_leg_stub(board, leg, placements)?;
+    let (flag_x, flag_y) = fanned_flag_off_taken_spot(power_spots, (x, y), natural, leg.net);
     power_spots.push(PowerSymbolSpot {
         at: (flag_x, flag_y),
         net: leg.net,
@@ -1813,6 +1803,36 @@ fn power_spot_taken(spots: &[PowerSymbolSpot], at: (f64, f64), net: NetId) -> bo
     spots.iter().any(|spot| {
         spot.net != net && (spot.at.0 - at.0).abs() < 0.01 && (spot.at.1 - at.1).abs() < 0.01
     })
+}
+
+/// Where a fanned leg's symbol goes when its natural point (one stub out
+/// from `pin`) already carries another net's symbol.
+///
+/// The step is perpendicular to the stub. A step along it would either run
+/// the stub straight through the other net's symbol point or pull the
+/// symbol back onto the pin. The stub ends up diagonal, which still keeps
+/// it off the neighbouring pin terminals that a perpendicular-first corner
+/// would land on. If every candidate is taken, the natural point is kept.
+fn fanned_flag_off_taken_spot(
+    spots: &[PowerSymbolSpot],
+    pin: (f64, f64),
+    natural: (f64, f64),
+    net: NetId,
+) -> (f64, f64) {
+    if !power_spot_taken(spots, natural, net) {
+        return natural;
+    }
+    let (ax, ay) = (natural.0 - pin.0, natural.1 - pin.1);
+    let len = ax.hypot(ay);
+    if len < f64::EPSILON {
+        return natural;
+    }
+    let (px, py) = (-ay / len, ax / len);
+    [2.54, -2.54, 5.08, -5.08]
+        .into_iter()
+        .map(|step| (natural.0 + px * step, natural.1 + py * step))
+        .find(|&candidate| !power_spot_taken(spots, candidate, net))
+        .unwrap_or(natural)
 }
 
 /// Pick a power-flag position whose stub cannot short a neighbour.
@@ -3465,6 +3485,38 @@ mod tests {
     /// net: two power symbols at one point join at that coordinate, which is
     /// how #539 merged `+5V_REG` and `GND`. A symbol on the same net may share
     /// the point, as stacked same-net legs do.
+    #[test]
+    fn a_fanned_leg_steps_across_its_stub_never_along_it() {
+        // A step along the stub would run the wire through the other net's
+        // symbol point, or pull the symbol back onto the pin.
+        let (gnd, vcc) = (NetId(0), NetId(1));
+        for (pin, natural) in [
+            ((10.0, 10.0), (12.54, 10.0)), // horizontal, pointing right
+            ((10.0, 10.0), (7.46, 10.0)),  // horizontal, pointing left
+            ((10.0, 10.0), (10.0, 12.54)), // vertical, pointing down
+        ] {
+            let taken = [PowerSymbolSpot {
+                at: natural,
+                net: vcc,
+            }];
+            let (fx, fy) = fanned_flag_off_taken_spot(&taken, pin, natural, gnd);
+            assert!(
+                !power_spot_taken(&taken, (fx, fy), gnd),
+                "the flag left the other net's point"
+            );
+            let along = (fx - pin.0) * (natural.0 - pin.0) + (fy - pin.1) * (natural.1 - pin.1);
+            assert!(
+                (along - 2.54 * 2.54).abs() < 1e-9,
+                "the flag stays one stub out along the pin axis: {pin:?} -> ({fx}, {fy})"
+            );
+            assert_eq!(
+                fanned_flag_off_taken_spot(&taken, pin, natural, vcc),
+                natural,
+                "the same net keeps its natural point"
+            );
+        }
+    }
+
     #[test]
     fn a_power_flag_steps_off_another_nets_symbol() {
         use std::collections::HashMap;
