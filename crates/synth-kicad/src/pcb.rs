@@ -867,9 +867,7 @@ fn plane_pad_targets(board: &Board, placement: &Placement, net: &synth_ir::Net) 
             .iter()
             .filter(|pad| !pad.is_npth && pad.number == pin.number.0)
         {
-            let (dx_nm, dy_nm) = placed
-                .rotation
-                .rotate_offset(mm_to_nm(pad.center_mm.0), mm_to_nm(pad.center_mm.1));
+            let (dx_nm, dy_nm) = synth_place::footprint_board_offset(pad.center_mm, placed);
             let center = synth_geometry::Point::new(origin.x_nm + dx_nm, origin.y_nm + dy_nm);
             let (w_nm, h_nm) = (mm_to_nm(pad.size_mm.0), mm_to_nm(pad.size_mm.1));
             out.push(PlanePad {
@@ -1304,9 +1302,7 @@ fn all_pad_rects(board: &Board, placement: &Placement) -> Vec<(synth_geometry::P
         };
         let origin = synth_place::footprint_origin(Some(part), placed);
         for pad in pads.iter().filter(|pad| !pad.is_npth) {
-            let (dx_nm, dy_nm) = placed
-                .rotation
-                .rotate_offset(mm_to_nm(pad.center_mm.0), mm_to_nm(pad.center_mm.1));
+            let (dx_nm, dy_nm) = synth_place::footprint_board_offset(pad.center_mm, placed);
             let (w_nm, h_nm) = (mm_to_nm(pad.size_mm.0), mm_to_nm(pad.size_mm.1));
             let half = if placed.rotation.swaps_extents() {
                 (h_nm / 2, w_nm / 2)
@@ -6375,5 +6371,93 @@ mod plane_via_in_pad_tests {
         let through = plan(None);
         assert_eq!((through.kind, through.span), (None, vec!["F.Cu", "B.Cu"]));
         assert_eq!(Some(through.used), stitching.filled_via);
+    }
+}
+
+#[cfg(test)]
+mod bottom_side_pad_tests {
+    use super::{all_pad_rects, build_pcb};
+    use std::collections::HashMap;
+    use synth_geometry::{Layer, Rotation};
+    use synth_pcb::Routing;
+    use uuid::Uuid;
+
+    fn load_board(path: &str) -> synth_ir::Board {
+        let source = std::fs::read_to_string(path).expect("read fixture");
+        let file = path.to_string();
+        let parse = synth_parser::parse(&source, file.clone());
+        let ast = parse.ast.as_ref().expect("parse");
+        let registry_dir = std::path::Path::new("../..").join("registry").join("parts");
+        let registry = synth_registry::load_dir(&registry_dir).expect("registry");
+        let loader = synth_ir::FsImportLoader {
+            root: std::path::PathBuf::from("../.."),
+        };
+        let resolved = synth_ir::resolve_imports(ast, &loader, &file);
+        synth_ir::lower(&resolved.program, &registry, &file)
+            .board
+            .expect("board")
+    }
+
+    /// The pads the exporter plans plane vias around must be the pads it
+    /// writes. A multi-pad part on the bottom is mirrored in the file, so the
+    /// in-memory pad rectangles have to be mirrored too (#540), or a stitching
+    /// via is cleared against copper that is not there.
+    #[test]
+    fn bottom_pad_rects_match_the_pads_written_to_the_board() {
+        let board = load_board("../../examples/sensor_logger/sensor_logger.synth");
+        let mut placement = synth_place::place(&board).expect("place");
+        let usb = board
+            .components
+            .iter()
+            .find(|component| component.refdes == "J1")
+            .expect("J1");
+        let index = placement
+            .components
+            .iter()
+            .position(|placed| placed.id == usb.id)
+            .expect("J1 is placed");
+        for rotation in [
+            Rotation::Zero,
+            Rotation::Ninety,
+            Rotation::OneEighty,
+            Rotation::TwoSeventy,
+        ] {
+            placement.components[index].layer = Layer::Bottom;
+            placement.components[index].rotation = rotation;
+            let text = build_pcb(
+                &board,
+                &placement,
+                &Routing::default(),
+                &Uuid::nil(),
+                &HashMap::new(),
+                &[],
+                &[],
+            )
+            .expect("build")
+            .to_string_pretty();
+            let written = synth_drc::pcb_read::PcbBoard::parse(&text).expect("parse");
+            let footprint = written
+                .footprints
+                .iter()
+                .find(|footprint| footprint.reference == "J1")
+                .expect("J1 is written");
+            assert_eq!(footprint.layer, "B.Cu");
+            let rects = all_pad_rects(&board, &placement);
+            for pad in footprint
+                .pads
+                .iter()
+                .filter(|pad| pad.kind != "np_thru_hole")
+            {
+                assert!(
+                    rects.iter().any(|(centre, _)| {
+                        (centre.x_nm - pad.at.x_nm).abs() <= 1
+                            && (centre.y_nm - pad.at.y_nm).abs() <= 1
+                    }),
+                    "{rotation:?}: no in-memory pad at the written pad {} ({:?})",
+                    pad.number,
+                    pad.at
+                );
+            }
+        }
     }
 }
