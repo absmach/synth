@@ -82,17 +82,19 @@ A passive packs from the hull boundary first and, when every boundary candidate
 is illegal, from eight compass and diagonal rays around its target at the
 0.5 mm pitch. The rays stop at 49.5 mm and miss the pockets between them, so a
 dense canvas can leave one legal slot that no probe sees. When every rung of a
-solve pass has failed, the solve runs once more with the whole ring walked at
-the same pitch across the usable rectangle. A board that packed on any rung
-never reaches that second pass, so its placement is unchanged.
+solve pass has failed for want of a legal position, a single solve runs once
+more with the whole ring walked at the same pitch across the usable
+rectangle. A board that packed as written never reaches that second pass, so
+its placement is unchanged. The export's candidate sweep (several margins and
+seeds, one winner) runs as written first and retries with the ring only when
+no entry placed, so a sweep that already has a winner keeps it.
 
 A board that places on the retry may place on a later canvas or a relaxed hint
-level, and the report names that rung; a retry that lets a board place earlier
-than the ladder would have can therefore change that board's placement. The
-fixed-canvas path keeps the as-written search, so the ladder's rungs do not
-change. The second pass is the price on a board that fails as written, and the
-`tried` count in `E-SYNTH-PLACE-002` is the as-written pass's count, so it does
-not include the retry's probes.
+level, and the report names that rung. The fixed-canvas path keeps the
+as-written search, so the ladder's rungs do not change. The second pass is the
+price on a board that fails as written, and the `tried` count in
+`E-SYNTH-PLACE-002` is the as-written pass's count, so it does not include the
+retry's probes.
 
 ## Test points
 

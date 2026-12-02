@@ -2240,6 +2240,7 @@ fn place_with_tuning_and_sidecar_seeded_impl<S: ::std::hash::BuildHasher>(
         !has_sidecar,
         &pinned,
         seed_mode,
+        true,
     )?;
     crate::stage_trace::record_time("place_solve", solve_start.elapsed());
     if let Some(sidecar) = loaded.as_ref() {
@@ -2836,6 +2837,7 @@ fn place_with_default_tuning(
         compact,
         &PinnedPlacements::new(),
         SeedMode::Cem,
+        true,
     )?;
     crate::stage_trace::record_time("place_solve", solve_start.elapsed());
     // A declared outline is the author's frame; the rules' outline fit would
@@ -2874,12 +2876,13 @@ fn hints_are_all_soft(board: &Board) -> bool {
 /// `place()` uses this only when the single default solve cannot be folded:
 /// the export has always chosen among several margins and seeds, and a fold
 /// rejection on the single solve is exactly where that breadth matters.
-fn place_with_export_winner(
+/// The export sweep's solves, as written unless `ring_retry` is set.
+fn export_sweep_candidates(
     board: &Board,
     compact: bool,
-    with_groups: bool,
     rotation_overrides: &std::collections::HashMap<ComponentId, Rotation>,
-) -> Result<Placement, PlaceError> {
+    ring_retry: bool,
+) -> (Vec<Placement>, Option<PlaceError>) {
     let mut candidates: Vec<Placement> = Vec::new();
     let mut first_error: Option<PlaceError> = None;
     let mut solve = |solve_board: &Board, margin: f64, seed: u64| match place_with_tuning_impl(
@@ -2890,6 +2893,7 @@ fn place_with_export_winner(
         compact,
         &PinnedPlacements::new(),
         SeedMode::Cem,
+        ring_retry,
     ) {
         Ok(mut placement) => {
             if board.outline.is_none() {
@@ -2935,6 +2939,33 @@ fn place_with_export_winner(
         }
     }
     drop(solve);
+    (candidates, first_error)
+}
+
+/// Run a sweep as written; only when it placed nothing, run it again with the
+/// passive fallback's whole-ring retry. A sweep that already has a candidate
+/// keeps exactly the candidates (and so the winner) it had before the retry
+/// existed.
+fn ring_retry_if_none_placed<T>(
+    mut sweep: impl FnMut(bool) -> (Vec<T>, Option<PlaceError>),
+) -> (Vec<T>, Option<PlaceError>) {
+    let as_written = sweep(false);
+    if as_written.0.is_empty() {
+        sweep(true)
+    } else {
+        as_written
+    }
+}
+
+fn place_with_export_winner(
+    board: &Board,
+    compact: bool,
+    with_groups: bool,
+    rotation_overrides: &std::collections::HashMap<ComponentId, Rotation>,
+) -> Result<Placement, PlaceError> {
+    let (candidates, first_error) = ring_retry_if_none_placed(|ring_retry| {
+        export_sweep_candidates(board, compact, rotation_overrides, ring_retry)
+    });
     let area_nm2 = |placement: &Placement| {
         u64::try_from(placement.board_outline.width_nm())
             .unwrap_or(0)
@@ -3228,12 +3259,14 @@ pub fn place_with_tuning_seeded<S: ::std::hash::BuildHasher>(
         true,
         &PinnedPlacements::new(),
         SeedMode::Cem,
+        true,
     )
 }
 
 /// `compact` squeezes the finished layout. A caller that is about to apply a
 /// placement sidecar passes false: the sidecar was written against the
 /// uncompacted layout, and every part it leaves alone must stay where it was.
+#[allow(clippy::too_many_arguments)]
 fn place_with_tuning_impl<S: ::std::hash::BuildHasher>(
     board: &Board,
     extra_margin_mm: f64,
@@ -3242,11 +3275,14 @@ fn place_with_tuning_impl<S: ::std::hash::BuildHasher>(
     compact: bool,
     pinned: &PinnedPlacements,
     seed_mode: SeedMode,
+    ring_retry: bool,
 ) -> Result<Placement, PlaceError> {
     // A board that places as written keeps exactly that placement. Only a
-    // board the as-written solve cannot pack retries with the passive
-    // fallback's whole-ring search, which finds the slots its eight probe rays
-    // miss on a dense canvas (E-SYNTH-PLACE-002).
+    // board the as-written solve cannot pack for want of a slot retries with
+    // the passive fallback's whole-ring search, which finds the slots its
+    // eight probe rays miss on a dense canvas (E-SYNTH-PLACE-002). A caller
+    // that chooses among several solves passes `ring_retry = false` and
+    // decides for itself whether to retry (see `ring_retry_if_none_placed`).
     match place_with_tuning_pass(
         board,
         extra_margin_mm,
@@ -3257,8 +3293,7 @@ fn place_with_tuning_impl<S: ::std::hash::BuildHasher>(
         seed_mode,
         false,
     ) {
-        Ok(placement) => Ok(placement),
-        Err(error) => place_with_tuning_pass(
+        Err(error @ PlaceError::NoLegalPosition { .. }) if ring_retry => place_with_tuning_pass(
             board,
             extra_margin_mm,
             rotation_overrides,
@@ -3269,6 +3304,7 @@ fn place_with_tuning_impl<S: ::std::hash::BuildHasher>(
             true,
         )
         .map_err(|_| error),
+        other => other,
     }
 }
 
@@ -17411,5 +17447,42 @@ board "near" {
                 .collect()
         };
         assert_eq!(positions(&first), positions(&second));
+    }
+}
+
+#[cfg(test)]
+mod ring_retry_policy_tests {
+    use super::ring_retry_if_none_placed;
+
+    #[test]
+    fn a_sweep_that_placed_something_never_gets_the_ring_retry() {
+        let mut calls = Vec::new();
+        let (placed, error) = ring_retry_if_none_placed(|ring| {
+            calls.push(ring);
+            // As written one entry places; the ring would add a better one.
+            if ring {
+                (vec![1, 2], None)
+            } else {
+                (vec![1], None)
+            }
+        });
+        assert_eq!(calls, [false]);
+        assert_eq!(placed, [1]);
+        assert!(error.is_none());
+    }
+
+    #[test]
+    fn a_sweep_that_placed_nothing_retries_once_with_the_ring() {
+        let mut calls = Vec::new();
+        let (placed, _) = ring_retry_if_none_placed(|ring| {
+            calls.push(ring);
+            if ring {
+                (vec![7], None)
+            } else {
+                (Vec::new(), None)
+            }
+        });
+        assert_eq!(calls, [false, true]);
+        assert_eq!(placed, [7]);
     }
 }

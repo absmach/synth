@@ -965,6 +965,36 @@ mod tests {
     }
 
     #[test]
+    fn a_negative_courtyard_offset_shifts_the_ring_bound_the_other_way() {
+        let board = board_with_resistors(2);
+        let blocker = board.components[0].id;
+        let part = board.components[1].id;
+        let sizes = HashMap::from([(blocker, (10.0, 10.0)), (part, (1.0, 1.0))]);
+        let usable = Rect::new(Point::new(0, 0), Point::new(mm(10.0), mm(10.0)));
+        let placements = [placed(blocker.0, 5.0, 5.0)];
+        let call = |offset: (f64, f64)| {
+            find_nearest_legal_slot(
+                part,
+                &board,
+                Point::new(mm(5.0), mm(5.0)),
+                mm(0.5),
+                mm(0.5),
+                offset,
+                usable,
+                &placements,
+                &[part],
+                &sizes,
+                &HashMap::new(),
+                true,
+                true,
+            )
+        };
+        let (slot, tried) = call((-20.0, 0.0));
+        assert_eq!(slot, None, "the blocker covers every anchor");
+        assert_eq!(tried, call((20.0, 0.0)).1, "the bound is symmetric in sign");
+    }
+
+    #[test]
     fn the_fallback_finds_a_slot_between_the_compass_rays() {
         let board = board_with_resistors(5);
         let ids: Vec<ComponentId> = board.components.iter().map(|c| c.id).collect();
