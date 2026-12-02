@@ -185,6 +185,7 @@
       "/SPI_MOSI": "SIG",
       "/SPI_SCK": "SIG",
       "/SPI_SS": "SIG",
+      "/VIN_FUSED": "PWR",
       "CDONE": "SIG",
       "CK_N_SRC": "TMDS_SRC",
       "CK_P_SRC": "TMDS_SRC",
@@ -228,6 +229,10 @@
       "VIN_FUSED": "PWR"
     },
     "netclass_patterns": [
+      {
+        "netclass": "PWR",
+        "pattern": "/*/VIN_FUSED"
+      },
       {
         "netclass": "SIG",
         "pattern": "/*/Q3_GATE"
