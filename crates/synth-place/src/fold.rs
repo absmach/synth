@@ -2257,6 +2257,58 @@ mod tests {
     }
 
     #[test]
+    fn a_declared_mating_face_turns_the_connector_outward() {
+        // A jack declares which way it opens. On a wall, that face wins over
+        // the plain long-axis rule: the opening must face out of the board.
+        // Without this branch the fold would seat the jack facing along the
+        // wall, which looks docked but has its plug pointing into the board.
+        //
+        // The expectation is derived from geometry, not from
+        // `rotation_for_mating_edge`, so a wrong angle convention fails here:
+        // turn the face's local direction by the part's final quarter turns
+        // ((x, y) -> (y, -x) per quarter, KiCad's y-down frame) and require it
+        // to equal the wall's outward normal. A jack that already carries a
+        // quarter turn checks that the fold's turn is relative to it.
+        fn turned((x, y): (i8, i8), quarters: u8) -> (i8, i8) {
+            (0..quarters % 4).fold((x, y), |(x, y), _| (y, -x))
+        }
+        let local = |face| match face {
+            MatingFace::Top => (0, -1),
+            MatingFace::Right => (1, 0),
+            MatingFace::Bottom => (0, 1),
+            MatingFace::Left => (-1, 0),
+        };
+        let outward = [
+            (TOP, (0, -1)),
+            (RIGHT, (1, 0)),
+            (BOTTOM, (0, 1)),
+            (LEFT, (-1, 0)),
+        ];
+
+        let mut jack = piece(0, "jack", 0.0, 0.0, 5.0, 5.0);
+        jack.part = "jack".to_string();
+        for quarter in 0..4 {
+            jack.quarter = quarter;
+            for (wall, normal) in outward {
+                for face in [
+                    MatingFace::Top,
+                    MatingFace::Right,
+                    MatingFace::Bottom,
+                    MatingFace::Left,
+                ] {
+                    jack.mating = Some(face);
+                    let turn = connector_turn(&jack, wall);
+                    assert_eq!(
+                        turned(local(face), quarter + turn),
+                        normal,
+                        "{face:?} face, pre-turned {quarter}, must open out of wall {wall}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn a_rotated_connector_keeps_its_quarter_and_docks_flush() {
         // A 1x04 header already turned a quarter; the wall turn is relative
         // to that quarter and the courtyard still reaches the top edge.
