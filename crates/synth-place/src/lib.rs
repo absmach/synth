@@ -11708,7 +11708,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "Stage 2 swap refinement replaced by semantic floorplanning"]
+    #[ignore = "Stage 2 swap refinement is disabled in place(); nothing enforces this local minimum"]
     fn refinement_never_worsens_hpwl() {
         // Lock in the slice-3 invariant: post-refinement HPWL ≤
         // pre-refinement HPWL. The refinement loop only accepts
@@ -15738,7 +15738,6 @@ board "near" {
         }
     }
 
-    #[ignore = "known PR2 sidecar placement drift; tracked"]
     #[test]
     fn sidecar_overrides_are_applied_by_tuned_placement() {
         let board = load_board("../../examples/sensor_logger/sensor_logger.synth");
