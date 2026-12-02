@@ -88,7 +88,7 @@ pub const UNWAIVABLE_CODES: &[&str] = &["W-SYNTH-PART-UNVERIFIED"];
 
 /// Apply the design's recorded waivers to the diagnostics it produced.
 ///
-/// A waived finding keeps its severity and message and gains a [`WaiverNote`]
+/// A waived finding keeps its severity and message and gains a [`WaiverNote`](synth_diagnostics::WaiverNote)
 /// naming the target and the author's reason; it is never dropped. A waiver
 /// cannot accept a blocking finding or a [`UNWAIVABLE_CODES`] entry, and a
 /// waiver that matches nothing is reported as stale so a renamed target does
