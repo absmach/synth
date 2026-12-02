@@ -2475,6 +2475,7 @@ mod cleanup_tests {
             revision: None,
             company: None,
             waivers: Vec::new(),
+            claims: Vec::new(),
             components: Vec::new(),
             nets: Vec::new(),
             diff_pairs: Vec::new(),
@@ -3014,6 +3015,7 @@ mod channel_router_tests {
             revision: None,
             company: None,
             waivers: Vec::new(),
+            claims: Vec::new(),
             components: vec![
                 component_with_part(ComponentId(0), "R1"),
                 component_with_part(ComponentId(1), "R2"),
@@ -3195,6 +3197,7 @@ mod drc_tests {
             revision: None,
             company: None,
             waivers: Vec::new(),
+            claims: Vec::new(),
             components: vec![
                 component_with_part(ComponentId(0), "R1"),
                 component_with_part(ComponentId(1), "R2"),
@@ -3391,6 +3394,7 @@ mod net_termination_tests {
             revision: None,
             company: None,
             waivers: Vec::new(),
+            claims: Vec::new(),
             components: vec![
                 synth_ir::Component {
                     id: ComponentId(0),

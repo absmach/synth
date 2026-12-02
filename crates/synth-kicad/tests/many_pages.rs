@@ -151,6 +151,7 @@ fn build(
         revision: None,
         company: None,
         waivers: Vec::new(),
+        claims: Vec::new(),
         components,
         nets,
         diff_pairs: Vec::new(),

@@ -50,6 +50,7 @@ pub enum StatementAst {
     Manufacturer(ManufacturerStmt),
     Revision(RevisionStmt),
     Waive(WaiveStmt),
+    Claim(ClaimStmt),
     Company(CompanyStmt),
     Legends(LegendsStmt),
     Labels(LabelsStmt),
@@ -85,6 +86,7 @@ impl StatementAst {
             StatementAst::Manufacturer(s) => s.span,
             StatementAst::Revision(s) => s.span,
             StatementAst::Waive(s) => s.span,
+            StatementAst::Claim(s) => s.span,
             StatementAst::Company(s) => s.span,
             StatementAst::Legends(s) => s.span,
             StatementAst::Labels(s) => s.span,
@@ -337,6 +339,18 @@ pub struct WaiveStmt {
     pub code: String,
     pub target: String,
     pub reason: String,
+    pub span: Span,
+}
+
+/// A board-level safety or reliability claim (`claim "iec61508_sil3"`), with
+/// an optional `experimental` marker. Synth has no allow-list entry for a
+/// functional-safety claim, so validation rejects it unless it is marked
+/// experimental.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClaimStmt {
+    pub name: String,
+    #[serde(default)]
+    pub experimental: bool,
     pub span: Span,
 }
 

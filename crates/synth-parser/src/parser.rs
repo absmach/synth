@@ -14,13 +14,13 @@
 
 use std::collections::BTreeMap;
 use synth_ast::{
-    BindStmt, BoardAst, BusDeclStmt, CompanyStmt, ComponentDeclAst, ConnectionAst, DiffPairAttr,
-    DiffPairStmt, EndpointAst, EscapeAst, GroundCrossingAst, GroundDomainStmt, GroupAttr,
-    GroupStmt, ImportAst, InterfaceDeclStmt, KeepoutAttr, KeepoutStmt, LabelsStmt, LayersStmt,
-    LegendsStmt, ManufacturerStmt, ModuleDeclStmt, NetDeclAst, NetclassAttr, NetclassStmt,
-    NoConnectStmt, NotesDeclAst, OutlineStmt, ParamDeclAst, PlacementHintAst, PlacementHintAttr,
-    PlacementStmt, PortBindingAst, PortDeclAst, PowerDeclAst, ProgramAst, RequiresStmt,
-    RevisionStmt, SchematicOverflowAst, SchematicPaperAst, SchematicStmt, SheetStmt,
+    BindStmt, BoardAst, BusDeclStmt, ClaimStmt, CompanyStmt, ComponentDeclAst, ConnectionAst,
+    DiffPairAttr, DiffPairStmt, EndpointAst, EscapeAst, GroundCrossingAst, GroundDomainStmt,
+    GroupAttr, GroupStmt, ImportAst, InterfaceDeclStmt, KeepoutAttr, KeepoutStmt, LabelsStmt,
+    LayersStmt, LegendsStmt, ManufacturerStmt, ModuleDeclStmt, NetDeclAst, NetclassAttr,
+    NetclassStmt, NoConnectStmt, NotesDeclAst, OutlineStmt, ParamDeclAst, PlacementHintAst,
+    PlacementHintAttr, PlacementStmt, PortBindingAst, PortDeclAst, PowerDeclAst, ProgramAst,
+    RequiresStmt, RevisionStmt, SchematicOverflowAst, SchematicPaperAst, SchematicStmt, SheetStmt,
     StackupLayerAst, StackupStmt, StatementAst, UseStmt, ValueWithUnit, VariantDeclStmt, WaiveStmt,
 };
 
@@ -317,6 +317,9 @@ impl Parser {
             TokenKind::Ident(name) if name == "waive" => {
                 self.parse_waive().map(StatementAst::Waive)
             }
+            TokenKind::Ident(name) if name == "claim" => {
+                self.parse_claim().map(StatementAst::Claim)
+            }
             TokenKind::KwCompany => self.parse_company().map(StatementAst::Company),
             TokenKind::KwLegends => self.parse_legends().map(StatementAst::Legends),
             TokenKind::KwLabels => self.parse_labels().map(StatementAst::Labels),
@@ -578,6 +581,29 @@ impl Parser {
             code,
             target,
             reason,
+            span: Span::new(start, end),
+        })
+    }
+
+    /// Parse a board-level `claim "name"` with an optional `experimental`
+    /// marker. The allow-list is empty, so validation decides whether the
+    /// claim is accepted; this only records what the author declared.
+    fn parse_claim(&mut self) -> Option<ClaimStmt> {
+        let start = self.peek().span.byte_start;
+        self.bump(); // consume `claim`
+        let name =
+            self.expect_string("E-SYNTH-PARSE-001", "expected claim name (quoted string)")?;
+        let mut experimental = false;
+        if let TokenKind::Ident(word) = self.peek_kind()
+            && word == "experimental"
+        {
+            experimental = true;
+            self.bump();
+        }
+        let end = self.last_offset();
+        Some(ClaimStmt {
+            name,
+            experimental,
             span: Span::new(start, end),
         })
     }
@@ -3851,6 +3877,27 @@ mod tests {
         assert_eq!(stmt.code, "W-SYNTH-CONNECT-009");
         assert_eq!(stmt.target, "D1");
         assert_eq!(stmt.reason, "LED sinks current, no pull-up needed");
+    }
+
+    #[test]
+    fn parse_claim_statement() {
+        let src = r#"board "b" {
+            claim "iec61508_sil3"
+            claim "iso13849_ple" experimental
+        }"#;
+        let res = parse(lex(src), "test.synth".into());
+        assert!(res.diagnostics.is_empty(), "{:?}", res.diagnostics);
+        let ast = res.ast.unwrap();
+        let StatementAst::Claim(first) = &ast.board.statements[0] else {
+            panic!("expected claim");
+        };
+        assert_eq!(first.name, "iec61508_sil3");
+        assert!(!first.experimental);
+        let StatementAst::Claim(second) = &ast.board.statements[1] else {
+            panic!("expected claim");
+        };
+        assert_eq!(second.name, "iso13849_ple");
+        assert!(second.experimental);
     }
 
     #[test]

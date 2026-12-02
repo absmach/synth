@@ -256,12 +256,69 @@ pub fn run_erc_with_config(board: &Board, file: &str, config: &ErcConfig) -> Vec
     out
 }
 
+// -----------------------------------------------------------------------------
+// E-SYNTH-CLAIM-001 / W-SYNTH-CLAIM-002 — unsupported board claim
+// -----------------------------------------------------------------------------
+
+/// Synth supports no functional-safety or reliability standard, so its
+/// allow-list is empty. A claim is rejected before routing/export; an
+/// experimental claim is a warning and keeps the release untrusted.
+struct ClaimRule;
+
+impl ErcRule for ClaimRule {
+    fn code(&self) -> &'static str {
+        "E-SYNTH-CLAIM-001"
+    }
+
+    fn category(&self) -> ErcCategory {
+        ErcCategory::Board
+    }
+
+    fn check(&self, board: &Board, file: &str) -> Vec<Diagnostic> {
+        const SUPPORTED: &[&str] = &[];
+        let mut out = Vec::new();
+        for claim in &board.claims {
+            if SUPPORTED.contains(&claim.name.as_str()) {
+                continue;
+            }
+            let (code, severity, title) = if claim.experimental {
+                (
+                    "W-SYNTH-CLAIM-002",
+                    Severity::Warning,
+                    "experimental claim is not supported by Synth",
+                )
+            } else {
+                (
+                    "E-SYNTH-CLAIM-001",
+                    Severity::Error,
+                    "unsupported safety or reliability claim",
+                )
+            };
+            out.push(
+                DiagnosticBuilder::new(code, severity, title)
+                    .location(Location::from_span(file.to_string(), claim.source_span))
+                    .expected(
+                        "a claim Synth can support with its own evidence, or `claim \"…\" experimental`",
+                    )
+                    .found(format!(
+                        "claim `{}` asks for evidence Synth cannot produce: no FMEDA, diagnostic coverage, PFH/PFD, common-cause analysis or functional-safety certification",
+                        claim.name
+                    ))
+                    .explanation_url(format!("synth.docs/diagnostics/{code}"))
+                    .build(),
+            );
+        }
+        out
+    }
+}
+
 fn all_rules(config: &ErcConfig) -> Vec<Box<dyn ErcRule>> {
     vec![
         // Board-shape advisories run first so their estimate reaches the
         // agent before the per-connection findings.
         Box::new(board_estimate::BoardSizeEstimateRule),
         Box::new(board_estimate::HardHintRule),
+        Box::new(ClaimRule),
         Box::new(RequiredPinsConnectedRule),
         Box::new(SingleEndpointNetRule),
         Box::new(NoConnectMismatchRule),
@@ -4886,6 +4943,32 @@ mod tests {
         assert!(diagnostics.iter().any(|d| d.code == "E-SYNTH-WAIVER-002"));
     }
 
+    #[test]
+    fn an_unsupported_claim_is_blocking_and_experimental_is_a_warning() {
+        use synth_diagnostics::Span;
+        use synth_ir::Claim;
+        let mut board = bare_board(None);
+        board.claims = vec![Claim {
+            name: "iec61508_sil3".into(),
+            experimental: false,
+            source_span: Span::new(0, 1),
+        }];
+        let errors = run_erc(&board, "claim.synth");
+        assert!(
+            errors.iter().any(|d| d.code == "E-SYNTH-CLAIM-001"
+                && d.severity == synth_diagnostics::Severity::Error),
+            "{errors:?}"
+        );
+        board.claims[0].experimental = true;
+        let warnings = run_erc(&board, "claim.synth");
+        assert!(
+            warnings.iter().any(|d| d.code == "W-SYNTH-CLAIM-002"
+                && d.severity == synth_diagnostics::Severity::Warning),
+            "{warnings:?}"
+        );
+        assert!(!warnings.iter().any(|d| d.code == "E-SYNTH-CLAIM-001"));
+    }
+
     /// An empty board naming `manufacturer`, with no process requirements.
     fn bare_board(manufacturer: Option<&str>) -> Board {
         use synth_diagnostics::Span;
@@ -4903,6 +4986,7 @@ mod tests {
             revision: None,
             company: None,
             waivers: Vec::new(),
+            claims: Vec::new(),
             components: vec![],
             nets: vec![],
             diff_pairs: vec![],
@@ -5311,6 +5395,7 @@ mod tests {
             revision: None,
             company: None,
             waivers: Vec::new(),
+            claims: Vec::new(),
             components: vec![Component {
                 id: ComponentId(0),
                 refdes: "U1".into(),
@@ -5470,6 +5555,7 @@ mod tests {
             manufacturer: None,
             company: None,
             waivers: Vec::new(),
+            claims: Vec::new(),
             revision: None,
             components: vec![
                 comp(0, "U1", "regulator", reg, None),
@@ -5567,6 +5653,7 @@ mod tests {
             revision: None,
             company: None,
             waivers: Vec::new(),
+            claims: Vec::new(),
             components: vec![
                 Component {
                     id: ComponentId(0),
@@ -5669,6 +5756,7 @@ mod tests {
             revision: None,
             company: None,
             waivers: Vec::new(),
+            claims: Vec::new(),
             components: parts
                 .into_iter()
                 .enumerate()
@@ -5828,6 +5916,7 @@ mod tests {
             revision: None,
             company: None,
             waivers: Vec::new(),
+            claims: Vec::new(),
             components: vec![Component {
                 id: ComponentId(0),
                 refdes: "R1".into(),
@@ -5990,6 +6079,7 @@ mod tests {
             revision: None,
             company: None,
             waivers: Vec::new(),
+            claims: Vec::new(),
             components: vec![Component {
                 id: ComponentId(0),
                 refdes: "U1".into(),
@@ -6065,6 +6155,7 @@ mod tests {
             manufacturer: None,
             company: None,
             waivers: Vec::new(),
+            claims: Vec::new(),
             revision: None,
             components: vec![Component {
                 id: ComponentId(0),

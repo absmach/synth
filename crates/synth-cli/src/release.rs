@@ -223,6 +223,13 @@ pub struct ReleaseManifest {
     pub fab_requested: bool,
     pub production_status: ProductionStatus,
     pub release_ready: bool,
+    /// Board-level claims, with whether the author marked them experimental.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub claims: Vec<ReleaseClaim>,
+    /// True when any declared claim is experimental. An experimental claim is
+    /// never production or release-ready.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub experimental: bool,
     /// What `production_status` and `release_ready` cover, so a reader of the
     /// file alone does not take them for sign-off.
     #[serde(default = "gate_scope")]
@@ -245,6 +252,14 @@ pub struct ReleaseManifest {
     /// consumer reads them here rather than parsing a stderr line nobody kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signal_integrity: Option<SignalIntegrityState>,
+}
+
+/// A board-level claim as recorded in the release manifest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReleaseClaim {
+    pub name: String,
+    #[serde(default)]
+    pub experimental: bool,
 }
 
 /// One routed signal/power-integrity finding, as recorded in the manifest.
@@ -311,6 +326,8 @@ impl ReleaseManifest {
                 ProductionStatus::Untrusted
             },
             release_ready: clean,
+            claims: Vec::new(),
+            experimental: false,
             gate_scope: gate_scope(),
             overrides,
             exception: None,
@@ -319,6 +336,28 @@ impl ReleaseManifest {
             routing: None,
             signal_integrity: None,
         }
+    }
+
+    /// Record the board's claims. Any experimental claim keeps the package
+    /// untrusted: Synth cannot produce functional-safety evidence.
+    #[must_use]
+    pub fn with_claims(mut self, claims: Vec<synth_ir::Claim>) -> Self {
+        if claims.is_empty() {
+            return self;
+        }
+        self.experimental = claims.iter().any(|claim| claim.experimental);
+        self.claims = claims
+            .into_iter()
+            .map(|claim| ReleaseClaim {
+                name: claim.name,
+                experimental: claim.experimental,
+            })
+            .collect();
+        if self.experimental || self.claims.iter().any(|claim| !claim.experimental) {
+            self.production_status = ProductionStatus::Untrusted;
+            self.release_ready = false;
+        }
+        self
     }
 
     /// Record the parts whose schematic symbol is synthesized.
@@ -730,6 +769,21 @@ mod tests {
         assert!(m.release_ready);
         assert!(m.banner().is_none());
         assert_eq!(m.gate_verdict(), GateVerdict::Accepted);
+    }
+
+    #[test]
+    fn an_experimental_claim_keeps_the_manifest_untrusted() {
+        use synth_diagnostics::Span;
+        let manifest = ReleaseManifest::new("t", Path::new("b.synth"), false, vec![], vec![])
+            .with_claims(vec![synth_ir::Claim {
+                name: "iec61508_sil3".into(),
+                experimental: true,
+                source_span: Span::new(0, 1),
+            }]);
+        assert_eq!(manifest.production_status, ProductionStatus::Untrusted);
+        assert!(!manifest.release_ready);
+        assert!(manifest.experimental);
+        assert_eq!(manifest.claims[0].name, "iec61508_sil3");
     }
 
     #[test]

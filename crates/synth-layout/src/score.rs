@@ -301,6 +301,7 @@ mod tests {
             revision: None,
             company: None,
             waivers: Vec::new(),
+            claims: Vec::new(),
             components: Vec::new(),
             nets: Vec::new(),
             diff_pairs: Vec::new(),
