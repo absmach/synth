@@ -7,10 +7,10 @@
 //! courtyard area, not a few parts on the back of a populated front. The split
 //! and the packing are separate steps:
 //!
-//! 1. **Assign sides.** A part drilled through the board (a through-hole
-//!    connector, a pin header, a mounting hole) occupies both sides and is
-//!    charged to both. Every other part goes, largest first, to the side with
-//!    the smaller total so far. A test point goes to the bottom, as it does in
+//! 1. **Assign sides.** A mounting hole or fiducial occupies both sides and is
+//!    charged to both. Every other part, a through-hole connector included,
+//!    goes, largest first, to the side with the smaller total so far; a part
+//!    drilled through the board still blocks the other side where it stands. A test point goes to the bottom, as it does in
 //!    a single-sided board.
 //! 2. **Pack each side.** Fixed parts (mounting holes in their corners, edge
 //!    connectors on their edge, a part with a `region` hint) are placed first.
@@ -145,6 +145,13 @@ fn items<'a>(
         .collect()
 }
 
+/// A hole or a fiducial: nothing sits on it, so it is charged to both sides.
+/// A connector drilled through the board has a body on one side only; it is
+/// balanced like any other part but still blocks the other side.
+fn has_no_body(item: &Item<'_>) -> bool {
+    matches!(item.component.kind.as_str(), "mounting_hole" | "fiducial")
+}
+
 /// The side each part goes on, balanced by courtyard area.
 ///
 /// A part drilled through the board is charged to both sides and returned as
@@ -152,14 +159,14 @@ fn items<'a>(
 fn assign(items: &[Item<'_>]) -> HashMap<ComponentId, Option<Layer>> {
     let mut sides: HashMap<ComponentId, Option<Layer>> = HashMap::new();
     let mut area = [0.0_f64; 2];
-    for item in items.iter().filter(|item| item.both_sides) {
+    for item in items.iter().filter(|item| has_no_body(item)) {
         sides.insert(item.component.id, None);
         area[0] += item.area_mm2();
         area[1] += item.area_mm2();
     }
     let mut free: Vec<&Item<'_>> = items
         .iter()
-        .filter(|item| !item.both_sides && item.component.kind != "testpoint")
+        .filter(|item| !has_no_body(item) && item.component.kind != "testpoint")
         .collect();
     free.sort_by(|a, b| {
         b.area_mm2()
@@ -177,7 +184,7 @@ fn assign(items: &[Item<'_>]) -> HashMap<ComponentId, Option<Layer>> {
     }
     for item in items
         .iter()
-        .filter(|item| !item.both_sides && item.component.kind == "testpoint")
+        .filter(|item| !has_no_body(item) && item.component.kind == "testpoint")
     {
         sides.insert(item.component.id, Some(Layer::Bottom));
     }
@@ -200,7 +207,7 @@ pub fn side_fill(board: &Board, placement: &Placement) -> (f64, f64) {
         let part_area = w_mm * h_mm;
         if component.kind == "testpoint" {
             area.1 += part_area;
-        } else if drilled_through(board, component) {
+        } else if matches!(component.kind.as_str(), "mounting_hole" | "fiducial") {
             area.0 += part_area;
             area.1 += part_area;
         } else if placed.layer == Layer::Bottom {
@@ -413,7 +420,7 @@ fn pack(
         };
         let side = sides.get(id).copied().flatten();
         let rect = item.rect_at(*centre, *rotation);
-        occupied.add(side, rect);
+        occupied.add(if item.both_sides { None } else { side }, rect);
         placed.insert(
             *id,
             ComponentPlacement {
@@ -452,7 +459,10 @@ fn pack(
             .nearest(layer, item, item.rotation, target, flush)
             .ok_or_else(|| no_room(item, outline, tried_total))?;
         tried_total += spot.1;
-        occupied.add(side, item.rect_at(spot.0, item.rotation));
+        occupied.add(
+            if item.both_sides { None } else { side },
+            item.rect_at(spot.0, item.rotation),
+        );
         placed.insert(
             item.component.id,
             ComponentPlacement {
@@ -512,7 +522,10 @@ fn pack(
         }
         let (at, tried) = spot.ok_or_else(|| no_room(item, outline, tried_total))?;
         tried_total += tried;
-        occupied.add(side, item.rect_at(at, rotation));
+        occupied.add(
+            if item.both_sides { None } else { side },
+            item.rect_at(at, rotation),
+        );
         placed.insert(
             item.component.id,
             ComponentPlacement {
@@ -638,7 +651,12 @@ pub fn place<S: std::hash::BuildHasher>(
     let (top, bottom) = {
         let mut area = [0.0_f64; 2];
         for item in &items {
-            match sides.get(&item.component.id).copied().flatten() {
+            match sides
+                .get(&item.component.id)
+                .copied()
+                .flatten()
+                .filter(|_| !item.both_sides)
+            {
                 None => {
                     area[0] += item.area_mm2();
                     area[1] += item.area_mm2();

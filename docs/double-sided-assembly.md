@@ -28,12 +28,12 @@ tiers.
 
 ## How parts are split
 
-1. A part drilled through the board (a through-hole connector, a pin header, a mounting
-   hole) occupies both sides. It counts toward both sides' area.
-2. Every other part goes, largest first, to the side with the smaller total so far. A test
-   point goes to the bottom.
+1. A mounting hole or fiducial has no body. It counts toward both sides' area.
+2. Every other part goes, largest first, to the side with the smaller total so far. A
+   through-hole connector or pin header is one of these: its body counts on its own side
+   only. A test point goes to the bottom.
 3. Each side is packed on its own. Two courtyards collide only when they are on the same
-   side or one of them is drilled through.
+   side or one of them is drilled through, because its pins cross the board.
 
 A `placement_hint` still applies: `edge` and `region` fix a part's position, and `near`
 puts a part next to its anchor. A `near` target can be on the other side. The part sits
@@ -42,8 +42,9 @@ beside the anchor's position, on its own side.
 ## What "equal" means
 
 The two sides carry equal courtyard area as closely as the parts allow. A part larger
-than everything else together makes exact equality impossible. A 144-pin FPGA and two
-through-hole connectors can already outweigh every other part on the board.
+than everything else together makes exact equality impossible. A 144-pin FPGA can
+outweigh every other part on the board; put the connectors on the other side and the
+sides come out close.
 
 Call `synth_place::two_sided::side_fill` to read the two areas.
 
