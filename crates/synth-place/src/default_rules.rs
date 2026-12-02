@@ -605,15 +605,10 @@ pub(crate) fn apply_with_budget(
     budget.saturating_sub(reviews.get())
 }
 
-/// Pull the edge connectors in with the outline once the arrangement is final.
-/// Runs after the placement is chosen, so it cannot change which candidate wins.
-/// Fold the groups, then settle the edges. The fold is a candidate: it is
-/// kept only when the judged result is smaller and no measured row got worse.
-/// Otherwise the settle runs on the input, which is what this stage did
-/// before the fold existed.
-///
-/// `allow_usb_move` carries the RePlAce seam's within-limit USB exception
-/// (ADR 0002) into the judge; the default placement paths pass `false`.
+/// Seat the capacitor of each docked connector's group beside it once the
+/// replace packing is final, so the cap that serves the connector follows it
+/// instead of staying where the packing left it. Groups holding a USB
+/// connector keep their own frame. Nothing moves when no slot is free.
 pub(crate) fn hug_docked_caps(board: &Board, placement: &mut Placement) {
     let pinned: Vec<bool> = placement
         .components
@@ -669,6 +664,15 @@ pub(crate) fn hug_docked_caps(board: &Board, placement: &mut Placement) {
     }
 }
 
+/// Pull the edge connectors in with the outline once the arrangement is final.
+/// Runs after the placement is chosen, so it cannot change which candidate wins.
+/// Fold the groups, then settle the edges. The fold is a candidate: it is
+/// kept only when the judged result is smaller and no measured row got worse.
+/// Otherwise the settle runs on the input, which is what this stage did
+/// before the fold existed.
+///
+/// `allow_usb_move` carries the RePlAce seam's within-limit USB exception
+/// (ADR 0002) into the judge; the default placement paths pass `false`.
 pub(crate) fn close_edges(board: &Board, placement: &mut Placement, allow_usb_move: bool) {
     let input = placement.clone();
     let fold_start = std::time::Instant::now();

@@ -2413,8 +2413,8 @@ pub fn place_with_replace(board: &Board) -> Result<(Placement, bool), PlaceError
     let (mut placement, fell_back) = place_with_replace_unspaced(board)?;
     if !fell_back {
         default_rules::enforce_spacing(board, &mut placement);
+        default_rules::hug_docked_caps(board, &mut placement);
     }
-    default_rules::hug_docked_caps(board, &mut placement);
     Ok((placement, fell_back))
 }
 
