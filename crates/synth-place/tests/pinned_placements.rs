@@ -379,6 +379,55 @@ fn sidecar_from_published(board: &Board, placement: &synth_place::Placement, pat
 /// output moved each part by its courtyard offset, and by the same step again
 /// on every round: the USB-C receptacle here walked 0.56 mm in y per run and
 /// never settled (absmach/synth#133).
+/// A two-pad part pinned to the bottom keeps the origin the sidecar names.
+/// The sidecar is read in footprint-origin space, and the mirrored courtyard
+/// offset must not move the part when it is flipped (absmach/synth#540).
+#[test]
+fn a_two_pad_part_pinned_to_the_bottom_keeps_its_sidecar_origin() {
+    let fixture = workspace_root()
+        .join("examples")
+        .join("placement_and_diff_pair")
+        .join("placement_and_diff_pair.synth");
+    let board = load_board(&fixture);
+    let component = board
+        .components
+        .iter()
+        .find(|c| c.refdes == "R1")
+        .expect("fixture has R1");
+    assert!(
+        component
+            .part
+            .as_ref()
+            .is_some_and(|part| part.pins.len() >= 2),
+        "R1 must be a multi-pad part for this test to mean anything"
+    );
+
+    let dir = scratch("bottom-pin");
+    let sidecar = dir.join("bottom.placement.layout.toml");
+    fs::write(
+        &sidecar,
+        "[components.R1]\nx = 20.0\ny = 30.0\nrotation = 90\nlayer = \"bottom\"\npriority = \"hard\"\n",
+    )
+    .expect("write sidecar");
+
+    let placement = synth_place::place_with_sidecar(&board, Some(&sidecar)).expect("pinned places");
+    let external = synth_place::to_external(&board, &placement);
+    let placed = external
+        .components
+        .iter()
+        .find(|c| c.id == component.id)
+        .expect("R1 is published");
+    assert_eq!(placed.layer, synth_geometry::Layer::Bottom);
+    assert_eq!(
+        (
+            synth_geometry::nm_to_mm(placed.center.x_nm),
+            synth_geometry::nm_to_mm(placed.center.y_nm)
+        ),
+        (20.0, 30.0),
+        "a bottom pin must round-trip through the mirrored origin"
+    );
+}
+
 #[test]
 fn a_board_pinned_from_its_own_output_is_a_fixed_point() {
     let fixture = workspace_root()
