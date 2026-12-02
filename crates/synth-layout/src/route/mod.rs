@@ -1603,7 +1603,7 @@ pub(crate) const FLAG_H_MM: f64 = 2.65;
 /// `faces_right` is true when the label runs to the right of its stub end.
 ///
 /// The text starts at the stub end and runs away from the pin, at about
-/// [`LABEL_CHAR_WIDTH_MM`] per character, so the obstacle does the same.
+/// `LABEL_CHAR_WIDTH_MM` per character, so the obstacle does the same.
 /// Centring it on the stub end left the outer half of a long label open to
 /// wires and walled off the pin side.
 pub fn net_label_obstacle(
