@@ -1527,9 +1527,7 @@ fn outline_with_flush_connectors(
         if is_flush(component) || synth_layout::is_board_feature_kind(&component.kind) {
             continue;
         }
-        let rim_nm = if component.kind == "mounting_hole" {
-            hole_rim_nm(board, *rect)
-        } else if is_passive(component) {
+        let rim_nm = if is_passive(component) {
             margin_nm.min(passive_margin_nm)
         } else {
             margin_nm
