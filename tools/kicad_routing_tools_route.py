@@ -13,8 +13,9 @@ promote itself.
 
 Exit status is therefore deliberately narrow:
 
-* `0` — the engine ran and its own policy gate passed. Says nothing about
-  whether the board is actually routable.
+* `0` — the engine ran and its own policy gate passed, or descended only to
+  the board's declared floors. Says nothing about whether the board is
+  actually routable.
 * non-zero — the engine failed, or its own policy gate rejected the result.
 
 A malformed summary is a failure rather than a shrug. The previous
@@ -138,11 +139,37 @@ def _verify_escape(refdes: str, origin: str, summary: dict | None,
           flush=True)
 
 
+def _escalated_to_board_floors(summary: dict | None) -> bool:
+    """Whether the engine's policy exit is only a descent to the board's floors.
+
+    bga_fanout exits 3 under --strict-sizes when a feature was narrowed or a
+    fab-tier escalation fired. A board whose declared process sits below the
+    engine's generic tier (a 0.1 mm HDI drill under the engine's 0.15 mm
+    standard) records its own floors in that ledger; the descent is the stage
+    doing what it was told, and the escape's own ledger and copper are the
+    verdict. A descent below the board's floors, a narrowed feature, or any
+    other non-zero exit is not excused.
+    """
+    rules = (summary or {}).get("design_rules") or {}
+    if not rules or not int(rules.get("fab_tier_escalations") or 0):
+        return False
+    if rules.get("fab_tier_target") != "board_floors":
+        return False
+    if rules.get("narrowed") or int(rules.get("count") or 0):
+        return False
+    delivered = rules.get("min_delivered") or {}
+    return all(
+        delivered.get(key, floor) >= floor - 1e-9
+        for key, floor in (rules.get("board_floors") or {}).items()
+    )
+
+
 def _fanout(python: str, repo: Path, board: Path, components: list[str],
             method: str, clearance: float, via_size: float | None,
             via_drill: float | None, fab_tier: str, strict_sizes: bool,
             escalation: str, fab_overrides: str | None,
-            allow_via_in_pad: bool, required: set[str]) -> Path:
+            allow_via_in_pad: bool, required: set[str],
+            track_width: float | None = None) -> Path:
     """Escape every named package, returning the board to route next.
 
     Two stages, in the order KiCadRoutingTools documents (#562): pour the
@@ -169,7 +196,11 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
     one, which is the right default for a human at a terminal and the wrong one
     for a board that has already named its manufacturer: measured without these
     flags, escaping a 121-ball BGA rewrote the project's own minimums from
-    0.56/0.3 down to 0.35/0.2 and placed 11 vias there.
+    0.56/0.3 down to 0.35/0.2 and placed 11 vias there. The escape draws at the
+    profile's track width and takes the profile's floor file for the same
+    reason: the engine's own 0.3 mm escape track and advanced-tier 0.15 mm
+    drill cannot fit a 0.4 mm pitch, and its descent to the board's floors is
+    not a failure when the board declared them.
     """
     # `REFDES[:method[:layers]]`: a design that declared an `escape` block
     # names its own engine and layers, and one that declared nothing takes the
@@ -282,6 +313,11 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
             # with the engine's default.
             if via_size and via_drill:
                 command.extend(("--via-size", str(via_size), "--via-drill", str(via_drill)))
+            # The escape track is the width the board's process permits. Left
+            # unsaid, the engine's own 0.3 mm default applies, which a 0.4 mm
+            # pitch cannot take between adjacent balls.
+            if track_width:
+                command.extend(("--track-width", str(track_width)))
             command.extend(("--fab-tier", fab_tier, "--escalation", escalation))
             if fab_overrides:
                 command.extend(("--fab-overrides", str(fab_overrides)))
@@ -292,12 +328,16 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
         done = subprocess.run(command, check=False, stdout=subprocess.PIPE, text=True)
         sys.stdout.write(done.stdout)
         sys.stdout.flush()
-        if done.returncode != 0 or not fanned.is_file():
+        summary = _escape_summary(done.stdout)
+        if not fanned.is_file() or (
+            done.returncode
+            and not (done.returncode == POLICY_REJECTED
+                     and _escalated_to_board_floors(summary))
+        ):
             raise RuntimeError(
                 f"{origin} escape of {refdes} failed; the route fails rather "
                 "than handing the package to the general router unescaped"
             )
-        summary = _escape_summary(done.stdout)
         _verify_escape(refdes, origin, summary, current, fanned)
         asked += int((summary or {}).get("requested") or 0)
         current = fanned
@@ -530,6 +570,12 @@ def main() -> int:
     )
     parser.add_argument("--escape-via-size", type=float)
     parser.add_argument("--escape-via-drill", type=float)
+    parser.add_argument(
+        "--escape-track-width",
+        type=float,
+        help="Track width for the escape (KRT: --track-width). Absent, the "
+        "engine's own 0.3 mm default applies, which a fine pitch cannot take.",
+    )
     # A net the design pinned to copper layers (`netclass { layers … }`),
     # routed on those layers before the general pass. Repeatable.
     parser.add_argument("--net-layers", action="append", default=[],
@@ -564,6 +610,7 @@ def main() -> int:
             args.fab_overrides,
             args.allow_via_in_pad,
             {r.split(":", 1)[0] for r in (args.escape_required or [])},
+            args.escape_track_width,
             )
         except RuntimeError as error:
             print(f"error: {error}", file=sys.stderr)

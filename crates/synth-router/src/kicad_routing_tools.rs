@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use crate::capability::KRT_ENTRYPOINT;
-use crate::contract::{KiCadRoutingToolsOptions, RouteRequest, RouterEngine};
+use crate::contract::{FabricationPolicy, KiCadRoutingToolsOptions, RouteRequest, RouterEngine};
 use crate::failure::{RouterFailure, RouterFailureReason, RouterStage};
 use crate::freerouting::Candidate;
 use crate::result::{RouteArtifacts, RouteStatistics, RouterProvenance};
@@ -127,16 +127,91 @@ pub struct ViaInPad {
     pub locations: Vec<String>,
 }
 
+/// The engine's fab-floor file, derived from the board's manufacturing profile.
+///
+/// `--fab-tier advanced` is JLCPCB's generic capability, not this board's: it
+/// pins a 0.1 mm drill up to 0.15 and its escape track defaults to 0.3 mm. A
+/// board that declared a finer process (a 0.1 mm HDI drill) has to hand that
+/// process to the engine, or every stage is held to the tier instead.
+fn profile_fab_overrides(policy: &FabricationPolicy) -> String {
+    use std::fmt::Write as _;
+    let mut text = String::from(
+        "# Derived from the board's manufacturing profile; the engine's own\n\
+         # tier is a generic capability, this is the process the board ships to.\n",
+    );
+    let mut line = |key: &str, nm: i64| {
+        if nm > 0 {
+            let _ = writeln!(text, "{key} = {:.4}", synth_ir::Length(nm).to_mm());
+        }
+    };
+    line(
+        "via_diameter",
+        policy.min_drill_diameter_nm + 2 * policy.min_annular_ring_nm,
+    );
+    line("via_drill", policy.min_drill_diameter_nm);
+    line("track_width", policy.min_track_width_nm);
+    line("clearance", policy.min_clearance_nm);
+    line("annular", policy.min_annular_ring_nm);
+    line("board_edge", policy.min_copper_to_edge_nm);
+    text
+}
+
+/// Write the profile's floor file beside the run's other KRT artifacts.
+fn write_profile_fab_overrides(request: &RouteRequest) -> Result<PathBuf, RouterFailure> {
+    let path = request
+        .out_dir
+        .join(format!("{}.krt-fab-overrides.txt", request.stem));
+    std::fs::write(&path, profile_fab_overrides(&request.policy)).map_err(|error| {
+        RouterFailure::io(
+            RouterEngine::KiCadRoutingTools,
+            format!(
+                "cannot write the board's fab floors to {}: {error}",
+                path.display()
+            ),
+        )
+    })?;
+    Ok(path)
+}
+
+/// The escape sizes the profile permits.
+///
+/// Escape with the smallest via and track the declared process makes, not
+/// with the engine's defaults. Measured without the via flags, the escape
+/// placed 11 vias under the fabrication minimum drill; without the track
+/// width, its 0.3 mm default cannot fit the 0.4 mm pitch of a DF40 connector
+/// and the escape only completes by descending to the board's floors. The
+/// floor rather than a netclass value because a ball grid's nets span several
+/// classes, and the one thing every escape on the package must satisfy is the
+/// process.
+fn push_escape_floors(args: &mut Vec<String>, policy: &FabricationPolicy) {
+    let drill_nm = policy.min_drill_diameter_nm;
+    let diameter_nm = drill_nm + 2 * policy.min_annular_ring_nm;
+    args.extend([
+        "--escape-via-drill".to_string(),
+        format!("{:.4}", synth_ir::Length(drill_nm).to_mm()),
+        "--escape-via-size".to_string(),
+        format!("{:.4}", synth_ir::Length(diameter_nm).to_mm()),
+        "--escape-track-width".to_string(),
+        format!("{:.4}", synth_ir::Length(policy.min_track_width_nm).to_mm()),
+        // Left unsaid, the adapter's own 0.1 mm clearance default applies,
+        // which is under both this floor and the engine's 0.25 mm.
+        "--escape-clearance".to_string(),
+        format!("{:.4}", synth_ir::Length(policy.min_clearance_nm).to_mm()),
+    ]);
+}
+
 /// Build the command line for a KiCadRoutingTools run.
 ///
 /// Pure, so the argv — including the fact that no FreeRouting flag ever
-/// appears here — is assertable without a checkout.
+/// appears here — is assertable without a checkout. `fab_overrides` is the
+/// resolved floor file: the operator's, or the one derived from the profile.
 #[must_use]
 pub fn build_command(
     request: &RouteRequest,
     python: &Path,
     helper: &Path,
     repo: &Path,
+    fab_overrides: Option<&Path>,
 ) -> Vec<String> {
     let options: &KiCadRoutingToolsOptions = &request.kicad_routing_tools;
     let mut args = vec![
@@ -188,7 +263,7 @@ pub fn build_command(
     if request.policy.allow_via_in_pad {
         args.push("--allow-via-in-pad".to_string());
     }
-    if let Some(overrides) = &options.fab_overrides {
+    if let Some(overrides) = fab_overrides {
         args.extend([
             "--fab-overrides".to_string(),
             overrides.display().to_string(),
@@ -221,32 +296,7 @@ pub fn build_command(
     let candidates = escape_plan(request);
     let escaping = !candidates.is_empty();
     if escaping {
-        // Escape with the smallest via the declared process permits, not with
-        // the engine's default. Measured without this, the escape placed 11
-        // vias under the fabrication minimum drill — the independent gate
-        // caught them, but a board that cannot be drilled is not an escape.
-        //
-        // The floor rather than a netclass value because a ball grid's nets
-        // span several classes, and the one thing every escape via on the
-        // package must satisfy is the process.
-        let drill_nm = request.policy.min_drill_diameter_nm;
-        let diameter_nm = drill_nm + 2 * request.policy.min_annular_ring_nm;
-        args.extend([
-            "--escape-via-drill".to_string(),
-            format!("{:.4}", synth_ir::Length(drill_nm).to_mm()),
-            "--escape-via-size".to_string(),
-            format!("{:.4}", synth_ir::Length(diameter_nm).to_mm()),
-            // And the clearance the escape routes to, for the same reason the
-            // via is sized here. Left unsaid, the adapter's own 0.1 mm default
-            // applies, which is under both this floor and the engine's 0.25 mm
-            // — an escape squeezed through a channel the board never agreed
-            // to, and the independent gate then rejects the copper for it.
-            "--escape-clearance".to_string(),
-            format!(
-                "{:.4}",
-                synth_ir::Length(request.policy.min_clearance_nm).to_mm()
-            ),
-        ]);
+        push_escape_floors(&mut args, &request.policy);
         for spec in candidates {
             args.extend(["--fanout-component".to_string(), spec]);
         }
@@ -405,7 +455,14 @@ pub fn route(request: &RouteRequest) -> Result<Candidate, RouterFailure> {
     }
 
     check_baseline(request)?;
-    let argv = build_command(request, &python, &helper, &repo);
+    // The engine's tier is a generic capability; driving it at the board's
+    // own process is what keeps a fine-pitch escape from being designed at a
+    // drill and track the pitch cannot take. An operator's file still wins.
+    let fab_overrides = match &request.kicad_routing_tools.fab_overrides {
+        Some(path) => path.clone(),
+        None => write_profile_fab_overrides(request)?,
+    };
+    let argv = build_command(request, &python, &helper, &repo, Some(&fab_overrides));
     let start = std::time::Instant::now();
     let invocation = crate::process::run_in_process_group(
         &python,
@@ -475,9 +532,10 @@ pub fn route(request: &RouteRequest) -> Result<Candidate, RouterFailure> {
         "allow_via_in_pad".to_string(),
         request.policy.allow_via_in_pad.to_string(),
     );
-    if let Some(overrides) = &request.kicad_routing_tools.fab_overrides {
-        settings.insert("fab_overrides".to_string(), overrides.display().to_string());
-    }
+    settings.insert(
+        "fab_overrides".to_string(),
+        fab_overrides.display().to_string(),
+    );
     settings.insert(
         "wall_clock_secs".to_string(),
         request.limits.wall_clock.as_secs().to_string(),
@@ -822,6 +880,7 @@ mod tests {
             Path::new("/usr/bin/python3"),
             Path::new("/repo/tools/kicad_routing_tools_route.py"),
             Path::new("/opt/krt"),
+            Some(Path::new("/tmp/fab-overrides.txt")),
         )
         .join(" ")
     }
@@ -1018,6 +1077,52 @@ mod tests {
         // And the clearance, which the adapter would otherwise default to
         // 0.1 mm — under this board's own 0.127 mm floor.
         assert!(joined.contains("--escape-clearance 0.1270"), "{joined}");
+    }
+
+    /// The engine's own `advanced` tier is a generic JLC capability: it pins
+    /// a 0.1 mm drill up to 0.15 and lays its 0.3 mm escape track. A 0.4 mm
+    /// pitch can take neither, so the board's declared floors — and a track
+    /// width at them — have to reach the escape stage.
+    #[test]
+    fn the_boards_hdi_floors_reach_the_escape_stage() {
+        let (mut request, dir) = with_baseline(&grid_pads(11, 11, 0.8));
+        request.policy.min_track_width_nm = 100_000;
+        request.policy.min_clearance_nm = 100_000;
+        request.policy.min_drill_diameter_nm = 100_000;
+        request.policy.min_annular_ring_nm = 75_000;
+        request.policy.min_copper_to_edge_nm = 200_000;
+        let joined = argv(&request);
+        std::fs::remove_dir_all(&dir).ok();
+        for expected in [
+            "--escape-track-width 0.1000",
+            "--escape-via-drill 0.1000",
+            "--escape-via-size 0.2500",
+            "--escape-clearance 0.1000",
+            "--fab-overrides /tmp/fab-overrides.txt",
+        ] {
+            assert!(joined.contains(expected), "{expected} missing: {joined}");
+        }
+    }
+
+    #[test]
+    fn the_profile_floors_are_written_for_the_engine() {
+        let mut request = request();
+        request.policy.min_track_width_nm = 100_000;
+        request.policy.min_clearance_nm = 100_000;
+        request.policy.min_drill_diameter_nm = 100_000;
+        request.policy.min_annular_ring_nm = 75_000;
+        request.policy.min_copper_to_edge_nm = 200_000;
+        let text = profile_fab_overrides(&request.policy);
+        for line in [
+            "via_diameter = 0.2500",
+            "via_drill = 0.1000",
+            "track_width = 0.1000",
+            "clearance = 0.1000",
+            "annular = 0.0750",
+            "board_edge = 0.2000",
+        ] {
+            assert!(text.contains(line), "{line} missing from {text}");
+        }
     }
 
     /// The escape plan is read off the baseline, so a baseline that cannot be
@@ -1267,6 +1372,7 @@ mod tests {
             Path::new("python3"),
             Path::new("helper.py"),
             Path::new("/opt/krt"),
+            Some(Path::new("/tmp/fab-overrides.txt")),
         );
         assert!(args[1].ends_with("demo.synth.kicad_pcb"), "{args:?}");
         assert!(
