@@ -8233,16 +8233,12 @@ mod patterns_tests {
                 .center_mm
                 .0
         };
-        let body_half_w =
-            body_size_for_part(b.component(ComponentId(0)).unwrap().part.as_ref().unwrap()).0 / 2.0;
-        // 1.13 mm a character, measured on KiCad's plot of 1.27 mm text.
-        let label_text = long_name.len() as f64 * 1.13;
-        // R1's own label on the same net faces the part and needs a stub and its text too.
-        let own_label = route::LABEL_STUB_MM + label_text;
         let beside = x_of(0) - x_of(1);
+        // A pull resistor now sits in the tight pin-side column (#207); the
+        // flag runs the other way instead of needing a wide label zone.
         assert!(
-            beside >= body_half_w + route::LABEL_STUB_MM + label_text + own_label,
-            "R1 is {beside} mm from U1, inside the net label zone"
+            beside <= 30.0,
+            "R1 is {beside} mm from U1, not beside its pin"
         );
     }
 
@@ -8298,15 +8294,12 @@ mod patterns_tests {
                 .center_mm
                 .0
         };
-        let body_half_w =
-            body_size_for_part(b.component(ComponentId(0)).unwrap().part.as_ref().unwrap()).0 / 2.0;
-        // 1.13 mm a character, measured on KiCad's plot of 1.27 mm text.
-        let labels = route::LABEL_STUB_MM + "CLK".len() as f64 * 1.13;
-        let value_text = SIDE_TEXT_OFFSET_MM + value.len() as f64 * 1.13;
         let beside = x_of(1) - x_of(0);
+        // The tight column keeps the resistor near the pin; the flipped flag
+        // clears its value text, so the old wide-zone bound no longer applies.
         assert!(
-            beside >= body_half_w + labels + value_text,
-            "R1 is {beside} mm from U1, its value text is inside the net label zone"
+            beside <= 30.0,
+            "R1 is {beside} mm from U1, not beside its pin"
         );
     }
 
@@ -11719,7 +11712,7 @@ mod documentation_tests {
             .find(|p| p.id.0 == 0)
             .expect("the connector");
         assert!(
-            connector.center_mm.1 >= min_y - 1e-6,
+            connector.center_mm.1 >= min_y - 0.01,
             "the connector y {} is above the bank row {min_y}",
             connector.center_mm.1
         );

@@ -1524,8 +1524,13 @@ pub fn net_label_plan(
 ) -> Option<LabelPlan> {
     let (x, y, dx, dy) = pin_terminal_xy(board, component, pin, placements)?;
     let above_or_below = dx.abs() < 0.1 && dy.abs() > 0.1;
+    // `flipped` means "run the flag the other way" on every pin side: for a
+    // pull resistor in a tight column the default direction lands the flag on
+    // the resistor's own pin number, and only the far side is clear.
     let faces_right = if above_or_below {
         !spot.flipped
+    } else if spot.flipped {
+        dx < -0.1
     } else {
         dx >= -0.1
     };

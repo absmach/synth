@@ -20,7 +20,7 @@
     },
     "full_board_combo": {
       "crossing_count": 0,
-      "total_wire_length_mm": 109.21999999999998,
+      "total_wire_length_mm": 109.21999999999991,
       "label_stub_count": 19,
       "aesthetic_violations": []
     },
