@@ -3441,6 +3441,9 @@ impl Cluster {
 pub struct ClusterMember {
     pub id: ComponentId,
     pub side: MemberSide,
+    /// Recognition role, kept so the placer can prefer a tight column for a
+    /// pull or series resistor instead of the label-wide generic column.
+    pub role: Option<synth_ir::MemberRole>,
     /// For a series resistor, the member's pin on the anchor's net: the
     /// one that must face the anchor. `None` for every other member.
     pub anchor_facing_pin: Option<PinId>,
@@ -3523,6 +3526,7 @@ fn build_clusters_with_power(board: &Board, power_nets: &HashSet<NetId>) -> Vec<
                             members: vec![ClusterMember {
                                 id: clamp,
                                 side: MemberSide::Below,
+                                role: Some(synth_ir::MemberRole::DividerPartner),
                                 anchor_facing_pin: Some(clamp_pin),
                             }],
                         });
@@ -3613,6 +3617,7 @@ fn draw_cluster(board: &Board, cluster: &synth_ir::FunctionalCluster) -> Cluster
         .into_iter()
         .map(|member| ClusterMember {
             id: member.component,
+            role: Some(member.role),
             anchor_facing_pin: (member.role == synth_ir::MemberRole::SignalSeries)
                 .then_some(member.binding.member_pin),
             side: match member.role {
@@ -5364,6 +5369,33 @@ fn region_row_grid(
 /// caller lays the cluster out in — absolute for a single ungrouped
 /// region, region-local for the packed path (Phase C1) — so the same
 /// member geometry serves both and can never diverge between them.
+/// Whether every member is a pull or series resistor whose short wire should
+/// sit beside its pin, not in the label-wide generic column.
+fn tight_pull_column(members: &[ComponentId], cluster: &Cluster) -> bool {
+    !members.is_empty()
+        && members.iter().all(|id| {
+            cluster
+                .members
+                .iter()
+                .find(|member| member.id == *id)
+                .and_then(|member| member.role)
+                .is_some_and(|role| {
+                    matches!(
+                        role,
+                        synth_ir::MemberRole::PullUp | synth_ir::MemberRole::SignalSeries
+                    )
+                })
+        })
+}
+
+/// Gap from the anchor body to a tight pull-resistor column: two 2.54 mm
+/// grid steps, enough for one short stub and the resistor body.
+const PULL_COLUMN_GAP_MM: f64 = 12.7;
+
+/// Vertical offset from the bound pin to a tight pull-resistor body: one and
+/// a half grid steps, so the pin label row stays clear of the body.
+const PULL_ROW_OFFSET_MM: f64 = 3.81;
+
 #[allow(clippy::too_many_arguments)]
 fn place_cluster_into(
     board: &Board,
@@ -5521,10 +5553,20 @@ fn place_cluster_into(
     if !right.is_empty() {
         let flag_dx = flag_column_dx(board, cluster.anchor, PinSide::Right);
         let clear_of_flags = |x: f64| flag_dx.map_or(x, |dx| x.max(snap_grid(anchor_x + dx)));
-        let default_col_x = clear_of_flags(snap_grid(
-            anchor_x
-                + side_column_offset(board, cluster.anchor, PinSide::Right, &right, anchor_half_w),
-        ));
+        let default_col_x = if tight_pull_column(&right, cluster) {
+            snap_grid(anchor_x + anchor_half_w + PULL_COLUMN_GAP_MM)
+        } else {
+            clear_of_flags(snap_grid(
+                anchor_x
+                    + side_column_offset(
+                        board,
+                        cluster.anchor,
+                        PinSide::Right,
+                        &right,
+                        anchor_half_w,
+                    ),
+            ))
+        };
         let total_height: f64 = right
             .windows(2)
             .map(|pair| min_member_dy(board, pair[0], pair[1]))
@@ -5704,17 +5746,28 @@ fn place_cluster_into(
     // A single Left member has no such adjacency, so it y-aligns
     // with its connecting pin for a straight-across wire.
     if !left.is_empty() {
-        let col_x = snap_grid(
-            anchor_x
-                - side_column_offset(board, cluster.anchor, PinSide::Left, &left, anchor_half_w),
-        );
-        let col_x = flag_column_dx(board, cluster.anchor, PinSide::Left)
-            .map_or(col_x, |dx| col_x.min(snap_grid(anchor_x + dx)));
+        let col_x = if tight_pull_column(&left, cluster) {
+            snap_grid(anchor_x - anchor_half_w - PULL_COLUMN_GAP_MM)
+        } else {
+            let col_x = snap_grid(
+                anchor_x
+                    - side_column_offset(
+                        board,
+                        cluster.anchor,
+                        PinSide::Left,
+                        &left,
+                        anchor_half_w,
+                    ),
+            );
+            flag_column_dx(board, cluster.anchor, PinSide::Left)
+                .map_or(col_x, |dx| col_x.min(snap_grid(anchor_x + dx)))
+        };
         let total_height: f64 = left
             .windows(2)
             .map(|pair| min_member_dy(board, pair[0], pair[1]))
             .sum();
         let col_start_y = snap_grid(anchor_y - total_height / 2.0);
+        let tight = tight_pull_column(&left, cluster);
         let mut prev: Option<(ComponentId, f64)> = None;
         for (i, id) in left.iter().enumerate() {
             let mut placed_y = if i == 0 {
@@ -5723,7 +5776,23 @@ fn place_cluster_into(
                 let (prev_id, prev_y) = prev.unwrap();
                 snap_grid(prev_y + min_member_dy(board, prev_id, *id))
             };
-            if left.len() == 1 {
+            if tight {
+                if let Some(pin_idx) = find_connecting_active_pin(board, cluster.anchor, *id)
+                    && let Some(anchor) = board.component(cluster.anchor)
+                    && let Some(part) = anchor.part.as_ref()
+                {
+                    let (_px, py, side) = compute_anchor_pin_offset(part, pin_idx);
+                    if side == PinSide::Left {
+                        let target_y = snap_grid(anchor_y + py + PULL_ROW_OFFSET_MM);
+                        if let Some((prev_id, prev_y)) = prev {
+                            placed_y = target_y
+                                .max(snap_grid(prev_y + min_member_dy(board, prev_id, *id)));
+                        } else {
+                            placed_y = target_y;
+                        }
+                    }
+                }
+            } else if left.len() == 1 {
                 if let Some(pin_idx) = find_connecting_active_pin(board, cluster.anchor, *id)
                     && let Some(anchor) = board.component(cluster.anchor)
                     && let Some(part) = anchor.part.as_ref()
@@ -8726,6 +8795,7 @@ mod patterns_tests {
         ClusterMember {
             id: ComponentId(1),
             side: MemberSide::Below,
+            role: None,
             anchor_facing_pin: facing.map(PinId),
         }
     }
@@ -10443,6 +10513,71 @@ mod documentation_tests {
                 bx0 <= x0 && by0 <= y0 && x1 <= bx1 && y1 <= by1,
                 "({x0:.2}, {y0:.2}, {x1:.2}, {y1:.2}) is outside the block \
                  ({bx0:.2}, {by0:.2}, {bx1:.2}, {by1:.2})"
+            );
+        }
+    }
+
+    /// The three pull/bias resistors on the USB-UART board sit beside the IC
+    /// pins they serve, not in the far label-wide column (absmach/synth#207).
+    #[test]
+    fn usb_uart_pull_resistors_sit_beside_their_bound_pins() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let source =
+            std::fs::read_to_string(root.join("qualification/class-b/usb-uart/usb_uart.synth"))
+                .expect("read usb-uart source");
+        let board = board_from_source(&source);
+        let clusters = synth_ir::recognize_clusters(&board);
+        let layout = layout(&board);
+        for refdes in ["R8", "R9", "R_TNOW"] {
+            let member_id = board
+                .components
+                .iter()
+                .find(|component| component.refdes == refdes)
+                .expect("component")
+                .id;
+            let anchor = clusters
+                .iter()
+                .find_map(|cluster| {
+                    cluster
+                        .members
+                        .iter()
+                        .any(|member| member.component == member_id)
+                        .then_some(cluster.anchor)
+                })
+                .expect("resistor belongs to an IC block");
+            let anchor_component = board.component(anchor).expect("anchor");
+            let part = anchor_component.part.as_ref().expect("anchor part");
+            let anchor_at = layout
+                .components
+                .iter()
+                .find(|placed| placed.id == anchor)
+                .expect("anchor placed")
+                .center_mm;
+            let member_at = layout
+                .components
+                .iter()
+                .find(|placed| placed.id == member_id)
+                .expect("member placed")
+                .center_mm;
+            let distance = board
+                .nets
+                .iter()
+                .filter(|net| {
+                    net.endpoints.iter().any(|ep| ep.component == member_id)
+                        && net.endpoints.iter().any(|ep| ep.component == anchor)
+                })
+                .flat_map(|net| net.endpoints.iter())
+                .filter(|ep| ep.component == anchor)
+                .map(|ep| {
+                    let (px, py, _) = compute_anchor_pin_offset(part, ep.pin.0 as usize);
+                    ((member_at.0 - (anchor_at.0 + px)).powi(2)
+                        + (member_at.1 - (anchor_at.1 + py)).powi(2))
+                    .sqrt()
+                })
+                .fold(f64::INFINITY, f64::min);
+            assert!(
+                distance <= 26.0,
+                "{refdes} is {distance:.1} mm from its nearest bound pin, not within a few grid steps"
             );
         }
     }
