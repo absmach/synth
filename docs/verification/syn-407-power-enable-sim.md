@@ -1,5 +1,7 @@
 # SYN-407 CM4 carrier: power-enable simulation evidence
 
+> **Board revision.** The board-level findings in this file were written against 417 commit `52c508f2`. The fixes since then are listed in [syn-407-power-path-datasheets.md](syn-407-power-path-datasheets.md#status-after-the-417-fixes); the registry-field tables are unaffected.
+
 Scope: the LMR33640 input UVLO divider on
 `qualification/class-d/cm4-carrier/cm4_carrier.synth`, simulated by
 `synth sim` from `cm4_carrier.sim.toml`. This is evidence for one enable
@@ -103,8 +105,7 @@ still treats the parts as reviewed. No sign-off field was set or changed.
    pair already moves it by ±1.7 % and a ±5 % pair by ±8.9 %. The source
    carries no `tolerance` property on `R_UV_T`/`R_UV_B`. The feedback
    dividers now declare 1 % (this PR); their 5 V and 3.3 V stages clear
-   `E-SYNTH-POWER-015`, and the 1.8 V stage stays a tool limitation because
-   its load is behind the `J_VREF` jumper. The UVLO pair's missing tolerance
+   `E-SYNTH-POWER-015` (417 has since removed the 1.8 V stage). The UVLO pair's missing tolerance
    is a data gap, not a widened limit.
 
 4. **The PG/EN high-level check cannot be simulated today.** `PG_5V` and
@@ -124,14 +125,14 @@ still treats the parts as reviewed. No sign-off field was set or changed.
    PG-low arithmetic uses a typical value.
 
 6. **Other dangling pins on the board, not fixed here.** Out of scope for
-   this PR: `C_FF.p2`, `C_FF2.p2`, `C_FF3.p2` (feed-forward capacitors
-   connected at one end only), `D_PWR.anode` and `D_3V3.anode` (LED anodes),
+   this PR (the feed-forward capacitors were open at `p2` on the board this was
+   written against; 417 fixed them), `D_PWR.anode` and `D_3V3.anode` (LED anodes),
    and `R_HDMI_SDA.p2` / `R_HDMI_SCL.p2` (DDC pull-ups connected at one end
    only). Each needs its own net fix and artifact regeneration.
 
 ## PG/EN arithmetic (datasheet comparison, not simulated)
 
-`PG_5V` drives `U2.EN`, `PG_3V3` drives `U3.EN`. Writing `R` for the 100 k
+`PG_5V` drives `U2.EN`; `PG_3V3` now only feeds a test point (417 removed `U3`). Writing `R` for the 100 k
 pull-up, `V_rail` for the rail it pulls to. SNVSC73B 8.3.5 itself suggests a
 100 kΩ pull-up to a suitable logic supply.
 

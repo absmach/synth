@@ -1,5 +1,7 @@
 # SYN-407 CM4 carrier: capacitor rating evidence
 
+> **Board revision.** The board-level findings in this file were written against 417 commit `52c508f2`. The fixes since then are listed in [syn-407-power-path-datasheets.md](syn-407-power-path-datasheets.md#status-after-the-417-fixes); the registry-field tables are unaffected.
+
 Scope: every capacitor of
 `qualification/class-d/cm4-carrier/cm4_carrier.synth` that sits on a power
 rail — the 12 V input node `VIN_PROT`, the 5 V rail `+5V`, the aux rail

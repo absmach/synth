@@ -21,6 +21,32 @@ are linked, not copied.
 | Capacitor ratings (`C1`, `C2`… and the three ceramics) | [syn-407-capacitor-ratings.md](syn-407-capacitor-ratings.md) |
 | Previous PR's enable simulation | [syn-407-power-enable-sim.md](syn-407-power-enable-sim.md) |
 
+## Status after the 417 fixes
+
+The board-level verdicts and the defect list below were written against the
+board at 417 commit `52c508f2`. 417 has since moved to `0937b648`
+(`a78d31d9`, `6b076ec3`, `0937b648`), checked here against
+`cm4_carrier.synth`:
+
+| # | Defect | Status on `0937b648` | Evidence in the source |
+| - | ------ | -------------------- | ---------------------- |
+| 1 | `Q1` diode-connected | fixed | drain on `F1.p2`, source on `VIN_PROT`, gate to `GND` through `R_G1`; new `D_G1` 12 V zener holds Vgs inside the ±20 V limit |
+| 2 | 5 V rail labelled 4 A, `L1` 3.60 A | fixed | rail labelled 3 A in the header and notes |
+| 3 | `F1` hold current is a 23 °C number | stated, not changed | the notes now state 2.60 A at 23 °C, 2.00 A at 60 °C, 1.63 A at 85 °C and size the 12 V input current against the 60 °C figure; the fuse is the same part |
+| 4 | USB ports without over-current protection, `U10.on` tied high | fixed | `U5`–`U8` and `U10` are `tps2553_sot23_6` with `R_ILIM*` and `FAULT` to `HUB_OCS1`–`4`; `U10.en` is driven from `J_CM4A.p34` with `R_HDMI_EN` |
+| 5 | 3.3 V stage stated as 800 kHz | fixed | notes say 784 kHz with the RT equation |
+| 6 | `GPIO_VREF` from the carrier rails | fixed | `J_VREF` pins 1 and 3 on `CM4_3V3` and `CM4_1V8` |
+| 7 | `C_FF`, `C_FF2`, `C_FF3` open at `p2` | fixed | `C_FF.p2` on `+5V`, `C_FF2.p2` on `+3V3`; the 1.8 V stage and `C_FF3` are removed |
+| 8 | `audit.jsonl` listed in `SHA256SUMS` but not committed | fixed | the entry is no longer listed |
+
+The per-area files keep the arithmetic as written. Read the 12 V, 8.66 V and
+800 kHz numbers as the pre-fix board; the registry-field corrections in the
+audited-parts table do not depend on the board and still apply. Two numbers
+still matter on the fixed board: `VIN_PROT` is about 8.7 V at the full-load
+ceiling (the `Q1` drop is now the channel drop, far smaller, so re-derive it
+before quoting), and the UVLO simulation sources `VIN_PROT` at 9.0 V
+directly.
+
 ## Audited parts
 
 Eight of the twelve part ids have a manufacturer document; `ferrite_bead_0603`

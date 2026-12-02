@@ -310,22 +310,20 @@ const ERC_TRIAGE: &[(&str, &str, usize)] = &[
     ("warning", "E-SYNTH-CONNECT-009", 3),
     ("warning", "E-SYNTH-KG-001", 2),
     ("warning", "E-SYNTH-POWER-004", 2),
-    ("warning", "E-SYNTH-POWER-015", 1),
-    ("warning", "E-SYNTH-SCHEM-001", 3),
-    ("warning", "E-SYNTH-SCHEM-003", 7),
-    ("warning", "E-SYNTH-SCHEM-004", 6),
-    ("warning", "E-SYNTH-SCHEM-005", 1),
+    ("warning", "E-SYNTH-SCHEM-001", 4),
+    ("warning", "E-SYNTH-SCHEM-003", 12),
+    ("warning", "E-SYNTH-SCHEM-004", 1),
     ("warning", "W-SYNTH-ANOMALY-001", 1),
     ("warning", "W-SYNTH-BOARD-005", 2),
     ("warning", "W-SYNTH-IMPEDANCE-001", 19),
-    ("warning", "W-SYNTH-PART-UNVERIFIED", 15),
+    ("warning", "W-SYNTH-PART-UNVERIFIED", 20),
     ("warning", "W-SYNTH-PROCESS-001", 1),
-    ("warning", "W-SYNTH-SUPPLY-002", 20),
+    ("warning", "W-SYNTH-SUPPLY-002", 19),
 ];
 
 /// Defects this file records as fixed. Their return fails the test even if
 /// some other count drops to keep the total.
-const ERC_FIXED: &[&str] = &["E-SYNTH-CONNECT-008"];
+const ERC_FIXED: &[&str] = &["E-SYNTH-CONNECT-008", "E-SYNTH-POWER-015"];
 
 /// The triage is the board's external behaviour, so the test reads the CLI's
 /// JSON diagnostics. `synth validate` on the 185-component carrier takes
