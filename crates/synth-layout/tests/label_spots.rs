@@ -274,6 +274,53 @@ fn flags_of_pins_that_face_each_other_do_not_overlap() {
     }
 }
 
+/// A vertical pin's flag rises a grid step by default. A negative lift must
+/// shorten that rise, down to the pin's own row, so a foreign wire across the
+/// default rise can be stepped under instead of through.
+#[test]
+fn a_negative_lift_shortens_a_vertical_label_rise() {
+    let mut board = board();
+    // A power input is drawn on the body's top edge, so the pin is vertical.
+    board.components[1].part.as_mut().expect("J1 part").pins[0].electrical_type =
+        ElectricalType::PowerInput;
+    let layout = head_on(&board);
+    let placements: HashMap<ComponentId, &ComponentPlacement> =
+        layout.components.iter().map(|p| (p.id, p)).collect();
+    let (_, pin_y, dx, dy) = tip(&board, &layout, 1, 0);
+    assert!(
+        dx.abs() < 0.1 && dy.abs() > 0.1,
+        "J1 pin 1 must point up or down, got ({dx}, {dy})"
+    );
+    let plan = |lift| {
+        net_label_plan(
+            &board,
+            ComponentId(1),
+            PinId(0),
+            &placements,
+            LabelSpot {
+                lift,
+                flipped: false,
+            },
+        )
+        .expect("plan")
+    };
+    let default = plan(0);
+    let lowered = plan(-2);
+    assert_ne!(
+        default.anchor.1, lowered.anchor.1,
+        "a negative lift must shorten the rise"
+    );
+    assert!(
+        (lowered.anchor.1 - pin_y).abs() < 1e-9,
+        "the flag should sit on the pin's own row, got {lowered:?}"
+    );
+    assert_eq!(
+        plan(-4).anchor,
+        lowered.anchor,
+        "a rise below the pin's row clamps at the row"
+    );
+}
+
 /// Wires that meet join their nets in KiCad. A rise off J1's pin 1 ends at the
 /// column where pin 2's stub ends.
 #[test]
