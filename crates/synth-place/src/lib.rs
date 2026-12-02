@@ -1710,16 +1710,19 @@ fn validate_sidecar_inside_outline(
             270 => Rotation::TwoSeventy,
             _ => Rotation::Zero,
         };
-        // The sidecar stores the footprint origin, not the courtyard centre.
+        // The sidecar stores the footprint origin, not the courtyard centre,
+        // and a bottom part's courtyard offset is mirrored.
+        let layer = sidecar_layer(component, entry.layer.as_deref());
         let placed = ComponentPlacement {
             id: component.id,
-            center: courtyard_center_from_origin(
+            center: courtyard_center_from_origin_on_layer(
                 component.part.as_ref(),
                 Point::new(mm_to_nm(entry.x), mm_to_nm(entry.y)),
                 rotation,
+                layer,
             ),
             rotation,
-            layer: Layer::Top,
+            layer,
         };
         let courtyard = sidecar_courtyard_rect(board, component, &placed);
         let bounds = component_edge_bounds(component, &placed, courtyard);
@@ -2104,13 +2107,15 @@ fn place_with_tuning_and_sidecar_seeded_impl<S: ::std::hash::BuildHasher>(
                         return None;
                     }
                     let rotation = sidecar_rotation(entry.rotation);
+                    let layer = sidecar_layer(component, entry.layer.as_deref());
                     Some((
                         component.id,
                         (
-                            courtyard_center_from_origin(
+                            courtyard_center_from_origin_on_layer(
                                 component.part.as_ref(),
                                 Point::new(mm_to_nm(entry.x), mm_to_nm(entry.y)),
                                 rotation,
+                                layer,
                             ),
                             rotation,
                         ),
@@ -11385,6 +11390,41 @@ mod tests {
             source = source.replace(from, to);
         }
         board_from_source(&source, path)
+    }
+
+    /// The outline check mirrors a bottom part's courtyard offset as the
+    /// exporter does. J1's courtyard sits 2.45 mm below its origin, so 6 mm
+    /// from the top edge it fits on the top side but, mirrored on the bottom,
+    /// crosses the edge.
+    #[test]
+    fn the_sidecar_outline_check_mirrors_a_bottom_part() {
+        let board = board_from_source(
+            r#"board "b" {
+                layers 2
+                outline 40mm x 30mm
+                component J1: connector "jst_ph_2pin"
+            }"#,
+            "bottom_outline.synth",
+        );
+        let dir = std::env::temp_dir().join(format!("synth-bottom-outline-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let check = |layer: &str| {
+            let path = dir.join(format!("{layer}.toml"));
+            std::fs::write(
+                &path,
+                format!("[components.J1]\nx = 20.0\ny = 6.0\nrotation = 0\nlayer = \"{layer}\"\n"),
+            )
+            .expect("write sidecar");
+            let sidecar =
+                synth_layout::sidecar::SidecarLayout::load_from_file(&path).expect("sidecar");
+            validate_sidecar_inside_outline(&board, &sidecar)
+        };
+        assert!(check("top").is_ok(), "the top courtyard fits");
+        assert!(
+            matches!(check("bottom"), Err(PlaceError::OutsideOutline { .. })),
+            "the mirrored bottom courtyard crosses the top edge"
+        );
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
