@@ -33,4 +33,5 @@ required = true
 source = "authored"
 datasheet_url = "https://www.pttc.com.tw/files/Products/OCP/PPTC/SMD/file/Data%20Sheet%20for%20SMD1812%20Series%20(Rev.%20R).pdf"
 revision = "PTTC SMD1812 HF Series, Revision R, 2017-06-22"
-reviewed_by = ""
+reviewed_by = "Steve Munene Nyaga"
+reviewed_at = "2026-12-02"

@@ -14,7 +14,8 @@ cannot shadow the checkout's parts:
 ```sh
 export XDG_DATA_HOME=/tmp/xdg-empty
 synth validate --format json qualification/class-d/cm4-carrier/cm4_carrier.synth > /tmp/validate.json
-# 88 diagnostics: 0 error, 86 warning, 2 info (on the board as rebased onto 417 0937b648)
+# 88 diagnostics: 0 error, 86 warning, 2 info (on the board as rebased onto 417 0937b648;
+# 86 after the two part sign-offs below)
 ```
 
 The run takes minutes (74 s to 8m29s observed, depending on machine load).
@@ -45,7 +46,7 @@ each distinct target is listed.
 | `E-SYNTH-SCHEM-003`     | 12    | `C1`/`C2`/`C3` to `U1` (499.1/481.4/465.6 mm), `C_AUX` to `U2` (232.0 mm), `C_USBIN1`-`C_USBIN4` to `U5`-`U8` (43.8 mm each), `C_HDMI_VCCB` to `U10` (49.8 mm), `C_HDMIIN` to `U10` (40.7 mm), `C_CAM` to `U11` (154.3 mm), `C_DSI` to `U11` (190.1 mm) | tool limitation | The distance is schematic-sheet distance on an auto-layout, not PCB distance; the routed board places these caps beside their pin (README, Routing history). `C_CAM`/`C_DSI` are attributed to `U11` because it is the nearest `+3V3` source, not the connector they serve. The five new current-limit and HDMI-switch input caps are in the same group as their switch and are drawn 40 to 50 mm away on the sheet. |
 | `E-SYNTH-SCHEM-004`     | 1     | net 4 (111.8 mm)                                                                                       | tool limitation | The auto-layout draws this wire; truncating it to a net label is a layout-engine change, not a board-source change. |
 | `W-SYNTH-IMPEDANCE-001` | 19    | `ETH0`-`ETH3`, `USB_UP`, `USB1`-`USB4`, `HDMI_D0`-`D2`/`CK`, `CAM_D0`/`D1`/`CK`, `DSI_D0`/`D1`/`CK`    | tool limitation | The check is a closed-form coupled-pair estimate for outer layers; these pairs use `In2.Cu` and `In3.Cu`. A field solver or SI review is the real gate (README, Not verified by Synth).                                                                                  |
-| `W-SYNTH-PART-UNVERIFIED` | 20  | `polyfuse_2r6a_16v`, `p_mosfet_dmp3098l`, `tps2553_sot23_6` (5 uses), `hirose_df40c_100ds_0v4_51`, `hirose_df40c_100ds_0v4_51_b`, `usb2514b`, `xtal_24mhz_3225`, `usb_a_stacked_cui_uj2_adh_th` (2 uses), `rj45_ude_rb1_125b8g1a`, `microsd_molex_47219_2001`, `ffc_22p_hirose_fh12_22s_0_5sh` (2 uses), `pcf85063atl`, `xtal_32k768_3215`, `coin_cell_keystone_1058` | human sign-off | The parts have an empty `reviewed_by`. Setting a review sign-off is a human-only gate and is untouched.                                                                                                                                                                |
+| `W-SYNTH-PART-UNVERIFIED` | 18  | `tps2553_sot23_6` (5 uses), `hirose_df40c_100ds_0v4_51`, `hirose_df40c_100ds_0v4_51_b`, `usb2514b`, `xtal_24mhz_3225`, `usb_a_stacked_cui_uj2_adh_th` (2 uses), `rj45_ude_rb1_125b8g1a`, `microsd_molex_47219_2001`, `ffc_22p_hirose_fh12_22s_0_5sh` (2 uses), `pcf85063atl`, `xtal_32k768_3215`, `coin_cell_keystone_1058` | human sign-off | The parts have an empty `reviewed_by`. Setting a review sign-off is a human-only gate. `polyfuse_2r6a_16v` and `p_mosfet_dmp3098l`, audited against their datasheets in this PR, were signed off by Steve Munene Nyaga on 2026-12-02 and no longer warn; `tps2553_sot23_6` was not part of the audit and stays unreviewed.                                                                                                                                                                |
 | `W-SYNTH-SUPPLY-002`    | 19    | `TP_5V`, `TP_3V3`, `TP_CM4_3V3`, `TP_CM4_1V8`, `TP_RUN_PG`, `TP_NEXTRST`, `TP_GLOBAL_EN`, `TP_PG5V`, `TP_PG3V3`, `TP_HDMI_FLT`, `J_VREF`, `Q_LED`, `D_ETH2`, `H1`-`H4`, `J_GPIO1`, `J_GPIO2` | benign | No `mpn` or `lcsc_pn` yet. The sourcing status is recorded in `fab/bom.csv` and the README Sourcing table; it is not an electrical defect. |
 
 ### Summary by verdict
@@ -54,8 +55,8 @@ each distinct target is listed.
 | --------------- | ----------- |
 | benign          | 26          |
 | tool limitation | 42          |
-| human sign-off  | 20          |
-| **reported**    | **88**      |
+| human sign-off  | 18          |
+| **reported**    | **86**      |
 | fixed (no longer reported) | 3 (`E-SYNTH-CONNECT-008`, `E-SYNTH-POWER-015` on the 5 V and 3.3 V dividers) |
 
 ## Pinned test
@@ -280,16 +281,16 @@ draw long nets as labels in the layout engine.
 
 ## Final result
 
-On the board 417 now carries, `synth validate --format json` reports **88
-diagnostics: 0 error, 86 warning, 2 info**, and the pinned test holds that
+On the board 417 now carries, `synth validate --format json` reports **86
+diagnostics: 0 error, 84 warning, 2 info**, and the pinned test holds that
 exact set.
 
 | Verdict         | Reported |
 | --------------- | -------- |
 | benign          | 26       |
 | tool limitation | 42       |
-| human sign-off  | 20       |
-| **total**       | **88**   |
+| human sign-off  | 18       |
+| **total**       | **86**   |
 
 ### Real defects fixed in this PR
 
