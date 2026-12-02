@@ -21,7 +21,7 @@ use synth_ast::{
     NoConnectStmt, NotesDeclAst, OutlineStmt, ParamDeclAst, PlacementHintAst, PlacementHintAttr,
     PlacementStmt, PortBindingAst, PortDeclAst, PowerDeclAst, ProgramAst, RequiresStmt,
     RevisionStmt, SchematicOverflowAst, SchematicPaperAst, SchematicStmt, SheetStmt,
-    StackupLayerAst, StackupStmt, StatementAst, UseStmt, ValueWithUnit, VariantDeclStmt,
+    StackupLayerAst, StackupStmt, StatementAst, UseStmt, ValueWithUnit, VariantDeclStmt, WaiveStmt,
 };
 
 use synth_diagnostics::{
@@ -314,6 +314,9 @@ impl Parser {
             TokenKind::KwOutline => self.parse_outline().map(StatementAst::Outline),
             TokenKind::KwManufacturer => self.parse_manufacturer().map(StatementAst::Manufacturer),
             TokenKind::KwRevision => self.parse_revision().map(StatementAst::Revision),
+            TokenKind::Ident(name) if name == "waive" => {
+                self.parse_waive().map(StatementAst::Waive)
+            }
             TokenKind::KwCompany => self.parse_company().map(StatementAst::Company),
             TokenKind::KwLegends => self.parse_legends().map(StatementAst::Legends),
             TokenKind::KwLabels => self.parse_labels().map(StatementAst::Labels),
@@ -549,6 +552,32 @@ impl Parser {
         let end = self.last_offset();
         Some(RevisionStmt {
             rev,
+            span: Span::new(start, end),
+        })
+    }
+
+    /// Parse `waive "CODE" "target" "reason"`. The validator rejects a
+    /// blocking (or unwaivable) code; this only records the declaration.
+    fn parse_waive(&mut self) -> Option<WaiveStmt> {
+        let start = self.peek().span.byte_start;
+        self.bump(); // consume `waive`
+        let code = self.expect_string(
+            "E-SYNTH-PARSE-001",
+            "expected diagnostic code (quoted string) after `waive`",
+        )?;
+        let target = self.expect_string(
+            "E-SYNTH-PARSE-001",
+            "expected waiver target (quoted string)",
+        )?;
+        let reason = self.expect_string(
+            "E-SYNTH-PARSE-001",
+            "expected waiver reason (quoted string)",
+        )?;
+        let end = self.last_offset();
+        Some(WaiveStmt {
+            code,
+            target,
+            reason,
             span: Span::new(start, end),
         })
     }
@@ -3806,6 +3835,22 @@ mod tests {
             panic!("Expected revision statement")
         };
         assert_eq!(r.rev, "A");
+    }
+
+    #[test]
+    fn parse_waive_statement() {
+        let src = r#"board "b" {
+            waive "W-SYNTH-CONNECT-009" "D1" "LED sinks current, no pull-up needed"
+        }"#;
+        let res = parse(lex(src), "test.synth".into());
+        assert!(res.diagnostics.is_empty(), "{:?}", res.diagnostics);
+        let ast = res.ast.unwrap();
+        let StatementAst::Waive(stmt) = &ast.board.statements[0] else {
+            panic!("expected waive");
+        };
+        assert_eq!(stmt.code, "W-SYNTH-CONNECT-009");
+        assert_eq!(stmt.target, "D1");
+        assert_eq!(stmt.reason, "LED sinks current, no pull-up needed");
     }
 
     #[test]

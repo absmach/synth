@@ -49,6 +49,7 @@ pub enum StatementAst {
     Outline(OutlineStmt),
     Manufacturer(ManufacturerStmt),
     Revision(RevisionStmt),
+    Waive(WaiveStmt),
     Company(CompanyStmt),
     Legends(LegendsStmt),
     Labels(LabelsStmt),
@@ -83,6 +84,7 @@ impl StatementAst {
             StatementAst::Outline(s) => s.span,
             StatementAst::Manufacturer(s) => s.span,
             StatementAst::Revision(s) => s.span,
+            StatementAst::Waive(s) => s.span,
             StatementAst::Company(s) => s.span,
             StatementAst::Legends(s) => s.span,
             StatementAst::Labels(s) => s.span,
@@ -324,6 +326,17 @@ pub struct RequiresStmt {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RevisionStmt {
     pub rev: String,
+    pub span: Span,
+}
+
+/// A recorded waiver for one diagnostic code on one target, with the reason
+/// the design accepts it (absmach/synth#546). The validator decides whether
+/// the code is waivable; the AST only records what the author wrote.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WaiveStmt {
+    pub code: String,
+    pub target: String,
+    pub reason: String,
     pub span: Span,
 }
 

@@ -4506,6 +4506,10 @@ fn validate(
                 let mut schem = synth_kicad::check_schem_erc_sheets(board, &sheets);
                 synth_kicad::attach_schem_erc_locations(&mut schem, board, &file);
                 diagnostics.extend(schem);
+                // Recorded waivers turn an accepted warning into a `waived`
+                // finding with its reason. They never suppress a blocking
+                // error or a human-sign-off warning.
+                synth_validate::apply_waivers(board, &file, &mut diagnostics);
             }
         }
     }
@@ -4538,11 +4542,19 @@ fn validate(
                     || "?".into(),
                     |l| format!("{}:{}-{}", l.file, l.span.byte_start, l.span.byte_end),
                 );
-                writeln!(
-                    &mut out,
-                    "{}: [{}] {} ({})",
-                    d.severity, d.code, d.title, where_
-                )?;
+                if let Some(waiver) = &d.waived {
+                    writeln!(
+                        &mut out,
+                        "waived: [{}] {} ({}) — {}: {}",
+                        d.code, d.title, where_, waiver.target, waiver.reason
+                    )?;
+                } else {
+                    writeln!(
+                        &mut out,
+                        "{}: [{}] {} ({})",
+                        d.severity, d.code, d.title, where_
+                    )?;
+                }
             }
         }
     }

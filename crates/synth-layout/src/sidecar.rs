@@ -657,6 +657,7 @@ hide = true
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
             components: pairs
                 .iter()
                 .enumerate()
@@ -803,6 +804,7 @@ mod forced_label_tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
             components: vec![comp(0, "R1"), comp(1, "R2")],
             nets: vec![Net {
                 id: NetId(0),

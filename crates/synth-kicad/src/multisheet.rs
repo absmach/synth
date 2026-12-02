@@ -635,6 +635,7 @@ mod tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
             components,
             nets,
             diff_pairs: Vec::new(),

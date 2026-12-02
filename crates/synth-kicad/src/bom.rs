@@ -205,6 +205,7 @@ mod tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
             components: vec![mk("R1", false), mk("R2", false), mk("R3", true)],
             nets: vec![],
             diff_pairs: vec![],
@@ -254,6 +255,7 @@ mod tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
             components: vec![Component {
                 id: ComponentId(0),
                 refdes: "C1".to_string(),

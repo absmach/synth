@@ -1065,6 +1065,7 @@ mod tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
             schematic_paper: None,
             schematic_overflow: None,
             placement_spacing_nm: None,

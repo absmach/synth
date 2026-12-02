@@ -8,6 +8,14 @@ use crate::location::Location;
 use crate::patch::Patch;
 use crate::severity::Severity;
 
+/// A waiver recorded on a diagnostic: who accepted it, the target it names
+/// and the author's reason. The diagnostic keeps its severity and message.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct WaiverNote {
+    pub target: String,
+    pub reason: String,
+}
+
 /// A reference to a domain entity (component, pin, net, ...) that the
 /// diagnostic concerns. Tagged on `kind` for forward compatibility.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -72,6 +80,12 @@ pub struct Diagnostic {
     /// Schema version this diagnostic conforms to. Always written by
     /// builders; consumers may pin to a major version.
     pub schema_version: String,
+
+    /// A recorded waiver that accepts this finding, with its reason
+    /// (absmach/synth#546). Present only when the design declared one and the
+    /// code is waivable; the finding is still reported, never dropped.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waived: Option<WaiverNote>,
 
     /// Stable diagnostic code, e.g. `E-SYNTH-PARSE-001`. Codes are
     /// documented one-per-file under `docs/diagnostics/`.
@@ -153,6 +167,7 @@ impl DiagnosticBuilder {
             diag: Diagnostic {
                 schema_version: SCHEMA_VERSION.to_string(),
                 code: code.into(),
+                waived: None,
                 severity,
                 title: title.into(),
                 message: None,
@@ -169,6 +184,16 @@ impl DiagnosticBuilder {
                 smt_constraint: None,
             },
         }
+    }
+
+    /// Record the waiver that accepts this finding.
+    #[must_use]
+    pub fn waived(mut self, target: impl Into<String>, reason: impl Into<String>) -> Self {
+        self.diag.waived = Some(WaiverNote {
+            target: target.into(),
+            reason: reason.into(),
+        });
+        self
     }
 
     pub fn message(mut self, msg: impl Into<String>) -> Self {
