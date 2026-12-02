@@ -1610,10 +1610,9 @@ fn outline_with_flush_connectors(
                 // the side it was considered for: it may sit inside the rim by
                 // the small protrusion instead of pulling the edge out with
                 // its own margin. Other sides keep their ordinary rim.
-                for side in candidate.into_iter() {
-                    if sides.contains(&side) {
-                        continue;
-                    }
+                if let Some(side) = candidate
+                    && !sides.contains(&side)
+                {
                     let beyond = if side < 2 {
                         reach[side] < body_rim[side]
                     } else {
@@ -16364,12 +16363,6 @@ board "near" {
             .expect("J2 placement");
         let half = sidecar_courtyard_rect(board, j2, placed);
         let (half_w, half_h) = (half.width_nm() / 2, half.height_nm() / 2);
-        // Centre the body vertically on the neighbours so the geometric side
-        // is the one the protrusion is on, not a top/bottom edge.
-        let (others_min_y, others_max_y) =
-            others.iter().fold((i64::MAX, i64::MIN), |(lo, hi), r| {
-                (lo.min(r.min.y_nm), hi.max(r.max.y_nm))
-            });
         match edge {
             "left" => {
                 placed.center.x_nm =
