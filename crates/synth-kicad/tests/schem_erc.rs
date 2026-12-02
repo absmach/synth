@@ -30,6 +30,7 @@ fn empty_board() -> Board {
         revision: None,
         company: None,
         waivers: Vec::new(),
+        claims: Vec::new(),
         components: Vec::new(),
         nets: Vec::new(),
         diff_pairs: Vec::new(),
@@ -247,6 +248,7 @@ fn decoupling_board() -> Board {
         revision: None,
         company: None,
         waivers: Vec::new(),
+        claims: Vec::new(),
         components: vec![
             Component {
                 id: ComponentId(0),

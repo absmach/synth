@@ -46,7 +46,7 @@ use synth_diagnostics::{
 use synth_registry::{Lifecycle, Part, PinCapability, Registry};
 
 use crate::board::{
-    Board, BoardOutline, Component, ComponentId, Couple, DiffPair, EdgeRate, Keepout, Net,
+    Board, BoardOutline, Claim, Component, ComponentId, Couple, DiffPair, EdgeRate, Keepout, Net,
     NetClass, NetEndpoint, NetId, NoConnect, Note, PinId, PlacementEdge, PlacementRegion,
     PlacementSide, ProcessRequirement, SchematicOverflow, SchematicPaper, Stackup, StackupLayer,
     Variant, Waiver,
@@ -175,6 +175,7 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
     let mut revision: Option<String> = None;
     let mut company: Option<String> = None;
     let mut waivers: Vec<Waiver> = Vec::new();
+    let mut claims: Vec<Claim> = Vec::new();
     // Schematic-quality plan Phase A3: connector pin legends are
     // opt-in (`legends on`), default off.
     let mut legends: bool = false;
@@ -217,6 +218,11 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
                 target: w.target.clone(),
                 reason: w.reason.clone(),
                 source_span: w.span,
+            }),
+            StatementAst::Claim(c) => claims.push(Claim {
+                name: c.name.clone(),
+                experimental: c.experimental,
+                source_span: c.span,
             }),
             StatementAst::Company(c) => company = Some(c.name.clone()),
             StatementAst::Legends(l) => legends = l.enabled,
@@ -529,6 +535,7 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
         revision,
         company,
         waivers,
+        claims,
         components,
         nets,
         diff_pairs,

@@ -5538,6 +5538,7 @@ mod tests {
             revision: None,
             company: None,
             waivers: Vec::new(),
+            claims: Vec::new(),
             components: vec![],
             nets: vec![
                 synth_ir::Net {
@@ -5676,6 +5677,7 @@ mod tests {
             revision: None,
             company: None,
             waivers: Vec::new(),
+            claims: Vec::new(),
             components: vec![],
             nets: vec![
                 synth_ir::Net {
@@ -5770,6 +5772,7 @@ mod tests {
             revision: None,
             company: None,
             waivers: Vec::new(),
+            claims: Vec::new(),
             components: vec![],
             nets: vec![],
             diff_pairs: vec![],
@@ -5928,6 +5931,7 @@ mod tests {
             revision: Some("B".to_string()),
             company: Some("Acme Labs".to_string()),
             waivers: Vec::new(),
+            claims: Vec::new(),
             components: vec![],
             nets: vec![],
             diff_pairs: vec![],
@@ -5982,6 +5986,7 @@ mod tests {
             revision: Some("A".to_string()),
             company: None,
             waivers: Vec::new(),
+            claims: Vec::new(),
             components: vec![],
             nets: vec![],
             diff_pairs: vec![],

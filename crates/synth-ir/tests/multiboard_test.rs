@@ -34,6 +34,7 @@ fn create_dummy_board(name: &str, connector_refdes: &str) -> Board {
         revision: None,
         company: None,
         waivers: Vec::new(),
+        claims: Vec::new(),
         components: vec![comp],
         nets: Vec::new(),
         diff_pairs: Vec::new(),

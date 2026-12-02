@@ -164,6 +164,7 @@ mod tests {
             revision: None,
             company: None,
             waivers: Vec::new(),
+            claims: Vec::new(),
             components: vec![],
             nets: vec![net1, net2],
             diff_pairs: vec![],

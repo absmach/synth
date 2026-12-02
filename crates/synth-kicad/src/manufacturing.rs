@@ -370,6 +370,7 @@ mod tests {
             revision: None,
             company: None,
             waivers: Vec::new(),
+            claims: Vec::new(),
             schematic_paper: None,
             schematic_overflow: None,
             placement_spacing_nm: None,

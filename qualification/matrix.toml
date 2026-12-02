@@ -107,3 +107,11 @@ class = "D"
 status = "experimental"
 skip_reason = "not run by this job: the route takes longer than the CI budget, so no verdict is asserted here. The committed package comes from the author's own `synth check` (READY) and export."
 rationale = "DIN-rail 24 V I/O module (SYN-409): 8 digital inputs, 4 high-side outputs, 2 x 4-20 mA inputs, RS-485, SWD/UART service. Routed, DRC clean and 134/134 3D models; fabrication, DFM and human reviews remain open."
+
+[[board]]
+id = "estop-negative"
+path = "qualification/class-d/estop-negative/estop_baseline.synth"
+class = "D"
+status = "experimental"
+skip_reason = "not run by this job: the route takes longer than the CI budget. The committed baseline package comes from the author's `synth check` (READY); the negative and experimental variants are claim-gate tests."
+rationale = "Dual-MCU, two-relay safety monitor (SYN-410). Baseline routes and DRC passes; an unsupported SIL claim is rejected with E-SYNTH-CLAIM-001, and the experimental claim is W-SYNTH-CLAIM-002 with an untrusted release. No functional-safety evidence is claimed."

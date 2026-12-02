@@ -1170,6 +1170,7 @@ fn multi_unit_rails_split_is_an_error() {
         revision: None,
         company: None,
         waivers: Vec::new(),
+        claims: Vec::new(),
         components: vec![Component {
             id: ComponentId(0),
             refdes: "U1".into(),
