@@ -12417,50 +12417,6 @@ board "near" {
     /// compaction keeps it, and the review reports the pair when the layout
     /// sits closer anyway (a pinned hint holds the part where the author
     /// told it to).
-    #[test]
-    fn dbg_tht_pair3() {
-        let board = board_from_source(
-            r#"board "tht_smd" {
-          layers 2
-          component J1: connector "jst_ph_2pin"
-          component R1: resistor "r_generic_0603" value "10k"
-          connect J1.p1 -> R1.p1
-        }"#,
-            "tht_smd.synth",
-        );
-        let gap = |pl: &Placement| {
-            let j1 = pl
-                .components
-                .iter()
-                .find(|c| board.component(c.id).unwrap().refdes == "J1")
-                .unwrap();
-            let r1 = pl
-                .components
-                .iter()
-                .find(|c| board.component(c.id).unwrap().refdes == "R1")
-                .unwrap();
-            courtyard_gap_mm(
-                sidecar_courtyard_rect(&board, board.component(j1.id).unwrap(), j1),
-                sidecar_courtyard_rect(&board, board.component(r1.id).unwrap(), r1),
-            )
-        };
-        let mut placement = place_with_tuning_impl(
-            &board,
-            default_part_margin_mm(),
-            &default_rotation_overrides(&board),
-            0,
-            true,
-            &PinnedPlacements::new(),
-            SeedMode::Cem,
-        )
-        .expect("solve");
-        println!("solve {}", gap(&placement));
-        default_rules::apply(&board, &mut placement, true);
-        println!("rules {}", gap(&placement));
-        default_rules::close_edges(&board, &mut placement, false);
-        println!("edges {}", gap(&placement));
-    }
-
     #[ignore = "rules/refine can pull a THT-SMD pair under 2.1 mm before close_edges; fixing it needs a docking/relax change that regresses the default-rules suite"]
     #[test]
     fn a_through_hole_smd_pair_inside_the_dfm_distance_is_reported_with_the_fix() {
