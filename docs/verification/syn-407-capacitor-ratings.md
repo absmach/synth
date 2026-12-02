@@ -228,8 +228,8 @@ these three parts do nothing. No connectivity rule reports them either: the
 capacitor `p1`/`p2` pins are `passive` and not `required`, and
 `E-SYNTH-CONNECT-001` only checks required pins
 (`crates/synth-validate/src/lib.rs`). A full `synth validate` on the
-185-component CM4 board was not run here: the power-path evidence records
-that it does not finish in the test budget.
+184-component CM4 board was not run for this audit; the ERC triage covers it
+separately (85 diagnostics, `syn-407-cm4-carrier-erc-triage.md`).
 
 ## 417 defects (not fixed here)
 

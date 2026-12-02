@@ -200,6 +200,7 @@ the rest are earlier runs of the same command and are named here.
 | Number | In the four files | Resolution |
 | ------ | ----------------- | ---------- |
 | `cargo test -p synth-registry` total | 168 (input), 171 (power), 172 (load), 174 (capacitor) | **174 passed, 0 failed** now. The earlier figures are the same command at earlier commits, not a disagreement about the code. |
+| `cargo test -p synth-cli --test cm4_carrier_board` | 7 passed, 1 ignored in the four area files | **8 passed, 0 failed, 2 ignored** now (47 s): the UVLO simulation tests landed after the four audits, and the ERC triage added a second ignored test. The 7/1 figures are earlier runs, not a disagreement. |
 | `cargo test -p synth-place` ignored | 14 (power), 13 (load) | **14 ignored, 368 passed** now. The load-switches figure is stale. |
 | `TPS22918` current ceiling at 105 °C | 1.17 A in the load-switches file's finding 1; 1.18 A in its finding 2 table | **1.18 A** (1.176 A). The 1.17 A was a truncation; the file now says 1.18 A in both places. |
 | Capacitor margin at the 24.4 V clamp | "25.6 V, 48.8 %" in the capacitor table | Both numbers are right but measure different things: **25.6 V is the margin (51.2 % of 50 V)**, **48.8 % is the applied fraction** (24.4 / 50). The table and prose now label them that way. |
@@ -236,9 +237,10 @@ Not rerun here: the `synth validate` checks on the Class B buck boards, the
 ice40 board and the rtd-afe board that the power-conversion and capacitor
 files record. Those runs followed the corrections in this branch; the part
 bytes have not changed since, and the crate-wide and board tests above cover
-the same parts. The CM4 board itself has no finished `synth validate` (the
-185-component layout does not complete in the test budget), so
-`cm4_carrier_board` is its scoped check.
+the same parts. The CM4 board's own full `synth validate` now finishes (1 to
+9 minutes, 85 diagnostics triaged in
+`syn-407-cm4-carrier-erc-triage.md`), so `cm4_carrier_board` is its scoped
+check.
 
 ## Not audited
 
@@ -355,28 +357,14 @@ gate and is left alone.
 
 ## PR inputs
 
-- **Title:** `SYN-407 - Audit the CM4 carrier power path against its datasheets`
-- **Base branch:** `syn-407-qualification`
-- **Head branch:** `syn-407-datasheets`
-- **Diff:** seven registry part files under `registry/parts/`,
-  `crates/synth-registry/tests/class_d_power_path_parts.rs`, and five evidence
-  documents under `docs/verification/`. No board, KiCad project, fab file or
-  model changed.
-- **Push command for approval:**
-
-  ```sh
-  git push -u origin syn-407-datasheets
-  ```
-
-  and, once pushed, the PR:
-
-  ```sh
-  gh pr create --base syn-407-qualification --head syn-407-datasheets \
-    --title "SYN-407 - Audit the CM4 carrier power path against its datasheets"
-  ```
-
-**Nothing was pushed.** The branch is local; no remote ref was created and
-no PR exists. No merge was performed.
+- **Title:** `SYN-407 - CM4 carrier qualification: UVLO sim, power-path datasheet audit, ERC triage`
+- **Base branch:** `syn-407-cm4-carrier` (stacked on PR 417; retarget to `main` after 417 merges)
+- **Head branch:** `syn-407-qualification`
+- **Diff:** the power-path audit is seven registry part files under
+  `registry/parts/`, `crates/synth-registry/tests/class_d_power_path_parts.rs`,
+  and this evidence set. The full branch also carries the UVLO testbench,
+  the ERC triage and the CM4 board source edits.
+- **Nothing was pushed.** No PR exists. No merge was performed.
 
 ## What this does not prove
 
@@ -391,6 +379,6 @@ no PR exists. No merge was performed.
   not read from a PDF in this pass.
 - The ceramic capacitors' 50 V is a placeholder, so every ceramic margin
   above is conditional on a rating nobody has verified.
-- The CM4 board's full `synth validate` does not finish in the test budget;
-  its scoped evidence is the board test.
+- The CM4 board's full `synth validate` is triaged in its own evidence file,
+  not here; its scoped evidence for these registry edits is the board test.
 - The fuse derating uses the datasheet chart, not a measured board ambient.

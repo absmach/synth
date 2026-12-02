@@ -355,7 +355,7 @@ document, table and page. The TPS22918 test is the seventh.
 - The CT rise time is Equation 3's nominal and Table 2's typical
   measurement; no scope was taken.
 - **The full `synth validate` run is not evidence here.** On the
-  185-component CM4 board it was still in the bounded placer/router repair
+  184-component CM4 board it was still in the bounded placer/router repair
   search after nine minutes and was stopped with no output. The Class A
   board stops at pre-existing `E-SYNTH-COMP-001`/`-002`/`-005` diagnostics
   from its reproduction `user-registry/`, so neither board gives a before

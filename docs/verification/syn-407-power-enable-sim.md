@@ -27,10 +27,10 @@ export XDG_DATA_HOME=/tmp/xdg-empty
 B=qualification/class-d/cm4-carrier
 
 cargo test -p synth-cli --test cm4_carrier_board --test sim --test check_simulation
-#   cm4_carrier_board 7 passed, 0 failed, 1 ignored (pre-existing slow export)
+#   cm4_carrier_board 8 passed, 0 failed, 2 ignored (the slow export and the ERC triage)
 #   sim 15 passed, 0 failed
 #   check_simulation 15 passed, 0 failed
-cargo test -p synth-registry          # 165 passed, 0 failed across 11 targets
+cargo test -p synth-registry          # 174 passed, 0 failed across 11 targets
 cargo fmt --all -- --check            # clean
 cargo clippy -p synth-registry -p synth-cli --all-targets -- -D warnings   # clean
 
@@ -40,9 +40,9 @@ PASS uvlo_off = 1.13079 V (min 1.1, max 1.16)
 ```
 
 `synth check $B/cm4_carrier.synth` runs the same testbench as its
-`simulation` stage, but the board's source gate does not finish
-(`synth validate` times out on the schematic layout, as the README's Checks
-table already says), so the stage is not reached on this board.
+`simulation` stage. That full check was not run here; `synth validate` now
+finishes on the board (1 to 9 minutes, README Checks), so the stage is
+reachable, but it is not part of this evidence.
 
 ## What the run covers
 
@@ -52,11 +52,13 @@ table already says), so the stage is not reached on this board.
   model; the remaining passives are outside the measured circuit.
 - `measured`: `EN_5V`, the divider midpoint now wired to `U1.EN`.
 
-The board source had no net joining `R_UV_T.p2`, `R_UV_B.p1` and `U1.EN`, so
-the divider was in the BOM but not in the netlist and `U1.EN` was floating;
-SNVSB99C 8.3.2 (page 12) says the input must not be allowed to float. This PR
-adds the `EN_5V` net.
-The committed `kicad/` project predates it and was not regenerated: the
+The `EN_5V` net that joins `R_UV_T.p2`, `R_UV_B.p1` and `U1.EN` is in the
+417 base (commit 52c508f2, regenerated in the committed `kicad/` project);
+before that commit the divider was in the BOM but not in the netlist and
+`U1.EN` was floating. SNVSB99C 8.3.2 (page 12) says the input must not be
+allowed to float. This PR relies on that net and does not add it.
+The committed `kicad/` project predates this PR's two source edits (the six
+divider tolerances and the `U4.test` no-connect) and was not regenerated: the
 route cannot be reproduced from this checkout (README, Routing history), so
 the KiCad artifacts are historical by the same measure as before.
 
@@ -76,26 +78,34 @@ the turn-off window is derived: `VEN-H` min/max less `VEN-HYS` typ =
 1.1 V … 1.16 V. The hysteresis has no min/max in the datasheet, so that band
 is typical-value based.
 
+Both parts carry a part-level `reviewed_by` from October 2026 that predates
+these fields. The new EN/PG values are marked `UNREVIEWED (SYN-407)` in the
+part files; the schema has no per-field review flag, so `registry qualify`
+still treats the parts as reviewed. No sign-off field was set or changed.
+
 ## Findings
 
-1. **The divider was not connected.** Fixed here (`EN_5V`). Without it the
-   EN pin floats and no UVLO exists.
+1. **The divider was not connected before the 417 update.** `EN_5V` is in
+   the 417 base (commit 52c508f2); without it the EN pin floats and no UVLO
+   exists. This PR does not add it, only simulates it.
 
 2. **9.0 V is the typical-threshold turn-on, not a guaranteed one.** At
    9.0 V the midpoint is 1.226 V, between `VEN-H` typ 1.231 V and min 1.2 V,
    and 34 mV (2.8 %) below the 1.26 V maximum. A part at the maximum
    threshold does not start until 1.26 × 7.34 = 9.25 V, and with ±1 %
-   resistors up to 9.38 V. Guaranteeing start-up at 9.0 V needs a divider
+   resistors up to 9.41 V. Guaranteeing start-up at 9.0 V needs a divider
    ratio of at least 1.26/9.0 = 0.140, i.e. an 11 k bottom resistor instead
    of 10 k. The limits above are not widened to hide this; the README says
    what the run does and does not prove.
 
-3. **The divider tolerance is undeclared.** The board can only take 1.26 V
-   at 9.0 V within about ±2.8 % of the nominal ratio, while a ±1 % pair
-   already moves it by ±1.7 % and a ±5 % pair by ±8.9 %. The source does not
-   carry a `tolerance` property on `R_UV_T`/`R_UV_B` (nor on `R_FB_T`/
-   `R_FB_B`, which is why the feedback-divider worst case is also unproven:
-   `E-SYNTH-POWER-015`). This is a data gap, not a widened limit.
+3. **The UVLO divider tolerance is undeclared.** The board can only take
+   1.26 V at 9.0 V within about ±2.8 % of the nominal ratio, while a ±1 %
+   pair already moves it by ±1.7 % and a ±5 % pair by ±8.9 %. The source
+   carries no `tolerance` property on `R_UV_T`/`R_UV_B`. The feedback
+   dividers now declare 1 % (this PR); their 5 V and 3.3 V stages clear
+   `E-SYNTH-POWER-015`, and the 1.8 V stage stays a tool limitation because
+   its load is behind the `J_VREF` jumper. The UVLO pair's missing tolerance
+   is a data gap, not a widened limit.
 
 4. **The PG/EN high-level check cannot be simulated today.** `PG_5V` and
    `PG_3V3` each have exactly one modelled connection, the 100 k pull-up
@@ -150,4 +160,8 @@ pull-up, `V_rail` for the rail it pulls to. SNVSC73B 8.3.5 itself suggests a
 - No tolerances: the run uses nominal `value` fields and nominal datasheet
   thresholds, so it checks the divider ratio against the threshold window,
   not the worst case.
-- No board: the deck is two resistors and a source.
+- No board: the deck is two resistors and a source. It drives `VIN_PROT`
+  directly; on the board `Q1` sits between the 12 V input and `VIN_PROT` and
+  drops about 3.3 V at the 2.6 A ceiling, so the buck input is near 8.7 V and
+  the divider sits below its 9.0 V turn-on. The run proves the divider ratio,
+  not that the board starts from 12 V.

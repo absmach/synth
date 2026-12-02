@@ -241,8 +241,9 @@ window_end = "4ms"
 min = 1.2   # enable_rising_v_min (SNVSB99C 7.5, page 6)
 max = 1.26  # enable_rising_v_max (SNVSB99C 7.5, page 6)
 
-# VIN_PROT = 8.3 V, midpoint = 8.3 V * 10k / 73.4k = 1.1308 V, below the 1.2 V
-# rising minimum: the regulator stays off on the way down.
+# VIN_PROT = 8.3 V, midpoint = 8.3 V * 10k / 73.4k = 1.1308 V, inside the
+# 1.1..1.16 V falling window. A part at the 1.1 V minimum is still on, so this
+# is the intended turn-off point, not a guaranteed off state.
 # Limit: LMR33640 SNVSB99C 7.5 ENABLE (page 6), VEN-H min/max less VEN-HYS
 # 100 mV typ: 1.2 - 0.1 = 1.1 V and 1.26 - 0.1 = 1.16 V.
 [[measure]]
