@@ -1908,15 +1908,6 @@ fn clear_power_flag_position(
             return (candidate.0, candidate.1, None);
         }
     }
-    // Last resort: the anchor itself may be on a symbol another net already
-    // drew. Step along the pin axis to the first free grid point; the stub
-    // then runs from the anchor to that point, so the two nets stay apart.
-    for step in [stub_len, -stub_len, 2.0 * stub_len, -2.0 * stub_len] {
-        let candidate = (x + dx * step, y + dy * step);
-        if !power_spot_taken(spots, candidate, flag.net) {
-            return (candidate.0, candidate.1, None);
-        }
-    }
     // Every route out is occupied, so drop the stub entirely and sit the
     // symbol on its own anchor pin. That point is by definition on the
     // flag's own net, so it cannot short anything — which makes it the
