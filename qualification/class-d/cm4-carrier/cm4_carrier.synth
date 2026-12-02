@@ -1,5 +1,5 @@
 // Class D board 1: Raspberry Pi Compute Module 4 industrial carrier.
-// 12 V in -> 5 V (4 A) -> 3V3 / 1V8, CM4 200-pin interface, USB hub, GbE, HDMI,
+// 12 V in -> 5 V (3 A) -> 3V3, CM4 200-pin interface, USB hub, GbE, HDMI,
 // microSD, 2x 22-pin FFC, 40-pin GPIO, RTC. See README.md for what Synth does not check.
 board "cm4_carrier" {
   // 6 layers: F/B signal, In1/In4 ground planes, In2/In3 signal. The CM4
@@ -40,7 +40,6 @@ board "cm4_carrier" {
   power "+5V" 5v
   power "+5V_AUX" 5v
   power "+3V3" 3.3v
-  power "+1V8" 1.8v
   power "RTC_VDD" 3v
   power "RTC_BAT" 3v
   power "CM4_3V3" 3.3v
@@ -58,7 +57,8 @@ board "cm4_carrier" {
       component C3: capacitor "c_generic_0603" value "220nF" { placement_hint { near: "U1" priority: hard } }
       notes "" {
         "J1 pin 1 is +12 V, pin 2 is GND."
-        "F1 2.6 A hold PTC; Q1 DMP3098L reverse-polarity P-FET; D1 SMAJ15A clamps at 24.4 V, below the 38 V LMR33640 absolute maximum."
+        "F1 2.6 A hold PTC at 23 C (2.00 A at 60 C, 1.63 A at 85 C). Q1 DMP3098L reverse-polarity P-FET: drain on VIN_FUSED, source on VIN_PROT, gate to GND through R_G1. D1 SMAJ15A on VIN_PROT clamps at 24.4 V, below the 38 V LMR33640 absolute maximum."
+        "12 V input current: 5 V x 3 A = 15 W plus the 3.3 W 3V3 stage, counted again as a bound although it is inside the 3 A, is 18.3 W out; at 90% efficiency and 12 V that is 18.3 / 0.9 / 12 = 1.69 A, under the 2.00 A hold at 60 C. Maximum ambient 60 C. At the 9 V UVLO the same load is 2.26 A, above 2.00 A, so the 60 C limit holds for a 12 V supply only."
         "C1 47 uF bulk, C2 10 uF, C3 220 nF at the buck input."
       }
     }
@@ -82,7 +82,7 @@ board "cm4_carrier" {
       component R_PWR: resistor "r_generic_0603" value "470" { placement_hint { near: "D_PWR" priority: soft } }
       component TP_5V: testpoint "testpoint_pad_1_5" value "5V" 
       notes "" {
-        "LMR33640 4 A, 400 kHz, 5.0 V out (100k / 24.9k, VREF 1.0 V)."
+        "LMR33640 5.0 V out (100k / 24.9k, VREF 1.0 V), rail rated 3 A. 400 kHz."
         "UVLO 9.0 V (63.4k / 10k). PG is open drain, pulled to +5V."
         "L1 6.8 uH; C_OUT 2x22 uF + 100 nF; C_FF 100 pF."
       }
@@ -106,27 +106,7 @@ board "cm4_carrier" {
       component TP_3V3: testpoint "testpoint_pad_1_5" value "3V3" 
       notes "" {
         "LMR38010 1 A, 3.3 V out (100k / 43.2k). EN = PG_5V."
-        "L2 6.8 uH, 33k RT = 800 kHz. PG pulled to +3V3."
-      }
-    }
-    group "1V8 BUCK" color "#7c3aed" {
-      component U3: regulator "lmr38010" value "LMR38010" { placement_hint { near: "C_IN3" priority: hard } }
-      component C_IN3_1: capacitor "c_generic_1206" value "10uF" { placement_hint { near: "U3" priority: hard } }
-      component C_IN3_2: capacitor "c_generic_0603" value "220nF" { placement_hint { near: "U3" priority: hard } }
-      component R_RT3: resistor "r_generic_0603" value "33k" { placement_hint { near: "U3" priority: hard } }
-      component C_BOOT3: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U3" priority: hard } }
-      component L3: inductor "l_bourns_srn6045ta_6r8m" value "6.8uH" { placement_hint { near: "U3" priority: hard } }
-      component C_OUT7: capacitor "c_generic_1206" value "22uF" { placement_hint { near: "L3" priority: hard } }
-      component C_OUT8: capacitor "c_generic_1206" value "22uF" { placement_hint { near: "L3" priority: soft } }
-      component C_OUT9: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "L3" priority: soft } }
-      component R_FB3_T: resistor "r_generic_0603" value "100k" { placement_hint { near: "U3" priority: hard } }
-      component R_FB3_B: resistor "r_generic_0603" value "125k" { placement_hint { near: "U3" priority: hard } }
-      component C_FF3: capacitor "c_generic_0603" value "100pF" { placement_hint { near: "U3" priority: soft } }
-      component R_PG3: resistor "r_generic_0603" value "100k" { placement_hint { near: "U3" priority: soft } }
-      component TP_1V8: testpoint "testpoint_pad_1_5" value "1V8" 
-      notes "" {
-        "LMR38010 1 A, 1.8 V out (100k / 125k). EN = PG_3V3."
-        "1V8 is the optional CM4 GPIO_VREF selection on J_VREF; default is +3V3."
+        "L2 6.8 uH, 33k RT = 784 kHz (RT = 30970 x fSW^-1.027 kOhm). PG pulled to +3V3."
       }
     }
   }
@@ -147,7 +127,6 @@ board "cm4_carrier" {
       component TP_GLOBAL_EN: testpoint "testpoint_pad_1_5" value "GLOBAL_EN" 
       component TP_PG5V: testpoint "testpoint_pad_1_5" value "PG_5V" 
       component TP_PG3V3: testpoint "testpoint_pad_1_5" value "PG_3V3" 
-      component TP_PG1V8: testpoint "testpoint_pad_1_5" value "PG_1V8" 
       component J_VREF: connector "header_1x3" value "VREF_SEL" { placement_hint { edge: bottom priority: soft } }
       component J_BOOT: connector "header_1x2" value "nRPIBOOT" { placement_hint { edge: bottom priority: soft } }
       component SW1: switch "spst_tactile" value "GLOBAL_EN" { placement_hint { edge: bottom priority: soft } }
@@ -164,7 +143,7 @@ board "cm4_carrier" {
       component R_ETH2: resistor "r_generic_0603" value "470" { placement_hint { near: "D_ETH2" priority: soft } }
       notes "" {
         "J_CM4A is CM4 pins 1-100; J_CM4B is CM4 pins 101-200. Pin pN on each is pad N."
-        "J_VREF: 1-2 = 3.3 V GPIO (default), 2-3 = 1.8 V GPIO."
+        "J_VREF: 1-2 = CM4_3V3 (3.3 V GPIO, default), 2-3 = CM4_1V8 (1.8 V GPIO), both the CM4 module rails (pins 84/86 and 88/90)."
         "J_BOOT shorts nRPIBOOT to GND for USB boot. SW1 pulls GLOBAL_EN low."
         "CM4_3.3V and CM4_1.8V are module outputs and are brought to test points only."
         "NC (no net): 16,18,19,20,64,68,70,72,73,76,89,91,94,96,102,104,106,109,110,111,112."
@@ -206,10 +185,10 @@ board "cm4_carrier" {
       component R_RESET: resistor "r_generic_0603" value "10k" { placement_hint { near: "U4" priority: soft } }
       component C_RESET: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U4" priority: soft } }
       component R_VBUS: resistor "r_generic_0603" value "10k" { placement_hint { near: "U4" priority: soft } }
-      component U5: regulator "tps22918_sot23_6" value "USB1_PWR" 
-      component U6: regulator "tps22918_sot23_6" value "USB2_PWR" 
-      component U7: regulator "tps22918_sot23_6" value "USB3_PWR" 
-      component U8: regulator "tps22918_sot23_6" value "USB4_PWR" 
+      component U5: regulator "tps2553_sot23_6" value "USB1_PWR" 
+      component U6: regulator "tps2553_sot23_6" value "USB2_PWR" 
+      component U7: regulator "tps2553_sot23_6" value "USB3_PWR" 
+      component U8: regulator "tps2553_sot23_6" value "USB4_PWR" 
       component C_USB1: capacitor "c_generic_0805" value "1uF" 
       component C_USB2: capacitor "c_generic_0805" value "1uF" 
       component C_USB3: capacitor "c_generic_0805" value "1uF" 
@@ -218,10 +197,14 @@ board "cm4_carrier" {
       component C_USB2B: capacitor "c_generic_0603" value "100nF" 
       component C_USB3B: capacitor "c_generic_0603" value "100nF" 
       component C_USB4B: capacitor "c_generic_0603" value "100nF" 
-      component C_CT1: capacitor "c_generic_0603" value "1nF" 
-      component C_CT2: capacitor "c_generic_0603" value "1nF" 
-      component C_CT3: capacitor "c_generic_0603" value "1nF" 
-      component C_CT4: capacitor "c_generic_0603" value "1nF" 
+      component C_USBIN1: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U5" priority: hard } }
+      component R_ILIM1: resistor "r_generic_0603" value "46.4k" { placement_hint { near: "U5" priority: hard } }
+      component C_USBIN2: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U6" priority: hard } }
+      component R_ILIM2: resistor "r_generic_0603" value "46.4k" { placement_hint { near: "U6" priority: hard } }
+      component C_USBIN3: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U7" priority: hard } }
+      component R_ILIM3: resistor "r_generic_0603" value "46.4k" { placement_hint { near: "U7" priority: hard } }
+      component C_USBIN4: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U8" priority: hard } }
+      component R_ILIM4: resistor "r_generic_0603" value "46.4k" { placement_hint { near: "U8" priority: hard } }
       component D_USB1: diode "prtr5v0u2x" value "TVS" 
       component D_USB2: diode "prtr5v0u2x" value "TVS" 
       component D_USB3: diode "prtr5v0u2x" value "TVS" 
@@ -231,9 +214,9 @@ board "cm4_carrier" {
       component J_USB2: connector "usb_a_stacked_cui_uj2_adh_th" value "USB3_4" { placement_hint { edge: right priority: hard } }
       notes "" {
         "USB2514B self-powered, CFG_SEL=00, individual port power and over-current."
-        "One TPS22918 per port (500 mA port limit), one PRTR5V0U2X per port."
+        "One TPS2553 current-limited switch per port, RILIM 46.4k (1%) gives a 506 mA minimum and 629 mA maximum limit (SLVS841G equations 1 and 3), one PRTR5V0U2X per port."
         "24 MHz crystal, 12k RBIAS, 100 nF CRFILT/PLLFILT."
-        "PRTPWR1-4 drive the TPS22918 ON pins; OCS_N1-4 are tied high (no over-current sensor)."
+        "PRTPWR1-4 drive the TPS2553 EN pins; each FAULT (open drain, active low) goes to the hub OCS_N input, which R_OCS1-4 pull up to +3V3."
       }
     }
     group "ETHERNET" color "#0d9488" {
@@ -256,10 +239,14 @@ board "cm4_carrier" {
       component D_HDMI3: diode "prtr5v0u2x" value "TVS" 
       component D_HDMI4: diode "prtr5v0u2x" value "TVS" 
       component D_HDMI5: diode "prtr5v0u2x" value "TVS" 
-      component U10: regulator "tps22918_sot23_6" value "HDMI_5V" 
+      component U10: regulator "tps2553_sot23_6" value "HDMI_5V" 
       component C_HDMI1: capacitor "c_generic_0805" value "1uF" 
       component C_HDMI2: capacitor "c_generic_0603" value "100nF" 
-      component C_HDMI_CT: capacitor "c_generic_0603" value "1nF" 
+      component C_HDMIIN: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U10" priority: hard } }
+      component R_ILIM_HDMI: resistor "r_generic_0603" value "60.4k" { placement_hint { near: "U10" priority: hard } }
+      component R_FLT_HDMI: resistor "r_generic_0603" value "100k" { placement_hint { near: "U10" priority: soft } }
+      component R_HDMI_EN: resistor "r_generic_0603" value "100k" { placement_hint { near: "U10" priority: soft } }
+      component TP_HDMI_FLT: testpoint "testpoint_pad_1_5" value "HDMI_FLT" 
       component R_HDMI_SDA: resistor "r_generic_0603" value "2.2k" 
       component R_HDMI_SCL: resistor "r_generic_0603" value "2.2k" 
       component R_HDMI_SDA_MCU: resistor "r_generic_0603" value "2.2k" 
@@ -270,7 +257,7 @@ board "cm4_carrier" {
       notes "" {
         "HDMI0 only; TMDS pairs, CEC, HPD and DDC."
         "TXS0108E shifts DDC between 3.3 V and 5 V; 2.2k pull-ups on the connector side."
-        "U10 current-limits the HDMI +5V; 1 uF + 100 nF."
+        "U10 is a TPS2553 on the HDMI +5V: RILIM 60.4k (1%) gives a 387 mA minimum and 491 mA maximum limit, inside the HDMI 55 mA to 500 mA source range. EN is HDMI_5V_EN, CM4 GPIO5 (header pin 29, no other function on this board; GPIO0 to GPIO8 default to pull-up), with a 100k pull-up to +3V3 so the switch is on by default. FAULT goes to test point TP_HDMI_FLT with a 100k pull-up to +3V3. 1 uF + 100 nF out."
       }
     }
   }
@@ -343,10 +330,10 @@ board "cm4_carrier" {
     J1.p1, F1.p1
   }
   net "VIN_FUSED" class "PWR" {
-    F1.p2, Q1.s
+    F1.p2, Q1.d
   }
   net "VIN_PROT" class "PWR" {
-    Q1.d, R_G1.p1, D1.cathode, C1.p1, C2.p1, C3.p1, U1.vin, R_UV_T.p1
+    D1.cathode, C1.p1, C2.p1, C3.p1, U1.vin, R_UV_T.p1, Q1.s
   }
   net "VIN_GATE" {
     Q1.g, R_G1.p2
@@ -388,40 +375,22 @@ board "cm4_carrier" {
     U2.fb, R_FB2_T.p2, R_FB2_B.p1, C_FF2.p1
   }
   net "PG_3V3" {
-    U2.pg, R_PG2.p2, U3.en, TP_PG3V3.p1
-  }
-  net "RT_1V8" {
-    U3.rt_sync, R_RT3.p1
-  }
-  net "SW_1V8" class "PWR" {
-    U3.sw, L3.p1, C_BOOT3.p2
-  }
-  net "BOOT_1V8" {
-    U3.boot, C_BOOT3.p1
-  }
-  net "FB_1V8" {
-    U3.fb, R_FB3_T.p2, R_FB3_B.p1, C_FF3.p1
-  }
-  net "PG_1V8" {
-    U3.pg, R_PG3.p2, TP_PG1V8.p1
+    U2.pg, R_PG2.p2, TP_PG3V3.p1
   }
   net "+5V" class "PWR" {
-    L1.p2, C_OUT1.p1, C_OUT2.p1, C_OUT3.p1, R_FB_T.p1, R_PG.p1, R_PWR.p1, J_CM4A.p77, J_CM4A.p79, J_CM4A.p81, J_CM4A.p83, J_CM4A.p85, J_CM4A.p87, U5.vin, U6.vin, U7.vin, U8.vin, U10.vin, J_FAN.p1, D_FAN.cathode, J_GPIO2.p1, J_GPIO2.p2, L_FB1.p1, TP_5V.p1, U9.vccb, C_HDMI_VCCB.p1, D_HDMI5.vcc
+    L1.p2, C_OUT1.p1, C_OUT2.p1, C_OUT3.p1, R_FB_T.p1, R_PG.p1, R_PWR.p1, J_CM4A.p77, J_CM4A.p79, J_CM4A.p81, J_CM4A.p83, J_CM4A.p85, J_CM4A.p87, U5.vin, U6.vin, U7.vin, U8.vin, U10.vin, J_FAN.p1, D_FAN.cathode, J_GPIO2.p1, J_GPIO2.p2, L_FB1.p1, TP_5V.p1, U9.vccb, C_HDMI_VCCB.p1, D_HDMI5.vcc, C_FF.p2, C_USBIN1.p1, C_USBIN2.p1, C_USBIN3.p1, C_USBIN4.p1, C_HDMIIN.p1
   }
   net "+5V_AUX" class "PWR" {
-    L_FB1.p2, C_AUX.p1, U2.vin, C_IN2_1.p1, C_IN2_2.p1, U3.vin, C_IN3_1.p1, C_IN3_2.p1
+    L_FB1.p2, C_AUX.p1, U2.vin, C_IN2_1.p1, C_IN2_2.p1
   }
   net "+3V3" class "PWR" {
-    L2.p2, C_OUT4.p1, C_OUT5.p1, C_OUT6.p1, R_FB2_T.p1, R_PG2.p1, R_3V3.p1, U4.vdd33, U4.vdd33_2, U4.vdda33, U4.vdda33_2, U4.vdda33_3, U4.vdda33_4, C_HUB1.p1, C_HUB2.p1, C_HUB3.p1, C_HUB4.p1, R_OCS1.p1, R_OCS2.p1, R_OCS3.p1, R_OCS4.p1, R_RESET.p1, R_VBUS.p1, J_VREF.p1, U10.on, U11.vin, C_SD_IN.p1, J_CAM.p22, C_CAM.p1, J_DSI.p22, C_DSI.p1, J_DSI.p17, U9.vcca, R_OE.p1, C_HDMI_VCCA.p1, D_USB_UP.vcc, D_ETH_ESD1.vcc, D_ETH_ESD2.vcc, D_ETH_ESD3.vcc, D_ETH_ESD4.vcc, D_HDMI1.vcc, D_HDMI2.vcc, D_HDMI3.vcc, D_HDMI4.vcc, D_RTC1.anode, R_ACT.p1, R_ETH.p1, R_ETH2.p1, R_LED_PWR.p1, J_GPIO1.p1, J_GPIO1.p9, TP_3V3.p1, R_GEN.p1, R_HDMI_SDA_MCU.p1, R_HDMI_SCL_MCU.p1, R_SD_PWR.p1, J_CAM.p18
-  }
-  net "+1V8" class "PWR" {
-    L3.p2, C_OUT7.p1, C_OUT8.p1, C_OUT9.p1, R_FB3_T.p1, R_PG3.p1, J_VREF.p3, TP_1V8.p1
+    L2.p2, C_OUT4.p1, C_OUT5.p1, C_OUT6.p1, R_FB2_T.p1, R_PG2.p1, R_3V3.p1, U4.vdd33, U4.vdd33_2, U4.vdda33, U4.vdda33_2, U4.vdda33_3, U4.vdda33_4, C_HUB1.p1, C_HUB2.p1, C_HUB3.p1, C_HUB4.p1, R_OCS1.p1, R_OCS2.p1, R_OCS3.p1, R_OCS4.p1, R_RESET.p1, R_VBUS.p1, U11.vin, C_SD_IN.p1, J_CAM.p22, C_CAM.p1, J_DSI.p22, C_DSI.p1, J_DSI.p17, U9.vcca, R_OE.p1, C_HDMI_VCCA.p1, D_USB_UP.vcc, D_ETH_ESD1.vcc, D_ETH_ESD2.vcc, D_ETH_ESD3.vcc, D_ETH_ESD4.vcc, D_HDMI1.vcc, D_HDMI2.vcc, D_HDMI3.vcc, D_HDMI4.vcc, D_RTC1.anode, R_ACT.p1, R_ETH.p1, R_ETH2.p1, R_LED_PWR.p1, J_GPIO1.p1, J_GPIO1.p9, TP_3V3.p1, R_GEN.p1, R_HDMI_SDA_MCU.p1, R_HDMI_SCL_MCU.p1, R_SD_PWR.p1, J_CAM.p18, C_FF2.p2, R_HDMI_EN.p1, R_FLT_HDMI.p1
   }
   net "CM4_3V3" {
-    J_CM4A.p84, J_CM4A.p86, TP_CM4_3V3.p1
+    J_CM4A.p84, J_CM4A.p86, TP_CM4_3V3.p1, J_VREF.p1
   }
   net "CM4_1V8" {
-    J_CM4A.p88, J_CM4A.p90, TP_CM4_1V8.p1
+    J_CM4A.p88, J_CM4A.p90, TP_CM4_1V8.p1, J_VREF.p3
   }
   net "GPIO_VREF" {
     J_CM4A.p78, J_VREF.p2
@@ -535,28 +504,28 @@ board "cm4_carrier" {
     U8.vout, J_USB2.vbus2, C_USB4.p1, C_USB4B.p1, D_USB4.vcc
   }
   net "USB_ON1" {
-    U4.prtpwr1, U5.on
+    U4.prtpwr1, U5.en
   }
   net "USB_ON2" {
-    U4.prtpwr2, U6.on
+    U4.prtpwr2, U6.en
   }
   net "USB_ON3" {
-    U4.prtpwr3, U7.on
+    U4.prtpwr3, U7.en
   }
   net "USB_ON4" {
-    U4.prtpwr4, U8.on
+    U4.prtpwr4, U8.en
   }
-  net "USB_CT1" {
-    U5.ct, C_CT1.p1
+  net "USB_ILIM1" {
+    U5.ilim, R_ILIM1.p1
   }
-  net "USB_CT2" {
-    U6.ct, C_CT2.p1
+  net "USB_ILIM2" {
+    U6.ilim, R_ILIM2.p1
   }
-  net "USB_CT3" {
-    U7.ct, C_CT3.p1
+  net "USB_ILIM3" {
+    U7.ilim, R_ILIM3.p1
   }
-  net "USB_CT4" {
-    U8.ct, C_CT4.p1
+  net "USB_ILIM4" {
+    U8.ilim, R_ILIM4.p1
   }
   net "HUB_XTAL1" {
     U4.xtalin_clkin, Y1.p1, C_X1.p1
@@ -583,16 +552,16 @@ board "cm4_carrier" {
     U4.vbus_det, R_VBUS.p2
   }
   net "HUB_OCS1" {
-    U4.ocs_n1, R_OCS1.p2
+    U4.ocs_n1, R_OCS1.p2, U5.fault
   }
   net "HUB_OCS2" {
-    U4.ocs_n2, R_OCS2.p2
+    U4.ocs_n2, R_OCS2.p2, U6.fault
   }
   net "HUB_OCS3" {
-    U4.ocs_n3, R_OCS3.p2
+    U4.ocs_n3, R_OCS3.p2, U7.fault
   }
   net "HUB_OCS4" {
-    U4.ocs_n4, R_OCS4.p2
+    U4.ocs_n4, R_OCS4.p2, U8.fault
   }
   net "HUB_CRFILT" {
     U4.crfilt, C_CRFILT.p1
@@ -645,8 +614,11 @@ board "cm4_carrier" {
   net "HDMI_5V" class "PWR" {
     U10.vout, J_HDMI.vcc_5v, C_HDMI1.p1, C_HDMI2.p1
   }
-  net "HDMI_CT" {
-    U10.ct, C_HDMI_CT.p1
+  net "HDMI_ILIM" {
+    U10.ilim, R_ILIM_HDMI.p1
+  }
+  net "HDMI_FAULT" {
+    U10.fault, TP_HDMI_FLT.p1, R_FLT_HDMI.p2
   }
   net "HDMI_OE" {
     U9.oe, R_OE.p2
@@ -792,8 +764,8 @@ board "cm4_carrier" {
   net "ID_SC" {
     J_CM4A.p35, J_GPIO2.p14
   }
-  net "GPIO5" {
-    J_CM4A.p34, J_GPIO1.p15
+  net "HDMI_5V_EN" {
+    J_CM4A.p34, J_GPIO1.p15, U10.en, R_HDMI_EN.p2
   }
   net "GPIO6" {
     J_CM4A.p30, J_GPIO1.p16
@@ -820,7 +792,7 @@ board "cm4_carrier" {
     J_CM4A.p25, J_GPIO2.p20
   }
   net "GND" class "PWR" {
-    J1.p2, D1.anode, C1.p2, C2.p2, C3.p2, U1.gnd, U1.pad, R_UV_B.p2, C_VCC.p2, C_OUT1.p2, C_OUT2.p2, C_OUT3.p2, R_FB_B.p2, D_PWR.cathode, U2.gnd, U2.pad, R_RT2.p2, C_OUT4.p2, C_OUT5.p2, C_OUT6.p2, R_FB2_B.p2, D_3V3.cathode, C_IN2_1.p2, C_IN2_2.p2, U3.gnd, U3.pad, R_RT3.p2, C_OUT7.p2, C_OUT8.p2, C_OUT9.p2, R_FB3_B.p2, C_IN3_1.p2, C_IN3_2.p2, C_AUX.p2, U4.vss, C_HUB1.p2, C_HUB2.p2, C_HUB3.p2, C_HUB4.p2, C_CRFILT.p2, C_PLLFILT.p2, R_RBIAS.p2, R_CFG0.p2, R_CFG1.p2, R_LOCAL.p2, C_RESET.p2, C_X1.p2, C_X2.p2, Y1.gnd1, Y1.gnd2, U5.gnd, U6.gnd, U7.gnd, U8.gnd, C_USB1.p2, C_USB2.p2, C_USB3.p2, C_USB4.p2, C_USB1B.p2, C_USB2B.p2, C_USB3B.p2, C_USB4B.p2, C_CT1.p2, C_CT2.p2, C_CT3.p2, C_CT4.p2, D_USB1.gnd, D_USB2.gnd, D_USB3.gnd, D_USB4.gnd, D_USB_UP.gnd, J_USB1.gnd1, J_USB1.gnd2, J_USB1.shield, J_USB2.gnd1, J_USB2.gnd2, J_USB2.shield, J_ETH.shield, J_ETH.gnd, C_TCT.p2, D_ETH_ESD1.gnd, D_ETH_ESD2.gnd, D_ETH_ESD3.gnd, D_ETH_ESD4.gnd, J_HDMI.gnd, J_HDMI.shield, J_HDMI.d2_shield, J_HDMI.d1_shield, J_HDMI.d0_shield, J_HDMI.ck_shield, D_HDMI1.gnd, D_HDMI2.gnd, D_HDMI3.gnd, D_HDMI4.gnd, D_HDMI5.gnd, U9.gnd, C_HDMI_VCCA.p2, C_HDMI_VCCB.p2, U10.gnd, C_HDMI1.p2, C_HDMI2.p2, C_HDMI_CT.p2, J_SD.vss, J_SD.shield, U11.gnd, C_SD1.p2, C_SD2.p2, C_SD_IN.p2, C_SD_CT.p2, D_SD1.gnd, D_SD2.gnd, D_SD3.gnd, J_CAM.p1, J_CAM.p4, J_CAM.p7, J_CAM.p10, J_CAM.p13, J_CAM.p16, J_CAM.p19, J_CAM.mp, C_CAM.p2, J_DSI.p1, J_DSI.p4, J_DSI.p7, J_DSI.p10, J_DSI.p13, J_DSI.p16, J_DSI.p19, J_DSI.mp, C_DSI.p2, U12.vss, U12.ep, C_RTC.p2, J_BT1.minus, SW1.p2, C_GEN.p2, J_BOOT.p2, Q_LED.source, J_CM4B.p1, J_FAN.p2, D_FAN.anode, J_GPIO1.p5, J_GPIO1.p13, J_GPIO1.p20, J_GPIO2.p3, J_GPIO2.p7, J_GPIO2.p10, J_GPIO2.p15, J_GPIO2.p17, J_CM4A.p1, J_CM4A.p2, J_CM4A.p7, J_CM4A.p8, J_CM4A.p13, J_CM4A.p14, J_CM4A.p22, J_CM4A.p23, J_CM4A.p32, J_CM4A.p33, J_CM4A.p42, J_CM4A.p43, J_CM4A.p52, J_CM4A.p53, J_CM4A.p59, J_CM4A.p60, J_CM4A.p65, J_CM4A.p66, J_CM4A.p71, J_CM4A.p74, J_CM4A.p98, J_CM4B.p7, J_CM4B.p8, J_CM4B.p13, J_CM4B.p14, J_CM4B.p19, J_CM4B.p20, J_CM4B.p25, J_CM4B.p26, J_CM4B.p31, J_CM4B.p32, J_CM4B.p37, J_CM4B.p38, J_CM4B.p44, J_CM4B.p50, J_CM4B.p55, J_CM4B.p56, J_CM4B.p61, J_CM4B.p62, J_CM4B.p67, J_CM4B.p68, J_CM4B.p73, J_CM4B.p74, J_CM4B.p79, J_CM4B.p80, J_CM4B.p85, J_CM4B.p86, J_CM4B.p91, J_CM4B.p92, J_CM4B.p97, J_CM4B.p98
+    J1.p2, D1.anode, C1.p2, C2.p2, C3.p2, U1.gnd, U1.pad, R_UV_B.p2, C_VCC.p2, C_OUT1.p2, C_OUT2.p2, C_OUT3.p2, R_FB_B.p2, D_PWR.cathode, U2.gnd, U2.pad, R_RT2.p2, C_OUT4.p2, C_OUT5.p2, C_OUT6.p2, R_FB2_B.p2, D_3V3.cathode, C_IN2_1.p2, C_IN2_2.p2, C_AUX.p2, U4.vss, C_HUB1.p2, C_HUB2.p2, C_HUB3.p2, C_HUB4.p2, C_CRFILT.p2, C_PLLFILT.p2, R_RBIAS.p2, R_CFG0.p2, R_CFG1.p2, R_LOCAL.p2, C_RESET.p2, C_X1.p2, C_X2.p2, Y1.gnd1, Y1.gnd2, U5.gnd, U6.gnd, U7.gnd, U8.gnd, C_USB1.p2, C_USB2.p2, C_USB3.p2, C_USB4.p2, C_USB1B.p2, C_USB2B.p2, C_USB3B.p2, C_USB4B.p2, D_USB1.gnd, D_USB2.gnd, D_USB3.gnd, D_USB4.gnd, D_USB_UP.gnd, J_USB1.gnd1, J_USB1.gnd2, J_USB1.shield, J_USB2.gnd1, J_USB2.gnd2, J_USB2.shield, J_ETH.shield, J_ETH.gnd, C_TCT.p2, D_ETH_ESD1.gnd, D_ETH_ESD2.gnd, D_ETH_ESD3.gnd, D_ETH_ESD4.gnd, J_HDMI.gnd, J_HDMI.shield, J_HDMI.d2_shield, J_HDMI.d1_shield, J_HDMI.d0_shield, J_HDMI.ck_shield, D_HDMI1.gnd, D_HDMI2.gnd, D_HDMI3.gnd, D_HDMI4.gnd, D_HDMI5.gnd, U9.gnd, C_HDMI_VCCA.p2, C_HDMI_VCCB.p2, U10.gnd, C_HDMI1.p2, C_HDMI2.p2, J_SD.vss, J_SD.shield, U11.gnd, C_SD1.p2, C_SD2.p2, C_SD_IN.p2, C_SD_CT.p2, D_SD1.gnd, D_SD2.gnd, D_SD3.gnd, J_CAM.p1, J_CAM.p4, J_CAM.p7, J_CAM.p10, J_CAM.p13, J_CAM.p16, J_CAM.p19, J_CAM.mp, C_CAM.p2, J_DSI.p1, J_DSI.p4, J_DSI.p7, J_DSI.p10, J_DSI.p13, J_DSI.p16, J_DSI.p19, J_DSI.mp, C_DSI.p2, U12.vss, U12.ep, C_RTC.p2, J_BT1.minus, SW1.p2, C_GEN.p2, J_BOOT.p2, Q_LED.source, J_CM4B.p1, J_FAN.p2, D_FAN.anode, J_GPIO1.p5, J_GPIO1.p13, J_GPIO1.p20, J_GPIO2.p3, J_GPIO2.p7, J_GPIO2.p10, J_GPIO2.p15, J_GPIO2.p17, J_CM4A.p1, J_CM4A.p2, J_CM4A.p7, J_CM4A.p8, J_CM4A.p13, J_CM4A.p14, J_CM4A.p22, J_CM4A.p23, J_CM4A.p32, J_CM4A.p33, J_CM4A.p42, J_CM4A.p43, J_CM4A.p52, J_CM4A.p53, J_CM4A.p59, J_CM4A.p60, J_CM4A.p65, J_CM4A.p66, J_CM4A.p71, J_CM4A.p74, J_CM4A.p98, J_CM4B.p7, J_CM4B.p8, J_CM4B.p13, J_CM4B.p14, J_CM4B.p19, J_CM4B.p20, J_CM4B.p25, J_CM4B.p26, J_CM4B.p31, J_CM4B.p32, J_CM4B.p37, J_CM4B.p38, J_CM4B.p44, J_CM4B.p50, J_CM4B.p55, J_CM4B.p56, J_CM4B.p61, J_CM4B.p62, J_CM4B.p67, J_CM4B.p68, J_CM4B.p73, J_CM4B.p74, J_CM4B.p79, J_CM4B.p80, J_CM4B.p85, J_CM4B.p86, J_CM4B.p91, J_CM4B.p92, J_CM4B.p97, J_CM4B.p98, R_G1.p1, C_USBIN1.p2, R_ILIM1.p2, C_USBIN2.p2, R_ILIM2.p2, C_USBIN3.p2, R_ILIM3.p2, C_USBIN4.p2, R_ILIM4.p2, C_HDMIIN.p2, R_ILIM_HDMI.p2
   }
 
   diff_pair ETH0_P ETH0_N { impedance 100ohm }

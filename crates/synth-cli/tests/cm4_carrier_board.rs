@@ -30,7 +30,7 @@ fn pairs_after(text: &str, key: &str) -> Vec<(f64, f64)> {
 }
 
 #[test]
-#[ignore = "the 185-component schematic export does not finish in the test budget; run with --ignored on a fast machine"]
+#[ignore = "the 177-component schematic export does not finish in the test budget; run with --ignored on a fast machine"]
 fn mounting_holes_sit_one_per_corner_and_keep_a_rim_inside_edge_cuts() {
     let dir = std::env::temp_dir().join(format!("synth_cm4_board_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -208,6 +208,45 @@ fn the_gpio_header_is_the_raspberry_pi_40_pin_map() {
     assert_eq!(net_of(&ir, "J_GPIO1", "p19"), "GPIO26");
     assert_eq!(net_of(&ir, "J_CM4A", "p24"), "GPIO26");
     assert_eq!(net_of(&ir, "U12", "int"), "GPIO26");
+}
+
+#[test]
+fn the_qualification_review_defects_stay_fixed() {
+    let output = Command::new(env!("CARGO_BIN_EXE_synth"))
+        .args(["dump-ir", SOURCE])
+        .output()
+        .expect("run synth dump-ir");
+    assert!(output.status.success(), "dump-ir failed: {output:?}");
+    let ir: serde_json::Value = serde_json::from_slice(&output.stdout).expect("JSON output");
+
+    // Reverse polarity: drain on the fused input, source on the protected rail,
+    // gate returned to ground through R_G1.
+    assert_eq!(net_of(&ir, "Q1", "d"), "VIN_FUSED");
+    assert_eq!(net_of(&ir, "Q1", "s"), "VIN_PROT");
+    assert_eq!(net_of(&ir, "R_G1", "p1"), "GND");
+    assert_eq!(net_of(&ir, "Q1", "g"), net_of(&ir, "R_G1", "p2"));
+    // Feed-forward capacitors sit across the top feedback resistors.
+    assert_eq!(net_of(&ir, "C_FF", "p2"), "+5V");
+    assert_eq!(net_of(&ir, "C_FF2", "p2"), "+3V3");
+    // GPIO_VREF is selected from the module's own rails.
+    assert_eq!(net_of(&ir, "J_VREF", "p1"), "CM4_3V3");
+    assert_eq!(net_of(&ir, "J_VREF", "p3"), "CM4_1V8");
+    // The 1.8 V stage is gone.
+    assert!(
+        ir["components"]
+            .as_array()
+            .expect("components")
+            .iter()
+            .all(|c| c["refdes"] != "U3"),
+        "U3 was removed with the 1.8 V stage"
+    );
+    // Port switches limit current and report to the hub.
+    for (n, u) in [(1, "U5"), (2, "U6"), (3, "U7"), (4, "U8")] {
+        assert_eq!(net_of(&ir, u, "fault"), format!("HUB_OCS{n}"));
+        assert_eq!(net_of(&ir, u, "en"), format!("USB_ON{n}"));
+    }
+    assert_eq!(net_of(&ir, "U10", "en"), "HDMI_5V_EN");
+    assert_eq!(net_of(&ir, "R_HDMI_EN", "p1"), "+3V3");
 }
 
 /// `--pcb-only` writes the PCB side without running the schematic layout.
