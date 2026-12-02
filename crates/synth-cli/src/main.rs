@@ -279,6 +279,13 @@ enum Command {
         /// Permit via-in-pad in the KRT production gate.
         #[arg(long)]
         krt_allow_via_in_pad: bool,
+        /// Route fast for diagnosis instead of shipping: one KiCadRoutingTools
+        /// pass at `--quick 2`, no via-cost ladder, no perimeter retry and no
+        /// net-order retries. Useful for finding congestion on dense (class C
+        /// and D) boards before paying for a full route. The result is always
+        /// `review_required`, never fabrication-ready.
+        #[arg(long)]
+        krt_fast: bool,
         /// Try every installed engine and keep the best attempt, judged by
         /// the independent checks rather than by either engine's own report.
         #[arg(long)]
@@ -457,6 +464,13 @@ enum Command {
         /// Permit via-in-pad in the KRT production gate.
         #[arg(long)]
         krt_allow_via_in_pad: bool,
+        /// Route fast for diagnosis instead of shipping: one KiCadRoutingTools
+        /// pass at `--quick 2`, no via-cost ladder, no perimeter retry and no
+        /// net-order retries. Useful for finding congestion on dense (class C
+        /// and D) boards before paying for a full route. The result is always
+        /// `review_required`, never fabrication-ready.
+        #[arg(long)]
+        krt_fast: bool,
         /// Wall-clock budget for the whole external run, in seconds.
         #[arg(long, value_name = "SECS")]
         router_timeout: Option<u64>,
@@ -527,6 +541,13 @@ enum Command {
         /// Permit via-in-pad in the KRT production gate.
         #[arg(long)]
         krt_allow_via_in_pad: bool,
+        /// Route fast for diagnosis instead of shipping: one KiCadRoutingTools
+        /// pass at `--quick 2`, no via-cost ladder, no perimeter retry and no
+        /// net-order retries. Useful for finding congestion on dense (class C
+        /// and D) boards before paying for a full route. The result is always
+        /// `review_required`, never fabrication-ready.
+        #[arg(long)]
+        krt_fast: bool,
         /// Wall-clock budget for the whole external run, in seconds.
         #[arg(long, value_name = "SECS")]
         router_timeout: Option<u64>,
@@ -1235,6 +1256,7 @@ fn main() -> ExitCode {
             krt_same_net_pad_clearance,
             krt_via_cost,
             krt_allow_via_in_pad,
+            krt_fast,
             best_of,
             allow_incomplete,
             place_route_iterate,
@@ -1273,6 +1295,7 @@ fn main() -> ExitCode {
             krt_same_net_pad_clearance,
             krt_via_cost,
             krt_allow_via_in_pad,
+            krt_fast,
             fine_pitch_advisory,
             best_of,
             allow_incomplete,
@@ -1323,6 +1346,7 @@ fn main() -> ExitCode {
             krt_same_net_pad_clearance,
             krt_via_cost,
             krt_allow_via_in_pad,
+            krt_fast,
             router_timeout,
             best_of,
             pretty,
@@ -1343,6 +1367,7 @@ fn main() -> ExitCode {
                 krt_same_net_pad_clearance,
                 krt_via_cost,
                 krt_allow_via_in_pad,
+                krt_fast,
                 fine_pitch_advisory,
             )
             .with_timeout(router_timeout),
@@ -1364,6 +1389,7 @@ fn main() -> ExitCode {
             krt_same_net_pad_clearance,
             krt_via_cost,
             krt_allow_via_in_pad,
+            krt_fast,
             router_timeout,
             pretty,
         } => dump_drc(
@@ -1383,6 +1409,7 @@ fn main() -> ExitCode {
                 krt_same_net_pad_clearance,
                 krt_via_cost,
                 krt_allow_via_in_pad,
+                krt_fast,
                 fine_pitch_advisory,
             )
             .with_timeout(router_timeout),
@@ -5294,6 +5321,7 @@ fn export_kicad(
     krt_same_net_pad_clearance: f64,
     krt_via_cost: Option<u32>,
     krt_allow_via_in_pad: bool,
+    krt_fast: bool,
     fine_pitch_advisory: bool,
     best_of: bool,
     allow_incomplete: bool,
@@ -5507,6 +5535,7 @@ fn export_kicad(
         krt_same_net_pad_clearance,
         krt_via_cost,
         krt_allow_via_in_pad,
+        krt_fast,
         fine_pitch_advisory,
     );
 
@@ -6409,6 +6438,9 @@ struct RouterOptions {
     same_net_pad_clearance: f64,
     via_cost: Option<u32>,
     allow_via_in_pad: bool,
+    /// One KRT pass for congestion diagnosis, never a fabrication-ready
+    /// route. Forwarded to `KiCadRoutingToolsOptions::fast`.
+    krt_fast: bool,
     fine_pitch_return_via_advisory: bool,
     /// Wall-clock budget for the whole external run.
     timeout_secs: u64,
@@ -6441,6 +6473,7 @@ fn router_options(
     same_net_pad_clearance: f64,
     via_cost: Option<u32>,
     allow_via_in_pad: bool,
+    krt_fast: bool,
     fine_pitch_advisory: bool,
 ) -> RouterOptions {
     RouterOptions {
@@ -6455,6 +6488,7 @@ fn router_options(
         same_net_pad_clearance,
         via_cost,
         allow_via_in_pad,
+        krt_fast,
         fine_pitch_return_via_advisory: fine_pitch_advisory,
         timeout_secs: default_router_timeout_secs(),
     }
@@ -6507,6 +6541,7 @@ fn build_route_request(
     request.kicad_routing_tools.fab_tier = options.fab_tier.as_str().to_string();
     request.kicad_routing_tools.same_net_pad_clearance_mm = options.same_net_pad_clearance;
     request.kicad_routing_tools.via_cost = options.via_cost;
+    request.kicad_routing_tools.fast = options.krt_fast;
     request.policy.allow_via_in_pad = options.allow_via_in_pad;
     request.use_board_escapes(board);
     request.use_board_layer_pins(board);
@@ -7821,6 +7856,7 @@ mod tests {
             same_net_pad_clearance: 0.1,
             via_cost: None,
             allow_via_in_pad: false,
+            krt_fast: false,
             fine_pitch_return_via_advisory: false,
             timeout_secs: 60,
         };
@@ -7833,6 +7869,48 @@ mod tests {
         );
         assert_eq!(tools.krt_python, Some(PathBuf::from("/flag/python")));
         assert_eq!(tools.freerouting_java, None);
+    }
+
+    /// The flag has to survive the CLI's argument plumbing into the request;
+    /// an option parsed but dropped would silently produce a shipping route.
+    #[test]
+    fn krt_fast_reaches_the_router_options() {
+        let options = router_options(
+            ExternalRouter::KicadRoutingTools,
+            None,
+            None,
+            None,
+            None,
+            None,
+            KrtEscalation::Board,
+            KrtFabTier::Auto,
+            None,
+            0.1,
+            None,
+            false,
+            true,
+            false,
+        );
+        assert!(options.krt_fast);
+        assert!(
+            !router_options(
+                ExternalRouter::KicadRoutingTools,
+                None,
+                None,
+                None,
+                None,
+                None,
+                KrtEscalation::Board,
+                KrtFabTier::Auto,
+                None,
+                0.1,
+                None,
+                false,
+                false,
+                false,
+            )
+            .krt_fast
+        );
     }
 
     #[test]
@@ -7881,6 +7959,7 @@ mod tests {
             same_net_pad_clearance: 0.1,
             via_cost: None,
             allow_via_in_pad: false,
+            krt_fast: false,
             fine_pitch_return_via_advisory: false,
             timeout_secs: 60,
         };
@@ -8218,7 +8297,35 @@ mod tests {
             .expect("write fake synth");
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
             .expect("make fake synth executable");
+        wait_until_executable(&path);
         path
+    }
+
+    /// Block until `path` can actually be executed.
+    ///
+    /// Writing a script and immediately running it races with every other
+    /// thread in this test binary: a concurrent `fork` copies this thread's
+    /// still-open write descriptor into a child that has not `exec`ed yet, and
+    /// until that child does, the kernel refuses to execute the script with
+    /// `ETXTBSY`. The script itself is already complete and correct, so the
+    /// only fix needed is to wait the window out here rather than let a sibling
+    /// test's timing decide whether this one passes.
+    ///
+    /// Once one execution succeeds the wait is permanent: this thread's own
+    /// descriptor is closed, nothing reopens the file for writing, so no new
+    /// `ETXTBSY` window can open.
+    #[cfg(unix)]
+    fn wait_until_executable(path: &Path) {
+        for _ in 0..100 {
+            match std::process::Command::new(path).output() {
+                Ok(_) => return,
+                Err(error) if error.kind() == std::io::ErrorKind::ExecutableFileBusy => {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                Err(error) => panic!("{} is not executable: {error}", path.display()),
+            }
+        }
+        panic!("{} stayed busy", path.display());
     }
 
     #[cfg(unix)]

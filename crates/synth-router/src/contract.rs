@@ -288,6 +288,16 @@ pub struct KiCadRoutingToolsOptions {
     /// every attempt uses this cost (absmach/synth#434).
     #[serde(default)]
     pub via_cost: Option<u32>,
+    /// Diagnose-speed routing: one KRT pass at `--quick 2`, without the
+    /// via-cost ladder, the perimeter retry, Synth's net-order retries or the
+    /// engine's shipping-polish laps.
+    ///
+    /// A fast board is review material, never fabrication-ready: `--quick`
+    /// explicitly omits the passes that make a board shippable. The seed
+    /// routes are for finding where a dense board congests (the class C/D
+    /// qualification boards) before paying for a full route.
+    #[serde(default)]
+    pub fast: bool,
 }
 
 impl Default for KiCadRoutingToolsOptions {
@@ -300,6 +310,7 @@ impl Default for KiCadRoutingToolsOptions {
             strict_sizes: true,
             ordering: None,
             via_cost: None,
+            fast: false,
         }
     }
 }
@@ -364,6 +375,24 @@ pub struct FabricationPolicy {
     /// Carried so the escape check can size a via from the process rather
     /// than from an assumption; it is a profile rule, not a board one.
     pub min_annular_ring_nm: i64,
+    /// Minimum copper-to-board-edge clearance, in nanometres.
+    ///
+    /// KiCad enforces this through a custom `.kicad_dru` rule, which Specctra
+    /// DSN export does not carry, so an external engine never learned it and
+    /// routed up to the outline. FreeRouting 2.5.0 and later accept it as a
+    /// router setting, so it is passed explicitly; older versions ignore the
+    /// flag. Absent from policies serialised before this field existed.
+    #[serde(default = "default_min_copper_to_edge_nm")]
+    pub min_copper_to_edge_nm: i64,
+}
+
+/// JLCPCB's standard tier, matching `ManufacturerProfile`.
+///
+/// A policy serialised before the field existed described a process with a
+/// real edge clearance, so the default has to be that floor rather than `0`,
+/// which would read as "copper may touch the outline".
+const fn default_min_copper_to_edge_nm() -> i64 {
+    300_000
 }
 
 impl Default for FabricationPolicy {
@@ -377,6 +406,7 @@ impl Default for FabricationPolicy {
             min_clearance_nm: 127_000,
             min_drill_diameter_nm: 300_000,
             min_annular_ring_nm: 130_000,
+            min_copper_to_edge_nm: default_min_copper_to_edge_nm(),
         }
     }
 }
@@ -399,6 +429,7 @@ impl FabricationPolicy {
             min_clearance_nm: profile.min_copper_clearance_nm,
             min_drill_diameter_nm: profile.min_drill_diameter_nm,
             min_annular_ring_nm: profile.min_annular_ring_nm,
+            min_copper_to_edge_nm: profile.min_copper_to_edge_nm,
         }
     }
 

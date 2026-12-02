@@ -490,6 +490,17 @@ def main() -> int:
         "engine default on a retry",
     )
     parser.add_argument(
+        "--fast",
+        action="store_true",
+        help="Diagnosis-speed route: hand KRT --quick 2 and make one pass at "
+        "the engine's own via cost. Skips the via-cost ladder, the perimeter "
+        "retry and the shipping-polish laps. KRT's level 2 also leaves the "
+        "phase-3 rip-up ladder off and A* at its fixed iteration budget, so "
+        "a walled net stays open and names what to fix; the extra open nets "
+        "are the diagnosis. The board is for review, not for fabrication; "
+        "Synth records it as review_required.",
+    )
+    parser.add_argument(
         "--fanout-component",
         action="append",
         default=[],
@@ -600,6 +611,13 @@ def main() -> int:
         command.append("--strict-sizes")
     if not args.no_write_fill:
         command.append("--write-fill")
+    if args.fast:
+        # `--quick 2` is KRT's seed-judge level: the main pass, without the
+        # net rescue, terminal escalation, plane finalize, cleanup, smoothing
+        # or final re-grade. It exists to tell a human where the congestion
+        # is; the board it writes is explicitly not a shipping candidate.
+        # Synth's independent checks still run on whatever copper it wrote.
+        command.extend(("--quick", "2"))
 
     # A layer change on a signal net cuts its return path and W-SYNTH-DRC-016
     # flags it, so the first attempt prices vias high and keeps nets on one
@@ -612,7 +630,18 @@ def main() -> int:
     print("running KiCadRoutingTools:", " ".join(command), flush=True)
     stats.unlink(missing_ok=True)
     args.output_board.unlink(missing_ok=True)
-    if args.via_cost is not None:
+    if args.fast:
+        # The ladder is a shipping measure: two full routes when the first
+        # leaves a net open. A diagnosis run takes the engine's single pass,
+        # or the operator's explicit cost if one was given, and stops there.
+        # A net this pass cannot close is reported open, which is the
+        # congestion signal the fast mode exists to produce.
+        via_cost = "default"
+        if args.via_cost is not None:
+            command.extend(("--via-cost", str(args.via_cost)))
+            via_cost = str(args.via_cost)
+        completed = subprocess.run(command, check=False)
+    elif args.via_cost is not None:
         command.extend(("--via-cost", str(args.via_cost)))
         via_cost = str(args.via_cost)
         completed = subprocess.run(command, check=False)
@@ -632,7 +661,8 @@ def main() -> int:
     # route has failed: a stub commits each pad's first lane, and a board that
     # routed without one came back from the stage with a net open and a via in
     # a pad.
-    if (completed.returncode or _failed_nets(stats)) and args.perimeter_component:
+    if (not args.fast and (completed.returncode or _failed_nets(stats))
+            and args.perimeter_component):
         fanned = _perimeter(
             args.python, args.repo, board_to_route, args.perimeter_component,
             args.escape_clearance,
@@ -660,6 +690,8 @@ def main() -> int:
     # surviving attempt used, beside the engine's via count (#434).
     report["requested_via_cost"] = args.via_cost
     report["via_cost"] = via_cost
+    report["fast"] = bool(args.fast)
+    report["quick_level"] = 2 if args.fast else 0
     stats.write_text(json.dumps(report, indent=2))
 
     print(

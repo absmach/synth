@@ -6,20 +6,31 @@ This directory contains developer tooling for fixtures, registry maintenance, an
 
 ## Routing Engine Setup (`setup-routing-engines.sh`)
 
-Installs the external routers Synth drives — the pinned FreeRouting JAR and a
-KiCadRoutingTools checkout with a Python that imports `pcbnew`. No root, no
-`--break-system-packages`: KRT's Python dependencies go into a virtualenv
-layered over KiCad's interpreter. Idempotent, so it is safe to re-run.
+Installs the external routers Synth drives — the pinned FreeRouting JAR, a
+KiCadRoutingTools checkout with a Python that imports `pcbnew`, and the pinned
+FastRoute binary for this platform. No root, no `--break-system-packages`:
+KRT's Python dependencies go into a virtualenv layered over KiCad's
+interpreter. Idempotent, so it is safe to re-run.
 
 ```bash
-scripts/setup-routing-engines.sh                 # both engines
+scripts/setup-routing-engines.sh                 # all three engines
 scripts/setup-routing-engines.sh --check         # report only, change nothing
+scripts/setup-routing-engines.sh --fastroute-only
 scripts/setup-routing-engines.sh --krt-dir /opt/KiCadRoutingTools
 ```
 
-It prints the `SYNTH_FREEROUTING_JAR`, `SYNTH_FREEROUTING_PYTHON` and
-`KICAD_ROUTING_TOOLS_REPO` exports to set; `synth routers` then reports what is
-usable. See `docs/kicad-workflows.md`.
+FastRoute is installed from its published per-platform tarball into
+`$XDG_DATA_HOME/synth/fastroute/`, the location `resolve_fastroute` searches
+before `PATH`. The tarball's SHA-256 is checked against the release's
+`SHA256SUMS.txt` before anything is unpacked, an install that is not the pinned
+version is replaced rather than kept, and the binary's GPLv3 `LICENSE` and
+`NOTICE` are installed beside it (Synth invokes FastRoute as a separate
+process; it is never linked or vendored). A platform with no prebuilt binary is
+reported, not guessed at.
+
+It prints the `SYNTH_FREEROUTING_JAR`, `SYNTH_FREEROUTING_PYTHON`,
+`KICAD_ROUTING_TOOLS_REPO` and `SYNTH_FASTROUTE_BIN` exports to set; `synth
+routers` then reports what is usable. See `docs/kicad-workflows.md`.
 
 ---
 
