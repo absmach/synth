@@ -12887,6 +12887,52 @@ board "near" {
         );
     }
 
+    /// The keepout is symmetric: a through-hole connector on the bottom also
+    /// blocks a top-side part, not only a bottom part under a top connector.
+    #[test]
+    fn a_top_part_over_a_bottom_through_hole_connector_is_reported() {
+        let board = crate::tests::board_from_source(
+            r#"board "both_sides" {
+                layers 2
+                component J1: connector "header_1x20"
+                component R1: resistor "r_generic_0603"
+            }"#,
+            "both_sides_bottom.synth",
+        );
+        let mut placement = place(&board).expect("place");
+        let j1_id = board
+            .components
+            .iter()
+            .find(|c| c.refdes == "J1")
+            .expect("J1")
+            .id;
+        let r1_id = board
+            .components
+            .iter()
+            .find(|c| c.refdes == "R1")
+            .expect("R1")
+            .id;
+        let j1 = placement
+            .components
+            .iter()
+            .position(|p| p.id == j1_id)
+            .expect("J1 placed");
+        let r1 = placement
+            .components
+            .iter()
+            .position(|p| p.id == r1_id)
+            .expect("R1 placed");
+        placement.components[j1].layer = synth_geometry::Layer::Bottom;
+        placement.components[r1].center = placement.components[j1].center;
+        placement.components[r1].layer = synth_geometry::Layer::Top;
+        let overlaps = describe_placement(&board, &placement)
+            .visual_review
+            .findings
+            .iter()
+            .any(|f| f.contains("courtyard overlap"));
+        assert!(overlaps, "a drilled bottom part occupies both sides");
+    }
+
     /// Two components sharing a spot must be reported with a separating move.
     #[test]
     fn visual_review_reports_overlapping_courtyards_with_a_separation() {

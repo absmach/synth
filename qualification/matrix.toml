@@ -99,3 +99,11 @@ class = "C"
 status = "experimental"
 skip_reason = "not run by this job: the route takes longer than the CI budget, so no verdict is asserted here. The committed package comes from the author's own export."
 rationale = "iCE40HX4K with a 64 Mbit SDR SDRAM and a USB-C power input (six layers). Case 2 is claimed for the routing of the memory lines only; no controller has run on the board. Its package comes from the author's `synth mcp` export. See its README for what is and is not claimed."
+
+[[board]]
+id = "din-io"
+path = "qualification/class-d/din-io/din_io.synth"
+class = "D"
+status = "experimental"
+skip_reason = "not run by this job: the route takes longer than the CI budget, so no verdict is asserted here. The committed package comes from the author's own `synth check` (READY) and export."
+rationale = "DIN-rail 24 V I/O module (SYN-409): 8 digital inputs, 4 high-side outputs, 2 x 4-20 mA inputs, RS-485, SWD/UART service. Routed, DRC clean and 134/134 3D models; fabrication, DFM and human reviews remain open."

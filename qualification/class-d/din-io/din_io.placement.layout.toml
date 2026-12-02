@@ -1,0 +1,1324 @@
+schema_version = 2
+forced_net_labels = []
+fit_sheet = false
+
+[[outline]]
+x = 0.0
+y = 0.0
+
+[[outline]]
+x = 90.0
+y = 0.0
+
+[[outline]]
+x = 90.0
+y = 36.0
+
+[[outline]]
+x = 0.0
+y = 36.0
+
+[components.H1]
+x = 86.000
+y = 4.000
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.H2]
+x = 86.000
+y = 32.000
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.J1]
+x = 3.750
+y = 30.475
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.F1]
+x = 12.000
+y = 7.000
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.D1]
+x = 20.000
+y = 7.000
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.D2]
+x = 22.000
+y = 15.000
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.C1]
+x = 31.000
+y = 7.000
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.C2]
+x = 40.000
+y = 4.000
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.C3]
+x = 34.000
+y = 14.000
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.U1]
+x = 41.000
+y = 10.000
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.R_UV_T]
+x = 12.000
+y = 28.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_UV_B]
+x = 15.000
+y = 28.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.C4]
+x = 46.000
+y = 14.000
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.R_RT]
+x = 18.000
+y = 28.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.L1]
+x = 38.000
+y = 18.000
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.C5]
+x = 51.000
+y = 7.000
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.C6]
+x = 51.000
+y = 11.000
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.R_FB_T]
+x = 21.000
+y = 28.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_FB_B]
+x = 24.000
+y = 28.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.C_FB]
+x = 27.000
+y = 28.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_PG]
+x = 30.000
+y = 28.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.U2]
+x = 57.000
+y = 8.000
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.C7]
+x = 61.000
+y = 6.000
+rotation = 90
+layer = "top"
+priority = "hard"
+
+[components.C8]
+x = 61.000
+y = 10.000
+rotation = 90
+layer = "top"
+priority = "hard"
+
+[components.U3]
+x = 48.000
+y = 24.000
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.C9]
+x = 44.000
+y = 20.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.C10]
+x = 52.000
+y = 20.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_RST]
+x = 33.000
+y = 28.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.C_RST]
+x = 36.000
+y = 28.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.SW1]
+x = 30.000
+y = 25.000
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.J2]
+x = 2.500
+y = 3.110
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.J3]
+x = 36.000
+y = 30.725
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.J4]
+x = 87.500
+y = 10.190
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.R_DI1_A]
+x = 9.000
+y = 5.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_DI1_B]
+x = 9.000
+y = 7.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.C_DI1]
+x = 9.000
+y = 11.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.D_DI1]
+x = 9.000
+y = 13.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_DI1_S]
+x = 9.000
+y = 9.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_DI2_A]
+x = 17.000
+y = 5.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_DI2_B]
+x = 17.000
+y = 7.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.C_DI2]
+x = 17.000
+y = 11.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.D_DI2]
+x = 17.000
+y = 13.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_DI2_S]
+x = 17.000
+y = 9.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_DI3_A]
+x = 25.000
+y = 5.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_DI3_B]
+x = 25.000
+y = 7.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.C_DI3]
+x = 25.000
+y = 11.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.D_DI3]
+x = 25.000
+y = 13.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_DI3_S]
+x = 25.000
+y = 9.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_DI4_A]
+x = 33.000
+y = 5.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_DI4_B]
+x = 33.000
+y = 7.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.C_DI4]
+x = 33.000
+y = 11.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.D_DI4]
+x = 33.000
+y = 13.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_DI4_S]
+x = 33.000
+y = 9.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_DI5_A]
+x = 9.000
+y = 18.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_DI5_B]
+x = 9.000
+y = 20.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.C_DI5]
+x = 9.000
+y = 24.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.D_DI5]
+x = 9.000
+y = 26.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_DI5_S]
+x = 9.000
+y = 22.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_DI6_A]
+x = 17.000
+y = 18.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_DI6_B]
+x = 17.000
+y = 20.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.C_DI6]
+x = 17.000
+y = 24.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.D_DI6]
+x = 17.000
+y = 26.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_DI6_S]
+x = 17.000
+y = 22.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_DI7_A]
+x = 25.000
+y = 18.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_DI7_B]
+x = 25.000
+y = 20.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.C_DI7]
+x = 25.000
+y = 24.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.D_DI7]
+x = 25.000
+y = 26.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_DI7_S]
+x = 25.000
+y = 22.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_DI8_A]
+x = 33.000
+y = 18.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_DI8_B]
+x = 33.000
+y = 20.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.C_DI8]
+x = 33.000
+y = 24.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.D_DI8]
+x = 33.000
+y = 26.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_DI8_S]
+x = 33.000
+y = 22.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.Q_DO1_P]
+x = 77.000
+y = 9.800
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.Q_DO1_N]
+x = 82.000
+y = 9.800
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.R_DO1_B]
+x = 57.000
+y = 7.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_DO1_PU]
+x = 60.500
+y = 7.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.D_DO1_Z]
+x = 64.500
+y = 7.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.F_DO1]
+x = 80.000
+y = 7.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.D_DO1_FLY]
+x = 72.000
+y = 9.600
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.Q_DO2_P]
+x = 77.000
+y = 14.800
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.Q_DO2_N]
+x = 82.000
+y = 14.800
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.R_DO2_B]
+x = 57.000
+y = 14.500
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_DO2_PU]
+x = 60.500
+y = 14.500
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.D_DO2_Z]
+x = 64.500
+y = 14.500
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.F_DO2]
+x = 80.000
+y = 14.500
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.D_DO2_FLY]
+x = 72.000
+y = 17.100
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.Q_DO3_P]
+x = 77.000
+y = 19.800
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.Q_DO3_N]
+x = 82.000
+y = 19.800
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.R_DO3_B]
+x = 57.000
+y = 22.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_DO3_PU]
+x = 60.500
+y = 22.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.D_DO3_Z]
+x = 64.500
+y = 22.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.F_DO3]
+x = 80.000
+y = 22.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.D_DO3_FLY]
+x = 72.000
+y = 24.600
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.Q_DO4_P]
+x = 77.000
+y = 24.800
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.Q_DO4_N]
+x = 82.000
+y = 24.800
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.R_DO4_B]
+x = 57.000
+y = 29.500
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_DO4_PU]
+x = 60.500
+y = 29.500
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.D_DO4_Z]
+x = 64.500
+y = 29.500
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.F_DO4]
+x = 80.000
+y = 29.500
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.D_DO4_FLY]
+x = 72.000
+y = 32.100
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.J6]
+x = 40.000
+y = 25.190
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.U4]
+x = 60.000
+y = 23.000
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.R_AI1_S]
+x = 48.000
+y = 24.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_AI1_F]
+x = 51.000
+y = 24.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.C_AI1_F]
+x = 54.000
+y = 24.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_AI1_D1]
+x = 57.000
+y = 24.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_AI1_D2]
+x = 60.000
+y = 24.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.C_AI1_D]
+x = 63.000
+y = 24.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_AI2_S]
+x = 48.000
+y = 27.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_AI2_F]
+x = 51.000
+y = 27.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.C_AI2_F]
+x = 54.000
+y = 27.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_AI2_D1]
+x = 57.000
+y = 27.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_AI2_D2]
+x = 60.000
+y = 27.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.C_AI2_D]
+x = 63.000
+y = 27.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.C_U4]
+x = 50.000
+y = 18.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.U5]
+x = 69.000
+y = 16.000
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.C11]
+x = 56.000
+y = 18.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.R_TERM]
+x = 44.000
+y = 32.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.J7]
+x = 87.500
+y = 21.460
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.J10]
+x = 46.000
+y = 2.725
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.D_RS]
+x = 50.000
+y = 32.000
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.J8]
+x = 73.460
+y = 2.500
+rotation = 90
+layer = "top"
+priority = "hard"
+
+[components.J9]
+x = 54.920
+y = 2.500
+rotation = 90
+layer = "top"
+priority = "hard"
+
+[components.D_PWR]
+x = 72.000
+y = 6.000
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.R_LED_PWR]
+x = 68.000
+y = 6.000
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.D_RUN]
+x = 72.000
+y = 8.000
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.R_LED_RUN]
+x = 68.000
+y = 8.000
+rotation = 0
+layer = "top"
+priority = "hard"
+
+[components.TP1]
+x = 12.000
+y = 33.800
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.TP2]
+x = 16.000
+y = 33.800
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.TP3]
+x = 20.000
+y = 33.800
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.TP4]
+x = 24.000
+y = 33.800
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.TP5]
+x = 28.000
+y = 33.800
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[components.TP6]
+x = 32.000
+y = 33.800
+rotation = 0
+layer = "bottom"
+priority = "hard"
+
+[labels.H1]
+hide = true
+
+[labels.H2]
+hide = true
+
+[labels.F1]
+hide = true
+
+[labels.D1]
+hide = true
+
+[labels.D2]
+hide = true
+
+[labels.C1]
+hide = true
+
+[labels.C2]
+hide = true
+
+[labels.C3]
+hide = true
+
+[labels.R_UV_T]
+hide = true
+
+[labels.R_UV_B]
+hide = true
+
+[labels.C4]
+hide = true
+
+[labels.R_RT]
+hide = true
+
+[labels.L1]
+hide = true
+
+[labels.C5]
+hide = true
+
+[labels.C6]
+hide = true
+
+[labels.R_FB_T]
+hide = true
+
+[labels.R_FB_B]
+hide = true
+
+[labels.C_FB]
+hide = true
+
+[labels.R_PG]
+hide = true
+
+[labels.C7]
+hide = true
+
+[labels.C8]
+hide = true
+
+[labels.C9]
+hide = true
+
+[labels.C10]
+hide = true
+
+[labels.R_RST]
+hide = true
+
+[labels.C_RST]
+hide = true
+
+[labels.SW1]
+hide = true
+
+[labels.J3]
+hide = true
+
+[labels.R_DI1_A]
+hide = true
+
+[labels.R_DI1_B]
+hide = true
+
+[labels.C_DI1]
+hide = true
+
+[labels.D_DI1]
+hide = true
+
+[labels.R_DI1_S]
+hide = true
+
+[labels.R_DI2_A]
+hide = true
+
+[labels.R_DI2_B]
+hide = true
+
+[labels.C_DI2]
+hide = true
+
+[labels.D_DI2]
+hide = true
+
+[labels.R_DI2_S]
+hide = true
+
+[labels.R_DI3_A]
+hide = true
+
+[labels.R_DI3_B]
+hide = true
+
+[labels.C_DI3]
+hide = true
+
+[labels.D_DI3]
+hide = true
+
+[labels.R_DI3_S]
+hide = true
+
+[labels.R_DI4_A]
+hide = true
+
+[labels.R_DI4_B]
+hide = true
+
+[labels.C_DI4]
+hide = true
+
+[labels.D_DI4]
+hide = true
+
+[labels.R_DI4_S]
+hide = true
+
+[labels.R_DI5_A]
+hide = true
+
+[labels.R_DI5_B]
+hide = true
+
+[labels.C_DI5]
+hide = true
+
+[labels.D_DI5]
+hide = true
+
+[labels.R_DI5_S]
+hide = true
+
+[labels.R_DI6_A]
+hide = true
+
+[labels.R_DI6_B]
+hide = true
+
+[labels.C_DI6]
+hide = true
+
+[labels.D_DI6]
+hide = true
+
+[labels.R_DI6_S]
+hide = true
+
+[labels.R_DI7_A]
+hide = true
+
+[labels.R_DI7_B]
+hide = true
+
+[labels.C_DI7]
+hide = true
+
+[labels.D_DI7]
+hide = true
+
+[labels.R_DI7_S]
+hide = true
+
+[labels.R_DI8_A]
+hide = true
+
+[labels.R_DI8_B]
+hide = true
+
+[labels.C_DI8]
+hide = true
+
+[labels.D_DI8]
+hide = true
+
+[labels.R_DI8_S]
+hide = true
+
+[labels.Q_DO1_P]
+hide = true
+
+[labels.Q_DO1_N]
+hide = true
+
+[labels.R_DO1_B]
+hide = true
+
+[labels.R_DO1_PU]
+hide = true
+
+[labels.D_DO1_Z]
+hide = true
+
+[labels.F_DO1]
+hide = true
+
+[labels.D_DO1_FLY]
+hide = true
+
+[labels.Q_DO2_P]
+hide = true
+
+[labels.Q_DO2_N]
+hide = true
+
+[labels.R_DO2_B]
+hide = true
+
+[labels.R_DO2_PU]
+hide = true
+
+[labels.D_DO2_Z]
+hide = true
+
+[labels.F_DO2]
+hide = true
+
+[labels.D_DO2_FLY]
+hide = true
+
+[labels.Q_DO3_P]
+hide = true
+
+[labels.Q_DO3_N]
+hide = true
+
+[labels.R_DO3_B]
+hide = true
+
+[labels.R_DO3_PU]
+hide = true
+
+[labels.D_DO3_Z]
+hide = true
+
+[labels.F_DO3]
+hide = true
+
+[labels.D_DO3_FLY]
+hide = true
+
+[labels.Q_DO4_P]
+hide = true
+
+[labels.Q_DO4_N]
+hide = true
+
+[labels.R_DO4_B]
+hide = true
+
+[labels.R_DO4_PU]
+hide = true
+
+[labels.D_DO4_Z]
+hide = true
+
+[labels.F_DO4]
+hide = true
+
+[labels.D_DO4_FLY]
+hide = true
+
+[labels.R_AI1_S]
+hide = true
+
+[labels.R_AI1_F]
+hide = true
+
+[labels.C_AI1_F]
+hide = true
+
+[labels.R_AI1_D1]
+hide = true
+
+[labels.R_AI1_D2]
+hide = true
+
+[labels.C_AI1_D]
+hide = true
+
+[labels.R_AI2_S]
+hide = true
+
+[labels.R_AI2_F]
+hide = true
+
+[labels.C_AI2_F]
+hide = true
+
+[labels.R_AI2_D1]
+hide = true
+
+[labels.R_AI2_D2]
+hide = true
+
+[labels.C_AI2_D]
+hide = true
+
+[labels.C_U4]
+hide = true
+
+[labels.C11]
+hide = true
+
+[labels.R_TERM]
+hide = true
+
+[labels.J10]
+hide = true
+
+[labels.D_RS]
+hide = true
+
+[labels.D_PWR]
+hide = true
+
+[labels.R_LED_PWR]
+hide = true
+
+[labels.D_RUN]
+hide = true
+
+[labels.R_LED_RUN]
+hide = true
+
+[labels.TP1]
+hide = true
+
+[labels.TP2]
+hide = true
+
+[labels.TP3]
+hide = true
+
+[labels.TP4]
+hide = true
+
+[labels.TP5]
+hide = true
+
+[labels.TP6]
+hide = true
+
