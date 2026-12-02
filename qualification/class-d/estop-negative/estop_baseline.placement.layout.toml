@@ -1,0 +1,13 @@
+# The placer left H1 at x = -3.5 mm and both holes at y = 0.5 mm, outside the
+# 60 x 40 mm outline. Pin them on a diagonal, 3.5 mm in from each edge.
+[components.H1]
+x = 3.5
+y = 36.5
+rotation = 0
+priority = "hard"
+
+[components.H2]
+x = 56.5
+y = 3.5
+rotation = 0
+priority = "hard"

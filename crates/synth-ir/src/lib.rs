@@ -33,10 +33,11 @@ pub mod units;
 pub(crate) mod test_support;
 
 pub use board::{
-    Board, Component, ComponentId, Couple, DiffPair, EdgeRate, EscapeIntent, EscapeMethod, Group,
-    Keepout, Net, NetClass, NetEndpoint, NetId, Note, PinId, PlacementConstraint, PlacementEdge,
-    PlacementPriority, PlacementRegion, PlacementSide, ProcessRequirement, SchematicOverflow,
-    SchematicPaper, Stackup, StackupLayer, Variant,
+    Board, Claim, Component, ComponentId, Couple, DiffPair, EdgeRate, EscapeIntent, EscapeMethod,
+    GroundCrossing, GroundDomain, GroundStitch, Group, Keepout, Net, NetClass, NetEndpoint, NetId,
+    Note, PinId, PlacementConstraint, PlacementEdge, PlacementPriority, PlacementRegion,
+    PlacementSide, ProcessRequirement, SchematicOverflow, SchematicPaper, Stackup, StackupLayer,
+    Variant, Waiver,
 };
 pub use clusters::{
     ClusterKind, ClusterMember, FunctionalCluster, MemberBinding, MemberRole, recognize_clusters,
@@ -49,7 +50,7 @@ pub use imports::{
     MemoryImportLoader, ResolveResult as ImportResolveResult, resolve as resolve_imports,
 };
 pub use lower::{LowerResult, lower};
-pub use modules::{BusBundle, ModuleDesc, expand as expand_modules};
+pub use modules::{BusBundle, Deviation, ModuleDesc, expand as expand_modules};
 pub use multiboard::{InterBoardPinMapping, MultiBoardProject, MultiBoardValidationResult};
 pub use power_domains::{PowerDomainKind, PowerDomainMap, infer_power_domains};
 pub use procurement::{

@@ -101,7 +101,7 @@ pub fn check_dfm(
     let board = PcbBoard::parse(pcb_text)?;
     // A zero floor means the profile has no published figure: skip the rule
     // rather than grade it against another fab's number.
-    let rules: [(&'static str, i64, RuleFn); 5] = [
+    let rules: [(&'static str, i64, RuleFn); 7] = [
         ("silk_to_pad", profile.min_silk_to_pad_nm, silk_to_pad),
         ("silk_to_hole", profile.min_silk_to_hole_nm, silk_to_hole),
         (
@@ -111,6 +111,12 @@ pub fn check_dfm(
         ),
         ("pad_to_pad", profile.min_pad_to_pad_nm, pad_to_pad),
         ("pth_to_trace", profile.min_pth_to_trace_nm, pth_to_trace),
+        ("tht_to_smd", profile.min_tht_to_smd_nm, tht_to_smd),
+        (
+            "solder_mask_opening",
+            profile.min_solder_mask_opening_nm,
+            solder_mask_opening,
+        ),
     ];
     let mut findings = Vec::new();
     let mut unchecked_rules = Vec::new();
@@ -379,6 +385,7 @@ fn via_as_pad(via: &Via) -> Pad {
         corner_ratio: 0.0,
         drill_nm: (via.drill_nm, via.drill_nm),
         drill_offset_nm: (0, 0),
+        solder_mask_margin_nm: 0,
         bbox: None,
         layers: via.layers.clone(),
         net: via.net,
@@ -479,6 +486,137 @@ fn pth_to_trace(board: &PcbBoard, profile: &ManufacturerProfile) -> Vec<DfmFindi
                     required_nm / NM_PER_MM
                 ),
                 at_mm: (hole.a.x_mm(), hole.a.y_mm()),
+                measured_mm: gap_nm / NM_PER_MM,
+                required_mm: required_nm / NM_PER_MM,
+            });
+        }
+    }
+    findings
+}
+
+/// A through-hole pad too close to an SMD pad of another part: JLCDFM's
+/// THT-to-SMD Danger.
+///
+/// JLCDFM measures the row **pad edge to pad edge**, not courtyard or body:
+/// the class-A i2c-sensor-node report quotes its own 3.98 mm against the
+/// 2.1 mm floor for the nearest through-hole pad and SMD pad. Compaction keeps
+/// the same 2.1 mm courtyard to courtyard as a conservative proxy; this rule
+/// measures the pads themselves. One finding per pad pair, so two close pads
+/// between the same two parts are two Dangers, as JLCDFM reports them.
+fn tht_to_smd(board: &PcbBoard, profile: &ManufacturerProfile) -> Vec<DfmFinding> {
+    let required_nm = profile.min_tht_to_smd_nm as f64;
+    let pads: Vec<&Pad> = board.pads().collect();
+    let mut findings = Vec::new();
+    for (i, a) in pads.iter().enumerate() {
+        for b in &pads[i + 1..] {
+            if a.footprint == b.footprint {
+                continue;
+            }
+            let (tht, smd) = match (a.kind.as_str(), b.kind.as_str()) {
+                ("thru_hole", "smd") => (a, b),
+                ("smd", "thru_hole") => (b, a),
+                _ => continue,
+            };
+            let (dx, dy) = (
+                tht.at.x_nm.saturating_sub(smd.at.x_nm) as f64,
+                tht.at.y_nm.saturating_sub(smd.at.y_nm) as f64,
+            );
+            if dx.hypot(dy) > tht.reach_nm() + smd.reach_nm() + required_nm {
+                continue;
+            }
+            let (gap_nm, at) = pad_gap(tht, smd);
+            if gap_nm >= required_nm {
+                continue;
+            }
+            findings.push(DfmFinding {
+                rule: "tht_to_smd",
+                severity: DfmSeverity::Danger,
+                message: format!(
+                    "through-hole pad {} of {} is {:.3} mm from SMD pad {} of {}, \
+                     under the {:.3} mm minimum",
+                    tht.number,
+                    tht.footprint,
+                    gap_nm / NM_PER_MM,
+                    smd.number,
+                    smd.footprint,
+                    required_nm / NM_PER_MM
+                ),
+                at_mm: (at.x_mm(), at.y_mm()),
+                measured_mm: gap_nm / NM_PER_MM,
+                required_mm: required_nm / NM_PER_MM,
+            });
+        }
+    }
+    findings
+}
+
+/// The sides of a pad that carry a solder-mask opening.
+fn mask_sides(layers: &[String]) -> (bool, bool) {
+    let mut front = false;
+    let mut back = false;
+    for layer in layers {
+        match layer.as_str() {
+            "F.Mask" => front = true,
+            "B.Mask" => back = true,
+            "*.Mask" => {
+                front = true;
+                back = true;
+            }
+            _ => {}
+        }
+    }
+    (front, back)
+}
+
+/// A sliver of solder mask left between two openings on the same side:
+/// JLCDFM's solder-mask-opening Danger. The opening is the pad's copper grown
+/// by the board's `pad_to_mask_clearance` and the pad's own
+/// `solder_mask_margin`. Two openings that meet or overlap are one opening,
+/// not a sliver, so only a positive gap under the floor is reported. Unlike
+/// `pad_to_pad`, same-net copper is not merged: the mask openings stay apart
+/// even when the copper under them runs together.
+fn solder_mask_opening(board: &PcbBoard, profile: &ManufacturerProfile) -> Vec<DfmFinding> {
+    let required_nm = profile.min_solder_mask_opening_nm as f64;
+    let expansion_nm =
+        |pad: &Pad| (board.pad_to_mask_clearance_nm + pad.solder_mask_margin_nm) as f64;
+    let pads: Vec<&Pad> = board.pads().collect();
+    let mut findings = Vec::new();
+    for (i, a) in pads.iter().enumerate() {
+        let (a_front, a_back) = mask_sides(&a.layers);
+        if !a_front && !a_back {
+            continue;
+        }
+        for b in &pads[i + 1..] {
+            let (b_front, b_back) = mask_sides(&b.layers);
+            if !((a_front && b_front) || (a_back && b_back)) {
+                continue;
+            }
+            let (dx, dy) = (
+                a.at.x_nm.saturating_sub(b.at.x_nm) as f64,
+                a.at.y_nm.saturating_sub(b.at.y_nm) as f64,
+            );
+            if dx.hypot(dy)
+                > a.reach_nm() + b.reach_nm() + required_nm + expansion_nm(a) + expansion_nm(b)
+            {
+                continue;
+            }
+            let (copper_gap_nm, at) = pad_gap(a, b);
+            let gap_nm = copper_gap_nm - expansion_nm(a) - expansion_nm(b);
+            if gap_nm <= 0.0 || gap_nm >= required_nm {
+                continue;
+            }
+            findings.push(DfmFinding {
+                rule: "solder_mask_opening",
+                severity: DfmSeverity::Danger,
+                message: format!(
+                    "solder-mask openings of pads {} and {} leave a {:.3} mm sliver, \
+                     under the {:.3} mm minimum",
+                    a.id(),
+                    b.id(),
+                    gap_nm / NM_PER_MM,
+                    required_nm / NM_PER_MM
+                ),
+                at_mm: (at.x_mm(), at.y_mm()),
                 measured_mm: gap_nm / NM_PER_MM,
                 required_mm: required_nm / NM_PER_MM,
             });
@@ -1261,6 +1399,8 @@ mod tests {
                 "silk_to_hole",
                 "silk_line_width",
                 "pad_to_pad",
+                "tht_to_smd",
+                "solder_mask_opening",
             ] {
                 assert_eq!(count(&report, rule), 0, "{} {rule}", profile.name);
                 assert!(
@@ -1407,5 +1547,112 @@ mod tests {
             r#"(gr_poly (pts (xy 12 19) (arc (start 12 19) (mid 10.4 20) (end 12 21)) (xy 13 21)) (stroke (width 0.15) (type solid)) (fill no) (layer "F.SilkS"))"#,
         );
         assert_eq!(count(&report, "silk_to_pad"), 1, "{report:?}");
+    }
+
+    /// A one-pad through-hole footprint whose 1.6 mm pad is centred at `x, 20`.
+    fn tht_at(x: f64) -> String {
+        format!(
+            r#"(footprint "Test:Thru" (layer "F.Cu") (at {x} 20)
+    (pad "1" thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8)
+      (layers "*.Cu" "*.Mask") (net 2 "SIG")))"#
+        )
+    }
+
+    #[test]
+    fn a_through_hole_part_within_2_1_mm_of_an_smd_part_is_a_danger() {
+        // Base SMD pad right edge is 10.3; the THT pad's left edge at x = 13 is
+        // 1.9 mm away, under the 2.1 mm JLCDFM THT-to-SMD floor.
+        let near = run(&tht_at(13.0));
+        assert_eq!(count(&near, "tht_to_smd"), 1, "{near:?}");
+        let finding = near
+            .findings
+            .iter()
+            .find(|f| f.rule == "tht_to_smd")
+            .expect("a finding");
+        assert_eq!(finding.severity, DfmSeverity::Danger);
+        assert!((finding.measured_mm - 1.9).abs() < 0.005, "{finding:?}");
+        assert!((finding.required_mm - 2.1).abs() < 1e-9, "{finding:?}");
+        // At x = 13.4 the gap is 2.3 mm: clear.
+        let far = run(&tht_at(13.4));
+        assert_eq!(count(&far, "tht_to_smd"), 0, "{far:?}");
+    }
+
+    /// JLCDFM reports one item per pad pair. Two close pads between the same
+    /// two parts must not collapse into one finding (the CM4 carrier's 7
+    /// against a per-part-pair 5).
+    #[test]
+    fn two_close_pad_pairs_between_the_same_parts_are_two_findings() {
+        let two_tht = r#"(footprint "Test:Thru2" (layer "F.Cu") (at 13 20)
+    (pad "1" thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8)
+      (layers "*.Cu" "*.Mask") (net 1 "GND"))
+    (pad "2" thru_hole circle (at 0 0.4) (size 1.6 1.6) (drill 0.8)
+      (layers "*.Cu" "*.Mask") (net 1 "GND")))"#;
+        let report = run(two_tht);
+        assert_eq!(count(&report, "tht_to_smd"), 2, "{report:?}");
+    }
+
+    #[test]
+    fn a_parts_own_through_hole_and_smd_pads_are_not_a_pair() {
+        // Mixed part: its THT and SMD pads belong to one part, not two.
+        let mixed = r#"(footprint "Test:Mixed" (layer "F.Cu") (at 30 20)
+    (pad "1" thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8)
+      (layers "*.Cu" "*.Mask") (net 1 "GND"))
+    (pad "2" smd rect (at 1.4 0) (size 0.6 0.6)
+      (layers "F.Cu" "F.Paste" "F.Mask") (net 2 "SIG")))"#;
+        let report = run(mixed);
+        assert_eq!(count(&report, "tht_to_smd"), 0, "{report:?}");
+    }
+
+    #[test]
+    fn a_thin_solder_mask_sliver_between_two_openings_is_a_danger() {
+        // Base pad right edge 10.3; a same-net pad 0.05 mm away. pad_to_pad
+        // merges same-net copper this close, but the mask openings stay apart.
+        let report = run(&pad_at(10.65, 20.0, 1, "rect", 0.6, "F.Cu"));
+        assert_eq!(count(&report, "solder_mask_opening"), 1, "{report:?}");
+        let finding = report
+            .findings
+            .iter()
+            .find(|f| f.rule == "solder_mask_opening")
+            .expect("a finding");
+        assert_eq!(finding.severity, DfmSeverity::Danger);
+        assert!((finding.measured_mm - 0.05).abs() < 0.005, "{finding:?}");
+        assert!((finding.required_mm - 0.1).abs() < 1e-9, "{finding:?}");
+        // A 0.12 mm strip is above the 0.1 mm floor.
+        let clear = run(&pad_at(10.72, 20.0, 1, "rect", 0.6, "F.Cu"));
+        assert_eq!(count(&clear, "solder_mask_opening"), 0, "{clear:?}");
+    }
+
+    #[test]
+    fn a_mask_opening_on_the_other_side_is_not_a_sliver() {
+        let report = run(&pad_at(10.65, 20.0, 1, "rect", 0.6, "B.Cu"));
+        assert_eq!(count(&report, "solder_mask_opening"), 0, "{report:?}");
+    }
+
+    #[test]
+    fn the_board_mask_clearance_grows_each_opening_into_the_sliver() {
+        // A 0.12 mm copper gap with 0.05 mm clearance on each pad leaves a
+        // 0.02 mm sliver; without the clearance it would be clear.
+        let text = board(&pad_at(10.72, 20.0, 1, "rect", 0.6, "F.Cu")).replacen(
+            "(layers",
+            "(setup (pad_to_mask_clearance 0.05)) (layers",
+            1,
+        );
+        let report = check_dfm(&text, &ManufacturerProfile::jlc_standard()).expect("parses");
+        assert_eq!(count(&report, "solder_mask_opening"), 1, "{report:?}");
+        let finding = report
+            .findings
+            .iter()
+            .find(|f| f.rule == "solder_mask_opening")
+            .expect("a finding");
+        assert!((finding.measured_mm - 0.02).abs() < 0.005, "{finding:?}");
+        // A 0.05 mm gap with the same clearance overlaps: one opening, not a
+        // sliver.
+        let merged = board(&pad_at(10.65, 20.0, 1, "rect", 0.6, "F.Cu")).replacen(
+            "(layers",
+            "(setup (pad_to_mask_clearance 0.05)) (layers",
+            1,
+        );
+        let report = check_dfm(&merged, &ManufacturerProfile::jlc_standard()).expect("parses");
+        assert_eq!(count(&report, "solder_mask_opening"), 0, "{report:?}");
     }
 }

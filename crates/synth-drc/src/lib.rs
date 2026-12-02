@@ -67,6 +67,7 @@ pub mod pcb_read;
 mod profile;
 mod rules;
 mod signal_integrity;
+pub mod voltage_clearance;
 /// The IPC-2221 width a `current` needs. Re-exported so the exporter can size
 /// a high-current net's trace for the router.
 pub use signal_integrity::required_width_nm;
@@ -82,7 +83,10 @@ use synth_ir::{Board, NetId};
 use synth_pcb::Routing;
 use synth_place::Placement;
 
-pub use profile::{ManufacturerProfile, ProfileError};
+pub use profile::{
+    ClearanceRow, Coating, ManufacturerProfile, ProfileError, VoltageClearanceRules,
+    ipc_2221b_table,
+};
 pub use rules::{DRC_STAGE, DrcCounts, NativeDrcOutcome, replay, run_kicad_cli_drc};
 /// Re-exported so a DRC caller can resolve and hand in a board's physical
 /// stack without depending on `synth-geometry` directly.
@@ -297,6 +301,7 @@ fn evaluate(
     violations.extend(rules::check_min_drill_to_copper(routing, profile));
     violations.extend(rules::check_courtyard_overlap(board, placement));
     violations.extend(rules::check_connector_orientation(board, placement));
+    violations.extend(rules::check_connector_depth(board, placement));
     violations.extend(rules::check_silkscreen_overlap(board, placement));
     violations.extend(rules::check_soldermask_sliver(routing, profile));
     violations.extend(geometry::check_copper_to_component_clearance(
@@ -399,6 +404,26 @@ mod tests {
         assert!(critical.iter().any(|n| n == "CLK_OUT"), "{critical:?}");
         assert!(critical.iter().any(|n| n == "SW_NODE"), "{critical:?}");
         assert!(critical.iter().any(|n| n == "SLOW_GPIO"), "{critical:?}");
+    }
+
+    /// absmach/synth#280: a supply rail is DC, so its layer changes are not
+    /// held to a return via; the signal beside it still is.
+    #[test]
+    fn a_supply_rail_is_not_held_to_a_return_via() {
+        let board = board_from_source(
+            r#"board "returns" { layers 2
+                component U1: mcu "rp2350"
+                component U2: regulator "ams1117_5v"
+                component C1: capacitor "c_generic_0603" value "100nF"
+                component R1: resistor "r_generic_0603" value "10k"
+                net "V5" { U2.vout U1.vdd C1.p1 }
+                net "GND" { U2.gnd U1.gnd C1.p2 }
+                net "SIGNAL" { U1.gp0 R1.p1 }
+            }"#,
+        );
+        let critical = return_path_critical_net_names(&board);
+        assert!(!critical.iter().any(|n| n == "V5"), "{critical:?}");
+        assert!(critical.iter().any(|n| n == "SIGNAL"), "{critical:?}");
     }
 
     /// The declaration the reviewer asked for: a class saying its nets change
@@ -833,6 +858,10 @@ mod tests {
             max_skew: None,
             edge_rate: None,
             layers: Vec::new(),
+            voltage: None,
+            protected: None,
+            target_length: None,
+            length_reference: None,
             source_span: synth_diagnostics::Span::new(0, 0),
         });
         let net = board.nets[0].id;
@@ -880,6 +909,10 @@ mod tests {
             max_skew: None,
             edge_rate: None,
             layers: Vec::new(),
+            voltage: None,
+            protected: None,
+            target_length: None,
+            length_reference: None,
             source_span: synth_diagnostics::Span::new(0, 0),
         });
         let stackup = StackupProfile::for_board(&board);
@@ -1107,6 +1140,10 @@ mod tests {
             max_skew: None,
             edge_rate,
             layers: Vec::new(),
+            voltage: None,
+            protected: None,
+            target_length: None,
+            length_reference: None,
             source_span: synth_diagnostics::Span::new(0, 0),
         };
         let via = |net: NetId, x: i64| synth_pcb::Via {
@@ -1199,6 +1236,10 @@ mod tests {
             max_skew: None,
             edge_rate,
             layers: Vec::new(),
+            voltage: None,
+            protected: None,
+            target_length: None,
+            length_reference: None,
             source_span: synth_diagnostics::Span::new(0, 0),
         };
         let via = |net: NetId, x: i64| synth_pcb::Via {
@@ -1282,6 +1323,10 @@ mod tests {
             max_skew: None,
             edge_rate,
             layers: Vec::new(),
+            voltage: None,
+            protected: None,
+            target_length: None,
+            length_reference: None,
             source_span: synth_diagnostics::Span::new(0, 0),
         };
         board.netclasses = vec![class(None)];
@@ -1369,6 +1414,10 @@ mod tests {
             max_skew: None,
             edge_rate: None,
             layers: Vec::new(),
+            voltage: None,
+            protected: None,
+            target_length: None,
+            length_reference: None,
             source_span: synth_diagnostics::Span::new(0, 0),
         });
         let stackup = StackupProfile::for_board(&board);
@@ -1446,6 +1495,10 @@ mod tests {
             max_skew: None,
             edge_rate: None,
             layers: Vec::new(),
+            voltage: None,
+            protected: None,
+            target_length: None,
+            length_reference: None,
             source_span: synth_diagnostics::Span::new(0, 0),
         });
         let net = board.nets[0].id;
@@ -1478,6 +1531,10 @@ mod tests {
             via_diameter: None,
             via_drill: None,
             layers: Vec::new(),
+            voltage: None,
+            protected: None,
+            target_length: None,
+            length_reference: None,
             source_span: synth_diagnostics::Span::new(0, 0),
         }
     }
@@ -1629,6 +1686,10 @@ mod tests {
             via_diameter: None,
             via_drill: None,
             layers: Vec::new(),
+            voltage: None,
+            protected: None,
+            target_length: None,
+            length_reference: None,
             source_span: synth_diagnostics::Span::new(0, 0),
         });
         let net = board.nets[0].id;

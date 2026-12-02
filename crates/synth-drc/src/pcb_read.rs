@@ -429,6 +429,11 @@ pub struct Pad {
     /// from its hole, in the pad's own frame, in nanometres. The hole stays at
     /// the pad's `at`; the copper is centred at `at + offset`.
     pub drill_offset_nm: (i64, i64),
+    /// The footprint's `solder_mask_margin` plus the pad's own, in
+    /// nanometres. The board's `pad_to_mask_clearance` is added by the DFM
+    /// rule that needs the opening, because it is a property of the board
+    /// rather than the pad.
+    pub solder_mask_margin_nm: i64,
     /// For a `custom` pad, the bounding box of its anchor and primitives; for
     /// a `trapezoid`, the box around its corners (`size` plus `rect_delta`);
     /// as `(centre offset, size)` in the pad's own frame. `None` for every
@@ -468,6 +473,31 @@ impl Pad {
     pub fn signed_distance_nm(&self, p: Point) -> f64 {
         let size = (self.size_nm.0 as f64, self.size_nm.1 as f64);
         self.distance_in_frame(p, (0.0, 0.0), size)
+    }
+
+    /// Distance in nanometres from a track centreline `a`-`b` to this pad's
+    /// copper: zero or negative when the track's width reaches the pad.
+    ///
+    /// A track may land in a rectangular pad's corner rather than at its
+    /// centre. A disc of the pad's larger half-size around its centre misses
+    /// that corner, which reports a real copper join as an open net; this
+    /// measures the segment against the same rounded box
+    /// [`Self::signed_distance_nm`] describes.
+    #[must_use]
+    pub fn segment_distance_nm(&self, a: Point, b: Point) -> f64 {
+        let (sin, cos) = self.angle_deg.to_radians().sin_cos();
+        let to_pad = |p: Point| {
+            let dx = p.x_nm.saturating_sub(self.at.x_nm) as f64;
+            let dy = p.y_nm.saturating_sub(self.at.y_nm) as f64;
+            (dx * cos - dy * sin, dx * sin + dy * cos)
+        };
+        let (ax, ay) = to_pad(a);
+        let (bx, by) = to_pad(b);
+        let size = (self.size_nm.0 as f64, self.size_nm.1 as f64);
+        let (hx, hy) = (size.0 / 2.0, size.1 / 2.0);
+        let radius = self.corner_radius_nm(size);
+        let (ix, iy) = ((hx - radius).max(0.0), (hy - radius).max(0.0));
+        segment_rect_distance_nm(ax, ay, bx, by, ix, iy) - radius
     }
 
     /// Like [`Self::signed_distance_nm`] but to the copper a fab would etch:
@@ -635,6 +665,65 @@ impl Pad {
     }
 }
 
+/// Distance from the segment `a`-`b` to an axis-aligned rectangle centred on
+/// the origin with half extents `hx`, `hy`, in the plane's units.
+///
+/// Zero when the segment intersects the rectangle; otherwise the closest pair
+/// is a segment endpoint to the rectangle or a rectangle corner to the
+/// segment, so both are measured. A degenerate rectangle (an oval's spine) is
+/// handled by the same two cases.
+fn segment_rect_distance_nm(ax: f64, ay: f64, bx: f64, by: f64, hx: f64, hy: f64) -> f64 {
+    let dx = bx - ax;
+    let dy = by - ay;
+    let mut t0 = 0.0_f64;
+    let mut t1 = 1.0_f64;
+    let mut intersects = true;
+    for (p, d, h) in [(ax, dx, hx), (ay, dy, hy)] {
+        if d == 0.0 {
+            if p.abs() > h {
+                intersects = false;
+                break;
+            }
+        } else {
+            let mut near = (-h - p) / d;
+            let mut far = (h - p) / d;
+            if near > far {
+                std::mem::swap(&mut near, &mut far);
+            }
+            t0 = t0.max(near);
+            t1 = t1.min(far);
+            if t0 > t1 {
+                intersects = false;
+                break;
+            }
+        }
+    }
+    if intersects {
+        return 0.0;
+    }
+    let point_rect = |x: f64, y: f64| {
+        let ex = (x.abs() - hx).max(0.0);
+        let ey = (y.abs() - hy).max(0.0);
+        ex.hypot(ey)
+    };
+    let mut best = point_rect(ax, ay).min(point_rect(bx, by));
+    for (cx, cy) in [(-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy)] {
+        best = best.min(point_segment_distance_nm(cx, cy, ax, ay, bx, by));
+    }
+    best
+}
+
+fn point_segment_distance_nm(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64) -> f64 {
+    let dx = bx - ax;
+    let dy = by - ay;
+    let length_squared = dx * dx + dy * dy;
+    if length_squared == 0.0 {
+        return (px - ax).hypot(py - ay);
+    }
+    let t = (((px - ax) * dx + (py - ay) * dy) / length_squared).clamp(0.0, 1.0);
+    (px - (ax + t * dx)).hypot(py - (ay + t * dy))
+}
+
 /// A drilled hole: the segment `a`-`b` swept by a disc of `radius_nm`. A round
 /// hole has `a == b`; a slot is the stadium around its long axis.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -772,6 +861,8 @@ pub struct Zone {
     /// Whether the zone is a rule area that keeps vias out, `(keepout (vias
     /// not_allowed))`, such as the one under a mounting hole's screw head.
     pub keeps_vias_out: bool,
+    /// Whether the zone is a rule area (`(keepout …)`), which never pours.
+    pub rule_area: bool,
 }
 
 /// Read a zone's pour outlines, keyed by layer.
@@ -897,6 +988,9 @@ pub struct PcbBoard {
     pub silk_unread: usize,
     /// Tracks (segments or arcs) missing a start, mid or end point; not measured.
     pub track_unread: usize,
+    /// The board's `(setup (pad_to_mask_clearance X))`, in nanometres: how
+    /// far every solder-mask opening extends past its pad's copper.
+    pub pad_to_mask_clearance_nm: i64,
 }
 
 impl PcbBoard {
@@ -933,6 +1027,7 @@ impl PcbBoard {
             silk_text: 0,
             silk_unread: 0,
             track_unread: 0,
+            pad_to_mask_clearance_nm: pad_to_mask_clearance_nm(&root),
         };
 
         board.layers = root.layer_names();
@@ -1004,6 +1099,7 @@ impl PcbBoard {
                 outlines: zone_outlines(zone),
                 fills: zone_fills(zone),
                 filled: zone_fill_enabled(zone),
+                rule_area: zone.find("keepout").is_some(),
                 keeps_vias_out: zone
                     .find("keepout")
                     .and_then(|keepout| keepout.child_atom("vias"))
@@ -1457,6 +1553,27 @@ fn pad_size_nm(pad: &Node) -> (i64, i64) {
     (axis(0), axis(1))
 }
 
+/// The board's `(setup (pad_to_mask_clearance X))`, in nanometres.
+fn pad_to_mask_clearance_nm(root: &Node) -> i64 {
+    root.find("setup")
+        .and_then(|setup| setup.find("pad_to_mask_clearance"))
+        .and_then(|clearance| clearance.body().first().and_then(Node::as_str))
+        .and_then(|value| value.parse::<f64>().ok())
+        .map_or(0, mm_to_nm)
+}
+
+/// A pad's effective `solder_mask_margin`: its footprint's plus its own, in
+/// nanometres. The board's `pad_to_mask_clearance` is added separately.
+fn solder_mask_margin_nm(footprint: &Node, pad: &Node) -> i64 {
+    let margin = |node: &Node| {
+        node.find("solder_mask_margin")
+            .and_then(|m| m.body().first().and_then(Node::as_str))
+            .and_then(|s| s.parse::<f64>().ok())
+            .map_or(0, mm_to_nm)
+    };
+    margin(footprint) + margin(pad)
+}
+
 /// A pad's `(drill ... (offset x y))`, in nanometres.
 fn pad_drill_offset_nm(pad: &Node) -> (i64, i64) {
     pad.find("drill")
@@ -1631,6 +1748,7 @@ fn parse_footprint(node: &Node) -> Footprint {
                 corner_ratio,
                 drill_nm: pad_drill_nm(pad),
                 drill_offset_nm: pad_drill_offset_nm(pad),
+                solder_mask_margin_nm: solder_mask_margin_nm(node, pad),
                 bbox,
                 layers,
                 net,
@@ -1819,6 +1937,7 @@ mod tests {
             corner_ratio: ratio,
             drill_nm: (0, 0),
             drill_offset_nm: (0, 0),
+            solder_mask_margin_nm: 0,
             bbox: None,
             layers: vec!["F.Cu".to_string()],
             net: None,

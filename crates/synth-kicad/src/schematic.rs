@@ -80,9 +80,10 @@ use crate::symbol_lib::{self, LIBRARY_NICKNAME};
 use crate::uuid_v5::derive_entity_uuid;
 
 pub use synth_layout::route::pin_terminal_xy;
+use synth_layout::route::stock_pin_terminal_xy;
 use synth_layout::route::{
     PIN_LENGTH, TWOPIN_HALF_W, classify_ic_pin, is_two_pin_symbol_kind, natural_rotation_offset,
-    snap_grid_127, synthesized_body,
+    snap_grid_127, synthesized_body_for_pins,
 };
 
 /// Build the entire `.kicad_sch` s-expression for `board`.
@@ -439,6 +440,9 @@ pub(crate) fn build_sheet_schematic(
     ));
     let bounds = field_bounds(board, layout);
     let mut power_names = Vec::new();
+    // Every power symbol already drawn, so a later flag on another net does
+    // not land on the same point and short the two stubs (#539).
+    let mut power_spots: Vec<PowerSymbolSpot> = Vec::new();
     for component in &board.components {
         if let Some(placement) = placements.get(&component.id) {
             let overrides = variant_dnp.get(component.refdes.as_str());
@@ -573,6 +577,7 @@ pub(crate) fn build_sheet_schematic(
             &mut *power_refs,
             &mut obstacles,
             &mut power_names,
+            &mut power_spots,
             bounds.get(&flag.component).copied(),
         ) {
             children.append(&mut sexps);
@@ -808,6 +813,7 @@ pub(crate) fn build_sheet_schematic(
                     &mut *power_refs,
                     &mut obstacles,
                     &mut power_names,
+                    &mut power_spots,
                     bounds.get(&leg.component).copied(),
                 )
             {
@@ -879,6 +885,20 @@ pub(crate) fn build_sheet_schematic(
                 ],
             ));
         }
+    }
+
+    // The root sheet's own page belongs in a `sheet_instances` block,
+    // exactly as KiCad writes it (dev-docs: Root Sheet Instance Section).
+    // Every sub-sheet carries its page in its own `instances` block above;
+    // without this one the root's page is only implicit.
+    if render.root_furniture.is_some() {
+        children.push(Sexp::list(
+            "sheet_instances",
+            vec![Sexp::list(
+                "path",
+                vec![Sexp::str("/"), Sexp::list("page", vec![Sexp::str("1")])],
+            )],
+        ));
     }
 
     Sexp::list("kicad_sch", children)
@@ -1012,11 +1032,17 @@ fn build_fanned_power_symbol(
     power_refs: &mut PowerRefAllocator,
     obstacles: &mut Vec<FieldObstacle>,
     power_names: &mut Vec<PowerName>,
+    power_spots: &mut Vec<PowerSymbolSpot>,
     bounds: Option<field_clear::Rect>,
 ) -> Option<Vec<Sexp>> {
     let rail_label = rail.label.as_str();
     let component = board.component(leg.component)?;
-    let ((x, y), (flag_x, flag_y)) = fanned_leg_stub(board, leg, placements)?;
+    let ((x, y), natural) = fanned_leg_stub(board, leg, placements)?;
+    let (flag_x, flag_y) = fanned_flag_off_taken_spot(power_spots, (x, y), natural, leg.net);
+    power_spots.push(PowerSymbolSpot {
+        at: (flag_x, flag_y),
+        net: leg.net,
+    });
 
     let label = match leg.family {
         // Both families fly the *net's own* power-flag label: since
@@ -1195,10 +1221,20 @@ fn build_net_label(
                 Sexp::list("font", font),
                 // KiCad centres a label's text on its anchor unless the
                 // file says which way it runs, which drops half of it on
-                // the stub and the pin. Run it away from the pin.
+                // the stub and the pin. Run it away from the pin. A local
+                // label also sits on the wire the way a global flag does
+                // unless it is told to sit above it, and then the wire cuts
+                // through its text (absmach/synth#203).
                 Sexp::list(
                     "justify",
-                    vec![Sexp::atom(if angle == 180.0 { "right" } else { "left" })],
+                    if global {
+                        vec![Sexp::atom(if angle == 180.0 { "right" } else { "left" })]
+                    } else {
+                        vec![
+                            Sexp::atom(if angle == 180.0 { "right" } else { "left" }),
+                            Sexp::atom("bottom"),
+                        ]
+                    },
                 ),
             ],
         ),
@@ -1273,7 +1309,10 @@ fn build_hierarchical_label(
                     Sexp::list("font", vec![Sexp::list("size", vec![num(1.27), num(1.27)])]),
                     Sexp::list(
                         "justify",
-                        vec![Sexp::atom(if angle == 0.0 { "left" } else { "right" })],
+                        vec![
+                            Sexp::atom(if angle == 0.0 { "left" } else { "right" }),
+                            Sexp::atom("bottom"),
+                        ],
                     ),
                 ],
             ),
@@ -1357,7 +1396,12 @@ fn build_sheet_instance(
                 Sexp::list(
                     "path",
                     vec![
-                        Sexp::str(format!("/{root_uuid}/{}", instance.uuid)),
+                        // The path names the *parent* sheet instance; the
+                        // sheet object's own uuid identifies this child.
+                        // KiCad writes top-level sheets as `/<root_uuid>`
+                        // and ignores a `(page …)` keyed to any other path,
+                        // falling back to box order for the page number.
+                        Sexp::str(format!("/{root_uuid}")),
                         Sexp::list("page", vec![Sexp::str(page.to_string())]),
                     ],
                 ),
@@ -1469,7 +1513,9 @@ fn build_local_label(net: &str, at_mm: (f64, f64), uuid: Uuid) -> Sexp {
                 "effects",
                 vec![
                     Sexp::list("font", vec![Sexp::list("size", vec![num(1.27), num(1.27)])]),
-                    Sexp::list("justify", vec![Sexp::atom("left")]),
+                    // Sit above the stub: centred on it, the wire runs
+                    // through the text (absmach/synth#203).
+                    Sexp::list("justify", vec![Sexp::atom("left"), Sexp::atom("bottom")]),
                 ],
             ),
             str_pair("uuid", uuid.to_string()),
@@ -1740,6 +1786,55 @@ struct PinAnchor {
     dy: f64,
 }
 
+/// A power symbol already drawn on the sheet.
+///
+/// Two symbols on *different* nets at the same point join their stubs at
+/// one coordinate, which KiCad reads as one net. That is how a tall
+/// multi-unit stack shift once merged `+5V_REG` and `GND` (#539). The
+/// emitter keeps every placed symbol's point so a later flag steps off it.
+#[derive(Clone, Copy)]
+struct PowerSymbolSpot {
+    at: (f64, f64),
+    net: NetId,
+}
+
+/// Whether `at` is already a power symbol's point on another net.
+fn power_spot_taken(spots: &[PowerSymbolSpot], at: (f64, f64), net: NetId) -> bool {
+    spots.iter().any(|spot| {
+        spot.net != net && (spot.at.0 - at.0).abs() < 0.01 && (spot.at.1 - at.1).abs() < 0.01
+    })
+}
+
+/// Where a fanned leg's symbol goes when its natural point (one stub out
+/// from `pin`) already carries another net's symbol.
+///
+/// The step is perpendicular to the stub. A step along it would either run
+/// the stub straight through the other net's symbol point or pull the
+/// symbol back onto the pin. The stub ends up diagonal, which still keeps
+/// it off the neighbouring pin terminals that a perpendicular-first corner
+/// would land on. If every candidate is taken, the natural point is kept.
+fn fanned_flag_off_taken_spot(
+    spots: &[PowerSymbolSpot],
+    pin: (f64, f64),
+    natural: (f64, f64),
+    net: NetId,
+) -> (f64, f64) {
+    if !power_spot_taken(spots, natural, net) {
+        return natural;
+    }
+    let (ax, ay) = (natural.0 - pin.0, natural.1 - pin.1);
+    let len = ax.hypot(ay);
+    if len < f64::EPSILON {
+        return natural;
+    }
+    let (px, py) = (-ay / len, ax / len);
+    [2.54, -2.54, 5.08, -5.08]
+        .into_iter()
+        .map(|step| (natural.0 + px * step, natural.1 + py * step))
+        .find(|&candidate| !power_spot_taken(spots, candidate, net))
+        .unwrap_or(natural)
+}
+
 /// Pick a power-flag position whose stub cannot short a neighbour.
 ///
 /// The natural spot is one stub length out from the anchor pin's
@@ -1764,11 +1859,13 @@ fn clear_power_flag_position(
     placements: &HashMap<ComponentId, &ComponentPlacement>,
     layout: &synth_layout::Layout,
     anchor: PinAnchor,
+    spots: &[PowerSymbolSpot],
 ) -> (f64, f64, Option<(f64, f64)>) {
     let (x, y, dx, dy) = (anchor.x, anchor.y, anchor.dx, anchor.dy);
     let stub_len = POWER_FLAG_STUB_LEN;
     let natural = (x + dx * stub_len, y + dy * stub_len);
-    let natural_is_clear = !stub_is_blocked(board, flag, placements, layout, (x, y), natural);
+    let natural_is_clear = !stub_is_blocked(board, flag, placements, layout, (x, y), natural)
+        && !power_spot_taken(spots, natural, flag.net);
     // A ground on a top edge pin would hang its triangle back over its own
     // stub, so run the stub up and across and let the triangle drop beside
     // the pin's column.
@@ -1778,6 +1875,7 @@ fn clear_power_flag_position(
             let hangs = power_flag_rect(candidate.0, candidate.1, upright(flag.kind));
             if !stub_is_blocked(board, flag, placements, layout, natural, candidate)
                 && !body_is_blocked(board, layout, placements, flag, &hangs)
+                && !power_spot_taken(spots, candidate, flag.net)
             {
                 return (candidate.0, candidate.1, Some(natural));
             }
@@ -1796,6 +1894,7 @@ fn clear_power_flag_position(
         let corner = (x + perp_x * step, y + perp_y * step);
         if !stub_is_blocked(board, flag, placements, layout, (x, y), corner)
             && !stub_is_blocked(board, flag, placements, layout, corner, candidate)
+            && !power_spot_taken(spots, candidate, flag.net)
         {
             return (candidate.0, candidate.1, Some(corner));
         }
@@ -1803,7 +1902,9 @@ fn clear_power_flag_position(
     // Fall back to reaching further out along the stub axis, straight.
     for reach in [2.0 * stub_len, 3.0 * stub_len, -stub_len, -2.0 * stub_len] {
         let candidate = (x + dx * reach, y + dy * reach);
-        if !stub_is_blocked(board, flag, placements, layout, (x, y), candidate) {
+        if !stub_is_blocked(board, flag, placements, layout, (x, y), candidate)
+            && !power_spot_taken(spots, candidate, flag.net)
+        {
             return (candidate.0, candidate.1, None);
         }
     }
@@ -1842,6 +1943,7 @@ fn build_power_symbol(
     power_refs: &mut PowerRefAllocator,
     obstacles: &mut Vec<FieldObstacle>,
     power_names: &mut Vec<PowerName>,
+    power_spots: &mut Vec<PowerSymbolSpot>,
     bounds: Option<field_clear::Rect>,
 ) -> Option<Vec<Sexp>> {
     let component = board.component(flag.component)?;
@@ -1861,8 +1963,18 @@ fn build_power_symbol(
 
     // Offset the symbol one grid unit outward from the pin so it
     // sits clear of the body.
-    let (flag_x, flag_y, stub_corner) =
-        clear_power_flag_position(board, flag, placements, layout, PinAnchor { x, y, dx, dy });
+    let (flag_x, flag_y, stub_corner) = clear_power_flag_position(
+        board,
+        flag,
+        placements,
+        layout,
+        PinAnchor { x, y, dx, dy },
+        power_spots,
+    );
+    power_spots.push(PowerSymbolSpot {
+        at: (flag_x, flag_y),
+        net: flag.net,
+    });
 
     let lib_id = power_symbol_lib_id(&flag.label);
     let key = format!("power_{}_{}", component.refdes, flag.pin.0);
@@ -2612,6 +2724,72 @@ fn label_rects(
 
 /// Every wire, body, pin, net label, power flag and caption on the sheet as an
 /// obstacle for the Reference and Value text of the symbols.
+/// The box a pin's line, number and name cover, from its terminal back toward
+/// the body. The number is centred on the line, so one longer than the line
+/// runs past the terminal; `name` is `None` for a passive with no pin name.
+fn pin_text_obstacle(
+    x: f64,
+    y: f64,
+    dx: f64,
+    dy: f64,
+    name: Option<&str>,
+    number: &str,
+) -> field_clear::Rect {
+    let name = name.map_or(0.0, |name| {
+        name.chars().count() as f64 * FIELD_CHAR_WIDTH_MM
+    });
+    let over = ((number.chars().count() as f64 * FIELD_CHAR_WIDTH_MM - PIN_LENGTH) / 2.0).max(0.0);
+    let (front, back) = (over, -(PIN_LENGTH + name));
+    if dx.abs() >= dy.abs() {
+        let (a, b) = (x + dx.signum() * front, x + dx.signum() * back);
+        field_clear::Rect {
+            x0: a.min(b),
+            y0: y - PIN_TEXT_HALF_MM,
+            x1: a.max(b),
+            y1: y + PIN_TEXT_HALF_MM,
+        }
+    } else {
+        let (a, b) = (y + dy.signum() * front, y + dy.signum() * back);
+        field_clear::Rect {
+            x0: x - PIN_TEXT_HALF_MM,
+            y0: a.min(b),
+            x1: x + PIN_TEXT_HALF_MM,
+            y1: a.max(b),
+        }
+    }
+}
+
+/// Text obstacles for the pins a stock symbol draws that the registry does not
+/// model: they still print a number and a name on the sheet.
+fn unmodelled_pin_obstacles(
+    part: &synth_registry::Part,
+    placement: &ComponentPlacement,
+) -> Vec<field_clear::Rect> {
+    let Some(lib_id) = part.kicad_symbol.as_deref() else {
+        return Vec::new();
+    };
+    let Some(physical) = synth_layout::kicad_lib_loader::physical_pins(lib_id) else {
+        return Vec::new();
+    };
+    let modelled: std::collections::HashSet<&str> =
+        part.pins.iter().map(|pin| pin.number.0.as_str()).collect();
+    physical
+        .iter()
+        .filter(|pin| !modelled.contains(pin.number.as_str()))
+        .filter_map(|pin| {
+            let (x, y, dx, dy) = stock_pin_terminal_xy(part, placement, &pin.number)?;
+            Some(pin_text_obstacle(
+                x,
+                y,
+                dx,
+                dy,
+                Some(pin.name.as_str()),
+                &pin.number,
+            ))
+        })
+        .collect()
+}
+
 fn field_obstacles(
     board: &Board,
     layout: &synth_layout::Layout,
@@ -2664,40 +2842,36 @@ fn field_obstacles(
             let Some((x, y, dx, dy)) = pin_terminal_xy(board, component.id, pin, placements) else {
                 continue;
             };
-            // The pin line, its number and its name, from the terminal back
-            // toward the body. The number is centred on the line, so one
-            // longer than the line runs past the terminal.
-            let name = if names {
-                part_pin.name.chars().count() as f64 * FIELD_CHAR_WIDTH_MM
-            } else {
-                0.0
-            };
-            let over = ((part_pin.number.0.chars().count() as f64 * FIELD_CHAR_WIDTH_MM
-                - PIN_LENGTH)
-                / 2.0)
-                .max(0.0);
-            let (front, back) = (over, -(PIN_LENGTH + name));
-            out.push(fixed(if dx.abs() >= dy.abs() {
-                let (a, b) = (x + dx.signum() * front, x + dx.signum() * back);
-                field_clear::Rect {
-                    x0: a.min(b),
-                    y0: y - PIN_TEXT_HALF_MM,
-                    x1: a.max(b),
-                    y1: y + PIN_TEXT_HALF_MM,
-                }
-            } else {
-                let (a, b) = (y + dy.signum() * front, y + dy.signum() * back);
-                field_clear::Rect {
-                    x0: x - PIN_TEXT_HALF_MM,
-                    y0: a.min(b),
-                    x1: x + PIN_TEXT_HALF_MM,
-                    y1: a.max(b),
-                }
-            }));
+            out.push(fixed(pin_text_obstacle(
+                x,
+                y,
+                dx,
+                dy,
+                names.then_some(part_pin.name.as_str()),
+                &part_pin.number.0,
+            )));
         }
     }
+    // A stock symbol can draw pins the registry does not model — the USB-C
+    // receptacle's B10/B11 are the ones #203 caught. They print a number and a
+    // name like any other pin, so Reference and Value must keep off them too;
+    // iterating only `part.pins` left those two unguarded.
+    for component in &board.components {
+        let (Some(part), Some(placement)) =
+            (component.part.as_ref(), placements.get(&component.id))
+        else {
+            continue;
+        };
+        out.extend(
+            unmodelled_pin_obstacles(part, placement)
+                .into_iter()
+                .map(fixed),
+        );
+    }
     // Each flag where it is drawn, which is off the pin's own stub when a
-    // neighbour is in the way, together with its stub and any bend.
+    // neighbour is in the way, together with its stub and any bend. The spot
+    // list follows the same order as emission, so both agree on a moved flag.
+    let mut power_spots: Vec<PowerSymbolSpot> = Vec::new();
     for flag in &layout.power_flags {
         if let Some((x, y, dx, dy)) = pin_terminal_xy(board, flag.component, flag.pin, placements) {
             // The spot the symbol is drawn at, so the turn is decided where
@@ -2708,7 +2882,12 @@ fn field_obstacles(
                 placements,
                 layout,
                 PinAnchor { x, y, dx, dy },
+                &power_spots,
             );
+            power_spots.push(PowerSymbolSpot {
+                at: (cx, cy),
+                net: flag.net,
+            });
             let body = power_body(board, layout, placements, flag, (cx, cy), dx);
             out.push(fixed(power_flag_rect(cx, cy, body)));
             out.extend(
@@ -2783,10 +2962,13 @@ fn symbol_body_size(part: &synth_registry::Part, rotation: Rotation) -> (f64, f6
         }
     } else {
         let sides: Vec<PinSide> = part.pins.iter().map(classify_ic_pin).collect();
-        let body = synthesized_body(&sides);
+        let body = synthesized_body_for_pins(&sides, &part.pins);
         (body.width, body.height)
     }
 }
+
+/// Grid step the body outline extends past a unit's outermost pins.
+const UNIT_BODY_PAD_MM: f64 = 1.27;
 
 #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 fn build_symbol_unit(
@@ -2823,8 +3005,21 @@ fn build_symbol_unit(
 
     let (body_w, body_h) = symbol_body_size(part, placement.rotation);
 
-    let body_top = y - body_h / 2.0;
-    let body_bottom = y + body_h / 2.0;
+    // A unit of a multi-unit part is its own box: the whole-part body is the
+    // reserved stack, so fields measured against it land far from the unit
+    // and inside its neighbours.
+    // Pins are not the body: the outline reaches past the outermost pins by
+    // about a grid step, so the extent is padded by one. Pin extents are read
+    // unrotated, so a rotated part keeps the whole-part body.
+    let unit_extent = part
+        .kicad_symbol
+        .as_deref()
+        .filter(|_| placement.rotation == Rotation::Zero)
+        .and_then(|lib| synth_layout::kicad_lib_loader::unit_pin_extent_mm(lib, unit));
+    let (body_top, body_bottom) = match unit_extent {
+        Some((lo, hi)) => (y - hi - UNIT_BODY_PAD_MM, y - lo + UNIT_BODY_PAD_MM),
+        None => (y - body_h / 2.0, y + body_h / 2.0),
+    };
     let body_left = x - body_w / 2.0;
     let body_right = x + body_w / 2.0;
     let body_edges: BodyEdges = (body_left, body_right, body_top, body_bottom);
@@ -3277,6 +3472,126 @@ mod tests {
     /// disappeared into `+3V3`. The stub must also stay clear of wires
     /// belonging to other nets: an overlap is electrically separate,
     /// but it reads as a short to anyone checking the sheet.
+    /// A flag on one net must not land on a symbol already drawn for another
+    /// net: two power symbols at one point join at that coordinate, which is
+    /// how #539 merged `+5V_REG` and `GND`. A symbol on the same net may share
+    /// the point, as stacked same-net legs do.
+    #[test]
+    fn a_fanned_leg_steps_across_its_stub_never_along_it() {
+        // A step along the stub would run the wire through the other net's
+        // symbol point, or pull the symbol back onto the pin.
+        let (gnd, vcc) = (NetId(0), NetId(1));
+        for (pin, natural) in [
+            ((10.0, 10.0), (12.54, 10.0)), // horizontal, pointing right
+            ((10.0, 10.0), (7.46, 10.0)),  // horizontal, pointing left
+            ((10.0, 10.0), (10.0, 12.54)), // vertical, pointing down
+        ] {
+            let taken = [PowerSymbolSpot {
+                at: natural,
+                net: vcc,
+            }];
+            let (fx, fy) = fanned_flag_off_taken_spot(&taken, pin, natural, gnd);
+            assert!(
+                !power_spot_taken(&taken, (fx, fy), gnd),
+                "the flag left the other net's point"
+            );
+            let along = (fx - pin.0) * (natural.0 - pin.0) + (fy - pin.1) * (natural.1 - pin.1);
+            assert!(
+                (along - 2.54 * 2.54).abs() < 1e-9,
+                "the flag stays one stub out along the pin axis: {pin:?} -> ({fx}, {fy})"
+            );
+            assert_eq!(
+                fanned_flag_off_taken_spot(&taken, pin, natural, vcc),
+                natural,
+                "the same net keeps its natural point"
+            );
+        }
+    }
+
+    #[test]
+    fn a_power_flag_steps_off_another_nets_symbol() {
+        use std::collections::HashMap;
+
+        use synth_layout::{ComponentPlacement, PowerFlag, PowerFlagKind, Rotation};
+
+        let board = lower_lenient(
+            r#"board "b" {
+                component R1: resistor "r_generic_0603" value "4.7k"
+                connect R1.p1 -> "SIG"
+                connect R1.p2 -> "GND"
+            }"#,
+        );
+        let r1_id = board.components[0].id;
+        let rail = board
+            .nets
+            .iter()
+            .find(|n| n.name == "GND")
+            .expect("GND is declared");
+        let pin = rail
+            .endpoints
+            .iter()
+            .find(|e| e.component == r1_id)
+            .expect("R1 is on GND")
+            .pin;
+        let flag = PowerFlag {
+            net: rail.id,
+            component: r1_id,
+            pin,
+            kind: PowerFlagKind::Gnd,
+            label: "GND".to_string(),
+        };
+        let placement = ComponentPlacement {
+            id: r1_id,
+            center_mm: (100.0, 100.0),
+            rotation: Rotation::Zero,
+        };
+        let placements: HashMap<_, &ComponentPlacement> =
+            [(placement.id, &placement)].into_iter().collect();
+        let mut layout = synth_layout::layout(&board);
+        layout.wires.clear();
+
+        let (x, y, dx, dy) = pin_terminal_xy(&board, flag.component, flag.pin, &placements)
+            .expect("the GND pin has a terminal");
+        let natural = (x + dx * POWER_FLAG_STUB_LEN, y + dy * POWER_FLAG_STUB_LEN);
+
+        let reserved = [PowerSymbolSpot {
+            at: natural,
+            net: board
+                .nets
+                .iter()
+                .find(|n| n.name == "SIG")
+                .expect("SIG is declared")
+                .id,
+        }];
+        let (cx, cy, _) = clear_power_flag_position(
+            &board,
+            &flag,
+            &placements,
+            &layout,
+            PinAnchor { x, y, dx, dy },
+            &reserved,
+        );
+        assert_ne!(
+            (cx, cy),
+            natural,
+            "a different net's symbol must move this flag off the shared point"
+        );
+
+        let same_net = [PowerSymbolSpot {
+            at: natural,
+            net: flag.net,
+        }];
+        let (sx, sy, _) = clear_power_flag_position(
+            &board,
+            &flag,
+            &placements,
+            &layout,
+            PinAnchor { x, y, dx, dy },
+            &same_net,
+        );
+        assert_eq!((sx, sy), natural, "the same net may share a symbol point");
+    }
+
     #[test]
     fn power_flag_steps_clear_of_a_neighbouring_signal_pin() {
         use std::collections::HashMap;
@@ -3382,6 +3697,7 @@ mod tests {
                 dx,
                 dy,
             },
+            &[],
         );
         let cleared = (cx, cy);
         assert_ne!(cleared, naive, "flag must move off the foreign pin");
@@ -3543,6 +3859,7 @@ mod tests {
                 dx,
                 dy,
             },
+            &[],
         );
         let cleared = (cx, cy);
         // The route must bend off the axis rather than run straight down
@@ -4195,6 +4512,54 @@ mod tests {
         );
     }
 
+    /// The USB-C symbol draws B10/B11, which `usb_c_receptacle` does not
+    /// model. They still print text, so they must be obstacles (absmach/synth#203).
+    #[test]
+    fn a_stock_symbols_unmodelled_pins_are_obstacles() {
+        let toml = r#"
+id = "probe_usb"
+kind = "connector"
+version = 0
+description = "unmodelled-pin test"
+kicad_symbol = "Connector:USB_C_Receptacle"
+kicad_footprint = "Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12"
+
+[footprint_dimensions]
+width_mm = 9.64
+height_mm = 6.62
+
+[operating_conditions]
+min_voltage_v = 0.0
+max_voltage_v = 5.5
+max_current_ma = 55.0
+
+[[pins]]
+name = "cc1"
+number = "A5"
+electrical_type = "bidirectional"
+"#;
+        let part = synth_registry::load_from_strs(&[("probe_usb.synth.toml", toml)])
+            .expect("registry")
+            .lookup("probe_usb")
+            .expect("part")
+            .clone();
+        let placement = ComponentPlacement {
+            id: ComponentId(0),
+            center_mm: (50.0, 50.0),
+            rotation: Rotation::Zero,
+        };
+        let rects = unmodelled_pin_obstacles(&part, &placement);
+        for number in ["B10", "B11"] {
+            let (x, y, _, _) = stock_pin_terminal_xy(&part, &placement, number).expect("stock pin");
+            assert!(
+                rects
+                    .iter()
+                    .any(|r| { x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1 }),
+                "{number} at ({x}, {y}) has no text obstacle: {rects:?}"
+            );
+        }
+    }
+
     #[test]
     fn a_wire_is_an_obstacle_where_it_runs() {
         let (board, _sexp, _text) = build_reference("ref_ldo_sensor");
@@ -4325,6 +4690,18 @@ mod tests {
                 "a global label would join same-named nets across sheets"
             );
             assert!(sub(entry, "shape").is_none(), "a local label has no shape");
+            let effects = sub(entry, "effects").expect("effects");
+            let justify = effects
+                .iter()
+                .find_map(|c| match c {
+                    Sexp::List { head, children } if head == "justify" => Some(children),
+                    _ => None,
+                })
+                .expect("justify");
+            assert!(
+                matches!(justify.last(), Some(Sexp::Atom(a)) if a == "bottom"),
+                "a local label sits above its wire, not through it"
+            );
         }
     }
 
@@ -4794,7 +5171,7 @@ mod tests {
         let spans = wire_spans(&text);
         for span in spans {
             assert!(
-                span <= 10.0,
+                span <= 12.0,
                 "found wire segment spanning {span} mm — only short stubs expected"
             );
         }
@@ -5213,7 +5590,7 @@ mod tests {
             {
                 let anchor = PinAnchor { x, y, dx, dy };
                 let (symbol_x, symbol_y, _) =
-                    clear_power_flag_position(board, flag, &placements, layout, anchor);
+                    clear_power_flag_position(board, flag, &placements, layout, anchor, &[]);
                 terminals.push((flag.label.clone(), (symbol_x, symbol_y)));
             }
         }

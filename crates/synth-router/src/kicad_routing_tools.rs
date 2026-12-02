@@ -58,6 +58,20 @@ pub struct KrtReport {
     pub design_rules: DesignRules,
     #[serde(default)]
     pub via_in_pad: ViaInPad,
+    /// The via cost the operator asked for, written by the helper; absent
+    /// when none was requested.
+    #[serde(default)]
+    pub requested_via_cost: Option<u32>,
+    /// The via cost of the attempt that wrote this board: a number, or
+    /// `default` for the engine's own.
+    #[serde(default)]
+    pub via_cost: Option<String>,
+    /// Written by the adapter's helper when it ran in diagnosis-speed mode.
+    #[serde(default)]
+    pub fast: Option<bool>,
+    /// `--quick` level KRT was given; 0 for a shipping route.
+    #[serde(default)]
+    pub quick_level: Option<u8>,
 }
 
 impl KrtReport {
@@ -183,6 +197,9 @@ pub fn build_command(
     if options.strict_sizes {
         args.push("--strict-sizes".to_string());
     }
+    if let Some(cost) = options.via_cost {
+        args.extend(["--via-cost".to_string(), cost.to_string()]);
+    }
     // A pinned net is routed on its own layers before the general pass, so
     // the general router meets it as finished copper rather than free to
     // move it onto a layer the design ruled out.
@@ -265,6 +282,13 @@ pub fn build_command(
     }
     if let Some(ordering) = &options.ordering {
         args.extend(["--ordering".to_string(), ordering.clone()]);
+    }
+    if options.fast {
+        // Reaches the helper, which turns it into KRT's `--quick 2` and
+        // drops the retry ladders. It must not be inferred from a short
+        // wall clock: an operator who lowers --router-timeout still wants
+        // a shipping route if it finishes in time.
+        args.push("--fast".to_string());
     }
     args
 }
@@ -383,7 +407,7 @@ pub fn route(request: &RouteRequest) -> Result<Candidate, RouterFailure> {
     check_baseline(request)?;
     let argv = build_command(request, &python, &helper, &repo);
     let start = std::time::Instant::now();
-    let invocation = crate::process::run(
+    let invocation = crate::process::run_in_process_group(
         &python,
         &argv,
         request.limits.wall_clock,
@@ -407,7 +431,31 @@ pub fn route(request: &RouteRequest) -> Result<Candidate, RouterFailure> {
     if let Some(parent) = log_path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
-    let _ = std::fs::write(&log_path, invocation.combined_output());
+    // Append, not replace: a retry writes the same path, and a run killed
+    // before it printed anything must not erase the attempt before it.
+    if let Ok(mut log) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&log_path)
+    {
+        use std::io::Write as _;
+        let header = format!(
+            "=== attempt: ordering {}, wall budget {}s, {} ===\n",
+            request
+                .kicad_routing_tools
+                .ordering
+                .as_deref()
+                .unwrap_or("default"),
+            request.limits.wall_clock.as_secs(),
+            if invocation.timed_out {
+                "timed out"
+            } else {
+                "finished"
+            },
+        );
+        let _ = log.write_all(header.as_bytes());
+        let _ = log.write_all(invocation.combined_output().as_bytes());
+    }
 
     let report = read_report(&request.krt_stats_path());
     let mut settings = BTreeMap::new();
@@ -433,6 +481,10 @@ pub fn route(request: &RouteRequest) -> Result<Candidate, RouterFailure> {
     settings.insert(
         "wall_clock_secs".to_string(),
         request.limits.wall_clock.as_secs().to_string(),
+    );
+    settings.insert(
+        "fast".to_string(),
+        request.kicad_routing_tools.fast.to_string(),
     );
     // Discovery ran KRT's own capability manifest before this point, so the
     // run record can say the checkout was verified rather than merely found.
@@ -620,9 +672,29 @@ pub fn statistics_from(
                 .map_or_else(|| "unknown".to_string(), |n| n.to_string()),
         );
         findings.insert(
+            "via_cost".to_string(),
+            report
+                .via_cost
+                .clone()
+                .unwrap_or_else(|| "unknown".to_string()),
+        );
+        findings.insert(
+            "requested_via_cost".to_string(),
+            report
+                .requested_via_cost
+                .map_or_else(|| "none".to_string(), |cost| cost.to_string()),
+        );
+        findings.insert(
             "claimed_via_in_pad".to_string(),
             report.via_in_pad.count.to_string(),
         );
+        if report.fast.unwrap_or(false) {
+            findings.insert("fast_mode".to_string(), "true".to_string());
+            findings.insert(
+                "quick_level".to_string(),
+                report.quick_level.unwrap_or(0).to_string(),
+            );
+        }
         let below = report.below_floor();
         findings.insert(
             "rules_below_board_floor".to_string(),
@@ -813,6 +885,8 @@ mod tests {
                 same_net_pad_clearance_mm: 0.25,
                 strict_sizes: true,
                 ordering: None,
+                via_cost: None,
+                fast: false,
             },
             ..request()
         };
@@ -1112,6 +1186,80 @@ mod tests {
         assert!(argv(&strict).contains("--same-net-pad-clearance 0.1000"));
     }
 
+    /// absmach/synth#434: a board without `requires via_in_pad` gets a
+    /// positive same-net pad clearance and no via-in-pad permission.
+    #[test]
+    fn a_board_without_via_in_pad_never_permits_one() {
+        let args = argv(&request());
+        assert!(!args.contains("--same-net-pad-clearance -1"), "{args}");
+        assert!(!args.contains("--allow-via-in-pad"), "{args}");
+    }
+
+    #[test]
+    fn a_requested_via_cost_reaches_the_helper() {
+        let mut costed = request();
+        costed.kicad_routing_tools.via_cost = Some(250);
+        assert!(
+            argv(&costed).contains("--via-cost 250"),
+            "{}",
+            argv(&costed)
+        );
+        // Absent, the helper keeps its own 1000-then-default ladder.
+        assert!(!argv(&request()).contains("--via-cost"));
+    }
+
+    /// Fast mode is explicit: the adapter asks the helper for one quick pass
+    /// and does not put its own via-cost ladder on top of it.
+    #[test]
+    fn a_fast_request_asks_for_one_quick_pass() {
+        let mut fast = request();
+        fast.kicad_routing_tools.fast = true;
+        let joined = argv(&fast);
+        assert!(joined.contains("--fast"), "{joined}");
+        assert!(
+            !joined.contains("--via-cost"),
+            "the helper must not run its via-cost ladder in fast mode: {joined}"
+        );
+        assert!(
+            !argv(&request()).contains("--fast"),
+            "the default route stays a shipping route"
+        );
+    }
+
+    #[test]
+    fn a_fast_report_records_the_quick_level() {
+        let report: KrtReport = serde_json::from_str(
+            r#"{"successful": 7, "failed": 2, "fast": true, "quick_level": 2}"#,
+        )
+        .expect("parses");
+        assert_eq!(report.fast, Some(true));
+        assert_eq!(report.quick_level, Some(2));
+        let findings = statistics_from(None, Some(&report)).engine_findings;
+        assert_eq!(findings.get("fast_mode").map(String::as_str), Some("true"));
+        assert_eq!(findings.get("quick_level").map(String::as_str), Some("2"));
+    }
+
+    #[test]
+    fn the_route_report_records_the_requested_and_used_via_cost() {
+        let report: KrtReport = serde_json::from_str(
+            r#"{"successful": 2, "failed": 0, "total_vias": 7, "requested_via_cost": 250, "via_cost": "250"}"#,
+        )
+        .expect("parses");
+        let statistics = statistics_from(None, Some(&report));
+        let finding = |key: &str| statistics.engine_findings.get(key).cloned();
+        assert_eq!(finding("requested_via_cost").as_deref(), Some("250"));
+        assert_eq!(finding("via_cost").as_deref(), Some("250"));
+        assert_eq!(finding("claimed_total_vias").as_deref(), Some("7"));
+        let unrequested = statistics_from(None, Some(&KrtReport::default()));
+        assert_eq!(
+            unrequested
+                .engine_findings
+                .get("requested_via_cost")
+                .map(String::as_str),
+            Some("none")
+        );
+    }
+
     #[test]
     fn the_engine_is_handed_the_baseline_and_writes_a_tagged_candidate() {
         let args = build_command(
@@ -1277,5 +1425,43 @@ mod tests {
         assert!(statistics.engine_findings.is_empty());
         assert_eq!(statistics.open_nets, 0);
         assert_eq!(statistics.open_net_names.len(), 0);
+    }
+
+    /// Each attempt runs in the same output directory, so the session log it
+    /// writes must not erase the attempt before it.
+    #[cfg(unix)]
+    #[test]
+    fn each_route_attempt_appends_to_the_session_log() {
+        let (mut request, dir) = with_baseline(&grid_pads(1, 2, 2.54));
+        let repo = dir.join("krt");
+        std::fs::create_dir_all(repo.join("py_router")).expect("fake checkout");
+        std::fs::write(repo.join("py_router/route.py"), "").expect("entrypoint");
+        let python = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stub-python.sh");
+        request.tools = crate::tools::ToolPaths {
+            krt_repo: Some(repo),
+            krt_python: Some(python),
+            ..crate::tools::ToolPaths::default()
+        };
+        request.limits.wall_clock = std::time::Duration::from_secs(5);
+        let mode = dir.join("stub-mode");
+
+        std::fs::write(&mode, "first").expect("first mode");
+        let _ = route(&request);
+
+        std::fs::write(&mode, "second").expect("second mode");
+        request.limits.wall_clock = std::time::Duration::from_millis(300);
+        let _ = route(&request);
+
+        let log_path = request.session_log_path();
+        let after_second = std::fs::read_to_string(&log_path).expect("session log after two runs");
+        assert!(after_second.contains("first run output"), "{after_second}");
+        assert!(after_second.contains("second run output"), "{after_second}");
+
+        std::fs::write(&mode, "silent").expect("silent mode");
+        let _ = route(&request);
+        let after_kill = std::fs::read_to_string(&log_path).expect("session log after the kill");
+        assert!(after_kill.contains("first run output"), "{after_kill}");
+        assert!(after_kill.contains("second run output"), "{after_kill}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

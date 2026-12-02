@@ -19,6 +19,7 @@ fn empty_board() -> Board {
     Board {
         outline: None,
         schematic_overflow: None,
+        placement_spacing_nm: None,
         schematic_paper: None,
         groups: Vec::new(),
         legends: false,
@@ -28,12 +29,15 @@ fn empty_board() -> Board {
         manufacturer: None,
         revision: None,
         company: None,
+        waivers: Vec::new(),
+        claims: Vec::new(),
         components: Vec::new(),
         nets: Vec::new(),
         diff_pairs: Vec::new(),
         notes: vec![],
         keepouts: Vec::new(),
         no_connects: Vec::new(),
+        ground_domains: Vec::new(),
         stackup: None,
         netclasses: vec![],
         buses: vec![],
@@ -233,6 +237,7 @@ fn decoupling_board() -> Board {
     Board {
         outline: None,
         schematic_overflow: None,
+        placement_spacing_nm: None,
         schematic_paper: None,
         groups: Vec::new(),
         legends: false,
@@ -242,6 +247,8 @@ fn decoupling_board() -> Board {
         manufacturer: None,
         revision: None,
         company: None,
+        waivers: Vec::new(),
+        claims: Vec::new(),
         components: vec![
             Component {
                 id: ComponentId(0),
@@ -295,6 +302,7 @@ fn decoupling_board() -> Board {
         notes: vec![],
         keepouts: Vec::new(),
         no_connects: Vec::new(),
+        ground_domains: Vec::new(),
         stackup: None,
         netclasses: vec![],
         buses: vec![],

@@ -20,7 +20,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use synth_ir::{Board, ComponentId, PinId};
+use synth_ir::{Board, ComponentId, NetId, PinId};
 
 use crate::route::{
     FLAG_CHAR_MM, FLAG_H_MM, FLAG_PAD_MM, LABEL_STUB_MM, LabelPlan, net_label_plan, pin_terminal_xy,
@@ -80,6 +80,21 @@ pub(crate) fn clear_net_labels(board: &Board, layout: &mut Layout, from: usize) 
         .map(|l| (l.component, l.pin))
         .collect();
     let bare = bare_pin_stubs(board, &placements, &labelled);
+    // Routed wires are obstacles for a label's text too: a flag drawn on its
+    // own net's wire puts the wire through the text (absmach/synth#203). The
+    // label's own stub is not in `layout.wires` (the exporter draws it from
+    // the plan), so only real copper is counted. A stub may meet a wire of its
+    // own net (that is the connection); meeting a foreign net's wire would join
+    // two nets, so that spot is refused.
+    let wires: Vec<(NetId, Rect)> = layout
+        .wires
+        .iter()
+        .flat_map(|wire| {
+            wire.points
+                .windows(2)
+                .map(move |seg| (wire.net, wire_box(seg[0], seg[1])))
+        })
+        .collect();
     let mut taken: Vec<Pieces> = Vec::new();
     let mut spots = Vec::with_capacity(layout.net_labels.len());
     for (index, label) in layout.net_labels.iter().enumerate() {
@@ -92,8 +107,15 @@ pub(crate) fn clear_net_labels(board: &Board, layout: &mut Layout, from: usize) 
                 let Some(mine) = place(label, spot) else {
                     continue;
                 };
-                let Some(cost) = overlap_cost(&mine, label.component, &parts, &taken, &ahead)
-                else {
+                let Some(cost) = overlap_cost(
+                    &mine,
+                    label.component,
+                    label.net,
+                    &parts,
+                    &taken,
+                    &ahead,
+                    &wires,
+                ) else {
                     continue;
                 };
                 if best.is_none_or(|(least, _)| cost < least) {
@@ -133,9 +155,11 @@ fn candidates() -> impl Iterator<Item = LabelSpot> {
 fn overlap_cost(
     mine: &Pieces,
     owner: ComponentId,
+    net: NetId,
     parts: &[(ComponentId, Rect)],
     taken: &[Pieces],
     ahead: &[&Pieces],
+    wires: &[(NetId, Rect)],
 ) -> Option<f64> {
     let others = || taken.iter().chain(ahead.iter().copied());
     let on_part = parts
@@ -147,7 +171,10 @@ fn overlap_cost(
             .iter()
             .any(|o| mine.wire.iter().any(|w| overlap(*o, *w, 0.0)))
     });
-    if on_part || wires_meet {
+    let on_foreign_wire = wires
+        .iter()
+        .any(|(id, wire)| *id != net && mine.wire.iter().any(|stub| overlap(*stub, *wire, 0.0)));
+    if on_part || wires_meet || on_foreign_wire {
         return None;
     }
     let flags = parts
@@ -163,7 +190,21 @@ fn overlap_cost(
                 || mine.wire.iter().any(|w| overlap(other.flag, *w, 0.0))
         })
         .count();
-    Some(on_flags + crossings as f64 * FLAG_H_MM * FLAG_H_MM)
+    let on_wires: f64 = wires
+        .iter()
+        .map(|(_, wire)| overlap_area(*wire, mine.flag, 0.0))
+        .sum();
+    Some(on_flags + on_wires + crossings as f64 * FLAG_H_MM * FLAG_H_MM)
+}
+
+/// The rectangle a wire segment covers, widened by [`WIRE_HALF_MM`].
+fn wire_box(a: (f64, f64), b: (f64, f64)) -> Rect {
+    (
+        a.0.min(b.0) - WIRE_HALF_MM,
+        a.1.min(b.1) - WIRE_HALF_MM,
+        a.0.max(b.0) + WIRE_HALF_MM,
+        a.1.max(b.1) + WIRE_HALF_MM,
+    )
 }
 
 fn flag_width(text: &str) -> f64 {
@@ -281,4 +322,45 @@ fn part_boxes(
         ));
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A label whose stub runs from (0, 10) to its flag at x 10..20, both as
+    /// the widened boxes `pieces` keeps.
+    fn label() -> Pieces {
+        Pieces {
+            flag: (10.0, 9.0, 20.0, 11.0),
+            wire: vec![wire_box((0.0, 10.0), (10.0, 10.0))],
+        }
+    }
+
+    /// A stub that meets a foreign net's wire is refused: the touch would join
+    /// the two nets (absmach/synth#203).
+    #[test]
+    fn a_label_stub_meeting_a_foreign_wire_is_refused() {
+        let foreign = vec![(NetId(2), wire_box((5.0, 0.0), (5.0, 20.0)))];
+        assert!(
+            overlap_cost(&label(), ComponentId(0), NetId(1), &[], &[], &[], &foreign).is_none()
+        );
+    }
+
+    /// The same crossing on the label's own net is the connection it names.
+    #[test]
+    fn a_label_stub_meeting_its_own_net_wire_is_allowed() {
+        let own = vec![(NetId(1), wire_box((5.0, 0.0), (5.0, 20.0)))];
+        assert!(overlap_cost(&label(), ComponentId(0), NetId(1), &[], &[], &[], &own).is_some());
+    }
+
+    /// A routed wire under the flag costs the spot even when the stub is clear,
+    /// so a later pass moves the text off its own copper.
+    #[test]
+    fn a_wire_under_the_flag_costs_the_spot() {
+        let own = vec![(NetId(1), wire_box((10.0, 10.0), (20.0, 10.0)))];
+        let cost =
+            overlap_cost(&label(), ComponentId(0), NetId(1), &[], &[], &[], &own).expect("own net");
+        assert!(cost > 0.0, "the wire under the flag must cost: {cost}");
+    }
 }

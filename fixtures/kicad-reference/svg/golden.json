@@ -1,9 +1,9 @@
 {
   "ref_battery_charger": {
-    "sha256": "a2eab393e289fc4b63babb32cc93194b0fe842c50e8ddc82ff1586fe9001e2ad",
+    "sha256": "866e4efa52c57646b49a114d8d110ce5d23ff3f850a114895667220a769c66ae",
     "width": "297.0022mm",
     "height": "210.0072mm",
-    "paths": 6801,
+    "paths": 6802,
     "texts": 214,
     "distinct_texts": 132
   },
@@ -16,31 +16,31 @@
     "distinct_texts": 192
   },
   "ref_ldo_sensor": {
-    "sha256": "ea9b96ba8fe30f5e96583443942e342a6f229dc1faac0a63bbbced405452f622",
+    "sha256": "47de1d3b8281d50125f320391e3593db675323821d8ad97ff103d865e536cad9",
     "width": "297.0022mm",
     "height": "210.0072mm",
-    "paths": 4019,
-    "texts": 115,
+    "paths": 4641,
+    "texts": 135,
     "distinct_texts": 94
   },
   "ref_led_driver": {
-    "sha256": "5e033e2c6bc71f4d4dbf142db86e3cd46b3b9d26c541e9ffb04c97bd83ec9b6c",
+    "sha256": "cf0d9d1cff2d22acd883882e4af8ce7a6525d71fdf8d44b9425ce4bdc5fe98ff",
     "width": "297.0022mm",
     "height": "210.0072mm",
-    "paths": 8690,
+    "paths": 8688,
     "texts": 211,
     "distinct_texts": 188
   },
   "ref_secure_element": {
-    "sha256": "ca802b814a459a4ba5256b95094e229a8d118b62a1614b70bae47bccdacc32d6",
+    "sha256": "f037f8f0939953dddf9db7ed8f1f95bdb363d8fb5ef4d860790ce9f16ea03a80",
     "width": "297.0022mm",
     "height": "210.0072mm",
-    "paths": 9943,
-    "texts": 243,
+    "paths": 14674,
+    "texts": 351,
     "distinct_texts": 202
   },
   "ref_spi_flash": {
-    "sha256": "8e647d6e5e8d2c5f8eae6d849867960eb820436d97253d64a79bb5dda1329bd7",
+    "sha256": "f50c1207af530b6eed81bd29781882077b09dc63aa607e5b4a98bb4b62b58bb5",
     "width": "297.0022mm",
     "height": "210.0072mm",
     "paths": 9252,
@@ -48,34 +48,34 @@
     "distinct_texts": 204
   },
   "ref_uart_bridge": {
-    "sha256": "7e9e488de654ce53498141ccc80ecd744943e0a611635899dba8ba0b20ac2f62",
+    "sha256": "f97c816faa9e18302859b54e91e17c6f2fd5a2af617ef3c9eff4c0410f6ddf43",
     "width": "419.9890mm",
     "height": "297.0022mm",
-    "paths": 18170,
+    "paths": 18190,
     "texts": 448,
     "distinct_texts": 314
   },
   "ref_usb_cdc": {
-    "sha256": "f540ec05e464fb2dda88868ac479683e087a38d1d3a593b3ea4c1adaf3faabc7",
+    "sha256": "422afb40b9e434d1265af34dc96fe8ac292bf33fc08c4d62e46442ce56c29439",
     "width": "419.9890mm",
     "height": "297.0022mm",
-    "paths": 11328,
+    "paths": 11329,
     "texts": 299,
     "distinct_texts": 240
   },
   "secure_tracker": {
-    "sha256": "340e0aefddb7e8b7765bdfdfb4ea1eb7cb3eceac7ea9923975528e0268411a94",
+    "sha256": "1ac69fa89e89fcadf56d7200ab18755cab468702b2421ca1e9349e58d7797719",
     "width": "419.9890mm",
     "height": "297.0022mm",
-    "paths": 26232,
-    "texts": 700,
+    "paths": 31114,
+    "texts": 811,
     "distinct_texts": 461
   },
   "sensor_logger": {
-    "sha256": "4c8eb96a4eb8199d05a6b64715ff823972d48ffc5b80a01cadea3ae334398e19",
+    "sha256": "bb2fda381e2bcd683f515b12dd0b95bb74bbc7077932dee3e950634e91a926d7",
     "width": "297.0022mm",
     "height": "210.0072mm",
-    "paths": 13189,
+    "paths": 13219,
     "texts": 389,
     "distinct_texts": 223
   }

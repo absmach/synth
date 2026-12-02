@@ -269,6 +269,15 @@ pub struct SidecarPlacement {
     pub dx: f64,
     #[serde(default)]
     pub dy: f64,
+    /// The board side a footprint goes on, `"top"` (the default) or
+    /// `"bottom"`. Only a placement sidecar reads it, and only for a
+    /// single-pad footprint on its origin (a test point): the exporter
+    /// mirrors the footprint and moves it to the `B.` layers. The placer
+    /// warns about any other value and keeps the part on top; a strict type
+    /// here would make one misspelt side drop the whole sidecar, because
+    /// [`SidecarLayout::load_from_file`] reads a parse error as no file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layer: Option<String>,
 }
 
 /// A design's say over one part's silkscreen reference label.
@@ -488,6 +497,7 @@ mod tests {
         sidecar.merge_override(
             "U1".into(),
             SidecarPlacement {
+                layer: None,
                 x: 18.0,
                 y: 20.0,
                 rotation: 0,
@@ -503,6 +513,7 @@ mod tests {
         sidecar.merge_override(
             "U1".into(),
             SidecarPlacement {
+                layer: None,
                 x: 5.0,
                 y: 5.0,
                 rotation: 0,
@@ -525,6 +536,7 @@ mod tests {
         sidecar.merge_override(
             "C1".into(),
             SidecarPlacement {
+                layer: None,
                 x: 12.0,
                 y: 8.0,
                 rotation: 0,
@@ -635,6 +647,7 @@ hide = true
         Board {
             outline: None,
             schematic_overflow: None,
+            placement_spacing_nm: None,
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -644,6 +657,8 @@ hide = true
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
             components: pairs
                 .iter()
                 .enumerate()
@@ -667,6 +682,7 @@ hide = true
             notes: Vec::new(),
             keepouts: Vec::new(),
             no_connects: Vec::new(),
+            ground_domains: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],
@@ -700,6 +716,7 @@ hide = true
 
     fn override_at(sheet: Option<&str>, x: f64, y: f64) -> SidecarPlacement {
         SidecarPlacement {
+            layer: None,
             x,
             y,
             rotation: 0,
@@ -778,6 +795,7 @@ mod forced_label_tests {
         Board {
             outline: None,
             schematic_overflow: None,
+            placement_spacing_nm: None,
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -787,6 +805,8 @@ mod forced_label_tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
             components: vec![comp(0, "R1"), comp(1, "R2")],
             nets: vec![Net {
                 id: NetId(0),
@@ -811,6 +831,7 @@ mod forced_label_tests {
             notes: Vec::new(),
             keepouts: Vec::new(),
             no_connects: Vec::new(),
+            ground_domains: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],
@@ -936,6 +957,7 @@ mod forced_label_tests {
         legacy.merge_override(
             "L1".into(),
             SidecarPlacement {
+                layer: None,
                 x: 63.5,
                 y: 12.0,
                 rotation: 0,
@@ -1004,6 +1026,7 @@ mod forced_label_tests {
             s.merge_override(
                 refdes.into(),
                 SidecarPlacement {
+                    layer: None,
                     x,
                     y: 12.0,
                     rotation: 0,

@@ -1,0 +1,77 @@
+id = "mcp6022_sn"
+kind = "opamp"
+version = 0
+lifecycle = "active"
+description = "Microchip MCP6022 dual rail-to-rail op-amp, SOIC-8 surface-mount"
+mpn = "MCP6022-I/SN"
+lcsc_pn = "C7377"
+kicad_symbol = "Amplifier_Operational:MCP6022"
+kicad_footprint = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
+
+[footprint_dimensions]
+width_mm = 4.9
+height_mm = 3.9
+courtyard_margin_mm = 0.25
+
+[operating_conditions]
+min_voltage_v = 2.5
+max_voltage_v = 5.5
+max_current_ma = 50.0
+
+[[pins]]
+name = "out_a"
+number = "1"
+electrical_type = "analog"
+capabilities = ["analog_output"]
+unit = "A"
+
+[[pins]]
+name = "in_a_neg"
+number = "2"
+electrical_type = "analog"
+capabilities = ["analog_input"]
+unit = "A"
+
+[[pins]]
+name = "in_a_pos"
+number = "3"
+electrical_type = "analog"
+capabilities = ["analog_input"]
+unit = "A"
+
+[[pins]]
+name = "vss"
+number = "4"
+electrical_type = "power_input"
+
+[[pins]]
+name = "in_b_pos"
+number = "5"
+electrical_type = "analog"
+capabilities = ["analog_input"]
+unit = "B"
+
+[[pins]]
+name = "in_b_neg"
+number = "6"
+electrical_type = "analog"
+capabilities = ["analog_input"]
+unit = "B"
+
+[[pins]]
+name = "out_b"
+number = "7"
+electrical_type = "analog"
+capabilities = ["analog_output"]
+unit = "B"
+
+[[pins]]
+name = "vdd"
+number = "8"
+electrical_type = "power_input"
+
+[provenance]
+source = "authored"
+datasheet_url = "https://ww1.microchip.com/downloads/en/DeviceDoc/20001685E.pdf"
+revision = "MCP6021/2/3/4 Rev. E"
+reviewed_by = ""

@@ -83,3 +83,43 @@ class = "C"
 status = "experimental"
 skip_reason = "not run by this job: the route takes longer than the CI budget, so no verdict is asserted here. The committed package comes from the author's own export."
 rationale = "Multi-rail compute node (STM32F103C8, USB-C, a 4 A buck and three linear rails, four layers). Its package comes from the author's `synth export-kicad` run; the route takes longer than the CI budget, so the matrix does not run it. See its README for what is and is not claimed."
+
+[[board]]
+id = "ice40-bga-node"
+path = "qualification/class-c/ice40-bga-node/ice40_bga_node.synth"
+class = "C"
+status = "experimental"
+skip_reason = "not run by this job: the route takes longer than the CI budget, so no verdict is asserted here. The committed package comes from the author's own export."
+rationale = "iCE40HX4K in a 121-ball BGA with a USB-C power input and a programming header (six layers, via-in-pad escape). Its package comes from the author's `synth mcp` export. See its README for what is and is not claimed."
+
+[[board]]
+id = "ice40-hdmi-node"
+path = "qualification/class-c/ice40-hdmi-node/ice40_hdmi_node.synth"
+class = "C"
+status = "experimental"
+skip_reason = "not run by this job: the route takes longer than the CI budget, so no verdict is asserted here. The committed package comes from the author's own export."
+rationale = "HDMI TMDS node (iCE40HX4K, six layers, four TMDS pairs). Its package comes from the author's `synth mcp` exports; the route takes about 30 minutes, beyond the CI budget, so the matrix does not run it. See its README for what is and is not claimed."
+
+[[board]]
+id = "ice40-sdram-node"
+path = "qualification/class-c/ice40-sdram-node/ice40_sdram_node.synth"
+class = "C"
+status = "experimental"
+skip_reason = "not run by this job: the route takes longer than the CI budget, so no verdict is asserted here. The committed package comes from the author's own export."
+rationale = "iCE40HX4K with a 64 Mbit SDR SDRAM and a USB-C power input (six layers). Case 2 is claimed for the routing of the memory lines only; no controller has run on the board. Its package comes from the author's `synth mcp` export. See its README for what is and is not claimed."
+
+[[board]]
+id = "din-io"
+path = "qualification/class-d/din-io/din_io.synth"
+class = "D"
+status = "experimental"
+skip_reason = "not run by this job: the route takes longer than the CI budget, so no verdict is asserted here. The committed package comes from the author's own `synth check` (READY) and export."
+rationale = "DIN-rail 24 V I/O module (SYN-409): 8 digital inputs, 4 high-side outputs, 2 x 4-20 mA inputs, RS-485, SWD/UART service. Routed, DRC clean and 134/134 3D models; fabrication, DFM and human reviews remain open."
+
+[[board]]
+id = "estop-negative"
+path = "qualification/class-d/estop-negative/estop_baseline.synth"
+class = "D"
+status = "experimental"
+skip_reason = "not run by this job: the route takes longer than the CI budget. The committed baseline package comes from the author's `synth check` (READY); the negative and experimental variants are claim-gate tests."
+rationale = "Dual-MCU, two-relay safety monitor (SYN-410). Baseline routes and DRC passes; an unsupported SIL claim is rejected with E-SYNTH-CLAIM-001, and the experimental claim is W-SYNTH-CLAIM-002 with an untrusted release. No functional-safety evidence is claimed."

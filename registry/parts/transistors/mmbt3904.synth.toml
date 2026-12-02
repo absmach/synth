@@ -1,0 +1,40 @@
+id = "mmbt3904"
+kind = "transistor"
+version = 0
+lifecycle = "active"
+description = "onsemi MMBT3904 NPN 40 V 200 mA small-signal transistor, SOT-23 surface-mount"
+mpn = "MMBT3904LT1G"
+lcsc_pn = "C20526"
+kicad_symbol = "Transistor_BJT:MMBT3904"
+kicad_footprint = "Package_TO_SOT_SMD:SOT-23"
+
+[footprint_dimensions]
+width_mm = 3.0
+height_mm = 1.4
+courtyard_margin_mm = 0.25
+
+[operating_conditions]
+min_voltage_v = 0.0
+max_voltage_v = 40.0
+max_current_ma = 200.0
+
+[[pins]]
+name = "base"
+number = "1"
+electrical_type = "input"
+
+[[pins]]
+name = "emitter"
+number = "2"
+electrical_type = "passive"
+
+[[pins]]
+name = "collector"
+number = "3"
+electrical_type = "passive"
+
+[provenance]
+source = "authored"
+datasheet_url = "https://www.onsemi.com/pdf/datasheet/mmbt3904lt1-d.pdf"
+revision = "MMBT3904LT1/D Rev. 12"
+reviewed_by = ""
