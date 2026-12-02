@@ -328,7 +328,10 @@ pub fn build_pcb(
         if has_power_plane && board.layers >= 4 {
             (vec!["F.Cu", "B.Cu"], power_plane_layers(board))
         } else {
-            (ground_plane_layers(board.layers), Vec::new())
+            (
+                ground_plane_layers(board.layers, hdi_signal_inners(board)),
+                Vec::new(),
+            )
         };
 
     for (plane_index, (pcb_net, net_name, net_id)) in plane_nets.iter().enumerate() {
@@ -463,7 +466,7 @@ pub fn build_pcb(
     // component whose refdes or kind matches the keepout's own name. An
     // explicit anchor that resolves to nothing is an error: a rule area in
     // the wrong place is worse than none.
-    let all_layers = ground_plane_layers(board.layers);
+    let all_layers = copper_layers(board.layers);
     for (index, keepout) in board.keepouts.iter().enumerate() {
         let Some(radius) = keepout.radius else {
             continue;
@@ -720,15 +723,26 @@ fn ordered_vias(vias: &[synth_pcb::Via]) -> Vec<&synth_pcb::Via> {
     ordered
 }
 
-fn ground_plane_layers(layer_count: u32) -> Vec<&'static str> {
+fn ground_plane_layers(layer_count: u32, hdi: bool) -> Vec<&'static str> {
     match layer_count {
         4 => vec!["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"],
-        // A 6-layer board keeps In2/In3 free for signal routing; In1/In4 are
-        // the ground planes. Flooding all four inner layers would leave the
-        // fine-pitch escapes nowhere to go.
-        6 => vec!["F.Cu", "In1.Cu", "In4.Cu", "B.Cu"],
+        // An HDI 6-layer board keeps In2/In3 free for signal routing; In1/In4
+        // are the ground planes. Flooding all four inner layers would leave the
+        // fine-pitch escapes nowhere to go. Any other 6-layer board keeps the
+        // established behaviour: ground on every layer.
+        6 if hdi => vec!["F.Cu", "In1.Cu", "In4.Cu", "B.Cu"],
+        6 => vec!["F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"],
         _ => vec!["F.Cu", "B.Cu"],
     }
+}
+
+/// Whether the board declares the `jlc-hdi` process, the one whose 6-layer
+/// stackup keeps In2/In3 for signals.
+fn hdi_signal_inners(board: &Board) -> bool {
+    board
+        .manufacturer
+        .as_deref()
+        .is_some_and(|name| name.eq_ignore_ascii_case("jlc-hdi"))
 }
 
 /// Every copper layer, for rules that must apply to signal inner layers too
@@ -5470,14 +5484,16 @@ mod tests {
     #[test]
     fn six_layer_ground_planes_leave_the_signal_inner_layers_free() {
         assert_eq!(
-            ground_plane_layers(6),
+            ground_plane_layers(6, true),
             vec!["F.Cu", "In1.Cu", "In4.Cu", "B.Cu"]
         );
+        // Without `jlc-hdi` a 6-layer board floods every layer, as before.
+        assert_eq!(ground_plane_layers(6, false), copper_layers(6));
         assert_eq!(
-            ground_plane_layers(4),
+            ground_plane_layers(4, true),
             vec!["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"]
         );
-        assert_eq!(ground_plane_layers(2), vec!["F.Cu", "B.Cu"]);
+        assert_eq!(ground_plane_layers(2, false), vec!["F.Cu", "B.Cu"]);
         // The mounting-hole keepout still has to cover the signal inners.
         assert_eq!(
             copper_layers(6),

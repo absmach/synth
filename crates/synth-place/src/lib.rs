@@ -280,7 +280,7 @@ fn inverse_rotation(rotation: Rotation) -> Rotation {
 /// across the board's X axis, so any part with a resolvable footprint can sit
 /// on the bottom. A value other than `top` or `bottom` warns and keeps the
 /// part on top.
-fn sidecar_layer(comp: &synth_ir::Component, layer: Option<&str>) -> Layer {
+pub fn sidecar_layer(comp: &synth_ir::Component, layer: Option<&str>) -> Layer {
     let Some(layer) = layer else {
         return Layer::Top;
     };

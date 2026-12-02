@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use serde_json::json;
 use thiserror::Error;
 
-use synth_geometry::{Layer, Point, Rect, Rotation, mm_to_nm};
+use synth_geometry::{Point, Rect, Rotation, mm_to_nm};
 use synth_ir::Board;
 
 use crate::bom;
@@ -382,16 +382,43 @@ fn placement_from_sidecar(
                 270 => Rotation::TwoSeventy,
                 _ => Rotation::Zero,
             },
-            layer: Layer::Top,
+            layer: synth_place::sidecar_layer(comp, sc.layer.as_deref()),
         });
     }
     Some(synth_place::Placement {
-        board_outline: Rect::new(
-            Point::new(0, 0),
-            Point::new(mm_to_nm(100.0), mm_to_nm(80.0)),
-        ),
+        board_outline: sidecar_envelope(board, sidecar, &components),
         components,
     })
+}
+
+/// The board envelope for a sidecar-driven placement: the declared `outline`
+/// first, then the extent of the sidecar's outline polygon, then the extent of
+/// the placed part centres.
+fn sidecar_envelope(
+    board: &Board,
+    sidecar: &synth_layout::sidecar::SidecarLayout,
+    components: &[synth_place::ComponentPlacement],
+) -> Rect {
+    if let Some(outline) = board.outline.as_ref() {
+        return Rect::new(
+            Point::new(0, 0),
+            Point::new(outline.width.0, outline.height.0),
+        );
+    }
+    let points: Vec<Point> = if sidecar.outline.is_empty() {
+        components.iter().map(|c| c.center).collect()
+    } else {
+        sidecar
+            .outline
+            .iter()
+            .map(|p| Point::new(mm_to_nm(p.x), mm_to_nm(p.y)))
+            .collect()
+    };
+    let min_x = points.iter().map(|p| p.x_nm).min().unwrap_or(0);
+    let min_y = points.iter().map(|p| p.y_nm).min().unwrap_or(0);
+    let max_x = points.iter().map(|p| p.x_nm).max().unwrap_or(0);
+    let max_y = points.iter().map(|p| p.y_nm).max().unwrap_or(0);
+    Rect::new(Point::new(min_x, min_y), Point::new(max_x, max_y))
 }
 
 /// Write the PCB-side artifacts only: project, DRC rules, `.kicad_pcb`, BOM
@@ -2291,6 +2318,79 @@ mod tests {
             board_outline: Rect::new(Point::new(0, 0), Point::new(mm_to_nm(60.0), mm_to_nm(30.0))),
             components,
         }
+    }
+
+    fn sidecar_entry(
+        x: f64,
+        y: f64,
+        layer: Option<&str>,
+    ) -> synth_layout::sidecar::SidecarPlacement {
+        synth_layout::sidecar::SidecarPlacement {
+            x,
+            y,
+            rotation: 0,
+            sheet: None,
+            source: synth_layout::sidecar::OverrideSource::Agent,
+            priority: synth_layout::sidecar::OverridePriority::Hard,
+            timestamp: None,
+            relative_to: None,
+            dx: 0.0,
+            dy: 0.0,
+            layer: layer.map(str::to_string),
+        }
+    }
+
+    fn sidecar_for(board: &Board, layer: Option<&str>) -> synth_layout::sidecar::SidecarLayout {
+        let mut sidecar = synth_layout::sidecar::SidecarLayout::default();
+        for component in &board.components {
+            let layer = if component.refdes == "TP1" {
+                layer
+            } else {
+                None
+            };
+            sidecar
+                .components
+                .insert(component.refdes.clone(), sidecar_entry(10.0, 10.0, layer));
+        }
+        sidecar
+    }
+
+    /// A pinned sidecar placement honours a back-side test point and fits the
+    /// envelope to the sidecar outline, not a fixed 100 x 80 mm.
+    #[test]
+    fn sidecar_placement_keeps_the_layer_and_the_outline() {
+        let board = board_from(
+            "board \"tp\" {\n  layers 2\n  component U1: mcu \"rp2350\"\n  \
+             component TP1: testpoint \"testpoint_pad_1_5\"\n}\n",
+        );
+        let mut sidecar = sidecar_for(&board, Some("bottom"));
+        sidecar.outline = [(0.0, 0.0), (40.0, 0.0), (40.0, 25.0), (0.0, 25.0)]
+            .iter()
+            .map(|&(x, y)| synth_layout::sidecar::SidecarPoint { x, y })
+            .collect();
+        let placement = placement_from_sidecar(&board, &sidecar).expect("every part is pinned");
+        let tp = board.components.iter().find(|c| c.refdes == "TP1").unwrap();
+        let on = |id| {
+            placement
+                .components
+                .iter()
+                .find(|c| c.id == id)
+                .unwrap()
+                .layer
+        };
+        assert_eq!(on(tp.id), synth_geometry::Layer::Bottom);
+        assert_eq!(
+            placement.board_outline.width_nm(),
+            synth_geometry::mm_to_nm(40.0)
+        );
+        assert_eq!(
+            placement.board_outline.height_nm(),
+            synth_geometry::mm_to_nm(25.0)
+        );
+        // Without the sidecar layer the test point stays on top.
+        let top = placement_from_sidecar(&board, &sidecar_for(&board, None)).unwrap();
+        let tp_top = top.components.iter().find(|c| c.id == tp.id).unwrap();
+        assert_eq!(tp_top.layer, synth_geometry::Layer::Top);
     }
 
     fn outline_area_nm2(placement: &synth_place::Placement) -> u64 {

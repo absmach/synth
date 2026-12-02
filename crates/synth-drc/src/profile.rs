@@ -621,6 +621,7 @@ impl ManufacturerProfile {
     pub fn recognises_name(name: &str) -> bool {
         let lower = name.to_ascii_lowercase();
         [
+            Self::jlc_hdi().name,
             Self::jlc_advanced().name,
             Self::jlc_filled_via().name,
             Self::jlc_standard().name,
