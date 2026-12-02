@@ -580,7 +580,7 @@ expression: schematic
 	)
 	(symbol
 		(lib_id "Connector_Generic:Conn_01x04")
-		(at 124.46 40.64 0)
+		(at 104.14 33.02 0)
 		(unit 1)
 		(in_bom yes)
 		(on_board yes)
@@ -588,7 +588,7 @@ expression: schematic
 		(property
 			"Reference"
 			"J1"
-			(at 124.46 33.02 0)
+			(at 104.14 25.4 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -598,18 +598,17 @@ expression: schematic
 		(property
 			"Value"
 			"PZ254V-11-04P"
-			(at 128.27 41.91 0)
+			(at 104.14 20.32 0)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
-				(justify left)
 			)
 		)
 		(property
 			"Footprint"
 			"Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical"
-			(at 124.46 40.64 0)
+			(at 104.14 33.02 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -620,7 +619,7 @@ expression: schematic
 		(property
 			"Datasheet"
 			""
-			(at 124.46 40.64 0)
+			(at 104.14 33.02 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -631,7 +630,7 @@ expression: schematic
 		(property
 			"MPN"
 			"PZ254V-11-04P"
-			(at 124.46 40.64 0)
+			(at 104.14 33.02 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -642,7 +641,7 @@ expression: schematic
 		(property
 			"LCSC"
 			"C492403"
-			(at 124.46 40.64 0)
+			(at 104.14 33.02 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -653,7 +652,7 @@ expression: schematic
 	)
 	(symbol
 		(lib_id "Device:R_US")
-		(at 91.44 30.48 270)
+		(at 91.44 35.56 270)
 		(unit 1)
 		(in_bom yes)
 		(on_board yes)
@@ -661,7 +660,7 @@ expression: schematic
 		(property
 			"Reference"
 			"R1"
-			(at 91.44 25.94 90)
+			(at 91.44 31.02 90)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -671,18 +670,17 @@ expression: schematic
 		(property
 			"Value"
 			"(no value)"
-			(at 100.33 31.75 90)
+			(at 91.44 40.1 90)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
-				(justify left)
 			)
 		)
 		(property
 			"Footprint"
 			"Resistor_SMD:R_0603_1608Metric"
-			(at 91.44 30.48 0)
+			(at 91.44 35.56 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -693,7 +691,7 @@ expression: schematic
 		(property
 			"Datasheet"
 			""
-			(at 91.44 30.48 0)
+			(at 91.44 35.56 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -704,7 +702,7 @@ expression: schematic
 		(property
 			"MPN"
 			""
-			(at 91.44 30.48 0)
+			(at 91.44 35.56 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -715,7 +713,7 @@ expression: schematic
 		(property
 			"LCSC"
 			""
-			(at 91.44 30.48 0)
+			(at 91.44 35.56 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -726,7 +724,7 @@ expression: schematic
 	)
 	(symbol
 		(lib_id "Device:R_US")
-		(at 91.44 53.34 270)
+		(at 91.44 58.42 270)
 		(unit 1)
 		(in_bom yes)
 		(on_board yes)
@@ -735,7 +733,7 @@ expression: schematic
 		(property
 			"Reference"
 			"R2"
-			(at 91.44 48.8 90)
+			(at 91.44 53.88 90)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -745,18 +743,17 @@ expression: schematic
 		(property
 			"Value"
 			"(no value)"
-			(at 100.33 54.61 90)
+			(at 91.44 62.96 90)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
-				(justify left)
 			)
 		)
 		(property
 			"Footprint"
 			"Resistor_SMD:R_0603_1608Metric"
-			(at 91.44 53.34 0)
+			(at 91.44 58.42 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -767,7 +764,7 @@ expression: schematic
 		(property
 			"Datasheet"
 			""
-			(at 91.44 53.34 0)
+			(at 91.44 58.42 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -778,7 +775,7 @@ expression: schematic
 		(property
 			"MPN"
 			""
-			(at 91.44 53.34 0)
+			(at 91.44 58.42 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -789,7 +786,7 @@ expression: schematic
 		(property
 			"LCSC"
 			""
-			(at 91.44 53.34 0)
+			(at 91.44 58.42 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -872,96 +869,107 @@ expression: schematic
 	)
 	(wire
 		(pts
-			(xy 119.38 38.1)
-			(xy 95.25 38.1)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "e81b399f-aa9a-5ad3-b5c5-b267d855b44f")
-	)
-	(wire
-		(pts
-			(xy 95.25 38.1)
+			(xy 99.06 30.48)
 			(xy 95.25 30.48)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "437579b7-35b5-5da4-8ce4-d17a41ee0c65")
+		(uuid "e9723b56-851d-5391-8627-1a791b325f4e")
 	)
 	(wire
 		(pts
-			(xy 119.38 43.18)
-			(xy 95.25 43.18)
+			(xy 95.25 30.48)
+			(xy 95.25 35.56)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "38118ead-2c37-531f-a927-adcad772102e")
+		(uuid "7599112c-a301-59b6-85ac-72542b9335b7")
 	)
 	(wire
 		(pts
-			(xy 95.25 43.18)
-			(xy 95.25 53.34)
+			(xy 99.06 35.56)
+			(xy 97.79 35.56)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "23c65ef7-a16a-5d93-925f-f0e29de29289")
+		(uuid "4bab84d7-2802-555b-b149-924cb86c380c")
 	)
 	(wire
 		(pts
-			(xy 87.63 53.34)
-			(xy 85.09 53.34)
+			(xy 97.79 35.56)
+			(xy 97.79 58.42)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "f174709b-d415-59fa-9f77-453390ac780e")
+		(uuid "b92934ab-f70b-5909-be4d-a0493b85fab9")
 	)
 	(wire
 		(pts
-			(xy 85.09 53.34)
+			(xy 97.79 58.42)
+			(xy 95.25 58.42)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "5e8f8bda-58c5-5ecb-b8eb-0c179ad46a14")
+	)
+	(wire
+		(pts
+			(xy 87.63 58.42)
 			(xy 85.09 58.42)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "ba290cc0-08d0-5847-8828-e7bf054b5a6f")
+		(uuid "c7f099bc-300d-5132-859c-6f6fb57ba8a8")
 	)
 	(wire
 		(pts
 			(xy 85.09 58.42)
-			(xy 119.38 58.42)
+			(xy 85.09 41.91)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "a7cef78f-277f-5c88-bdc7-639172dd7a29")
+		(uuid "cbcc3d13-c193-56cb-ba38-56f2e877c417")
 	)
 	(wire
 		(pts
-			(xy 119.38 58.42)
-			(xy 119.38 45.72)
+			(xy 85.09 41.91)
+			(xy 99.06 41.91)
 		)
 		(stroke
 			(width 0)
 			(type default)
 		)
-		(uuid "c94789e9-ebdb-5986-b96b-d9009dc4525d")
+		(uuid "fdee0455-1c26-563a-a22f-51b1ef0bfbb2")
 	)
 	(wire
 		(pts
-			(xy 87.63 30.48)
-			(xy 82.55 30.48)
+			(xy 99.06 41.91)
+			(xy 99.06 38.1)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "4ad454d5-5776-5869-a4ee-a526d7e30fbb")
+	)
+	(wire
+		(pts
+			(xy 87.63 35.56)
+			(xy 82.55 35.56)
 		)
 		(stroke
 			(width 0)
@@ -972,7 +980,7 @@ expression: schematic
 	(global_label
 		"P2_R1"
 		(shape output)
-		(at 82.55 30.48 180)
+		(at 82.55 35.56 180)
 		(effects
 			(font
 				(size 1.15 1.15)
@@ -1006,8 +1014,8 @@ expression: schematic
 	)
 	(wire
 		(pts
-			(xy 119.38 40.64)
-			(xy 114.3 40.64)
+			(xy 99.06 33.02)
+			(xy 104.14 33.02)
 		)
 		(stroke
 			(width 0)
@@ -1015,15 +1023,26 @@ expression: schematic
 		)
 		(uuid "283652e7-0a13-5626-94d8-920be29b08ea")
 	)
+	(wire
+		(pts
+			(xy 104.14 33.02)
+			(xy 104.14 43.18)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "471707e7-c269-5e71-a17b-072abea20dc8")
+	)
 	(global_label
 		"P2"
 		(shape output)
-		(at 114.3 40.64 180)
+		(at 104.14 43.18 0)
 		(effects
 			(font
 				(size 1.15 1.15)
 			)
-			(justify right)
+			(justify left)
 		)
 		(uuid "8f2f231f-cad6-575f-a5b8-59af510b121f")
 	)
@@ -1086,7 +1105,7 @@ expression: schematic
 	)
 	(text
 		"Build"
-		(at 35.24 69.66 0)
+		(at 35.24 74.74 0)
 		(effects
 			(font
 				(size 2 2)
@@ -1097,7 +1116,7 @@ expression: schematic
 	)
 	(text
 		"Assemble at JLCPCB."
-		(at 35.24 73.66 0)
+		(at 35.24 78.74 0)
 		(effects
 			(font
 				(size 1 1)

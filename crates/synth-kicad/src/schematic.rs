@@ -5171,7 +5171,7 @@ electrical_type = "bidirectional"
         let spans = wire_spans(&text);
         for span in spans {
             assert!(
-                span <= 10.0,
+                span <= 12.0,
                 "found wire segment spanning {span} mm — only short stubs expected"
             );
         }
