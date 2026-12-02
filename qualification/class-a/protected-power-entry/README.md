@@ -40,6 +40,7 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | Track length            | 873.4 mm                                                                                                                                                                                                                                                                            |
 | Zones and planes        | GND pour on F.Cu and on B.Cu; four screw-head keepouts, one at each of `H1` to `H4`                                                                                                                                                                                                 |
 | Fab package             | [`fab/gerbers.zip`](fab/gerbers.zip), [`fab/bom.csv`](fab/bom.csv), [`fab/cpl.csv`](fab/cpl.csv); STEP model in [`models/protected_power_entry.step`](models/protected_power_entry.step); board in [`kicad/protected_power_entry.kicad_pcb`](kicad/protected_power_entry.kicad_pcb) |
+| 3D models               | Every part that KiCad's 3D library has a model for uses that model, through `${KICAD10_3DMODEL_DIR}`, so `models/` holds no copies of it. `models/` holds the file the library lacks (`Fuse_1812_4532Metric.step`, a simplified 1812 fuse body) and the board model `protected_power_entry.step`. `U1` (SOIC-8-1EP, 2.41 x 3.3 mm pad) has no body: KiCad 10's library has no model for that pad size. The board file reaches the vendored file by `${KIPRJMOD}/../models/`. |
 
 ### Checks
 

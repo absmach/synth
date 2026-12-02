@@ -37,6 +37,7 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | Track length            | 688.4 mm                                                                                                                                                                                                                                                |
 | Zones and planes        | One GND zone on each of the four copper layers, with no AGND/DGND split and no tie resistor. Four keepout zones cover the H1 to H4 screw heads.                                                                                                         |
 | Fab package             | `fab/gerbers.zip`, `fab/bom.csv`, `fab/cpl.csv`, `models/rtd_afe.step`. The KiCad, fab, image and STEP files are historical output from source revision `01a77d54`. The current tree does not route this board, so they are not reproducible from head. |
+| 3D models               | Every part that KiCad's 3D library has a model for uses that model, through `${KICAD10_3DMODEL_DIR}`, so `models/` holds no copies of it. `models/` holds the file the library lacks (`TYPE-C-31-M-12.step`, the HRO USB-C receptacle STEP from the SnapEDA download) and the board model `rtd_afe.step`. `U1` (VQFN-32) and `U2` (QFN-60) have no body: KiCad 10's library has no model for those pad sizes. The board file reaches the vendored file by `${KIPRJMOD}/../models/`. |
 
 ### Checks
 

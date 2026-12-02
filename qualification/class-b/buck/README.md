@@ -36,6 +36,7 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | Zones and planes        | One unsplit GND zone on each of the four copper layers; no analog or power ground split. Keepout zones at the `H1` and `H2` screw heads. No keepout under the switch node or the inductor. |
 | Placement               | `buck.placement.layout.toml` pins all 27 parts with hard priority.                                                                                                                         |
 | Fab package             | `fab/gerbers.zip`, `fab/bom.csv`, `fab/cpl.csv`, `models/buck.step` and `SHA256SUMS`                                                                                                       |
+| 3D models               | Every part that KiCad's 3D library has a model for uses that model, through `${KICAD10_3DMODEL_DIR}`, so `models/` holds no copies of it. `models/` holds the file the library lacks (`Fuse_1812_4532Metric.step`, a simplified 1812 fuse body) and the board model `buck.step`. The board file reaches the vendored file by `${KIPRJMOD}/../models/`. |
 | Export pin              | The committed KiCad files were exported with Synth commit `a79570cd`. An export from another Synth revision does not match `SHA256SUMS`.                                                   |
 
 ### Checks

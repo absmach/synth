@@ -50,6 +50,7 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | Zones and planes        | GND pour on F.Cu and on B.Cu; one keepout per mounting hole (`H1` to `H4` screw head) |
 | Via-in-pad              | Only on the `U1` exposed pad (pin 25). The fab must fill and cap it                   |
 | Fab package             | `fab/gerbers.zip`, `fab/bom.csv`, `fab/cpl.csv`; STEP in `models/usb_uart.step`       |
+| 3D models               | Every part that KiCad's 3D library has a model for uses that model, through `${KICAD10_3DMODEL_DIR}`, so `models/` holds no copies of it. `models/` holds the file the library lacks (`TYPE-C-31-M-12.step`, the HRO USB-C receptacle STEP from the SnapEDA download) and the board model `usb_uart.step`. The board file reaches the vendored file by `${KIPRJMOD}/../models/`. |
 
 ### Checks
 

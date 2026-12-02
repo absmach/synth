@@ -36,6 +36,7 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | Zones and planes        | GND pour on F.Cu and on B.Cu; keepout zones for the `H2` and `H3` screw heads (no tracks, vias or copper pour)                                                                                      |
 | Net classes             | `PWR` 0.5 mm, `V33` 0.4 mm, `GNDC` 0.4 mm and `SIG` 0.25 mm, declared in the source; `PWR`, `V33` and `SIG` declare `edge_rate slow`                                                                |
 | Fab package             | `fab/gerbers.zip` (copper, mask, paste, silkscreen, outline, drill and job file), `fab/bom.csv`, `fab/cpl.csv`; KiCad project in `kicad/`, STEP model in `models/`, images in `images/`             |
+| 3D models               | Every part that KiCad's 3D library has a model for uses that model, through `${KICAD10_3DMODEL_DIR}`, so `models/` holds no copies of it. `models/` holds the file the library lacks (`Fuse_1812_4532Metric.step`, a simplified 1812 fuse body) and the board model `i2c_sensor_node.step`. The board file reaches the vendored file by `${KIPRJMOD}/../models/`. |
 | Source                  | `i2c_sensor_node.synth` with the placement sidecar `i2c_sensor_node.placement.layout.toml`; made with `synth mcp` from a prompt and exported through the Synth MCP server (the `synth_export` tool) |
 
 ### Checks
