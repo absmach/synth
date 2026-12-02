@@ -38,8 +38,8 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | BOM lines           | 178: 164 parts plus 4 mounting holes and 10 test points, which are board features with no part |
 | Parts in the CPL    | 164 |
 | Nets                | 156 |
-| Track segments      | 4408, 11141 mm in total |
-| Vias                | 809: 526 of 0.25/0.1 mm, 196 of 0.6/0.1 mm, 80 of 0.6/0.3 mm, 6 of 0.3/0.1 mm and 1 of 0.4/0.1 mm |
+| Track segments      | 4403, 11133 mm in total |
+| Vias                | 807: 524 of 0.25/0.1 mm, 196 of 0.6/0.1 mm, 80 of 0.6/0.3 mm, 6 of 0.3/0.1 mm and 1 of 0.4/0.1 mm |
 | Zones and planes    | A `GND` pour on `F.Cu`, `In1.Cu`, `In4.Cu` and `B.Cu`. Supply nets are routed as tracks.                                                                                                              |
 | Fab package         | `fab/gerbers.zip` (18 files: 13 Gerber layers, two drill files, two drill maps and the job file), `fab/bom.csv` and `fab/cpl.csv`                                                                       |
 | 3D models           | `models/` holds the board model `cm4_carrier.step` and the five parts KiCad does not ship. The other parts use KiCad's own models through `${KICAD10_3DMODEL_DIR}` and are not vendored. The board file reaches the custom models by `${KIPRJMOD}/../models/`. |
@@ -51,13 +51,13 @@ The custom 3D models are `UDE_RB1-125B8G1A.step` (`J_ETH`), `Same_Sky_UJ2-ADH-3-
 
 | Check                                 | Result                                                         | Notes                                                                                                                                                                              |
 | ------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| KiCad DRC (10.0.7, `--refill-zones`)  | 0 errors, 0 unconnected, 0 warnings | Run on the committed `kicad/cm4_carrier.kicad_pcb`. |
+| KiCad DRC (10.0.7)                    | 0 errors, 0 unconnected, 0 warnings | Run on the committed `kicad/cm4_carrier.kicad_pcb` with and without `--refill-zones`: the zone fills in the file are current, so both give the same result. |
 | KiCad ERC (10.0.7)                    | 0 errors, 2 warnings | Run on the schematic exported from `cm4_carrier.synth`: one `lib_symbol_issues` (`Q1` Si2301CDS is not in KiCad's `Transistor_FET` library) and one `label_multiple_wires`. |
 | Synth ERC                             | 0 errors, 84 warnings, 2 info | `synth validate` reports 86 diagnostics, every one triaged and pinned by a test (26 benign, 42 tool limitation, 18 human sign-off); `synth dump-ir` lowers the source with no netlist errors (178 components, 156 nets). |
 | Synth sim (UVLO)                      | 2 PASS, 0 FAIL | `synth sim` on `cm4_carrier.sim.toml`: `uvlo_on` 1.22616 V and `uvlo_off` 1.13079 V inside the LMR33640 EN window. The deck sources `VIN_PROT` at 9.0 V directly; `Q1` is now the channel drop, not a diode drop, so the buck input sits close to it. |
 | Routing                               | All 156 nets routed | KiCadRoutingTools completed the nets touched by the netlist change on the committed copper; see Routing history below. |
 | Test points on the back side          | All ten on `B.Cu`, DRC clean | The nine kept points stayed where they were; `TP_HDMI_FLT` was placed on the back directly. |
-| Synth validate                        | Finishes, 0 errors | `synth validate` ran to completion in this checkout. `synth check --fab` was not re-run, so there is still no release verdict. |
+| Synth validate                        | Finishes, 0 errors | `synth validate` ran to completion in this checkout (release build, 136 s). `synth check --fab` was not re-run, so there is still no release verdict. |
 | Gerbers plotted from refilled zones   | Yes                                                            | Plotted with `kicad-cli pcb export gerbers` from the committed board.                                                                                                              |
 
 #### Routing history
@@ -93,7 +93,7 @@ The test points were first on the top side. They were moved to the back side **a
 
 | Item           | Status                                                          | Notes                                                                                                                                                                  |
 | -------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| BOM            | 26 lines sourced, 99 generic, 39 not sourced, 14 board features | Status as recorded in `fab/bom.csv`. The 103 generic lines are passives with no fixed part number. The 36 not-sourced lines have no LCSC number in the registry yet (for example `D1` SMAJ15A and the PRTR5V0U2X arrays). |
+| BOM            | 26 lines sourced, 99 generic, 39 not sourced, 14 board features | Status as recorded in `fab/bom.csv`. The 99 generic lines are passives with no fixed part number. The 39 not-sourced lines have no LCSC number in the registry yet (for example `D1` SMAJ15A and the PRTR5V0U2X arrays). |
 | Part pages     | Read in 2026-11                                                 | Stock is not firm and was not checked at order time.                                                                                                                   |
 | `J_BT1`        | Keystone 1058, LCSC number not found                            | Alternate QIJEY CR2032-BS-5-1 (C70379) has a different footprint.                                                                                                      |
 | `Y1`           | ECS-240-12-33Q-JES-TR, LCSC number not found                    | Pad map corrected to the ECS ECX-33Q datasheet: pads 1 and 3 are the crystal, pads 2 and 4 are ground.                                                                 |
@@ -111,7 +111,7 @@ The following is not verified by Synth, and this board has not been powered. The
 
 | Area                      | What is not verified                                                                                                                                                                                                                              |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Release path              | `synth validate` does not finish, so `synth check` and `synth check --fab` do not give a verdict. The Gerbers, BOM and placement files in `fab/` were made directly with `kicad-cli`. They are not release evidence: parts are unreviewed and the HDI via-in-pad fill is unconfirmed. |
+| Release path              | `synth validate` finishes (exit 0, 0 errors, about 2.5 minutes with a release build), but `synth check --fab` was not run and the route cannot be reproduced on `main`, so there is no release verdict. The Gerbers, BOM and placement files in `fab/` were made directly with `kicad-cli`. They are not release evidence: parts are unreviewed and the HDI via-in-pad fill is unconfirmed. |
 | Reproducibility           | There is no two-run determinism check, and the route cannot be re-run on the current `main` (see Routing history).                                                                                                                                 |
 | Power-up sequencing       | The power-good chain and the CM4 sequence are designed in, not simulated. No timing was measured.                                                                                                                                                  |
 | Signal integrity          | No eye diagram, no TDR, no compliance test for Ethernet, USB or HDMI. Synth's impedance estimate is a closed-form approximation, not a field solver.                                                                                              |

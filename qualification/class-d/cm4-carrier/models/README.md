@@ -40,6 +40,6 @@ KiCad's own stock 3D models (resistors, capacitors, ICs, headers, the FFC connec
 - SnapEDA `RB1-125BAG1A`: the 10/100 sibling, replaced by the exact-part model above.
 - The UJ2-ADH-3-TH (C6731588) is not on EasyEDA, so its model comes from the manufacturer (above).
 
-Not modelled, by design: the four mounting holes and the eleven test points are pads or holes with no body.
+Not modelled, by design: the four mounting holes and the ten test points are pads or holes with no body.
 
 The committed `cm4_carrier.kicad_pcb` still names the stock model paths for every part above, because the exporter has no custom-model path. The renders in the PR use a scratch copy of the PCB that points at these files with the offsets and rotations above.
