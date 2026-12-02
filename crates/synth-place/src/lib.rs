@@ -3081,24 +3081,23 @@ fn place_with_dimensions_rotated(
         Point::new(0, 0),
         Point::new(mm_to_nm(width_mm), mm_to_nm(height_mm)),
     );
-    let solve = |wrap_rings| {
-        place_with_outline(
-            board,
-            outline,
-            &courtyards_mm,
-            rotation_overrides,
-            false,
-            board_margin_mm(),
-            0,
-            &PinnedPlacements::new(),
-            SeedMode::Cem,
-            wrap_rings,
-        )
-    };
-    // One fixed canvas has no other rung to try. A request that fails as
-    // written retries with the passive fallback's whole-ring search before the
-    // failure is reported; a board that places keeps its placement.
-    let placement = solve(false).or_else(|first| solve(true).map_err(|_| first))?;
+    // A fixed canvas keeps the as-written fallback search. The whole-ring
+    // retry belongs to the tuning pass, so a canvas that fails is reported as
+    // before and the ladder moves on; enabling it here would let a rung that
+    // fails today place instead, changing which canvas wins for a board that
+    // already places on a later one.
+    let placement = place_with_outline(
+        board,
+        outline,
+        &courtyards_mm,
+        rotation_overrides,
+        false,
+        board_margin_mm(),
+        0,
+        &PinnedPlacements::new(),
+        SeedMode::Cem,
+        false,
+    )?;
 
     // `place_with_outline` tightens automatic outlines after solving. For an
     // explicit request, retain the requested rectangle only when the solved

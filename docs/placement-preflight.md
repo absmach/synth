@@ -84,11 +84,15 @@ is illegal, from eight compass and diagonal rays around its target at the
 dense canvas can leave one legal slot that no probe sees. When every rung of a
 solve pass has failed, the solve runs once more with the whole ring walked at
 the same pitch across the usable rectangle. A board that packed on any rung
-never reaches that second pass, so its placement is unchanged; a board that
-only places this way is reported as placed as written, with no hint relaxed
-and no canvas grown. The second pass is the price on a board that still fails,
-and the `tried` count in `E-SYNTH-PLACE-002` is the as-written pass's count, so
-it does not include the retry's probes.
+never reaches that second pass, so its placement is unchanged.
+
+A board that places on the retry may place on a later canvas or a relaxed hint
+level, and the report names that rung; a retry that lets a board place earlier
+than the ladder would have can therefore change that board's placement. The
+fixed-canvas path keeps the as-written search, so the ladder's rungs do not
+change. The second pass is the price on a board that fails as written, and the
+`tried` count in `E-SYNTH-PLACE-002` is the as-written pass's count, so it does
+not include the retry's probes.
 
 ## Test points
 
