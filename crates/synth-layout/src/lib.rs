@@ -3071,8 +3071,9 @@ pub(crate) fn route_and_label(board: &Board, layout: &mut Layout) {
     // (§7.7.3) — get the same escape hatch a human uses when a wire
     // would tangle. Same-named labels connect them electrically.
     let classified = layout.net_labels.len();
-    for net_id in route.nets_truncated_to_labels {
-        let Some(net) = board.net(net_id) else {
+    let truncated: Vec<NetId> = route.nets_truncated_to_labels.clone();
+    for net_id in &truncated {
+        let Some(net) = board.net(*net_id) else {
             continue;
         };
         let text = pick_net_label(board, net).unwrap_or_else(|| format!("NET_{}", net_id.0));
@@ -3081,12 +3082,12 @@ pub(crate) fn route_and_label(board: &Board, layout: &mut Layout) {
             if layout
                 .net_labels
                 .iter()
-                .any(|l| l.net == net_id && l.component == ep.component && l.pin == ep.pin)
+                .any(|l| l.net == *net_id && l.component == ep.component && l.pin == ep.pin)
             {
                 continue;
             }
             layout.net_labels.push(NetLabel {
-                net: net_id,
+                net: *net_id,
                 component: ep.component,
                 pin: ep.pin,
                 label: text.clone(),
@@ -3094,7 +3095,36 @@ pub(crate) fn route_and_label(board: &Board, layout: &mut Layout) {
             });
         }
     }
+    rename_self_named_label_only_nets(board, layout, &truncated);
     uniquify_and_place(board, layout, classified);
+}
+
+/// A label-only net has no wire to carry its name, so every endpoint needs a
+/// flag. When that flag just repeats the pin's own name it is noise, but it
+/// cannot be dropped without disconnecting the pin. Rename the whole net's
+/// flags to a non-self-naming form; KiCad still joins equal labels (#206).
+///
+/// Only auto-named nets: a name the author gave is the net's identity on the
+/// PCB and in the `.kicad_pro` net classes (see [`pick_net_label`]), so
+/// renaming it would split the schematic's net name from the board's.
+fn rename_self_named_label_only_nets(board: &Board, layout: &mut Layout, nets: &[NetId]) {
+    let mut renamed: Vec<(NetId, String)> = Vec::new();
+    for label in &layout.net_labels {
+        if nets.contains(&label.net)
+            && board.net(label.net).is_some_and(|net| net.auto_named)
+            && board
+                .pin(label.component, label.pin)
+                .is_some_and(|pin| pin.name.eq_ignore_ascii_case(&label.label))
+            && !renamed.iter().any(|(net, _)| *net == label.net)
+        {
+            renamed.push((label.net, format!("NET_{}", label.label)));
+        }
+    }
+    for label in &mut layout.net_labels {
+        if let Some((_, text)) = renamed.iter().find(|(net, _)| *net == label.net) {
+            label.label = text.clone();
+        }
+    }
 }
 
 /// Distinct nets must never render the same label string — KiCad merges
@@ -3188,6 +3218,8 @@ pub fn force_net_label(board: &Board, layout: &mut Layout, net: NetId) {
             spot: LabelSpot::default(),
         });
     }
+    // A forced net is label-only too, so its flags must not repeat a pin name.
+    rename_self_named_label_only_nets(board, layout, &[net]);
     // A hand-forced label can collide with labels the last routing pass
     // produced; re-run the uniqueness pass so the sheet-wide guarantee holds.
     uniquify_and_place(board, layout, kept);
@@ -10024,6 +10056,114 @@ mod documentation_tests {
                 .iter()
                 .any(|net| net.id == NetId(0)),
             "one flag makes the net a wired piece, so the unlabelled pins stay connected"
+        );
+    }
+
+    #[test]
+    fn a_truncated_self_named_net_renames_its_flags_without_dropping_them() {
+        let source = std::fs::read_to_string("../../fixtures/layout/usb_diff_pair.synth")
+            .expect("read usb_diff_pair fixture");
+        let board = board_from_source(&source);
+        let layout = layout(&board);
+        let labelled = |net: NetId| -> Vec<(&str, &str)> {
+            layout
+                .net_labels
+                .iter()
+                .filter(|label| label.net == net)
+                .filter_map(|label| {
+                    board
+                        .pin(label.component, label.pin)
+                        .map(|pin| (pin.name.as_str(), label.label.as_str()))
+                })
+                .collect()
+        };
+        for net in [NetId(0), NetId(2)] {
+            let flags = labelled(net);
+            assert_eq!(flags.len(), 2, "a label-only net keeps both endpoints");
+            assert!(
+                flags
+                    .iter()
+                    .all(|(pin, label)| !pin.eq_ignore_ascii_case(label)),
+                "no flag repeats its own pin name: {flags:?}"
+            );
+            assert_eq!(flags[0].1, flags[1].1, "both endpoints share the new name");
+        }
+    }
+
+    #[test]
+    fn a_forced_self_named_net_renames_its_flags() {
+        // `force_net_label` makes a net label-only by hand, so its flags must
+        // not repeat the pin name either.
+        let source = std::fs::read_to_string("../../fixtures/layout/usb_diff_pair.synth")
+            .expect("read usb_diff_pair fixture");
+        let board = board_from_source(&source);
+        let net = board
+            .nets
+            .iter()
+            .find(|net| {
+                net.auto_named
+                    && net.endpoints.iter().any(|ep| {
+                        board
+                            .pin(ep.component, ep.pin)
+                            .is_some_and(|pin| pin.name == "dp")
+                    })
+            })
+            .expect("the auto-named dp net")
+            .id;
+        let mut layout = layout(&board);
+        force_net_label(&board, &mut layout, net);
+        let flags: Vec<(&str, &str)> = layout
+            .net_labels
+            .iter()
+            .filter(|label| label.net == net)
+            .filter_map(|label| {
+                board
+                    .pin(label.component, label.pin)
+                    .map(|pin| (pin.name.as_str(), label.label.as_str()))
+            })
+            .collect();
+        assert_eq!(
+            flags.len(),
+            2,
+            "a forced net keeps a flag on both endpoints"
+        );
+        assert!(
+            flags
+                .iter()
+                .all(|(pin, label)| !pin.eq_ignore_ascii_case(label)),
+            "no forced flag repeats its own pin name: {flags:?}"
+        );
+    }
+
+    #[test]
+    fn a_truncated_author_named_net_keeps_its_name() {
+        // The author's name is the net's identity on the PCB and in the net
+        // classes, so the rename above must not touch it even when it repeats
+        // a pin name.
+        let source = std::fs::read_to_string("../../fixtures/layout/usb_diff_pair.synth")
+            .expect("read usb_diff_pair fixture")
+            .replace(
+                "connect J1.dp  -> D1.io",
+                "connect J1.dp  -> D1.io as \"dp\"",
+            );
+        let board = board_from_source(&source);
+        let net = board
+            .nets
+            .iter()
+            .find(|net| net.name == "dp")
+            .expect("the named net exists");
+        assert!(!net.auto_named);
+        let layout = layout(&board);
+        let flags: Vec<&str> = layout
+            .net_labels
+            .iter()
+            .filter(|label| label.net == net.id)
+            .map(|label| label.label.as_str())
+            .collect();
+        assert_eq!(flags.len(), 2, "the named net is still label-only");
+        assert!(
+            flags.iter().all(|label| *label == "dp"),
+            "an author-named net keeps its name: {flags:?}"
         );
     }
 

@@ -48,10 +48,10 @@
     "distinct_texts": 204
   },
   "ref_uart_bridge": {
-    "sha256": "7e9e488de654ce53498141ccc80ecd744943e0a611635899dba8ba0b20ac2f62",
+    "sha256": "f97c816faa9e18302859b54e91e17c6f2fd5a2af617ef3c9eff4c0410f6ddf43",
     "width": "419.9890mm",
     "height": "297.0022mm",
-    "paths": 18170,
+    "paths": 18190,
     "texts": 448,
     "distinct_texts": 314
   },
@@ -64,10 +64,10 @@
     "distinct_texts": 240
   },
   "secure_tracker": {
-    "sha256": "24aaa52c57169a2d2dd1d7f9c53d1dd5fea9222d6b615c9a97ba5f868b6bb7f2",
+    "sha256": "a2a4517e08b37d73cc1a52def94b33dbf39f3fb6dabb90711753a1d8aaec845c",
     "width": "419.9890mm",
     "height": "297.0022mm",
-    "paths": 26232,
+    "paths": 26252,
     "texts": 700,
     "distinct_texts": 461
   },
