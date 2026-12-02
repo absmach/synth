@@ -342,11 +342,6 @@ pub struct WaiveStmt {
     pub span: Span,
 }
 
-/// Design-authority company name, carried into the schematic title
-/// block's Company field, which by convention names the design
-/// authority. Unlike
-/// `ManufacturerStmt` (who *builds* the board), this names who
-/// *designed* it.
 /// A board-level safety or reliability claim (`claim "iec61508_sil3"`), with
 /// an optional `experimental` marker. Synth has no allow-list entry for a
 /// functional-safety claim, so validation rejects it unless it is marked
@@ -359,6 +354,11 @@ pub struct ClaimStmt {
     pub span: Span,
 }
 
+/// Design-authority company name, carried into the schematic title
+/// block's Company field, which by convention names the design
+/// authority. Unlike
+/// `ManufacturerStmt` (who *builds* the board), this names who
+/// *designed* it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CompanyStmt {
     pub name: String,

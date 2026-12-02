@@ -594,11 +594,11 @@ impl Parser {
         let name =
             self.expect_string("E-SYNTH-PARSE-001", "expected claim name (quoted string)")?;
         let mut experimental = false;
-        if let TokenKind::Ident(word) = self.peek_kind() {
-            if word == "experimental" {
-                experimental = true;
-                self.bump();
-            }
+        if let TokenKind::Ident(word) = self.peek_kind()
+            && word == "experimental"
+        {
+            experimental = true;
+            self.bump();
         }
         let end = self.last_offset();
         Some(ClaimStmt {
