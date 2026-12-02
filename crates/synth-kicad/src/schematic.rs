@@ -211,7 +211,7 @@ pub struct SheetRender<'a> {
     pub root_furniture: Option<&'a RootFurniture>,
 }
 
-/// Sheet instances, their pin stubs, and the same-named local
+/// Sheet instances, their pin stubs, and the same-named global
 /// labels joining those pins to the root's cross-sheet endpoints.
 /// Placed by the multi-sheet exporter below the root content.
 #[derive(Debug, Clone, PartialEq)]
@@ -219,7 +219,7 @@ pub struct RootFurniture {
     pub instances: Vec<PlacedSheetInstance>,
     pub wires: Vec<RootWire>,
     pub junctions: Vec<(f64, f64)>,
-    /// One `(net name, stub end)` per sheet pin: the local label that
+    /// One `(net name, stub end)` per sheet pin: the global label that
     /// joins that pin to the root's same-named cross-sheet net.
     pub pin_labels: Vec<(String, (f64, f64))>,
 }
@@ -602,7 +602,7 @@ pub(crate) fn build_sheet_schematic(
     }
 
     // A net the author named and the router drew only as wires has no flag to
-    // carry its name; a local label on its longest segment keeps it, so KiCad
+    // carry its name; a global label on its longest segment keeps it, so KiCad
     // and the PCB use the same name instead of `Net-(...)`.
     let flagged = layout.labeled_net_ids();
     let power = layout.power_net_ids();
@@ -651,10 +651,10 @@ pub(crate) fn build_sheet_schematic(
     {
         // Every segment of the net, longest first: the label prefers the
         // longest segment with a clear spot, falling back to the
-        // next-longest one, and only a net with no clear segment anywhere
-        // gets the midpoint fallback — with a warning, because a label on
-        // a blocked spot is exactly how one net silently merges into
-        // another.
+        // next-longest one, then the nearest point that is not on a foreign
+        // wire. Only a net with no safe point at all gets the midpoint
+        // fallback — with a warning, because a label there is exactly how one
+        // net silently merges into another.
         let mut segments: Vec<&[(f64, f64)]> = layout
             .wires
             .iter()
@@ -718,11 +718,10 @@ pub(crate) fn build_sheet_schematic(
     // net that continues elsewhere. Empty on single-sheet layouts.
     // On a sub-sheet the stub carries a hierarchical label, which the
     // parent sheet instance's matching pin joins. On the *root* sheet
-    // the same net is instead carried by a local label: root endpoints
+    // the same net is instead carried by a global label: root endpoints
     // (and the labelled stubs on each sheet pin, below) connect by
-    // name within the root sheet, which is what links a root
-    // endpoint to the sheet pins. Power nets never appear here (their
-    // symbols are global).
+    // name, which is what links a root endpoint to the sheet pins.
+    // Power nets never appear here (their symbols are global).
     //
     // Emitting nothing on root was a bug: a cross-sheet signal net
     // with a root endpoint left that pin and the sheet pins dangling
@@ -876,7 +875,7 @@ pub(crate) fn build_sheet_schematic(
 
     // Root furniture (§P26 multi-sheet only): sub-sheet instance
     // boxes with one pin per cross-sheet net, a stub + same-named
-    // local label on each pin (so it joins the root endpoints labelled
+    // global label on each pin (so it joins the root endpoints labelled
     // above), and their junction dots.
     if let Some(furniture) = render.root_furniture {
         for (index, instance) in furniture.instances.iter().enumerate() {
@@ -1484,13 +1483,50 @@ fn wire_name_label_at(
     None
 }
 
+/// A point on `seg` that is not on another net's wire. A label joins only the
+/// wire under its anchor, so a flag that merely hugs a foreign wire is a visual
+/// cost; an anchor on one shorts the two nets. Used when every spot with the
+/// full clearance is refused. `None` when the sampled points all coincide
+/// with a foreign wire.
+fn wire_name_label_safe_at(seg: &[(f64, f64)], others: &[&[(f64, f64)]]) -> Option<(f64, f64)> {
+    const STEP_MM: f64 = 0.635;
+    const SAFE_MM: f64 = 0.05;
+    let at = |t: f64| {
+        (
+            seg[0].0 + (seg[1].0 - seg[0].0) * t,
+            seg[0].1 + (seg[1].1 - seg[0].1) * t,
+        )
+    };
+    let len = segment_len(seg);
+    let steps = if len > 0.0 {
+        (len / STEP_MM) as i32 / 2
+    } else {
+        0
+    };
+    for step in 0..=steps {
+        let shift = f64::from(step) * STEP_MM / len.max(f64::EPSILON);
+        for t in [0.5 - shift, 0.5 + shift] {
+            if (0.0..=1.0).contains(&t) {
+                let p = at(t);
+                if others
+                    .iter()
+                    .all(|other| point_to_segment_mm(p, other[0], other[1]) > SAFE_MM)
+                {
+                    return Some(p);
+                }
+            }
+        }
+    }
+    None
+}
+
 /// The spot for a net's name label: the longest of the net's segments that
-/// has a clear spot, longest first, per the fallback the exporter wants —
-/// the next-longest segment, not a shifted point on a blocked wire.
-/// Returns `None` when no segment of the net qualifies; the caller then
-/// places the label on the longest segment's midpoint and warns, because a
-/// name label that lands on a junction or a same-net branch may merge
-/// another net into this one and nothing downstream can tell.
+/// has a spot clear of junctions, branches, pin numbers and other nets' wires,
+/// longest first. When none qualifies, the label moves to the nearest point
+/// that is not on another net's wire — an anchor is what joins a wire, so that
+/// point cannot short two nets even though the flag may hug one. `None` only
+/// when every point of every segment coincides with a foreign wire; the caller
+/// then warns and uses the midpoint.
 fn wire_name_label_pos(
     segments: &[&[(f64, f64)]],
     text: &str,
@@ -1503,6 +1539,11 @@ fn wire_name_label_pos(
     ordered
         .iter()
         .find_map(|seg| wire_name_label_at(seg, text, others, points, pins))
+        .or_else(|| {
+            ordered
+                .iter()
+                .find_map(|seg| wire_name_label_safe_at(seg, others))
+        })
 }
 
 /// The midpoint of a segment, the unqualified fallback a warning names.
@@ -3351,6 +3392,29 @@ mod tests {
             (x - 12.7).abs() > 0.5,
             "the label at x {x} covers the pin number"
         );
+    }
+
+    /// Every grid candidate is blocked by a foreign wire that crosses there,
+    /// but the gap between two crossings is still safe. The fallback must take
+    /// it rather than the midpoint, which is one of the crossings.
+    #[test]
+    fn a_wire_name_label_falls_back_to_a_spot_off_a_foreign_wire() {
+        let wire = [(0.0, 0.0), (25.4, 0.0)];
+        let crossings: Vec<[(f64, f64); 2]> = (0..=20)
+            .map(|i| {
+                let x = f64::from(i) * 1.27;
+                [(x, -2.0), (x, 2.0)]
+            })
+            .collect();
+        let others: Vec<&[(f64, f64)]> = crossings.iter().map(|s| &s[..]).collect();
+        let (x, y) = wire_name_label_pos(&[&wire], "SIG", &others, &[], &[]).expect("a safe point");
+        assert!((y - 0.0).abs() < 1e-9, "the label stays on the wire");
+        for other in &others {
+            assert!(
+                point_to_segment_mm((x, y), other[0], other[1]) > 0.0,
+                "the label at x {x} sits on a foreign wire"
+            );
+        }
     }
 
     /// The next-longest segment is where the label lands when the longest
@@ -6048,7 +6112,7 @@ electrical_type = "bidirectional"
         // SDA and SCL are multi-drop (MCU + sensor + pull-up) and
         // must render as per-endpoint net labels, not long wires —
         // matching the hand-drawn reference design.
-        assert!(text.contains(r#""SDA""#), "SDA net must use local labels");
-        assert!(text.contains(r#""SCL""#), "SCL net must use local labels");
+        assert!(text.contains(r#""SDA""#), "SDA net must carry its name");
+        assert!(text.contains(r#""SCL""#), "SCL net must carry its name");
     }
 }
