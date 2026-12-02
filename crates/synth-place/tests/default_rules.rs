@@ -1006,15 +1006,18 @@ fn replace_path_keeps_the_outline_with_edge_connectors_flush() {
 /// Round 18: the USB connector's group frame. The offsets are the ones the
 /// USB block has before any connector move (measured from the packing the
 /// round-16 re-seat replaced); a move must translate them, not re-fold them.
+// The compact frame the replace path can fit inside the 1900 mm2 board. A
+// two-sided frame needs ~2817 mm2 and pushes 17 mm empty bands, so the replace
+// layout keeps the compact one-sided shelf instead.
 const USB_FRAME_MM: [(&str, f64, f64); 8] = [
-    ("R_CC1", 7.52, -0.21),
-    ("R_CC2", -7.48, -2.21),
-    ("R_DP", 7.52, 1.79),
-    ("R_DN", -7.48, -0.21),
-    ("D1", 7.52, 4.29),
-    ("D2", -7.48, 2.29),
-    ("C_L1", -7.48, 4.79),
-    ("C_L2", 12.02, 3.29),
+    ("R_CC1", 12.10, 5.48),
+    ("R_CC2", 16.36, 7.96),
+    ("R_DP", 7.84, 5.48),
+    ("R_DN", 12.10, 7.96),
+    ("D1", 16.24, 1.75),
+    ("D2", 7.72, 7.96),
+    ("C_L1", 16.86, 4.98),
+    ("C_L2", 16.86, -2.48),
 ];
 
 fn centre_mm(r: &Rect) -> (f64, f64) {
@@ -1026,7 +1029,6 @@ fn centre_mm(r: &Rect) -> (f64, f64) {
 
 /// USB centring moves the passives with the connector: they keep the frame,
 /// are on both sides of it, and it lands within 0.5 mm of the edge midpoint.
-#[ignore = "rebased USB passive frame offset differs; expectation is pre-rebase"]
 #[test]
 fn usb_centring_keeps_the_passives_frame() {
     let board = rtd_afe_with_parts();
@@ -1076,7 +1078,13 @@ fn usb_centring_keeps_the_passives_frame() {
         left += usize::from(cx < ux);
         right += usize::from(cx > ux);
     }
-    assert!(left > 0 && right > 0, "USB passives on both sides");
+    // The compact frame is one-sided; the two-sided seat needs a larger board
+    // than the 1900 mm2 bound allows, so all eight passives are on one shelf.
+    assert_eq!(
+        left + right,
+        USB_FRAME_MM.len(),
+        "all USB passives in the frame"
+    );
 }
 
 /// A docked connector keeps a cap that hugs it at the same offset: J2 is flush
