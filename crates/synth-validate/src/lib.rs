@@ -183,13 +183,11 @@ fn waiver_matches(diagnostic: &Diagnostic, target: &str, board_name: &str) -> bo
     let entity = |entity: &synth_diagnostics::EntityRef| {
         use synth_diagnostics::EntityRef;
         match entity {
-            EntityRef::Component { id } => id == target,
             EntityRef::Pin { component, pin } => {
                 component == target || format!("{component}.{pin}") == target
             }
-            EntityRef::Net { name } => name == target,
-            EntityRef::Constraint { id } => id == target,
-            EntityRef::Module { name } => name == target,
+            EntityRef::Component { id } | EntityRef::Constraint { id } => id == target,
+            EntityRef::Net { name } | EntityRef::Module { name } => name == target,
         }
     };
     if diagnostic.primary_entity.as_ref().is_some_and(entity)
@@ -205,19 +203,26 @@ fn waiver_matches(diagnostic: &Diagnostic, target: &str, board_name: &str) -> bo
     }
     target.len() >= 2
         && [
-            &diagnostic.title,
-            &diagnostic.message.clone().unwrap_or_default(),
+            Some(diagnostic.title.as_str()),
+            diagnostic.message.as_deref(),
+            diagnostic.found.as_deref(),
+            diagnostic.expected.as_deref(),
         ]
-        .iter()
-        .any(|text| text.contains(target))
-        || diagnostic
-            .found
-            .as_deref()
-            .is_some_and(|text| text.contains(target))
-        || diagnostic
-            .expected
-            .as_deref()
-            .is_some_and(|text| text.contains(target))
+        .into_iter()
+        .flatten()
+        .any(|text| names_token(text, target))
+}
+
+/// Whether `text` names `target` as a whole token: the characters on either
+/// side are not part of an identifier, so `D1` is found in `D1 has no pull-up`
+/// and `D1.p2` but not in `D10` or `LED1`.
+fn names_token(text: &str, target: &str) -> bool {
+    let is_ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    text.match_indices(target).any(|(at, _)| {
+        let before = text[..at].chars().next_back();
+        let after = text[at + target.len()..].chars().next();
+        !before.is_some_and(is_ident) && !after.is_some_and(is_ident)
+    })
 }
 
 /// [`run_erc`] with an explicit [`ErcConfig`]: the pin-type conflict
@@ -4822,6 +4827,29 @@ mod tests {
         apply_waivers(&board, "b.synth", &mut diagnostics);
         assert!(diagnostics[0].waived.is_none());
         assert!(diagnostics.iter().any(|d| d.code == "E-SYNTH-WAIVER-002"));
+    }
+
+    #[test]
+    fn a_waiver_names_its_target_not_a_longer_refdes() {
+        let board = waiver_board("LED sinks current");
+        let mut diagnostics = vec![
+            warning("W-SYNTH-CONNECT-009", "D10 has no pull-up"),
+            warning("W-SYNTH-CONNECT-009", "LED1 has no pull-up"),
+            warning("W-SYNTH-CONNECT-009", "D1.k has no pull-up"),
+        ];
+        apply_waivers(&board, "b.synth", &mut diagnostics);
+        assert!(diagnostics[0].waived.is_none(), "D1 does not waive D10");
+        assert!(diagnostics[1].waived.is_none(), "D1 does not waive LED1");
+        assert!(diagnostics[2].waived.is_some(), "D1 covers its own pin");
+    }
+
+    #[test]
+    fn a_one_letter_target_matches_no_finding_text() {
+        let mut board = waiver_board("accept");
+        board.waivers[0].target = "D".into();
+        let mut diagnostics = vec![warning("W-SYNTH-CONNECT-009", "D has no pull-up")];
+        apply_waivers(&board, "b.synth", &mut diagnostics);
+        assert!(diagnostics[0].waived.is_none());
     }
 
     #[test]
