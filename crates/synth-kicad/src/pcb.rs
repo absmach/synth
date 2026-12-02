@@ -1633,10 +1633,16 @@ fn plane_via_dogbone(
                     && to_pad >= copper_gap
                     && to_pad >= hole_gap
             });
+        // The via and its stub both keep the process clearance from every
+        // via already placed: a stub that runs past another via's land shorts
+        // it as surely as a via on top of it.
         let vias_clear = rules.vias.iter().all(|(other, radius)| {
             let gap =
                 ((candidate.x_nm - other.x_nm) as f64).hypot((candidate.y_nm - other.y_nm) as f64);
-            gap >= copper_gap + *radius as f64 && gap >= hole_gap + *radius as f64
+            let stub_gap = segment_to_pad_nm(pad, candidate, *other, (0, 0), true);
+            gap >= copper_gap + *radius as f64
+                && gap >= hole_gap + *radius as f64
+                && stub_gap >= (stub_half_nm + rules.clearance_nm + *radius) as f64
         });
         pads_clear && vias_clear
     };
@@ -6186,9 +6192,10 @@ mod tests {
 #[cfg(test)]
 mod plane_via_in_pad_tests {
     use super::{
-        InPadRules, Layer, PLANE_VIA_DRILL_NM, PLANE_VIA_RADIUS_NM, PadRect, PlaneCopper, PlanePad,
-        PlaneStitching, PlaneVia, ViaRefusal, choose_plane_via, plane_via_dogbone,
-        plane_via_in_pad, plane_via_offset, plane_via_past_tips,
+        InPadRules, Layer, PLANE_STUB_WIDTH_NM, PLANE_VIA_DRILL_NM, PLANE_VIA_RADIUS_NM, PadRect,
+        PlaneCopper, PlanePad, PlaneStitching, PlaneVia, ViaRefusal, choose_plane_via,
+        plane_via_dogbone, plane_via_in_pad, plane_via_offset, plane_via_past_tips,
+        segment_to_pad_nm,
     };
     use synth_geometry::{Point, Rect};
 
@@ -6376,6 +6383,34 @@ mod plane_via_in_pad_tests {
             ((at.x_nm - pad.x_nm).abs(), (at.y_nm - pad.y_nm).abs()),
             (400_000, 400_000)
         );
+    }
+
+    /// A small via on the first diagonal's stub path clears the via land
+    /// itself, but the stub would run over it. The dog-bone must judge the
+    /// stub too, so whatever it picks keeps the stub clear of that via.
+    #[test]
+    #[allow(clippy::cast_precision_loss)] // nanometres on a board are far below 2^52
+    fn a_dog_bone_stub_never_runs_over_a_placed_via() {
+        let origin = Point::new(50_000_000, 50_000_000);
+        let pads = ball_grid(origin);
+        let pad = Point::new(origin.x_nm + PITCH_NM, origin.y_nm + 2 * PITCH_NM);
+        let via = (Point::new(pad.x_nm + 100_000, pad.y_nm + 100_000), 20_000);
+        let taken = [via];
+        let round = vec![true; pads.len()];
+        let rules = rules(&pads, &taken);
+        let at = plane_via_dogbone(pad, origin, outline(), &rules, &round, &compact());
+        assert_ne!(
+            at,
+            Some(Point::new(pad.x_nm + 400_000, pad.y_nm + 400_000)),
+            "the first diagonal's stub runs over the via"
+        );
+        if let Some(at) = at {
+            let gap = segment_to_pad_nm(pad, at, via.0, (0, 0), true);
+            assert!(
+                gap >= (PLANE_STUB_WIDTH_NM / 2 + rules.clearance_nm + via.1) as f64,
+                "stub to {at:?} is {gap} nm from the via"
+            );
+        }
     }
 
     /// A gull-wing pad on a 0.5 mm pitch: 1.5 x 0.27 mm pads in a column, so
