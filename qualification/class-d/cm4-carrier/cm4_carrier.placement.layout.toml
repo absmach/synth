@@ -34,6 +34,15 @@ source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
+[components.D_G1]
+x = 79.99
+y = 34.75
+rotation = 0
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-02T00:00:00+00:00"
+layer = "bottom"
+
 [components.D1]
 x = 87.00
 y = 2.75
@@ -1439,6 +1448,9 @@ layer = "bottom"
 hide = true
 
 [labels.R_G1]
+hide = true
+
+[labels.D_G1]
 hide = true
 
 [labels.D1]

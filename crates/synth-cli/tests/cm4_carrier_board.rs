@@ -30,7 +30,7 @@ fn pairs_after(text: &str, key: &str) -> Vec<(f64, f64)> {
 }
 
 #[test]
-#[ignore = "the 177-component schematic export does not finish in the test budget; run with --ignored on a fast machine"]
+#[ignore = "the 178-component schematic export does not finish in the test budget; run with --ignored on a fast machine"]
 fn mounting_holes_sit_one_per_corner_and_keep_a_rim_inside_edge_cuts() {
     let dir = std::env::temp_dir().join(format!("synth_cm4_board_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -225,6 +225,9 @@ fn the_qualification_review_defects_stay_fixed() {
     assert_eq!(net_of(&ir, "Q1", "s"), "VIN_PROT");
     assert_eq!(net_of(&ir, "R_G1", "p1"), "GND");
     assert_eq!(net_of(&ir, "Q1", "g"), net_of(&ir, "R_G1", "p2"));
+    // Gate clamp: D_G1 zener from the gate (anode) to the protected rail (cathode).
+    assert_eq!(net_of(&ir, "D_G1", "anode"), net_of(&ir, "Q1", "g"));
+    assert_eq!(net_of(&ir, "D_G1", "cathode"), "VIN_PROT");
     // Feed-forward capacitors sit across the top feedback resistors.
     assert_eq!(net_of(&ir, "C_FF", "p2"), "+5V");
     assert_eq!(net_of(&ir, "C_FF2", "p2"), "+3V3");

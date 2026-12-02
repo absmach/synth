@@ -51,13 +51,14 @@ board "cm4_carrier" {
       component F1: fuse "polyfuse_2r6a_16v" value "2.6A_PTC" 
       component Q1: transistor "p_mosfet_dmp3098l" value "DMP3098L" { placement_hint { near: "F1" priority: soft } }
       component R_G1: resistor "r_generic_0603" value "100k" { placement_hint { near: "Q1" priority: hard } }
+      component D_G1: diode "d_zener_12v" value "BZT52C12" { placement_hint { near: "Q1" priority: hard } }
       component D1: diode "smaj15a_tvs" value "SMAJ15A" { placement_hint { near: "Q1" priority: soft } }
       component C1: capacitor "c_electrolytic_smd_8x10" value "47uF" 
       component C2: capacitor "c_generic_1206" value "10uF" { placement_hint { near: "U1" priority: hard } }
       component C3: capacitor "c_generic_0603" value "220nF" { placement_hint { near: "U1" priority: hard } }
       notes "" {
         "J1 pin 1 is +12 V, pin 2 is GND."
-        "F1 2.6 A hold PTC at 23 C (2.00 A at 60 C, 1.63 A at 85 C). Q1 DMP3098L reverse-polarity P-FET: drain on VIN_FUSED, source on VIN_PROT, gate to GND through R_G1. D1 SMAJ15A on VIN_PROT clamps at 24.4 V, below the 38 V LMR33640 absolute maximum."
+        "F1 2.6 A hold PTC at 23 C (2.00 A at 60 C, 1.63 A at 85 C). Q1 DMP3098L reverse-polarity P-FET: drain on VIN_FUSED, source on VIN_PROT, gate to GND through R_G1. D_G1 BZT52C12 zener (Vz 11.4 V to 12.7 V at 5 mA, Diodes DS18004 Rev. 38-2 page 2) from the gate to VIN_PROT holds Vgs at -12.7 V at most, inside the DMP3098L +/-20 V limit, when D1 clamps at 24.4 V; R_G1 100k limits its current to (24.4 - 11.4) / 100k = 0.13 mA, 1.7 mW at 12.7 V, against 500 mW. D1 SMAJ15A on VIN_PROT clamps at 24.4 V, below the 38 V LMR33640 absolute maximum."
         "12 V input current: 5 V x 3 A = 15 W plus the 3.3 W 3V3 stage, counted again as a bound although it is inside the 3 A, is 18.3 W out; at 90% efficiency and 12 V that is 18.3 / 0.9 / 12 = 1.69 A, under the 2.00 A hold at 60 C. Maximum ambient 60 C. At the 9 V UVLO the same load is 2.26 A, above 2.00 A, so the 60 C limit holds for a 12 V supply only."
         "C1 47 uF bulk, C2 10 uF, C3 220 nF at the buck input."
       }
@@ -333,10 +334,10 @@ board "cm4_carrier" {
     F1.p2, Q1.d
   }
   net "VIN_PROT" class "PWR" {
-    D1.cathode, C1.p1, C2.p1, C3.p1, U1.vin, R_UV_T.p1, Q1.s
+    D1.cathode, C1.p1, C2.p1, C3.p1, U1.vin, R_UV_T.p1, Q1.s, D_G1.cathode
   }
   net "VIN_GATE" {
-    Q1.g, R_G1.p2
+    Q1.g, R_G1.p2, D_G1.anode
   }
   net "VCC_5V" {
     U1.vcc, C_VCC.p1
