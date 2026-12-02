@@ -2414,6 +2414,7 @@ pub fn place_with_replace(board: &Board) -> Result<(Placement, bool), PlaceError
     if !fell_back {
         default_rules::enforce_spacing(board, &mut placement);
     }
+    default_rules::hug_docked_caps(board, &mut placement);
     Ok((placement, fell_back))
 }
 
@@ -2684,6 +2685,7 @@ fn place_with_replace_unspaced(board: &Board) -> Result<(Placement, bool), Place
     // connector; the default placement paths keep the strict row.
     default_rules::close_edges(board, &mut placement, true);
     stage_trace::record("close_edges", board, &placement, stage_start.elapsed());
+    default_rules::hug_docked_caps(board, &mut placement);
     if keepout_overlaps(board, &placement) > keepout_overlaps(board, &baseline) {
         replace_note(format_args!(
             "REPLACE fallback: keepout overlaps rose from {} to {}",

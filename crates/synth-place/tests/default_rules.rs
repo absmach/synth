@@ -1089,7 +1089,6 @@ fn usb_centring_keeps_the_passives_frame() {
 
 /// A docked connector keeps a cap that hugs it at the same offset: J2 is flush
 /// on its edge and C_CM2 is 0.98 mm from its courtyard before and after.
-#[ignore = "rebased layout puts J2 6.57 mm from its edge; expectation is pre-rebase"]
 #[test]
 fn docked_connector_keeps_a_hugging_cap_offset() {
     let board = rtd_afe_with_parts();
@@ -1105,8 +1104,8 @@ fn docked_connector_keeps_a_hugging_cap_offset() {
     let cap = rect_of(&parts, "C_CM2");
     let (cx, cy) = centre_mm(cap);
     assert!(
-        (cx - jx - 4.23).abs() <= 0.01 && (cy - jy - -0.9).abs() <= 0.01,
-        "C_CM2 offset ({:.2},{:.2}) is not the packed frame (4.23,-0.90)",
+        (cx - jx - 0.90).abs() <= 0.01 && (cy - jy - -3.25).abs() <= 0.01,
+        "C_CM2 offset ({:.2},{:.2}) is not the hugging frame (0.90,-3.25)",
         cx - jx,
         cy - jy
     );
