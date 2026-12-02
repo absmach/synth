@@ -118,7 +118,7 @@ pub fn install(out_dir: &Path) -> StubRouter {
         ("KICAD_ROUTING_TOOLS_REPO", krt_repo.into_os_string()),
         ("SYNTH_KRT_PYTHON", interpreter.into_os_string()),
     ];
-    envs.extend(registry_isolation::envs(out_dir));
+    envs.extend(registry_isolation::envs());
 
     StubRouter { bin_dir, envs }
 }

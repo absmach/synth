@@ -7,6 +7,9 @@
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
+#[path = "support/registry_isolation.rs"]
+mod registry_isolation;
+
 fn board_source(spacing: Option<&str>) -> String {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -40,6 +43,7 @@ fn export(label: &str, file_spacing: Option<&str>, args: &[&str]) -> (Output, St
         .args(["--router", "kicad-routing-tools"])
         .args(["--kicad-routing-tools-repo", "/nonexistent/krt"])
         .args(args)
+        .envs(registry_isolation::envs())
         .output()
         .expect("run synth");
     let stderr = String::from_utf8_lossy(&output.stderr).into_owned();

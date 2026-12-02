@@ -107,6 +107,7 @@ fn run_check(design: &Path, ngspice: &Path) -> Output {
         .arg("--json")
         .env("NGSPICE", ngspice)
         .env("SYNTH_CHECK_STAGE_BUDGET_SECS", "10")
+        .envs(stub_router::registry_isolation::envs())
         .output()
         .expect("run synth check")
 }
@@ -117,6 +118,7 @@ fn run_check_human(design: &Path, ngspice: &Path) -> Output {
         .arg(design)
         .env("NGSPICE", ngspice)
         .env("SYNTH_CHECK_STAGE_BUDGET_SECS", "10")
+        .envs(stub_router::registry_isolation::envs())
         .output()
         .expect("run synth check")
 }
@@ -335,6 +337,7 @@ fn a_high_stage_budget_still_runs_the_simulation() {
         .arg("--json")
         .env("NGSPICE", &stub)
         .env("SYNTH_CHECK_STAGE_BUDGET_SECS", "4000")
+        .envs(stub_router::registry_isolation::envs())
         .output()
         .expect("run synth check");
     let report = report(&output);

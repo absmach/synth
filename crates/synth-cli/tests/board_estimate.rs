@@ -6,6 +6,9 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+#[path = "support/registry_isolation.rs"]
+mod registry_isolation;
+
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("..")
@@ -19,6 +22,7 @@ fn validate(path: &Path, root: &Path) -> serde_json::Value {
         .args(["validate", "--format", "json"])
         .arg(path)
         .current_dir(root)
+        .envs(registry_isolation::envs())
         .output()
         .expect("run synth validate");
     serde_json::from_slice(&out.stdout).expect("validate --format json emits json")
@@ -119,6 +123,7 @@ fn an_info_estimate_keeps_the_ok_line() {
         .arg("validate")
         .arg(&fixture)
         .current_dir(&root)
+        .envs(registry_isolation::envs())
         .output()
         .expect("run synth validate");
     let stdout = String::from_utf8_lossy(&out.stdout);

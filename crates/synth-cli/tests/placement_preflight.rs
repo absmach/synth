@@ -8,6 +8,9 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+#[path = "support/registry_isolation.rs"]
+mod registry_isolation;
+
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("..")
@@ -27,6 +30,7 @@ fn validate(path: &Path, root: &Path, extra: &[&str]) -> Run {
         .args(extra)
         .arg(path)
         .current_dir(root)
+        .envs(registry_isolation::envs())
         .output()
         .expect("run synth validate");
     Run {
@@ -229,6 +233,7 @@ fn synth_place_falls_back_to_the_legal_ladder_but_fails_the_exit_code_on_a_dropp
         .args(["place"])
         .arg(&path)
         .current_dir(&root)
+        .envs(registry_isolation::envs())
         .output()
         .expect("run synth place");
     let stderr = String::from_utf8_lossy(&out.stderr);

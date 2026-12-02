@@ -10,6 +10,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 #[path = "../../synth-sim/tests/support/stub_build.rs"]
 mod stub_build;
 
+#[path = "support/registry_isolation.rs"]
+mod registry_isolation;
+
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("..")
@@ -107,6 +110,7 @@ fn run_sim(design: &Path, stub: &Path) -> Output {
         .arg("sim")
         .arg(design)
         .env("NGSPICE", stub)
+        .envs(registry_isolation::envs())
         .output()
         .expect("run synth sim")
 }
@@ -117,6 +121,7 @@ fn run_sim_json(design: &Path, stub: &Path) -> Output {
         .arg("--json")
         .arg(design)
         .env("NGSPICE", stub)
+        .envs(registry_isolation::envs())
         .output()
         .expect("run synth sim --json")
 }
@@ -155,6 +160,7 @@ fn an_invalid_timeout_is_a_usage_error() {
             .arg("--timeout")
             .arg(value)
             .arg(example_design())
+            .envs(registry_isolation::envs())
             .output()
             .unwrap_or_else(|error| panic!("run synth sim --timeout {value}: {error}"));
 
@@ -183,6 +189,7 @@ fn timeout_caps_the_cli_run_and_names_the_limit() {
         .arg("1")
         .arg(example_design())
         .env("NGSPICE", &stub)
+        .envs(registry_isolation::envs())
         .output()
         .expect("run synth sim --timeout 1");
 
@@ -387,7 +394,10 @@ fn run_suggest(design: &Path, force: bool) -> Output {
     if force {
         command.arg("--force");
     }
-    command.output().expect("run synth sim --suggest")
+    command
+        .envs(registry_isolation::envs())
+        .output()
+        .expect("run synth sim --suggest")
 }
 
 #[test]

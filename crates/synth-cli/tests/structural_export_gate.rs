@@ -5,6 +5,9 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+#[path = "support/registry_isolation.rs"]
+mod registry_isolation;
+
 const SYNTH: &str = env!("CARGO_BIN_EXE_synth");
 
 fn workspace_root() -> PathBuf {
@@ -45,6 +48,7 @@ fn export_with(label: &str, part_dir: &Path, part_id: &str, extra: &[&str]) -> E
         .arg("--gerbers")
         .args(extra)
         .env("KICAD_FOOTPRINT_DIR", fixture_root().join("footprints"))
+        .envs(registry_isolation::envs())
         .output()
         .expect("run synth export-kicad");
 

@@ -27,8 +27,7 @@ const SYNTH: &str = env!("CARGO_BIN_EXE_synth");
 
 /// Keep a contributor's stale Tier-2 part from changing the board's findings.
 fn isolated_registry() -> [(&'static str, OsString); 1] {
-    let dir = std::env::temp_dir().join(format!("synth_class_a_negative_{}", std::process::id()));
-    registry_isolation::envs(&dir)
+    registry_isolation::envs()
 }
 
 fn repo_root() -> PathBuf {

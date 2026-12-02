@@ -1,5 +1,8 @@
 use std::{fs, process::Command};
 
+#[path = "support/registry_isolation.rs"]
+mod registry_isolation;
+
 #[test]
 fn a_hand_assembled_connector_can_be_locked_with_a_disposition() {
     let directory = std::env::temp_dir().join(format!(
@@ -29,6 +32,7 @@ fn a_hand_assembled_connector_can_be_locked_with_a_disposition() {
             "--disposition",
             "R1=hand-assembly",
         ])
+        .envs(registry_isolation::envs())
         .output()
         .unwrap();
     assert!(
@@ -73,6 +77,7 @@ fn invalid_designs_never_replace_a_procurement_lock() {
             .arg(&input)
             .arg("--out")
             .arg(&output)
+            .envs(registry_isolation::envs())
             .output()
             .unwrap();
         assert!(

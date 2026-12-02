@@ -130,10 +130,9 @@ fn net_of(ir: &serde_json::Value, refdes: &str, pin_name: &str) -> String {
 /// resistor, lights it on the low bits instead.
 #[test]
 fn the_tx_leds_sink_into_the_txd_lines() {
-    let dir = std::env::temp_dir().join(format!("synth_usb_uart_ir_{}", std::process::id()));
     let output = Command::new(env!("CARGO_BIN_EXE_synth"))
         .args(["dump-ir", SOURCE])
-        .envs(stub_router::registry_isolation::envs(&dir))
+        .envs(stub_router::registry_isolation::envs())
         .output()
         .expect("run synth dump-ir");
     assert!(output.status.success(), "dump-ir failed: {output:?}");

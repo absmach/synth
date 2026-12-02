@@ -59,6 +59,7 @@ fn an_unmet_process_requirement_refuses_the_route() {
     let board = write_board(&dir);
     let out = Command::new(SYNTH)
         .args(["route", board.to_str().unwrap()])
+        .envs(stub_router::registry_isolation::envs())
         .output()
         .expect("run synth");
 
