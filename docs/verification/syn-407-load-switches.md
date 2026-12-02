@@ -1,5 +1,7 @@
 # SYN-407 CM4 carrier: load switch evidence
 
+> **Board revision.** The board-level findings in this file were written against 417 commit `52c508f2`. The fixes since then are listed in [syn-407-power-path-datasheets.md](syn-407-power-path-datasheets.md#status-after-the-417-fixes); the registry-field tables are unaffected.
+
 Scope: the six TPS22918 load switches of
 `qualification/class-d/cm4-carrier/cm4_carrier.synth` — `U5`–`U8` on the
 four USB ports, `U10` on the HDMI 5 V and `U11` on the microSD rail — plus

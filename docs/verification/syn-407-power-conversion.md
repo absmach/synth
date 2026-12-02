@@ -1,5 +1,7 @@
 # SYN-407 CM4 carrier: power conversion evidence
 
+> **Board revision.** The board-level findings in this file were written against 417 commit `52c508f2`. The fixes since then are listed in [syn-407-power-path-datasheets.md](syn-407-power-path-datasheets.md#status-after-the-417-fixes); the registry-field tables are unaffected.
+
 Scope: the three switching stages of
 `qualification/class-d/cm4-carrier/cm4_carrier.synth`: `U1` the LMR33640
 5 V buck, `U2` and `U3` the LMR38010 3.3 V and 1.8 V bucks, `L1`–`L3` the
