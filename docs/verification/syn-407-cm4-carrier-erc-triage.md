@@ -61,10 +61,12 @@ each distinct target is listed.
 
 `crates/synth-cli/tests/cm4_carrier_board.rs` holds
 `the_synth_erc_triage_is_pinned`. It runs `synth validate --format json` on the
-board and asserts three things: no error-severity diagnostic, the exact set of
-warning and info codes with their counts, and that no code in `ERC_FIXED`
-returns. It is `#[ignore]`d because the run takes minutes; CI runs it as its own
-step.
+board and asserts four things: no error-severity diagnostic, the exact set of
+warning and info codes with their counts, that no code in `ERC_FIXED`
+returns, and that the only remaining `POWER-015` is the 1.8 V `U3.fb` target.
+The last check stops a compensating change (fixing the 1.8 V stage while
+regressing a buck stage) from keeping the count at one. It is `#[ignore]`d
+because the run takes a minute; CI runs it as its own step.
 
 A new warning, a changed count or a fixed defect that comes back therefore
 fails the build instead of going unnoticed.
@@ -207,9 +209,11 @@ Files the source change makes stale:
 
 - `kicad/cm4_carrier_Power.kicad_sch` (the six divider resistors gain a
   `Tolerance` field), and any other file `synth export-kicad` rewrites on
-  regeneration. The committed project predates the `EN_5V` net as well.
+  regeneration. The committed project includes the `EN_5V` net (417 commit
+  52c508f2) but predates this tolerance edit.
 - `images/schematic.pdf`, plotted from that schematic.
-- `fab/bom.csv`: the BOM carries the `Tolerance` attribute.
+- `fab/bom.csv` does not carry the `Tolerance` attribute; it is stale only
+  because the registry's `C1` datasheet URL changed in this branch.
 - The `SHA256SUMS` entries for `cm4_carrier.synth` and the files above.
 
 The PCB input netlist does not change, so `kicad/cm4_carrier.kicad_pcb`,
@@ -352,7 +356,7 @@ untouched by this ticket.
 
 `W-SYNTH-ANOMALY-001` reports a whole-board graph score of -2.431 against a
 0.0 baseline boundary. It names no component or net, and this board is a
-185-part carrier outside the corpus the score was fitted on. There is nothing
+184-part carrier outside the corpus the score was fitted on. There is nothing
 to act on. Tool limitation; the suggested change is to name the features that
 moved the score so a reviewer can check them, or to leave the score out of the
 ERC stage.
@@ -436,11 +440,12 @@ checkout):
 - `kicad/cm4_carrier_Power.kicad_sch` (six resistors gain a `Tolerance`
   field) and `kicad/cm4_carrier_Interfaces.kicad_sch` (the `U4.test`
   no-connect marker), plus any other file `synth export-kicad` rewrites. The
-  committed project already predates the `EN_5V` net from the earlier ticket.
+  committed project includes the `EN_5V` net from 417 (commit 52c508f2).
 - `images/schematic.pdf`, plotted from that schematic.
-- `fab/bom.csv` (the BOM carries the `Tolerance` attribute).
+- `fab/bom.csv`: its `C1` row still carries the old `wmsc.lcsc.com` datasheet
+  URL. The `Tolerance` attribute does not appear in this sourcing BOM.
 - The `SHA256SUMS` entries for those files. This PR refreshes only the entries
-  for `README.md` and `cm4_carrier.synth`, which it changed.
+  for `README.md`, `cm4_carrier.synth` and the new `cm4_carrier.sim.toml`.
 
 Not stale: `kicad/cm4_carrier.kicad_pcb`, `fab/cpl.csv` and
 `fab/gerbers.zip` see no net, part or footprint change.
