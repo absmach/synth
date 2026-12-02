@@ -1415,9 +1415,10 @@ fn flush_sides_and_reach(
     component: &synth_ir::Component,
     placed: &ComponentPlacement,
     body: Option<Rect>,
+    body_rim: [i64; 4],
     margin_nm: i64,
     side_from_hint: bool,
-) -> Option<(Vec<usize>, [i64; 4])> {
+) -> Option<(Vec<usize>, [i64; 4], Option<usize>)> {
     if !is_edge_flush_connector(component) {
         return None;
     }
@@ -1435,7 +1436,7 @@ fn flush_sides_and_reach(
         .as_ref()
         .and_then(|hint| hint.edge.as_ref())
         .map(edge_index);
-    let sides: Vec<usize> = match body {
+    let (sides, candidate): (Vec<usize>, Option<usize>) = match body {
         Some(body) => {
             let reaches = [
                 body.min.x_nm - real.min.x_nm,
@@ -1443,15 +1444,29 @@ fn flush_sides_and_reach(
                 real.max.x_nm - body.max.x_nm,
                 real.max.y_nm - body.max.y_nm,
             ];
-            let geometric = (0..4).max_by_key(|&side| reaches[side]);
-            match hinted {
-                Some(side) if side_from_hint && reaches[side] >= -margin_nm => vec![side],
-                _ => geometric.into_iter().collect(),
-            }
+            let geometric = (0..4)
+                .max_by_key(|&side| reaches[side])
+                .expect("four sides");
+            let candidate = match hinted {
+                Some(side) if side_from_hint && reaches[side] >= -margin_nm => side,
+                _ => geometric,
+            };
+            (vec![candidate], Some(candidate))
         }
-        None => hinted.into_iter().collect(),
+        None => (hinted.into_iter().collect(), hinted),
     };
-    Some((sides, flush))
+    // A connector docks flush on every side where its mating face is past the
+    // rim the rest of the board keeps. Short of it, the neighbours' rim owns
+    // the edge and the connector keeps the small gap instead of pulling the
+    // edge out with its own margin (#500).
+    let sides: Vec<usize> = sides
+        .into_iter()
+        .filter(|&side| match side {
+            0 | 1 => flush[side] <= body_rim[side],
+            _ => flush[side] >= body_rim[side],
+        })
+        .collect();
+    Some((sides, flush, candidate))
 }
 
 fn outline_with_flush_connectors(
@@ -1505,11 +1520,48 @@ fn outline_with_flush_connectors(
     // part's rim is capped at this line, so a mounting hole's 2.2 mm
     // board-feature rim — or any passive rim — cannot push Edge.Cuts past
     // the connector a hard hint docked there.
+    // The rim the parts that are not flush connectors keep. A flush connector
+    // is measured against this: only past it does it set the edge.
+    let mut body_rim = [i64::MAX, i64::MAX, i64::MIN, i64::MIN];
+    for (component, _, rect, copper) in &parts {
+        if is_flush(component) || synth_layout::is_board_feature_kind(&component.kind) {
+            continue;
+        }
+        let rim_nm = if is_passive(component) {
+            margin_nm.min(passive_margin_nm)
+        } else {
+            margin_nm
+        };
+        let mut reach = [
+            rect.min.x_nm - rim_nm,
+            rect.min.y_nm - rim_nm,
+            rect.max.x_nm + rim_nm,
+            rect.max.y_nm + rim_nm,
+        ];
+        if let Some(copper) = copper {
+            reach[0] = reach[0].min(copper.min.x_nm - rim_nm);
+            reach[1] = reach[1].min(copper.min.y_nm - rim_nm);
+            reach[2] = reach[2].max(copper.max.x_nm + rim_nm);
+            reach[3] = reach[3].max(copper.max.y_nm + rim_nm);
+        }
+        body_rim = [
+            body_rim[0].min(reach[0]),
+            body_rim[1].min(reach[1]),
+            body_rim[2].max(reach[2]),
+            body_rim[3].max(reach[3]),
+        ];
+    }
     let mut flush_bounds: [Option<i64>; 4] = [None; 4];
     for (component, placed, _, _) in &parts {
-        if let Some((sides, flush)) =
-            flush_sides_and_reach(board, component, placed, body, margin_nm, side_from_hint)
-        {
+        if let Some((sides, flush, _)) = flush_sides_and_reach(
+            board,
+            component,
+            placed,
+            body,
+            body_rim,
+            margin_nm,
+            side_from_hint,
+        ) {
             for side in sides {
                 let value = flush[side];
                 flush_bounds[side] = Some(match flush_bounds[side] {
@@ -1540,11 +1592,33 @@ fn outline_with_flush_connectors(
             rect.max.y_nm + margin_nm,
         ];
         if is_edge_flush_connector(component) {
-            if let Some((sides, flush)) =
-                flush_sides_and_reach(board, component, placed, body, margin_nm, side_from_hint)
-            {
-                for side in sides {
-                    reach[side] = flush[side];
+            if let Some((sides, flush, candidate)) = flush_sides_and_reach(
+                board,
+                component,
+                placed,
+                body,
+                body_rim,
+                margin_nm,
+                side_from_hint,
+            ) {
+                for side in &sides {
+                    reach[*side] = flush[*side];
+                }
+                // A connector short of the neighbours' rim keeps that rim on
+                // the side it was considered for: it may sit inside the rim by
+                // the small protrusion instead of pulling the edge out with
+                // its own margin. Other sides keep their ordinary rim.
+                if let Some(side) = candidate
+                    && !sides.contains(&side)
+                {
+                    let beyond = if side < 2 {
+                        reach[side] < body_rim[side]
+                    } else {
+                        reach[side] > body_rim[side]
+                    };
+                    if beyond {
+                        reach[side] = body_rim[side];
+                    }
                 }
             }
         } else if is_flush(component) {
@@ -12341,7 +12415,7 @@ board "near" {
     /// compaction keeps it, and the review reports the pair when the layout
     /// sits closer anyway (a pinned hint holds the part where the author
     /// told it to).
-    #[ignore = "PR2 rules/refine can pull a THT-SMD pair under 2.1 mm; tracked for the rules follow-up"]
+    #[ignore = "rules/refine can pull a THT-SMD pair under 2.1 mm before close_edges; fixing it needs a docking/relax change that regresses the default-rules suite"]
     #[test]
     fn a_through_hole_smd_pair_inside_the_dfm_distance_is_reported_with_the_fix() {
         let board = board_from_source(
@@ -16347,7 +16421,6 @@ board "near" {
         assert_connector_flush(&board, &fitted, "J3", "left");
     }
 
-    #[ignore = "rebased 43c8b150 flush cap differs from the PR2 rim; tracked"]
     #[test]
     fn sidecar_outline_pass_goes_flush_only_past_the_neighbours_rim() {
         let soft = feather_with_j2_hint("left", "soft");
