@@ -513,6 +513,22 @@
           "type": "object"
         }
       ]
+    },
+    "WaiverNote": {
+      "description": "A waiver recorded on a diagnostic: who accepted it, the target it names\nand the author's reason. The diagnostic keeps its severity and message.",
+      "properties": {
+        "reason": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "target",
+        "reason"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -624,6 +640,17 @@
     "title": {
       "description": "Short human-readable title. Stable across patch releases of the\nemitting rule; do not parse.",
       "type": "string"
+    },
+    "waived": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/WaiverNote"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "A recorded waiver that accepts this finding, with its reason\n(absmach/synth#546). Present only when the design declared one and the\ncode is waivable; the finding is still reported, never dropped."
     }
   },
   "required": [

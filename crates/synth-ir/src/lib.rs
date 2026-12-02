@@ -37,7 +37,7 @@ pub use board::{
     GroundCrossing, GroundDomain, GroundStitch, Group, Keepout, Net, NetClass, NetEndpoint, NetId,
     Note, PinId, PlacementConstraint, PlacementEdge, PlacementPriority, PlacementRegion,
     PlacementSide, ProcessRequirement, SchematicOverflow, SchematicPaper, Stackup, StackupLayer,
-    Variant,
+    Variant, Waiver,
 };
 pub use clusters::{
     ClusterKind, ClusterMember, FunctionalCluster, MemberBinding, MemberRole, recognize_clusters,

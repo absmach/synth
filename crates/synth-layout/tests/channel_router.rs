@@ -130,6 +130,7 @@ fn two_row_board_and_layout() -> (Board, Layout) {
         manufacturer: None,
         revision: None,
         company: None,
+        waivers: Vec::new(),
         components: vec![
             resistor(ComponentId(0), "R1"),
             resistor(ComponentId(1), "R2"),

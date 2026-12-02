@@ -114,6 +114,7 @@ fn board(components: Vec<Component>, nets: Vec<Net>) -> Board {
         manufacturer: None,
         revision: None,
         company: None,
+        waivers: Vec::new(),
         components,
         nets,
         diff_pairs: Vec::new(),
