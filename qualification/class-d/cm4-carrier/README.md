@@ -12,7 +12,7 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 
 | Group          | Parts                                                                                                                                                                                         |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Power entry    | `J1` JST XH 2-pin 12 V input, `F1` PTTC SMD1812P260TF/16 (2.6 A hold at 23 C, 16 V), `Q1` Diodes DMP3098L reverse-polarity P-FET (drain on the fused input, source on the protected rail, gate to ground through `R_G1`), `D1` SMAJ15A TVS, `C1` 47 uF, `C2` 10 uF, `C3` 220 nF. |
+| Power entry    | `J1` JST XH 2-pin 12 V input, `F1` PTTC SMD1812P260TF/16 (2.6 A hold at 23 C, 16 V), `Q1` Diodes DMP3098L reverse-polarity P-FET (drain on the fused input, source on the protected rail, gate to ground through `R_G1`, clamped to the source by the `D_G1` 12 V zener), `D1` SMAJ15A TVS, `C1` 47 uF, `C2` 10 uF, `C3` 220 nF. |
 | 5 V            | `U1` TI LMR33640 (400 kHz) with `L1` 6.8 uH, power-good `PG_5V`. The rail is rated 3 A; the regulator itself is a 4 A part. |
 | 3.3 V          | `U2` TI LMR38010 (1 A, 33k RT = 784 kHz) with `L2` 6.8 uH. `PG_5V` enables `U2`, `PG_3V3` is a test point. A ferrite bead `L_FB1` feeds `+5V_AUX`. There is no 1.8 V stage: `J_VREF` takes the CM4 `GPIO_VREF` from the module's own 3.3 V or 1.8 V rail. |
 | CM4 interface  | `J_CM4A` (CM4 pins 1 to 100) and `J_CM4B` (pins 101 to 200), Hirose DF40C-100DS-0.4V(51), LCSC C597931. 143 pins are used and 57 are not connected.                                           |
@@ -35,8 +35,8 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | Outline             | 100.0 x 80.0 mm                                                                                                                                                                                        |
 | Copper layers       | 6: `F.Cu` and `B.Cu` signal, `In1.Cu` and `In4.Cu` ground, `In2.Cu` and `In3.Cu` signal                                                                                                               |
 | Process             | `jlc-hdi`: 0.1 mm drill, 0.25 mm via, 0.1 mm track and clearance. This replaces the 4-layer `jlc-filled-via` process in #407, because the 0.4 mm DF40 cannot escape on two signal layers (see Deviations). |
-| BOM lines           | 177: 163 parts plus 4 mounting holes and 10 test points, which are board features with no part |
-| Parts in the CPL    | 163 |
+| BOM lines           | 178: 164 parts plus 4 mounting holes and 10 test points, which are board features with no part |
+| Parts in the CPL    | 164 |
 | Nets                | 156 |
 | Track segments      | 4408, 11141 mm in total |
 | Vias                | 809: 526 of 0.25/0.1 mm, 196 of 0.6/0.1 mm, 80 of 0.6/0.3 mm, 6 of 0.3/0.1 mm and 1 of 0.4/0.1 mm |
@@ -51,9 +51,9 @@ The custom 3D models are `UDE_RB1-125B8G1A.step` (`J_ETH`), `Same_Sky_UJ2-ADH-3-
 
 | Check                                 | Result                                                         | Notes                                                                                                                                                                              |
 | ------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| KiCad DRC (10.0.7, `--refill-zones`)  | 0 errors, 0 unconnected, 1 warning | Run on the committed `kicad/cm4_carrier.kicad_pcb`. The warning is one `track_dangling` stub on `VIN_PROT` (In3.Cu). It is not an open or a short. |
+| KiCad DRC (10.0.7, `--refill-zones`)  | 0 errors, 0 unconnected, 0 warnings | Run on the committed `kicad/cm4_carrier.kicad_pcb`. |
 | KiCad ERC (10.0.7)                    | 0 errors, 2 warnings | Run on the schematic exported from `cm4_carrier.synth`: one `lib_symbol_issues` (`Q1` Si2301CDS is not in KiCad's `Transistor_FET` library) and one `label_multiple_wires`. |
-| Synth ERC                             | 0 errors | `synth dump-ir` lowers the source with no netlist errors (177 components, 156 nets). `synth validate` returns 0 with 0 errors and 92 warnings. |
+| Synth ERC                             | 0 errors | `synth dump-ir` lowers the source with no netlist errors (178 components, 156 nets). `synth validate` returns 0 with 0 errors and 92 warnings. |
 | Routing                               | All 156 nets routed | KiCadRoutingTools completed the nets touched by the netlist change on the committed copper; see Routing history below. |
 | Test points on the back side          | All ten on `B.Cu`, DRC clean | The nine kept points stayed where they were; `TP_HDMI_FLT` was placed on the back directly. |
 | Synth validate                        | Finishes, 0 errors | `synth validate` ran to completion in this checkout. `synth check --fab` was not re-run, so there is still no release verdict. |
@@ -62,6 +62,8 @@ The custom 3D models are `UDE_RB1-125B8G1A.step` (`J_ETH`), `Same_Sky_UJ2-ADH-3-
 #### Routing history
 
 Qualification review fixes (SYN-407, after the review of draft PR 555): the netlist changed in eight places (see `Design figures`). The committed board was updated, not re-routed from scratch. The 20 footprints of the 1.8 V stage and of the old `CT` capacitors were removed, 13 parts were added (five `ILIM` and `EN`/`FAULT` resistors on the front beside `U5` to `U8` and `U10`, and the four USB and one HDMI input capacitors, the `EN` and `FAULT` pull-ups and `TP_HDMI_FLT` on the back directly under or beside the switch pins, because the front is full), the copper on every net whose pads changed was ripped (206 items, then 194 more under the new parts), and KiCadRoutingTools (main 6d1d8dc3, fab overrides via 0.25, drill 0.1, annular 0.075, 6 layers) completed the open nets. One net (`GPIO12`) came out of that run at 0.076 mm and was re-routed alone at 0.1 mm. KiCad DRC then reports no error and nothing unconnected. The input capacitors of the four USB switches and the HDMI switch are 3 to 6 mm from the `IN` pin through the board, not beside it.
+
+Gate clamp (SYN-407): `D_G1` (BZT52C12, SOD-123) was added on `B.Cu` under `Q1` at the same incremental update, with no full re-route. The copper of `VIN_GATE`, `VIN_PROT` and `SD_CT` under the new pads (10 items) was ripped and KiCadRoutingTools re-routed those three nets (3 of 3 routed, 11 of 11 pads connected, via 0.25, drill 0.1). KiCad DRC then reports 0 violations and nothing unconnected.
 
 Placement was reworked after review: the 82 decoupling and bulk caps and the resistors that sit next to an IC were moved beside the IC pin of their net (median 5.2 mm pad to pin, none farther than 13 mm; 22 parts with no free spot near their pin stayed where they were). The copper that conflicted with the new positions, 508 items, was ripped, and the 87 nets it touched were re-routed with KiCadRoutingTools (the DF40 fanout was kept). Two design defects were fixed in `cm4_carrier.synth` in the same pass: the 5 V buck `EN` pin (`U1.en`) was not connected to the UVLO divider (`net "EN_5V"`), and the `D_PWR` and `D_3V3` status LEDs had floating anodes (`net "LED_5V_A"`, `net "LED_3V3_A"`).
 
@@ -73,7 +75,8 @@ The test points were first on the top side. They were moved to the back side **a
 
 | Area           | Item                         | Value                                                                                                                                                                         | Basis                                        |
 | -------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| Power          | Input                        | 12 V from `J1` through `F1` (2.6 A hold at 23 C, 2.00 A at 60 C, 1.63 A at 85 C, from its datasheet), `Q1` reverse-polarity P-FET (-30 V, 3.8 A) and `D1` SMAJ15A | datasheets, see Sourcing |
+| Power          | Input                        | 12 V from `J1` through `F1` (2.6 A hold at 23 C, 2.00 A at 60 C, 1.63 A at 85 C, from its datasheet), `Q1` reverse-polarity P-FET (-30 V, 3.8 A), `D_G1` BZT52C12 gate clamp and `D1` SMAJ15A | datasheets, see Sourcing |
+| Power          | Gate clamp                   | `D_G1` BZT52C12 from the `Q1` gate (anode) to `VIN_PROT` (cathode): Vz 11.4 V to 12.7 V at 5 mA holds the gate-source voltage at -12.7 V at most when `D1` clamps at 24.4 V, inside the 20 V `Vgs` limit of the DMP3098L. `R_G1` (100k) limits the current to (24.4 - 11.4) / 100k = 0.13 mA, 1.7 mW at 12.7 V, against 500 mW. | Diodes BZT52C series datasheet DS18004 Rev. 38-2, page 2 |
 | Power          | 12 V input current           | 5 V x 3 A = 15 W, plus the 3.3 W of the 3V3 stage counted again as a bound (it is inside the 3 A, fed from `+5V_AUX`) = 18.3 W out. At 90 % efficiency and 12 V: 18.3 / 0.9 / 12 = 1.69 A, under the 2.00 A hold at 60 C. **Maximum ambient 60 C.** At the 9 V UVLO the same load is 2.26 A, above 2.00 A, so the limit holds for a 12 V supply only. The 3 A is a rail budget: four USB ports at 500 mA, HDMI at 500 mA and the CM4 at 1.4 A typical can add up to more. | design, F1 datasheet |
 | Power          | `+5V` rail (3 A)             | CM4 `+5V` pins, four USB port switches, the USB hub 3V3 LDO input path, the HDMI 5 V switch and the fan header                                                                | design                                       |
 | Power          | `+3V3` rail (1 A)            | USB2514B, the microSD switch input, both FFC connectors, the HDMI DDC A side, the RTC, the LEDs and the 40-pin header 3V3 pins                                                | design                                       |
@@ -89,7 +92,7 @@ The test points were first on the top side. They were moved to the back side **a
 
 | Item           | Status                                                          | Notes                                                                                                                                                                  |
 | -------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| BOM            | 25 lines sourced, 99 generic, 39 not sourced, 14 board features | Status as recorded in `fab/bom.csv`. The 103 generic lines are passives with no fixed part number. The 36 not-sourced lines have no LCSC number in the registry yet (for example `D1` SMAJ15A and the PRTR5V0U2X arrays). |
+| BOM            | 26 lines sourced, 99 generic, 39 not sourced, 14 board features | Status as recorded in `fab/bom.csv`. The 103 generic lines are passives with no fixed part number. The 36 not-sourced lines have no LCSC number in the registry yet (for example `D1` SMAJ15A and the PRTR5V0U2X arrays). |
 | Part pages     | Read in 2026-11                                                 | Stock is not firm and was not checked at order time.                                                                                                                   |
 | `J_BT1`        | Keystone 1058, LCSC number not found                            | Alternate QIJEY CR2032-BS-5-1 (C70379) has a different footprint.                                                                                                      |
 | `Y1`           | ECS-240-12-33Q-JES-TR, LCSC number not found                    | Pad map corrected to the ECS ECX-33Q datasheet: pads 1 and 3 are the crystal, pads 2 and 4 are ground.                                                                 |
@@ -118,7 +121,7 @@ Synth does not check any of the following, and this board has not been powered, 
 | Battery life and RTC      | The CR2032 life and the 32.768 kHz accuracy are not calculated or measured.                                                                                                                                                                         |
 | Regulators                | The component values follow the datasheet examples. No loop measurement, load transient or efficiency measurement was done.                                                                                                                         |
 | 3D models           | `models/` holds the board model `cm4_carrier.step` and the five parts KiCad does not ship. The other parts use KiCad's own models through `${KICAD10_3DMODEL_DIR}` and are not vendored. The board file reaches the custom models by `${KIPRJMOD}/../models/`. |
-| Input protection          | With the gate of `Q1` at ground, a `D1` surge that clamps at 24.4 V puts more than the 20 V `Vgs` maximum across the gate and source. No gate-source clamp is fitted. The USB port outputs carry 1 uF and 100 nF, not the 120 uF per hub that the TPS2553 datasheet notes for USB. |
+| Input protection          | The USB port outputs carry 1 uF and 100 nF, not the 120 uF per hub that the TPS2553 datasheet notes for USB. |
 | Review                    | Every part authored for this board has `reviewed_by = ""`. No human reviewed the artifacts, and the human review gates (SI/PI, EMC, thermal, mechanical fit, fabrication, component and manufacturer review) are all open.                         |
 
 ## Commands
@@ -126,7 +129,7 @@ Synth does not check any of the following, and this board has not been powered, 
 ```
 export XDG_DATA_HOME=$(mktemp -d)
 B=qualification/class-d/cm4-carrier
-synth dump-ir $B/cm4_carrier.synth                                   # lowers: 177 components
+synth dump-ir $B/cm4_carrier.synth                                   # lowers: 178 components
 kicad-cli sch erc --severity-all $B/kicad/cm4_carrier.kicad_sch
 kicad-cli sch export netlist --format kicadsexpr -o /tmp/cm4.net $B/kicad/cm4_carrier.kicad_sch   # FB_5V = C_FF.1 R_FB_B.1 R_FB_T.2 U1.5; VCC_5V = C_VCC.1 U1.6; EN_5V = U1.3 R_UV_T.2 R_UV_B.1
 kicad-cli pcb drc --severity-all --refill-zones $B/kicad/cm4_carrier.kicad_pcb
