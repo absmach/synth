@@ -144,10 +144,12 @@ fn profile_fab_overrides(policy: &FabricationPolicy) -> String {
             let _ = writeln!(text, "{key} = {:.4}", synth_ir::Length(nm).to_mm());
         }
     };
-    line(
-        "via_diameter",
-        policy.min_drill_diameter_nm + 2 * policy.min_annular_ring_nm,
-    );
+    if policy.min_drill_diameter_nm > 0 {
+        line(
+            "via_diameter",
+            policy.min_drill_diameter_nm + 2 * policy.min_annular_ring_nm,
+        );
+    }
     line("via_drill", policy.min_drill_diameter_nm);
     line("track_width", policy.min_track_width_nm);
     line("clearance", policy.min_clearance_nm);
@@ -185,19 +187,25 @@ fn write_profile_fab_overrides(request: &RouteRequest) -> Result<PathBuf, Router
 /// process.
 fn push_escape_floors(args: &mut Vec<String>, policy: &FabricationPolicy) {
     let drill_nm = policy.min_drill_diameter_nm;
-    let diameter_nm = drill_nm + 2 * policy.min_annular_ring_nm;
-    args.extend([
-        "--escape-via-drill".to_string(),
-        format!("{:.4}", synth_ir::Length(drill_nm).to_mm()),
-        "--escape-via-size".to_string(),
-        format!("{:.4}", synth_ir::Length(diameter_nm).to_mm()),
-        "--escape-track-width".to_string(),
-        format!("{:.4}", synth_ir::Length(policy.min_track_width_nm).to_mm()),
-        // Left unsaid, the adapter's own 0.1 mm clearance default applies,
-        // which is under both this floor and the engine's 0.25 mm.
-        "--escape-clearance".to_string(),
-        format!("{:.4}", synth_ir::Length(policy.min_clearance_nm).to_mm()),
-    ]);
+    // A zero field is "no declared floor": leave the flag off so the engine's
+    // or the adapter's own default applies, never a literal 0 mm.
+    let mut flag = |name: &str, nm: i64| {
+        if nm > 0 {
+            args.push(name.to_string());
+            args.push(format!("{:.4}", synth_ir::Length(nm).to_mm()));
+        }
+    };
+    flag("--escape-via-drill", drill_nm);
+    if drill_nm > 0 {
+        flag(
+            "--escape-via-size",
+            drill_nm + 2 * policy.min_annular_ring_nm,
+        );
+    }
+    flag("--escape-track-width", policy.min_track_width_nm);
+    // Left unsaid, the adapter's own 0.1 mm clearance default applies,
+    // which is under both this floor and the engine's 0.25 mm.
+    flag("--escape-clearance", policy.min_clearance_nm);
 }
 
 /// Build the command line for a KiCadRoutingTools run.
@@ -1101,6 +1109,24 @@ mod tests {
         ] {
             assert!(joined.contains(expected), "{expected} missing: {joined}");
         }
+    }
+
+    /// A zero floor is "no declared floor": the escape flags must be left off
+    /// (the engine would read `--escape-clearance 0.0000` as a real zero), and
+    /// a drill-less profile must not write a via diameter on its own.
+    #[test]
+    fn an_undeclared_floor_is_left_off_the_escape_flags_and_the_file() {
+        let mut policy = request().policy;
+        policy.min_track_width_nm = 0;
+        policy.min_clearance_nm = 0;
+        policy.min_drill_diameter_nm = 0;
+        policy.min_annular_ring_nm = 75_000;
+        let mut args = Vec::new();
+        push_escape_floors(&mut args, &policy);
+        assert!(args.is_empty(), "{args:?}");
+        let text = profile_fab_overrides(&policy);
+        assert!(!text.contains("via_diameter"), "{text}");
+        assert!(text.contains("annular = 0.0750"), "{text}");
     }
 
     #[test]

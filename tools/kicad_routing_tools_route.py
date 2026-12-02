@@ -140,16 +140,17 @@ def _verify_escape(refdes: str, origin: str, summary: dict | None,
 
 
 def _escalated_to_board_floors(summary: dict | None) -> bool:
-    """Whether the engine's policy exit is only a board-bounded fab-tier descent.
+    """Whether the engine's policy exit is only a descent bounded by the board.
 
     bga_fanout exits 3 under --strict-sizes when a feature was narrowed or a
-    fab-tier escalation fired. Under --escalation board a rung is raised to
-    the board's own declared minimums, so a board whose process sits below the
-    engine's generic tier (a 0.1 mm HDI drill under the engine's 0.15 mm
-    standard) records an escalation that never leaves that declaration. The
-    escape's own ledger and copper are the verdict; a narrowed feature or any
-    other non-zero exit is not excused. `min_delivered` is built from the
-    narrowed rows, so `count` already answers the size question.
+    fab-tier escalation fired. `fab_tier_target == "board_floors"` is the
+    engine's report that the policy was `--escalation board`, where a rung is
+    raised to the board's own declared minimums; it does not compare the
+    delivered sizes with the derived floor file. The escape is excused on
+    exactly three facts: that policy, at least one escalation, and `count == 0`
+    narrowed features. A narrowed feature or any other non-zero exit is not
+    excused. When `--fab-overrides` is supplied KRT pins the floor and may not
+    escalate at all, in which case this branch simply does not fire.
     """
     rules = (summary or {}).get("design_rules") or {}
     return (
