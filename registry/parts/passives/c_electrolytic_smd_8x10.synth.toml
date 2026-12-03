@@ -25,6 +25,6 @@ electrical_type = "passive"
 
 [provenance]
 source = "authored"
-datasheet_url = "https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2109290630_Honor-Elec-RVT1H470M0810_C2895739.pdf"
+datasheet_url = "https://datasheet.lcsc.com/datasheet/pdf/4ec4cfc2b89f173d2532ed891957b1a7.pdf?productCode=C2895739"
 reviewed_by = "Steve Munene"
 reviewed_at = "2026-10-28"
