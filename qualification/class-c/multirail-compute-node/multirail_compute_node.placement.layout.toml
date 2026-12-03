@@ -39,7 +39,7 @@ dx = 0.0
 dy = 0.0
 
 [components.J1]
-x = 4.90
+x = 4.20
 y = 31.43
 rotation = 270
 source = "agent"
