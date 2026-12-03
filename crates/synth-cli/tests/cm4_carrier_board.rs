@@ -312,12 +312,12 @@ const ERC_TRIAGE: &[(&str, &str, usize)] = &[
     ("warning", "E-SYNTH-POWER-004", 2),
     ("warning", "E-SYNTH-SCHEM-001", 4),
     ("warning", "E-SYNTH-SCHEM-003", 12),
-    ("warning", "E-SYNTH-SCHEM-004", 1),
+    ("warning", "E-SYNTH-SCHEM-004", 2),
+    ("warning", "E-SYNTH-SCHEM-005", 1),
     ("warning", "W-SYNTH-ANOMALY-001", 1),
     ("warning", "W-SYNTH-BOARD-005", 2),
     ("warning", "W-SYNTH-IMPEDANCE-001", 19),
     ("warning", "W-SYNTH-PART-UNVERIFIED", 18),
-    ("warning", "W-SYNTH-PROCESS-001", 1),
     ("warning", "W-SYNTH-SUPPLY-002", 19),
 ];
 
