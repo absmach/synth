@@ -139,12 +139,72 @@ def _verify_escape(refdes: str, origin: str, summary: dict | None,
           flush=True)
 
 
+def _footprint_block(text: str, refdes: str) -> str | None:
+    """The `(footprint ...)` s-expression whose Reference is `refdes`."""
+    match = re.search(r'\(property\s+"Reference"\s+"%s"' % re.escape(refdes), text)
+    if not match:
+        return None
+    start = text.rfind("(footprint", 0, match.start())
+    if start < 0:
+        return None
+    depth = 0
+    for index in range(start, len(text)):
+        char = text[index]
+        if char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+            if depth == 0:
+                return text[start:index + 1]
+    return None
+
+
+def _interior_nets(board: Path, refdes: str, skip: set[str]) -> list[str]:
+    """Nets on the balls of `refdes` that sit inside its outer pad ring.
+
+    A two-row package such as the nRF52840 aQFN-73 has an inner ring of balls
+    behind the outer one; a ball there whose outer neighbours leave no lane
+    has to leave through a via. The exposed pad and the nets in `skip` (the
+    plane nets, which the pour stage drops, and layer-pinned nets, which only
+    the router honours) are left out, and so is a net that also has a ball on
+    the outer ring: its inner balls join that one on the surface.
+    """
+    block = _footprint_block(board.read_text(), refdes)
+    if block is None:
+        return []
+    pads = []
+    for match in re.finditer(r'\(pad\s+"([^"]+)"\s+smd\s+\w+\s*\(at\s+([\d.\-]+)\s+([\d.\-]+)', block):
+        end = block.find("(pad ", match.end())
+        body = block[match.end():end if end > 0 else len(block)]
+        net = re.search(r'\(net\s+(?:\d+\s+)?"([^"]*)"\)', body)
+        pads.append((match.group(1), float(match.group(2)), float(match.group(3)),
+                     net.group(1) if net else ""))
+    ring = [pad for pad in pads if pad[0] != "EP"]
+    if not ring:
+        return []
+    tol = 0.01
+    xs = [pad[1] for pad in ring]
+    ys = [pad[2] for pad in ring]
+    def outer(x: float, y: float) -> bool:
+        return (abs(x - min(xs)) < tol or abs(x - max(xs)) < tol
+                or abs(y - min(ys)) < tol or abs(y - max(ys)) < tol)
+
+    on_outer = {net for _, x, y, net in ring if net and outer(x, y)}
+    nets = []
+    for name, x, y, net in ring:
+        if (not outer(x, y) and net and net not in skip and net not in on_outer
+                and net not in nets):
+            nets.append(net)
+    return nets
+
+
 def _fanout(python: str, repo: Path, board: Path, components: list[str],
             method: str, clearance: float, via_size: float | None,
             via_drill: float | None, fab_tier: str, strict_sizes: bool,
             escalation: str, fab_overrides: str | None,
             allow_via_in_pad: bool, required: set[str],
-            track_width: float | None = None) -> Path:
+            track_width: float | None = None,
+            pinned_nets: set[str] | None = None) -> Path:
     """Escape every named package, returning the board to route next.
 
     Two stages, in the order KiCadRoutingTools documents (#562): pour the
@@ -301,15 +361,56 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
                 command.append("--strict-sizes")
         print(f"escaping {refdes}:", " ".join(command), flush=True)
         origin = "declared" if refdes in required else "grid-array"
-        done = subprocess.run(command, check=False, stdout=subprocess.PIPE, text=True)
+        done = subprocess.run(command, check=False, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True)
         sys.stdout.write(done.stdout)
         sys.stdout.flush()
-        summary = _escape_summary(done.stdout)
-        if not fanned.is_file() or done.returncode:
+        if (want_method != "connector_dogbone" and done.returncode != 0
+                and "is not a grid array" in done.stdout):
+            # A two-row package (the nRF52840 aQFN-73) reads as a grid to
+            # Synth and not to bga_fanout. Its outer ring escapes on the
+            # surface like a QFN; what needs the escape stage is the inner
+            # ring, so qfn_fanout is asked for those balls' nets alone. An
+            # under-pad escape drops the via at the ball: a surface stub from
+            # an inner ball ends between its neighbours, still inside the
+            # outer ring, and frees nothing.
+            skip = {net for net, _ in pairs} | set(pinned_nets or ())
+            nets = _interior_nets(current, refdes, skip)
+            if not nets:
+                print(f"{refdes} has no inner-ring net to escape; routing it as exported",
+                      flush=True)
+                continue
+            command = [
+                python, str(repo / "py_router" / "qfn_fanout.py"), str(current),
+                "--component", refdes,
+                "--output", str(fanned),
+                "--clearance", str(clearance),
+                "--no-fix-drc-settings",
+                "--escape-method", "underpad" if want_method == "underpad" else "stub",
+                "--fab-tier", fab_tier, "--escalation", escalation,
+                "--nets", *nets,
+            ]
+            if track_width is not None:
+                command.extend(("--width", str(track_width)))
+            if via_size and via_drill:
+                command.extend(("--via-size", str(via_size), "--via-drill", str(via_drill)))
+            if allow_via_in_pad:
+                command.append("--allow-via-in-pad")
+            if fab_overrides:
+                command.extend(("--fab-overrides", str(fab_overrides)))
+            if strict_sizes:
+                command.append("--strict-sizes")
+            print(f"escaping {refdes} (inner ring):", " ".join(command), flush=True)
+            done = subprocess.run(command, check=False, stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT, text=True)
+            sys.stdout.write(done.stdout)
+            sys.stdout.flush()
+        if done.returncode != 0 or not fanned.is_file():
             raise RuntimeError(
                 f"{origin} escape of {refdes} failed; the route fails rather "
                 "than handing the package to the general router unescaped"
             )
+        summary = _escape_summary(done.stdout)
         _verify_escape(refdes, origin, summary, current, fanned)
         asked += int((summary or {}).get("requested") or 0)
         current = fanned
@@ -588,6 +689,7 @@ def main() -> int:
             args.allow_via_in_pad,
             {r.split(":", 1)[0] for r in (args.escape_required or [])},
             args.escape_track_width,
+            {spec.rpartition("=")[0] for spec in args.net_layers},
             )
         except RuntimeError as error:
             print(f"error: {error}", file=sys.stderr)

@@ -444,6 +444,90 @@ def run_fanout(components, required, allow_via_in_pad=False, plan=None):
         ], routed.read_text()
 
 
+# A two-row package (the nRF52840 aQFN-73): bga_fanout refuses it as not a
+# lattice, and qfn_fanout is asked for its inner-ring nets instead.
+NOT_A_GRID_STUB = """\
+import sys
+print("ERROR: U1 (Package_DFN_QFN:Nordic_AQFN-73-1EP_7x7mm_P0.5mm) is not a grid array")
+sys.exit(1)
+"""
+
+INNER_RING_STUB = """\
+import json, sys
+from pathlib import Path
+
+here = Path(__file__).parent
+(here / "qfn.log").write_text(" ".join(sys.argv[1:]))
+nets = sys.argv[sys.argv.index("--nets") + 1:]
+nets = nets[:next((i for i, a in enumerate(nets) if a.startswith("--")), len(nets))]
+copper = "".join(
+    f'(segment (start 0 0) (end 1 1) (width 0.127) (layer "F.Cu") (net "{net}") '
+    f'(uuid 00000000-0000-0000-0000-{i:012d}))'
+    for i, net in enumerate(nets)
+)
+source = Path(sys.argv[1]).read_text()
+Path(sys.argv[sys.argv.index("--output") + 1]).write_text(source.rstrip()[:-1] + copper + ")")
+print("JSON_SUMMARY: " + json.dumps({"requested": len(nets), "escaped": len(nets),
+                                     "failed": 0, "unescaped_nets": []}))
+"""
+
+# Outer ring at +-1.0, inner ring at +-0.5, and an exposed pad at the centre.
+TWO_ROW_BOARD = """(kicad_pcb
+\t(footprint "Package_DFN_QFN:Two_Row"
+\t\t(at 10 10)
+\t\t(property "Reference" "U1")
+\t\t(pad "A1" smd circle (at -1 -1) (size 0.25 0.25) (net 1 "OUTER"))
+\t\t(pad "B2" smd circle (at -0.5 -0.5) (size 0.25 0.25) (net 2 "NRESET"))
+\t\t(pad "B3" smd circle (at 0.5 -0.5) (size 0.25 0.25) (net 3 "ANT"))
+\t\t(pad "B4" smd circle (at 0.5 0.5) (size 0.25 0.25) (net 4 "GND"))
+\t\t(pad "B5" smd circle (at -0.5 0.5) (size 0.25 0.25))
+\t\t(pad "B6" smd circle (at 0 -0.5) (size 0.25 0.25) (net 5 "VDD"))
+\t\t(pad "C1" smd circle (at 1 1) (size 0.25 0.25) (net 5 "VDD"))
+\t\t(pad "EP" smd rect (at 0 0) (size 0.5 0.5) (net 4 "GND"))
+\t)
+)
+"""
+
+
+class InnerRingFallbackTest(unittest.TestCase):
+    def test_a_package_that_is_not_a_grid_escapes_its_inner_ring_through_qfn_fanout(self):
+        adapter = load_adapter()
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp) / "krt"
+            (repo / "py_router").mkdir(parents=True)
+            (repo / "py_router" / "bga_fanout.py").write_text(NOT_A_GRID_STUB)
+            (repo / "py_router" / "qfn_fanout.py").write_text(INNER_RING_STUB)
+            board = Path(tmp) / "in.kicad_pcb"
+            board.write_text(TWO_ROW_BOARD)
+            routed = adapter._fanout(
+                sys.executable, repo, board, ["U1:underpad:"], "underpad", 0.127,
+                0.46, 0.2, "standard", False, "board", None, True, {"U1"},
+                0.127, {"ANT"},
+            )
+            args = (repo / "py_router" / "qfn.log").read_text()
+            self.assertNotEqual(routed, board, "the escaped board is routed next")
+        nets = args.split("--nets ")[1].split(" --")[0].split()
+        # The boxed-in inner ball only: not the outer ring, not the layer-pinned
+        # RF net, and not the exposed pad's ground.
+        self.assertIn("NRESET", nets)
+        self.assertNotIn("ANT", nets)
+        self.assertNotIn("OUTER", nets)
+        # VDD has an outer-ring ball, which its inner ball joins on the surface.
+        self.assertNotIn("VDD", nets)
+        self.assertIn("--allow-via-in-pad", args)
+        self.assertIn("--width 0.127", args)
+        # The declared under-pad method reaches the engine: a surface stub
+        # from an inner ball ends inside the outer ring and frees nothing.
+        self.assertIn("--escape-method underpad", args)
+
+    def test_the_inner_ring_skips_plane_nets(self):
+        adapter = load_adapter()
+        with tempfile.TemporaryDirectory() as tmp:
+            board = Path(tmp) / "in.kicad_pcb"
+            board.write_text(TWO_ROW_BOARD)
+            self.assertEqual(adapter._interior_nets(board, "U1", {"GND", "ANT"}), ["NRESET"])
+
+
 class FanoutTest(unittest.TestCase):
     def test_a_declared_channel_escape_runs_without_via_in_pad(self):
         # U1 takes the under-pad default and falls back to channel (no via in a
