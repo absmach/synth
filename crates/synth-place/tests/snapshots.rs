@@ -91,6 +91,22 @@ fn feather_m4_express_placement_snapshot() {
     insta::assert_snapshot!("feather_m4_express_placement", snapshot);
 }
 
+/// The rule review budget is keyed on 96 parts. None of the reference boards
+/// above reaches it, so this synthetic 103-part board pins the bounded path:
+/// `place()` above 96 parts may arrange parts differently from before the
+/// bound, and this snapshot is the record of what it returns now.
+#[test]
+fn dense_board_above_the_review_budget_snapshot() {
+    let board = load_board("crates/synth-place/tests/fixtures/dense_101.synth");
+    assert!(
+        board.components.len() > 96,
+        "the fixture must be above the review-budget threshold"
+    );
+    let placement = synth_place::place(&board).expect("place");
+    let snapshot = render_placement_snapshot(&board, &placement);
+    insta::assert_snapshot!("dense_101_placement", snapshot);
+}
+
 #[test]
 fn feather_m4_express_outline_area_does_not_grow_past_baseline() {
     let board = load_board("fixtures/designs/feather_m4_express.synth");
@@ -106,9 +122,16 @@ fn feather_m4_express_outline_area_does_not_grow_past_baseline() {
     );
 }
 
-/// `secure_tracker`'s outline before the 25 MHz oscillator's courtyard was
-/// corrected from 5.0 x 5.0 to its real 6.0 x 4.32 mm: 64.90 x 63.85 mm.
-const SECURE_TRACKER_BASELINE_OUTLINE_AREA_MM2_64_90_X_63_85: f64 = 64.90 * 63.85;
+/// `secure_tracker`'s outline: 66.43 x 37.78 mm, 2509.7 mm2.
+///
+/// This board packs on no canvas sized from its courtyards, only on the fixed
+/// 100 x 80 mm fallback, so its outline was the spread it reached there:
+/// 84.43 x 41.50 mm, 3503.8 mm2. Re-placing on the envelope the parts occupied
+/// (#233) takes it to the figure above, an intended 28% improvement; the
+/// placement judge passes both with no gate failure (scores 98.6 and 98.4).
+/// The 3503.8 mm2 baseline was itself 15.4% below the 4143.9 mm2 the #158
+/// guard was written against.
+const SECURE_TRACKER_BASELINE_OUTLINE_AREA_MM2: f64 = 2509.7;
 
 /// A 1 mm part correction must not move the board 44%.
 ///
@@ -133,7 +156,7 @@ fn secure_tracker_outline_area_stays_within_baseline_tolerance() {
     let placement = synth_place::place(&board).expect("place");
     let area = nm_to_mm(placement.board_outline.width_nm())
         * nm_to_mm(placement.board_outline.height_nm());
-    let baseline = SECURE_TRACKER_BASELINE_OUTLINE_AREA_MM2_64_90_X_63_85;
+    let baseline = SECURE_TRACKER_BASELINE_OUTLINE_AREA_MM2;
     assert!(
         (area - baseline).abs() <= baseline * OUTLINE_AREA_TOLERANCE,
         "outline area {area:.1} mm2 deviates more than 10% from baseline \
@@ -181,6 +204,45 @@ fn external_placement_publishes_footprint_origin_not_courtyard_centre() {
         "expected J1's courtyard centre to differ from its footprint origin; \
          are the KiCad footprint libraries installed?"
     );
+}
+
+/// A bottom footprint is mirrored across X, so its footprint origin and its
+/// courtyard centre must round-trip through the mirrored formula. The top-side
+/// formula would move an off-centre part by twice its courtyard offset.
+#[test]
+fn a_bottom_placement_round_trips_through_the_mirrored_origin() {
+    use synth_geometry::{Layer, Point, Rotation, mm_to_nm};
+
+    let board = load_board("examples/sensor_logger/sensor_logger.synth");
+    let component = board
+        .components
+        .iter()
+        .find(|component| component.refdes == "J1")
+        .expect("Micro-USB component");
+    let part = component.part.as_ref().expect("J1 has a part");
+    let placement = synth_place::ComponentPlacement {
+        id: component.id,
+        center: Point::new(mm_to_nm(20.0), mm_to_nm(30.0)),
+        rotation: Rotation::Zero,
+        layer: Layer::Bottom,
+    };
+    let origin = synth_place::footprint_origin(Some(part), &placement);
+    let back = synth_place::courtyard_center_from_origin_on_layer(
+        Some(part),
+        origin,
+        placement.rotation,
+        Layer::Bottom,
+    );
+    assert_eq!(back, placement.center, "bottom origin must round-trip");
+
+    let top = synth_place::footprint_origin(
+        Some(part),
+        &synth_place::ComponentPlacement {
+            layer: Layer::Top,
+            ..placement
+        },
+    );
+    assert_ne!(top, origin, "a mirrored footprint has a mirrored origin");
 }
 
 #[test]

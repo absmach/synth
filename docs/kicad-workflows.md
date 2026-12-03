@@ -109,7 +109,7 @@ synth export-kicad board.synth --out output/board
 scripts/setup-routing-engines.sh
 ```
 
-It downloads the pinned FreeRouting JAR into `tools/freerouting/`, clones KiCadRoutingTools under `~/.local/share/synth/`, layers a virtualenv over an interpreter that can import `pcbnew` so the Python dependencies install without touching your system packages, builds KRT's Rust router, and prints the environment Synth needs. Re-run it whenever you like — it skips whatever is already in place.
+It downloads the pinned FreeRouting JAR into `tools/freerouting/`, clones KiCadRoutingTools under `~/.local/share/synth/`, layers a virtualenv over an interpreter that can import `pcbnew` so the Python dependencies install without touching your system packages, builds KRT's Rust router, installs the pinned FastRoute binary for your platform into `~/.local/share/synth/fastroute/` (checksum-verified against the release's `SHA256SUMS.txt`), and prints the environment Synth needs. Re-run it whenever you like — it skips whatever is already in place. `--freerouting-only`, `--krt-only` and `--fastroute-only` each install just that engine.
 
 **Step 2 — confirm what you have.**
 
@@ -247,13 +247,36 @@ Before a route starts, Synth asks KRT's own `krt_capabilities.py --require` for 
 
 The independent verdict is also written as a compact quality report at `<name>.quality.json`, beside the run record. Its `passed` field is true only when all pads of every net share one copper island, `kicad-cli pcb drc` ran with zero errors and zero unconnected items, topology matches the exported baseline, and no required check was unavailable. The counts alongside it come from the delivered board and KRT's checker, never from the engine's own summary.
 
-Use `--krt-escalation fab` only when the selected fabrication process has been explicitly approved to relax the board's declared rules. Use `--krt-allow-via-in-pad` only when filled-and-capped via-in-pad is part of the fabrication specification. The production gate rejects open connection groups, delivered dimensions below the board floor, and unapproved via-in-pad sites. `--krt-fab-tier standard|advanced|auto` and `--krt-fab-overrides FILE` expose KRT's fabrication capability floor when a manufacturer-specific override is needed.
+Use `--krt-escalation fab` only when the selected fabrication process has been explicitly approved to relax the board's declared rules. Use `--krt-allow-via-in-pad` only when filled-and-capped via-in-pad is part of the fabrication specification. The production gate rejects open connection groups, delivered dimensions below the board floor, and unapproved via-in-pad sites. `--krt-fab-tier standard|advanced|auto` and `--krt-fab-overrides FILE` expose KRT's fabrication capability floor when a manufacturer-specific override is needed. A board that does not declare `requires via_in_pad` is routed with a positive same-net pad clearance, so no via drill lands in an SMD pad on any package. `--krt-via-cost COST` sets the engine's via cost for every attempt; without it the helper prices vias at 1000 first, to keep signals on one layer, and retries at the engine's default. The route report's engine findings record `requested_via_cost`, the `via_cost` of the attempt that produced the board, and `claimed_total_vias`.
 
 On a routed board, each approved via-in-pad site is listed under `routing.fabrication_notes` in `release.json` and printed as a `fabrication note:` line, so the order can carry the filled-and-capped requirement. A board that is not routed gets no such note.
+
+##### Fast diagnosis route (`--krt-fast`)
+
+Dense qualification boards (the class C and class D contributions under issues #40 and #41) pay for several full router passes before a human learns where the congestion is: the helper's 1000-then-default via-cost ladder, an optional perimeter re-fan, and Synth's three further net-order retries after a rejected candidate. `--krt-fast` collapses that to one pass:
+
+```text
+synth route board.synth --router kicad-routing-tools \
+  --kicad-routing-tools-repo /path/to/KiCadRoutingTools --krt-fast
+```
+
+It works on `synth route`, `synth drc` and `synth export-kicad`, and the same flag is available directly to the helper (`python3 tools/kicad_routing_tools_route.py in.kicad_pcb out.kicad_pcb --repo … --fast`). In this mode the helper hands KRT `--quick 2` (its seed-judge level: main pass only, no net rescue, terminal escalation, phase-3 rip-up ladder, plane finalize, cleanup or smoothing, and no #529 A* iteration extension), uses the engine's own via cost (or the one explicitly given by `--krt-via-cost`), does not re-fan perimeter packages, and Synth does not retry in other net orders. The open nets it reports are the diagnosis, not something to hide behind a second pass: dropping the rip-up ladder deliberately leaves a walled net open instead of rescuing it by moving a bystander, which is where most of a dense board's route time went (measured on the class-C SDRAM node: 47 s to 23 s, with 10 rather than 2 open nets).
+
+A fast run is **review material only**. `--quick` explicitly omits the passes that make a board shippable, so Synth marks every fast result `review_required` — never `routed` — even when the checks that did run found nothing blocking, and it does not install the copper over the un-routed baseline. The candidate is still written beside the run record (`<name>.kicadroutingtools.kicad_pcb`) for inspection, and `krt-stats.json` records `"fast": true` and `"quick_level": 2`; the run record's `validation.unavailable_checks` names the passes that were skipped. Route again without `--krt-fast` before manufacturing.
+
+This shortens the route stage only. The deterministic export, schematic auto-layout and the independent DRC still run in full — on the class-D CM4 carrier the reported 30-minute schematic layout is a separate bottleneck, and a fast route does not turn an `experimental` class-C/D package into a qualified one.
 
 #### FastRoute (Java-free FreeRouting)
 
 [FastRoute](https://github.com/parisxmas/fastroute) is a Rust port of FreeRouting speaking the same Specctra DSN→SES contract, so Synth reuses the same export, clean-netlist, import, and independent validation path. It is a separate optional GPLv3 binary — Synth invokes it, never links or vendors it, and the Apache-2.0 core stays unaffected.
+
+`scripts/setup-routing-engines.sh` installs it, so on a machine set up that way no flag is needed:
+
+```text
+synth route board.synth --router fastroute
+```
+
+To point at a binary you built or installed yourself:
 
 ```text
 synth route board.synth --router fastroute \
@@ -261,7 +284,7 @@ synth route board.synth --router fastroute \
   --freerouting-python /usr/bin/python3   # the interpreter that can import pcbnew
 ```
 
-`SYNTH_FASTROUTE_BIN` replaces the flag. The pass/thread limits are shared with FreeRouting; FastRoute-specific switches come from `SYNTH_FASTROUTE_PARITY`, `SYNTH_FASTROUTE_ENHANCEMENTS=0`, and `SYNTH_FASTROUTE_MULTI_START=N`. Capability discovery checks `fastroute --version`, and both the quality report and the run record name the exact binary revision. `--best-of` considers KiCadRoutingTools, FreeRouting, and FastRoute and keeps the attempt that passes independent validation with the best cost — never the engine's own claim.
+`SYNTH_FASTROUTE_BIN` replaces the flag. Without either, Synth looks in `$XDG_DATA_HOME/synth/fastroute/`, then a bundled `tools/fastroute/`, then `PATH`. The pass/thread limits are shared with FreeRouting; FastRoute-specific switches come from `SYNTH_FASTROUTE_PARITY`, `SYNTH_FASTROUTE_ENHANCEMENTS=0`, and `SYNTH_FASTROUTE_MULTI_START=N`. Capability discovery checks `fastroute --version`, and both the quality report and the run record name the exact binary revision. `--best-of` considers KiCadRoutingTools, FreeRouting, and FastRoute and keeps the attempt that passes independent validation with the best cost — never the engine's own claim.
 
 KRT may adapt to fabrication floors and may write project DRC settings; review those changes explicitly rather than treating a zero-unconnected result as automatic production approval.
 
@@ -311,9 +334,10 @@ Design documentation lives in the `.synth` source, not in KiCad:
 
 ### Multi-sheet export (`sheet` blocks)
 
-`sheet "Power" { … }` blocks (and `import`ed files, which lower to a sheet named after the file stem) are split boundaries. A board whose single-sheet content still fits A2 exports as one `.kicad_sch`, byte-identical to before — the split is a large-board repair, not a restructuring of small ones. Past A2, with two or more boundaries, the export becomes a hierarchy:
+`sheet "Power" { … }` blocks (and `import`ed files, which lower to a sheet named after the file stem) are split boundaries, and so are `group`s: a board whose single-sheet content still fits the page its policy allows exports as one `.kicad_sch`, byte-identical to before — the split is a large-board repair, not a restructuring of small ones. When the content overflows (`schematic { overflow = "hierarchy" }` asks at the requested page; the default `grow` climbs to A0) and there are two or more boundaries, the export becomes a hierarchy:
 
-- one `<board>_<sheet>.kicad_sch` per boundary, plus the root `<board>.kicad_sch` carrying the components declared outside any sheet and one sheet instance per sub-sheet;
+- one `<board>_<sheet>.kicad_sch` per boundary, plus the root `<board>.kicad_sch` carrying the components declared outside any sheet and one sheet instance per sub-sheet; for a grouped board the first group merges onto the root, so the root is never an empty page of sheet symbols;
+- the root page is the smallest standard sheet that holds what it draws (the merged content plus the wrapped sheet-symbol rows); a requested `schematic { paper }` is a floor, not a cap, and past A0 the root grows taller than A0 on a custom page;
 - cross-sheet **signal** nets join through hierarchical labels on sub-sheets and same-named local labels on the root (one per sheet pin and per root endpoint); cross-sheet **power** nets need no labels at all — power symbols connect globally by value;
 - a dragged component's sidecar override records the sheet it was placed on, so moving it to another sheet invalidates the stale (sheet-local) coordinates instead of misplacing it.
 
@@ -329,7 +353,7 @@ Synth already prefers KiCad stock symbols/footprints via the registry's `kicad_s
 - **Symbols:** keep inputs left, outputs right, grounds bottom, power top; merge duplicated pins into proper pin groups; use real electrical pin types (`power_in`, `passive`, …) — wrong types flood ERC with false positives that train everyone to ignore ERC. Validate against the KLC standard (<https://gitlab.com/kicad/libraries/klc>); `kicad-library-tools` can generate and lint. Ground-truth the pin table against the datasheet (or easyeda2kicad by LCSC number) and have a human review the pin table before trusting the part.
 - **Footprints:** prefer the generators in `kicad-library-tools` (QFN/LGA/etc. YAML-driven); describe a datasheet land pattern in words before encoding it; always request the 3D model. Flag non-standard pad shapes and missing generator categories for human review rather than improvising.
 - **Symbol-integrity gate:** after any registry symbol change, re-export and diff — pin numbers and names must be identical to the previous export. Synth's deterministic UUIDs make this diff mechanical.
-- **3D model coverage:** `synth registry qualify` reports, per part, whether the footprint's 3D model resolves (`E-SYNTH-QUAL-016`, review level, never blocking: a model is not needed to fabricate a board). It names a model file that is not installed (a footprint that lists several models passes if any one is installed), a footprint that declares no model, a footprint that is not in KiCad's library, and a part with no KiCad footprint. Expect the mechanical parts (mounting hole, test point, fiducial) to show "no model". A model file missing for a stock footprint usually means `kicad-packages3d` is older than `kicad-footprints`: update both to the same version before treating it as a gap in the registry.
+- **3D model coverage:** `synth registry qualify` reports, per part, whether the footprint's 3D model resolves (`E-SYNTH-QUAL-016`, review level, never blocking: a model is not needed to fabricate a board). It names a model file that is not installed (a footprint that lists several models passes if any one is installed), a footprint that declares no model, a footprint that is not in KiCad's library, and a part with no KiCad footprint. Expect the mechanical parts (mounting hole, test point, fiducial) to show "no model". A model file missing for a stock footprint usually means `kicad-packages3d` is older than `kicad-footprints`: update both to the same version before treating it as a gap in the registry. A model file (`.step`, `.stp` or `.wrl`, any case) committed under any `qualification/**/models/` (or `step-models/`) directory of the repo also counts, matched by file name (the declared model's, or the default `<name>.step`); `SYNTH_STEP_MODEL_DIRS` (colon-separated directories) adds more places to look, and only those extensions count there too. Two limits: matching is by file name only, so a same-named file in any `step-models/` directory satisfies the check for any part; and the exported `.kicad_pcb` still points KiCad at the system 3D library, so a committed model is used by a render only after the board's 3D export step (for example its `step_export.sh`) maps it in. The repository root is the nearest ancestor of the working directory holding `qualification/` or `.git`; run from outside the repo, only the system library and `SYNTH_STEP_MODEL_DIRS` are searched.
 
 ---
 
@@ -351,11 +375,20 @@ report --severity-error --severity-warning --refill-zones
   SVGs/PNGs (`kicad-cli pcb export svg`, `pcb render`) and actually
   look; render specific regions to check 3D-model interference.
 - **Board outline:** declare `outline <width> x <height>` when the
-  enclosure fixes the board size; Edge.Cuts is then exactly that
-  rectangle and the placer does not fit or tighten it. Without the
-  statement the exporter fits the edge round the parts; rounded or
-  chamfered corners are a manual edit. Double-sided assembly is an
-  explicit engineer decision, never a default.
+  enclosure fixes the board size, and state why on the statement
+  (`reason "fits the enclosure"`); Edge.Cuts is then exactly that
+  rectangle and the placer does not fit or tighten it. A guessed
+  outline leaves dead board and triggers `W-SYNTH-BOARD-004`. Without
+  the statement the exporter fits the edge round the parts and
+  `synth validate` reports the estimated size as an info diagnostic;
+  rounded or chamfered corners are a manual edit. Keep `priority: hard`
+  for physical and electrical proximity — a connector edge, a mounting
+  hole, or a part that must sit at a pin (decoupling, a regulator's
+  switch loop, a crystal, ESD at its connector, series terminations).
+  An `edge` or `region` hint on any other part fixes a board span and
+  triggers `W-SYNTH-BOARD-005`; make it soft unless an enclosure or
+  mating constraint fixes it. Double-sided assembly is an explicit
+  engineer decision, never a default.
 
 ### Placement JSON coordinate contract
 
@@ -416,10 +449,10 @@ A hidden label takes no room. A sidecar entry beats the part file, and a hard of
 ### Fine-pitch return-via advisory (opt-in)
 
 `--fine-pitch-return-via-advisory` (env `SYNTH_FINE_PITCH_RETURN_VIA_ADVISORY=1`,
-MCP `fine_pitch_return_via_advisory`) lists a missing fast-edge return via
-beside a fine-pitch pad row as an advisory instead of a blocking finding.
-Default off. It relaxes a signal-integrity gate, so use it only with
-signal-integrity review sign-off and record that sign-off with the board.
+MCP `fine_pitch_return_via_advisory`) lists a missing return via beside a
+fine-pitch pad row with the breakout wording. Default off. Every missing return
+via is an advisory, so the option selects the wording only and does not change
+the verdict.
 
 ---
 
@@ -559,12 +592,18 @@ Which findings are safe to gate on, against JLCDFM on the CM4 carrier board:
 | `silk_line_width` | Warning below 0.15 mm | Advisory; counts are far above JLCDFM's (560 vs 50) |
 | `pad_to_pad` | Danger below 0.10 mm, Warning below 0.15 mm | Same order of magnitude as JLCDFM (12 + 50 vs 5 + 40); the 0.07 mm same-net merge tolerance is uncalibrated |
 | `pth_to_trace` | Warning below 0.28 mm (pads and vias) on the JLC profiles (pcbway and oshpark use their own 0.2 mm drill-to-copper floor) | Implemented but **known not to match JLCDFM**. Advisory only: it never blocks |
+| `tht_to_smd` | Danger below 2.1 mm **pad edge to pad edge** between a through-hole pad and an SMD pad of another part, one finding per pad pair | JLCDFM's THT-to-SMD row measures the pads, not the courtyards; `synth-place` keeps 2.1 mm courtyard to courtyard as a conservative proxy. On the CM4 carrier board this rule and JLCDFM both report 7 Dangers at 1.42–1.98 mm |
+| `solder_mask_opening` | Danger below 0.1 mm between two solder-mask openings on the same side | JLCPCB's published 0.1 mm minimum. The opening is the pad grown by the board's `pad_to_mask_clearance` and the pad's `solder_mask_margin`; openings that meet or overlap are one opening |
 
 Until these are calibrated, no rule is authoritative enough to block releases
 by default. Silk text and silk curves are counted, not measured; custom and
 trapezoid pads are measured by their bounding box (a trapezoid's `rect_delta`
 included) and counted. `pth_to_trace` measures through-hole pad drills and via
-barrels against tracks, arc tracks included. A track
+barrels against tracks, arc tracks included. `tht_to_smd` compares the copper
+outlines of through-hole and SMD pads on different parts and reports each pair
+under the floor; `solder_mask_opening` measures the mask gap whatever
+the nets, because the openings stay apart even where same-net copper merges. A
+track
 missing its start, mid or end point cannot be measured and is listed under
 `unsupported` as `track_read`. A `(drill ... (offset x y))` leaves the hole at the pad and
 moves the copper by the offset. A TOML profile that omits the DFM floors runs

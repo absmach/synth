@@ -1653,6 +1653,7 @@ mod tests {
         let board = Board {
             outline: None,
             schematic_overflow: None,
+            placement_spacing_nm: None,
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -1662,6 +1663,8 @@ mod tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
             components: vec![
                 Component {
                     id: ComponentId(0),
@@ -1715,6 +1718,7 @@ mod tests {
             notes: vec![],
             keepouts: Vec::new(),
             no_connects: Vec::new(),
+            ground_domains: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],
@@ -1743,6 +1747,7 @@ mod tests {
         let board = Board {
             outline: None,
             schematic_overflow: None,
+            placement_spacing_nm: None,
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -1752,6 +1757,8 @@ mod tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
             components: vec![
                 Component {
                     id: ComponentId(0),
@@ -1805,6 +1812,7 @@ mod tests {
             notes: vec![],
             keepouts: Vec::new(),
             no_connects: Vec::new(),
+            ground_domains: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],
@@ -2223,6 +2231,7 @@ mod tests {
         Board {
             outline: None,
             schematic_overflow: None,
+            placement_spacing_nm: None,
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -2232,12 +2241,15 @@ mod tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
             components: Vec::new(),
             nets,
             diff_pairs: Vec::new(),
             notes: vec![],
             keepouts: Vec::new(),
             no_connects: Vec::new(),
+            ground_domains: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],
@@ -2597,6 +2609,7 @@ mod tests {
         let board = Board {
             outline: None,
             schematic_overflow: None,
+            placement_spacing_nm: None,
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -2606,6 +2619,8 @@ mod tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
             components: vec![
                 Component {
                     id: ComponentId(0),
@@ -2673,6 +2688,7 @@ mod tests {
             notes: vec![],
             keepouts: Vec::new(),
             no_connects: Vec::new(),
+            ground_domains: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],
@@ -2759,6 +2775,7 @@ mod tests {
         let b = Board {
             outline: None,
             schematic_overflow: None,
+            placement_spacing_nm: None,
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -2768,6 +2785,8 @@ mod tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
             components: vec![],
             nets: vec![Net {
                 id: NetId(0),
@@ -2792,6 +2811,7 @@ mod tests {
             notes: Vec::new(),
             keepouts: Vec::new(),
             no_connects: Vec::new(),
+            ground_domains: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],

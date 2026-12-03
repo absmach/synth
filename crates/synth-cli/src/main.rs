@@ -27,6 +27,11 @@ use tracing::{debug, error, info, warn};
 const EXIT_SUCCESS: u8 = 0;
 const EXIT_VALIDATION_ERRORS: u8 = 1;
 const EXIT_USAGE: u8 = 2;
+/// `synth check`: a gate could not be evaluated (verdict `INCOMPLETE`), or
+/// `--evidence` no longer matches the design. Distinct from a failed gate.
+const EXIT_INCOMPLETE: u8 = 3;
+/// `synth check`: there is nothing to evaluate (verdict `EMPTY`).
+const EXIT_EMPTY: u8 = 4;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -44,8 +49,9 @@ struct Cli {
     #[arg(long, global = true, value_name = "N")]
     jobs: Option<usize>,
 
-    /// List a missing fast-edge return via beside a fine-pitch pad row as an
-    /// advisory instead of blocking. Needs signal-integrity review sign-off.
+    /// List a missing return via beside a fine-pitch pad row with the breakout
+    /// wording. Every missing return via is an advisory, so this selects the
+    /// wording only and does not change the verdict.
     /// `SYNTH_FINE_PITCH_RETURN_VIA_ADVISORY=1` (or `true`) also enables it.
     #[arg(long, global = true)]
     fine_pitch_return_via_advisory: bool,
@@ -69,6 +75,8 @@ struct Cli {
     #[command(subcommand)]
     command: Command,
 }
+
+mod agent_assets;
 
 #[derive(Debug, Subcommand)]
 enum Command {
@@ -98,6 +106,12 @@ enum Command {
         /// Skip resolution and lowering; run parsing only.
         #[arg(long)]
         parse_only: bool,
+
+        /// Run the real placer through its bounded ladder and report the board
+        /// it gets. Off by default: the cheap checks (the board estimate and
+        /// the hard-hint warning) are what the agent loop re-runs.
+        #[arg(long)]
+        placement_preflight: bool,
     },
 
     /// Simulate a design against its `<design>.sim.toml` testbench
@@ -118,6 +132,17 @@ enum Command {
         /// Overwrite an existing `<design>.sim.toml` when drafting.
         #[arg(long, requires = "suggest")]
         force: bool,
+
+        /// Write the report as one JSON object to stdout.
+        #[arg(long, conflicts_with = "suggest")]
+        json: bool,
+
+        /// Deadline for the whole `synth sim` run in seconds. Compile time is
+        /// not interrupted but counts against the deadline; an expired
+        /// deadline returns E-SYNTH-SIM-005 without starting ngspice. The
+        /// sidecar's own timeout still applies when it is shorter.
+        #[arg(long, value_name = "SECS", conflicts_with = "suggest")]
+        timeout: Option<f64>,
     },
 
     /// Parse a SynthSpec file and dump the AST as JSON to stdout.
@@ -183,6 +208,10 @@ enum Command {
         /// Force export even if Synth ERC validation produces error diagnostics.
         #[arg(long)]
         force: bool,
+        /// Least courtyard-to-courtyard gap between any two parts, in mm
+        /// (1.0 to 5.0). Overrides `placement { spacing }` in the board file.
+        #[arg(long, value_name = "MM", value_parser = parse_spacing_mm)]
+        spacing: Option<f64>,
         /// Release mode: refuse to accept any override flag. Suitable for CI
         /// and release gates, where a package that needed an override is not
         /// a package anyone should be able to produce by accident.
@@ -242,9 +271,21 @@ enum Command {
         /// The default keeps vias out of SMD pads and paste openings.
         #[arg(long, default_value_t = 0.1, value_name = "MM")]
         krt_same_net_pad_clearance: f64,
+        /// Via cost for KiCadRoutingTools. Absent, the helper tries 1000
+        /// first and the engine default on a retry; set, every attempt uses
+        /// it. The route report records the requested and the used cost.
+        #[arg(long, value_name = "COST")]
+        krt_via_cost: Option<u32>,
         /// Permit via-in-pad in the KRT production gate.
         #[arg(long)]
         krt_allow_via_in_pad: bool,
+        /// Route fast for diagnosis instead of shipping: one KiCadRoutingTools
+        /// pass at `--quick 2`, no via-cost ladder, no perimeter retry and no
+        /// net-order retries. Useful for finding congestion on dense (class C
+        /// and D) boards before paying for a full route. The result is always
+        /// `review_required`, never fabrication-ready.
+        #[arg(long)]
+        krt_fast: bool,
         /// Try every installed engine and keep the best attempt, judged by
         /// the independent checks rather than by either engine's own report.
         #[arg(long)]
@@ -415,9 +456,21 @@ enum Command {
         /// Minimum same-net pad clearance for KRT vias, in millimetres.
         #[arg(long, default_value_t = 0.1, value_name = "MM")]
         krt_same_net_pad_clearance: f64,
+        /// Via cost for KiCadRoutingTools. Absent, the helper tries 1000
+        /// first and the engine default on a retry; set, every attempt uses
+        /// it. The route report records the requested and the used cost.
+        #[arg(long, value_name = "COST")]
+        krt_via_cost: Option<u32>,
         /// Permit via-in-pad in the KRT production gate.
         #[arg(long)]
         krt_allow_via_in_pad: bool,
+        /// Route fast for diagnosis instead of shipping: one KiCadRoutingTools
+        /// pass at `--quick 2`, no via-cost ladder, no perimeter retry and no
+        /// net-order retries. Useful for finding congestion on dense (class C
+        /// and D) boards before paying for a full route. The result is always
+        /// `review_required`, never fabrication-ready.
+        #[arg(long)]
+        krt_fast: bool,
         /// Wall-clock budget for the whole external run, in seconds.
         #[arg(long, value_name = "SECS")]
         router_timeout: Option<u64>,
@@ -434,10 +487,10 @@ enum Command {
     /// against the baseline the router was given, connectivity re-derived
     /// from copper, and `kicad-cli pcb drc` with zones refilled.
     ///
-    /// The selected external router generates the copper, falling back to the
-    /// workspace's own router when none is installed. Dumps the routing run
-    /// record as JSON to stdout, and exits with the validation error code
-    /// unless the board is fabrication-ready.
+    /// The selected external router generates the copper; when it is not
+    /// installed the run reports `router_unavailable` with no DRC counts.
+    /// Dumps the routing run record as JSON to stdout, and exits with the
+    /// validation error code unless the board is fabrication-ready.
     Drc {
         /// Path to a `.synth` source file.
         input: PathBuf,
@@ -480,9 +533,21 @@ enum Command {
         /// Minimum same-net pad clearance for KRT vias, in millimetres.
         #[arg(long, default_value_t = 0.1, value_name = "MM")]
         krt_same_net_pad_clearance: f64,
+        /// Via cost for KiCadRoutingTools. Absent, the helper tries 1000
+        /// first and the engine default on a retry; set, every attempt uses
+        /// it. The route report records the requested and the used cost.
+        #[arg(long, value_name = "COST")]
+        krt_via_cost: Option<u32>,
         /// Permit via-in-pad in the KRT production gate.
         #[arg(long)]
         krt_allow_via_in_pad: bool,
+        /// Route fast for diagnosis instead of shipping: one KiCadRoutingTools
+        /// pass at `--quick 2`, no via-cost ladder, no perimeter retry and no
+        /// net-order retries. Useful for finding congestion on dense (class C
+        /// and D) boards before paying for a full route. The result is always
+        /// `review_required`, never fabrication-ready.
+        #[arg(long)]
+        krt_fast: bool,
         /// Wall-clock budget for the whole external run, in seconds.
         #[arg(long, value_name = "SECS")]
         router_timeout: Option<u64>,
@@ -492,14 +557,21 @@ enum Command {
     },
 
     /// Run the deterministic, network-free release/check contract. The
-    /// command composes compiler validation, DRC, and (with --fab) a complete
-    /// KiCad manufacturing export into one stable JSON result.
+    /// command composes compiler validation, the testbench when one exists,
+    /// DRC, and (with --fab) a complete KiCad manufacturing export into one
+    /// stable JSON result.
     Check {
         /// Path to a `.synth` source file.
         input: PathBuf,
         #[arg(long, value_name = "DIR")]
         registry: Option<PathBuf>,
-        /// Run the manufacturing export gate as well as source/DRC checks.
+        /// External router the DRC and manufacturing stages use. Unset, each
+        /// stage resolves its own engine; `SYNTH_QUALIFY_ROUTER` still pins
+        /// the engine a qualification run records and outranks this flag.
+        #[arg(long, value_enum)]
+        router: Option<ExternalRouter>,
+        /// Run the manufacturing export gate as well as source, simulation and
+        /// DRC checks.
         #[arg(long)]
         fab: bool,
         /// Allow manufacturing output containing unverified registry parts.
@@ -518,6 +590,11 @@ enum Command {
         /// `--json`.
         #[arg(long)]
         json: bool,
+        /// Refuse to run when this `evidence.json` (written by `synth_export`)
+        /// was recorded for a different revision of the design. A stale file
+        /// exits 3 and lists the inputs that changed.
+        #[arg(long, value_name = "FILE")]
+        evidence: Option<PathBuf>,
     },
 
     /// Start the Synth Model Context Protocol (MCP) Server for native AI tool integration.
@@ -622,6 +699,19 @@ enum Command {
         cmd: CapabilityCommand,
     },
 
+    /// The vetted reference-subcircuit library (`registry/modules/`): list,
+    /// inspect, and instantiate modules into a design.
+    Module {
+        #[command(subcommand)]
+        cmd: ModuleCommand,
+
+        /// Module library directory. Defaults to `registry/modules` in the
+        /// working directory or an ancestor, else the library this build
+        /// ships.
+        #[arg(long, value_name = "DIR")]
+        modules: Option<PathBuf>,
+    },
+
     /// Inspect the component registry (Phase 15, R15.2): resolve tier
     /// directories, list merged parts, and run a health check.
     Registry {
@@ -654,6 +744,72 @@ enum Command {
         /// Path to the Tier-2 (per-user) registry directory.
         #[arg(long, value_name = "DIR")]
         user_registry: Option<PathBuf>,
+    },
+
+    /// Install Synth's design-review and design-build agents and skills.
+    Init {
+        /// Agent/skill directory family to write.
+        #[arg(long, value_enum, default_value_t = agent_assets::Client::Claude)]
+        client: agent_assets::Client,
+    },
+
+    /// Report whether Synth's installed agent/skill assets match this binary.
+    Status {
+        /// Check one client instead of both.
+        #[arg(long, value_enum)]
+        client: Option<agent_assets::Client>,
+
+        /// Emit JSON instead of a table.
+        #[arg(long)]
+        json: bool,
+    },
+
+    /// Remove Synth's installed agent/skill assets.
+    Uninstall {
+        /// Agent/skill directory family to remove.
+        #[arg(long, value_enum, default_value_t = agent_assets::Client::Claude)]
+        client: agent_assets::Client,
+    },
+}
+
+/// Subcommands of `synth module`.
+#[derive(Debug, Subcommand)]
+enum ModuleCommand {
+    /// List the modules, optionally only those matching every word of QUERY.
+    List {
+        query: Vec<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Print one module: provenance, ports, parameters and source.
+    Show {
+        id: String,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Add a module to a design: its declaration once, and a `use` block.
+    ///
+    /// Example: `synth module instantiate ldo_ams1117_3v3 board.synth
+    /// --label LDO1 --bind vin=VIN --bind vout=+3V3 --bind gnd=GND`.
+    Instantiate {
+        id: String,
+        /// The design file to rewrite.
+        design: PathBuf,
+        #[arg(long)]
+        label: String,
+        /// `port=net`, once per port.
+        #[arg(long = "bind", value_name = "PORT=NET")]
+        bindings: Vec<String>,
+        /// `param=value` override.
+        #[arg(long = "param", value_name = "PARAM=VALUE")]
+        params: Vec<String>,
+        /// `param=reason` for an overridden fixed parameter, or a bare
+        /// reason for a deviation of the whole instance.
+        #[arg(long = "deviation", value_name = "PARAM=REASON")]
+        deviations: Vec<String>,
+        /// Print the new design instead of writing it.
+        #[arg(long)]
+        dry_run: bool,
     },
 }
 
@@ -1044,6 +1200,7 @@ fn main() -> ExitCode {
             user_registry,
             strict_registry,
             parse_only,
+            placement_preflight,
         } => validate(
             &input,
             format,
@@ -1051,13 +1208,16 @@ fn main() -> ExitCode {
             user_registry.as_deref(),
             strict_registry,
             parse_only,
+            placement_preflight,
         ),
         Command::Sim {
             input,
             registry,
             suggest,
             force,
-        } => sim(&input, registry.as_deref(), suggest, force),
+            json,
+            timeout,
+        } => sim(&input, registry.as_deref(), suggest, force, json, timeout),
         Command::DumpAst { input, pretty } => dump_ast(&input, pretty),
         Command::DumpIr {
             input,
@@ -1078,6 +1238,7 @@ fn main() -> ExitCode {
             validate_erc,
             verification_report,
             force,
+            spacing,
             safe,
             allow_unverified_parts,
             user_registry,
@@ -1093,7 +1254,9 @@ fn main() -> ExitCode {
             krt_fab_tier,
             krt_fab_overrides,
             krt_same_net_pad_clearance,
+            krt_via_cost,
             krt_allow_via_in_pad,
+            krt_fast,
             best_of,
             allow_incomplete,
             place_route_iterate,
@@ -1116,6 +1279,7 @@ fn main() -> ExitCode {
             validate_erc,
             verification_report.as_deref(),
             force,
+            spacing,
             safe,
             allow_unverified_parts,
             autoroute,
@@ -1129,7 +1293,9 @@ fn main() -> ExitCode {
             krt_fab_tier,
             krt_fab_overrides.as_deref(),
             krt_same_net_pad_clearance,
+            krt_via_cost,
             krt_allow_via_in_pad,
+            krt_fast,
             fine_pitch_advisory,
             best_of,
             allow_incomplete,
@@ -1178,7 +1344,9 @@ fn main() -> ExitCode {
             krt_fab_tier,
             krt_fab_overrides,
             krt_same_net_pad_clearance,
+            krt_via_cost,
             krt_allow_via_in_pad,
+            krt_fast,
             router_timeout,
             best_of,
             pretty,
@@ -1197,7 +1365,9 @@ fn main() -> ExitCode {
                 krt_fab_tier,
                 krt_fab_overrides.as_deref(),
                 krt_same_net_pad_clearance,
+                krt_via_cost,
                 krt_allow_via_in_pad,
+                krt_fast,
                 fine_pitch_advisory,
             )
             .with_timeout(router_timeout),
@@ -1217,7 +1387,9 @@ fn main() -> ExitCode {
             krt_fab_tier,
             krt_fab_overrides,
             krt_same_net_pad_clearance,
+            krt_via_cost,
             krt_allow_via_in_pad,
+            krt_fast,
             router_timeout,
             pretty,
         } => dump_drc(
@@ -1235,7 +1407,9 @@ fn main() -> ExitCode {
                 krt_fab_tier,
                 krt_fab_overrides.as_deref(),
                 krt_same_net_pad_clearance,
+                krt_via_cost,
                 krt_allow_via_in_pad,
+                krt_fast,
                 fine_pitch_advisory,
             )
             .with_timeout(router_timeout),
@@ -1245,30 +1419,36 @@ fn main() -> ExitCode {
         Command::Check {
             input,
             registry,
+            router,
             fab,
             allow_unverified_parts,
             override_exception,
             authorized_by,
             json,
+            evidence,
         } => match (authorized_by.as_deref(), override_exception.as_deref()) {
             (Some(who), Some(why)) => match release::Exception::new(who, why) {
                 Ok(exception) => check(
                     &input,
                     registry.as_deref(),
+                    router,
                     fab,
                     allow_unverified_parts,
                     Some(&exception),
                     json,
+                    evidence.as_deref(),
                 ),
                 Err(e) => Err(anyhow::anyhow!("{e}")),
             },
             _ => check(
                 &input,
                 registry.as_deref(),
+                router,
                 fab,
                 allow_unverified_parts,
                 None,
                 json,
+                evidence.as_deref(),
             ),
         },
         Command::Mcp {
@@ -1316,6 +1496,7 @@ fn main() -> ExitCode {
             svg,
         ),
         Command::Capability { cmd } => capability_cmd(&cmd),
+        Command::Module { cmd, modules } => module_cmd(cmd, modules.as_deref()),
         Command::Registry {
             cmd,
             registry,
@@ -1327,6 +1508,9 @@ fn main() -> ExitCode {
             registry,
             user_registry,
         } => part_cmd(cmd, registry.as_deref(), user_registry.as_deref()),
+        Command::Init { client } => init_agents(client),
+        Command::Status { client, json } => agent_status(client, json),
+        Command::Uninstall { client } => uninstall_agents(client),
     };
 
     match result {
@@ -1338,7 +1522,7 @@ fn main() -> ExitCode {
     }
 }
 
-const CAPABILITY_COMMANDS: [&str; 20] = [
+const CAPABILITY_COMMANDS: [&str; 21] = [
     "validate",
     "sim",
     "dump-ast",
@@ -1359,6 +1543,7 @@ const CAPABILITY_COMMANDS: [&str; 20] = [
     "capability",
     "registry",
     "part",
+    "module",
 ];
 
 type CapabilityLimit = (&'static str, Option<&'static str>, &'static str);
@@ -1480,6 +1665,19 @@ fn manufacturer_profile_entry(name: &str, layers: &[u32]) -> serde_json::Value {
     entry
 }
 
+/// A finite spacing in the range the placer is tuned for.
+fn parse_spacing_mm(value: &str) -> Result<f64, String> {
+    let mm: f64 = value
+        .parse()
+        .map_err(|_| format!("`{value}` is not a number"))?;
+    if !mm.is_finite() || mm <= 0.0 {
+        return Err(format!(
+            "spacing must be a positive finite number, got `{value}`"
+        ));
+    }
+    Ok(mm)
+}
+
 fn capability_descriptor() -> serde_json::Value {
     let board_families = synth_place::board_family::PROFILES
         .iter()
@@ -1496,7 +1694,7 @@ fn capability_descriptor() -> serde_json::Value {
         .collect::<Vec<_>>();
 
     serde_json::json!({
-        "schema_version": "1.2",
+        "schema_version": "1.3",
         "compiler": {
             "name": "synth",
             "version": env!("CARGO_PKG_VERSION")
@@ -1509,6 +1707,7 @@ fn capability_descriptor() -> serde_json::Value {
             {"name": "layout", "evidence": ["layout_ir"]},
             {"name": "placement", "evidence": ["placement_ir", "placement_hash"]},
             {"name": "routing", "evidence": ["routing_ir", "routing_hash"]},
+            {"name": "simulation", "evidence": ["sim_report", "sim_status"]},
             {"name": "drc", "evidence": ["drc_report", "drc_status"]},
             {"name": "kicad_export", "evidence": ["artifact_hashes", "archive_sha256"]}
         ],
@@ -1521,8 +1720,8 @@ fn capability_descriptor() -> serde_json::Value {
         ],
         "language": {
             "syntax_version": "1.0",
-            "statements": ["board", "import", "layers", "manufacturer", "revision", "schematic", "component", "connect", "net", "power", "module", "interface", "bus", "use", "bind", "netclass", "keepout", "stackup", "requires", "group", "sheet", "variant"],
-            "attributes": ["company", "legends", "notes", "dnp", "prefix", "param", "as", "class", "diff_pair", "impedance", "trace_width", "clearance", "radius", "copper", "insulator", "er", "material", "value", "tolerance", "voltage", "power_rating", "dielectric", "description", "lcsc_pn", "mpn"],
+            "statements": ["board", "import", "layers", "manufacturer", "revision", "schematic", "component", "connect", "net", "power", "module", "interface", "bus", "use", "bind", "netclass", "keepout", "stackup", "requires", "group", "sheet", "variant", "placement"],
+            "attributes": ["company", "legends", "notes", "dnp", "prefix", "param", "as", "class", "diff_pair", "impedance", "trace_width", "clearance", "radius", "copper", "insulator", "er", "material", "value", "tolerance", "voltage", "power_rating", "dielectric", "description", "lcsc_pn", "mpn", "spacing"],
             "endpoint_forms": ["component.pin", "named_net", "bus.member"]
         },
         "geometry_and_constraints": {
@@ -1532,6 +1731,17 @@ fn capability_descriptor() -> serde_json::Value {
                 "height": {"option": "--height", "unit": "mm", "paired_with": "width"}
             },
             "layer_count": {"statement": "layers", "type": "integer", "min": 1, "max": 64},
+            "placement_spacing": {
+                "statement": "placement",
+                "body": "placement { spacing = 2.0mm }",
+                "setting": "spacing",
+                "type": "number",
+                "unit": "mm",
+                "min": 1.0,
+                "max": 5.0,
+                "option": "--spacing",
+                "notes": "least courtyard-to-courtyard gap between any two parts; the export margin sweep uses it as a floor"
+            },
             "schematic_page": {
                 "statement": "schematic",
                 "body": "schematic { paper = \"A4\" }",
@@ -1564,7 +1774,7 @@ fn capability_descriptor() -> serde_json::Value {
                 "notes": "No fabricator presets are shipped; every value is declared by the design. A diff_pair impedance derives its net class trace width (and, for a true pair, its gap) from the first copper and insulator layers."
             },
             "routing_constraints": {
-                "netclass": ["trace_width", "clearance", "color", "impedance", "current", "plane", "max_length", "max_skew", "via_diameter", "via_drill", "edge_rate", "layers"],
+                "netclass": ["trace_width", "clearance", "color", "impedance", "current", "plane", "max_length", "max_skew", "via_diameter", "via_drill", "edge_rate", "layers", "voltage", "protection", "target_length", "reference"],
                 "diff_pair": ["impedance", "max_skew", "couple"],
                 "keepout": ["radius", "anchor", "at", "layers", "allow"],
                 "component": ["placement_hint", "escape"],
@@ -1594,6 +1804,145 @@ fn capability_descriptor() -> serde_json::Value {
     })
 }
 
+/// The module library: `--modules`, else `registry/modules` here or in an
+/// ancestor directory, else the one this build ships.
+fn modules_dir(explicit: Option<&Path>) -> PathBuf {
+    if let Some(dir) = explicit {
+        return dir.to_path_buf();
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        for dir in cwd.ancestors() {
+            let candidate = dir.join("registry").join("modules");
+            if candidate.is_dir() {
+                return candidate;
+            }
+        }
+    }
+    synth_registry::reference_modules::default_modules_dir()
+}
+
+fn split_pair(text: &str, what: &str) -> anyhow::Result<(String, String)> {
+    text.split_once('=')
+        .map(|(a, b)| (a.trim().to_string(), b.trim().to_string()))
+        .ok_or_else(|| anyhow::anyhow!("`{text}` is not {what}"))
+}
+
+fn module_cmd(cmd: ModuleCommand, modules: Option<&Path>) -> anyhow::Result<u8> {
+    use synth_registry::reference_modules::{Instantiation, instantiate, load_modules, search};
+    let library = load_modules(&modules_dir(modules))?;
+    match cmd {
+        ModuleCommand::List { query, json } => {
+            let hits = search(&library, &query.join(" "));
+            if json {
+                serde_json::to_writer_pretty(std::io::stdout(), &hits)?;
+                println!();
+            } else {
+                for m in hits {
+                    println!("{:<22} {:<8} {}", m.id, m.version, m.title);
+                    println!("{:<22} {:<8} from {}", "", "", m.provenance.source);
+                }
+            }
+            Ok(EXIT_SUCCESS)
+        }
+        ModuleCommand::Show { id, json } => {
+            let Some(m) = library.iter().find(|m| m.id == id) else {
+                anyhow::bail!("no reference module `{id}`; `synth module list` shows them");
+            };
+            if json {
+                serde_json::to_writer_pretty(std::io::stdout(), m)?;
+                println!();
+                return Ok(EXIT_SUCCESS);
+            }
+            println!("{} {} — {}", m.id, m.version, m.title);
+            println!(
+                "{}
+",
+                m.description
+            );
+            println!("source:    {}", m.provenance.source);
+            println!("section:   {}", m.provenance.section);
+            println!(
+                "reference: {}
+",
+                m.provenance.reference_design
+            );
+            println!("ports:");
+            for p in &m.ports {
+                println!("  {:<8} {:<14} {}", p.name, p.ty, p.description);
+            }
+            println!("params:");
+            for p in &m.params {
+                let range = p.range.as_deref().unwrap_or("");
+                let fixed = if p.fixed { "fixed" } else { range };
+                println!(
+                    "  {:<8} {:<10} {:<14} {}",
+                    p.name, p.default, fixed, p.description
+                );
+            }
+            for note in &m.notes {
+                println!("note: {note}");
+            }
+            println!(
+                "
+{}",
+                m.source
+            );
+            Ok(EXIT_SUCCESS)
+        }
+        ModuleCommand::Instantiate {
+            id,
+            design,
+            label,
+            bindings,
+            params,
+            deviations,
+            dry_run,
+        } => {
+            let Some(m) = library.iter().find(|m| m.id == id) else {
+                anyhow::bail!("no reference module `{id}`; `synth module list` shows them");
+            };
+            let request = Instantiation {
+                label,
+                bindings: bindings
+                    .iter()
+                    .map(|b| split_pair(b, "PORT=NET"))
+                    .collect::<anyhow::Result<_>>()?,
+                params: params
+                    .iter()
+                    .map(|p| split_pair(p, "PARAM=VALUE"))
+                    .collect::<anyhow::Result<_>>()?,
+                // `param=reason` only when the left side names a parameter;
+                // anything else is an instance-level reason, `=` and all.
+                deviations: deviations
+                    .iter()
+                    .map(|d| match d.split_once('=') {
+                        Some((param, reason))
+                            if m.params.iter().any(|p| p.name == param.trim()) =>
+                        {
+                            (param.trim().to_string(), reason.trim().to_string())
+                        }
+                        _ => (String::new(), d.clone()),
+                    })
+                    .collect(),
+            };
+            let text = std::fs::read_to_string(&design)?;
+            let out = instantiate(&text, m, &request)?;
+            if dry_run {
+                print!("{out}");
+            } else {
+                std::fs::write(&design, out)?;
+                println!(
+                    "added {} as {} to {}",
+                    m.module,
+                    request.label,
+                    design.display()
+                );
+            }
+            Ok(EXIT_SUCCESS)
+        }
+    }
+}
+
 fn capability_cmd(cmd: &CapabilityCommand) -> anyhow::Result<u8> {
     match cmd {
         CapabilityCommand::List { json: true } => {
@@ -1607,7 +1956,7 @@ fn capability_cmd(cmd: &CapabilityCommand) -> anyhow::Result<u8> {
                 println!("{command:<20} yes");
             }
             println!();
-            println!("PHYSICAL STAGES: layout, placement, routing, drc, kicad_export");
+            println!("PHYSICAL STAGES: layout, placement, routing, simulation, drc, kicad_export");
             println!(
                 "BOARD FAMILY PROFILES: {} shipped",
                 synth_place::board_family::PROFILES.len()
@@ -1666,16 +2015,68 @@ fn unverified_claims(source: &[u8], input: &Path, registry: Option<&Path>) -> Ve
 fn check(
     input: &Path,
     registry: Option<&Path>,
+    router: Option<ExternalRouter>,
     fab: bool,
     allow_unverified_parts: bool,
     exception: Option<&release::Exception>,
     json: bool,
+    evidence: Option<&Path>,
 ) -> anyhow::Result<u8> {
+    #![allow(clippy::too_many_lines)]
     if !input.is_file() {
         anyhow::bail!("input file {} does not exist", input.display());
     }
     let source = std::fs::read(input)?;
     let source_hash = sha256_hex(&source);
+    // One identity for the revision every gate below evaluates.
+    let (design_hash, design_empty) =
+        synth_mcp::evidence::design_hash_of(input, registry).map_err(|e| anyhow::anyhow!("{e}"))?;
+
+    // Evidence recorded for another revision is refused before any stage runs.
+    let evidence_status = match evidence {
+        Some(path) => {
+            let recorded =
+                synth_mcp::evidence::Evidence::read(path).map_err(|e| anyhow::anyhow!("{e}"))?;
+            let staleness = recorded.staleness(&design_hash);
+            if staleness.stale {
+                let report = serde_json::json!({
+                    "schema_version": "synth.check.v1",
+                    "status": "stale_evidence",
+                    "verdict": "INCOMPLETE",
+                    "input": input.display().to_string(),
+                    "design_hash": design_hash.sha256,
+                    "evidence": {
+                        "path": path.display().to_string(),
+                        "recorded_verdict": recorded.verdict,
+                        "staleness": staleness,
+                    },
+                });
+                if json {
+                    println!("{}", serde_json::to_string_pretty(&report)?);
+                } else {
+                    println!("STALE EVIDENCE {}", path.display());
+                    println!("  recorded for: {}", staleness.recorded_hash);
+                    println!("  design is now: {}", staleness.current_hash);
+                    for (label, paths) in [
+                        ("changed", &staleness.changed),
+                        ("added", &staleness.added),
+                        ("removed", &staleness.removed),
+                    ] {
+                        for p in paths {
+                            println!("  {label}: {p}");
+                        }
+                    }
+                }
+                return Ok(EXIT_INCOMPLETE);
+            }
+            Some(serde_json::json!({
+                "path": path.display().to_string(),
+                "stale": false,
+                "recorded_verdict": recorded.verdict,
+            }))
+        }
+        None => None,
+    };
     let exe = std::env::current_exe()?;
     let nonce = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -1684,6 +2085,15 @@ fn check(
     std::fs::create_dir_all(&work)?;
 
     let base = vec!["--jobs".to_string(), "1".to_string()];
+    // An explicit `--router` is forwarded to the stages that generate copper.
+    // Unset, no flag is passed and each stage resolves its own engine, so a
+    // qualification run's `SYNTH_QUALIFY_ROUTER` pin stays authoritative.
+    let router_args: Vec<String> = router.map_or_default(|engine| {
+        let possible = engine
+            .to_possible_value()
+            .expect("a selected router has a clap value name");
+        vec!["--router".to_string(), possible.get_name().to_string()]
+    });
 
     let mut validate_args = base.clone();
     validate_args.extend([
@@ -1704,6 +2114,13 @@ fn check(
         .unwrap_or_else(|_| serde_json::json!({"diagnostics": [], "parse_error": true}));
     let validate_pass =
         !validate_timed_out && validate_output.status.success() && validate_parse_ok;
+    let source_status = source_stage_status(validate_timed_out, validate_pass);
+
+    let mut simulation = simulation_stage(&exe, input, registry, budget, &base, validate_pass);
+    if let Ok(bytes) = std::fs::read(synth_sim::sidecar_path(input)) {
+        simulation["testbench_sha256"] = serde_json::json!(sha256_hex(&bytes));
+    }
+    let sim_pass = matches!(simulation["status"].as_str(), Some("pass" | "skipped"));
 
     let (drc_json, drc_outcome, drc_timed_out) = if validate_pass {
         let mut drc_args = base.clone();
@@ -1711,6 +2128,7 @@ fn check(
         if let Some(dir) = registry {
             drc_args.extend(["--registry".into(), dir.display().to_string()]);
         }
+        drc_args.extend(router_args.iter().cloned());
         // The stage routes the board with the selected external engine and
         // then runs `kicad-cli pcb drc`, so its budget is the stage budget,
         // not a parse-and-print one.
@@ -1727,7 +2145,14 @@ fn check(
         )
     } else {
         (
-            serde_json::json!({"status": "unknown", "reason": "source gate failed"}),
+            serde_json::json!({
+                "status": "unknown",
+                "reason": if validate_timed_out {
+                    "source stage timed out"
+                } else {
+                    "source gate failed"
+                },
+            }),
             PreFabDrc::Unknown,
             false,
         )
@@ -1737,10 +2162,11 @@ fn check(
     stages.insert(
         "source".into(),
         serde_json::json!({
-            "status": if validate_pass { "pass" } else { "fail" },
+            "status": source_status,
             "result": validate_json,
         }),
     );
+    stages.insert("simulation".into(), simulation);
     stages.insert(
         "drc".into(),
         serde_json::json!({
@@ -1787,6 +2213,7 @@ fn check(
         if allow_unverified_parts {
             export_args.push("--allow-unverified-parts".into());
         }
+        export_args.extend(router_args.iter().cloned());
         let (export_output, export_timed_out) = run_check_child(&exe, &export_args, budget)?;
         fab_pass = !export_timed_out && export_output.status.success();
         let native = std::fs::read_to_string(&verification_path)
@@ -1864,11 +2291,22 @@ fn check(
         );
     }
 
-    let pass = validate_pass && drc_pass && (!fab || fab_pass);
+    let pass = validate_pass && sim_pass && drc_pass && (!fab || fab_pass);
     let unverified = unverified_claims(&source, input, registry);
-    let report = serde_json::json!({
+    let gates = check_gates(design_empty, &stages, &drc_json);
+    let gate_report = synth_diagnostics::GateReport::new(gates);
+    let mut report = serde_json::json!({
         "schema_version": "synth.check.v1",
         "status": if pass { "pass" } else { "fail" },
+        "verdict": gate_report.verdict,
+        "verdict_detail": {
+            "failing_gates": gate_report.failing_gates,
+            "blocked_gates": gate_report.blocked_gates,
+            "summary": gate_report.summary,
+        },
+        "gates": gate_report.gates,
+        "design_hash": design_hash.sha256,
+        "design_hash_files": design_hash.files,
         "input": input.display().to_string(),
         "source_sha256": source_hash,
         "network": "not_used",
@@ -1878,14 +2316,23 @@ fn check(
         },
         "stages": stages,
     });
+    if let Some(evidence) = evidence_status {
+        report["evidence"] = evidence;
+    }
     let _ = std::fs::remove_dir_all(&work);
 
     if json {
         println!("{}", serde_json::to_string_pretty(&report)?);
     } else {
-        println!("{} {}", if pass { "PASS" } else { "FAIL" }, input.display());
+        println!("{} {}", gate_report.verdict, input.display());
+        if gate_report.verdict != synth_diagnostics::Verdict::Ready {
+            println!("  {}", gate_report.summary);
+        }
         let manufacturing = &report["stages"]["manufacturing"];
-        for (name, stage) in report["stages"].as_object().into_iter().flatten() {
+        for name in ["source", "simulation", "drc", "manufacturing"] {
+            let Some(stage) = report["stages"].get(name) else {
+                continue;
+            };
             println!(
                 "  {name}: {}",
                 stage["status"].as_str().unwrap_or("unknown")
@@ -1930,11 +2377,76 @@ fn check(
             }
         }
     }
-    Ok(if pass {
-        EXIT_SUCCESS
-    } else {
-        EXIT_VALIDATION_ERRORS
+    Ok(match gate_report.verdict {
+        // The legacy pass flag must agree: READY never exits 0 on a failed stage.
+        synth_diagnostics::Verdict::Ready if pass => EXIT_SUCCESS,
+        synth_diagnostics::Verdict::Ready | synth_diagnostics::Verdict::NotReady => {
+            EXIT_VALIDATION_ERRORS
+        }
+        synth_diagnostics::Verdict::Incomplete => EXIT_INCOMPLETE,
+        synth_diagnostics::Verdict::Empty => EXIT_EMPTY,
     })
+}
+
+/// The `synth check` stages as gates.
+///
+/// A stage reported `unknown` — timed out, a tool missing, or skipped
+/// because an earlier stage failed — is `blocked`, never a pass.
+fn check_gates(
+    design_empty: bool,
+    stages: &serde_json::Map<String, serde_json::Value>,
+    drc_json: &serde_json::Value,
+) -> Vec<synth_diagnostics::Gate> {
+    use synth_diagnostics::Gate;
+    let mut gates: Vec<Gate> = Vec::new();
+    if design_empty {
+        gates.push(Gate::empty(
+            "design",
+            "the design has no components or nets",
+        ));
+    }
+    let source_failed = stages.get("source").is_some_and(|s| s["status"] == "fail");
+    for (name, stage) in stages {
+        let status = stage["status"].as_str().unwrap_or("unknown");
+        // `skipped` means the stage does not apply (no simulation sidecar, or
+        // an upstream failure); it is not evidence and must not block.
+        if status == "skipped" {
+            continue;
+        }
+        // A stage skipped because the source gate failed sits behind that
+        // failure; one that could not run for want of a tool is blocked.
+        if name != "source" && source_failed && status == "unknown" {
+            gates.push(
+                Gate::after_failure(name.as_str(), "source")
+                    .with_evidence(format!("stages.{name}")),
+            );
+            continue;
+        }
+        let reason = || -> String {
+            if let Some(r) = stage["reason"]
+                .as_str()
+                .or_else(|| stage["result"]["reason"].as_str())
+            {
+                return r.to_string();
+            }
+            if name == "drc" && drc_json["state"] == "router_unavailable" {
+                return format!(
+                    "router '{}' is unavailable",
+                    drc_json["engine"].as_str().unwrap_or("?")
+                );
+            }
+            format!("the {name} stage could not be evaluated")
+        };
+        gates.push(
+            match status {
+                "pass" => Gate::pass(name.as_str()),
+                "fail" => Gate::fail(name.as_str(), format!("the {name} stage failed")),
+                _ => Gate::blocked(name.as_str(), reason()),
+            }
+            .with_evidence(format!("stages.{name}")),
+        );
+    }
+    gates
 }
 
 /// What the pre-fab `synth drc` run established, before the export runs.
@@ -1972,6 +2484,159 @@ impl PreFabDrc {
             Self::Unknown => "unknown",
         }
     }
+}
+
+/// Run the sidecar, when there is one, and classify the result for `check`.
+///
+/// `skipped` is not evidence either way and does not block. `unknown` means
+/// the sidecar exists but the simulator could not run, so it blocks just like
+/// the other unknown physical stages. A spawned `synth sim` that cannot start
+/// is one of those unknowns, not an error for the whole check.
+fn simulation_stage(
+    exe: &Path,
+    input: &Path,
+    registry: Option<&Path>,
+    budget: u64,
+    base: &[String],
+    validate_pass: bool,
+) -> serde_json::Value {
+    if !validate_pass {
+        return serde_json::json!({
+            "status": "skipped",
+            "reason": "source gate failed",
+        });
+    }
+    let sidecar = synth_sim::sidecar_path(input);
+    if std::fs::symlink_metadata(&sidecar).is_err() {
+        return serde_json::json!({
+            "status": "skipped",
+            "reason": "no testbench sidecar",
+        });
+    }
+
+    // Leave enough time for the simulator's own process-tree kill to run
+    // before the supervisor's deadline; never less than 250 ms.
+    let margin = std::time::Duration::from_secs(2).min(std::time::Duration::from_secs(budget) / 4);
+    let sim_budget = std::cmp::max(
+        std::time::Duration::from_secs(budget).saturating_sub(margin),
+        std::time::Duration::from_millis(250),
+    );
+    let sim_budget = std::cmp::min(
+        sim_budget,
+        std::time::Duration::from_secs_f64(synth_sim::MAX_TIMEOUT_SECONDS),
+    );
+    let mut args = base.to_vec();
+    args.extend([
+        "sim".to_string(),
+        "--json".to_string(),
+        "--timeout".to_string(),
+        format!("{:.3}", sim_budget.as_secs_f64()),
+        input.display().to_string(),
+    ]);
+    if let Some(dir) = registry {
+        args.extend(["--registry".to_string(), dir.display().to_string()]);
+    }
+    let invocation = match synth_router::process::run_cancellable(
+        exe,
+        &args,
+        std::time::Duration::from_secs(budget),
+        CHECK_STDOUT_CAP,
+        None,
+        None,
+        synth_router::process::KillScope::ProcessTree,
+    ) {
+        Ok(invocation) => invocation,
+        Err(error) => {
+            return serde_json::json!({
+                "status": "unknown",
+                "reason": "simulation setup failed",
+                "detail": format!("could not run `synth sim`: {}", error.detail),
+            });
+        }
+    };
+    if invocation.timed_out {
+        return serde_json::json!({
+            "status": "unknown",
+            "reason": "timeout",
+            "detail": "`synth sim` exceeded its stage budget",
+        });
+    }
+    if invocation.output_truncated {
+        return serde_json::json!({
+            "status": "unknown",
+            "reason": "unreadable simulation report",
+            "detail": "`synth sim` output exceeded the report cap",
+        });
+    }
+
+    let Ok(result) = serde_json::from_str::<serde_json::Value>(&invocation.stdout) else {
+        return serde_json::json!({
+            "status": "unknown",
+            "reason": "unreadable simulation report",
+            "stderr": invocation.stderr,
+        });
+    };
+    let has_code = |code: &str| {
+        result["diagnostics"].as_array().is_some_and(|diagnostics| {
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic["code"] == code)
+        })
+    };
+    // E-SYNTH-SIM-006 means ngspice itself errored or the log was unreadable,
+    // so the run did not finish and is no evidence either way. A blocking
+    // diagnostic alongside it is still a real failure and stays `fail`.
+    if has_code(synth_sim::E_SYNTH_SIM_006)
+        && !result["diagnostics"].as_array().is_some_and(|diagnostics| {
+            diagnostics.iter().any(|diagnostic| {
+                diagnostic["code"] != synth_sim::E_SYNTH_SIM_006
+                    && matches!(diagnostic["severity"].as_str(), Some("error" | "fatal"))
+            })
+        })
+    {
+        return serde_json::json!({
+            "status": "unknown",
+            "reason": "simulator did not finish",
+            "result": result,
+        });
+    }
+    if invocation.succeeded() && result["passed"].as_bool() == Some(true) {
+        // `passed` only means no blocking diagnostic. A testbench that
+        // measures without asserting a limit verified nothing, and a report
+        // without the count cannot prove one was checked; neither is evidence.
+        if result["limits_checked"].as_u64().unwrap_or(0) == 0 {
+            return serde_json::json!({
+                "status": "unknown",
+                "reason": "no limits checked",
+                "detail": "the testbench measures values but asserts no min/max, so it is not evidence",
+                "result": result,
+            });
+        }
+        return serde_json::json!({"status": "pass", "result": result});
+    }
+    if let Some(error) = result["error"].as_str() {
+        return serde_json::json!({
+            "status": "unknown",
+            "reason": "simulation setup failed",
+            "detail": error,
+            "result": result,
+        });
+    }
+    if has_code(synth_sim::E_SYNTH_SIM_005) {
+        return serde_json::json!({
+            "status": "unknown",
+            "reason": "timeout",
+            "result": result,
+        });
+    }
+    if has_code(synth_sim::E_SYNTH_SIM_001) {
+        return serde_json::json!({
+            "status": "unknown",
+            "reason": "simulator unavailable",
+            "result": result,
+        });
+    }
+    serde_json::json!({"status": "fail", "result": result})
 }
 
 /// Classify a `synth drc` run record.
@@ -2197,6 +2862,19 @@ fn check_stage_budget_secs() -> u64 {
         .and_then(|v| v.trim().parse::<u64>().ok())
         .filter(|s| *s > 0)
         .unwrap_or(120)
+}
+
+/// The source stage's status. A stage that timed out did not fail the design:
+/// it did not run, so it is `unknown` and the gate folds to Incomplete (exit
+/// 3), as the documented exit table says, not ValidationErrors (exit 1).
+fn source_stage_status(timed_out: bool, passed: bool) -> &'static str {
+    if timed_out {
+        "unknown"
+    } else if passed {
+        "pass"
+    } else {
+        "fail"
+    }
 }
 
 fn run_check_child(
@@ -2446,6 +3124,85 @@ fn registry_cmd(
 }
 
 /// Handler for `synth part import lcsc` (Phase 15, R15.4).
+fn home_dir() -> anyhow::Result<PathBuf> {
+    std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+        .ok_or_else(|| anyhow::anyhow!("HOME is not set; cannot locate the agent directory"))
+}
+
+fn init_agents(client: agent_assets::Client) -> anyhow::Result<u8> {
+    let written = agent_assets::install(client, &home_dir()?).map_err(anyhow::Error::msg)?;
+    if written.is_empty() {
+        println!("Synth agent assets are already current.");
+    } else {
+        for path in written {
+            println!("wrote {}", path.display());
+        }
+    }
+    Ok(EXIT_SUCCESS)
+}
+
+fn uninstall_agents(client: agent_assets::Client) -> anyhow::Result<u8> {
+    let removed = agent_assets::uninstall(client, &home_dir()?).map_err(anyhow::Error::msg)?;
+    for path in removed {
+        println!("removed {}", path.display());
+    }
+    Ok(EXIT_SUCCESS)
+}
+
+fn agent_status(client: Option<agent_assets::Client>, json: bool) -> anyhow::Result<u8> {
+    let home = home_dir()?;
+    let clients = client.map_or_else(
+        || vec![agent_assets::Client::Claude, agent_assets::Client::Codex],
+        |client| vec![client],
+    );
+    let mut rows = Vec::new();
+    for client in clients {
+        for (path, state) in agent_assets::status(client, &home) {
+            rows.push((path, state));
+        }
+    }
+    if json {
+        let report: Vec<_> = rows
+            .iter()
+            .map(|(path, state)| {
+                serde_json::json!({
+                    "path": path.display().to_string(),
+                    "state": match state {
+                        agent_assets::State::Missing => "missing",
+                        agent_assets::State::Current => "current",
+                        agent_assets::State::Modified => "modified",
+                    }
+                })
+            })
+            .collect();
+        println!("{}", serde_json::to_string_pretty(&report)?);
+    } else {
+        for (path, state) in &rows {
+            println!(
+                "{:<9} {}",
+                match state {
+                    agent_assets::State::Missing => "missing",
+                    agent_assets::State::Current => "current",
+                    agent_assets::State::Modified => "modified",
+                },
+                path.display()
+            );
+        }
+    }
+    Ok(
+        if rows
+            .iter()
+            .all(|(_, state)| *state == agent_assets::State::Current)
+        {
+            EXIT_SUCCESS
+        } else {
+            EXIT_INCOMPLETE
+        },
+    )
+}
+
 fn part_cmd(
     cmd: PartCommand,
     registry_dir: Option<&Path>,
@@ -3325,6 +4082,9 @@ fn load_registry_strict(
     user_dir: Option<&Path>,
     strict: bool,
 ) -> Option<synth_registry::Registry> {
+    // A reload (including the automatic footprint repair below) may follow a
+    // Tier-2 footprint edit, so no value read before it may be reused.
+    synth_layout::kicad_footprint_loader::clear_cache();
     let user = user_dir
         .map(PathBuf::from)
         .or_else(synth_registry::user_registry_dir);
@@ -3443,15 +4203,47 @@ fn sim(
     registry_dir: Option<&Path>,
     suggest: bool,
     force: bool,
+    json: bool,
+    timeout_secs: Option<f64>,
 ) -> anyhow::Result<u8> {
-    let (source, file) = read_source(input)?;
+    if let Some(timeout) = timeout_secs
+        && (!timeout.is_finite() || timeout <= 0.0 || timeout > synth_sim::MAX_TIMEOUT_SECONDS)
+    {
+        let message = format!(
+            "--timeout must be greater than 0 and at most {} seconds",
+            synth_sim::MAX_TIMEOUT_SECONDS
+        );
+        if json {
+            write_sim_error_message_json(&message)?;
+        }
+        anyhow::bail!(message);
+    }
+    let deadline = timeout_secs
+        .map(|secs| std::time::Instant::now() + std::time::Duration::from_secs_f64(secs));
+    let (source, file) = match read_source(input) {
+        Ok(pair) => pair,
+        Err(error) => {
+            if json {
+                write_sim_error_message_json(&error.to_string())?;
+            }
+            return Err(error);
+        }
+    };
+    let mut all_diagnostics = Vec::new();
+    let finish_error = |diagnostics: &[synth_diagnostics::Diagnostic]| -> anyhow::Result<u8> {
+        if json {
+            write_sim_error_json(diagnostics)?;
+        }
+        Ok(EXIT_VALIDATION_ERRORS)
+    };
     let parse = synth_parser::parse(&source, file.clone());
+    all_diagnostics.extend(parse.diagnostics.iter().cloned());
     write_sim_diagnostics(&parse.diagnostics)?;
     if parse.has_errors() {
-        return Ok(EXIT_VALIDATION_ERRORS);
+        return finish_error(&all_diagnostics);
     }
     let Some(ast) = parse.ast else {
-        return Ok(EXIT_VALIDATION_ERRORS);
+        return finish_error(&all_diagnostics);
     };
 
     let import_root = input
@@ -3459,25 +4251,31 @@ fn sim(
         .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
     let loader = synth_ir::FsImportLoader { root: import_root };
     let resolved = synth_ir::resolve_imports(&ast, &loader, &file);
+    all_diagnostics.extend(resolved.diagnostics.iter().cloned());
     write_sim_diagnostics(&resolved.diagnostics)?;
     if resolved
         .diagnostics
         .iter()
         .any(|d| d.severity.is_blocking())
     {
-        return Ok(EXIT_VALIDATION_ERRORS);
+        return finish_error(&all_diagnostics);
     }
 
     let Some(registry) = load_registry(registry_dir) else {
-        anyhow::bail!("could not load the component registry");
+        let message = "could not load the component registry";
+        if json {
+            write_sim_error_message_json(message)?;
+        }
+        anyhow::bail!("{message}");
     };
     let lowered = synth_ir::lower(&resolved.program, &registry, &file);
+    all_diagnostics.extend(lowered.diagnostics.iter().cloned());
     write_sim_diagnostics(&lowered.diagnostics)?;
     if lowered.diagnostics.iter().any(|d| d.severity.is_blocking()) {
-        return Ok(EXIT_VALIDATION_ERRORS);
+        return finish_error(&all_diagnostics);
     }
     let Some(board) = lowered.board else {
-        return Ok(EXIT_VALIDATION_ERRORS);
+        return finish_error(&all_diagnostics);
     };
 
     if suggest {
@@ -3488,8 +4286,9 @@ fn sim(
     let testbench = match synth_sim::Testbench::from_path(&sidecar) {
         Ok(testbench) => testbench,
         Err(diagnostic) => {
-            write_sim_diagnostics(&[diagnostic])?;
-            return Ok(EXIT_VALIDATION_ERRORS);
+            all_diagnostics.push(diagnostic.clone());
+            write_sim_diagnostics(std::slice::from_ref(&diagnostic))?;
+            return finish_error(&all_diagnostics);
         }
     };
 
@@ -3511,43 +4310,95 @@ fn sim(
             design_path: Some(input.to_path_buf()),
             testbench_path: Some(sidecar.clone()),
             registry_dirs,
+            deadline,
             ..synth_sim::SimOptions::default()
         },
     );
 
-    let stdout = std::io::stdout();
-    let mut out = stdout.lock();
-    for measure in &report.measures {
-        let status = match (measure.min, measure.max) {
-            (None, None) => "MEASURED",
-            _ if measure.passed() => "PASS",
-            _ => "FAIL",
-        };
-        let limits = match (measure.min, measure.max) {
-            (Some(min), Some(max)) => format!(" (min {min}, max {max})"),
-            (Some(min), None) => format!(" (min {min})"),
-            (None, Some(max)) => format!(" (max {max})"),
-            (None, None) => String::new(),
-        };
+    if json {
+        all_diagnostics.extend(report.diagnostics.iter().cloned());
+        write_sim_json(
+            report.passed(),
+            &report.measures,
+            &all_diagnostics,
+            &report.coverage,
+        )?;
+    } else {
+        let stdout = std::io::stdout();
+        let mut out = stdout.lock();
+        for measure in &report.measures {
+            let status = match (measure.min, measure.max) {
+                (None, None) => "MEASURED",
+                _ if measure.passed() => "PASS",
+                _ => "FAIL",
+            };
+            let limits = match (measure.min, measure.max) {
+                (Some(min), Some(max)) => format!(" (min {min}, max {max})"),
+                (Some(min), None) => format!(" (min {min})"),
+                (None, Some(max)) => format!(" (max {max})"),
+                (None, None) => String::new(),
+            };
+            writeln!(
+                out,
+                "{status} {} = {} {}{limits}",
+                measure.name, measure.value, measure.unit
+            )?;
+        }
         writeln!(
             out,
-            "{status} {} = {} {}{limits}",
-            measure.name, measure.value, measure.unit
+            "coverage: modelled=[{}] ignored=[{}] unmodelled=[{}] measured=[{}] limits_checked={}",
+            report.coverage.modelled.join(", "),
+            report.coverage.ignored.join(", "),
+            report.coverage.unmodelled.join(", "),
+            report.coverage.measured.join(", "),
+            report
+                .measures
+                .iter()
+                .filter(|measure| measure.min.is_some() || measure.max.is_some())
+                .count()
         )?;
+        let blocking: Vec<_> = report
+            .diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.severity.is_blocking())
+            .cloned()
+            .collect();
+        write_sim_diagnostics(&blocking)?;
     }
-    let blocking: Vec<_> = report
-        .diagnostics
-        .iter()
-        .filter(|diagnostic| diagnostic.severity.is_blocking())
-        .cloned()
-        .collect();
-    write_sim_diagnostics(&blocking)?;
 
     Ok(if report.passed() {
         EXIT_SUCCESS
     } else {
         EXIT_VALIDATION_ERRORS
     })
+}
+
+/// One stable JSON shape for `synth sim --json`.
+fn write_sim_json(
+    passed: bool,
+    measures: &[synth_sim::MeasureResult],
+    diagnostics: &[synth_diagnostics::Diagnostic],
+    coverage: &synth_sim::SimCoverage,
+) -> anyhow::Result<()> {
+    write_sim_payload_json(&synth_sim::report_json(
+        passed,
+        measures,
+        diagnostics,
+        coverage,
+    ))
+}
+
+fn write_sim_payload_json(report: &serde_json::Value) -> anyhow::Result<()> {
+    println!("{}", serde_json::to_string_pretty(report)?);
+    Ok(())
+}
+
+fn write_sim_error_json(diagnostics: &[synth_diagnostics::Diagnostic]) -> anyhow::Result<()> {
+    write_sim_json(false, &[], diagnostics, &synth_sim::SimCoverage::default())
+}
+
+fn write_sim_error_message_json(message: &str) -> anyhow::Result<()> {
+    write_sim_payload_json(&synth_sim::error_report_json(message))
 }
 
 /// Draft the sidecar from the compiled board and write it unless an existing
@@ -3582,6 +4433,7 @@ fn draft_testbench(board: &synth_ir::Board, input: &Path, force: bool) -> u8 {
     EXIT_SUCCESS
 }
 
+#[allow(clippy::too_many_arguments)]
 fn validate(
     input: &Path,
     format: Format,
@@ -3589,6 +4441,7 @@ fn validate(
     user_registry: Option<&Path>,
     strict_registry: bool,
     parse_only: bool,
+    placement_preflight: bool,
 ) -> anyhow::Result<u8> {
     let (source, file) = read_source(input)?;
     let parse = synth_parser::parse(&source, file.clone());
@@ -3621,6 +4474,19 @@ fn validate(
                     &file,
                     &erc_config,
                 ));
+                // The placer is the only thing that knows whether the parts
+                // actually pack, and it costs minutes on a dense board. It is
+                // opt-in; the cheap run points at the flag instead.
+                if placement_preflight {
+                    diagnostics.extend(synth_validate::placement_preflight(
+                        board,
+                        &file,
+                        input,
+                        &synth_validate::PreflightOptions::default(),
+                    ));
+                } else if let Some(hint) = synth_validate::preflight_hint(board, &file) {
+                    diagnostics.push(hint);
+                }
                 // Aesthetic schematic ERC (E-SYNTH-SCHEM-*): advisory
                 // warnings; never blocking. Per-sheet on §P26 split
                 // boards so findings attribute to their page (and the
@@ -3640,6 +4506,10 @@ fn validate(
                 let mut schem = synth_kicad::check_schem_erc_sheets(board, &sheets);
                 synth_kicad::attach_schem_erc_locations(&mut schem, board, &file);
                 diagnostics.extend(schem);
+                // Recorded waivers turn an accepted warning into a `waived`
+                // finding with its reason. They never suppress a blocking
+                // error or a human-sign-off warning.
+                synth_validate::apply_waivers(board, &file, &mut diagnostics);
             }
         }
     }
@@ -3659,14 +4529,26 @@ fn validate(
             writeln!(&mut out)?;
         }
         Format::Human => {
-            if diagnostics.is_empty() {
+            // An info-only report still means the design is clean; keep the
+            // `ok:` line scripts match on, then show the infos.
+            if !diagnostics
+                .iter()
+                .any(|d| d.severity != synth_diagnostics::Severity::Info)
+            {
                 writeln!(&mut out, "ok: {}", input.display())?;
-            } else {
-                for d in &diagnostics {
-                    let where_ = d.location.as_ref().map_or_else(
-                        || "?".into(),
-                        |l| format!("{}:{}-{}", l.file, l.span.byte_start, l.span.byte_end),
-                    );
+            }
+            for d in &diagnostics {
+                let where_ = d.location.as_ref().map_or_else(
+                    || "?".into(),
+                    |l| format!("{}:{}-{}", l.file, l.span.byte_start, l.span.byte_end),
+                );
+                if let Some(waiver) = &d.waived {
+                    writeln!(
+                        &mut out,
+                        "waived: [{}] {} ({}) — {}: {}",
+                        d.code, d.title, where_, waiver.target, waiver.reason
+                    )?;
+                } else {
                     writeln!(
                         &mut out,
                         "{}: [{}] {} ({})",
@@ -3861,6 +4743,7 @@ fn dump_place(
     let loader = synth_ir::FsImportLoader { root: import_root };
 
     let mut has_errors = parse.has_errors();
+    let mut hard_hint_dropped = false;
     let placement = if let Some(ast) = parse.ast.as_ref() {
         let resolved = synth_ir::resolve_imports(ast, &loader, &file);
         write_diagnostics_to_stderr(&resolved.diagnostics)?;
@@ -3897,6 +4780,13 @@ fn dump_place(
             if family_dimensions.is_some() && (width.is_some() || height.is_some()) {
                 anyhow::bail!("--board-family cannot be combined with --width/--height")
             }
+            if let Some(board) = lowered.board.as_ref()
+                && let Some(mm) = synth_validate::placement_spacing_out_of_range(board)
+            {
+                anyhow::bail!(
+                    "placement spacing {mm} mm is outside the supported 1.0 mm to 5.0 mm range"
+                );
+            }
             let requested_dimensions = match (width, height, family_dimensions) {
                 (Some(w), Some(h), None) => Some((w, h)),
                 (None, None, family) => family,
@@ -3907,7 +4797,27 @@ fn dump_place(
             lowered.board.as_ref().and_then(|b| {
                 let result = match requested_dimensions {
                     Some((w, h)) => synth_place::place_with_dimensions(b, w, h),
-                    None => synth_place::place(b),
+                    // The ladder is the fallback, not the path: a board that
+                    // places normally returns on the first attempt and never
+                    // pays for the hint levels or the canvas growth.
+                    None => synth_place::place(b).or_else(|normal| {
+                        // The same policy as the export fallback: a declared
+                        // outline is kept and never grown (ADR 0001), but its
+                        // hints may be relaxed. A relaxed hard hint is a
+                        // broken contract, so it fails the exit code.
+                        synth_place::fallback_placement(b, false)
+                            .ok_or(normal)
+                            .map(|legal| {
+                                if let Some(warning) = legal.relaxation_warning() {
+                                    eprintln!("note: {warning}");
+                                }
+                                if let Some(diagnostic) = legal.hard_hint_diagnostic(b, &file) {
+                                    let _ = write_diagnostics_to_stderr(&[diagnostic]);
+                                    hard_hint_dropped = true;
+                                }
+                                legal.placement
+                            })
+                    }),
                 };
                 match result {
                     // Publish the external coordinate space (footprint origin),
@@ -3938,7 +4848,7 @@ fn dump_place(
     }
     writeln!(&mut out)?;
 
-    Ok(if has_errors {
+    Ok(if has_errors || hard_hint_dropped {
         EXIT_VALIDATION_ERRORS
     } else {
         EXIT_SUCCESS
@@ -4034,6 +4944,9 @@ fn route_design(
         .board
         .as_ref()
         .ok_or_else(|| anyhow::anyhow!("lowering produced no IR; nothing to route"))?;
+    if let Some(mm) = synth_validate::placement_spacing_out_of_range(board) {
+        anyhow::bail!("placement spacing {mm} mm is outside the supported 1.0 mm to 5.0 mm range");
+    }
 
     let out_dir = std::env::temp_dir().join(format!(
         "synth-route-{}-{}",
@@ -4404,6 +5317,7 @@ fn export_kicad(
     validate_erc: bool,
     verification_report: Option<&Path>,
     force: bool,
+    spacing_mm: Option<f64>,
     safe: bool,
     allow_unverified_parts: bool,
     autoroute: bool,
@@ -4417,7 +5331,9 @@ fn export_kicad(
     krt_fab_tier: KrtFabTier,
     krt_fab_overrides: Option<&Path>,
     krt_same_net_pad_clearance: f64,
+    krt_via_cost: Option<u32>,
     krt_allow_via_in_pad: bool,
+    krt_fast: bool,
     fine_pitch_advisory: bool,
     best_of: bool,
     allow_incomplete: bool,
@@ -4508,6 +5424,19 @@ fn export_kicad(
         .board
         .as_ref()
         .ok_or_else(|| anyhow::anyhow!("lowering produced no IR; not exporting"))?;
+    // `--spacing` wins over the board file. The range is checked by the ERC
+    // rule below, so a typed value outside it is a blocking diagnostic that
+    // `--force` lets through, never a silent clamp.
+    let spaced_board;
+    let board = match spacing_mm {
+        Some(mm) => {
+            let mut copy = board.clone();
+            copy.placement_spacing_nm = Some((mm * 1e6).round() as i64);
+            spaced_board = copy;
+            &spaced_board
+        }
+        None => board,
+    };
 
     let mut overrides: Vec<release::OverrideRecord> = Vec::new();
 
@@ -4538,6 +5467,12 @@ fn export_kicad(
             Vec::new(),
             format!("{blocking} blocking ERC diagnostic(s) suppressed by --force"),
         ));
+        if erc_diags.iter().any(|d| d.code == "E-SYNTH-PLACE-005") {
+            eprintln!(
+                "warning: [E-SYNTH-PLACE-005] the typed placement spacing is outside the \
+                 supported 1.0 mm to 5.0 mm range; using it because of --force"
+            );
+        }
     }
 
     // R15.9 footprint guarantee: every part on the board must resolve to a
@@ -4610,7 +5545,9 @@ fn export_kicad(
         krt_fab_tier,
         krt_fab_overrides,
         krt_same_net_pad_clearance,
+        krt_via_cost,
         krt_allow_via_in_pad,
+        krt_fast,
         fine_pitch_advisory,
     );
 
@@ -4620,7 +5557,7 @@ fn export_kicad(
     // nothing to gain or the engine is unavailable.
     let mut search_budget =
         synth_router::search_budget::SearchBudget::start(place_route_budget_secs);
-    let (chosen_placement, chosen_order) = if place_route_iterate {
+    let (mut chosen_placement, chosen_order) = if place_route_iterate {
         select_placement_for_routing(
             board,
             &sidecars,
@@ -4635,7 +5572,7 @@ fn export_kicad(
     } else {
         (None, Vec::new())
     };
-    let result = match &chosen_placement {
+    let mut result = match &chosen_placement {
         Some(placement) => synth_kicad::export_with_placement(board, out_dir, &sidecars, placement),
         None => synth_kicad::export_with_sidecars(board, out_dir, &sidecars),
     }
@@ -4663,7 +5600,7 @@ fn export_kicad(
     // Copper is generated by the external router, never by Synth. The
     // export above is the un-routed baseline; this run reads it, routes it,
     // and installs the result only if it passes independent validation.
-    let routing = route_externally(
+    let mut routing = route_externally(
         board,
         &result,
         input,
@@ -4672,6 +5609,48 @@ fn export_kicad(
         best_of,
         &chosen_order,
     )?;
+
+    // The RePlAce seam is opt-in, but a placement the router cannot finish
+    // must not ship. Judge the placement by its own routed export: if that
+    // route is not clean, re-export the default placement and route it as the
+    // production path would. This is the same board `upstream/main` produces.
+    let sidecar_layout = sidecars
+        .placement
+        .as_ref()
+        .is_some_and(|path| path.exists());
+    if chosen_placement.is_none() && synth_place::replace_enabled() && !sidecar_layout {
+        let unavailable = routing.state == synth_router::RouteState::RouterUnavailable;
+        match replace_gate_action(unavailable, replace_route_is_clean(&routing)) {
+            GateAction::Keep => {}
+            GateAction::RetryDefault => {
+                eprintln!(
+                    "REPLACE fallback: the tuned placement did not route clean; \
+                     retrying the default placement"
+                );
+                chosen_placement = None;
+                discard_routed_artifacts(&routing.artifacts);
+                result = synth_kicad::export_with_sidecars_default(board, out_dir, &sidecars)
+                    .map_err(|e| anyhow::anyhow!("kicad export failed: {e}"))?;
+                routing = route_externally(board, &result, input, router, &options, best_of, &[])?;
+            }
+            GateAction::DefaultUnrouted => {
+                match &routing.failure {
+                    Some(failure) => eprintln!(
+                        "REPLACE fallback: the router is unavailable ({}); \
+                         exporting the default placement. {}",
+                        failure.detail, failure.remediation
+                    ),
+                    None => eprintln!(
+                        "REPLACE fallback: the router is unavailable; \
+                         exporting the default placement"
+                    ),
+                }
+                chosen_placement = None;
+                result = synth_kicad::export_with_sidecars_default(board, out_dir, &sidecars)
+                    .map_err(|e| anyhow::anyhow!("kicad export failed: {e}"))?;
+            }
+        }
+    }
 
     // Signal integrity and power integrity on the routed copper. The rules
     // need the routed board, not the placement, so they run here on the file
@@ -4992,6 +5971,7 @@ fn export_kicad(
         release::reviewer_state(board),
     )
     .with_synthetic_symbols(release::synthetic_symbol_parts(board))
+    .with_claims(board.claims.clone())
     .with_signal_integrity(&synth_violations)
     .with_release_blocked(release_drc_blocked || release_dfm_blocked)
     .with_routing(Some(release::RoutingState::from_report(
@@ -5002,6 +5982,14 @@ fn export_kicad(
         .write_to(out_dir)
         .map_err(|e| anyhow::anyhow!("could not write the release manifest: {e}"))?;
     info!("wrote {}", manifest_path.display());
+    write_export_evidence(
+        input,
+        registry_dir,
+        out_dir,
+        &routing,
+        &synth_violations,
+        &native,
+    );
     for note in manifest
         .routing
         .iter()
@@ -5287,6 +6275,7 @@ fn dfm_stage(
                 "pth_to_trace: graded Warning only, known not to match JLCDFM".to_string(),
                 "silk_text_clearance: text is counted, not measured".to_string(),
                 "filled_silk: ink covering a pad or hole is tested at sampled points, not by exact area".to_string(),
+                "solder_mask_opening: only pad openings are measured; a via's tenting/covering is not read".to_string(),
             ];
             // Assumed figures only matter when their rule ran on this profile.
             if profile.min_silk_to_hole_nm > 0 {
@@ -5347,6 +6336,78 @@ fn dfm_stage(
     }
 }
 
+/// Write `evidence.json` beside an export: the design-state hash, the tool
+/// version, and the gates this run established, so `synth check --evidence`
+/// can tell later whether the export still describes the design.
+///
+/// Best effort: an export is not failed because its evidence could not be
+/// recorded, but it says so.
+fn write_export_evidence(
+    input: &Path,
+    registry: Option<&Path>,
+    out_dir: &Path,
+    routing: &synth_router::RouteReport,
+    signal_integrity: &[synth_drc::Violation],
+    native: &[NativeCheckEvidence],
+) {
+    use synth_diagnostics::Gate;
+    let (hash, empty) = match synth_mcp::evidence::design_hash_of(input, registry) {
+        Ok(found) => found,
+        Err(e) => {
+            warn!("evidence.json not written: {e}");
+            return;
+        }
+    };
+    let mut gates = Vec::new();
+    if empty {
+        gates.push(Gate::empty(
+            "design",
+            "the design has no components or nets",
+        ));
+    }
+    gates.extend(synth_mcp::tools::route_gates(
+        routing,
+        Some(signal_integrity),
+    ));
+    for evidence in native {
+        let name = format!("native.{}", evidence.stage);
+        let detail = evidence
+            .detail
+            .clone()
+            .unwrap_or_else(|| format!("{} via {}", evidence.stage, evidence.tool));
+        gates.push(match (evidence.status, evidence.advisory) {
+            (NativeCheckStatus::Pass, _) => Gate::pass(name),
+            (_, true) => Gate::warn(name, format!("advisory: {detail}")),
+            (NativeCheckStatus::Fail, false) => Gate::fail(name, detail),
+            (NativeCheckStatus::Unknown, false) => Gate::blocked(name, detail),
+        });
+    }
+    let report = synth_diagnostics::GateReport::new(gates);
+    let evidence = synth_mcp::evidence::Evidence::new(&hash, &report);
+    let path = out_dir.join(synth_mcp::evidence::EVIDENCE_FILE);
+    match serde_json::to_vec_pretty(&evidence) {
+        Ok(bytes) => match replace_evidence(&path, &bytes) {
+            Ok(()) => info!("wrote {} (verdict {})", path.display(), report.verdict),
+            Err(e) => warn!("evidence.json not written: {e}"),
+        },
+        Err(e) => warn!("evidence.json not written: {e}"),
+    }
+}
+
+/// Replace a previously written `evidence.json`.
+///
+/// A stale verdict must not survive a failed export: remove the old file
+/// before writing, and write atomically so an interrupted export cannot leave
+/// a half-written one.
+fn replace_evidence(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    match std::fs::remove_file(path) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
+    }
+    synth_mcp::outcome::atomic_write(path, bytes)
+}
+
 fn write_verification_report(
     path: &Path,
     input: &Path,
@@ -5388,7 +6449,11 @@ struct RouterOptions {
     fab_tier: KrtFabTier,
     fab_overrides: Option<PathBuf>,
     same_net_pad_clearance: f64,
+    via_cost: Option<u32>,
     allow_via_in_pad: bool,
+    /// One KRT pass for congestion diagnosis, never a fabrication-ready
+    /// route. Forwarded to `KiCadRoutingToolsOptions::fast`.
+    krt_fast: bool,
     fine_pitch_return_via_advisory: bool,
     /// Wall-clock budget for the whole external run.
     timeout_secs: u64,
@@ -5419,7 +6484,9 @@ fn router_options(
     fab_tier: KrtFabTier,
     fab_overrides: Option<&Path>,
     same_net_pad_clearance: f64,
+    via_cost: Option<u32>,
     allow_via_in_pad: bool,
+    krt_fast: bool,
     fine_pitch_advisory: bool,
 ) -> RouterOptions {
     RouterOptions {
@@ -5432,7 +6499,9 @@ fn router_options(
         fab_tier,
         fab_overrides: fab_overrides.map(Path::to_path_buf),
         same_net_pad_clearance,
+        via_cost,
         allow_via_in_pad,
+        krt_fast,
         fine_pitch_return_via_advisory: fine_pitch_advisory,
         timeout_secs: default_router_timeout_secs(),
     }
@@ -5484,6 +6553,8 @@ fn build_route_request(
     request.kicad_routing_tools.escalation = synth_router::KrtEscalation::from(options.escalation);
     request.kicad_routing_tools.fab_tier = options.fab_tier.as_str().to_string();
     request.kicad_routing_tools.same_net_pad_clearance_mm = options.same_net_pad_clearance;
+    request.kicad_routing_tools.via_cost = options.via_cost;
+    request.kicad_routing_tools.fast = options.krt_fast;
     request.policy.allow_via_in_pad = options.allow_via_in_pad;
     request.use_board_escapes(board);
     request.use_board_layer_pins(board);
@@ -5723,6 +6794,66 @@ fn select_placement_for_routing(
     Ok(best.map(|(_, placement, order)| (placement, order)))
 }
 
+/// Delete the files a rejected route left behind, so the fallback's output
+/// directory never holds a route that was not shipped. The baseline is the
+/// un-routed export the fallback overwrites, so it stays.
+fn discard_routed_artifacts(artifacts: &synth_router::result::RouteArtifacts) {
+    let routed = [
+        &artifacts.candidate,
+        &artifacts.delivered,
+        &artifacts.session_log,
+        &artifacts.ses,
+        &artifacts.router_report,
+        &artifacts.connectivity_report,
+        &artifacts.drc_report,
+    ];
+    for path in routed.into_iter().flatten() {
+        if *path != artifacts.baseline {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum GateAction {
+    Keep,
+    RetryDefault,
+    DefaultUnrouted,
+}
+
+fn replace_gate_action(router_unavailable: bool, clean: bool) -> GateAction {
+    if router_unavailable {
+        GateAction::DefaultUnrouted
+    } else if clean {
+        GateAction::Keep
+    } else {
+        GateAction::RetryDefault
+    }
+}
+
+/// The experiment's routing gate: the router delivered copper, no net is open
+/// and KiCad's DRC found no error and no unconnected pad.
+///
+/// The Synth return-via rule is advisory here: the default placement carries
+/// the same finding on these boards, and the experiment's META gate is the
+/// KiCad DRC counts, not the release gate. A missing DRC result fails closed.
+fn replace_route_is_clean(report: &synth_router::RouteReport) -> bool {
+    matches!(
+        report.state,
+        synth_router::RouteState::Routed | synth_router::RouteState::ReviewRequired
+    ) && route_counts_are_clean(
+        report.statistics.open_nets,
+        report
+            .validation
+            .as_ref()
+            .and_then(|validation| validation.kicad_drc.as_ref()),
+    )
+}
+
+fn route_counts_are_clean(open_nets: usize, drc: Option<&synth_router::result::DrcCounts>) -> bool {
+    open_nets == 0 && drc.is_some_and(|drc| drc.errors == 0 && drc.unconnected == 0)
+}
+
 /// How one candidate's routing ended, with the report the caller prints from.
 enum CliAttempt {
     Routed(CandidateCost, Box<synth_router::RouteReport>),
@@ -5809,7 +6940,14 @@ fn synth_drc_on_routed(
     };
     let routing = routing_from_routed(board, &routed);
     let stackup = synth_geometry::StackupProfile::for_board(board);
-    synth_drc::check_signal_integrity(board, &routing, profile, Some(&stackup))
+    let mut violations =
+        synth_drc::check_signal_integrity(board, &routing, profile, Some(&stackup));
+    // Voltage-aware clearance reads zones, inner layers and hole walls, which
+    // only the board file has.
+    violations.extend(synth_drc::voltage_clearance::check_voltage_clearance(
+        board, &routed, profile,
+    ));
+    violations
 }
 
 /// Convert a board read back from disk into the copper IR the DRC rules read.
@@ -6729,7 +7867,9 @@ mod tests {
             fab_tier: KrtFabTier::Standard,
             fab_overrides: None,
             same_net_pad_clearance: 0.1,
+            via_cost: None,
             allow_via_in_pad: false,
+            krt_fast: false,
             fine_pitch_return_via_advisory: false,
             timeout_secs: 60,
         };
@@ -6742,6 +7882,48 @@ mod tests {
         );
         assert_eq!(tools.krt_python, Some(PathBuf::from("/flag/python")));
         assert_eq!(tools.freerouting_java, None);
+    }
+
+    /// The flag has to survive the CLI's argument plumbing into the request;
+    /// an option parsed but dropped would silently produce a shipping route.
+    #[test]
+    fn krt_fast_reaches_the_router_options() {
+        let options = router_options(
+            ExternalRouter::KicadRoutingTools,
+            None,
+            None,
+            None,
+            None,
+            None,
+            KrtEscalation::Board,
+            KrtFabTier::Auto,
+            None,
+            0.1,
+            None,
+            false,
+            true,
+            false,
+        );
+        assert!(options.krt_fast);
+        assert!(
+            !router_options(
+                ExternalRouter::KicadRoutingTools,
+                None,
+                None,
+                None,
+                None,
+                None,
+                KrtEscalation::Board,
+                KrtFabTier::Auto,
+                None,
+                0.1,
+                None,
+                false,
+                false,
+                false,
+            )
+            .krt_fast
+        );
     }
 
     #[test]
@@ -6788,7 +7970,9 @@ mod tests {
             fab_tier: KrtFabTier::Standard,
             fab_overrides: None,
             same_net_pad_clearance: 0.1,
+            via_cost: None,
             allow_via_in_pad: false,
+            krt_fast: false,
             fine_pitch_return_via_advisory: false,
             timeout_secs: 60,
         };
@@ -7085,5 +8269,295 @@ mod tests {
         assert!(!validate_stdout_passed(
             br#"{"diagnostics": [], "parse_error": true}"#
         ));
+    }
+
+    #[test]
+    fn a_timed_out_source_stage_is_unknown_not_failed() {
+        assert_eq!(source_stage_status(true, false), "unknown");
+        assert_eq!(source_stage_status(false, true), "pass");
+        assert_eq!(source_stage_status(false, false), "fail");
+    }
+
+    #[test]
+    fn replacing_evidence_removes_the_stale_verdict() {
+        let dir =
+            std::env::temp_dir().join(format!("synth-evidence-replace-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("scratch");
+        let path = dir.join(synth_mcp::evidence::EVIDENCE_FILE);
+        std::fs::write(&path, b"stale").expect("seed");
+        replace_evidence(&path, b"fresh").expect("replace");
+        assert_eq!(std::fs::read(&path).expect("read"), b"fresh");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn simulation_scratch(label: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "synth_simulation_stage_{label}_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+        std::fs::write(dir.join("d.synth"), "").expect("write design");
+        std::fs::write(dir.join("d.sim.toml"), "").expect("write sidecar");
+        dir
+    }
+
+    #[cfg(unix)]
+    fn fake_sim_report(dir: &Path, report: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let path = dir.join("fake-synth");
+        std::fs::write(&path, format!("#!/bin/sh\ncat <<'JSON'\n{report}\nJSON\n"))
+            .expect("write fake synth");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+            .expect("make fake synth executable");
+        wait_until_executable(&path);
+        path
+    }
+
+    /// Block until `path` can actually be executed.
+    ///
+    /// Writing a script and immediately running it races with every other
+    /// thread in this test binary: a concurrent `fork` copies this thread's
+    /// still-open write descriptor into a child that has not `exec`ed yet, and
+    /// until that child does, the kernel refuses to execute the script with
+    /// `ETXTBSY`. The script itself is already complete and correct, so the
+    /// only fix needed is to wait the window out here rather than let a sibling
+    /// test's timing decide whether this one passes.
+    ///
+    /// Once one execution succeeds the wait is permanent: this thread's own
+    /// descriptor is closed, nothing reopens the file for writing, so no new
+    /// `ETXTBSY` window can open.
+    #[cfg(unix)]
+    fn wait_until_executable(path: &Path) {
+        for _ in 0..100 {
+            match std::process::Command::new(path).output() {
+                Ok(_) => return,
+                Err(error) if error.kind() == std::io::ErrorKind::ExecutableFileBusy => {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+                Err(error) => panic!("{} is not executable: {error}", path.display()),
+            }
+        }
+        panic!("{} stayed busy", path.display());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_simulation_report_with_one_checked_limit_passes() {
+        let dir = simulation_scratch("one-limit");
+        let exe = fake_sim_report(
+            &dir,
+            r#"{"passed": true, "limits_checked": 1, "diagnostics": []}"#,
+        );
+        let stage = simulation_stage(&exe, &dir.join("d.synth"), None, 10, &[], true);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(stage["status"], "pass", "{stage:#}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_simulation_report_without_limits_checked_is_unknown() {
+        let dir = simulation_scratch("absent-limits");
+        let exe = fake_sim_report(&dir, r#"{"passed": true, "diagnostics": []}"#);
+        let stage = simulation_stage(&exe, &dir.join("d.synth"), None, 10, &[], true);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(stage["status"], "unknown", "{stage:#}");
+        assert_eq!(stage["reason"], "no limits checked", "{stage:#}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_simulation_report_with_only_an_ngspice_error_is_unknown() {
+        let dir = simulation_scratch("ngspice-error");
+        let exe = fake_sim_report(
+            &dir,
+            r#"{"passed": false, "limits_checked": 1, "diagnostics": [
+                {"code": "E-SYNTH-SIM-006", "severity": "error"}
+            ]}"#,
+        );
+        let stage = simulation_stage(&exe, &dir.join("d.synth"), None, 10, &[], true);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(stage["status"], "unknown", "{stage:#}");
+        assert_eq!(stage["reason"], "simulator did not finish", "{stage:#}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_simulation_limit_violation_stays_fail() {
+        let dir = simulation_scratch("limit");
+        let exe = fake_sim_report(
+            &dir,
+            r#"{"passed": false, "limits_checked": 1, "diagnostics": [
+                {"code": "E-SYNTH-SIM-004", "severity": "error"}
+            ]}"#,
+        );
+        let stage = simulation_stage(&exe, &dir.join("d.synth"), None, 10, &[], true);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(stage["status"], "fail", "{stage:#}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_limit_violation_wins_over_an_ngspice_error() {
+        let dir = simulation_scratch("limit-and-error");
+        let exe = fake_sim_report(
+            &dir,
+            r#"{"passed": false, "limits_checked": 1, "diagnostics": [
+                {"code": "E-SYNTH-SIM-006", "severity": "error"},
+                {"code": "E-SYNTH-SIM-004", "severity": "error"}
+            ]}"#,
+        );
+        let stage = simulation_stage(&exe, &dir.join("d.synth"), None, 10, &[], true);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(stage["status"], "fail", "{stage:#}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_missing_measurement_wins_over_an_ngspice_error() {
+        let dir = simulation_scratch("measure-and-error");
+        let exe = fake_sim_report(
+            &dir,
+            r#"{"passed": false, "limits_checked": 1, "diagnostics": [
+                {"code": "E-SYNTH-SIM-006", "severity": "error"},
+                {"code": "E-SYNTH-SIM-003", "severity": "error"}
+            ]}"#,
+        );
+        let stage = simulation_stage(&exe, &dir.join("d.synth"), None, 10, &[], true);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(stage["status"], "fail", "{stage:#}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_ngspice_error_with_passed_true_is_still_unknown() {
+        let dir = simulation_scratch("error-passed");
+        let exe = fake_sim_report(
+            &dir,
+            r#"{"passed": true, "limits_checked": 1, "diagnostics": [
+                {"code": "E-SYNTH-SIM-006", "severity": "error"}
+            ]}"#,
+        );
+        let stage = simulation_stage(&exe, &dir.join("d.synth"), None, 10, &[], true);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(stage["status"], "unknown", "{stage:#}");
+        assert_eq!(stage["reason"], "simulator did not finish", "{stage:#}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_report_with_absent_diagnostics_is_not_a_pass() {
+        let dir = simulation_scratch("absent-diagnostics");
+        let exe = fake_sim_report(&dir, r#"{"passed": false, "limits_checked": 1}"#);
+        let stage = simulation_stage(&exe, &dir.join("d.synth"), None, 10, &[], true);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(stage["status"], "fail", "{stage:#}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_report_with_an_empty_diagnostic_list_is_not_a_pass() {
+        let dir = simulation_scratch("empty-diagnostics");
+        let exe = fake_sim_report(
+            &dir,
+            r#"{"passed": false, "limits_checked": 1, "diagnostics": []}"#,
+        );
+        let stage = simulation_stage(&exe, &dir.join("d.synth"), None, 10, &[], true);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(stage["status"], "fail", "{stage:#}");
+    }
+
+    #[test]
+    fn a_simulation_that_cannot_spawn_is_unknown() {
+        let dir = simulation_scratch("spawn");
+        let stage = simulation_stage(
+            &dir.join("missing-synth"),
+            &dir.join("d.synth"),
+            None,
+            10,
+            &[],
+            true,
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(stage["status"], "unknown", "{stage:#}");
+        assert_eq!(stage["reason"], "simulation setup failed", "{stage:#}");
+        assert!(
+            stage["detail"]
+                .as_str()
+                .is_some_and(|detail| detail.contains("could not run `synth sim`")),
+            "{stage:#}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod gate_tests {
+    use super::{
+        GateAction, discard_routed_artifacts, replace_gate_action, route_counts_are_clean,
+    };
+    use synth_router::result::{DrcCounts, RouteArtifacts};
+
+    fn drc(errors: usize, unconnected: usize) -> DrcCounts {
+        DrcCounts {
+            errors,
+            unconnected,
+            warnings: 15,
+        }
+    }
+
+    #[test]
+    fn a_route_is_clean_only_with_no_open_nets_and_no_kicad_blockers() {
+        assert!(route_counts_are_clean(0, Some(&drc(0, 0))));
+        assert!(!route_counts_are_clean(0, Some(&drc(1, 0))));
+        assert!(!route_counts_are_clean(0, Some(&drc(0, 2))));
+        assert!(!route_counts_are_clean(1, Some(&drc(0, 0))));
+        assert!(!route_counts_are_clean(0, None));
+    }
+
+    #[test]
+    fn the_gate_never_ships_a_tuned_placement_it_could_not_judge() {
+        assert_eq!(replace_gate_action(false, true), GateAction::Keep);
+        assert_eq!(replace_gate_action(false, false), GateAction::RetryDefault);
+        // No router: nothing can judge the tuned board, and the default would
+        // not route either, so export the default without a second attempt.
+        assert_eq!(
+            replace_gate_action(true, false),
+            GateAction::DefaultUnrouted
+        );
+        assert_eq!(replace_gate_action(true, true), GateAction::DefaultUnrouted);
+    }
+
+    #[test]
+    fn discarding_a_rejected_route_removes_its_files_and_keeps_the_baseline() {
+        let dir = std::env::temp_dir().join(format!("synth-discard-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let engine = dir.join("freerouting");
+        std::fs::create_dir_all(&engine).unwrap();
+        let touch = |p: &std::path::Path| {
+            std::fs::write(p, "x").unwrap();
+            p.to_path_buf()
+        };
+        let baseline = touch(&dir.join("b.kicad_pcb"));
+        let candidate = touch(&engine.join("b.routed.kicad_pcb"));
+        let drc = touch(&engine.join("b.drc.json"));
+        let artifacts = RouteArtifacts {
+            baseline: baseline.clone(),
+            candidate: Some(candidate.clone()),
+            delivered: Some(candidate.clone()),
+            session_log: None,
+            ses: None,
+            router_report: None,
+            connectivity_report: None,
+            quality_report: None,
+            drc_report: Some(drc.clone()),
+        };
+
+        discard_routed_artifacts(&artifacts);
+        discard_routed_artifacts(&artifacts); // already gone is fine
+
+        assert!(baseline.exists());
+        assert!(!candidate.exists());
+        assert!(!drc.exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

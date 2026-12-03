@@ -42,7 +42,11 @@ impl PadFacts {
     }
 }
 
-/// Whether a footprint carries a 3D model a render can load.
+/// Whether a footprint carries a 3D model file that exists.
+///
+/// A model committed under a `qualification/**/models/` (or `step-models/`) directory counts,
+/// but the exported PCB still points KiCad at the system 3D library, so such a
+/// file is only used once the board's 3D export step maps it in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ModelFacts {
     /// The footprint names a model and the file is there.
@@ -1263,6 +1267,8 @@ mod tests {
                 height_mm: PAD_EXTENT_MM.1,
                 courtyard_margin_mm: Some(0.25),
                 mating_face: None,
+                mating_plane_offset_mm: None,
+                mating_overhang_mm: None,
                 label_side: None,
                 label_hidden: None,
             }),

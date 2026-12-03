@@ -283,6 +283,21 @@ pub struct KiCadRoutingToolsOptions {
     /// others (see `route`).
     #[serde(default)]
     pub ordering: Option<String>,
+    /// The engine's via cost. Absent, the helper prices vias at 1000 first,
+    /// to keep signals on one layer, and retries at the engine's default; set,
+    /// every attempt uses this cost (absmach/synth#434).
+    #[serde(default)]
+    pub via_cost: Option<u32>,
+    /// Diagnose-speed routing: one KRT pass at `--quick 2`, without the
+    /// via-cost ladder, the perimeter retry, Synth's net-order retries or the
+    /// engine's shipping-polish laps.
+    ///
+    /// A fast board is review material, never fabrication-ready: `--quick`
+    /// explicitly omits the passes that make a board shippable. The seed
+    /// routes are for finding where a dense board congests (the class C/D
+    /// qualification boards) before paying for a full route.
+    #[serde(default)]
+    pub fast: bool,
 }
 
 impl Default for KiCadRoutingToolsOptions {
@@ -294,6 +309,8 @@ impl Default for KiCadRoutingToolsOptions {
             same_net_pad_clearance_mm: 0.1,
             strict_sizes: true,
             ordering: None,
+            via_cost: None,
+            fast: false,
         }
     }
 }
@@ -358,6 +375,24 @@ pub struct FabricationPolicy {
     /// Carried so the escape check can size a via from the process rather
     /// than from an assumption; it is a profile rule, not a board one.
     pub min_annular_ring_nm: i64,
+    /// Minimum copper-to-board-edge clearance, in nanometres.
+    ///
+    /// KiCad enforces this through a custom `.kicad_dru` rule, which Specctra
+    /// DSN export does not carry, so an external engine never learned it and
+    /// routed up to the outline. FreeRouting 2.5.0 and later accept it as a
+    /// router setting, so it is passed explicitly; older versions ignore the
+    /// flag. Absent from policies serialised before this field existed.
+    #[serde(default = "default_min_copper_to_edge_nm")]
+    pub min_copper_to_edge_nm: i64,
+}
+
+/// JLCPCB's standard tier, matching `ManufacturerProfile`.
+///
+/// A policy serialised before the field existed described a process with a
+/// real edge clearance, so the default has to be that floor rather than `0`,
+/// which would read as "copper may touch the outline".
+const fn default_min_copper_to_edge_nm() -> i64 {
+    300_000
 }
 
 impl Default for FabricationPolicy {
@@ -371,6 +406,7 @@ impl Default for FabricationPolicy {
             min_clearance_nm: 127_000,
             min_drill_diameter_nm: 300_000,
             min_annular_ring_nm: 130_000,
+            min_copper_to_edge_nm: default_min_copper_to_edge_nm(),
         }
     }
 }
@@ -393,6 +429,7 @@ impl FabricationPolicy {
             min_clearance_nm: profile.min_copper_clearance_nm,
             min_drill_diameter_nm: profile.min_drill_diameter_nm,
             min_annular_ring_nm: profile.min_annular_ring_nm,
+            min_copper_to_edge_nm: profile.min_copper_to_edge_nm,
         }
     }
 
@@ -529,6 +566,30 @@ impl RouteRequest {
             })
             .filter(|pair| !pair.positive.is_empty() && !pair.negative.is_empty())
             .collect();
+        // A class with a skew budget is a match group for the tuning pass.
+        // Taken here so every entry point that enforces the pairs also tunes.
+        self.match_groups = board
+            .netclasses
+            .iter()
+            .filter_map(|class| {
+                let max_skew = class.max_skew?;
+                let nets: Vec<String> = board
+                    .nets
+                    .iter()
+                    .filter(|net| net.netclass.as_deref() == Some(class.name.as_str()))
+                    .map(|net| net.name.clone())
+                    .collect();
+                (nets.len() >= 2).then(|| crate::length_tune::MatchGroupRequest {
+                    name: class.name.clone(),
+                    nets,
+                    max_skew_nm: max_skew.0,
+                    target_length_nm: class.target_length.map(|l| l.0),
+                    reference: class.length_reference.clone(),
+                })
+            })
+            .collect();
+        self.length_delay = synth_geometry::StackupProfile::declared(board)
+            .map(|stackup| crate::length_tune::delay_model(&stackup));
     }
 
     /// Adopt the fabrication floor a manufacturer profile imposes.
@@ -608,8 +669,9 @@ pub struct RouteRequest {
     /// they keep the return via, and look for it in the wider medium-edge window.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub return_via_medium_nets: Vec<String>,
-    /// Opt-in: a missing fast-edge return via beside a fine-pitch pad row is an
-    /// advisory instead of blocking. Off by default; needs SI-review sign-off.
+    /// Opt-in: a missing return via beside a fine-pitch pad row is listed with
+    /// the breakout wording. Every missing return via is an advisory, so this
+    /// selects the wording only and does not change the verdict.
     #[serde(default)]
     pub fine_pitch_return_via_advisory: bool,
     /// Nets the design pins to copper layers (`netclass { layers … }`), by
@@ -644,6 +706,14 @@ pub struct RouteRequest {
     /// delivered copper and blocks a pair outside its budget.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub diff_pairs: Vec<DiffPairRequest>,
+    /// Netclasses with a `max_skew`, by member net name, that the
+    /// length-tuning pass matches with meanders after routing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub match_groups: Vec<crate::length_tune::MatchGroupRequest>,
+    /// Per-layer propagation delay from a declared stackup: tuning then
+    /// matches delay instead of length.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length_delay: Option<crate::length_tune::DelayModel>,
 }
 
 /// One net's layer pin: the copper layers it may be routed on.
@@ -879,6 +949,8 @@ impl RouteRequest {
 
             declared_layers: None,
             diff_pairs: Vec::new(),
+            match_groups: Vec::new(),
+            length_delay: None,
         }
     }
 
@@ -993,8 +1065,11 @@ mod tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
             schematic_paper: None,
             schematic_overflow: None,
+            placement_spacing_nm: None,
             components: Vec::new(),
             nets: Vec::new(),
             diff_pairs: Vec::new(),
@@ -1003,6 +1078,7 @@ mod tests {
             labels: true,
             keepouts: Vec::new(),
             no_connects: Vec::new(),
+            ground_domains: Vec::new(),
             stackup: None,
             netclasses: Vec::new(),
             buses: Vec::new(),

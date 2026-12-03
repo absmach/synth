@@ -26,7 +26,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use synth_ir::Board;
 use synth_layout::PinSide;
-use synth_layout::route::{is_two_pin_symbol_kind, synthesized_body};
+use synth_layout::route::{is_two_pin_symbol_kind, synthesized_body_for_pins};
 use synth_registry::{ElectricalType, Part};
 
 use synth_layout::kicad_lib_loader;
@@ -401,7 +401,7 @@ fn build_symbol(part: &Part, alternates: Option<&BTreeMap<String, BTreeSet<Strin
         (TWOPIN_HALF_W * 2.0, 4.0, true)
     } else {
         let sides: Vec<PinSide> = part.pins.iter().map(classify_ic_pin).collect();
-        let body = synthesized_body(&sides);
+        let body = synthesized_body_for_pins(&sides, &part.pins);
         (body.width, body.height, false)
     };
 
@@ -518,7 +518,8 @@ fn build_pins_subsymbol(
         }
     } else {
         let sides: Vec<PinSide> = pins.iter().map(classify_ic_pin).collect();
-        let corner_pad = synthesized_body(&sides).corner_pad;
+        let body = synthesized_body_for_pins(&sides, pins);
+        let (corner_pad, top_band) = (body.corner_pad, body.top_band);
 
         let bx = -body_w / 2.0;
         let by_top = body_h / 2.0;
@@ -546,13 +547,13 @@ fn build_pins_subsymbol(
                 }
                 PinSide::Left => {
                     let px = bx - PIN_LENGTH;
-                    let py = by_top - BODY_PIN_PADDING - PIN_PITCH * (left_idx as f64);
+                    let py = by_top - top_band - BODY_PIN_PADDING - PIN_PITCH * (left_idx as f64);
                     left_idx += 1;
                     (px, py, 0)
                 }
                 PinSide::Right => {
                     let px = -bx + PIN_LENGTH;
-                    let py = by_top - BODY_PIN_PADDING - PIN_PITCH * (right_idx as f64);
+                    let py = by_top - top_band - BODY_PIN_PADDING - PIN_PITCH * (right_idx as f64);
                     right_idx += 1;
                     (px, py, 180)
                 }

@@ -75,7 +75,7 @@ Verify the checksum before running the binary. On Windows, check it with `certut
 The Linux binaries are built against glibc 2.35, so they run on Debian Bookworm, Ubuntu 22.04, and newer.
 
 > [!NOTE]
-> The component registry and example designs ship inside the repository and track `main`, which has moved ahead of the latest release. Pair a prebuilt binary with its own tag (`git checkout v0.1.1`, where the example paths differ from those below), or install from source to follow the Quick Start as written.
+> The component registry and example designs ship inside the repository and track `main`, which has moved ahead of the latest release. Pair a prebuilt binary with its own tag (`git checkout v0.1.6`, where the example paths differ from those below), or install from source to follow the Quick Start as written.
 
 ### Cargo
 
@@ -83,7 +83,7 @@ Synth is not on crates.io, so install it from Git. Requires Rust 1.100 or newer.
 
 ```bash
 # Latest release
-cargo install --git https://github.com/absmach/synth --tag v0.1.1 --locked synth-cli
+cargo install --git https://github.com/absmach/synth --tag v0.1.6 --locked synth-cli
 
 # Current main
 cargo install --git https://github.com/absmach/synth --locked synth-cli
@@ -122,7 +122,7 @@ synth validate examples/env_logger/env_logger.synth --format json
 
 Open exported projects in KiCad. Optional Gerber, drill, and STEP exports require `kicad-cli`; see the [KiCad workflow guide](docs/kicad-workflows.md) for export and review details.
 
-For CI and release gates, `synth check DESIGN.synth --json` is the deterministic, model-free gate for validation and DRC. A check that could not run is reported as `unknown` and blocks just as a failure does — see [release checks](docs/release-checks.md).
+For CI and release gates, `synth check DESIGN.synth --json` is the deterministic gate for validation, DRC and the testbench when one exists. A check that could not run is reported as `unknown` and blocks just as a failure does — see [release checks](docs/release-checks.md).
 
 ### Logging
 
@@ -141,7 +141,7 @@ Start the MCP server over standard input and output:
 synth mcp --stdio
 ```
 
-Agents can retrieve the SynthSpec language reference, search the registry, validate designs, apply fixes, and invoke compiler stages. See the [MCP guide](crates/synth-mcp/README.md) for transports and tool details.
+Agents can retrieve the SynthSpec language reference, search the registry, validate designs, apply fixes, and invoke compiler stages. See the [MCP guide](crates/synth-mcp/README.md) for transports and tool details. For electrical checks, the [SPICE simulation skill](skills/spice-sim/SKILL.md) covers authoring a testbench, reading `synth sim` results, and reporting coverage.
 
 ## How It Works
 
@@ -198,6 +198,7 @@ for an interactive review._
 - [Diagnostic protocol](docs/protocol-v1.0.md) — the machine-readable diagnostic format.
 - [Component registry](registry/README.md) — part definitions and registry structure.
 - [MCP server](crates/synth-mcp/README.md) — agent tools and integration.
+- [Glossary](GLOSSARY.md) — shared vocabulary for simulation and check stages.
 
 ## Contributing
 

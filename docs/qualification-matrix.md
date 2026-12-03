@@ -1,6 +1,6 @@
 # Reference-board qualification matrix
 
-Status: accepted, 2026-11-13. Covers #45 and #98; #95 is deferred because this tree has no Synth-native router.
+Status: accepted, 2026-11-13. Covers #45, #95 and #98: every DRC verdict names the engine that produced its copper.
 
 ## The rule
 
@@ -12,6 +12,12 @@ synth check <board>.synth --json
 synth drc <board>.synth --pretty
 synth export-kicad <board>.synth --out <dir> --gerbers --drill --step --pnp
 ```
+
+`--router <engine>` on `synth check` selects the engine its DRC and
+manufacturing stages use; unset, the stages resolve their own engine and a
+qualification run's `SYNTH_QUALIFY_ROUTER` pin still wins. CI installs the
+engine before the matrix runs, so each row gets a real DRC verdict instead of
+an availability report.
 
 `synth drc` routes with the selected external engine, so its DRC column is a
 verdict when that engine is installed and an availability report when it is

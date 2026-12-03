@@ -1,6 +1,5 @@
 ---
 source: crates/synth-kicad/tests/golden.rs
-assertion_line: 60
 expression: schematic
 ---
 (kicad_sch
@@ -915,7 +914,7 @@ expression: schematic
 			(font
 				(size 1.27 1.27)
 			)
-			(justify left)
+			(justify left bottom)
 		)
 		(uuid "0b24bfa3-fcc0-56bf-be1c-cf6907fffbc2")
 	)
@@ -926,7 +925,7 @@ expression: schematic
 			(font
 				(size 1.27 1.27)
 			)
-			(justify left)
+			(justify left bottom)
 		)
 		(uuid "ba9ec2e6-d2ca-5f46-9c33-a20ec9e14d39")
 	)
@@ -937,7 +936,7 @@ expression: schematic
 			(font
 				(size 1.27 1.27)
 			)
-			(justify left)
+			(justify left bottom)
 		)
 		(uuid "41a26afe-a5d2-51cf-9e5d-75210f17bec1")
 	)
@@ -948,7 +947,7 @@ expression: schematic
 			(font
 				(size 1.27 1.27)
 			)
-			(justify left)
+			(justify left bottom)
 		)
 		(uuid "009c554e-3932-5181-9772-0a644ddaf722")
 	)
