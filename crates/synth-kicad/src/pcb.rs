@@ -3570,6 +3570,11 @@ fn build_footprint_instance(
         };
         let body = add_footprint_angle_to_pads(&body, pad_angle);
         let body_with_nets = inject_pad_nets(&body, component.id, pad_net_lookup);
+        let body_with_nets = if component.dnp {
+            mark_footprint_dnp(&body_with_nets)
+        } else {
+            body_with_nets
+        };
         // `lib_id` alone is shared by every instance of the same footprint,
         // so two mounting holes would mint the same pad UUIDs and confuse
         // KiCad's DRC item identity. Scope the derivation to the instance.
@@ -3583,6 +3588,12 @@ fn build_footprint_instance(
         children.push(Sexp::Raw(body_with_nets));
         has_model
     } else {
+        if component.dnp {
+            children.push(Sexp::list(
+                "attr",
+                vec![Sexp::atom("smd"), Sexp::atom("dnp")],
+            ));
+        }
         // No inline body (no bundled KiCad footprint): synthesize a
         // fallback footprint from the part's `footprint_dimensions` +
         // pin list. Pad positions come from the shared
@@ -4358,6 +4369,26 @@ fn format_angle(v: f64) -> String {
         Sexp::Atom(s) => s,
         _ => unreachable!("num returns an atom"),
     }
+}
+
+/// Mark a library footprint's body do-not-populate, as a `dnp` component is in
+/// the schematic. KiCad keeps the flag in the footprint's `(attr ...)`; without
+/// it the board and schematic disagree (DRC schematic parity reports the part)
+/// and the board alone does not say the part is left off.
+fn mark_footprint_dnp(body: &str) -> String {
+    let Some(start) = body.find("(attr") else {
+        return format!("(attr smd dnp)\n{body}");
+    };
+    let Some(close) = body[start..].find(')').map(|offset| start + offset) else {
+        return body.to_string();
+    };
+    if body[start..close]
+        .split_whitespace()
+        .any(|word| word == "dnp")
+    {
+        return body.to_string();
+    }
+    format!("{} dnp{}", &body[..close], &body[close..])
 }
 
 fn inject_pad_nets(body: &str, component: ComponentId, lookup: &PadNetLookup) -> String {
@@ -5902,6 +5933,23 @@ mod tests {
             required_processes: std::collections::BTreeSet::new(),
             source_span: Span::new(0, 0),
         }
+    }
+
+    /// A `dnp` part is marked do-not-populate on the board as well as in the
+    /// schematic, so KiCad's parity check and the board itself agree with the
+    /// BOM and placement files that already leave it off.
+    #[test]
+    fn a_dnp_footprint_carries_the_dnp_attribute() {
+        assert_eq!(
+            mark_footprint_dnp("(layer \"F.Cu\") (attr smd) (pad \"1\")"),
+            "(layer \"F.Cu\") (attr smd dnp) (pad \"1\")"
+        );
+        assert_eq!(
+            mark_footprint_dnp("(attr through_hole exclude_from_bom)"),
+            "(attr through_hole exclude_from_bom dnp)"
+        );
+        assert_eq!(mark_footprint_dnp("(attr smd dnp)"), "(attr smd dnp)");
+        assert!(mark_footprint_dnp("(pad \"1\")").starts_with("(attr smd dnp)"));
     }
 
     /// The USB-C pad groups (VBUS on A4/B4/A9/B9, GND on A1/B1/A12/B12) are
