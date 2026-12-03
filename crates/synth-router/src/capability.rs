@@ -365,6 +365,7 @@ pub const KRT_REQUIRED_CAPABILITIES: &[&str] = &[
     "qfn_fanout.py:--output",
     "qfn_fanout.py:--clearance",
     "qfn_fanout.py:--no-fix-drc-settings",
+    "qfn_fanout.py:--width",
     "check_connected.py",
 ];
 
