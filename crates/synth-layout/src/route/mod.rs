@@ -1524,8 +1524,13 @@ pub fn net_label_plan(
 ) -> Option<LabelPlan> {
     let (x, y, dx, dy) = pin_terminal_xy(board, component, pin, placements)?;
     let above_or_below = dx.abs() < 0.1 && dy.abs() > 0.1;
+    // `flipped` means "run the flag the other way" on every pin side: for a
+    // pull resistor in a tight column the default direction lands the flag on
+    // the resistor's own pin number, and only the far side is clear.
     let faces_right = if above_or_below {
         !spot.flipped
+    } else if spot.flipped {
+        dx < -0.1
     } else {
         dx >= -0.1
     };
@@ -2474,6 +2479,8 @@ mod cleanup_tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
             components: Vec::new(),
             nets: Vec::new(),
             diff_pairs: Vec::new(),
@@ -3012,6 +3019,8 @@ mod channel_router_tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
             components: vec![
                 component_with_part(ComponentId(0), "R1"),
                 component_with_part(ComponentId(1), "R2"),
@@ -3192,6 +3201,8 @@ mod drc_tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
             components: vec![
                 component_with_part(ComponentId(0), "R1"),
                 component_with_part(ComponentId(1), "R2"),
@@ -3387,6 +3398,8 @@ mod net_termination_tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
             components: vec![
                 synth_ir::Component {
                     id: ComponentId(0),

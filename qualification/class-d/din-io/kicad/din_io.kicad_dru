@@ -1,0 +1,152 @@
+(version 1)
+(rule "manufacturer copper to board edge"
+  (constraint edge_clearance (min 0.3mm)))
+(rule "manufacturer copper to NPTH hole"
+  (constraint edge_clearance (min 0.2mm))
+  (condition "A.Pad_Type == 'NPTH, mechanical'"))
+(rule "manufacturer copper to hole"
+  (constraint hole_clearance (min 0.2mm)))
+(rule "voltage +3V3 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG_5V' && B.NetName != 'UART_RX' && B.NetName != 'V24' && B.NetName != 'V5'"))
+(rule "voltage +3V3 to GND clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'GND'"))
+(rule "voltage +3V3 to PG_5V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'PG_5V'"))
+(rule "voltage +3V3 to UART_RX clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'UART_RX'"))
+(rule "voltage +3V3 to V24 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'V24'"))
+(rule "voltage +3V3 to V5 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'V5'"))
+(rule "voltage +3V3 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG_5V' && B.NetName != 'UART_RX' && B.NetName != 'V24' && B.NetName != 'V5'"))
+(rule "voltage +3V3 to GND clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'GND'"))
+(rule "voltage +3V3 to PG_5V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'PG_5V'"))
+(rule "voltage +3V3 to UART_RX clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'UART_RX'"))
+(rule "voltage +3V3 to V24 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'V24'"))
+(rule "voltage +3V3 to V5 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'V5'"))
+(rule "voltage GND clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG_5V' && B.NetName != 'UART_RX' && B.NetName != 'V24' && B.NetName != 'V5'"))
+(rule "voltage GND to PG_5V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'PG_5V'"))
+(rule "voltage GND to UART_RX clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'UART_RX'"))
+(rule "voltage GND to V24 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'V24'"))
+(rule "voltage GND to V5 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'V5'"))
+(rule "voltage GND clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG_5V' && B.NetName != 'UART_RX' && B.NetName != 'V24' && B.NetName != 'V5'"))
+(rule "voltage GND to PG_5V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'PG_5V'"))
+(rule "voltage GND to UART_RX clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'UART_RX'"))
+(rule "voltage GND to V24 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'V24'"))
+(rule "voltage GND to V5 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'V5'"))
+(rule "voltage PG_5V to V24 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'PG_5V' && B.NetName == 'V24'"))
+(rule "voltage PG_5V to V5 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'PG_5V' && B.NetName == 'V5'"))
+(rule "voltage PG_5V to V24 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'PG_5V' && B.NetName == 'V24'"))
+(rule "voltage PG_5V to V5 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'PG_5V' && B.NetName == 'V5'"))
+(rule "voltage UART_RX to V24 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'UART_RX' && B.NetName == 'V24'"))
+(rule "voltage UART_RX to V5 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'UART_RX' && B.NetName == 'V5'"))
+(rule "voltage UART_RX to V24 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'UART_RX' && B.NetName == 'V24'"))
+(rule "voltage UART_RX to V5 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'UART_RX' && B.NetName == 'V5'"))
+(rule "voltage V24 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'V24' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG_5V' && B.NetName != 'UART_RX' && B.NetName != 'V24' && B.NetName != 'V5'"))
+(rule "voltage V24 to V5 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'V24' && B.NetName == 'V5'"))
+(rule "voltage V24 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'V24' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG_5V' && B.NetName != 'UART_RX' && B.NetName != 'V24' && B.NetName != 'V5'"))
+(rule "voltage V24 to V5 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'V24' && B.NetName == 'V5'"))
+(rule "voltage V5 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'V5' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG_5V' && B.NetName != 'UART_RX' && B.NetName != 'V24' && B.NetName != 'V5'"))
+(rule "voltage V5 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'V5' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG_5V' && B.NetName != 'UART_RX' && B.NetName != 'V24' && B.NetName != 'V5'"))

@@ -206,6 +206,45 @@ fn external_placement_publishes_footprint_origin_not_courtyard_centre() {
     );
 }
 
+/// A bottom footprint is mirrored across X, so its footprint origin and its
+/// courtyard centre must round-trip through the mirrored formula. The top-side
+/// formula would move an off-centre part by twice its courtyard offset.
+#[test]
+fn a_bottom_placement_round_trips_through_the_mirrored_origin() {
+    use synth_geometry::{Layer, Point, Rotation, mm_to_nm};
+
+    let board = load_board("examples/sensor_logger/sensor_logger.synth");
+    let component = board
+        .components
+        .iter()
+        .find(|component| component.refdes == "J1")
+        .expect("Micro-USB component");
+    let part = component.part.as_ref().expect("J1 has a part");
+    let placement = synth_place::ComponentPlacement {
+        id: component.id,
+        center: Point::new(mm_to_nm(20.0), mm_to_nm(30.0)),
+        rotation: Rotation::Zero,
+        layer: Layer::Bottom,
+    };
+    let origin = synth_place::footprint_origin(Some(part), &placement);
+    let back = synth_place::courtyard_center_from_origin_on_layer(
+        Some(part),
+        origin,
+        placement.rotation,
+        Layer::Bottom,
+    );
+    assert_eq!(back, placement.center, "bottom origin must round-trip");
+
+    let top = synth_place::footprint_origin(
+        Some(part),
+        &synth_place::ComponentPlacement {
+            layer: Layer::Top,
+            ..placement
+        },
+    );
+    assert_ne!(top, origin, "a mirrored footprint has a mirrored origin");
+}
+
 #[test]
 fn usb_c_orientation_is_derived_and_wrong_override_is_detected() {
     let board = load_board("fixtures/designs/iot_sensor_board.synth");

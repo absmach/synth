@@ -84,6 +84,8 @@ fn create_test_board() -> Board {
         manufacturer: None,
         revision: None,
         company: None,
+        waivers: Vec::new(),
+        claims: Vec::new(),
         components: vec![c1, c2, c3],
         nets: vec![net1],
         diff_pairs: vec![],

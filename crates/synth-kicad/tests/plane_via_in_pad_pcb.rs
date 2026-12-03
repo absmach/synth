@@ -3,10 +3,10 @@
 //! A power plane stitched to the supply balls of a 0.8 mm-pitch BGA: the
 //! via-in-pad fallback has to be judged against the actual pad. The pads of the
 //! iCE40's 121-ball package are 0.35 mm, narrower than any via the process can
-//! drill (0.3 mm drill plus two annular rings), so a board that asks for its
-//! interior supply balls to be stitched through their own pads is refused with
-//! the sizes named; and the vias the exporter does write for the balls it can
-//! reach pass KiCad's design-rule check.
+//! drill (0.3 mm drill plus two annular rings). Without the under-pad escape an
+//! interior supply ball is stitched by the process's smallest through via on a
+//! diagonal between the balls instead (#512); every via the exporter writes,
+//! that one included, passes KiCad's design-rule check.
 //!
 //! These tests need the KiCad footprint library for the real pads, and
 //! `kicad-cli` for the design-rule check. Both are required inputs: a test that
@@ -175,9 +175,14 @@ fn each_rail_microvia_spans_to_the_layer_that_rail_is_poured_on() {
     );
 }
 
+/// Without the under-pad escape, an interior supply ball cannot take a via in
+/// its pad, and the 0.6 mm plane via fits neither beside nor past it. The
+/// exporter falls back to the process's smallest through via on the diagonal
+/// between the balls (the dog-bone channel, #512) instead of refusing the board,
+/// and those vias have to pass KiCad's design-rule check.
 #[test]
-fn a_ball_pad_takes_no_small_via_without_the_under_pad_escape() {
-    if !kicad_ready(BGA_FOOTPRINT, false) {
+fn an_interior_ball_without_the_escape_takes_a_dog_bone_via_that_passes_drc() {
+    if !kicad_ready(BGA_FOOTPRINT, true) {
         return;
     }
     let undeclared = source(true, true).replace(" { escape { method underpad } }", "");
@@ -186,20 +191,62 @@ fn a_ball_pad_takes_no_small_via_without_the_under_pad_escape() {
     let out =
         std::env::temp_dir().join(format!("synth-bga-plane-undeclared-{}", std::process::id()));
     let _ = fs::remove_dir_all(&out);
-    let refusal = synth_kicad::export(&board, &out);
+    let result = synth_kicad::export(&board, &out)
+        .expect("an interior ball is stitched by a dog-bone via, not refused");
+    let pcb = fs::read_to_string(&result.pcb_path).expect("pcb");
+    let via_count = pcb.matches("(via").count();
+    let bad = via_geometry_violations(&out, &result.pcb_path);
     let _ = fs::remove_dir_all(&out);
-    let text = match refusal {
-        Err(error) => format!("{error:?}"),
-        Ok(_) => {
-            panic!("a ball pad too small for the plane via must be refused without the escape")
-        }
-    };
-    // The refusal names the plane via's pad (the 0.3 mm drill plus two annular
-    // rings) and the one change that works.
-    assert!(text.contains("0.60 mm pad"), "{text}");
-    assert!(text.contains("two annular rings"), "{text}");
-    assert!(text.contains("escape { method underpad }"), "{text}");
-    assert!(text.contains("0.35 mm filled and capped via"), "{text}");
+    assert!(
+        via_count >= 1,
+        "the interior balls are stitched: {via_count} via(s)"
+    );
+    assert!(bad.is_empty(), "dog-bone vias violate the rules: {bad:?}");
+}
+
+/// The KiCad DRC violations of `pcb` that concern a via's own geometry: its
+/// clearance, hole, ring or size, or a short through it.
+fn via_geometry_violations(out: &Path, pcb: &Path) -> Vec<String> {
+    let report = out.join("drc.json");
+    let status = Command::new("kicad-cli")
+        .args([
+            "pcb",
+            "drc",
+            "--severity-all",
+            "--format",
+            "json",
+            "--output",
+        ])
+        .arg(&report)
+        .arg(pcb)
+        .status()
+        .expect("run kicad-cli");
+    assert!(status.success() || report.exists(), "kicad-cli did not run");
+    let json: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&report).expect("drc report")).expect("json");
+    let via_geometry = [
+        "clearance",
+        "hole_clearance",
+        "annular_width",
+        "via_diameter",
+        "drill_out_of_range",
+        "hole_to_hole",
+        "shorting_items",
+    ];
+    json["violations"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|v| via_geometry.contains(&v["type"].as_str().unwrap_or("")))
+        .filter(|v| {
+            v["items"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .any(|i| i["description"].as_str().unwrap_or("").starts_with("Via"))
+        })
+        .map(ToString::to_string)
+        .collect()
 }
 
 #[test]
@@ -219,46 +266,7 @@ fn the_vias_written_for_the_corner_balls_pass_the_kicad_drc() {
         via_count >= 4,
         "each corner ball is stitched: {via_count} via(s)"
     );
-    let report = out.join("drc.json");
-    let status = Command::new("kicad-cli")
-        .args([
-            "pcb",
-            "drc",
-            "--severity-all",
-            "--format",
-            "json",
-            "--output",
-        ])
-        .arg(&report)
-        .arg(&result.pcb_path)
-        .status()
-        .expect("run kicad-cli");
-    assert!(status.success() || report.exists(), "kicad-cli did not run");
-    let json: serde_json::Value =
-        serde_json::from_str(&fs::read_to_string(&report).expect("drc report")).expect("json");
-    let via_geometry = [
-        "clearance",
-        "hole_clearance",
-        "annular_width",
-        "via_diameter",
-        "drill_out_of_range",
-        "hole_to_hole",
-        "shorting_items",
-    ];
-    let bad: Vec<String> = json["violations"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter(|v| via_geometry.contains(&v["type"].as_str().unwrap_or("")))
-        .filter(|v| {
-            v["items"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .any(|i| i["description"].as_str().unwrap_or("").starts_with("Via"))
-        })
-        .map(ToString::to_string)
-        .collect();
+    let bad = via_geometry_violations(&out, &result.pcb_path);
     let _ = fs::remove_dir_all(&out);
     assert!(bad.is_empty(), "stitching vias violate the rules: {bad:?}");
 }

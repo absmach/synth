@@ -46,10 +46,10 @@ use synth_diagnostics::{
 use synth_registry::{Lifecycle, Part, PinCapability, Registry};
 
 use crate::board::{
-    Board, BoardOutline, Component, ComponentId, Couple, DiffPair, EdgeRate, Keepout, Net,
+    Board, BoardOutline, Claim, Component, ComponentId, Couple, DiffPair, EdgeRate, Keepout, Net,
     NetClass, NetEndpoint, NetId, NoConnect, Note, PinId, PlacementEdge, PlacementRegion,
     PlacementSide, ProcessRequirement, SchematicOverflow, SchematicPaper, Stackup, StackupLayer,
-    Variant,
+    Variant, Waiver,
 };
 use crate::units::{ConversionError, Current, DielectricConstant, Impedance, Length, Voltage};
 
@@ -174,6 +174,8 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
     let mut manufacturer: Option<String> = None;
     let mut revision: Option<String> = None;
     let mut company: Option<String> = None;
+    let mut waivers: Vec<Waiver> = Vec::new();
+    let mut claims: Vec<Claim> = Vec::new();
     // Schematic-quality plan Phase A3: connector pin legends are
     // opt-in (`legends on`), default off.
     let mut legends: bool = false;
@@ -211,6 +213,17 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
             StatementAst::Layers(l) => layers = l.count,
             StatementAst::Manufacturer(m) => manufacturer = Some(m.name.clone()),
             StatementAst::Revision(r) => revision = Some(r.rev.clone()),
+            StatementAst::Waive(w) => waivers.push(Waiver {
+                code: w.code.clone(),
+                target: w.target.clone(),
+                reason: w.reason.clone(),
+                source_span: w.span,
+            }),
+            StatementAst::Claim(c) => claims.push(Claim {
+                name: c.name.clone(),
+                experimental: c.experimental,
+                source_span: c.span,
+            }),
             StatementAst::Company(c) => company = Some(c.name.clone()),
             StatementAst::Legends(l) => legends = l.enabled,
             StatementAst::Labels(l) => labels = l.enabled,
@@ -521,6 +534,8 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
         manufacturer,
         revision,
         company,
+        waivers,
+        claims,
         components,
         nets,
         diff_pairs,

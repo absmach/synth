@@ -419,9 +419,7 @@ fn underpad_pads(board: &synth_ir::Board, placement: &Placement) -> Vec<Rect> {
         // The footprint's origin, the point its pad offsets are measured from.
         let origin = synth_place::footprint_origin(Some(part), cp);
         for pad in pads.iter().filter(|pad| !pad.is_npth) {
-            let (dx, dy) = cp
-                .rotation
-                .rotate_offset(mm_to_nm(pad.center_mm.0), mm_to_nm(pad.center_mm.1));
+            let (dx, dy) = synth_place::footprint_board_offset(pad.center_mm, cp);
             let (w, h) = match cp.rotation {
                 Rotation::Zero | Rotation::OneEighty => pad.size_mm,
                 Rotation::Ninety | Rotation::TwoSeventy => (pad.size_mm.1, pad.size_mm.0),

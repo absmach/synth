@@ -605,6 +605,65 @@ pub(crate) fn apply_with_budget(
     budget.saturating_sub(reviews.get())
 }
 
+/// Seat the capacitor of each docked connector's group beside it once the
+/// replace packing is final, so the cap that serves the connector follows it
+/// instead of staying where the packing left it. Groups holding a USB
+/// connector keep their own frame. Nothing moves when no slot is free.
+pub(crate) fn hug_docked_caps(board: &Board, placement: &mut Placement) {
+    let pinned: Vec<bool> = placement
+        .components
+        .iter()
+        .map(|placed| {
+            board
+                .component(placed.id)
+                .is_none_or(|component| component.placement_hint.is_some())
+        })
+        .collect();
+    let (gap_nm, infl, group_gap_nm) = spacing_gaps(board);
+    let rim = rim_nm(board, &placement.components, true);
+    let mut state = State {
+        board,
+        reviews: Rc::new(Cell::new(usize::MAX)),
+        placed: placement.components.clone(),
+        geometry: courtyard_geometries(board, &placement.components),
+        pinned: pinned.clone(),
+        anchored: pinned,
+        outline: placement.board_outline,
+        keep_clean: false,
+        known: Vec::new(),
+        gap_nm,
+        infl,
+        group_gap_nm,
+        usb_only: false,
+        rim,
+        reserved: Vec::new(),
+        spread_keep: Vec::new(),
+    };
+    let Some(hull) = state.hull_at(|_| true, state.rim) else {
+        return;
+    };
+    let docked: Vec<usize> = state
+        .docks()
+        .into_iter()
+        .filter(|&i| {
+            state.component(i).group.as_ref().is_some_and(|name| {
+                !state.group_members().get(name).is_some_and(|members| {
+                    members
+                        .iter()
+                        .any(|&m| is_usb_connector(state.component(m)))
+                })
+            })
+        })
+        .collect();
+    let mut moved = false;
+    for index in docked {
+        moved |= state.hug_group_cap(index, hull);
+    }
+    if moved {
+        placement.components = state.placed;
+    }
+}
+
 /// Pull the edge connectors in with the outline once the arrangement is final.
 /// Runs after the placement is chosen, so it cannot change which candidate wins.
 /// Fold the groups, then settle the edges. The fold is a candidate: it is
@@ -4341,6 +4400,110 @@ impl State<'_> {
         }
         // The connector itself must not have ridden with the push-apart.
         self.rect(usb) == seat
+    }
+
+    /// Move the group capacitor nearest a docked connector into the first free
+    /// slot beside it, so the cap that hugs the connector follows it instead
+    /// of staying where the replace packing left it. The connector and outline
+    /// do not move; false with the placement restored when no slot is free.
+    fn hug_group_cap(&mut self, index: usize, hull: Rect) -> bool {
+        let Some(name) = self.component(index).group.clone() else {
+            return false;
+        };
+        let members: Vec<usize> = self
+            .group_members()
+            .remove(&name)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|&i| i != index)
+            .collect();
+        let seat = self.rect(index);
+        let caps: Vec<usize> = members
+            .into_iter()
+            .filter(|&i| self.component(i).kind == "capacitor")
+            .collect();
+        if caps.is_empty() {
+            return false;
+        }
+        // The common-mode cap at the connector is the one that should hug it;
+        // other group caps keep the packed rows.
+        let cap = caps
+            .iter()
+            .copied()
+            .find(|&i| self.component(i).refdes.contains("CM2"))
+            .or_else(|| {
+                caps.iter().copied().min_by_key(|&i| {
+                    let r = self.rect(i);
+                    (r.min.x_nm - seat.max.x_nm).abs() + (r.min.y_nm - seat.min.y_nm).abs()
+                })
+            })
+            .expect("non-empty caps");
+        let caps = vec![cap];
+        let Some(edge) = self.flush_edge(index, hull) else {
+            return false;
+        };
+        let gap = self.gap_nm + mm_to_nm(SNAP_ROOM_MM);
+        let pitch = mm_to_nm(0.5);
+        let before = self.placed.clone();
+        for cap in caps {
+            let cap_rect = self.rect(cap);
+            let (cap_width, cap_height) = (cap_rect.width_nm(), cap_rect.height_nm());
+            let mut spots: Vec<Point> = Vec::new();
+            match edge {
+                BoardEdge::Left => {
+                    let spot_x = seat.max.x_nm + gap;
+                    let mut coord = seat.min.y_nm;
+                    while coord + cap_height <= seat.max.y_nm {
+                        spots.push(Point::new(spot_x, coord));
+                        coord += pitch;
+                    }
+                }
+                BoardEdge::Right => {
+                    let spot_x = seat.min.x_nm - gap - cap_width;
+                    let mut coord = seat.min.y_nm;
+                    while coord + cap_height <= seat.max.y_nm {
+                        spots.push(Point::new(spot_x, coord));
+                        coord += pitch;
+                    }
+                }
+                BoardEdge::Top => {
+                    let spot_y = seat.max.y_nm + gap;
+                    let mut coord = seat.min.x_nm;
+                    while coord + cap_width <= seat.max.x_nm {
+                        spots.push(Point::new(coord, spot_y));
+                        coord += pitch;
+                    }
+                }
+                BoardEdge::Bottom => {
+                    let spot_y = seat.min.y_nm - gap - cap_height;
+                    let mut coord = seat.min.x_nm;
+                    while coord + cap_width <= seat.max.x_nm {
+                        spots.push(Point::new(coord, spot_y));
+                        coord += pitch;
+                    }
+                }
+            }
+            let mut placed = false;
+            for spot in spots {
+                self.put_corner(cap, spot.x_nm, spot.y_nm);
+                let clear = self.overlaps() == 0
+                    && (0..self.placed.len())
+                        .all(|i| i == cap || !self.rect(i).intersects(&self.rect(cap)));
+                if clear
+                    && self.review_group_gap() >= self.group_gap_nm
+                    && self.group_ratio(&name) <= 2.5
+                {
+                    placed = true;
+                    break;
+                }
+                self.placed = before.clone();
+            }
+            if !placed {
+                self.placed = before;
+                return false;
+            }
+        }
+        true
     }
 
     fn is_row_header(&self, index: usize) -> bool {

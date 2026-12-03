@@ -125,3 +125,47 @@ fn an_info_estimate_keeps_the_ok_line() {
     assert!(stdout.starts_with("ok: "), "{stdout}");
     assert!(stdout.contains("W-SYNTH-BOARD-004"), "{stdout}");
 }
+
+#[test]
+fn a_recorded_waiver_marks_the_outline_warning_without_dropping_it() {
+    let root = workspace_root();
+    let fixture = root
+        .join("fixtures")
+        .join("designs")
+        .join("gateway_estimate.synth");
+    let source = std::fs::read_to_string(&fixture).expect("read fixture");
+    let waived = source.replace(
+        "  outline 180mm x 120mm\n",
+        "  outline 180mm x 120mm\n  waive \"W-SYNTH-BOARD-004\" \"gateway_estimate\" \"the enclosure fixes the rectangle\"\n",
+    );
+    let dir = std::env::temp_dir().join(format!("synth-waiver-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let path = dir.join("waived.synth");
+    std::fs::write(&path, &waived).expect("write source");
+
+    let payload = validate(&path, &root);
+    let warning = board_estimate(&payload);
+    assert_eq!(warning["severity"], "warning");
+    assert_eq!(warning["waived"]["target"], "gateway_estimate");
+    assert_eq!(
+        warning["waived"]["reason"],
+        "the enclosure fixes the rectangle"
+    );
+
+    let stale = source.replace(
+        "  outline 180mm x 120mm\n",
+        "  outline 180mm x 120mm\n  waive \"W-SYNTH-BOARD-004\" \"renamed_board\" \"kept for history\"\n",
+    );
+    let stale_path = dir.join("stale.synth");
+    std::fs::write(&stale_path, stale).expect("write stale source");
+    let stale_payload = validate(&stale_path, &root);
+    assert!(
+        stale_payload["diagnostics"]
+            .as_array()
+            .expect("diagnostics")
+            .iter()
+            .any(|d| d["code"] == "W-SYNTH-WAIVER-001"),
+        "a waiver on a missing target is reported: {stale_payload}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

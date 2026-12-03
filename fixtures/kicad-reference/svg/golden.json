@@ -1,9 +1,9 @@
 {
   "ref_battery_charger": {
-    "sha256": "14bab8ae2ca90beb4e2e88c571d558cc0613aa2567b3e6752bc611c33cf46b71",
+    "sha256": "866e4efa52c57646b49a114d8d110ce5d23ff3f850a114895667220a769c66ae",
     "width": "297.0022mm",
     "height": "210.0072mm",
-    "paths": 6801,
+    "paths": 6802,
     "texts": 214,
     "distinct_texts": 132
   },
@@ -16,11 +16,11 @@
     "distinct_texts": 192
   },
   "ref_ldo_sensor": {
-    "sha256": "ea9b96ba8fe30f5e96583443942e342a6f229dc1faac0a63bbbced405452f622",
+    "sha256": "47de1d3b8281d50125f320391e3593db675323821d8ad97ff103d865e536cad9",
     "width": "297.0022mm",
     "height": "210.0072mm",
-    "paths": 4019,
-    "texts": 115,
+    "paths": 4641,
+    "texts": 135,
     "distinct_texts": 94
   },
   "ref_led_driver": {
@@ -32,15 +32,15 @@
     "distinct_texts": 188
   },
   "ref_secure_element": {
-    "sha256": "06286e8a782d6bdfae53c7d24f59be287a03f3fc027d343c6f1f38725c66e93d",
+    "sha256": "f037f8f0939953dddf9db7ed8f1f95bdb363d8fb5ef4d860790ce9f16ea03a80",
     "width": "297.0022mm",
     "height": "210.0072mm",
-    "paths": 9943,
-    "texts": 243,
+    "paths": 14674,
+    "texts": 351,
     "distinct_texts": 202
   },
   "ref_spi_flash": {
-    "sha256": "8e647d6e5e8d2c5f8eae6d849867960eb820436d97253d64a79bb5dda1329bd7",
+    "sha256": "f50c1207af530b6eed81bd29781882077b09dc63aa607e5b4a98bb4b62b58bb5",
     "width": "297.0022mm",
     "height": "210.0072mm",
     "paths": 9252,
@@ -48,27 +48,27 @@
     "distinct_texts": 204
   },
   "ref_uart_bridge": {
-    "sha256": "7e9e488de654ce53498141ccc80ecd744943e0a611635899dba8ba0b20ac2f62",
+    "sha256": "f97c816faa9e18302859b54e91e17c6f2fd5a2af617ef3c9eff4c0410f6ddf43",
     "width": "419.9890mm",
     "height": "297.0022mm",
-    "paths": 18170,
+    "paths": 18190,
     "texts": 448,
     "distinct_texts": 314
   },
   "ref_usb_cdc": {
-    "sha256": "5e82470fd86d749bf872c6019d9ed7cc50133fb37253d3e27a446fa4cb0d7c9c",
+    "sha256": "422afb40b9e434d1265af34dc96fe8ac292bf33fc08c4d62e46442ce56c29439",
     "width": "419.9890mm",
     "height": "297.0022mm",
-    "paths": 11328,
+    "paths": 11329,
     "texts": 299,
     "distinct_texts": 240
   },
   "secure_tracker": {
-    "sha256": "24aaa52c57169a2d2dd1d7f9c53d1dd5fea9222d6b615c9a97ba5f868b6bb7f2",
+    "sha256": "1ac69fa89e89fcadf56d7200ab18755cab468702b2421ca1e9349e58d7797719",
     "width": "419.9890mm",
     "height": "297.0022mm",
-    "paths": 26232,
-    "texts": 700,
+    "paths": 31114,
+    "texts": 811,
     "distinct_texts": 461
   },
   "sensor_logger": {

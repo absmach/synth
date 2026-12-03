@@ -1,0 +1,54 @@
+// Baseline for the SYN-410 claim test: two STM32G030s cross-checking each
+// other. This is the claim fixture, not the full e-stop relay board.
+board "estop_experimental" {
+  layers 2
+  manufacturer "jlcpcb"
+  outline 60mm x 40mm reason "bench safety monitor"
+  claim "iec61508_sil3" experimental
+
+  power "V3V3" 3.3v
+
+  component J1: connector "header_1x2" value "3V3_IN"
+  component U1: mcu "stm32g030k8_lqfp32" { escape { off } }
+  component U2: mcu "stm32g030k8_lqfp32" { escape { off } }
+  component C1: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
+  component C2: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
+  component C3: capacitor "c_generic_0603" value "1uF" dielectric "X7R" voltage "16V"
+  component C4: capacitor "c_generic_0603" value "1uF" dielectric "X7R" voltage "16V"
+  component R1: resistor "r_generic_0603" value "10k"
+  component R2: resistor "r_generic_0603" value "10k"
+  component J2: connector "header_1x2" value "SAFE_OUT"
+  component K1: relay "relay_g5v1"
+  component K2: relay "relay_g5v1"
+  component Q1: transistor "mmbt3904" value "MMBT3904"
+  component Q2: transistor "mmbt3904" value "MMBT3904"
+  component R3: resistor "r_generic_0603" value "10k"
+  component R4: resistor "r_generic_0603" value "10k"
+  component D1: diode "ss36" value "SS36"
+  component D2: diode "ss36" value "SS36"
+  component H1: mounting_hole "mounting_hole_m2_5"
+  component H2: mounting_hole "mounting_hole_m2_5"
+
+  net "V3V3" { J1.p1, U1.VDD, U2.VDD, C1.p1, C2.p1, C3.p1, C4.p1, R1.p1, R2.p1, K1.coil_a, K2.coil_a, D1.cathode, D2.cathode }
+  net "GND" { J1.p2, U1.VSS, U2.VSS, C1.p2, C2.p2, C3.p2, C4.p2, Q1.emitter, Q2.emitter }
+  connect U1.PA0 -> U2.PA0 as "CROSS_A"
+  connect U1.PA1 -> U2.PA1 as "CROSS_B"
+  connect U1.PA2 -> U2.PA3 as "WATCHDOG"
+  connect U1.PB5 -> R3.p1 as "COIL1_CTRL"
+  connect R3.p2 -> Q1.base as "COIL1_BASE"
+  connect Q1.collector -> K1.coil_b as "COIL1_DRIVE"
+  connect Q1.collector -> D1.anode as "COIL1_DRIVE"
+  connect U2.PB5 -> R4.p1 as "COIL2_CTRL"
+  connect R4.p2 -> Q2.base as "COIL2_BASE"
+  connect Q2.collector -> K2.coil_b as "COIL2_DRIVE"
+  connect Q2.collector -> D2.anode as "COIL2_DRIVE"
+  connect J2.p1 -> K1.com as "SAFE_CH1"
+  connect K1.no -> K2.com as "SAFE_SERIES"
+  connect K2.no -> J2.p2 as "SAFE_CH2"
+  connect K1.nc -> U2.PB6 as "K1_FEEDBACK"
+  connect K2.nc -> U1.PB6 as "K2_FEEDBACK"
+  connect U1.NRST -> R1.p2 as "NRST_A"
+  connect U2.NRST -> R2.p2 as "NRST_B"
+  no_connect U1.PB9, U1.PC14, U1.PC15, U1.PA4, U1.PA5, U1.PA6, U1.PA7, U1.PB0, U1.PB1, U1.PB2, U1.PA8, U1.PA9, U1.PC6, U1.PA10, U1.PA11, U1.PA12, U1.PA13, U1.PA14, U1.PA15, U1.PB3, U1.PB4, U1.PB7, U1.PB8
+  no_connect U2.PB9, U2.PC14, U2.PC15, U2.PA4, U2.PA5, U2.PA6, U2.PA7, U2.PB0, U2.PB1, U2.PB2, U2.PA8, U2.PA9, U2.PC6, U2.PA10, U2.PA11, U2.PA12, U2.PA13, U2.PA14, U2.PA15, U2.PB3, U2.PB4, U2.PB7, U2.PB8
+}

@@ -82,6 +82,149 @@ pub fn run_erc(board: &Board, file: &str) -> Vec<Diagnostic> {
     run_erc_with_config(board, file, &ErcConfig::default())
 }
 
+/// Codes a waiver may never accept. Human sign-off is not the author's to
+/// waive, and an unreviewed part stays visible until a person reviews it.
+pub const UNWAIVABLE_CODES: &[&str] = &["W-SYNTH-PART-UNVERIFIED"];
+
+/// Apply the design's recorded waivers to the diagnostics it produced.
+///
+/// A waived finding keeps its severity and message and gains a [`WaiverNote`](synth_diagnostics::WaiverNote)
+/// naming the target and the author's reason; it is never dropped. A waiver
+/// cannot accept a blocking finding or a [`UNWAIVABLE_CODES`] entry, and a
+/// waiver that matches nothing is reported as stale so a renamed target does
+/// not leave a dead exception behind.
+pub fn apply_waivers(board: &Board, file: &str, diagnostics: &mut Vec<Diagnostic>) {
+    if board.waivers.is_empty() {
+        return;
+    }
+    let mut extra = Vec::new();
+    for waiver in &board.waivers {
+        if waiver.reason.trim().is_empty() {
+            extra.push(
+                DiagnosticBuilder::new(
+                    "E-SYNTH-WAIVER-003",
+                    Severity::Error,
+                    "waiver has no reason",
+                )
+                .location(Location::from_span(file.to_string(), waiver.source_span))
+                .expected("a non-empty reason string naming what the design accepts")
+                .found(format!(
+                    "waive \"{}\" \"{}\" \"\"",
+                    waiver.code, waiver.target
+                ))
+                .explanation_url("synth.docs/diagnostics/E-SYNTH-WAIVER-003")
+                .build(),
+            );
+            continue;
+        }
+        let mut matched = false;
+        let mut unwaivable = false;
+        for diagnostic in diagnostics.iter_mut() {
+            if diagnostic.code != waiver.code
+                || !waiver_matches(diagnostic, &waiver.target, &board.name)
+            {
+                continue;
+            }
+            matched = true;
+            if diagnostic.severity.is_blocking()
+                || UNWAIVABLE_CODES.contains(&diagnostic.code.as_str())
+            {
+                unwaivable = true;
+                continue;
+            }
+            if diagnostic.waived.is_none() {
+                diagnostic.waived = Some(synth_diagnostics::WaiverNote {
+                    target: waiver.target.clone(),
+                    reason: waiver.reason.clone(),
+                });
+            }
+        }
+        if unwaivable {
+            extra.push(
+                DiagnosticBuilder::new(
+                    "E-SYNTH-WAIVER-002",
+                    Severity::Error,
+                    "waiver names a blocking or unwaivable finding",
+                )
+                .location(Location::from_span(file.to_string(), waiver.source_span))
+                .expected("a warning-class code the author may accept")
+                .found(format!(
+                    "{} cannot be waived; fix the finding or ask a human to sign it off",
+                    waiver.code
+                ))
+                .explanation_url("synth.docs/diagnostics/E-SYNTH-WAIVER-002")
+                .build(),
+            );
+        }
+        if !matched {
+            extra.push(
+                DiagnosticBuilder::new(
+                    "W-SYNTH-WAIVER-001",
+                    Severity::Warning,
+                    "waiver matches no diagnostic",
+                )
+                .location(Location::from_span(file.to_string(), waiver.source_span))
+                .expected("a code this run reports on the named target")
+                .found(format!(
+                    "no {} finding on `{}`; the code may be unknown or the target renamed",
+                    waiver.code, waiver.target
+                ))
+                .explanation_url("synth.docs/diagnostics/W-SYNTH-WAIVER-001")
+                .build(),
+            );
+        }
+    }
+    diagnostics.extend(extra);
+}
+
+/// Whether a diagnostic is about `target`: one of its entities names it, or
+/// the target appears in the finding's own text.
+fn waiver_matches(diagnostic: &Diagnostic, target: &str, board_name: &str) -> bool {
+    let entity = |entity: &synth_diagnostics::EntityRef| {
+        use synth_diagnostics::EntityRef;
+        match entity {
+            EntityRef::Pin { component, pin } => {
+                component == target || format!("{component}.{pin}") == target
+            }
+            EntityRef::Component { id } | EntityRef::Constraint { id } => id == target,
+            EntityRef::Net { name } | EntityRef::Module { name } => name == target,
+        }
+    };
+    if diagnostic.primary_entity.as_ref().is_some_and(entity)
+        || diagnostic.peer_entities.iter().any(entity)
+        || diagnostic.entities.iter().any(entity)
+    {
+        return true;
+    }
+    // A board-level finding has no component, net or group; its target is the
+    // board name.
+    if target == board_name && diagnostic.primary_entity.is_none() {
+        return true;
+    }
+    target.len() >= 2
+        && [
+            Some(diagnostic.title.as_str()),
+            diagnostic.message.as_deref(),
+            diagnostic.found.as_deref(),
+            diagnostic.expected.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        .any(|text| names_token(text, target))
+}
+
+/// Whether `text` names `target` as a whole token: the characters on either
+/// side are not part of an identifier, so `D1` is found in `D1 has no pull-up`
+/// and `D1.p2` but not in `D10` or `LED1`.
+fn names_token(text: &str, target: &str) -> bool {
+    let is_ident = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    text.match_indices(target).any(|(at, _)| {
+        let before = text[..at].chars().next_back();
+        let after = text[at + target.len()..].chars().next();
+        !before.is_some_and(is_ident) && !after.is_some_and(is_ident)
+    })
+}
+
 /// [`run_erc`] with an explicit [`ErcConfig`]: the pin-type conflict
 /// table and the thresholds the deeper checks use.
 pub fn run_erc_with_config(board: &Board, file: &str, config: &ErcConfig) -> Vec<Diagnostic> {
@@ -113,12 +256,69 @@ pub fn run_erc_with_config(board: &Board, file: &str, config: &ErcConfig) -> Vec
     out
 }
 
+// -----------------------------------------------------------------------------
+// E-SYNTH-CLAIM-001 / W-SYNTH-CLAIM-002 — unsupported board claim
+// -----------------------------------------------------------------------------
+
+/// Synth supports no functional-safety or reliability standard, so its
+/// allow-list is empty. A claim is rejected before routing/export; an
+/// experimental claim is a warning and keeps the release untrusted.
+struct ClaimRule;
+
+impl ErcRule for ClaimRule {
+    fn code(&self) -> &'static str {
+        "E-SYNTH-CLAIM-001"
+    }
+
+    fn category(&self) -> ErcCategory {
+        ErcCategory::Board
+    }
+
+    fn check(&self, board: &Board, file: &str) -> Vec<Diagnostic> {
+        const SUPPORTED: &[&str] = &[];
+        let mut out = Vec::new();
+        for claim in &board.claims {
+            if SUPPORTED.contains(&claim.name.as_str()) {
+                continue;
+            }
+            let (code, severity, title) = if claim.experimental {
+                (
+                    "W-SYNTH-CLAIM-002",
+                    Severity::Warning,
+                    "experimental claim is not supported by Synth",
+                )
+            } else {
+                (
+                    "E-SYNTH-CLAIM-001",
+                    Severity::Error,
+                    "unsupported safety or reliability claim",
+                )
+            };
+            out.push(
+                DiagnosticBuilder::new(code, severity, title)
+                    .location(Location::from_span(file.to_string(), claim.source_span))
+                    .expected(
+                        "a claim Synth can support with its own evidence, or `claim \"…\" experimental`",
+                    )
+                    .found(format!(
+                        "claim `{}` asks for evidence Synth cannot produce: no FMEDA, diagnostic coverage, PFH/PFD, common-cause analysis or functional-safety certification",
+                        claim.name
+                    ))
+                    .explanation_url(format!("synth.docs/diagnostics/{code}"))
+                    .build(),
+            );
+        }
+        out
+    }
+}
+
 fn all_rules(config: &ErcConfig) -> Vec<Box<dyn ErcRule>> {
     vec![
         // Board-shape advisories run first so their estimate reaches the
         // agent before the per-connection findings.
         Box::new(board_estimate::BoardSizeEstimateRule),
         Box::new(board_estimate::HardHintRule),
+        Box::new(ClaimRule),
         Box::new(RequiredPinsConnectedRule),
         Box::new(SingleEndpointNetRule),
         Box::new(NoConnectMismatchRule),
@@ -4643,6 +4843,132 @@ mod tests {
         assert_eq!(rule.category(), ErcCategory::Analog);
     }
 
+    fn waiver_board(reason: &str) -> Board {
+        use synth_diagnostics::Span;
+        let mut board = bare_board(None);
+        board.waivers = vec![synth_ir::Waiver {
+            code: "W-SYNTH-CONNECT-009".into(),
+            target: "D1".into(),
+            reason: reason.into(),
+            source_span: Span::new(0, 1),
+        }];
+        board
+    }
+
+    fn warning(code: &str, found: &str) -> Diagnostic {
+        DiagnosticBuilder::new(code, Severity::Warning, "accepted finding")
+            .found(found)
+            .build()
+    }
+
+    #[test]
+    fn a_waiver_marks_a_warning_without_dropping_it() {
+        let board = waiver_board("LED sinks current");
+        let mut diagnostics = vec![warning("W-SYNTH-CONNECT-009", "D1 has no pull-up")];
+        apply_waivers(&board, "b.synth", &mut diagnostics);
+        assert_eq!(diagnostics.len(), 1);
+        assert_eq!(diagnostics[0].severity, Severity::Warning);
+        let note = diagnostics[0].waived.as_ref().expect("waived");
+        assert_eq!(note.target, "D1");
+        assert_eq!(note.reason, "LED sinks current");
+    }
+
+    #[test]
+    fn a_waiver_cannot_accept_a_blocking_finding() {
+        let board = waiver_board("accept");
+        let mut diagnostics = vec![
+            DiagnosticBuilder::new("W-SYNTH-CONNECT-009", Severity::Error, "short")
+                .found("D1 is shorted")
+                .build(),
+        ];
+        apply_waivers(&board, "b.synth", &mut diagnostics);
+        assert!(diagnostics[0].waived.is_none());
+        assert!(diagnostics.iter().any(|d| d.code == "E-SYNTH-WAIVER-002"));
+    }
+
+    #[test]
+    fn a_waiver_names_its_target_not_a_longer_refdes() {
+        let board = waiver_board("LED sinks current");
+        let mut diagnostics = vec![
+            warning("W-SYNTH-CONNECT-009", "D10 has no pull-up"),
+            warning("W-SYNTH-CONNECT-009", "LED1 has no pull-up"),
+            warning("W-SYNTH-CONNECT-009", "D1.k has no pull-up"),
+        ];
+        apply_waivers(&board, "b.synth", &mut diagnostics);
+        assert!(diagnostics[0].waived.is_none(), "D1 does not waive D10");
+        assert!(diagnostics[1].waived.is_none(), "D1 does not waive LED1");
+        assert!(diagnostics[2].waived.is_some(), "D1 covers its own pin");
+    }
+
+    #[test]
+    fn a_one_letter_target_matches_no_finding_text() {
+        let mut board = waiver_board("accept");
+        board.waivers[0].target = "D".into();
+        let mut diagnostics = vec![warning("W-SYNTH-CONNECT-009", "D has no pull-up")];
+        apply_waivers(&board, "b.synth", &mut diagnostics);
+        assert!(diagnostics[0].waived.is_none());
+    }
+
+    #[test]
+    fn a_waiver_without_a_reason_is_an_error() {
+        let board = waiver_board("   ");
+        let mut diagnostics = vec![warning("W-SYNTH-CONNECT-009", "D1")];
+        apply_waivers(&board, "b.synth", &mut diagnostics);
+        assert!(diagnostics[0].waived.is_none());
+        assert!(diagnostics.iter().any(|d| d.code == "E-SYNTH-WAIVER-003"));
+    }
+
+    #[test]
+    fn a_stale_waiver_is_reported() {
+        let board = waiver_board("accept");
+        let mut diagnostics = vec![warning("W-SYNTH-CONNECT-009", "D2 has no pull-up")];
+        apply_waivers(&board, "b.synth", &mut diagnostics);
+        assert!(diagnostics[0].waived.is_none());
+        assert!(diagnostics.iter().any(|d| d.code == "W-SYNTH-WAIVER-001"));
+    }
+
+    #[test]
+    fn an_unreviewed_part_warning_cannot_be_waived() {
+        use synth_diagnostics::Span;
+        let mut board = bare_board(None);
+        board.waivers = vec![synth_ir::Waiver {
+            code: "W-SYNTH-PART-UNVERIFIED".into(),
+            target: "U1".into(),
+            reason: "will review later".into(),
+            source_span: Span::new(0, 1),
+        }];
+        let mut diagnostics = vec![warning("W-SYNTH-PART-UNVERIFIED", "U1 is unreviewed")];
+        apply_waivers(&board, "b.synth", &mut diagnostics);
+        assert!(diagnostics[0].waived.is_none());
+        assert!(diagnostics.iter().any(|d| d.code == "E-SYNTH-WAIVER-002"));
+    }
+
+    #[test]
+    fn an_unsupported_claim_is_blocking_and_experimental_is_a_warning() {
+        use synth_diagnostics::Span;
+        use synth_ir::Claim;
+        let mut board = bare_board(None);
+        board.claims = vec![Claim {
+            name: "iec61508_sil3".into(),
+            experimental: false,
+            source_span: Span::new(0, 1),
+        }];
+        let errors = run_erc(&board, "claim.synth");
+        assert!(
+            errors.iter().any(|d| d.code == "E-SYNTH-CLAIM-001"
+                && d.severity == synth_diagnostics::Severity::Error),
+            "{errors:?}"
+        );
+        board.claims[0].experimental = true;
+        let warnings = run_erc(&board, "claim.synth");
+        assert!(
+            warnings.iter().any(|d| d.code == "W-SYNTH-CLAIM-002"
+                && d.severity == synth_diagnostics::Severity::Warning),
+            "{warnings:?}"
+        );
+        assert!(!warnings.iter().any(|d| d.code == "E-SYNTH-CLAIM-001"));
+    }
+
     /// An empty board naming `manufacturer`, with no process requirements.
     fn bare_board(manufacturer: Option<&str>) -> Board {
         use synth_diagnostics::Span;
@@ -4659,6 +4985,8 @@ mod tests {
             manufacturer: manufacturer.map(str::to_string),
             revision: None,
             company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
             components: vec![],
             nets: vec![],
             diff_pairs: vec![],
@@ -5066,6 +5394,8 @@ mod tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
             components: vec![Component {
                 id: ComponentId(0),
                 refdes: "U1".into(),
@@ -5224,6 +5554,8 @@ mod tests {
             layers: 2,
             manufacturer: None,
             company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
             revision: None,
             components: vec![
                 comp(0, "U1", "regulator", reg, None),
@@ -5320,6 +5652,8 @@ mod tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
             components: vec![
                 Component {
                     id: ComponentId(0),
@@ -5421,6 +5755,8 @@ mod tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
             components: parts
                 .into_iter()
                 .enumerate()
@@ -5579,6 +5915,8 @@ mod tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
             components: vec![Component {
                 id: ComponentId(0),
                 refdes: "R1".into(),
@@ -5740,6 +6078,8 @@ mod tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
             components: vec![Component {
                 id: ComponentId(0),
                 refdes: "U1".into(),
@@ -5814,6 +6154,8 @@ mod tests {
             layers: 2,
             manufacturer: None,
             company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
             revision: None,
             components: vec![Component {
                 id: ComponentId(0),

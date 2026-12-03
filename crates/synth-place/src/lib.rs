@@ -185,9 +185,7 @@ pub fn footprint_origin(
     let (offset_x_mm, offset_y_mm) = part.map_or((0.0, 0.0), |p| {
         synth_layout::pcb_courtyard_geometry_for_part(p).0
     });
-    let (rot_x, rot_y) = placement
-        .rotation
-        .rotate_offset(mm_to_nm(offset_x_mm), mm_to_nm(offset_y_mm));
+    let (rot_x, rot_y) = courtyard_board_offset(offset_x_mm, offset_y_mm, placement);
     Point::new(placement.center.x_nm - rot_x, placement.center.y_nm - rot_y)
 }
 
@@ -207,23 +205,81 @@ pub fn courtyard_center_from_origin(
     origin: Point,
     rotation: Rotation,
 ) -> Point {
+    courtyard_center_from_origin_on_layer(part, origin, rotation, Layer::Top)
+}
+
+/// [`courtyard_center_from_origin`] for a footprint on `layer`.
+///
+/// A bottom footprint is mirrored across the board's X axis, so its courtyard
+/// offset is mirrored too and the footprint's stored orientation is the
+/// negative of the placement rotation. The top-side formula would put an
+/// off-centre part on the wrong side of its origin.
+#[must_use]
+pub fn courtyard_center_from_origin_on_layer(
+    part: Option<&synth_registry::Part>,
+    origin: Point,
+    rotation: Rotation,
+    layer: Layer,
+) -> Point {
     let (offset_x_mm, offset_y_mm) = part.map_or((0.0, 0.0), |p| {
         synth_layout::pcb_courtyard_geometry_for_part(p).0
     });
-    let (rot_x, rot_y) = rotation.rotate_offset(mm_to_nm(offset_x_mm), mm_to_nm(offset_y_mm));
+    let placement = ComponentPlacement {
+        id: synth_ir::ComponentId(0),
+        center: origin,
+        rotation,
+        layer,
+    };
+    let (rot_x, rot_y) = courtyard_board_offset(offset_x_mm, offset_y_mm, &placement);
     Point::new(origin.x_nm + rot_x, origin.y_nm + rot_y)
+}
+
+/// The board-space courtyard offset for `placement`, mirroring it for a
+/// footprint on the bottom.
+fn courtyard_board_offset(
+    offset_x_mm: f64,
+    offset_y_mm: f64,
+    placement: &ComponentPlacement,
+) -> (i64, i64) {
+    footprint_board_offset((offset_x_mm, offset_y_mm), placement)
+}
+
+/// Where a point given in footprint-local millimetres (a pad centre, a
+/// courtyard offset) sits relative to the footprint origin on the board.
+///
+/// A bottom footprint is mirrored across the board's X axis and KiCad stores
+/// the negative of the placement rotation, so the local y is negated before
+/// the inverse turn. Every consumer that places a pad in memory goes through
+/// this, so the exporter, the DRC and the placer agree with pcbnew.
+#[must_use]
+pub fn footprint_board_offset(local_mm: (f64, f64), placement: &ComponentPlacement) -> (i64, i64) {
+    if placement.layer == Layer::Bottom {
+        inverse_rotation(placement.rotation)
+            .rotate_offset(mm_to_nm(local_mm.0), -mm_to_nm(local_mm.1))
+    } else {
+        placement
+            .rotation
+            .rotate_offset(mm_to_nm(local_mm.0), mm_to_nm(local_mm.1))
+    }
+}
+
+/// The rotation KiCad stores for a bottom footprint, which is the negative of
+/// the placement rotation.
+fn inverse_rotation(rotation: Rotation) -> Rotation {
+    match rotation {
+        Rotation::Zero => Rotation::Zero,
+        Rotation::Ninety => Rotation::TwoSeventy,
+        Rotation::OneEighty => Rotation::OneEighty,
+        Rotation::TwoSeventy => Rotation::Ninety,
+    }
 }
 
 /// The board side a sidecar entry's `layer` puts `comp` on.
 ///
-/// The exporter mirrors a bottom footprint, but Synth's own DRC geometry
-/// (`synth_drc::geometry`) places its pads unmirrored and
-/// [`courtyard_center_from_origin`] keeps the top-side courtyard offset. The
-/// two agree only for a part with at most one pad and its courtyard centred
-/// on its origin, such as a test point, so any other part asked onto the
-/// bottom stays on the top with a warning rather than being checked against
-/// pads that are not where the board has them. A value other than `top` or
-/// `bottom` also warns and keeps the part on top.
+/// Both the exporter and the placement/DRC geometry mirror a bottom footprint
+/// across the board's X axis, so any part with a resolvable footprint can sit
+/// on the bottom. A value other than `top` or `bottom` warns and keeps the
+/// part on top.
 fn sidecar_layer(comp: &synth_ir::Component, layer: Option<&str>) -> Layer {
     let Some(layer) = layer else {
         return Layer::Top;
@@ -242,18 +298,7 @@ fn sidecar_layer(comp: &synth_ir::Component, layer: Option<&str>) -> Layer {
         );
         return Layer::Top;
     }
-    if bottom_side_supported(comp.part.as_ref()) {
-        return Layer::Bottom;
-    }
-    warn_once(
-        &comp.refdes,
-        &format!(
-            "warning: {} stays on the top side: only a single-pad part centred on its \
-             origin (a test point) can be placed on the bottom",
-            comp.refdes
-        ),
-    );
-    Layer::Top
+    Layer::Bottom
 }
 
 /// Print `message` the first time `refdes` is warned about. The sidecar
@@ -268,16 +313,6 @@ fn warn_once(refdes: &str, message: &str) {
     if first {
         eprintln!("{message}");
     }
-}
-
-/// Whether a part can be mirrored to the bottom without moving its pads or
-/// courtyard: at most one pin, and a courtyard centred on the origin.
-fn bottom_side_supported(part: Option<&synth_registry::Part>) -> bool {
-    let Some(part) = part else {
-        return false;
-    };
-    let ((offset_x, offset_y), _) = synth_layout::pcb_courtyard_geometry_for_part(part);
-    part.pins.len() <= 1 && offset_x.abs() < 1e-6 && offset_y.abs() < 1e-6
 }
 
 /// A sidecar entry's rotation in degrees as a [`Rotation`].
@@ -655,10 +690,11 @@ pub fn apply_sidecar_overrides(
             if let Some(p) = placement.components.iter_mut().find(|c| c.id == comp.id) {
                 p.rotation = sidecar_rotation(sidecar_comp.rotation);
                 p.layer = sidecar_layer(comp, sidecar_comp.layer.as_deref());
-                p.center = courtyard_center_from_origin(
+                p.center = courtyard_center_from_origin_on_layer(
                     comp.part.as_ref(),
                     Point::new(mm_to_nm(sidecar_comp.x), mm_to_nm(sidecar_comp.y)),
                     p.rotation,
+                    p.layer,
                 );
             }
         }
@@ -694,20 +730,22 @@ pub fn apply_sidecar_overrides(
             };
             if let Some(p) = placement.components.iter_mut().find(|c| c.id == comp.id) {
                 let rotation = sidecar_rotation(sidecar_comp.rotation);
-                let center = courtyard_center_from_origin(
+                let layer = sidecar_layer(comp, sidecar_comp.layer.as_deref());
+                let center = courtyard_center_from_origin_on_layer(
                     comp.part.as_ref(),
                     Point::new(
                         anchor_origin.x_nm + mm_to_nm(sidecar_comp.dx),
                         anchor_origin.y_nm + mm_to_nm(sidecar_comp.dy),
                     ),
                     rotation,
+                    layer,
                 );
                 if p.center != center || p.rotation != rotation {
                     changed = true;
                 }
                 p.center = center;
                 p.rotation = rotation;
-                p.layer = sidecar_layer(comp, sidecar_comp.layer.as_deref());
+                p.layer = layer;
             }
         }
         if !changed {
@@ -1415,9 +1453,10 @@ fn flush_sides_and_reach(
     component: &synth_ir::Component,
     placed: &ComponentPlacement,
     body: Option<Rect>,
+    body_rim: [i64; 4],
     margin_nm: i64,
     side_from_hint: bool,
-) -> Option<(Vec<usize>, [i64; 4])> {
+) -> Option<(Vec<usize>, [i64; 4], Option<usize>)> {
     if !is_edge_flush_connector(component) {
         return None;
     }
@@ -1435,7 +1474,7 @@ fn flush_sides_and_reach(
         .as_ref()
         .and_then(|hint| hint.edge.as_ref())
         .map(edge_index);
-    let sides: Vec<usize> = match body {
+    let (sides, candidate): (Vec<usize>, Option<usize>) = match body {
         Some(body) => {
             let reaches = [
                 body.min.x_nm - real.min.x_nm,
@@ -1443,15 +1482,29 @@ fn flush_sides_and_reach(
                 real.max.x_nm - body.max.x_nm,
                 real.max.y_nm - body.max.y_nm,
             ];
-            let geometric = (0..4).max_by_key(|&side| reaches[side]);
-            match hinted {
-                Some(side) if side_from_hint && reaches[side] >= -margin_nm => vec![side],
-                _ => geometric.into_iter().collect(),
-            }
+            let geometric = (0..4)
+                .max_by_key(|&side| reaches[side])
+                .expect("four sides");
+            let candidate = match hinted {
+                Some(side) if side_from_hint && reaches[side] >= -margin_nm => side,
+                _ => geometric,
+            };
+            (vec![candidate], Some(candidate))
         }
-        None => hinted.into_iter().collect(),
+        None => (hinted.into_iter().collect(), hinted),
     };
-    Some((sides, flush))
+    // A connector docks flush on every side where its mating face is past the
+    // rim the rest of the board keeps. Short of it, the neighbours' rim owns
+    // the edge and the connector keeps the small gap instead of pulling the
+    // edge out with its own margin (#500).
+    let sides: Vec<usize> = sides
+        .into_iter()
+        .filter(|&side| match side {
+            0 | 1 => flush[side] <= body_rim[side],
+            _ => flush[side] >= body_rim[side],
+        })
+        .collect();
+    Some((sides, flush, candidate))
 }
 
 fn outline_with_flush_connectors(
@@ -1505,11 +1558,48 @@ fn outline_with_flush_connectors(
     // part's rim is capped at this line, so a mounting hole's 2.2 mm
     // board-feature rim — or any passive rim — cannot push Edge.Cuts past
     // the connector a hard hint docked there.
+    // The rim the parts that are not flush connectors keep. A flush connector
+    // is measured against this: only past it does it set the edge.
+    let mut body_rim = [i64::MAX, i64::MAX, i64::MIN, i64::MIN];
+    for (component, _, rect, copper) in &parts {
+        if is_flush(component) || synth_layout::is_board_feature_kind(&component.kind) {
+            continue;
+        }
+        let rim_nm = if is_passive(component) {
+            margin_nm.min(passive_margin_nm)
+        } else {
+            margin_nm
+        };
+        let mut reach = [
+            rect.min.x_nm - rim_nm,
+            rect.min.y_nm - rim_nm,
+            rect.max.x_nm + rim_nm,
+            rect.max.y_nm + rim_nm,
+        ];
+        if let Some(copper) = copper {
+            reach[0] = reach[0].min(copper.min.x_nm - rim_nm);
+            reach[1] = reach[1].min(copper.min.y_nm - rim_nm);
+            reach[2] = reach[2].max(copper.max.x_nm + rim_nm);
+            reach[3] = reach[3].max(copper.max.y_nm + rim_nm);
+        }
+        body_rim = [
+            body_rim[0].min(reach[0]),
+            body_rim[1].min(reach[1]),
+            body_rim[2].max(reach[2]),
+            body_rim[3].max(reach[3]),
+        ];
+    }
     let mut flush_bounds: [Option<i64>; 4] = [None; 4];
     for (component, placed, _, _) in &parts {
-        if let Some((sides, flush)) =
-            flush_sides_and_reach(board, component, placed, body, margin_nm, side_from_hint)
-        {
+        if let Some((sides, flush, _)) = flush_sides_and_reach(
+            board,
+            component,
+            placed,
+            body,
+            body_rim,
+            margin_nm,
+            side_from_hint,
+        ) {
             for side in sides {
                 let value = flush[side];
                 flush_bounds[side] = Some(match flush_bounds[side] {
@@ -1540,11 +1630,33 @@ fn outline_with_flush_connectors(
             rect.max.y_nm + margin_nm,
         ];
         if is_edge_flush_connector(component) {
-            if let Some((sides, flush)) =
-                flush_sides_and_reach(board, component, placed, body, margin_nm, side_from_hint)
-            {
-                for side in sides {
-                    reach[side] = flush[side];
+            if let Some((sides, flush, candidate)) = flush_sides_and_reach(
+                board,
+                component,
+                placed,
+                body,
+                body_rim,
+                margin_nm,
+                side_from_hint,
+            ) {
+                for side in &sides {
+                    reach[*side] = flush[*side];
+                }
+                // A connector short of the neighbours' rim keeps that rim on
+                // the side it was considered for: it may sit inside the rim by
+                // the small protrusion instead of pulling the edge out with
+                // its own margin. Other sides keep their ordinary rim.
+                if let Some(side) = candidate
+                    && !sides.contains(&side)
+                {
+                    let beyond = if side < 2 {
+                        reach[side] < body_rim[side]
+                    } else {
+                        reach[side] > body_rim[side]
+                    };
+                    if beyond {
+                        reach[side] = body_rim[side];
+                    }
                 }
             }
         } else if is_flush(component) {
@@ -1672,16 +1784,19 @@ fn validate_sidecar_inside_outline(
             270 => Rotation::TwoSeventy,
             _ => Rotation::Zero,
         };
-        // The sidecar stores the footprint origin, not the courtyard centre.
+        // The sidecar stores the footprint origin, not the courtyard centre,
+        // and a bottom part's courtyard offset is mirrored.
+        let layer = sidecar_layer(component, entry.layer.as_deref());
         let placed = ComponentPlacement {
             id: component.id,
-            center: courtyard_center_from_origin(
+            center: courtyard_center_from_origin_on_layer(
                 component.part.as_ref(),
                 Point::new(mm_to_nm(entry.x), mm_to_nm(entry.y)),
                 rotation,
+                layer,
             ),
             rotation,
-            layer: Layer::Top,
+            layer,
         };
         let courtyard = sidecar_courtyard_rect(board, component, &placed);
         let bounds = component_edge_bounds(component, &placed, courtyard);
@@ -2066,13 +2181,15 @@ fn place_with_tuning_and_sidecar_seeded_impl<S: ::std::hash::BuildHasher>(
                         return None;
                     }
                     let rotation = sidecar_rotation(entry.rotation);
+                    let layer = sidecar_layer(component, entry.layer.as_deref());
                     Some((
                         component.id,
                         (
-                            courtyard_center_from_origin(
+                            courtyard_center_from_origin_on_layer(
                                 component.part.as_ref(),
                                 Point::new(mm_to_nm(entry.x), mm_to_nm(entry.y)),
                                 rotation,
+                                layer,
                             ),
                             rotation,
                         ),
@@ -2413,6 +2530,7 @@ pub fn place_with_replace(board: &Board) -> Result<(Placement, bool), PlaceError
     let (mut placement, fell_back) = place_with_replace_unspaced(board)?;
     if !fell_back {
         default_rules::enforce_spacing(board, &mut placement);
+        default_rules::hug_docked_caps(board, &mut placement);
     }
     Ok((placement, fell_back))
 }
@@ -2684,6 +2802,7 @@ fn place_with_replace_unspaced(board: &Board) -> Result<(Placement, bool), Place
     // connector; the default placement paths keep the strict row.
     default_rules::close_edges(board, &mut placement, true);
     stage_trace::record("close_edges", board, &placement, stage_start.elapsed());
+    default_rules::hug_docked_caps(board, &mut placement);
     if keepout_overlaps(board, &placement) > keepout_overlaps(board, &baseline) {
         replace_note(format_args!(
             "REPLACE fallback: keepout overlaps rose from {} to {}",
@@ -5884,9 +6003,7 @@ fn exported_pad_bounds(
     let mut min_y = i64::MAX;
     let mut max_y = i64::MIN;
     for pad in pads {
-        let local = placement
-            .rotation
-            .rotate_offset(mm_to_nm(pad.center_mm.0), mm_to_nm(pad.center_mm.1));
+        let local = footprint_board_offset(pad.center_mm, placement);
         let center = Point::new(origin.x_nm + local.0, origin.y_nm + local.1);
         let (w, h) = if placement.rotation.swaps_extents() {
             (mm_to_nm(pad.size_mm.1), mm_to_nm(pad.size_mm.0))
@@ -11351,8 +11468,43 @@ mod tests {
         board_from_source(&source, path)
     }
 
+    /// The outline check mirrors a bottom part's courtyard offset as the
+    /// exporter does. J1's courtyard sits 2.45 mm below its origin, so 6 mm
+    /// from the top edge it fits on the top side but, mirrored on the bottom,
+    /// crosses the edge.
     #[test]
-    fn only_a_single_pad_part_on_its_origin_goes_on_the_bottom() {
+    fn the_sidecar_outline_check_mirrors_a_bottom_part() {
+        let board = board_from_source(
+            r#"board "b" {
+                layers 2
+                outline 40mm x 30mm
+                component J1: connector "jst_ph_2pin"
+            }"#,
+            "bottom_outline.synth",
+        );
+        let dir = std::env::temp_dir().join(format!("synth-bottom-outline-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let check = |layer: &str| {
+            let path = dir.join(format!("{layer}.toml"));
+            std::fs::write(
+                &path,
+                format!("[components.J1]\nx = 20.0\ny = 6.0\nrotation = 0\nlayer = \"{layer}\"\n"),
+            )
+            .expect("write sidecar");
+            let sidecar =
+                synth_layout::sidecar::SidecarLayout::load_from_file(&path).expect("sidecar");
+            validate_sidecar_inside_outline(&board, &sidecar)
+        };
+        assert!(check("top").is_ok(), "the top courtyard fits");
+        assert!(
+            matches!(check("bottom"), Err(PlaceError::OutsideOutline { .. })),
+            "the mirrored bottom courtyard crosses the top edge"
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn any_part_requested_on_the_bottom_goes_there() {
         let board = load_board(
             "../../qualification/class-a/protected-power-entry/protected_power_entry.synth",
         );
@@ -11374,8 +11526,8 @@ mod tests {
         );
         assert_eq!(
             sidecar_layer(comp("R1"), Some("bottom")),
-            Layer::Top,
-            "a two-pad part is not mirrored to the bottom"
+            Layer::Bottom,
+            "a two-pad part is mirrored to the bottom too"
         );
     }
 
@@ -11632,7 +11784,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "Stage 2 swap refinement replaced by semantic floorplanning"]
+    #[ignore = "Stage 2 swap refinement is disabled in place(); nothing enforces this local minimum"]
     fn refinement_never_worsens_hpwl() {
         // Lock in the slice-3 invariant: post-refinement HPWL ≤
         // pre-refinement HPWL. The refinement loop only accepts
@@ -12341,7 +12493,7 @@ board "near" {
     /// compaction keeps it, and the review reports the pair when the layout
     /// sits closer anyway (a pinned hint holds the part where the author
     /// told it to).
-    #[ignore = "PR2 rules/refine can pull a THT-SMD pair under 2.1 mm; tracked for the rules follow-up"]
+    #[ignore = "rules/refine can pull a THT-SMD pair under 2.1 mm before close_edges; fixing it needs a docking/relax change that regresses the default-rules suite"]
     #[test]
     fn a_through_hole_smd_pair_inside_the_dfm_distance_is_reported_with_the_fix() {
         let board = board_from_source(
@@ -12733,6 +12885,52 @@ board "near" {
             !overlaps(&opposite_sides),
             "plain parts on two sides are fine"
         );
+    }
+
+    /// The keepout is symmetric: a through-hole connector on the bottom also
+    /// blocks a top-side part, not only a bottom part under a top connector.
+    #[test]
+    fn a_top_part_over_a_bottom_through_hole_connector_is_reported() {
+        let board = crate::tests::board_from_source(
+            r#"board "both_sides" {
+                layers 2
+                component J1: connector "header_1x20"
+                component R1: resistor "r_generic_0603"
+            }"#,
+            "both_sides_bottom.synth",
+        );
+        let mut placement = place(&board).expect("place");
+        let j1_id = board
+            .components
+            .iter()
+            .find(|c| c.refdes == "J1")
+            .expect("J1")
+            .id;
+        let r1_id = board
+            .components
+            .iter()
+            .find(|c| c.refdes == "R1")
+            .expect("R1")
+            .id;
+        let j1 = placement
+            .components
+            .iter()
+            .position(|p| p.id == j1_id)
+            .expect("J1 placed");
+        let r1 = placement
+            .components
+            .iter()
+            .position(|p| p.id == r1_id)
+            .expect("R1 placed");
+        placement.components[j1].layer = synth_geometry::Layer::Bottom;
+        placement.components[r1].center = placement.components[j1].center;
+        placement.components[r1].layer = synth_geometry::Layer::Top;
+        let overlaps = describe_placement(&board, &placement)
+            .visual_review
+            .findings
+            .iter()
+            .any(|f| f.contains("courtyard overlap"));
+        assert!(overlaps, "a drilled bottom part occupies both sides");
     }
 
     /// Two components sharing a spot must be reported with a separating move.
@@ -15616,7 +15814,6 @@ board "near" {
         }
     }
 
-    #[ignore = "known PR2 sidecar placement drift; tracked"]
     #[test]
     fn sidecar_overrides_are_applied_by_tuned_placement() {
         let board = load_board("../../examples/sensor_logger/sensor_logger.synth");
@@ -16348,7 +16545,6 @@ board "near" {
         assert_connector_flush(&board, &fitted, "J3", "left");
     }
 
-    #[ignore = "rebased 43c8b150 flush cap differs from the PR2 rim; tracked"]
     #[test]
     fn sidecar_outline_pass_goes_flush_only_past_the_neighbours_rim() {
         let soft = feather_with_j2_hint("left", "soft");

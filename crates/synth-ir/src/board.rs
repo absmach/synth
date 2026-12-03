@@ -44,6 +44,12 @@ pub struct Board {
     /// `manufacturer` (who builds the board).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub company: Option<String>,
+    /// Recorded waivers (`waive "CODE" "target" "reason"`), in source order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waivers: Vec<Waiver>,
+    /// Board-level claims (`claim "iec61508_sil3"`). Kept in source order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub claims: Vec<Claim>,
     /// Requested schematic page size (`schematic { paper = "A4" }`).
     ///
     /// `None` means the author did not ask, and the layout defaults to A4.
@@ -479,6 +485,25 @@ impl Couple {
             _ => None,
         }
     }
+}
+
+/// A recorded waiver for one diagnostic code on one target, with its reason.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Waiver {
+    pub code: String,
+    pub target: String,
+    pub reason: String,
+    pub source_span: Span,
+}
+
+/// A board-level safety or reliability claim, with the author's
+/// `experimental` marker. Validation decides whether Synth can support it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Claim {
+    pub name: String,
+    #[serde(default)]
+    pub experimental: bool,
+    pub source_span: Span,
 }
 
 /// A free-text design note (`notes "Title" { "line" … }`) with the

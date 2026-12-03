@@ -110,6 +110,8 @@ fn board(components: Vec<Component>, nets: Vec<Net>) -> synth_ir::Board {
         manufacturer: None,
         revision: None,
         company: None,
+        waivers: Vec::new(),
+        claims: Vec::new(),
         components,
         nets,
         diff_pairs: Vec::new(),

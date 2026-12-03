@@ -26,7 +26,7 @@ pub use advisor::{
     DefaultPatchConsequenceAdvisor, PatchConsequenceAdvisor, PatchConsequencePreview,
 };
 pub use diagnostic::{
-    Candidate, Diagnostic, DiagnosticBuilder, EntityRef, EntityRole, SuggestedAction,
+    Candidate, Diagnostic, DiagnosticBuilder, EntityRef, EntityRole, SuggestedAction, WaiverNote,
 };
 pub use gate::{
     Coverage, Gate, GateReport, GateStatus, Verdict, combined_status, threshold_status,

@@ -101,6 +101,8 @@ fn board() -> Board {
         manufacturer: None,
         revision: None,
         company: None,
+        waivers: Vec::new(),
+        claims: Vec::new(),
         components: vec![
             component(0, "R1", part("resistor", &["p1", "p2"])),
             component(1, "J1", part("connector", &["p1", "p2", "p3"])),

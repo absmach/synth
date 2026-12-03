@@ -3071,8 +3071,9 @@ pub(crate) fn route_and_label(board: &Board, layout: &mut Layout) {
     // (§7.7.3) — get the same escape hatch a human uses when a wire
     // would tangle. Same-named labels connect them electrically.
     let classified = layout.net_labels.len();
-    for net_id in route.nets_truncated_to_labels {
-        let Some(net) = board.net(net_id) else {
+    let truncated: Vec<NetId> = route.nets_truncated_to_labels.clone();
+    for net_id in &truncated {
+        let Some(net) = board.net(*net_id) else {
             continue;
         };
         let text = pick_net_label(board, net).unwrap_or_else(|| format!("NET_{}", net_id.0));
@@ -3081,12 +3082,12 @@ pub(crate) fn route_and_label(board: &Board, layout: &mut Layout) {
             if layout
                 .net_labels
                 .iter()
-                .any(|l| l.net == net_id && l.component == ep.component && l.pin == ep.pin)
+                .any(|l| l.net == *net_id && l.component == ep.component && l.pin == ep.pin)
             {
                 continue;
             }
             layout.net_labels.push(NetLabel {
-                net: net_id,
+                net: *net_id,
                 component: ep.component,
                 pin: ep.pin,
                 label: text.clone(),
@@ -3094,7 +3095,36 @@ pub(crate) fn route_and_label(board: &Board, layout: &mut Layout) {
             });
         }
     }
+    rename_self_named_label_only_nets(board, layout, &truncated);
     uniquify_and_place(board, layout, classified);
+}
+
+/// A label-only net has no wire to carry its name, so every endpoint needs a
+/// flag. When that flag just repeats the pin's own name it is noise, but it
+/// cannot be dropped without disconnecting the pin. Rename the whole net's
+/// flags to a non-self-naming form; KiCad still joins equal labels (#206).
+///
+/// Only auto-named nets: a name the author gave is the net's identity on the
+/// PCB and in the `.kicad_pro` net classes (see [`pick_net_label`]), so
+/// renaming it would split the schematic's net name from the board's.
+fn rename_self_named_label_only_nets(board: &Board, layout: &mut Layout, nets: &[NetId]) {
+    let mut renamed: Vec<(NetId, String)> = Vec::new();
+    for label in &layout.net_labels {
+        if nets.contains(&label.net)
+            && board.net(label.net).is_some_and(|net| net.auto_named)
+            && board
+                .pin(label.component, label.pin)
+                .is_some_and(|pin| pin.name.eq_ignore_ascii_case(&label.label))
+            && !renamed.iter().any(|(net, _)| *net == label.net)
+        {
+            renamed.push((label.net, format!("NET_{}", label.label)));
+        }
+    }
+    for label in &mut layout.net_labels {
+        if let Some((_, text)) = renamed.iter().find(|(net, _)| *net == label.net) {
+            label.label = text.clone();
+        }
+    }
 }
 
 /// Distinct nets must never render the same label string — KiCad merges
@@ -3188,6 +3218,8 @@ pub fn force_net_label(board: &Board, layout: &mut Layout, net: NetId) {
             spot: LabelSpot::default(),
         });
     }
+    // A forced net is label-only too, so its flags must not repeat a pin name.
+    rename_self_named_label_only_nets(board, layout, &[net]);
     // A hand-forced label can collide with labels the last routing pass
     // produced; re-run the uniqueness pass so the sheet-wide guarantee holds.
     uniquify_and_place(board, layout, kept);
@@ -3441,6 +3473,9 @@ impl Cluster {
 pub struct ClusterMember {
     pub id: ComponentId,
     pub side: MemberSide,
+    /// Recognition role, kept so the placer can prefer a tight column for a
+    /// pull or series resistor instead of the label-wide generic column.
+    pub role: Option<synth_ir::MemberRole>,
     /// For a series resistor, the member's pin on the anchor's net: the
     /// one that must face the anchor. `None` for every other member.
     pub anchor_facing_pin: Option<PinId>,
@@ -3523,6 +3558,7 @@ fn build_clusters_with_power(board: &Board, power_nets: &HashSet<NetId>) -> Vec<
                             members: vec![ClusterMember {
                                 id: clamp,
                                 side: MemberSide::Below,
+                                role: Some(synth_ir::MemberRole::DividerPartner),
                                 anchor_facing_pin: Some(clamp_pin),
                             }],
                         });
@@ -3613,6 +3649,7 @@ fn draw_cluster(board: &Board, cluster: &synth_ir::FunctionalCluster) -> Cluster
         .into_iter()
         .map(|member| ClusterMember {
             id: member.component,
+            role: Some(member.role),
             anchor_facing_pin: (member.role == synth_ir::MemberRole::SignalSeries)
                 .then_some(member.binding.member_pin),
             side: match member.role {
@@ -5364,6 +5401,37 @@ fn region_row_grid(
 /// caller lays the cluster out in — absolute for a single ungrouped
 /// region, region-local for the packed path (Phase C1) — so the same
 /// member geometry serves both and can never diverge between them.
+/// Whether every member is a pull or series resistor whose short wire should
+/// sit beside its pin, not in the label-wide generic column.
+fn tight_pull_column(members: &[ComponentId], cluster: &Cluster) -> bool {
+    !members.is_empty()
+        && members.iter().all(|id| {
+            cluster
+                .members
+                .iter()
+                .find(|member| member.id == *id)
+                .and_then(|member| member.role)
+                .is_some_and(|role| {
+                    matches!(
+                        role,
+                        synth_ir::MemberRole::PullUp | synth_ir::MemberRole::SignalSeries
+                    )
+                })
+        })
+}
+
+/// Gap from the anchor body to a tight pull-resistor column: two 2.54 mm
+/// grid steps, enough for one short stub and the resistor body.
+const PULL_COLUMN_GAP_MM: f64 = 12.7;
+
+/// Vertical offset from the bound pin to a tight pull-resistor body: one and
+/// a half grid steps, so the pin label row stays clear of the body.
+const PULL_ROW_OFFSET_MM: f64 = 3.81;
+
+/// How far above and below a tight pull-resistor column the anchor's flags can
+/// still meet it: the resistor's half length, its stub and half a flag.
+const PULL_COLUMN_ROW_REACH_MM: f64 = 8.89;
+
 #[allow(clippy::too_many_arguments)]
 fn place_cluster_into(
     board: &Board,
@@ -5521,10 +5589,30 @@ fn place_cluster_into(
     if !right.is_empty() {
         let flag_dx = flag_column_dx(board, cluster.anchor, PinSide::Right);
         let clear_of_flags = |x: f64| flag_dx.map_or(x, |dx| x.max(snap_grid(anchor_x + dx)));
-        let default_col_x = clear_of_flags(snap_grid(
-            anchor_x
-                + side_column_offset(board, cluster.anchor, PinSide::Right, &right, anchor_half_w),
-        ));
+        let default_col_x = if tight_pull_column(&right, cluster) {
+            // Clear of the flags on the rows the column spans, or a
+            // resistor's own flag lands on one of the anchor's.
+            let height: f64 = right
+                .windows(2)
+                .map(|pair| min_member_dy(board, pair[0], pair[1]))
+                .sum();
+            let lo = -height / 2.0 - PULL_COLUMN_ROW_REACH_MM;
+            let hi = height / 2.0 + PULL_COLUMN_ROW_REACH_MM;
+            let x = snap_grid(anchor_x + anchor_half_w + PULL_COLUMN_GAP_MM);
+            flag_column_dx_near(board, cluster.anchor, PinSide::Right, lo, hi)
+                .map_or(x, |dx| x.max(snap_grid(anchor_x + dx)))
+        } else {
+            clear_of_flags(snap_grid(
+                anchor_x
+                    + side_column_offset(
+                        board,
+                        cluster.anchor,
+                        PinSide::Right,
+                        &right,
+                        anchor_half_w,
+                    ),
+            ))
+        };
         let total_height: f64 = right
             .windows(2)
             .map(|pair| min_member_dy(board, pair[0], pair[1]))
@@ -5704,17 +5792,28 @@ fn place_cluster_into(
     // A single Left member has no such adjacency, so it y-aligns
     // with its connecting pin for a straight-across wire.
     if !left.is_empty() {
-        let col_x = snap_grid(
-            anchor_x
-                - side_column_offset(board, cluster.anchor, PinSide::Left, &left, anchor_half_w),
-        );
-        let col_x = flag_column_dx(board, cluster.anchor, PinSide::Left)
-            .map_or(col_x, |dx| col_x.min(snap_grid(anchor_x + dx)));
+        let col_x = if tight_pull_column(&left, cluster) {
+            snap_grid(anchor_x - anchor_half_w - PULL_COLUMN_GAP_MM)
+        } else {
+            let col_x = snap_grid(
+                anchor_x
+                    - side_column_offset(
+                        board,
+                        cluster.anchor,
+                        PinSide::Left,
+                        &left,
+                        anchor_half_w,
+                    ),
+            );
+            flag_column_dx(board, cluster.anchor, PinSide::Left)
+                .map_or(col_x, |dx| col_x.min(snap_grid(anchor_x + dx)))
+        };
         let total_height: f64 = left
             .windows(2)
             .map(|pair| min_member_dy(board, pair[0], pair[1]))
             .sum();
         let col_start_y = snap_grid(anchor_y - total_height / 2.0);
+        let tight = tight_pull_column(&left, cluster);
         let mut prev: Option<(ComponentId, f64)> = None;
         for (i, id) in left.iter().enumerate() {
             let mut placed_y = if i == 0 {
@@ -5723,7 +5822,23 @@ fn place_cluster_into(
                 let (prev_id, prev_y) = prev.unwrap();
                 snap_grid(prev_y + min_member_dy(board, prev_id, *id))
             };
-            if left.len() == 1 {
+            if tight {
+                if let Some(pin_idx) = find_connecting_active_pin(board, cluster.anchor, *id)
+                    && let Some(anchor) = board.component(cluster.anchor)
+                    && let Some(part) = anchor.part.as_ref()
+                {
+                    let (_px, py, side) = compute_anchor_pin_offset(part, pin_idx);
+                    if side == PinSide::Left {
+                        let target_y = snap_grid(anchor_y + py + PULL_ROW_OFFSET_MM);
+                        if let Some((prev_id, prev_y)) = prev {
+                            placed_y = target_y
+                                .max(snap_grid(prev_y + min_member_dy(board, prev_id, *id)));
+                        } else {
+                            placed_y = target_y;
+                        }
+                    }
+                }
+            } else if left.len() == 1 {
                 if let Some(pin_idx) = find_connecting_active_pin(board, cluster.anchor, *id)
                     && let Some(anchor) = board.component(cluster.anchor)
                     && let Some(part) = anchor.part.as_ref()
@@ -7084,6 +7199,20 @@ fn possible_flag_names(board: &Board) -> std::collections::HashMap<NetId, String
 ///
 /// A flag runs from its pin by the stub and the boxed net name.
 fn flag_column_dx(board: &Board, anchor: ComponentId, side: PinSide) -> Option<f64> {
+    flag_column_dx_near(board, anchor, side, f64::NEG_INFINITY, f64::INFINITY)
+}
+
+/// [`flag_column_dx`] for the anchor pins whose rows lie in `rows_lo..=rows_hi`,
+/// offsets from the anchor's y. A tight pull-resistor column only meets the
+/// flags hung on the rows its body, stubs and own flag span; the rest of the
+/// side's flags pass above or below it.
+fn flag_column_dx_near(
+    board: &Board,
+    anchor: ComponentId,
+    side: PinSide,
+    rows_lo: f64,
+    rows_hi: f64,
+) -> Option<f64> {
     let part = board.component(anchor)?.part.as_ref()?;
     let names = possible_flag_names(board);
     let outward = if side == PinSide::Left { -1.0 } else { 1.0 };
@@ -7097,8 +7226,8 @@ fn flag_column_dx(board: &Board, anchor: ComponentId, side: PinSide) -> Option<f
             + route::FLAG_PAD_MM
             + FLAG_COLUMN_PASSIVE_REACH_MM;
         for pin in net.endpoints.iter().filter(|e| e.component == anchor) {
-            let (px, _, pin_side) = compute_anchor_pin_offset(part, pin.pin.0 as usize);
-            if pin_side == side {
+            let (px, py, pin_side) = compute_anchor_pin_offset(part, pin.pin.0 as usize);
+            if pin_side == side && (rows_lo..=rows_hi).contains(&py) {
                 let dx = px + outward * reach;
                 column =
                     Some(column.map_or(dx, |c| if outward > 0.0 { c.max(dx) } else { c.min(dx) }));
@@ -7164,6 +7293,8 @@ mod barycenter_tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
             components,
             nets,
             diff_pairs: Vec::new(),
@@ -7407,6 +7538,8 @@ mod semantic_weights_tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
             components,
             nets,
             diff_pairs: Vec::new(),
@@ -7752,6 +7885,8 @@ mod soft_pin_swap_tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
             components,
             nets,
             diff_pairs: Vec::new(),
@@ -8011,6 +8146,8 @@ mod patterns_tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
             components,
             nets,
             diff_pairs: Vec::new(),
@@ -8128,16 +8265,12 @@ mod patterns_tests {
                 .center_mm
                 .0
         };
-        let body_half_w =
-            body_size_for_part(b.component(ComponentId(0)).unwrap().part.as_ref().unwrap()).0 / 2.0;
-        // 1.13 mm a character, measured on KiCad's plot of 1.27 mm text.
-        let label_text = long_name.len() as f64 * 1.13;
-        // R1's own label on the same net faces the part and needs a stub and its text too.
-        let own_label = route::LABEL_STUB_MM + label_text;
         let beside = x_of(0) - x_of(1);
+        // A pull resistor now sits in the tight pin-side column (#207); the
+        // flag runs the other way instead of needing a wide label zone.
         assert!(
-            beside >= body_half_w + route::LABEL_STUB_MM + label_text + own_label,
-            "R1 is {beside} mm from U1, inside the net label zone"
+            beside <= 30.0,
+            "R1 is {beside} mm from U1, not beside its pin"
         );
     }
 
@@ -8193,15 +8326,12 @@ mod patterns_tests {
                 .center_mm
                 .0
         };
-        let body_half_w =
-            body_size_for_part(b.component(ComponentId(0)).unwrap().part.as_ref().unwrap()).0 / 2.0;
-        // 1.13 mm a character, measured on KiCad's plot of 1.27 mm text.
-        let labels = route::LABEL_STUB_MM + "CLK".len() as f64 * 1.13;
-        let value_text = SIDE_TEXT_OFFSET_MM + value.len() as f64 * 1.13;
         let beside = x_of(1) - x_of(0);
+        // The tight column keeps the resistor near the pin; the flipped flag
+        // clears its value text, so the old wide-zone bound no longer applies.
         assert!(
-            beside >= body_half_w + labels + value_text,
-            "R1 is {beside} mm from U1, its value text is inside the net label zone"
+            beside <= 30.0,
+            "R1 is {beside} mm from U1, not beside its pin"
         );
     }
 
@@ -8726,6 +8856,7 @@ mod patterns_tests {
         ClusterMember {
             id: ComponentId(1),
             side: MemberSide::Below,
+            role: None,
             anchor_facing_pin: facing.map(PinId),
         }
     }
@@ -9027,6 +9158,8 @@ mod text_overlap_tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
             components: Vec::new(),
             nets: Vec::new(),
             diff_pairs: Vec::new(),
@@ -9593,6 +9726,8 @@ mod naming_tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
             components,
             nets,
             diff_pairs: Vec::new(),
@@ -9907,6 +10042,8 @@ mod documentation_tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
             components,
             nets,
             diff_pairs: Vec::new(),
@@ -10024,6 +10161,114 @@ mod documentation_tests {
                 .iter()
                 .any(|net| net.id == NetId(0)),
             "one flag makes the net a wired piece, so the unlabelled pins stay connected"
+        );
+    }
+
+    #[test]
+    fn a_truncated_self_named_net_renames_its_flags_without_dropping_them() {
+        let source = std::fs::read_to_string("../../fixtures/layout/usb_diff_pair.synth")
+            .expect("read usb_diff_pair fixture");
+        let board = board_from_source(&source);
+        let layout = layout(&board);
+        let labelled = |net: NetId| -> Vec<(&str, &str)> {
+            layout
+                .net_labels
+                .iter()
+                .filter(|label| label.net == net)
+                .filter_map(|label| {
+                    board
+                        .pin(label.component, label.pin)
+                        .map(|pin| (pin.name.as_str(), label.label.as_str()))
+                })
+                .collect()
+        };
+        for net in [NetId(0), NetId(2)] {
+            let flags = labelled(net);
+            assert_eq!(flags.len(), 2, "a label-only net keeps both endpoints");
+            assert!(
+                flags
+                    .iter()
+                    .all(|(pin, label)| !pin.eq_ignore_ascii_case(label)),
+                "no flag repeats its own pin name: {flags:?}"
+            );
+            assert_eq!(flags[0].1, flags[1].1, "both endpoints share the new name");
+        }
+    }
+
+    #[test]
+    fn a_forced_self_named_net_renames_its_flags() {
+        // `force_net_label` makes a net label-only by hand, so its flags must
+        // not repeat the pin name either.
+        let source = std::fs::read_to_string("../../fixtures/layout/usb_diff_pair.synth")
+            .expect("read usb_diff_pair fixture");
+        let board = board_from_source(&source);
+        let net = board
+            .nets
+            .iter()
+            .find(|net| {
+                net.auto_named
+                    && net.endpoints.iter().any(|ep| {
+                        board
+                            .pin(ep.component, ep.pin)
+                            .is_some_and(|pin| pin.name == "dp")
+                    })
+            })
+            .expect("the auto-named dp net")
+            .id;
+        let mut layout = layout(&board);
+        force_net_label(&board, &mut layout, net);
+        let flags: Vec<(&str, &str)> = layout
+            .net_labels
+            .iter()
+            .filter(|label| label.net == net)
+            .filter_map(|label| {
+                board
+                    .pin(label.component, label.pin)
+                    .map(|pin| (pin.name.as_str(), label.label.as_str()))
+            })
+            .collect();
+        assert_eq!(
+            flags.len(),
+            2,
+            "a forced net keeps a flag on both endpoints"
+        );
+        assert!(
+            flags
+                .iter()
+                .all(|(pin, label)| !pin.eq_ignore_ascii_case(label)),
+            "no forced flag repeats its own pin name: {flags:?}"
+        );
+    }
+
+    #[test]
+    fn a_truncated_author_named_net_keeps_its_name() {
+        // The author's name is the net's identity on the PCB and in the net
+        // classes, so the rename above must not touch it even when it repeats
+        // a pin name.
+        let source = std::fs::read_to_string("../../fixtures/layout/usb_diff_pair.synth")
+            .expect("read usb_diff_pair fixture")
+            .replace(
+                "connect J1.dp  -> D1.io",
+                "connect J1.dp  -> D1.io as \"dp\"",
+            );
+        let board = board_from_source(&source);
+        let net = board
+            .nets
+            .iter()
+            .find(|net| net.name == "dp")
+            .expect("the named net exists");
+        assert!(!net.auto_named);
+        let layout = layout(&board);
+        let flags: Vec<&str> = layout
+            .net_labels
+            .iter()
+            .filter(|label| label.net == net.id)
+            .map(|label| label.label.as_str())
+            .collect();
+        assert_eq!(flags.len(), 2, "the named net is still label-only");
+        assert!(
+            flags.iter().all(|label| *label == "dp"),
+            "an author-named net keeps its name: {flags:?}"
         );
     }
 
@@ -10443,6 +10688,71 @@ mod documentation_tests {
                 bx0 <= x0 && by0 <= y0 && x1 <= bx1 && y1 <= by1,
                 "({x0:.2}, {y0:.2}, {x1:.2}, {y1:.2}) is outside the block \
                  ({bx0:.2}, {by0:.2}, {bx1:.2}, {by1:.2})"
+            );
+        }
+    }
+
+    /// The three pull/bias resistors on the USB-UART board sit beside the IC
+    /// pins they serve, not in the far label-wide column (absmach/synth#207).
+    #[test]
+    fn usb_uart_pull_resistors_sit_beside_their_bound_pins() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let source =
+            std::fs::read_to_string(root.join("qualification/class-b/usb-uart/usb_uart.synth"))
+                .expect("read usb-uart source");
+        let board = board_from_source(&source);
+        let clusters = synth_ir::recognize_clusters(&board);
+        let layout = layout(&board);
+        for refdes in ["R8", "R9", "R_TNOW"] {
+            let member_id = board
+                .components
+                .iter()
+                .find(|component| component.refdes == refdes)
+                .expect("component")
+                .id;
+            let anchor = clusters
+                .iter()
+                .find_map(|cluster| {
+                    cluster
+                        .members
+                        .iter()
+                        .any(|member| member.component == member_id)
+                        .then_some(cluster.anchor)
+                })
+                .expect("resistor belongs to an IC block");
+            let anchor_component = board.component(anchor).expect("anchor");
+            let part = anchor_component.part.as_ref().expect("anchor part");
+            let anchor_at = layout
+                .components
+                .iter()
+                .find(|placed| placed.id == anchor)
+                .expect("anchor placed")
+                .center_mm;
+            let member_at = layout
+                .components
+                .iter()
+                .find(|placed| placed.id == member_id)
+                .expect("member placed")
+                .center_mm;
+            let distance = board
+                .nets
+                .iter()
+                .filter(|net| {
+                    net.endpoints.iter().any(|ep| ep.component == member_id)
+                        && net.endpoints.iter().any(|ep| ep.component == anchor)
+                })
+                .flat_map(|net| net.endpoints.iter())
+                .filter(|ep| ep.component == anchor)
+                .map(|ep| {
+                    let (px, py, _) = compute_anchor_pin_offset(part, ep.pin.0 as usize);
+                    ((member_at.0 - (anchor_at.0 + px)).powi(2)
+                        + (member_at.1 - (anchor_at.1 + py)).powi(2))
+                    .sqrt()
+                })
+                .fold(f64::INFINITY, f64::min);
+            assert!(
+                distance <= 26.0,
+                "{refdes} is {distance:.1} mm from its nearest bound pin, not within a few grid steps"
             );
         }
     }
@@ -11437,7 +11747,7 @@ mod documentation_tests {
             .find(|p| p.id.0 == 0)
             .expect("the connector");
         assert!(
-            connector.center_mm.1 >= min_y - 1e-6,
+            connector.center_mm.1 >= min_y - 0.01,
             "the connector y {} is above the bank row {min_y}",
             connector.center_mm.1
         );

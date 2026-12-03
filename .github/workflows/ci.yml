@@ -44,7 +44,7 @@ jobs:
           shared-key: ${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
 
       - name: Cache KiCad apt packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/synth-apt
           key: ${{ runner.os }}-kicad-apt-${{ hashFiles('.github/scripts/install-kicad.sh') }}
@@ -104,7 +104,7 @@ jobs:
           shared-key: ${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
 
       - name: Cache KiCad apt packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/synth-apt
           key: ${{ runner.os }}-kicad-apt-${{ hashFiles('.github/scripts/install-kicad.sh') }}
@@ -212,7 +212,7 @@ jobs:
           shared-key: ${{ runner.os }}-matrix-${{ hashFiles('rust-toolchain.toml') }}
 
       - name: Cache KiCad apt packages
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/synth-apt
           key: ${{ runner.os }}-kicad-apt-${{ hashFiles('.github/scripts/install-kicad.sh') }}
@@ -223,7 +223,7 @@ jobs:
         run: .github/scripts/install-kicad.sh
 
       - name: Cache routing engines
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.local/share/synth/kicad-routing-tools

@@ -1663,6 +1663,8 @@ mod tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
             components: vec![
                 Component {
                     id: ComponentId(0),
@@ -1755,6 +1757,8 @@ mod tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
             components: vec![
                 Component {
                     id: ComponentId(0),
@@ -2237,6 +2241,8 @@ mod tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
             components: Vec::new(),
             nets,
             diff_pairs: Vec::new(),
@@ -2613,6 +2619,8 @@ mod tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
             components: vec![
                 Component {
                     id: ComponentId(0),
@@ -2777,6 +2785,8 @@ mod tests {
             manufacturer: None,
             revision: None,
             company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
             components: vec![],
             nets: vec![Net {
                 id: NetId(0),
