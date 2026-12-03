@@ -310,15 +310,70 @@ fn a_negative_lift_shortens_a_vertical_label_rise() {
         default.anchor.1, lowered.anchor.1,
         "a negative lift must shorten the rise"
     );
+    // The rise bottoms out at half a grid step: at zero the stub would run
+    // along the pin row, through the part's own neighbouring terminals.
+    let rise = (lowered.anchor.1 - pin_y).abs();
     assert!(
-        (lowered.anchor.1 - pin_y).abs() < 1e-9,
-        "the flag should sit on the pin's own row, got {lowered:?}"
+        (rise - 1.27).abs() < 1e-9,
+        "the shortest rise is half a grid step, got {rise} mm"
     );
     assert_eq!(
         plan(-4).anchor,
         lowered.anchor,
-        "a rise below the pin's row clamps at the row"
+        "a rise below the floor clamps at it"
     );
+}
+
+/// No lift may run a vertical pin's stub along the row of the part's own
+/// terminals: a neighbour with no stub of its own (an NC pin, a pin served by a
+/// power symbol) is not protected by the spot chooser, and KiCad joins a wire
+/// that touches a pin.
+#[test]
+fn no_lift_runs_a_stub_through_a_neighbouring_terminal() {
+    let mut board = board();
+    board.components[1].part.as_mut().expect("J1 part").pins[0].electrical_type =
+        ElectricalType::PowerInput;
+    let layout = head_on(&board);
+    let placements: HashMap<ComponentId, &ComponentPlacement> =
+        layout.components.iter().map(|p| (p.id, p)).collect();
+    let neighbours: Vec<(f64, f64)> = [1, 2]
+        .into_iter()
+        .map(|pin| {
+            let (x, y, _, _) = tip(&board, &layout, 1, pin);
+            (x, y)
+        })
+        .collect();
+    for lift in [0, 2, -2, 4, -4] {
+        let plan = net_label_plan(
+            &board,
+            ComponentId(1),
+            PinId(0),
+            &placements,
+            LabelSpot {
+                lift,
+                flipped: false,
+            },
+        )
+        .expect("plan");
+        for seg in plan.wire.windows(2) {
+            for &(nx, ny) in &neighbours {
+                let (ax, ay, bx, by) = (seg[0].0, seg[0].1, seg[1].0, seg[1].1);
+                let (dx, dy) = (bx - ax, by - ay);
+                let len_sq = dx * dx + dy * dy;
+                let t = if len_sq == 0.0 {
+                    0.0
+                } else {
+                    (((nx - ax) * dx + (ny - ay) * dy) / len_sq).clamp(0.0, 1.0)
+                };
+                let gap = (nx - (ax + t * dx)).hypot(ny - (ay + t * dy));
+                assert!(
+                    gap > 0.1,
+                    "lift {lift}: the stub touches a neighbouring terminal at ({nx}, {ny}): {:?}",
+                    plan.wire
+                );
+            }
+        }
+    }
 }
 
 /// Wires that meet join their nets in KiCad. A rise off J1's pin 1 ends at the

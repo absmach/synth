@@ -192,10 +192,12 @@ fn two_rail_fixture_has_no_schematic_parity_conflicts() {
     );
     let json: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(&report).unwrap()).unwrap();
+    // The key must exist: a report without it means parity did not run, and an
+    // empty default would pass the test without checking anything.
     let items = json["schematic_parity"]
         .as_array()
-        .cloned()
-        .unwrap_or_default();
+        .expect("the DRC report carries a `schematic_parity` list when parity ran")
+        .clone();
     let conflicts: Vec<String> = items
         .iter()
         .filter(|item| {

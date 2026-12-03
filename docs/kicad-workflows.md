@@ -87,7 +87,7 @@ Work through these gates in order. Each one assumes the previous one is clean, s
 | 4   | KiCad ERC on the artifact                                                                | `kicad-cli sch erc --format report --severity-error --severity-warning --exit-code-violations board.kicad_sch` | **zero errors, zero warnings**          |
 | 5   | Aesthetic ERC (power-symbol orientation, crossings, decoupling distance, net-name style) | built into Synth (`E-SYNTH-SCHEM-001..010`)                                                                    | warnings triaged, not ignored           |
 
-`multiple_net_names` is blocking even though KiCad defaults it to warning: two names on one net means the two nets are shorted, which is exactly what the 5 V buck's `VCC_5V`/`FB_5V` merge was on the CM4 carrier. Synth's ERC gate (`run_kicad_erc`) counts it as an error; scripts that read KiCad's raw severity still see a warning.
+`multiple_net_names` is blocking even though KiCad defaults it to warning: two names on one net means the two nets are shorted, which is exactly what the 5 V buck's `VCC_5V`/`FB_5V` merge was on the CM4 carrier. Synth's ERC gate (`run_kicad_erc`) counts it as an error. The raw `kicad-cli` exit code still treats it as a warning, so the gate 4 recipe above agrees with the Synth gate only because it asks for warnings too (`--severity-error --severity-warning --exit-code-violations`); drop `--severity-warning` and a short passes.
 
 Once that chain passes, put it in a project `build.sh` or Makefile and re-run the whole thing after every source change. Because the export is deterministic, this is cheap and the re-runs stay diff-stable — so you get the benefit of a full re-check without the noise.
 

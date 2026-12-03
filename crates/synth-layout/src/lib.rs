@@ -6640,9 +6640,26 @@ pub(crate) fn uniquify_net_labels(board: &Board, labels: &mut [NetLabel]) {
     let mut nets: Vec<NetId> = labels.iter().map(|l| l.net).collect();
     nets.sort_unstable();
     nets.dedup();
-    if nets.len() < 2 {
+
+    // A signal net with no flag is drawn as a wire and named by a global label
+    // that carries its own name verbatim, because the PCB net has that name
+    // and parity compares them. Its name is therefore not free to take: a flag
+    // that renders the same string would merge the two nets in KiCad.
+    let fixed: std::collections::HashMap<NetId, String> = board
+        .nets
+        .iter()
+        .filter(|net| {
+            net.endpoints.len() >= 2
+                && nets.binary_search(&net.id).is_err()
+                && classify_power_net(board, net).is_none()
+        })
+        .map(|net| (net.id, net.name.clone()))
+        .collect();
+    if nets.len() + fixed.len() < 2 || nets.is_empty() {
         return;
     }
+    nets.extend(fixed.keys().copied());
+    nets.sort_unstable();
 
     // One rendered string per net: producers stamp every endpoint of
     // a net with the same text.
@@ -6651,6 +6668,9 @@ pub(crate) fn uniquify_net_labels(board: &Board, labels: &mut [NetLabel]) {
         text_of
             .entry(label.net)
             .or_insert_with(|| label.label.clone());
+    }
+    for (net, name) in &fixed {
+        text_of.insert(*net, name.clone());
     }
 
     // Group nets by their current string; a group holding ≥2 distinct
@@ -6693,7 +6713,13 @@ pub(crate) fn uniquify_net_labels(board: &Board, labels: &mut [NetLabel]) {
                 .then(supplier[a].as_ref().cmp(&supplier[b].as_ref()))
                 .then(a.cmp(b))
         });
-        let winner = *ranked[0];
+        // A wire-named net keeps its name whatever its rank: it has no flag
+        // to rename, and the PCB carries the name.
+        let winner = members
+            .iter()
+            .find(|net| fixed.contains_key(net))
+            .copied()
+            .unwrap_or(*ranked[0]);
         for &net in members.iter().filter(|&&n| n != winner) {
             let mut candidate = match supplier[&net].as_ref() {
                 Some(refdes) => format!("{text}_{refdes}"),
@@ -9610,6 +9636,55 @@ mod naming_tests {
                 );
             }
         }
+    }
+
+    /// A net drawn as a wire is named by a global label that carries its own
+    /// name, because the PCB net has that name. A flag that renders the same
+    /// string would merge the two nets in KiCad, so the flag gives way, whatever
+    /// the rank of the two nets.
+    #[test]
+    fn a_flag_never_takes_the_name_of_a_wire_drawn_net() {
+        let passive = || {
+            part(
+                "r",
+                "resistor",
+                vec![
+                    pin("1", ElectricalType::Passive, &[]),
+                    pin("2", ElectricalType::Passive, &[]),
+                ],
+            )
+        };
+        let board = board(
+            vec![
+                component(0, "R1", passive()),
+                component(1, "R2", passive()),
+                component(2, "R3", passive()),
+            ],
+            vec![
+                // Flagged: its token happens to be the other net's name.
+                net(0, "net_0", &[(0, 0), (1, 0)]),
+                // Wire-drawn: carries no flag, so its name is fixed.
+                net(1, "SIG", &[(0, 1), (2, 0)]),
+            ],
+        );
+        let mut labels: Vec<NetLabel> = [(0, 0), (1, 0)]
+            .into_iter()
+            .map(|(component, pin)| NetLabel {
+                net: NetId(0),
+                component: ComponentId(component),
+                pin: PinId(pin),
+                label: "SIG".to_string(),
+                spot: LabelSpot::default(),
+            })
+            .collect();
+        uniquify_net_labels(&board, &mut labels);
+        for label in &labels {
+            assert_ne!(
+                label.label, "SIG",
+                "the flag must not render the wire-drawn net's name"
+            );
+        }
+        assert_eq!(labels[0].label, labels[1].label, "one string per net");
     }
 
     #[test]

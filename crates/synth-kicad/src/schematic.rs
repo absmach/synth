@@ -682,8 +682,34 @@ pub(crate) fn build_sheet_schematic(
         // when they belong to the same net; place it clear of both.
         let mut points: Vec<(f64, f64)> = layout.junctions.clone();
         points.extend(layout.wires.iter().flat_map(|w| w.points.iter().copied()));
-        let at = wire_name_label_pos(&segments, &net.name, &others, &points, &pin_numbers)
-            .unwrap_or_else(|| {
+        let placed = wire_name_label_pos(&segments, &net.name, &others, &points, &pin_numbers);
+        if let Some((at, true)) = placed {
+            warnings.push(
+                DiagnosticBuilder::new(
+                    "W-SYNTH-LABEL-002",
+                    Severity::Warning,
+                    "net name label placed off clearance",
+                )
+                .expected(format!(
+                    "a spot on net `{}` with its flag clear of other nets' wires",
+                    net.name
+                ))
+                .found(format!(
+                    "no such spot exists; the label anchors at ({:.2}, {:.2}) mm, on its own wire \
+                     but with the flag drawn across a foreign wire",
+                    at.0, at.1
+                ))
+                .message(format!(
+                    "the name label of net `{}` is electrically correct but its flag overlaps \
+                     another net's wire, so it can read as that net's label; check the render",
+                    net.name
+                ))
+                .explanation_url("synth.docs/diagnostics/W-SYNTH-LABEL-002")
+                .build(),
+            );
+        }
+        let at = placed.map_or_else(
+            || {
                 warnings.push(
                     DiagnosticBuilder::new(
                         "W-SYNTH-LABEL-001",
@@ -709,7 +735,9 @@ pub(crate) fn build_sheet_schematic(
                     .build(),
                 );
                 segment_midpoint(segments[0])
-            });
+            },
+            |(at, _)| at,
+        );
         let uuid = derive_entity_uuid(project, "wire_name_label", &net.name);
         children.push(build_global_label(&net.name, at, 0.0, uuid));
     }
@@ -1489,7 +1517,8 @@ fn wire_name_label_at(
 /// full clearance is refused. `None` when the sampled points all coincide
 /// with a foreign wire.
 fn wire_name_label_safe_at(seg: &[(f64, f64)], others: &[&[(f64, f64)]]) -> Option<(f64, f64)> {
-    const STEP_MM: f64 = 0.635;
+    // The connection grid: a half-grid anchor is fragile under any later edit.
+    const STEP_MM: f64 = 1.27;
     const SAFE_MM: f64 = 0.05;
     let at = |t: f64| {
         (
@@ -1522,27 +1551,30 @@ fn wire_name_label_safe_at(seg: &[(f64, f64)], others: &[&[(f64, f64)]]) -> Opti
 
 /// The spot for a net's name label: the longest of the net's segments that
 /// has a spot clear of junctions, branches, pin numbers and other nets' wires,
-/// longest first. When none qualifies, the label moves to the nearest point
-/// that is not on another net's wire — an anchor is what joins a wire, so that
-/// point cannot short two nets even though the flag may hug one. `None` only
-/// when every point of every segment coincides with a foreign wire; the caller
-/// then warns and uses the midpoint.
+/// longest first. When none qualifies, the label moves to the nearest grid
+/// point that is not on another net's wire — an anchor is what joins a wire, so
+/// that point cannot short two nets even though the flag may hug one. The flag
+/// is then reported as off-clearance (`true`) so the caller can say where to
+/// look. `None` only when every point of every segment coincides with a foreign
+/// wire; the caller then warns and uses the midpoint.
 fn wire_name_label_pos(
     segments: &[&[(f64, f64)]],
     text: &str,
     others: &[&[(f64, f64)]],
     points: &[(f64, f64)],
     pins: &[(f64, f64, f64, f64)],
-) -> Option<(f64, f64)> {
+) -> Option<((f64, f64), bool)> {
     let mut ordered: Vec<&[(f64, f64)]> = segments.to_vec();
     ordered.sort_by(|a, b| segment_len(b).total_cmp(&segment_len(a)));
     ordered
         .iter()
         .find_map(|seg| wire_name_label_at(seg, text, others, points, pins))
+        .map(|at| (at, false))
         .or_else(|| {
             ordered
                 .iter()
                 .find_map(|seg| wire_name_label_safe_at(seg, others))
+                .map(|at| (at, true))
         })
 }
 
@@ -3193,7 +3225,15 @@ fn build_symbol_unit(
         .part
         .as_ref()
         .map_or(component.kind.as_str(), |part| part.kind.as_str());
-    let in_bom = !matches!(kind, "testpoint" | "mounting_hole" | "fiducial");
+    // A test point or a standoff that carries an MPN is bought and placed by
+    // the assembler, and its stock footprint carries no `exclude_from_bom`
+    // (a Keystone 5000-series loop, a PEM nut), so only a feature with
+    // nothing to buy leaves the BOM.
+    let in_bom = !(matches!(kind, "testpoint" | "mounting_hole" | "fiducial")
+        && component
+            .part
+            .as_ref()
+            .is_none_or(|part| part.mpn.is_none()));
     let mut fields = vec![
         str_pair("lib_id", lib_id),
         Sexp::list("at", vec![num(x), num(y), num(angle)]),
@@ -3394,27 +3434,27 @@ mod tests {
         );
     }
 
-    /// Every grid candidate is blocked by a foreign wire that crosses there,
-    /// but the gap between two crossings is still safe. The fallback must take
-    /// it rather than the midpoint, which is one of the crossings.
+    /// A foreign wire hugs the whole segment 0.5 mm away, so every spot with
+    /// the full clearance is refused, but no anchor is on it. The fallback must
+    /// take a point on the connection grid, say it is off clearance, and stay
+    /// off the foreign wire.
     #[test]
     fn a_wire_name_label_falls_back_to_a_spot_off_a_foreign_wire() {
         let wire = [(0.0, 0.0), (25.4, 0.0)];
-        let crossings: Vec<[(f64, f64); 2]> = (0..=20)
-            .map(|i| {
-                let x = f64::from(i) * 1.27;
-                [(x, -2.0), (x, 2.0)]
-            })
-            .collect();
-        let others: Vec<&[(f64, f64)]> = crossings.iter().map(|s| &s[..]).collect();
-        let (x, y) = wire_name_label_pos(&[&wire], "SIG", &others, &[], &[]).expect("a safe point");
+        let hugging = [(0.0, 0.5), (25.4, 0.5)];
+        let others: Vec<&[(f64, f64)]> = vec![&hugging];
+        let ((x, y), off_clearance) =
+            wire_name_label_pos(&[&wire], "SIG", &others, &[], &[]).expect("a safe point");
+        assert!(off_clearance, "the fallback must be reported");
         assert!((y - 0.0).abs() < 1e-9, "the label stays on the wire");
-        for other in &others {
-            assert!(
-                point_to_segment_mm((x, y), other[0], other[1]) > 0.0,
-                "the label at x {x} sits on a foreign wire"
-            );
-        }
+        assert!(
+            ((x / 1.27).round() * 1.27 - x).abs() < 1e-9,
+            "the anchor {x} is off the 1.27 mm connection grid"
+        );
+        assert!(
+            point_to_segment_mm((x, y), hugging[0], hugging[1]) > 0.0,
+            "the label at x {x} sits on a foreign wire"
+        );
     }
 
     /// The next-longest segment is where the label lands when the longest
@@ -3427,8 +3467,9 @@ mod tests {
         let shorter = [(0.0, 5.0), (12.7, 5.0)];
         let segments = [&longest[..], &shorter[..]];
         let others: [&[(f64, f64)]; 1] = [&blocked];
-        let (x, y) = wire_name_label_pos(&segments, "SIG", &others, &[], &[])
+        let ((x, y), off_clearance) = wire_name_label_pos(&segments, "SIG", &others, &[], &[])
             .expect("the shorter segment has a clear spot");
+        assert!(!off_clearance, "a clear spot is not a fallback");
         assert!(
             (y - 5.0).abs() < 1e-9,
             "the label must sit on the next-longest segment, not the blocked one: ({x},{y})"
@@ -3511,6 +3552,52 @@ mod tests {
             warnings.iter().any(|w| w.code == "W-SYNTH-LABEL-001"),
             "a label with no clear segment must warn: {warnings:?}"
         );
+    }
+
+    /// The BOM flag of the placed symbol whose Reference is `refdes`.
+    fn in_bom_of(sheet: &str, refdes: &str) -> &'static str {
+        let property = sheet
+            .find(&format!("(property \"Reference\" \"{refdes}\""))
+            .unwrap_or_else(|| panic!("no symbol {refdes} on the sheet"));
+        let start = sheet[..property].rfind("(lib_id").expect("an instance");
+        let head = &sheet[start..property];
+        if head.contains("(in_bom yes)") {
+            "yes"
+        } else if head.contains("(in_bom no)") {
+            "no"
+        } else {
+            panic!("{refdes} carries no in_bom flag: {head}")
+        }
+    }
+
+    /// A test point with nothing to buy is left off the BOM, matching its stock
+    /// footprint's `exclude_from_bom`. One that carries an MPN is bought and
+    /// placed by the assembler (a Keystone 5000-series loop), and its stock
+    /// footprint carries no such attribute, so it stays on.
+    #[test]
+    fn a_test_point_with_an_mpn_stays_on_the_bom() {
+        let mut board = board_from(
+            r#"board "b" {
+                layers 2
+                component R1: resistor "r_generic_0603"
+                component TP1: testpoint "testpoint_pad_1_5"
+                component TP2: testpoint "testpoint_pad_1_5"
+                connect R1.p1 -> TP1.p1 as "sig_a"
+                connect R1.p2 -> TP2.p1 as "sig_b"
+            }"#,
+        );
+        let tp2 = board
+            .components
+            .iter_mut()
+            .find(|c| c.refdes == "TP2")
+            .and_then(|c| c.part.as_mut())
+            .expect("TP2 part");
+        tp2.mpn = Some("5000".to_string());
+        let project = crate::uuid_v5::project_namespace(&board.name);
+        let sheet = build_schematic(&board, &project).to_string_pretty();
+        assert_eq!(in_bom_of(&sheet, "TP1"), "no", "nothing to buy");
+        assert_eq!(in_bom_of(&sheet, "TP2"), "yes", "an MPN means it is bought");
+        assert_eq!(in_bom_of(&sheet, "R1"), "yes");
     }
 
     /// A label that finds a clear spot on its longest segment warns about

@@ -1546,7 +1546,11 @@ pub fn net_label_plan(
         // shortens that rise (a negative lift) as well as extending it, so a
         // foreign wire that runs across the default rise can be stepped over
         // instead of under: rising through it would join the two nets.
-        let rise = (VERTICAL_LABEL_RISE + f64::from(spot.lift) * (LABEL_STEP_MM / 2.0)).max(0.0);
+        // Never below one half step: a rise of zero runs the stub along the pin
+        // row, through the part's own neighbouring terminals, and the owner's
+        // pins are not obstacles to the spot chooser.
+        let rise = (VERTICAL_LABEL_RISE + f64::from(spot.lift) * (LABEL_STEP_MM / 2.0))
+            .max(LABEL_STEP_MM / 2.0);
         let rise_y = y + dy.signum() * rise;
         wire.push((x, rise_y));
         (stub_x, rise_y)
