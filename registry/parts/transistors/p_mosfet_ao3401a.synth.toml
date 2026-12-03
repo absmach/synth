@@ -6,6 +6,7 @@ lifecycle = "active"
 signed_by = []
 substitutes = []
 mpn = "AO3401A"
+lcsc_pn = "C15127"
 required_decoupling = []
 kicad_symbol = "Transistor_FET:Si2301CDS"
 kicad_footprint = "Package_TO_SOT_SMD:SOT-23"

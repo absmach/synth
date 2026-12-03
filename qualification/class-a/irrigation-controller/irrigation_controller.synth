@@ -5,7 +5,7 @@
 //   Soil probes: resistive 2-electrode, 1 k to 200 k in soil. Flow meter: Hall, open-collector, 5 to 18 V supply, <= 2 kHz.
 board "irrigation_controller" {
   layers 2
-  outline 56mm x 54mm
+  outline 56mm x 54mm reason "no enclosure sets the size; it is the smallest outline that holds the parts at 50 to 60 percent top-side courtyard fill"
   manufacturer "jlcpcb"
 
   netclass "PWR12" { trace_width 0.8mm clearance 0.3mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
@@ -44,9 +44,9 @@ board "irrigation_controller" {
   }
   group "BUCK 3V3" color "#b45309" {
     component U1: regulator "mp2307_buck_ep" { escape { off } }
-    component C_IN1: capacitor "c_generic_0805" value "10uF 25V"
-    component C_IN2: capacitor "c_generic_0805" value "10uF 25V"
-    component C_BS: capacitor "c_generic_0603" value "10nF"
+    component C_IN1: capacitor "c_generic_0805" value "10uF 25V" { placement_hint { near: "U1" priority: hard } }
+    component C_IN2: capacitor "c_generic_0805" value "10uF 25V" { placement_hint { near: "U1" priority: hard } }
+    component C_BS: capacitor "c_generic_0603" value "10nF" { placement_hint { near: "U1" priority: hard } }
     component L1: inductor "l_power_10uh_6045"
     component C_OUT1: capacitor "c_generic_1206" value "22uF 10V"
     component C_OUT2: capacitor "c_generic_1206" value "22uF 10V"
@@ -73,7 +73,7 @@ board "irrigation_controller" {
     component C_X1: capacitor "c_generic_0603" value "4.3pF"
     component C_X2: capacitor "c_generic_0603" value "4.3pF"
     component R_NRST: resistor "r_generic_0603" value "10k"
-    component C_NRST: capacitor "c_generic_0603" value "100nF"
+    component C_NRST: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U2" priority: hard } }
     component SW_RESET: switch "spst_tactile"
     component J_SWD: connector "header_1x5" { placement_hint { edge: right priority: hard } }
     component TP_NRST: testpoint "testpoint_pad_1_5"
@@ -96,8 +96,6 @@ board "irrigation_controller" {
     component R_SH1: resistor "r_generic_1206" value "0.1"
     component R_IS1: resistor "r_generic_0603" value "1k"
     component C_IS1: capacitor "c_generic_0603" value "10nF"
-    component R_SN1: resistor "r_generic_0603" value "100"
-    component C_SN1: capacitor "c_generic_0603" value "10nF"
     component TP_V1: testpoint "testpoint_pad_1_5"
     notes "" {
       "J_VALVE1 pin1 +12V_VALVE, pin2 VALVE1_SW (low-side). Flyback cathode to +12V_VALVE."
@@ -107,21 +105,18 @@ board "irrigation_controller" {
   }
   group "VALVE 2" color "#6d28d9" {
     component J_VALVE2: connector "jst_xh_2pin" { placement_hint { edge: top priority: hard } }
-    component Q_V2: transistor "ao3400a_nmos"
+    component Q_V2: transistor "ao3400a_nmos" { placement_hint { near: "J_VALVE2" priority: hard } }
     component R_G2: resistor "r_generic_0603" value "100"
     component R_PD2: resistor "r_generic_0603" value "100k"
-    component D_FLY2: diode "d_schottky"
+    component D_FLY2: diode "d_schottky" { placement_hint { near: "J_VALVE2" priority: hard } }
     component R_SH2: resistor "r_generic_1206" value "0.1"
     component R_IS2: resistor "r_generic_0603" value "1k"
     component C_IS2: capacitor "c_generic_0603" value "10nF"
-    component R_SN2: resistor "r_generic_0603" value "100"
-    component C_SN2: capacitor "c_generic_0603" value "10nF"
     component TP_V2: testpoint "testpoint_pad_1_5"
     notes "" {
       "J_VALVE2 pin1 +12V_VALVE, pin2 VALVE2_SW (low-side). Flyback cathode to +12V_VALVE."
       "Short-circuit sensing: R_SH2 0.1 ohm 1 W (FOJAN FRM121WFR100TM) sits in the source of Q_V2; the sensed voltage is I x 0.1 ohm, 50 mV at the 0.5 A coil current and 0.15 V at the 1.5 A hold current of F1, read on PA0 through R_IS2 1 k and C_IS2 10 nF. Firmware turns the valve off when the sensed voltage exceeds 0.1 V (1.0 A, twice the coil current); a shorted coil cable then no longer holds the rail across Q_V2 until F1 trips. R_SH2 dissipates 0.225 W at 1.5 A, against its 1 W rating."
       "Load: 12 V DC solenoid, coil current at most 0.5 A. Same checks as valve 1: MOSFET, flyback diode and PWR12_NODE tracks carry 0.5 A."
-      "R_SN2 100 ohm in series with C_SN2 10 nF is an RC snubber across the valve 2 coil connector. TP_V2 probes VALVE2_SW."
     }
   }
 
@@ -158,14 +153,15 @@ board "irrigation_controller" {
   // ---- Flow meter -----------------------------------------------------------------------------
   group "FLOW" color "#0e7490" {
     component J_FLOW: connector "jst_ph_3pin" { placement_hint { edge: bottom priority: hard } }
+    component R_FSUP: resistor "r_generic_1206" value "100"
     component R_FPU: resistor "r_generic_0603" value "10k"
     component R_FS: resistor "r_generic_0603" value "2.2k"
     component D_FZ: diode "d_zener_3v3"
-    component C_FL: capacitor "c_generic_0603" value "10nF"
+    component C_FL: capacitor "c_generic_0603" value "1nF"
     component TP_FLOW: testpoint "testpoint_pad_1_5"
     component D_ESD_FL: diode "smaj15a_tvs" { placement_hint { near: "J_FLOW" priority: hard } }
     notes "" {
-      "J_FLOW pin1 +12V_VALVE sensor supply, pin2 GND, pin3 pulse. Open-collector assumed; 3.3 V zener D_FZ (cathode on FLOW_PULSE, anode on GND) behind R_FS 2.2 k clamps a push-pull output to the STM32G030 input range. Current at a 13.0 V sensor output: (13.0 - 3.3) / 2.2 k = 4.41 mA (12 V: 3.95 mA), about 3.3 V x 4.41 mA = 14.5 mW in the zener, far below a 500 mW SOD-123 zener class rating (exact rating needs datasheet sourcing). With the line open the 10 k pull-up R_FPU on +3V3 holds it at 3.3 V, so R_FPU adds at most 3.3 V / 10 k = 0.33 mA."
+      "J_FLOW pin1 sensor supply from +12V_VALVE through R_FSUP 100 ohm 1206 (limits a crushed-cable short to about 0.12 A; a Hall meter draws 5 to 15 mA, so the drop is under 1.5 V), pin2 GND, pin3 pulse. Open-collector assumed; 3.3 V zener D_FZ (cathode on FLOW_PULSE, anode on GND) behind R_FS 2.2 k clamps a push-pull output to the STM32G030 input range. Current at a 13.0 V sensor output: (13.0 - 3.3) / 2.2 k = 4.41 mA (12 V: 3.95 mA), about 3.3 V x 4.41 mA = 14.5 mW in the zener, far below a 500 mW SOD-123 zener class rating (exact rating needs datasheet sourcing). With the line open the 10 k pull-up R_FPU on +3V3 holds it at 3.3 V, so R_FPU adds at most 3.3 V / 10 k = 0.33 mA."
     }
   }
 
@@ -193,24 +189,22 @@ board "irrigation_controller" {
     component R_PWR: resistor "r_generic_0603" value "680"
     component D_VALVE: led "led_amber_0603"
     component R_LV: resistor "r_generic_0603" value "680"
-    component R_N3: resistor "r_generic_0603" value "2.2k"
-    component D_N1: led "led_amber_0603"
+    component R_12V: resistor "r_generic_0603" value "2.2k"
+    component D_12V: led "led_amber_0603"
     notes "" {
       "D_PWR lit when +3V3 is present. D_VALVE lit when firmware commands either valve on."
-      "D_N1 lit when +12V_VALVE is present (R_N3)."
-      "LED currents are I = (V - Vf) / R, with Vf from the LED datasheets: Lite-On LTST-C190KGKT 1.9 to 2.4 V at 20 mA (green LED D_PWR), KENTO KT-0603Y 2.4 V (amber LEDs D_VALVE and D_N1, from its LCSC listing). D_PWR, R_PWR 680 on +3V3: 1.3 to 2.1 mA, at most 4.85 mA with Vf = 0. D_VALVE, R_LV 680, driven from MCU pin PA7 at 3.3 V: 1.3 mA, at most 4.85 mA with Vf = 0; the STM32G030 datasheet (DS12991, Table 19) limits the current sourced by any I/O pin to 15 mA. D_N1, R_N3 2.2 k on +12V_VALVE: (13.0 V - 2.4 V) / 2.2 k = 4.8 mA, 51 mW in R_N3, and at most 13.0 V / 2.2 k = 5.9 mA, 77 mW with Vf = 0, against the 100 mW of the 0603 UNI-ROYAL 0603WAF resistor."
+      "D_12V lit when +12V_VALVE is present (R_12V)."
+      "LED currents are I = (V - Vf) / R, with Vf from the LED datasheets: Lite-On LTST-C190KGKT 1.9 to 2.4 V at 20 mA (green LED D_PWR), KENTO KT-0603Y 2.4 V (amber LEDs D_VALVE and D_12V, from its LCSC listing). D_PWR, R_PWR 680 on +3V3: 1.3 to 2.1 mA, at most 4.85 mA with Vf = 0. D_VALVE, R_LV 680, driven from MCU pin PA7 at 3.3 V: 1.3 mA, at most 4.85 mA with Vf = 0; the STM32G030 datasheet (DS12991, Table 19) limits the current sourced by any I/O pin to 15 mA. D_12V, R_12V 2.2 k on +12V_VALVE: (13.0 V - 2.4 V) / 2.2 k = 4.8 mA, 51 mW in R_12V, and at most 13.0 V / 2.2 k = 5.9 mA, 77 mW with Vf = 0, against the 100 mW of the 0603 UNI-ROYAL 0603WAF resistor."
     }
   }
 
   group "TEST POINTS AND MOUNTING" color "#475569" {
-    component TP_N1: testpoint "testpoint_pad_1_5"
-    component TP_N2: testpoint "testpoint_pad_1_5"
-    component H1: mounting_hole "mounting_hole_m2_5" { placement_hint { region: top_left priority: hard } }
-    component H2: mounting_hole "mounting_hole_m2_5" { placement_hint { region: top_right priority: hard } }
-    component H3: mounting_hole "mounting_hole_m2_5" { placement_hint { region: bottom_left priority: hard } }
-    component H4: mounting_hole "mounting_hole_m2_5" { placement_hint { region: bottom_right priority: hard } }
+    component H1: mounting_hole "mounting_hole_m2_5_clearance" { placement_hint { region: top_left priority: hard } }
+    component H2: mounting_hole "mounting_hole_m2_5_clearance" { placement_hint { region: top_right priority: hard } }
+    component H3: mounting_hole "mounting_hole_m2_5_clearance" { placement_hint { region: bottom_left priority: hard } }
+    component H4: mounting_hole "mounting_hole_m2_5_clearance" { placement_hint { region: bottom_right priority: hard } }
     notes "" {
-      "TP_N1 on +3V3, TP_N2 on GND."
+      "Test points TP_3V3 and TP_GND carry the fixture contacts."
       "Four M2.5 mounting holes at the corners."
     }
   }
@@ -226,15 +220,10 @@ board "irrigation_controller" {
     U4.GND U4.ADR_SEL C_U4.p2 U5.vss U5.a0 U5.a1 U5.a2 U5.wp C_U5.p2 J_I2C.p1
     D_PWR.cathode D_VALVE.cathode
 
-    D_N1.cathode
-
- TP_N2.p1
-
+    D_12V.cathode
 
   }
-  net "SNUB2" class "SIG" { R_SN2.p2 C_SN2.p1 }
-  net "SNUB1" class "SIG" { R_SN1.p2 C_SN1.p1 }
-  net "LED_N12_A" class "SIG" { R_N3.p2 D_N1.anode }
+  net "LED_12V_A" class "SIG" { R_12V.p2 D_12V.anode }
   net "VIN_12V_RAW" class "PWR12" { J1.p1 F1.p1 }
   net "VIN_FUSED" class "PWR12_IN" { F1.p2 Q1.s1 Q1.s2 Q1.s3 U_IDEAL.anode U_IDEAL.en C_VCAP.p2 C_VIN.p1 D_TVS.cathode TP_VIN.p1 }
   net "Q1_GATE" class "SIG" { Q1.g U_IDEAL.gate }
@@ -242,10 +231,11 @@ board "irrigation_controller" {
   net "+12V_VALVE" class "PWR12_VALVE" {
     Q1.d U_IDEAL.cathode C_BULK.p1 TP_12V.p1
     C_IN1.p1 C_IN2.p1 U1.in R_EN.p1
-    J_VALVE1.p1 D_FLY1.cathode J_VALVE2.p1 D_FLY2.cathode J_FLOW.p1
-    R_N3.p1
- R_SN1.p1 R_SN2.p1
+    J_VALVE1.p1 D_FLY1.cathode J_VALVE2.p1 D_FLY2.cathode R_FSUP.p1
+    R_12V.p1
+
   }
+  net "FLOW_SUPPLY" class "SIG" { R_FSUP.p2 J_FLOW.p1 }
   net "BUCK_EN" class "SIG" { U1.en R_EN.p2 }
   net "BUCK_SW" class "PWR12_NODE" { U1.sw C_BS.p2 L1.p1 }
   net "BUCK_BS" class "SIG" { U1.bs C_BS.p1 }
@@ -259,8 +249,6 @@ board "irrigation_controller" {
  R_FPU.p1
     U4.VDD C_U4.p1 U5.vcc C_U5.p1 R_SDA.p1 R_SCL.p1 J_I2C.p2
     R_PWR.p1 D_ESD_S1.vcc D_ESD_S2.vcc D_ESD_I2C.vcc
-
- TP_N1.p1
 
   }
 
@@ -276,12 +264,12 @@ board "irrigation_controller" {
   net "VALVE1_GATE_Q" class "SIG" { R_G1.p2 Q_V1.g R_PD1.p1 }
   net "VALVE1_ISENSE" class "PWR12_NODE" { Q_V1.s R_SH1.p1 R_IS1.p1 }
   net "VALVE1_IS_ADC" class "SIG" { R_IS1.p2 C_IS1.p1 U2.PA1 }
-  net "VALVE1_SW" class "PWR12_NODE" { Q_V1.d D_FLY1.anode J_VALVE1.p2 C_SN1.p2 TP_V1.p1 }
+  net "VALVE1_SW" class "PWR12_NODE" { Q_V1.d D_FLY1.anode J_VALVE1.p2 TP_V1.p1 }
   net "VALVE2_GATE" class "SIG" { U2.PB4 R_G2.p1 }
   net "VALVE2_GATE_Q" class "SIG" { R_G2.p2 Q_V2.g R_PD2.p1 }
   net "VALVE2_ISENSE" class "PWR12_NODE" { Q_V2.s R_SH2.p1 R_IS2.p1 }
   net "VALVE2_IS_ADC" class "SIG" { R_IS2.p2 C_IS2.p1 U2.PA0 }
-  net "VALVE2_SW" class "PWR12_NODE" { Q_V2.d D_FLY2.anode J_VALVE2.p2 C_SN2.p2 TP_V2.p1 }
+  net "VALVE2_SW" class "PWR12_NODE" { Q_V2.d D_FLY2.anode J_VALVE2.p2 TP_V2.p1 }
 
   // Soil 1: the probe is driven with alternating polarity from two GPIOs (PA4, PA8) through 10 k, and both probe nodes are sampled (PA2, PB0)
   net "SOIL1_DRV_A" class "SIG" { U2.PA4 R_S1.p1 }

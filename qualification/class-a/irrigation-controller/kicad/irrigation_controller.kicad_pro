@@ -185,6 +185,7 @@
       "/BUCK_COMPC": "SIG",
       "/BUCK_SS": "SIG",
       "/BUCK_SW": "PWR12_NODE",
+      "/FLOW_IN": "SIG",
       "/NRST": "SIG",
       "/OSC_IN": "SIG",
       "/OSC_OUT": "SIG",
@@ -207,11 +208,12 @@
       "BUCK_SW": "PWR12_NODE",
       "FLOW_IN": "SIG",
       "FLOW_PULSE": "SIG",
+      "FLOW_SUPPLY": "SIG",
       "GND": "Ground",
       "I2C_SCL": "SIG",
       "I2C_SDA": "SIG",
       "ID_VCAP": "SIG",
-      "LED_N12_A": "SIG",
+      "LED_12V_A": "SIG",
       "LED_PWR_A": "SIG",
       "LED_VALVE_A": "SIG",
       "LED_VALVE_DRV": "SIG",
@@ -219,8 +221,6 @@
       "OSC_IN": "SIG",
       "OSC_OUT": "SIG",
       "Q1_GATE": "SIG",
-      "SNUB1": "SIG",
-      "SNUB2": "SIG",
       "SOIL1_A": "SIG",
       "SOIL1_ADC_A": "SIG",
       "SOIL1_ADC_B": "SIG",
@@ -316,6 +316,10 @@
       {
         "netclass": "SIG",
         "pattern": "/*/SOIL2_B"
+      },
+      {
+        "netclass": "SIG",
+        "pattern": "/*/FLOW_IN"
       }
     ]
   },

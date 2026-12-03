@@ -6,8 +6,9 @@ lifecycle = "active"
 signed_by = []
 substitutes = []
 mpn = "SMAJ13A"
+lcsc_pn = "C148214"
 required_decoupling = []
-kicad_symbol = "Device:D_Zener"
+kicad_symbol = "Device:D_TVS"
 kicad_footprint = "Diode_SMD:D_SMA"
 
 [[pins]]
@@ -23,6 +24,9 @@ number = "2"
 electrical_type = "passive"
 capabilities = []
 required = false
+
+[operating_conditions]
+max_voltage_v = 13.0
 
 [footprint_dimensions]
 width_mm = 6.5
