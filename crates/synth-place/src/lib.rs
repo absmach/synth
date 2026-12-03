@@ -2665,10 +2665,24 @@ fn spread_edge_connectors(
         for (i, start, len) in spans {
             let start = (start - overflow.max(0)).max(lo);
             let centre = start + len / 2;
+            // Seat the connector on its edge. A connector the scaling left a
+            // few millimetres inside is no longer an edge breakout, and the
+            // visual review sends the whole placement back to the default path.
+            let depth = extent(&seed.components[i], !along_y) / 2;
             if along_y {
                 seed.components[i].center.y_nm = centre;
+                seed.components[i].center.x_nm = if side == 0 {
+                    declared.min.x_nm + depth
+                } else {
+                    declared.max.x_nm - depth
+                };
             } else {
                 seed.components[i].center.x_nm = centre;
+                seed.components[i].center.y_nm = if side == 2 {
+                    declared.min.y_nm + depth
+                } else {
+                    declared.max.y_nm - depth
+                };
             }
         }
     }
