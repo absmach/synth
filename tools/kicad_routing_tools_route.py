@@ -43,6 +43,11 @@ ESCAPE_FAILED = 4
 
 # Engine via penalty for the first attempt; its own default is 75.
 KEEP_LAYER_VIA_COST = 1000
+# The largest drill a laser makes (JLCPCB HDI: 0.075 to 0.125 mm, 0.10 mm by
+# default). An under-pad escape at or under it is a stack of blind microvias,
+# which Synth's own helper places (#432); a wider drill is a mechanical via and
+# the engine's under-pad fanout's to make.
+LASER_DRILL_MAX_MM = 0.15
 
 
 def _plane_zones(board: Path) -> list[tuple[str, str]]:
@@ -246,9 +251,17 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
         current = poured
 
     # A two-row fine-pitch connector is escaped by Synth's own dogbone helper
-    # (#433); every other package by the engine's fanout.
+    # (#433), and an under-pad escape on a laser drill by the same helper's
+    # blind-microvia mode (#432): the engine's under-pad fanout writes through
+    # vias, and refuses one wider than a 0.2 mm DF40 pad. Every other package
+    # goes to the engine's fanout.
     dogbone = Path(__file__).with_name("connector_fanout.py")
-    if any(m != "connector_dogbone" for _, m, _ in plan) and not fanout.is_file():
+    laser = bool(via_drill) and via_drill <= LASER_DRILL_MAX_MM + 1e-9
+
+    def ours(method: str) -> bool:
+        return method == "connector_dogbone" or (method == "underpad" and laser)
+
+    if any(not ours(m) for _, m, _ in plan) and not fanout.is_file():
         raise RuntimeError(
             f"escaping {escaping} needs bga_fanout.py, which is not under "
             f"{repo}; the escape cannot run"
@@ -258,7 +271,7 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
     for index, (refdes, want_method, want_layers) in enumerate(plan):
         fanned = board.with_suffix(f".fanned{index}.kicad_pcb")
         fanned.unlink(missing_ok=True)
-        if want_method == "connector_dogbone":
+        if ours(want_method):
             # Microvias in the channel between the rows, then the general
             # router takes the board. Its own sizes (0.25/0.1 mm) unless the
             # net class declared the escape via.
@@ -273,6 +286,8 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
                 command.extend(want_layers)
             if via_size and via_drill:
                 command.extend(("--via-size", str(via_size), "--via-drill", str(via_drill)))
+            if want_method == "underpad":
+                command.append("--under-pad")
         else:
             command = [
                 python, str(fanout), str(current),
@@ -591,8 +606,10 @@ def main() -> int:
         pinned_base = [
             "--ordering", args.ordering,
             "--escalation", args.escalation,
+            # The board's via-in-pad permission is for its declared escape,
+            # which has already run: the pinned pass keeps its vias off pads.
             "--same-net-pad-clearance",
-            str(-1 if args.allow_via_in_pad else args.same_net_pad_clearance),
+            str(args.same_net_pad_clearance),
             "--fab-tier", args.fab_tier,
         ]
         if args.fab_overrides:
@@ -622,8 +639,12 @@ def main() -> int:
         str(stats),
         "--escalation",
         args.escalation,
+        # `requires via_in_pad` permits the declared escape, not every via the
+        # general router places (#432): left at -1, it dropped 95 vias into
+        # the pads of a regulator and passives on the CM4 carrier. The escape
+        # stage above has the permission; the router never does.
         "--same-net-pad-clearance",
-        str(-1 if args.allow_via_in_pad else args.same_net_pad_clearance),
+        str(args.same_net_pad_clearance),
         "--fab-tier",
         args.fab_tier,
     ]

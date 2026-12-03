@@ -257,22 +257,19 @@ pub fn build_command(
         } else {
             options.fab_tier.clone()
         },
-        // Via-in-pad is expressed as a clearance sentinel by the engine,
-        // not as its own flag, so the adapter maps the policy decision onto
-        // that encoding here rather than leaking a second meaning.
+        // The general router keeps its vias off every pad, whatever the board
+        // declared (#432). `requires via_in_pad` permits the declared escape;
+        // passed to the router as the engine's `-1` sentinel it also let the
+        // maze router drop vias into any pad it liked, which put 95 of them
+        // into the pads of a regulator and passives on the CM4 carrier.
         "--same-net-pad-clearance".to_string(),
-        if request.policy.allow_via_in_pad {
-            "-1".to_string()
-        } else {
-            format!("{:.4}", options.same_net_pad_clearance_mm)
-        },
+        format!("{:.4}", options.same_net_pad_clearance_mm),
     ];
-    // That sentinel reaches the general router only. The escape stage runs
-    // before it and decides on its own whether to put a via under a pad, so
-    // the permission has to arrive as the permission rather than as a
-    // clearance encoding the adapter happens to understand. Without it the
-    // fanout escaped under-pad on every dense grid, including boards that
-    // never declared `requires via_in_pad` and tiers that cannot fill one.
+    // The permission reaches the escape stage alone, as the permission. The
+    // escape runs before the router and decides whether to put a via under a
+    // pad; without the flag the fanout escaped under-pad on every dense grid,
+    // including boards that never declared `requires via_in_pad` and tiers
+    // that cannot fill one.
     if request.policy.allow_via_in_pad {
         args.push("--allow-via-in-pad".to_string());
     }
@@ -1364,8 +1361,11 @@ mod tests {
         }
     }
 
+    /// absmach/synth#432: `requires via_in_pad` permits the declared escape,
+    /// so it reaches the escape stage as `--allow-via-in-pad`; the general
+    /// router keeps the positive same-net pad clearance either way.
     #[test]
-    fn via_in_pad_is_encoded_as_the_engines_clearance_sentinel() {
+    fn via_in_pad_permits_the_escape_and_never_the_general_router() {
         let permissive = RouteRequest {
             policy: FabricationPolicy {
                 allow_via_in_pad: true,
@@ -1373,7 +1373,10 @@ mod tests {
             },
             ..request()
         };
-        assert!(argv(&permissive).contains("--same-net-pad-clearance -1"));
+        let args = argv(&permissive);
+        assert!(args.contains("--allow-via-in-pad"), "{args}");
+        assert!(args.contains("--same-net-pad-clearance 0.1000"), "{args}");
+        assert!(!args.contains("--same-net-pad-clearance -1"), "{args}");
 
         let strict = request();
         assert!(argv(&strict).contains("--same-net-pad-clearance 0.1000"));
