@@ -13,8 +13,6 @@
 
 #![cfg(unix)]
 
-#[path = "support/registry_isolation.rs"]
-mod registry_isolation;
 mod stub_router;
 
 #[path = "../../synth-sim/tests/support/real_ngspice.rs"]
@@ -55,7 +53,7 @@ fn mounting_holes_sit_one_per_corner_and_keep_a_rim_inside_edge_cuts() {
     let out = dir.join("out");
     // The stub's copper does not pass DRC, so the export exits non-zero. The
     // unrouted placement is still written, and that is what this reads.
-    registry_isolation::synth()
+    stub_router::registry_isolation::synth()
         .args(["export-kicad", source, "--router", "free-routing", "--out"])
         .arg(&out)
         .envs(router.envs())
@@ -142,7 +140,7 @@ fn net_of(ir: &serde_json::Value, refdes: &str, pin_name: &str) -> String {
 
 #[test]
 fn the_cm4_pin_map_matches_the_datasheet_tables() {
-    let output = registry_isolation::synth()
+    let output = stub_router::registry_isolation::synth()
         .args(["dump-ir", SOURCE])
         .output()
         .expect("run synth dump-ir");
@@ -184,7 +182,7 @@ fn the_cm4_pin_map_matches_the_datasheet_tables() {
 
 #[test]
 fn the_gpio_header_is_the_raspberry_pi_40_pin_map() {
-    let output = registry_isolation::synth()
+    let output = stub_router::registry_isolation::synth()
         .args(["dump-ir", SOURCE])
         .output()
         .expect("run synth dump-ir");
@@ -223,7 +221,7 @@ fn the_gpio_header_is_the_raspberry_pi_40_pin_map() {
 
 #[test]
 fn the_qualification_review_defects_stay_fixed() {
-    let output = registry_isolation::synth()
+    let output = stub_router::registry_isolation::synth()
         .args(["dump-ir", SOURCE])
         .output()
         .expect("run synth dump-ir");
@@ -275,7 +273,7 @@ fn pcb_only_export_writes_the_pcb_without_a_schematic() {
     let router = stub_router::install(&dir);
 
     let out = dir.join("out");
-    registry_isolation::synth()
+    stub_router::registry_isolation::synth()
         .args([
             "export-kicad",
             SOURCE,
@@ -336,7 +334,7 @@ fn the_synth_erc_triage_is_pinned() {
     let scratch = SimScratch::new("erc-triage");
     let xdg = scratch.join("xdg");
     std::fs::create_dir_all(&xdg).expect("xdg dir");
-    let output = registry_isolation::synth()
+    let output = stub_router::registry_isolation::synth()
         .args(["validate", "--format", "json", SOURCE])
         .env("XDG_DATA_HOME", &xdg)
         .output()
@@ -429,7 +427,7 @@ impl Drop for SimScratch {
 fn run_sim(scratch: &Path, design: &Path) -> Output {
     let xdg = scratch.join("xdg");
     std::fs::create_dir_all(&xdg).expect("xdg dir");
-    let mut command = registry_isolation::synth();
+    let mut command = stub_router::registry_isolation::synth();
     command.args(["sim"]).arg(design).env("XDG_DATA_HOME", &xdg);
     if let Some(ngspice) = real_ngspice::real_ngspice() {
         command.env("NGSPICE", ngspice);
