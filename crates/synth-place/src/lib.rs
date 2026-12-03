@@ -207,7 +207,7 @@ pub fn courtyard_center_from_origin(
     rotation: Rotation,
     layer: Layer,
 ) -> Point {
-    courtyard_center_from_origin_on_layer(part, origin, rotation, Layer::Top)
+    courtyard_center_from_origin_on_layer(part, origin, rotation, layer)
 }
 
 /// [`courtyard_center_from_origin`] for a footprint on `layer`.
