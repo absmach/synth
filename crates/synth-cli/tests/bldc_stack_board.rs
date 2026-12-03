@@ -2,10 +2,9 @@
 
 //! SYN-408: the two boards of the BLDC stack must agree through J_B2B.
 //!
-//! The good mapping reports every one of the 20 pins matched, each negative
-//! variant is rejected, and the two placement sidecars put the J_B2B connector
-//! at the same inset from each board's right edge; the power board is wider,
-//! so the absolute x differs. The mounting holes are board-local.
+//! The good mapping reports every one of the 20 pins matched, and each
+//! negative mapping (swapped pins, a dropped pin, a 12 V pin on a 3.3 V pin)
+//! is rejected.
 
 #![cfg(unix)]
 
