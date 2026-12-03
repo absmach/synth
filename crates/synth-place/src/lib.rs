@@ -10575,6 +10575,7 @@ fn legalize_continuous(
             }
         })
         .collect();
+    separate_frozen_pairs(board, &mut placement, &sizes, frozen, usable, gap_mm);
     clamp_free(&mut placement, &sizes, frozen, usable);
     for _ in 0..4 {
         let clear = separate_overlaps(&mut placement, &sizes, frozen);
@@ -10598,6 +10599,91 @@ fn legalize_continuous(
         });
     }
     Ok(placement)
+}
+
+/// Slide a frozen connector clear of a frozen part it overlaps.
+///
+/// RePlAce holds connectors, mounting holes and hard-region parts at their
+/// anchors, and the legalizer may not move them, so two anchors that overlap
+/// can never be resolved by it. When a connector or jack is one of the pair it
+/// is the part that gives way: it moves along the shorter of the two axes, by
+/// just enough to clear the other courtyard, as long as it stays inside the
+/// usable area. Two frozen parts that are neither are left for the legalizer
+/// to report.
+fn separate_frozen_pairs(
+    board: &Board,
+    placement: &mut Placement,
+    sizes: &[(f64, f64)],
+    frozen: &[bool],
+    usable: Rect,
+    gap_mm: f64,
+) {
+    let gap = mm_to_nm(gap_mm);
+    let connector: Vec<bool> = placement
+        .components
+        .iter()
+        .map(|placed| {
+            board
+                .component(placed.id)
+                .is_some_and(|c| matches!(c.kind.as_str(), "connector" | "jack"))
+        })
+        .collect();
+    let is_connector = |index: usize| connector[index];
+    for _ in 0..16 {
+        let mut pair = None;
+        'search: for first in 0..placement.components.len() {
+            if !frozen[first] {
+                continue;
+            }
+            for second in (first + 1)..placement.components.len() {
+                if !frozen[second] {
+                    continue;
+                }
+                let a = rotated_courtyard_rect(&placement.components[first], sizes[first]);
+                let b = rotated_courtyard_rect(&placement.components[second], sizes[second]);
+                if a.intersects(&b) {
+                    pair = Some((first, second));
+                    break 'search;
+                }
+            }
+        }
+        let Some((first, second)) = pair else {
+            return;
+        };
+        let (still, mover) = if is_connector(second) {
+            (first, second)
+        } else if is_connector(first) {
+            (second, first)
+        } else {
+            return;
+        };
+        let fixed = rotated_courtyard_rect(&placement.components[still], sizes[still]);
+        let moving = rotated_courtyard_rect(&placement.components[mover], sizes[mover]);
+        let shifts = [
+            (fixed.max.x_nm - moving.min.x_nm + gap, 0),
+            (-(moving.max.x_nm - fixed.min.x_nm + gap), 0),
+            (0, fixed.max.y_nm - moving.min.y_nm + gap),
+            (0, -(moving.max.y_nm - fixed.min.y_nm + gap)),
+        ];
+        let best = shifts
+            .into_iter()
+            .filter(|&(dx, dy)| {
+                let moved = Rect::new(
+                    Point::new(moving.min.x_nm + dx, moving.min.y_nm + dy),
+                    Point::new(moving.max.x_nm + dx, moving.max.y_nm + dy),
+                );
+                moved.min.x_nm >= usable.min.x_nm
+                    && moved.min.y_nm >= usable.min.y_nm
+                    && moved.max.x_nm <= usable.max.x_nm
+                    && moved.max.y_nm <= usable.max.y_nm
+            })
+            .min_by_key(|&(dx, dy)| dx.abs() + dy.abs());
+        let Some((dx, dy)) = best else {
+            return;
+        };
+        placement.components[mover].center.x_nm += dx;
+        placement.components[mover].center.y_nm += dy;
+    }
 }
 
 fn legalizer_overlaps(placement: &Placement, sizes: &[(f64, f64)]) -> Option<(usize, usize)> {

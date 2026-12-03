@@ -876,8 +876,17 @@ fn place_for_export_warned(
                 return Ok((placement, Vec::new()));
             }
             // The solver already named its reason; its sweep is not the
-            // export's default placement, so take that path below.
-            Ok((_, true)) => {}
+            // export's default placement, so take that path first. When that
+            // path cannot place the board but the sweep could, the sweep is
+            // still a legal placement and beats failing the export.
+            Ok((swept, true)) => {
+                if let Ok(default) = place_for_export_default_warned(board, sidecar) {
+                    return Ok(default);
+                }
+                let mut placement = swept;
+                synth_place::finish_outline(board, &mut placement);
+                return Ok((placement, Vec::new()));
+            }
             Err(error) => {
                 eprintln!("REPLACE fallback: {error}; using the default export placement");
             }
