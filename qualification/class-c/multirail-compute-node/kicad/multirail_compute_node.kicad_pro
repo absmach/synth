@@ -200,7 +200,6 @@
       "/BOOT": "BUCK_SW",
       "/CC1": "SIG_SLOW",
       "/CC2": "SIG_SLOW",
-      "/CT": "SIG_SLOW",
       "/DC_IN": "PWR",
       "/FB": "SIG_SLOW",
       "/GPIO_A": "SIG_SLOW",
@@ -302,10 +301,6 @@
       {
         "netclass": "SIG_SLOW",
         "pattern": "/*/SEQ_ON"
-      },
-      {
-        "netclass": "SIG_SLOW",
-        "pattern": "/*/CT"
       },
       {
         "netclass": "SIG_SLOW",

@@ -4,7 +4,7 @@ fit_sheet = false
 
 [components.J2]
 x = 4.50
-y = 12.41
+y = 12.14
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -12,8 +12,8 @@ dx = 0.0
 dy = 0.0
 
 [components.F1]
-x = 5.55
-y = 19.14
+x = 5.43
+y = 18.82
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -21,8 +21,8 @@ dx = 0.0
 dy = 0.0
 
 [components.D1]
-x = 12.45
-y = 18.93
+x = 12.32
+y = 18.66
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -30,8 +30,8 @@ dx = 0.0
 dy = 0.0
 
 [components.D2]
-x = 11.64
-y = 13.51
+x = 11.49
+y = 13.22
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -40,7 +40,7 @@ dy = 0.0
 
 [components.J1]
 x = 4.90
-y = 32.13
+y = 31.43
 rotation = 270
 source = "agent"
 priority = "hard"
@@ -48,8 +48,8 @@ dx = 0.0
 dy = 0.0
 
 [components.F2]
-x = 6.96
-y = 24.55
+x = 6.81
+y = 23.82
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -57,8 +57,8 @@ dx = 0.0
 dy = 0.0
 
 [components.D3]
-x = 12.55
-y = 22.15
+x = 12.88
+y = 28.94
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -66,8 +66,8 @@ dx = 0.0
 dy = 0.0
 
 [components.D4]
-x = 12.66
-y = 25.35
+x = 12.59
+y = 22.61
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -75,8 +75,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R11]
-x = 2.22
-y = 23.96
+x = 2.27
+y = 9.34
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -84,8 +84,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R12]
-x = 12.00
-y = 33.95
+x = 11.95
+y = 33.42
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -93,8 +93,8 @@ dx = 0.0
 dy = 0.0
 
 [components.D11]
-x = 17.87
-y = 29.56
+x = 17.48
+y = 28.92
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -102,8 +102,8 @@ dx = 0.0
 dy = 0.0
 
 [components.D12]
-x = 12.12
-y = 29.15
+x = 12.16
+y = 26.54
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -112,7 +112,7 @@ dy = 0.0
 
 [components.D5]
 x = 3.48
-y = 38.80
+y = 38.03
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -120,8 +120,8 @@ dx = 0.0
 dy = 0.0
 
 [components.D6]
-x = 7.05
-y = 38.71
+x = 7.04
+y = 38.01
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -129,8 +129,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C30]
-x = 12.21
-y = 36.89
+x = 12.24
+y = 36.09
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -139,8 +139,8 @@ dy = 0.0
 
 [components.TP6]
 layer = "bottom"
-x = 12.03
-y = 34.31
+x = 19.70
+y = 38.56
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -148,8 +148,8 @@ dx = 0.0
 dy = 0.0
 
 [components.U1]
-x = 16.65
-y = 7.11
+x = 16.15
+y = 6.81
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -157,8 +157,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C1]
-x = 17.11
-y = 2.93
+x = 13.80
+y = 1.89
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -166,8 +166,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C2]
-x = 19.19
-y = 11.31
+x = 19.07
+y = 11.06
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -175,8 +175,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C3]
-x = 18.33
-y = 13.57
+x = 18.23
+y = 13.28
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -185,8 +185,8 @@ dy = 0.0
 
 [components.TP1]
 layer = "bottom"
-x = 13.80
-y = 4.75
+x = 11.05
+y = 4.65
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -195,8 +195,8 @@ dy = 0.0
 
 [components.TP7]
 layer = "bottom"
-x = 18.13
-y = 2.92
+x = 17.74
+y = 2.86
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -204,8 +204,8 @@ dx = 0.0
 dy = 0.0
 
 [components.L1]
-x = 24.18
-y = 5.96
+x = 23.65
+y = 5.53
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -213,8 +213,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C4]
-x = 30.21
-y = 6.13
+x = 29.67
+y = 6.04
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -222,8 +222,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C5]
-x = 33.98
-y = 6.10
+x = 33.38
+y = 6.11
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -232,8 +232,8 @@ dy = 0.0
 
 [components.TP2]
 layer = "bottom"
-x = 30.11
-y = 6.64
+x = 28.53
+y = 2.07
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -241,8 +241,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C6]
-x = 11.09
-y = 8.89
+x = 10.65
+y = 8.70
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -250,8 +250,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C7]
-x = 21.23
-y = 1.57
+x = 18.34
+y = 2.13
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -259,8 +259,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R1]
-x = 7.78
-y = 9.09
+x = 7.33
+y = 8.61
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -268,8 +268,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R2]
-x = 23.13
-y = 17.57
+x = 22.56
+y = 17.26
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -277,8 +277,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R3]
-x = 20.77
-y = 15.51
+x = 20.12
+y = 15.17
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -286,8 +286,8 @@ dx = 0.0
 dy = 0.0
 
 [components.U2]
-x = 18.36
-y = 20.45
+x = 18.26
+y = 20.01
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -295,8 +295,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C8]
-x = 16.86
-y = 23.23
+x = 20.89
+y = 23.13
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -304,8 +304,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C9]
-x = 19.85
-y = 17.57
+x = 19.22
+y = 17.19
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -314,8 +314,8 @@ dy = 0.0
 
 [components.TP3]
 layer = "bottom"
-x = 21.91
-y = 20.05
+x = 21.86
+y = 19.54
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -323,8 +323,8 @@ dx = 0.0
 dy = 0.0
 
 [components.U5]
-x = 17.37
-y = 26.41
+x = 16.99
+y = 25.84
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -332,8 +332,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C12]
-x = 20.13
-y = 23.23
+x = 17.30
+y = 22.93
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -341,8 +341,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C14]
-x = 21.67
-y = 25.92
+x = 21.20
+y = 25.36
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -350,8 +350,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C13]
-x = 21.25
-y = 28.86
+x = 20.89
+y = 28.23
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -359,8 +359,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R16]
-x = 23.07
-y = 34.92
+x = 20.61
+y = 36.32
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -368,8 +368,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C17]
-x = 18.21
-y = 31.55
+x = 20.91
+y = 30.07
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -378,8 +378,8 @@ dy = 0.0
 
 [components.TP9]
 layer = "bottom"
-x = 19.59
-y = 23.36
+x = 19.16
+y = 22.85
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -387,8 +387,8 @@ dx = 0.0
 dy = 0.0
 
 [components.U3]
-x = 18.40
-y = 34.31
+x = 18.00
+y = 33.56
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -396,8 +396,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C10]
-x = 14.20
-y = 31.67
+x = 13.89
+y = 31.38
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -405,8 +405,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C11]
-x = 22.46
-y = 32.86
+x = 22.07
+y = 32.15
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -415,8 +415,8 @@ dy = 0.0
 
 [components.TP4]
 layer = "bottom"
-x = 24.09
-y = 35.41
+x = 23.57
+y = 35.64
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -424,8 +424,8 @@ dx = 0.0
 dy = 0.0
 
 [components.U4]
-x = 27.06
-y = 32.13
+x = 26.75
+y = 32.62
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -433,8 +433,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C16]
-x = 24.51
-y = 29.37
+x = 24.18
+y = 28.73
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -442,8 +442,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C15]
-x = 30.92
-y = 30.41
+x = 30.60
+y = 30.10
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -452,8 +452,8 @@ dy = 0.0
 
 [components.TP5]
 layer = "bottom"
-x = 27.91
-y = 29.20
+x = 27.30
+y = 28.57
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -461,8 +461,8 @@ dx = 0.0
 dy = 0.0
 
 [components.U6]
-x = 33.55
-y = 21.90
+x = 32.82
+y = 21.42
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -470,8 +470,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C24]
-x = 29.48
-y = 8.48
+x = 28.85
+y = 4.06
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -479,8 +479,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C20]
-x = 34.51
-y = 13.51
+x = 33.96
+y = 9.22
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -488,8 +488,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C23]
-x = 26.61
-y = 25.22
+x = 25.83
+y = 24.67
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -497,8 +497,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C21]
-x = 36.23
-y = 28.10
+x = 35.58
+y = 27.63
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -506,8 +506,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C22]
-x = 37.78
-y = 15.66
+x = 36.46
+y = 13.38
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -515,8 +515,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C25]
-x = 31.39
-y = 28.34
+x = 30.85
+y = 27.87
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -524,8 +524,8 @@ dx = 0.0
 dy = 0.0
 
 [components.Y1]
-x = 25.96
-y = 22.05
+x = 25.25
+y = 21.71
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -533,8 +533,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C26]
-x = 26.58
-y = 19.14
+x = 25.86
+y = 18.87
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -542,8 +542,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C27]
-x = 26.46
-y = 27.04
+x = 25.88
+y = 26.45
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -551,8 +551,8 @@ dx = 0.0
 dy = 0.0
 
 [components.SW1]
-x = 27.60
-y = 13.00
+x = 27.00
+y = 12.52
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -560,8 +560,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C28]
-x = 33.14
-y = 8.57
+x = 36.86
+y = 7.19
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -569,8 +569,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R9]
-x = 34.47
-y = 11.31
+x = 33.92
+y = 11.06
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -578,8 +578,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R10]
-x = 34.48
-y = 15.51
+x = 33.83
+y = 15.17
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -587,8 +587,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R13]
-x = 37.81
-y = 13.89
+x = 37.39
+y = 10.01
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -596,8 +596,8 @@ dx = 0.0
 dy = 0.0
 
 [components.J3]
-x = 33.34
-y = 3.03
+x = 32.34
+y = 2.96
 rotation = 90
 source = "agent"
 priority = "hard"
@@ -606,8 +606,8 @@ dy = 0.0
 
 [components.TP8]
 layer = "bottom"
-x = 43.75
-y = 6.67
+x = 42.80
+y = 6.62
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -615,8 +615,8 @@ dx = 0.0
 dy = 0.0
 
 [components.U7]
-x = 34.64
-y = 35.05
+x = 33.75
+y = 34.43
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -624,8 +624,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C29]
-x = 41.09
-y = 34.31
+x = 40.20
+y = 33.56
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -633,8 +633,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R14]
-x = 32.81
-y = 39.04
+x = 32.10
+y = 38.39
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -642,8 +642,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R15]
-x = 36.60
-y = 39.04
+x = 35.80
+y = 38.39
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -651,8 +651,8 @@ dx = 0.0
 dy = 0.0
 
 [components.D7]
-x = 7.72
-y = 42.52
+x = 7.55
+y = 41.80
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -660,8 +660,8 @@ dx = 0.0
 dy = 0.0
 
 [components.D8]
-x = 11.02
-y = 41.99
+x = 10.88
+y = 41.08
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -669,8 +669,8 @@ dx = 0.0
 dy = 0.0
 
 [components.D9]
-x = 14.37
-y = 41.99
+x = 14.16
+y = 41.08
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -678,8 +678,8 @@ dx = 0.0
 dy = 0.0
 
 [components.D10]
-x = 17.71
-y = 41.99
+x = 17.43
+y = 41.08
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -687,8 +687,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R5]
-x = 7.72
-y = 40.72
+x = 7.55
+y = 40.03
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -696,8 +696,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R6]
-x = 11.02
-y = 39.79
+x = 10.88
+y = 38.92
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -705,8 +705,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R7]
-x = 15.81
-y = 37.99
+x = 15.75
+y = 36.88
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -714,8 +714,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R8]
-x = 17.31
-y = 39.79
+x = 16.93
+y = 38.92
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -723,8 +723,8 @@ dx = 0.0
 dy = 0.0
 
 [components.J4]
-x = 41.50
-y = 13.14
+x = 40.50
+y = 12.85
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -741,8 +741,8 @@ dx = 0.0
 dy = 0.0
 
 [components.H2]
-x = 42.00
-y = 42.00
+x = 41.00
+y = 41.00
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -750,31 +750,31 @@ dx = 0.0
 dy = 0.0
 
 [[vias]]
-x = 16.05
-y = 5.91
+x = 15.55
+y = 5.61
 net = "GND"
 
 [[vias]]
-x = 16.05
-y = 7.11
+x = 15.55
+y = 6.81
 net = "GND"
 
 [[vias]]
-x = 16.05
-y = 8.31
+x = 15.55
+y = 8.01
 net = "GND"
 
 [[vias]]
-x = 17.25
-y = 5.91
+x = 16.75
+y = 5.61
 net = "GND"
 
 [[vias]]
-x = 17.25
-y = 7.11
+x = 16.75
+y = 6.81
 net = "GND"
 
 [[vias]]
-x = 17.25
-y = 8.31
+x = 16.75
+y = 8.01
 net = "GND"

@@ -1,7 +1,7 @@
 // Multi-rail compute node: STM32F103 + SPI flash + USB-C, 5-12 V in, buck + three LDOs + load switch.
 board "multirail_compute_node" {
   layers 4
-  outline 46mm x 46mm
+  outline 45mm x 45mm
   manufacturer "jlc-filled-via"
   requires via_in_pad
 
