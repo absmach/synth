@@ -1907,7 +1907,10 @@ fn build_net_settings<'a>(
         rules.insert(
             nc.name.as_str(),
             (
-                nc.trace_width.map_or(0.2, synth_ir::Length::to_mm),
+                nc.trace_width.map_or_else(
+                    || crate::pcb::class_impedance_width_mm(board, nc).unwrap_or(0.2),
+                    synth_ir::Length::to_mm,
+                ),
                 nc.clearance
                     .map_or(default_clearance, synth_ir::Length::to_mm),
             ),
@@ -2552,6 +2555,41 @@ mod tests {
             edge_dead < inset_dead,
             "dead cells decide the dense shape term: {edge_dead} vs {inset_dead}"
         );
+    }
+
+    #[test]
+    fn a_class_impedance_target_sets_the_project_class_width() {
+        // A class with an `impedance` and no `trace_width` is written at the
+        // width the declared stackup gives for the target, not the default:
+        // the project file is the copy KiCad 7+ enforces. IPC-2141 over
+        // 0.1 mm er 4.3 with 0.035 mm copper gives 0.1456 mm for 50 ohm.
+        let board = board_from(
+            r#"board "b" {
+                layers 4
+                stackup {
+                    copper 0.035mm
+                    insulator 0.1mm er 4.3
+                    copper 0.035mm
+                    insulator 1.0mm er 4.4
+                    copper 0.035mm
+                    insulator 0.1mm er 4.3
+                    copper 0.035mm
+                }
+                netclass "RF50" { impedance 50ohm }
+                component U1: antenna "ant_chip_2g4"
+                component C1: capacitor "c_generic_0402" value "1pF"
+                connect U1.feed -> C1.p1 as "RF_FEED" class "RF50"
+            }"#,
+        );
+        let settings = build_net_settings(&board, std::iter::empty());
+        let rf = settings["classes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["name"] == "RF50")
+            .expect("RF50 class");
+        let width = rf["track_width"].as_f64().unwrap();
+        assert!((width - 0.1456).abs() < 0.0005, "RF50 width {width}");
     }
 
     #[test]

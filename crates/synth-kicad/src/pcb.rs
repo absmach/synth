@@ -2845,6 +2845,9 @@ fn declared_trace_width_mm(class: &synth_ir::NetClass, board: &Board) -> f64 {
     if let Some(width) = class.trace_width {
         return width.to_mm();
     }
+    if let Some(width) = class_impedance_width_mm(board, class) {
+        return width;
+    }
     if let Some(current) = class.current {
         let profile = synth_drc::ManufacturerProfile::for_layers(
             board.manufacturer.as_deref().unwrap_or("jlc-standard"),
@@ -2862,6 +2865,23 @@ fn declared_trace_width_mm(class: &synth_ir::NetClass, board: &Board) -> f64 {
         return nm_to_mm(width_nm);
     }
     0.127
+}
+
+/// The width a class's own single-ended `impedance` target needs, when the
+/// class declares no `trace_width`: the outer-layer microstrip width over the
+/// declared stackup, the same derivation [`derived_controlled_geometry`] uses
+/// for a `diff_pair` leg. `None` without a target, without a declared
+/// stackup, or when no legal width reaches the target.
+///
+/// Without this a `netclass "RF" { impedance 50ohm }` was written to both the
+/// project file and the board at the generic default width, so the copy KiCad
+/// enforces disagreed with the stackup the target was declared against.
+pub(crate) fn class_impedance_width_mm(board: &Board, class: &synth_ir::NetClass) -> Option<f64> {
+    let impedance = class.impedance?;
+    let outer = synth_geometry::StackupProfile::declared(board)?.outer_microstrip_params()?;
+    let min_width_mm =
+        synth_ir::Length(synth_drc::ManufacturerProfile::jlc_standard().min_trace_width_nm).to_mm();
+    synth_geometry::derive_microstrip_width_mm(impedance.to_ohms(), &outer, min_width_mm).ok()
 }
 
 fn derived_controlled_geometry(board: &Board) -> Vec<(synth_ir::NetId, DerivedGeometry)> {
