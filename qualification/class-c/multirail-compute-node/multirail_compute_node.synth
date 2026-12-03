@@ -1,7 +1,7 @@
 // Multi-rail compute node: STM32F103 + SPI flash + USB-C, 5-12 V in, buck + three LDOs + load switch.
 board "multirail_compute_node" {
   layers 4
-  outline 45mm x 45mm
+  outline 47mm x 47mm
   manufacturer "jlc-filled-via"
   requires via_in_pad
 
@@ -16,16 +16,16 @@ board "multirail_compute_node" {
   }
 
   // ---- Net classes -------------------------------------------------------
-  netclass "PWR"      { trace_width 0.6mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow color "#d55e00" }
+  netclass "PWR"      { trace_width 0.6mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow layers "F.Cu" "In2.Cu" "B.Cu" color "#d55e00" }
   netclass "BUCK_SW"  { trace_width 0.6mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate fast layers "F.Cu" color "#cc0000" }
-  netclass "PWR_LOW"  { trace_width 0.3mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow color "#e69f00" }
+  netclass "PWR_LOW"  { trace_width 0.3mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow layers "F.Cu" "In2.Cu" "B.Cu" color "#e69f00" }
   netclass "GNDC"     { trace_width 0.4mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow color "#000000" }
-  netclass "SIG_SLOW" { trace_width 0.2mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow color "#0072b2" }
+  netclass "SIG_SLOW" { trace_width 0.2mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow layers "F.Cu" "In2.Cu" "B.Cu" color "#0072b2" }
   netclass "XTAL"     { trace_width 0.2mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow layers "F.Cu" color "#999999" }
-  netclass "SPI"      { trace_width 0.2mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm layers "F.Cu" color "#009e73" }
+  netclass "SPI"      { trace_width 0.2mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm layers "F.Cu" "In2.Cu" "B.Cu" color "#009e73" }
   // USB full speed (12 Mbit/s) only: transceiver datasheets give the full-speed rise and fall times as 4 to 20 ns
   // (10-90 %; onsemi USB1T20, TI TUSB1210), far above 0.3 ns, so no edge on the pair is faster than `medium`.
-  netclass "USB"      { trace_width 0.2mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate medium layers "F.Cu" color "#cc79a7" }
+  netclass "USB"      { trace_width 0.2mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate medium layers "F.Cu" "B.Cu" color "#cc79a7" }
 
   // ---- Power entry -------------------------------------------------------
   group "POWER ENTRY" color "#c2410c" {
@@ -36,7 +36,7 @@ board "multirail_compute_node" {
     component J1: connector "usb_c_receptacle" { escape { off } placement_hint { edge: left priority: hard } }
     component F2: fuse "polyfuse_1r1a" { placement_hint { near: "J1" priority: hard } }
     component D3: diode "ptvs6v0s1ur" { placement_hint { near: "F2" priority: hard } }
-    component D4: diode "d_schottky" { placement_hint { near: "D3" priority: hard } }
+    component D4: diode "ss36" { placement_hint { near: "D3" priority: hard } }
     component R11: resistor "r_generic_0603" value "5.1k" { placement_hint { near: "J1" priority: hard } }
     component R12: resistor "r_generic_0603" value "5.1k" { placement_hint { near: "J1" priority: hard } }
     component D5: diode "esd_usb" { placement_hint { near: "J1" priority: hard } }
@@ -46,7 +46,7 @@ board "multirail_compute_node" {
     component C30: capacitor "c_generic_0805" value "10uF" { placement_hint { near: "F2" priority: hard } }
     notes "" {
       "DC input 5-12 V: PTC F1, TVS D1 (15 V standoff, 24.4 V clamp), SS36 D2 reverse block."
-      "USB VBUS: PTC F2, TVS D3, 1N5819 D4 ORs VBUS into VIN."
+      "USB VBUS: PTC F2, TVS D3, SS36 D4 ORs VBUS into VIN."
     }
   }
 
@@ -100,7 +100,8 @@ board "multirail_compute_node" {
     component C21: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U6" priority: hard } }
     component C22: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U6" priority: hard } }
     component C23: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U6" priority: hard } }
-    component C24: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U6" priority: hard } }
+    component C24: capacitor "c_generic_0603" value "10nF" { placement_hint { near: "U6" priority: hard } }
+    component C31: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U6" priority: hard } }
     component C25: capacitor "c_generic_0805" value "4.7uF" { placement_hint { near: "U6" priority: hard } }
     component Y1: crystal "xtal_8mhz_3225_jyje_4p" { placement_hint { near: "U6" priority: hard } }
     component C26: capacitor "c_generic_0603" value "10pF" { placement_hint { near: "Y1" priority: hard } }
@@ -115,6 +116,7 @@ board "multirail_compute_node" {
     component C29: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U7" priority: hard } }
     component R14: resistor "r_generic_0603" value "10k" { placement_hint { near: "U7" priority: hard } }
     component R15: resistor "r_generic_0603" value "10k" { placement_hint { near: "U7" priority: hard } }
+    component R17: resistor "r_generic_0603" value "10k" { placement_hint { near: "U7" priority: hard } }
     notes "" {
       "STM32F103C8 needs 3.3 V only; 8 MHz crystal for USB; SWD on J3."
     }
@@ -140,8 +142,11 @@ board "multirail_compute_node" {
     component TP7: testpoint "testpoint_pad_1_5" { placement_hint { near: "C3" priority: hard } }
     component TP8: testpoint "testpoint_pad_1_5" { placement_hint { near: "J3" priority: hard } }
     component TP9: testpoint "testpoint_pad_1_5" { placement_hint { near: "C14" priority: hard } }
-    component H1: mounting_hole "mounting_hole_m2_5" { placement_hint { region: top_left priority: hard } }
-    component H2: mounting_hole "mounting_hole_m2_5" { placement_hint { region: bottom_right priority: hard } }
+    component FID1: fiducial "fiducial_1mm" { placement_hint { region: top_right priority: hard } }
+    component FID2: fiducial "fiducial_1mm" { placement_hint { region: bottom_left priority: hard } }
+    component FID3: fiducial "fiducial_1mm" { placement_hint { region: bottom_right priority: hard } }
+    component H1: mounting_hole "mounting_hole_m2_5_clearance" { placement_hint { region: top_left priority: hard } }
+    component H2: mounting_hole "mounting_hole_m2_5_clearance" { placement_hint { region: bottom_right priority: hard } }
     notes "" {
       "J4 carries 3V6_SW, 3V3, 1V8, 1V2 and two GPIO. TP1 VIN, TP2 3V6, TP3 3V3, TP4 1V8, TP5 1V2, TP6 VBUS, TP7-8 GND, TP9 3V6_SW."
     }
@@ -161,7 +166,7 @@ board "multirail_compute_node" {
     U2.gnd C8.p2 C9.p2 U3.gnd C10.p2 C11.p2
     U5.gnd C12.p2 C13.p2 C14.p2 U4.gnd C15.p2 C16.p2
     U6.vss U6.vss_2 U6.vss_3 U6.vssa
-    C20.p2 C21.p2 C22.p2 C23.p2 C24.p2 C25.p2 C28.p2 C29.p2
+    C20.p2 C21.p2 C22.p2 C23.p2 C24.p2 C31.p2 C25.p2 C28.p2 C29.p2
     Y1.gnd_2 Y1.gnd_4 C26.p2 C27.p2 R10.p2 SW1.p2 J3.p5 U7.gnd
     D7.cathode D8.cathode D9.cathode D10.cathode
     J4.p5 J4.p8 TP7.p1 TP8.p1
@@ -184,8 +189,8 @@ board "multirail_compute_node" {
   power "V3V3" 3.3v class "PWR_LOW" {
     U2.vout C9.p1 R16.p1 R1.p2
     U6.vdd U6.vdd_2 U6.vdd_3 U6.vdda U6.vbat
-    C20.p1 C21.p1 C22.p1 C23.p1 C24.p1 C25.p1
-    R9.p1 R13.p1 R14.p2 R15.p2 U7.vcc C29.p1
+    C20.p1 C21.p1 C22.p1 C23.p1 C25.p1
+    C24.p1 C31.p1 R9.p1 R13.p1 R14.p2 R15.p2 R17.p2 U7.vcc C29.p1
     J3.p1 R6.p1 TP3.p1 J4.p2
   }
   power "V1V8" 1.8v class "PWR_LOW" { U3.vout C11.p1 U4.en TP4.p1 J4.p3 }
@@ -208,7 +213,7 @@ board "multirail_compute_node" {
   net "CC2"      class "SIG_SLOW" { J1.cc2 R12.p1 D12.cathode }
 
   // ---- Nets: SPI flash ---------------------------------------------------
-  net "SPI_CS"   class "SPI" { U6.pa4 U7.cs }
+  net "SPI_CS"   class "SPI" { U6.pa4 U7.cs R17.p1 }
   net "SPI_CLK"  class "SPI" { U6.pa5 U7.clk }
   net "SPI_MISO" class "SPI" { U6.pa6 U7.io1 }
   net "SPI_MOSI" class "SPI" { U6.pa7 U7.io0 }
@@ -225,5 +230,5 @@ board "multirail_compute_node" {
   net "GPIO_A"   class "SIG_SLOW" { U6.pb10 J4.p6 }
   net "GPIO_B"   class "SIG_SLOW" { U6.pb11 J4.p7 }
 
-  keepout hot_buck { radius 5mm anchor "U1" allow "VIN", "VIN_RAW", "SW", "BOOT", "VCC_BUCK", "FB", "PG_3V6", "V3V6", "GND" }
+  keepout hot_buck { radius 5mm anchor "U1" allow "VIN", "VIN_RAW", "V3V3", "SW", "BOOT", "VCC_BUCK", "FB", "PG_3V6", "V3V6", "GND" }
 }
