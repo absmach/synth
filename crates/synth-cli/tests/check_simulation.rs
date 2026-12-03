@@ -101,24 +101,22 @@ fn design_with_sidecar(dir: &Path) -> PathBuf {
 }
 
 fn run_check(design: &Path, ngspice: &Path) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_synth"))
+    stub_router::registry_isolation::synth()
         .arg("check")
         .arg(design)
         .arg("--json")
         .env("NGSPICE", ngspice)
         .env("SYNTH_CHECK_STAGE_BUDGET_SECS", "10")
-        .envs(stub_router::registry_isolation::envs())
         .output()
         .expect("run synth check")
 }
 
 fn run_check_human(design: &Path, ngspice: &Path) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_synth"))
+    stub_router::registry_isolation::synth()
         .arg("check")
         .arg(design)
         .env("NGSPICE", ngspice)
         .env("SYNTH_CHECK_STAGE_BUDGET_SECS", "10")
-        .envs(stub_router::registry_isolation::envs())
         .output()
         .expect("run synth check")
 }
@@ -304,7 +302,7 @@ fn fab_keeps_the_simulation_stage() {
     let stub = stub_ngspice(&dir, "ok");
     let router = stub_router::install(&dir);
 
-    let output = Command::new(env!("CARGO_BIN_EXE_synth"))
+    let output = stub_router::registry_isolation::synth()
         .arg("check")
         .arg(&design)
         .arg("--fab")
@@ -331,13 +329,12 @@ fn a_high_stage_budget_still_runs_the_simulation() {
     let design = design_with_sidecar(&dir);
     let stub = stub_ngspice(&dir, "ok");
 
-    let output = Command::new(env!("CARGO_BIN_EXE_synth"))
+    let output = stub_router::registry_isolation::synth()
         .arg("check")
         .arg(&design)
         .arg("--json")
         .env("NGSPICE", &stub)
         .env("SYNTH_CHECK_STAGE_BUDGET_SECS", "4000")
-        .envs(stub_router::registry_isolation::envs())
         .output()
         .expect("run synth check");
     let report = report(&output);
@@ -405,7 +402,7 @@ fn a_simulation_setup_error_is_unknown() {
     let design = design_with_sidecar(&dir);
     let stub = stub_ngspice(&dir, "ok");
 
-    let output = Command::new(env!("CARGO_BIN_EXE_synth"))
+    let output = stub_router::registry_isolation::synth()
         .arg("check")
         .arg(&design)
         .arg("--json")

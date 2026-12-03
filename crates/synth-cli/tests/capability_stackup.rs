@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-use std::process::Command;
-
-const SYNTH: &str = env!("CARGO_BIN_EXE_synth");
+#[path = "support/registry_isolation.rs"]
+mod registry_isolation;
 
 #[test]
 fn capability_list_documents_the_stackup_block() {
-    let out = Command::new(SYNTH)
+    let out = registry_isolation::synth()
         .args(["capability", "list", "--json"])
         .output()
         .expect("run synth");

@@ -169,9 +169,9 @@ impl StubRouter {
 ///
 /// Convenience for the many gate tests whose only difference is the stub
 /// `kicad-cli` they need.
-pub fn synth_with_stub_router(synth: &str, scratch: &Path, args: &[&str]) -> std::process::Output {
+pub fn synth_with_stub_router(scratch: &Path, args: &[&str]) -> std::process::Output {
     let router = install(scratch);
-    Command::new(synth)
+    registry_isolation::synth()
         .args(args)
         .envs(router.envs())
         .output()

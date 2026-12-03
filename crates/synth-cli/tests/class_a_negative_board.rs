@@ -16,19 +16,10 @@
 //! then wrong too.
 
 use std::collections::BTreeMap;
-use std::ffi::OsString;
 use std::path::PathBuf;
-use std::process::Command;
 
 #[path = "support/registry_isolation.rs"]
 mod registry_isolation;
-
-const SYNTH: &str = env!("CARGO_BIN_EXE_synth");
-
-/// Keep a contributor's stale Tier-2 part from changing the board's findings.
-fn isolated_registry() -> [(&'static str, OsString); 1] {
-    registry_isolation::envs()
-}
 
 fn repo_root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -61,11 +52,10 @@ fn the_negative_board_reports_exactly_the_diagnostics_it_declares() {
         board.display()
     );
 
-    let out = Command::new(SYNTH)
+    let out = registry_isolation::synth()
         .args(["validate", "--format", "json"])
         .arg(&board)
         .current_dir(&root)
-        .envs(isolated_registry())
         .output()
         .expect("run synth validate");
 
@@ -115,11 +105,10 @@ fn findings_and_source() -> (Vec<Finding>, String) {
         .join("qualification/class-a/negative-broken-mcu-board")
         .join("negative_broken_mcu_board.synth");
     let source = std::fs::read_to_string(&board).expect("read the board source");
-    let out = Command::new(SYNTH)
+    let out = registry_isolation::synth()
         .args(["validate", "--format", "json"])
         .arg(&board)
         .current_dir(&root)
-        .envs(isolated_registry())
         .output()
         .expect("run synth validate");
     let payload: serde_json::Value =

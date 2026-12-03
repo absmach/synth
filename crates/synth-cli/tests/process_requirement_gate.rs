@@ -17,9 +17,6 @@ mod stub_router;
 
 use std::fs;
 use std::path::PathBuf;
-use std::process::Command;
-
-const SYNTH: &str = env!("CARGO_BIN_EXE_synth");
 
 fn scratch(label: &str) -> PathBuf {
     let dir =
@@ -57,9 +54,8 @@ fn write_board(dir: &std::path::Path) -> PathBuf {
 fn an_unmet_process_requirement_refuses_the_route() {
     let dir = scratch("refuses");
     let board = write_board(&dir);
-    let out = Command::new(SYNTH)
+    let out = stub_router::registry_isolation::synth()
         .args(["route", board.to_str().unwrap()])
-        .envs(stub_router::registry_isolation::envs())
         .output()
         .expect("run synth");
 
@@ -87,7 +83,6 @@ fn the_operator_override_proceeds_and_still_reports_it_unmet() {
     let dir = scratch("override");
     let board = write_board(&dir);
     let out = stub_router::synth_with_stub_router(
-        SYNTH,
         &dir,
         &["route", board.to_str().unwrap(), "--krt-allow-via-in-pad"],
     );

@@ -4,7 +4,6 @@
 //! far larger than the parts need, an info when the board has no outline.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 #[path = "support/registry_isolation.rs"]
 mod registry_isolation;
@@ -18,11 +17,10 @@ fn workspace_root() -> PathBuf {
 }
 
 fn validate(path: &Path, root: &Path) -> serde_json::Value {
-    let out = Command::new(env!("CARGO_BIN_EXE_synth"))
+    let out = registry_isolation::synth()
         .args(["validate", "--format", "json"])
         .arg(path)
         .current_dir(root)
-        .envs(registry_isolation::envs())
         .output()
         .expect("run synth validate");
     serde_json::from_slice(&out.stdout).expect("validate --format json emits json")
@@ -119,11 +117,10 @@ fn an_info_estimate_keeps_the_ok_line() {
         .join("fixtures")
         .join("erc")
         .join("pass__analog_001_isolated.synth");
-    let out = Command::new(env!("CARGO_BIN_EXE_synth"))
+    let out = registry_isolation::synth()
         .arg("validate")
         .arg(&fixture)
         .current_dir(&root)
-        .envs(registry_isolation::envs())
         .output()
         .expect("run synth validate");
     let stdout = String::from_utf8_lossy(&out.stdout);

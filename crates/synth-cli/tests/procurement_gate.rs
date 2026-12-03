@@ -1,4 +1,4 @@
-use std::{fs, process::Command};
+use std::fs;
 
 #[path = "support/registry_isolation.rs"]
 mod registry_isolation;
@@ -23,7 +23,7 @@ fn a_hand_assembled_connector_can_be_locked_with_a_disposition() {
 }"#,
     )
     .unwrap();
-    let result = Command::new(env!("CARGO_BIN_EXE_synth"))
+    let result = registry_isolation::synth()
         .arg("procurement-lock")
         .arg(&input)
         .args([
@@ -32,7 +32,6 @@ fn a_hand_assembled_connector_can_be_locked_with_a_disposition() {
             "--disposition",
             "R1=hand-assembly",
         ])
-        .envs(registry_isolation::envs())
         .output()
         .unwrap();
     assert!(
@@ -72,12 +71,11 @@ fn invalid_designs_never_replace_a_procurement_lock() {
         let output = directory.join("procurement.json");
         fs::write(&input, source).unwrap();
         fs::write(&output, "previous reviewed lock").unwrap();
-        let result = Command::new(env!("CARGO_BIN_EXE_synth"))
+        let result = registry_isolation::synth()
             .arg("procurement-lock")
             .arg(&input)
             .arg("--out")
             .arg(&output)
-            .envs(registry_isolation::envs())
             .output()
             .unwrap();
         assert!(

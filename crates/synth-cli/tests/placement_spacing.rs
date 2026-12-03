@@ -5,7 +5,7 @@
 //! blocking diagnostic that `--force` lets through with a warning.
 
 use std::path::PathBuf;
-use std::process::{Command, Output};
+use std::process::Output;
 
 #[path = "support/registry_isolation.rs"]
 mod registry_isolation;
@@ -35,7 +35,7 @@ fn export(label: &str, file_spacing: Option<&str>, args: &[&str]) -> (Output, St
     std::fs::create_dir_all(&dir).expect("scratch");
     let input = dir.join("board.synth");
     std::fs::write(&input, board_source(file_spacing)).expect("write");
-    let output = Command::new(env!("CARGO_BIN_EXE_synth"))
+    let output = registry_isolation::synth()
         .arg("export-kicad")
         .arg(&input)
         .arg("--out")
@@ -43,7 +43,6 @@ fn export(label: &str, file_spacing: Option<&str>, args: &[&str]) -> (Output, St
         .args(["--router", "kicad-routing-tools"])
         .args(["--kicad-routing-tools-repo", "/nonexistent/krt"])
         .args(args)
-        .envs(registry_isolation::envs())
         .output()
         .expect("run synth");
     let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
