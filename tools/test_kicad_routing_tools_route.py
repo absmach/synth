@@ -498,13 +498,13 @@ class FanoutTest(unittest.TestCase):
 
 
 class EscapeVerdictTest(unittest.TestCase):
-    """The escape engine's exit status is judged by why it was non-zero.
+    """Any non-zero exit from the escape engine fails the route.
 
-    bga_fanout exits 3 under --strict-sizes when it had to descend to the
-    board's own declared floors. That descent is legal for a board whose
-    process is below the engine's standard tier, and the escape is still
-    verified against its own ledger. A crash, a descent below the board's
-    floors, or a ball left unescaped is still a failure.
+    bga_fanout exits 3 under --strict-sizes when a feature was narrowed or a
+    fab-tier escalation fired. No run has shown a descent bounded by the
+    board's own floors that is worth excusing, so the adapter does not excuse
+    one: a summary that says the escalation stayed at the board's floors is
+    still a failed escape.
     """
 
     BOARD_FLOOR_ESCALATION = {
@@ -517,12 +517,10 @@ class EscapeVerdictTest(unittest.TestCase):
         "min_delivered": {},
     }
 
-    def test_an_escalation_inside_the_boards_floors_is_not_an_escape_failure(self):
-        routed, _, output = run_fanout(
-            ["U1"], required=[], plan={"exit": 3,
-                                       "design_rules": self.BOARD_FLOOR_ESCALATION})
-        self.assertNotEqual(routed, "in.kicad_pcb")
-        self.assertEqual(load_adapter()._copper_by_net(output), {"U1_N0": 1})
+    def test_a_board_bounded_escalation_is_still_a_failure(self):
+        with self.assertRaises(RuntimeError):
+            run_fanout(["U1"], required=[],
+                       plan={"exit": 3, "design_rules": self.BOARD_FLOOR_ESCALATION})
 
     def test_a_real_unescaped_ball_still_fails(self):
         with self.assertRaises(RuntimeError):
@@ -530,23 +528,9 @@ class EscapeVerdictTest(unittest.TestCase):
                        plan={"exit": 3, "failed": 1, "unescaped_nets": ["N1"],
                              "design_rules": self.BOARD_FLOOR_ESCALATION})
 
-    def test_a_descent_to_the_advanced_tier_is_still_a_failure(self):
-        rules = dict(self.BOARD_FLOOR_ESCALATION, fab_tier_target="advanced")
+    def test_a_crash_fails(self):
         with self.assertRaises(RuntimeError):
-            run_fanout(["U1"], required=[], plan={"exit": 3, "design_rules": rules})
-
-    def test_a_narrowed_feature_is_not_excused_by_the_board_floors(self):
-        # The board bounded the tier, but a feature still came out smaller
-        # than requested. Accepting it would hand sub-floor copper to the
-        # general router.
-        rules = dict(self.BOARD_FLOOR_ESCALATION, count=1)
-        with self.assertRaises(RuntimeError):
-            run_fanout(["U1"], required=[], plan={"exit": 3, "design_rules": rules})
-
-    def test_a_crash_is_not_read_as_an_escalation(self):
-        with self.assertRaises(RuntimeError):
-            run_fanout(["U1"], required=[],
-                       plan={"exit": 1, "design_rules": self.BOARD_FLOOR_ESCALATION})
+            run_fanout(["U1"], required=[], plan={"exit": 1})
 
 
 class KnownGapTest(unittest.TestCase):

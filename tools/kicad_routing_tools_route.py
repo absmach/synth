@@ -139,27 +139,6 @@ def _verify_escape(refdes: str, origin: str, summary: dict | None,
           flush=True)
 
 
-def _escalated_to_board_floors(summary: dict | None) -> bool:
-    """Whether the engine's policy exit is only a descent bounded by the board.
-
-    bga_fanout exits 3 under --strict-sizes when a feature was narrowed or a
-    fab-tier escalation fired. `fab_tier_target == "board_floors"` is the
-    engine's report that the policy was `--escalation board`, where a rung is
-    raised to the board's own declared minimums; it does not compare the
-    delivered sizes with the derived floor file. The escape is excused on
-    exactly three facts: that policy, at least one escalation, and `count == 0`
-    narrowed features. A narrowed feature or any other non-zero exit is not
-    excused. When `--fab-overrides` is supplied KRT pins the floor and may not
-    escalate at all, in which case this branch simply does not fire.
-    """
-    rules = (summary or {}).get("design_rules") or {}
-    return (
-        int(rules.get("fab_tier_escalations") or 0) > 0
-        and rules.get("fab_tier_target") == "board_floors"
-        and not int(rules.get("count") or 0)
-    )
-
-
 def _fanout(python: str, repo: Path, board: Path, components: list[str],
             method: str, clearance: float, via_size: float | None,
             via_drill: float | None, fab_tier: str, strict_sizes: bool,
@@ -195,8 +174,9 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
     0.56/0.3 down to 0.35/0.2 and placed 11 vias there. The escape draws at the
     profile's track width and takes the profile's floor file for the same
     reason: the engine's own 0.3 mm escape track and advanced-tier 0.15 mm
-    drill cannot fit a 0.4 mm pitch, and its descent to the board's floors is
-    not a failure when the board declared them.
+    drill cannot fit a 0.4 mm pitch. Any non-zero exit from the engine is a
+    failure: no run has shown a board-bounded descent that needs excusing, so
+    none is.
     """
     # `REFDES[:method[:layers]]`: a design that declared an `escape` block
     # names its own engine and layers, and one that declared nothing takes the
@@ -325,11 +305,7 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
         sys.stdout.write(done.stdout)
         sys.stdout.flush()
         summary = _escape_summary(done.stdout)
-        if not fanned.is_file() or (
-            done.returncode
-            and not (done.returncode == POLICY_REJECTED
-                     and _escalated_to_board_floors(summary))
-        ):
+        if not fanned.is_file() or done.returncode:
             raise RuntimeError(
                 f"{origin} escape of {refdes} failed; the route fails rather "
                 "than handing the package to the general router unescaped"

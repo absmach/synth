@@ -144,7 +144,9 @@ fn profile_fab_overrides(policy: &FabricationPolicy) -> String {
             let _ = writeln!(text, "{key} = {:.4}", synth_ir::Length(nm).to_mm());
         }
     };
-    if policy.min_drill_diameter_nm > 0 {
+    // A drill with no declared annular ring would write a via with no copper
+    // ring at all, which no shop can make; leave the diameter to the engine.
+    if policy.min_drill_diameter_nm > 0 && policy.min_annular_ring_nm > 0 {
         line(
             "via_diameter",
             policy.min_drill_diameter_nm + 2 * policy.min_annular_ring_nm,
@@ -175,16 +177,19 @@ fn write_profile_fab_overrides(request: &RouteRequest) -> Result<PathBuf, Router
     Ok(path)
 }
 
-/// The escape sizes the profile permits.
+/// The escape sizes the profile permits: the process floor, for every package.
 ///
-/// Escape with the smallest via and track the declared process makes, not
-/// with the engine's defaults. Measured without the via flags, the escape
-/// placed 11 vias under the fabrication minimum drill; without the track
-/// width, its 0.3 mm default cannot fit the 0.4 mm pitch of a DF40 connector
-/// and the escape only completes by descending to the board's floors. The
-/// floor rather than a netclass value because a ball grid's nets span several
-/// classes, and the one thing every escape on the package must satisfy is the
-/// process.
+/// Measured without the via flags, the escape placed 11 vias under the
+/// fabrication minimum drill; without the track width, the engine's 0.3 mm
+/// default cannot fit the 0.4 mm pitch of a DF40 connector and the escape only
+/// completes by descending to the board's floors. The floor is what a package
+/// at that pitch needs, but it is the process *minimum*, not a design choice:
+/// a coarser package (a 0.8 or 1.0 mm BGA) is escaped at the same minimum
+/// track, clearance and drill, which fits but costs etch yield and, on an HDI
+/// process, price. Power and ground balls escape at it too, through a stub and
+/// a minimum-drill via that carry little current. Sizing the track from the
+/// pitch and keeping the floor as its lower bound is a known gap (it needs the
+/// pad size, which the escape plan does not read yet).
 fn push_escape_floors(args: &mut Vec<String>, policy: &FabricationPolicy) {
     let drill_nm = policy.min_drill_diameter_nm;
     // A zero field is "no declared floor": leave the flag off so the engine's
@@ -196,7 +201,7 @@ fn push_escape_floors(args: &mut Vec<String>, policy: &FabricationPolicy) {
         }
     };
     flag("--escape-via-drill", drill_nm);
-    if drill_nm > 0 {
+    if drill_nm > 0 && policy.min_annular_ring_nm > 0 {
         flag(
             "--escape-via-size",
             drill_nm + 2 * policy.min_annular_ring_nm,
@@ -543,6 +548,19 @@ pub fn route(request: &RouteRequest) -> Result<Candidate, RouterFailure> {
         "fab_overrides".to_string(),
         fab_overrides.display().to_string(),
     );
+    // Where the floors came from, so a result traces to the sizes that made
+    // it: the engine's general pass reads the operator's file when given, the
+    // escape always sizes from the profile.
+    settings.insert(
+        "fab_overrides_from".to_string(),
+        if request.kicad_routing_tools.fab_overrides.is_some() {
+            "operator"
+        } else {
+            "profile"
+        }
+        .to_string(),
+    );
+    settings.insert("escape_sizes_from".to_string(), "profile".to_string());
     settings.insert(
         "wall_clock_secs".to_string(),
         request.limits.wall_clock.as_secs().to_string(),
@@ -1127,6 +1145,23 @@ mod tests {
         let text = profile_fab_overrides(&policy);
         assert!(!text.contains("via_diameter"), "{text}");
         assert!(text.contains("annular = 0.0750"), "{text}");
+    }
+
+    /// A drill with no declared annular ring would give a via whose diameter is
+    /// its drill, no copper ring at all. Neither the file nor the escape flags
+    /// may carry one: the engine's or the adapter's default applies instead.
+    #[test]
+    fn a_drill_without_an_annular_ring_writes_no_via_size() {
+        let mut policy = request().policy;
+        policy.min_drill_diameter_nm = 100_000;
+        policy.min_annular_ring_nm = 0;
+        let mut args = Vec::new();
+        push_escape_floors(&mut args, &policy);
+        assert!(!args.iter().any(|a| a == "--escape-via-size"), "{args:?}");
+        assert!(args.iter().any(|a| a == "--escape-via-drill"), "{args:?}");
+        let text = profile_fab_overrides(&policy);
+        assert!(!text.contains("via_diameter"), "{text}");
+        assert!(text.contains("via_drill = 0.1000"), "{text}");
     }
 
     #[test]
