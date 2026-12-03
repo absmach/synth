@@ -24,6 +24,10 @@ use crate::{ComponentPlacement, PadOffsetLookup, PlaceError, hpwl_total, overlap
 /// most 9 under the built-in router, so it stays.
 const CLEARANCE_GAP_NM: i64 = 3_000_000;
 
+/// Rings of compass and diagonal probe points the passive fallback tries before
+/// it walks the grid; 99 rings at 0.5 mm is the 49.5 mm reach.
+const RAY_RINGS: i64 = 100;
+
 /// Gap to keep around the already-placed component `id`.
 fn gap_around(id: ComponentId, passives: &[ComponentId], passive_gap_nm: i64) -> i64 {
     if passives.contains(&id) {
@@ -517,7 +521,7 @@ fn pack_passives_in_order(
             );
             update_net_pad_positions(board, placements, pad_offsets, &mut net_pad_positions);
         } else {
-            let (fallback_pt, fallback_probes) = find_nearest_legal_slot(
+            let (fallback, fallback_probes) = find_legal_slot(
                 comp_id,
                 board,
                 target_point,
@@ -531,12 +535,15 @@ fn pack_passives_in_order(
                 courtyard_offset_lookup,
                 exact_contact,
                 wrap_rings,
+                decoupling_targets
+                    .get(&comp_id)
+                    .map(|(pad, _)| (*pad, decoupling_limit)),
             );
-            if let Some(fallback_pt) = fallback_pt {
+            if let Some((fallback_pt, fallback_rot)) = fallback {
                 let fallback = ComponentPlacement {
                     id: comp_id,
                     center: fallback_pt,
-                    rotation: Rotation::Zero,
+                    rotation: fallback_rot,
                     layer: synth_geometry::Layer::Top,
                 };
                 placements.push(fallback);
@@ -560,6 +567,7 @@ fn pack_passives_in_order(
                     board_w_mm: synth_geometry::nm_to_mm(usable.width_nm()),
                     board_h_mm: synth_geometry::nm_to_mm(usable.height_nm()),
                     tried: candidates.len() + fallback_probes,
+                    retry_refdes: None,
                 });
             }
         }
@@ -567,7 +575,24 @@ fn pack_passives_in_order(
     Ok(())
 }
 
-fn find_nearest_legal_slot(
+/// Find a legal slot for a passive that no hull candidate accepted.
+///
+/// Two stages. The eight compass and diagonal probe rays go first, out to
+/// 49.5 mm, so a board that already places through this fallback keeps the
+/// slot it gets today. With `wrap_rings` set (the retry of a solve that failed
+/// as written), every other 0.5 mm grid anchor the canvas allows is then tried
+/// nearest first, by `(distance², dy, dx)`, so equal-distance ties resolve the
+/// same way on every board. The result is not the globally nearest slot: a ray
+/// point beats a closer pocket that sits off the rays.
+///
+/// A part with a decoupling `target` (pad, limit) prefers a slot within the
+/// limit, as the hull candidates do: any slot within it beats a nearer one
+/// beyond it. When none is within the limit the nearest legal slot stands, and
+/// the review reports the achieved distance against the limit.
+///
+/// Returns the anchor and rotation, and the number of (position, rotation)
+/// probes made.
+fn find_legal_slot(
     id: ComponentId,
     board: &Board,
     target: Point,
@@ -581,11 +606,12 @@ fn find_nearest_legal_slot(
     courtyard_offset_lookup: &HashMap<ComponentId, (f64, f64)>,
     exact_contact: bool,
     wrap_rings: bool,
-) -> (Option<Point>, usize) {
+    decoupling: Option<(Point, i64)>,
+) -> (Option<(Point, Rotation)>, usize) {
     let pitch = 500_000; // 0.5 mm grid step
     let mut tried = 0_usize;
     let passive_gap_nm = mm_to_nm(crate::default_part_margin_mm());
-    let temp_placed: Vec<(ComponentId, Rect)> = placements
+    let placed_rects: HashMap<ComponentId, Rect> = placements
         .iter()
         .map(|p| {
             let (w, h) = courtyard_lookup[&p.id];
@@ -601,15 +627,31 @@ fn find_nearest_legal_slot(
             )
         })
         .collect();
-    let legal = |cand: Point| {
-        let cand_rect = crate::courtyard_rect_at_anchor(
+    let courtyard_at = |cand: Point, rotation: Rotation| {
+        crate::courtyard_rect_at_anchor(
             cand,
-            Rotation::Zero,
+            rotation,
             unrot_half_w,
             unrot_half_h,
             passive_offset,
             0,
-        );
+        )
+    };
+    // The same gap the hull candidates are held to: courtyard to pin pad.
+    let within_decoupling_limit = |rect: Rect| {
+        decoupling.is_none_or(|(pad, limit)| {
+            let dx = (rect.min.x_nm - pad.x_nm)
+                .max(pad.x_nm - rect.max.x_nm)
+                .max(0);
+            let dy = (rect.min.y_nm - pad.y_nm)
+                .max(pad.y_nm - rect.max.y_nm)
+                .max(0);
+            dx.saturating_mul(dx).saturating_add(dy.saturating_mul(dy))
+                <= limit.saturating_mul(limit)
+        })
+    };
+    let legal = |cand: Point, rotation: Rotation| {
+        let cand_rect = courtyard_at(cand, rotation);
         usable.contains(cand_rect.min)
             && usable.contains(cand_rect.max)
             && !intersects_placed(
@@ -622,16 +664,30 @@ fn find_nearest_legal_slot(
                 passive_gap_nm,
             )
             && !overlaps_keepout(cand_rect, id, board, usable, |pid| {
-                temp_placed
-                    .iter()
-                    .find(|(placed_id, _)| *placed_id == pid)
-                    .map(|(_, r)| *r)
+                placed_rects.get(&pid).copied()
             })
+    };
+
+    // A slot within the decoupling limit wins over any nearer one beyond it;
+    // with none, the first legal slot beyond stands and the review reports the
+    // distance, as it does for a hull candidate.
+    let beyond_limit: std::cell::Cell<Option<(Point, Rotation)>> = std::cell::Cell::new(None);
+    let take = |cand: Point, rotation: Rotation| -> bool {
+        if !legal(cand, rotation) {
+            return false;
+        }
+        if within_decoupling_limit(courtyard_at(cand, rotation)) {
+            return true;
+        }
+        if beyond_limit.get().is_none() {
+            beyond_limit.set(Some((cand, rotation)));
+        }
+        false
     };
 
     // The eight compass/diagonal probes stay first so a board that already
     // places through this fallback gets the same slot it gets today.
-    for ring in 1..100 {
+    for ring in 1..RAY_RINGS {
         let offset = ring * pitch;
         let coords = [
             Point::new(target.x_nm + offset, target.y_nm),
@@ -645,60 +701,80 @@ fn find_nearest_legal_slot(
         ];
         for cand in coords {
             tried += 1;
-            if legal(cand) {
-                return (Some(cand), tried);
+            if take(cand, Rotation::Zero) {
+                return (Some((cand, Rotation::Zero)), tried);
             }
         }
     }
 
     // The eight probes miss the pockets between their rays. A dense board can
-    // leave a legal slot only there (E-SYNTH-PLACE-002), so walk the whole ring
-    // at the same pitch. This second pass runs only after the ray probes found
-    // nothing, so it cannot move a placement that already worked, and only on
-    // the retry of a solve that failed as written.
+    // leave a legal slot only there (E-SYNTH-PLACE-002). This second pass runs
+    // only after the ray probes found nothing, so it cannot move a placement
+    // that already worked, and only on the retry of a solve that failed as
+    // written.
     if !wrap_rings {
-        return (None, tried);
+        return (beyond_limit.get(), tried);
     }
-    // The courtyard sits at anchor + offset, so the anchors that keep it on the
-    // canvas are the board's range shifted the other way. Without the shift the
-    // ring stops short on the side the offset moves the courtyard toward.
-    let off_x = mm_to_nm(passive_offset.0);
-    let off_y = mm_to_nm(passive_offset.1);
-    let centre_min_x = usable.min.x_nm - off_x + unrot_half_w;
-    let centre_max_x = usable.max.x_nm - off_x - unrot_half_w;
-    let centre_min_y = usable.min.y_nm - off_y + unrot_half_h;
-    let centre_max_y = usable.max.y_nm - off_y - unrot_half_h;
-    let reach = (centre_min_x - target.x_nm)
-        .abs()
-        .max((centre_max_x - target.x_nm).abs())
-        .max((centre_min_y - target.y_nm).abs())
-        .max((centre_max_y - target.y_nm).abs());
-    let max_ring = (reach + pitch - 1) / pitch;
-    let mut ring_points = Vec::new();
-    for ring in 1..=max_ring {
-        let offset = ring * pitch;
-        ring_points.clear();
-        let mut d = -offset;
-        while d <= offset {
-            ring_points.push((d, -offset));
-            ring_points.push((d, offset));
-            d += pitch;
-        }
-        let mut d = -offset + pitch;
-        while d < offset {
-            ring_points.push((-offset, d));
-            ring_points.push((offset, d));
-            d += pitch;
-        }
-        for (dx, dy) in ring_points.drain(..) {
-            tried += 1;
-            let cand = Point::new(target.x_nm + dx, target.y_nm + dy);
-            if legal(cand) {
-                return (Some(cand), tried);
+    // The anchors that keep the courtyard on the canvas are the board's range
+    // shifted by the courtyard offset (which a rotation turns), so each
+    // rotation has its own range. A part is tried upright first, then turned:
+    // a pocket that is long and thin often takes it only at 90 degrees.
+    let max_steps = |lo: i64, hi: i64, at: i64| {
+        // Grid steps from `target` to the first and last anchor in [lo, hi].
+        (
+            (lo - at + pitch - 1).div_euclid(pitch),
+            (hi - at).div_euclid(pitch),
+        )
+    };
+    let ranges: Vec<(Rotation, (i64, i64), (i64, i64))> = [Rotation::Zero, Rotation::Ninety]
+        .into_iter()
+        .map(|rotation| {
+            let rect = courtyard_at(Point::new(0, 0), rotation);
+            // Courtyard extent about its anchor, so an anchor at `a` keeps it
+            // in `usable` when `usable.min - rect.min <= a <= usable.max - rect.max`.
+            let (min_x, max_x) = (
+                usable.min.x_nm - rect.min.x_nm,
+                usable.max.x_nm - rect.max.x_nm,
+            );
+            let (min_y, max_y) = (
+                usable.min.y_nm - rect.min.y_nm,
+                usable.max.y_nm - rect.max.y_nm,
+            );
+            (
+                rotation,
+                max_steps(min_x, max_x, target.x_nm),
+                max_steps(min_y, max_y, target.y_nm),
+            )
+        })
+        .collect();
+    // Every grid point the canvas allows in either rotation, nearest first.
+    let mut points: Vec<(i64, i64)> = Vec::new();
+    for &(_, (i_lo, i_hi), (j_lo, j_hi)) in &ranges {
+        for i in i_lo..=i_hi {
+            for j in j_lo..=j_hi {
+                points.push((i, j));
             }
         }
     }
-    (None, tried)
+    points.sort_by_key(|&(i, j)| (i * i + j * j, j, i));
+    points.dedup();
+    for (i, j) in points {
+        let cand = Point::new(target.x_nm + i * pitch, target.y_nm + j * pitch);
+        // The rays probed these points upright already; only a turned part is new.
+        let probed_upright =
+            (i == 0 || j == 0 || i.abs() == j.abs()) && i.abs().max(j.abs()) < RAY_RINGS;
+        for &(rotation, (i_lo, i_hi), (j_lo, j_hi)) in &ranges {
+            let in_range = (i_lo..=i_hi).contains(&i) && (j_lo..=j_hi).contains(&j);
+            if !in_range || (rotation == Rotation::Zero && probed_upright) {
+                continue;
+            }
+            tried += 1;
+            if take(cand, rotation) {
+                return (Some((cand, rotation)), tried);
+            }
+        }
+    }
+    (beyond_limit.get(), tried)
 }
 
 fn get_component_nets(board: &Board, id: ComponentId) -> Vec<NetId> {
@@ -883,8 +959,8 @@ mod tests {
         usable: Rect,
         sizes: &HashMap<ComponentId, (f64, f64)>,
         wrap_rings: bool,
-    ) -> (Option<Point>, usize) {
-        find_nearest_legal_slot(
+    ) -> (Option<(Point, Rotation)>, usize) {
+        find_legal_slot(
             id,
             board,
             target,
@@ -898,6 +974,35 @@ mod tests {
             &HashMap::new(),
             true,
             wrap_rings,
+            None,
+        )
+    }
+
+    /// Like [`slot`], for a part whose half extents are `half` (w, h) mm.
+    fn slot_for(
+        board: &Board,
+        placements: &[ComponentPlacement],
+        id: ComponentId,
+        target: Point,
+        usable: Rect,
+        sizes: &HashMap<ComponentId, (f64, f64)>,
+        half: (f64, f64),
+    ) -> (Option<(Point, Rotation)>, usize) {
+        find_legal_slot(
+            id,
+            board,
+            target,
+            mm(half.0),
+            mm(half.1),
+            (0.0, 0.0),
+            usable,
+            placements,
+            &placements.iter().map(|p| p.id).collect::<Vec<_>>(),
+            sizes,
+            &HashMap::new(),
+            true,
+            true,
+            None,
         )
     }
 
@@ -923,9 +1028,10 @@ mod tests {
         let PlaceError::NoLegalPosition { tried, .. } = &err else {
             panic!("expected NoLegalPosition, got {err:?}");
         };
-        // 99 compass rings of 8, then the whole ring at 0.5 mm pitch out to the
-        // 4.5 mm a 1 mm part can still reach on a 10 mm board: 8 * (1 + .. + 9).
-        let expected = 99 * 8 + 8 * (1 + 2 + 3 + 4 + 5 + 6 + 7 + 8 + 9);
+        // 99 compass rings of 8, then every grid anchor a 1 mm part can take on
+        // a 10 mm board (-4.5..=4.5 mm at 0.5 mm: 19 x 19). Upright, the 73
+        // anchors on the eight rays were probed already; turned, all 361 are new.
+        let expected = 99 * 8 + (19 * 19 - 73) + 19 * 19;
         assert_eq!(*tried, expected);
         assert!(
             err.to_string()
@@ -935,33 +1041,43 @@ mod tests {
     }
 
     #[test]
-    fn the_ring_bound_follows_the_courtyard_offset() {
-        let board = board_with_resistors(2);
-        let blocker = board.components[0].id;
-        let part = board.components[1].id;
-        let sizes = HashMap::from([(blocker, (10.0, 10.0)), (part, (1.0, 1.0))]);
-        let usable = Rect::new(Point::new(0, 0), Point::new(mm(10.0), mm(10.0)));
-        let placements = [placed(blocker.0, 5.0, 5.0)];
-        // A courtyard 20 mm right of its anchor only fits at anchors -19.5 to
-        // -10.5 mm. The ring must reach that range, not stop at the board's.
-        let (slot, tried) = find_nearest_legal_slot(
+    fn the_ring_reaches_the_anchors_a_courtyard_offset_allows() {
+        let board = board_with_resistors(3);
+        let wall = board.components[0].id;
+        let far_wall = board.components[1].id;
+        let part = board.components[2].id;
+        let sizes = HashMap::from([
+            (wall, (33.0, 10.0)),
+            (far_wall, (2.0, 10.0)),
+            (part, (1.0, 1.0)),
+        ]);
+        let usable = Rect::new(Point::new(0, 0), Point::new(mm(40.0), mm(10.0)));
+        // Two walls leave one pocket, x 33..38, 4 mm of it usable once each
+        // wall's 1.5 mm gap is kept. The courtyard sits 20 mm right of its
+        // anchor, so the anchors that reach the pocket are 15 to 16 mm, far
+        // left of an off-centre target at (30, -1) mm. Its row is off the canvas,
+        // so no ray point lands in the pocket.
+        let placements = [placed(wall.0, 16.5, 5.0), placed(far_wall.0, 39.0, 5.0)];
+        let (found, _) = find_legal_slot(
             part,
             &board,
-            Point::new(mm(5.0), mm(5.0)),
+            Point::new(mm(30.0), mm(-1.0)),
             mm(0.5),
             mm(0.5),
             (20.0, 0.0),
             usable,
             &placements,
-            &[part],
+            &[wall, far_wall, part],
             &sizes,
             &HashMap::new(),
             true,
             true,
+            None,
         );
-        assert_eq!(slot, None, "the blocker covers every anchor");
-        let expected = 99 * 8 + 8 * (1..=49).sum::<usize>();
-        assert_eq!(tried, expected);
+        // Nearest anchor to the target: the pocket's right-most column, on the
+        // canvas row closest to it. A turned part reaches the pocket only from
+        // anchors more than 20 mm away in y, so upright wins.
+        assert_eq!(found, Some((Point::new(mm(16.0), mm(0.5)), Rotation::Zero)));
     }
 
     #[test]
@@ -973,7 +1089,7 @@ mod tests {
         let usable = Rect::new(Point::new(0, 0), Point::new(mm(10.0), mm(10.0)));
         let placements = [placed(blocker.0, 5.0, 5.0)];
         let call = |offset: (f64, f64)| {
-            find_nearest_legal_slot(
+            find_legal_slot(
                 part,
                 &board,
                 Point::new(mm(5.0), mm(5.0)),
@@ -987,6 +1103,7 @@ mod tests {
                 &HashMap::new(),
                 true,
                 true,
+                None,
             )
         };
         let (slot, tried) = call((-20.0, 0.0));
@@ -995,13 +1112,90 @@ mod tests {
     }
 
     #[test]
-    fn the_fallback_finds_a_slot_between_the_compass_rays() {
+    fn a_pocket_only_a_turned_part_fits_is_found() {
+        let board = board_with_resistors(3);
+        let left = board.components[0].id;
+        let right = board.components[1].id;
+        let part = board.components[2].id;
+        let sizes = HashMap::from([
+            (left, (7.9, 20.0)),
+            (right, (7.9, 20.0)),
+            (part, (1.6, 0.8)),
+        ]);
+        let usable = Rect::new(Point::new(0, 0), Point::new(mm(20.0), mm(20.0)));
+        // A 4.2 mm slot, x 7.9..12.1. Each wall keeps its 1.5 mm gap, so the
+        // 1.6 x 0.8 mm part needs 4.6 mm upright and 3.8 mm turned.
+        let placements = [placed(left.0, 3.95, 10.0), placed(right.0, 16.05, 10.0)];
+        let target = Point::new(mm(10.0), mm(10.0));
+        let (found, _) = slot_for(
+            &board,
+            &placements,
+            part,
+            target,
+            usable,
+            &sizes,
+            (0.8, 0.4),
+        );
+        assert_eq!(found, Some((target, Rotation::Ninety)));
+    }
+
+    #[test]
+    fn a_decoupling_part_prefers_a_slot_within_its_limit() {
         let board = board_with_resistors(5);
         let ids: Vec<ComponentId> = board.components.iter().map(|c| c.id).collect();
-        // Pinned parts tile a 40 x 40 mm board except for a 5 x 5 mm pocket in
-        // the sector between the +x axis and the +45 diagonal (x 32..37,
-        // y 26..31 mm). The pocket is off every compass and diagonal ray, so
-        // the eight-point ring search never sees it.
+        // Leave the bottom strip (y 31..40 mm) open: it is nearer the target
+        // than the pocket, but the pin sits at the pocket.
+        let (all, sizes) = pocket_board(&ids);
+        let placements = &all[..3];
+        let usable = Rect::new(Point::new(0, 0), Point::new(mm(40.0), mm(40.0)));
+        let target = Point::new(mm(20.0), mm(20.0));
+        let pad = Point::new(mm(34.5), mm(28.5));
+        let at = |pad: Point, limit_mm: f64| {
+            find_legal_slot(
+                ids[4],
+                &board,
+                target,
+                mm(0.5),
+                mm(0.5),
+                (0.0, 0.0),
+                usable,
+                placements,
+                &placements.iter().map(|p| p.id).collect::<Vec<_>>(),
+                &sizes,
+                &HashMap::new(),
+                true,
+                true,
+                Some((pad, mm(limit_mm))),
+            )
+            .0
+            .expect("a legal slot exists")
+            .0
+        };
+        let gap_to_pad = |slot: Point| {
+            let dx = (slot.x_nm - pad.x_nm).abs() - mm(0.5);
+            let dy = (slot.y_nm - pad.y_nm).abs() - mm(0.5);
+            dx.max(0).max(dy.max(0))
+        };
+        let near = at(pad, 2.0);
+        assert!(
+            gap_to_pad(near) <= mm(2.0),
+            "a slot within the limit must win, got ({}, {}) nm",
+            near.x_nm,
+            near.y_nm
+        );
+        // A pin in the corner behind the blockers has no slot within 1 mm: the
+        // nearest legal slot stands, and the review reports the distance.
+        let far = at(Point::new(mm(1.0), mm(1.0)), 1.0);
+        assert_ne!(near, far, "the fallback ignores the pocket's pin");
+    }
+
+    /// Pinned parts tile a 40 x 40 mm board except for a 5 x 5 mm pocket in
+    /// the sector between the +x axis and the +45 diagonal (x 32..37,
+    /// y 26..31 mm). The pocket is off every compass and diagonal ray, so the
+    /// eight-point ring search never sees it.
+    fn pocket_board(
+        ids: &[ComponentId],
+    ) -> ([ComponentPlacement; 4], HashMap<ComponentId, (f64, f64)>) {
         let placements = [
             placed(ids[0].0, 20.0, 13.0),
             placed(ids[1].0, 16.0, 28.5),
@@ -1015,14 +1209,22 @@ mod tests {
             (ids[3], (40.0, 9.0)),
             (ids[4], (1.0, 1.0)),
         ]);
+        (placements, sizes)
+    }
+
+    #[test]
+    fn the_fallback_finds_a_slot_between_the_compass_rays() {
+        let board = board_with_resistors(5);
+        let ids: Vec<ComponentId> = board.components.iter().map(|c| c.id).collect();
+        let (placements, sizes) = pocket_board(&ids);
         let usable = Rect::new(Point::new(0, 0), Point::new(mm(40.0), mm(40.0)));
         let target = Point::new(mm(20.0), mm(20.0));
         // The as-written pass stays on the eight rays and cannot reach it.
         let (as_written, _) = slot(&board, &placements, ids[4], target, usable, &sizes, false);
         assert_eq!(as_written, None, "the rays must not see the pocket");
-        // The retry walks the ring and finds it.
+        // The retry walks the grid and finds it.
         let (slot, _) = slot(&board, &placements, ids[4], target, usable, &sizes, true);
-        let slot = slot.expect("the ring finds the pocket");
+        let (slot, _) = slot.expect("the ring finds the pocket");
         assert!(
             (mm(34.0)..=mm(35.0)).contains(&slot.x_nm)
                 && (mm(28.0)..=mm(29.0)).contains(&slot.y_nm),

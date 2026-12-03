@@ -374,13 +374,19 @@ pub enum PlaceError {
     #[error(
         "E-SYNTH-PLACE-002 no legal position for `{refdes}` on \
          {board_w_mm:.1} × {board_h_mm:.1} mm board after \
-         {tried} positions tried"
+         {tried} positions tried{}",
+        retry_note(.retry_refdes.as_ref())
     )]
     NoLegalPosition {
         refdes: String,
         board_w_mm: f64,
         board_h_mm: f64,
         tried: usize,
+        /// The part the whole-ring retry stopped at, when it differs from
+        /// `refdes`: the as-written solve blocked on `refdes`, the retry got
+        /// further and blocked here. `None` when no retry ran or both name
+        /// the same part.
+        retry_refdes: Option<String>,
     },
 
     /// A sidecar placed a part outside the board rectangle the source declared.
@@ -397,6 +403,13 @@ pub enum PlaceError {
     /// Hard placement hint conflicts with board constraints or courtyard space.
     #[error("E-SYNTH-PLACE-HINT-001 hard placement hint conflict for `{refdes}`")]
     HintConflict { refdes: String },
+}
+
+/// The sentence the retry's own blocker adds to `E-SYNTH-PLACE-002`, if any.
+fn retry_note(retry_refdes: Option<&String>) -> String {
+    retry_refdes.map_or_else(String::new, |refdes| {
+        format!("; the whole-ring retry stopped at `{refdes}`")
+    })
 }
 
 impl PlaceError {
@@ -439,6 +452,7 @@ impl PlaceError {
                 board_w_mm,
                 board_h_mm,
                 tried,
+                retry_refdes,
             } => {
                 let mut builder = DiagnosticBuilder::new(
                     "E-SYNTH-PLACE-002",
@@ -449,7 +463,8 @@ impl PlaceError {
                     "After {tried} grid-cell attempts on a \
                      {board_w_mm:.1} × {board_h_mm:.1} mm board, no position \
                      accommodates `{refdes}` without colliding with a previously \
-                     placed component's courtyard."
+                     placed component's courtyard{}.",
+                    retry_note(retry_refdes.as_ref())
                 ));
                 if let Some(span) = component_span(board, refdes) {
                     builder = builder.location(Location::from_span(file, span));
@@ -3145,6 +3160,7 @@ fn place_with_dimensions_rotated(
             board_w_mm: width_mm,
             board_h_mm: height_mm,
             tried: board.components.len(),
+            retry_refdes: None,
         });
     }
 
@@ -3303,8 +3319,39 @@ fn place_with_tuning_impl<S: ::std::hash::BuildHasher>(
             seed_mode,
             true,
         )
-        .map_err(|_| error),
+        .map_err(|retry_error| merge_retry_error(error, retry_error)),
         other => other,
+    }
+}
+
+/// The error for a solve whose whole-ring retry failed too.
+///
+/// The as-written blocker stays the headline. The retry's probes are added to
+/// `tried`, so the count is what was searched, and a retry that blocked on a
+/// different part names it: it got further, and is the part to look at next.
+fn merge_retry_error(error: PlaceError, retry_error: PlaceError) -> PlaceError {
+    match (error, retry_error) {
+        (
+            PlaceError::NoLegalPosition {
+                refdes,
+                board_w_mm,
+                board_h_mm,
+                tried,
+                retry_refdes,
+            },
+            PlaceError::NoLegalPosition {
+                refdes: retry_part,
+                tried: retry_tried,
+                ..
+            },
+        ) => PlaceError::NoLegalPosition {
+            retry_refdes: retry_refdes.or_else(|| (retry_part != refdes).then_some(retry_part)),
+            refdes,
+            board_w_mm,
+            board_h_mm,
+            tried: tried.saturating_add(retry_tried),
+        },
+        (error, _) => error,
     }
 }
 
@@ -5394,6 +5441,7 @@ fn place_with_outline_impl<S: ::std::hash::BuildHasher>(
                     board_w_mm,
                     board_h_mm,
                     tried,
+                    retry_refdes: None,
                 });
             }
             backtracks += 1;
@@ -10504,6 +10552,7 @@ fn legalize_continuous(
             board_w_mm: synth_geometry::nm_to_mm(placement.board_outline.width_nm()),
             board_h_mm: synth_geometry::nm_to_mm(placement.board_outline.height_nm()),
             tried: placement.components.len(),
+            retry_refdes: None,
         });
     }
     Ok(placement)
@@ -11445,6 +11494,42 @@ fn rotation_from_degrees(degrees: u32) -> Rotation {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_failed_retry_keeps_the_blocker_and_adds_its_probes() {
+        let no_slot = |refdes: &str, tried| PlaceError::NoLegalPosition {
+            refdes: refdes.to_string(),
+            board_w_mm: 10.0,
+            board_h_mm: 8.0,
+            tried,
+            retry_refdes: None,
+        };
+        // The retry got further and blocked on another part: name it.
+        let PlaceError::NoLegalPosition {
+            refdes,
+            tried,
+            retry_refdes,
+            ..
+        } = merge_retry_error(no_slot("C1", 100), no_slot("C2", 40))
+        else {
+            panic!("expected NoLegalPosition");
+        };
+        assert_eq!((refdes.as_str(), tried), ("C1", 140));
+        assert_eq!(retry_refdes.as_deref(), Some("C2"));
+        // The same blocker twice is not worth a second name.
+        let PlaceError::NoLegalPosition { retry_refdes, .. } =
+            merge_retry_error(no_slot("C1", 100), no_slot("C1", 40))
+        else {
+            panic!("expected NoLegalPosition");
+        };
+        assert_eq!(retry_refdes, None);
+        let message = merge_retry_error(no_slot("C1", 100), no_slot("C2", 40)).to_string();
+        assert!(
+            message.contains("after 140 positions tried")
+                && message.contains("whole-ring retry stopped at `C2`"),
+            "{message}"
+        );
+    }
+
     #[test]
     fn mounting_holes_take_the_old_inset_only_in_the_auto_fit_path() {
         let board = board_from_source(
