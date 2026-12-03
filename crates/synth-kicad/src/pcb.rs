@@ -2553,6 +2553,17 @@ fn build_net_assignments(board: &Board) -> (Vec<(u32, String)>, PadNetLookup) {
     // to every physical pad in the connector group. Without this, a valid
     // `connect J1.vbus -> ...` leaves A9/B4/B9 as no-connect pads and external
     // routers see a boxed-in VBUS terminal (often the last unrouted net).
+    //
+    // Only a USB-C receptacle has these groups. The pad names are a ball
+    // grid's too: on the nRF52840 aQFN, B1 is VDD and A12 is P0.02, and
+    // mirroring every part's B1 onto its A12 put an unused GPIO on the
+    // supply rail in copper while the schematic left it open.
+    let usb_c: std::collections::HashSet<ComponentId> = board
+        .components
+        .iter()
+        .filter(|component| component.part.as_ref().is_some_and(is_usb_c_receptacle))
+        .map(|component| component.id)
+        .collect();
     let mut mirror_additions = Vec::new();
     let usb_pin_groups: &[&[&str]] = &[
         &["A4", "B4", "A9", "B9"],   // VBUS
@@ -2562,6 +2573,9 @@ fn build_net_assignments(board: &Board) -> (Vec<(u32, String)>, PadNetLookup) {
     ];
 
     for ((comp, pin), net_info) in &lookup {
+        if !usb_c.contains(comp) {
+            continue;
+        }
         for group in usb_pin_groups {
             if group.iter().any(|alias| *alias == pin) {
                 for alias in *group {
@@ -2581,6 +2595,16 @@ fn build_net_assignments(board: &Board) -> (Vec<(u32, String)>, PadNetLookup) {
     }
 
     (table, lookup)
+}
+
+/// Whether `part` is a USB-C receptacle, whose duplicated VBUS, GND and USB2
+/// pads [`build_net_assignments`] fans one logical pin out to. Every KiCad
+/// USB-C receptacle footprint is named `USB_C_Receptacle_*`.
+fn is_usb_c_receptacle(part: &synth_registry::Part) -> bool {
+    part.kicad_footprint
+        .as_deref()
+        .is_some_and(|footprint| footprint.to_ascii_lowercase().contains("usb_c_receptacle"))
+        || part.id.0.to_ascii_lowercase().contains("usb_c")
 }
 
 /// Pick the smallest KiCad-standard paper size that comfortably
@@ -5919,6 +5943,94 @@ mod tests {
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
             source_span: Span::new(0, 0),
+        }
+    }
+
+    /// The USB-C pad groups (VBUS on A4/B4/A9/B9, GND on A1/B1/A12/B12) are
+    /// fanned out on the receptacle alone. A ball grid names its balls the
+    /// same way: the nRF52840's B1 is VDD and its A12 an unused GPIO, which
+    /// the fan-out once tied to VDD in copper.
+    #[test]
+    fn usb_c_pad_groups_are_fanned_out_on_the_receptacle_only() {
+        let registry = synth_registry::load_dir(std::path::Path::new("../../registry/parts"))
+            .expect("registry");
+        let part = |id: &str| registry.lookup(id).expect(id).clone();
+        let pin_index = |part: &synth_registry::Part, name: &str| {
+            part.pins
+                .iter()
+                .position(|pin| pin.name == name)
+                .and_then(|index| u32::try_from(index).ok())
+                .expect(name)
+        };
+        let mcu = part("nrf52840");
+        let usb = part("usb_c_receptacle");
+        let component = |id: u32, refdes: &str, part: synth_registry::Part| synth_ir::Component {
+            id: ComponentId(id),
+            refdes: refdes.to_string(),
+            kind: part.kind.clone(),
+            part: Some(part),
+            value: None,
+            dnp: false,
+            properties: std::collections::BTreeMap::new(),
+            placement_hint: None,
+            escape: None,
+            group: None,
+            sheet: None,
+            source_span: Span::new(0, 0),
+        };
+        let endpoint = |component: u32, pin: u32| synth_ir::NetEndpoint {
+            component: ComponentId(component),
+            pin: synth_ir::PinId(pin),
+            source_span: Span::new(0, 0),
+        };
+        let vdd_b1 = pin_index(&mcu, "vdd_4");
+        assert_eq!(mcu.pins[vdd_b1 as usize].number.0, "B1");
+        let usb_gnd = usb
+            .pins
+            .iter()
+            .position(|pin| pin.number.0 == "A1" || pin.number.0 == "B12")
+            .and_then(|index| u32::try_from(index).ok())
+            .expect("a USB-C ground pin");
+        let mut board = plain_test_board();
+        board.components = vec![component(0, "U1", mcu), component(1, "J1", usb)];
+        board.nets = vec![
+            synth_ir::Net {
+                id: synth_ir::NetId(0),
+                name: "VDD_NRF".to_string(),
+                auto_named: false,
+                endpoints: vec![endpoint(0, vdd_b1)],
+                netclass: None,
+                voltage: None,
+            },
+            synth_ir::Net {
+                id: synth_ir::NetId(1),
+                name: "GND".to_string(),
+                auto_named: false,
+                endpoints: vec![endpoint(1, usb_gnd)],
+                netclass: None,
+                voltage: None,
+            },
+        ];
+        let (_, lookup) = build_net_assignments(&board);
+        assert_eq!(
+            lookup
+                .get(&(ComponentId(0), "B1".to_string()))
+                .map(|n| n.1.as_str()),
+            Some("VDD_NRF")
+        );
+        assert_eq!(
+            lookup.get(&(ComponentId(0), "A12".to_string())),
+            None,
+            "U1's P0.02 ball took a net from the USB-C ground group"
+        );
+        for pad in ["A1", "B1", "A12", "B12"] {
+            assert_eq!(
+                lookup
+                    .get(&(ComponentId(1), pad.to_string()))
+                    .map(|n| n.1.as_str()),
+                Some("GND"),
+                "J1 pad {pad}"
+            );
         }
     }
 
