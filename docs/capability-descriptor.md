@@ -80,7 +80,7 @@ The descriptor deliberately keeps two separate facts apart, because conflating t
 | The question                                    | Where the answer lives         |
 | ----------------------------------------------- | ------------------------------ |
 | What does this board's geometry need?           | `processes`                    |
-| What does this manufacturer tier actually sell? | `profiles_offering_via_in_pad` |
+| What does this manufacturer tier actually sell? | `profiles_offering_via_in_pad`, `profiles_offering_double_sided_assembly` |
 | What fires when the two disagree?               | `gate`                         |
 
 > [!IMPORTANT]

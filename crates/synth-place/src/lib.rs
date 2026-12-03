@@ -93,6 +93,7 @@ mod repeats;
 mod replace;
 pub mod replace_params;
 pub mod score;
+pub mod two_sided;
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -204,8 +205,9 @@ pub fn courtyard_center_from_origin(
     part: Option<&synth_registry::Part>,
     origin: Point,
     rotation: Rotation,
+    layer: Layer,
 ) -> Point {
-    courtyard_center_from_origin_on_layer(part, origin, rotation, Layer::Top)
+    courtyard_center_from_origin_on_layer(part, origin, rotation, layer)
 }
 
 /// [`courtyard_center_from_origin`] for a footprint on `layer`.
@@ -740,7 +742,7 @@ pub fn apply_sidecar_overrides(
                     rotation,
                     layer,
                 );
-                if p.center != center || p.rotation != rotation {
+                if p.center != center || p.rotation != rotation || p.layer != layer {
                     changed = true;
                 }
                 p.center = center;
@@ -3244,6 +3246,11 @@ fn place_with_tuning_impl<S: ::std::hash::BuildHasher>(
     // sweep still varies the caller's margin above it.
     let extra_margin_mm =
         spacing_gap_mm(board).map_or(extra_margin_mm, |gap| extra_margin_mm.max(gap));
+
+    // A board that needs double-sided assembly is split between the two sides.
+    if two_sided::requested(board) {
+        return two_sided::place(board, extra_margin_mm, rotation_overrides, pinned);
+    }
 
     // Per-component courtyard geometry: (id, (cx, cy), (w, h)).
     let courtyards_mm: Vec<(ComponentId, (f64, f64), (f64, f64))> = board
@@ -6460,7 +6467,9 @@ fn courtyards_non_overlapping(
 /// shared KiCad file-convention helper so placer beliefs about
 /// pin positions match what pcbnew renders from the export.
 fn apply_rotation(placement: ComponentPlacement, offset_nm: (i64, i64)) -> Point {
-    let (rx, ry) = placement.rotation.rotate_offset(offset_nm.0, offset_nm.1);
+    let (rx, ry) = placement
+        .rotation
+        .rotate_offset_on(placement.layer, offset_nm.0, offset_nm.1);
     Point::new(
         placement.center.x_nm.saturating_add(rx),
         placement.center.y_nm.saturating_add(ry),
@@ -11529,6 +11538,18 @@ mod tests {
             Layer::Bottom,
             "a two-pad part is mirrored to the bottom too"
         );
+        // Every part of the fixture whose footprint resolves can go on the back,
+        // not only the ones that look the same flipped.
+        for component in &board.components {
+            if component.part.is_some() {
+                assert_eq!(
+                    sidecar_layer(component, Some("bottom")),
+                    Layer::Bottom,
+                    "{}",
+                    component.refdes
+                );
+            }
+        }
     }
 
     /// Lower a SynthSpec source held in the test itself.

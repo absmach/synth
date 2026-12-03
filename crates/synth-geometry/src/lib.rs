@@ -248,6 +248,33 @@ impl Rotation {
         }
     }
 
+    /// The quarter turn that undoes this one.
+    #[must_use]
+    pub fn negated(self) -> Self {
+        match self {
+            Self::Zero => Self::Zero,
+            Self::Ninety => Self::TwoSeventy,
+            Self::OneEighty => Self::OneEighty,
+            Self::TwoSeventy => Self::Ninety,
+        }
+    }
+
+    /// [`Self::rotate_offset`] for a footprint on `layer`.
+    ///
+    /// Flipping a footprint to the back mirrors it across its own X axis (local
+    /// `y` becomes `-y`) and negates its orientation, which is how the exporter
+    /// writes a bottom footprint and how KiCad's top-bottom flip behaves. A part
+    /// whose courtyard or pads are off its origin lands somewhere else on the
+    /// back than on the front, so every consumer of a pad or courtyard offset has
+    /// to come through here with the placement's layer.
+    #[must_use]
+    pub fn rotate_offset_on(self, layer: Layer, x: i64, y: i64) -> (i64, i64) {
+        match layer {
+            Layer::Bottom => self.negated().rotate_offset(x, -y),
+            _ => self.rotate_offset(x, y),
+        }
+    }
+
     /// True when this rotation swaps a footprint-local rectangle's
     /// width and height (quarter turns).
     #[must_use]
@@ -350,6 +377,43 @@ impl Layer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_bottom_footprint_mirrors_its_local_y_and_negates_its_rotation() {
+        // Top is the plain rotation.
+        for r in [
+            Rotation::Zero,
+            Rotation::Ninety,
+            Rotation::OneEighty,
+            Rotation::TwoSeventy,
+        ] {
+            assert_eq!(
+                r.rotate_offset_on(Layer::Top, 7, -3),
+                r.rotate_offset(7, -3)
+            );
+        }
+        // On the back, local y flips and the quarter turn runs the other way.
+        assert_eq!(
+            Rotation::Zero.rotate_offset_on(Layer::Bottom, 2, 3),
+            (2, -3)
+        );
+        assert_eq!(
+            Rotation::Ninety.rotate_offset_on(Layer::Bottom, 2, 3),
+            (3, 2)
+        );
+        assert_eq!(
+            Rotation::OneEighty.rotate_offset_on(Layer::Bottom, 2, 3),
+            (-2, 3)
+        );
+        assert_eq!(
+            Rotation::TwoSeventy.rotate_offset_on(Layer::Bottom, 2, 3),
+            (-3, -2)
+        );
+        // A point on the footprint's own X axis stays on it at 0 and 180 degrees.
+        assert_eq!(Rotation::Zero.rotate_offset_on(Layer::Bottom, 5, 0), (5, 0));
+        assert_eq!(Rotation::Ninety.negated(), Rotation::TwoSeventy);
+        assert_eq!(Rotation::OneEighty.negated(), Rotation::OneEighty);
+    }
 
     #[test]
     fn mm_nm_roundtrip_is_lossless_for_representable_values() {
