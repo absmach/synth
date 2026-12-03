@@ -766,6 +766,43 @@ class StagedAdapterTest(unittest.TestCase):
                          "in.fanned0.kicad_pcb")
         self.assertEqual(logs["output"].count("(via micro"), 40)
 
+    def test_a_laser_under_pad_escape_writes_blind_vias_and_keeps_the_router_off_pads(self):
+        # absmach/synth#432: a declared under-pad escape on a 0.1 mm laser drill
+        # is Synth's blind-microvia helper, not the engine's through-via fanout,
+        # and the board's via-in-pad permission stops at that escape.
+        sys.path.insert(0, str(Path(__file__).parent))
+        from test_connector_fanout import under_pad_board
+
+        board, _ = under_pad_board()
+        code, stderr, logs, routed = run_staged(
+            ["J1:underpad:In2.Cu,In3.Cu"],
+            extra=("--escape-required", "J1", "--escape-clearance", "0.1",
+                   "--escape-via-size", "0.25", "--escape-via-drill", "0.1",
+                   "--allow-via-in-pad"),
+            missing=("bga_fanout", "route_planes"), board_text=board,
+        )
+        self.assertEqual((code, routed), (0, True), stderr)
+        self.assertEqual(logs["fanout"], [], "the engine's fanout must not run")
+        self.assertEqual(logs["output"].count("(via blind"), 40)
+        self.assertEqual(logs["output"].count('(layers "F.Cu" "In3.Cu") (locked yes) '
+                                              '(capping yes) (filling yes)'), 40)
+        self.assertIn("--same-net-pad-clearance 0.1", logs["route"][0])
+        self.assertNotIn("--same-net-pad-clearance -1", logs["route"][0])
+
+    def test_a_mechanical_under_pad_escape_still_goes_to_the_engine(self):
+        # 0.3 mm is a drilled via: the engine's under-pad fanout, as before.
+        code, stderr, logs, routed = run_staged(["U1"], extra=self.FLOORS)
+        self.assertEqual((code, routed), (0, True), stderr)
+        self.assertIn("--escape-method underpad", logs["fanout"][0])
+
+    def test_via_in_pad_does_not_reach_the_general_router(self):
+        # The permission is the declared escape's; the router keeps its vias
+        # off every pad (#432: router vias had landed in pads on the CM4).
+        code, _, logs, _ = run_staged(["U1"], extra=self.FLOORS)
+        self.assertEqual(code, 0)
+        self.assertIn("--same-net-pad-clearance 0.1", logs["route"][0])
+        self.assertNotIn("--same-net-pad-clearance -1", logs["route"][0])
+
     def test_an_unescapable_dogbone_fails_the_route_with_the_pad(self):
         sys.path.insert(0, str(Path(__file__).parent))
         from test_connector_fanout import connector_board
