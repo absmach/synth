@@ -36,5 +36,6 @@ electrical_type = "passive"
 [provenance]
 source = "authored"
 datasheet_url = "https://www.diodes.com/datasheet/download/DMP3098L.pdf"
-revision = "DMP3098L Rev. 08-1"
-reviewed_by = ""
+revision = "DS31447 Rev. 8-2, October 2013"
+reviewed_by = "Steve Munene Nyaga"
+reviewed_at = "2026-12-02"
