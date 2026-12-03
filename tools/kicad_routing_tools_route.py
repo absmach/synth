@@ -343,7 +343,7 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
 
 
 def _perimeter(python: str, repo: Path, board: Path, components: list[str],
-               clearance: float) -> Path:
+               clearance: float, track_width: float | None = None) -> Path:
     """Fan the pads of fine-pitch perimeter packages out, for a second routing attempt.
 
     A TSSOP at 0.65 mm leaves a maze router a gap it finds on one pose of a
@@ -373,6 +373,10 @@ def _perimeter(python: str, repo: Path, board: Path, components: list[str],
             "--clearance", str(clearance),
             "--no-fix-drc-settings",
         ]
+        if track_width is not None:
+            # The engine's own default stub is 0.1 mm, under most boards'
+            # track floor; draw the stubs at the floor the board declares.
+            command.extend(["--width", str(track_width)])
         print(f"escaping {refdes} (perimeter):", " ".join(command), flush=True)
         done = subprocess.run(command, check=False, stdout=subprocess.PIPE, text=True)
         sys.stdout.write(done.stdout)
@@ -546,6 +550,7 @@ def main() -> int:
         "underpad is the one that escapes fully populated arrays.",
     )
     parser.add_argument("--escape-clearance", type=float, default=0.1)
+    parser.add_argument("--escape-track-width", type=float)
     # Packages the design declared an escape for. A failed escape fails the
     # route either way; a declared one also may not be skipped for want of
     # via-in-pad, where a geometrically selected one is skipped with a warning.
@@ -708,7 +713,7 @@ def main() -> int:
             and args.perimeter_component):
         fanned = _perimeter(
             args.python, args.repo, board_to_route, args.perimeter_component,
-            args.escape_clearance,
+            args.escape_clearance, args.escape_track_width,
         )
         if fanned != board_to_route:
             print("retrying KiCadRoutingTools with the perimeter packages fanned out",
