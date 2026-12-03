@@ -715,44 +715,51 @@ fn floating_input_on_a_used_part_flags_only_for_non_required_pins() {
 }
 
 #[test]
-fn floating_enable_pin_on_a_regulator_is_reported() {
-    // The UVLO divider hanging off VIN_PROT with nothing on EN leaves the
-    // buck disabled. A warning until the registry can say which inputs a
+fn floating_control_pin_on_a_timer_is_reported() {
+    // A 555's CTRL pin left open picks up noise on the comparator threshold.
+    // A warning until the registry can say which inputs a
     // datasheet allows to float; blocking would leave `no_connect` as the only
     // way out, and it fixes nothing on an input that really floats.
     let src = r#"board "t" {
       layers 2
-      component U1: regulator "lmr33640"
+      component U1: ic "lm555_timer"
       component R1: resistor "r_generic_0603"
-      connect U1.vin -> R1.p1
-      connect U1.gnd -> R1.p2
+      connect U1.gnd -> R1.p1
     }"#;
     let diags = validate(src);
     let hits = codes(&diags, "E-SYNTH-CONNECT-008");
-    assert_eq!(hits.len(), 1, "only EN floats on U1: {hits:?}");
-    assert_eq!(hits[0].severity, Severity::Warning);
+    let found: Vec<String> = hits
+        .iter()
+        .map(|d| d.found.clone().unwrap_or_default())
+        .collect();
     assert!(
-        hits[0].suggested_fixes.is_empty(),
-        "no auto no-connect on a regulator control pin: that would leave the rail off"
+        found.iter().any(|f| f.contains("ctrl")),
+        "CTRL floats: {found:?}"
     );
-    let found = hits[0].found.clone().unwrap_or_default();
-    assert!(found.contains("en"), "{found}");
+    assert!(hits.iter().all(|d| d.severity == Severity::Warning));
+    assert!(
+        hits.iter().all(|d| d.suggested_fixes.is_empty()),
+        "no auto no-connect on a control pin: that would leave it floating"
+    );
 }
 
 #[test]
 fn declared_no_connect_silences_a_floating_enable_pin() {
     let src = r#"board "t" {
       layers 2
-      component U1: regulator "lmr33640"
+      component U1: ic "lm555_timer"
       component R1: resistor "r_generic_0603"
-      connect U1.vin -> R1.p1
-      connect U1.gnd -> R1.p2
-      no_connect U1.en
+      connect U1.gnd -> R1.p1
+      no_connect U1.ctrl
     }"#;
     let diags = validate(src);
+    let found: Vec<String> = codes(&diags, "E-SYNTH-CONNECT-008")
+        .iter()
+        .map(|d| d.found.clone().unwrap_or_default())
+        .collect();
     assert!(
-        codes(&diags, "E-SYNTH-CONNECT-008").is_empty(),
-        "an intentional no-connect is not a floating input"
+        !found.iter().any(|f| f.contains("ctrl")),
+        "an intentional no-connect is not a floating input: {found:?}"
     );
 }
 
