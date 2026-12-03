@@ -246,6 +246,12 @@ pub struct LabelSpot {
     pub lift: i8,
     /// A flag on a pin above or below its part runs left instead of right.
     pub flipped: bool,
+    /// A flag on a pin above or below its part hangs straight off the end of
+    /// the pin's rise and runs on out along it, with no sideways leg. On a row
+    /// of pins at the 2.54 mm pitch a sideways leg runs through the rises of
+    /// the next pins and KiCad joins their nets; a straight one cannot.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub straight: bool,
 }
 
 /// A cross-sheet signal net stub (§P26 multi-sheet).
