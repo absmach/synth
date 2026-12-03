@@ -65,6 +65,12 @@ pub fn filled_text(board_path: &Path, kicad_cli: &str) -> Result<Option<String>,
     let report = synth_drc::kicad_cli::ScratchFile::reserve("synth_zone_fill_report", "json");
     std::fs::copy(board_path, scratch.path())
         .map_err(|e| format!("could not stage the board for kicad-cli: {e}"))?;
+    // KiCad reads the netclasses and the custom rules from the project files
+    // that share the board's name. A bare copy has none, so the pour is filled
+    // at the default clearance and ignores the voltage rules the exporter
+    // wrote, and the voltage-clearance check then measures a fill that the
+    // rules would not have produced.
+    let _companions = stage_companions(board_path, scratch.path());
     let args: Vec<String> = [
         "pcb",
         "drc",
@@ -92,6 +98,52 @@ pub fn filled_text(board_path: &Path, kicad_cli: &str) -> Result<Option<String>,
     let filled = graft_fills(&text, &saved)?;
     PcbBoard::parse(&filled).map_err(|e| format!("the filled board does not parse: {e}"))?;
     Ok(Some(filled))
+}
+
+/// Project files KiCad reads from beside a board: its design settings and its
+/// custom rules.
+const PROJECT_COMPANIONS: [&str; 2] = ["kicad_pro", "kicad_dru"];
+
+/// Copies of the project files that sit beside a staged board, removed when
+/// dropped.
+struct StagedCompanions(Vec<std::path::PathBuf>);
+
+impl Drop for StagedCompanions {
+    fn drop(&mut self) {
+        for path in &self.0 {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
+/// The project file with extension `ext` that belongs to `board_path`: one
+/// named like the board (`x.kicadroutingtools.kicad_pro`), else one named like
+/// the design (`x.kicad_dru`, the router's candidate boards keep the design's
+/// rules under the design's name).
+fn companion_of(board_path: &Path, ext: &str) -> Option<std::path::PathBuf> {
+    let own = board_path.with_extension(ext);
+    if own.is_file() {
+        return Some(own);
+    }
+    let stem = board_path.file_stem()?.to_str()?;
+    let design = stem.split('.').next()?;
+    let sibling = board_path.with_file_name(format!("{design}.{ext}"));
+    sibling.is_file().then_some(sibling)
+}
+
+/// Put the project files of `board_path` beside `scratch`, under its name.
+fn stage_companions(board_path: &Path, scratch: &Path) -> StagedCompanions {
+    let mut staged = Vec::new();
+    for ext in PROJECT_COMPANIONS {
+        let Some(source) = companion_of(board_path, ext) else {
+            continue;
+        };
+        let target = scratch.with_extension(ext);
+        if std::fs::copy(&source, &target).is_ok() {
+            staged.push(target);
+        }
+    }
+    StagedCompanions(staged)
 }
 
 /// Replace `board_path` with `contents` through a staged file, which is
@@ -385,5 +437,49 @@ mod tests {
         let twice = ROUTED.replace("z-2", "z-1");
         let err = graft_fills(&twice, SAVED).expect_err("ambiguous");
         assert!(err.contains("z-1"), "{err}");
+    }
+
+    #[test]
+    fn a_candidate_board_stages_the_design_rules_beside_its_scratch_copy() {
+        let dir =
+            std::env::temp_dir().join(format!("synth_zone_fill_companions_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // The router's candidate keeps its own project file, but the custom
+        // rules stay under the design's name.
+        let board = dir.join("x.kicadroutingtools.kicad_pcb");
+        std::fs::write(&board, "(kicad_pcb)").unwrap();
+        std::fs::write(dir.join("x.kicadroutingtools.kicad_pro"), "pro").unwrap();
+        std::fs::write(dir.join("x.kicad_dru"), "(version 1)").unwrap();
+        let scratch = dir.join("scratch.kicad_pcb");
+        {
+            let _staged = stage_companions(&board, &scratch);
+            assert_eq!(
+                std::fs::read_to_string(dir.join("scratch.kicad_pro")).unwrap(),
+                "pro"
+            );
+            assert_eq!(
+                std::fs::read_to_string(dir.join("scratch.kicad_dru")).unwrap(),
+                "(version 1)"
+            );
+        }
+        // Dropping the guard removes the copies and leaves the originals.
+        assert!(!dir.join("scratch.kicad_pro").exists());
+        assert!(!dir.join("scratch.kicad_dru").exists());
+        assert!(dir.join("x.kicad_dru").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_board_with_no_project_files_stages_nothing() {
+        let dir = std::env::temp_dir().join(format!("synth_zone_fill_bare_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let board = dir.join("y.kicad_pcb");
+        std::fs::write(&board, "(kicad_pcb)").unwrap();
+        let scratch = dir.join("scratch.kicad_pcb");
+        let staged = stage_companions(&board, &scratch);
+        assert!(staged.0.is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
