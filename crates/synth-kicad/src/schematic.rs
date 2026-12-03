@@ -3556,11 +3556,17 @@ mod tests {
 
     /// The BOM flag of the placed symbol whose Reference is `refdes`.
     fn in_bom_of(sheet: &str, refdes: &str) -> &'static str {
+        let wanted = format!("\"{refdes}\"");
         let property = sheet
-            .find(&format!("(property \"Reference\" \"{refdes}\""))
+            .match_indices("\"Reference\"")
+            .map(|(at, key)| at + key.len())
+            .find(|&end| sheet[end..].trim_start().starts_with(&wanted))
             .unwrap_or_else(|| panic!("no symbol {refdes} on the sheet"));
         let start = sheet[..property].rfind("(lib_id").expect("an instance");
-        let head = &sheet[start..property];
+        let head = sheet[start..property]
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
         if head.contains("(in_bom yes)") {
             "yes"
         } else if head.contains("(in_bom no)") {
