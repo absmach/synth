@@ -12,7 +12,7 @@ nothing, or the divider resistor whose free end was meant to reach EN.
 
 A part with neither terminal connected is `E-SYNTH-CONNECT-006`'s story.
 Declaring the spare terminal `no_connect` does not silence this rule: the
-part still carries no current, so wire the terminal or remove the part.
+part still carries no current, so wire the terminal or remove the part. A `no_connect` is not a waiver here; a part that is deliberately unused should be removed, or the warning waived in the design (waivers are applied to the diagnostics a design produces).
 
 ## Minimal reproduction
 

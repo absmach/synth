@@ -1134,8 +1134,9 @@ impl ErcRule for FloatingCmosInputRule {
                     component.describe_pin(&pin.name)
                 ))
                 .message(format!(
-                    "a floating CMOS input is undefined and draws crowbar current; tie {} to a \
-                     rail through a resistor or add a no-connect marker",
+                    "a floating control input is undefined (a CMOS input draws crowbar current, an \
+                     enable leaves the part off); tie {} to a rail through a resistor, drive it, \
+                     or add a no-connect marker",
                     component.describe_pin(&pin.name)
                 ))
                 .explanation_url(format!("synth.docs/diagnostics/{}", self.code()));

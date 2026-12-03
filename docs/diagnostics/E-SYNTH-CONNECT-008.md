@@ -25,6 +25,13 @@ board "x" {
 }
 ```
 
+## Scope
+
+Only parts of kind `mcu`, `ic`, `logic`, `gate`, `opamp`, `comparator`,
+`buffer`, `inverter`, `flip_flop`, `memory` and `regulator` are checked. A
+floating enable on a `sensor`, `modem`, `relay`, `filter`, `transistor`,
+`level_shifter`, `fpga` or `secure_element` part is not reported by this rule.
+
 ## Suggested fix
 
 Tie the input to a rail (directly or through a resistor), drive it, or
