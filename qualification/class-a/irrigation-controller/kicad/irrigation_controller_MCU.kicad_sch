@@ -3,7 +3,7 @@
 	(generator "synth-eda")
 	(generator_version "10.0")
 	(uuid "41ebd2d7-5f31-57d8-9428-38f1a3502c7d")
-	(paper "A0")
+	(paper "User" 1060 205)
 	(title_block
 		(title "irrigation_controller — MCU")
 		(date "")
@@ -6677,7 +6677,7 @@
 		)
 		(property
 			"Datasheet"
-			""
+			"https://www.ckswitches.com/media/1471/pts645.pdf"
 			(at 52.07 73.66 0)
 			(effects
 				(font

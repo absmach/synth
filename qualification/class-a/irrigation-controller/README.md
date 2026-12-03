@@ -1,6 +1,6 @@
 # Irrigation controller (Class A, case 1)
 
-A two-zone irrigation controller powered from 12 V DC. It has an input fuse, a TVS, an ideal-diode reverse-polarity stage, an MP2307 buck to 3.3 V, an STM32G030 microcontroller, two low-side solenoid drivers, two soil probes with AC excitation, a flow-pulse input and an I2C header with an ambient light sensor and an EEPROM. The board has two copper layers, uses the JLCPCB process and measures 79.2 x 70.7 mm.
+A two-zone irrigation controller powered from 12 V DC. It has an input fuse, a TVS, an ideal-diode reverse-polarity stage, an MP2307 buck to 3.3 V, an STM32G030 microcontroller, two low-side solenoid drivers, two soil probes with AC excitation, a flow-pulse input and an I2C header with an ambient light sensor and an EEPROM. The board has two copper layers, uses the JLCPCB process and measures 56 x 54 mm.
 
 The board answers case 1 of the Class A qualification set: a mixed power, MCU and field-wiring design. It claims only what the tables below show from the board files, the measured KiCad checks and the cited datasheets. No figure is measured on hardware.
 
@@ -32,25 +32,28 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 
 | Item                    | Value                                                                                                                                                                                                     |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Outline                 | 79.2 x 70.7 mm                                                                                                                                                                                            |
+| Outline                 | 56.0 x 54.0 mm, declared in the source (`outline 56mm x 54mm`); every part except the test points is on the top |
 | Copper layers           | 2                                                                                                                                                                                                         |
 | Stackup                 | 1.6 mm board thickness; JLCPCB process; no layer stackup is defined in the board file                                                                                                                     |
 | Parts in the BOM        | 107 lines: 87 parts and 20 board features (4 mounting holes, 16 test points)                                                                                                                              |
 | Parts placed in the CPL | 87                                                                                                                                                                                                        |
 | Nets                    | 51                                                                                                                                                                                                        |
-| Track segments          | 629                                                                                                                                                                                                       |
-| Vias                    | 117: 1 of 0.46/0.2 mm, 109 of 0.6/0.2 mm and 7 of 0.6/0.3 mm                                                                                                                                                                                                       |
-| Track length            | 1644.7 mm                                                                                                                                                                                                 |
+| Track segments          | 973 |
+| Vias                    | 170: 1 of 0.46/0.2 mm, 167 of 0.6/0.2 mm and 2 of 0.6/0.3 mm |
+| Track length            | 1906.1 mm |
 | Zones and planes        | GND pour on F.Cu and on B.Cu; four keepout zones at the screw heads of `H1` to `H4` on both layers                                                                                                        |
 | Fab package             | `fab/gerbers.zip` (copper, mask, paste, silkscreen, edge cuts, PTH and NPTH drill files and maps, job file), `fab/bom.csv`, `fab/cpl.csv`; STEP model in `models/`; images and schematic PDF in `images/` |
-| 3D models               | `models/` holds the STEP body of every part the board references and the board model `irrigation_controller.step`. The board file reaches them by the relative path `${KIPRJMOD}/../models/`. Mounting holes and fiducials have no body. A part that KiCad's library has no model for is a simplified box of its envelope. |
+| 3D models               | Every part that KiCad's 3D library has a model for uses that model, through `${KICAD10_3DMODEL_DIR}`. `models/` holds the three STEP files the library lacks (`Broadcom_APDS-9301.step`, `Fuse_1812_4532Metric.step`, a simplified body, and `SOIC-8-1EP_3.9x4.9mm_P1.27mm_EP2.41x3.3mm.step`) and the board model `irrigation_controller.step`. The board file reaches them by `${KIPRJMOD}/../models/`. Mounting holes have no body. |
+| Courtyard fill          | 50.6 % on the top, by courtyard bounding box over the 56 x 54 mm board; Synth's own fill metric was not re-run |
+| Reference labels        | Hidden in the board file except `U1`, `U2`, `U4`, `U5`, `U_IDEAL`, `Y1`, `SW_RESET` and the connectors (`J1`, `J_VALVE1`, `J_VALVE2`, `J_FLOW`, `J_I2C`, `J_SOIL1`, `J_SOIL2`, `J_SWD`), as in the DIN-rail board |
 | Schematic               | `images/schematic.pdf`: vector pages, one per sheet, plotted by `kicad-cli sch export pdf`. |
 
 ### Checks
 
 | Check                              | Result                               | Notes                                                                                         |
 | ---------------------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------- |
-| KiCad DRC (10.0.8, --refill-zones) | 0 errors, 0 unconnected, 7 warnings  | 6 `silk_over_copper`, 1 `silk_overlap`                                                        |
+| KiCad DRC (10.0.8, --refill-zones) | 0 errors, 0 unconnected, 33 warnings | 24 `silk_overlap`, 8 `silk_over_copper` and 1 `track_dangling`; run on the committed board with its `.kicad_dru` rules beside it |
+| Synth build                        | PR [#545](https://github.com/absmach/synth/pull/545) `a81ec372` plus [#567](https://github.com/absmach/synth/pull/567) | Board, Gerbers and fab files: that build with a hand-written placement sidecar (every part pinned) and KiCadRoutingTools v0.24.2. The `E-SYNTH-DRC-025` check passes only with #567: without it the pour is filled at the default clearance and measured at 0.200 mm. A plain `main` build has not been run on this sidecar. Schematic: a build with `42ac97e5` reverted ([#539](https://github.com/absmach/synth/issues/539)). The router's first attempt was accepted. |
 | KiCad ERC (10.0.8)                 | 0 errors, 0 unconnected, 28 warnings | 27 `lib_symbol_issues` (library symbol and footprint-link warnings), 1 `label_multiple_wires` |
 
 ### Design figures
@@ -75,7 +78,7 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | Thermal          | Ambient maximum            | 40 C: the 1.25 A load at 13.0 V equals the 1.25 A hold at 40 C                                                                                                                         | Calculated                                 |
 | Thermal          | Shunt dissipation          | 0.225 W in one shunt at 1.5 A, in a 1 W part                                                                                                                                           | Calculated                                 |
 | Valve drive      | Valve current              | Coil at most 0.5 A. The AO3400A (5.7 A listing) and the 1N5819HW (1 A) are above it.                                                                                                   | Stated assumption; part listings           |
-| Valve drive      | Valve net width            | 0.8 mm (net class `PWR12`)                                                                                                                                                             | Net class in `irrigation_controller.synth` |
+| Valve drive      | Valve net width            | 0.8 mm (net class `PWR12_VALVE`, 0.25 mm clearance) | .synth source |
 | Sensing          | Soil probe formula         | With Vd = V(A) - V(B) in one phase, Rprobe = 20 k x Vd / (3.3 V - Vd). This cancels the drive level and the 10 k tolerances.                                                           | Calculated                                 |
 | Sensing          | Soil probe range           | Vd is 0.157 V at 1 k and 3.0 V at 200 k                                                                                                                                                | Calculated                                 |
 | Sensing          | Soil probe DC              | Both drive pins idle low or Hi-Z, so the probe sees no DC                                                                                                                              | Circuit in `irrigation_controller.synth`   |
@@ -98,7 +101,9 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 
 | Area                 | What is not verified                                                                                                                                                                        |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Return paths | The export lists 108 return-via advisories and one `GND` island on `F.Cu` near (30.9, 29.0) mm that the DRC does not flag. |
+| Return paths | The export lists 103 return-via advisories. |
+| Valve rail protection | The `+12V_VALVE` rail is declared `protected` (net class `PWR12_VALVE`) so `E-SYNTH-DRC-025` does not add the 0.2 mm unprotected margin. It sits behind `F1` and the SMAJ13A, each valve has a flyback diode to it, and `J_VALVE1`, `J_VALVE2` and `J_FLOW` leave the board on it; that is a judgement, not a measurement. `U1` (exposed pad to pin 2, 0.295 mm) and `Q1` have pad gaps under the 0.30 mm the unprotected rule asks for. `VIN_12V_RAW`, the connector side before the fuse, stays unprotected at 0.30 mm clearance (net class `PWR12`). |
+| DFM | Synth's own DFM check lists 15 through-hole-to-SMD dangers (down to 1.71 mm against its 2.1 mm minimum, `R_FPU`), 24 silk-to-hole and 24 silk-to-pad dangers. None has been run through JLCDFM. |
 | Hardware             | No board has been built, powered or run with firmware. Every figure here is calculated from datasheets and listings.                                                                        |
 | Valve short circuit  | Firmware must read the shunt on `PA1` or `PA0` and turn the valve off above 0.1 V (1.0 A). Until it does, a shorted coil cable is cleared only when `F1` trips.                             |
 | Trip speed           | The trip depends on firmware polling, so the shunt and MOSFET carry the fault current for one polling interval. There is no hardware comparator into a GPIO interrupt or timer break input. |

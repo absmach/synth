@@ -67,7 +67,7 @@
       },
       {
         "bus_width": 12,
-        "clearance": 0.25,
+        "clearance": 0.3,
         "diff_pair_gap": 0.25,
         "diff_pair_via_gap": 0.25,
         "diff_pair_width": 0.2,
@@ -103,6 +103,42 @@
       },
       {
         "bus_width": 12,
+        "clearance": 0.25,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "PWR12_VALVE",
+        "pcb_color": "rgba(67, 191, 158, 1.000)",
+        "priority": 4,
+        "schematic_color": "rgba(67, 191, 158, 1.000)",
+        "track_width": 0.8,
+        "via_diameter": 0.6,
+        "via_drill": 0.2,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.25,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "PWR12_NODE",
+        "pcb_color": "rgba(162, 191, 67, 1.000)",
+        "priority": 5,
+        "schematic_color": "rgba(162, 191, 67, 1.000)",
+        "track_width": 0.8,
+        "via_diameter": 0.6,
+        "via_drill": 0.2,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
         "clearance": 0.2,
         "diff_pair_gap": 0.25,
         "diff_pair_via_gap": 0.25,
@@ -112,7 +148,7 @@
         "microvia_drill": 0.1,
         "name": "PWR33",
         "pcb_color": "rgba(191, 142, 67, 1.000)",
-        "priority": 4,
+        "priority": 6,
         "schematic_color": "rgba(191, 142, 67, 1.000)",
         "track_width": 0.4,
         "via_diameter": 0.6,
@@ -143,11 +179,12 @@
     },
     "net_colors": null,
     "netclass_assignments": {
-      "+12V_VALVE": "PWR12",
+      "+12V_VALVE": "PWR12_VALVE",
       "+3V3": "PWR33",
       "/BUCK_BS": "SIG",
       "/BUCK_COMPC": "SIG",
-      "/BUCK_SW": "PWR12",
+      "/BUCK_SS": "SIG",
+      "/BUCK_SW": "PWR12_NODE",
       "/NRST": "SIG",
       "/OSC_IN": "SIG",
       "/OSC_OUT": "SIG",
@@ -157,17 +194,17 @@
       "/SOIL2_B": "SIG",
       "/SWCLK": "SIG",
       "/SWDIO": "SIG",
-      "/VALVE1_ISENSE": "PWR12",
-      "/VALVE1_SW": "PWR12",
-      "/VALVE2_ISENSE": "PWR12",
-      "/VALVE2_SW": "PWR12",
+      "/VALVE1_ISENSE": "PWR12_NODE",
+      "/VALVE1_SW": "PWR12_NODE",
+      "/VALVE2_ISENSE": "PWR12_NODE",
+      "/VALVE2_SW": "PWR12_NODE",
       "BUCK_BS": "SIG",
       "BUCK_COMP": "SIG",
       "BUCK_COMPC": "SIG",
       "BUCK_EN": "SIG",
       "BUCK_FB": "SIG",
       "BUCK_SS": "SIG",
-      "BUCK_SW": "PWR12",
+      "BUCK_SW": "PWR12_NODE",
       "FLOW_IN": "SIG",
       "FLOW_PULSE": "SIG",
       "GND": "Ground",
@@ -200,20 +237,20 @@
       "SWDIO": "SIG",
       "VALVE1_GATE": "SIG",
       "VALVE1_GATE_Q": "SIG",
-      "VALVE1_ISENSE": "PWR12",
+      "VALVE1_ISENSE": "PWR12_NODE",
       "VALVE1_IS_ADC": "SIG",
-      "VALVE1_SW": "PWR12",
+      "VALVE1_SW": "PWR12_NODE",
       "VALVE2_GATE": "SIG",
       "VALVE2_GATE_Q": "SIG",
-      "VALVE2_ISENSE": "PWR12",
+      "VALVE2_ISENSE": "PWR12_NODE",
       "VALVE2_IS_ADC": "SIG",
-      "VALVE2_SW": "PWR12",
+      "VALVE2_SW": "PWR12_NODE",
       "VIN_12V_RAW": "PWR12",
       "VIN_FUSED": "PWR12_IN"
     },
     "netclass_patterns": [
       {
-        "netclass": "PWR12",
+        "netclass": "PWR12_NODE",
         "pattern": "/*/BUCK_SW"
       },
       {
@@ -223,6 +260,10 @@
       {
         "netclass": "SIG",
         "pattern": "/*/BUCK_COMPC"
+      },
+      {
+        "netclass": "SIG",
+        "pattern": "/*/BUCK_SS"
       },
       {
         "netclass": "SIG",
@@ -245,19 +286,19 @@
         "pattern": "/*/SWCLK"
       },
       {
-        "netclass": "PWR12",
+        "netclass": "PWR12_NODE",
         "pattern": "/*/VALVE1_ISENSE"
       },
       {
-        "netclass": "PWR12",
+        "netclass": "PWR12_NODE",
         "pattern": "/*/VALVE1_SW"
       },
       {
-        "netclass": "PWR12",
+        "netclass": "PWR12_NODE",
         "pattern": "/*/VALVE2_ISENSE"
       },
       {
-        "netclass": "PWR12",
+        "netclass": "PWR12_NODE",
         "pattern": "/*/VALVE2_SW"
       },
       {

@@ -7032,7 +7032,7 @@
 		(stroke
 			(width 0)
 			(type default)
-			(color 144 67 191 1)
+			(color 162 191 67 1)
 		)
 		(uuid "64ba4240-07c8-5584-ab70-0454c8d4a59d")
 	)
@@ -7044,7 +7044,7 @@
 		(stroke
 			(width 0)
 			(type default)
-			(color 144 67 191 1)
+			(color 162 191 67 1)
 		)
 		(uuid "9624f477-64bf-5416-8021-3c9fe11868f3")
 	)
@@ -7054,7 +7054,7 @@
 		(effects
 			(font
 				(size 1.27 1.27)
-				(color 144 67 191 1)
+				(color 162 191 67 1)
 			)
 			(justify left)
 		)
@@ -7068,7 +7068,7 @@
 		(stroke
 			(width 0)
 			(type default)
-			(color 144 67 191 1)
+			(color 162 191 67 1)
 		)
 		(uuid "de45081d-888a-5c9d-a405-cbb454217d74")
 	)
@@ -7078,7 +7078,7 @@
 		(effects
 			(font
 				(size 1.27 1.27)
-				(color 144 67 191 1)
+				(color 162 191 67 1)
 			)
 			(justify right)
 		)
@@ -7092,7 +7092,7 @@
 		(stroke
 			(width 0)
 			(type default)
-			(color 144 67 191 1)
+			(color 162 191 67 1)
 		)
 		(uuid "a80097c6-c88f-592d-8845-232cab46bc97")
 	)
@@ -7104,7 +7104,7 @@
 		(stroke
 			(width 0)
 			(type default)
-			(color 144 67 191 1)
+			(color 162 191 67 1)
 		)
 		(uuid "967c0811-f7dc-50fd-94f6-15c3158bc840")
 	)
@@ -7114,7 +7114,7 @@
 		(effects
 			(font
 				(size 1.27 1.27)
-				(color 144 67 191 1)
+				(color 162 191 67 1)
 			)
 			(justify right)
 		)
@@ -7128,7 +7128,7 @@
 		(stroke
 			(width 0)
 			(type default)
-			(color 144 67 191 1)
+			(color 162 191 67 1)
 		)
 		(uuid "08b1965e-2e5a-5187-8f6c-2114e057aa5f")
 	)
@@ -7140,7 +7140,7 @@
 		(stroke
 			(width 0)
 			(type default)
-			(color 144 67 191 1)
+			(color 162 191 67 1)
 		)
 		(uuid "5feb32c4-c43a-580e-a853-9e7e07e15e8b")
 	)
@@ -7150,7 +7150,7 @@
 		(effects
 			(font
 				(size 1.27 1.27)
-				(color 144 67 191 1)
+				(color 162 191 67 1)
 			)
 			(justify left)
 		)
@@ -7164,7 +7164,7 @@
 		(stroke
 			(width 0)
 			(type default)
-			(color 144 67 191 1)
+			(color 162 191 67 1)
 		)
 		(uuid "2f087677-5fe7-55ac-b3ce-db623b17a7ac")
 	)
@@ -7174,7 +7174,7 @@
 		(effects
 			(font
 				(size 1.27 1.27)
-				(color 144 67 191 1)
+				(color 162 191 67 1)
 			)
 			(justify left)
 		)
@@ -7188,7 +7188,7 @@
 		(stroke
 			(width 0)
 			(type default)
-			(color 144 67 191 1)
+			(color 162 191 67 1)
 		)
 		(uuid "b2e32e2a-afdf-5ce0-88aa-25de66330099")
 	)
@@ -7198,7 +7198,7 @@
 		(effects
 			(font
 				(size 1.27 1.27)
-				(color 144 67 191 1)
+				(color 162 191 67 1)
 			)
 			(justify right)
 		)
@@ -7212,7 +7212,7 @@
 		(stroke
 			(width 0)
 			(type default)
-			(color 144 67 191 1)
+			(color 162 191 67 1)
 		)
 		(uuid "6a35edaa-4b7f-5ca2-a02e-49ae626f3051")
 	)
@@ -7222,7 +7222,7 @@
 		(effects
 			(font
 				(size 1.27 1.27)
-				(color 144 67 191 1)
+				(color 162 191 67 1)
 			)
 			(justify left)
 		)
@@ -7236,7 +7236,7 @@
 		(stroke
 			(width 0)
 			(type default)
-			(color 144 67 191 1)
+			(color 162 191 67 1)
 		)
 		(uuid "2b627528-372b-5200-9d9c-5951ceda3af2")
 	)
@@ -7248,7 +7248,7 @@
 		(stroke
 			(width 0)
 			(type default)
-			(color 144 67 191 1)
+			(color 162 191 67 1)
 		)
 		(uuid "ee683581-f790-5e50-8c8a-5a538b14eed3")
 	)
@@ -7258,7 +7258,7 @@
 		(effects
 			(font
 				(size 1.27 1.27)
-				(color 144 67 191 1)
+				(color 162 191 67 1)
 			)
 			(justify left)
 		)

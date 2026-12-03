@@ -3,7 +3,7 @@
 	(generator "synth-eda")
 	(generator_version "10.0")
 	(uuid "9b48410e-bbdd-5589-be21-31a0bbf2519e")
-	(paper "A1")
+	(paper "User" 660 115)
 	(title_block
 		(title "irrigation_controller — LEDS")
 		(date "")
@@ -6006,7 +6006,7 @@
 		)
 		(property
 			"LCSC"
-			""
+			"C125094"
 			(at 34.29 44.45 0)
 			(effects
 				(font

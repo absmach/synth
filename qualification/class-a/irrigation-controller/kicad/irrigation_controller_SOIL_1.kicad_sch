@@ -3,7 +3,7 @@
 	(generator "synth-eda")
 	(generator_version "10.0")
 	(uuid "2769874e-3cd6-5ee7-8714-9dc2329a265d")
-	(paper "A1")
+	(paper "User" 770 165)
 	(title_block
 		(title "irrigation_controller — SOIL 1")
 		(date "")

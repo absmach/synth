@@ -5,9 +5,13 @@
 //   Soil probes: resistive 2-electrode, 1 k to 200 k in soil. Flow meter: Hall, open-collector, 5 to 18 V supply, <= 2 kHz.
 board "irrigation_controller" {
   layers 2
+  outline 56mm x 54mm
   manufacturer "jlcpcb"
 
-  netclass "PWR12" { trace_width 0.8mm clearance 0.25mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
+  netclass "PWR12" { trace_width 0.8mm clearance 0.3mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
+  netclass "PWR12_NODE" { trace_width 0.8mm clearance 0.25mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
+  // The valve rail sits behind F1 and the SMAJ13A TVS, and each valve has a flyback diode to it, so the surge on it is limited on the board.
+  netclass "PWR12_VALVE" { trace_width 0.8mm clearance 0.25mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow protected }
   netclass "PWR12_IN" { trace_width 0.8mm clearance 0.2mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
   netclass "PWR33" { trace_width 0.4mm clearance 0.2mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
   netclass "Default" { via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
@@ -15,7 +19,7 @@ board "irrigation_controller" {
 
   power "VIN_12V_RAW" 12v class "PWR12"
   power "VIN_FUSED" 12v class "PWR12_IN"
-  power "+12V_VALVE" 12v class "PWR12"
+  power "+12V_VALVE" 12v class "PWR12_VALVE"
   power "+3V3" 3.3v class "PWR33"
 
   // ---- A: power input, protection, buck -------------------------------------------------------
@@ -235,7 +239,7 @@ board "irrigation_controller" {
   net "VIN_FUSED" class "PWR12_IN" { F1.p2 Q1.s1 Q1.s2 Q1.s3 U_IDEAL.anode U_IDEAL.en C_VCAP.p2 C_VIN.p1 D_TVS.cathode TP_VIN.p1 }
   net "Q1_GATE" class "SIG" { Q1.g U_IDEAL.gate }
   net "ID_VCAP" class "SIG" { U_IDEAL.vcap C_VCAP.p1 }
-  net "+12V_VALVE" class "PWR12" {
+  net "+12V_VALVE" class "PWR12_VALVE" {
     Q1.d U_IDEAL.cathode C_BULK.p1 TP_12V.p1
     C_IN1.p1 C_IN2.p1 U1.in R_EN.p1
     J_VALVE1.p1 D_FLY1.cathode J_VALVE2.p1 D_FLY2.cathode J_FLOW.p1
@@ -243,7 +247,7 @@ board "irrigation_controller" {
  R_SN1.p1 R_SN2.p1
   }
   net "BUCK_EN" class "SIG" { U1.en R_EN.p2 }
-  net "BUCK_SW" class "PWR12" { U1.sw C_BS.p2 L1.p1 }
+  net "BUCK_SW" class "PWR12_NODE" { U1.sw C_BS.p2 L1.p1 }
   net "BUCK_BS" class "SIG" { U1.bs C_BS.p1 }
   net "BUCK_FB" class "SIG" { U1.fb R_FBT.p2 R_FBB.p1 }
   net "BUCK_COMP" class "SIG" { U1.comp R_COMP.p1 }
@@ -270,14 +274,14 @@ board "irrigation_controller" {
   // Valves (gates on the MCU top side, facing the valve drivers)
   net "VALVE1_GATE" class "SIG" { U2.PB3 R_G1.p1 }
   net "VALVE1_GATE_Q" class "SIG" { R_G1.p2 Q_V1.g R_PD1.p1 }
-  net "VALVE1_ISENSE" class "PWR12" { Q_V1.s R_SH1.p1 R_IS1.p1 }
+  net "VALVE1_ISENSE" class "PWR12_NODE" { Q_V1.s R_SH1.p1 R_IS1.p1 }
   net "VALVE1_IS_ADC" class "SIG" { R_IS1.p2 C_IS1.p1 U2.PA1 }
-  net "VALVE1_SW" class "PWR12" { Q_V1.d D_FLY1.anode J_VALVE1.p2 C_SN1.p2 TP_V1.p1 }
+  net "VALVE1_SW" class "PWR12_NODE" { Q_V1.d D_FLY1.anode J_VALVE1.p2 C_SN1.p2 TP_V1.p1 }
   net "VALVE2_GATE" class "SIG" { U2.PB4 R_G2.p1 }
   net "VALVE2_GATE_Q" class "SIG" { R_G2.p2 Q_V2.g R_PD2.p1 }
-  net "VALVE2_ISENSE" class "PWR12" { Q_V2.s R_SH2.p1 R_IS2.p1 }
+  net "VALVE2_ISENSE" class "PWR12_NODE" { Q_V2.s R_SH2.p1 R_IS2.p1 }
   net "VALVE2_IS_ADC" class "SIG" { R_IS2.p2 C_IS2.p1 U2.PA0 }
-  net "VALVE2_SW" class "PWR12" { Q_V2.d D_FLY2.anode J_VALVE2.p2 C_SN2.p2 TP_V2.p1 }
+  net "VALVE2_SW" class "PWR12_NODE" { Q_V2.d D_FLY2.anode J_VALVE2.p2 C_SN2.p2 TP_V2.p1 }
 
   // Soil 1: the probe is driven with alternating polarity from two GPIOs (PA4, PA8) through 10 k, and both probe nodes are sampled (PA2, PB0)
   net "SOIL1_DRV_A" class "SIG" { U2.PA4 R_S1.p1 }
