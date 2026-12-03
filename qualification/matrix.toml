@@ -48,7 +48,7 @@ rationale = "USB-C power, an AMS1117 LDO, an MCU, a BME680 on I2C and a debug he
 [[board]]
 id = "sensor_logger"
 path = "examples/sensor_logger/sensor_logger.synth"
-fixture_sha256 = "9f51f969cc6a72cb30d1806fa49f3e219682834204ff55995205a274301cae63"
+fixture_sha256 = "2e6669cf88afb9353f67c852976094538830b23ccc72e97a24b20160c5997b93"
 class = "A"
 status = "experimental"
 expect = "fail"
