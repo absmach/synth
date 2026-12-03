@@ -123,3 +123,11 @@ class = "D"
 status = "experimental"
 skip_reason = "not run by this job: the route cannot be reproduced on `main`, so no verdict is asserted here. The routed 6-layer HDI PCB is DRC-clean under `kicad-cli pcb drc` (0 violations, 0 unconnected) from the author's own export."
 rationale = "Class D board 1: Raspberry Pi CM4 carrier on a 6-layer HDI stackup with two 100-pin DF40 connectors, 12 V in, a 5 V/3 A buck and a 3V3 buck with PG sequencing (no 1V8 regulator: `GPIO_VREF` comes from the module's own rails), a 4-port USB2514B hub, GbE magjack, HDMI0, microSD, two 22-pin FFCs, a 40-pin GPIO header and a PCF85063A RTC. The source lowers with no netlist errors and Synth ERC reports 0 blocking diagnostics. The PCB is routed with KiCadRoutingTools and `kicad-cli pcb drc` reports 0 violations and 0 unconnected items, but the board is not releasable: `synth check --fab` was not run, the route cannot be reproduced on `main`, and every human gate is open. Every authored part is unreviewed."
+
+[[board]]
+id = "ble-node"
+path = "qualification/class-b/ble_node/ble_node.synth"
+class = "B"
+status = "experimental"
+skip_reason = "the route needs a newer KiCadRoutingTools than the corpus pin: at 9399bfb, `qfn_fanout` leaves U1's three inner-ring aQFN balls (DEC3, DECUSB, NRESET) unescaped and the route is rejected (verified 2026-12-03, KiCad 10.0.8). At ebc832a (v0.24.2) the same source routes READY with KiCad DRC 0 errors and 0 unconnected, which is the committed package. The row stays here, unrun, until the corpus pin moves past that revision."
+rationale = "4-layer nRF52840 (aQFN-73) BLE environment node on Nordic's reference configuration 3, with a 50 ohm feed whose width is derived from the stackup to a Johanson chip antenna, USB-C and LP5907 supply, BME280 on I2C and SWD. KiCad DRC 0 errors, 0 unconnected; schematic and board connectivity identical. Not fabricated or RF-tuned; qualification.json stays false."

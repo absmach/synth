@@ -1,0 +1,61 @@
+{
+    "$schema": "https://schemas.kicad.org/erc.v1.json",
+    "coordinate_units": "mm",
+    "date": "2026-12-03T21:03:43",
+    "ignored_checks": [
+        {
+            "description": "Global label only appears once in the schematic",
+            "key": "single_global_label"
+        },
+        {
+            "description": "Four connection points are joined together",
+            "key": "four_way_junction"
+        },
+        {
+            "description": "SPICE model issue",
+            "key": "simulation_model_issue"
+        },
+        {
+            "description": "Assigned footprint doesn't match footprint filters",
+            "key": "footprint_filter"
+        }
+    ],
+    "included_severities": [
+        "error",
+        "warning",
+        "exclusion"
+    ],
+    "kicad_version": "10.0.8",
+    "sheets": [
+        {
+            "path": "/",
+            "uuid_path": "/0dccf9e0-56a0-5ca5-bef4-01f5c9626020",
+            "violations": [
+                {
+                    "description": "Pins of type Bidirectional and Power output are connected",
+                    "items": [
+                        {
+                            "description": "Symbol U2 Pin 5 [SDO, Bidirectional, Line]",
+                            "pos": {
+                                "x": 523.24,
+                                "y": 41.91
+                            },
+                            "uuid": "d4bc1905-6475-4d7d-9c1b-ee7b9e62000a"
+                        },
+                        {
+                            "description": "Symbol #FLG3393 Pin 1 [Power output, Line]",
+                            "pos": {
+                                "x": 447.04,
+                                "y": 276.86
+                            },
+                            "uuid": "a75898c4-595a-4af7-9afb-3f9c7a4096c1"
+                        }
+                    ],
+                    "severity": "warning",
+                    "type": "pin_to_pin"
+                }
+            ]
+        }
+    ],
+    "source": "ble_node.kicad_sch"
+}

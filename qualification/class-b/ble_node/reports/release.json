@@ -1,0 +1,162 @@
+{
+  "schema_version": "synth.release.v1",
+  "tool_version": "synth-cli 0.1.6",
+  "input": "qualification/class-b/ble_node/ble_node.synth",
+  "fab_requested": true,
+  "production_status": "production",
+  "release_ready": true,
+  "gate_scope": "production_status and release_ready cover only Synth's routing and export gates: override flags, route validation and signal integrity. They are not a fabrication approval, a qualification result or a component review.",
+  "reviewer_state": [
+    {
+      "part_id": "ant_chip_2g4",
+      "reviewed_by": "synth-seed-review",
+      "reviewed_at": "2026-11-13",
+      "reviewed": true
+    },
+    {
+      "part_id": "bme280",
+      "reviewed_by": "Steve Munene",
+      "reviewed_at": "2026-10-27",
+      "reviewed": true
+    },
+    {
+      "part_id": "c_generic_0402",
+      "reviewed_by": "synth-seed-review",
+      "reviewed_at": "2026-11-13",
+      "reviewed": true
+    },
+    {
+      "part_id": "c_generic_0603",
+      "reviewed_by": "JeffMboya",
+      "reviewed_at": "2026-11-01",
+      "reviewed": true
+    },
+    {
+      "part_id": "c_generic_0805",
+      "reviewed_by": "JeffMboya",
+      "reviewed_at": "2026-11-01",
+      "reviewed": true
+    },
+    {
+      "part_id": "esd_usb",
+      "reviewed_by": "Steve Munene",
+      "reviewed_at": "2026-11-05",
+      "reviewed": true
+    },
+    {
+      "part_id": "ferrite_bead_0603",
+      "reviewed_by": "Steve Munene",
+      "reviewed_at": "2026-11-05",
+      "reviewed": true
+    },
+    {
+      "part_id": "header_1x5",
+      "reviewed_by": "JeffMboya",
+      "reviewed_at": "2026-10-28",
+      "reviewed": true
+    },
+    {
+      "part_id": "l_generic_0402",
+      "reviewed_by": "synth-seed-review",
+      "reviewed_at": "2026-11-13",
+      "reviewed": true
+    },
+    {
+      "part_id": "lp5907_3v3",
+      "reviewed_by": "Steve Munene",
+      "reviewed_at": "2026-10-27",
+      "reviewed": true
+    },
+    {
+      "part_id": "nrf52840",
+      "reviewed_by": "synth-seed-review",
+      "reviewed_at": "2026-11-13",
+      "reviewed": true
+    },
+    {
+      "part_id": "r_generic_0603",
+      "reviewed_by": "JeffMboya",
+      "reviewed_at": "2026-11-01",
+      "reviewed": true
+    },
+    {
+      "part_id": "spst_tactile",
+      "reviewed_by": "JeffMboya",
+      "reviewed_at": "2026-11-11",
+      "reviewed": true
+    },
+    {
+      "part_id": "usb_c_receptacle",
+      "reviewed_by": "Steve Munene",
+      "reviewed_at": "2026-11-05",
+      "reviewed": true
+    },
+    {
+      "part_id": "xtal_32mhz_nrf",
+      "reviewed_by": "Steve Munene",
+      "reviewed_at": "2026-10-27",
+      "reviewed": true
+    }
+  ],
+  "routing": {
+    "engine": "kicad-routing-tools",
+    "engine_version": "ebc832a",
+    "state": "routed",
+    "input_hash": "daac53cf829d98240278223b474032e5a230e51f31112d4c6ddb8108ba550234",
+    "run_record": "<out>/ble_node.routing.json",
+    "fabrication_notes": [
+      "via at (21.300, 23.800) mm C_VDD_W1.1: via-in-pad, order with filled and capped vias",
+      "via at (23.200, 20.700) mm C_VDD_B1.1: via-in-pad, order with filled and capped vias",
+      "via at (24.700, 33.800) mm C_LDO_OUT.1: via-in-pad, order with filled and capped vias",
+      "via at (26.600, 22.100) mm U1.B1: via-in-pad, order with filled and capped vias",
+      "via at (27.000, 27.500) mm U1.AB2: via-in-pad, order with filled and capped vias",
+      "via at (28.000, 27.800) mm U1.AC5: via-in-pad, order with filled and capped vias",
+      "via at (28.000, 31.500) mm C_DECUSB.1: via-in-pad, order with filled and capped vias",
+      "via at (30.000, 27.800) mm U1.AC13: via-in-pad, order with filled and capped vias",
+      "via at (30.900, 20.200) mm C_VDD_A22.1: via-in-pad, order with filled and capped vias",
+      "via at (32.600, 31.300) mm C_VDD_AD23.1: via-in-pad, order with filled and capped vias",
+      "via at (32.800, 23.000) mm U1.D23: via-in-pad, order with filled and capped vias",
+      "via at (32.900, 20.300) mm C_DEC3.1: via-in-pad, order with filled and capped vias",
+      "via at (33.400, 27.900) mm U1.AC24: via-in-pad, order with filled and capped vias",
+      "via at (33.500, 23.200) mm U1.E24: via-in-pad, order with filled and capped vias",
+      "via at (36.000, 18.500) mm X1.3: via-in-pad, order with filled and capped vias",
+      "via at (39.700, 37.600) mm R_I2C_SCL.1: via-in-pad, order with filled and capped vias",
+      "via at (47.600, 31.500) mm R_I2C_SDA.1: via-in-pad, order with filled and capped vias",
+      "via at (47.800, 9.000) mm J1.A4: via-in-pad, order with filled and capped vias",
+      "via at (47.800, 9.000) mm J1.B9: via-in-pad, order with filled and capped vias",
+      "via at (50.000, 46.500) mm L_FB1.2: via-in-pad, order with filled and capped vias",
+      "via at (55.800, 25.400) mm R_CC2.1: via-in-pad, order with filled and capped vias"
+    ]
+  },
+  "signal_integrity": {
+    "blocking": 0,
+    "warnings": 5,
+    "findings": [
+      {
+        "code": "W-SYNTH-DRC-016",
+        "message": "net 9 changes layers at (32.80, 23.00) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+        "blocking": false
+      },
+      {
+        "code": "W-SYNTH-DRC-016",
+        "message": "net 12 changes layers at (28.00, 31.50) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+        "blocking": false
+      },
+      {
+        "code": "W-SYNTH-DRC-016",
+        "message": "net 12 changes layers at (28.00, 27.80) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+        "blocking": false
+      },
+      {
+        "code": "W-SYNTH-DRC-016",
+        "message": "net 13 changes layers at (30.00, 27.80) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+        "blocking": false
+      },
+      {
+        "code": "W-SYNTH-DRC-016",
+        "message": "net 15 changes layers at (36.00, 18.50) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+        "blocking": false
+      }
+    ]
+  }
+}

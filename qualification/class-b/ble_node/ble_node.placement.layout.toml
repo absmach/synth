@@ -1,0 +1,170 @@
+# Board millimetres at each footprint's origin. U1 is pinned and the RF chain
+# follows it: the nRF52840 ANT ball (H23) sits at (+2.75, -1.0) from U1's
+# origin, so the Nordic match, the 50 ohm feed, the antenna pi slot and the
+# chip antenna run in a straight line along y = U1 - 1.0 towards the right
+# board edge. Shunt parts stand vertically with pad 1 on that line.
+# E1 lands at (47.35, 24.0); the `antenna_top` keepout in ble_node.synth is
+# centred 1.5 mm past it, at (48.85, 24.0). Move both together.
+#
+# The nRF52840's decoupling and crystal sit at the balls they serve, 1.5 to
+# 2.5 mm outside the package edge on that ball's side (offsets from U1's
+# origin, ball positions from the Nordic aQFN-73 footprint). Left to the
+# placer's `near` hints they landed 8 to 21 mm away. The bottom-left corner
+# is left open for USB D+/D- (AD4/AD6) and VBUS's cap moves to the left edge
+# instead; the right side below the RF line carries DEC5 and the SWD exits.
+schema_version = 2
+forced_net_labels = []
+fit_sheet = false
+
+[components.U1]
+x = 30.0
+y = 25.0
+rotation = 0
+priority = "hard"
+
+[components.C_RF1]
+relative_to = "U1"
+dx = 5.0
+dy = -1.48
+rotation = 90
+priority = "hard"
+
+[components.L_RF1]
+relative_to = "U1"
+dx = 6.5
+dy = -1.0
+rotation = 0
+priority = "hard"
+
+[components.C_RF2]
+relative_to = "U1"
+dx = 8.0
+dy = -1.48
+rotation = 90
+priority = "hard"
+
+[components.C_AM1]
+relative_to = "U1"
+dx = 10.0
+dy = -1.48
+rotation = 90
+priority = "hard"
+
+[components.L_AM1]
+relative_to = "U1"
+dx = 11.5
+dy = -1.0
+rotation = 0
+priority = "hard"
+
+[components.C_AM2]
+relative_to = "U1"
+dx = 13.0
+dy = -1.48
+rotation = 90
+priority = "hard"
+
+[components.E1]
+relative_to = "U1"
+dx = 17.35
+dy = -1.0
+rotation = 0
+priority = "hard"
+
+[components.C_VDD_A22]
+relative_to = "U1"
+dx = 1.8
+dy = -5.0
+rotation = 90
+priority = "hard"
+
+[components.C_DEC3]
+relative_to = "U1"
+dx = 3.2
+dy = -5.0
+rotation = 90
+priority = "hard"
+
+[components.C_DEC4]
+relative_to = "U1"
+dx = -2.0
+dy = -5.3
+rotation = 90
+priority = "hard"
+
+[components.X1]
+relative_to = "U1"
+dx = 5.8
+dy = -5.6
+rotation = 0
+priority = "hard"
+
+[components.C_XTAL1]
+relative_to = "U1"
+dx = 8.6
+dy = -5.0
+rotation = 0
+priority = "hard"
+
+[components.C_XTAL2]
+relative_to = "U1"
+dx = 8.6
+dy = -6.2
+rotation = 0
+priority = "hard"
+
+[components.C_DEC1]
+relative_to = "U1"
+dx = -5.0
+dy = -2.0
+rotation = 0
+priority = "hard"
+
+[components.C_VDD_B1]
+relative_to = "U1"
+dx = -5.3
+dy = -3.8
+rotation = 0
+priority = "hard"
+
+[components.C_VDD_W1]
+relative_to = "U1"
+dx = -5.3
+dy = 2.2
+rotation = 0
+priority = "hard"
+
+[components.C_NRF_VBUS]
+relative_to = "U1"
+dx = -5.3
+dy = 4.0
+rotation = 0
+priority = "hard"
+
+[components.C_DECUSB]
+relative_to = "U1"
+dx = -1.0
+dy = 5.3
+rotation = 90
+priority = "hard"
+
+[components.C_VDD_AD14]
+relative_to = "U1"
+dx = 1.0
+dy = 5.0
+rotation = 90
+priority = "hard"
+
+[components.C_VDD_AD23]
+relative_to = "U1"
+dx = 2.75
+dy = 5.0
+rotation = 90
+priority = "hard"
+
+[components.C_DEC5]
+relative_to = "U1"
+dx = 5.0
+dy = 0.6
+rotation = 0
+priority = "hard"
