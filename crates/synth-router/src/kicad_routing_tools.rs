@@ -335,10 +335,11 @@ pub fn build_command(
             ),
         ]);
     }
-    if !perimeter.is_empty() {
+    if escaping || !perimeter.is_empty() {
         // And drawn at the board's track floor: left unsaid, the perimeter
-        // engine lays every stub at its own 0.1 mm default, under a 0.127 mm
-        // floor, and KiCad's DRC rejects each one as a track-width error.
+        // engine (and the inner-ring fallback of a grid-array escape) lays
+        // every stub at its own 0.1 mm default, under a 0.127 mm floor, and
+        // KiCad's DRC rejects each one as a track-width error.
         args.extend([
             "--escape-track-width".to_string(),
             format!(
@@ -1112,6 +1113,7 @@ mod tests {
         // And the clearance, which the adapter would otherwise default to
         // 0.1 mm — under this board's own 0.127 mm floor.
         assert!(joined.contains("--escape-clearance 0.1270"), "{joined}");
+        assert!(joined.contains("--escape-track-width"), "{joined}");
     }
 
     /// The engine's own `advanced` tier is a generic JLC capability: it pins
