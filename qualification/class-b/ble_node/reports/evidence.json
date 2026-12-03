@@ -1,0 +1,121 @@
+{
+  "schema_version": "synth.evidence.v1",
+  "design_hash": "dc2fb5769b447f2d02f34964207ba81af0ab6626fc3da0e3809ab22563ffdffc",
+  "files": [
+    {
+      "path": "ble_node.placement.layout.toml",
+      "sha256": "421c6d780f7bfecd797c2134717d2e3ebc41be34836c2275e292278651bacf90"
+    },
+    {
+      "path": "ble_node.synth",
+      "sha256": "4f7a3dee3fe87959c4e81e39619d180a2ff35f7124ef62730849f8515ea4d593"
+    },
+    {
+      "path": "fabrication.json",
+      "sha256": "b021cc1436073e38893c1147b322ec375fa274a63ed364a74a04126324265d51"
+    },
+    {
+      "path": "registry/ant_chip_2g4.synth.toml",
+      "sha256": "1219e9a6c2352b33ce7cd0befc0ffa2d24000662c63988acd2a8b06a31c4a679"
+    },
+    {
+      "path": "registry/bme280.synth.toml",
+      "sha256": "008a511ea4c1d2fca53df73a3c20d83db1befa1050b55cc6b6503549b0850c39"
+    },
+    {
+      "path": "registry/c_generic_0402.synth.toml",
+      "sha256": "3616a9a353d79aa35392a51f3d153b4229d925936937c36946a18ffc3bf2ee26"
+    },
+    {
+      "path": "registry/c_generic_0603.synth.toml",
+      "sha256": "1f418d2abbd46d549422ebc71b2e37f500c44077264f3622c27eafa3870b20be"
+    },
+    {
+      "path": "registry/c_generic_0805.synth.toml",
+      "sha256": "5bdf95319b7910d99bac22a4e5f6e8dc1c76178231f1075e5a5cb435d11993be"
+    },
+    {
+      "path": "registry/esd_usb.synth.toml",
+      "sha256": "5c9d889df395ffb7dd17cc340efb758c988ea1260533235faa58d2bc663c4c37"
+    },
+    {
+      "path": "registry/ferrite_bead_0603.synth.toml",
+      "sha256": "d9b54110493b474931f8be5a242ebd67e385fcdc5f3bdb4c1e48da0e04fd05ca"
+    },
+    {
+      "path": "registry/header_1x5.synth.toml",
+      "sha256": "d8c863b8dd2b9e389c6315747eec9657496eb79b07b7977b6d89576b35aff77b"
+    },
+    {
+      "path": "registry/l_generic_0402.synth.toml",
+      "sha256": "448f6768da17afe5c629226682eefe60004ba699f5acb6b66d5acbd8996797c2"
+    },
+    {
+      "path": "registry/lp5907_3v3.synth.toml",
+      "sha256": "16b0bfc0ffa868dacc88fa521e32051ad4e242aedb9dc2a6c22463ef93f72621"
+    },
+    {
+      "path": "registry/nrf52840.synth.toml",
+      "sha256": "1a2dacca2a4ac6af443db1f7d83c4762fb06eddc1f74bb592d4ca130173d32b1"
+    },
+    {
+      "path": "registry/r_generic_0603.synth.toml",
+      "sha256": "641d81018bd63ed075ce1e4d83b78ff4a90ee98a613582912022edaf359188b9"
+    },
+    {
+      "path": "registry/spst_tactile.synth.toml",
+      "sha256": "a7d6ee6168cd635b323f0f920e20b6be2c7d8b8e90fbb7bc15542627af3b8cb6"
+    },
+    {
+      "path": "registry/usb_c_receptacle.synth.toml",
+      "sha256": "c051cda075b88f613bf79bce4a2b4f9078ef5bfc6445479a5e5385d3727cd8c0"
+    },
+    {
+      "path": "registry/xtal_32mhz_nrf.synth.toml",
+      "sha256": "0aeacd546a2a622042d5cab9a88cc514c7eb10a84eace82a46267c2302be6744"
+    }
+  ],
+  "tool_version": "0.1.6",
+  "generated_at": "2026-12-03T18:03:02.711167349+00:00",
+  "verdict": "READY",
+  "gates": [
+    {
+      "name": "routing",
+      "status": "pass",
+      "evidence_ref": "state",
+      "coverage": {
+        "checked": 23,
+        "total": 23
+      }
+    },
+    {
+      "name": "kicad_drc",
+      "status": "warn",
+      "reason": "3 warning(s)",
+      "evidence_ref": "validation.kicad_drc"
+    },
+    {
+      "name": "signal_integrity",
+      "status": "warn",
+      "reason": "5 advisory finding(s)",
+      "evidence_ref": "signal_integrity"
+    },
+    {
+      "name": "native.kicad_fab",
+      "status": "pass"
+    },
+    {
+      "name": "native.kicad_erc",
+      "status": "pass"
+    },
+    {
+      "name": "native.kicad_drc",
+      "status": "pass"
+    },
+    {
+      "name": "native.dfm",
+      "status": "warn",
+      "reason": "advisory: pad_to_pad warning 8, pth_to_trace warning 3, silk_line_width warning 106, silk_to_hole danger 15, silk_to_pad danger 51, solder_mask_opening danger 19, 40 silk text item(s) not measured"
+    }
+  ]
+}
