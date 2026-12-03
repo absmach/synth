@@ -1,0 +1,94 @@
+id = "tps2553_sot23_6"
+kind = "regulator"
+description = "TI TPS2553 precision adjustable current-limited power-distribution switch, SOT-23-6 (DBV), active-high enable, auto-retry on overcurrent (not the -1 latch-off or the 25530 QOD variant). 2.5 V to 6.5 V, 85 mOhm typical, current limit 75 mA to 1.7 A set by RILIM from ILIM to GND, open-drain FAULT. Pinout per datasheet SLVS841G Table 5-1, DBV: 1 IN, 2 GND, 3 EN, 4 FAULT, 5 ILIM, 6 OUT. The registry pin names vin and vout are the datasheet IN and OUT. KiCad has no TPS2553 symbol, so the exporter synthesizes one."
+version = 0
+lifecycle = "active"
+signed_by = []
+substitutes = []
+mpn = "TPS2553DBVR"
+# LCSC C55266 is the TPS2553DBVR (auto-retry). C111738 is the -1 latch-off
+# variant, a different part.
+# https://www.lcsc.com/product-detail/C55266.html
+lcsc_pn = "C55266"
+kicad_footprint = "Package_TO_SOT_SMD:SOT-23-6"
+
+# Pin map: SLVS841G page 4, Table 5-1 and Figure 5-1 (TPS2553, SOT-23 column).
+[[pins]]
+name = "vin"
+number = "1"
+electrical_type = "power_input"
+capabilities = []
+required = true
+
+[[pins]]
+name = "gnd"
+number = "2"
+electrical_type = "power_input"
+capabilities = []
+required = true
+
+# Table 5-1 (page 4): TPS2553 EN is pin 3, "logic high turns on power switch".
+# VIH 1.1 V min, VIL 0.66 V max (6.3, page 5). The datasheet gives no floating
+# behaviour for EN, so it is required.
+[[pins]]
+name = "en"
+number = "3"
+electrical_type = "input"
+capabilities = []
+required = true
+
+# Table 5-1 (page 4): active-low open-drain, asserted during overcurrent,
+# overtemperature or reverse voltage. 8.3.3 (page 15): 7.5 ms typical
+# overcurrent deglitch. Sink at most 10 mA continuous (6.3, page 5).
+[[pins]]
+name = "fault"
+number = "4"
+electrical_type = "open_drain_low"
+capabilities = []
+required = false
+
+# Table 5-1 (page 4): the datasheet lists ILIM as an output. It sets the
+# current limit through RILIM to GND (8.5.1, page 16); passive keeps the
+# resistor connection free of ERC pin-type conflicts, as for the CT pin of
+# the TPS22918. Recommended 15 kOhm to 232 kOhm.
+[[pins]]
+name = "ilim"
+number = "5"
+electrical_type = "passive"
+capabilities = []
+required = true
+
+[[pins]]
+name = "vout"
+number = "6"
+electrical_type = "power_output"
+capabilities = []
+required = true
+
+# 6.3 (page 5): VIN 2.5 V to 6.5 V. IOUT 1.5 A at TJ up to 105 C, 1.2 A at TJ
+# up to 125 C; the lower figure is recorded.
+[operating_conditions]
+min_voltage_v = 2.5
+max_voltage_v = 6.5
+max_current_ma = 1200.0
+
+# The SOT-23-6 courtyard extent this registry records for every SOT-23-6 part;
+# not a datasheet dimension (body 2.90 x 1.60 mm, page 1, Package Information).
+[footprint_dimensions]
+width_mm = 4.1
+height_mm = 3.4
+courtyard_margin_mm = 0.25
+
+# 6.3 (page 5): 0.1 uF minimum from IN to GND; Table 5-1 (page 4): "as close to
+# the IC as possible".
+[[required_decoupling]]
+net = "vin"
+value = "100nf"
+count = 1
+
+[provenance]
+source = "authored"
+generator = "synth_author_part"
+datasheet_url = "https://www.ti.com/lit/ds/symlink/tps2553.pdf"
+revision = "SLVS841G, November 2008, revised October 2026"
+reviewed_by = ""
