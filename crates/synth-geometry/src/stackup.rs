@@ -155,12 +155,12 @@ impl StackupProfile {
         Some(profile)
     }
 
-    /// A standard FR-4 stack for a 2-, 4- or 6-layer board.
+    /// A standard FR-4 stack for a 2-, 4-, 6- or 8-layer board.
     ///
     /// Values follow the JLC standard process the registry profiles already
     /// assume: 1 oz outer copper, 0.5 oz inner copper, εr ≈ 4.3–4.6. Layer
-    /// counts outside `{2, 4, 6}` are clamped to the nearest supported count,
-    /// since that is the set the exporter writes layer names for.
+    /// counts outside `{2, 4, 6, 8}` are clamped to the nearest supported
+    /// count, since that is the set the exporter writes layer names for.
     ///
     /// # Panics
     /// Never: the default stacks are well-formed by construction.
@@ -169,7 +169,8 @@ impl StackupProfile {
         let raw = match layers {
             0..=2 => default_two_layer(),
             3..=4 => default_four_layer(),
-            _ => default_six_layer(),
+            5..=6 => default_six_layer(),
+            _ => default_eight_layer(),
         };
         let total = raw.len();
         Self::assemble(&raw, total, StackupSource::Default)
@@ -478,6 +479,26 @@ fn default_six_layer() -> Vec<RawLayer> {
     ]
 }
 
+/// A nominal symmetric 1.6 mm 8-layer FR-4 stack: prepreg under each outer
+/// layer, a core either side of the middle prepreg. Seven dielectrics of 0.15,
+/// 0.2, 0.15, 0.44, 0.15, 0.2 and 0.15 mm; a board that cares about its
+/// impedance declares its own `stackup`, as with every other default here.
+fn default_eight_layer() -> Vec<RawLayer> {
+    let outer = Length::from_mm(0.035);
+    let inner = Length::from_mm(0.0152);
+    let prepreg = (Length::from_mm(0.15), er(4.3));
+    let core = (Length::from_mm(0.2), er(4.6));
+    let middle = (Length::from_mm(0.44), er(4.3));
+    let dielectrics = [prepreg, core, prepreg, middle, prepreg, core, prepreg];
+    (0..8)
+        .map(|k| RawLayer {
+            copper: if k == 0 || k == 7 { outer } else { inner },
+            below: dielectrics.get(k).copied(),
+            above: k.checked_sub(1).and_then(|i| dielectrics.get(i).copied()),
+        })
+        .collect()
+}
+
 fn er(value: f64) -> DielectricConstant {
     DielectricConstant((value * 1_000_000.0) as i64)
 }
@@ -653,14 +674,72 @@ mod tests {
     }
 
     #[test]
-    fn defaults_cover_two_four_and_six_layers() {
+    fn defaults_cover_two_four_six_and_eight_layers() {
         assert_eq!(StackupProfile::default_for_layers(2).copper_count(), 2);
         assert_eq!(StackupProfile::default_for_layers(4).copper_count(), 4);
         assert_eq!(StackupProfile::default_for_layers(6).copper_count(), 6);
+        assert_eq!(StackupProfile::default_for_layers(8).copper_count(), 8);
         assert_eq!(StackupProfile::default_for_layers(3).copper_count(), 4);
         assert_eq!(
             StackupProfile::default_for_layers(2).source,
             StackupSource::Default
+        );
+    }
+
+    #[test]
+    fn the_eight_layer_default_is_symmetric_and_names_each_layer() {
+        let profile = StackupProfile::default_for_layers(8);
+        let names: Vec<_> = profile.layers.iter().map(|g| g.layer.name()).collect();
+        assert_eq!(
+            names,
+            [
+                "F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "B.Cu"
+            ]
+        );
+        let models: Vec<_> = profile.layers.iter().map(|g| g.trace_model).collect();
+        assert_eq!(models[0], TraceModel::Microstrip);
+        assert_eq!(models[7], TraceModel::Microstrip);
+        assert!(models[1..7].iter().all(|m| *m == TraceModel::Stripline));
+        for k in 0..4 {
+            assert_eq!(
+                profile.layers[k].dielectric_height,
+                profile.layers[7 - k].dielectric_height,
+                "layer {k} mirrors layer {}",
+                7 - k
+            );
+        }
+    }
+
+    #[test]
+    fn a_declared_eight_layer_stackup_names_in5_and_in6() {
+        let mut layers = Vec::new();
+        for k in 0..8 {
+            layers.push(copper(0.035));
+            if k < 7 {
+                layers.push(insulator(if k == 3 { 0.72 } else { 0.1 }, 4.1));
+            }
+        }
+        let profile = StackupProfile::from_stackup(&Stackup {
+            layers,
+            source_span: Span::new(0, 0),
+        })
+        .expect("flatten");
+        assert_eq!(
+            profile.layers.iter().map(|g| g.layer).collect::<Vec<_>>(),
+            vec![
+                Layer::Top,
+                Layer::Inner1,
+                Layer::Inner2,
+                Layer::Inner3,
+                Layer::Inner4,
+                Layer::Inner5,
+                Layer::Inner6,
+                Layer::Bottom
+            ]
+        );
+        assert_eq!(
+            profile.geometry(Layer::Bottom).unwrap().trace_model,
+            TraceModel::Microstrip
         );
     }
 
