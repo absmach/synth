@@ -7401,7 +7401,7 @@
 		(uuid "18b2fb5e-e1a0-540d-8b72-4ea500168405")
 	)
 	(text
-		"Load: 12 V DC solenoid, coil current at most 0.5 A. Same checks as valve 1: MOSFET, flyback diode and PWR12 tracks carry 0.5 A."
+		"Load: 12 V DC solenoid, coil current at most 0.5 A. Same checks as valve 1: MOSFET, flyback diode and PWR12_NODE tracks carry 0.5 A."
 		(at 16.67 157.495 0)
 		(effects
 			(font
@@ -7409,7 +7409,7 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "1ea156a8-fe0d-5361-ad21-b818d971bf1c")
+		(uuid "70938f1f-7fe4-5ff1-b031-fe4b895effaa")
 	)
 	(text
 		"R_SN2 100 ohm in series with C_SN2 10 nF is an RC snubber across the valve 2 coil connector. TP_V2 probes VALVE2_SW."

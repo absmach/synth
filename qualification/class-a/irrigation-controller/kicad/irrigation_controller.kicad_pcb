@@ -3238,17 +3238,6 @@
 			(uuid "0ee35378-3165-54d8-8301-2f4393dd2a95")
 		)
 		(embedded_fonts no)
-		(model "${KICAD10_3DMODEL_DIR}/MountingHole.3dshapes/MountingHole_2.5mm.step"
-			(offset
-				(xyz 0 0 0)
-			)
-			(scale
-				(xyz 1 1 1)
-			)
-			(rotate
-				(xyz 0 0 0)
-			)
-		)
 	)
 	(footprint "Capacitor_SMD:C_0603_1608Metric"
 		(layer "F.Cu")
@@ -4982,17 +4971,6 @@
 			(uuid "8129377d-ad4a-5030-89da-e61833b0df79")
 		)
 		(embedded_fonts no)
-		(model "${KICAD10_3DMODEL_DIR}/MountingHole.3dshapes/MountingHole_2.5mm.step"
-			(offset
-				(xyz 0 0 0)
-			)
-			(scale
-				(xyz 1 1 1)
-			)
-			(rotate
-				(xyz 0 0 0)
-			)
-		)
 	)
 	(footprint "Capacitor_SMD:C_0805_2012Metric"
 		(layer "F.Cu")
@@ -14400,17 +14378,6 @@
 			(uuid "9f040014-2c92-529d-968e-23725aa2f49b")
 		)
 		(embedded_fonts no)
-		(model "${KICAD10_3DMODEL_DIR}/MountingHole.3dshapes/MountingHole_2.5mm.step"
-			(offset
-				(xyz 0 0 0)
-			)
-			(scale
-				(xyz 1 1 1)
-			)
-			(rotate
-				(xyz 0 0 0)
-			)
-		)
 	)
 	(footprint "Inductor_SMD:L_Bourns_SRN6045TA"
 		(layer "F.Cu")
@@ -19937,17 +19904,6 @@
 			(uuid "f6c8c5f2-e1c8-562c-a7af-26d5a78cce19")
 		)
 		(embedded_fonts no)
-		(model "${KICAD10_3DMODEL_DIR}/MountingHole.3dshapes/MountingHole_2.5mm.step"
-			(offset
-				(xyz 0 0 0)
-			)
-			(scale
-				(xyz 1 1 1)
-			)
-			(rotate
-				(xyz 0 0 0)
-			)
-		)
 	)
 	(footprint "Resistor_SMD:R_0603_1608Metric"
 		(layer "F.Cu")
@@ -21923,7 +21879,7 @@
 			(uuid "5fe76ee3-41ef-5394-ac9a-17cad69f895c")
 		)
 		(embedded_fonts no)
-		(model "${KICAD10_3DMODEL_DIR}/TestPoint.3dshapes/TestPoint_Pad_D1.5mm.step"
+		(model "${KIPRJMOD}/../models/TestPoint_Pad_D1.5mm.step"
 			(offset
 				(xyz 0 0 0)
 			)
@@ -22058,7 +22014,7 @@
 			(uuid "8c4f42c5-0480-5d27-8014-a074d1c9d57a")
 		)
 		(embedded_fonts no)
-		(model "${KICAD10_3DMODEL_DIR}/TestPoint.3dshapes/TestPoint_Pad_D1.5mm.step"
+		(model "${KIPRJMOD}/../models/TestPoint_Pad_D1.5mm.step"
 			(offset
 				(xyz 0 0 0)
 			)
@@ -22193,7 +22149,7 @@
 			(uuid "19e479fa-e44b-5743-8f24-9c8174f3e036")
 		)
 		(embedded_fonts no)
-		(model "${KICAD10_3DMODEL_DIR}/TestPoint.3dshapes/TestPoint_Pad_D1.5mm.step"
+		(model "${KIPRJMOD}/../models/TestPoint_Pad_D1.5mm.step"
 			(offset
 				(xyz 0 0 0)
 			)
@@ -22328,7 +22284,7 @@
 			(uuid "2564b753-225e-53a0-8e6c-5e514c866f69")
 		)
 		(embedded_fonts no)
-		(model "${KICAD10_3DMODEL_DIR}/TestPoint.3dshapes/TestPoint_Pad_D1.5mm.step"
+		(model "${KIPRJMOD}/../models/TestPoint_Pad_D1.5mm.step"
 			(offset
 				(xyz 0 0 0)
 			)
@@ -22463,7 +22419,7 @@
 			(uuid "8538f21e-5dfd-528c-9cda-1e37d40c17a3")
 		)
 		(embedded_fonts no)
-		(model "${KICAD10_3DMODEL_DIR}/TestPoint.3dshapes/TestPoint_Pad_D1.5mm.step"
+		(model "${KIPRJMOD}/../models/TestPoint_Pad_D1.5mm.step"
 			(offset
 				(xyz 0 0 0)
 			)
@@ -22598,7 +22554,7 @@
 			(uuid "1a281e61-fc44-5504-b59f-65c4226e6986")
 		)
 		(embedded_fonts no)
-		(model "${KICAD10_3DMODEL_DIR}/TestPoint.3dshapes/TestPoint_Pad_D1.5mm.step"
+		(model "${KIPRJMOD}/../models/TestPoint_Pad_D1.5mm.step"
 			(offset
 				(xyz 0 0 0)
 			)
@@ -22733,7 +22689,7 @@
 			(uuid "31974b60-9118-59d6-ad5e-c0e11d23a326")
 		)
 		(embedded_fonts no)
-		(model "${KICAD10_3DMODEL_DIR}/TestPoint.3dshapes/TestPoint_Pad_D1.5mm.step"
+		(model "${KIPRJMOD}/../models/TestPoint_Pad_D1.5mm.step"
 			(offset
 				(xyz 0 0 0)
 			)
@@ -22868,7 +22824,7 @@
 			(uuid "94ba88e5-c32e-500a-9ff8-1d8b04df1997")
 		)
 		(embedded_fonts no)
-		(model "${KICAD10_3DMODEL_DIR}/TestPoint.3dshapes/TestPoint_Pad_D1.5mm.step"
+		(model "${KIPRJMOD}/../models/TestPoint_Pad_D1.5mm.step"
 			(offset
 				(xyz 0 0 0)
 			)
@@ -23003,7 +22959,7 @@
 			(uuid "57d2a768-06f0-50b0-9ada-0f0800221832")
 		)
 		(embedded_fonts no)
-		(model "${KICAD10_3DMODEL_DIR}/TestPoint.3dshapes/TestPoint_Pad_D1.5mm.step"
+		(model "${KIPRJMOD}/../models/TestPoint_Pad_D1.5mm.step"
 			(offset
 				(xyz 0 0 0)
 			)
@@ -23138,7 +23094,7 @@
 			(uuid "4e13dcfa-7ab8-5c3a-b0bc-98efc10799f9")
 		)
 		(embedded_fonts no)
-		(model "${KICAD10_3DMODEL_DIR}/TestPoint.3dshapes/TestPoint_Pad_D1.5mm.step"
+		(model "${KIPRJMOD}/../models/TestPoint_Pad_D1.5mm.step"
 			(offset
 				(xyz 0 0 0)
 			)
@@ -23273,7 +23229,7 @@
 			(uuid "b3e720fe-e9fa-5dda-8ebb-fa4fc7dc8869")
 		)
 		(embedded_fonts no)
-		(model "${KICAD10_3DMODEL_DIR}/TestPoint.3dshapes/TestPoint_Pad_D1.5mm.step"
+		(model "${KIPRJMOD}/../models/TestPoint_Pad_D1.5mm.step"
 			(offset
 				(xyz 0 0 0)
 			)
@@ -23408,7 +23364,7 @@
 			(uuid "cfe464b9-da27-57cc-b435-2f4f01cf688d")
 		)
 		(embedded_fonts no)
-		(model "${KICAD10_3DMODEL_DIR}/TestPoint.3dshapes/TestPoint_Pad_D1.5mm.step"
+		(model "${KIPRJMOD}/../models/TestPoint_Pad_D1.5mm.step"
 			(offset
 				(xyz 0 0 0)
 			)
@@ -23543,7 +23499,7 @@
 			(uuid "cedaa72c-5491-5d99-96a2-596f72f3aafe")
 		)
 		(embedded_fonts no)
-		(model "${KICAD10_3DMODEL_DIR}/TestPoint.3dshapes/TestPoint_Pad_D1.5mm.step"
+		(model "${KIPRJMOD}/../models/TestPoint_Pad_D1.5mm.step"
 			(offset
 				(xyz 0 0 0)
 			)
@@ -23678,7 +23634,7 @@
 			(uuid "8ebfa357-0d27-57bd-b0dc-8766f1da73be")
 		)
 		(embedded_fonts no)
-		(model "${KICAD10_3DMODEL_DIR}/TestPoint.3dshapes/TestPoint_Pad_D1.5mm.step"
+		(model "${KIPRJMOD}/../models/TestPoint_Pad_D1.5mm.step"
 			(offset
 				(xyz 0 0 0)
 			)
@@ -23813,7 +23769,7 @@
 			(uuid "2c01d095-be9b-5b17-bc7c-19ca9d6dff54")
 		)
 		(embedded_fonts no)
-		(model "${KICAD10_3DMODEL_DIR}/TestPoint.3dshapes/TestPoint_Pad_D1.5mm.step"
+		(model "${KIPRJMOD}/../models/TestPoint_Pad_D1.5mm.step"
 			(offset
 				(xyz 0 0 0)
 			)
@@ -23948,7 +23904,7 @@
 			(uuid "222db55f-e9f1-501a-8325-fb3f1cff6eca")
 		)
 		(embedded_fonts no)
-		(model "${KICAD10_3DMODEL_DIR}/TestPoint.3dshapes/TestPoint_Pad_D1.5mm.step"
+		(model "${KIPRJMOD}/../models/TestPoint_Pad_D1.5mm.step"
 			(offset
 				(xyz 0 0 0)
 			)

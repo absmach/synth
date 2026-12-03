@@ -418,8 +418,8 @@ dx = 0.0
 dy = 0.0
 
 [components.H2]
-x = 51.60
-y = 10.54
+x = 52.00
+y = 4.00
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -539,8 +539,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C_COMP]
-x = 29.87
-y = 26.06
+x = 32.87
+y = 24.06
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -793,7 +793,7 @@ dx = 0.0
 dy = 0.0
 
 [components.C_U4]
-x = 35.61
+x = 35.11
 y = 30.14
 rotation = 0
 source = "agent"
@@ -883,8 +883,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R_F1B]
-x = 32.18
-y = 28.55
+x = 32.68
+y = 28.05
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -966,6 +966,15 @@ dy = 0.0
 [components.C_IS2]
 x = 45.08
 y = 26.24
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.U_IDEAL]
+x = 18.30
+y = 3.95
 rotation = 0
 source = "agent"
 priority = "hard"

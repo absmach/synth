@@ -10,7 +10,7 @@ board "irrigation_controller" {
 
   netclass "PWR12" { trace_width 0.8mm clearance 0.3mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
   netclass "PWR12_NODE" { trace_width 0.8mm clearance 0.25mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
-  // The valve rail sits behind F1 and the SMAJ13A TVS, and each valve has a flyback diode to it, so the surge on it is limited on the board.
+  // The valve rail sits behind F1 and the SMAJ13A, which clamp a surge that arrives from the supply input. They do not clamp a transient that starts at the valve or flow connectors; each valve has a flyback diode to the rail for coil kickback only. Declared protected as a stated judgement, see the README.
   netclass "PWR12_VALVE" { trace_width 0.8mm clearance 0.25mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow protected }
   netclass "PWR12_IN" { trace_width 0.8mm clearance 0.2mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
   netclass "PWR33" { trace_width 0.4mm clearance 0.2mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
@@ -102,7 +102,7 @@ board "irrigation_controller" {
     notes "" {
       "J_VALVE1 pin1 +12V_VALVE, pin2 VALVE1_SW (low-side). Flyback cathode to +12V_VALVE."
       "Short-circuit sensing: R_SH1 0.1 ohm 1 W (FOJAN FRM121WFR100TM) sits in the source of Q_V1; the sensed voltage is I x 0.1 ohm, 50 mV at the 0.5 A coil current and 0.15 V at the 1.5 A hold current of F1, read on PA1 through R_IS1 1 k and C_IS1 10 nF. Firmware turns the valve off when the sensed voltage exceeds 0.1 V (1.0 A, twice the coil current); a shorted coil cable then no longer holds the rail across Q_V1 until F1 trips. R_SH1 dissipates 0.225 W at 1.5 A, against its 1 W rating."
-      "Load: 12 V DC solenoid, coil current at most 0.5 A. AO3400A carries 0.5 A (rated far above, needs datasheet value sourcing for the exact figure), flyback diode 1N5819-class (1 A class), VALVE1_SW is class PWR12 (0.8 mm, about 8x the width a 0.5 A / 10 C rise needs)."
+      "Load: 12 V DC solenoid, coil current at most 0.5 A. AO3400A carries 0.5 A (rated far above, needs datasheet value sourcing for the exact figure), flyback diode 1N5819-class (1 A class), VALVE1_SW is class PWR12_NODE (0.8 mm, about 8x the width a 0.5 A / 10 C rise needs)."
     }
   }
   group "VALVE 2" color "#6d28d9" {
@@ -120,7 +120,7 @@ board "irrigation_controller" {
     notes "" {
       "J_VALVE2 pin1 +12V_VALVE, pin2 VALVE2_SW (low-side). Flyback cathode to +12V_VALVE."
       "Short-circuit sensing: R_SH2 0.1 ohm 1 W (FOJAN FRM121WFR100TM) sits in the source of Q_V2; the sensed voltage is I x 0.1 ohm, 50 mV at the 0.5 A coil current and 0.15 V at the 1.5 A hold current of F1, read on PA0 through R_IS2 1 k and C_IS2 10 nF. Firmware turns the valve off when the sensed voltage exceeds 0.1 V (1.0 A, twice the coil current); a shorted coil cable then no longer holds the rail across Q_V2 until F1 trips. R_SH2 dissipates 0.225 W at 1.5 A, against its 1 W rating."
-      "Load: 12 V DC solenoid, coil current at most 0.5 A. Same checks as valve 1: MOSFET, flyback diode and PWR12 tracks carry 0.5 A."
+      "Load: 12 V DC solenoid, coil current at most 0.5 A. Same checks as valve 1: MOSFET, flyback diode and PWR12_NODE tracks carry 0.5 A."
       "R_SN2 100 ohm in series with C_SN2 10 nF is an RC snubber across the valve 2 coil connector. TP_V2 probes VALVE2_SW."
     }
   }
