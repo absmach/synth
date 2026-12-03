@@ -1119,14 +1119,18 @@ impl ErcRule for FloatingCmosInputRule {
                 if is_declared_no_connect(board, component, pin) {
                     continue;
                 }
+                // A warning until the registry can say which inputs a datasheet
+                // allows to be left open (an internal pull). Blocking here would
+                // make `no_connect` the only way out, and that marker fixes
+                // nothing on an input that really floats.
                 let builder = DiagnosticBuilder::new(
                     self.code(),
-                    Severity::Error,
+                    Severity::Warning,
                     "floating control input",
                 )
                 .location(Location::from_span(file.to_string(), component.source_span))
                 .expected(format!(
-                    "{} to be driven, tied to a rail, or marked no-connect",
+                    "{} to be driven or tied to a rail",
                     component.describe_pin(&pin.name)
                 ))
                 .found(format!(
@@ -1135,8 +1139,10 @@ impl ErcRule for FloatingCmosInputRule {
                 ))
                 .message(format!(
                     "a floating control input is undefined (a CMOS input draws crowbar current, an \
-                     enable leaves the part off); tie {} to a rail through a resistor, drive it, \
-                     or add a no-connect marker",
+                     enable leaves the part off); tie {} to a rail (directly or through a \
+                     resistor) or drive it. A no-connect marker does not stop an input from \
+                     floating: use it only for an input the part's datasheet allows to be left \
+                     open (an internal pull-up or pull-down), and say so in a comment",
                     component.describe_pin(&pin.name)
                 ))
                 .explanation_url(format!("synth.docs/diagnostics/{}", self.code()));
@@ -1158,9 +1164,18 @@ impl ErcRule for FloatingCmosInputRule {
 pub(crate) struct DanglingPassiveRule;
 
 /// Two-terminal kinds where one floating terminal always means the part
-/// is electrically absent. A switch or jumper can legitimately have one
-/// side unused; these cannot.
-const TWO_TERMINAL_KINDS: [&str; 4] = ["resistor", "capacitor", "led", "diode"];
+/// is electrically absent: an inductor, ferrite bead (an `inductor`), fuse or
+/// crystal with one end open carries no current or does not oscillate. A
+/// switch or jumper can legitimately have one side unused; these cannot.
+const TWO_TERMINAL_KINDS: [&str; 7] = [
+    "resistor",
+    "capacitor",
+    "led",
+    "diode",
+    "inductor",
+    "fuse",
+    "crystal",
+];
 
 impl ErcRule for DanglingPassiveRule {
     fn code(&self) -> &'static str {
@@ -1177,7 +1192,10 @@ impl ErcRule for DanglingPassiveRule {
             let Some(part) = component.part.as_ref() else {
                 continue;
             };
-            if part.pins.len() != 2
+            // A do-not-populate footprint option with one end wired is a common,
+            // legitimate tuning pattern; it is not in the circuit on purpose.
+            if component.dnp
+                || part.pins.len() != 2
                 || !TWO_TERMINAL_KINDS
                     .iter()
                     .any(|k| part.kind.eq_ignore_ascii_case(k))

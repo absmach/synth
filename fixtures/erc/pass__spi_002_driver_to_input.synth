@@ -12,7 +12,7 @@ board "spi_pass" {
 
   connect U1.txd -> J1.p4
   no_connect U1.rxd
-  no_connect U1.xi
+  connect U1.xi -> J1.p1
   no_connect U1.cts
   no_connect U1.dsr
   no_connect U1.ri

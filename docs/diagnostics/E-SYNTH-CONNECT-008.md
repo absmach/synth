@@ -1,6 +1,6 @@
 # E-SYNTH-CONNECT-008 — floating control input
 
-**Severity:** error
+**Severity:** warning
 **Stage:** erc — connectivity
 
 ## What this means
@@ -34,5 +34,11 @@ floating enable on a `sensor`, `modem`, `relay`, `filter`, `transistor`,
 
 ## Suggested fix
 
-Tie the input to a rail (directly or through a resistor), drive it, or
-mark it no-connect so the intent is explicit.
+Tie the input to a rail (directly or through a resistor) or drive it.
+A `no_connect` marker does not stop an input from floating: use it only
+for an input the part's datasheet allows to be left open (an internal
+pull-up or pull-down), and say so in a comment.
+
+This rule is a warning, not an error, until the registry can record which
+inputs a datasheet allows to float. Until then a `no_connect` is the only way
+to silence it, and it silences it for every input, so review each one.

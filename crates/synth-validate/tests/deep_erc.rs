@@ -715,9 +715,11 @@ fn floating_input_on_a_used_part_flags_only_for_non_required_pins() {
 }
 
 #[test]
-fn floating_enable_pin_on_a_regulator_is_blocking() {
+fn floating_enable_pin_on_a_regulator_is_reported() {
     // The UVLO divider hanging off VIN_PROT with nothing on EN leaves the
-    // buck disabled: an unconnected control input is not a cosmetic warning.
+    // buck disabled. A warning until the registry can say which inputs a
+    // datasheet allows to float; blocking would leave `no_connect` as the only
+    // way out, and it fixes nothing on an input that really floats.
     let src = r#"board "t" {
       layers 2
       component U1: regulator "lmr33640"
@@ -728,7 +730,7 @@ fn floating_enable_pin_on_a_regulator_is_blocking() {
     let diags = validate(src);
     let hits = codes(&diags, "E-SYNTH-CONNECT-008");
     assert_eq!(hits.len(), 1, "only EN floats on U1: {hits:?}");
-    assert_eq!(hits[0].severity, Severity::Error);
+    assert_eq!(hits[0].severity, Severity::Warning);
     assert!(
         hits[0].suggested_fixes.is_empty(),
         "no auto no-connect on a regulator control pin: that would leave the rail off"

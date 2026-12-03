@@ -8,6 +8,8 @@ board "mcu_to_secure_element" {
   component U2: secure_element "atecc608"
   component C1: capacitor "c_generic_0402" value "100nF"
   component C2: capacitor "c_generic_0402" value "100nF"
+  component C3: capacitor "c_generic_0402" value "100nF"
+  component L1: inductor "l_generic_0603" value "3.3uH"
 
   // Connect required power pins to keep E-SYNTH-CONNECT-001 quiet.
   // The rail comes in on the connector; a capacitor plate supplies nothing.
@@ -24,5 +26,10 @@ board "mcu_to_secure_element" {
   connect U1.gp0 -> U2.sda
   connect U1.gp1 -> U2.scl
   no_connect U1.swclk
-  no_connect U1.vreg_fb
+  // The on-chip regulator senses its 1.1 V output through VREG_FB.
+  connect U1.vreg_lx -> L1.p1
+  connect L1.p2 -> C3.p1
+  connect U1.vreg_fb -> C3.p1
+  connect U1.dvdd -> C3.p1
+  connect C3.p2 -> C1.p2
 }
