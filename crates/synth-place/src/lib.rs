@@ -771,8 +771,17 @@ pub fn apply_sidecar_overrides(
     // An outline sized for the automatic arrangement is not a verdict on a
     // coordinate the author chose, so widen it around the pinned parts before
     // legalisation judges them against it. A declared outline is the verdict.
+    //
+    // A sidecar `outline` is a verdict too: the exporter draws it as Edge.Cuts
+    // in place of the fitted rectangle, so legalisation must judge the pins
+    // against it. Judging them against the fitted rectangle let a hard pin be
+    // nudged onto board the exported outline does not have.
     if board.outline.is_none() {
-        expand_outline_for_pinned(board, placement, sidecar);
+        if let Some(outline) = sidecar_outline_rect(sidecar) {
+            placement.board_outline = outline;
+        } else {
+            expand_outline_for_pinned(board, placement, sidecar);
+        }
     }
 
     // Agent/human overrides are authoritative only within the physical
@@ -781,6 +790,26 @@ pub fn apply_sidecar_overrides(
     // legal overrides remain verbatim; this keeps sidecars expressive without
     // allowing an invalid KiCad board to reach routing or export.
     legalize_sidecar_overrides(board, placement, sidecar);
+}
+
+/// The bounding box of the sidecar's explicit `outline`, when it declares one.
+///
+/// A non-rectangular outline (a notch) is judged by its box, so a part in the
+/// notch is not caught here; the exported board's DRC still is.
+fn sidecar_outline_rect(sidecar: &synth_layout::sidecar::SidecarLayout) -> Option<Rect> {
+    let first = sidecar.outline.first()?;
+    let start = Point::new(mm_to_nm(first.x), mm_to_nm(first.y));
+    let (min, max) = sidecar
+        .outline
+        .iter()
+        .map(|point| Point::new(mm_to_nm(point.x), mm_to_nm(point.y)))
+        .fold((start, start), |(min, max), point| {
+            (
+                Point::new(min.x_nm.min(point.x_nm), min.y_nm.min(point.y_nm)),
+                Point::new(max.x_nm.max(point.x_nm), max.y_nm.max(point.y_nm)),
+            )
+        });
+    Some(Rect::new(min, max))
 }
 
 /// Grow the outline until every sidecar-pinned courtyard is inside it.
@@ -2021,6 +2050,125 @@ fn legalize_sidecar_overrides(
     }
 }
 
+/// The diagnostic code for a `priority = "hard"` sidecar entry the finished
+/// placement did not put where the sidecar asked.
+pub const HARD_PIN_MOVED_CODE: &str = "W-SYNTH-PLACE-007";
+
+/// Largest origin difference still read as "where the sidecar asked": the
+/// exporter rounds to 0.01 mm, so anything past that is a real move.
+const HARD_PIN_TOLERANCE_NM: i64 = 10_000;
+
+/// A hard sidecar entry the placement moved.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MovedHardPin {
+    /// The moved part's designator.
+    pub refdes: String,
+    /// The footprint origin the sidecar asked for, in board millimetres.
+    pub requested_mm: (f64, f64),
+    /// The footprint origin the placement gave it, in board millimetres.
+    pub placed_mm: (f64, f64),
+}
+
+/// Every absolute `priority = "hard"` sidecar entry whose footprint origin in
+/// `placement` is not the one the sidecar names.
+///
+/// Legalisation moves a pinned part when its slot collides with another
+/// courtyard, including another hard pin. That is a conflict in the sidecar,
+/// and the author has to resolve it: a hard pin that silently drifts can end
+/// up off the board while every other check passes. `relative_to` entries are
+/// not checked; their anchor may have moved legitimately.
+#[must_use]
+pub fn moved_hard_pins(
+    board: &Board,
+    placement: &Placement,
+    sidecar: &synth_layout::sidecar::SidecarLayout,
+) -> Vec<MovedHardPin> {
+    let mut moved: Vec<MovedHardPin> = board
+        .components
+        .iter()
+        .filter_map(|component| {
+            let entry = sidecar.components.get(&component.refdes)?;
+            if entry.relative_to.is_some()
+                || entry.priority != synth_layout::sidecar::OverridePriority::Hard
+            {
+                return None;
+            }
+            let placed = placement
+                .components
+                .iter()
+                .find(|placed| placed.id == component.id)?;
+            let origin = footprint_origin(component.part.as_ref(), placed);
+            let requested = Point::new(mm_to_nm(entry.x), mm_to_nm(entry.y));
+            let off = (origin.x_nm - requested.x_nm)
+                .abs()
+                .max((origin.y_nm - requested.y_nm).abs());
+            (off > HARD_PIN_TOLERANCE_NM).then(|| MovedHardPin {
+                refdes: component.refdes.clone(),
+                requested_mm: (entry.x, entry.y),
+                placed_mm: (
+                    synth_geometry::nm_to_mm(origin.x_nm),
+                    synth_geometry::nm_to_mm(origin.y_nm),
+                ),
+            })
+        })
+        .collect();
+    moved.sort_by(|a, b| a.refdes.cmp(&b.refdes));
+    moved
+}
+
+/// A `W-SYNTH-PLACE-007` warning naming every hard sidecar entry
+/// [`moved_hard_pins`] finds, or `None` when every one was honoured or there is
+/// no readable sidecar at `sidecar_path`.
+#[must_use]
+pub fn moved_hard_pin_diagnostic(
+    board: &Board,
+    placement: &Placement,
+    sidecar_path: &std::path::Path,
+    file: &str,
+) -> Option<Diagnostic> {
+    let sidecar = synth_layout::sidecar::SidecarLayout::load_from_file(sidecar_path)?;
+    let moved = moved_hard_pins(board, placement, &sidecar);
+    if moved.is_empty() {
+        return None;
+    }
+    let parts = moved
+        .iter()
+        .map(|pin| {
+            format!(
+                "`{}` asked for ({:.2}, {:.2}) mm, placed at ({:.2}, {:.2}) mm",
+                pin.refdes,
+                pin.requested_mm.0,
+                pin.requested_mm.1,
+                pin.placed_mm.0,
+                pin.placed_mm.1
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("; ");
+    Some(
+        DiagnosticBuilder::new(
+            HARD_PIN_MOVED_CODE,
+            Severity::Warning,
+            "placement moved a hard sidecar entry",
+        )
+        .location(Location::from_span(file.to_string(), board.source_span))
+        .message(format!(
+            "{} part(s) pinned with priority = \"hard\" in {} could not take the \
+             requested origin (it collides with another courtyard or leaves the \
+             board) and were moved: {parts}",
+            moved.len(),
+            sidecar_path.file_name().map_or_else(
+                || sidecar_path.display().to_string(),
+                |name| { name.to_string_lossy().into_owned() }
+            ),
+        ))
+        .expected("every hard sidecar entry at its requested footprint origin")
+        .found(format!("{} hard sidecar entr(ies) moved", moved.len()))
+        .explanation_url(format!("synth.docs/diagnostics/{HARD_PIN_MOVED_CODE}"))
+        .build(),
+    )
+}
+
 /// Nearest legal square to `requested`, searched as an expanding ring.
 ///
 /// Deterministic: the first legal square found on the smallest ring wins,
@@ -2262,12 +2410,19 @@ fn place_with_tuning_and_sidecar_seeded_impl<S: ::std::hash::BuildHasher>(
         apply_sidecar_overrides(board, &mut placement, sidecar);
         // The pinned coordinates are a floorplan, not a packing: they leave
         // bands no courtyard uses. Slide them shut before the outline is
-        // fitted. A declared outline fixes the frame, so the floorplan stays.
-        if board.outline.is_none() {
+        // fitted. A declared outline, in the source or the sidecar, fixes the
+        // frame, so the floorplan stays.
+        if board.outline.is_none() && sidecar.outline.is_empty() {
             close_pinned_bands(board, &mut placement, sidecar);
         }
     }
-    if board.outline.is_none() && sidecar_path.is_some_and(std::path::Path::exists) {
+    let sidecar_frame = loaded
+        .as_ref()
+        .is_some_and(|sidecar| !sidecar.outline.is_empty());
+    if sidecar_frame {
+        // The exporter draws the sidecar outline; fitting another here would
+        // judge later passes against an edge the board does not have.
+    } else if board.outline.is_none() && sidecar_path.is_some_and(std::path::Path::exists) {
         tighten_outline_after_sidecar(board, &mut placement);
     } else if rules && board.outline.is_none() {
         // A sidecar is the author's own floorplan, so the rules leave it be.
@@ -14088,6 +14243,94 @@ board "near" {
 
         let after = area_mm2(&exported_outline(&board, &closed).expect("outline"));
         assert!(after < before, "band closed: {after} < {before}");
+    }
+
+    /// The two-part board, its placement re-framed in `frame`, and the sidecar
+    /// `toml` applied to it the way the placer applies one.
+    fn apply_sidecar_in_frame(
+        toml: &str,
+        name: &str,
+        frame: Rect,
+    ) -> (Board, Placement, synth_layout::sidecar::SidecarLayout) {
+        let components = r#"
+            component H1: mounting_hole "mounting_hole_m2_5_clearance"
+            component R1: resistor "r_generic_0603" value "10k"
+        "#;
+        let (board, mut placement) = row_board(components, &[30.0, 45.0]);
+        placement.board_outline = frame;
+        let path =
+            std::env::temp_dir().join(format!("synth-place-{name}-{}.toml", std::process::id()));
+        std::fs::write(&path, toml).expect("sidecar TOML written");
+        let sidecar =
+            synth_layout::sidecar::SidecarLayout::load_from_file(&path).expect("sidecar loads");
+        std::fs::remove_file(&path).ok();
+        apply_sidecar_overrides(&board, &mut placement, &sidecar);
+        (board, placement, sidecar)
+    }
+
+    /// The fitted frame the solver hands over, wider than the sidecar's
+    /// outline, as it was on rtd-afe.
+    fn wide_frame() -> Rect {
+        Rect::new(
+            Point::new(mm_to_nm(-20.0), mm_to_nm(-20.0)),
+            Point::new(mm_to_nm(60.0), mm_to_nm(40.0)),
+        )
+    }
+
+    const SIDECAR_OUTLINE_20MM: &str = "[[outline]]\nx = 0.0\ny = 0.0\n\n[[outline]]\nx = 20.0\n\
+        y = 0.0\n\n[[outline]]\nx = 20.0\ny = 20.0\n\n[[outline]]\nx = 0.0\ny = 20.0\n";
+
+    /// A hard pin legalisation has to move is judged against the sidecar's own
+    /// outline, which is what the exporter draws, and is reported. Before, the
+    /// pins were judged against the placer's fitted rectangle: on rtd-afe a
+    /// mounting hole colliding with a connector was nudged to where its drill
+    /// sat half outside the exported Edge.Cuts, and nothing said so.
+    #[test]
+    fn a_moved_hard_pin_stays_inside_the_sidecar_outline_and_is_reported() {
+        let toml = format!(
+            "schema_version = 2\n\n[components.H1]\nx = 3.0\ny = 10.0\nrotation = 0\n\
+             priority = \"hard\"\n\n[components.R1]\nx = 3.0\ny = 10.0\nrotation = 0\n\
+             priority = \"hard\"\n\n{SIDECAR_OUTLINE_20MM}"
+        );
+        let (board, placed, sidecar) =
+            apply_sidecar_in_frame(&toml, "moved-hard-pin", wide_frame());
+        let outline = sidecar_outline_rect(&sidecar).expect("outline");
+        for component in &board.components {
+            let place = placed
+                .components
+                .iter()
+                .find(|p| p.id == component.id)
+                .expect("placed");
+            let rect = sidecar_courtyard_rect(&board, component, place);
+            let kept = component_edge_bounds(component, place, rect);
+            assert!(
+                kept.min.x_nm >= outline.min.x_nm
+                    && kept.min.y_nm >= outline.min.y_nm
+                    && kept.max.x_nm <= outline.max.x_nm
+                    && kept.max.y_nm <= outline.max.y_nm,
+                "{} leaves the sidecar outline: {kept:?} outside {outline:?}",
+                component.refdes
+            );
+        }
+        let moved = moved_hard_pins(&board, &placed, &sidecar);
+        assert_eq!(
+            moved.len(),
+            1,
+            "one of the two colliding pins moved: {moved:?}"
+        );
+        assert_eq!(moved[0].requested_mm, (3.0, 10.0));
+    }
+
+    #[test]
+    fn an_honoured_hard_pin_is_not_reported() {
+        let toml = format!(
+            "schema_version = 2\n\n[components.H1]\nx = 4.0\ny = 4.0\nrotation = 0\n\
+             priority = \"hard\"\n\n[components.R1]\nx = 12.0\ny = 10.0\nrotation = 0\n\
+             priority = \"hard\"\n\n{SIDECAR_OUTLINE_20MM}"
+        );
+        let (board, placed, sidecar) =
+            apply_sidecar_in_frame(&toml, "honoured-hard-pin", wide_frame());
+        assert!(moved_hard_pins(&board, &placed, &sidecar).is_empty());
     }
 
     /// A sidecar export fits its outline at the scheduled rim, not the wider
