@@ -1,0 +1,22 @@
+{
+  "qualified": false,
+  "meaning": "reports/release.json production_status and release_ready only say the route passed Synth's router and DRC gates. They are not review sign-off. This file stays false until every gate below is true.",
+  "gates": {
+    "routing_and_drc": {
+      "passed": false,
+      "evidence": "export/i2c_sensor_node.drc.json: 0 unconnected items, 57 violations (55 lib_footprint_mismatch warnings, 2 track_dangling warnings), 0 errors. Routing is complete but DRC warnings are not dispositioned."
+    },
+    "erc_dispositioned": {
+      "passed": false,
+      "evidence": "ERC evidence is not independently dispositioned in this package; qualification remains open."
+    },
+    "fabrication_review": {
+      "passed": false,
+      "evidence": "Fab package (gerbers/bom/cpl) is present but no independent fabrication review or JLCPCB DFM sign-off was recorded."
+    },
+    "component_review": {
+      "passed": false,
+      "evidence": "Parts and sourcing have not been independently reviewed for lifecycle/stock/alternates."
+    }
+  }
+}
