@@ -2813,6 +2813,13 @@ fn place_with_replace_unspaced(
     // and gets boxed in by hard edge hints. The solver packs by density, so the
     // seed is then taken on a board with no declared outline and the solve runs
     // inside the declared rectangle.
+    // The author's board, whichever path seeds the solve: the result ends on it.
+    let declared_frame = board.outline.as_ref().map(|declared| {
+        Rect::new(
+            Point::new(0, 0),
+            Point::new(declared.width.0, declared.height.0),
+        )
+    });
     let mut declared_rect = None;
     let baseline =
         match place_with_default_tuning(board, true, false, &default_rotation_overrides(board)) {
@@ -3109,7 +3116,7 @@ fn place_with_replace_unspaced(
     }
     // A declared outline is the author's board; the loop refitted it round the
     // envelope and moved the origin, so shift back into the declared frame.
-    if let Some(declared) = declared_rect {
+    if let Some(declared) = declared_frame {
         for placed in &mut placement.components {
             placed.center = Point::new(
                 placed.center.x_nm + origin.x_nm,
@@ -3124,7 +3131,7 @@ fn place_with_replace_unspaced(
     default_rules::close_edges(board, &mut placement, true);
     stage_trace::record("close_edges", board, &placement, stage_start.elapsed());
     default_rules::hug_docked_caps(board, &mut placement);
-    if let Some(declared) = declared_rect {
+    if let Some(declared) = declared_frame {
         // Settling the edges refits the outline round the parts again.
         placement.board_outline = declared;
         // The loop's rules fit their own rim, so a free part can end up inside
