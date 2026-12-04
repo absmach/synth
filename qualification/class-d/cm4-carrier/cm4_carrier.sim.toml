@@ -1,11 +1,14 @@
 # Testbench for `cm4_carrier.synth` (SYN-407).
 #
-# Scope: the LMR33640 input UVLO divider only. R_UV_T / R_UV_B set the U1 EN
-# midpoint, and the two measures below check it against the LMR33640 EN
-# thresholds in `registry/parts/regulators/lmr33640.synth.toml`. The feedback
-# dividers are covered by the worst-case ERC (E-SYNTH-POWER-013) and are not
-# repeated here. No regulator has a SPICE model, so every part outside the
-# divider is in `ignore`; nothing below claims a regulator works.
+# Scope: four resistor-network checks, no regulator behaviour. (1) The LMR33640
+# input UVLO divider R_UV_T / R_UV_B against the U1 EN thresholds. (2) The U1
+# and U2 feedback dividers: with each rail driven at its design voltage, the FB
+# node must land inside the regulator's VFB window (nominal resistor values; the
+# 1 % tolerance corners are covered by the worst-case ERC, E-SYNTH-POWER-013).
+# (3) The PG_5V pull-down: with U1.pg driving low through its datasheet
+# on-resistance, the 100 k pull-up R_PG must leave U2.EN below its VEN-L minimum.
+# No regulator has a SPICE model, so every part outside these resistors is in
+# `ignore`; nothing below claims a regulator works.
 #
 # Not measured: the PG_5V / PG_3V3 enable levels. Their only modelled
 # connection would be the 100 k pull-up (R_PG, R_PG2); the open-drain PG pin
@@ -41,10 +44,7 @@ ignore = [
   "C_OUT1",
   "C_OUT2",
   "C_OUT3",
-  "R_FB_T",
-  "R_FB_B",
   "C_FF",
-  "R_PG",
   "D_PWR",
   "R_PWR",
   "TP_5V",
@@ -57,8 +57,6 @@ ignore = [
   "C_OUT4",
   "C_OUT5",
   "C_OUT6",
-  "R_FB2_T",
-  "R_FB2_B",
   "C_FF2",
   "R_PG2",
   "D_3V3",
@@ -214,6 +212,25 @@ duty = 0.5
 rise = "1us"
 fall = "1us"
 
+# The two output rails are held at their design voltages so the feedback
+# dividers see the input they are sized for. These stand in for the converters;
+# they say nothing about the converters reaching these voltages.
+[[source]]
+net = "+5V"
+kind = "dc"
+dc = 5.0
+
+[[source]]
+net = "+3V3"
+kind = "dc"
+dc = 3.3
+
+# U1.pg pulled low: LMR33640 PG logic low, modelled as 0 V behind 4 kohm
+# (0.2 V max at 50 uA, registry `pg_vol_max_v` / `pg_test_current_ma`).
+[[source]]
+pin = "U1.pg"
+level = "low"
+
 [analysis.tran]
 step = "10us"
 stop = "10ms"
@@ -245,3 +262,39 @@ window_start = "6ms"
 window_end = "9ms"
 min = 1.1   # enable_rising_v_min - enable_hysteresis_v_typ
 max = 1.16  # enable_rising_v_max - enable_hysteresis_v_typ
+
+# U1 feedback: 5.0 V * 24.9k / (100k + 24.9k) = 0.9968 V against the LMR33640
+# VFB window of 0.985 to 1.015 V (SNVSB99C 7.5 Electrical Characteristics).
+[[measure]]
+name = "fb_5v"
+kind = "average"
+node = "FB_5V"
+window_start = "1ms"
+window_end = "4ms"
+min = 0.985  # feedback_vref_min_v
+max = 1.015  # feedback_vref_max_v
+
+# U2 feedback: 3.3 V * 43.2k / (100k + 43.2k) = 0.9955 V against the LMR38010
+# VREF window of 0.985 to 1.015 V (SNVSC73B Electrical Characteristics).
+[[measure]]
+name = "fb_3v3"
+kind = "average"
+node = "FB_3V3"
+window_start = "1ms"
+window_end = "4ms"
+min = 0.985  # feedback_vref_min_v
+max = 1.015  # feedback_vref_max_v
+
+# PG_5V with U1.pg low: 5.0 V * 4k / (100k + 4k) = 0.192 V, below the LMR38010
+# EN falling threshold minimum of 0.95 V (`enable_falling_v_min`), so U2 is
+# held off while U1 is not good. The released level (rail through the 100 k at
+# the 5 nA EN leakage, 0.5 mV drop) is a calculation, not a simulation: an
+# open-drain pin that lets go has no source for SPICE to place.
+[[measure]]
+name = "pg_5v_low"
+kind = "average"
+node = "PG_5V"
+window_start = "1ms"
+window_end = "4ms"
+min = 0.0
+max = 0.95  # lmr38010 enable_falling_v_min

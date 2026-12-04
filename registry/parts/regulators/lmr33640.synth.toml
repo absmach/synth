@@ -58,6 +58,20 @@ name = "pg"
 number = "4"
 electrical_type = "open_drain_low"
 
+# Low-level drive for `synth sim`: 0.2 V max at 50 uA is 4 kohm, so 0 V behind
+# 4 kohm bounds the pulled-low level at any load. The pin is open drain and has
+# no high level: the schema needs high_v above low_v, so high_v is the 0.2 V
+# datasheet maximum and max_source_ma (the schema needs it above 0) is a 1 uA
+# placeholder, so a `pin_current` check of a high level fails. Use this pin with
+# `level = "low"` only.
+[pins.drive]
+high_v = 0.2
+low_v = 0.0
+max_source_ma = 0.001
+max_sink_ma = 0.05
+output_resistance_ohm = 4000.0
+datasheet_ref = "SNVSB99C 7.5 POWER GOOD (PG PIN), page 7, VPG 0.2 V max at 50 uA"
+
 [[pins]]
 name = "fb"
 number = "5"
