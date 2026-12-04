@@ -57,3 +57,6 @@ exit 0
 - A pair of ungrouped, unclustered singletons is treated as two territories
   and is measured. Nothing in the guides says whether two loose parts should
   be compared; this is the conservative reading.
+- Distance is centre-to-centre, fixed by the ticket's 2 mm test. It is not
+  courtyard clearance: large parts can overlap at 5 mm centres, and the
+  mounting-hole courtyard is wider than the 2 mm stress threshold.

@@ -3,8 +3,11 @@
 //! Independent placement verifier.
 //!
 //! Validates `synth_place::Placement` against `synth_ir::Board` without
-//! sharing algorithm logic with `synth-place`. Emits stable `E-SYNTH-PLACE-*`
-//! and `W-SYNTH-PLACE-*` diagnostics.
+//! sharing placement decisions or check logic with `synth-place`. Pad
+//! positions (footprint offsets and rotation) come from
+//! `synth_place::pin_pad_distance_mm`, so both sides agree on where a pad is;
+//! every threshold and the decoupling check itself stay local. Emits stable
+//! `E-SYNTH-PLACE-*` and `W-SYNTH-PLACE-*` diagnostics.
 
 use synth_diagnostics::{Diagnostic, DiagnosticBuilder, Location, Severity};
 use synth_geometry::{Rect, mm_to_nm, nm_to_mm};

@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use synth_ir::Board;
-use synth_place::roles::{PartRole, RoleEvidence, classify};
+use synth_place::roles::{PartRole, RoleEvidence, classify, closest_noise_pair, role_warnings};
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -75,6 +75,26 @@ fn a_temperature_sensor_is_temperature_and_stress_sensitive() {
 }
 
 #[test]
+fn a_sensor_declared_as_an_ic_still_uses_its_registry_kind() {
+    let board = board_from_source(
+        r#"board "kind_fallback" { layers 2
+            component U2: ic "tmp117_temperature"
+        }"#,
+    );
+    let classified = classify(&board);
+    let u2 = id(&board, "U2");
+
+    assert!(
+        classified.has(u2, PartRole::TempSensitive),
+        "{classified:?}"
+    );
+    assert_eq!(
+        classified.evidence(u2, PartRole::TempSensitive),
+        Some(RoleEvidence::ByKind)
+    );
+}
+
+#[test]
 fn a_plain_resistor_has_no_role() {
     let board = role_board();
     let classified = classify(&board);
@@ -135,6 +155,47 @@ fn a_noisy_and_a_sensitive_part_in_one_group_are_not_measured_apart() {
     assert!(
         synth_place::roles::closest_noise_pair(&board, &placement, &classified).is_none(),
         "parts inside one declared group are not measured apart"
+    );
+}
+
+/// known_gap: the guide readings are centre-to-centre, so two large parts
+/// can overlap their courtyards without crossing the 5 mm noise threshold.
+/// Courtyard clearance is the fix if DRC must catch the physical conflict.
+#[test]
+fn known_gap_courtyard_overlap_beyond_the_centre_threshold_is_not_a_warning() {
+    use synth_geometry::{Layer, Point, Rect, Rotation, mm_to_nm};
+    use synth_place::{ComponentPlacement, Placement};
+
+    let board = board_from_source(
+        r#"board "overlap_gap" { layers 2
+            group "POWER" {
+                component U1: regulator "lmr38010"
+            }
+            group "AFE" {
+                component U2: opamp "tl072_dual"
+            }
+        }"#,
+    );
+    let placed = |refdes: &str, x_mm: f64| ComponentPlacement {
+        id: id(&board, refdes),
+        center: Point::new(mm_to_nm(x_mm), mm_to_nm(10.0)),
+        rotation: Rotation::Zero,
+        layer: Layer::Top,
+    };
+    let placement = Placement {
+        board_outline: Rect::new(Point::new(0, 0), Point::new(mm_to_nm(40.0), mm_to_nm(40.0))),
+        components: vec![placed("U1", 10.0), placed("U2", 15.5)],
+    };
+    let classified = classify(&board);
+    let pair = closest_noise_pair(&board, &placement, &classified).expect("pair");
+
+    assert_eq!(pair.distance_mm, 5.5);
+    assert!(
+        !role_warnings(&board, &placement)
+            .iter()
+            .any(|warning| warning.code == "W-SYNTH-DRC-026"),
+        "the 5 mm centre threshold is quiet at 5.5 mm even though the \
+         lmr38010 and tl072 courtyards overlap"
     );
 }
 

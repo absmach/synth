@@ -9,7 +9,9 @@
 - `Hot` by kind data: `max_power_mw * thermal_resistance_c_per_w / 1000 >= 20 °C`.
 - By kind/id fallback: crystal/oscillator → `Sensitive` + `StressSensitive`;
   sensor → `TempSensitive` + `StressSensitive`; opamp → `Sensitive`;
-  antenna → `Sensitive`; buck/boost/DC-DC id → `Noisy`.
+  antenna → `Sensitive`; buck/boost/DC-DC id → `Noisy`. "Kind" means the
+  source kind or the resolved registry part kind, so a sensor written as
+  `ic "tmp117_temperature"` still gets the sensor roles.
 - A component with no resolved registry part gets no role and one
   assumption line.
 
@@ -23,6 +25,8 @@
 - buck (`lmr38010`) with a `switch_node` pin is `Noisy`, evidence `ByPin`.
 - `TMP117` is `TempSensitive` + `StressSensitive`, evidence `ByKind`.
 - a plain resistor has no role.
+- a sensor declared as `ic "tmp117_temperature"` still gets
+  `TempSensitive` by the registry kind.
 - an unresolved part (`ic "not_a_registry_part"`) has no role and an
   assumption naming its refdes.
 

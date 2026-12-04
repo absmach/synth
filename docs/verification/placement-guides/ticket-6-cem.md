@@ -27,11 +27,16 @@
   together so wirelength outweighs the generic macro separation.
   - flag off: **0.037 mm** (wirelength stacks the pair)
   - flag on: **10.82 mm** (>= 10 mm asserted)
-  - `cem_region_assign` (the default wrapper) equals `_with(false)`, so the
-    flag is off by default.
+  - `cem_region_assign` (the default wrapper) equals `_with(false)` in a
+    shell that has not set the flag, so the default is off. The wrapper reads
+    the process environment; `cem.rs`'s
+    `the_role_separation_flag_is_off_unless_set_to_a_truthy_value` covers the
+    parsing without mutating it, and the integration assertion is skipped
+    when the variable is set.
 
 The four placement snapshots run through the production `place()` path,
-which uses the analytical seed; all four pass unchanged:
+which uses `SeedMode::Cem`; all four pass unchanged, with the flag on and
+off:
 
 ```
 test dense_board_above_the_review_budget_snapshot ... ok
@@ -61,5 +66,9 @@ exit 0
   is a local choice that makes the cost beat wirelength on the test board.
 - The cost compares macro hints only; it does not move parts itself, and a
   legaliser or hard hint can still put the pair close.
-- CEM is not the production seed, so the flag only matters in the CEM A/B
-  path.
+- CEM **is** the production seed: `place()` passes `SeedMode::Cem` and
+  `cem_region_assign` reads the flag. Setting
+  `SYNTH_PLACE_CEM_ROLE_SEPARATION` therefore changes production placement,
+  not just an A/B path. It defaults off, and the four snapshots are unchanged
+  either way, so the shipped boards do not exercise a close aggressor/victim
+  macro pair.
