@@ -143,6 +143,8 @@ fn judge_reports_the_round_numbers_without_moving_the_placement() {
             "noise_separation",
             "thermal_separation",
             "stress_clearance",
+            "link_crossings",
+            "hs_connector_reach",
         ]
     );
     for row in &first.metrics {

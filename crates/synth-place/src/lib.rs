@@ -104,6 +104,7 @@ use synth_geometry::{Layer, Point, Rect, Rotation, mm_to_nm};
 use synth_ir::{Board, ComponentId, PinId};
 use thiserror::Error;
 
+pub mod flow;
 pub mod roles;
 mod routability;
 mod stage_trace;
@@ -10085,6 +10086,7 @@ pub fn describe_placement(board: &Board, placement: &Placement) -> PlacementDesc
             .into_iter()
             .map(|warning| format!("{}: {}", warning.code, warning.message)),
     );
+    functional_warnings.extend(crate::flow::measure(board, placement).warnings);
 
     let courtyard_area_mm2: f64 = placement
         .components

@@ -140,7 +140,7 @@ struct Part<'a> {
 /// `area_efficiency`, `docking`, `usb_offset`, `group_gap`,
 /// `header_alignment`, `header_parallel`, `overlaps`, `outside_outline`,
 /// `hole_corner`, `noise_separation`, `thermal_separation`,
-/// `stress_clearance`.
+/// `stress_clearance`, `link_crossings`, `hs_connector_reach`.
 #[must_use]
 pub fn judge(board: &Board, placement: &Placement) -> PlacementJudgement {
     let mut assumptions = Vec::new();
@@ -318,6 +318,35 @@ pub fn judge(board: &Board, placement: &Placement) -> PlacementJudgement {
         "stress_clearance",
         closest_stress_pair(board, placement, &roles),
     );
+
+    let flow = crate::flow::measure(board, placement);
+    rows.push(JudgeMetric {
+        key: "link_crossings".into(),
+        measured: flow.link_crossings as f64,
+        limit: None,
+        failures: 0,
+        score: None,
+        weight: 0.0,
+        contribution: 0.0,
+    });
+    if flow.hs_connector_reach.is_none() {
+        assumptions.push(
+            "no declared diff pair joins a connector to an IC; hs_connector_reach was not measured"
+                .into(),
+        );
+    }
+    rows.push(JudgeMetric {
+        key: "hs_connector_reach".into(),
+        measured: flow
+            .hs_connector_reach
+            .as_ref()
+            .map_or(0.0, |reach| reach.distance_mm),
+        limit: None,
+        failures: 0,
+        score: None,
+        weight: 0.0,
+        contribution: 0.0,
+    });
 
     let gate_failures = rows.iter().map(|row| row.failures).sum::<usize>();
     let scored = rows.iter().filter(|row| row.score.is_some()).count();
