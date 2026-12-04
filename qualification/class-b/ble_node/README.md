@@ -10,11 +10,14 @@ reset button.
 
 **Status: engineering draft, not qualified.** The exported board routes with
 KiCad DRC 0 errors and 0 unconnected items, the schematic and the board carry
-identical connectivity, and the 50 ohm width is computed from the stackup and
-is the width the exported net class and every routed feed track use. Nothing
-has been fabricated, powered or RF-measured, the antenna match is the
-datasheet's evaluation-board start point and needs VNA tuning, and every
-human review gate is open. `qualification.json` keeps `qualified: false`.
+identical connectivity, the antenna sits on a tab at the board edge with no
+copper past it but its feed, and the 50 ohm width is computed from JLC's
+published JLC04161H-3313 stackup and is the width the exported net class and
+every routed feed track use. Nothing has been fabricated, powered or
+RF-measured, the antenna match is the datasheet's evaluation-board start
+point and needs VNA tuning, the RF and crystal parts' registry entries are
+unreviewed (the export is marked `UNTRUSTED / NOT FOR FABRICATION`), and
+every human review gate is open. `qualification.json` keeps `qualified: false`.
 Do not order this revision as a qualified design.
 
 Prompt to reproduce: [`PROMPT.md`](PROMPT.md). Measurements, calculations and
@@ -24,11 +27,11 @@ the per-part datasheet review: [`QUALIFICATION.md`](QUALIFICATION.md).
 
 | Group | Parts |
 | --- | --- |
-| USB-C input | `J1` HRO TYPE-C-31-M-12, `R_CC1`/`R_CC2` 5.1k, `D_ESD_DP`/`D_ESD_DN` PESD5V0S1BA on D+/D-, `C_VBUS` 10 uF |
+| USB-C input | `J1` HRO TYPE-C-31-M-12, `R_CC1`/`R_CC2` 5.1k, `D_ESD` TPD4E05U06 (0.5 pF) on D+/D-/CC1/CC2, `C_VBUS` 10 uF |
 | 3.3 V rail | `U_LDO` LP5907MFX-3.3 with 1 uF in/out; `L_FB1` BLM18AG601 feeds `VDD_NRF` |
 | MCU | `U1` nRF52840-QIAA; VDD, VDDH and DCCH tied (config 3); Nordic's decoupling set at the balls; `C_NRF_VBUS` 4.7 uF |
-| Clock | `X1` ABM11W 32 MHz (CL 8 pF) on XC1/XC2, `C_XTAL1`/`C_XTAL2` 12 pF |
-| RF | `C_RF1` 0.8 pF, `L_RF1` 4.7 nH, `C_RF2` 0.5 pF (Nordic match); `C_AM1` 0.8 pF, `L_AM1` 5.6 nH, `C_AM2` DNP (antenna pi); `E1` 2450AT43F0100E |
+| Clock | `X1` ABM11W 32 MHz (CL 8 pF) on XC1/XC2, `C_XTAL1`/`C_XTAL2` 12 pF C0G (Murata GJM1555C1H120JB01D) |
+| RF | `C_RF1` 0.8 pF, `L_RF1` 4.7 nH, `C_RF2` 0.5 pF (Nordic match); `C_AM1` 0.8 pF, `L_AM1` 5.6 nH, `C_AM2` DNP (antenna pi); `E1` 2450AT43F0100E. Murata GJM C0G caps and LQG15HS +/-0.1 nH inductors, MPNs in QUALIFICATION.md |
 | Sensor | `U2` BME280 at I2C 0x76 on P0.06 (SDA) / P0.08 (SCL), 4.7k pull-ups |
 | Debug | `J_SWD` 1x5: VTref, SWDIO, SWDCLK, GND, nRESET (P0.18); `SW_RESET`, `R_RESET` 10k, `C_RESET` 100 nF |
 
@@ -36,12 +39,12 @@ the per-part datasheet review: [`QUALIFICATION.md`](QUALIFICATION.md).
 
 | Item | Value |
 | --- | --- |
-| Outline | 59.1 x 49.1 mm, 4 copper layers, `jlc-filled-via` profile (`requires via_in_pad`) |
-| Stackup | 0.035 / 0.1 mm FR4 er 4.3 / 0.035 / 1.0 mm FR4 er 4.4 / 0.035 / 0.1 mm FR4 er 4.3 / 0.035 mm |
-| RF feed | `RF50` class, `impedance 50ohm` on F.Cu; width 0.1456 mm derived from the stackup, written to the `.kicad_pro` class and used by all three feed nets |
-| Antenna keepout | Rule areas exported: In1/In2/B.Cu circle r 4 mm on `E1`; F.Cu circle r 4 mm 1.5 mm past `E1` so the feed reaches pad 1 |
+| Outline | 44.5 x 49 mm main body plus a 10 x 10 mm antenna tab (54.5 x 49 mm overall), drawn by the placement sidecar; 4 copper layers, `jlc-filled-via` profile (`requires via_in_pad`) |
+| Stackup | JLC04161H-3313: 0.035 / 0.0994 mm 3313 prepreg er 4.1 / 0.0152 / 1.265 mm core er 4.6 / 0.0152 / 0.0994 mm prepreg er 4.1 / 0.035 mm |
+| RF feed | `RF50` class, `impedance 50ohm` on F.Cu; width 0.1491 mm derived from the stackup, written to the `.kicad_pro` class and used by all three feed nets |
+| Antenna keepout | `E1` on the tab at the board edge. Rule areas exported: In1/In2/B.Cu circle r 13 mm refusing everything; F.Cu circle refusing pour and every net but `ANT_FEED`. Ground stops 1.10 mm from the land (Johanson asks 1.0 mm) |
 | Placement | `ble_node.placement.layout.toml` pins U1, the RF chain in line with the ANT ball, and the decoupling caps and crystal at their balls |
-| Routing | KiCadRoutingTools; U1's inner-ring ball (nRESET, AC13) leaves through a 0.46/0.2 mm filled via in the ball |
+| Routing | KiCadRoutingTools `ebc832a`; five vias in pads (U1 D23, AC5, AC13; U2 pad 2; X1 pad 3) need filled, capped vias |
 | Fab package | `fab/gerbers.zip` (Gerbers and drill), `fab/bom.csv`, `fab/cpl.csv` |
 | 3D | `models/ble_node.step`; board model paths use `${KICAD10_3DMODEL_DIR}` |
 | Images | `images/top.png`, `images/bottom.png`, `images/angled.png`, `images/schematic.pdf` / `.png` |
@@ -50,19 +53,23 @@ the per-part datasheet review: [`QUALIFICATION.md`](QUALIFICATION.md).
 
 | Check | Result | Evidence |
 | --- | --- | --- |
-| `synth validate` | 0 errors, 21 warnings, all dispositioned | `reports/ble_node.validate.txt`, QUALIFICATION.md |
-| KiCad DRC, all severities, zones refilled | 0 errors, 0 unconnected, 3 warnings (silk clipped by mask on U2) | `reports/ble_node.kicad-drc.json` |
+| `synth validate` | 0 errors, 26 warnings, all dispositioned | `reports/ble_node.validate.txt`, QUALIFICATION.md |
+| KiCad DRC, all severities, zones refilled | 0 errors, 0 unconnected, 3 warnings (U2's stock silk over copper) | `reports/ble_node.kicad-drc.json` |
 | Schematic/board connectivity | identical: every pad on the same net in both | QUALIFICATION.md; parity items are names and fields only |
-| KiCad ERC | 0 errors, 1 warning | `reports/ble_node.kicad-erc.json` |
-| Board reopens in KiCad 10.0.8 | yes, 40 footprints | `pcbnew.LoadBoard` |
-| Synth release gate | `production_status: production` (router and export gates only, see its `gate_scope`) | `reports/release.json` |
+| KiCad ERC | 0 errors, 2 warnings | `reports/ble_node.kicad-erc.json` |
+| Board reopens in KiCad 10.0.8 | yes, 39 footprints | `pcbnew.LoadBoard` |
+| Synth release gate | `production_status: untrusted`: unreviewed parts (router and export gates only, see its `gate_scope`) | `reports/release.json` |
+| Qualification matrix | `ble-node` row runs and passes at KiCadRoutingTools `ebc832a` | `qualification/matrix.toml` |
 | RF, fabrication, component, USB reviews | **open** | QUALIFICATION.md |
 
 ## Not verified
 
 - Antenna match, radiated performance, harmonics or any RF compliance. The
   pi values are the evaluation-board values and must be re-tuned on this PCB.
-- Fabrication: JLCPCB has not confirmed the filled via-in-pad process or the
-  stackup's 0.1 mm prepreg; the 50 ohm width depends on it.
-- Assembly: generic passives carry no MPN (see QUALIFICATION.md).
+- Fabrication: no JLC quote yet confirms 4-layer filled, capped vias (POFV)
+  or the JLC04161H-3313 stackup with impedance control; the 50 ohm width
+  depends on the stackup.
+- Parts: the seven Murata RF, crystal and NP0 parts in
+  `reproduce/user-registry/` need review against their datasheets; the
+  other generic passives carry no MPN (see QUALIFICATION.md).
 - Firmware, bring-up, current consumption, USB enumeration, sensor accuracy.

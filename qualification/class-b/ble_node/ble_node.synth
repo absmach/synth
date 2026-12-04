@@ -21,20 +21,28 @@ board "ble_node" {
   // exposed-pad ground vias use resin-filled, capped vias in the pads.
   requires via_in_pad
 
+  // The board is a 44.5 x 49 mm main body, which ends where the ground does,
+  // and a 10 x 10 mm tab past it carrying only E1: the no-ground region
+  // Johanson's 2450AT43F0100 mounting drawing puts at the board end.
+  // ble_node.placement.layout.toml draws that outline and pins the parts
+  // that would otherwise land past the main body.
+
   // ---- Stackup (4-layer) ------------------------------------------------
-  // Top: 1oz Cu, prepreg 0.1mm er4.3, inner1 1oz Cu, core 1.0mm er4.4,
-  //      inner2 1oz Cu, prepreg 0.1mm er4.3, bottom 1oz Cu
-  // The 50 ohm feed is an F.Cu microstrip over the 0.1 mm prepreg to the
-  // In1.Cu ground plane. The width is not written here: the exporter derives
-  // it from this stackup and the `impedance` target below and writes it to
-  // the exported RF50 net class. QUALIFICATION.md records the calculation.
+  // JLCPCB's published 4-layer 1.6 mm stackup JLC04161H-3313 (jlcpcb.com/
+  // impedance): 1 oz outer copper, 3313 prepreg 0.0994 mm er 4.1, 0.5 oz
+  // (0.0152 mm) inner copper, 1.265 mm core er 4.6. The 50 ohm feed is an
+  // F.Cu microstrip over the 3313 prepreg to the In1.Cu ground plane. The
+  // width is not written here: the exporter derives it from this stackup and
+  // the `impedance` target below and writes it to the exported RF50 net
+  // class. QUALIFICATION.md records the calculation. Order the board with
+  // this stackup selected, or the width no longer gives 50 ohm.
   stackup {
     copper 0.035mm
-    insulator 0.1mm er 4.3 material "FR4"
-    copper 0.035mm
-    insulator 1.0mm er 4.4 material "FR4"
-    copper 0.035mm
-    insulator 0.1mm er 4.3 material "FR4"
+    insulator 0.0994mm er 4.1 material "FR4 3313 prepreg"
+    copper 0.0152mm
+    insulator 1.265mm er 4.6 material "FR4 core"
+    copper 0.0152mm
+    insulator 0.0994mm er 4.1 material "FR4 3313 prepreg"
     copper 0.035mm
   }
 
@@ -65,13 +73,15 @@ board "ble_node" {
     component C_VBUS: capacitor "c_generic_0805" value "10uF"
     component C_LDO_IN: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U_LDO.vin" priority: hard } }
     component C_LDO_OUT: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U_LDO.vout" priority: hard } }
-    component D_ESD_DP: diode "esd_usb"
-    component D_ESD_DN: diode "esd_usb"
+    // One low-capacitance array on every receptacle signal: D+/D- and both
+    // CC pins. 0.5 pF per line (TI SLVSBO7O, 6.3.4) leaves full-speed USB
+    // unloaded, and the 5.5 V stand-off covers the CC pins' signalling.
+    component D_ESD: diode "tpd4e05u06" value "TPD4E05U06"
     component L_FB1: inductor "ferrite_bead_0603"
     notes "" {
       "USB-C 5V input -> LP5907-3.3 low-noise LDO -> +3V3."
       "CC1/CC2 pulled down 5.1k each: advertises a 5V sink."
-      "Both receptacle D+/D- rows join; ESD on each line."
+      "Both receptacle D+/D- rows join; TPD4E05U06 on D+, D-, CC1, CC2."
       "Ferrite bead feeds the nRF52840 VDD_NRF rail from +3V3."
     }
   }
@@ -104,10 +114,12 @@ board "ble_node" {
   // USB 2.0 data: both receptacle rows to the nRF52840 USB device
   connect J1.dp -> J1.dp_b6 as "USB_DP"
   connect J1.dn -> J1.dn_b7 as "USB_DN"
-  connect J1.dp -> D_ESD_DP.io
-  connect J1.gnd -> D_ESD_DP.gnd
-  connect J1.dn -> D_ESD_DN.io
-  connect J1.gnd -> D_ESD_DN.gnd
+  connect J1.dp -> D_ESD.ch1
+  connect J1.dn -> D_ESD.ch2
+  connect J1.cc1 -> D_ESD.ch3
+  connect J1.cc2 -> D_ESD.ch4
+  connect J1.gnd -> D_ESD.gnd
+  connect J1.gnd -> D_ESD.gnd_2
 
   // ---- nRF52840 MCU -----------------------------------------------------
   group "nRF52840 MCU" color "#0072b2" {
@@ -122,9 +134,9 @@ board "ble_node" {
     // Regulator decoupling (PS Table 153): C5 DEC1, C11 DEC3, C15 DEC4/DEC6,
     // C9 DEC5, C20 DECUSB, C21 VBUS.
     component C_DEC1: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U1.dec1" priority: hard } }
-    component C_DEC3: capacitor "c_generic_0402" value "100pF" { placement_hint { near: "U1.dec3" priority: hard } }
+    component C_DEC3: capacitor "c_murata_grm1555c1h101ja01d" value "100pF" { placement_hint { near: "U1.dec3" priority: hard } }
     component C_DEC4: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U1.dec4" priority: hard } }
-    component C_DEC5: capacitor "c_generic_0402" value "820pF" { placement_hint { near: "U1.dec5" priority: hard } }
+    component C_DEC5: capacitor "c_murata_grm1555c1h821ja01j" value "820pF" { placement_hint { near: "U1.dec5" priority: hard } }
     component C_DECUSB: capacitor "c_generic_0603" value "4.7uF" { placement_hint { near: "U1.decusb" priority: hard } }
     component C_NRF_VBUS: capacitor "c_generic_0603" value "4.7uF" { placement_hint { near: "U1.vbus" priority: hard } }
     component R_RESET: resistor "r_generic_0603" value "10k"
@@ -195,8 +207,8 @@ board "ble_node" {
   // ---- 32 MHz Crystal ---------------------------------------------------
   group "32 MHz CRYSTAL" color "#6a3d9a" {
     component X1: crystal "xtal_32mhz_nrf" value "32 MHz" { placement_hint { near: "U1.xc1" priority: hard } }
-    component C_XTAL1: capacitor "c_generic_0402" value "12pF" { placement_hint { near: "X1.xtal_a" priority: hard } }
-    component C_XTAL2: capacitor "c_generic_0402" value "12pF" { placement_hint { near: "X1.xtal_b" priority: hard } }
+    component C_XTAL1: capacitor "c_murata_gjm1555c1h120jb01d" value "12pF" { placement_hint { near: "X1.xtal_a" priority: hard } }
+    component C_XTAL2: capacitor "c_murata_gjm1555c1h120jb01d" value "12pF" { placement_hint { near: "X1.xtal_b" priority: hard } }
     notes "" {
       "ABM11W 32 MHz, CL 8 pF, 2016 4-pad: HFXO on XC1 (B24) / XC2 (A23)."
       "C1/C2 12 pF NP0 to ground (PS Table 153)."
@@ -216,13 +228,19 @@ board "ble_node" {
   // ---- BLE RF: Nordic pi match + 50 ohm feed + antenna pi + chip antenna -
   group "BLE RF FRONT END" color "#e31a1c" {
     // Nordic match at the ANT ball (PS v1.1 Table 153, v1.1 values: C3, L1, C4)
-    component C_RF1: capacitor "c_generic_0402" value "0.8pF"
-    component L_RF1: inductor "l_generic_0402" value "4.7nH"
-    component C_RF2: capacitor "c_generic_0402" value "0.5pF"
+    // C0G capacitors and +/-0.1 nH high-frequency inductors, as Table 153
+    // asks. These parts, the crystal caps and C_DEC3/C_DEC5 carry their MPN
+    // and LCSC number in reproduce/user-registry, unreviewed until someone
+    // checks them against the Murata datasheets; export with
+    // `--user-registry qualification/class-b/ble_node/reproduce/user-registry`.
+    component C_RF1: capacitor "c_murata_gjm1555c1hr80wb01d" value "0.8pF"
+    component L_RF1: inductor "l_murata_lqg15hs4n7b02d" value "4.7nH"
+    component C_RF2: capacitor "c_murata_gjm1555c1hr50wb01d" value "0.5pF"
     // Antenna pi slot (Johanson 2450AT43F0100 datasheet: 0.8pF shunt, 5.6nH
-    // series on the Johanson evaluation board; the third shunt is left open)
-    component C_AM1: capacitor "c_generic_0402" value "0.8pF"
-    component L_AM1: inductor "l_generic_0402" value "5.6nH"
+    // series on the Johanson evaluation board; the third shunt is left open
+    // until the VNA tuning picks its value)
+    component C_AM1: capacitor "c_murata_gjm1555c1hr80wb01d" value "0.8pF"
+    component L_AM1: inductor "l_murata_lqg15hs5n6b02d" value "5.6nH"
     component C_AM2: capacitor "c_generic_0402" value "DNP" dnp
     component E1: antenna "ant_chip_2g4" value "2450AT43F0100E"
     notes "" {
@@ -262,20 +280,29 @@ board "ble_node" {
   diff_pair l_rf1_p2 l_am1_p1 { impedance 50ohm }
   diff_pair l_am1_p2 e1_feed { impedance 50ohm }
 
-  // No ground plane under the antenna (Johanson mounting guide). The inner
-  // and bottom layers are cleared on a circle round E1. F.Cu is cleared on a
-  // circle shifted 1.5 mm past E1's centre, away from the feed, so the
-  // ANT_FEED track still reaches pad 1 (KiCad keepouts are net-blind). The
-  // `at` point is E1's pinned position in ble_node.placement.layout.toml.
+  // No ground past the main body (Johanson mounting drawing: a 10 mm
+  // no-ground region at the board end, ground stopping 1.0 mm short of the
+  // antenna's land). The tab runs x 44.5 to 54.5 mm, y 19 to 29 mm. Each
+  // keepout is a 13 mm circle centred at (57.3, 24): it reaches 0.2 mm into
+  // the main body at y 24, where nothing sits, and leaves at most 0.8 mm of
+  // the tab's root uncleared at its corners. KiCad fills against a polygon
+  // inscribed in the circle, so the extra 0.2 mm is what keeps the pour
+  // 1.0 mm or more from the land (which starts at x 45.5); centred at 57.5
+  // the measured gap was 0.90 mm. The inner and bottom layers refuse
+  // everything.
+  // F.Cu is a corridor: it refuses the pour and every net's copper but
+  // ANT_FEED's, so the feed still reaches pad 1 (KiCad keepouts are
+  // net-blind). E1's pinned position is in ble_node.placement.layout.toml.
   keepout antenna {
-    radius 4mm
-    anchor "E1"
+    radius 13mm
+    at 57.3mm 24mm
     layers "In1.Cu", "In2.Cu", "B.Cu"
   }
   keepout antenna_top {
-    radius 4mm
-    at 48.85mm 24mm
+    radius 13mm
+    at 57.3mm 24mm
     layers "F.Cu"
+    allow "ANT_FEED"
   }
 
   // ---- BME280 Environmental Sensor on I2C -------------------------------

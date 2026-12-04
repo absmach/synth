@@ -1,18 +1,18 @@
 {
   "schema_version": "synth.evidence.v1",
-  "design_hash": "dc2fb5769b447f2d02f34964207ba81af0ab6626fc3da0e3809ab22563ffdffc",
+  "design_hash": "b46c73aeca273556d9adf56779573b70ba5aa00c0f2633e14cf90dc2f1c45023",
   "files": [
     {
       "path": "ble_node.placement.layout.toml",
-      "sha256": "421c6d780f7bfecd797c2134717d2e3ebc41be34836c2275e292278651bacf90"
+      "sha256": "f351029609162dbfb9ae8050adc035945f9e99ea13c187240a20065fe55676bf"
     },
     {
       "path": "ble_node.synth",
-      "sha256": "4f7a3dee3fe87959c4e81e39619d180a2ff35f7124ef62730849f8515ea4d593"
+      "sha256": "f1af89ab4e15075a16f16467ecf73c9c698c1820a9115c44809d578b37fd95a2"
     },
     {
       "path": "fabrication.json",
-      "sha256": "b021cc1436073e38893c1147b322ec375fa274a63ed364a74a04126324265d51"
+      "sha256": "1ab5e82b72bc85eecc8739a2077c5b78f357c46de853886da8016da2690549c9"
     },
     {
       "path": "registry/ant_chip_2g4.synth.toml",
@@ -35,20 +35,12 @@
       "sha256": "5bdf95319b7910d99bac22a4e5f6e8dc1c76178231f1075e5a5cb435d11993be"
     },
     {
-      "path": "registry/esd_usb.synth.toml",
-      "sha256": "5c9d889df395ffb7dd17cc340efb758c988ea1260533235faa58d2bc663c4c37"
-    },
-    {
       "path": "registry/ferrite_bead_0603.synth.toml",
       "sha256": "d9b54110493b474931f8be5a242ebd67e385fcdc5f3bdb4c1e48da0e04fd05ca"
     },
     {
       "path": "registry/header_1x5.synth.toml",
       "sha256": "d8c863b8dd2b9e389c6315747eec9657496eb79b07b7977b6d89576b35aff77b"
-    },
-    {
-      "path": "registry/l_generic_0402.synth.toml",
-      "sha256": "448f6768da17afe5c629226682eefe60004ba699f5acb6b66d5acbd8996797c2"
     },
     {
       "path": "registry/lp5907_3v3.synth.toml",
@@ -67,6 +59,10 @@
       "sha256": "a7d6ee6168cd635b323f0f920e20b6be2c7d8b8e90fbb7bc15542627af3b8cb6"
     },
     {
+      "path": "registry/tpd4e05u06.synth.toml",
+      "sha256": "528fb17d033dcffe5d51769f911f9c8d07b511ff5aed5acaaeb1acd536967435"
+    },
+    {
       "path": "registry/usb_c_receptacle.synth.toml",
       "sha256": "c051cda075b88f613bf79bce4a2b4f9078ef5bfc6445479a5e5385d3727cd8c0"
     },
@@ -76,7 +72,7 @@
     }
   ],
   "tool_version": "0.1.6",
-  "generated_at": "2026-12-03T18:03:02.711167349+00:00",
+  "generated_at": "2026-12-04T12:22:14.063944433+00:00",
   "verdict": "READY",
   "gates": [
     {
@@ -97,7 +93,7 @@
     {
       "name": "signal_integrity",
       "status": "warn",
-      "reason": "5 advisory finding(s)",
+      "reason": "8 advisory finding(s)",
       "evidence_ref": "signal_integrity"
     },
     {
@@ -115,7 +111,7 @@
     {
       "name": "native.dfm",
       "status": "warn",
-      "reason": "advisory: pad_to_pad warning 8, pth_to_trace warning 3, silk_line_width warning 106, silk_to_hole danger 15, silk_to_pad danger 51, solder_mask_opening danger 19, 40 silk text item(s) not measured"
+      "reason": "advisory: pad_to_pad warning 6, pth_to_trace warning 2, silk_line_width warning 103, silk_to_hole danger 14, silk_to_pad danger 51, 36 silk text item(s) not measured"
     }
   ]
 }
