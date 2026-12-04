@@ -361,9 +361,40 @@ class UnderPadTest(unittest.TestCase):
                     gap = math.dist((via["x"], via["y"]), (other["x"], other["y"])) - 2 * r
                     self.assertGreaterEqual(gap, 0.1 - 1e-6)
 
-    def test_the_summary_counts_every_pad(self):
+    def test_the_summary_counts_every_net(self):
         self.assertIn('"escaped": 40', self.done.stdout)
         self.assertIn('"failed": 0', self.done.stdout)
+
+
+def zone(net: str, layer: str) -> str:
+    return (f'\t(zone\n\t\t(net "{net}")\n\t\t(layer "{layer}")\n\t\t(uuid "z-{net}")\n'
+            '\t\t(polygon (pts (xy 0 0) (xy 100 0) (xy 100 80) (xy 0 80)))\n\t)')
+
+
+class UnderPadPourTest(unittest.TestCase):
+    """The CM4 board's first 8-layer route stopped here: the helper put a
+    via in every GND pad and counted pads, the routing helper counted nets."""
+
+    def test_a_pad_poured_on_its_own_layer_gets_no_via(self):
+        board, pads = under_pad_board(extra=zone("S1", "F.Cu") + "\n" + zone("S2", "In1.Cu"))
+        done, out = run(board, *UNDER_PAD, layers=ESCAPE_LAYERS)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        nets = {v["net"] for v in blind_vias(out)}
+        self.assertNotIn(1, nets, "S1 is poured on F.Cu, the pad's layer")
+        self.assertIn(2, nets, "S2's pour is on In1.Cu, not the pad's layer")
+        self.assertEqual(len(blind_vias(out)), len(pads) - 1)
+        self.assertIn('"escaped": 39', done.stdout)
+        self.assertIn("no via: S1", done.stdout)
+
+    def test_an_unconnected_pad_gets_no_via(self):
+        board, pads = under_pad_board()
+        # Pad 3 becomes a no-connect: KiCad writes it as net 0, "".
+        board = board.replace('(net 3 "S3")', '(net 0 "")')
+        done, out = run(board, *UNDER_PAD, layers=ESCAPE_LAYERS)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertNotIn(0, {v["net"] for v in blind_vias(out)})
+        self.assertEqual(len(blind_vias(out)), len(pads) - 1)
+        self.assertIn('"escaped": 39', done.stdout)
 
 
 class UnderPadRefusalTest(unittest.TestCase):

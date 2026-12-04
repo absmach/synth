@@ -170,6 +170,10 @@ def parse_footprint(block: str) -> Footprint | None:
             number, name = int(net.group(1)), net.group(2)
         else:
             number, name = None, net.group(1)
+        if not name:
+            # `(net 0 "")` is KiCad's no-net: an unconnected pad has nothing
+            # to escape, and a via on it is copper with no net.
+            continue
         pad_at = _numbers(pad, "at")
         size = _numbers(pad, "size")
         layers = re.search(r'\(layers\s+"([FB])\.Cu"', pad)
@@ -251,10 +255,29 @@ class Escape:
         return self.span or (self.pad.layer, self.target)
 
 
+def poured_nets(text: str, layer: str) -> set[str]:
+    """Nets with a copper zone on `layer`. A keepout zone has no net."""
+    nets: set[str] = set()
+    for match in re.finditer(r"\(zone\b", text):
+        block = text[match.start():_balanced(text, match.start())]
+        net = re.search(r'\(net_name "([^"]*)"\)', block) or re.search(
+            r'^\s*\(net "([^"]*)"\)', block, re.M)
+        layers = re.search(r'^\s*\(layers? ((?:"[^"]*"\s*)+)\)', block, re.M)
+        if net and net.group(1) and layers and f'"{layer}"' in layers.group(1):
+            nets.add(net.group(1))
+    return nets
+
+
 def plan_under_pad(fp: Footprint, span: tuple[str, ...], via_size: float, via_drill: float,
-                   clearance: float) -> tuple[list[Escape], list[str]]:
-    """One via at the centre of every netted pad, spanning `span`."""
-    pads = fp.pads
+                   clearance: float, poured: frozenset[str] = frozenset()
+                   ) -> tuple[list[Escape], list[str]]:
+    """One via at the centre of every netted pad, spanning `span`.
+
+    A pad on a net poured on its own layer (GND under the connector) is
+    connected by the pour, so it gets no via: #432 asks for one via per
+    signal pad, and a via in a ground pad only drills the pour.
+    """
+    pads = [p for p in fp.pads if p.net_name not in poured]
     if not pads:
         return [], ["(no netted SMD pads)"]
     skewed = [p.name for p in pads if abs(p.angle - round(p.angle / 90.0) * 90.0) > 0.01]
@@ -644,7 +667,9 @@ def main(argv: list[str] | None = None) -> int:
                       file=sys.stderr)
             summary(len(fp.pads), 0, [p.net_name for p in fp.pads])
             return ESCAPE_FAILED
-        escapes, bad = plan_under_pad(fp, span, args.via_size, args.via_drill, args.clearance)
+        poured = frozenset(poured_nets(text, outer[0]))
+        escapes, bad = plan_under_pad(fp, span, args.via_size, args.via_drill, args.clearance,
+                                      poured)
         if escapes and not bad:
             bad = check_board(fp, escapes, board_obstacles(text, (start, end)), args.via_size,
                               0.0, args.clearance, args.edge_clearance)
@@ -660,9 +685,14 @@ def main(argv: list[str] | None = None) -> int:
         body = copper(fp, escapes, args.via_size, args.via_drill, 0.0)
         close = text.rstrip().rfind(")")
         args.output.write_text(text[:close].rstrip() + "\n" + body + "\n)\n")
+        nets = len({e.pad.net_name for e in escapes})
+        skipped = sorted({p.net_name for p in fp.pads if p.net_name in poured})
         print(f"under-pad escape placed {len(escapes)} blind via(s) {span[0]}-{span[-1]} "
-              f"in the pads of {args.component}")
-        summary(len(escapes), len(escapes), [])
+              f"in the pads of {args.component} ({nets} net(s)); poured on {outer[0]}, "
+              f"no via: {', '.join(skipped) or 'none'}")
+        # The ledger counts nets, the unit the routing helper checks the
+        # board's new copper against: a net on two pads gains copper once.
+        summary(nets, nets, [])
         return 0
     target = adjacent_layer(outer[0], stack) if len(stack) >= 3 else (
         "In1.Cu" if outer[0] == "F.Cu" else None)
