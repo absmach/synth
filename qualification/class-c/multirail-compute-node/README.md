@@ -35,9 +35,9 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | Parts in the BOM        | 87 lines: 73 parts and 14 board features (test points, mounting holes and fiducials) |
 | Parts placed in the CPL | 76: 73 parts and the three fiducials |
 | Nets                    | 42, all routed                                                                                                                                                                |
-| Track segments          | 471 |
-| Vias                    | 128: 126 at 0.46/0.2 mm and 2 at 0.6/0.3 mm |
-| Track length            | 1216.8 mm |
+| Track segments          | 485 |
+| Vias                    | 132, all 0.46/0.2 mm |
+| Track length            | 1209.7 mm |
 | Zones and planes        | `GND` poured on all four layers; the rails are tracks, not planes; `hot_buck` keepout rule area on `U1`; screw-head keepout zones on `H1` and `H2`                            |
 | Fab package             | `fab/gerbers.zip` (16 files), `fab/bom.csv`, `fab/cpl.csv`; every file is in `SHA256SUMS`                                                                                     |
 | 3D models               | Every part that KiCad's 3D library has a model for uses that model, through `${KICAD10_3DMODEL_DIR}`. `models/` holds the two STEP files the library lacks (`Fuse_1812_4532Metric.step`, a simplified body, and the HRO `USB_C_Receptacle_HRO_TYPE-C-31-M-12.step`) and the board model `multirail_compute_node.step`. The board file reaches them by `${KIPRJMOD}/../models/`. The USB-C STEP is the supplied HRO TYPE-C-31-M-12 model with its placement edited: its front face is flush with the board edge and its body sits on the board (the 1.605 mm height offset was removed), so the four shield legs go 1.0 mm into their holes. |
@@ -96,9 +96,12 @@ All ESD and bypass distances above are limited by the part courtyards: Synth kee
 | Thermal          | `U4` TLV70012 1.2 V      | Drop 2.411 V; 482 mW at 200 mA, beyond 125 C; limit 0.118 A at 50 C, 0.063 A at 85 C                                                                                 | TI TLV700 datasheet, RthetaJA 262.8 C/W (DDC)                                      |
 | Thermal          | `U5` TPS22918            | Loss 53 mohm x I^2; 53 mW at 1 A, +9.7 K; not limiting                                                                                                               | TI TPS22918 datasheet, RthetaJA 183.2 C/W (DBV)                                    |
 | Thermal          | External load on `J4`    | The 1.8 V and 1.2 V limits above are the currents an external load on `J4` may draw                                                                                  | Calculated                                                                         |
-| Thermal          | `U1` thermal vias        | Exposed pad 2.41 x 3.1 mm (`GND`) carries six 0.46/0.2 mm vias at 1.2 mm pitch, as `[[vias]]` entries of the placement sidecar; Synth has no thermal-array statement | Measured on the board file; TI LMR33640 datasheet, section 9.5.1.1, asks for 4 x 3 |
+| Thermal          | Rail load budget         | The 3.611 V rail feeds `U2`, `U3` and `U4` through `U5`. At 50 C ambient the worst case is 0.250 A (`U2` rating) + 0.230 A + 0.118 A = 0.598 A (2.16 W out); at 85 C it is 0.250 A + 0.120 A + 0.063 A = 0.433 A (1.56 W out). These are the currents at which `U3` and `U4` reach 125 C. | Calculated from the rows above |
+| Thermal          | `U1` loss                | Conduction loss at the 125 C maximum RDS(on) of 160 mohm (high side) and 110 mohm (low side), D = 0.30: 45 mW at 0.598 A, 24 mW at 0.433 A. Total loss at an assumed 85 % efficiency: 0.38 W (50 C) and 0.28 W (85 C); at 80 %: 0.54 W and 0.39 W. The efficiency is assumed; the datasheet curve at 3.611 V was not read. | TI LMR33640 datasheet, section 7.5; calculated |
+| Thermal          | `U1` junction temperature | With the 42.9 C/W of the datasheet table (the datasheet says it is not for design): 85 % gives Tj = 66 C at 50 C ambient and 97 C at 85 C; 80 % gives 73 C and 102 C. TI figure 9-3 shows about 28 C/W for 20 cm2 of four-layer copper, which would give lower values. The limit is 125 C. Not measured on hardware. | TI LMR33640 datasheet, sections 7.4 and 9.2.2.10; calculated |
+| Thermal          | `U1` thermal vias        | Exposed pad 2.41 x 3.1 mm (`GND`) carries twelve 0.46/0.2 mm vias in a 3 x 4 grid (0.9 mm by 0.8 mm pitch), as `[[vias]]` entries of the placement sidecar; Synth has no thermal-array statement | Measured on the board file; TI LMR33640 datasheet, section 9.5.1.1, asks for 4 x 3 |
 | Thermal          | `hot_buck` keepout       | 5 mm ring anchored on `U1`, exported as a rule area; its `allow` list holds the buck nets plus `GND`, `V3V3` and `V3V6`, so it is not a copper-free ring                     | .synth source; measured on the board file                                          |
-| Signal integrity | USB pair                 | Full speed only; D+ 47.1 mm (40.2 mm on `F.Cu`) and D- 38.4 mm (16.3 mm on `F.Cu`), the rest on `B.Cu`; the lines are not length-matched | Measured on the board file |
+| Signal integrity | USB pair                 | Full speed only; D+ 60.1 mm (43.8 mm on `F.Cu`) and D- 37.0 mm (30.1 mm on `F.Cu`), the rest on `B.Cu`; the lines are not length-matched | Measured on the board file |
 | Signal integrity | USB skew                 | The 8.5 mm difference is about 47 ps against a 4 ns minimum edge; the `USB` class declares `edge_rate medium`; no `diff_pair` is declared | Measured on the board file; 5.5 ps/mm |
 | Signal integrity | Net classes              | `PWR` 0.6 mm (about 1.6 A), `PWR_LOW` 0.3 mm (about 1.0 A), `GNDC` 0.4 mm, `BUCK_SW` 0.6 mm on `F.Cu`, signals 0.2 mm                                                | IPC-2221, 10 K rise; .synth source                                                 |
 | Signal integrity | Return vias              | `XTAL` is locked to `F.Cu`; `SPI` may use `F.Cu`, `In2.Cu` and `B.Cu`; `USB` may use `F.Cu` and `B.Cu`. Synth lists 44 layer changes without a return via within 0.8 mm as advisories (`W-SYNTH-DRC-016`)                                                                                             | .synth source                                                                      |
@@ -128,10 +131,10 @@ All ESD and bypass distances above are limited by the part courtyards: Synth kee
 
 | Area                         | What is not verified                                                                                       |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Junction temperature of `U1` | Not estimated, because the efficiency curve of the buck was not read.                                      |
+| Junction temperature of `U1` | Estimated from an assumed 80 to 85 % efficiency; the efficiency curve at 3.611 V was not read and nothing was measured. |
 | Buck output from USB         | The current `U1` can deliver at 3.79 V is not stated, because its efficiency curve was not read.           |
-| Thermal array                | The six vias (2 x 3) are below the 4 x 3 TI recommends.                                                    |
-| Thermal array in the source  | The six vias are in the placement sidecar, not a Synth statement. No copper area per hot part is declared. |
+| Thermal array                | The twelve vias (3 x 4) match the 4 x 3 count TI recommends; the effect on the junction temperature was not measured. |
+| Thermal array in the source  | The twelve vias are in the placement sidecar, not a Synth statement. No copper area per hot part is declared. |
 | Courtyard fill               | 50.9 % by courtyard bounding box of the parts (54.0 % with the mounting-hole keepouts), above the Class C target of 30 %; Synth's own fill metric was not re-run. |
 | Unused rails                 | The 1.8 V and 1.2 V rails carry no load on the board.                                                      |
 | Low-rail limits              | `U3` and `U4` exceed 125 C at their rated current; see the thermal rows in Design figures.                 |

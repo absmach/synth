@@ -795,31 +795,61 @@ dx = 0.0
 dy = 0.0
 
 [[vias]]
-x = 15.55
+x = 15.25
 y = 5.61
 net = "GND"
 
 [[vias]]
-x = 15.55
-y = 6.81
+x = 15.25
+y = 6.41
 net = "GND"
 
 [[vias]]
-x = 15.55
+x = 15.25
+y = 7.21
+net = "GND"
+
+[[vias]]
+x = 15.25
 y = 8.01
 net = "GND"
 
 [[vias]]
-x = 16.75
+x = 16.15
 y = 5.61
 net = "GND"
 
 [[vias]]
-x = 16.75
-y = 6.81
+x = 16.15
+y = 6.41
 net = "GND"
 
 [[vias]]
-x = 16.75
+x = 16.15
+y = 7.21
+net = "GND"
+
+[[vias]]
+x = 16.15
+y = 8.01
+net = "GND"
+
+[[vias]]
+x = 17.05
+y = 5.61
+net = "GND"
+
+[[vias]]
+x = 17.05
+y = 6.41
+net = "GND"
+
+[[vias]]
+x = 17.05
+y = 7.21
+net = "GND"
+
+[[vias]]
+x = 17.05
 y = 8.01
 net = "GND"
