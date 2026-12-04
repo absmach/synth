@@ -1,0 +1,76 @@
+{
+    "$schema": "https://schemas.kicad.org/erc.v1.json",
+    "coordinate_units": "mm",
+    "date": "2026-12-04T20:42:13",
+    "ignored_checks": [
+        {
+            "description": "Global label only appears once in the schematic",
+            "key": "single_global_label"
+        },
+        {
+            "description": "Four connection points are joined together",
+            "key": "four_way_junction"
+        },
+        {
+            "description": "SPICE model issue",
+            "key": "simulation_model_issue"
+        },
+        {
+            "description": "Assigned footprint doesn't match footprint filters",
+            "key": "footprint_filter"
+        }
+    ],
+    "included_severities": [
+        "error",
+        "warning",
+        "exclusion"
+    ],
+    "kicad_version": "10.0.8",
+    "sheets": [
+        {
+            "path": "/",
+            "uuid_path": "/2c6a02ee-c397-579a-9b9c-0c39aee43605",
+            "violations": [
+                {
+                    "description": "Symbol 'IRLML6244' doesn't match copy in library 'Transistor_FET'",
+                    "items": [
+                        {
+                            "description": "Symbol Q1 [IRLML6244]",
+                            "pos": {
+                                "x": 344.17,
+                                "y": 279.4
+                            },
+                            "uuid": "1cd33a0b-0256-50b8-b036-9b81fa3125b9"
+                        }
+                    ],
+                    "severity": "warning",
+                    "type": "lib_symbol_mismatch"
+                },
+                {
+                    "description": "Pins of type Bidirectional and Power output are connected",
+                    "items": [
+                        {
+                            "description": "Symbol U3 Pin 5 [SDO, Bidirectional, Line]",
+                            "pos": {
+                                "x": 524.51,
+                                "y": 35.56
+                            },
+                            "uuid": "852ce15f-0d19-4a07-a30e-bd26d132f670"
+                        },
+                        {
+                            "description": "Symbol #FLG1212 Pin 1 [Power output, Line]",
+                            "pos": {
+                                "x": 308.61,
+                                "y": 101.6
+                            },
+                            "uuid": "967b8e21-a58a-4c48-854b-8a4877555a86"
+                        }
+                    ],
+                    "severity": "warning",
+                    "type": "pin_to_pin"
+                }
+            ]
+        }
+    ],
+    "source": "i2c_sensor_node.kicad_sch"
+}

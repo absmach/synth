@@ -29,22 +29,21 @@
 // Every pin of the package is used; none is left floating.
 
 board "i2c_sensor_node" {
-  layers 2
+  layers 4
   manufacturer "jlcpcb"
   revision "A"
 
-  stackup { copper 0.035mm insulator 1.5mm er 4.4 material "FR4" copper 0.035mm }
 
   // ---- net classes (widths from current, see design notes) ------------------
   netclass "PWR"  { trace_width 0.5mm clearance 0.2mm via_diameter 0.8mm via_drill 0.4mm color "#d55e00" }
   netclass "V33"  { trace_width 0.4mm clearance 0.2mm via_diameter 0.8mm via_drill 0.4mm color "#e69f00" }
-  netclass "GNDC" { trace_width 0.4mm clearance 0.2mm via_diameter 0.8mm via_drill 0.4mm color "#000000" }
+  netclass "GNDC" { trace_width 0.4mm clearance 0.17mm via_diameter 0.8mm via_drill 0.4mm color "#000000" }
   netclass "SIG"  { trace_width 0.25mm clearance 0.2mm via_diameter 0.8mm via_drill 0.4mm color "#0072b2" }
   netclass "USBD" { trace_width 0.3mm clearance 0.2mm via_diameter 0.8mm via_drill 0.4mm color "#009e73" }
 
   // ---- A1: JST 5 V input and its protection chain --------------------------
   group "5V INPUT: FUSE THEN DIODE" color "#c2410c" {
-    component J1: connector "jst_xh_2pin" value "JST S2B-XH-A-1"
+    component J1: connector "jst_xh_2pin" value "JST S2B-XH-A-1" { placement_hint { edge: left priority: hard } }
     component F1: fuse      "polyfuse" value "0.5A hold" { placement_hint { near: "J1" priority: soft } }
     component D1: diode     "d_schottky" value "1N5819" { placement_hint { near: "F1" priority: soft } }
     component D4: diode     "ptvs6v0s1ur" value "PTVS6V0S1UR" { placement_hint { near: "D1" priority: soft } }
@@ -57,7 +56,7 @@ board "i2c_sensor_node" {
 
   // ---- A2: USB-C power and its protection ----------------------------------
   group "USB-C" color "#7c3aed" {
-    component J2: connector "usb_c_receptacle" value "TYPE-C-31-M-12"
+    component J2: connector "usb_c_receptacle" value "TYPE-C-31-M-12" { escape { off } placement_hint { edge: left priority: hard } }
     component R1: resistor  "r_generic_0603" value "5.1k" { placement_hint { near: "J2" priority: soft } }
     component R2: resistor  "r_generic_0603" value "5.1k" { placement_hint { near: "J2" priority: soft } }
     component F2: fuse      "polyfuse" value "0.5A hold" { placement_hint { near: "J2" priority: soft } }
@@ -82,7 +81,7 @@ board "i2c_sensor_node" {
     component C3: capacitor  "c_tantalum_47uf" value "47uF" { placement_hint { near: "U1" priority: hard } }
     component C4: capacitor  "c_generic_0805" value "10uF" { placement_hint { near: "U1" priority: hard } }
     component C5: capacitor  "c_generic_0603" value "100nF" { placement_hint { near: "U1" priority: soft } }
-    component D15: diode     "led_green_0603" value "GREEN" { placement_hint { near: "U1" priority: soft } }
+    component D15: diode     "ltst_c190kgkt" value "GREEN" { placement_hint { near: "U1" priority: soft } }
     component R24: resistor  "r_generic_0603" value "680" { placement_hint { near: "D15" priority: soft } }
     notes "" {
       "AMS1117 tab is VOUT (pin 2): the tab pad is the +3V3 copper area."
@@ -92,7 +91,7 @@ board "i2c_sensor_node" {
 
   // ---- C: MCU, reset, boot and SWD ------------------------------------------
   group "STM32G030 MCU" color "#0072b2" {
-    component U2: mcu "stm32g030f6p6" value "STM32G030F6P6"
+    component U2: mcu "stm32g030f6p6" value "STM32G030F6P6" { escape { off } }
     component C6: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U2" priority: hard } }
     component C7: capacitor "c_generic_0603" value "4.7uF" { placement_hint { near: "U2" priority: hard } }
     component R3: resistor  "r_generic_0603" value "10k" { placement_hint { near: "U2" priority: soft } }
@@ -153,7 +152,7 @@ board "i2c_sensor_node" {
 
   // ---- F: UART break-out ----------------------------------------------------
   group "UART BREAKOUT" color "#9333ea" {
-    component J3: connector "jst_ph_4pin" value "JST S4B-PH-K-S"
+    component J3: connector "jst_ph_4pin" value "JST S4B-PH-K-S" { placement_hint { edge: right priority: hard } }
     component R11: resistor "r_generic_0603" value "330" { placement_hint { near: "J3" priority: soft } }
     component R12: resistor "r_generic_0603" value "1k" { placement_hint { near: "J3" priority: soft } }
     component D7: diode "prtr5v0u2x" value "PRTR5V0U2X" { placement_hint { near: "J3" priority: soft } }
@@ -165,7 +164,7 @@ board "i2c_sensor_node" {
 
   // ---- G: GPIO header and 3V3_REF output ------------------------------------
   group "GPIO HEADER" color "#a16207" {
-    component J5: connector "header_1x12" value "GPIO"
+    component J5: connector "header_1x12" value "GPIO" { placement_hint { edge: top priority: hard } }
     component R15: resistor "r_generic_0603" value "330" { placement_hint { near: "J5" priority: soft } }
     component R16: resistor "r_generic_0603" value "330" { placement_hint { near: "J5" priority: soft } }
     component R17: resistor "r_generic_0603" value "330" { placement_hint { near: "J5" priority: soft } }
