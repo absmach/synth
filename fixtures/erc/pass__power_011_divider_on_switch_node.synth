@@ -14,6 +14,7 @@ board "power_011_divider_on_switch_node" {
   connect C1.p2 -> U1.gnd
   connect U1.sw -> L1.p1
   connect L1.p2 -> C2.p1
+  connect C2.p2 -> U1.gnd
   connect L1.p2 -> R1.p1
   connect R1.p2 -> U1.fb
   connect U1.fb -> R2.p1

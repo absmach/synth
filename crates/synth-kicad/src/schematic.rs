@@ -83,7 +83,7 @@ pub use synth_layout::route::pin_terminal_xy;
 use synth_layout::route::stock_pin_terminal_xy;
 use synth_layout::route::{
     PIN_LENGTH, TWOPIN_HALF_W, classify_ic_pin, is_two_pin_symbol_kind, natural_rotation_offset,
-    snap_grid_127, synthesized_body_for_pins,
+    net_label_obstacle, snap_grid_127, synthesized_body_for_pins,
 };
 
 /// Build the entire `.kicad_sch` s-expression for `board`.
@@ -211,7 +211,7 @@ pub struct SheetRender<'a> {
     pub root_furniture: Option<&'a RootFurniture>,
 }
 
-/// Sheet instances, their pin stubs, and the same-named local
+/// Sheet instances, their pin stubs, and the same-named global
 /// labels joining those pins to the root's cross-sheet endpoints.
 /// Placed by the multi-sheet exporter below the root content.
 #[derive(Debug, Clone, PartialEq)]
@@ -219,7 +219,7 @@ pub struct RootFurniture {
     pub instances: Vec<PlacedSheetInstance>,
     pub wires: Vec<RootWire>,
     pub junctions: Vec<(f64, f64)>,
-    /// One `(net name, stub end)` per sheet pin: the local label that
+    /// One `(net name, stub end)` per sheet pin: the global label that
     /// joins that pin to the root's same-named cross-sheet net.
     pub pin_labels: Vec<(String, (f64, f64))>,
 }
@@ -587,23 +587,22 @@ pub(crate) fn build_sheet_schematic(
     // KiCad per-pin net labels at every labeled-net endpoint. Each
     // endpoint gets its own short stub + `(global_label)` flag with the
     // same name; same-named labels are electrically connected (the same
-    // primitive the reference designs use for SCL/SDA/D+/D-). With several
-    // sheets the label is a local `(label)`, so it cannot reach other
-    // sheets. No long wires, no top rails. Unroutable nets were merged
-    // into `layout.net_labels` by `synth_layout::layout`, so this loop
-    // covers the routing-fallback labels too.
-    let single_sheet = render.symbol_path.is_none();
+    // primitive the reference designs use for SCL/SDA/D+/D-). The label
+    // is global on a hierarchy too: a Synth net is board-wide, and a local
+    // `(label)` would acquire its sheet path in KiCad's netlist, no longer
+    // matching the net name on the PCB. No long wires, no top rails.
+    // Unroutable nets were merged into `layout.net_labels` by
+    // `synth_layout::layout`, so this loop covers the routing-fallback
+    // labels too.
     for label in &layout.net_labels {
         let color = net_colors.get(&label.net).copied();
-        if let Some(sexps) =
-            build_net_label(board, label, &placements, project, color, single_sheet)
-        {
+        if let Some(sexps) = build_net_label(board, label, &placements, project, color) {
             children.extend(sexps);
         }
     }
 
     // A net the author named and the router drew only as wires has no flag to
-    // carry its name; a local label on its longest segment keeps it, so KiCad
+    // carry its name; a global label on its longest segment keeps it, so KiCad
     // and the PCB use the same name instead of `Net-(...)`.
     let flagged = layout.labeled_net_ids();
     let power = layout.power_net_ids();
@@ -617,17 +616,45 @@ pub(crate) fn build_sheet_schematic(
                 .map(|plan| (l.net, plan.wire))
         })
         .collect();
+    // A global flag is a box, not a bare word: it must not cover another
+    // part's pin number. Each pin terminal owns a 1.27 mm half-box, the same
+    // one the flag-collision check measures.
+    let mut pin_numbers: Vec<(f64, f64, f64, f64)> = Vec::new();
+    for placement in &layout.components {
+        let Some(part) = board.component(placement.id).and_then(|c| c.part.as_ref()) else {
+            continue;
+        };
+        for index in 0..part.pins.len() {
+            let Some((x, y, _, _)) = pin_terminal_xy(
+                board,
+                placement.id,
+                synth_ir::PinId(index as u32),
+                &placements,
+            ) else {
+                continue;
+            };
+            pin_numbers.push((
+                x - PIN_NUMBER_HALF_MM,
+                y - PIN_NUMBER_HALF_MM,
+                x + PIN_NUMBER_HALF_MM,
+                y + PIN_NUMBER_HALF_MM,
+            ));
+        }
+    }
+    // Auto-named nets are labelled too. KiCad invents `Net-(R2-Pad2)` for an
+    // unlabelled net while the PCB carries the IR's `net_N`, and parity
+    // compares the two names verbatim, so the IR name must reach the sheet.
     for net in board
         .nets
         .iter()
-        .filter(|n| !n.auto_named && !flagged.contains(&n.id) && !power.contains(&n.id))
+        .filter(|n| !flagged.contains(&n.id) && !power.contains(&n.id))
     {
         // Every segment of the net, longest first: the label prefers the
         // longest segment with a clear spot, falling back to the
-        // next-longest one, and only a net with no clear segment anywhere
-        // gets the midpoint fallback — with a warning, because a label on
-        // a blocked spot is exactly how one net silently merges into
-        // another.
+        // next-longest one, then the nearest point that is not on a foreign
+        // wire. Only a net with no safe point at all gets the midpoint
+        // fallback — with a warning, because a label there is exactly how one
+        // net silently merges into another.
         let mut segments: Vec<&[(f64, f64)]> = layout
             .wires
             .iter()
@@ -655,46 +682,74 @@ pub(crate) fn build_sheet_schematic(
         // when they belong to the same net; place it clear of both.
         let mut points: Vec<(f64, f64)> = layout.junctions.clone();
         points.extend(layout.wires.iter().flat_map(|w| w.points.iter().copied()));
-        let at = wire_name_label_pos(&segments, &others, &points).unwrap_or_else(|| {
+        let placed = wire_name_label_pos(&segments, &net.name, &others, &points, &pin_numbers);
+        if let Some((at, true)) = placed {
             warnings.push(
                 DiagnosticBuilder::new(
-                    "W-SYNTH-LABEL-001",
+                    "W-SYNTH-LABEL-002",
                     Severity::Warning,
-                    "net name label has no clear segment",
+                    "net name label placed off clearance",
                 )
                 .expected(format!(
-                    "a segment of net `{}` with a spot clear of junctions, same-net branch \
-                     endpoints and other nets' wires",
+                    "a spot on net `{}` with its flag clear of other nets' wires",
                     net.name
                 ))
                 .found(format!(
-                    "every segment of net `{}` is blocked; the label sits on the longest \
-                     segment's midpoint, where it may join a wire it should not",
-                    net.name
+                    "no such spot exists; the label anchors at ({:.2}, {:.2}) mm, on its own wire \
+                     but with the flag drawn across a foreign wire",
+                    at.0, at.1
                 ))
                 .message(format!(
-                    "no segment of net `{}` has a clear spot for its name label; widen the \
-                     net's wiring or rename it so the label can move",
+                    "the name label of net `{}` is electrically correct but its flag overlaps \
+                     another net's wire, so it can read as that net's label; check the render",
                     net.name
                 ))
-                .explanation_url("synth.docs/diagnostics/W-SYNTH-LABEL-001")
+                .explanation_url("synth.docs/diagnostics/W-SYNTH-LABEL-002")
                 .build(),
             );
-            segment_midpoint(segments[0])
-        });
+        }
+        let at = placed.map_or_else(
+            || {
+                warnings.push(
+                    DiagnosticBuilder::new(
+                        "W-SYNTH-LABEL-001",
+                        Severity::Warning,
+                        "net name label has no clear segment",
+                    )
+                    .expected(format!(
+                        "a segment of net `{}` with a spot clear of junctions, same-net branch \
+                     endpoints and other nets' wires",
+                        net.name
+                    ))
+                    .found(format!(
+                        "every segment of net `{}` is blocked; the label sits on the longest \
+                     segment's midpoint, where it may join a wire it should not",
+                        net.name
+                    ))
+                    .message(format!(
+                        "no segment of net `{}` has a clear spot for its name label; widen the \
+                     net's wiring or rename it so the label can move",
+                        net.name
+                    ))
+                    .explanation_url("synth.docs/diagnostics/W-SYNTH-LABEL-001")
+                    .build(),
+                );
+                segment_midpoint(segments[0])
+            },
+            |(at, _)| at,
+        );
         let uuid = derive_entity_uuid(project, "wire_name_label", &net.name);
-        children.push(build_local_label(&net.name, at, uuid));
+        children.push(build_global_label(&net.name, at, 0.0, uuid));
     }
 
     // Cross-sheet stubs (§P26): one stub per in-sheet endpoint of a
     // net that continues elsewhere. Empty on single-sheet layouts.
     // On a sub-sheet the stub carries a hierarchical label, which the
     // parent sheet instance's matching pin joins. On the *root* sheet
-    // the same net is instead carried by a local label: root endpoints
+    // the same net is instead carried by a global label: root endpoints
     // (and the labelled stubs on each sheet pin, below) connect by
-    // name within the root sheet, which is what links a root
-    // endpoint to the sheet pins. Power nets never appear here (their
-    // symbols are global).
+    // name, which is what links a root endpoint to the sheet pins.
+    // Power nets never appear here (their symbols are global).
     //
     // Emitting nothing on root was a bug: a cross-sheet signal net
     // with a root endpoint left that pin and the sheet pins dangling
@@ -848,7 +903,7 @@ pub(crate) fn build_sheet_schematic(
 
     // Root furniture (§P26 multi-sheet only): sub-sheet instance
     // boxes with one pin per cross-sheet net, a stub + same-named
-    // local label on each pin (so it joins the root endpoints labelled
+    // global label on each pin (so it joins the root endpoints labelled
     // above), and their junction dots.
     if let Some(furniture) = render.root_furniture {
         for (index, instance) in furniture.instances.iter().enumerate() {
@@ -864,9 +919,10 @@ pub(crate) fn build_sheet_schematic(
         }
         for (net, at) in &furniture.pin_labels {
             let key = format!("pin_label_{net}_{}_{}", at.0, at.1);
-            children.push(build_local_label(
+            children.push(build_global_label(
                 net,
                 *at,
+                0.0,
                 derive_entity_uuid(project, "pin_label", &key),
             ));
         }
@@ -1144,20 +1200,21 @@ fn build_no_connect(
 /// in a kicad-cli render), so 1.15 fits the 2.54 mm pin pitch and flags on
 /// neighbouring pins stay apart.
 const FLAG_FONT_MM: f64 = 1.15;
+/// Half the room a pin number takes around its terminal, in mm.
+const PIN_NUMBER_HALF_MM: f64 = 1.27;
 
-/// Emit a KiCad net label attached to a stub extending from the pin's
-/// coordinate. With `global` it is a `(global_label)` whose output shape
-/// draws a boxed flag with its point away from the stub. A global label
-/// joins same-named nets on every sheet, so a design with several sheets
-/// passes `false` and gets a plain local `(label)` instead. Where the stub
-/// runs is `synth_layout::route::net_label_plan`.
+/// Emit a KiCad `(global_label)` attached to a stub extending from the
+/// pin's coordinate. The output shape draws a boxed flag with its point away
+/// from the stub. The label is global on every sheet: KiCad prefixes a local
+/// label with its sheet path in the netlist, while the PCB carries the
+/// board-wide Synth net name, and schematic parity compares the two verbatim.
+/// Where the stub runs is `synth_layout::route::net_label_plan`.
 fn build_net_label(
     board: &Board,
     label: &synth_layout::NetLabel,
     placements: &HashMap<ComponentId, &ComponentPlacement>,
     project: &Uuid,
     color: Option<[u8; 3]>,
-    global: bool,
 ) -> Option<Vec<Sexp>> {
     let component = board.component(label.component)?;
     let plan = synth_layout::route::net_label_plan(
@@ -1204,16 +1261,16 @@ fn build_net_label(
     // The label text carries the same hue as its wire, so a name and
     // the line it names read as one object (reference sheet
     // mechanism 4).
-    let size = if global { FLAG_FONT_MM } else { 1.27 };
-    let mut font = vec![Sexp::list("size", vec![num(size), num(size)])];
+    let mut font = vec![Sexp::list(
+        "size",
+        vec![num(FLAG_FONT_MM), num(FLAG_FONT_MM)],
+    )];
     if let Some(rgb) = color {
         font.push(rgb_color(rgb));
     }
-    let mut label_parts = vec![Sexp::str(&label.label)];
-    if global {
-        label_parts.push(Sexp::list("shape", vec![Sexp::atom("output")]));
-    }
-    label_parts.extend([
+    let label_parts = vec![
+        Sexp::str(&label.label),
+        Sexp::list("shape", vec![Sexp::atom("output")]),
         Sexp::list("at", vec![num(stub_x), num(elbow_y), num(angle)]),
         Sexp::list(
             "effects",
@@ -1221,29 +1278,16 @@ fn build_net_label(
                 Sexp::list("font", font),
                 // KiCad centres a label's text on its anchor unless the
                 // file says which way it runs, which drops half of it on
-                // the stub and the pin. Run it away from the pin. A local
-                // label also sits on the wire the way a global flag does
-                // unless it is told to sit above it, and then the wire cuts
-                // through its text (absmach/synth#203).
+                // the stub and the pin. Run it away from the pin.
                 Sexp::list(
                     "justify",
-                    if global {
-                        vec![Sexp::atom(if angle == 180.0 { "right" } else { "left" })]
-                    } else {
-                        vec![
-                            Sexp::atom(if angle == 180.0 { "right" } else { "left" }),
-                            Sexp::atom("bottom"),
-                        ]
-                    },
+                    vec![Sexp::atom(if angle == 180.0 { "right" } else { "left" })],
                 ),
             ],
         ),
         str_pair("uuid", label_uuid.to_string()),
-    ]);
-    out.push(Sexp::list(
-        if global { "global_label" } else { "label" },
-        label_parts,
-    ));
+    ];
+    out.push(Sexp::list("global_label", label_parts));
 
     Some(out)
 }
@@ -1424,8 +1468,10 @@ fn segment_len(seg: &[(f64, f64)]) -> f64 {
 /// along a wire that has no clear spot.
 fn wire_name_label_at(
     seg: &[(f64, f64)],
+    text: &str,
     others: &[&[(f64, f64)]],
     points: &[(f64, f64)],
+    pins: &[(f64, f64, f64, f64)],
 ) -> Option<(f64, f64)> {
     const STEP_MM: f64 = 1.27;
     const CLEAR_MM: f64 = 0.5;
@@ -1436,12 +1482,17 @@ fn wire_name_label_at(
         )
     };
     let clear = |p: (f64, f64)| {
+        let flag = net_label_obstacle(text, p.0, p.1, true);
         others
             .iter()
             .all(|other| point_to_segment_mm(p, other[0], other[1]) > CLEAR_MM)
             && points
                 .iter()
                 .all(|q| (p.0 - q.0).hypot(p.1 - q.1) > CLEAR_MM)
+            && pins.iter().all(|pin| {
+                flag.2.min(pin.2) - flag.0.max(pin.0) <= 0.0
+                    || flag.3.min(pin.3) - flag.1.max(pin.1) <= 0.0
+            })
     };
     let len = segment_len(seg);
     let steps = if len > 0.0 {
@@ -1460,23 +1511,71 @@ fn wire_name_label_at(
     None
 }
 
+/// A point on `seg` that is not on another net's wire. A label joins only the
+/// wire under its anchor, so a flag that merely hugs a foreign wire is a visual
+/// cost; an anchor on one shorts the two nets. Used when every spot with the
+/// full clearance is refused. `None` when the sampled points all coincide
+/// with a foreign wire.
+fn wire_name_label_safe_at(seg: &[(f64, f64)], others: &[&[(f64, f64)]]) -> Option<(f64, f64)> {
+    // The connection grid: a half-grid anchor is fragile under any later edit.
+    const STEP_MM: f64 = 1.27;
+    const SAFE_MM: f64 = 0.05;
+    let at = |t: f64| {
+        (
+            seg[0].0 + (seg[1].0 - seg[0].0) * t,
+            seg[0].1 + (seg[1].1 - seg[0].1) * t,
+        )
+    };
+    let len = segment_len(seg);
+    let steps = if len > 0.0 {
+        (len / STEP_MM) as i32 / 2
+    } else {
+        0
+    };
+    for step in 0..=steps {
+        let shift = f64::from(step) * STEP_MM / len.max(f64::EPSILON);
+        for t in [0.5 - shift, 0.5 + shift] {
+            if (0.0..=1.0).contains(&t) {
+                let p = at(t);
+                if others
+                    .iter()
+                    .all(|other| point_to_segment_mm(p, other[0], other[1]) > SAFE_MM)
+                {
+                    return Some(p);
+                }
+            }
+        }
+    }
+    None
+}
+
 /// The spot for a net's name label: the longest of the net's segments that
-/// has a clear spot, longest first, per the fallback the exporter wants —
-/// the next-longest segment, not a shifted point on a blocked wire.
-/// Returns `None` when no segment of the net qualifies; the caller then
-/// places the label on the longest segment's midpoint and warns, because a
-/// name label that lands on a junction or a same-net branch may merge
-/// another net into this one and nothing downstream can tell.
+/// has a spot clear of junctions, branches, pin numbers and other nets' wires,
+/// longest first. When none qualifies, the label moves to the nearest grid
+/// point that is not on another net's wire — an anchor is what joins a wire, so
+/// that point cannot short two nets even though the flag may hug one. The flag
+/// is then reported as off-clearance (`true`) so the caller can say where to
+/// look. `None` only when every point of every segment coincides with a foreign
+/// wire; the caller then warns and uses the midpoint.
 fn wire_name_label_pos(
     segments: &[&[(f64, f64)]],
+    text: &str,
     others: &[&[(f64, f64)]],
     points: &[(f64, f64)],
-) -> Option<(f64, f64)> {
+    pins: &[(f64, f64, f64, f64)],
+) -> Option<((f64, f64), bool)> {
     let mut ordered: Vec<&[(f64, f64)]> = segments.to_vec();
     ordered.sort_by(|a, b| segment_len(b).total_cmp(&segment_len(a)));
     ordered
         .iter()
-        .find_map(|seg| wire_name_label_at(seg, others, points))
+        .find_map(|seg| wire_name_label_at(seg, text, others, points, pins))
+        .map(|at| (at, false))
+        .or_else(|| {
+            ordered
+                .iter()
+                .find_map(|seg| wire_name_label_safe_at(seg, others))
+                .map(|at| (at, true))
+        })
 }
 
 /// The midpoint of a segment, the unqualified fallback a warning names.
@@ -1499,23 +1598,31 @@ fn point_to_segment_mm(p: (f64, f64), a: (f64, f64), b: (f64, f64)) -> f64 {
     (p.0 - (a.0 + t * dx)).hypot(p.1 - (a.1 + t * dy))
 }
 
-/// A local label at `at_mm`, text anchored left. Same-named local
-/// labels on one sheet are electrically connected, which is how the
-/// root joins its cross-sheet endpoints to the labelled sheet-pin
-/// stubs (and to each other).
-fn build_local_label(net: &str, at_mm: (f64, f64), uuid: Uuid) -> Sexp {
+/// A global label at `at_mm`, text anchored left. Used to name a net that
+/// the router drew as a wire and to name a cross-sheet net on the root.
+/// KiCad prefixes a local label with its sheet path, so only the global form
+/// keeps the bare board-wide name the PCB carries.
+fn build_global_label(net: &str, at_mm: (f64, f64), angle: f64, uuid: Uuid) -> Sexp {
     Sexp::list(
-        "label",
+        "global_label",
         vec![
             Sexp::str(net),
-            Sexp::list("at", vec![num(at_mm.0), num(at_mm.1), num(0.0)]),
+            Sexp::list("shape", vec![Sexp::atom("output")]),
+            Sexp::list("at", vec![num(at_mm.0), num(at_mm.1), num(angle)]),
             Sexp::list(
                 "effects",
                 vec![
-                    Sexp::list("font", vec![Sexp::list("size", vec![num(1.27), num(1.27)])]),
-                    // Sit above the stub: centred on it, the wire runs
-                    // through the text (absmach/synth#203).
-                    Sexp::list("justify", vec![Sexp::atom("left"), Sexp::atom("bottom")]),
+                    Sexp::list(
+                        "font",
+                        vec![Sexp::list(
+                            "size",
+                            vec![num(FLAG_FONT_MM), num(FLAG_FONT_MM)],
+                        )],
+                    ),
+                    Sexp::list(
+                        "justify",
+                        vec![Sexp::atom(if angle == 180.0 { "right" } else { "left" })],
+                    ),
                 ],
             ),
             str_pair("uuid", uuid.to_string()),
@@ -1523,10 +1630,10 @@ fn build_local_label(net: &str, at_mm: (f64, f64), uuid: Uuid) -> Sexp {
     )
 }
 
-/// Root-side cross-sheet stub: a short stub wire plus a local label
-/// carrying the shared net name. Root has no parent sheet pin to
-/// attach a hierarchical label to, so it uses the local-label form
-/// (same-named local labels are one net on a sheet).
+/// Root-side cross-sheet stub: a short stub wire plus a global label
+/// carrying the shared net name. Root has no parent sheet pin to attach a
+/// hierarchical label to, so it names the net directly; the global form
+/// keeps the bare board-wide name KiCad's PCB carries.
 fn build_root_cross_label(
     board: &Board,
     label: &synth_layout::HierarchicalLabel,
@@ -1536,7 +1643,7 @@ fn build_root_cross_label(
     let component = board.component(label.component)?;
     let (x, y, dx, _dy) = pin_terminal_xy(board, label.component, label.pin, placements)?;
     let stub_len = 5.08;
-    let (stub_x, _angle) = if dx >= -0.1 {
+    let (stub_x, angle) = if dx >= -0.1 {
         (x + stub_len, 0.0)
     } else {
         (x - stub_len, 180.0)
@@ -1566,7 +1673,7 @@ fn build_root_cross_label(
     );
     Some(vec![
         wire_sexp,
-        build_local_label(&label.label, (stub_x, y), label_uuid),
+        build_global_label(&label.label, (stub_x, y), angle, label_uuid),
     ])
 }
 
@@ -3110,11 +3217,28 @@ fn build_symbol_unit(
     let (value_pos, value_justify, _) =
         place_field(display_value, value_first, value_second, FIELD_STACK_MM);
 
+    // Board features (a test point, a mounting hole, a fiducial) are not
+    // purchased parts, and their stock footprints carry `exclude_from_bom`.
+    // The instance flag must agree with the footprint, or KiCad's schematic
+    // parity reports a settings mismatch for every one of them.
+    let kind = component
+        .part
+        .as_ref()
+        .map_or(component.kind.as_str(), |part| part.kind.as_str());
+    // A test point or a standoff that carries an MPN is bought and placed by
+    // the assembler, and its stock footprint carries no `exclude_from_bom`
+    // (a Keystone 5000-series loop, a PEM nut), so only a feature with
+    // nothing to buy leaves the BOM.
+    let in_bom = !(matches!(kind, "testpoint" | "mounting_hole" | "fiducial")
+        && component
+            .part
+            .as_ref()
+            .is_none_or(|part| part.mpn.is_none()));
     let mut fields = vec![
         str_pair("lib_id", lib_id),
         Sexp::list("at", vec![num(x), num(y), num(angle)]),
         pair("unit", Sexp::atom(unit.to_string())),
-        pair("in_bom", Sexp::atom("yes")),
+        pair("in_bom", Sexp::atom(if in_bom { "yes" } else { "no" })),
         pair("on_board", Sexp::atom("yes")),
         str_pair("uuid", comp_uuid.to_string()),
     ];
@@ -3260,7 +3384,8 @@ mod tests {
         let bus = [(242.57, 31.75), (242.57, 67.31)];
         let crossing = [(245.11, 49.53), (240.03, 49.53)];
         let others: [&[(f64, f64)]; 1] = [&crossing];
-        let (x, y) = wire_name_label_at(&bus, &others, &[]).expect("a clear spot on the bus");
+        let (x, y) =
+            wire_name_label_at(&bus, "SIG", &others, &[], &[]).expect("a clear spot on the bus");
         assert!((x - 242.57).abs() < 1e-9, "the label stays on the wire");
         assert!((31.75..=67.31).contains(&y), "the label stays on the wire");
         assert!(
@@ -3275,8 +3400,8 @@ mod tests {
     fn a_wire_name_label_keeps_off_a_junction_of_the_same_net() {
         let wire = [(0.0, 0.0), (25.4, 0.0)];
         let junction = [(12.7, 0.0)];
-        let (x, y) =
-            wire_name_label_at(&wire, &[], &junction).expect("a clear spot off the junction");
+        let (x, y) = wire_name_label_at(&wire, "SIG", &[], &junction, &[])
+            .expect("a clear spot off the junction");
         assert!((y - 0.0).abs() < 1e-9, "the label stays on the wire");
         assert!(
             (x - 12.7).abs() > 0.5,
@@ -3292,7 +3417,44 @@ mod tests {
         let wire = [(0.0, 0.0), (25.4, 0.0)];
         let overlapping = [(0.0, 0.0), (25.4, 0.0)];
         let others: [&[(f64, f64)]; 1] = [&overlapping];
-        assert!(wire_name_label_at(&wire, &others, &[]).is_none());
+        assert!(wire_name_label_at(&wire, "SIG", &others, &[], &[]).is_none());
+    }
+
+    /// A global flag is a box: it may not cover another part's pin number,
+    /// even when the wire itself is clear there.
+    #[test]
+    fn a_wire_name_label_keeps_off_a_pin_number() {
+        let wire = [(0.0, 0.0), (25.4, 0.0)];
+        let pin = (12.7 - 1.27, -1.27, 12.7 + 1.27, 1.27);
+        let (x, _y) = wire_name_label_at(&wire, "SIG", &[], &[], &[pin])
+            .expect("a clear spot beside the pin");
+        assert!(
+            (x - 12.7).abs() > 0.5,
+            "the label at x {x} covers the pin number"
+        );
+    }
+
+    /// A foreign wire hugs the whole segment 0.5 mm away, so every spot with
+    /// the full clearance is refused, but no anchor is on it. The fallback must
+    /// take a point on the connection grid, say it is off clearance, and stay
+    /// off the foreign wire.
+    #[test]
+    fn a_wire_name_label_falls_back_to_a_spot_off_a_foreign_wire() {
+        let wire = [(0.0, 0.0), (25.4, 0.0)];
+        let hugging = [(0.0, 0.5), (25.4, 0.5)];
+        let others: Vec<&[(f64, f64)]> = vec![&hugging];
+        let ((x, y), off_clearance) =
+            wire_name_label_pos(&[&wire], "SIG", &others, &[], &[]).expect("a safe point");
+        assert!(off_clearance, "the fallback must be reported");
+        assert!((y - 0.0).abs() < 1e-9, "the label stays on the wire");
+        assert!(
+            ((x / 1.27).round() * 1.27 - x).abs() < 1e-9,
+            "the anchor {x} is off the 1.27 mm connection grid"
+        );
+        assert!(
+            point_to_segment_mm((x, y), hugging[0], hugging[1]) > 0.0,
+            "the label at x {x} sits on a foreign wire"
+        );
     }
 
     /// The next-longest segment is where the label lands when the longest
@@ -3305,8 +3467,9 @@ mod tests {
         let shorter = [(0.0, 5.0), (12.7, 5.0)];
         let segments = [&longest[..], &shorter[..]];
         let others: [&[(f64, f64)]; 1] = [&blocked];
-        let (x, y) = wire_name_label_pos(&segments, &others, &[])
+        let ((x, y), off_clearance) = wire_name_label_pos(&segments, "SIG", &others, &[], &[])
             .expect("the shorter segment has a clear spot");
+        assert!(!off_clearance, "a clear spot is not a fallback");
         assert!(
             (y - 5.0).abs() < 1e-9,
             "the label must sit on the next-longest segment, not the blocked one: ({x},{y})"
@@ -3389,6 +3552,58 @@ mod tests {
             warnings.iter().any(|w| w.code == "W-SYNTH-LABEL-001"),
             "a label with no clear segment must warn: {warnings:?}"
         );
+    }
+
+    /// The BOM flag of the placed symbol whose Reference is `refdes`.
+    fn in_bom_of(sheet: &str, refdes: &str) -> &'static str {
+        let wanted = format!("\"{refdes}\"");
+        let property = sheet
+            .match_indices("\"Reference\"")
+            .map(|(at, key)| at + key.len())
+            .find(|&end| sheet[end..].trim_start().starts_with(&wanted))
+            .unwrap_or_else(|| panic!("no symbol {refdes} on the sheet"));
+        let start = sheet[..property].rfind("(lib_id").expect("an instance");
+        let head = sheet[start..property]
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        if head.contains("(in_bom yes)") {
+            "yes"
+        } else if head.contains("(in_bom no)") {
+            "no"
+        } else {
+            panic!("{refdes} carries no in_bom flag: {head}")
+        }
+    }
+
+    /// A test point with nothing to buy is left off the BOM, matching its stock
+    /// footprint's `exclude_from_bom`. One that carries an MPN is bought and
+    /// placed by the assembler (a Keystone 5000-series loop), and its stock
+    /// footprint carries no such attribute, so it stays on.
+    #[test]
+    fn a_test_point_with_an_mpn_stays_on_the_bom() {
+        let mut board = board_from(
+            r#"board "b" {
+                layers 2
+                component R1: resistor "r_generic_0603"
+                component TP1: testpoint "testpoint_pad_1_5"
+                component TP2: testpoint "testpoint_pad_1_5"
+                connect R1.p1 -> TP1.p1 as "sig_a"
+                connect R1.p2 -> TP2.p1 as "sig_b"
+            }"#,
+        );
+        let tp2 = board
+            .components
+            .iter_mut()
+            .find(|c| c.refdes == "TP2")
+            .and_then(|c| c.part.as_mut())
+            .expect("TP2 part");
+        tp2.mpn = Some("5000".to_string());
+        let project = crate::uuid_v5::project_namespace(&board.name);
+        let sheet = build_schematic(&board, &project).to_string_pretty();
+        assert_eq!(in_bom_of(&sheet, "TP1"), "no", "nothing to buy");
+        assert_eq!(in_bom_of(&sheet, "TP2"), "yes", "an MPN means it is bought");
+        assert_eq!(in_bom_of(&sheet, "R1"), "yes");
     }
 
     /// A label that finds a clear spot on its longest segment warns about
@@ -4642,7 +4857,7 @@ electrical_type = "bidirectional"
 
     /// `build_net_label` for pin 0 of every placed part of `ref_ldo_sensor`,
     /// as the entries it emits.
-    fn net_label_entries(global: bool) -> Vec<Sexp> {
+    fn net_label_entries() -> Vec<Sexp> {
         let (board, _sexp, _text) = build_reference("ref_ldo_sensor");
         let layout = synth_layout::layout(&board);
         let placements: HashMap<ComponentId, &ComponentPlacement> =
@@ -4659,7 +4874,7 @@ electrical_type = "bidirectional"
                     label: "SIG".to_string(),
                     spot: synth_layout::LabelSpot::default(),
                 };
-                build_net_label(&board, &label, &placements, &project, None, global)
+                build_net_label(&board, &label, &placements, &project, None)
             })
             .filter_map(|mut parts| parts.pop())
             .collect()
@@ -4667,7 +4882,7 @@ electrical_type = "bidirectional"
 
     #[test]
     fn a_net_label_is_a_global_label_flag() {
-        let entries = net_label_entries(true);
+        let entries = net_label_entries();
         assert!(entries.len() > 4, "too few labels to tell");
         for entry in &entries {
             let Sexp::List { head, .. } = entry else {
@@ -4678,36 +4893,8 @@ electrical_type = "bidirectional"
     }
 
     #[test]
-    fn a_net_label_stays_local_when_the_design_has_several_sheets() {
-        let entries = net_label_entries(false);
-        assert!(entries.len() > 4, "too few labels to tell");
-        for entry in &entries {
-            let Sexp::List { head, .. } = entry else {
-                panic!("not a list")
-            };
-            assert_eq!(
-                head, "label",
-                "a global label would join same-named nets across sheets"
-            );
-            assert!(sub(entry, "shape").is_none(), "a local label has no shape");
-            let effects = sub(entry, "effects").expect("effects");
-            let justify = effects
-                .iter()
-                .find_map(|c| match c {
-                    Sexp::List { head, children } if head == "justify" => Some(children),
-                    _ => None,
-                })
-                .expect("justify");
-            assert!(
-                matches!(justify.last(), Some(Sexp::Atom(a)) if a == "bottom"),
-                "a local label sits above its wire, not through it"
-            );
-        }
-    }
-
-    #[test]
     fn a_net_label_flag_points_away_from_its_stub() {
-        let entries = net_label_entries(true);
+        let entries = net_label_entries();
         let mut sides = [false; 2];
         for entry in &entries {
             let shape = sub(entry, "shape").expect("a global label has a shape");
@@ -5977,7 +6164,8 @@ electrical_type = "bidirectional"
 
     /// A net the author named and the schematic draws only as wires has no
     /// flag to carry the name, so KiCad would call it `Net-(...)` and the PCB
-    /// would disagree. It carries a local label instead.
+    /// would disagree. It carries a global label instead; a local label would
+    /// be prefixed with the sheet path and disagree in a hierarchy.
     #[test]
     fn a_named_net_drawn_only_as_wires_carries_its_name() {
         let (mut board, _sexp, _text) = build_reference("sensor_logger");
@@ -6004,7 +6192,7 @@ electrical_type = "bidirectional"
         let flat: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
         for id in wired {
             assert!(
-                flat.contains(&format!("(label \"WIRED_{}\"", id.0)),
+                flat.contains(&format!("(global_label \"WIRED_{}\"", id.0)),
                 "wired net {} has no name label",
                 id.0
             );
@@ -6017,7 +6205,7 @@ electrical_type = "bidirectional"
         // SDA and SCL are multi-drop (MCU + sensor + pull-up) and
         // must render as per-endpoint net labels, not long wires —
         // matching the hand-drawn reference design.
-        assert!(text.contains(r#""SDA""#), "SDA net must use local labels");
-        assert!(text.contains(r#""SCL""#), "SCL net must use local labels");
+        assert!(text.contains(r#""SDA""#), "SDA net must carry its name");
+        assert!(text.contains(r#""SCL""#), "SCL net must carry its name");
     }
 }

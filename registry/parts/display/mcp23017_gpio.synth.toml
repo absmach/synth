@@ -115,6 +115,7 @@ electrical_type = "input"
 name = "reset"
 number = "18"
 electrical_type = "input"
+capabilities = ["reset"]
 
 [[pins]]
 name = "intb"

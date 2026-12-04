@@ -17,7 +17,7 @@
 //! keeps the unassigned components plus one `(sheet …)` instance per
 //! sub-sheet. Cross-sheet *signal* nets join through hierarchical
 //! labels (one per in-sheet endpoint), matching `(pin …)`s on the
-//! parent instance, and same-named local labels on the root (one per
+//! parent instance, and same-named global labels on the root (one per
 //! sheet pin, plus one per root endpoint of the same net). Cross-sheet
 //! *power* nets need no labels at all — power symbols already connect
 //! globally by value. One `power:PWR_FLAG` drives each undriven rail
@@ -54,7 +54,7 @@ const INSTANCE_MIN_W: f64 = 80.0;
 /// Pin spacing granularity along the box bottom edge, and channel
 /// pitch for root inter-pin wires.
 const PIN_PITCH: f64 = 12.0;
-/// Stub length from a sheet pin down to its local label (4 grid
+/// Stub length from a sheet pin down to its global label (4 grid
 /// units, so the label anchor stays on the connection grid).
 const PIN_STUB: f64 = 5.08;
 
@@ -502,10 +502,10 @@ pub fn plan_multisheet(
     // Root wires: one channel per net below the boxes, vertical stubs
     // from each pin plus a horizontal span. Channels never collide
     // (distinct y) and clear all content (below everything).
-    // Each sheet pin gets a short stub plus a local label carrying the
-    // net name. Same-named local labels on the root sheet are one net,
-    // so a pin joins both the root's own cross-sheet endpoints (which
-    // the schematic emits as local labels) and every other pin of the
+    // Each sheet pin gets a short stub plus a global label carrying the
+    // net name. Same-named global labels are one net board-wide, so a
+    // pin joins both the root's own cross-sheet endpoints (which the
+    // schematic emits as global labels) and every other pin of the
     // same net. This replaces an earlier wire-channel scheme that
     // silently dropped nets with fewer than two sheet pins — i.e. any
     // signal crossing between the root and a single sub-sheet.
@@ -856,7 +856,7 @@ mod tests {
         // components (a regulator + its decoupling), a declared power
         // rail consumed on a sub-sheet (cross-sheet power, no pins),
         // and cross-sheet *signal* links (hierarchical labels on
-        // sub-sheets, local labels on the root).
+        // sub-sheets, global labels on the root).
         let mut src = String::from("board \"multisheet\" {\n  layers 2\n");
         src.push_str("  component U1: regulator \"ams1117_3v3\"\n");
         src.push_str("  component C1: capacitor \"c_generic_0805\" value \"10u\"\n");
@@ -1308,10 +1308,11 @@ mod tests {
         );
     }
 
-    /// A signal label on a sheet of a hierarchy must stay a local `label`.
-    /// A `global_label` would join same-named nets on different sheets.
+    /// A signal label on a sheet of a hierarchy is still a `global_label`.
+    /// A local `label` would be prefixed with its sheet path in KiCad's
+    /// netlist, so the schematic and the PCB would disagree on the net name.
     #[test]
-    fn hierarchical_sheet_net_labels_are_local() {
+    fn hierarchical_sheet_net_labels_are_global() {
         use synth_ir::{NetId, PinId};
 
         let b = board(vec![component(0, None)], vec![]);
@@ -1343,10 +1344,10 @@ mod tests {
         )
         .to_string_pretty();
         assert!(
-            text.contains("\n\t(label\n\t\t\"SIG\""),
-            "local label present:\n{text}"
+            text.contains("\n\t(global_label\n\t\t\"SIG\""),
+            "global label present:\n{text}"
         );
-        assert!(!text.contains("global_label"));
+        assert!(!text.contains("\n\t(label\n"), "no sheet-local name");
     }
 
     /// A cross-sheet **signal** net with a root endpoint must be
@@ -1412,14 +1413,14 @@ mod tests {
         )
         .to_string_pretty();
         assert!(
-            text.contains("(label"),
-            "root cross-sheet endpoint must carry a local label:\n{text}"
+            text.contains("(global_label"),
+            "root cross-sheet endpoint must carry a global label:\n{text}"
         );
         assert!(text.contains("\"SIG\""));
         assert_eq!(
             text.matches("hierarchical_label").count(),
             0,
-            "root has no parent sheet pin, so it uses a local label"
+            "root has no parent sheet pin, so it names the net directly"
         );
     }
 }

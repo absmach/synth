@@ -87,6 +87,8 @@ Work through these gates in order. Each one assumes the previous one is clean, s
 | 4   | KiCad ERC on the artifact                                                                | `kicad-cli sch erc --format report --severity-error --severity-warning --exit-code-violations board.kicad_sch` | **zero errors, zero warnings**          |
 | 5   | Aesthetic ERC (power-symbol orientation, crossings, decoupling distance, net-name style) | built into Synth (`E-SYNTH-SCHEM-001..010`)                                                                    | warnings triaged, not ignored           |
 
+`multiple_net_names` is blocking even though KiCad defaults it to warning: two names on one net means the two nets are shorted, which is exactly what the 5 V buck's `VCC_5V`/`FB_5V` merge was on the CM4 carrier. Synth's ERC gate (`run_kicad_erc`) counts it as an error. The raw `kicad-cli` exit code still treats it as a warning, so the gate 4 recipe above agrees with the Synth gate only because it asks for warnings too (`--severity-error --severity-warning --exit-code-violations`); drop `--severity-warning` and a short passes.
+
 Once that chain passes, put it in a project `build.sh` or Makefile and re-run the whole thing after every source change. Because the export is deterministic, this is cheap and the re-runs stay diff-stable — so you get the benefit of a full re-check without the noise.
 
 ### Routing is always external
@@ -338,7 +340,7 @@ Design documentation lives in the `.synth` source, not in KiCad:
 
 - one `<board>_<sheet>.kicad_sch` per boundary, plus the root `<board>.kicad_sch` carrying the components declared outside any sheet and one sheet instance per sub-sheet; for a grouped board the first group merges onto the root, so the root is never an empty page of sheet symbols;
 - the root page is the smallest standard sheet that holds what it draws (the merged content plus the wrapped sheet-symbol rows); a requested `schematic { paper }` is a floor, not a cap, and past A0 the root grows taller than A0 on a custom page;
-- cross-sheet **signal** nets join through hierarchical labels on sub-sheets and same-named local labels on the root (one per sheet pin and per root endpoint); cross-sheet **power** nets need no labels at all — power symbols connect globally by value;
+- cross-sheet **signal** nets join through hierarchical labels on sub-sheets and same-named global labels on the root (one per sheet pin and per root endpoint); cross-sheet **power** nets need no labels at all — power symbols connect globally by value;
 - a dragged component's sidecar override records the sheet it was placed on, so moving it to another sheet invalidates the stale (sheet-local) coordinates instead of misplacing it.
 
 Verify with `kicad-cli sch erc <board>.kicad_sch` on the root: the whole hierarchy resolves from there.
@@ -364,7 +366,11 @@ report --severity-error --severity-warning --refill-zones
 --schematic-parity --exit-code-violations board.kicad_pcb` must be
   clean before handoff. `--schematic-parity` catches drift between
   the schematic and the board — with Synth both come from one IR, so
-  any parity error is a bug worth escalating.
+  any parity error is a bug worth escalating. Count `net_conflict`
+  records with `Pad missing net given by schematic (unconnected-…)`
+  separately: KiCad names every unconnected pin in the netlist while
+  the PCB pad has no net, and those are not cross-net conflicts. Name,
+  field and BOM-flag conflicts must be zero.
 - **Placement doctrine** (already partially encoded in Synth's
   thematic clusters — `IcBlock`, `LdoBlock`, `Crystal`): decoupling
   capacitors belong at the IC pins, oriented to minimize ground loop
@@ -613,7 +619,7 @@ is reported but nothing is stopped, and a board it cannot read blocks a gated
 release and marks the manifest `release_ready: false`.
 
 `crates/synth-drc/tests/dfm_committed_boards.rs` pins the findings on the
-committed RP2350 example and checks that the buck board is blocked only by
-silk rules, so a rule change that moves a count is visible in review.
+committed RP2350 example and checks that the buck board has no findings
+(it passes `--dfm-gate`), so a rule change that moves a count is visible in review.
 
 _See also: [`schematic-procedures.md`](schematic-procedures.md) for the export pipeline internals, [`diagnostics/README.md`](diagnostics/README.md) for `E-SYNTH-*` meanings, and [`protocol-v1.0.md`](protocol-v1.0.md) for the MCP wire format._
