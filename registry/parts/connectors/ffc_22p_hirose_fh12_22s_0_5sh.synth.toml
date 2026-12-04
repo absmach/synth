@@ -13,6 +13,10 @@ height_mm = 6.4
 courtyard_margin_mm = 0.25
 mating_face = "top"
 
+# Reviewed against the Hirose FH12 catalog: 0.5 A DC per contact (70% of that when all
+# contacts carry current), 50 V AC, -40 to +85 C, 0.5 mm pitch, no-letter = bottom contact
+# (A = top), (55) = gold plating, SH = SMT horizontal; 22-contact width A = 15.1 mm.
+# max_voltage_v is the 3.3 V application rail, not the connector rating. LCSC C597981.
 [operating_conditions]
 min_voltage_v = 0.0
 max_voltage_v = 3.6
@@ -139,5 +143,6 @@ electrical_type = "ground_reference"
 [provenance]
 source = "authored"
 datasheet_url = "https://www.hirose.com/en/product/p/CL0586-0532-7-55"
-revision = "FH12 series specification sheet, checked 2026-11-03"
-reviewed_by = ""
+revision = "Hirose FH12 series catalog (FH12_catalog.pdf, 2026-12-01 copy), checked 2026-12-04"
+reviewed_by = "Steve Munene"
+reviewed_at = "2026-12-04"

@@ -8,11 +8,16 @@ lcsc_pn = ""
 kicad_footprint = "Battery:BatteryHolder_Keystone_1058_1x2032"
 
 [footprint_dimensions]
-width_mm = 23.0
-height_mm = 23.0
+width_mm = 31.9
+height_mm = 22.4
 courtyard_margin_mm = 0.25
 mating_face = "top"
 
+# Reviewed against Keystone K75p4.pdf: 1058 is the SMT (auto-in) low-profile holder for one
+# CR2032/CR2025, contacts 0.23 mm phosphor bronze, flash gold, LCP UL94V-0, 2 contacts.
+# LCSC search 2026-12-04: "1058TR" gives 0 results and "1058" only an Adafruit module, so no LCSC number.
+# Datasheet gives no electrical rating; 10 mA is a ceiling for an RTC backup load.
+# Body 31.9 mm long x 22.4 mm dia from the drawing; KiCad footprint pads at +/-14.68 mm.
 [operating_conditions]
 min_voltage_v = 0.0
 max_voltage_v = 3.6
@@ -33,5 +38,6 @@ required = true
 [provenance]
 source = "authored"
 datasheet_url = "https://www.keyelco.com/product.cfm/product_id/14028"
-revision = "Keystone catalogue page, checked 2026-11-03; LCSC number not found"
-reviewed_by = ""
+revision = "Keystone 1058 catalogue page and drawing K75p4.pdf, checked 2026-12-04; LCSC number not found"
+reviewed_by = "Steve Munene"
+reviewed_at = "2026-12-04"

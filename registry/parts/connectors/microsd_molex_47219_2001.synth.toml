@@ -14,6 +14,9 @@ height_mm = 15.0
 courtyard_margin_mm = 0.25
 mating_face = "bottom"
 
+# Reviewed 2026-12-04. Molex 0472192001 product sheet (generated 08/31/2016): 0.5 A maximum per contact,
+# 100 V DC, surface mount, shielded. The sheet has no pin table; the pin order is the standard microSD
+# pinout (1 DAT2, 2 CD/DAT3, 3 CMD, 4 VDD, 5 CLK, 6 VSS, 7 DAT0, 8 DAT1). LCSC C164170 is this part.
 [operating_conditions]
 min_voltage_v = 0.0
 max_voltage_v = 3.6
@@ -70,4 +73,5 @@ electrical_type = "ground_reference"
 source = "authored"
 datasheet_url = "https://www.farnell.com/datasheets/2213824.pdf"
 revision = "Molex SD-47219-001, 2016-08-31"
-reviewed_by = ""
+reviewed_by = "Steve Munene"
+reviewed_at = "2026-12-04"

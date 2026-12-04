@@ -14,6 +14,9 @@ height_mm = 17.0
 courtyard_margin_mm = 0.25
 mating_face = "top"
 
+# Reviewed 2026-12-04 against the Same Sky (CUI) UJ2-ADH-TH sheet dated 09/12/2024: rated 1.0 A, USB 2.0,
+# pins 1-4 lower port and 5-8 upper port in USB-A order (VBUS, D-, D+, GND). The sheet's drawing numbers the
+# pins but does not label functions; the order is the USB 2.0 Type-A standard. LCSC C6731588 is this part.
 [operating_conditions]
 min_voltage_v = 0.0
 max_voltage_v = 5.5
@@ -72,4 +75,5 @@ electrical_type = "ground_reference"
 source = "authored"
 datasheet_url = "https://www.cuidevices.com/product/resource/uj2-adh-th.pdf"
 revision = "1.04, 2024-09-12"
-reviewed_by = ""
+reviewed_by = "Steve Munene"
+reviewed_at = "2026-12-04"
