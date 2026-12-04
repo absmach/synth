@@ -1,0 +1,48 @@
+// Two power rails on separate sheets. The A5 page with `overflow =
+// "hierarchy"` forces the split at a small component count, which is the
+// shape that used to give every net a sheet-prefixed name in KiCad's
+// netlist while the PCB kept the bare Synth name. TP1 and H1 are board
+// features: their symbols and stock footprints must agree that they are
+// excluded from the BOM.
+board "two_rail_pair" {
+  layers 2
+  schematic { paper = "A5" overflow = "hierarchy" }
+  power "VCC_A" 5v
+  power "VCC_B" 3.3v
+  component J1: connector "header_1x5" value "IN"
+  component J2: connector "header_1x5" value "OUT"
+  component TP1: testpoint "testpoint_pad_1_5" value "VCC_A"
+  component H1: mounting_hole "mounting_hole_m2_5" value "M2.5"
+  sheet "RailA" {
+    component R1: resistor "r_generic_0603" value "1k"
+    component R2: resistor "r_generic_0603" value "1k"
+    component R3: resistor "r_generic_0603" value "1k"
+    component R4: resistor "r_generic_0603" value "1k"
+    component R5: resistor "r_generic_0603" value "1k"
+    component R6: resistor "r_generic_0603" value "1k"
+    connect J1.p1 -> R1.p1 as "VCC_A"
+    connect TP1.p1 -> R1.p1 as "VCC_A"
+    connect R1.p2 -> R2.p1
+    connect R2.p2 -> R3.p1
+    connect R3.p2 -> R4.p1
+    connect R4.p2 -> R5.p1
+    connect R5.p2 -> R6.p1
+    connect R6.p2 -> J1.p2
+  }
+  sheet "RailB" {
+    component R7: resistor "r_generic_0603" value "1k"
+    component R8: resistor "r_generic_0603" value "1k"
+    component R9: resistor "r_generic_0603" value "1k"
+    component R10: resistor "r_generic_0603" value "1k"
+    component R11: resistor "r_generic_0603" value "1k"
+    component R12: resistor "r_generic_0603" value "1k"
+    connect J2.p1 -> R7.p1 as "VCC_B"
+    connect R7.p2 -> R8.p1
+    connect R8.p2 -> R9.p1
+    connect R9.p2 -> R10.p1
+    connect R10.p2 -> R11.p1
+    connect R11.p2 -> R12.p1
+    connect R12.p2 -> J2.p2
+  }
+  connect R1.p2 -> R7.p2 as "LINK"
+}
