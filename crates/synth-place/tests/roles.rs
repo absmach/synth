@@ -137,3 +137,37 @@ fn a_noisy_and_a_sensitive_part_in_one_group_are_not_measured_apart() {
         "parts inside one declared group are not measured apart"
     );
 }
+
+#[test]
+fn describe_placement_surfaces_the_stress_warning() {
+    use synth_geometry::{Layer, Point, Rect, Rotation, mm_to_nm};
+    use synth_place::{ComponentPlacement, Placement};
+
+    let board = board_from_source(
+        r#"board "stress" { layers 2
+            component Y1: crystal "xtal_generic"
+            component H1: mounting_hole "mounting_hole_m2_5"
+        }"#,
+    );
+    let placed = |refdes: &str, x_mm: f64| ComponentPlacement {
+        id: id(&board, refdes),
+        center: Point::new(mm_to_nm(x_mm), mm_to_nm(10.0)),
+        rotation: Rotation::Zero,
+        layer: Layer::Top,
+    };
+    let placement = Placement {
+        board_outline: Rect::new(Point::new(0, 0), Point::new(mm_to_nm(40.0), mm_to_nm(40.0))),
+        components: vec![placed("Y1", 10.0), placed("H1", 11.0)],
+    };
+
+    let description = synth_place::describe_placement(&board, &placement);
+
+    assert!(
+        description
+            .functional_warnings
+            .iter()
+            .any(|warning| { warning.contains("W-SYNTH-DRC-028") && warning.contains("by kind") }),
+        "{:?}",
+        description.functional_warnings
+    );
+}

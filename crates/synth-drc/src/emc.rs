@@ -47,12 +47,11 @@ fn refdes(board: &Board, id: ComponentId) -> String {
     )
 }
 
-/// EMC placement findings. Code: `W-SYNTH-DRC-021`.
+/// EMC placement findings. Codes: `W-SYNTH-DRC-021` for the crystal and
+/// switching-converter loops, and `W-SYNTH-DRC-026/027/028` for a noisy,
+/// hot or stress-sensitive part inside its guide distance.
 ///
-/// Two checks: a crystal/oscillator further than [`CRYSTAL_MAX_MM`] from the
-/// part it connects to, and a switching converter with no input capacitor
-/// within [`SWITCHING_INPUT_CAP_MAX_MM`] on any of its nets. Advisory, and
-/// silent on a board that has neither part.
+/// Advisory, and silent on a board with no such part.
 #[must_use]
 pub fn check_emc_placement(board: &Board, placement: &Placement) -> Vec<Violation> {
     let mut out = Vec::new();
@@ -103,6 +102,23 @@ pub fn check_emc_placement(board: &Board, placement: &Placement) -> Vec<Violatio
                 });
             }
         }
+    }
+    for warning in synth_place::roles::role_warnings(board, placement) {
+        out.push(Violation {
+            code: warning.code.to_string(),
+            message: warning.message,
+            witness: warning.position.into_iter().collect(),
+            nets: Vec::new(),
+            components: warning
+                .components
+                .iter()
+                .map(|id| refdes(board, *id))
+                .collect(),
+            pos_mm: warning
+                .position
+                .map(|point| (nm_to_mm(point.x_nm), nm_to_mm(point.y_nm))),
+            suggested_override: None,
+        });
     }
     out
 }
@@ -167,4 +183,128 @@ fn nearest_input_cap(board: &Board, placement: &Placement, id: ComponentId) -> O
         }
     }
     nearest
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use synth_geometry::{Layer, Rect, Rotation, mm_to_nm};
+    use synth_place::{ComponentPlacement, Placement};
+
+    fn board_from_source(source: &str) -> Board {
+        let file = "emc_roles.synth".to_string();
+        let parse = synth_parser::parse(source, file.clone());
+        let registry =
+            synth_registry::load_dir(&std::path::Path::new("../..").join("registry").join("parts"))
+                .expect("registry loads");
+        synth_ir::lower(parse.ast.as_ref().expect("parse ok"), &registry, &file)
+            .board
+            .expect("board lowered")
+    }
+
+    fn two_part_placement(board: &Board, first: &str, second: &str) -> Placement {
+        let centre = |refdes: &str| {
+            board
+                .components
+                .iter()
+                .find(|component| component.refdes == refdes)
+                .expect("component")
+                .id
+        };
+        let placed = |id, x_mm: f64| ComponentPlacement {
+            id,
+            center: synth_geometry::Point::new(mm_to_nm(x_mm), mm_to_nm(10.0)),
+            rotation: Rotation::Zero,
+            layer: Layer::Top,
+        };
+        Placement {
+            board_outline: Rect::new(
+                synth_geometry::Point::new(0, 0),
+                synth_geometry::Point::new(mm_to_nm(40.0), mm_to_nm(40.0)),
+            ),
+            components: vec![placed(centre(first), 10.0), placed(centre(second), 11.0)],
+        }
+    }
+
+    #[test]
+    fn a_crystal_one_mm_from_a_mounting_hole_is_a_stress_warning() {
+        let board = board_from_source(
+            r#"board "stress" { layers 2
+                component Y1: crystal "xtal_generic"
+                component H1: mounting_hole "mounting_hole_m2_5"
+            }"#,
+        );
+        let placement = two_part_placement(&board, "Y1", "H1");
+
+        let violations = check_emc_placement(&board, &placement);
+
+        let stress: Vec<_> = violations
+            .iter()
+            .filter(|violation| violation.code == "W-SYNTH-DRC-028")
+            .collect();
+        assert_eq!(stress.len(), 1, "{violations:?}");
+        assert!(
+            stress[0].message.contains("by kind"),
+            "{}",
+            stress[0].message
+        );
+        assert!(
+            stress[0].message.contains("1.0 mm"),
+            "{}",
+            stress[0].message
+        );
+    }
+
+    #[test]
+    fn a_buck_one_mm_from_an_opamp_is_a_noise_warning() {
+        let board = board_from_source(
+            r#"board "noise" { layers 2
+                group "POWER" {
+                    component U1: regulator "lmr38010"
+                }
+                group "AFE" {
+                    component U2: opamp "tl072_dual"
+                }
+            }"#,
+        );
+        let placement = two_part_placement(&board, "U1", "U2");
+
+        let violations = check_emc_placement(&board, &placement);
+
+        let noise: Vec<_> = violations
+            .iter()
+            .filter(|violation| violation.code == "W-SYNTH-DRC-026")
+            .collect();
+        assert_eq!(noise.len(), 1, "{violations:?}");
+        assert!(noise[0].message.contains("by pin"), "{}", noise[0].message);
+        assert!(noise[0].message.contains("by kind"), "{}", noise[0].message);
+    }
+
+    #[test]
+    fn a_regulator_one_mm_from_a_temperature_sensor_is_a_thermal_warning() {
+        let board = board_from_source(
+            r#"board "thermal" { layers 2
+                group "POWER" {
+                    component U1: regulator "ams1117_3v3"
+                }
+                group "SENSE" {
+                    component U2: sensor "tmp117_temperature"
+                }
+            }"#,
+        );
+        let placement = two_part_placement(&board, "U1", "U2");
+
+        let violations = check_emc_placement(&board, &placement);
+
+        let thermal: Vec<_> = violations
+            .iter()
+            .filter(|violation| violation.code == "W-SYNTH-DRC-027")
+            .collect();
+        assert_eq!(thermal.len(), 1, "{violations:?}");
+        assert!(
+            thermal[0].message.contains("by kind"),
+            "{}",
+            thermal[0].message
+        );
+    }
 }
