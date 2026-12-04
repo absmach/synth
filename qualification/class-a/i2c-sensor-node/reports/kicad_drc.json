@@ -1,0 +1,233 @@
+{
+    "$schema": "https://schemas.kicad.org/drc.v1.json",
+    "coordinate_units": "mm",
+    "date": "2026-12-04T20:48:17",
+    "ignored_checks": [
+        {
+            "description": "Footprint has no courtyard defined",
+            "key": "missing_courtyard"
+        },
+        {
+            "description": "Track endpoint not centered on via",
+            "key": "track_not_centered_on_via"
+        },
+        {
+            "description": "Tuning profile track geometries",
+            "key": "tuning_profile_track_geometries"
+        },
+        {
+            "description": "Footprint doesn't match symbol's footprint filters",
+            "key": "footprint_filters_mismatch"
+        },
+        {
+            "description": "Footprint component type doesn't match footprint pads",
+            "key": "footprint_type_mismatch"
+        }
+    ],
+    "included_severities": [
+        "error",
+        "warning",
+        "exclusion"
+    ],
+    "kicad_version": "10.0.8",
+    "schematic_parity": [
+        {
+            "description": "Pad missing net given by schematic (unconnected-(D9-I{slash}O2-Pad3))",
+            "items": [
+                {
+                    "description": "Pad 3 [<no net>] of D9 on F.Cu",
+                    "pos": {
+                        "x": 29.27,
+                        "y": 54.34
+                    },
+                    "uuid": "1558d16c-4280-51df-8b2e-132fa125cab0"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad missing net given by schematic (unconnected-(J2-SBU1-PadA8))",
+            "items": [
+                {
+                    "description": "Pad A8 [<no net>] of J2 on F.Cu",
+                    "pos": {
+                        "x": 8.195,
+                        "y": 39.25
+                    },
+                    "uuid": "e3569fd1-1915-51ea-81ec-fccba875b79a"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad missing net given by schematic (unconnected-(J2-SBU2-PadB8))",
+            "items": [
+                {
+                    "description": "Pad B8 [<no net>] of J2 on F.Cu",
+                    "pos": {
+                        "x": 8.195,
+                        "y": 36.25
+                    },
+                    "uuid": "10628cf2-4d32-532c-b99c-05a4c599113e"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "No pad found for pin B11 in schematic",
+            "items": [
+                {
+                    "description": "Footprint J2",
+                    "pos": {
+                        "x": 4.15,
+                        "y": 38.0
+                    },
+                    "uuid": "90f27bd8-e69d-5b66-ae21-0bd3479952e6"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "No pad found for pin B10 in schematic",
+            "items": [
+                {
+                    "description": "Footprint J2",
+                    "pos": {
+                        "x": 4.15,
+                        "y": 38.0
+                    },
+                    "uuid": "90f27bd8-e69d-5b66-ae21-0bd3479952e6"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "No pad found for pin A11 in schematic",
+            "items": [
+                {
+                    "description": "Footprint J2",
+                    "pos": {
+                        "x": 4.15,
+                        "y": 38.0
+                    },
+                    "uuid": "90f27bd8-e69d-5b66-ae21-0bd3479952e6"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "No pad found for pin A10 in schematic",
+            "items": [
+                {
+                    "description": "Footprint J2",
+                    "pos": {
+                        "x": 4.15,
+                        "y": 38.0
+                    },
+                    "uuid": "90f27bd8-e69d-5b66-ae21-0bd3479952e6"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "No pad found for pin A2 in schematic",
+            "items": [
+                {
+                    "description": "Footprint J2",
+                    "pos": {
+                        "x": 4.15,
+                        "y": 38.0
+                    },
+                    "uuid": "90f27bd8-e69d-5b66-ae21-0bd3479952e6"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "No pad found for pin A3 in schematic",
+            "items": [
+                {
+                    "description": "Footprint J2",
+                    "pos": {
+                        "x": 4.15,
+                        "y": 38.0
+                    },
+                    "uuid": "90f27bd8-e69d-5b66-ae21-0bd3479952e6"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "No pad found for pin B2 in schematic",
+            "items": [
+                {
+                    "description": "Footprint J2",
+                    "pos": {
+                        "x": 4.15,
+                        "y": 38.0
+                    },
+                    "uuid": "90f27bd8-e69d-5b66-ae21-0bd3479952e6"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "No pad found for pin B3 in schematic",
+            "items": [
+                {
+                    "description": "Footprint J2",
+                    "pos": {
+                        "x": 4.15,
+                        "y": 38.0
+                    },
+                    "uuid": "90f27bd8-e69d-5b66-ae21-0bd3479952e6"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad missing net given by schematic (unconnected-(U4-NC-Pad7))",
+            "items": [
+                {
+                    "description": "Pad 7 [<no net>] of U4 on F.Cu",
+                    "pos": {
+                        "x": 41.895,
+                        "y": 42.755
+                    },
+                    "uuid": "69ebcfa2-f923-5129-99dc-114cb5f99046"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        },
+        {
+            "description": "Pad missing net given by schematic (unconnected-(U4-NC-Pad8))",
+            "items": [
+                {
+                    "description": "Pad 8 [<no net>] of U4 on F.Cu",
+                    "pos": {
+                        "x": 43.165,
+                        "y": 42.755
+                    },
+                    "uuid": "48748b91-830c-56fd-b604-b1ac5ab823f4"
+                }
+            ],
+            "severity": "warning",
+            "type": "net_conflict"
+        }
+    ],
+    "source": "i2c_sensor_node.kicad_pcb",
+    "unconnected_items": [],
+    "violations": []
+}

@@ -63,7 +63,7 @@
     "ssh_key": ""
   },
   "meta": {
-    "filename": "i2c_sensor_node.kicad_prl",
+    "filename": "i2c_sensor_node.kicadroutingtools.kicad_prl",
     "version": 5
   },
   "net_inspector_panel": {

@@ -6,3 +6,171 @@
   (condition "A.Pad_Type == 'NPTH, mechanical'"))
 (rule "manufacturer copper to hole"
   (constraint hole_clearance (min 0.2mm)))
+(rule "voltage +3V3 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName != '+3V3' && B.NetName != '+5V_PROT' && B.NetName != 'BRIDGE_TXD' && B.NetName != 'DTR_N' && B.NetName != 'GND' && B.NetName != 'RTS_N'"))
+(rule "voltage +3V3 to +5V_PROT clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == '+5V_PROT'"))
+(rule "voltage +3V3 to BRIDGE_TXD clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'BRIDGE_TXD'"))
+(rule "voltage +3V3 to DTR_N clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'DTR_N'"))
+(rule "voltage +3V3 to GND clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'GND'"))
+(rule "voltage +3V3 to RTS_N clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'RTS_N'"))
+(rule "voltage +3V3 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName != '+3V3' && B.NetName != '+5V_PROT' && B.NetName != 'BRIDGE_TXD' && B.NetName != 'DTR_N' && B.NetName != 'GND' && B.NetName != 'RTS_N'"))
+(rule "voltage +3V3 to +5V_PROT clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == '+5V_PROT'"))
+(rule "voltage +3V3 to BRIDGE_TXD clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'BRIDGE_TXD'"))
+(rule "voltage +3V3 to DTR_N clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'DTR_N'"))
+(rule "voltage +3V3 to GND clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'GND'"))
+(rule "voltage +3V3 to RTS_N clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'RTS_N'"))
+(rule "voltage +5V_PROT clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+5V_PROT' && B.NetName != '+3V3' && B.NetName != '+5V_PROT' && B.NetName != 'BRIDGE_TXD' && B.NetName != 'DTR_N' && B.NetName != 'GND' && B.NetName != 'RTS_N'"))
+(rule "voltage +5V_PROT to BRIDGE_TXD clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+5V_PROT' && B.NetName == 'BRIDGE_TXD'"))
+(rule "voltage +5V_PROT to DTR_N clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+5V_PROT' && B.NetName == 'DTR_N'"))
+(rule "voltage +5V_PROT to GND clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+5V_PROT' && B.NetName == 'GND'"))
+(rule "voltage +5V_PROT to RTS_N clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+5V_PROT' && B.NetName == 'RTS_N'"))
+(rule "voltage +5V_PROT clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+5V_PROT' && B.NetName != '+3V3' && B.NetName != '+5V_PROT' && B.NetName != 'BRIDGE_TXD' && B.NetName != 'DTR_N' && B.NetName != 'GND' && B.NetName != 'RTS_N'"))
+(rule "voltage +5V_PROT to BRIDGE_TXD clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+5V_PROT' && B.NetName == 'BRIDGE_TXD'"))
+(rule "voltage +5V_PROT to DTR_N clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+5V_PROT' && B.NetName == 'DTR_N'"))
+(rule "voltage +5V_PROT to GND clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+5V_PROT' && B.NetName == 'GND'"))
+(rule "voltage +5V_PROT to RTS_N clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+5V_PROT' && B.NetName == 'RTS_N'"))
+(rule "voltage BRIDGE_TXD clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'BRIDGE_TXD' && B.NetName != '+3V3' && B.NetName != '+5V_PROT' && B.NetName != 'BRIDGE_TXD' && B.NetName != 'DTR_N' && B.NetName != 'GND' && B.NetName != 'RTS_N'"))
+(rule "voltage BRIDGE_TXD to DTR_N clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'BRIDGE_TXD' && B.NetName == 'DTR_N'"))
+(rule "voltage BRIDGE_TXD to GND clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'BRIDGE_TXD' && B.NetName == 'GND'"))
+(rule "voltage BRIDGE_TXD to RTS_N clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'BRIDGE_TXD' && B.NetName == 'RTS_N'"))
+(rule "voltage BRIDGE_TXD clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'BRIDGE_TXD' && B.NetName != '+3V3' && B.NetName != '+5V_PROT' && B.NetName != 'BRIDGE_TXD' && B.NetName != 'DTR_N' && B.NetName != 'GND' && B.NetName != 'RTS_N'"))
+(rule "voltage BRIDGE_TXD to DTR_N clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'BRIDGE_TXD' && B.NetName == 'DTR_N'"))
+(rule "voltage BRIDGE_TXD to GND clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'BRIDGE_TXD' && B.NetName == 'GND'"))
+(rule "voltage BRIDGE_TXD to RTS_N clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'BRIDGE_TXD' && B.NetName == 'RTS_N'"))
+(rule "voltage DTR_N clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'DTR_N' && B.NetName != '+3V3' && B.NetName != '+5V_PROT' && B.NetName != 'BRIDGE_TXD' && B.NetName != 'DTR_N' && B.NetName != 'GND' && B.NetName != 'RTS_N'"))
+(rule "voltage DTR_N to GND clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'DTR_N' && B.NetName == 'GND'"))
+(rule "voltage DTR_N to RTS_N clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'DTR_N' && B.NetName == 'RTS_N'"))
+(rule "voltage DTR_N clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'DTR_N' && B.NetName != '+3V3' && B.NetName != '+5V_PROT' && B.NetName != 'BRIDGE_TXD' && B.NetName != 'DTR_N' && B.NetName != 'GND' && B.NetName != 'RTS_N'"))
+(rule "voltage DTR_N to GND clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'DTR_N' && B.NetName == 'GND'"))
+(rule "voltage DTR_N to RTS_N clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'DTR_N' && B.NetName == 'RTS_N'"))
+(rule "voltage GND clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.17mm))
+  (condition "A.NetName == 'GND' && B.NetName != '+3V3' && B.NetName != '+5V_PROT' && B.NetName != 'BRIDGE_TXD' && B.NetName != 'DTR_N' && B.NetName != 'GND' && B.NetName != 'RTS_N'"))
+(rule "voltage GND to RTS_N clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'RTS_N'"))
+(rule "voltage GND clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.17mm))
+  (condition "A.NetName == 'GND' && B.NetName != '+3V3' && B.NetName != '+5V_PROT' && B.NetName != 'BRIDGE_TXD' && B.NetName != 'DTR_N' && B.NetName != 'GND' && B.NetName != 'RTS_N'"))
+(rule "voltage GND to RTS_N clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'RTS_N'"))
+(rule "voltage RTS_N clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'RTS_N' && B.NetName != '+3V3' && B.NetName != '+5V_PROT' && B.NetName != 'BRIDGE_TXD' && B.NetName != 'DTR_N' && B.NetName != 'GND' && B.NetName != 'RTS_N'"))
+(rule "voltage RTS_N clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'RTS_N' && B.NetName != '+3V3' && B.NetName != '+5V_PROT' && B.NetName != 'BRIDGE_TXD' && B.NetName != 'DTR_N' && B.NetName != 'GND' && B.NetName != 'RTS_N'"))
