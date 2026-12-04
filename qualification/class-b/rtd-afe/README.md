@@ -1,10 +1,9 @@
 # PT100 4-wire RTD analog front end (SYN-363)
 
-Status: design, placement and a FreeRouting route that is **untrusted and not
-release-ready**. The committed evidence is historical (source revision
-`01a77d54`); on default settings the export ends `validation_failed` with 12
-blocking return-via findings. The board is **not fabricated and not tested on
-hardware**. The
+Status: design, placement and a FreeRouting route that **re-routes clean on
+`main`**: KiCad DRC 0 errors, 0 warnings, 0 unconnected items on default
+settings, regenerated on 2026-12-04, and re-routed in CI by the qualification
+matrix. The board is **not fabricated and not tested on hardware**. The
 SI/PI/RF review is being carried out by the designated reviewer; the automated
 evidence and the open items are in [QUALIFICATION.md](QUALIFICATION.md). The
 analog accuracy has not been measured, and several sourcing and decoupling items
@@ -34,7 +33,7 @@ QUALIFICATION.md are closed.
 - L2 600 ohm at 100 MHz ferrite bead isolates +3V3A for U1 and U3.
 - Four M2.5 non-plated mounting holes at (6, 3.5), (39, 3.5), (6, 40.7) and
   (39, 40.7) mm.
-- 40.1 x 44.2 mm rectangular board, 1772 mm², 4 layers, 1.586 mm declared
+- 40.0 x 44.2 mm rectangular board, 1768 mm², 4 layers, 1.586 mm declared
   stackup (1.6 mm nominal FR4). Board source `rtd_afe.synth`, placement sidecar
   `rtd_afe.placement.layout.toml` (board millimetres). The schematic has no
   sidecar; the compiler lays it out by group.
@@ -73,19 +72,17 @@ One GND plane on all four copper layers. There is no AGND/DGND split and no tie
 resistor. The ADC's AVSS, AVSS_SW, REFN0, REFCOM, exposed pad, DGND pin (14) and
 CLK pin (17) return to the same plane as the MCU, flash, USB and LDO. `check.sh`
 asserts with pcbnew that the board has `GND` and no `AGND` or `DGND` net. Issue
-#363 asked for an AGND/DGND split; the issue owner has not signed off on this
-deviation. The return-via advisories on the digital nets are listed in
+#363 asked for an AGND/DGND split; the issue owner signed off on the single
+plane instead (2026-12-04). The return-via advisories on the digital nets are listed in
 QUALIFICATION.md for the SI review.
 
 ## Placement and routing
 
-Status: routed with FreeRouting 2.4.1 on Java 25, KiCad 10.0.7, Synth at the
-worktree this directory was exported from (source revision 01a77d54). The board
-was produced with this branch's opt-in fine-pitch return-via relaxation
-(`--fine-pitch-return-via-advisory`, needs SI-review sign-off, not given). On
-default settings it ends `validation_failed` with 12 blocking return-via
-findings, so the board is untrusted and not release-ready (see
-QUALIFICATION.md). The route is under review by the designated reviewer.
+Status: routed with FreeRouting 2.4.1 (the version CI pins) on OpenJDK 27,
+KiCad 10.0.8, Synth from `main` with this board's sources; `release.json` names
+the source commit. Default settings, no return-via relaxation. FreeRouting is
+deterministic here: the same sources gave the same board on repeated runs. The
+route is under review by the designated reviewer.
 
 - Analog left, digital right, packed rather than spread. The input chain is J2
   at (14.8, 41.7) mm, the RC filter just above it and U1 at (12, 25.1) mm. The
@@ -94,37 +91,38 @@ QUALIFICATION.md). The route is under review by the designated reviewer.
   (19.8, 14) mm, with R_CC2 at (21, 11.5) mm. The digital core is U2 at
   (28, 29.6) mm, U4 at (22, 19) mm and Y1 at (28, 36.3) mm. U5 is at
   (36.5, 10.5) mm and J3 at (28, 41.7) mm on the bottom edge.
-- The outline is fitted to the placement: 40.1 x 44.2 mm, 1772 mm². The largest
+- The outline is fitted to the placement: 40.0 x 44.2 mm, 1768 mm². The largest
   bare rectangle was 7 x 8 mm (56 mm²) on the earlier route (not re-measured after the C_IO, L1 and U4 moves), down from 19 x 19 mm (361 mm²) on the
   50.1 x 44.1 mm rectangle. The board is not a scaled copy: the groups were
-  re-packed, so the RTD and AIN lengths changed (RTD_FP 16.78 mm, AIN1
-  12.39 mm, AIN2 13.55 mm) and VREF is 37.85 mm of track on F.Cu in the current
+  re-packed, so the RTD and AIN lengths changed (RTD_FP 16.51 mm, AIN1
+  12.18 mm, AIN2 13.52 mm) and VREF is 37.95 mm of track on F.Cu in the current
   route, still with C_RV at REFP0.
 - J2 and J3 are both at y = 41.7 mm; their bodies end about 0.71 mm from the
-  bottom edge. J1 is at (22.55, 6.0) mm, centred on the 40.1 mm top edge and
-  1.27 mm from it. The extra 1 mm of height over the first compact pass gives
+  bottom edge. J1's body is centred on the 40.0 mm top edge (body centre
+  x = 22.55 mm), 1.27 mm from it. The sidecar pins footprint origins, which is
+  how `main` reads it; J1, J2, J3 and R_DP have origins off their body centre. The extra 1 mm of height over the first compact pass gives
   U2's top-row escapes room; that is what makes the centred connector route
   without an untied GND fragment.
-- The sidecar carries a plain rectangular `[[outline]]` (x 2.50..42.59,
-  y -0.01..44.21); there is no notch and no post-export cut.
+- The sidecar carries a plain rectangular `[[outline]]` (x 2.50..42.50,
+  y -0.01..44.20); there is no notch and no post-export cut.
+- U1's CLK pin (17), strapped to GND, is tied by a sidecar GND via under the
+  package at (13.54, 23.65) mm; without it the pad's F.Cu fill is cut off
+  between the +3V3 and RESET escapes.
 - The RTD/input nets and VREF are on F.Cu only, with no layer change. QSPI is
-  mostly on F.Cu, with SD1/SD2 changing layer. SPI_SCK/MOSI/MISO/CS, USB_DN and
-  some ADC-control nets change layers; see the SI findings below.
-- 389 track segments, 89 vias (60 on GND, 29 signal), 688.4 mm of track. Six of
-  the vias are the compact 0.46/0.20 mm size; the rest are 0.6/0.3 mm. 40 nets,
-  0 open. The router imported 71 of the vias; the others are not
-  router-imported (source stitching and repair vias).
-- One via sits inside a pad (C_DV.2, at (16.138, 22.835) mm). `release.json`
-  lists it as a fabrication note: order with filled and capped vias.
-- `kicad-cli pcb drc --severity-all --refill-zones`: 0 errors, 47 warnings (all `lib_footprint_mismatch`: the exported footprints differ from KiCad 10's library
-  copies), 0 unconnected items. `pcbnew.LoadBoard` reopens the board and `check.sh` confirms
-  one GND plane with no AGND or DGND net.
-- Synth's signal-integrity pass, with the fine-pitch relaxation on (default
-  settings: 12 blocking return-via findings): 12 non-blocking findings, 11 `W-SYNTH-DRC-016`
-  layer changes with no ground-return via within 0.80 mm (advisories, see
-  QUALIFICATION.md) and 1 parallel-run finding (SPI_MISO and ADC_DRDY, 3.5 mm on
-  B.Cu, 0.203 mm apart). No RTD, AIN or VREF net is flagged.
-- Silkscreen: no DRC warning (the C_DVB label was moved inboard by hand, see `QUALIFICATION.md`). U1 has a hard label override at (16, 30.6) mm;
+  mostly on F.Cu, with SS/SD1/SD2 changing layer. SPI_SCK/MOSI/MISO/CS, USB_DN,
+  XOUT and some ADC-control nets change layers; see the SI findings below.
+- 422 track segments, 93 vias (60 on GND, 33 signal), 705.2 mm of track. 83
+  vias are 0.6/0.3 mm, 8 the compact 0.46/0.20 mm and 2 are 0.8/0.4 mm. 40 nets,
+  0 open. No via sits inside a pad.
+- `kicad-cli pcb drc --severity-all --refill-zones`: 0 errors, 0 warnings, 0
+  unconnected items. The schematic and board carry identical connectivity, pad
+  by pad. `pcbnew.LoadBoard` reopens the board and `check.sh` confirms one GND
+  plane with no AGND or DGND net.
+- Synth's signal-integrity pass, on default settings: 5 non-blocking findings,
+  3 `W-SYNTH-DRC-016` layer changes with no ground-return via within 0.80 mm
+  (SPI_SCK, SPI_MISO, ADC_DRDY) and 2 parallel runs (SPI_SCK/ADC_RESET_N 5.4 mm
+  on B.Cu; XOUT_R/+3V3 2.3 mm on F.Cu). No RTD, AIN or VREF net is flagged.
+- Silkscreen: no DRC warning (the C_DVB label is placed inboard by the sidecar). U1 has a hard label override at (16, 30.6) mm;
   29 passives/TVS and H1/H2/H3/J1/J3 have their reference label hidden because
   the compact refdes field has no clear spot. Their refdes remain in the BOM, PnP and
   schematic; the full list is in QUALIFICATION.md.
@@ -144,8 +142,8 @@ result, renders the 3D views, and loads the board in pcbnew to check that it has
 one GND plane. The relaxation is opt-in: `check.sh` passes
 `--fine-pitch-return-via-advisory` only when run with
 `FINE_PITCH_RETURN_VIA_ADVISORY=1`; the committed evidence was produced with it
-on (SI sign-off not given). Without it the script reports the blocking result
-and does not replace the evidence. It needs `tools/freerouting/freerouting-2.4.1.jar` and
+off. If any check fails, the script reports it and does not replace the
+evidence. It needs `tools/freerouting/freerouting-2.4.1.jar` and
 `tools/jre25/` (both git-excluded; symlink them from a configured Synth
 worktree).
 
@@ -153,22 +151,20 @@ Current result:
 
 | Check | Result |
 | --- | --- |
-| KiCad DRC (errors / warnings / unconnected) | 0 / 47 / 0 |
+| KiCad DRC (errors / warnings / unconnected) | 0 / 0 / 0 |
+| Schematic/board connectivity | identical, 181 pads in 40 nets |
 | pcbnew reopen | OK |
 | Ground | one GND plane; no AGND or DGND net |
 | KiCad ERC (errors / warnings) | 0 / 1 |
 | Synth routing state | routed, 0 open nets |
 | Synth release | `production_status: production`, `release_ready: true` (router/export gates only; not a fab approval, see `gate_scope`) |
-| Synth SI findings | 12, none blocking (11 `W-SYNTH-DRC-016` advisories, 1 parallel run) |
+| Synth SI findings | 5, none blocking (3 `W-SYNTH-DRC-016`, 2 `W-SYNTH-DRC-013`) |
+| Qualification matrix | `rtd-afe` row runs and passes |
 
-The ERC warning and all 47 DRC warnings are library-comparison warnings,
-not connectivity errors. The embedded REF5025ID symbol differs from the installed
-library copy. The 47 are `lib_footprint_mismatch`: Synth's exporter
-now redraws each footprint's reference label at 0.8 mm with an 0.18 mm stroke
-and trims silkscreen that would clip a pad or via, so the embedded footprint
-differs from the `Resistor_SMD`/`Capacitor_SMD` library copy. No copper, pad or
-drill is changed. The exported schematic embeds its own symbols and the
-netlist/PCB parity is clean. This disposition has not been reviewed by a human.
+The ERC warning is a library-comparison warning, not a connectivity error: the
+embedded REF5025ID symbol differs from the installed library copy. KiCad's
+schematic-parity check lists 78 naming and field items, none of them a
+connection; they are dispositioned in QUALIFICATION.md.
 
 ## Committed artifacts
 
@@ -184,12 +180,14 @@ netlist/PCB parity is clean. This disposition has not been reviewed by a human.
 - `check.sh`: the acceptance check above.
 - `SHA256SUMS`: hashes of the artifacts.
 
-The committed `kicad/`, `reports/`, `images/` and `SHA256SUMS` are historical output from source revision 01a77d54; the current tree does not route, so they are not reproducible from head (see QUALIFICATION.md, Reproducibility). `reports/release.json` (production, `release_ready: true`, reviewers all `reviewed`) is generated output from that revision and does not reflect the PR status (untrusted, `release_ready: false`, crystal unreviewed). `kicad/bom.csv` is historical and predates the source pins (C_D, L1, Y1).
+The committed `kicad/`, `reports/` and `images/` were regenerated by `check.sh`
+from this tree; `reports/release.json` names the source commit, and
+`kicad/bom.csv` carries the source pins (C_D, L1, Y1 included).
 
 The reports are as the commands produce them, except that `check.sh` rewrites
-the checkout path in `release.json`, `rtd_afe.routing.json` and `rtd_afe.net` to
-a repository-relative one and stamps `source_revision` from the checked-out
-commit. `release.json` is Synth's own format (`synth.release.v1`); its
+the checkout path, its scratch export directory and the FreeRouting JAR path in
+`release.json`, `rtd_afe.routing.json` and `rtd_afe.net` to repository-relative
+ones and stamps `source_revision` from the checked-out commit. `release.json` is Synth's own format (`synth.release.v1`); its
 `gate_scope` says it is a router/DRC gate, not a fabrication approval or a
 component review.
 
@@ -203,8 +201,8 @@ component review.
   the source, so the C0G filter caps and the 0.1 % resistors are visible to an
   assembler. Empty cells mean the source does not declare that attribute.
 - The source declares `requires via_in_pad` and the manufacturer profile
-  `jlc-filled-via`. This route has one via inside a pad (C_DV.2), listed in
-  `release.json` as a fabrication note. JLCPCB has not accepted that process.
+  `jlc-filled-via`. This route has no via inside a pad, but a re-route can bring
+  one back, and JLCPCB has not accepted that process.
 - There are no test points. The 12-pad set (rails, reference, USB and SWD) was
   tried on the earlier outline; every routing attempt left GND islands. The
   top-left area it used now holds the reference cluster.
@@ -220,11 +218,12 @@ component review.
   register map, USB descriptors and calibration are all unwritten/untested.
 - Synth has no free-text silkscreen primitive, so the board name and revision
   are not on the copper. Header pin functions are not labelled on the silk.
-- The board is 40.1 x 44.2 mm (1772 mm²), down from the 50.1 x 44.1 mm
+- The board is 40.0 x 44.2 mm (1768 mm²), down from the 50.1 x 44.1 mm
   rectangle and the earlier 63.1 x 51.1 mm. The floorplan packs the analog chain
   and reference at the left and the MCU/flash/crystal and USB at the right, with
   the groups interlocking vertically instead of sitting in two sparse columns.
-  It is one successful FreeRouting run, not a proven densest layout.
+  It is not a proven densest layout, and the route is sensitive to small
+  placement changes (see QUALIFICATION.md, Re-route on main).
 - The sidecar carries a plain rectangular `[[outline]]`, not a notch; the
   exporter reproduces it without a post-export cut.
 - 29 passives/TVS and H1/H2/H3/J1/J3 have their reference label hidden because
@@ -239,8 +238,8 @@ component review.
 - L1 is pinned to Sunlord MPL2012S3R3MHT (C98331, 0805); its DCR and saturation current are not checked against the RP2350 datasheet. The Pi-recommended Abracon AOTA-B201610S3R3-101-T (C42411119) does not fit the 0805 footprint.
 - C_D is X7R 0603 (C14663), not C0G: no 0603 C0G 100 nF is stocked. A 1206 C0G part (C170182) broke routing and was reverted.
 - Y1 is pinned to C2449814 (exact MPN).
-- Issue #363 asked for an AGND/DGND split; this board uses one GND plane and the
-  issue owner has not signed off on the deviation.
+- Issue #363 asked for an AGND/DGND split; this board uses one GND plane, which
+  the issue owner signed off on (2026-12-04).
 - No GitHub issue numbers are linked for the Synth defects listed in
   QUALIFICATION.md.
 - The mounting holes leave 2.15 to 2.24 mm of material around a 2.7 mm hole, the ISO 273 fine clearance for M2.5.

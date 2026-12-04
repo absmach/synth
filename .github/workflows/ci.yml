@@ -239,6 +239,14 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-routing-engines-
 
+      # FreeRouting 2.4.1 is built for Java 25 (class-file version 69); the
+      # runner's default Java 17 cannot load it.
+      - name: Install the Java runtime FreeRouting needs
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+
       - name: Install the routing engines the corpus records
         run: scripts/setup-routing-engines.sh
 

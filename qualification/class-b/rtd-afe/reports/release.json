@@ -1,8 +1,8 @@
 {
   "schema_version": "synth.release.v1",
-  "tool_version": "synth-cli 0.1.1",
+  "tool_version": "synth-cli 0.1.6",
   "input": "qualification/class-b/rtd-afe/rtd_afe.synth",
-  "source_revision": "01a77d545c2ebab2d85a31b2ceff24ebcd1feacf",
+  "source_revision": "e014b15791dd877f1b4599eff1e70be6ebfc1fea",
   "fab_requested": true,
   "production_status": "production",
   "release_ready": true,
@@ -112,74 +112,36 @@
     "engine": "freerouting",
     "engine_version": "freerouting-2.4.1.jar",
     "state": "routed",
-    "input_hash": "abc91eecd10c5bd9b576dd8cc22d2cde488556172cdacb335d88c5cae58f2085",
-    "run_record": "qualification/class-b/rtd-afe/kicad/rtd_afe.routing.json",
-    "fabrication_notes": [
-      "via at (16.138, 22.835) mm C_DV.2: via-in-pad, order with filled and capped vias"
-    ]
+    "input_hash": "31e91c9f170bd39e9a9fc08100e7cb47bcc25cc1f5b747da1e71ef83f56bf781",
+    "run_record": "qualification/class-b/rtd-afe/kicad/rtd_afe.routing.json"
   },
   "signal_integrity": {
     "blocking": 0,
-    "warnings": 12,
+    "warnings": 5,
     "findings": [
       {
         "code": "W-SYNTH-DRC-013",
-        "message": "nets 10 and 11 run parallel for 3.5 mm on B.Cu 0.203 mm apart, within a dielectric height; risk of crosstalk",
+        "message": "nets 9 and 13 run parallel for 5.4 mm on B.Cu 0.196 mm apart, within a dielectric height; risk of crosstalk",
+        "blocking": false
+      },
+      {
+        "code": "W-SYNTH-DRC-013",
+        "message": "nets 16 and 33 run parallel for 2.3 mm on F.Cu 0.168 mm apart, within a dielectric height; risk of crosstalk",
         "blocking": false
       },
       {
         "code": "W-SYNTH-DRC-016",
-        "message": "net 7 changes layers at (23.41, 28.63) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+        "message": "net 9 changes layers at (22.81, 27.57) mm with no ground return via within 1.00 mm, so the return current has to jump reference planes",
         "blocking": false
       },
       {
         "code": "W-SYNTH-DRC-016",
-        "message": "net 9 changes layers at (22.69, 27.91) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+        "message": "net 10 changes layers at (13.50, 25.28) mm with no ground return via within 1.00 mm, so the return current has to jump reference planes",
         "blocking": false
       },
       {
         "code": "W-SYNTH-DRC-016",
-        "message": "net 10 changes layers at (23.41, 27.08) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
-        "blocking": false
-      },
-      {
-        "code": "W-SYNTH-DRC-016",
-        "message": "net 11 changes layers at (15.49, 24.64) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
-        "blocking": false
-      },
-      {
-        "code": "W-SYNTH-DRC-016",
-        "message": "net 11 changes layers at (23.08, 30.50) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
-        "blocking": false
-      },
-      {
-        "code": "W-SYNTH-DRC-016",
-        "message": "net 12 changes layers at (14.32, 29.00) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
-        "blocking": false
-      },
-      {
-        "code": "W-SYNTH-DRC-016",
-        "message": "net 12 changes layers at (23.47, 29.71) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
-        "blocking": false
-      },
-      {
-        "code": "W-SYNTH-DRC-016",
-        "message": "net 13 changes layers at (25.54, 29.05) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
-        "blocking": false
-      },
-      {
-        "code": "W-SYNTH-DRC-016",
-        "message": "net 26 changes layers at (23.76, 7.95) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
-        "blocking": false
-      },
-      {
-        "code": "W-SYNTH-DRC-016",
-        "message": "net 31 changes layers at (27.96, 27.12) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
-        "blocking": false
-      },
-      {
-        "code": "W-SYNTH-DRC-016",
-        "message": "net 36 changes layers at (25.86, 30.42) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+        "message": "net 11 changes layers at (15.32, 24.50) mm with no ground return via within 1.00 mm, so the return current has to jump reference planes",
         "blocking": false
       }
     ]
