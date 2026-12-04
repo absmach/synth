@@ -53,6 +53,14 @@ skip_reason = "the release verdict is not established on this branch: the source
 rationale = "12 V power entry through a polyfuse, TVS and reverse-polarity PFET into an MP2307 buck, a load switch and an AMS1117. Two copper layers, 84 parts, no microcontroller. The parts the shipped registry does not carry are in the row's reproduce/user-registry."
 
 [[board]]
+id = "irrigation-controller"
+path = "qualification/class-a/irrigation-controller/irrigation_controller.synth"
+class = "A"
+status = "experimental"
+skip_reason = "not run by this job: the committed package comes from a build of PR 545 plus PR 567 with a hand-written placement sidecar and has not been rebuilt on main, so no verdict is asserted here."
+rationale = "Two-zone irrigation controller: 12 V in, ideal-diode reverse-polarity stage, MP2307 buck to 3.3 V, STM32G030 with SWD and a 32.768 kHz crystal, two valve drivers with current shunts, soil, flow and I2C sensor inputs. Two copper layers, 84 parts, 56 x 54 mm. See its README for what is and is not claimed."
+
+[[board]]
 id = "buck"
 path = "qualification/class-b/buck/buck.synth"
 class = "B"

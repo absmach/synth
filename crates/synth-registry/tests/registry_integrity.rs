@@ -72,6 +72,12 @@ fn diodes_number_pins_like_kicad() {
 
     let mut checked = 0;
     for (_, part) in registry.iter() {
+        // KiCad's 1 = cathode, 2 = anode convention is for diode symbols.
+        // Controllers such as the LM74700-Q1 name sense pins ANODE and
+        // CATHODE but are numbered by their own datasheets.
+        if !matches!(part.kind.as_str(), "diode" | "led") {
+            continue;
+        }
         let number_of = |name: &str| {
             part.pins
                 .iter()
