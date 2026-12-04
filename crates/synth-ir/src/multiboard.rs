@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use synth_diagnostics::{Diagnostic, DiagnosticBuilder, Severity};
 
 use crate::board::{Board, ComponentId, PinId};
-use crate::power_domains::{infer_power_domains, PowerDomainKind};
+use crate::power_domains::{PowerDomainKind, infer_power_domains};
 
 /// Mapping definition connecting a single pin on one board to a pin on another board.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -65,7 +65,12 @@ impl MultiBoardProject {
     /// that every pin of a mapped connector appears exactly once, and that the
     /// two pins sit in compatible voltage domains. It is a structural check of
     /// the mapping, not an electrical simulation.
+    ///
+    /// # Panics
+    ///
+    /// Never in practice: the `expect`s follow a check that both components exist.
     #[must_use]
+    #[allow(clippy::too_many_lines)]
     pub fn validate_multiboard_system(&self) -> MultiBoardValidationResult {
         let mut matched_pins = 0;
         let mut diagnostics = Vec::new();
@@ -353,7 +358,7 @@ fn pin_index(component: &crate::board::Component, pin: &str) -> Option<PinId> {
         .map(|index| PinId(index as u32))
 }
 
-fn pin_name<'a>(component: &'a crate::board::Component, pin: PinId) -> Option<&'a str> {
+fn pin_name(component: &crate::board::Component, pin: PinId) -> Option<&str> {
     component
         .part
         .as_ref()?
@@ -366,6 +371,7 @@ fn pin_name<'a>(component: &'a crate::board::Component, pin: PinId) -> Option<&'
 ///
 /// Returns a human-readable reason when the domains cannot be the same
 /// signal. Unknown domains are left alone: the check refuses to guess.
+#[allow(clippy::too_many_arguments)]
 fn domain_conflict(
     from_board: &Board,
     from_domains: &crate::power_domains::PowerDomainMap,
@@ -378,6 +384,7 @@ fn domain_conflict(
 ) -> Option<String> {
     let from = net_domain(from_board, from_domains, from_component, from_pin)?;
     let to = net_domain(to_board, to_domains, to_component, to_pin)?;
+    #[allow(clippy::match_same_arms)]
     let mismatch = match (from, to) {
         (PowerDomainKind::Unknown, _) | (_, PowerDomainKind::Unknown) => false,
         (PowerDomainKind::Ground, PowerDomainKind::Ground) => false,
