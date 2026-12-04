@@ -12,6 +12,9 @@ width_mm = 2.6
 height_mm = 2.6
 courtyard_margin_mm = 0.25
 
+# Reviewed 2026-12-04 against NXP PCF85063A Rev. 7.3 (14 July 2026): DFN2626-10 pin table (Table 3),
+# VDD 0.9 V to 5.5 V. max_current_ma 1.0 is a generous ceiling; the datasheet gives supply current in nA to uA.
+# LCSC C404360 is the PCF85063ATL/1,118.
 [operating_conditions]
 min_voltage_v = 0.9
 max_voltage_v = 5.5
@@ -81,4 +84,5 @@ electrical_type = "passive"
 source = "authored"
 datasheet_url = "https://www.nxp.com/docs/en/data-sheet/PCF85063A.pdf"
 revision = "Rev. 7.3, 2026-07-14"
-reviewed_by = ""
+reviewed_by = "Steve Munene"
+reviewed_at = "2026-12-04"
