@@ -8,9 +8,14 @@
 //! (`by kind`); an unresolved part carries no role and is recorded as an
 //! assumption instead of being guessed.
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
-use synth_ir::{Board, Component, ComponentId};
+use synth_geometry::{Point, nm_to_mm};
+use synth_ir::{Board, Component, ComponentId, recognize_clusters};
 use synth_registry::PinCapability;
+
+use crate::Placement;
 
 /// A placed part's role in the guides' keep-apart rules.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -192,4 +197,181 @@ pub fn is_switching_converter(component: &Component) -> bool {
         .as_ref()
         .map_or_default(|part| part.id.0.to_ascii_lowercase());
     id.contains("buck") || id.contains("boost") || id.contains("dcdc") || id.contains("dc_dc")
+}
+
+/// The closest pair the guides keep apart, in millimetres.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Separation {
+    /// The role-bearing part of the pair.
+    pub component: ComponentId,
+    /// The role that made it a candidate.
+    pub role: PartRole,
+    pub evidence: RoleEvidence,
+    /// The other part, and its role when it has one (a mounting hole has none).
+    pub other: ComponentId,
+    pub other_role: Option<PartRole>,
+    pub other_evidence: Option<RoleEvidence>,
+    pub distance_mm: f64,
+}
+
+/// Closest `Noisy` part to a `Sensitive` part in another group or cluster.
+#[must_use]
+pub fn closest_noise_pair(
+    board: &Board,
+    placement: &Placement,
+    roles: &RoleClassification,
+) -> Option<Separation> {
+    closest_apart_pair(
+        board,
+        placement,
+        roles,
+        PartRole::Noisy,
+        Some(PartRole::Sensitive),
+    )
+}
+
+/// Closest `Hot` part to a `TempSensitive` part in another group or cluster.
+#[must_use]
+pub fn closest_thermal_pair(
+    board: &Board,
+    placement: &Placement,
+    roles: &RoleClassification,
+) -> Option<Separation> {
+    closest_apart_pair(
+        board,
+        placement,
+        roles,
+        PartRole::Hot,
+        Some(PartRole::TempSensitive),
+    )
+}
+
+/// Closest `StressSensitive` part to a mounting hole.
+#[must_use]
+pub fn closest_stress_pair(
+    board: &Board,
+    placement: &Placement,
+    roles: &RoleClassification,
+) -> Option<Separation> {
+    closest_apart_pair(board, placement, roles, PartRole::StressSensitive, None)
+}
+
+/// The closest pair with `first` on one side and `second` (or a mounting
+/// hole, when `second` is `None`) on the other, across group and cluster
+/// boundaries.
+fn closest_apart_pair(
+    board: &Board,
+    placement: &Placement,
+    roles: &RoleClassification,
+    first: PartRole,
+    second: Option<PartRole>,
+) -> Option<Separation> {
+    let (territory, cluster_of) = territories(board);
+    let centre = |id: ComponentId| {
+        placement
+            .components
+            .iter()
+            .find(|placed| placed.id == id)
+            .map(|placed| placed.center)
+    };
+    let is_second = |component: &Component| match second {
+        Some(role) => roles.has(component.id, role),
+        None => component.kind == "mounting_hole",
+    };
+
+    let mut best: Option<Separation> = None;
+    for (index, a) in board.components.iter().enumerate() {
+        for b in &board.components[index + 1..] {
+            if !apart(a.id, b.id, &territory, &cluster_of) {
+                continue;
+            }
+            let (head, tail) = if roles.has(a.id, first) && is_second(b) {
+                (a, b)
+            } else if roles.has(b.id, first) && is_second(a) {
+                (b, a)
+            } else {
+                continue;
+            };
+            let (Some(head_centre), Some(tail_centre)) = (centre(head.id), centre(tail.id)) else {
+                continue;
+            };
+            let distance_mm = centre_distance_mm(head_centre, tail_centre);
+            if best.is_none_or(|pair| distance_mm < pair.distance_mm) {
+                let other_role = second.and_then(|role| {
+                    roles
+                        .evidence(tail.id, role)
+                        .map(|evidence| (role, evidence))
+                });
+                best = Some(Separation {
+                    component: head.id,
+                    role: first,
+                    evidence: roles
+                        .evidence(head.id, first)
+                        .expect("the head carries the role it was chosen for"),
+                    other: tail.id,
+                    other_role: other_role.map(|(role, _)| role),
+                    other_evidence: other_role.map(|(_, evidence)| evidence),
+                    distance_mm,
+                });
+            }
+        }
+    }
+    best
+}
+
+/// Each component's group-or-cluster territory, and the cluster it belongs
+/// to. Two parts in one cluster are never measured against each other.
+fn territories(board: &Board) -> (HashMap<ComponentId, String>, HashMap<ComponentId, usize>) {
+    let clusters = recognize_clusters(board);
+    let mut cluster_of = HashMap::new();
+    for (index, cluster) in clusters.iter().enumerate() {
+        cluster_of.insert(cluster.anchor, index);
+        for member in &cluster.members {
+            cluster_of.insert(member.component, index);
+        }
+    }
+    let mut territory = HashMap::new();
+    for component in &board.components {
+        let name = if let Some(group) = component.group.as_deref() {
+            format!("group:{group}")
+        } else if let Some(index) = cluster_of.get(&component.id) {
+            let anchor = clusters[*index].anchor;
+            board
+                .component(anchor)
+                .and_then(|anchor| anchor.group.as_deref())
+                .map_or_else(
+                    || format!("cluster:{}", anchor.0),
+                    |group| format!("group:{group}"),
+                )
+        } else {
+            format!("part:{}", component.id.0)
+        };
+        territory.insert(component.id, name);
+    }
+    (territory, cluster_of)
+}
+
+/// Whether two parts sit in different territories and no one cluster.
+fn apart(
+    a: ComponentId,
+    b: ComponentId,
+    territory: &HashMap<ComponentId, String>,
+    cluster_of: &HashMap<ComponentId, usize>,
+) -> bool {
+    if a == b {
+        return false;
+    }
+    if let (Some(cluster_a), Some(cluster_b)) = (cluster_of.get(&a), cluster_of.get(&b))
+        && cluster_a == cluster_b
+    {
+        return false;
+    }
+    territory.get(&a) != territory.get(&b)
+}
+
+/// Centre-to-centre distance in millimetres.
+fn centre_distance_mm(a: Point, b: Point) -> f64 {
+    let dx = nm_to_mm(a.x_nm - b.x_nm);
+    let dy = nm_to_mm(a.y_nm - b.y_nm);
+    (dx * dx + dy * dy).sqrt()
 }
