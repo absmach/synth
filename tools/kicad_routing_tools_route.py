@@ -651,7 +651,6 @@ def main() -> int:
         "underpad is the one that escapes fully populated arrays.",
     )
     parser.add_argument("--escape-clearance", type=float, default=0.1)
-    parser.add_argument("--escape-track-width", type=float)
     # Packages the design declared an escape for. A failed escape fails the
     # route either way; a declared one also may not be skipped for want of
     # via-in-pad, where a geometrically selected one is skipped with a warning.
