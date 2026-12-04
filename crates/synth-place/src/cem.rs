@@ -60,7 +60,35 @@ impl CemRng {
     }
 }
 
+/// Distance an aggressor macro and a victim macro should keep. 10 mm is the
+/// only separation number the guides give.
+const ROLE_SEPARATION_NM: f64 = 10_000_000.0;
+/// Weight per nanometre short of [`ROLE_SEPARATION_NM`]. Ten times the
+/// generic macro separation, so it can beat wirelength and still act only as
+/// a seed hint under the hard hints and keepouts.
+const ROLE_SEPARATION_WEIGHT: f64 = 100.0;
+/// Opt-in flag for the role separation cost.
+const ROLE_SEPARATION_ENV: &str = "SYNTH_PLACE_CEM_ROLE_SEPARATION";
+
+/// Whether the role separation cost is enabled. Off unless the environment
+/// variable is set to anything but `0` or `false`.
+fn role_separation_enabled() -> bool {
+    std::env::var_os(ROLE_SEPARATION_ENV).is_some_and(|value| {
+        let value = value.to_string_lossy();
+        !value.is_empty() && value != "0" && !value.eq_ignore_ascii_case("false")
+    })
+}
+
 /// Compute optimal coarse macro-region hints for `board` within `usable` rect using CEM.
+///
+/// The role separation cost is off by default; set
+/// `SYNTH_PLACE_CEM_ROLE_SEPARATION=1` to enable it.
+#[must_use]
+pub fn cem_region_assign(board: &Board, usable: Rect) -> RegionAssignment {
+    cem_region_assign_with(board, usable, role_separation_enabled())
+}
+
+/// [`cem_region_assign`] with the role separation cost chosen explicitly.
 #[allow(
     clippy::missing_panics_doc,
     clippy::match_same_arms,
@@ -69,7 +97,11 @@ impl CemRng {
     clippy::cast_precision_loss,
     clippy::cast_sign_loss
 )]
-pub fn cem_region_assign(board: &Board, usable: Rect) -> RegionAssignment {
+pub fn cem_region_assign_with(
+    board: &Board,
+    usable: Rect,
+    role_separation: bool,
+) -> RegionAssignment {
     let mut hints = HashMap::new();
     let width_nm = usable.width_nm();
     let height_nm = usable.height_nm();
@@ -104,6 +136,31 @@ pub fn cem_region_assign(board: &Board, usable: Rect) -> RegionAssignment {
     if macro_ids.is_empty() {
         return RegionAssignment { hints };
     }
+
+    // Which macros radiate and which are disturbed, for the optional role
+    // separation cost below.
+    let role_sides: Vec<(ComponentId, bool, bool)> = macro_ids
+        .iter()
+        .filter_map(|id| {
+            let component = board.component(*id)?;
+            let roles = crate::roles::roles_of(component);
+            let aggressor = roles
+                .iter()
+                .any(|role| role.role == crate::roles::PartRole::Noisy);
+            let victim = roles.iter().any(|role| {
+                matches!(
+                    role.role,
+                    crate::roles::PartRole::Sensitive | crate::roles::PartRole::TempSensitive
+                )
+            });
+            Some((*id, aggressor, victim))
+        })
+        .collect();
+    let group_of = |id: ComponentId| {
+        board
+            .component(id)
+            .and_then(|component| component.group.as_deref())
+    };
 
     // Seed RNG deterministically from board topology structure
     let mut seed: u64 = 0x9e37_79b9_7f4a_7c15;
@@ -208,7 +265,33 @@ pub fn cem_region_assign(board: &Board, usable: Rect) -> RegionAssignment {
                 }
             }
 
-            let total_cost = hpwl + sep_penalty;
+            let mut role_penalty = 0.0;
+            if role_separation {
+                for (index, &(first, aggressor_first, victim_first)) in
+                    role_sides.iter().enumerate()
+                {
+                    for &(second, aggressor_second, victim_second) in &role_sides[index + 1..] {
+                        if !((aggressor_first && victim_second)
+                            || (aggressor_second && victim_first))
+                        {
+                            continue;
+                        }
+                        if let (Some(a), Some(b)) = (group_of(first), group_of(second))
+                            && a == b
+                        {
+                            continue;
+                        }
+                        let (first_x, first_y) = sample[&first];
+                        let (second_x, second_y) = sample[&second];
+                        let distance = (first_x - second_x).hypot(first_y - second_y);
+                        if distance < ROLE_SEPARATION_NM {
+                            role_penalty +=
+                                (ROLE_SEPARATION_NM - distance) * ROLE_SEPARATION_WEIGHT;
+                        }
+                    }
+                }
+            }
+            let total_cost = hpwl + sep_penalty + role_penalty;
             candidates.push((sample, total_cost));
         }
 
