@@ -674,8 +674,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C_BULK]
-x = 23.76
-y = 7.45
+x = 23.26
+y = 6.95
 rotation = 0
 source = "agent"
 priority = "hard"

@@ -1,6 +1,6 @@
 // Two-zone irrigation controller, 12 V DC in, STM32G030K8 (LQFP-32), 2-layer JLCPCB.
 // Design assumptions (not verified on hardware):
-//   Input 12 V nominal, 10.8 to 12.6 V in operation (12 V +/-5 %); the qualified maximum is 12.6 V and the TVS does not conduct up to its 13.0 V standoff. Surge requirement: at most 14 A peak (10/1000 us, 75 % of the SMAJ13A's rated 18.6 A), set by the source impedance. Each valve output is a 12 V DC solenoid, coil current at most 0.5 A (stated assumption).
+//   Input 12 V nominal, 10.8 to 12.6 V in operation (12 V +/-5 %); the qualified maximum is 12.6 V and the TVS does not conduct up to its 13.0 V standoff. Surge requirement: at most 14 A peak (10/1000 us, 75 % of the SMAJ13CA's rated 18.6 A), set by the source impedance. Each valve output is a 12 V DC solenoid, coil current at most 0.5 A (stated assumption).
 //   Protected-rail load budget 1.18 A at 12 V (two valves 1.0 A, plus 0.18 A for the buck input and flow sensor) and 1.25 A at the 13.0 V upper bound; F1 holds 1.5 A at 20 C and 1.25 A at 40 C, the qualified ambient maximum (Littelfuse 1812L150/16 temperature rerating table).
 //   Soil probes: resistive 2-electrode, 1 k to 200 k in soil. Flow meter: Hall, open-collector, 5 to 18 V supply, <= 2 kHz.
 board "irrigation_controller" {
@@ -10,7 +10,7 @@ board "irrigation_controller" {
 
   netclass "PWR12" { trace_width 0.8mm clearance 0.3mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
   netclass "PWR12_NODE" { trace_width 0.8mm clearance 0.25mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
-  // The valve rail sits behind F1 and the SMAJ13A, which clamp a surge that arrives from the supply input. They do not clamp a transient that starts at the valve or flow connectors; each valve has a flyback diode to the rail for coil kickback only. Declared protected as a stated judgement, see the README.
+  // The valve rail sits behind F1 and the SMAJ13CA, which clamp a surge that arrives from the supply input. They do not clamp a transient that starts at the valve or flow connectors; each valve has a flyback diode to the rail for coil kickback only. Declared protected as a stated judgement, see the README.
   netclass "PWR12_VALVE" { trace_width 0.8mm clearance 0.25mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow protected }
   // PWR12_IN keeps 0.2 mm because D_TVS clamps this net at 21.5 V, below the 60 V Q1 rating; the 0.2 mm is checked against the Q1 pad gap, which is 0.23 mm, so a wider rule cannot route.
   netclass "PWR12_IN" { trace_width 0.8mm clearance 0.2mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
@@ -31,16 +31,16 @@ board "irrigation_controller" {
     component U_IDEAL: regulator "lm74700_q1" { placement_hint { near: "Q1" priority: hard } }
     component C_VCAP: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U_IDEAL" priority: hard } }
     component C_VIN: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U_IDEAL" priority: hard } }
-    component D_TVS: diode "smaj13a_tvs"
-    component C_BULK: capacitor "c_electrolytic_100uf" value "100uF 25V"
+    component D_TVS: diode "smaj13ca_tvs"
+    component C_BULK: capacitor "c_electrolytic_smd_100uf_35v" value "100uF 35V"
     component TP_VIN: testpoint "testpoint_pad_1_5"
     component TP_12V: testpoint "testpoint_pad_1_5"
     notes "" {
       "J1 JST XH S2B-XH-A: pin1 VIN_12V_RAW, pin2 GND. Mate with XHP-2 housing.  Pin 1 is the +12 V pin."
       "F1 1.5 A hold PPTC, then the ideal-diode reverse-polarity stage: U_IDEAL (TI LM74700-Q1, SNOSD17G) drives Q1 (Diodes DMT6007LFG, 60 V, +/-20 V, RDS(on) 8.5 mOhm max at 4.5 V). U_IDEAL ANODE and EN sit on VIN_FUSED with the Q1 sources, CATHODE on +12V_VALVE with the Q1 drain, GATE on the Q1 gate; C_VCAP (100 nF, at least 10 x the 2.09 nF Ciss and the 0.1 uF minimum) joins VCAP to ANODE, C_VIN (100 nF, minimum 22 nF) sits at ANODE and C_BULK (100 uF, minimum 100 nF) at CATHODE."
-      "Q1 check: a reversed input drives the LM74700-Q1 ANODE below CATHODE and the controller pulls the gate to the source, so Q1 blocks even with C_BULK charged (a hot-plug reversal); the controller tolerates -65 V on ANODE and the clamp keeps the reversed input at about -0.7 V through D_TVS. Q1 drain-source rating 60 V and gate-source rating 20 V are above the TVS clamp of 21.5 V and the 15 V the controller can put between GATE and ANODE; at 1.18 A the forward drop is 10 mV at the 8.5 mOhm maximum, the controller regulates it to about 20 mV."
-      "D_TVS SMAJ13A (Littelfuse, 400 W, VR 13.0 V, VBR 14.40 to 15.90 V at 1 mA, IR 1 uA maximum at VR, VC 21.5 V at IPP 18.6 A) sits on VIN_FUSED, before Q1: its cathode joins the fused input net on the Q1 drain side and its anode is on GND, so a surge is clamped before it reaches Q1, the buck or any capacitor. A reversed supply forward-biases D_TVS, which conducts and opens F1; Q1 then isolates the protected rail."
-      "TVS check: the supply is 12 V +/-5 % (10.8 to 12.6 V in operation), 0.4 V (3.2 %) below the 13.0 V standoff VR; at 13.0 V, the upper bound the checks use, leakage is the datasheet IR of 1 uA maximum and 13.0 V is 1.4 V below the 14.40 V minimum breakdown. Surge requirement: a source with impedance R_s keeps the TVS current at or below 14 A (10/1000 us), 75 % of its rated 18.6 A (400 W rated pulse power, which 18.6 A x 21.5 V = 399.9 W uses in full, so the rating alone leaves no margin; 14 A x 21.5 V = 301 W) while the open-circuit surge is at most 21.5 V + 14 A x R_s, which is 35.5 V at 1 ohm and 49.5 V at 2 ohm; the clamp at 14 A is at most the 21.5 V it has at 18.6 A, which the margins below use. Worst-case clamp 21.5 V is below the MP2307 recommended input maximum 23 V by 1.5 V and its absolute maximum 26 V by 4.5 V, below the DMT6007LFG 60 V Vds by 38.5 V, and below the 25 V rating of C_BULK, C_IN1 and C_IN2 by 3.5 V."
+      "Q1 check: a reversed input drives the LM74700-Q1 ANODE below CATHODE and the controller pulls the gate to the source, so Q1 blocks even with C_BULK charged (a hot-plug reversal); the controller tolerates -65 V on ANODE and the bidirectional D_TVS stays off for a reversed 12 V supply (it conducts only beyond 14.4 V in either direction). Q1 drain-source rating 60 V and gate-source rating 20 V are above the TVS clamp of 21.5 V and the 15 V the controller can put between GATE and ANODE; at 1.18 A the forward drop is 10 mV at the 8.5 mOhm maximum, the controller regulates it to about 20 mV."
+      "D_TVS SMAJ13CA (Littelfuse, bidirectional, 400 W, VR 13.0 V, VBR 14.40 to 15.90 V at 1 mA, IR 1 uA maximum at VR, VC 21.5 V at IPP 18.6 A) sits on VIN_FUSED, before Q1: one terminal joins the fused input net on the Q1 source side and the other is on GND, so a surge is clamped before it reaches Q1, the buck or any capacitor. A reversed supply of up to 13 V does not turn D_TVS on, so Q1 alone blocks it and F1 carries no fault current; a reversed surge above 14.4 V is clamped to about -21.5 V."
+      "TVS check: the supply is 12 V +/-5 % (10.8 to 12.6 V in operation), 0.4 V (3.2 %) below the 13.0 V standoff VR; at 13.0 V, the upper bound the checks use, leakage is the datasheet IR of 1 uA maximum and 13.0 V is 1.4 V below the 14.40 V minimum breakdown. Surge requirement: a source with impedance R_s keeps the TVS current at or below 14 A (10/1000 us), 75 % of its rated 18.6 A (400 W rated pulse power, which 18.6 A x 21.5 V = 399.9 W uses in full, so the rating alone leaves no margin; 14 A x 21.5 V = 301 W) while the open-circuit surge is at most 21.5 V + 14 A x R_s, which is 35.5 V at 1 ohm and 49.5 V at 2 ohm; the clamp at 14 A is at most the 21.5 V it has at 18.6 A, which the margins below use. Worst-case clamp 21.5 V is below the MP2307 recommended input maximum 23 V by 1.5 V and its absolute maximum 26 V by 4.5 V, below the DMT6007LFG 60 V Vds by 38.5 V, and below the 35 V rating of C_BULK by 13.5 V and the 25 V rating of C_IN1 and C_IN2 by 3.5 V."
     }
   }
   group "BUCK 3V3" color "#b45309" {
@@ -212,7 +212,7 @@ board "irrigation_controller" {
 
   // ================= nets =====================================================================
   net "GND" {
-    J1.p2 D_TVS.anode C_BULK.p2 U_IDEAL.gnd C_VIN.p2 C_IN1.p2 C_IN2.p2 U1.gnd U1.gnd_ep C_OUT1.p2 C_OUT2.p2 R_FBB.p2 C_COMP.p2 C_SS.p2
+    J1.p2 D_TVS.p2 C_BULK.p2 U_IDEAL.gnd C_VIN.p2 C_IN1.p2 C_IN2.p2 U1.gnd U1.gnd_ep C_OUT1.p2 C_OUT2.p2 R_FBB.p2 C_COMP.p2 C_SS.p2
     TP_GND.p1
     U2.VSS C_VDD1.p2 C_VDD2.p2 C_X1.p2 C_X2.p2 C_NRST.p2 SW_RESET.p2 J_SWD.p3
     R_PD1.p2 R_PD2.p2 R_SH1.p2 R_SH2.p2 C_IS1.p2 C_IS2.p2
@@ -223,7 +223,7 @@ board "irrigation_controller" {
   }
   net "LED_12V_A" class "SIG" { R_12V.p2 D_12V.anode }
   net "VIN_12V_RAW" class "PWR12" { J1.p1 F1.p1 }
-  net "VIN_FUSED" class "PWR12_IN" { F1.p2 Q1.s1 Q1.s2 Q1.s3 U_IDEAL.anode U_IDEAL.en C_VCAP.p2 C_VIN.p1 D_TVS.cathode TP_VIN.p1 }
+  net "VIN_FUSED" class "PWR12_IN" { F1.p2 Q1.s1 Q1.s2 Q1.s3 U_IDEAL.anode U_IDEAL.en C_VCAP.p2 C_VIN.p1 D_TVS.p1 TP_VIN.p1 }
   net "Q1_GATE" class "SIG" { Q1.g U_IDEAL.gate }
   net "ID_VCAP" class "SIG" { U_IDEAL.vcap C_VCAP.p1 }
   net "+12V_VALVE" class "PWR12_VALVE" {

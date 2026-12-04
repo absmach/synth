@@ -4275,6 +4275,172 @@
 		)
 		(embedded_fonts no)
 	)
+		(symbol "Device:D_TVS"
+		(pin_numbers
+			(hide yes)
+		)
+		(pin_names
+			(offset 1.016)
+			(hide yes)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "D"
+			(at 0 2.54 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "D_TVS"
+			(at 0 -2.54 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Bidirectional transient-voltage-suppression diode"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "diode TVS thyrector"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_fp_filters" "TO-???* *_Diode_* *SingleDiode* D_*"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "D_TVS_0_1"
+			(polyline
+				(pts
+					(xy -2.54 1.27) (xy -2.54 -1.27) (xy 2.54 1.27) (xy 2.54 -1.27) (xy -2.54 1.27)
+				)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 0.508 1.27) (xy 0 1.27) (xy 0 -1.27) (xy -0.508 -1.27)
+				)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 1.27 0) (xy -1.27 0)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+		)
+		(symbol "D_TVS_1_1"
+			(pin passive line
+				(at -3.81 0 0)
+				(length 2.54)
+				(name "A1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 3.81 0 180)
+				(length 2.54)
+				(name "A2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
 		(symbol "Switch:SW_Push"
 		(pin_numbers
 			(hide yes)
@@ -6520,7 +6686,7 @@
 		)
 	)
 	(symbol
-		(lib_id "Device:D_Zener")
+		(lib_id "Device:D_TVS")
 		(at 170.18 100.33 270)
 		(unit 1)
 		(in_bom yes)
@@ -6539,7 +6705,7 @@
 		)
 		(property
 			"Value"
-			"SMAJ13A"
+			"SMAJ13CA"
 			(at 174.72 101.6 90)
 			(effects
 				(font
@@ -6561,7 +6727,7 @@
 		)
 		(property
 			"Datasheet"
-			"https://datasheet.lcsc.com/lcsc/2304140030_Littelfuse-SMAJ13A_C148214.pdf"
+			"https://www.lcsc.com/datasheet/C223983.pdf"
 			(at 170.18 100.33 0)
 			(effects
 				(font
@@ -6572,7 +6738,7 @@
 		)
 		(property
 			"MPN"
-			"SMAJ13A"
+			"SMAJ13CA"
 			(at 170.18 100.33 0)
 			(effects
 				(font
@@ -6583,7 +6749,7 @@
 		)
 		(property
 			"LCSC"
-			""
+			"C223983"
 			(at 170.18 100.33 0)
 			(effects
 				(font
@@ -6605,7 +6771,7 @@
 	)
 	(symbol
 		(lib_id "Device:C_Polarized")
-		(at 210.82 46.99 270)
+		(at 213.36 46.99 270)
 		(unit 1)
 		(in_bom yes)
 		(on_board yes)
@@ -6613,7 +6779,7 @@
 		(property
 			"Reference"
 			"C_BULK"
-			(at 206.28 45.72 90)
+			(at 208.82 45.72 90)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6623,8 +6789,8 @@
 		)
 		(property
 			"Value"
-			"100uF 25V"
-			(at 215.36 48.26 90)
+			"100uF 35V"
+			(at 217.9 48.26 90)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6634,8 +6800,8 @@
 		)
 		(property
 			"Footprint"
-			"Capacitor_THT:CP_Radial_D6.3mm_P2.50mm"
-			(at 210.82 46.99 0)
+			"Capacitor_SMD:CP_Elec_8x10"
+			(at 213.36 46.99 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6645,8 +6811,8 @@
 		)
 		(property
 			"Datasheet"
-			""
-			(at 210.82 46.99 0)
+			"https://www.lcsc.com/datasheet/C37309.pdf"
+			(at 213.36 46.99 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6656,8 +6822,8 @@
 		)
 		(property
 			"MPN"
-			""
-			(at 210.82 46.99 0)
+			"RVT1V101M0810"
+			(at 213.36 46.99 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6667,8 +6833,8 @@
 		)
 		(property
 			"LCSC"
-			""
-			(at 210.82 46.99 0)
+			"C37309"
+			(at 213.36 46.99 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6689,7 +6855,7 @@
 	)
 	(symbol
 		(lib_id "Connector:TestPoint")
-		(at 210.82 118.11 0)
+		(at 213.36 118.11 0)
 		(unit 1)
 		(in_bom yes)
 		(on_board yes)
@@ -6697,7 +6863,7 @@
 		(property
 			"Reference"
 			"TP_VIN"
-			(at 213.36 116.84 0)
+			(at 215.9 116.84 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6708,7 +6874,7 @@
 		(property
 			"Value"
 			"(no value)"
-			(at 213.36 119.38 0)
+			(at 215.9 119.38 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6719,7 +6885,7 @@
 		(property
 			"Footprint"
 			"TestPoint:TestPoint_Pad_D1.5mm"
-			(at 210.82 118.11 0)
+			(at 213.36 118.11 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6730,7 +6896,7 @@
 		(property
 			"Datasheet"
 			""
-			(at 210.82 118.11 0)
+			(at 213.36 118.11 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6741,7 +6907,7 @@
 		(property
 			"MPN"
 			""
-			(at 210.82 118.11 0)
+			(at 213.36 118.11 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6752,7 +6918,7 @@
 		(property
 			"LCSC"
 			""
-			(at 210.82 118.11 0)
+			(at 213.36 118.11 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6773,7 +6939,7 @@
 	)
 	(symbol
 		(lib_id "Connector:TestPoint")
-		(at 254 46.99 0)
+		(at 256.54 46.99 0)
 		(unit 1)
 		(in_bom yes)
 		(on_board yes)
@@ -6781,7 +6947,7 @@
 		(property
 			"Reference"
 			"TP_12V"
-			(at 256.54 45.72 0)
+			(at 259.08 45.72 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6792,7 +6958,7 @@
 		(property
 			"Value"
 			"(no value)"
-			(at 256.54 48.26 0)
+			(at 259.08 48.26 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6803,7 +6969,7 @@
 		(property
 			"Footprint"
 			"TestPoint:TestPoint_Pad_D1.5mm"
-			(at 254 46.99 0)
+			(at 256.54 46.99 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6814,7 +6980,7 @@
 		(property
 			"Datasheet"
 			""
-			(at 254 46.99 0)
+			(at 256.54 46.99 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6825,7 +6991,7 @@
 		(property
 			"MPN"
 			""
-			(at 254 46.99 0)
+			(at 256.54 46.99 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6836,7 +7002,7 @@
 		(property
 			"LCSC"
 			""
-			(at 254 46.99 0)
+			(at 256.54 46.99 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7069,8 +7235,8 @@
 	)
 	(wire
 		(pts
+			(xy 209.55 46.99)
 			(xy 207.01 46.99)
-			(xy 204.47 46.99)
 		)
 		(stroke
 			(width 0)
@@ -7080,7 +7246,7 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 204.47 46.99 0)
+		(at 207.01 46.99 0)
 		(unit 1)
 		(in_bom no)
 		(on_board no)
@@ -7088,7 +7254,7 @@
 		(property
 			"Reference"
 			"#PWR4834"
-			(at 204.47 46.99 0)
+			(at 207.01 46.99 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7099,7 +7265,7 @@
 		(property
 			"Value"
 			"GND"
-			(at 204.47 50.8 0)
+			(at 207.01 50.8 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7555,8 +7721,8 @@
 	)
 	(wire
 		(pts
-			(xy 210.82 118.11)
-			(xy 210.82 120.65)
+			(xy 213.36 118.11)
+			(xy 213.36 120.65)
 		)
 		(stroke
 			(width 0)
@@ -7566,7 +7732,7 @@
 	)
 	(symbol
 		(lib_id "synth:VIN_FUSED")
-		(at 210.82 120.65 0)
+		(at 213.36 120.65 0)
 		(unit 1)
 		(in_bom no)
 		(on_board no)
@@ -7574,7 +7740,7 @@
 		(property
 			"Reference"
 			"#PWR5786"
-			(at 210.82 120.65 0)
+			(at 213.36 120.65 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7585,7 +7751,7 @@
 		(property
 			"Value"
 			"VIN_FUSED"
-			(at 208.92 118.11 0)
+			(at 211.46 118.11 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7676,8 +7842,8 @@
 	)
 	(wire
 		(pts
-			(xy 214.63 46.99)
 			(xy 217.17 46.99)
+			(xy 219.71 46.99)
 		)
 		(stroke
 			(width 0)
@@ -7687,7 +7853,7 @@
 	)
 	(symbol
 		(lib_id "synth:+12V_VALVE")
-		(at 217.17 46.99 0)
+		(at 219.71 46.99 0)
 		(unit 1)
 		(in_bom no)
 		(on_board no)
@@ -7695,7 +7861,7 @@
 		(property
 			"Reference"
 			"#PWR7167"
-			(at 217.17 46.99 0)
+			(at 219.71 46.99 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7706,7 +7872,7 @@
 		(property
 			"Value"
 			"+12V_VALVE"
-			(at 219.07 44.45 0)
+			(at 221.61 44.45 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7717,8 +7883,8 @@
 	)
 	(wire
 		(pts
-			(xy 254 46.99)
-			(xy 254 49.53)
+			(xy 256.54 46.99)
+			(xy 256.54 49.53)
 		)
 		(stroke
 			(width 0)
@@ -7728,7 +7894,7 @@
 	)
 	(symbol
 		(lib_id "synth:+12V_VALVE")
-		(at 254 49.53 0)
+		(at 256.54 49.53 0)
 		(unit 1)
 		(in_bom no)
 		(on_board no)
@@ -7736,7 +7902,7 @@
 		(property
 			"Reference"
 			"#PWR3448"
-			(at 254 49.53 0)
+			(at 256.54 49.53 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7747,7 +7913,7 @@
 		(property
 			"Value"
 			"+12V_VALVE"
-			(at 252.1 46.99 0)
+			(at 254.64 46.99 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7791,7 +7957,7 @@
 	)
 	(text
 		"POWER INPUT"
-		(at 448.1335 15.81 0)
+		(at 463.3335 15.81 0)
 		(effects
 			(font
 				(size 2.54 2.54)
@@ -7835,7 +8001,7 @@
 		(uuid "c6d61386-8e00-5a01-b00d-47ed5a6925ef")
 	)
 	(text
-		"Q1 check: a reversed input drives the LM74700-Q1 ANODE below CATHODE and the controller pulls the gate to the source, so Q1 blocks even with C_BULK charged (a hot-plug reversal); the controller tolerates -65 V on ANODE and the clamp keeps the reversed input at about -0.7 V through D_TVS. Q1 drain-source rating 60 V and gate-source rating 20 V are above the TVS clamp of 21.5 V and the 15 V the controller can put between GATE and ANODE; at 1.18 A the forward drop is 10 mV at the 8.5 mOhm maximum, the controller regulates it to about 20 mV."
+		"Q1 check: a reversed input drives the LM74700-Q1 ANODE below CATHODE and the controller pulls the gate to the source, so Q1 blocks even with C_BULK charged (a hot-plug reversal); the controller tolerates -65 V on ANODE and the bidirectional D_TVS stays off for a reversed 12 V supply (it conducts only beyond 14.4 V in either direction). Q1 drain-source rating 60 V and gate-source rating 20 V are above the TVS clamp of 21.5 V and the 15 V the controller can put between GATE and ANODE; at 1.18 A the forward drop is 10 mV at the 8.5 mOhm maximum, the controller regulates it to about 20 mV."
 		(at 17.28 142.89 0)
 		(effects
 			(font
@@ -7843,10 +8009,10 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "a65a097a-d6b7-5161-93b7-087ac45332d4")
+		(uuid "de63f714-6255-5a33-bae4-ac9aaeb41809")
 	)
 	(text
-		"D_TVS SMAJ13A (Littelfuse, 400 W, VR 13.0 V, VBR 14.40 to 15.90 V at 1 mA, IR 1 uA maximum at VR, VC 21.5 V at IPP 18.6 A) sits on VIN_FUSED, before Q1: its cathode joins the fused input net on the Q1 drain side and its anode is on GND, so a surge is clamped before it reaches Q1, the buck or any capacitor. A reversed supply forward-biases D_TVS, which conducts and opens F1; Q1 then isolates the protected rail."
+		"D_TVS SMAJ13CA (Littelfuse, bidirectional, 400 W, VR 13.0 V, VBR 14.40 to 15.90 V at 1 mA, IR 1 uA maximum at VR, VC 21.5 V at IPP 18.6 A) sits on VIN_FUSED, before Q1: one terminal joins the fused input net on the Q1 source side and the other is on GND, so a surge is clamped before it reaches Q1, the buck or any capacitor. A reversed supply of up to 13 V does not turn D_TVS on, so Q1 alone blocks it and F1 carries no fault current; a reversed surge above 14.4 V is clamped to about -21.5 V."
 		(at 17.28 145.43 0)
 		(effects
 			(font
@@ -7854,10 +8020,10 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "7327894b-1f75-57cf-8620-65f58de33f0e")
+		(uuid "728be893-6fc1-5d45-9862-0d5dad63b7a8")
 	)
 	(text
-		"TVS check: the supply is 12 V +/-5 % (10.8 to 12.6 V in operation), 0.4 V (3.2 %) below the 13.0 V standoff VR; at 13.0 V, the upper bound the checks use, leakage is the datasheet IR of 1 uA maximum and 13.0 V is 1.4 V below the 14.40 V minimum breakdown. Surge requirement: a source with impedance R_s keeps the TVS current at or below 14 A (10/1000 us), 75 % of its rated 18.6 A (400 W rated pulse power, which 18.6 A x 21.5 V = 399.9 W uses in full, so the rating alone leaves no margin; 14 A x 21.5 V = 301 W) while the open-circuit surge is at most 21.5 V + 14 A x R_s, which is 35.5 V at 1 ohm and 49.5 V at 2 ohm; the clamp at 14 A is at most the 21.5 V it has at 18.6 A, which the margins below use. Worst-case clamp 21.5 V is below the MP2307 recommended input maximum 23 V by 1.5 V and its absolute maximum 26 V by 4.5 V, below the DMT6007LFG 60 V Vds by 38.5 V, and below the 25 V rating of C_BULK, C_IN1 and C_IN2 by 3.5 V."
+		"TVS check: the supply is 12 V +/-5 % (10.8 to 12.6 V in operation), 0.4 V (3.2 %) below the 13.0 V standoff VR; at 13.0 V, the upper bound the checks use, leakage is the datasheet IR of 1 uA maximum and 13.0 V is 1.4 V below the 14.40 V minimum breakdown. Surge requirement: a source with impedance R_s keeps the TVS current at or below 14 A (10/1000 us), 75 % of its rated 18.6 A (400 W rated pulse power, which 18.6 A x 21.5 V = 399.9 W uses in full, so the rating alone leaves no margin; 14 A x 21.5 V = 301 W) while the open-circuit surge is at most 21.5 V + 14 A x R_s, which is 35.5 V at 1 ohm and 49.5 V at 2 ohm; the clamp at 14 A is at most the 21.5 V it has at 18.6 A, which the margins below use. Worst-case clamp 21.5 V is below the MP2307 recommended input maximum 23 V by 1.5 V and its absolute maximum 26 V by 4.5 V, below the DMT6007LFG 60 V Vds by 38.5 V, and below the 35 V rating of C_BULK by 13.5 V and the 25 V rating of C_IN1 and C_IN2 by 3.5 V."
 		(at 17.28 147.97 0)
 		(effects
 			(font
@@ -7865,12 +8031,12 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "f197d66b-cabc-5386-8804-eeb67b222b3a")
+		(uuid "ba412c44-1d00-5b94-9888-a46afe8674c2")
 	)
 	(polyline
 		(pts
-			(xy 910.53 12.27)
-			(xy 910.53 152.97)
+			(xy 940.93 12.27)
+			(xy 940.93 152.97)
 		)
 		(stroke
 			(width 0.254)
@@ -7882,7 +8048,7 @@
 	(polyline
 		(pts
 			(xy 12.28 152.97)
-			(xy 910.53 152.97)
+			(xy 940.93 152.97)
 		)
 		(stroke
 			(width 0.254)
