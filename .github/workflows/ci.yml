@@ -246,8 +246,8 @@ jobs:
         run: |
           set -euo pipefail
           repo="${XDG_DATA_HOME:-$HOME/.local/share}/synth/kicad-routing-tools"
-          git -C "$repo" fetch --depth 1 origin 9399bfb29e072bfe60b10d9cdae20c274fc2a17a
-          git -C "$repo" checkout 9399bfb29e072bfe60b10d9cdae20c274fc2a17a
+          git -C "$repo" fetch --depth 1 origin ebc832aba77b44e574bbe093ce35296bd8a9b8b0
+          git -C "$repo" checkout ebc832aba77b44e574bbe093ce35296bd8a9b8b0
           git -C "$repo" rev-parse HEAD
 
       - name: Build the release gate binary
