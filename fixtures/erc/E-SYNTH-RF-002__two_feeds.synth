@@ -13,7 +13,6 @@ board "two_rf_feeds" {
   connect U1.vss -> C2.p2
   connect U1.ant -> A1.feed
   connect U1.ant -> A2.feed
-  connect A1.gnd -> U1.vss
   connect U1.reset -> U1.vdd
 
   keepout antenna_zone { radius 4mm }
