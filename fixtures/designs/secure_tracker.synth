@@ -60,7 +60,6 @@ board "secure_tracker" {
   connect U4.gnd -> U2.gnd
   connect U4.gnd -> U3.gnd
   connect U4.gnd -> Y1.gnd
-  connect U4.gnd -> ANT1.gnd
 
   // USB Data & CC Pull-downs
   connect U1.usb_dp -> J1.dp
