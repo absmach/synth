@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Placement roles: which parts a guide says to keep apart, and why.
+
+use std::path::{Path, PathBuf};
+
+use synth_ir::Board;
+use synth_place::roles::{PartRole, RoleEvidence, classify};
+
+fn workspace_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .canonicalize()
+        .expect("workspace root")
+}
+
+fn board_from_source(source: &str) -> Board {
+    let file = "roles.synth".to_string();
+    let parse = synth_parser::parse(source, file.clone());
+    let registry = synth_registry::load_dir(&workspace_root().join("registry").join("parts"))
+        .expect("registry loads");
+    synth_ir::lower(parse.ast.as_ref().expect("parse ok"), &registry, &file)
+        .board
+        .expect("board lowered")
+}
+
+fn role_board() -> Board {
+    board_from_source(
+        r#"board "roles" { layers 2
+            component U1: regulator "lmr38010"
+            component U2: sensor "tmp117_temperature"
+            component R1: resistor "r_generic_0603" value "10k"
+        }"#,
+    )
+}
+
+fn id(board: &Board, refdes: &str) -> synth_ir::ComponentId {
+    board
+        .components
+        .iter()
+        .find(|component| component.refdes == refdes)
+        .expect("component")
+        .id
+}
+
+#[test]
+fn a_switch_node_pin_makes_a_regulator_noisy() {
+    let board = role_board();
+    let classified = classify(&board);
+    let u1 = id(&board, "U1");
+
+    assert!(classified.has(u1, PartRole::Noisy), "{classified:?}");
+    assert_eq!(
+        classified.evidence(u1, PartRole::Noisy),
+        Some(RoleEvidence::ByPin)
+    );
+}
+
+#[test]
+fn a_temperature_sensor_is_temperature_and_stress_sensitive() {
+    let board = role_board();
+    let classified = classify(&board);
+    let u2 = id(&board, "U2");
+
+    assert!(
+        classified.has(u2, PartRole::TempSensitive),
+        "{classified:?}"
+    );
+    assert!(classified.has(u2, PartRole::StressSensitive));
+    assert_eq!(
+        classified.evidence(u2, PartRole::TempSensitive),
+        Some(RoleEvidence::ByKind)
+    );
+}
+
+#[test]
+fn a_plain_resistor_has_no_role() {
+    let board = role_board();
+    let classified = classify(&board);
+
+    assert!(
+        classified.roles(id(&board, "R1")).is_empty(),
+        "{classified:?}"
+    );
+}
+
+#[test]
+fn an_unresolved_part_gets_an_assumption() {
+    let board = board_from_source(
+        r#"board "unknown" { layers 2
+            component U9: ic "not_a_registry_part"
+        }"#,
+    );
+    let classified = classify(&board);
+    let u9 = id(&board, "U9");
+
+    assert!(classified.roles(u9).is_empty());
+    assert!(
+        classified
+            .assumptions
+            .iter()
+            .any(|line| line.contains("U9")),
+        "{classified:?}"
+    );
+}

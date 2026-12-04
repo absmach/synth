@@ -10,6 +10,7 @@
 use synth_geometry::{Point, nm_to_mm};
 use synth_ir::{Board, Component, ComponentId};
 use synth_place::Placement;
+use synth_place::roles::{is_crystal, is_switching_converter};
 
 use crate::Violation;
 
@@ -20,28 +21,6 @@ const CRYSTAL_MAX_MM: f64 = 20.0;
 /// A switching converter's input capacitor should sit within this of it, so the
 /// hot loop (input cap -> switch -> ground) is small. Millimetres.
 const SWITCHING_INPUT_CAP_MAX_MM: f64 = 12.0;
-
-/// Whether a component is a crystal or oscillator.
-fn is_crystal(component: &Component) -> bool {
-    let id = component
-        .part
-        .as_ref()
-        .map_or_default(|part| part.id.0.to_ascii_lowercase());
-    component.kind.as_str() == "crystal"
-        || component.kind.as_str() == "oscillator"
-        || id.contains("xtal")
-        || id.contains("crystal")
-        || id.contains("osc")
-}
-
-/// Whether a component is a switching converter (buck/boost/DC-DC).
-fn is_switching_converter(component: &Component) -> bool {
-    let id = component
-        .part
-        .as_ref()
-        .map_or_default(|part| part.id.0.to_ascii_lowercase());
-    id.contains("buck") || id.contains("boost") || id.contains("dcdc") || id.contains("dc_dc")
-}
 
 fn is_capacitor(component: &Component) -> bool {
     component.kind.as_str() == "capacitor"
