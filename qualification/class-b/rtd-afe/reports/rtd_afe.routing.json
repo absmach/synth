@@ -6,24 +6,26 @@
     "engine": "freerouting",
     "available": true,
     "version": "freerouting-2.4.1",
-    "runtime_version": "openjdk version \"25.0.4.1\" 2026-08-18 LTS",
+    "runtime_version": "openjdk version \"27.0.1.1\" 2026-11-17",
     "detail": null,
     "failure": null
   },
   "provenance": {
     "engine": "freerouting",
     "engine_version": "freerouting-2.4.1.jar",
-    "runtime_version": "openjdk version \"25.0.4.1\" 2026-08-18 LTS",
+    "runtime_version": "openjdk version \"27.0.1.1\" 2026-11-17",
     "profile": "jlc-filled-via",
     "command": [
-      "/usr/bin/python3",
+      "/usr/bin/python3.14",
       "tools/freeroute_autoroute.py",
       "qualification/class-b/rtd-afe/kicad/rtd_afe.synth.kicad_pcb",
       "qualification/class-b/rtd-afe/kicad/rtd_afe.freerouting.kicad_pcb",
       "--jar",
       "tools/freerouting/freerouting-2.4.1.jar",
       "--java",
-      "tools/jre25/bin/java",
+      "/usr/bin/java",
+      "--copper-to-edge-clearance-um",
+      "300",
       "--passes",
       "40",
       "--threads",
@@ -41,21 +43,21 @@
       "threads": "4",
       "wall_clock_secs": "1200"
     },
-    "input_hash": "abc91eecd10c5bd9b576dd8cc22d2cde488556172cdacb335d88c5cae58f2085",
+    "input_hash": "31e91c9f170bd39e9a9fc08100e7cb47bcc25cc1f5b747da1e71ef83f56bf781",
     "output_hash": "",
-    "source_revision": "01a77d545c2ebab2d85a31b2ceff24ebcd1feacf",
-    "duration_ms": 226649
+    "source_revision": "e014b15791dd877f1b4599eff1e70be6ebfc1fea",
+    "duration_ms": 101595
   },
   "statistics": {
     "connected_nets": 40,
     "open_nets": 0,
     "open_net_names": [],
-    "segments": 389,
-    "vias": 89,
-    "wire_length_mm": 688.401167,
+    "segments": 422,
+    "vias": 93,
+    "wire_length_mm": 705.216529,
     "pad_escape_rejections": 0,
     "engine_findings": {
-      "claimed_imported_segments": "389",
+      "claimed_imported_segments": "421",
       "claimed_imported_vias": "71"
     }
   },
@@ -67,6 +69,7 @@
     "ses": "qualification/class-b/rtd-afe/kicad/rtd_afe.freerouting.ses",
     "router_report": "qualification/class-b/rtd-afe/kicad/rtd_afe.freerouting.json",
     "connectivity_report": null,
+    "quality_report": "qualification/class-b/rtd-afe/kicad/rtd_afe.quality.json",
     "drc_report": null
   },
   "validation": {
@@ -85,31 +88,21 @@
       "open_nets": 0,
       "open": [],
       "unconnected_pads": [],
-      "via_in_pad": [
-        "via at (16.138, 22.835) mm C_DV.2"
-      ],
+      "via_in_pad": [],
       "undersized_vias": [],
       "undersized_tracks": []
     },
     "kicad_drc": {
       "errors": 0,
       "unconnected": 0,
-      "warnings": 48
+      "warnings": 0
     },
     "blocking_reasons": [],
     "unavailable_checks": [],
     "advisories": [
-      "net SPI_MOSI changes layers at (23.41, 28.63) mm in a fine-pitch pad breakout with no ground return via within 0.80 mm and no spot in the GND pour for one; the pads leave no room, so the loop is left as an advisory for the signal-integrity review",
-      "net SPI_SCK changes layers at (22.69, 27.91) mm in a fine-pitch pad breakout with no ground return via within 0.80 mm and no spot in the GND pour for one; the pads leave no room, so the loop is left as an advisory for the signal-integrity review",
-      "net SPI_MISO changes layers at (23.41, 27.08) mm in a fine-pitch pad breakout with no ground return via within 0.80 mm and no spot in the GND pour for one; the pads leave no room, so the loop is left as an advisory for the signal-integrity review",
-      "net ADC_DRDY changes layers at (15.49, 24.64) mm in a fine-pitch pad breakout with no ground return via within 0.80 mm and no spot in the GND pour for one; the pads leave no room, so the loop is left as an advisory for the signal-integrity review",
-      "net ADC_DRDY changes layers at (23.08, 30.50) mm in a fine-pitch pad breakout with no ground return via within 0.80 mm and no spot in the GND pour for one; the pads leave no room, so the loop is left as an advisory for the signal-integrity review",
-      "net ADC_START changes layers at (14.32, 29.00) mm in a fine-pitch pad breakout with no ground return via within 0.80 mm and no spot in the GND pour for one; the pads leave no room, so the loop is left as an advisory for the signal-integrity review",
-      "net ADC_START changes layers at (23.47, 29.71) mm in a fine-pitch pad breakout with no ground return via within 0.80 mm and no spot in the GND pour for one; the pads leave no room, so the loop is left as an advisory for the signal-integrity review",
-      "net ADC_RESET_N changes layers at (25.54, 29.05) mm in a fine-pitch pad breakout with no ground return via within 0.80 mm and no spot in the GND pour for one; the pads leave no room, so the loop is left as an advisory for the signal-integrity review",
-      "net CC1 changes layers at (23.76, 7.95) mm in a fine-pitch pad breakout with no ground return via within 0.80 mm and no spot in the GND pour for one; the pads leave no room, so the loop is left as an advisory for the signal-integrity review",
-      "net USB_DN changes layers at (27.96, 27.12) mm in a fine-pitch pad breakout with no ground return via within 0.80 mm and no spot in the GND pour for one; the pads leave no room, so the loop is left as an advisory for the signal-integrity review",
-      "net DVDD_1V1 changes layers at (25.86, 30.42) mm in a fine-pitch pad breakout with no ground return via within 0.80 mm and no spot in the GND pour for one; the pads leave no room, so the loop is left as an advisory for the signal-integrity review"
+      "net SPI_SCK changes layers at (22.81, 27.57) mm with no ground return via within 1.00 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+      "net SPI_MISO changes layers at (13.50, 25.28) mm with no ground return via within 1.00 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review",
+      "net ADC_DRDY changes layers at (15.32, 24.50) mm with no ground return via within 1.00 mm and no spot in the GND pour for one; the loop is left as an advisory for the signal-integrity review"
     ]
   },
   "failure": null,

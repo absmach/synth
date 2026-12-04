@@ -2,8 +2,8 @@
 	(version "E")
 	(design
 		(source "qualification/class-b/rtd-afe/kicad/rtd_afe.kicad_sch")
-		(date "2026-11-05T16:34:42")
-		(tool "Eeschema 10.0.7-10.0.7~ubuntu24.04.1")
+		(date "2026-12-04T14:40:12")
+		(tool "Eeschema 10.0.8")
 		(sheet
 			(number "1")
 			(name "/")
@@ -450,13 +450,11 @@
 			(footprint "Capacitor_SMD:C_0603_1608Metric")
 			(fields
 				(field
-					(name "MPN")
-				)
+					(name "MPN") "CC0603KRX7R9BB104")
 				(field
-					(name "LCSC")
-				)
+					(name "LCSC") "C14663")
 				(field
-					(name "Dielectric") "C0G")
+					(name "Dielectric") "X7R")
 				(field
 					(name "Voltage") "50V")
 				(field
@@ -475,15 +473,15 @@
 			)
 			(property
 				(name "MPN")
-				(value "")
+				(value "CC0603KRX7R9BB104")
 			)
 			(property
 				(name "LCSC")
-				(value "")
+				(value "C14663")
 			)
 			(property
 				(name "Dielectric")
-				(value "C0G")
+				(value "X7R")
 			)
 			(property
 				(name "Voltage")
@@ -2010,7 +2008,7 @@
 			(ref "D1")
 			(value "ESD")
 			(footprint "Diode_SMD:D_SOD-323")
-			(datasheet "https://datasheet.lcsc.com/datasheet/pdf/a868537aef07f89b854d39bc70b9a4b4.pdf")
+			(datasheet "https://assets.nexperia.com/documents/data-sheet/PESD5V0S1BA.pdf")
 			(fields
 				(field
 					(name "MPN") "ESD5V0B03-323")
@@ -2019,7 +2017,7 @@
 				(field
 					(name "Footprint") "Diode_SMD:D_SOD-323")
 				(field
-					(name "Datasheet") "https://datasheet.lcsc.com/datasheet/pdf/a868537aef07f89b854d39bc70b9a4b4.pdf")
+					(name "Datasheet") "https://assets.nexperia.com/documents/data-sheet/PESD5V0S1BA.pdf")
 				(field
 					(name "Description")
 				)
@@ -2076,7 +2074,7 @@
 			(ref "D2")
 			(value "ESD")
 			(footprint "Diode_SMD:D_SOD-323")
-			(datasheet "https://datasheet.lcsc.com/datasheet/pdf/a868537aef07f89b854d39bc70b9a4b4.pdf")
+			(datasheet "https://assets.nexperia.com/documents/data-sheet/PESD5V0S1BA.pdf")
 			(fields
 				(field
 					(name "MPN") "ESD5V0B03-323")
@@ -2085,7 +2083,7 @@
 				(field
 					(name "Footprint") "Diode_SMD:D_SOD-323")
 				(field
-					(name "Datasheet") "https://datasheet.lcsc.com/datasheet/pdf/a868537aef07f89b854d39bc70b9a4b4.pdf")
+					(name "Datasheet") "https://assets.nexperia.com/documents/data-sheet/PESD5V0S1BA.pdf")
 				(field
 					(name "Description")
 				)
@@ -2180,6 +2178,9 @@
 				(value "rtd_afe.kicad_sch")
 			)
 			(property
+				(name "exclude_from_bom")
+			)
+			(property
 				(name "ki_keywords")
 				(value "mounting hole")
 			)
@@ -2239,6 +2240,9 @@
 			(property
 				(name "Sheetfile")
 				(value "rtd_afe.kicad_sch")
+			)
+			(property
+				(name "exclude_from_bom")
 			)
 			(property
 				(name "ki_keywords")
@@ -2302,6 +2306,9 @@
 				(value "rtd_afe.kicad_sch")
 			)
 			(property
+				(name "exclude_from_bom")
+			)
+			(property
 				(name "ki_keywords")
 				(value "mounting hole")
 			)
@@ -2361,6 +2368,9 @@
 			(property
 				(name "Sheetfile")
 				(value "rtd_afe.kicad_sch")
+			)
+			(property
+				(name "exclude_from_bom")
 			)
 			(property
 				(name "ki_keywords")
@@ -2664,11 +2674,9 @@
 			(footprint "Inductor_SMD:L_0805_2012Metric")
 			(fields
 				(field
-					(name "MPN")
-				)
+					(name "MPN") "MPL2012S3R3MHT")
 				(field
-					(name "LCSC")
-				)
+					(name "LCSC") "C98331")
 				(field
 					(name "Footprint") "Inductor_SMD:L_0805_2012Metric")
 				(field
@@ -2685,11 +2693,11 @@
 			)
 			(property
 				(name "MPN")
-				(value "")
+				(value "MPL2012S3R3MHT")
 			)
 			(property
 				(name "LCSC")
-				(value "")
+				(value "C98331")
 			)
 			(property
 				(name "Sheetname")
@@ -4182,8 +4190,7 @@
 				(field
 					(name "MPN") "ECS-120-20-33-TR")
 				(field
-					(name "LCSC")
-				)
+					(name "LCSC") "C2449814")
 				(field
 					(name "Footprint") "Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm")
 				(field
@@ -4203,7 +4210,7 @@
 			)
 			(property
 				(name "LCSC")
-				(value "")
+				(value "C2449814")
 			)
 			(property
 				(name "Sheetname")
@@ -5675,136 +5682,6 @@
 		)
 		(net
 			(code "4")
-			(name "/CC1")
-			(class "Default")
-			(node
-				(ref "J1")
-				(pin "A5")
-				(pinfunction "CC1_A5")
-				(pintype "bidirectional")
-			)
-			(node
-				(ref "R_CC1")
-				(pin "1")
-				(pintype "passive")
-			)
-		)
-		(net
-			(code "5")
-			(name "/CC2")
-			(class "Default")
-			(node
-				(ref "J1")
-				(pin "B5")
-				(pinfunction "CC2_B5")
-				(pintype "bidirectional")
-			)
-			(node
-				(ref "R_CC2")
-				(pin "1")
-				(pintype "passive")
-			)
-		)
-		(net
-			(code "6")
-			(name "/RTD_SN")
-			(class "Default")
-			(node
-				(ref "J2")
-				(pin "3")
-				(pinfunction "Pin_3_3")
-				(pintype "passive")
-			)
-			(node
-				(ref "R_S2")
-				(pin "1")
-				(pintype "passive")
-			)
-		)
-		(net
-			(code "7")
-			(name "/RTD_SP")
-			(class "Default")
-			(node
-				(ref "J2")
-				(pin "2")
-				(pinfunction "Pin_2_2")
-				(pintype "passive")
-			)
-			(node
-				(ref "R_S1")
-				(pin "1")
-				(pintype "passive")
-			)
-		)
-		(net
-			(code "8")
-			(name "/RUN")
-			(class "Default")
-			(node
-				(ref "R_RUN")
-				(pin "2")
-				(pintype "passive")
-			)
-			(node
-				(ref "U2")
-				(pin "26")
-				(pinfunction "RUN_26")
-				(pintype "input")
-			)
-		)
-		(net
-			(code "9")
-			(name "/SWCLK")
-			(class "Default")
-			(node
-				(ref "J3")
-				(pin "1")
-				(pinfunction "Pin_1_1")
-				(pintype "passive")
-			)
-			(node
-				(ref "U2")
-				(pin "24")
-				(pinfunction "SWCLK_24")
-				(pintype "input")
-			)
-		)
-		(net
-			(code "10")
-			(name "/SWDIO")
-			(class "Default")
-			(node
-				(ref "J3")
-				(pin "2")
-				(pinfunction "Pin_2_2")
-				(pintype "passive")
-			)
-			(node
-				(ref "U2")
-				(pin "25")
-				(pinfunction "SWDIO_25")
-				(pintype "bidirectional")
-			)
-		)
-		(net
-			(code "11")
-			(name "/XOUT")
-			(class "Default")
-			(node
-				(ref "R_X")
-				(pin "1")
-				(pintype "passive")
-			)
-			(node
-				(ref "U2")
-				(pin "22")
-				(pinfunction "XOUT_22")
-				(pintype "output")
-			)
-		)
-		(net
-			(code "12")
 			(name "ADC_DRDY")
 			(class "Default")
 			(node
@@ -5821,7 +5698,7 @@
 			)
 		)
 		(net
-			(code "13")
+			(code "5")
 			(name "ADC_RESET_N")
 			(class "Default")
 			(node
@@ -5843,7 +5720,7 @@
 			)
 		)
 		(net
-			(code "14")
+			(code "6")
 			(name "ADC_START")
 			(class "Default")
 			(node
@@ -5860,7 +5737,7 @@
 			)
 		)
 		(net
-			(code "15")
+			(code "7")
 			(name "AIN1")
 			(class "Default")
 			(node
@@ -5886,7 +5763,7 @@
 			)
 		)
 		(net
-			(code "16")
+			(code "8")
 			(name "AIN2")
 			(class "Default")
 			(node
@@ -5912,7 +5789,39 @@
 			)
 		)
 		(net
-			(code "17")
+			(code "9")
+			(name "CC1")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "A5")
+				(pinfunction "CC1_A5")
+				(pintype "bidirectional")
+			)
+			(node
+				(ref "R_CC1")
+				(pin "1")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "10")
+			(name "CC2")
+			(class "Default")
+			(node
+				(ref "J1")
+				(pin "B5")
+				(pinfunction "CC2_B5")
+				(pintype "bidirectional")
+			)
+			(node
+				(ref "R_CC2")
+				(pin "1")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "11")
 			(name "DVDD_1V1")
 			(class "Default")
 			(node
@@ -5962,7 +5871,7 @@
 			)
 		)
 		(net
-			(code "18")
+			(code "12")
 			(name "GND")
 			(class "Default")
 			(node
@@ -6234,7 +6143,7 @@
 			)
 		)
 		(net
-			(code "19")
+			(code "13")
 			(name "QSPI_SCLK")
 			(class "Default")
 			(node
@@ -6251,7 +6160,7 @@
 			)
 		)
 		(net
-			(code "20")
+			(code "14")
 			(name "QSPI_SD0")
 			(class "Default")
 			(node
@@ -6268,7 +6177,7 @@
 			)
 		)
 		(net
-			(code "21")
+			(code "15")
 			(name "QSPI_SD1")
 			(class "Default")
 			(node
@@ -6285,7 +6194,7 @@
 			)
 		)
 		(net
-			(code "22")
+			(code "16")
 			(name "QSPI_SD2")
 			(class "Default")
 			(node
@@ -6302,7 +6211,7 @@
 			)
 		)
 		(net
-			(code "23")
+			(code "17")
 			(name "QSPI_SD3")
 			(class "Default")
 			(node
@@ -6319,7 +6228,7 @@
 			)
 		)
 		(net
-			(code "24")
+			(code "18")
 			(name "QSPI_SS")
 			(class "Default")
 			(node
@@ -6336,7 +6245,7 @@
 			)
 		)
 		(net
-			(code "25")
+			(code "19")
 			(name "REFOUT")
 			(class "Default")
 			(node
@@ -6352,7 +6261,7 @@
 			)
 		)
 		(net
-			(code "26")
+			(code "20")
 			(name "RTD_FN")
 			(class "Default")
 			(node
@@ -6368,7 +6277,7 @@
 			)
 		)
 		(net
-			(code "27")
+			(code "21")
 			(name "RTD_FP")
 			(class "Default")
 			(node
@@ -6390,7 +6299,55 @@
 			)
 		)
 		(net
-			(code "28")
+			(code "22")
+			(name "RTD_SN")
+			(class "Default")
+			(node
+				(ref "J2")
+				(pin "3")
+				(pinfunction "Pin_3_3")
+				(pintype "passive")
+			)
+			(node
+				(ref "R_S2")
+				(pin "1")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "23")
+			(name "RTD_SP")
+			(class "Default")
+			(node
+				(ref "J2")
+				(pin "2")
+				(pinfunction "Pin_2_2")
+				(pintype "passive")
+			)
+			(node
+				(ref "R_S1")
+				(pin "1")
+				(pintype "passive")
+			)
+		)
+		(net
+			(code "24")
+			(name "RUN")
+			(class "Default")
+			(node
+				(ref "R_RUN")
+				(pin "2")
+				(pintype "passive")
+			)
+			(node
+				(ref "U2")
+				(pin "26")
+				(pinfunction "RUN_26")
+				(pintype "input")
+			)
+		)
+		(net
+			(code "25")
 			(name "SPI_CS")
 			(class "Default")
 			(node
@@ -6407,7 +6364,7 @@
 			)
 		)
 		(net
-			(code "29")
+			(code "26")
 			(name "SPI_MISO")
 			(class "Default")
 			(node
@@ -6424,7 +6381,7 @@
 			)
 		)
 		(net
-			(code "30")
+			(code "27")
 			(name "SPI_MOSI")
 			(class "Default")
 			(node
@@ -6441,7 +6398,7 @@
 			)
 		)
 		(net
-			(code "31")
+			(code "28")
 			(name "SPI_SCK")
 			(class "Default")
 			(node
@@ -6458,7 +6415,41 @@
 			)
 		)
 		(net
-			(code "32")
+			(code "29")
+			(name "SWCLK")
+			(class "Default")
+			(node
+				(ref "J3")
+				(pin "1")
+				(pinfunction "Pin_1_1")
+				(pintype "passive")
+			)
+			(node
+				(ref "U2")
+				(pin "24")
+				(pinfunction "SWCLK_24")
+				(pintype "input")
+			)
+		)
+		(net
+			(code "30")
+			(name "SWDIO")
+			(class "Default")
+			(node
+				(ref "J3")
+				(pin "2")
+				(pinfunction "Pin_2_2")
+				(pintype "passive")
+			)
+			(node
+				(ref "U2")
+				(pin "25")
+				(pinfunction "SWDIO_25")
+				(pintype "bidirectional")
+			)
+		)
+		(net
+			(code "31")
 			(name "USB_DN")
 			(class "Default")
 			(node
@@ -6474,7 +6465,7 @@
 			)
 		)
 		(net
-			(code "33")
+			(code "32")
 			(name "USB_DN_C")
 			(class "Default")
 			(node
@@ -6502,7 +6493,7 @@
 			)
 		)
 		(net
-			(code "34")
+			(code "33")
 			(name "USB_DP")
 			(class "Default")
 			(node
@@ -6518,7 +6509,7 @@
 			)
 		)
 		(net
-			(code "35")
+			(code "34")
 			(name "USB_DP_C")
 			(class "Default")
 			(node
@@ -6546,7 +6537,7 @@
 			)
 		)
 		(net
-			(code "36")
+			(code "35")
 			(name "VBUS")
 			(class "Default")
 			(node
@@ -6592,7 +6583,7 @@
 			)
 		)
 		(net
-			(code "37")
+			(code "36")
 			(name "VREF")
 			(class "Default")
 			(node
@@ -6614,7 +6605,7 @@
 			)
 		)
 		(net
-			(code "38")
+			(code "37")
 			(name "VREG_LX")
 			(class "Default")
 			(node
@@ -6631,7 +6622,7 @@
 			)
 		)
 		(net
-			(code "39")
+			(code "38")
 			(name "XIN")
 			(class "Default")
 			(node
@@ -6650,6 +6641,22 @@
 				(pin "1")
 				(pinfunction "1_1")
 				(pintype "passive")
+			)
+		)
+		(net
+			(code "39")
+			(name "XOUT")
+			(class "Default")
+			(node
+				(ref "R_X")
+				(pin "1")
+				(pintype "passive")
+			)
+			(node
+				(ref "U2")
+				(pin "22")
+				(pinfunction "XOUT_22")
+				(pintype "output")
 			)
 		)
 		(net

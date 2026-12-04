@@ -15,7 +15,7 @@
 		(property
 			"Reference"
 			"U"
-			(at 0 34.29 0)
+			(at 0 43.18 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -25,7 +25,7 @@
 		(property
 			"Value"
 			"ads124s08"
-			(at 0 36.83 0)
+			(at 0 45.72 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -57,8 +57,8 @@
 		(symbol
 			"ads124s08_0_1"
 			(rectangle
-				(start -11.43 -31.75)
-				(end 11.43 31.75)
+				(start -12.7 -40.64)
+				(end 12.7 40.64)
 				(stroke
 					(width 0.254)
 					(type default)
@@ -73,7 +73,7 @@
 			(pin
 				passive
 				line
-				(at -13.97 29.21 0)
+				(at -15.24 27.94 0)
 				(length 2.54)
 				(name
 					"aincom"
@@ -95,7 +95,7 @@
 			(pin
 				passive
 				line
-				(at -13.97 26.67 0)
+				(at -15.24 25.4 0)
 				(length 2.54)
 				(name
 					"ain5"
@@ -117,7 +117,7 @@
 			(pin
 				passive
 				line
-				(at -13.97 24.13 0)
+				(at -15.24 22.86 0)
 				(length 2.54)
 				(name
 					"ain4"
@@ -139,7 +139,7 @@
 			(pin
 				passive
 				line
-				(at -13.97 21.59 0)
+				(at -15.24 20.32 0)
 				(length 2.54)
 				(name
 					"ain3"
@@ -161,7 +161,7 @@
 			(pin
 				passive
 				line
-				(at -13.97 19.05 0)
+				(at -15.24 17.78 0)
 				(length 2.54)
 				(name
 					"ain2"
@@ -183,7 +183,7 @@
 			(pin
 				passive
 				line
-				(at -13.97 16.51 0)
+				(at -15.24 15.24 0)
 				(length 2.54)
 				(name
 					"ain1"
@@ -205,7 +205,7 @@
 			(pin
 				passive
 				line
-				(at -13.97 13.97 0)
+				(at -15.24 12.7 0)
 				(length 2.54)
 				(name
 					"ain0"
@@ -227,7 +227,7 @@
 			(pin
 				input
 				line
-				(at -13.97 11.43 0)
+				(at -15.24 10.16 0)
 				(length 2.54)
 				(name
 					"start_sync"
@@ -249,7 +249,7 @@
 			(pin
 				input
 				line
-				(at -13.97 8.89 0)
+				(at -15.24 7.62 0)
 				(length 2.54)
 				(name
 					"cs_n"
@@ -272,7 +272,7 @@
 			(pin
 				input
 				line
-				(at -13.97 6.35 0)
+				(at -15.24 5.08 0)
 				(length 2.54)
 				(name
 					"din"
@@ -295,7 +295,7 @@
 			(pin
 				input
 				line
-				(at -13.97 3.81 0)
+				(at -15.24 2.54 0)
 				(length 2.54)
 				(name
 					"sclk"
@@ -318,7 +318,7 @@
 			(pin
 				output
 				line
-				(at 13.97 29.21 180)
+				(at 15.24 27.94 180)
 				(length 2.54)
 				(name
 					"dout_drdy"
@@ -341,7 +341,7 @@
 			(pin
 				output
 				line
-				(at 13.97 26.67 180)
+				(at 15.24 25.4 180)
 				(length 2.54)
 				(name
 					"drdy_n"
@@ -363,7 +363,7 @@
 			(pin
 				power_in
 				line
-				(at -6.35 -34.29 90)
+				(at -7.62 -43.18 90)
 				(length 2.54)
 				(name
 					"dgnd"
@@ -385,7 +385,7 @@
 			(pin
 				power_in
 				line
-				(at -6.35 34.29 270)
+				(at -7.62 43.18 270)
 				(length 2.54)
 				(name
 					"iovdd"
@@ -407,7 +407,7 @@
 			(pin
 				power_in
 				line
-				(at -3.81 34.29 270)
+				(at -5.08 43.18 270)
 				(length 2.54)
 				(name
 					"dvdd"
@@ -429,7 +429,7 @@
 			(pin
 				passive
 				line
-				(at 13.97 24.13 180)
+				(at 15.24 22.86 180)
 				(length 2.54)
 				(name
 					"clk"
@@ -451,7 +451,7 @@
 			(pin
 				input
 				line
-				(at 13.97 21.59 180)
+				(at 15.24 20.32 180)
 				(length 2.54)
 				(name
 					"reset_n"
@@ -473,7 +473,7 @@
 			(pin
 				passive
 				line
-				(at -13.97 1.27 0)
+				(at -15.24 0 0)
 				(length 2.54)
 				(name
 					"gpio3_ain11"
@@ -495,7 +495,7 @@
 			(pin
 				passive
 				line
-				(at -13.97 -1.27 0)
+				(at -15.24 -2.54 0)
 				(length 2.54)
 				(name
 					"gpio2_ain10"
@@ -517,7 +517,7 @@
 			(pin
 				passive
 				line
-				(at -13.97 -3.81 0)
+				(at -15.24 -5.08 0)
 				(length 2.54)
 				(name
 					"gpio1_ain9"
@@ -539,7 +539,7 @@
 			(pin
 				passive
 				line
-				(at -13.97 -6.35 0)
+				(at -15.24 -7.62 0)
 				(length 2.54)
 				(name
 					"gpio0_ain8"
@@ -561,7 +561,7 @@
 			(pin
 				passive
 				line
-				(at -13.97 -8.89 0)
+				(at -15.24 -10.16 0)
 				(length 2.54)
 				(name
 					"refout"
@@ -583,7 +583,7 @@
 			(pin
 				passive
 				line
-				(at -13.97 -11.43 0)
+				(at -15.24 -12.7 0)
 				(length 2.54)
 				(name
 					"refcom"
@@ -605,7 +605,7 @@
 			(pin
 				no_connect
 				line
-				(at -13.97 -13.97 0)
+				(at -15.24 -15.24 0)
 				(length 2.54)
 				(name
 					"nc"
@@ -627,7 +627,7 @@
 			(pin
 				power_in
 				line
-				(at -1.27 34.29 270)
+				(at -2.54 43.18 270)
 				(length 2.54)
 				(name
 					"avdd"
@@ -649,7 +649,7 @@
 			(pin
 				power_in
 				line
-				(at 1.27 34.29 270)
+				(at 0 43.18 270)
 				(length 2.54)
 				(name
 					"avss"
@@ -671,7 +671,7 @@
 			(pin
 				passive
 				line
-				(at -13.97 -16.51 0)
+				(at -15.24 -17.78 0)
 				(length 2.54)
 				(name
 					"avss_sw"
@@ -693,7 +693,7 @@
 			(pin
 				passive
 				line
-				(at -13.97 -19.05 0)
+				(at -15.24 -20.32 0)
 				(length 2.54)
 				(name
 					"refn0"
@@ -715,7 +715,7 @@
 			(pin
 				passive
 				line
-				(at -13.97 -21.59 0)
+				(at -15.24 -22.86 0)
 				(length 2.54)
 				(name
 					"refp0"
@@ -737,7 +737,7 @@
 			(pin
 				passive
 				line
-				(at -13.97 -24.13 0)
+				(at -15.24 -25.4 0)
 				(length 2.54)
 				(name
 					"refn1_ain7"
@@ -759,7 +759,7 @@
 			(pin
 				passive
 				line
-				(at -13.97 -26.67 0)
+				(at -15.24 -27.94 0)
 				(length 2.54)
 				(name
 					"refp1_ain6"
@@ -781,7 +781,7 @@
 			(pin
 				power_in
 				line
-				(at 3.81 34.29 270)
+				(at 2.54 43.18 270)
 				(length 2.54)
 				(name
 					"ep"
