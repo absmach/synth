@@ -1,0 +1,18 @@
+schema_version = 2
+fit_sheet = false
+
+[[forced_net_labels]]
+net = "SWCLK_MCU"
+source = "agent"
+
+[[forced_net_labels]]
+net = "SWDIO_MCU"
+source = "agent"
+
+[[forced_net_labels]]
+net = "CH340_STRAP"
+source = "agent"
+
+[[forced_net_labels]]
+net = "RTS_N"
+source = "agent"

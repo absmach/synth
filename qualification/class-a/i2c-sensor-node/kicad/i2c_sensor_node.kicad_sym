@@ -182,6 +182,7 @@
 						)
 					)
 				)
+				(alternate "I2C_SDA" bidirectional line)
 			)
 			(pin input line
 				(at 10.16 0 180)
@@ -200,6 +201,7 @@
 						)
 					)
 				)
+				(alternate "I2C_SCL" input line)
 			)
 			(pin input line
 				(at 10.16 -2.54 180)
@@ -534,6 +536,7 @@
 						)
 					)
 				)
+				(alternate "I2C_SDA" bidirectional line)
 			)
 			(pin input line
 				(at 15.24 2.54 180)
@@ -552,6 +555,7 @@
 						)
 					)
 				)
+				(alternate "I2C_SCL" input line)
 			)
 			(pin bidirectional line
 				(at 15.24 7.62 180)
@@ -1112,7 +1116,7 @@
 					)
 				)
 			)
-			(pin power_out line
+			(pin passive line
 				(at 0 15.24 270)
 				(length 2.54)
 				(name "V3"
@@ -4374,6 +4378,7 @@
 						)
 					)
 				)
+				(alternate "I2C_SDA" bidirectional line)
 				(alternate "ADC1_IN11 (PB7)" bidirectional line)
 				(alternate "I2C1_SCL (PB8)" bidirectional line)
 				(alternate "I2C1_SDA (PB7)" bidirectional line)
@@ -4848,6 +4853,7 @@
 						)
 					)
 				)
+				(alternate "I2C_SCL" bidirectional line)
 				(alternate "I2C1_SCL (PB6)" bidirectional line)
 				(alternate "I2C1_SMBA (PB5)" bidirectional line)
 				(alternate "I2S1_CK (PB3)" bidirectional line)

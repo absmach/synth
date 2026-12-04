@@ -1,0 +1,162 @@
+{
+  "schema_version": "synth.evidence.v1",
+  "design_hash": "869a7abb091c8113630bcf98389a7752227ce85b03372130d6a5a19ca387df03",
+  "files": [
+    {
+      "path": "fabrication.json",
+      "sha256": "1bd45c0eee1c23cad01f0c6f563ff9034bffa018d5f1a572b17a3a98ff644721"
+    },
+    {
+      "path": "i2c_sensor_node.schematic.layout.toml",
+      "sha256": "899b50d2749894a5e8a935a713d74f888fe71d3d923df7659bd4769ec8578f37"
+    },
+    {
+      "path": "i2c_sensor_node.synth",
+      "sha256": "6d44aa2689e2c5db5130cdf9b86dbda24b91afdb79772b849487c2403c0b6711"
+    },
+    {
+      "path": "registry/24lc256_soic8.synth.toml",
+      "sha256": "b151b98388d86847c7605012049922fafdba19f025c8bbf0fedf3de0afaf1cad"
+    },
+    {
+      "path": "registry/ams1117_3v3.synth.toml",
+      "sha256": "386846a8bd12ccfb406755bcb29243b85875dfdf2514b72f2f9a51c1a9d3cf92"
+    },
+    {
+      "path": "registry/bme680_lga8.synth.toml",
+      "sha256": "bb1bfaea40719a279044244b057fa7aec151b02e0df8ba79f16e73d2519ec8ad"
+    },
+    {
+      "path": "registry/c_generic_0603.synth.toml",
+      "sha256": "1f418d2abbd46d549422ebc71b2e37f500c44077264f3622c27eafa3870b20be"
+    },
+    {
+      "path": "registry/c_generic_0805.synth.toml",
+      "sha256": "5bdf95319b7910d99bac22a4e5f6e8dc1c76178231f1075e5a5cb435d11993be"
+    },
+    {
+      "path": "registry/c_tantalum_47uf.synth.toml",
+      "sha256": "cc6a7f6a773e29f8234b9208a1c0c9407a99c2da50cd845cc7cf58897e847426"
+    },
+    {
+      "path": "registry/ch340c.synth.toml",
+      "sha256": "a434164a81414909686bea9cfaf78a68eedf9179fa8b348b02c0cc74584b1331"
+    },
+    {
+      "path": "registry/d_schottky.synth.toml",
+      "sha256": "2e8d44ed591aec05f46cd04bfaa291781918b669ccfdd32f7b91c5596fa5181c"
+    },
+    {
+      "path": "registry/header_1x12.synth.toml",
+      "sha256": "210ef479a3065332724194e08c45a2a91f32c472c510944701dfd96f1edce3a5"
+    },
+    {
+      "path": "registry/header_1x5.synth.toml",
+      "sha256": "d8c863b8dd2b9e389c6315747eec9657496eb79b07b7977b6d89576b35aff77b"
+    },
+    {
+      "path": "registry/jst_ph_4pin.synth.toml",
+      "sha256": "d61d50fcc078d663818ca0d01a0758cb6a0f32db472ee93d17f58f13f2811987"
+    },
+    {
+      "path": "registry/jst_xh_2pin.synth.toml",
+      "sha256": "2774a2fb62d09b4643ccdcb41b6ece6e290b230fa1803fb9f527e9bf27a47f07"
+    },
+    {
+      "path": "registry/led_amber_0603.synth.toml",
+      "sha256": "134634b11ed13efd7dcbe247acdfe234854a9244e627d8c425fb07ad11f6f3a6"
+    },
+    {
+      "path": "registry/led_red_0603.synth.toml",
+      "sha256": "d4277e6457d29e6783446a27c460f809eb0e1373eaff80922d3a6c16b77c47cb"
+    },
+    {
+      "path": "registry/ltst_c190kgkt.synth.toml",
+      "sha256": "2a0c396a1c959dd77488a1759ccde20ea561fd6e2b5eb274371dee2a7c616bbc"
+    },
+    {
+      "path": "registry/mounting_hole_m2_5.synth.toml",
+      "sha256": "3d7f5d68fdf6543875234bf065b4e2ef588c401fbd785e7e1834a5ccef0dd306"
+    },
+    {
+      "path": "registry/n_mosfet_irlml6244.synth.toml",
+      "sha256": "1edfd0da3d1768242f1001de4232663ba52d470c172772b8137c3d50021395cd"
+    },
+    {
+      "path": "registry/polyfuse.synth.toml",
+      "sha256": "8bb124efa27a33d759ecf18234b369b4dce1985098f7968ab4b116fea719b210"
+    },
+    {
+      "path": "registry/prtr5v0u2x.synth.toml",
+      "sha256": "c6235fcbbb981db5a43894702e220e01c05271a47619ecf46578940b3ec76ab1"
+    },
+    {
+      "path": "registry/ptvs6v0s1ur.synth.toml",
+      "sha256": "b5e100dabef7fd03823f3825e0769cd2a6ebcddb11a89fc55a9badca9906a121"
+    },
+    {
+      "path": "registry/r_generic_0603.synth.toml",
+      "sha256": "641d81018bd63ed075ce1e4d83b78ff4a90ee98a613582912022edaf359188b9"
+    },
+    {
+      "path": "registry/r_generic_0805.synth.toml",
+      "sha256": "e631e008a960c51e9b2da74feb285c9d98ea8929ca7876f85238f3b9dc972b41"
+    },
+    {
+      "path": "registry/spst_tactile.synth.toml",
+      "sha256": "a7d6ee6168cd635b323f0f920e20b6be2c7d8b8e90fbb7bc15542627af3b8cb6"
+    },
+    {
+      "path": "registry/stm32g030f6p6.synth.toml",
+      "sha256": "e17d190012426dcc6f35ae2ba93faffc403ba8c1d4332693847e86eb1398b4bc"
+    },
+    {
+      "path": "registry/testpoint_pad_1_5.synth.toml",
+      "sha256": "29b4800f483b8a12fa80c0170d7e693b1034f54e2dca17a7470b02c839463d81"
+    },
+    {
+      "path": "registry/usb_c_receptacle.synth.toml",
+      "sha256": "c051cda075b88f613bf79bce4a2b4f9078ef5bfc6445479a5e5385d3727cd8c0"
+    }
+  ],
+  "tool_version": "0.1.6",
+  "generated_at": "2026-12-04T17:41:39.986918669+00:00",
+  "verdict": "READY",
+  "gates": [
+    {
+      "name": "design",
+      "status": "pass"
+    },
+    {
+      "name": "footprints",
+      "status": "pass",
+      "evidence_ref": "parts_without_real_footprint"
+    },
+    {
+      "name": "routing",
+      "status": "pass",
+      "evidence_ref": "state",
+      "coverage": {
+        "checked": 51,
+        "total": 51
+      }
+    },
+    {
+      "name": "kicad_drc",
+      "status": "pass",
+      "evidence_ref": "validation.kicad_drc"
+    },
+    {
+      "name": "signal_integrity",
+      "status": "warn",
+      "reason": "16 advisory finding(s)",
+      "evidence_ref": "signal_integrity"
+    },
+    {
+      "name": "schematic_readability",
+      "status": "warn",
+      "reason": "12 warning(s)",
+      "evidence_ref": "aesthetic_findings_path"
+    }
+  ]
+}

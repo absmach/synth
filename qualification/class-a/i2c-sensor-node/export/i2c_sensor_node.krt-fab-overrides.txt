@@ -1,0 +1,8 @@
+# Derived from the board's manufacturing profile; the engine's own
+# tier is a generic capability, this is the process the board ships to.
+via_diameter = 0.4600
+via_drill = 0.2000
+track_width = 0.1270
+clearance = 0.1270
+annular = 0.1300
+board_edge = 0.3000
