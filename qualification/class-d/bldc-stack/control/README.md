@@ -6,7 +6,7 @@ The board is **not fabricated, not powered and not hardware-tested**. It is rout
 
 ## Not verified by Synth
 
-- Ten registry parts used across the stack carry no `reviewed_by`: `terminal_block_mkds_2pin`, `irf4905`, `bzt52c15`, `c_electrolytic_470uf_50v`, `bsc030n08ns5`, `ir2101`, `mcp6022_soic`, `lmr38010`, `header_2x10_socket`, `terminal_block_mkds_3pin`. The fab files here were exported with `--allow-unverified-parts`, so they are a preview, not a release.
+- Ten registry parts used across the stack carry no `reviewed_by`: `terminal_block_mkds_2pin`, `irf4905`, `bzt52c15`, `c_electrolytic_470uf_50v`, `bsc030n08ns5`, `ir2101`, `mcp6022_sn`, `lmr38010`, `header_2x10_socket`, `terminal_block_mkds_3pin`. The fab files here were exported with `--allow-unverified-parts`, so they are a preview, not a release.
 - The 12 V nets use a dedicated `RAIL12` net class (0.3 mm clearance), set from the voltage-derived rule.
 - Placement used `SYNTH_PLACE_REPLACE=1` inside the declared outline.
 
