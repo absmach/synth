@@ -77,6 +77,14 @@ skip_reason = "the route does not validate on this branch: the FreeRouting coppe
 rationale = "PT100 four-wire RTD front end (ADS124S08, REF5025, RP2350 as the host side). The committed evidence was routed by FreeRouting and passed Synth's release gate at its recorded revision, with the parts reviewed in the registry; its own QUALIFICATION.md records what is still open (SI/PI review, historical committed package)."
 
 [[board]]
+id = "multirail-compute-node"
+path = "qualification/class-c/multirail-compute-node/multirail_compute_node.synth"
+class = "C"
+status = "experimental"
+skip_reason = "not run by this job: the committed package comes from a build of PR 545 with a hand-written placement sidecar and has not been rebuilt on main, so no verdict is asserted here."
+rationale = "Multi-rail compute node (STM32F103C8, USB-C, a 4 A buck and three linear rails, four layers, 47 x 47 mm). Its package comes from the author's `synth export-kicad` run. See its README for what is and is not claimed."
+
+[[board]]
 id = "ice40-bga-node"
 path = "qualification/class-c/ice40-bga-node/ice40_bga_node.synth"
 class = "C"
