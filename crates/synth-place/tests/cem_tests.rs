@@ -138,3 +138,79 @@ fn test_cem_determinism() {
 
     assert_eq!(assign1, assign2);
 }
+
+fn board_from_source(source: &str, file: &str) -> Board {
+    let file = file.to_string();
+    let parse = synth_parser::parse(source, file.clone());
+    let registry =
+        synth_registry::load_dir(&std::path::Path::new("../..").join("registry").join("parts"))
+            .expect("registry loads");
+    synth_ir::lower(parse.ast.as_ref().expect("parse ok"), &registry, &file)
+        .board
+        .expect("board lowered")
+}
+
+/// A buck and a temperature sensor in different groups, pulled together by
+/// twenty two-pin nets so wirelength outweighs the generic macro separation
+/// and the unweighted CEM stacks them.
+fn aggressor_victim_board() -> Board {
+    let mut board = board_from_source(
+        r#"board "cem_roles" { layers 2
+            group "POWER" {
+                component U1: regulator "lmr38010"
+            }
+            group "SENSE" {
+                component U2: sensor "tmp117_temperature"
+            }
+            connect U1.vin -> U2.vdd as "PULL"
+        }"#,
+        "cem_roles.synth",
+    );
+    let pull = board.nets[0].clone();
+    for index in 1..20 {
+        let mut net = pull.clone();
+        net.name = format!("PULL{index}");
+        board.nets.push(net);
+    }
+    board
+}
+
+#[test]
+fn the_role_penalty_moves_a_buck_and_a_sensor_ten_mm_apart() {
+    let board = aggressor_victim_board();
+    let usable = Rect::new(Point::new(0, 0), Point::new(16_000_000, 10_000_000));
+    let id = |refdes: &str| {
+        board
+            .components
+            .iter()
+            .find(|component| component.refdes == refdes)
+            .expect("component")
+            .id
+    };
+    let distance_mm = |assign: &synth_place::cem::RegionAssignment| {
+        let a = assign.hints[&id("U1")];
+        let b = assign.hints[&id("U2")];
+        let dx = synth_geometry::nm_to_mm(a.x_nm - b.x_nm);
+        let dy = synth_geometry::nm_to_mm(a.y_nm - b.y_nm);
+        (dx * dx + dy * dy).sqrt()
+    };
+
+    let off = synth_place::cem::cem_region_assign_with(&board, usable, false);
+    let on = synth_place::cem::cem_region_assign_with(&board, usable, true);
+
+    assert!(
+        distance_mm(&off) < 10.0,
+        "without the cost wirelength stacks the pair: {} mm",
+        distance_mm(&off)
+    );
+    assert!(
+        distance_mm(&on) >= 10.0,
+        "with the cost the pair clears 10 mm: {} mm",
+        distance_mm(&on)
+    );
+    assert_eq!(
+        synth_place::cem::cem_region_assign(&board, usable),
+        off,
+        "the flag is off by default"
+    );
+}
