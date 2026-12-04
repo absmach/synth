@@ -125,6 +125,37 @@ pub(crate) fn clear_net_labels(board: &Board, layout: &mut Layout, from: usize) 
                     break;
                 }
             }
+            // When every usual spot would join this label's wire to another
+            // (a row of labelled pins above or below a part, where each
+            // sideways leg crosses the next pins' rises), hang the flag
+            // straight off the pin's rise instead. Taking the default there
+            // would merge the nets in KiCad. Boards with a clean usual spot
+            // keep it, so this changes nothing that already exports right.
+            // The labels still to come are held only to the pins without a
+            // label: each of them is planned against this one when its turn
+            // comes, and the row's next label would otherwise refuse the
+            // straight spot for a sideways leg its neighbour never keeps.
+            if best.is_none() {
+                let bare_only: Vec<&Pieces> = bare.iter().collect();
+                let spot = LabelSpot {
+                    straight: true,
+                    ..LabelSpot::default()
+                };
+                let cost = place(label, spot).and_then(|mine| {
+                    overlap_cost(
+                        &mine,
+                        label.component,
+                        label.net,
+                        &parts,
+                        &taken,
+                        &bare_only,
+                        &wires,
+                    )
+                });
+                if let Some(cost) = cost {
+                    best = Some((cost, spot));
+                }
+            }
             best.map_or_else(LabelSpot::default, |(_, spot)| spot)
         };
         if let Some(placed) = place(label, spot) {
@@ -140,9 +171,11 @@ pub(crate) fn clear_net_labels(board: &Board, layout: &mut Layout, from: usize) 
 /// The spots to try, nearest to the default first.
 fn candidates() -> impl Iterator<Item = LabelSpot> {
     LIFTS.into_iter().flat_map(|lift| {
-        [false, true]
-            .into_iter()
-            .map(move |flipped| LabelSpot { lift, flipped })
+        [false, true].into_iter().map(move |flipped| LabelSpot {
+            lift,
+            flipped,
+            straight: false,
+        })
     })
 }
 
@@ -212,12 +245,6 @@ fn flag_width(text: &str) -> f64 {
 }
 
 fn pieces(plan: &LabelPlan, width: f64) -> Pieces {
-    let (x, y) = plan.anchor;
-    let (x0, x1) = if plan.faces_right {
-        (x, x + width)
-    } else {
-        (x - width, x)
-    };
     let wire = plan
         .wire
         .windows(2)
@@ -231,7 +258,7 @@ fn pieces(plan: &LabelPlan, width: f64) -> Pieces {
         })
         .collect();
     Pieces {
-        flag: (x0, y - FLAG_H_MM / 2.0, x1, y + FLAG_H_MM / 2.0),
+        flag: plan.flag_rect(width, FLAG_H_MM),
         wire,
     }
 }
