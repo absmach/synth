@@ -10,6 +10,12 @@
   (constraint annular_width (min 0.075mm))
   (constraint via_diameter (min 0.35mm))
   (condition "A.Type == 'Via' && A.Diameter <= 0.35mm && A.insideCourtyard('U1')"))
+(rule "keepout antenna_top keepout other nets' tracks"
+  (constraint disallow track)
+  (condition "A.insideArea('antenna_top keepout') && A.NetName != 'ANT_FEED'"))
+(rule "keepout antenna_top keepout other nets' vias"
+  (constraint disallow via)
+  (condition "A.insideArea('antenna_top keepout') && A.NetName != 'ANT_FEED'"))
 (rule "netclass RF50 stays off In1.Cu"
   (layer "In1.Cu")
   (condition "A.NetClass == 'RF50'")

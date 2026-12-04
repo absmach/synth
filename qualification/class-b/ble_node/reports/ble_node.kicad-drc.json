@@ -1,7 +1,7 @@
 {
     "$schema": "https://schemas.kicad.org/drc.v1.json",
     "coordinate_units": "mm",
-    "date": "2026-12-03T21:03:40",
+    "date": "2026-12-04T15:22:29",
     "ignored_checks": [
         {
             "description": "Footprint has no courtyard defined",
@@ -32,60 +32,60 @@
     "kicad_version": "10.0.8",
     "schematic_parity": [
         {
-            "description": "Pad net (ANT_FEED) doesn't match net given by schematic (/ANT_FEED)",
+            "description": "Pad missing net given by schematic (unconnected-(D_ESD-NC-Pad6))",
             "items": [
                 {
-                    "description": "Pad 1 [ANT_FEED] of C_AM2 on F.Cu",
+                    "description": "Pad 6 [<no net>] of D_ESD on F.Cu",
                     "pos": {
-                        "x": 43.0,
-                        "y": 24.0
+                        "x": 33.385,
+                        "y": 12.5
                     },
-                    "uuid": "370ce27c-5683-52a3-a7a5-6f032fefa1d0"
+                    "uuid": "bb27631a-e527-5b33-b880-e5684aadf658"
                 }
             ],
             "severity": "warning",
             "type": "net_conflict"
         },
         {
-            "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://assets.nexperia.com/documents/data-sheet/PESD5V0S1BA.pdf')",
+            "description": "Pad missing net given by schematic (unconnected-(D_ESD-NC-Pad7))",
             "items": [
                 {
-                    "description": "Footprint D_ESD_DN",
+                    "description": "Pad 7 [<no net>] of D_ESD on F.Cu",
                     "pos": {
-                        "x": 31.0,
+                        "x": 33.385,
                         "y": 12.0
                     },
-                    "uuid": "3e7832ff-2a26-5530-83f4-ed3fbcc31d4f"
+                    "uuid": "0ab0238f-638e-5b6d-bbad-2e8e687420ed"
                 }
             ],
             "severity": "warning",
-            "type": "footprint_symbol_field_mismatch"
+            "type": "net_conflict"
         },
         {
-            "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://assets.nexperia.com/documents/data-sheet/PESD5V0S1BA.pdf')",
+            "description": "Pad missing net given by schematic (unconnected-(D_ESD-NC-Pad9))",
             "items": [
                 {
-                    "description": "Footprint D_ESD_DP",
+                    "description": "Pad 9 [<no net>] of D_ESD on F.Cu",
                     "pos": {
-                        "x": 32.5,
-                        "y": 10.0
+                        "x": 33.385,
+                        "y": 11.0
                     },
-                    "uuid": "55c8d4f0-174e-5867-8d5a-0b0506f35f90"
+                    "uuid": "ba2d2c42-40ec-518a-a16b-6e4d47a31e89"
                 }
             ],
             "severity": "warning",
-            "type": "footprint_symbol_field_mismatch"
+            "type": "net_conflict"
         },
         {
-            "description": "Pad net (ANT_FEED) doesn't match net given by schematic (/ANT_FEED)",
+            "description": "Pad missing net given by schematic (unconnected-(D_ESD-NC-Pad10))",
             "items": [
                 {
-                    "description": "Pad 1 [ANT_FEED] of E1 on F.Cu",
+                    "description": "Pad 10 [<no net>] of D_ESD on F.Cu",
                     "pos": {
-                        "x": 44.5,
-                        "y": 24.0
+                        "x": 33.385,
+                        "y": 10.5
                     },
-                    "uuid": "82120aee-4fca-56e4-a21c-5ee1689b7b6b"
+                    "uuid": "3cb08192-e77a-509a-ba94-d7b99cf5d4c8"
                 }
             ],
             "severity": "warning",
@@ -97,40 +97,10 @@
                 {
                     "description": "Pad 2 [<no net>] of E1 on F.Cu",
                     "pos": {
-                        "x": 50.2,
+                        "x": 51.85,
                         "y": 24.0
                     },
                     "uuid": "a050345b-ec40-517d-872d-7500950383a1"
-                }
-            ],
-            "severity": "warning",
-            "type": "net_conflict"
-        },
-        {
-            "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://datasheet.lcsc.com/datasheet/pdf/9e56b777c022540fcce7c7f67825f55e.pdf')",
-            "items": [
-                {
-                    "description": "Footprint J1",
-                    "pos": {
-                        "x": 45.3667,
-                        "y": 4.15
-                    },
-                    "uuid": "1a54985a-5a00-59f3-9e64-ffd73aa5e64c"
-                }
-            ],
-            "severity": "warning",
-            "type": "footprint_symbol_field_mismatch"
-        },
-        {
-            "description": "Pad net (CC1) doesn't match net given by schematic (/CC1)",
-            "items": [
-                {
-                    "description": "Pad A5 [CC1] of J1 on F.Cu",
-                    "pos": {
-                        "x": 46.6167,
-                        "y": 8.195
-                    },
-                    "uuid": "5a0e8341-0549-5928-9247-5ef4813def8a"
                 }
             ],
             "severity": "warning",
@@ -142,25 +112,10 @@
                 {
                     "description": "Pad A8 [<no net>] of J1 on F.Cu",
                     "pos": {
-                        "x": 44.1167,
-                        "y": 8.195
+                        "x": 32.75,
+                        "y": 8.755
                     },
                     "uuid": "e3ebb947-db4b-5893-ac64-3f2637e14def"
-                }
-            ],
-            "severity": "warning",
-            "type": "net_conflict"
-        },
-        {
-            "description": "Pad net (CC2) doesn't match net given by schematic (/CC2)",
-            "items": [
-                {
-                    "description": "Pad B5 [CC2] of J1 on F.Cu",
-                    "pos": {
-                        "x": 43.6167,
-                        "y": 8.195
-                    },
-                    "uuid": "38de3bb1-916c-5335-a8d7-0b5cd13eb17b"
                 }
             ],
             "severity": "warning",
@@ -172,8 +127,8 @@
                 {
                     "description": "Pad B8 [<no net>] of J1 on F.Cu",
                     "pos": {
-                        "x": 47.1167,
-                        "y": 8.195
+                        "x": 35.75,
+                        "y": 8.755
                     },
                     "uuid": "0769a7c6-a550-526e-866a-511ebef774e3"
                 }
@@ -187,8 +142,8 @@
                 {
                     "description": "Footprint J1",
                     "pos": {
-                        "x": 45.3667,
-                        "y": 4.15
+                        "x": 34.0,
+                        "y": 4.71
                     },
                     "uuid": "1a54985a-5a00-59f3-9e64-ffd73aa5e64c"
                 }
@@ -202,8 +157,8 @@
                 {
                     "description": "Footprint J1",
                     "pos": {
-                        "x": 45.3667,
-                        "y": 4.15
+                        "x": 34.0,
+                        "y": 4.71
                     },
                     "uuid": "1a54985a-5a00-59f3-9e64-ffd73aa5e64c"
                 }
@@ -217,8 +172,8 @@
                 {
                     "description": "Footprint J1",
                     "pos": {
-                        "x": 45.3667,
-                        "y": 4.15
+                        "x": 34.0,
+                        "y": 4.71
                     },
                     "uuid": "1a54985a-5a00-59f3-9e64-ffd73aa5e64c"
                 }
@@ -232,8 +187,8 @@
                 {
                     "description": "Footprint J1",
                     "pos": {
-                        "x": 45.3667,
-                        "y": 4.15
+                        "x": 34.0,
+                        "y": 4.71
                     },
                     "uuid": "1a54985a-5a00-59f3-9e64-ffd73aa5e64c"
                 }
@@ -247,8 +202,8 @@
                 {
                     "description": "Footprint J1",
                     "pos": {
-                        "x": 45.3667,
-                        "y": 4.15
+                        "x": 34.0,
+                        "y": 4.71
                     },
                     "uuid": "1a54985a-5a00-59f3-9e64-ffd73aa5e64c"
                 }
@@ -262,8 +217,8 @@
                 {
                     "description": "Footprint J1",
                     "pos": {
-                        "x": 45.3667,
-                        "y": 4.15
+                        "x": 34.0,
+                        "y": 4.71
                     },
                     "uuid": "1a54985a-5a00-59f3-9e64-ffd73aa5e64c"
                 }
@@ -277,8 +232,8 @@
                 {
                     "description": "Footprint J1",
                     "pos": {
-                        "x": 45.3667,
-                        "y": 4.15
+                        "x": 34.0,
+                        "y": 4.71
                     },
                     "uuid": "1a54985a-5a00-59f3-9e64-ffd73aa5e64c"
                 }
@@ -292,89 +247,14 @@
                 {
                     "description": "Footprint J1",
                     "pos": {
-                        "x": 45.3667,
-                        "y": 4.15
+                        "x": 34.0,
+                        "y": 4.71
                     },
                     "uuid": "1a54985a-5a00-59f3-9e64-ffd73aa5e64c"
                 }
             ],
             "severity": "warning",
             "type": "net_conflict"
-        },
-        {
-            "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://content.harwin.com/asset/640f59f4-1860-40fe-82ef-f2a104ffa7d8/DRG-00479-Technical-Drawing-Datasheet-M20-999-pdf.pdf')",
-            "items": [
-                {
-                    "description": "Footprint J_SWD",
-                    "pos": {
-                        "x": 1.77,
-                        "y": 30.52
-                    },
-                    "uuid": "497184cf-da77-506a-a228-a5d89eb1e5b8"
-                }
-            ],
-            "severity": "warning",
-            "type": "footprint_symbol_field_mismatch"
-        },
-        {
-            "description": "Pad net (ANT_FEED) doesn't match net given by schematic (/ANT_FEED)",
-            "items": [
-                {
-                    "description": "Pad 2 [ANT_FEED] of L_AM1 on F.Cu",
-                    "pos": {
-                        "x": 41.985,
-                        "y": 24.0
-                    },
-                    "uuid": "5d108796-311c-5bb1-8ce1-cb11c3830b08"
-                }
-            ],
-            "severity": "warning",
-            "type": "net_conflict"
-        },
-        {
-            "description": "Pad net (CC1) doesn't match net given by schematic (/CC1)",
-            "items": [
-                {
-                    "description": "Pad 1 [CC1] of R_CC1 on F.Cu",
-                    "pos": {
-                        "x": 54.2917,
-                        "y": 21.445
-                    },
-                    "uuid": "abe2547d-7b13-5b1e-89ee-f4a5b627197a"
-                }
-            ],
-            "severity": "warning",
-            "type": "net_conflict"
-        },
-        {
-            "description": "Pad net (CC2) doesn't match net given by schematic (/CC2)",
-            "items": [
-                {
-                    "description": "Pad 1 [CC2] of R_CC2 on F.Cu",
-                    "pos": {
-                        "x": 55.7917,
-                        "y": 25.945
-                    },
-                    "uuid": "f4689ddd-8853-5974-a5d5-c69959312e80"
-                }
-            ],
-            "severity": "warning",
-            "type": "net_conflict"
-        },
-        {
-            "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://www.ckswitches.com/media/1471/pts645.pdf')",
-            "items": [
-                {
-                    "description": "Footprint SW_RESET",
-                    "pos": {
-                        "x": 27.5567,
-                        "y": 42.715
-                    },
-                    "uuid": "8cde216e-b50a-57fb-ab82-fa22db3dc745"
-                }
-            ],
-            "severity": "warning",
-            "type": "footprint_symbol_field_mismatch"
         },
         {
             "description": "Pad missing net given by schematic (unconnected-(U1-AIN7{slash}P0.31-PadA8))",
@@ -1082,64 +962,19 @@
             "type": "net_conflict"
         },
         {
-            "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf')",
-            "items": [
-                {
-                    "description": "Footprint U2",
-                    "pos": {
-                        "x": 49.4567,
-                        "y": 36.29
-                    },
-                    "uuid": "d7a81d4c-4046-5550-be33-a0411316f1ae"
-                }
-            ],
-            "severity": "warning",
-            "type": "footprint_symbol_field_mismatch"
-        },
-        {
-            "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://www.ti.com/lit/ds/symlink/lp5907.pdf')",
-            "items": [
-                {
-                    "description": "Footprint U_LDO",
-                    "pos": {
-                        "x": 23.0967,
-                        "y": 29.45
-                    },
-                    "uuid": "1f20dae0-f44e-5920-a2fc-4ee2167030f2"
-                }
-            ],
-            "severity": "warning",
-            "type": "footprint_symbol_field_mismatch"
-        },
-        {
             "description": "Pad missing net given by schematic (unconnected-(U_LDO-NC-Pad4))",
             "items": [
                 {
                     "description": "Pad 4 [<no net>] of U_LDO on F.Cu",
                     "pos": {
-                        "x": 24.2342,
-                        "y": 30.4
+                        "x": 29.7375,
+                        "y": 38.59
                     },
                     "uuid": "ea8a591e-d7bf-51b2-baef-2be8d805c18b"
                 }
             ],
             "severity": "warning",
             "type": "net_conflict"
-        },
-        {
-            "description": "Field 'Datasheet' differs (PCB: '', Schematic: 'https://abracon.com/Resonators/ABM11W.pdf')",
-            "items": [
-                {
-                    "description": "Footprint X1",
-                    "pos": {
-                        "x": 35.3,
-                        "y": 18.9
-                    },
-                    "uuid": "a7395b5c-5943-58be-bdb2-1862ce39c578"
-                }
-            ],
-            "severity": "warning",
-            "type": "footprint_symbol_field_mismatch"
         }
     ],
     "source": "ble_node.kicad_pcb",
@@ -1151,8 +986,8 @@
                 {
                     "description": "Segment of U2 on F.Silkscreen",
                     "pos": {
-                        "x": 48.1067,
-                        "y": 37.65
+                        "x": 36.65,
+                        "y": 42.36
                     },
                     "uuid": "367954db-100f-577b-b245-26131297d731"
                 }
@@ -1166,8 +1001,8 @@
                 {
                     "description": "Segment of U2 on F.Silkscreen",
                     "pos": {
-                        "x": 50.6567,
-                        "y": 34.94
+                        "x": 39.2,
+                        "y": 39.65
                     },
                     "uuid": "c0835ff4-1cd8-5171-a6c0-1a63c4b559e9"
                 }
@@ -1181,8 +1016,8 @@
                 {
                     "description": "Segment of U2 on F.Silkscreen",
                     "pos": {
-                        "x": 50.8067,
-                        "y": 37.64
+                        "x": 39.35,
+                        "y": 42.35
                     },
                     "uuid": "394844fc-6754-5802-b098-4aea45f34cf3"
                 }

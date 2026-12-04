@@ -150,7 +150,7 @@
         "pcb_color": "rgba(204, 0, 0, 1.000)",
         "priority": 6,
         "schematic_color": "rgba(204, 0, 0, 1.000)",
-        "track_width": 0.14556714012810285,
+        "track_width": 0.14905337308392513,
         "via_diameter": 0.6,
         "via_drill": 0.3,
         "wire_width": 6
@@ -163,6 +163,8 @@
     "netclass_assignments": {
       "+3V3": "Power",
       "/ANT_NRF": "RF50",
+      "/CC1": "USB",
+      "/CC2": "USB",
       "/I2C_SCL": "UART",
       "/I2C_SDA": "UART",
       "/NRESET": "NRESET",
@@ -184,6 +186,14 @@
       "VDD_NRF": "Power"
     },
     "netclass_patterns": [
+      {
+        "netclass": "USB",
+        "pattern": "/*/CC1"
+      },
+      {
+        "netclass": "USB",
+        "pattern": "/*/CC2"
+      },
       {
         "netclass": "USB",
         "pattern": "/*/USB_DP"
