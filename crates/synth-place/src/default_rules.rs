@@ -51,9 +51,6 @@ const FOLD_FILL: f64 = 1.5;
 /// Width/height a folded block aims for.
 const FOLD_TARGET_ASPECT: f64 = 1.3;
 
-/// Most groups a net may touch and still count as linking them.
-const LINK_MAX_GROUPS: usize = 3;
-
 /// Most the nearest edges of two groups sharing a net should be apart, so
 /// connected groups are neighbours rather than ends of the board.
 const MAX_LINK_GAP_MM: f64 = 8.0;
@@ -5135,25 +5132,7 @@ impl State<'_> {
     /// `LINK_MAX_GROUPS` groups or fewer: a rail on every group says nothing
     /// about which two belong together.
     fn group_links(&self) -> BTreeMap<(String, String), usize> {
-        let mut links = BTreeMap::new();
-        for net in &self.board.nets {
-            let mut names: Vec<&str> = net
-                .endpoints
-                .iter()
-                .filter_map(|e| self.board.component(e.component)?.group.as_deref())
-                .collect();
-            names.sort_unstable();
-            names.dedup();
-            if names.len() > LINK_MAX_GROUPS {
-                continue;
-            }
-            for (i, a) in names.iter().enumerate() {
-                for b in &names[i + 1..] {
-                    *links.entry((a.to_string(), b.to_string())).or_insert(0) += 1;
-                }
-            }
-        }
-        links
+        crate::flow::group_links(self.board)
     }
 
     /// Put `blocks` in packing order: start from the most connected, then
