@@ -12,6 +12,7 @@ board "irrigation_controller" {
   netclass "PWR12_NODE" { trace_width 0.8mm clearance 0.25mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
   // The valve rail sits behind F1 and the SMAJ13A, which clamp a surge that arrives from the supply input. They do not clamp a transient that starts at the valve or flow connectors; each valve has a flyback diode to the rail for coil kickback only. Declared protected as a stated judgement, see the README.
   netclass "PWR12_VALVE" { trace_width 0.8mm clearance 0.25mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow protected }
+  // PWR12_IN keeps 0.2 mm because D_TVS clamps this net at 21.5 V, below the 60 V Q1 rating; the 0.2 mm is checked against the Q1 pad gap, which is 0.23 mm, so a wider rule cannot route.
   netclass "PWR12_IN" { trace_width 0.8mm clearance 0.2mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
   netclass "PWR33" { trace_width 0.4mm clearance 0.2mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
   netclass "Default" { via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
