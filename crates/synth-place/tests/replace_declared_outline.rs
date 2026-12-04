@@ -70,19 +70,16 @@ fn replace_packs_an_outline_the_first_fit_default_cannot() {
     let (placement, fell_back) = synth_place::place_with_replace(&board).expect("replace places");
     assert!(!fell_back, "RePlAce fell back to the default path");
 
-    // The declared outline is 60 x 32 mm. The auto-sized board is 84 x 67 mm,
-    // so staying within a tenth of the declared size is what the fix buys.
+    // The declared outline is the author's board: the result keeps it, it is
+    // not replaced by a fitted one.
     let declared = board.outline.as_ref().expect("declared outline");
-    let (width, height) = (
-        placement.board_outline.width_nm(),
-        placement.board_outline.height_nm(),
+    let declared_rect = Rect::new(
+        synth_geometry::Point::new(0, 0),
+        synth_geometry::Point::new(declared.width.0, declared.height.0),
     );
-    assert!(
-        width * 10 <= declared.width.0 * 11
-            && height * 10 <= declared.height.0 * 11 + mm_to_nm(3.0) * 10,
-        "outline {width} x {height} nm is far over the declared {} x {} nm",
-        declared.width.0,
-        declared.height.0
+    assert_eq!(
+        placement.board_outline, declared_rect,
+        "the declared outline was replaced by a fitted one"
     );
 
     let rects: Vec<Rect> = placement
@@ -90,13 +87,25 @@ fn replace_packs_an_outline_the_first_fit_default_cannot() {
         .iter()
         .map(|placed| courtyard(&board, placed))
         .collect();
+    let inset = mm_to_nm(0.5);
     for (placed, rect) in placement.components.iter().zip(&rects) {
-        let outline = placement.board_outline;
+        let component = board.component(placed.id).expect("component");
+        // Edge connectors and mounting holes may sit on the edge; every other
+        // part keeps the copper edge clearance.
+        let flush = matches!(component.kind.as_str(), "connector" | "jack")
+            && component.placement_hint.as_ref().is_some_and(|hint| {
+                hint.priority == synth_ir::PlacementPriority::Hard && hint.edge.is_some()
+            });
+        let margin = if flush || component.kind == "mounting_hole" {
+            0
+        } else {
+            inset
+        };
         assert!(
-            rect.min.x_nm >= outline.min.x_nm
-                && rect.max.x_nm <= outline.max.x_nm
-                && rect.min.y_nm >= outline.min.y_nm
-                && rect.max.y_nm <= outline.max.y_nm,
+            rect.min.x_nm >= declared_rect.min.x_nm + margin
+                && rect.max.x_nm <= declared_rect.max.x_nm - margin
+                && rect.min.y_nm >= declared_rect.min.y_nm + margin
+                && rect.max.y_nm <= declared_rect.max.y_nm - margin,
             "{:?} is outside the declared outline",
             placed.id
         );
