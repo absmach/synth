@@ -11,9 +11,6 @@ kicad_footprint = "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1
 width_mm = 10.16
 height_mm = 10.0
 courtyard_margin_mm = 0.25
-# Wire entry face, read from the KiCad MKDS horizontal footprint (body from
-# y = -5.2 to +4.6 around the pads); not checked against a placed board.
-mating_face = "top"
 
 [operating_conditions]
 max_voltage_v = 400.0

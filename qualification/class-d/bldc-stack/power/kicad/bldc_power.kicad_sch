@@ -9417,7 +9417,7 @@
 		)
 		(property
 			"LCSC"
-			"C34047"
+			"C7377"
 			(at 447.04 54.61 0)
 			(effects
 				(font
@@ -9489,7 +9489,7 @@
 		)
 		(property
 			"LCSC"
-			"C34047"
+			"C7377"
 			(at 447.04 72.39 0)
 			(effects
 				(font
@@ -9509,7 +9509,7 @@
 		(property
 			"Reference"
 			"U_CS1"
-			(at 458.47 93.98 0)
+			(at 457.2 93.98 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -9520,7 +9520,7 @@
 		(property
 			"Value"
 			"MCP6022"
-			(at 458.47 96.52 0)
+			(at 457.2 96.52 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -9563,7 +9563,7 @@
 		)
 		(property
 			"LCSC"
-			"C34047"
+			"C7377"
 			(at 447.04 95.25 0)
 			(effects
 				(font
@@ -9635,7 +9635,7 @@
 		)
 		(property
 			"LCSC"
-			"C34047"
+			"C7377"
 			(at 447.04 152.4 0)
 			(effects
 				(font
@@ -9707,7 +9707,7 @@
 		)
 		(property
 			"LCSC"
-			"C34047"
+			"C7377"
 			(at 447.04 170.18 0)
 			(effects
 				(font
@@ -9727,7 +9727,7 @@
 		(property
 			"Reference"
 			"U_CS2"
-			(at 458.47 191.77 0)
+			(at 457.2 191.77 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -9738,7 +9738,7 @@
 		(property
 			"Value"
 			"MCP6022"
-			(at 458.47 194.31 0)
+			(at 457.2 194.31 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -9781,7 +9781,7 @@
 		)
 		(property
 			"LCSC"
-			"C34047"
+			"C7377"
 			(at 447.04 193.04 0)
 			(effects
 				(font
