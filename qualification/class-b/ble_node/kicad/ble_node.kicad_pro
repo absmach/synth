@@ -1,0 +1,238 @@
+{
+  "board": {
+    "design_settings": {
+      "defaults": {
+        "min_clearance": 0.127,
+        "min_copper_edge_clearance": 0.3,
+        "min_hole_clearance": 0.2,
+        "min_through_hole_diameter": 0.2,
+        "min_track_width": 0.127,
+        "min_via_annular_width": 0.13,
+        "min_via_diameter": 0.46
+      },
+      "rules": {
+        "min_clearance": 0.127,
+        "min_copper_edge_clearance": 0.3,
+        "min_hole_clearance": 0.2,
+        "min_through_hole_diameter": 0.2,
+        "min_track_width": 0.127,
+        "min_via_annular_width": 0.13,
+        "min_via_diameter": 0.46
+      }
+    }
+  },
+  "boards": [],
+  "meta": {
+    "filename": "ble_node.kicad_pro",
+    "uuid": "ea3f01b0-71a9-590c-93cd-c0424efe78bc",
+    "version": 3
+  },
+  "net_settings": {
+    "classes": [
+      {
+        "bus_width": 12,
+        "clearance": 0.127,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "Power",
+        "pcb_color": "rgba(213, 94, 0, 1.000)",
+        "priority": 0,
+        "schematic_color": "rgba(213, 94, 0, 1.000)",
+        "track_width": 0.2,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.127,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "Ground",
+        "pcb_color": "rgba(51, 51, 51, 1.000)",
+        "priority": 1,
+        "schematic_color": "rgba(51, 51, 51, 1.000)",
+        "track_width": 0.2,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.127,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "UART",
+        "pcb_color": "rgba(204, 121, 167, 1.000)",
+        "priority": 2,
+        "schematic_color": "rgba(204, 121, 167, 1.000)",
+        "track_width": 0.2,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.127,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "USB",
+        "pcb_color": "rgba(86, 180, 233, 1.000)",
+        "priority": 3,
+        "schematic_color": "rgba(86, 180, 233, 1.000)",
+        "track_width": 0.2,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.127,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "Default",
+        "pcb_color": "rgba(0, 0, 0, 1.000)",
+        "priority": 2147483647,
+        "schematic_color": "rgba(0, 0, 0, 1.000)",
+        "track_width": 0.2,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.127,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "NRESET",
+        "pcb_color": "rgba(191, 67, 125, 1.000)",
+        "priority": 5,
+        "schematic_color": "rgba(191, 67, 125, 1.000)",
+        "track_width": 0.127,
+        "via_diameter": 0.46,
+        "via_drill": 0.2,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.2,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "RF50",
+        "pcb_color": "rgba(204, 0, 0, 1.000)",
+        "priority": 6,
+        "schematic_color": "rgba(204, 0, 0, 1.000)",
+        "track_width": 0.14905337308392513,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6
+      }
+    ],
+    "meta": {
+      "version": 4
+    },
+    "net_colors": null,
+    "netclass_assignments": {
+      "+3V3": "Power",
+      "/ANT_NRF": "RF50",
+      "/CC1": "USB",
+      "/CC2": "USB",
+      "/I2C_SCL": "UART",
+      "/I2C_SDA": "UART",
+      "/NRESET": "NRESET",
+      "/RF_FEED": "RF50",
+      "/USB_DN": "USB",
+      "/USB_DP": "USB",
+      "ANT_FEED": "RF50",
+      "ANT_NRF": "RF50",
+      "CC1": "USB",
+      "CC2": "USB",
+      "GND": "Ground",
+      "I2C_SCL": "UART",
+      "I2C_SDA": "UART",
+      "NRESET": "NRESET",
+      "RF_FEED": "RF50",
+      "USB_DN": "USB",
+      "USB_DP": "USB",
+      "VBUS": "Power",
+      "VDD_NRF": "Power"
+    },
+    "netclass_patterns": [
+      {
+        "netclass": "USB",
+        "pattern": "/*/CC1"
+      },
+      {
+        "netclass": "USB",
+        "pattern": "/*/CC2"
+      },
+      {
+        "netclass": "USB",
+        "pattern": "/*/USB_DP"
+      },
+      {
+        "netclass": "USB",
+        "pattern": "/*/USB_DN"
+      },
+      {
+        "netclass": "NRESET",
+        "pattern": "/*/NRESET"
+      },
+      {
+        "netclass": "UART",
+        "pattern": "/*/I2C_SDA"
+      },
+      {
+        "netclass": "UART",
+        "pattern": "/*/I2C_SCL"
+      },
+      {
+        "netclass": "RF50",
+        "pattern": "/*/ANT_NRF"
+      },
+      {
+        "netclass": "RF50",
+        "pattern": "/*/RF_FEED"
+      }
+    ]
+  },
+  "schematic": {
+    "annotate_start_num": 0,
+    "drawing": {},
+    "variants": []
+  },
+  "sheets": [
+    [
+      "0dccf9e0-56a0-5ca5-bef4-01f5c9626020",
+      ""
+    ]
+  ]
+}

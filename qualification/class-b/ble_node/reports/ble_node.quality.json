@@ -1,0 +1,25 @@
+{
+  "schema_version": "synth.routing.v1",
+  "passed": true,
+  "fully_connected": true,
+  "drc_clean": true,
+  "topology_clean": true,
+  "open_nets": 0,
+  "open_net_names": [],
+  "drc": {
+    "errors": 0,
+    "unconnected": 0,
+    "warnings": 3
+  },
+  "via_in_pad": 16,
+  "undersized_tracks": 0,
+  "undersized_vias": 0,
+  "undersized_annular": 0,
+  "segments": 260,
+  "vias": 62,
+  "wire_length_mm": 517.673599,
+  "blocking_reasons": [],
+  "unavailable_checks": [],
+  "engine": "kicad-routing-tools",
+  "engine_version": "ebc832a"
+}

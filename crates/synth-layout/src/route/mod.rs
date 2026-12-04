@@ -1507,6 +1507,25 @@ pub struct LabelPlan {
     pub wire: Vec<(f64, f64)>,
     pub anchor: (f64, f64),
     pub faces_right: bool,
+    /// For a [`LabelSpot::straight`] flag, which way down the sheet it runs
+    /// from the anchor (`-1.0` up, `1.0` down); `None` for a flag that runs
+    /// across the sheet, `faces_right` saying which way.
+    pub runs_vertically: Option<f64>,
+}
+
+impl LabelPlan {
+    /// The rectangle `(x_min, y_min, x_max, y_max)` a flag `length` long and
+    /// `height` across covers, running from the anchor away from the pin.
+    #[must_use]
+    pub fn flag_rect(&self, length: f64, height: f64) -> (f64, f64, f64, f64) {
+        let (x, y) = self.anchor;
+        match self.runs_vertically {
+            Some(dir) if dir < 0.0 => (x - height / 2.0, y - length, x + height / 2.0, y),
+            Some(_) => (x - height / 2.0, y, x + height / 2.0, y + length),
+            None if self.faces_right => (x, y - height / 2.0, x + length, y + height / 2.0),
+            None => (x - length, y - height / 2.0, x, y + height / 2.0),
+        }
+    }
 }
 
 /// Where the net label on `pin` hangs, moved off the default spot by `spot`.
@@ -1541,6 +1560,16 @@ pub fn net_label_plan(
         x - LABEL_STUB_MM
     };
     let mut wire = vec![(x, y)];
+    if above_or_below && spot.straight {
+        let rise_y = y + dy.signum() * VERTICAL_LABEL_RISE;
+        wire.push((x, rise_y));
+        return Some(LabelPlan {
+            wire,
+            anchor: (x, rise_y),
+            faces_right,
+            runs_vertically: Some(dy.signum()),
+        });
+    }
     let anchor = if above_or_below {
         // A vertical pin's label rises one grid step, then turns. `lift`
         // shortens that rise (a negative lift) as well as extending it, so a
@@ -1564,6 +1593,7 @@ pub fn net_label_plan(
         wire,
         anchor,
         faces_right,
+        runs_vertically: None,
     })
 }
 
@@ -1582,7 +1612,11 @@ pub fn net_label_rect(
     spot: LabelSpot,
 ) -> Option<(f64, f64, f64, f64)> {
     let plan = net_label_plan(board, component, pin, placements, spot)?;
-    let (x0, y0, x1, y1) = net_label_obstacle(text, plan.anchor.0, plan.anchor.1, plan.faces_right);
+    let (x0, y0, x1, y1) = if plan.runs_vertically.is_some() {
+        plan.flag_rect(label_text_width(text), 3.81)
+    } else {
+        net_label_obstacle(text, plan.anchor.0, plan.anchor.1, plan.faces_right)
+    };
     let (low, high) = plan
         .wire
         .iter()

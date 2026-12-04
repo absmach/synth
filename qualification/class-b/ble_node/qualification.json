@@ -1,0 +1,34 @@
+{
+  "qualified": false,
+  "meaning": "reports/release.json production_status and release_ready only say whether the route passed Synth's router and export gates (see its gate_scope); this revision is production_status untrusted because seven parts are unreviewed. Neither is review sign-off.",
+  "gates": {
+    "routing_and_drc": {
+      "passed": true,
+      "evidence": "KiCadRoutingTools ebc832a routed 23 of 23 nets. kicad-cli 10.0.8 pcb drc --severity-all --refill-zones: 0 errors, 0 unconnected items, 3 silk_over_copper warnings on U2's stock outline (reports/ble_node.kicad-drc.json). The 63 schematic parity items are unconnected-pin names and USB-C symbol pins with no footprint pad, dispositioned in QUALIFICATION.md. The qualification matrix ble-node row passes."
+    },
+    "erc_dispositioned": {
+      "passed": true,
+      "evidence": "KiCad ERC: 0 errors, 2 warnings (BME280 SDO strapped to GND for address 0x76; TPD4E05U06 embedded-symbol field mismatch). synth validate: 0 errors, 26 warnings, each dispositioned in QUALIFICATION.md."
+    },
+    "impedance": {
+      "passed": true,
+      "evidence": "RF50 declares impedance 50ohm with no width. IPC-2141 microstrip over JLC04161H-3313's 0.0994 mm er 4.1 prepreg gives w = 0.1490 mm; Synth derives 0.14905 mm, writes it to the RF50 class in kicad/ble_node.kicad_pro, and every routed track on ANT_NRF, RF_FEED and ANT_FEED is 0.1491 mm on F.Cu. Holds only if ordered with that stackup and impedance control."
+    },
+    "rf_review": {
+      "passed": false,
+      "evidence": "Not done. E1 now sits on a 10 x 10 mm tab at the board edge; only ANT_FEED and E1's pads are copper past the main body, and the ground pour stops 1.10 mm from the land on every layer (Johanson: 1.0 mm). Open: antenna pi values are Johanson's evaluation-board values and need VNA tuning on a built board; an RF review must sign off the layout before the 50 ohm calculation counts as evidence; the XC2 layer change has no adjacent ground return via."
+    },
+    "usb_si_review": {
+      "passed": false,
+      "evidence": "Disposition proposed, review not signed. D+/D-/CC1/CC2 go through a TI TPD4E05U06 (0.5 pF typ IO capacitance, 5.5 V VRWM, IEC 61000-4-2 +/-12 kV contact, per SLVSBO7O). Open: a reviewer to confirm 0.5 pF against the USB 2.0 full-speed budget."
+    },
+    "fabrication_review": {
+      "passed": false,
+      "evidence": "Not done. Stackup set to JLC's published JLC04161H-3313; five vias in pads (0.46/0.20 mm at U1 D23, AC5, AC13 and U2 pad 2; 0.6/0.3 mm at X1 pad 3) need epoxy-filled, capped vias (POFV, which JLC lists for 0.15 to 0.55 mm vias and charges for on 4 layers). Open: a JLC quote confirming both. DFM: no solder-mask or THT-to-SMD findings; silkscreen findings on stock footprints and via spacing warnings dispositioned in QUALIFICATION.md."
+    },
+    "component_review": {
+      "passed": false,
+      "evidence": "Datasheet review in QUALIFICATION.md. RF, crystal, DEC3 and DEC5 capacitors now name Murata C0G MPNs and the two RF inductors Murata LQG15HS +/-0.1 nH parts. Open: those seven registry entries (reproduce/user-registry) are unreviewed; other generic passives carry no MPN; C_AM2's value waits for VNA tuning."
+    }
+  }
+}

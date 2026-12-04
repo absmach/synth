@@ -1,0 +1,34 @@
+# Murata LQG15HS5N6B02D: 5.6 nH +/-0.1 nH 0402 multilayer chip inductor, LQG15HS
+# high-frequency series, 650 mA, 180 mOhm max. The nRF52840 reference circuit asks for a
+# high-frequency chip inductor within +/-5 % in its RF match (nRF52840 PS
+# v1.1, Table 153); +/-0.1 nH is +/-1.8 % here. Murata's
+# LQP15MN thin-film part is listed obsolete at DigiKey. The
+# MPN, value, rating and 0402 are as lcsc.com lists them under C162545; the
+# tolerance is Murata's B suffix code. No one has reviewed this part against
+# the Murata datasheet yet, so it carries no reviewer.
+id = "l_murata_lqg15hs5n6b02d"
+kind = "inductor"
+description = "Murata LQG15HS5N6B02D, 5.6 nH +/-0.1 nH 0402 multilayer RF inductor, 650 mA, 180 mOhm max; LCSC C162545"
+mpn = "LQG15HS5N6B02D"
+lcsc_pn = "C162545"
+kicad_symbol = "Device:L"
+kicad_footprint = "Inductor_SMD:L_0402_1005Metric"
+
+[footprint_dimensions]
+width_mm = 1.86
+height_mm = 0.94
+courtyard_margin_mm = 0.25
+
+[[pins]]
+name = "p1"
+number = "1"
+electrical_type = "passive"
+
+[[pins]]
+name = "p2"
+number = "2"
+electrical_type = "passive"
+
+[provenance]
+source = "authored"
+datasheet_url = "https://www.murata.com/en-us/products/productdetail?partno=LQG15HS5N6B02%23"

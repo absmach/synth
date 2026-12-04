@@ -575,6 +575,12 @@ fn mask_sides(layers: &[String]) -> (bool, bool) {
 /// not a sliver, so only a positive gap under the floor is reported. Unlike
 /// `pad_to_pad`, same-net copper is not merged: the mask openings stay apart
 /// even when the copper under them runs together.
+/// How far under a floor a measured gap may read and still meet it. Rotated
+/// pads and sampled outlines put float error of a fraction of a nanometre
+/// into a gap that is exactly the floor by construction; 1 nm is far below
+/// any fab's resolution, so it absorbs that error and nothing else.
+const MEASURE_TOLERANCE_NM: f64 = 1.0;
+
 fn solder_mask_opening(board: &PcbBoard, profile: &ManufacturerProfile) -> Vec<DfmFinding> {
     let required_nm = profile.min_solder_mask_opening_nm as f64;
     let expansion_nm =
@@ -602,7 +608,7 @@ fn solder_mask_opening(board: &PcbBoard, profile: &ManufacturerProfile) -> Vec<D
             }
             let (copper_gap_nm, at) = pad_gap(a, b);
             let gap_nm = copper_gap_nm - expansion_nm(a) - expansion_nm(b);
-            if gap_nm <= 0.0 || gap_nm >= required_nm {
+            if gap_nm <= 0.0 || gap_nm >= required_nm - MEASURE_TOLERANCE_NM {
                 continue;
             }
             findings.push(DfmFinding {
@@ -1620,6 +1626,31 @@ mod tests {
         // A 0.12 mm strip is above the 0.1 mm floor.
         let clear = run(&pad_at(10.72, 20.0, 1, "rect", 0.6, "F.Cu"));
         assert_eq!(count(&clear, "solder_mask_opening"), 0, "{clear:?}");
+    }
+
+    /// A sliver exactly at the floor meets it. The TPD4E05U06's USON-10
+    /// pads are 0.3 mm wide at 0.5 mm pitch, rotated 270 degrees: 0.2 mm of
+    /// copper less the board's 0.05 mm mask clearance on each side leaves
+    /// 0.100 mm of mask, and the rotated, sampled outlines measured it a hair
+    /// under and reported "a 0.100 mm sliver, under the 0.100 mm minimum".
+    #[test]
+    fn a_mask_sliver_exactly_at_the_floor_is_not_reported() {
+        let pads = r#"(footprint "Package_SON:USON-10_2.5x1.0mm_P0.5mm" (layer "F.Cu")
+    (at 29.5 11.5)
+    (pad "1" smd roundrect (at -0.385 -1 270) (size 0.3 0.55)
+      (layers "F.Cu" "F.Mask" "F.Paste") (roundrect_rratio 0.25) (net 2 "SIG"))
+    (pad "2" smd roundrect (at -0.385 -0.5 270) (size 0.3 0.55)
+      (layers "F.Cu" "F.Mask" "F.Paste") (roundrect_rratio 0.25) (net 1 "GND"))
+    (pad "3" smd roundrect (at -0.385 0 270) (size 0.3 0.55)
+      (layers "F.Cu" "F.Mask" "F.Paste") (roundrect_rratio 0.25) (net 2 "SIG")))"#;
+        let text =
+            board(pads).replacen("(layers", "(setup (pad_to_mask_clearance 0.05)) (layers", 1);
+        let report = check_dfm(&text, &ManufacturerProfile::jlc_standard()).expect("parses");
+        assert_eq!(count(&report, "solder_mask_opening"), 0, "{report:?}");
+        // A hundredth of a millimetre closer is under the floor.
+        let closer = text.replace("(at -0.385 -0.5 270)", "(at -0.385 -0.51 270)");
+        let report = check_dfm(&closer, &ManufacturerProfile::jlc_standard()).expect("parses");
+        assert_eq!(count(&report, "solder_mask_opening"), 1, "{report:?}");
     }
 
     #[test]
