@@ -6530,6 +6530,39 @@ pub(crate) fn build_pad_offset_lookup(board: &Board) -> PadOffsetLookup {
     PadOffsetLookup { map }
 }
 
+/// Pad-to-pad distance in millimetres between two component pins.
+///
+/// Uses the same footprint pad offsets as [`fitness`]'s support-distance
+/// metric; a missing pad falls back to the component centre, as it does
+/// there. Returns `None` when either component is not placed.
+#[must_use]
+pub fn pin_pad_distance_mm(
+    board: &Board,
+    placement: &Placement,
+    first: (ComponentId, PinId),
+    second: (ComponentId, PinId),
+) -> Option<f64> {
+    let lookup = build_pad_offset_lookup(board);
+    let by_id: std::collections::HashMap<ComponentId, &ComponentPlacement> = placement
+        .components
+        .iter()
+        .map(|placed| (placed.id, placed))
+        .collect();
+    let head = apply_rotation(
+        **by_id.get(&first.0)?,
+        lookup.lookup(first.0, first.1.0 as usize).unwrap_or((0, 0)),
+    );
+    let tail = apply_rotation(
+        **by_id.get(&second.0)?,
+        lookup
+            .lookup(second.0, second.1.0 as usize)
+            .unwrap_or((0, 0)),
+    );
+    let dx = synth_geometry::nm_to_mm(head.x_nm - tail.x_nm);
+    let dy = synth_geometry::nm_to_mm(head.y_nm - tail.y_nm);
+    Some((dx * dx + dy * dy).sqrt())
+}
+
 /// Split a `near` hint into the component it anchors to and, when the hint
 /// names one, the pin.
 ///
@@ -9307,6 +9340,13 @@ pub fn describe_placement(board: &Board, placement: &Placement) -> PlacementDesc
             .map(|warning| format!("{}: {}", warning.code, warning.message)),
     );
     functional_warnings.extend(crate::flow::measure(board, placement).warnings);
+    let orientation_spread = crate::judge::orientation_spread(board, placement).measured;
+    if orientation_spread > 0.0 {
+        functional_warnings.push(format!(
+            "{orientation_spread:.0} part(s) are rotated away from their group's \
+             majority orientation"
+        ));
+    }
 
     let courtyard_area_mm2: f64 = placement
         .components
