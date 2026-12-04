@@ -23,4 +23,17 @@ board "clock_002_through_a_series_resistor" {
   connect R1.p2 -> U1.clk as "CLK"
 
   connect J1.p4 -> U1.shld as "nSHLD"
+
+  // The parallel-load data inputs are unused in this clock-only fixture; a
+  // floating CMOS input is E-SYNTH-CONNECT-008's hazard, so declare them.
+  no_connect U1.a
+  no_connect U1.b
+  no_connect U1.c
+  no_connect U1.d
+  no_connect U1.e
+  no_connect U1.f
+  no_connect U1.g
+  no_connect U1.h
+  no_connect U1.ser
+  no_connect U1.clk_inh
 }

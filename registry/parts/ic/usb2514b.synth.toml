@@ -151,6 +151,7 @@ electrical_type = "bidirectional"
 name = "reset_n"
 number = "26"
 electrical_type = "input"
+capabilities = ["reset"]
 
 [[pins]]
 name = "vbus_det"

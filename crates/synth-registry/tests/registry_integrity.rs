@@ -246,3 +246,39 @@ fn the_sensor_logger_builds_no_obsolete_part() {
     }
     assert!(checked > 0, "no components found in sensor_logger.synth");
 }
+
+/// `E-SYNTH-CONNECT-008` leaves reset pins to `E-SYNTH-RESET-001`, whose fix
+/// (wire the RC) is better, and it recognises one by its `Reset` capability.
+/// A part that names an input `nrst` or `reset_n` without declaring the
+/// capability would fall through to the floating-input rule instead.
+#[test]
+fn every_input_named_like_a_reset_declares_the_reset_capability() {
+    use synth_registry::{ElectricalType, PinCapability};
+
+    let dir = workspace_root().join("registry").join("parts");
+    let registry = synth_registry::load_dir(&dir).expect("seed registry must load");
+    let looks_like_reset = |name: &str| {
+        let name = name.to_ascii_lowercase();
+        name.contains("reset")
+            || name
+                .split('_')
+                .any(|token| matches!(token, "rst" | "nrst" | "rstn"))
+    };
+    let mut missing = Vec::new();
+    for (_, part) in registry.iter() {
+        for pin in &part.pins {
+            // A required pin is `E-SYNTH-CONNECT-001`'s, whatever its name.
+            if pin.electrical_type == ElectricalType::Input
+                && !pin.required
+                && looks_like_reset(&pin.name)
+                && !pin.capabilities.contains(&PinCapability::Reset)
+            {
+                missing.push(format!("{}.{}", part.id, pin.name));
+            }
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "input pins named like a reset without the `reset` capability: {missing:?}"
+    );
+}

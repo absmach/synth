@@ -584,7 +584,7 @@ expression: board
             "number": "50",
             "electrical_type": "input",
             "capabilities": [],
-            "required": false,
+            "required": true,
             "unit": null,
             "voltage_max_v": null
           },

@@ -308,6 +308,10 @@ const ERC_TRIAGE: &[(&str, &str, usize)] = &[
     ("info", "W-SYNTH-BOARD-004", 1),
     ("info", "W-SYNTH-PLACE-004", 1),
     ("warning", "E-SYNTH-CONNECT-009", 3),
+    // R_HDMI_SDA.p2 and R_HDMI_SCL.p2 are on no net: the connector-side DDC
+    // pull-ups go nowhere. A board defect for the CM4 owners to fix, recorded
+    // here so it cannot go unseen.
+    ("warning", "E-SYNTH-CONNECT-010", 2),
     ("warning", "E-SYNTH-KG-001", 2),
     ("warning", "E-SYNTH-POWER-004", 2),
     ("warning", "E-SYNTH-SCHEM-001", 4),
