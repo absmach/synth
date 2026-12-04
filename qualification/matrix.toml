@@ -19,7 +19,10 @@ schema_version = "synth.qualification.v1"
 # records it and names it in the log, never silently dropping it, because
 # what cannot run is part of what the matrix reports. Every skip below was
 # verified on this branch on 2026-11-13 (KiCad 10.0.8, KiCadRoutingTools
-# 9399bfb, FreeRouting 2.4.1) and says exactly what blocked it.
+# 9399bfb, FreeRouting 2.4.1) and says exactly what blocked it. The CI pin
+# moved to KiCadRoutingTools ebc832a (v0.24.2) on 2026-12-04 so the ble-node
+# row can run; the skipped rows were not re-verified at that revision, and a
+# skip that names 9399bfb records what was seen there.
 #
 # Class C and D rows have no boards in the corpus yet; the matrix runs the
 # rows that exist and reports which cannot.
@@ -146,5 +149,9 @@ id = "ble-node"
 path = "qualification/class-b/ble_node/ble_node.synth"
 class = "B"
 status = "experimental"
-skip_reason = "the route needs a newer KiCadRoutingTools than the corpus pin: at 9399bfb, `qfn_fanout` leaves U1's three inner-ring aQFN balls (DEC3, DECUSB, NRESET) unescaped and the route is rejected (verified 2026-12-03, KiCad 10.0.8). At ebc832a (v0.24.2) the same source routes READY with KiCad DRC 0 errors and 0 unconnected, which is the committed package. The row stays here, unrun, until the corpus pin moves past that revision."
-rationale = "4-layer nRF52840 (aQFN-73) BLE environment node on Nordic's reference configuration 3, with a 50 ohm feed whose width is derived from the stackup to a Johanson chip antenna, USB-C and LP5907 supply, BME280 on I2C and SWD. KiCad DRC 0 errors, 0 unconnected; schematic and board connectivity identical. Not fabricated or RF-tuned; qualification.json stays false."
+expect = "pass"
+user_registry = "reproduce/user-registry"
+# Verified 2026-12-04 at KiCadRoutingTools ebc832a, KiCad 10.0.8: pass, KiCad
+# DRC 0 errors, 0 unconnected, 3 warnings. The Murata RF and crystal parts it
+# uses are unreviewed and live in the row's user registry.
+rationale = "4-layer nRF52840 (aQFN-73) BLE environment node on Nordic's reference configuration 3, with a 50 ohm feed whose width is derived from JLC's JLC04161H-3313 stackup to a Johanson chip antenna on a board-edge tab, USB-C with a TPD4E05U06 ESD array and LP5907 supply, BME280 on I2C and SWD. KiCad DRC 0 errors, 0 unconnected; schematic and board connectivity identical. Not fabricated or RF-tuned, seven parts unreviewed; qualification.json stays false."
