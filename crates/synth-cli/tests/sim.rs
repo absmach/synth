@@ -4,11 +4,14 @@
 //! drive the command with a Rust stub ngspice that replays a real captured log.
 
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::Output;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 #[path = "../../synth-sim/tests/support/stub_build.rs"]
 mod stub_build;
+
+#[path = "support/registry_isolation.rs"]
+mod registry_isolation;
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -103,7 +106,7 @@ fn stub_ngspice(dir: &Path, label: &str) -> PathBuf {
 }
 
 fn run_sim(design: &Path, stub: &Path) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_synth"))
+    registry_isolation::synth()
         .arg("sim")
         .arg(design)
         .env("NGSPICE", stub)
@@ -112,7 +115,7 @@ fn run_sim(design: &Path, stub: &Path) -> Output {
 }
 
 fn run_sim_json(design: &Path, stub: &Path) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_synth"))
+    registry_isolation::synth()
         .arg("sim")
         .arg("--json")
         .arg(design)
@@ -149,7 +152,7 @@ fn divider_example_prints_pass() {
 #[test]
 fn an_invalid_timeout_is_a_usage_error() {
     for value in ["0", "3601"] {
-        let output = Command::new(env!("CARGO_BIN_EXE_synth"))
+        let output = registry_isolation::synth()
             .arg("sim")
             .arg("--json")
             .arg("--timeout")
@@ -177,7 +180,7 @@ fn timeout_caps_the_cli_run_and_names_the_limit() {
     let dir = scratch("timeout");
     let stub = stub_ngspice(&dir, "hang");
 
-    let output = Command::new(env!("CARGO_BIN_EXE_synth"))
+    let output = registry_isolation::synth()
         .arg("sim")
         .arg("--timeout")
         .arg("1")
@@ -382,7 +385,7 @@ max = 3.35
 }
 
 fn run_suggest(design: &Path, force: bool) -> Output {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_synth"));
+    let mut command = registry_isolation::synth();
     command.arg("sim").arg("--suggest").arg(design);
     if force {
         command.arg("--force");
