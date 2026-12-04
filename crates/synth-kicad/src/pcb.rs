@@ -730,14 +730,19 @@ fn ground_plane_layers(layer_count: u32, hdi: bool) -> Vec<&'static str> {
         // are the ground planes. Flooding all four inner layers would leave the
         // fine-pitch escapes nowhere to go. Any other 6-layer board keeps the
         // established behaviour: ground on every layer.
-        6 if hdi => vec!["F.Cu", "In1.Cu", "In4.Cu", "B.Cu"],
+        6 | 8 if hdi => vec!["F.Cu", "In1.Cu", "In4.Cu", "B.Cu"],
         6 => vec!["F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"],
+        // An HDI 8-layer board (absmach/synth#432) shares the 6-layer split
+        // above: In1/In4 are ground, and In2/In3/In5/In6 stay free for
+        // signals. Any other 8-layer board floods every layer, as a 6-layer
+        // one does.
+        8 => copper_layers(8),
         _ => vec!["F.Cu", "B.Cu"],
     }
 }
 
-/// Whether the board declares the `jlc-hdi` process, the one whose 6-layer
-/// stackup keeps In2/In3 for signals.
+/// Whether the board declares the `jlc-hdi` process, the one whose 6- and
+/// 8-layer stackups keep inner layers for signals.
 fn hdi_signal_inners(board: &Board) -> bool {
     board
         .manufacturer
@@ -751,6 +756,9 @@ fn copper_layers(layer_count: u32) -> Vec<&'static str> {
     match layer_count {
         4 => vec!["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"],
         6 => vec!["F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"],
+        8 => vec![
+            "F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "B.Cu",
+        ],
         _ => vec!["F.Cu", "B.Cu"],
     }
 }
@@ -763,6 +771,7 @@ fn inner_plane_layers(layer_count: u32) -> Vec<&'static str> {
         // power plane keeps In2/In3 free for signal (see
         // `ground_plane_layers`). A 6-layer board with three rails needs three
         // distinct inner layers, so all four are offered here.
+        8 => vec!["In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu"],
         6 => vec!["In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu"],
         4 => vec!["In1.Cu", "In2.Cu"],
         _ => Vec::new(),
@@ -2589,11 +2598,21 @@ fn paper_for(placement: &Placement) -> &'static str {
     }
 }
 
-/// Canonical KiCad 10 layer stackup for 2-, 4-, and 6-layer boards with
+/// Canonical KiCad 10 layer stackup for 2-, 4-, 6- and 8-layer boards with
 /// strictly unique layer IDs.
 fn build_layers(layer_count: u32) -> Sexp {
     let mut layers = vec![layer(0, "F.Cu", "signal", None)];
-    if layer_count >= 6 {
+    if layer_count >= 8 {
+        // KiCad 10's ids for In5/In6 are 12 and 14, as pcbnew writes them.
+        // In1/In4 are the ground planes, as on six layers.
+        layers.push(layer(4, "In1.Cu", "power", None));
+        layers.push(layer(6, "In2.Cu", "signal", None));
+        layers.push(layer(8, "In3.Cu", "signal", None));
+        layers.push(layer(10, "In4.Cu", "power", None));
+        layers.push(layer(12, "In5.Cu", "signal", None));
+        layers.push(layer(14, "In6.Cu", "signal", None));
+        layers.push(layer(2, "B.Cu", "signal", None));
+    } else if layer_count >= 6 {
         // KiCad 10 uses even IDs for copper layers in this stack model.
         // In1/In4 carry the ground planes; In2/In3 are signal layers so a
         // 0.4 mm-pitch package has somewhere to escape.
@@ -5446,7 +5465,7 @@ mod tests {
 
     #[test]
     fn canonical_layers_have_unique_ids_and_names() {
-        for layer_count in [2, 4, 6] {
+        for layer_count in [2, 4, 6, 8] {
             let layers_sexp = build_layers(layer_count);
             let mut ids = std::collections::HashSet::new();
             let mut names = std::collections::HashSet::new();
@@ -5494,8 +5513,31 @@ mod tests {
                         && names.contains("In4.Cu")
                         && names.contains("B.Cu")
                 );
+                assert_eq!(
+                    names.contains("In5.Cu") && names.contains("In6.Cu"),
+                    layer_count == 8,
+                    "In5/In6 belong to the 8-layer stack only"
+                );
+            }
+            // Every copper layer the helpers name is in the table.
+            for copper in copper_layers(layer_count) {
+                assert!(
+                    names.contains(copper),
+                    "{copper} missing at {layer_count} layers"
+                );
             }
         }
+    }
+
+    #[test]
+    fn eight_layer_ground_planes_follow_the_six_layer_split() {
+        assert_eq!(
+            ground_plane_layers(8, true),
+            vec!["F.Cu", "In1.Cu", "In4.Cu", "B.Cu"]
+        );
+        assert_eq!(ground_plane_layers(8, false), copper_layers(8));
+        assert_eq!(copper_layers(8).len(), 8);
+        assert_eq!(inner_plane_layers(8).len(), 6);
     }
 
     #[test]

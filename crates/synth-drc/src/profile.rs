@@ -558,8 +558,10 @@ impl ManufacturerProfile {
     }
 
     /// JLCPCB's HDI microvia tier: 0.1 mm laser drill, 0.075 mm annular ring,
-    /// 0.1 mm track/clearance, 0.15 mm copper-to-hole. Offered on 4- and
-    /// 6-layer builds with the filled/capped via-in-pad process.
+    /// 0.1 mm track/clearance, 0.15 mm copper-to-hole, with the filled/capped
+    /// via-in-pad process. JLCPCB sells HDI from 4 to 24 layers
+    /// (<https://jlcpcb.com/pcb-fabrication/hdi-pcb>); the profile lists the
+    /// counts the exporter writes that are 4 or more: 4, 6 and 8.
     ///
     /// This is the tier a 0.4 mm-pitch package needs: the 0.25 mm via it
     /// yields is the largest that can sit at a 0.4 mm pitch with the 0.1 mm
@@ -574,7 +576,7 @@ impl ManufacturerProfile {
             min_drill_diameter_nm: mm_to_nm(0.1),
             min_annular_ring_nm: mm_to_nm(0.075),
             min_drill_to_copper_nm: mm_to_nm(0.15),
-            supported_layers: vec![4, 6],
+            supported_layers: vec![4, 6, 8],
             via_in_pad: true,
             ..Self::jlc_advanced()
         }
@@ -885,8 +887,8 @@ mod tests {
     fn jlc_hdi_uses_the_microvia_floor() {
         let hdi = ManufacturerProfile::jlc_hdi();
         assert_eq!(hdi.name, "jlc-hdi");
-        assert_eq!(hdi.supported_layers, vec![4, 6]);
-        assert!(hdi.supports_layers(4) && hdi.supports_layers(6));
+        assert_eq!(hdi.supported_layers, vec![4, 6, 8]);
+        assert!(hdi.supports_layers(4) && hdi.supports_layers(6) && hdi.supports_layers(8));
         assert!(!hdi.supports_layers(2));
         assert!(hdi.via_in_pad);
         assert_eq!(hdi.min_trace_width_nm, mm_to_nm(0.1));

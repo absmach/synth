@@ -7021,16 +7021,11 @@ fn routing_from_routed(
     }
 }
 
-/// Map a KiCad copper layer name back to the IR layer identity.
+/// Map a KiCad copper layer name back to the IR layer identity. Every copper
+/// layer Synth writes, In5/In6 included: an unknown name was read as the top
+/// layer, which put an 8-layer board's In5/In6 tracks on F.Cu.
 fn pcb_layer(name: &str) -> synth_geometry::Layer {
-    match name {
-        "B.Cu" => synth_geometry::Layer::Bottom,
-        "In1.Cu" => synth_geometry::Layer::Inner1,
-        "In2.Cu" => synth_geometry::Layer::Inner2,
-        "In3.Cu" => synth_geometry::Layer::Inner3,
-        "In4.Cu" => synth_geometry::Layer::Inner4,
-        _ => synth_geometry::Layer::Top,
-    }
+    synth_geometry::Layer::from_name(name).unwrap_or(synth_geometry::Layer::Top)
 }
 
 /// Run the external router and report the outcome to the operator.

@@ -158,3 +158,48 @@ fn declared_trace_width(pcb: &str) -> f64 {
     let end = rest[at..].find(')').expect("closing paren") + at;
     rest[at..end].trim().parse().expect("width value")
 }
+
+/// An 8-layer board names six inner layers in both the layer table and the
+/// stackup, and the two agree: KiCad refuses a stackup layer the layer table
+/// does not have.
+#[test]
+fn an_eight_layer_stackup_names_every_inner_layer_in_the_layer_table() {
+    let mut stackup = String::from("  stackup {\n");
+    for k in 0..8 {
+        stackup.push_str(if k == 0 || k == 7 {
+            "    copper 0.035mm\n"
+        } else {
+            "    copper 0.0152mm\n"
+        });
+        if k < 7 {
+            stackup.push_str(if k == 3 {
+                "    insulator 0.72mm er 4.6\n"
+            } else {
+                "    insulator 0.1mm er 4.1\n"
+            });
+        }
+    }
+    stackup.push_str("  }\n");
+    let pcb = export_pcb("eight_layer", 8, &stackup);
+    let flat = squashed(&pcb);
+    for (id, name) in [
+        (0, "F.Cu"),
+        (4, "In1.Cu"),
+        (6, "In2.Cu"),
+        (8, "In3.Cu"),
+        (10, "In4.Cu"),
+        (12, "In5.Cu"),
+        (14, "In6.Cu"),
+        (2, "B.Cu"),
+    ] {
+        assert!(
+            flat.contains(&format!("({id} \"{name}\"")),
+            "layer table lacks {id} {name}"
+        );
+        assert!(
+            flat.contains(&format!("(layer \"{name}\" (type \"copper\")")),
+            "stackup lacks {name}"
+        );
+    }
+    assert!(!flat.contains("In7.Cu"));
+}

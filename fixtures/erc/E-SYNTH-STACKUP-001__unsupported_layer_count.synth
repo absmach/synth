@@ -1,5 +1,5 @@
 board "stackup_unsupported_layer_count" {
-  layers 8
+  layers 10
 
   component R1: resistor "r_generic_0603" value "10k"
   component R2: resistor "r_generic_0603" value "10k"
@@ -9,6 +9,10 @@ board "stackup_unsupported_layer_count" {
 
   stackup {
     copper 0.035mm
+    insulator 0.1mm er 4.4
+    copper 0.0152mm
+    insulator 0.1mm er 4.4
+    copper 0.0152mm
     insulator 0.1mm er 4.4
     copper 0.0152mm
     insulator 0.1mm er 4.4
