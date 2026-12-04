@@ -375,3 +375,128 @@ fn centre_distance_mm(a: Point, b: Point) -> f64 {
     let dy = nm_to_mm(a.y_nm - b.y_nm);
     (dx * dx + dy * dy).sqrt()
 }
+
+/// Warning distance between a noisy part and a sensitive one. Millimetres.
+pub const NOISE_SEPARATION_MM: f64 = 5.0;
+/// Warning distance between a hot part and a temperature-sensitive one.
+pub const THERMAL_SEPARATION_MM: f64 = 5.0;
+/// Warning distance between a stress-sensitive part and a mounting hole.
+pub const STRESS_CLEARANCE_MM: f64 = 2.0;
+
+/// A guide rule the placement breaks, worded for a reviewer.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RoleWarning {
+    /// `W-SYNTH-DRC-026`, `-027` or `-028`.
+    pub code: &'static str,
+    pub message: String,
+    pub components: Vec<ComponentId>,
+    /// Courtyard centre of the role-bearing part.
+    pub position: Option<Point>,
+}
+
+/// One warning per rule when the closest pair is inside its limit.
+#[must_use]
+pub fn role_warnings(board: &Board, placement: &Placement) -> Vec<RoleWarning> {
+    let roles = classify(board);
+    let mut out = Vec::new();
+    if let Some(pair) = closest_noise_pair(board, placement, &roles)
+        && pair.distance_mm < NOISE_SEPARATION_MM
+    {
+        out.push(warn(
+            board,
+            placement,
+            "W-SYNTH-DRC-026",
+            &pair,
+            NOISE_SEPARATION_MM,
+        ));
+    }
+    if let Some(pair) = closest_thermal_pair(board, placement, &roles)
+        && pair.distance_mm < THERMAL_SEPARATION_MM
+    {
+        out.push(warn(
+            board,
+            placement,
+            "W-SYNTH-DRC-027",
+            &pair,
+            THERMAL_SEPARATION_MM,
+        ));
+    }
+    if let Some(pair) = closest_stress_pair(board, placement, &roles)
+        && pair.distance_mm < STRESS_CLEARANCE_MM
+    {
+        out.push(warn(
+            board,
+            placement,
+            "W-SYNTH-DRC-028",
+            &pair,
+            STRESS_CLEARANCE_MM,
+        ));
+    }
+    out
+}
+
+fn warn(
+    board: &Board,
+    placement: &Placement,
+    code: &'static str,
+    pair: &Separation,
+    limit_mm: f64,
+) -> RoleWarning {
+    let refdes = |id: ComponentId| {
+        board
+            .component(id)
+            .map_or_else(|| format!("#{id:?}"), |component| component.refdes.clone())
+    };
+    let here = refdes(pair.component);
+    let there = refdes(pair.other);
+    let role = role_name(pair.role);
+    let evidence = evidence_name(pair.evidence);
+    let other = match (pair.other_role, pair.other_evidence) {
+        (Some(role), Some(evidence)) => format!(
+            "{there}, {role} by {evidence}",
+            role = role_name(role),
+            evidence = evidence_name(evidence)
+        ),
+        _ => format!("{there}, a mounting hole"),
+    };
+    let message = if pair.other_role.is_some() {
+        format!(
+            "{here} is {role} by {evidence} and sits {distance:.1} mm from {other}; \
+             keep them at least {limit_mm:.1} mm apart",
+            distance = pair.distance_mm
+        )
+    } else {
+        format!(
+            "{here} is {role} by {evidence} and sits {distance:.1} mm from {other}; \
+             keep it at least {limit_mm:.1} mm clear",
+            distance = pair.distance_mm
+        )
+    };
+    RoleWarning {
+        code,
+        message,
+        components: vec![pair.component, pair.other],
+        position: placement
+            .components
+            .iter()
+            .find(|placed| placed.id == pair.component)
+            .map(|placed| placed.center),
+    }
+}
+
+fn role_name(role: PartRole) -> &'static str {
+    match role {
+        PartRole::Noisy => "noisy",
+        PartRole::Sensitive => "sensitive",
+        PartRole::Hot => "hot",
+        PartRole::TempSensitive => "temperature-sensitive",
+        PartRole::StressSensitive => "stress-sensitive",
+    }
+}
+
+fn evidence_name(evidence: RoleEvidence) -> &'static str {
+    match evidence {
+        RoleEvidence::ByPin => "pin",
+        RoleEvidence::ByKind => "kind",
+    }
+}

@@ -9300,6 +9300,12 @@ pub fn describe_placement(board: &Board, placement: &Placement) -> PlacementDesc
         recommended_actions,
     };
 
+    functional_warnings.extend(
+        crate::roles::role_warnings(board, placement)
+            .into_iter()
+            .map(|warning| format!("{}: {}", warning.code, warning.message)),
+    );
+
     let courtyard_area_mm2: f64 = placement
         .components
         .iter()
