@@ -16,7 +16,10 @@ courtyard_margin_mm = 0.25
 [operating_conditions]
 min_voltage_v = 3.0
 max_voltage_v = 3.6
-max_current_ma = 100.0
+# 3.3 V supply draw, DS00001692C Table 6-4: USB2514B configured Hi-Speed host,
+# 80 mA max for one port plus 25 mA per extra port = 155 mA with four ports.
+# (The 100 mA in the datasheet is the bus-powered upstream VBUS limit, not this.)
+max_current_ma = 155.0
 
 [[pins]]
 name = "usbdm_dn1"
@@ -216,4 +219,5 @@ required = true
 source = "authored"
 datasheet_url = "https://ww1.microchip.com/downloads/en/DeviceDoc/00001692C.pdf"
 revision = "DS00001692C"
-reviewed_by = ""
+reviewed_by = "Steve Munene"
+reviewed_at = "2026-12-04"
