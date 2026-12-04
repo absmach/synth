@@ -1,0 +1,36 @@
+{
+  "qualified": false,
+  "meaning": "The route and KiCad DRC gates pass. This file stays false until an independent reviewer signs every gate, including fabrication and bring-up.",
+  "board": {
+    "outline_mm": [
+      47.78,
+      76.1
+    ],
+    "layers": 4,
+    "components": 87,
+    "smt_placements": 74,
+    "mechanical": 13,
+    "nets": 51,
+    "track_segments": 870,
+    "vias": 254,
+    "design_hash": "869a7abb091c8113630bcf98389a7752227ce85b03372130d6a5a19ca387df03"
+  },
+  "gates": {
+    "routing_and_drc": {
+      "passed": true,
+      "evidence": "export/evidence.json verdict READY; export/i2c_sensor_node.quality.json passed with 0 open nets, 0 DRC errors and 0 vias-in-pad; reports/kicad_drc.json has 0 violations and 0 unconnected items. 13 schematic-parity warnings are dispositioned in reports/drc_dispositions.md."
+    },
+    "erc_dispositioned": {
+      "passed": false,
+      "evidence": "reports/kicad_erc.json has 0 errors and 2 warnings (BME680 SDO/GND PWR_FLAG and Q1 library-symbol mismatch), dispositioned in reports/erc_dispositions.md; independent sign-off is not recorded."
+    },
+    "fabrication_review": {
+      "passed": false,
+      "evidence": "fab/gerbers.zip, fab/bom.csv and fab/cpl.csv are generated from the committed board; no independent DFM or fabrication review is recorded."
+    },
+    "component_review": {
+      "passed": false,
+      "evidence": "R1 and R2 (0603 5.1 kOhm) are marked needs sourcing; every other assembled part has a reviewed MPN/LCSC identity."
+    }
+  }
+}

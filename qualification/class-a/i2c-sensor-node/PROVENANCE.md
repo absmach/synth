@@ -1,42 +1,96 @@
 # From prompt to PCB
 
-The board is the output of an agent driving `synth mcp` from a prompt, followed by searches and scripts that drive the same MCP tools and Synth's exporter. This file is the record of that path. [`reproduce/`](reproduce/) is supplemental tooling that rebuilds the exports from the committed source; it is not the evidence that the board was made this way.
+This revision is the result of the review request on
+[`absmach/synth#386`](https://github.com/absmach/synth/pull/386): make every
+part carry a 3D model, keep only notable text on the silkscreen, put the USB-C
+receptacle on the edge like the other connectors, compact the board, and
+resolve the review comment about the unrouted board, missing evidence, BOM
+reconciliation and prompt-to-PCB provenance.
 
-## The prompt and the agent trace
+## Prompt and run record
 
 | | |
-|---|---|
-| Prompt | [`agent-run/prompt.md`](agent-run/prompt.md), exactly as given to the agent run `c2a4` |
-| Tool-call trace | [`agent-run/tool-calls.md`](agent-run/tool-calls.md): every call of that run, in order (41 calls: `synth_export`, `synth_validate`, `synth_describe_placement`, `synth_place_with_hints`, and file reads and edits of the source and sidecar); `allow_incomplete` was never passed |
-| Later steps | the compaction, the placement-advice and release searches, the THT-to-SMD spot search and the sidecar edits are scripts in [`agent-run/tools/`](agent-run/tools/) that drive `synth mcp` (`compact_drive.py`, `make_room_search_pcv.py`, `apply_advice_par6_pcv.py`, `describe_pl.py`) or the sidecar (`set_pos.py`, `tht_fix_spot.py`, `pcb2sidecar.py`); [`agent-run/exports.md`](agent-run/exports.md) records the three final exports |
+| --- | --- |
+| Prompt | [`agent-run/prompt.md`](agent-run/prompt.md), the request and the engineering brief for this revision |
+| Tool-call record | [`agent-run/tool-calls.md`](agent-run/tool-calls.md) |
+| Export trace | [`agent-run/mcp-final-export/export-1.trace.json`](agent-run/mcp-final-export/export-1.trace.json): `synth_export` over `synth mcp --stdio`, with the server identity, request, response summary, elapsed time and SHA-256 of all 21 files written |
+| Export record | [`agent-run/exports.md`](agent-run/exports.md) |
+
+The source, placement and generated artifacts are one chain: the final
+`export/` directory was written by the recorded MCP call, `kicad/` is that
+exported board with only the portable 3D-model paths and the CH340C V3 pin
+type patched by the committed scripts, and DRC, ERC, fabrication files,
+images and STEP are generated from `kicad/`.
 
 ## Versions
 
 | | |
-|---|---|
-| Synth, agent run | commit `cfec42751ffd898cd4425322247e56b77951ed0e`, an earlier build of the Synth work that was later merged as pull requests #370, #388 and #394; the prompt and trace in `agent-run/` are the ones of that run |
-| Synth, final exports | commit `0ceb7b8071d40edadc0fff36584922d6f8c3f917` of `absmach/synth` (`upstream/main`, the merge of Synth pull request #388, with #370 and #394 before it). `synth --version` prints `synth-cli 0.1.1`; `synth mcp --stdio` is the same binary |
-| KiCadRoutingTools | `9399bfb29e072bfe60b10d9cdae20c274fc2a17a` |
-| KiCad | 10.0.6 (library tables for DRC and ERC) |
-
-## Placement
-
-The sidecar is the 97 % scale of the previous sidecar, made by `synth_compact_layout` (scale mode, step 970, driven by [`agent-run/tools/compact_drive.py`](agent-run/tools/compact_drive.py)) and then exported through the release gates. On the build before the final one that attempt failed at two pads of U2; on the final build (`0ceb7b80`) the router's retry with the perimeter package fanned out routed it, and the export released with 0 DRC errors and 0 unconnected items.
+| --- | --- |
+| Synth | `synth-cli 0.1.6`, commit `078ae778` (the PR head this package lives on) |
+| Router | KiCadRoutingTools `v0.24.2` (`ebc832a`), Python 3.14 |
+| KiCad | 10.0.8 (`/usr/share/kicad`) |
+| Fab profile | `jlcpcb`, 4 layers, 1.6 mm |
 
 ## Inputs
 
-- Source and sidecar: [`i2c_sensor_node.synth`](i2c_sensor_node.synth) and [`i2c_sensor_node.placement.layout.toml`](i2c_sensor_node.placement.layout.toml).
-- User registry: [`reproduce/user-registry/`](reproduce/user-registry/), the parts the exports ran with.
+- Source: [`i2c_sensor_node.synth`](i2c_sensor_node.synth)
+- Schematic layout: [`i2c_sensor_node.schematic.layout.toml`](i2c_sensor_node.schematic.layout.toml)
+  (forces the SWD/boot nets to labels so the exported schematic cannot join
+  two nets through a shared wire).
+- Package registry: [`user-registry/`](user-registry/) (silk visibility and
+  the CH340C V3 pin model). All other parts resolve from the shipped registry.
+- Local 3D models: [`models/`](models/).
 
-## Generated artifacts and hashes
+There is no PCB placement sidecar. The export uses Synth's own placement and
+compaction, which is deterministic for this source. That is why the committed
+board can be regenerated without an authored floorplan.
 
-The README's reproducibility table has the first ten characters of SHA-256 of each exported file for the three exports. The routed board file carries random ids from the router and KiCad, so its three raw hashes differ and are compared after masking those ids; the schematic, project, symbol, BOM, placement and un-routed board files are byte-identical, and the Gerber, drill and job files differ in the creation time in their headers, so they are compared by a content hash with that time masked. The Gerber content hash is in [`fab/GERBER_CONTENT_SHA256`](fab/GERBER_CONTENT_SHA256) and the file hashes in [`fab/SHA256SUMS`](fab/SHA256SUMS).
+## Commands
 
-## Validation commands and results
+```sh
+export SYNTH_USER_REGISTRY_DIR="$PWD/user-registry"
+synth validate i2c_sensor_node.synth
 
-| Command | Result file |
-|---|---|
-| The `synth_export` tool of `synth mcp --stdio` on the source and sidecar, three times into empty directories ([`agent-run/tools/mcp_export.py`](agent-run/tools/mcp_export.py) makes the call and records it) | [`export/`](export/), with `i2c_sensor_node.routing.json`; the three recorded sessions are in [`agent-run/mcp-final-export/`](agent-run/mcp-final-export/) |
-| [`agent-run/tools/library_check.sh`](agent-run/tools/library_check.sh): `kicad-cli pcb drc --refill-zones --severity-all` and `kicad-cli sch erc --severity-all` with the footprint and symbol library tables configured ([`reports/fp-lib-table`](reports/fp-lib-table), [`reports/sym-lib-table`](reports/sym-lib-table)); [`agent-run/tools/footprint_diff.py`](agent-run/tools/footprint_diff.py) compares each footprint DRC reports as differing with its library file | [`reports/kicad_drc.json`](reports/kicad_drc.json), [`reports/kicad_erc.json`](reports/kicad_erc.json), [`reports/footprint_diff.txt`](reports/footprint_diff.txt) |
-| [`reproduce/compare_exports.py`](reproduce/compare_exports.py) on the three exports | the hash table in the README |
-| [`agent-run/tools/fab_package.sh`](agent-run/tools/fab_package.sh) | [`fab/`](fab/) |
+python3 agent-run/tools/mcp_export.py "$PWD" /path/to/synth "$PWD/export" \
+  "$PWD/agent-run/mcp-final-export/export-1.trace.json"
+
+# kicad/ is a copy of export/ with portable model paths and the V3 pin type.
+python3 models/patch_models.py kicad/i2c_sensor_node.kicad_pcb
+python3 agent-run/tools/patch_v3_pin.py \
+  kicad/i2c_sensor_node.kicad_sym kicad/i2c_sensor_node.kicad_sch
+
+KICAD10_FOOTPRINT_DIR=/usr/share/kicad/footprints \
+KICAD10_SYMBOL_DIR=/usr/share/kicad/symbols \
+kicad-cli pcb drc --format json --severity-all --refill-zones \
+  --schematic-parity -o reports/kicad_drc.json kicad/i2c_sensor_node.kicad_pcb
+KICAD10_SYMBOL_DIR=/usr/share/kicad/symbols \
+kicad-cli sch erc --format json --severity-all \
+  -o reports/kicad_erc.json kicad/i2c_sensor_node.kicad_sch
+
+bash agent-run/tools/fab_package.sh "$PWD"
+```
+
+Images and STEP:
+
+```sh
+cd kicad
+kicad-cli pcb render --side top --quality high -o ../images/top.png i2c_sensor_node.kicad_pcb
+kicad-cli pcb render --side bottom --quality high -o ../images/bottom.png i2c_sensor_node.kicad_pcb
+kicad-cli pcb render --side top --rotate -35,0,35 --quality high -o ../images/angled.png i2c_sensor_node.kicad_pcb
+kicad-cli sch export pdf -o ../images/schematic.pdf i2c_sensor_node.kicad_sch
+kicad-cli pcb export step --force --subst-models --no-dnp \
+  -o ../models/i2c_sensor_node.step i2c_sensor_node.kicad_pcb
+```
+
+## Evidence
+
+- Route/release verdict: `export/evidence.json` (`READY`), `export/i2c_sensor_node.quality.json`.
+- DRC: `reports/kicad_drc.json`; dispositions in `reports/drc_dispositions.md`.
+- ERC: `reports/kicad_erc.json`; dispositions in `reports/erc_dispositions.md`.
+- BOM/CPL reconciliation: `reports/bom_reconciliation.csv` (87 BOM rows, 74 CPL matches, 13 mechanical, 0 unmatched).
+- File hashes: [`SHA256SUMS`](SHA256SUMS), [`fab/SHA256SUMS`](fab/SHA256SUMS),
+  [`fab/GERBER_CONTENT_SHA256`](fab/GERBER_CONTENT_SHA256).
+
+`export/` is the raw MCP output. `kicad/` is the same routed board after the
+two committed post-export patches; the copper, pads, zones and outline are
+unchanged.

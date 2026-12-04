@@ -1,0 +1,237 @@
+[
+  {
+    "schema_version": "1.3",
+    "code": "E-SYNTH-SCHEM-001",
+    "severity": "warning",
+    "title": "inverted power symbol",
+    "message": "GND power flag on component 33 pin 1 points up; a GND symbol should point down",
+    "entities": [
+      {
+        "kind": "pin",
+        "component": "33",
+        "pin": "1"
+      }
+    ],
+    "expected": "GND power symbol pointing down",
+    "found": "points up",
+    "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-001"
+  },
+  {
+    "schema_version": "1.3",
+    "code": "E-SYNTH-SCHEM-001",
+    "severity": "warning",
+    "title": "inverted power symbol",
+    "message": "+5V_PROT power flag on component 2 pin 1 points down; a +5V_PROT symbol should point up",
+    "entities": [
+      {
+        "kind": "pin",
+        "component": "2",
+        "pin": "1"
+      }
+    ],
+    "expected": "+5V_PROT power symbol pointing up",
+    "found": "points down",
+    "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-001"
+  },
+  {
+    "schema_version": "1.3",
+    "code": "E-SYNTH-SCHEM-001",
+    "severity": "warning",
+    "title": "inverted power symbol",
+    "message": "+5V_PROT power flag on component 8 pin 1 points down; a +5V_PROT symbol should point up",
+    "entities": [
+      {
+        "kind": "pin",
+        "component": "8",
+        "pin": "1"
+      }
+    ],
+    "expected": "+5V_PROT power symbol pointing up",
+    "found": "points down",
+    "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-001"
+  },
+  {
+    "schema_version": "1.3",
+    "code": "E-SYNTH-SCHEM-001",
+    "severity": "warning",
+    "title": "inverted power symbol",
+    "message": "+3V3 power flag on component 72 pin 0 points down; a +3V3 symbol should point up",
+    "entities": [
+      {
+        "kind": "pin",
+        "component": "72",
+        "pin": "0"
+      }
+    ],
+    "expected": "+3V3 power symbol pointing up",
+    "found": "points down",
+    "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-001"
+  },
+  {
+    "schema_version": "1.3",
+    "code": "E-SYNTH-SCHEM-003",
+    "severity": "warning",
+    "title": "decoupling capacitor separation",
+    "message": "decoupling capacitor `C1` (group \"3V3 REGULATOR\") is 58.5 mm from its target IC `U1` (group \"3V3 REGULATOR\") (rail net \"+5V_PROT\"), exceeding the 25 mm limit",
+    "location": {
+      "file": "/tmp/opencode/pr386/qualification/class-a/i2c-sensor-node/i2c_sensor_node.synth",
+      "byte_start": 4985,
+      "byte_end": 5043,
+      "line_start": 0,
+      "col_start": 0,
+      "line_end": 0,
+      "col_end": 0
+    },
+    "entities": [
+      {
+        "kind": "component",
+        "id": "U1"
+      }
+    ],
+    "expected": "decoupling capacitor within 25 mm of the IC",
+    "found": "58.5 mm separation",
+    "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-003"
+  },
+  {
+    "schema_version": "1.3",
+    "code": "E-SYNTH-SCHEM-003",
+    "severity": "warning",
+    "title": "decoupling capacitor separation",
+    "message": "decoupling capacitor `C2` (group \"3V3 REGULATOR\") is 27.1 mm from its target IC `U1` (group \"3V3 REGULATOR\") (rail net \"+5V_PROT\"), exceeding the 25 mm limit",
+    "location": {
+      "file": "/tmp/opencode/pr386/qualification/class-a/i2c-sensor-node/i2c_sensor_node.synth",
+      "byte_start": 4985,
+      "byte_end": 5043,
+      "line_start": 0,
+      "col_start": 0,
+      "line_end": 0,
+      "col_end": 0
+    },
+    "entities": [
+      {
+        "kind": "component",
+        "id": "U1"
+      }
+    ],
+    "expected": "decoupling capacitor within 25 mm of the IC",
+    "found": "27.1 mm separation",
+    "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-003"
+  },
+  {
+    "schema_version": "1.3",
+    "code": "E-SYNTH-SCHEM-003",
+    "severity": "warning",
+    "title": "decoupling capacitor separation",
+    "message": "decoupling capacitor `C4` (group \"3V3 REGULATOR\") is 27.1 mm from its target IC `U1` (group \"3V3 REGULATOR\") (rail net \"+3V3\"), exceeding the 25 mm limit",
+    "location": {
+      "file": "/tmp/opencode/pr386/qualification/class-a/i2c-sensor-node/i2c_sensor_node.synth",
+      "byte_start": 4985,
+      "byte_end": 5043,
+      "line_start": 0,
+      "col_start": 0,
+      "line_end": 0,
+      "col_end": 0
+    },
+    "entities": [
+      {
+        "kind": "component",
+        "id": "U1"
+      }
+    ],
+    "expected": "decoupling capacitor within 25 mm of the IC",
+    "found": "27.1 mm separation",
+    "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-003"
+  },
+  {
+    "schema_version": "1.3",
+    "code": "E-SYNTH-SCHEM-003",
+    "severity": "warning",
+    "title": "decoupling capacitor separation",
+    "message": "decoupling capacitor `C5` (group \"3V3 REGULATOR\") is 58.5 mm from its target IC `U1` (group \"3V3 REGULATOR\") (rail net \"+3V3\"), exceeding the 25 mm limit",
+    "location": {
+      "file": "/tmp/opencode/pr386/qualification/class-a/i2c-sensor-node/i2c_sensor_node.synth",
+      "byte_start": 4985,
+      "byte_end": 5043,
+      "line_start": 0,
+      "col_start": 0,
+      "line_end": 0,
+      "col_end": 0
+    },
+    "entities": [
+      {
+        "kind": "component",
+        "id": "U1"
+      }
+    ],
+    "expected": "decoupling capacitor within 25 mm of the IC",
+    "found": "58.5 mm separation",
+    "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-003"
+  },
+  {
+    "schema_version": "1.3",
+    "code": "E-SYNTH-SCHEM-003",
+    "severity": "warning",
+    "title": "decoupling capacitor separation",
+    "message": "decoupling capacitor `C11` (group \"I2C SENSING\") is 32.6 mm from its target IC `U3` (group \"I2C SENSING\") (rail net \"+3V3\"), exceeding the 25 mm limit",
+    "location": {
+      "file": "/tmp/opencode/pr386/qualification/class-a/i2c-sensor-node/i2c_sensor_node.synth",
+      "byte_start": 9673,
+      "byte_end": 9722,
+      "line_start": 0,
+      "col_start": 0,
+      "line_end": 0,
+      "col_end": 0
+    },
+    "entities": [
+      {
+        "kind": "component",
+        "id": "U3"
+      }
+    ],
+    "expected": "decoupling capacitor within 25 mm of the IC",
+    "found": "32.6 mm separation",
+    "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-003"
+  },
+  {
+    "schema_version": "1.3",
+    "code": "E-SYNTH-SCHEM-004",
+    "severity": "warning",
+    "title": "long explicit net without net-label truncation",
+    "message": "net 4 spans 110.5 mm as a drawn wire, exceeding the 100 mm limit; truncate it to net labels instead",
+    "entities": [
+      {
+        "kind": "net",
+        "name": "net_4"
+      }
+    ],
+    "expected": "net span at most 100 mm (or a net-label break)",
+    "found": "110.5 mm",
+    "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-004"
+  },
+  {
+    "schema_version": "1.3",
+    "code": "E-SYNTH-SCHEM-004",
+    "severity": "warning",
+    "title": "long explicit net without net-label truncation",
+    "message": "net 43 spans 115.6 mm as a drawn wire, exceeding the 100 mm limit; truncate it to net labels instead",
+    "entities": [
+      {
+        "kind": "net",
+        "name": "net_43"
+      }
+    ],
+    "expected": "net span at most 100 mm (or a net-label break)",
+    "found": "115.6 mm",
+    "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-004"
+  },
+  {
+    "schema_version": "1.3",
+    "code": "E-SYNTH-SCHEM-005",
+    "severity": "warning",
+    "title": "excessive junction fan-out",
+    "message": "node at (154.94, 48.26) mm carries 4 wire lines, exceeding the 3-line limit; split the node or truncate the net to labels",
+    "expected": "at most 3 lines per node",
+    "found": "4 lines",
+    "explanation_url": "synth.docs/diagnostics/E-SYNTH-SCHEM-005"
+  }
+]

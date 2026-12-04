@@ -1,0 +1,88 @@
+Designator,Value,Footprint,Package,Manufacturer,MPN,LCSC,Rating,Datasheet,Qty,Status
+C1,10uF,Capacitor_SMD:C_0805_2012Metric,0805,Samsung Electro-Mechanics,CL21A106KAYNNNE,C15850,"10 uF, +/-10 %, 25 V, X5R",https://www.lcsc.com/datasheet/C15850.pdf,1,sourced
+C10,100nF,Capacitor_SMD:C_0603_1608Metric,0603,Samsung Electro-Mechanics,CL10B104KB8NNNC,C1591,"100 nF, +/-10 %, 50 V, X7R",https://www.lcsc.com/datasheet/C1591.pdf,1,sourced
+C11,100nF,Capacitor_SMD:C_0603_1608Metric,0603,Samsung Electro-Mechanics,CL10B104KB8NNNC,C1591,"100 nF, +/-10 %, 50 V, X7R",https://www.lcsc.com/datasheet/C1591.pdf,1,sourced
+C12,100nF,Capacitor_SMD:C_0603_1608Metric,0603,Samsung Electro-Mechanics,CL10B104KB8NNNC,C1591,"100 nF, +/-10 %, 50 V, X7R",https://www.lcsc.com/datasheet/C1591.pdf,1,sourced
+C13,4.7uF,Capacitor_SMD:C_0603_1608Metric,0603,Samsung Electro-Mechanics,CL10A475KP8NNNC,C1705,"4.7 uF, +/-10 %, 10 V, X5R",,1,sourced
+C14,100nF,Capacitor_SMD:C_0603_1608Metric,0603,Samsung Electro-Mechanics,CL10B104KB8NNNC,C1591,"100 nF, +/-10 %, 50 V, X7R",https://www.lcsc.com/datasheet/C1591.pdf,1,sourced
+C2,10uF,Capacitor_SMD:C_0805_2012Metric,0805,Samsung Electro-Mechanics,CL21A106KAYNNNE,C15850,"10 uF, +/-10 %, 25 V, X5R",https://www.lcsc.com/datasheet/C15850.pdf,1,sourced
+C3,47uF,Capacitor_Tantalum_SMD:CP_EIA-3528-21_Kemet-B,3528-21_Kemet-B,KEMET,T491B476K010AT,C116617,"47 uF, +/-10 %, 10 V, tantalum, ESR 1 ohm (LCSC datasheet title)",https://datasheet.lcsc.com/lcsc/KEMET-T491B476K010AT_C116617.pdf,1,sourced
+C4,10uF,Capacitor_SMD:C_0805_2012Metric,0805,Samsung Electro-Mechanics,CL21A106KAYNNNE,C15850,"10 uF, +/-10 %, 25 V, X5R",https://www.lcsc.com/datasheet/C15850.pdf,1,sourced
+C5,100nF,Capacitor_SMD:C_0603_1608Metric,0603,Samsung Electro-Mechanics,CL10B104KB8NNNC,C1591,"100 nF, +/-10 %, 50 V, X7R",https://www.lcsc.com/datasheet/C1591.pdf,1,sourced
+C6,100nF,Capacitor_SMD:C_0603_1608Metric,0603,Samsung Electro-Mechanics,CL10B104KB8NNNC,C1591,"100 nF, +/-10 %, 50 V, X7R",https://www.lcsc.com/datasheet/C1591.pdf,1,sourced
+C7,4.7uF,Capacitor_SMD:C_0603_1608Metric,0603,Samsung Electro-Mechanics,CL10A475KP8NNNC,C1705,"4.7 uF, +/-10 %, 10 V, X5R",,1,sourced
+C8,100nF,Capacitor_SMD:C_0603_1608Metric,0603,Samsung Electro-Mechanics,CL10B104KB8NNNC,C1591,"100 nF, +/-10 %, 50 V, X7R",https://www.lcsc.com/datasheet/C1591.pdf,1,sourced
+C9,100nF,Capacitor_SMD:C_0603_1608Metric,0603,Samsung Electro-Mechanics,CL10B104KB8NNNC,C1591,"100 nF, +/-10 %, 50 V, X7R",https://www.lcsc.com/datasheet/C1591.pdf,1,sourced
+D1,1N5819,Diode_SMD:D_SOD-123,SOD-123,Diodes Inc.,1N5819HW-7-F,C82544,"Schottky, 40 V, 1 A, Vf 450 mV at 1 A, 550 mW, surge 25 A",https://www.lcsc.com/datasheet/C82544.pdf,1,sourced
+D10,PRTR5V0U2X,Package_TO_SOT_SMD:SOT-143,SOT-143,,PRTR5V0U2X,,,,1,sourced
+D11,PRTR5V0U2X,Package_TO_SOT_SMD:SOT-143,SOT-143,,PRTR5V0U2X,,,,1,sourced
+D12,PRTR5V0U2X,Package_TO_SOT_SMD:SOT-143,SOT-143,,PRTR5V0U2X,,,,1,sourced
+D13,PRTR5V0U2X,Package_TO_SOT_SMD:SOT-143,SOT-143,,PRTR5V0U2X,,,,1,sourced
+D14,1N5819,Diode_SMD:D_SOD-123,SOD-123,Diodes Inc.,1N5819HW-7-F,C82544,"Schottky, 40 V, 1 A, Vf 450 mV at 1 A, 550 mW, surge 25 A",https://www.lcsc.com/datasheet/C82544.pdf,1,sourced
+D15,GREEN,LED_SMD:LED_0603_1608Metric,0603,Lite-On,LTST-C190KGKT,C125094,"green AlInGaP LED, water clear, peak 574 nm; Vf 1.9 to 2.4 V at 20 mA, 30 mA maximum DC, 75 mW, reverse 5 V (Lite-On Spec DS22-2000-074 Rev N, opened)",https://datasheet.lcsc.com/datasheet/pdf/023ed7b8a405405e92089c3a13e8fa1b.pdf?productCode=C125094,1,sourced
+D16,AMBER,LED_SMD:LED_0603_1608Metric,0603,Hubei KENTO,KT-0603Y,C2287,,,1,sourced
+D17,RED,LED_SMD:LED_0603_1608Metric,0603,,0603-RED,C2286,,,1,sourced
+D18,GREEN,LED_SMD:LED_0603_1608Metric,0603,Lite-On,LTST-C190KGKT,C125094,"green AlInGaP LED, water clear, peak 574 nm; Vf 1.9 to 2.4 V at 20 mA, 30 mA maximum DC, 75 mW, reverse 5 V (Lite-On Spec DS22-2000-074 Rev N, opened)",https://datasheet.lcsc.com/datasheet/pdf/023ed7b8a405405e92089c3a13e8fa1b.pdf?productCode=C125094,1,sourced
+D2,1N5819,Diode_SMD:D_SOD-123,SOD-123,Diodes Inc.,1N5819HW-7-F,C82544,"Schottky, 40 V, 1 A, Vf 450 mV at 1 A, 550 mW, surge 25 A",https://www.lcsc.com/datasheet/C82544.pdf,1,sourced
+D3,PTVS6V0S1UR,Diode_SMD:Nexperia_CFP3_SOD-123W,Nexperia_SOD-123W,Nexperia,PTVS6V0S1UR,,"TVS, 400 W, standoff 6 V, clamp 10.3 V max (distributor listings)",,1,sourced
+D4,PTVS6V0S1UR,Diode_SMD:Nexperia_CFP3_SOD-123W,Nexperia_SOD-123W,Nexperia,PTVS6V0S1UR,,"TVS, 400 W, standoff 6 V, clamp 10.3 V max (distributor listings)",,1,sourced
+D5,PRTR5V0U2X,Package_TO_SOT_SMD:SOT-143,SOT-143,,PRTR5V0U2X,,,,1,sourced
+D6,PRTR5V0U2X,Package_TO_SOT_SMD:SOT-143,SOT-143,,PRTR5V0U2X,,,,1,sourced
+D7,PRTR5V0U2X,Package_TO_SOT_SMD:SOT-143,SOT-143,,PRTR5V0U2X,,,,1,sourced
+D8,PRTR5V0U2X,Package_TO_SOT_SMD:SOT-143,SOT-143,,PRTR5V0U2X,,,,1,sourced
+D9,PRTR5V0U2X,Package_TO_SOT_SMD:SOT-143,SOT-143,,PRTR5V0U2X,,,,1,sourced
+F1,0.5A hold,Fuse:Fuse_Bourns_MF-RG300,1812,Littelfuse,1812L050/60MR,C87383,"PPTC, hold 0.5 A, 60 V (LCSC listing); trip 1 A (LCSC listing)",,1,sourced
+F2,0.5A hold,Fuse:Fuse_Bourns_MF-RG300,1812,Littelfuse,1812L050/60MR,C87383,"PPTC, hold 0.5 A, 60 V (LCSC listing); trip 1 A (LCSC listing)",,1,sourced
+H1,(no value),MountingHole:MountingHole_2.5mm,MountingHole_2.5mm,,,,,,1,mechanical
+H2,(no value),MountingHole:MountingHole_2.5mm,MountingHole_2.5mm,,,,,,1,mechanical
+H3,(no value),MountingHole:MountingHole_2.5mm,MountingHole_2.5mm,,,,,,1,mechanical
+H4,(no value),MountingHole:MountingHole_2.5mm,MountingHole_2.5mm,,,,,,1,mechanical
+J1,JST S2B-XH-A-1,Connector_JST:JST_XH_S2B-XH-A-1_1x02_P2.50mm_Horizontal,JST-XH_S2B-XH-A-1_1x02_P2.50mm_Horizontal,JST,S2B-XH-A-1(LF)(SN),C163035,"3 A, 250 V",https://www.lcsc.com/datasheet/C163035.pdf,1,sourced
+J2,TYPE-C-31-M-12,Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12,USB-C_Receptacle_HRO_TYPE-C-31-M-12,,TYPE-C-31-M-12,C165948,,,1,sourced
+J3,JST S4B-PH-K-S,Connector_JST:JST_PH_S4B-PH-K_1x04_P2.00mm_Horizontal,JST-PH_S4B-PH-K_1x04_P2.00mm_Horizontal,JST,S4B-PH-K-S(LF)(SN),C157926,"2 A, 100 V",https://www.lcsc.com/datasheet/C157926.pdf,1,sourced
+J4,SWD,Connector_PinHeader_2.54mm:PinHeader_1x05_P2.54mm_Vertical,PinHeader-1x05_P2.54mm_Vertical,Harwin,M20-9990546,C3328227,"3 A per contact, contact resistance 30 mohm, -40 to 105 C (DigiKey and Farnell listings)",https://azcus.digikey.com/en/products/detail/harwin-inc/M20-9990546/3728232 (listing),1,sourced
+J5,GPIO,Connector_PinHeader_2.54mm:PinHeader_1x12_P2.54mm_Vertical,PinHeader-1x12_P2.54mm_Vertical,Harwin,M20-9991246,C2840012,"250 V, 3 A, 6 mm mating pin (JLCPCB listing)",,1,sourced
+Q1,IRLML6244,Package_TO_SOT_SMD:SOT-23,SOT-23,,IRLML6244TRPBF,C143946,,,1,sourced
+R1,5.1k,Resistor_SMD:R_0603_1608Metric,0603,,,,,,1,needs sourcing
+R10,4.7k,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF4701T5E,C23162,"4.7 kohm, +/-1 %, 100 mW, 75 V max, +/-100 ppm/C",https://www.lcsc.com/datasheet/C23162.pdf,1,sourced
+R11,330,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF3300T5E,C23138,"330 ohm, 1 %, 100 mW, 75 V",,1,sourced
+R12,1k,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF1001T5E,C21190,"1 kohm, +/-1 %, 100 mW, 75 V max, +/-100 ppm/C",https://www.lcsc.com/datasheet/C21190.pdf,1,sourced
+R13,100,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF1000T5E,C22775,"100 ohm, +/-1 %, 100 mW, 75 V max, +/-100 ppm/C",https://www.lcsc.com/datasheet/C22775.pdf,1,sourced
+R14,100,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF1000T5E,C22775,"100 ohm, +/-1 %, 100 mW, 75 V max, +/-100 ppm/C",https://www.lcsc.com/datasheet/C22775.pdf,1,sourced
+R15,330,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF3300T5E,C23138,"330 ohm, 1 %, 100 mW, 75 V",,1,sourced
+R16,330,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF3300T5E,C23138,"330 ohm, 1 %, 100 mW, 75 V",,1,sourced
+R17,330,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF3300T5E,C23138,"330 ohm, 1 %, 100 mW, 75 V",,1,sourced
+R18,330,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF3300T5E,C23138,"330 ohm, 1 %, 100 mW, 75 V",,1,sourced
+R19,330,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF3300T5E,C23138,"330 ohm, 1 %, 100 mW, 75 V",,1,sourced
+R2,5.1k,Resistor_SMD:R_0603_1608Metric,0603,,,,,,1,needs sourcing
+R20,330,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF3300T5E,C23138,"330 ohm, 1 %, 100 mW, 75 V",,1,sourced
+R21,330,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF3300T5E,C23138,"330 ohm, 1 %, 100 mW, 75 V",,1,sourced
+R22,330,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF3300T5E,C23138,"330 ohm, 1 %, 100 mW, 75 V",,1,sourced
+R23,100,Resistor_SMD:R_0805_2012Metric,0805,UNI-ROYAL,0805W8F1000T5E,C17408,"100 ohm, 1 %, 125 mW, 150 V",,1,sourced
+R24,680,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF6800T5E,C23228,"680 ohm, +/-1 %, 100 mW, 75 V max, +/-100 ppm/C",https://www.lcsc.com/datasheet/C23228.pdf,1,sourced
+R25,680,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF6800T5E,C23228,"680 ohm, +/-1 %, 100 mW, 75 V max, +/-100 ppm/C",https://www.lcsc.com/datasheet/C23228.pdf,1,sourced
+R26,1k,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF1001T5E,C21190,"1 kohm, +/-1 %, 100 mW, 75 V max, +/-100 ppm/C",https://www.lcsc.com/datasheet/C21190.pdf,1,sourced
+R27,1k,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF1001T5E,C21190,"1 kohm, +/-1 %, 100 mW, 75 V max, +/-100 ppm/C",https://www.lcsc.com/datasheet/C21190.pdf,1,sourced
+R28,10k,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF1002T5E,C25804,"10 kohm, +/-1 %, 100 mW, 75 V max, +/-100 ppm/C",https://www.lcsc.com/datasheet/C25804.pdf,1,sourced
+R3,10k,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF1002T5E,C25804,"10 kohm, +/-1 %, 100 mW, 75 V max, +/-100 ppm/C",https://www.lcsc.com/datasheet/C25804.pdf,1,sourced
+R4,1k,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF1001T5E,C21190,"1 kohm, +/-1 %, 100 mW, 75 V max, +/-100 ppm/C",https://www.lcsc.com/datasheet/C21190.pdf,1,sourced
+R5,100k,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF1003T5E,C25803,"100 kohm, +/-1 %, 100 mW, 75 V max, +/-100 ppm/C",https://www.lcsc.com/datasheet/C25803.pdf,1,sourced
+R6,10k,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF1002T5E,C25804,"10 kohm, +/-1 %, 100 mW, 75 V max, +/-100 ppm/C",https://www.lcsc.com/datasheet/C25804.pdf,1,sourced
+R7,1k,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF1001T5E,C21190,"1 kohm, +/-1 %, 100 mW, 75 V max, +/-100 ppm/C",https://www.lcsc.com/datasheet/C21190.pdf,1,sourced
+R8,100k,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF1003T5E,C25803,"100 kohm, +/-1 %, 100 mW, 75 V max, +/-100 ppm/C",https://www.lcsc.com/datasheet/C25803.pdf,1,sourced
+R9,4.7k,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF4701T5E,C23162,"4.7 kohm, +/-1 %, 100 mW, 75 V max, +/-100 ppm/C",https://www.lcsc.com/datasheet/C23162.pdf,1,sourced
+SW1,RESET,Button_Switch_SMD:SW_SPST_PTS645Sx43SMTR92,PTS645_PTS645Sx43SMTR92,C&K,PTS645SM43SMTR92 LFS,C221880,"SPST normally open, 50 mA at 12 V DC, actuation force 1.57 N (Distrelec; Mouser lists 1.6 N)",https://www.distrelec.ch/en/tactile-switch-50-ma-12-vdc-momentary-function-1no-57n-smd-pts-pts645sm43smtr92lfs/p/30119498,1,sourced
+TP1,+5V_PROT,TestPoint:TestPoint_Pad_D1.5mm,TestPoint_Pad_D1.5mm,,,,,,1,mechanical
+TP2,+3V3,TestPoint:TestPoint_Pad_D1.5mm,TestPoint_Pad_D1.5mm,,,,,,1,mechanical
+TP3,GND,TestPoint:TestPoint_Pad_D1.5mm,TestPoint_Pad_D1.5mm,,,,,,1,mechanical
+TP4,I2C_SDA,TestPoint:TestPoint_Pad_D1.5mm,TestPoint_Pad_D1.5mm,,,,,,1,mechanical
+TP5,I2C_SCL,TestPoint:TestPoint_Pad_D1.5mm,TestPoint_Pad_D1.5mm,,,,,,1,mechanical
+TP6,UART_TX,TestPoint:TestPoint_Pad_D1.5mm,TestPoint_Pad_D1.5mm,,,,,,1,mechanical
+TP7,UART_RX,TestPoint:TestPoint_Pad_D1.5mm,TestPoint_Pad_D1.5mm,,,,,,1,mechanical
+TP8,VIN_FUSED,TestPoint:TestPoint_Pad_D1.5mm,TestPoint_Pad_D1.5mm,,,,,,1,mechanical
+TP9,GND,TestPoint:TestPoint_Pad_D1.5mm,TestPoint_Pad_D1.5mm,,,,,,1,mechanical
+U1,AMS1117-3.3,Package_TO_SOT_SMD:SOT-223-3_TabPin2,SOT-223-3_TabPin2,Advanced Monolithic Systems,AMS1117-3.3,C6186,"3.3 V fixed LDO, 1 A (LCSC listing)",http://www.advanced-monolithic.com/pdf/ds1117.pdf,1,sourced
+U2,STM32G030F6P6,Package_SO:TSSOP-20_4.4x6.5mm_P0.65mm,TSSOP-20_4.4x6.5mm_P0.65mm,STMicroelectronics,STM32G030F6P6,C529330,"Cortex-M0+, 64 MHz, 32 KB flash, 8 KB RAM, 2.0 to 3.6 V (JLCPCB listing)",,1,sourced
+U3,BME680,Package_LGA:Bosch_LGA-8_3x3mm_P0.8mm_ClockwisePinNumbering,LGA-8_3x3mm_P0.8mm_ClockwisePinNumbering,Bosch Sensortec,BME680,C125972,"supply 1.71 to 3.6 V, I2C and SPI (JLCPCB listing)",https://ae-bst.resource.bosch.com/media/_tech/media/datasheets/BST-BME680-DS001.pdf,1,sourced
+U4,CH340C,Package_SO:SOIC-16_3.9x9.9mm_P1.27mm,SOIC-16_3.9x9.9mm_P1.27mm,WCH,CH340C,C84681,,,1,sourced
+U5,24LC256-I/SN,Package_SO:SOIC-8_3.9x4.9mm_P1.27mm,SOIC-8_3.9x4.9mm_P1.27mm,Microchip,24LC256-I/SN,C411625,"256 Kbit I2C EEPROM, 400 kHz, -40 to 85 C; supply 2.5 to 5.5 V in the LCSC table, 1.8 to 5.5 V in its intro (LCSC lists the tape-and-reel 24LC256T-I/SN)",https://www.lcsc.com/datasheet/C5458.pdf,1,sourced

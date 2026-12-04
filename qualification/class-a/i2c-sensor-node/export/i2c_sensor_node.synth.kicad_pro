@@ -25,7 +25,7 @@
   "meta": {
     "filename": "i2c_sensor_node.kicad_pro",
     "uuid": "a563e02c-62f6-5128-8700-b7115ae986f6",
-    "version": 1
+    "version": 3
   },
   "net_settings": {
     "classes": [
@@ -43,8 +43,8 @@
         "priority": 0,
         "schematic_color": "rgba(213, 94, 0, 1.000)",
         "track_width": 0.5,
-        "via_diameter": 0.6,
-        "via_drill": 0.2,
+        "via_diameter": 0.8,
+        "via_drill": 0.4,
         "wire_width": 6
       },
       {
@@ -61,8 +61,26 @@
         "priority": 1,
         "schematic_color": "rgba(0, 114, 178, 1.000)",
         "track_width": 0.25,
-        "via_diameter": 0.6,
-        "via_drill": 0.2,
+        "via_diameter": 0.8,
+        "via_drill": 0.4,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.2,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "USBD",
+        "pcb_color": "rgba(0, 158, 115, 1.000)",
+        "priority": 2,
+        "schematic_color": "rgba(0, 158, 115, 1.000)",
+        "track_width": 0.3,
+        "via_diameter": 0.8,
+        "via_drill": 0.4,
         "wire_width": 6
       },
       {
@@ -76,16 +94,16 @@
         "microvia_drill": 0.1,
         "name": "V33",
         "pcb_color": "rgba(230, 159, 0, 1.000)",
-        "priority": 2,
+        "priority": 3,
         "schematic_color": "rgba(230, 159, 0, 1.000)",
         "track_width": 0.4,
-        "via_diameter": 0.6,
-        "via_drill": 0.2,
+        "via_diameter": 0.8,
+        "via_drill": 0.4,
         "wire_width": 6
       },
       {
         "bus_width": 12,
-        "clearance": 0.2,
+        "clearance": 0.17,
         "diff_pair_gap": 0.25,
         "diff_pair_via_gap": 0.25,
         "diff_pair_width": 0.2,
@@ -94,11 +112,11 @@
         "microvia_drill": 0.1,
         "name": "GNDC",
         "pcb_color": "rgba(0, 0, 0, 1.000)",
-        "priority": 3,
+        "priority": 4,
         "schematic_color": "rgba(0, 0, 0, 1.000)",
         "track_width": 0.4,
-        "via_diameter": 0.6,
-        "via_drill": 0.2,
+        "via_diameter": 0.8,
+        "via_drill": 0.4,
         "wire_width": 6
       },
       {
@@ -116,7 +134,7 @@
         "schematic_color": "rgba(0, 0, 0, 1.000)",
         "track_width": 0.2,
         "via_diameter": 0.6,
-        "via_drill": 0.2,
+        "via_drill": 0.3,
         "wire_width": 6
       }
     ],
@@ -128,23 +146,46 @@
       "+3V3": "V33",
       "+5V_PROT": "PWR",
       "/3V3_REF": "V33",
+      "/BOOT_DRV": "SIG",
+      "/BRIDGE_RXD": "SIG",
+      "/BRIDGE_TXD": "SIG",
+      "/CH340_STRAP": "SIG",
+      "/GPIO_PA0": "SIG",
       "/GPIO_PA0_MCU": "SIG",
+      "/GPIO_PA1": "SIG",
       "/GPIO_PA1_MCU": "SIG",
       "/GPIO_PA4_MCU": "SIG",
+      "/GPIO_PA5": "SIG",
       "/GPIO_PA5_MCU": "SIG",
       "/GPIO_PA6_MCU": "SIG",
       "/GPIO_PA7_MCU": "SIG",
+      "/GPIO_PB0": "SIG",
       "/GPIO_PB0_MCU": "SIG",
+      "/GPIO_PB9": "SIG",
       "/GPIO_PB9_MCU": "SIG",
       "/I2C_SCL": "SIG",
       "/I2C_SDA": "SIG",
+      "/LED_STATUS": "SIG",
       "/NRST": "SIG",
-      "/REF_D": "V33",
+      "/RTS_N": "SIG",
       "/SWCLK": "SIG",
+      "/SWCLK_MCU": "SIG",
       "/SWDIO": "SIG",
+      "/SWDIO_MCU": "SIG",
       "/U2_RX": "SIG",
       "/U2_TX": "SIG",
+      "/UART_RX": "SIG",
+      "/UART_TX": "SIG",
+      "/USB_CC2": "SIG",
+      "/USB_DN": "USBD",
+      "/USB_DP": "USBD",
+      "/VIN_5V_FUSED": "PWR",
       "3V3_REF": "V33",
+      "BOOT_DRV": "SIG",
+      "BRIDGE_RXD": "SIG",
+      "BRIDGE_TXD": "SIG",
+      "CH340_STRAP": "SIG",
+      "DTR_N": "SIG",
       "GND": "GNDC",
       "GPIO_PA0": "SIG",
       "GPIO_PA0_MCU": "SIG",
@@ -165,8 +206,13 @@
       "I2C_SCL": "SIG",
       "I2C_SDA": "SIG",
       "LED_PWR": "SIG",
+      "LED_RXA": "SIG",
+      "LED_STATUS": "SIG",
+      "LED_STATUS_A": "SIG",
+      "LED_TXA": "SIG",
       "NRST": "SIG",
       "REF_D": "V33",
+      "RTS_N": "SIG",
       "SWCLK": "SIG",
       "SWCLK_MCU": "SIG",
       "SWDIO": "SIG",
@@ -175,13 +221,51 @@
       "U2_TX": "SIG",
       "UART_RX": "SIG",
       "UART_TX": "SIG",
+      "USB_CC1": "SIG",
+      "USB_CC2": "SIG",
+      "USB_DN": "USBD",
+      "USB_DP": "USBD",
+      "VBUS_FUSED": "PWR",
+      "VBUS_USB": "PWR",
       "VIN_5V_FUSED": "PWR",
       "VIN_5V_RAW": "PWR"
     },
     "netclass_patterns": [
       {
+        "netclass": "PWR",
+        "pattern": "/*/VIN_5V_FUSED"
+      },
+      {
+        "netclass": "SIG",
+        "pattern": "/*/USB_CC2"
+      },
+      {
+        "netclass": "USBD",
+        "pattern": "/*/USB_DP"
+      },
+      {
+        "netclass": "USBD",
+        "pattern": "/*/USB_DN"
+      },
+      {
+        "netclass": "SIG",
+        "pattern": "/*/LED_STATUS"
+      },
+      {
         "netclass": "SIG",
         "pattern": "/*/NRST"
+      },
+      {
+        "netclass": "SIG",
+        "pattern": "/*/RTS_N"
+      },
+      {
+        "netclass": "SIG",
+        "pattern": "/*/BOOT_DRV"
+      },
+      {
+        "netclass": "SIG",
+        "pattern": "/*/SWCLK_MCU"
       },
       {
         "netclass": "SIG",
@@ -189,7 +273,23 @@
       },
       {
         "netclass": "SIG",
+        "pattern": "/*/SWDIO_MCU"
+      },
+      {
+        "netclass": "SIG",
         "pattern": "/*/SWDIO"
+      },
+      {
+        "netclass": "SIG",
+        "pattern": "/*/CH340_STRAP"
+      },
+      {
+        "netclass": "SIG",
+        "pattern": "/*/BRIDGE_TXD"
+      },
+      {
+        "netclass": "SIG",
+        "pattern": "/*/BRIDGE_RXD"
       },
       {
         "netclass": "SIG",
@@ -205,11 +305,15 @@
       },
       {
         "netclass": "SIG",
+        "pattern": "/*/UART_TX"
+      },
+      {
+        "netclass": "SIG",
         "pattern": "/*/U2_RX"
       },
       {
-        "netclass": "V33",
-        "pattern": "/*/REF_D"
+        "netclass": "SIG",
+        "pattern": "/*/UART_RX"
       },
       {
         "netclass": "V33",
@@ -221,7 +325,15 @@
       },
       {
         "netclass": "SIG",
+        "pattern": "/*/GPIO_PA0"
+      },
+      {
+        "netclass": "SIG",
         "pattern": "/*/GPIO_PA1_MCU"
+      },
+      {
+        "netclass": "SIG",
+        "pattern": "/*/GPIO_PA1"
       },
       {
         "netclass": "SIG",
@@ -230,6 +342,10 @@
       {
         "netclass": "SIG",
         "pattern": "/*/GPIO_PA5_MCU"
+      },
+      {
+        "netclass": "SIG",
+        "pattern": "/*/GPIO_PA5"
       },
       {
         "netclass": "SIG",
@@ -245,7 +361,15 @@
       },
       {
         "netclass": "SIG",
+        "pattern": "/*/GPIO_PB0"
+      },
+      {
+        "netclass": "SIG",
         "pattern": "/*/GPIO_PB9_MCU"
+      },
+      {
+        "netclass": "SIG",
+        "pattern": "/*/GPIO_PB9"
       }
     ]
   },

@@ -1,9 +1,20 @@
-# Final exports
+# Final export
 
-The three exports of the final source and sidecar, made through the Synth MCP server (`synth_export`); the recorded sessions are in `mcp-final-export/`. The schematic, project, symbol, BOM, placement and un-routed board files are byte-identical across the three exports. The routed board differs in the random ids the router and KiCad write, and the Gerber, drill and job files in the creation time of their headers; both are equal after normalization, with those masked (see the README).
+The final export is the recorded `synth_export` call in
+`mcp-final-export/export-1.trace.json`.
 
-| export | router state | DRC errors | unconnected | blocking findings | vias | track segments |
-|---|---|---|---|---|---|---|
-| 1 | routed | 0 | 0 | 0 | 73 | 602 |
-| 2 | routed | 0 | 0 | 0 | 73 | 602 |
-| 3 | routed | 0 | 0 | 0 | 73 | 602 |
+| Item | Value |
+| --- | --- |
+| Router | kicad-routing-tools `v0.24.2` (`ebc832a`) |
+| Route state | `routed` |
+| Open nets | 0 |
+| Via-in-pad | 0 |
+| Track segments | 870 |
+| Vias | 254 |
+| Board | 47.78 × 76.10 mm, 4 layers |
+| Release verdict | `READY` (`export/evidence.json`) |
+| KiCad DRC | 0 violations, 0 unconnected |
+| KiCad ERC | 0 errors, 2 dispositioned warnings |
+| BOM / CPL | 87 orderable rows / 74 SMT placements, 13 mechanical, 0 unmatched |
+| 3D models | 87/87 resolve |
+| Elapsed | 656 s |
