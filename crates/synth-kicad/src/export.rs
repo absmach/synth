@@ -1060,16 +1060,19 @@ fn place_for_export_warned(
     // it. The route-free export still validates and fits the outline below.
     if allow_replace && synth_place::replace_enabled() && sidecar.is_none_or(|path| !path.exists())
     {
-        match synth_place::place_with_replace(board) {
-            Ok((mut placement, false)) => {
+        match synth_place::place_with_replace_warned(board) {
+            Ok((mut placement, false, warnings)) => {
                 // Match the export candidate set: fit the tight rim before the
                 // PCB is serialized, or the score compares different outlines.
-                synth_place::finish_outline(board, &mut placement);
-                return Ok((placement, Vec::new()));
+                // A declared outline is the author's board and is never refit.
+                if board.outline.is_none() {
+                    synth_place::finish_outline(board, &mut placement);
+                }
+                return Ok((placement, warnings));
             }
             // The solver already named its reason; its sweep is not the
             // export's default placement, so take that path below.
-            Ok((_, true)) => {}
+            Ok((_, true, _)) => {}
             Err(error) => {
                 eprintln!("REPLACE fallback: {error}; using the default export placement");
             }
