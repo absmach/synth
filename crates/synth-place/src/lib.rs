@@ -2608,20 +2608,22 @@ fn spread_edge_connectors(
     // 0 left, 1 right, 2 top, 3 bottom.
     let mut buckets: [Vec<usize>; 4] = Default::default();
     for (index, placed) in seed.components.iter().enumerate() {
-        let is_edge_part = board
+        // Only a connector hinted to an edge is seated, and on that edge;
+        // an interior header keeps the place the scaling gave it.
+        let Some(edge) = board
             .component(placed.id)
-            .is_some_and(|c| matches!(c.kind.as_str(), "connector" | "jack"));
-        if !is_edge_part {
+            .filter(|c| is_edge_flush_connector(c))
+            .and_then(|c| c.placement_hint.as_ref()?.edge.as_ref())
+        else {
             continue;
-        }
-        let distances = [
-            placed.center.x_nm - declared.min.x_nm,
-            declared.max.x_nm - placed.center.x_nm,
-            placed.center.y_nm - declared.min.y_nm,
-            declared.max.y_nm - placed.center.y_nm,
-        ];
-        let nearest = (0..4).min_by_key(|&side| distances[side]).unwrap_or(0);
-        buckets[nearest].push(index);
+        };
+        let side = match edge {
+            synth_ir::PlacementEdge::Left => 0,
+            synth_ir::PlacementEdge::Right => 1,
+            synth_ir::PlacementEdge::Top => 2,
+            synth_ir::PlacementEdge::Bottom => 3,
+        };
+        buckets[side].push(index);
     }
     let extent = |placed: &ComponentPlacement, vertical_axis: bool| -> i64 {
         let size = courtyards.get(&placed.id).copied().unwrap_or((10.0, 10.0));
@@ -2984,6 +2986,16 @@ fn place_with_replace_unspaced(board: &Board) -> Result<(Placement, bool), Place
                 // placement at all, a legal arrangement with a finding beats
                 // an `E-SYNTH-PLACE-002`.
                 Err(error) if declared_rect.is_none() => return Err(error),
+                // A kept placement must not carry a courtyard collision.
+                Err(error)
+                    if describe_placement(board, &placement)
+                        .visual_review
+                        .findings
+                        .iter()
+                        .any(|f| f.contains("courtyard overlap")) =>
+                {
+                    return Err(error);
+                }
                 Err(_) => {
                     replace_note(format_args!(
                         "REPLACE kept: the default path cannot place the declared outline"
