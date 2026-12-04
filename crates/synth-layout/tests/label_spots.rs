@@ -295,6 +295,7 @@ fn a_negative_lift_shortens_a_vertical_label_rise() {
             LabelSpot {
                 lift,
                 flipped: false,
+                straight: false,
             },
         )
         .expect("plan")
@@ -347,6 +348,7 @@ fn no_lift_runs_a_stub_through_a_neighbouring_terminal() {
             LabelSpot {
                 lift,
                 flipped: false,
+                straight: false,
             },
         )
         .expect("plan");
