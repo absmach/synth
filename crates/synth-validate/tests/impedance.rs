@@ -295,3 +295,30 @@ fn a_single_ended_netclass_without_a_width_is_not_flagged() {
         "{diags:?}"
     );
 }
+
+/// A single-ended RF feed is specified by its netclass's `impedance`
+/// target. E-SYNTH-RF-003 used to accept only a `diff_pair`, so boards
+/// declared a pair naming two pins of the same net to silence it.
+#[test]
+fn a_netclass_impedance_target_satisfies_the_rf_feed_check() {
+    let with_class = r#"board "rf" {
+  layers 2
+  netclass "RF50" { impedance 50ohm }
+  component E1: antenna "ant_chip_2g4"
+  component R1: resistor "r_generic_0603" value "0"
+  net "ANT_FEED" class "RF50" { E1.feed R1.p1 }
+}"#;
+    let diags = diagnostics_of(with_class, "rf_class.synth");
+    assert!(
+        with_code(&diags, "E-SYNTH-RF-003").is_empty(),
+        "a netclass impedance target controls the feed: {diags:?}"
+    );
+
+    let without_target = with_class.replace("{ impedance 50ohm }", "{ clearance 0.2mm }");
+    let diags = diagnostics_of(&without_target, "rf_class.synth");
+    assert_eq!(
+        with_code(&diags, "E-SYNTH-RF-003").len(),
+        1,
+        "a class without an impedance target does not: {diags:?}"
+    );
+}

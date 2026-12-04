@@ -11,7 +11,6 @@ board "rf_no_keepout" {
   connect U1.vdd -> C2.p1
   connect U1.vss -> C2.p2
   connect U1.ant -> A1.feed
-  connect A1.gnd -> U1.vss
   connect U1.reset -> U1.vdd
 }
 

@@ -1169,7 +1169,14 @@ fn place_for_export_default_warned(
             }
         }
     }
-    Ok((best, Vec::new()))
+    // A hard sidecar entry legalisation had to move is a conflict in the
+    // author's floorplan; say so rather than export it somewhere else.
+    let warnings = sidecar
+        .filter(|path| path.exists())
+        .and_then(|path| synth_place::moved_hard_pin_diagnostic(board, &best, path, &board.name))
+        .into_iter()
+        .collect();
+    Ok((best, warnings))
 }
 
 /// Every placement the export chooses among, in a deterministic order.
