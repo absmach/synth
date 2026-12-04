@@ -73,7 +73,13 @@ const ROLE_SEPARATION_ENV: &str = "SYNTH_PLACE_CEM_ROLE_SEPARATION";
 /// Whether the role separation cost is enabled. Off unless the environment
 /// variable is set to anything but `0` or `false`.
 fn role_separation_enabled() -> bool {
-    std::env::var_os(ROLE_SEPARATION_ENV).is_some_and(|value| {
+    role_separation_enabled_from(std::env::var_os(ROLE_SEPARATION_ENV).as_deref())
+}
+
+/// [`role_separation_enabled`] over an explicit environment value, so the
+/// flag's parsing is testable without touching the process environment.
+fn role_separation_enabled_from(value: Option<&std::ffi::OsStr>) -> bool {
+    value.is_some_and(|value| {
         let value = value.to_string_lossy();
         !value.is_empty() && value != "0" && !value.eq_ignore_ascii_case("false")
     })
@@ -359,4 +365,27 @@ pub fn cem_region_assign_with(
     }
 
     RegionAssignment { hints }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ffi::OsStr;
+
+    #[test]
+    fn the_role_separation_flag_is_off_unless_set_to_a_truthy_value() {
+        assert!(!role_separation_enabled_from(None));
+        for off in ["", "0", "false", "FALSE"] {
+            assert!(
+                !role_separation_enabled_from(Some(OsStr::new(off))),
+                "{off:?} must keep the cost off"
+            );
+        }
+        for on in ["1", "true", "yes"] {
+            assert!(
+                role_separation_enabled_from(Some(OsStr::new(on))),
+                "{on:?} must enable the cost"
+            );
+        }
+    }
 }

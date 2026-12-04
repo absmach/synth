@@ -208,9 +208,14 @@ fn the_role_penalty_moves_a_buck_and_a_sensor_ten_mm_apart() {
         "with the cost the pair clears 10 mm: {} mm",
         distance_mm(&on)
     );
-    assert_eq!(
-        synth_place::cem::cem_region_assign(&board, usable),
-        off,
-        "the flag is off by default"
-    );
+    // The default wrapper reads the process environment. Only assert the
+    // default in a shell that has not set the flag; the parsing itself is
+    // covered by the unit test in cem.rs.
+    if std::env::var_os("SYNTH_PLACE_CEM_ROLE_SEPARATION").is_none() {
+        assert_eq!(
+            synth_place::cem::cem_region_assign(&board, usable),
+            off,
+            "the flag is off by default"
+        );
+    }
 }

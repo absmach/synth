@@ -13,7 +13,10 @@
     hole.
 - Every message names the role and whether it came from a pin or the kind,
   e.g. `U1 is noisy by pin and sits 1.0 mm from U2, sensitive by kind; keep
-  them at least 5.0 mm apart`.
+  their centres at least 5.0 mm apart`.
+- Distances are centre-to-centre. A courtyard can overlap at 5 mm centres
+  (the `lmr38010` and `tl072` courtyards are wider than 5 mm), so the warning
+  is a placement read, not a DRC clearance proof.
 
 `crates/synth-drc/src/emc.rs` maps each `RoleWarning` to a `Violation`
 (with witness position and refdes list) after the existing DRC-021 checks.
@@ -41,35 +44,36 @@ code, to `describe_placement().functional_warnings`, so the MCP
 
 ## MCP placement gate: pass → warn list
 
-A board goes pass → warn only when it had zero `functional_warnings`. A
-diagnostic run of `place` + fit + trim + `describe_placement` over the 14
-`qualification/**/*.synth` boards and the six snapshot/placement fixtures
-found **no board whose warning list consists only of the new role warnings**:
+A board goes pass → warn only when it had zero `functional_warnings`. The gate
+counts the whole list, so the audit classifies every warning as `old` or `new`
+(the six new role/flow/orientation messages) before comparing. A headless
+`place_with_sidecar` + `describe_placement` audit over every `.synth` under
+`qualification/`, `examples/`, `fixtures/designs/` and the place test fixtures
+reached placement on 72 boards. Every board that gained a new warning already
+had at least one old warning:
 
-```
-qualification/class-c/ice40-bga-node: total=43 role=0 other=43
-qualification/class-c/ice40-sdram-node: total=31 role=0 other=31
-qualification/class-b/buck/buck_neg_fb_sw: total=9 role=0 other=9
-qualification/class-b/buck/buck: total=13 role=0 other=13
-qualification/class-b/rtd-afe: total=24 role=0 other=24
-qualification/class-b/usb-uart: total=21 role=0 other=21
-qualification/class-d/estop-negative (3 designs): total=20 role=0 other=20 each
-qualification/class-a/negative-broken-mcu-board: total=2 role=0 other=2
-qualification/class-a/protected-power-entry: total=51 role=0 other=51
-qualification/class-a/i2c-sensor-node: total=38 role=0 other=38
-examples/sensor_logger: total=17 role=0 other=17
-fixtures/designs/secure_tracker: total=13 role=0 other=13
-fixtures/designs/feather_m4_express: total=27 role=0 other=27
-crates/synth-place/tests/fixtures/dense_101: total=9 role=0 other=9
-crates/synth-place/tests/fixtures/rtd_afe: total=26 role=0 other=26
-crates/synth-place/tests/fixtures/fpv_fc: total=47 role=0 other=47
-```
+| board | total | old | new | requires_revision |
+| --- | ---: | ---: | ---: | --- |
+| `qualification/class-a/i2c-sensor-node` | 31 | 30 | 1 | no |
+| `qualification/class-b/buck/buck_neg_fb_sw` | 10 | 9 | 1 | no |
+| `qualification/class-b/rtd-afe` | 34 | 33 | 1 | no |
+| `qualification/class-b/usb-uart` | 33 | 32 | 1 | no |
+| `qualification/class-c/ice40-bga-node` | 42 | 40 | 2 | no |
+| `qualification/class-c/ice40-hdmi-node` | 52 | 51 | 1 | no |
+| `qualification/class-d/din-io` | 74 | 73 | 1 | yes |
+| `examples/placement_and_diff_pair` | 4 | 3 | 1 | no |
+| `fixtures/designs/ethernet_phy` | 19 | 18 | 1 | no |
+| `crates/synth-place/tests/fixtures/rtd_afe` | 28 | 26 | 2 | no |
 
-(`ice40_hdmi_node` and `din_io` fail to place on this base revision,
-independent of this change; both were already failing.)
+No audited board has `old == 0 && new > 0`, and every zero-warning fixture
+stayed at zero. **No board moves pass → warn**; the list is empty. The boards
+above changed their total counts and messages but were already on `warn`.
 
-Conclusion: **no existing board moves pass → warn**; every board listed was
-already on `warn` for other functional warnings. The list is empty.
+Boards not in the table fail earlier than placement on the shipped registry
+(stale/obsolete parts or duplicate refdes): `negative-broken-mcu-board`,
+`protected-power-entry`, `ice40-sdram-node`, `secure_tracker`,
+`feather_m4_express`, `fpv_fc`. That is independent of this change; a Tier-2
+registry overlay may resolve them.
 
 ## Commands and counts
 
@@ -89,3 +93,8 @@ exit 0
 - 5.0 mm (noise, thermal) and 2.0 mm (stress) are local choices; the guides
   give no separation numbers.
 - One warning per rule (the closest pair), not one per violating pair.
+- Centre-to-centre is the measurement the ticket's 2.0 mm test pins down. It
+  under-reports courtyard overlap for large parts and for the 2.5 mm mounting
+  hole; a courtyard-clearance variant is the next step if DRC must catch the
+  physical conflict.
+- The three codes now have `docs/diagnostics/W-SYNTH-DRC-026/027/028.md`.

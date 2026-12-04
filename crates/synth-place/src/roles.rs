@@ -159,20 +159,30 @@ pub fn roles_of(component: &Component) -> Vec<RoleAssignment> {
         assign(PartRole::Sensitive, RoleEvidence::ByKind);
         assign(PartRole::StressSensitive, RoleEvidence::ByKind);
     }
-    if component.kind.as_str() == "sensor" {
+    if has_kind(component, &["sensor"]) {
         assign(PartRole::TempSensitive, RoleEvidence::ByKind);
         assign(PartRole::StressSensitive, RoleEvidence::ByKind);
     }
-    if component.kind.as_str() == "opamp" {
+    if has_kind(component, &["opamp"]) {
         assign(PartRole::Sensitive, RoleEvidence::ByKind);
     }
-    if component.kind.as_str() == "antenna" {
+    if has_kind(component, &["antenna"]) {
         assign(PartRole::Sensitive, RoleEvidence::ByKind);
     }
-    if is_switching_converter(component) || matches!(component.kind.as_str(), "buck" | "boost") {
+    if is_switching_converter(component) || has_kind(component, &["buck", "boost"]) {
         assign(PartRole::Noisy, RoleEvidence::ByKind);
     }
     roles
+}
+
+/// Whether the source kind or the resolved registry kind is one of `kinds`.
+/// The source kind is user-written; the registry kind is the datasheet's.
+fn has_kind(component: &Component, kinds: &[&str]) -> bool {
+    kinds.contains(&component.kind.as_str())
+        || component
+            .part
+            .as_ref()
+            .is_some_and(|part| kinds.contains(&part.kind.as_str()))
 }
 
 /// Whether a component is a crystal or oscillator.
@@ -182,8 +192,7 @@ pub fn is_crystal(component: &Component) -> bool {
         .part
         .as_ref()
         .map_or_default(|part| part.id.0.to_ascii_lowercase());
-    component.kind.as_str() == "crystal"
-        || component.kind.as_str() == "oscillator"
+    has_kind(component, &["crystal", "oscillator"])
         || id.contains("xtal")
         || id.contains("crystal")
         || id.contains("osc")
@@ -276,7 +285,7 @@ fn closest_apart_pair(
     };
     let is_second = |component: &Component| match second {
         Some(role) => roles.has(component.id, role),
-        None => component.kind == "mounting_hole",
+        None => has_kind(component, &["mounting_hole"]),
     };
 
     let mut best: Option<Separation> = None;
@@ -462,13 +471,13 @@ fn warn(
     let message = if pair.other_role.is_some() {
         format!(
             "{here} is {role} by {evidence} and sits {distance:.1} mm from {other}; \
-             keep them at least {limit_mm:.1} mm apart",
+             keep their centres at least {limit_mm:.1} mm apart",
             distance = pair.distance_mm
         )
     } else {
         format!(
             "{here} is {role} by {evidence} and sits {distance:.1} mm from {other}; \
-             keep it at least {limit_mm:.1} mm clear",
+             keep its centre at least {limit_mm:.1} mm from the hole centre",
             distance = pair.distance_mm
         )
     };

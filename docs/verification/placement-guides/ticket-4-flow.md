@@ -64,3 +64,7 @@ exit 0
   there is no stated limit for other pair types.
 - Group position is the mean of member centres, not a group-box anchor; a
   group with one huge connector shifts the centroid.
+- `hs_connector_reach` takes the nearest connector-to-IC pair on a declared
+  pair, then the worst declared pair. A pair with two connectors reports the
+  nearer one, which can mask the other; the test has one of each. Requiring a
+  per-connector reach is the next step if pass-through pairs are declared.

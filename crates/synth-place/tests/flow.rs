@@ -108,6 +108,50 @@ fn two_linked_groups_swapped_cross_once() {
     assert_eq!(swapped, before, "the judge must not move the placement");
 }
 
+/// known_gap: `hs_connector_reach` takes the nearest connector-to-IC pair on
+/// a declared pair, so a second, far connector on the same pair is masked.
+/// Per-connector reach is the fix if pass-through pairs are ever declared.
+#[test]
+fn known_gap_a_far_second_connector_is_masked_by_the_nearer_one() {
+    let board = board_from_source(
+        r#"board "hs_multi" { layers 2
+            component J1: connector "usb_c_receptacle"
+            component J2: connector "usb_c_receptacle"
+            component U1: mcu "rp2350"
+            connect J1.dp -> U1.usb_dp as "USB_DP"
+            connect J2.dp -> U1.usb_dp as "USB_DP"
+            connect J1.dn -> U1.usb_dn as "USB_DN"
+            connect J2.dn -> U1.usb_dn as "USB_DN"
+            diff_pair USB_DP USB_DN { }
+        }"#,
+        "hs_multi.synth",
+    );
+    let id = |refdes: &str| {
+        board
+            .components
+            .iter()
+            .find(|component| component.refdes == refdes)
+            .expect("component")
+            .id
+    };
+    let placement = Placement {
+        board_outline: Rect::new(Point::new(0, 0), Point::new(mm_to_nm(50.0), mm_to_nm(20.0))),
+        components: vec![
+            placed(id("U1"), 10.0, 10.0),
+            placed(id("J1"), 15.0, 10.0),
+            placed(id("J2"), 40.0, 10.0),
+        ],
+    };
+
+    let report = judge(&board, &placement);
+
+    assert_eq!(
+        row(&report, "hs_connector_reach").measured,
+        5.0,
+        "the near connector hides the far one: {report:?}"
+    );
+}
+
 #[test]
 fn a_high_speed_connector_twenty_mm_from_its_ic_reads_twenty_mm() {
     let board = board_from_source(

@@ -253,6 +253,11 @@ mod tests {
             "{}",
             stress[0].message
         );
+        assert!(
+            stress[0].message.contains("centre"),
+            "{}",
+            stress[0].message
+        );
     }
 
     #[test]
