@@ -2945,9 +2945,8 @@ fn place_with_replace_unspaced(board: &Board) -> Result<(Placement, bool), Place
         }
         let baseline_hpwl = crate::score::score_placement(board, &baseline).hpwl_total_nm;
         let placement_hpwl = crate::score::score_placement(board, &placement).hpwl_total_nm;
-        let review_failed = describe_placement(board, &placement)
-            .visual_review
-            .requires_revision;
+        let review = describe_placement(board, &placement).visual_review;
+        let review_failed = review.requires_revision;
         // A spacing makes grouped blocks longer-wired by design, so only the
         // review can send a grouped result back; the wire length cannot.
         let wire_vetoed = placement_hpwl > baseline_hpwl * 3 / 2
@@ -2969,10 +2968,7 @@ fn place_with_replace_unspaced(board: &Board) -> Result<(Placement, bool), Place
             replace_note(format_args!(
                 "REPLACE fallback: {} (hpwl {:.1} vs baseline {:.1} mm)",
                 if review_failed {
-                    format!(
-                        "visual review {:?}",
-                        describe_placement(board, &placement).visual_review.findings
-                    )
+                    format!("visual review {:?}", review.findings)
                 } else {
                     "hpwl worse".to_string()
                 },
@@ -2988,8 +2984,7 @@ fn place_with_replace_unspaced(board: &Board) -> Result<(Placement, bool), Place
                 Err(error) if declared_rect.is_none() => return Err(error),
                 // A kept placement must not carry a courtyard collision.
                 Err(error)
-                    if describe_placement(board, &placement)
-                        .visual_review
+                    if review
                         .findings
                         .iter()
                         .any(|f| f.contains("courtyard overlap")) =>
@@ -13225,6 +13220,53 @@ board "near" {
             .iter()
             .any(|f| f.contains("courtyard overlap"));
         assert!(overlaps, "a drilled bottom part occupies both sides");
+    }
+
+    /// Seating follows `hint.edge`: a hard-hinted connector goes flush on that
+    /// edge even when it sits nearer another, and an unhinted one stays put.
+    #[test]
+    fn spread_edge_connectors_seats_on_the_hinted_edge_only() {
+        let path = "../../examples/sensor_logger/sensor_logger.synth";
+        let hinted = load_board_replacing(
+            path,
+            &[(
+                "component J1: connector  \"usb_c_receptacle\"",
+                "component J1: connector  \"usb_c_receptacle\" { placement_hint { edge: left priority: hard } }",
+            )],
+        );
+        let plain = load_board(path);
+        let declared = Rect::new(Point::new(0, 0), Point::new(mm_to_nm(60.0), mm_to_nm(40.0)));
+        let mut seed = place(&plain).expect("place");
+        let j1 = plain
+            .components
+            .iter()
+            .find(|c| c.refdes == "J1")
+            .expect("J1")
+            .id;
+        let idx = seed
+            .components
+            .iter()
+            .position(|p| p.id == j1)
+            .expect("placed");
+        // Nearer the right edge than the left one.
+        let start = Point::new(mm_to_nm(55.0), mm_to_nm(20.0));
+        seed.components[idx].center = start;
+        let courtyards = std::collections::HashMap::new();
+
+        let mut untouched = seed.clone();
+        spread_edge_connectors(&plain, &mut untouched, declared, &courtyards);
+        assert_eq!(
+            untouched.components[idx].center, start,
+            "unhinted part moved"
+        );
+
+        let mut seated = seed.clone();
+        spread_edge_connectors(&hinted, &mut seated, declared, &courtyards);
+        let centre = seated.components[idx].center;
+        assert!(
+            centre.x_nm < mm_to_nm(30.0),
+            "not on the hinted left edge: {centre:?}"
+        );
     }
 
     /// Two components sharing a spot must be reported with a separating move.
