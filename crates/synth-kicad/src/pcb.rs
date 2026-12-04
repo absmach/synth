@@ -528,11 +528,21 @@ pub fn build_pcb(
             // A corridor: the keepout exists to let its own lanes pass and
             // to exclude everything else, which a keepout zone cannot say
             // (KiCad keepout restrictions are net-blind). So the zone is
-            // emitted as a pure named rule area — no keepout restrictions
-            // of its own — and the export's custom rules carry the
-            // exclusion, one `disallow track` and one `disallow via` per
-            // corridor for every net not in `allow`. See `design_rules` in
-            // `export.rs`.
+            // emitted as a named rule area that refuses only pour, and the
+            // export's custom rules carry the rest of the exclusion, one
+            // `disallow track` and one `disallow via` per corridor for every
+            // net not in `allow`. See `design_rules` in `export.rs`.
+            //
+            // Pour is refused unless the corridor lets a poured net through:
+            // a custom rule cannot stop a plane filling, so without this the
+            // ground flood covers the corridor (an antenna feed's no-ground
+            // region kept its ground) while DRC reports it clean.
+            let pours_allowed = keepout.allowed_nets.iter().any(|allowed| {
+                plane_nets.iter().any(|(_, name, _)| name == allowed)
+                    || plane_rails(board, &net_id_lookup)
+                        .iter()
+                        .any(|(_, net)| &net.name == allowed)
+            });
             children.push(build_named_rule_area(
                 centre,
                 radius.0,
@@ -540,6 +550,7 @@ pub fn build_pcb(
                 project,
                 &zone_name,
                 &format!("keepout {index} {}", keepout.name),
+                pours_allowed,
             ));
         }
     }
@@ -1967,15 +1978,16 @@ fn build_round_keepout(
     )
 }
 
-/// A corridor keepout as a pure named rule area: the same round zone as
-/// [`build_round_keepout`], but with every keepout restriction left
-/// `allowed`, so the area itself excludes nothing. KiCad's keepout
-/// restrictions are net-blind — `(tracks not_allowed)` would forbid the
-/// corridor's own lanes — so the exclusion the corridor declares lives in
-/// the export's custom rules instead: one `disallow track` and one
-/// `disallow via` for every net the keepout does not `allow`, keyed on
-/// `A.insideArea('<name>')`. The name is what the rules match on, so it
-/// must stay stable.
+/// A corridor keepout as a named rule area: the same round zone as
+/// [`build_round_keepout`], but with tracks, vias, pads and footprints left
+/// `allowed`. KiCad's keepout restrictions are net-blind — `(tracks
+/// not_allowed)` would forbid the corridor's own lanes — so the track and via
+/// exclusion the corridor declares lives in the export's custom rules
+/// instead: one `disallow track` and one `disallow via` for every net the
+/// keepout does not `allow`, keyed on `A.insideArea('<name>')`. The name is
+/// what the rules match on, so it must stay stable. Pour is the one
+/// restriction the zone keeps itself, refused unless `pours_allowed`: a rule
+/// can flag a zone but cannot stop it filling.
 fn build_named_rule_area(
     centre: Point,
     reach_nm: i64,
@@ -1983,7 +1995,13 @@ fn build_named_rule_area(
     project: &Uuid,
     name: &str,
     uuid_key: &str,
+    pours_allowed: bool,
 ) -> Sexp {
+    let copperpour = if pours_allowed {
+        "allowed"
+    } else {
+        "not_allowed"
+    };
     let points = round_zone_points(centre, reach_nm);
     let zone_uuid = derive_entity_uuid(project, "keepout-zone", uuid_key);
     Sexp::list(
@@ -2004,7 +2022,7 @@ fn build_named_rule_area(
                     Sexp::list("tracks", vec![Sexp::atom("allowed")]),
                     Sexp::list("vias", vec![Sexp::atom("allowed")]),
                     Sexp::list("pads", vec![Sexp::atom("allowed")]),
-                    Sexp::list("copperpour", vec![Sexp::atom("allowed")]),
+                    Sexp::list("copperpour", vec![Sexp::atom(copperpour)]),
                     Sexp::list("footprints", vec![Sexp::atom("allowed")]),
                 ],
             ),
