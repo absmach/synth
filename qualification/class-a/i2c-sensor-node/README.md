@@ -26,7 +26,9 @@ The board is **not fabricated, assembled or qualified**. `qualified` stays
 The board is a single tall PCB. Making it shorter would move the USB-C
 receptacle away from the edge or force the TSSOP-20/USB-C escapes onto fewer
 signal layers; the current placement is the compact arrangement that releases
-with the router and DRC gates.
+with the router and DRC gates. The `GNDC` class uses 0.17 mm clearance (JLCPCB
+standard supports 0.1 mm) so the ground-stitching via beside `J5` pad 1 is
+legal at the compact placement.
 
 ## 3D models
 
