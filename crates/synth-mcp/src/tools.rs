@@ -6210,7 +6210,10 @@ fn load_multiboard_board(
     let (source, file_name) = match (entry["source"].as_str(), path) {
         (Some(source), _) => (
             source.to_string(),
-            entry["file_path"].as_str().unwrap_or("board.synth").to_string(),
+            entry["file_path"]
+                .as_str()
+                .unwrap_or("board.synth")
+                .to_string(),
         ),
         (None, Some(path)) => (
             std::fs::read_to_string(path)
@@ -6218,7 +6221,7 @@ fn load_multiboard_board(
             path.to_string(),
         ),
         (None, None) => {
-            return Err("Each board needs a 'path', 'file_path', or inline 'source'".to_string())
+            return Err("Each board needs a 'path', 'file_path', or inline 'source'".to_string());
         }
     };
 
