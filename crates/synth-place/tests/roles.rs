@@ -104,3 +104,36 @@ fn an_unresolved_part_gets_an_assumption() {
         "{classified:?}"
     );
 }
+
+#[test]
+fn a_noisy_and_a_sensitive_part_in_one_group_are_not_measured_apart() {
+    use synth_geometry::{Layer, Point, Rect, Rotation, mm_to_nm};
+    use synth_place::{ComponentPlacement, Placement};
+
+    let board = board_from_source(
+        r#"board "same_group" { layers 2
+            group "POWER" {
+                component U1: regulator "lmr38010"
+                component U2: opamp "tl072_dual"
+            }
+        }"#,
+    );
+    let u1 = id(&board, "U1");
+    let u2 = id(&board, "U2");
+    let placed = |id| ComponentPlacement {
+        id,
+        center: Point::new(mm_to_nm(10.0), mm_to_nm(10.0)),
+        rotation: Rotation::Zero,
+        layer: Layer::Top,
+    };
+    let placement = Placement {
+        board_outline: Rect::new(Point::new(0, 0), Point::new(mm_to_nm(40.0), mm_to_nm(40.0))),
+        components: vec![placed(u1), placed(u2)],
+    };
+    let classified = classify(&board);
+
+    assert!(
+        synth_place::roles::closest_noise_pair(&board, &placement, &classified).is_none(),
+        "parts inside one declared group are not measured apart"
+    );
+}

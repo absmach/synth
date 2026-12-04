@@ -25,6 +25,7 @@ use synth_ir::{Board, Component, ComponentId};
 use crate::{
     Placement, apply_rotation, build_pad_offset_lookup, courtyard_rect_for_placement,
     fallback_courtyard,
+    roles::{classify, closest_noise_pair, closest_stress_pair, closest_thermal_pair},
 };
 
 /// A passive counts as aligned when its centre shares a row or column with a
@@ -138,7 +139,8 @@ struct Part<'a> {
 /// Row order: `outline_area`, `largest_empty`, `alignment`, `ring`,
 /// `area_efficiency`, `docking`, `usb_offset`, `group_gap`,
 /// `header_alignment`, `header_parallel`, `overlaps`, `outside_outline`,
-/// `hole_corner`.
+/// `hole_corner`, `noise_separation`, `thermal_separation`,
+/// `stress_clearance`.
 #[must_use]
 pub fn judge(board: &Board, placement: &Placement) -> PlacementJudgement {
     let mut assumptions = Vec::new();
@@ -285,6 +287,37 @@ pub fn judge(board: &Board, placement: &Placement) -> PlacementJudgement {
     } else {
         assumptions.push("no mounting hole was placed; hole_corner was not measured".into());
     }
+
+    let roles = classify(board);
+    assumptions.extend(roles.assumptions.iter().cloned());
+    let mut reading = |key: &str, pair: Option<crate::roles::Separation>| {
+        if pair.is_none() {
+            assumptions.push(format!(
+                "no pair for {key} across groups or clusters; {key} was not measured"
+            ));
+        }
+        rows.push(JudgeMetric {
+            key: key.into(),
+            measured: pair.map_or(0.0, |pair| pair.distance_mm),
+            limit: None,
+            failures: 0,
+            score: None,
+            weight: 0.0,
+            contribution: 0.0,
+        });
+    };
+    reading(
+        "noise_separation",
+        closest_noise_pair(board, placement, &roles),
+    );
+    reading(
+        "thermal_separation",
+        closest_thermal_pair(board, placement, &roles),
+    );
+    reading(
+        "stress_clearance",
+        closest_stress_pair(board, placement, &roles),
+    );
 
     let gate_failures = rows.iter().map(|row| row.failures).sum::<usize>();
     let scored = rows.iter().filter(|row| row.score.is_some()).count();
