@@ -25,7 +25,7 @@
   "meta": {
     "filename": "rtd_afe.kicad_pro",
     "uuid": "ce758c7c-6e95-51c6-821b-f5f75e2cc224",
-    "version": 1
+    "version": 3
   },
   "net_settings": {
     "classes": [

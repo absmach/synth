@@ -1,0 +1,25 @@
+{
+  "schema_version": "synth.routing.v1",
+  "passed": true,
+  "fully_connected": true,
+  "drc_clean": true,
+  "topology_clean": true,
+  "open_nets": 0,
+  "open_net_names": [],
+  "drc": {
+    "errors": 0,
+    "unconnected": 0,
+    "warnings": 0
+  },
+  "via_in_pad": 0,
+  "undersized_tracks": 0,
+  "undersized_vias": 0,
+  "undersized_annular": 0,
+  "segments": 422,
+  "vias": 93,
+  "wire_length_mm": 705.216529,
+  "blocking_reasons": [],
+  "unavailable_checks": [],
+  "engine": "freerouting",
+  "engine_version": "freerouting-2.4.1.jar"
+}
