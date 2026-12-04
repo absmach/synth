@@ -13,6 +13,10 @@ height_mm = 4.2
 courtyard_margin_mm = 0.25
 mating_face = "top"
 
+# Reviewed 2026-12-04. Contact ratings: Hirose DF40C specification sheet (0.3 A per contact
+# for 100 contacts or fewer, 50 V AC, -55 C to +85 C). Pad-to-signal map and pin types: Raspberry Pi
+# CM4 datasheet RP-008168-DS-4 (build 30/06/2026), Pinout tables. LCSC C597931 is this MPN.
+# Pins 101-200 carry no power pins, so min_voltage_v and max_current_ma are 0.
 [operating_conditions]
 min_voltage_v = 0.0
 max_voltage_v = 5.5
@@ -611,4 +615,5 @@ capabilities = ["i2c_scl"]
 source = "authored"
 datasheet_url = "https://www.hirose.com/en/product/p/CL0684-4033-4-51"
 revision = "DF40 series catalogue, checked 2026-11-03"
-reviewed_by = ""
+reviewed_by = "Steve Munene"
+reviewed_at = "2026-12-04"
