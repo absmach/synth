@@ -2,37 +2,50 @@
 // 12 V in -> 5 V (3 A) -> 3V3, CM4 200-pin interface, USB hub, GbE, HDMI,
 // microSD, 2x 22-pin FFC, 40-pin GPIO, RTC. See README.md for what Synth does not check.
 board "cm4_carrier" {
-  // 6 layers: F/B signal, In1/In4 ground planes, In2/In3 signal. The CM4
-  // DF40 is 0.4 mm pitch; two signal layers cannot escape it at the JLCPCB
-  // filled-via floor.
-  layers 6
-  // JLCPCB's 6-layer filled-via process; the plain jlc-filled-via tier is
-  // offered only on 2- and 4-layer builds.
+  // 8 layers: F/B signal, In1/In4 ground planes, In2/In3/In5/In6 signal.
+  // The CM4 DF40 is 0.4 mm pitch. Its signal pads escape through blind
+  // F.Cu-In3.Cu laser microvias in the pad, filled and capped (#432); six
+  // layers left eight nets open once the 0.1 mm through vias to B.Cu were
+  // gone, so two more signal layers replace the room B.Cu used to give.
+  layers 8
+  // JLCPCB's HDI process: 0.1 mm laser drill, 0.25 mm microvia, stacked
+  // microvias, 4 to 24 layers.
   manufacturer "jlc-hdi"
   revision "A"
+  // Only the declared CM4 under-pad escape uses it: the general router is
+  // held to a 0.1 mm same-net pad clearance, so its vias stay off every pad.
   requires via_in_pad
 
+  // Symmetric 3+2+3 HDI build. Each laser step from F.Cu to In3.Cu crosses a
+  // 0.1 mm prepreg, which keeps the 0.1 mm laser drill at the 1:1 aspect
+  // ratio JLCPCB allows; the 0.72 mm core sits between In3 and In4.
   stackup {
     copper 0.035mm
-    insulator 0.2mm er 4.2 material "FR4"
+    insulator 0.1mm er 4.1 material "FR4"
     copper 0.035mm
-    insulator 0.33mm er 4.2 material "FR4"
+    insulator 0.1mm er 4.1 material "FR4"
     copper 0.035mm
-    insulator 0.33mm er 4.2 material "FR4"
+    insulator 0.1mm er 4.1 material "FR4"
     copper 0.035mm
-    insulator 0.33mm er 4.2 material "FR4"
+    insulator 0.72mm er 4.6 material "FR4"
     copper 0.035mm
-    insulator 0.2mm er 4.2 material "FR4"
+    insulator 0.1mm er 4.1 material "FR4"
+    copper 0.035mm
+    insulator 0.1mm er 4.1 material "FR4"
+    copper 0.035mm
+    insulator 0.1mm er 4.1 material "FR4"
     copper 0.035mm
   }
 
   netclass "PWR" { trace_width 0.5mm clearance 0.1mm }
-  netclass "USB" { trace_width 0.2mm clearance 0.1mm }
-  netclass "ETH" { trace_width 0.2mm clearance 0.1mm }
-  netclass "HDMI" { trace_width 0.2mm clearance 0.1mm }
+  // Pair widths are retuned for the 0.1 mm dielectric under F.Cu (#432):
+  // 0.123 mm for 90 ohm USB, 0.1 mm for the 100 ohm classes.
+  netclass "USB" { trace_width 0.123mm clearance 0.1mm }
+  netclass "ETH" { trace_width 0.1mm clearance 0.1mm }
+  netclass "HDMI" { trace_width 0.1mm clearance 0.1mm }
   netclass "SD" { trace_width 0.15mm clearance 0.1mm }
-  netclass "CAM" { trace_width 0.15mm clearance 0.1mm }
-  netclass "DSI" { trace_width 0.15mm clearance 0.1mm }
+  netclass "CAM" { trace_width 0.1mm clearance 0.1mm }
+  netclass "DSI" { trace_width 0.1mm clearance 0.1mm }
   netclass "I2C" { trace_width 0.15mm clearance 0.1mm }
 
   power "VIN_12V" 12v
@@ -66,7 +79,12 @@ board "cm4_carrier" {
     group "5V BUCK" color "#0072b2" {
       component L_FB1: inductor "ferrite_bead_0603" value "600R" { placement_hint { near: "U2" priority: soft } }
       component C_AUX: capacitor "c_generic_1206" value "10uF" { placement_hint { near: "L_FB1" priority: soft } }
-      component U1: regulator "lmr33640" value "LMR33640" { placement_hint { near: "C2" priority: hard } }
+      component U1: regulator "lmr33640" value "LMR33640" { placement_hint { near: "C2" priority: hard }
+        // No escape stage (#432): `requires via_in_pad` is for the CM4 connectors.
+        // Selected by geometry, this package took an in-pad escape the board never
+        // asked for; the general router reaches its pads from beside them.
+        escape { off }
+      }
       component R_UV_T: resistor "r_generic_0603" value "63.4k" { placement_hint { near: "U1" priority: soft } }
       component R_UV_B: resistor "r_generic_0603" value "10k" { placement_hint { near: "U1" priority: soft } }
       component C_VCC: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U1" priority: hard } }
@@ -89,7 +107,12 @@ board "cm4_carrier" {
       }
     }
     group "3V3 BUCK" color "#0a7d4a" {
-      component U2: regulator "lmr38010" value "LMR38010" { placement_hint { near: "C_IN2" priority: hard } }
+      component U2: regulator "lmr38010" value "LMR38010" { placement_hint { near: "C_IN2" priority: hard }
+        // No escape stage (#432): `requires via_in_pad` is for the CM4 connectors.
+        // Selected by geometry, this package took an in-pad escape the board never
+        // asked for; the general router reaches its pads from beside them.
+        escape { off }
+      }
       component C_IN2_1: capacitor "c_generic_1206" value "10uF" { placement_hint { near: "U2" priority: hard } }
       component C_IN2_2: capacitor "c_generic_0603" value "220nF" { placement_hint { near: "U2" priority: hard } }
       component R_RT2: resistor "r_generic_0603" value "33k" { placement_hint { near: "U2" priority: hard } }
@@ -165,7 +188,12 @@ board "cm4_carrier" {
   }
   sheet "Interfaces" {
     group "USB HUB" color "#be123c" {
-      component U4: ic "usb2514b" value "USB2514B" { placement_hint { region: centre priority: soft } }
+      component U4: ic "usb2514b" value "USB2514B" { placement_hint { region: centre priority: soft }
+        // No escape stage (#432): `requires via_in_pad` is for the CM4 connectors.
+        // Selected by geometry, this package took an in-pad escape the board never
+        // asked for; the general router reaches its pads from beside them.
+        escape { off }
+      }
       component Y1: crystal "xtal_24mhz_3225" value "24MHz" { placement_hint { near: "U4" priority: hard } }
       component C_X1: capacitor "c_generic_0603" value "18pF" { placement_hint { near: "Y1" priority: hard } }
       component C_X2: capacitor "c_generic_0603" value "18pF" { placement_hint { near: "Y1" priority: hard } }
