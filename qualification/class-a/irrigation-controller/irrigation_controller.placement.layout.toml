@@ -906,3 +906,12 @@ source = "agent"
 priority = "hard"
 dx = 0.0
 dy = 0.0
+
+[components.D_TVS_V]
+x = 50.50
+y = 8.80
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0

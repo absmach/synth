@@ -10,7 +10,7 @@ board "irrigation_controller" {
 
   netclass "PWR12" { trace_width 0.8mm clearance 0.3mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
   netclass "PWR12_NODE" { trace_width 0.8mm clearance 0.25mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
-  // The valve rail sits behind F1 and the SMAJ13CA, which clamp a surge that arrives from the supply input. They do not clamp a transient that starts at the valve or flow connectors; each valve has a flyback diode to the rail for coil kickback only. Declared protected as a stated judgement, see the README.
+  // The valve rail sits behind F1 and the SMAJ13CA, which clamp a surge that arrives from the supply input. D_TVS_V, a second bidirectional SMAJ13CA on +12V_VALVE near the valve connectors, clamps a transient that enters from a valve or flow cable at 21.5 V, which is inside the 30 V drain rating of the valve MOSFETs and the 35 V absolute maximum of U1.
   netclass "PWR12_VALVE" { trace_width 0.8mm clearance 0.25mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow protected }
   // PWR12_IN keeps 0.2 mm because D_TVS clamps this net at 21.5 V, below the 60 V Q1 rating; the 0.2 mm is checked against the Q1 pad gap, which is 0.23 mm, so a wider rule cannot route.
   netclass "PWR12_IN" { trace_width 0.8mm clearance 0.2mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
@@ -25,18 +25,19 @@ board "irrigation_controller" {
 
   // ---- A: power input, protection, buck -------------------------------------------------------
   group "POWER INPUT" color "#c2410c" {
-    component J1: connector "jst_xh_2pin" { placement_hint { edge: left priority: hard } }
+    component J1: connector "jst_ph_2pin" { placement_hint { edge: left priority: hard } }
     component F1: fuse "polyfuse_1r5a"
     component Q1: transistor "dmt6007lfg"
     component U_IDEAL: regulator "lm74700_q1" { placement_hint { near: "Q1" priority: hard } }
     component C_VCAP: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U_IDEAL" priority: hard } }
     component C_VIN: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U_IDEAL" priority: hard } }
     component D_TVS: diode "smaj13ca_tvs"
+    component D_TVS_V: diode "smaj13ca_tvs" { placement_hint { near: "J_VALVE1" priority: soft } }
     component C_BULK: capacitor "c_electrolytic_smd_100uf_35v" value "100uF 35V"
     component TP_VIN: testpoint "testpoint_pad_1_5"
     component TP_12V: testpoint "testpoint_pad_1_5"
     notes "" {
-      "J1 JST XH S2B-XH-A: pin1 VIN_12V_RAW, pin2 GND. Mate with XHP-2 housing.  Pin 1 is the +12 V pin."
+      "J1 JST PH S2B-PH-K-S, 2.0 mm pitch: pin1 VIN_12V_RAW (+12 V), pin2 GND. Mate with a PHR-2 housing. The 2.0 mm PH housing cannot mate with the 2.5 mm XH plug of a valve, so the supply and the valve connectors cannot be cross-mated; the contact rating is 2 A, above the 1.25 A load of the protected rail."
       "F1 1.5 A hold PPTC, then the ideal-diode reverse-polarity stage: U_IDEAL (TI LM74700-Q1, SNOSD17G) drives Q1 (Diodes DMT6007LFG, 60 V, +/-20 V, RDS(on) 8.5 mOhm max at 4.5 V). U_IDEAL ANODE and EN sit on VIN_FUSED with the Q1 sources, CATHODE on +12V_VALVE with the Q1 drain, GATE on the Q1 gate; C_VCAP (100 nF, at least 10 x the 2.09 nF Ciss and the 0.1 uF minimum) joins VCAP to ANODE, C_VIN (100 nF, minimum 22 nF) sits at ANODE and C_BULK (100 uF, minimum 100 nF) at CATHODE."
       "Q1 check: a reversed input drives the LM74700-Q1 ANODE below CATHODE and the controller pulls the gate to the source, so Q1 blocks even with C_BULK charged (a hot-plug reversal); the controller tolerates -65 V on ANODE and the bidirectional D_TVS stays off for a reversed 12 V supply (it conducts only beyond 14.4 V in either direction). Q1 drain-source rating 60 V and gate-source rating 20 V are above the TVS clamp of 21.5 V and the 15 V the controller can put between GATE and ANODE; at 1.18 A the forward drop is 10 mV at the 8.5 mOhm maximum, the controller regulates it to about 20 mV."
       "D_TVS SMAJ13CA (Littelfuse, bidirectional, 400 W, VR 13.0 V, VBR 14.40 to 15.90 V at 1 mA, IR 1 uA maximum at VR, VC 21.5 V at IPP 18.6 A) sits on VIN_FUSED, before Q1: one terminal joins the fused input net on the Q1 source side and the other is on GND, so a surge is clamped before it reaches Q1, the buck or any capacitor. A reversed supply of up to 13 V does not turn D_TVS on, so Q1 alone blocks it and F1 carries no fault current; a reversed surge above 14.4 V is clamped to about -21.5 V."
@@ -128,7 +129,7 @@ board "irrigation_controller" {
     component D_ESD_S1: diode "prtr5v0u2x" { placement_hint { near: "J_SOIL1" priority: hard } }
     component TP_SOIL1: testpoint "testpoint_pad_1_5"
     notes "" {
-      "J_SOIL1 pin1 and pin2 are the probe, pin3 GND. AC excitation: the probe is driven with alternating polarity from two GPIOs through R_S1 and R_D1 (10 k each), so it never sees DC. Firmware: in each phase both nodes are sampled (SOIL1_ADC_A and SOIL1_ADC_B) with one pin driven high and the other low; phase 2 reverses the drive. With Vd = V(A) - V(B) in a phase, I = 3.3 V / (20 k + Rprobe) and Vd = 3.3 V x Rprobe / (20 k + Rprobe), so Rprobe = 20 k x Vd / (3.3 V - Vd), which cancels the drive level and the 10 k tolerances; Vd is 0.157 V at 1 k and 3.0 V at 200 k. Between measurements both drive pins are set low or to Hi-Z, so the probe sees no DC.  R_F1 and R_F1B 1 k with C_F1 and C_F1B 10 nF filter the ADC inputs. D_ESD_S1 (PRTR5V0U2X) protects the connector pins."
+      "J_SOIL1 pin1 and pin2 are the probe (supported wiring: a two-electrode probe on pins 1 and 2). Pin3 is GND and only drains the cable shield: terminate the shield at this connector, do not connect it to the probe body or to the soil, because a ground electrode in the soil would carry current from both drive phases in the same direction and defeat the AC excitation. AC excitation: the probe is driven with alternating polarity from two GPIOs through R_S1 and R_D1 (10 k each), so it never sees DC. Firmware: in each phase both nodes are sampled (SOIL1_ADC_A and SOIL1_ADC_B) with one pin driven high and the other low; phase 2 reverses the drive. With Vd = V(A) - V(B) in a phase, I = 3.3 V / (20 k + Rprobe) and Vd = 3.3 V x Rprobe / (20 k + Rprobe), so Rprobe = 20 k x Vd / (3.3 V - Vd), which cancels the drive level and the 10 k tolerances; Vd is 0.157 V at 1 k and 3.0 V at 200 k. Between measurements both drive pins are set low or to Hi-Z, so the probe sees no DC.  R_F1 and R_F1B 1 k with C_F1 and C_F1B 10 nF filter the ADC inputs. D_ESD_S1 (PRTR5V0U2X) protects the connector pins."
     }
   }
   group "SOIL 2" color "#166534" {
@@ -142,7 +143,7 @@ board "irrigation_controller" {
     component D_ESD_S2: diode "prtr5v0u2x" { placement_hint { near: "J_SOIL2" priority: hard } }
     component TP_SOIL2: testpoint "testpoint_pad_1_5"
     notes "" {
-      "J_SOIL2 pin1 and pin2 are the probe, pin3 GND. AC excitation: the probe is driven with alternating polarity from two GPIOs through R_S2 and R_D2 (10 k each), so it never sees DC. Firmware: in each phase both nodes are sampled (SOIL2_ADC_A and SOIL2_ADC_B) with one pin driven high and the other low; phase 2 reverses the drive. With Vd = V(A) - V(B) in a phase, I = 3.3 V / (20 k + Rprobe) and Vd = 3.3 V x Rprobe / (20 k + Rprobe), so Rprobe = 20 k x Vd / (3.3 V - Vd), which cancels the drive level and the 10 k tolerances; Vd is 0.157 V at 1 k and 3.0 V at 200 k. Between measurements both drive pins are set low or to Hi-Z, so the probe sees no DC.  R_F2 and R_F2B 1 k with C_F2 and C_F2B 10 nF filter the ADC inputs. D_ESD_S2 (PRTR5V0U2X) protects the connector pins."
+      "J_SOIL2 pin1 and pin2 are the probe (supported wiring: a two-electrode probe on pins 1 and 2). Pin3 is GND and only drains the cable shield: terminate the shield at this connector, do not connect it to the probe body or to the soil, because a ground electrode in the soil would carry current from both drive phases in the same direction and defeat the AC excitation. AC excitation: the probe is driven with alternating polarity from two GPIOs through R_S2 and R_D2 (10 k each), so it never sees DC. Firmware: in each phase both nodes are sampled (SOIL2_ADC_A and SOIL2_ADC_B) with one pin driven high and the other low; phase 2 reverses the drive. With Vd = V(A) - V(B) in a phase, I = 3.3 V / (20 k + Rprobe) and Vd = 3.3 V x Rprobe / (20 k + Rprobe), so Rprobe = 20 k x Vd / (3.3 V - Vd), which cancels the drive level and the 10 k tolerances; Vd is 0.157 V at 1 k and 3.0 V at 200 k. Between measurements both drive pins are set low or to Hi-Z, so the probe sees no DC.  R_F2 and R_F2B 1 k with C_F2 and C_F2B 10 nF filter the ADC inputs. D_ESD_S2 (PRTR5V0U2X) protects the connector pins."
     }
   }
 
@@ -157,7 +158,7 @@ board "irrigation_controller" {
     component TP_FLOW: testpoint "testpoint_pad_1_5"
     component D_ESD_FL: diode "smaj15a_tvs" { placement_hint { near: "J_FLOW" priority: hard } }
     notes "" {
-      "J_FLOW pin1 sensor supply from +12V_VALVE through R_FSUP 100 ohm 1206 (limits a crushed-cable short to about 0.12 A; a Hall meter draws 5 to 15 mA, so the drop is under 1.5 V), pin2 GND, pin3 pulse. Open-collector assumed; 3.3 V zener D_FZ (cathode on FLOW_PULSE, anode on GND) behind R_FS 2.2 k clamps a push-pull output to the STM32G030 input range. Current at a 13.0 V sensor output: (13.0 - 3.3) / 2.2 k = 4.41 mA (12 V: 3.95 mA), about 3.3 V x 4.41 mA = 14.5 mW in the zener, far below a 500 mW SOD-123 zener class rating (exact rating needs datasheet sourcing). With the line open the 10 k pull-up R_FPU on +3V3 holds it at 3.3 V, so R_FPU adds at most 3.3 V / 10 k = 0.33 mA."
+      "J_FLOW is a 3-position PH header like J_SOIL1 and J_SOIL2, so it can be cross-mated; its pin order makes that safe. Pin1 GND, pin2 pulse, pin3 sensor supply (the soil connectors carry a probe electrode on pin1 and pin2 and GND on pin3). A soil probe in J_FLOW puts its electrode A on GND and its electrode B on the pulse input through R_FS, and 12 V through R_FSUP on its shield pin, which is not connected to the probe; a flow cable in a soil connector puts its supply on GND and its ground and pulse on the two driven probe nodes, so no 12 V reaches a signal pin in either case. The sensor supply comes from +12V_VALVE through R_FSUP 100 ohm 1206 (limits a crushed-cable short to about 0.12 A; a Hall meter draws 5 to 15 mA, so the drop is under 1.5 V) on pin3; pin1 is GND and pin2 the pulse. Open-collector assumed; 3.3 V zener D_FZ (cathode on FLOW_PULSE, anode on GND) behind R_FS 2.2 k clamps a push-pull output to the STM32G030 input range. Current at a 13.0 V sensor output: (13.0 - 3.3) / 2.2 k = 4.41 mA (12 V: 3.95 mA), about 3.3 V x 4.41 mA = 14.5 mW in the zener, far below a 500 mW SOD-123 zener class rating (exact rating needs datasheet sourcing). With the line open the 10 k pull-up R_FPU on +3V3 holds it at 3.3 V, so R_FPU adds at most 3.3 V / 10 k = 0.33 mA."
     }
   }
 
@@ -211,12 +212,12 @@ board "irrigation_controller" {
 
   // ================= nets =====================================================================
   net "GND" {
-    J1.p2 D_TVS.p2 C_BULK.p2 U_IDEAL.gnd C_VIN.p2 C_IN1.p2 C_IN2.p2 U1.gnd C_OUT1.p2 C_OUT2.p2
+    J1.p2 D_TVS.p2 D_TVS_V.p2 C_BULK.p2 U_IDEAL.gnd C_VIN.p2 C_IN1.p2 C_IN2.p2 U1.gnd C_OUT1.p2 C_OUT2.p2
     TP_GND.p1
     U2.VSS C_VDD1.p2 C_VDD2.p2 C_X1.p2 C_X2.p2 C_NRST.p2 SW_RESET.p2 J_SWD.p3 J_SWD.p5 J_SWD.p9
     R_PD1.p2 R_PD2.p2 R_SH1.p2 R_SH2.p2 C_IS1.p2 C_IS2.p2
     J_SOIL1.p3 C_F1.p2 C_F1B.p2 D_ESD_S1.gnd J_SOIL2.p3 C_F2.p2 C_F2B.p2 D_ESD_S2.gnd
-    J_FLOW.p2 C_FL.p2 D_FZ.anode D_ESD_FL.anode D_ESD_I2C.gnd
+    J_FLOW.p1 C_FL.p2 D_FZ.anode D_ESD_FL.anode D_ESD_I2C.gnd
     U4.GND U_I2C.gnd R_ILIM.p2 C_LS_IN.p2 C_U4.p2 U5.vss U5.a0 U5.a1 U5.a2 U5.wp C_U5.p2 J_I2C.p1
     D_PWR.cathode D_VALVE.cathode D_12V.cathode
   }
@@ -228,12 +229,12 @@ board "irrigation_controller" {
   net "I2C_ILIM" class "SIG" { U_I2C.ilim R_ILIM.p1 }
   net "ID_VCAP" class "SIG" { U_IDEAL.vcap C_VCAP.p1 }
   net "+12V_VALVE" class "PWR12_VALVE" {
-    Q1.d U_IDEAL.cathode C_BULK.p1 TP_12V.p1
+    Q1.d U_IDEAL.cathode C_BULK.p1 TP_12V.p1 D_TVS_V.p1
     C_IN1.p1 C_IN2.p1 U1.in U1.en
     J_VALVE1.p1 D_FLY1.cathode J_VALVE2.p1 D_FLY2.cathode R_FSUP.p1
     R_12V.p1
   }
-  net "FLOW_SUPPLY" class "SIG" { R_FSUP.p2 J_FLOW.p1 }
+  net "FLOW_SUPPLY" class "SIG" { R_FSUP.p2 J_FLOW.p3 }
   net "BUCK_SW" class "PWR12_NODE" { U1.sw C_BS.p2 L1.p1 }
   net "BUCK_BS" class "SIG" { U1.bst C_BS.p1 }
   net "+3V3" class "PWR33" {
@@ -279,7 +280,7 @@ board "irrigation_controller" {
   net "SOIL2_ADC_B" class "SIG" { R_F2B.p2 C_F2B.p1 U2.PB1 }
 
   // Flow
-  net "FLOW_IN" class "SIG" { J_FLOW.p3 R_FPU.p2 R_FS.p1 D_ESD_FL.cathode }
+  net "FLOW_IN" class "SIG" { J_FLOW.p2 R_FPU.p2 R_FS.p1 D_ESD_FL.cathode }
   net "FLOW_PULSE" class "SIG" { R_FS.p2 D_FZ.cathode C_FL.p1 U2.PA6 TP_FLOW.p1 }
 
   // I2C
