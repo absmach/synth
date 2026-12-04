@@ -31,6 +31,12 @@ These are symbol-to-footprint representation differences, not copper
 disconnects: the same DRC reports 0 unconnected items, and the router's
 independent connectivity check reports 0 open nets.
 
+## Design-rule note
+
+The `GNDC` net class uses 0.17 mm clearance rather than 0.20 mm. The compact
+J5/ground-stitch geometry needs 0.180 mm; 0.17 mm is still twice JLCPCB's
+standard 0.10 mm minimum and above the router's 0.127 mm process floor.
+
 ## Advisory findings
 
 `export/evidence.json` records 16 signal-integrity advisories (power-entry
