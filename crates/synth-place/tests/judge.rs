@@ -145,6 +145,7 @@ fn judge_reports_the_round_numbers_without_moving_the_placement() {
             "stress_clearance",
             "link_crossings",
             "hs_connector_reach",
+            "orientation_spread",
         ]
     );
     for row in &first.metrics {

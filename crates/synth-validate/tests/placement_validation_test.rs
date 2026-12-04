@@ -108,3 +108,52 @@ fn a_courtyard_reaching_into_a_keepout_is_reported() {
         "no keepout diagnostic: {diagnostics:?}"
     );
 }
+
+/// The decoupling warning uses the fitness pad-to-pad limit (3 mm), not the
+/// old 15 mm centre-to-centre default: a capacitor 8 mm away must warn.
+#[test]
+fn a_decoupling_capacitor_eight_mm_away_warns() {
+    use synth_geometry::{Layer, Point, Rect, Rotation, mm_to_nm};
+    use synth_place::{ComponentPlacement, Placement};
+
+    let source = r#"board "decoupling" { layers 2
+        component U1: mcu "atmega328p"
+        component C1: capacitor "c_generic_0603" value "100nF"
+        connect U1.vcc -> C1.p1 as "VCC"
+        connect U1.gnd -> C1.p2 as "GND"
+    }"#;
+    let file = "decoupling.synth".to_string();
+    let parse = synth_parser::parse(source, file.clone());
+    let registry = synth_registry::load_dir(&workspace_root().join("registry").join("parts"))
+        .expect("registry loads");
+    let board = synth_ir::lower(parse.ast.as_ref().expect("parse ok"), &registry, &file)
+        .board
+        .expect("board lowered");
+    let id = |refdes: &str| {
+        board
+            .components
+            .iter()
+            .find(|component| component.refdes == refdes)
+            .expect("component")
+            .id
+    };
+    let placed = |refdes: &str, x_mm: f64| ComponentPlacement {
+        id: id(refdes),
+        center: Point::new(mm_to_nm(x_mm), mm_to_nm(10.0)),
+        rotation: Rotation::Zero,
+        layer: Layer::Top,
+    };
+    let placement = Placement {
+        board_outline: Rect::new(Point::new(0, 0), Point::new(mm_to_nm(40.0), mm_to_nm(30.0))),
+        components: vec![placed("U1", 10.0), placed("C1", 18.0)],
+    };
+
+    let diagnostics = synth_validate::validate_placement(&board, &placement, &file);
+
+    assert!(
+        diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.code == "W-SYNTH-PLACE-003"),
+        "{diagnostics:?}"
+    );
+}

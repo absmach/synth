@@ -140,7 +140,8 @@ struct Part<'a> {
 /// `area_efficiency`, `docking`, `usb_offset`, `group_gap`,
 /// `header_alignment`, `header_parallel`, `overlaps`, `outside_outline`,
 /// `hole_corner`, `noise_separation`, `thermal_separation`,
-/// `stress_clearance`, `link_crossings`, `hs_connector_reach`.
+/// `stress_clearance`, `link_crossings`, `hs_connector_reach`,
+/// `orientation_spread`.
 #[must_use]
 pub fn judge(board: &Board, placement: &Placement) -> PlacementJudgement {
     let mut assumptions = Vec::new();
@@ -347,6 +348,8 @@ pub fn judge(board: &Board, placement: &Placement) -> PlacementJudgement {
         weight: 0.0,
         contribution: 0.0,
     });
+
+    rows.push(orientation_spread(board, placement));
 
     let gate_failures = rows.iter().map(|row| row.failures).sum::<usize>();
     let scored = rows.iter().filter(|row| row.score.is_some()).count();
@@ -826,6 +829,59 @@ fn hole_corner(parts: &[Part<'_>], outline: Rect) -> Option<JudgeMetric> {
         weight: 0.0,
         contribution: 0.0,
     })
+}
+
+/// Parts of one part id inside one group that sit off the group's majority
+/// rotation.
+pub(crate) fn orientation_spread(board: &Board, placement: &Placement) -> JudgeMetric {
+    let mut buckets: std::collections::BTreeMap<(String, String), Vec<synth_geometry::Rotation>> =
+        std::collections::BTreeMap::new();
+    for component in &board.components {
+        let (Some(group), Some(part)) = (component.group.as_ref(), component.part.as_ref()) else {
+            continue;
+        };
+        let Some(placed) = placement
+            .components
+            .iter()
+            .find(|placed| placed.id == component.id)
+        else {
+            continue;
+        };
+        buckets
+            .entry((group.clone(), part.id.0.clone()))
+            .or_default()
+            .push(placed.rotation);
+    }
+    let mut spread = 0_usize;
+    for rotations in buckets.values() {
+        if rotations.len() < 2 {
+            continue;
+        }
+        let mut counts = [0_usize; 4];
+        for rotation in rotations {
+            counts[rotation_index(*rotation)] += 1;
+        }
+        let majority = counts.iter().copied().max().unwrap_or(0);
+        spread += rotations.len() - majority;
+    }
+    JudgeMetric {
+        key: "orientation_spread".into(),
+        measured: spread as f64,
+        limit: None,
+        failures: 0,
+        score: None,
+        weight: 0.0,
+        contribution: 0.0,
+    }
+}
+
+fn rotation_index(rotation: synth_geometry::Rotation) -> usize {
+    match rotation {
+        synth_geometry::Rotation::Zero => 0,
+        synth_geometry::Rotation::Ninety => 1,
+        synth_geometry::Rotation::OneEighty => 2,
+        synth_geometry::Rotation::TwoSeventy => 3,
+    }
 }
 
 /// A measured count: the number as reported and as a gate failure count.
