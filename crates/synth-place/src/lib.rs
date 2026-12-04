@@ -102,6 +102,7 @@ use synth_geometry::{Layer, Point, Rect, Rotation, mm_to_nm};
 use synth_ir::{Board, ComponentId, PinId};
 use thiserror::Error;
 
+pub mod roles;
 mod routability;
 mod stage_trace;
 pub use board_estimate::{BoardEstimate, estimate_board_size};
