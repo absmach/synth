@@ -146,8 +146,8 @@ board "bldc_power" {
   }
 
   group "CURRENT SENSE" color "#b45309" {
-    component U_CS1: opamp "mcp6022_soic" value "MCP6022"
-    component U_CS2: opamp "mcp6022_soic" value "MCP6022"
+    component U_CS1: opamp "mcp6022_sn" value "MCP6022"
+    component U_CS2: opamp "mcp6022_sn" value "MCP6022"
     component R_CS_U_IN: resistor "r_generic_0603" value "1k" tolerance "1%"
     component R_CS_V_IN: resistor "r_generic_0603" value "1k" tolerance "1%"
     component R_CS_W_IN: resistor "r_generic_0603" value "1k" tolerance "1%"
