@@ -1131,6 +1131,7 @@ fn place_for_export_default_warned(
                     board_w_mm: board.outline.as_ref().map_or(0.0, |o| o.width.to_mm()),
                     board_h_mm: board.outline.as_ref().map_or(0.0, |o| o.height.to_mm()),
                     tried: board.components.len(),
+                    retry_refdes: None,
                 }));
         }
     };
