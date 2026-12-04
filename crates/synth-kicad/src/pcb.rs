@@ -3626,9 +3626,10 @@ fn build_footprint_instance(
         has_model
     } else {
         if component.dnp {
+            let mount = fallback_footprint_mount(part.kicad_footprint.as_deref().unwrap_or(lib_id));
             children.push(Sexp::list(
                 "attr",
-                vec![Sexp::atom("smd"), Sexp::atom("dnp")],
+                vec![Sexp::atom(mount), Sexp::atom("dnp")],
             ));
         }
         // No inline body (no bundled KiCad footprint): synthesize a
@@ -4408,13 +4409,49 @@ fn format_angle(v: f64) -> String {
     }
 }
 
+/// The KiCad footprint type, `through_hole` or `smd`, of a part exported with a
+/// synthesized fallback body. The fallback has no library body to read the
+/// type from, so it is taken from the footprint the part names: KiCad's
+/// libraries put through-hole parts in `*_THT` libraries (`Resistor_THT`,
+/// `Package_TO_SOT_THT`, ...) or in libraries that hold nothing else
+/// (`Package_DIP`, pin headers and sockets, terminal blocks), and tag the
+/// footprint name `THT` where a library mixes the two.
+fn fallback_footprint_mount(footprint: &str) -> &'static str {
+    let (library, name) = footprint.split_once(':').unwrap_or(("", footprint));
+    let through_hole_library = library.ends_with("_THT")
+        || library.contains("_THT_")
+        || [
+            "Package_DIP",
+            "Connector_PinHeader",
+            "Connector_PinSocket",
+            "TerminalBlock",
+        ]
+        .iter()
+        .any(|prefix| library.starts_with(prefix));
+    let through_hole_name = name
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|word| word == "THT");
+    if through_hole_library || through_hole_name {
+        "through_hole"
+    } else {
+        "smd"
+    }
+}
+
 /// Mark a library footprint's body do-not-populate, as a `dnp` component is in
 /// the schematic. KiCad keeps the flag in the footprint's `(attr ...)`; without
 /// it the board and schematic disagree (DRC schematic parity reports the part)
 /// and the board alone does not say the part is left off.
 fn mark_footprint_dnp(body: &str) -> String {
     let Some(start) = body.find("(attr") else {
-        return format!("(attr smd dnp)\n{body}");
+        // No type to keep: take it from the pads, as KiCad's own footprint
+        // wizard does, so a through-hole body is not exported as SMD.
+        let mount = if body.contains(" thru_hole ") {
+            "through_hole"
+        } else {
+            "smd"
+        };
+        return format!("(attr {mount} dnp)\n{body}");
     };
     let Some(close) = body[start..].find(')').map(|offset| start + offset) else {
         return body.to_string();
@@ -6029,7 +6066,92 @@ mod tests {
             "(attr through_hole exclude_from_bom dnp)"
         );
         assert_eq!(mark_footprint_dnp("(attr smd dnp)"), "(attr smd dnp)");
-        assert!(mark_footprint_dnp("(pad \"1\")").starts_with("(attr smd dnp)"));
+        assert!(mark_footprint_dnp("(pad \"1\" smd rect)").starts_with("(attr smd dnp)"));
+        // A body without an `(attr ...)` takes its type from its pads.
+        assert!(
+            mark_footprint_dnp("(pad \"1\" thru_hole circle)")
+                .starts_with("(attr through_hole dnp)")
+        );
+        assert!(mark_footprint_dnp("(pad \"\" np_thru_hole circle)").starts_with("(attr smd dnp)"));
+    }
+
+    /// A `dnp` part with no bundled KiCad footprint is exported through the
+    /// synthesized fallback body. Its `(attr ...)` keeps the type of the
+    /// footprint the part names, so a through-hole part is not exported SMD.
+    #[test]
+    fn a_dnp_fallback_footprint_keeps_the_parts_footprint_type() {
+        fn dnp_fallback_attr(kicad_footprint: Option<&str>) -> String {
+            let mut part = no_footprint_part();
+            part.kicad_footprint = kicad_footprint.map(str::to_string);
+            let lib_id = kicad_footprint.unwrap_or("synth:nofp");
+            assert!(
+                synth_layout::kicad_footprint_loader::inline_body(lib_id).is_none(),
+                "{lib_id} has a bundled body, so it does not test the fallback"
+            );
+            let component = synth_ir::Component {
+                id: ComponentId(0),
+                refdes: "J1".to_string(),
+                kind: part.kind.clone(),
+                part: Some(part.clone()),
+                value: None,
+                dnp: true,
+                properties: std::collections::BTreeMap::new(),
+                placement_hint: None,
+                escape: None,
+                group: None,
+                sheet: None,
+                source_span: Span::new(0, 0),
+            };
+            let placement = ComponentPlacement {
+                id: ComponentId(0),
+                center: Point { x_nm: 0, y_nm: 0 },
+                rotation: Rotation::Zero,
+                layer: Layer::Top,
+            };
+            let instance = build_footprint_instance(
+                &component,
+                &part,
+                &placement,
+                lib_id,
+                &Uuid::nil(),
+                &HashMap::new(),
+                silk_labels::LabelPos {
+                    local_x_mm: 0.0,
+                    local_y_mm: -4.5,
+                    angle_deg: 0.0,
+                    hidden: false,
+                },
+                true,
+            )
+            .to_string_pretty();
+            assert_eq!(
+                instance.matches("(attr").count(),
+                1,
+                "one attr per footprint:\n{instance}"
+            );
+            let start = instance.find("(attr").expect("attr");
+            let end = start + instance[start..].find(')').expect("attr closes");
+            instance[start..=end].to_string()
+        }
+
+        for smd in [
+            None,
+            Some("Resistor_SMD:R_2816_7142Metric_NotInLibrary"),
+            Some("Package_SO:SOIC-28W_7.5x17.9mm_P1.27mm_NotInLibrary"),
+            Some("Package_TO_SOT_SMD:SOT-669_LFPAK_NotInLibrary"),
+        ] {
+            assert_eq!(dnp_fallback_attr(smd), "(attr smd dnp)", "{smd:?}");
+        }
+        for tht in [
+            Some("Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal_NotInLibrary"),
+            Some("Package_TO_SOT_THT:TO-247-3_Vertical_NotInLibrary"),
+            Some("Package_DIP:DIP-40_W15.24mm_NotInLibrary"),
+            Some("Connector_PinHeader_2.54mm:PinHeader_2x17_P2.54mm_Horizontal_NotInLibrary"),
+            Some("Button_Switch_THT:SW_PUSH_12mm_H8.5mm_NotInLibrary"),
+            Some("Connector_Molex:Molex_KK-254_THT_1x02_NotInLibrary"),
+        ] {
+            assert_eq!(dnp_fallback_attr(tht), "(attr through_hole dnp)", "{tht:?}");
+        }
     }
 
     /// The USB-C pad groups (VBUS on A4/B4/A9/B9, GND on A1/B1/A12/B12) are
