@@ -1,0 +1,69 @@
+id = "tps2553_sot23_6"
+kind = "regulator"
+description = "TI TPS2553DBVR precision adjustable current-limited power switch, 2.5 V to 6.5 V, 85 mOhm, active-high enable, constant-current limit set by one resistor from ILIM to GND (75 mA to 1.7 A), 2 us overcurrent response, SOT-23-6 (DBV). Pinout per datasheet SLVS841G: 1 IN, 2 GND, 3 EN, 4 FAULT, 5 ILIM, 6 OUT. Limit I_OS(nom) = 23950 / R_ILIM(kOhm)^0.977 mA, min 25230 / R^1.016, max 22980 / R^0.94, for 15 kOhm to 232 kOhm. KiCad has no TPS2553 symbol, so the schematic exporter draws the part from this pin map"
+version = 0
+lifecycle = "active"
+signed_by = []
+substitutes = []
+mpn = "TPS2553DBVR"
+lcsc_pn = "C55266"
+required_decoupling = []
+kicad_footprint = "Package_TO_SOT_SMD:SOT-23-6"
+
+[[pins]]
+name = "in"
+number = "1"
+electrical_type = "power_input"
+capabilities = []
+required = false
+
+[[pins]]
+name = "gnd"
+number = "2"
+electrical_type = "power_input"
+capabilities = []
+required = false
+
+[[pins]]
+name = "en"
+number = "3"
+electrical_type = "input"
+capabilities = []
+required = false
+
+[[pins]]
+name = "fault"
+number = "4"
+electrical_type = "open_drain_low"
+capabilities = []
+required = false
+
+[[pins]]
+name = "ilim"
+number = "5"
+electrical_type = "passive"
+capabilities = []
+required = false
+
+[[pins]]
+name = "out"
+number = "6"
+electrical_type = "power_output"
+capabilities = []
+required = false
+
+[operating_conditions]
+min_voltage_v = 2.5
+max_voltage_v = 6.5
+max_current_ma = 1500.0
+
+[footprint_dimensions]
+width_mm = 4.1
+height_mm = 3.4
+courtyard_margin_mm = 0.25
+
+[provenance]
+source = "authored"
+datasheet_url = "https://www.ti.com/lit/gpn/TPS2553"
+reviewed_by = "JeffMboya"
+reviewed_at = "2026-12-04"

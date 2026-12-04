@@ -1,0 +1,70 @@
+id = "ltr303als_01"
+kind = "ic"
+description = "Lite-On LTR-303ALS-01 ambient light sensor, I2C, VDD 2.4 to 3.6 V; INT is an open-drain output; pins per datasheet DS86-2013-0004: 1 VDD, 2 NC, 3 GND, 4 SCL, 5 INT, 6 SDA"
+version = 0
+lifecycle = "active"
+signed_by = []
+substitutes = []
+mpn = "LTR-303ALS-01"
+lcsc_pn = "C364577"
+required_decoupling = []
+kicad_symbol = "Sensor_Optical:LTR-303ALS-01"
+kicad_footprint = "OptoDevice:Lite-On_LTR-303ALS-01"
+
+[[pins]]
+name = "VDD"
+number = "1"
+electrical_type = "power_input"
+capabilities = []
+required = false
+
+[[pins]]
+name = "NC"
+number = "2"
+electrical_type = "do_not_connect"
+capabilities = []
+required = false
+
+[[pins]]
+name = "GND"
+number = "3"
+electrical_type = "power_input"
+capabilities = []
+required = false
+
+[[pins]]
+name = "SCL"
+number = "4"
+electrical_type = "input"
+capabilities = ["i2c_scl"]
+required = false
+
+[[pins]]
+name = "INT"
+number = "5"
+electrical_type = "open_drain_low"
+capabilities = []
+required = false
+
+[[pins]]
+name = "SDA"
+number = "6"
+electrical_type = "bidirectional"
+capabilities = ["i2c_sda"]
+required = false
+
+[operating_conditions]
+min_voltage_v = 2.4
+max_voltage_v = 3.6
+max_current_ma = 0.6
+
+[footprint_dimensions]
+width_mm = 3.0
+height_mm = 2.5
+courtyard_margin_mm = 0.25
+
+[provenance]
+source = "authored"
+datasheet_url = "https://cdn.eicom.ru/media/PDF/4386555.pdf"
+reviewed_by = "JeffMboya"
+reviewed_at = "2026-12-04"
