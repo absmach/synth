@@ -3087,15 +3087,6 @@ fn place_with_replace_unspaced(
                 // placement at all, a legal arrangement with a finding beats
                 // an `E-SYNTH-PLACE-002`.
                 Err(error) if declared_rect.is_none() => return Err(error),
-                // A kept placement must not carry a courtyard collision.
-                Err(error)
-                    if review
-                        .findings
-                        .iter()
-                        .any(|f| f.contains("courtyard overlap")) =>
-                {
-                    return Err(error);
-                }
                 Err(_) => {
                     replace_note(format_args!(
                         "REPLACE kept: the default path cannot place the declared outline"
@@ -3104,7 +3095,7 @@ fn place_with_replace_unspaced(
                         "the default path cannot place the declared outline, so the RePlAce \
                          placement was kept over: {}",
                         if review_failed {
-                            format!("visual review {:?}", review.findings)
+                            format!("visual review: {}", review.findings.join("; "))
                         } else {
                             "a wire length above the baseline".to_string()
                         }
@@ -3180,9 +3171,7 @@ fn place_with_replace_unspaced(
                 .iter()
                 .map(|placed| rotated_courtyard_rect(placed, size_of(placed.id)))
                 .collect();
-            failure = (0..rects.len())
-                .find(|&a| ((a + 1)..rects.len()).any(|b| rects[a].intersects(&rects[b])))
-                .map(|a| placement.components[a].id);
+            failure = first_shared_copper_overlap(board, &placement, &rects);
         }
         if let Some(id) = failure {
             let refdes = board
@@ -4553,6 +4542,27 @@ fn place_test_points(
         });
         placements.push(placement);
     }
+}
+
+/// The first part whose courtyard meets another's on copper they share: the
+/// same side, or either part drilled through. Mirrors the visual review, which
+/// lets a top part sit over a bottom one.
+fn first_shared_copper_overlap(
+    board: &Board,
+    placement: &Placement,
+    rects: &[Rect],
+) -> Option<ComponentId> {
+    (0..rects.len())
+        .find(|&a| {
+            ((a + 1)..rects.len()).any(|b| {
+                let (pa, pb) = (&placement.components[a], &placement.components[b]);
+                let shared_copper = pa.layer == pb.layer
+                    || occupies_both_sides(board, pa)
+                    || occupies_both_sides(board, pb);
+                shared_copper && rects[a].intersects(&rects[b])
+            })
+        })
+        .map(|a| placement.components[a].id)
 }
 
 /// Whether a part occupies both copper sides: a through-hole connector or a
@@ -13498,6 +13508,69 @@ board "near" {
                 .any(|a| a.action == "keep_courtyard_inside_board"),
             "expected a keep_courtyard_inside_board recommendation, got {:?}",
             desc.visual_review.recommended_actions
+        );
+    }
+
+    /// The solve's final overlap check follows the review's rule: a top part
+    /// over a bottom part is legal, a drilled part is not.
+    #[test]
+    fn a_top_part_over_a_bottom_part_is_not_a_shared_copper_overlap() {
+        let board = crate::tests::board_from_source(
+            r#"board "both_sides" {
+                layers 2
+                component J1: connector "header_1x20"
+                component R1: resistor "r_generic_0603"
+                component R2: resistor "r_generic_0603"
+            }"#,
+            "both_sides.synth",
+        );
+        let placement = place(&board).expect("place");
+        let at = |refdes: &str| {
+            let id = board
+                .components
+                .iter()
+                .find(|c| c.refdes == refdes)
+                .expect("component")
+                .id;
+            placement
+                .components
+                .iter()
+                .position(|p| p.id == id)
+                .expect("placed")
+        };
+        let rects_of = |placement: &Placement| -> Vec<Rect> {
+            placement
+                .components
+                .iter()
+                .map(|placed| {
+                    let half = mm_to_nm(2.0);
+                    Rect::from_center_half_extents(placed.center, half, half)
+                })
+                .collect()
+        };
+        let mut stacked = placement.clone();
+        for refdes in ["J1", "R1", "R2"] {
+            stacked.components[at(refdes)].center = synth_geometry::Point::new(0, 0);
+        }
+        stacked.components[at("R1")].layer = synth_geometry::Layer::Bottom;
+        stacked.components[at("R2")].layer = synth_geometry::Layer::Bottom;
+        // R1 and R2 share the bottom, so they still collide.
+        assert!(first_shared_copper_overlap(&board, &stacked, &rects_of(&stacked)).is_some());
+        // Move J1 and R2 away: R1 (bottom) sits alone under nothing but a
+        // top part's rectangle, which is legal.
+        stacked.components[at("R2")].center = synth_geometry::Point::new(mm_to_nm(50.0), 0);
+        stacked.components[at("J1")].center = synth_geometry::Point::new(mm_to_nm(100.0), 0);
+        stacked.components[at("R2")].layer = synth_geometry::Layer::Top;
+        assert!(
+            first_shared_copper_overlap(&board, &stacked, &rects_of(&stacked)).is_none(),
+            "no pair shares copper"
+        );
+        let mut top_over_bottom = stacked.clone();
+        top_over_bottom.components[at("R2")].center = top_over_bottom.components[at("R1")].center;
+        assert!(
+            first_shared_copper_overlap(&board, &top_over_bottom, &rects_of(&top_over_bottom))
+                .is_none(),
+            "a top part over a bottom part is not a collision"
         );
     }
 
