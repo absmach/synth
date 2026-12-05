@@ -3,9 +3,9 @@
 #![cfg(unix)]
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
-const SYNTH: &str = env!("CARGO_BIN_EXE_synth");
+#[path = "support/registry_isolation.rs"]
+mod registry_isolation;
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -35,7 +35,7 @@ fn export_with(label: &str, part_dir: &Path, part_id: &str, extra: &[&str]) -> E
     )
     .expect("write design");
 
-    let output = Command::new(SYNTH)
+    let output = registry_isolation::synth()
         .arg("export-kicad")
         .arg(&design)
         .arg("--registry")

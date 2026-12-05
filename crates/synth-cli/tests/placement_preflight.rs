@@ -6,7 +6,9 @@
 //! normal solve fails.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
+
+#[path = "support/registry_isolation.rs"]
+mod registry_isolation;
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -22,7 +24,7 @@ struct Run {
 }
 
 fn validate(path: &Path, root: &Path, extra: &[&str]) -> Run {
-    let out = Command::new(env!("CARGO_BIN_EXE_synth"))
+    let out = registry_isolation::synth()
         .args(["validate", "--format", "json"])
         .args(extra)
         .arg(path)
@@ -225,7 +227,7 @@ fn synth_place_falls_back_to_the_legal_ladder_but_fails_the_exit_code_on_a_dropp
     let scratch = std::env::temp_dir().join(format!("synth_place_ladder_{}", std::process::id()));
     let path = write(&scratch, "ladder_only.synth", LADDER_ONLY);
 
-    let out = Command::new(env!("CARGO_BIN_EXE_synth"))
+    let out = registry_isolation::synth()
         .args(["place"])
         .arg(&path)
         .current_dir(&root)

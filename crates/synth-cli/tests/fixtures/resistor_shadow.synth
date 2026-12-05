@@ -1,0 +1,8 @@
+// A one-part design whose only job is to prove which registry definition a
+// spawned `synth` resolves: the repo resistor is 2.96 mm wide, the stale
+// user-tier override of the same id is 9.0 mm.
+board "resistor_shadow" {
+    layers 2
+    manufacturer "jlcpcb"
+    component R1: resistor "r_generic_0603" value "1k"
+}

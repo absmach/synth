@@ -1,0 +1,7 @@
+board "pass_c10" {
+  layers 2
+  component D1: led "ltst_c190kgkt"
+  component R1: resistor "r_generic_0603" value "1k"
+  connect D1.anode -> R1.p1
+  connect D1.cathode -> R1.p2
+}

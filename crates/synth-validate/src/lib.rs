@@ -400,6 +400,7 @@ fn all_rules(config: &ErcConfig) -> Vec<Box<dyn ErcRule>> {
         Box::new(deep_erc::PowerBudgetRule::new(config)),
         Box::new(deep_erc::OperatingEnvelopeRule),
         Box::new(deep_erc::FloatingCmosInputRule),
+        Box::new(deep_erc::DanglingPassiveRule),
         Box::new(deep_erc::OpenDrainPullupRule::new(config)),
         Box::new(deep_erc::ConnectorProtectionRule::new(config)),
         Box::new(deep_erc::Rs485TerminationRule),

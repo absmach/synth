@@ -10,8 +10,6 @@
 
 mod stub_router;
 
-use std::process::Command;
-
 /// `mounting_hole_m2_5` is a 2.5 mm NPTH, so its edge is 1.25 mm from its centre.
 const HOLE_RADIUS_MM: f64 = 1.25;
 /// Least hole-edge-to-Edge.Cuts room a hole may keep. The tight fit leaves 2.1 mm.
@@ -41,7 +39,7 @@ fn mounting_holes_sit_one_per_corner_and_keep_a_rim_inside_edge_cuts() {
     let out = dir.join("out");
     // The stub's copper does not pass DRC, so the export exits non-zero. The
     // unrouted placement is still written, and that is what this reads.
-    Command::new(env!("CARGO_BIN_EXE_synth"))
+    stub_router::registry_isolation::synth()
         .args(["export-kicad", source, "--router", "free-routing", "--out"])
         .arg(&out)
         .envs(router.envs())
@@ -130,7 +128,7 @@ fn net_of(ir: &serde_json::Value, refdes: &str, pin_name: &str) -> String {
 /// resistor, lights it on the low bits instead.
 #[test]
 fn the_tx_leds_sink_into_the_txd_lines() {
-    let output = Command::new(env!("CARGO_BIN_EXE_synth"))
+    let output = stub_router::registry_isolation::synth()
         .args(["dump-ir", SOURCE])
         .output()
         .expect("run synth dump-ir");

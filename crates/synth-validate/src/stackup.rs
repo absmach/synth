@@ -62,15 +62,15 @@ impl ErcRule for StackupLayerCountRule {
                 .build(),
             );
         }
-        if !matches!(board.layers, 2 | 4 | 6) {
+        if !matches!(board.layers, 2 | 4 | 6 | 8) {
             out.push(
                 error(
                     self.code(),
-                    "a stackup needs a board with 2, 4 or 6 layers",
+                    "a stackup needs a board with 2, 4, 6 or 8 layers",
                     file,
                     stackup.source_span,
                 )
-                .expected("`layers` of 2, 4 or 6, the layer counts the exporter writes")
+                .expected("`layers` of 2, 4, 6 or 8, the layer counts the exporter writes")
                 .found(format!("layers {}", board.layers))
                 .build(),
             );

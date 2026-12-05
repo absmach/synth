@@ -8,7 +8,6 @@
 mod stub_router;
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 const SOURCE: &str = r#"board "outline_fixture" {
     layers 4
@@ -103,7 +102,7 @@ fn export(out: &Path, router: &stub_router::StubRouter) -> String {
         .expect("write sidecar");
     // The stub's copper does not pass DRC, so the export exits non-zero. The
     // unrouted placement is still written, and that is what this reads.
-    Command::new(env!("CARGO_BIN_EXE_synth"))
+    stub_router::registry_isolation::synth()
         .args(["export-kicad"])
         .arg(&source)
         .args(["--router", "free-routing", "--out"])
@@ -153,7 +152,7 @@ fn a_part_outside_the_declared_outline_is_reported() {
         SIDECAR.replace("x = 20", "x = 65"),
     )
     .expect("write sidecar");
-    let output = Command::new(env!("CARGO_BIN_EXE_synth"))
+    let output = stub_router::registry_isolation::synth()
         .args(["export-kicad"])
         .arg(&source)
         .args(["--router", "free-routing", "--out"])

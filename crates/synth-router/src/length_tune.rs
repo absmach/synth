@@ -294,11 +294,13 @@ impl<'a> Work<'a> {
         }
         for fp in &board.footprints {
             for pad in &fp.pads {
-                let layers: Vec<String> = ["F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"]
-                    .iter()
-                    .filter(|l| pad.copper_on(l) || pad.hole().is_some())
-                    .map(ToString::to_string)
-                    .collect();
+                let layers: Vec<String> = [
+                    "F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "B.Cu",
+                ]
+                .iter()
+                .filter(|l| pad.copper_on(l) || pad.hole().is_some())
+                .map(ToString::to_string)
+                .collect();
                 discs.push(Disc {
                     net: net_name(board, pad.net, pad.net_name.as_ref()),
                     layer: Some(layers),
@@ -1129,14 +1131,7 @@ pub fn delay_model(stackup: &synth_geometry::StackupProfile) -> DelayModel {
 }
 
 fn kicad_layer(layer: synth_geometry::Layer) -> &'static str {
-    match layer {
-        synth_geometry::Layer::Top => "F.Cu",
-        synth_geometry::Layer::Inner1 => "In1.Cu",
-        synth_geometry::Layer::Inner2 => "In2.Cu",
-        synth_geometry::Layer::Inner3 => "In3.Cu",
-        synth_geometry::Layer::Inner4 => "In4.Cu",
-        synth_geometry::Layer::Bottom => "B.Cu",
-    }
+    layer.name()
 }
 
 #[cfg(test)]

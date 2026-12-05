@@ -6,9 +6,6 @@ mod stub_router;
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
-
-const SYNTH: &str = env!("CARGO_BIN_EXE_synth");
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -84,7 +81,7 @@ fn export(label: &str, part_dir: &str, part_id: &str, footprints: bool, extra: &
     let board = design(&dir, part_id);
     let out = dir.join("out");
 
-    let mut command = Command::new(SYNTH);
+    let mut command = stub_router::registry_isolation::synth();
     command
         .envs(router.envs())
         .arg("export-kicad")
@@ -247,7 +244,7 @@ fn safe_mode_refuses_to_sit_beside_an_override_flag() {
     let dir = scratch("safe_conflict");
     // Flag validation happens before any routing, so this one needs no stub.
     let board = design(&dir, "rel_reviewed");
-    let output = Command::new(SYNTH)
+    let output = stub_router::registry_isolation::synth()
         .arg("export-kicad")
         .arg(&board)
         .arg("--out")
@@ -305,7 +302,7 @@ mod release_gate {
         let router = stub_router::install(&dir);
         let cli = kicad_stub(&dir);
         let board = design(&dir, part_id);
-        let output = Command::new(SYNTH)
+        let output = stub_router::registry_isolation::synth()
             .envs(router.envs())
             .arg("check")
             .arg(&board)
@@ -376,7 +373,7 @@ mod release_gate {
         let dir = scratch("gate_partial_exception");
         // Argument validation happens before any routing, so no stub needed.
         let board = design(&dir, "rel_unreviewed");
-        let output = Command::new(SYNTH)
+        let output = stub_router::registry_isolation::synth()
             .arg("check")
             .arg(&board)
             .arg("--fab")
