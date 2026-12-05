@@ -7301,7 +7301,7 @@ pub(crate) fn build_pad_offset_lookup(board: &Board) -> PadOffsetLookup {
 
 /// Pad-to-pad distance in millimetres between two component pins.
 ///
-/// Uses the same footprint pad offsets as [`fitness`]'s support-distance
+/// Uses the same footprint pad offsets as [`mod@fitness`]'s support-distance
 /// metric; a missing pad falls back to the component centre, as it does
 /// there. Returns `None` when either component is not placed.
 #[must_use]
