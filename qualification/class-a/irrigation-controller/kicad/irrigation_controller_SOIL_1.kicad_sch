@@ -3,7 +3,7 @@
 	(generator "synth-eda")
 	(generator_version "10.0")
 	(uuid "2769874e-3cd6-5ee7-8714-9dc2329a265d")
-	(paper "User" 1075 165)
+	(paper "User" 1075 170)
 	(title_block
 		(title "irrigation_controller — SOIL 1")
 		(date "")
@@ -5693,7 +5693,7 @@
 			(property
 				"Reference"
 				"U"
-				(at 0 8.89 0)
+				(at 0 16.51 0)
 				(effects
 					(font
 						(size 1.27 1.27)
@@ -5703,7 +5703,7 @@
 			(property
 				"Value"
 				"tps2553_sot23_6"
-				(at 0 11.43 0)
+				(at 0 19.05 0)
 				(effects
 					(font
 						(size 1.27 1.27)
@@ -5723,7 +5723,7 @@
 			)
 			(property
 				"Datasheet"
-				"https://www.ti.com/lit/gpn/TPS2553"
+				"https://www.ti.com/lit/ds/symlink/tps2553.pdf"
 				(at 0 0 0)
 				(effects
 					(font
@@ -5735,8 +5735,8 @@
 			(symbol
 				"tps2553_sot23_6_0_1"
 				(rectangle
-					(start -7.62 -6.35)
-					(end 7.62 6.35)
+					(start -7.62 -13.97)
+					(end 7.62 13.97)
 					(stroke
 						(width 0.254)
 						(type default)
@@ -5751,10 +5751,10 @@
 				(pin
 					power_in
 					line
-					(at -2.54 8.89 270)
+					(at -2.54 16.51 270)
 					(length 2.54)
 					(name
-						"in"
+						"vin"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -5773,7 +5773,7 @@
 				(pin
 					power_in
 					line
-					(at -2.54 -8.89 90)
+					(at -2.54 -16.51 90)
 					(length 2.54)
 					(name
 						"gnd"
@@ -5861,10 +5861,10 @@
 				(pin
 					power_out
 					line
-					(at 0 8.89 270)
+					(at 0 16.51 270)
 					(length 2.54)
 					(name
-						"out"
+						"vout"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -6464,7 +6464,7 @@
 	)
 	(symbol
 		(lib_id "Connector_Generic:Conn_01x03")
-		(at 82.55 59.69 0)
+		(at 52.07 31.75 0)
 		(unit 1)
 		(in_bom yes)
 		(on_board yes)
@@ -6472,7 +6472,7 @@
 		(property
 			"Reference"
 			"J_SOIL1"
-			(at 82.55 53.34 0)
+			(at 52.07 25.4 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6482,7 +6482,7 @@
 		(property
 			"Value"
 			"S3B-PH-K-S(LF)(SN)"
-			(at 82.55 66.04 0)
+			(at 52.07 20.32 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6492,7 +6492,7 @@
 		(property
 			"Footprint"
 			"Connector_JST:JST_PH_S3B-PH-K_1x03_P2.00mm_Horizontal"
-			(at 82.55 59.69 0)
+			(at 52.07 31.75 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6503,7 +6503,7 @@
 		(property
 			"Datasheet"
 			""
-			(at 82.55 59.69 0)
+			(at 52.07 31.75 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6514,7 +6514,7 @@
 		(property
 			"MPN"
 			"S3B-PH-K-S(LF)(SN)"
-			(at 82.55 59.69 0)
+			(at 52.07 31.75 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6525,7 +6525,7 @@
 		(property
 			"LCSC"
 			"C157929"
-			(at 82.55 59.69 0)
+			(at 52.07 31.75 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6546,7 +6546,7 @@
 	)
 	(symbol
 		(lib_id "Device:R_US")
-		(at 39.37 26.67 90)
+		(at 39.37 34.29 90)
 		(unit 1)
 		(in_bom yes)
 		(on_board yes)
@@ -6554,7 +6554,7 @@
 		(property
 			"Reference"
 			"R_S1"
-			(at 39.37 22.13 90)
+			(at 39.37 29.75 90)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6564,7 +6564,7 @@
 		(property
 			"Value"
 			"10k"
-			(at 39.37 31.21 90)
+			(at 39.37 38.83 90)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6574,7 +6574,7 @@
 		(property
 			"Footprint"
 			"Resistor_SMD:R_0603_1608Metric"
-			(at 39.37 26.67 0)
+			(at 39.37 34.29 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6585,7 +6585,7 @@
 		(property
 			"Datasheet"
 			""
-			(at 39.37 26.67 0)
+			(at 39.37 34.29 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6596,7 +6596,7 @@
 		(property
 			"MPN"
 			""
-			(at 39.37 26.67 0)
+			(at 39.37 34.29 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6607,7 +6607,7 @@
 		(property
 			"LCSC"
 			""
-			(at 39.37 26.67 0)
+			(at 39.37 34.29 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6628,7 +6628,7 @@
 	)
 	(symbol
 		(lib_id "Device:R_US")
-		(at 39.37 49.53 90)
+		(at 39.37 57.15 90)
 		(unit 1)
 		(in_bom yes)
 		(on_board yes)
@@ -6636,7 +6636,7 @@
 		(property
 			"Reference"
 			"R_D1"
-			(at 39.37 44.99 90)
+			(at 39.37 52.61 90)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6646,17 +6646,18 @@
 		(property
 			"Value"
 			"10k"
-			(at 39.37 54.07 90)
+			(at 48.26 58.42 90)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
+				(justify right)
 			)
 		)
 		(property
 			"Footprint"
 			"Resistor_SMD:R_0603_1608Metric"
-			(at 39.37 49.53 0)
+			(at 39.37 57.15 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6667,7 +6668,7 @@
 		(property
 			"Datasheet"
 			""
-			(at 39.37 49.53 0)
+			(at 39.37 57.15 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6678,7 +6679,7 @@
 		(property
 			"MPN"
 			""
-			(at 39.37 49.53 0)
+			(at 39.37 57.15 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6689,7 +6690,7 @@
 		(property
 			"LCSC"
 			""
-			(at 39.37 49.53 0)
+			(at 39.37 57.15 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6710,7 +6711,7 @@
 	)
 	(symbol
 		(lib_id "Device:R_US")
-		(at 39.37 72.39 270)
+		(at 39.37 80.01 270)
 		(unit 1)
 		(in_bom yes)
 		(on_board yes)
@@ -6718,7 +6719,7 @@
 		(property
 			"Reference"
 			"R_F1"
-			(at 39.37 67.85 90)
+			(at 39.37 75.47 90)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6728,7 +6729,7 @@
 		(property
 			"Value"
 			"1k"
-			(at 39.37 76.93 90)
+			(at 39.37 84.55 90)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6738,7 +6739,7 @@
 		(property
 			"Footprint"
 			"Resistor_SMD:R_0603_1608Metric"
-			(at 39.37 72.39 0)
+			(at 39.37 80.01 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6749,7 +6750,7 @@
 		(property
 			"Datasheet"
 			""
-			(at 39.37 72.39 0)
+			(at 39.37 80.01 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6760,7 +6761,7 @@
 		(property
 			"MPN"
 			""
-			(at 39.37 72.39 0)
+			(at 39.37 80.01 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6771,7 +6772,7 @@
 		(property
 			"LCSC"
 			""
-			(at 39.37 72.39 0)
+			(at 39.37 80.01 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6792,7 +6793,7 @@
 	)
 	(symbol
 		(lib_id "Device:C")
-		(at 125.73 59.69 90)
+		(at 95.25 31.75 90)
 		(unit 1)
 		(in_bom yes)
 		(on_board yes)
@@ -6800,7 +6801,7 @@
 		(property
 			"Reference"
 			"C_F1"
-			(at 125.73 55.15 90)
+			(at 95.25 27.21 90)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6810,7 +6811,7 @@
 		(property
 			"Value"
 			"10nF"
-			(at 125.73 64.23 90)
+			(at 95.25 36.29 90)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6820,7 +6821,7 @@
 		(property
 			"Footprint"
 			"Capacitor_SMD:C_0603_1608Metric"
-			(at 125.73 59.69 0)
+			(at 95.25 31.75 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6831,7 +6832,7 @@
 		(property
 			"Datasheet"
 			""
-			(at 125.73 59.69 0)
+			(at 95.25 31.75 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6842,7 +6843,7 @@
 		(property
 			"MPN"
 			""
-			(at 125.73 59.69 0)
+			(at 95.25 31.75 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6853,7 +6854,7 @@
 		(property
 			"LCSC"
 			""
-			(at 125.73 59.69 0)
+			(at 95.25 31.75 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6874,7 +6875,7 @@
 	)
 	(symbol
 		(lib_id "Device:R_US")
-		(at 39.37 95.25 270)
+		(at 39.37 102.87 270)
 		(unit 1)
 		(in_bom yes)
 		(on_board yes)
@@ -6882,7 +6883,7 @@
 		(property
 			"Reference"
 			"R_F1B"
-			(at 39.37 90.71 90)
+			(at 39.37 98.33 90)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6892,7 +6893,7 @@
 		(property
 			"Value"
 			"1k"
-			(at 39.37 99.79 90)
+			(at 39.37 107.41 90)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6902,7 +6903,7 @@
 		(property
 			"Footprint"
 			"Resistor_SMD:R_0603_1608Metric"
-			(at 39.37 95.25 0)
+			(at 39.37 102.87 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6913,7 +6914,7 @@
 		(property
 			"Datasheet"
 			""
-			(at 39.37 95.25 0)
+			(at 39.37 102.87 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6924,7 +6925,7 @@
 		(property
 			"MPN"
 			""
-			(at 39.37 95.25 0)
+			(at 39.37 102.87 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6935,7 +6936,7 @@
 		(property
 			"LCSC"
 			""
-			(at 39.37 95.25 0)
+			(at 39.37 102.87 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6956,7 +6957,7 @@
 	)
 	(symbol
 		(lib_id "Device:C")
-		(at 166.37 59.69 90)
+		(at 135.89 31.75 90)
 		(unit 1)
 		(in_bom yes)
 		(on_board yes)
@@ -6964,7 +6965,7 @@
 		(property
 			"Reference"
 			"C_F1B"
-			(at 166.37 55.15 90)
+			(at 135.89 27.21 90)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6974,7 +6975,7 @@
 		(property
 			"Value"
 			"10nF"
-			(at 166.37 64.23 90)
+			(at 135.89 36.29 90)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6984,7 +6985,7 @@
 		(property
 			"Footprint"
 			"Capacitor_SMD:C_0603_1608Metric"
-			(at 166.37 59.69 0)
+			(at 135.89 31.75 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6995,7 +6996,7 @@
 		(property
 			"Datasheet"
 			""
-			(at 166.37 59.69 0)
+			(at 135.89 31.75 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7006,7 +7007,7 @@
 		(property
 			"MPN"
 			""
-			(at 166.37 59.69 0)
+			(at 135.89 31.75 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7017,7 +7018,7 @@
 		(property
 			"LCSC"
 			""
-			(at 166.37 59.69 0)
+			(at 135.89 31.75 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7038,7 +7039,7 @@
 	)
 	(symbol
 		(lib_id "Power_Protection:PRTR5V0U2X")
-		(at 207.01 59.69 0)
+		(at 176.53 31.75 0)
 		(unit 1)
 		(in_bom yes)
 		(on_board yes)
@@ -7046,27 +7047,29 @@
 		(property
 			"Reference"
 			"D_ESD_S1"
-			(at 207.01 39.37 0)
+			(at 160.02 30.48 0)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
+				(justify right)
 			)
 		)
 		(property
 			"Value"
 			"PRTR5V0U2X"
-			(at 207.01 81.28 0)
+			(at 160.02 33.02 0)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
+				(justify right)
 			)
 		)
 		(property
 			"Footprint"
 			"Package_TO_SOT_SMD:SOT-143"
-			(at 207.01 59.69 0)
+			(at 176.53 31.75 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7077,7 +7080,7 @@
 		(property
 			"Datasheet"
 			"https://assets.nexperia.com/documents/data-sheet/PRTR5V0U2X.pdf"
-			(at 207.01 59.69 0)
+			(at 176.53 31.75 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7088,7 +7091,7 @@
 		(property
 			"MPN"
 			"PRTR5V0U2X"
-			(at 207.01 59.69 0)
+			(at 176.53 31.75 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7099,7 +7102,7 @@
 		(property
 			"LCSC"
 			""
-			(at 207.01 59.69 0)
+			(at 176.53 31.75 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7120,15 +7123,15 @@
 	)
 	(symbol
 		(lib_id "Connector:TestPoint")
-		(at 250.19 59.69 0)
+		(at 219.71 31.75 0)
 		(unit 1)
-		(in_bom yes)
+		(in_bom no)
 		(on_board yes)
 		(uuid "0f18e153-dff1-5408-8ad0-dfcaaaba167e")
 		(property
 			"Reference"
 			"TP_SOIL1"
-			(at 252.73 58.42 0)
+			(at 222.25 30.48 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7139,7 +7142,7 @@
 		(property
 			"Value"
 			"(no value)"
-			(at 250.19 52.07 0)
+			(at 219.71 24.13 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7149,7 +7152,7 @@
 		(property
 			"Footprint"
 			"TestPoint:TestPoint_Pad_D1.5mm"
-			(at 250.19 59.69 0)
+			(at 219.71 31.75 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7160,7 +7163,7 @@
 		(property
 			"Datasheet"
 			""
-			(at 250.19 59.69 0)
+			(at 219.71 31.75 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7171,7 +7174,7 @@
 		(property
 			"MPN"
 			""
-			(at 250.19 59.69 0)
+			(at 219.71 31.75 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7182,7 +7185,7 @@
 		(property
 			"LCSC"
 			""
-			(at 250.19 59.69 0)
+			(at 219.71 31.75 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7203,8 +7206,128 @@
 	)
 	(wire
 		(pts
-			(xy 77.47 62.23)
-			(xy 74.93 62.23)
+			(xy 43.18 34.29)
+			(xy 44.45 34.29)
+		)
+		(stroke
+			(width 0)
+			(type default)
+			(color 154 67 191 1)
+		)
+		(uuid "3fdf402d-273f-5e97-b285-80c56b75dc94")
+	)
+	(wire
+		(pts
+			(xy 44.45 34.29)
+			(xy 44.45 29.21)
+		)
+		(stroke
+			(width 0)
+			(type default)
+			(color 154 67 191 1)
+		)
+		(uuid "eabaa6c3-9abd-5994-ae7b-b420e09367c8")
+	)
+	(wire
+		(pts
+			(xy 44.45 29.21)
+			(xy 46.99 29.21)
+		)
+		(stroke
+			(width 0)
+			(type default)
+			(color 154 67 191 1)
+		)
+		(uuid "1795392a-12f2-5a1e-8b40-1bb3b169ff88")
+	)
+	(wire
+		(pts
+			(xy 43.18 34.29)
+			(xy 45.72 34.29)
+		)
+		(stroke
+			(width 0)
+			(type default)
+			(color 154 67 191 1)
+		)
+		(uuid "235daba8-6faa-55ce-a1be-c7baba3b6b6f")
+	)
+	(wire
+		(pts
+			(xy 45.72 34.29)
+			(xy 45.72 80.01)
+		)
+		(stroke
+			(width 0)
+			(type default)
+			(color 154 67 191 1)
+		)
+		(uuid "90d27e46-49ff-58b8-b960-c8fdf6e644e1")
+	)
+	(wire
+		(pts
+			(xy 45.72 80.01)
+			(xy 43.18 80.01)
+		)
+		(stroke
+			(width 0)
+			(type default)
+			(color 154 67 191 1)
+		)
+		(uuid "ce25d8ac-e7f7-5b7f-bae9-4d5422a3ddc8")
+	)
+	(wire
+		(pts
+			(xy 45.72 34.29)
+			(xy 45.72 44.45)
+		)
+		(stroke
+			(width 0)
+			(type default)
+			(color 154 67 191 1)
+		)
+		(uuid "f29b4717-0c94-51f3-a7c6-01eb0b29834a")
+	)
+	(wire
+		(pts
+			(xy 45.72 44.45)
+			(xy 163.83 44.45)
+		)
+		(stroke
+			(width 0)
+			(type default)
+			(color 154 67 191 1)
+		)
+		(uuid "728cfc98-5839-511e-81d3-86fea8bef15f")
+	)
+	(wire
+		(pts
+			(xy 163.83 44.45)
+			(xy 163.83 31.75)
+		)
+		(stroke
+			(width 0)
+			(type default)
+			(color 154 67 191 1)
+		)
+		(uuid "22df49b2-1f49-5e94-b67f-718b40004722")
+	)
+	(junction
+		(at 43.18 34.29)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "75ec646d-f5aa-5261-8680-3eedb6eb8448")
+	)
+	(junction
+		(at 45.72 34.29)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "e17bc744-479d-511f-aa20-bb96f66ff5b9")
+	)
+	(wire
+		(pts
+			(xy 46.99 34.29)
+			(xy 46.99 36.83)
 		)
 		(stroke
 			(width 0)
@@ -7212,9 +7335,20 @@
 		)
 		(uuid "18f65e4b-8145-579b-9fc1-db22456f52fe")
 	)
+	(wire
+		(pts
+			(xy 46.99 36.83)
+			(xy 44.45 36.83)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "13b653ce-dec8-51ce-a835-4371546d444e")
+	)
 	(symbol
 		(lib_id "power:GND")
-		(at 74.93 62.23 0)
+		(at 44.45 36.83 270)
 		(unit 1)
 		(in_bom no)
 		(on_board no)
@@ -7222,7 +7356,7 @@
 		(property
 			"Reference"
 			"#PWR3446"
-			(at 74.93 62.23 0)
+			(at 44.45 36.83 90)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7233,18 +7367,19 @@
 		(property
 			"Value"
 			"GND"
-			(at 74.93 68.58 0)
+			(at 40.64 41.27 90)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
+				(justify right)
 			)
 		)
 	)
 	(wire
 		(pts
-			(xy 129.54 59.69)
-			(xy 132.08 59.69)
+			(xy 99.06 31.75)
+			(xy 101.6 31.75)
 		)
 		(stroke
 			(width 0)
@@ -7254,7 +7389,7 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 132.08 59.69 0)
+		(at 101.6 31.75 0)
 		(unit 1)
 		(in_bom no)
 		(on_board no)
@@ -7262,7 +7397,7 @@
 		(property
 			"Reference"
 			"#PWR9196"
-			(at 132.08 59.69 0)
+			(at 101.6 31.75 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7273,7 +7408,7 @@
 		(property
 			"Value"
 			"GND"
-			(at 132.08 63.5 0)
+			(at 101.6 35.56 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7283,8 +7418,8 @@
 	)
 	(wire
 		(pts
-			(xy 170.18 59.69)
-			(xy 172.72 59.69)
+			(xy 139.7 31.75)
+			(xy 142.24 31.75)
 		)
 		(stroke
 			(width 0)
@@ -7294,7 +7429,7 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 172.72 59.69 0)
+		(at 142.24 31.75 0)
 		(unit 1)
 		(in_bom no)
 		(on_board no)
@@ -7302,7 +7437,7 @@
 		(property
 			"Reference"
 			"#PWR6070"
-			(at 172.72 59.69 0)
+			(at 142.24 31.75 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7313,7 +7448,7 @@
 		(property
 			"Value"
 			"GND"
-			(at 172.72 63.5 0)
+			(at 142.24 35.56 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7323,8 +7458,8 @@
 	)
 	(wire
 		(pts
-			(xy 207.01 72.39)
-			(xy 207.01 74.93)
+			(xy 176.53 44.45)
+			(xy 176.53 46.99)
 		)
 		(stroke
 			(width 0)
@@ -7334,7 +7469,7 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 207.01 74.93 0)
+		(at 176.53 46.99 0)
 		(unit 1)
 		(in_bom no)
 		(on_board no)
@@ -7342,7 +7477,7 @@
 		(property
 			"Reference"
 			"#PWR3974"
-			(at 207.01 74.93 0)
+			(at 176.53 46.99 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7353,7 +7488,7 @@
 		(property
 			"Value"
 			"GND"
-			(at 207.01 78.74 0)
+			(at 176.53 50.8 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7363,8 +7498,8 @@
 	)
 	(wire
 		(pts
-			(xy 207.01 46.99)
-			(xy 207.01 44.45)
+			(xy 176.53 19.05)
+			(xy 176.53 16.51)
 		)
 		(stroke
 			(width 0)
@@ -7374,7 +7509,7 @@
 	)
 	(symbol
 		(lib_id "power:+3V3")
-		(at 207.01 44.45 0)
+		(at 176.53 16.51 0)
 		(unit 1)
 		(in_bom no)
 		(on_board no)
@@ -7382,7 +7517,7 @@
 		(property
 			"Reference"
 			"#PWR5575"
-			(at 207.01 44.45 0)
+			(at 176.53 16.51 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7393,115 +7528,18 @@
 		(property
 			"Value"
 			"+3V3"
-			(at 208.91 41.91 0)
+			(at 176.53 -129.54 0)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
-				(justify left)
 			)
 		)
 	)
 	(wire
 		(pts
-			(xy 43.18 26.67)
-			(xy 48.26 26.67)
-		)
-		(stroke
-			(width 0)
-			(type default)
-			(color 154 67 191 1)
-		)
-		(uuid "f939e7d4-0fb8-5b46-a3d6-d19a8c0ad8d8")
-	)
-	(label
-		"SOIL1_A"
-		(at 48.26 26.67 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-				(color 154 67 191 1)
-			)
-			(justify left)
-		)
-		(uuid "589a1c4e-1f56-5258-88f8-6c348e709fc8")
-	)
-	(wire
-		(pts
-			(xy 77.47 57.15)
-			(xy 72.39 57.15)
-		)
-		(stroke
-			(width 0)
-			(type default)
-			(color 154 67 191 1)
-		)
-		(uuid "20c2f629-e2ba-5c18-8ede-796bb20f3a27")
-	)
-	(label
-		"SOIL1_A"
-		(at 72.39 57.15 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-				(color 154 67 191 1)
-			)
-			(justify right)
-		)
-		(uuid "5e592123-6c56-5112-aa89-bd2fd40733f7")
-	)
-	(wire
-		(pts
-			(xy 43.18 72.39)
-			(xy 48.26 72.39)
-		)
-		(stroke
-			(width 0)
-			(type default)
-			(color 154 67 191 1)
-		)
-		(uuid "4ca85972-ede9-5c67-9002-dd7504066a5d")
-	)
-	(label
-		"SOIL1_A"
-		(at 48.26 72.39 0)
-		(effects
-			(font
-				(size 1.27 1.27)
-				(color 154 67 191 1)
-			)
-			(justify left)
-		)
-		(uuid "8d9baa34-295a-5847-ba3e-988a3255b2b0")
-	)
-	(wire
-		(pts
-			(xy 194.31 59.69)
-			(xy 189.23 59.69)
-		)
-		(stroke
-			(width 0)
-			(type default)
-			(color 154 67 191 1)
-		)
-		(uuid "3d06fd87-881c-5369-a012-62539b5a8f37")
-	)
-	(label
-		"SOIL1_A"
-		(at 189.23 59.69 180)
-		(effects
-			(font
-				(size 1.27 1.27)
-				(color 154 67 191 1)
-			)
-			(justify right)
-		)
-		(uuid "629164f0-aa50-5d6c-bc25-2db980a89041")
-	)
-	(wire
-		(pts
-			(xy 43.18 49.53)
-			(xy 48.26 49.53)
+			(xy 43.18 57.15)
+			(xy 38.1 57.15)
 		)
 		(stroke
 			(width 0)
@@ -7510,22 +7548,35 @@
 		)
 		(uuid "5e4ce99c-1531-5ae4-b717-6ea24e71119d")
 	)
-	(label
+	(wire
+		(pts
+			(xy 38.1 57.15)
+			(xy 38.1 67.31)
+		)
+		(stroke
+			(width 0)
+			(type default)
+			(color 154 67 191 1)
+		)
+		(uuid "7beaf412-2411-580a-8dcf-70bab0ba6152")
+	)
+	(global_label
 		"SOIL1_B"
-		(at 48.26 49.53 0)
+		(shape output)
+		(at 38.1 67.31 180)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 				(color 154 67 191 1)
 			)
-			(justify left)
+			(justify right)
 		)
 		(uuid "57650ef7-a5e4-5a90-a867-81eba077702e")
 	)
 	(wire
 		(pts
-			(xy 77.47 59.69)
-			(xy 72.39 59.69)
+			(xy 46.99 31.75)
+			(xy 52.07 31.75)
 		)
 		(stroke
 			(width 0)
@@ -7534,22 +7585,35 @@
 		)
 		(uuid "b0821694-e5db-5aee-8acf-3e49742c6c19")
 	)
-	(label
+	(wire
+		(pts
+			(xy 52.07 31.75)
+			(xy 52.07 41.91)
+		)
+		(stroke
+			(width 0)
+			(type default)
+			(color 154 67 191 1)
+		)
+		(uuid "40ead524-bc43-5dd7-b5a2-3f2f892a7756")
+	)
+	(global_label
 		"SOIL1_B"
-		(at 72.39 59.69 180)
+		(shape output)
+		(at 52.07 41.91 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 				(color 154 67 191 1)
 			)
-			(justify right)
+			(justify left)
 		)
 		(uuid "c261bfa7-d557-5dc4-b06c-fd399f35490e")
 	)
 	(wire
 		(pts
-			(xy 43.18 95.25)
-			(xy 48.26 95.25)
+			(xy 43.18 102.87)
+			(xy 48.26 102.87)
 		)
 		(stroke
 			(width 0)
@@ -7558,12 +7622,13 @@
 		)
 		(uuid "691a9cb4-b8e7-5968-9e0a-c8d7e83e3879")
 	)
-	(label
+	(global_label
 		"SOIL1_B"
-		(at 48.26 95.25 0)
+		(shape output)
+		(at 48.26 102.87 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 				(color 154 67 191 1)
 			)
 			(justify left)
@@ -7572,8 +7637,8 @@
 	)
 	(wire
 		(pts
-			(xy 219.71 59.69)
-			(xy 224.79 59.69)
+			(xy 189.23 31.75)
+			(xy 194.31 31.75)
 		)
 		(stroke
 			(width 0)
@@ -7582,22 +7647,35 @@
 		)
 		(uuid "d08e8bb5-916c-5f05-b5ac-93d67ba6a22c")
 	)
-	(label
+	(global_label
 		"SOIL1_B"
-		(at 224.79 59.69 0)
+		(shape output)
+		(at 194.31 31.75 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 				(color 154 67 191 1)
 			)
 			(justify left)
 		)
 		(uuid "8b44afb1-954d-5aab-a663-a0d71eec859f")
 	)
+	(global_label
+		"SOIL1_A"
+		(shape output)
+		(at 104.775 44.45 0)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify left)
+		)
+		(uuid "4fc169c9-99c6-57d2-8555-4da9f3f5e75c")
+	)
 	(wire
 		(pts
-			(xy 35.56 26.67)
-			(xy 30.48 26.67)
+			(xy 35.56 34.29)
+			(xy 30.48 34.29)
 		)
 		(stroke
 			(width 0)
@@ -7608,19 +7686,19 @@
 	(hierarchical_label
 		"SOIL1_DRV_A"
 		(shape bidirectional)
-		(at 30.48 26.67 180)
+		(at 30.48 34.29 180)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right)
+			(justify right bottom)
 		)
 		(uuid "95583235-1a16-5f92-82b7-4b9789c08bca")
 	)
 	(wire
 		(pts
-			(xy 35.56 49.53)
-			(xy 30.48 49.53)
+			(xy 35.56 57.15)
+			(xy 30.48 57.15)
 		)
 		(stroke
 			(width 0)
@@ -7631,19 +7709,19 @@
 	(hierarchical_label
 		"SOIL1_DRV_B"
 		(shape bidirectional)
-		(at 30.48 49.53 180)
+		(at 30.48 57.15 180)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right)
+			(justify right bottom)
 		)
 		(uuid "c02ed732-9488-57e6-9e2e-0b31e3dde978")
 	)
 	(wire
 		(pts
-			(xy 35.56 72.39)
-			(xy 30.48 72.39)
+			(xy 35.56 80.01)
+			(xy 30.48 80.01)
 		)
 		(stroke
 			(width 0)
@@ -7654,19 +7732,19 @@
 	(hierarchical_label
 		"SOIL1_ADC_A"
 		(shape bidirectional)
-		(at 30.48 72.39 180)
+		(at 30.48 80.01 180)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right)
+			(justify right bottom)
 		)
 		(uuid "085c6b90-82c1-5802-be6b-ee9e38b9f05f")
 	)
 	(wire
 		(pts
-			(xy 121.92 59.69)
-			(xy 116.84 59.69)
+			(xy 91.44 31.75)
+			(xy 86.36 31.75)
 		)
 		(stroke
 			(width 0)
@@ -7677,19 +7755,19 @@
 	(hierarchical_label
 		"SOIL1_ADC_A"
 		(shape bidirectional)
-		(at 116.84 59.69 180)
+		(at 86.36 31.75 180)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right)
+			(justify right bottom)
 		)
 		(uuid "77f63f29-82bd-57dc-81cf-90f09b357793")
 	)
 	(wire
 		(pts
-			(xy 250.19 59.69)
-			(xy 255.27 59.69)
+			(xy 219.71 31.75)
+			(xy 224.79 31.75)
 		)
 		(stroke
 			(width 0)
@@ -7700,19 +7778,19 @@
 	(hierarchical_label
 		"SOIL1_ADC_A"
 		(shape bidirectional)
-		(at 255.27 59.69 0)
+		(at 224.79 31.75 0)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify left)
+			(justify left bottom)
 		)
 		(uuid "32b71ba1-f8af-5e60-879f-d1dbb6de43a4")
 	)
 	(wire
 		(pts
-			(xy 35.56 95.25)
-			(xy 30.48 95.25)
+			(xy 35.56 102.87)
+			(xy 30.48 102.87)
 		)
 		(stroke
 			(width 0)
@@ -7723,19 +7801,19 @@
 	(hierarchical_label
 		"SOIL1_ADC_B"
 		(shape bidirectional)
-		(at 30.48 95.25 180)
+		(at 30.48 102.87 180)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right)
+			(justify right bottom)
 		)
 		(uuid "f66f3e70-b9aa-56ba-a2fc-5b01db223b48")
 	)
 	(wire
 		(pts
-			(xy 162.56 59.69)
-			(xy 157.48 59.69)
+			(xy 132.08 31.75)
+			(xy 127 31.75)
 		)
 		(stroke
 			(width 0)
@@ -7746,18 +7824,18 @@
 	(hierarchical_label
 		"SOIL1_ADC_B"
 		(shape bidirectional)
-		(at 157.48 59.69 180)
+		(at 127 31.75 180)
 		(effects
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right)
+			(justify right bottom)
 		)
 		(uuid "18182d8e-7083-5533-85a7-6d39a1debbdd")
 	)
 	(text
 		"SOIL 1"
-		(at 528.201 15.81 0)
+		(at 528.201 15.21 0)
 		(effects
 			(font
 				(size 2.54 2.54)
@@ -7769,7 +7847,7 @@
 	)
 	(text
 		""
-		(at 16.74 109.11 0)
+		(at 16.74 116.73 0)
 		(effects
 			(font
 				(size 2 2)
@@ -7780,7 +7858,7 @@
 	)
 	(text
 		"J_SOIL1 pin1 and pin2 are the probe (supported wiring: a two-electrode probe on pins 1 and 2). Pin3 is GND and only drains the cable shield: terminate the shield at this connector, do not connect it to the probe body or to the soil, because a ground electrode in the soil would carry current from both drive phases in the same direction and defeat the AC excitation. AC excitation: the probe is driven with alternating polarity from two GPIOs through R_S1 and R_D1 (10 k each), so it never sees DC. Firmware: in each phase both nodes are sampled (SOIL1_ADC_A and SOIL1_ADC_B) with one pin driven high and the other low; phase 2 reverses the drive. With Vd = V(A) - V(B) in a phase, I = 3.3 V / (20 k + Rprobe) and Vd = 3.3 V x Rprobe / (20 k + Rprobe), so Rprobe = 20 k x Vd / (3.3 V - Vd), which cancels the drive level and the 10 k tolerances; Vd is 0.157 V at 1 k and 3.0 V at 200 k. Between measurements both drive pins are set low or to Hi-Z, so the probe sees no DC.  R_F1 and R_F1B 1 k with C_F1 and C_F1B 10 nF filter the ADC inputs. D_ESD_S1 (PRTR5V0U2X) protects the connector pins."
-		(at 16.74 113.11 0)
+		(at 16.74 120.73 0)
 		(effects
 			(font
 				(size 1 1)
@@ -7791,8 +7869,8 @@
 	)
 	(polyline
 		(pts
-			(xy 1059.14 12.27)
-			(xy 1059.14 118.11)
+			(xy 1059.14 11.67)
+			(xy 1059.14 125.73)
 		)
 		(stroke
 			(width 0.254)
@@ -7803,8 +7881,8 @@
 	)
 	(polyline
 		(pts
-			(xy 11.74 118.11)
-			(xy 1059.14 118.11)
+			(xy 11.74 125.73)
+			(xy 955 125.73)
 		)
 		(stroke
 			(width 0.254)
@@ -7812,5 +7890,17 @@
 			(color 49 66 150 1)
 		)
 		(uuid "01773687-fbe0-5a63-a5c4-097f8497ced0")
+	)
+	(polyline
+		(pts
+			(xy 11.74 11.67)
+			(xy 1059.14 11.67)
+		)
+		(stroke
+			(width 0.254)
+			(type solid)
+			(color 49 66 150 1)
+		)
+		(uuid "994e4bab-838a-5a87-844f-160ff0d2756c")
 	)
 )

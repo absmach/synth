@@ -5693,7 +5693,7 @@
 			(property
 				"Reference"
 				"U"
-				(at 0 8.89 0)
+				(at 0 16.51 0)
 				(effects
 					(font
 						(size 1.27 1.27)
@@ -5703,7 +5703,7 @@
 			(property
 				"Value"
 				"tps2553_sot23_6"
-				(at 0 11.43 0)
+				(at 0 19.05 0)
 				(effects
 					(font
 						(size 1.27 1.27)
@@ -5723,7 +5723,7 @@
 			)
 			(property
 				"Datasheet"
-				"https://www.ti.com/lit/gpn/TPS2553"
+				"https://www.ti.com/lit/ds/symlink/tps2553.pdf"
 				(at 0 0 0)
 				(effects
 					(font
@@ -5735,8 +5735,8 @@
 			(symbol
 				"tps2553_sot23_6_0_1"
 				(rectangle
-					(start -7.62 -6.35)
-					(end 7.62 6.35)
+					(start -7.62 -13.97)
+					(end 7.62 13.97)
 					(stroke
 						(width 0.254)
 						(type default)
@@ -5751,10 +5751,10 @@
 				(pin
 					power_in
 					line
-					(at -2.54 8.89 270)
+					(at -2.54 16.51 270)
 					(length 2.54)
 					(name
-						"in"
+						"vin"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -5773,7 +5773,7 @@
 				(pin
 					power_in
 					line
-					(at -2.54 -8.89 90)
+					(at -2.54 -16.51 90)
 					(length 2.54)
 					(name
 						"gnd"
@@ -5861,10 +5861,10 @@
 				(pin
 					power_out
 					line
-					(at 0 8.89 270)
+					(at 0 16.51 270)
 					(length 2.54)
 					(name
-						"out"
+						"vout"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -7395,7 +7395,7 @@
 		(lib_id "Connector:TestPoint")
 		(at 254 90.17 0)
 		(unit 1)
-		(in_bom yes)
+		(in_bom no)
 		(on_board yes)
 		(uuid "4933bcd1-559f-5e67-92ab-af825bd449b2")
 		(property
@@ -7479,7 +7479,7 @@
 		(lib_id "Connector:TestPoint")
 		(at 254 19.05 0)
 		(unit 1)
-		(in_bom yes)
+		(in_bom no)
 		(on_board yes)
 		(uuid "847dbc13-8d4d-5fd8-bcba-feb3f59bc800")
 		(property
@@ -8539,34 +8539,37 @@
 			)
 		)
 	)
-	(label
+	(global_label
 		"VIN_12V_RAW"
+		(shape output)
 		(at 46.99 85.09 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 			)
 			(justify left)
 		)
 		(uuid "4511de36-dd3a-5781-9418-be844e53859e")
 	)
-	(label
+	(global_label
 		"Q1_GATE"
+		(shape output)
 		(at 95.25 127 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 			)
 			(justify left)
 		)
 		(uuid "4950e7c9-c749-5546-9fe4-81c6e9899c12")
 	)
-	(label
+	(global_label
 		"ID_VCAP"
+		(shape output)
 		(at 111.76 114.935 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 			)
 			(justify left)
 		)
@@ -9792,309 +9795,337 @@
 		)
 		(uuid "9ce291e6-e4fc-5b61-94f9-8fd0eac98419")
 	)
-	(label
+	(global_label
 		"FLOW_PULSE"
+		(shape output)
 		(at 138.43 285.75 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 			)
 			(justify left)
 		)
 		(uuid "c5f92c26-6a3a-51a5-a879-e6779a6e9dbd")
 	)
-	(label
+	(global_label
 		"I2C_SCL"
+		(shape output)
 		(at 151.13 285.75 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 			)
 			(justify left)
 		)
 		(uuid "3c8dd2be-c620-552a-a86d-07237af85627")
 	)
-	(label
+	(global_label
 		"I2C_SDA"
+		(shape output)
 		(at 163.83 285.75 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 			)
 			(justify left)
 		)
 		(uuid "cd2263d5-de72-5892-aab1-2108b482b70e")
 	)
-	(label
+	(global_label
 		"LED_VALVE_DRV"
+		(shape output)
 		(at 176.53 285.75 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 			)
 			(justify left)
 		)
 		(uuid "f5211156-f29f-5bb4-b680-a1aaaf62c8dd")
 	)
-	(label
+	(global_label
 		"SOIL1_ADC_A"
+		(shape output)
 		(at 189.23 285.75 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 			)
 			(justify left)
 		)
 		(uuid "3842b8fe-1792-5749-959f-ea910c3f7994")
 	)
-	(label
+	(global_label
 		"SOIL1_ADC_B"
+		(shape output)
 		(at 201.93 285.75 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 			)
 			(justify left)
 		)
 		(uuid "49f760d7-7391-510d-b2bb-25c6f45d16a9")
 	)
-	(label
+	(global_label
 		"SOIL1_DRV_A"
+		(shape output)
 		(at 214.63 285.75 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 			)
 			(justify left)
 		)
 		(uuid "24a1d9e8-f44a-577b-99bd-d99ed72d8971")
 	)
-	(label
+	(global_label
 		"SOIL1_DRV_B"
+		(shape output)
 		(at 227.33 285.75 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 			)
 			(justify left)
 		)
 		(uuid "6f8cb040-9b3e-52b7-b10e-1e93135da71c")
 	)
-	(label
+	(global_label
 		"SOIL2_ADC_A"
+		(shape output)
 		(at 240.03 285.75 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 			)
 			(justify left)
 		)
 		(uuid "12a92d55-b30c-5073-912d-f3d65f56072d")
 	)
-	(label
+	(global_label
 		"SOIL2_ADC_B"
+		(shape output)
 		(at 252.73 285.75 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 			)
 			(justify left)
 		)
 		(uuid "591b2422-843e-568a-a89f-d2655249dfa1")
 	)
-	(label
+	(global_label
 		"SOIL2_DRV_A"
+		(shape output)
 		(at 265.43 285.75 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 			)
 			(justify left)
 		)
 		(uuid "460e5818-97de-5e7f-94ec-258d8c0f6ba9")
 	)
-	(label
+	(global_label
 		"SOIL2_DRV_B"
+		(shape output)
 		(at 278.13 285.75 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 			)
 			(justify left)
 		)
 		(uuid "2fd5803f-553e-58ab-a484-d81ea70d973f")
 	)
-	(label
+	(global_label
 		"VALVE1_GATE"
+		(shape output)
 		(at 292.1 285.75 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 			)
 			(justify left)
 		)
 		(uuid "fe6e404b-a5e2-5661-8a33-0a89654b1fbd")
 	)
-	(label
+	(global_label
 		"VALVE2_GATE"
+		(shape output)
 		(at 304.8 285.75 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 			)
 			(justify left)
 		)
 		(uuid "137192f2-4838-5cc2-abea-b394fd7c9f53")
 	)
-	(label
+	(global_label
 		"VALVE1_GATE"
+		(shape output)
 		(at 382.27 285.75 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 			)
 			(justify left)
 		)
 		(uuid "fb57f057-3e60-5fd7-91c4-f08350f098ad")
 	)
-	(label
+	(global_label
 		"VALVE2_GATE"
+		(shape output)
 		(at 487.68 285.75 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 			)
 			(justify left)
 		)
 		(uuid "b77ba269-94b2-558a-bea6-d21f2e0b4b66")
 	)
-	(label
+	(global_label
 		"SOIL1_ADC_A"
+		(shape output)
 		(at 567.69 285.75 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 			)
 			(justify left)
 		)
 		(uuid "8b47f3e1-ba24-5706-ada3-694234b16c8f")
 	)
-	(label
+	(global_label
 		"SOIL1_ADC_B"
+		(shape output)
 		(at 584.2 285.75 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 			)
 			(justify left)
 		)
 		(uuid "6e769e4c-711d-5484-a54f-54c494dac067")
 	)
-	(label
+	(global_label
 		"SOIL1_DRV_A"
+		(shape output)
 		(at 600.71 285.75 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 			)
 			(justify left)
 		)
 		(uuid "a08f42b7-3ae9-5d5f-809d-7d3509d0fe72")
 	)
-	(label
+	(global_label
 		"SOIL1_DRV_B"
+		(shape output)
 		(at 615.95 285.75 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 			)
 			(justify left)
 		)
 		(uuid "b10a998b-2206-5e1b-a70e-8aaee7460636")
 	)
-	(label
+	(global_label
 		"SOIL2_ADC_A"
+		(shape output)
 		(at 673.1 285.75 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 			)
 			(justify left)
 		)
 		(uuid "d13e2d96-a538-56fd-bafc-5b9eba173ba4")
 	)
-	(label
+	(global_label
 		"SOIL2_ADC_B"
+		(shape output)
 		(at 689.61 285.75 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 			)
 			(justify left)
 		)
 		(uuid "3a4db7a6-f9a9-5e82-94de-3f9c93eb14f4")
 	)
-	(label
+	(global_label
 		"SOIL2_DRV_A"
+		(shape output)
 		(at 704.85 285.75 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 			)
 			(justify left)
 		)
 		(uuid "90583172-7025-5ccb-86b1-591d877589af")
 	)
-	(label
+	(global_label
 		"SOIL2_DRV_B"
+		(shape output)
 		(at 721.36 285.75 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 			)
 			(justify left)
 		)
 		(uuid "72274ba1-3d91-5a7d-a767-0d7a7d6f1621")
 	)
-	(label
+	(global_label
 		"FLOW_PULSE"
+		(shape output)
 		(at 802.64 285.75 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 			)
 			(justify left)
 		)
 		(uuid "ad6ef09e-041a-513c-af29-78e23a849ede")
 	)
-	(label
+	(global_label
 		"I2C_SCL"
+		(shape output)
 		(at 894.08 285.75 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 			)
 			(justify left)
 		)
 		(uuid "b39b8383-18d7-58c9-ad32-62183ffceeaf")
 	)
-	(label
+	(global_label
 		"I2C_SDA"
+		(shape output)
 		(at 920.75 285.75 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 			)
 			(justify left)
 		)
 		(uuid "3a551baa-5695-5cae-8036-4d12fd4a5111")
 	)
-	(label
+	(global_label
 		"LED_VALVE_DRV"
+		(shape output)
 		(at 1012.19 285.75 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 			)
 			(justify left)
 		)

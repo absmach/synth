@@ -5693,7 +5693,7 @@
 			(property
 				"Reference"
 				"U"
-				(at 0 8.89 0)
+				(at 0 16.51 0)
 				(effects
 					(font
 						(size 1.27 1.27)
@@ -5703,7 +5703,7 @@
 			(property
 				"Value"
 				"tps2553_sot23_6"
-				(at 0 11.43 0)
+				(at 0 19.05 0)
 				(effects
 					(font
 						(size 1.27 1.27)
@@ -5723,7 +5723,7 @@
 			)
 			(property
 				"Datasheet"
-				"https://www.ti.com/lit/gpn/TPS2553"
+				"https://www.ti.com/lit/ds/symlink/tps2553.pdf"
 				(at 0 0 0)
 				(effects
 					(font
@@ -5735,8 +5735,8 @@
 			(symbol
 				"tps2553_sot23_6_0_1"
 				(rectangle
-					(start -7.62 -6.35)
-					(end 7.62 6.35)
+					(start -7.62 -13.97)
+					(end 7.62 13.97)
 					(stroke
 						(width 0.254)
 						(type default)
@@ -5751,10 +5751,10 @@
 				(pin
 					power_in
 					line
-					(at -2.54 8.89 270)
+					(at -2.54 16.51 270)
 					(length 2.54)
 					(name
-						"in"
+						"vin"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -5773,7 +5773,7 @@
 				(pin
 					power_in
 					line
-					(at -2.54 -8.89 90)
+					(at -2.54 -16.51 90)
 					(length 2.54)
 					(name
 						"gnd"
@@ -5861,10 +5861,10 @@
 				(pin
 					power_out
 					line
-					(at 0 8.89 270)
+					(at 0 16.51 270)
 					(length 2.54)
 					(name
-						"out"
+						"vout"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -7425,7 +7425,7 @@
 		(lib_id "Connector:TestPoint")
 		(at 173.99 132.08 0)
 		(unit 1)
-		(in_bom yes)
+		(in_bom no)
 		(on_board yes)
 		(uuid "4b00fae6-3137-5ab7-a0e2-ceaaa27a60e1")
 		(property
@@ -7509,7 +7509,7 @@
 		(lib_id "Connector:TestPoint")
 		(at 222.25 53.34 0)
 		(unit 1)
-		(in_bom yes)
+		(in_bom no)
 		(on_board yes)
 		(uuid "22d2986a-4202-5f74-8084-8a56441d2062")
 		(property
@@ -7593,7 +7593,7 @@
 		(lib_id "Connector:TestPoint")
 		(at 222.25 132.08 0)
 		(unit 1)
-		(in_bom yes)
+		(in_bom no)
 		(on_board yes)
 		(uuid "5f482e68-d563-5162-ac75-e878fc4d5ef6")
 		(property
@@ -8289,12 +8289,13 @@
 		)
 		(uuid "149dd389-f4bb-5767-98f4-5dbc5e4750f7")
 	)
-	(label
+	(global_label
 		"NRST"
+		(shape output)
 		(at 92.71 33.02 180)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 				(color 154 67 191 1)
 			)
 			(justify right)
@@ -8325,12 +8326,13 @@
 		)
 		(uuid "8f9c128a-71a5-54a9-a1b6-3c39979e182b")
 	)
-	(label
+	(global_label
 		"NRST"
+		(shape output)
 		(at 67.31 39.37 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 				(color 154 67 191 1)
 			)
 			(justify left)
@@ -8361,12 +8363,13 @@
 		)
 		(uuid "39ff6556-3d6d-5574-bfe5-81aa04d2aeb6")
 	)
-	(label
+	(global_label
 		"NRST"
+		(shape output)
 		(at 67.31 49.53 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 				(color 154 67 191 1)
 			)
 			(justify left)
@@ -8397,12 +8400,13 @@
 		)
 		(uuid "5726d599-8a71-5c79-a48a-60153512cc10")
 	)
-	(label
+	(global_label
 		"NRST"
+		(shape output)
 		(at 67.31 66.04 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 				(color 154 67 191 1)
 			)
 			(justify left)
@@ -8421,12 +8425,13 @@
 		)
 		(uuid "6654d275-1d49-5b2d-8218-ef34def7e3e2")
 	)
-	(label
+	(global_label
 		"NRST"
+		(shape output)
 		(at 41.91 58.42 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 				(color 154 67 191 1)
 			)
 			(justify left)
@@ -8457,12 +8462,13 @@
 		)
 		(uuid "0a7ee749-bf46-5b5d-a9de-2cf49cea6fa9")
 	)
-	(label
+	(global_label
 		"NRST"
+		(shape output)
 		(at 179.07 134.62 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 				(color 154 67 191 1)
 			)
 			(justify left)
@@ -8481,12 +8487,13 @@
 		)
 		(uuid "5221c8a2-093b-5a4b-879d-7f795de63bff")
 	)
-	(label
+	(global_label
 		"OSC_IN"
+		(shape output)
 		(at 92.71 40.64 180)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 				(color 154 67 191 1)
 			)
 			(justify right)
@@ -8505,12 +8512,13 @@
 		)
 		(uuid "de5336f0-08dc-5359-a60b-4849b19a7f76")
 	)
-	(label
+	(global_label
 		"OSC_IN"
+		(shape output)
 		(at 165.1 53.34 180)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 				(color 154 67 191 1)
 			)
 			(justify right)
@@ -8541,12 +8549,13 @@
 		)
 		(uuid "e0f93174-36e1-5416-b44e-fb1fe045db72")
 	)
-	(label
+	(global_label
 		"OSC_IN"
+		(shape output)
 		(at 176.53 62.23 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 				(color 154 67 191 1)
 			)
 			(justify left)
@@ -8565,12 +8574,13 @@
 		)
 		(uuid "cf656981-fcc1-5bc4-a08d-5c2e8509d1ab")
 	)
-	(label
+	(global_label
 		"OSC_OUT"
+		(shape output)
 		(at 92.71 43.18 180)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 				(color 154 67 191 1)
 			)
 			(justify right)
@@ -8589,12 +8599,13 @@
 		)
 		(uuid "002e24e0-ee9d-5ca6-9863-03065d190bd0")
 	)
-	(label
+	(global_label
 		"OSC_OUT"
+		(shape output)
 		(at 182.88 53.34 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 				(color 154 67 191 1)
 			)
 			(justify left)
@@ -8625,12 +8636,13 @@
 		)
 		(uuid "c412197a-61de-570b-acb4-6e3370f13bbc")
 	)
-	(label
+	(global_label
 		"OSC_OUT"
+		(shape output)
 		(at 196.85 62.23 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 				(color 154 67 191 1)
 			)
 			(justify left)
@@ -8649,12 +8661,13 @@
 		)
 		(uuid "72295cc5-edce-5bd5-94f6-2f7ae48a515d")
 	)
-	(label
+	(global_label
 		"SWDIO"
+		(shape output)
 		(at 138.43 60.96 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 				(color 154 67 191 1)
 			)
 			(justify left)
@@ -8673,12 +8686,13 @@
 		)
 		(uuid "78692cd9-dad6-582b-846d-26a50f6a5e57")
 	)
-	(label
+	(global_label
 		"SWDIO"
+		(shape output)
 		(at 41.91 48.26 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 				(color 154 67 191 1)
 			)
 			(justify left)
@@ -8709,12 +8723,13 @@
 		)
 		(uuid "2fbdddc0-de1e-56f4-9ad0-e973190341e8")
 	)
-	(label
+	(global_label
 		"SWDIO"
+		(shape output)
 		(at 227.33 55.88 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 				(color 154 67 191 1)
 			)
 			(justify left)
@@ -8733,12 +8748,13 @@
 		)
 		(uuid "d47755d3-671a-53da-869c-d5b1b04331f4")
 	)
-	(label
+	(global_label
 		"SWCLK"
+		(shape output)
 		(at 138.43 63.5 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 				(color 154 67 191 1)
 			)
 			(justify left)
@@ -8757,12 +8773,13 @@
 		)
 		(uuid "d9d0fa99-ee15-5e4d-b732-533f712a754a")
 	)
-	(label
+	(global_label
 		"SWCLK"
+		(shape output)
 		(at 41.91 50.8 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 				(color 154 67 191 1)
 			)
 			(justify left)
@@ -8793,12 +8810,13 @@
 		)
 		(uuid "1175e3aa-32f2-5b72-a55e-789bb06592f8")
 	)
-	(label
+	(global_label
 		"SWCLK"
+		(shape output)
 		(at 227.33 134.62 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 				(color 154 67 191 1)
 			)
 			(justify left)
@@ -8824,7 +8842,7 @@
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right)
+			(justify right bottom)
 		)
 		(uuid "8f74b9cd-6e18-5f87-90b2-ad9174103c69")
 	)
@@ -8847,7 +8865,7 @@
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right)
+			(justify right bottom)
 		)
 		(uuid "f680e7ce-996a-5fc0-a403-3bbef5775df3")
 	)
@@ -8870,7 +8888,7 @@
 			(font
 				(size 1.27 1.27)
 			)
-			(justify left)
+			(justify left bottom)
 		)
 		(uuid "7c45ab61-a5c6-5bba-86a8-124b4cc8de59")
 	)
@@ -8893,7 +8911,7 @@
 			(font
 				(size 1.27 1.27)
 			)
-			(justify left)
+			(justify left bottom)
 		)
 		(uuid "da69492a-1f1e-5c52-8312-8868062ae9d0")
 	)
@@ -8916,7 +8934,7 @@
 			(font
 				(size 1.27 1.27)
 			)
-			(justify left)
+			(justify left bottom)
 		)
 		(uuid "94273e86-bfdb-5cad-97c4-b76557040697")
 	)
@@ -8939,7 +8957,7 @@
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right)
+			(justify right bottom)
 		)
 		(uuid "010f774d-b541-5521-8d57-6be873db6a81")
 	)
@@ -8962,7 +8980,7 @@
 			(font
 				(size 1.27 1.27)
 			)
-			(justify left)
+			(justify left bottom)
 		)
 		(uuid "81c2c7b4-72b1-5356-840f-41a47843b898")
 	)
@@ -8985,7 +9003,7 @@
 			(font
 				(size 1.27 1.27)
 			)
-			(justify left)
+			(justify left bottom)
 		)
 		(uuid "714eca46-72f9-5289-8173-9dd34197f8e1")
 	)
@@ -9008,7 +9026,7 @@
 			(font
 				(size 1.27 1.27)
 			)
-			(justify left)
+			(justify left bottom)
 		)
 		(uuid "2ed120f7-20a5-5091-8fbd-07088f79e7ef")
 	)
@@ -9031,7 +9049,7 @@
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right)
+			(justify right bottom)
 		)
 		(uuid "56933d6a-548c-56c6-9a9b-cce388a04777")
 	)
@@ -9054,7 +9072,7 @@
 			(font
 				(size 1.27 1.27)
 			)
-			(justify left)
+			(justify left bottom)
 		)
 		(uuid "b0027754-92a4-5b80-aab2-e78732e084d1")
 	)
@@ -9077,7 +9095,7 @@
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right)
+			(justify right bottom)
 		)
 		(uuid "ed92b729-c1e9-5ada-939a-86ce0b038d4c")
 	)
@@ -9100,7 +9118,7 @@
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right)
+			(justify right bottom)
 		)
 		(uuid "5db1c21e-78d0-5fc0-87ef-a506e7172471")
 	)
@@ -9123,7 +9141,7 @@
 			(font
 				(size 1.27 1.27)
 			)
-			(justify left)
+			(justify left bottom)
 		)
 		(uuid "c73c90bb-a800-587e-b106-6fc409c8a8ec")
 	)

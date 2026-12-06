@@ -41,7 +41,7 @@ dy = 0.0
 [components.TP_V2]
 layer = "bottom"
 x = 42.99
-y = 15.71
+y = 14.21
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -50,7 +50,7 @@ dy = 0.0
 
 [components.Q_V2]
 x = 45.00
-y = 16.50
+y = 19.20
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -150,8 +150,8 @@ dx = 0.0
 dy = 0.0
 
 [components.D_FLY2]
-x = 42.80
-y = 23.60
+x = 39.20
+y = 14.10
 rotation = 180
 source = "agent"
 priority = "hard"
@@ -169,8 +169,8 @@ dy = 0.0
 
 [components.TP_SWCLK]
 layer = "bottom"
-x = 45.02
-y = 31.17
+x = 48.02
+y = 26.67
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -252,7 +252,7 @@ dy = 0.0
 
 [components.Q_V1]
 x = 35.00
-y = 16.50
+y = 19.50
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -290,7 +290,7 @@ dy = 0.0
 [components.TP_12V]
 layer = "bottom"
 x = 12.86
-y = 14.15
+y = 15.65
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -466,8 +466,8 @@ dy = 0.0
 
 [components.TP_SWDIO]
 layer = "bottom"
-x = 46.58
-y = 21.70
+x = 41.58
+y = 24.20
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -602,9 +602,9 @@ dx = 0.0
 dy = 0.0
 
 [components.D_FLY1]
-x = 34.06
-y = 21.36
-rotation = 0
+x = 33.62
+y = 14.10
+rotation = 180
 source = "agent"
 priority = "hard"
 dx = 0.0
@@ -656,9 +656,9 @@ dx = 0.0
 dy = 0.0
 
 [components.C_VIN]
-x = 2.62
-y = 16.28
-rotation = 180
+x = 14.85
+y = 13.65
+rotation = 0
 source = "agent"
 priority = "hard"
 dx = 0.0
@@ -692,7 +692,7 @@ dx = 0.0
 dy = 0.0
 
 [components.D_ESD_I2C]
-x = 47.07
+x = 44.57
 y = 24.58
 rotation = 90
 source = "agent"
@@ -828,7 +828,7 @@ dy = 0.0
 
 [components.R_G1]
 x = 35.00
-y = 24.40
+y = 25.40
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -837,7 +837,7 @@ dy = 0.0
 
 [components.R_PD1]
 x = 38.50
-y = 24.40
+y = 25.40
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -846,7 +846,7 @@ dy = 0.0
 
 [components.R_G2]
 x = 43.50
-y = 26.40
+y = 27.40
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -854,8 +854,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R_PD2]
-x = 43.00
-y = 27.90
+x = 45.50
+y = 30.90
 rotation = 0
 source = "agent"
 priority = "hard"

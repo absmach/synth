@@ -25,7 +25,7 @@
   "meta": {
     "filename": "irrigation_controller.kicad_pro",
     "uuid": "3e0e3aa2-ae55-5160-b936-bda058b96cdb",
-    "version": 1
+    "version": 3
   },
   "net_settings": {
     "classes": [
@@ -182,12 +182,11 @@
       "+12V_VALVE": "PWR12_VALVE",
       "+3V3": "PWR33",
       "/FLOW_IN": "SIG",
+      "/I2C_ILIM": "SIG",
       "/NRST": "SIG",
       "/OSC_IN": "SIG",
       "/OSC_OUT": "SIG",
-      "/SOIL1_A": "SIG",
       "/SOIL1_B": "SIG",
-      "/SOIL2_A": "SIG",
       "/SOIL2_B": "SIG",
       "/SWCLK": "SIG",
       "/SWDIO": "SIG",
@@ -238,6 +237,10 @@
     "netclass_patterns": [
       {
         "netclass": "SIG",
+        "pattern": "/*/I2C_ILIM"
+      },
+      {
+        "netclass": "SIG",
         "pattern": "/*/NRST"
       },
       {
@@ -266,15 +269,7 @@
       },
       {
         "netclass": "SIG",
-        "pattern": "/*/SOIL1_A"
-      },
-      {
-        "netclass": "SIG",
         "pattern": "/*/SOIL1_B"
-      },
-      {
-        "netclass": "SIG",
-        "pattern": "/*/SOIL2_A"
       },
       {
         "netclass": "SIG",

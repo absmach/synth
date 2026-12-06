@@ -5693,7 +5693,7 @@
 			(property
 				"Reference"
 				"U"
-				(at 0 8.89 0)
+				(at 0 16.51 0)
 				(effects
 					(font
 						(size 1.27 1.27)
@@ -5703,7 +5703,7 @@
 			(property
 				"Value"
 				"tps2553_sot23_6"
-				(at 0 11.43 0)
+				(at 0 19.05 0)
 				(effects
 					(font
 						(size 1.27 1.27)
@@ -5723,7 +5723,7 @@
 			)
 			(property
 				"Datasheet"
-				"https://www.ti.com/lit/gpn/TPS2553"
+				"https://www.ti.com/lit/ds/symlink/tps2553.pdf"
 				(at 0 0 0)
 				(effects
 					(font
@@ -5735,8 +5735,8 @@
 			(symbol
 				"tps2553_sot23_6_0_1"
 				(rectangle
-					(start -7.62 -6.35)
-					(end 7.62 6.35)
+					(start -7.62 -13.97)
+					(end 7.62 13.97)
 					(stroke
 						(width 0.254)
 						(type default)
@@ -5751,10 +5751,10 @@
 				(pin
 					power_in
 					line
-					(at -2.54 8.89 270)
+					(at -2.54 16.51 270)
 					(length 2.54)
 					(name
-						"in"
+						"vin"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -5773,7 +5773,7 @@
 				(pin
 					power_in
 					line
-					(at -2.54 -8.89 90)
+					(at -2.54 -16.51 90)
 					(length 2.54)
 					(name
 						"gnd"
@@ -5861,10 +5861,10 @@
 				(pin
 					power_out
 					line
-					(at 0 8.89 270)
+					(at 0 16.51 270)
 					(length 2.54)
 					(name
-						"out"
+						"vout"
 						(effects
 							(font
 								(size 1.27 1.27)
@@ -6515,7 +6515,7 @@
 		(property
 			"Reference"
 			"Q_V2"
-			(at 88.9 20.32 0)
+			(at 88.9 38.1 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6525,11 +6525,12 @@
 		(property
 			"Value"
 			"ZXMS6004DGQ-13"
-			(at 88.9 38.1 0)
+			(at 99.06 30.48 0)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
+				(justify left)
 			)
 		)
 		(property
@@ -6837,7 +6838,7 @@
 		(lib_id "Connector:TestPoint")
 		(at 177.8 29.21 0)
 		(unit 1)
-		(in_bom yes)
+		(in_bom no)
 		(on_board yes)
 		(uuid "749f7f7d-2b65-5a0b-9354-51fabe73d3b4")
 		(property
@@ -7264,12 +7265,13 @@
 		)
 		(uuid "780a57f9-f179-576e-86a1-7b721d3cf25a")
 	)
-	(label
+	(global_label
 		"VALVE2_GATE_Q"
+		(shape output)
 		(at 97.79 105.41 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 				(color 154 67 191 1)
 			)
 			(justify left)
@@ -7279,7 +7281,7 @@
 	(wire
 		(pts
 			(xy 78.74 25.4)
-			(xy 73.66 25.4)
+			(xy 83.82 25.4)
 		)
 		(stroke
 			(width 0)
@@ -7288,15 +7290,28 @@
 		)
 		(uuid "94e64cfd-835b-5482-bfff-1c7a4cbf169d")
 	)
-	(label
+	(wire
+		(pts
+			(xy 83.82 25.4)
+			(xy 83.82 20.32)
+		)
+		(stroke
+			(width 0)
+			(type default)
+			(color 154 67 191 1)
+		)
+		(uuid "e1cb94ae-5ccf-5550-873d-fe7b2e0d42ec")
+	)
+	(global_label
 		"VALVE2_GATE_Q"
-		(at 73.66 25.4 180)
+		(shape output)
+		(at 83.82 20.32 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 				(color 154 67 191 1)
 			)
-			(justify right)
+			(justify left)
 		)
 		(uuid "c1f4badb-5aa6-5690-995e-6dacc565d52a")
 	)
@@ -7312,24 +7327,26 @@
 		)
 		(uuid "6a0725de-e18c-535d-9f37-0ad49a1a44b7")
 	)
-	(label
+	(global_label
 		"VALVE2_GATE_Q"
+		(shape output)
 		(at 125.73 100.33 180)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 				(color 154 67 191 1)
 			)
 			(justify right)
 		)
 		(uuid "f28e7596-3e42-54cf-b0d2-a478f6a81568")
 	)
-	(label
+	(global_label
 		"VALVE2_SW"
+		(shape output)
 		(at 128.27 19.05 0)
 		(effects
 			(font
-				(size 1.27 1.27)
+				(size 1.15 1.15)
 			)
 			(justify left)
 		)
@@ -7354,7 +7371,7 @@
 			(font
 				(size 1.27 1.27)
 			)
-			(justify right)
+			(justify right bottom)
 		)
 		(uuid "1ca371b1-1784-5420-bc99-0c861061d72f")
 	)
