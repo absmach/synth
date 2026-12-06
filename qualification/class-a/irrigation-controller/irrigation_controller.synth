@@ -10,7 +10,7 @@ board "irrigation_controller" {
 
   netclass "PWR12" { trace_width 0.8mm clearance 0.3mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
   netclass "PWR12_NODE" { trace_width 0.8mm clearance 0.25mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
-  // The valve rail sits behind F1 and the SMAJ13CA, which clamp a surge that arrives from the supply input. D_TVS_V, a second bidirectional SMAJ13CA on +12V_VALVE near the valve connectors, clamps a transient that enters from a valve or flow cable at 21.5 V, which is inside the 30 V drain rating of the valve MOSFETs and the 35 V absolute maximum of U1.
+  // The valve rail sits behind F1 and the SMAJ13CA, which clamp a surge that arrives from the supply input. D_TVS_V, a second bidirectional SMAJ13CA on +12V_VALVE near the valve connectors, clamps a transient that enters from a valve or flow cable at 21.5 V, which is inside the 60 V clamp of the valve switches and the 35 V absolute maximum of U1.
   netclass "PWR12_VALVE" { trace_width 0.8mm clearance 0.25mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow protected }
   // PWR12_IN keeps 0.2 mm because D_TVS clamps this net at 21.5 V, below the 60 V Q1 rating; the 0.2 mm is checked against the Q1 pad gap, which is 0.23 mm, so a wider rule cannot route.
   netclass "PWR12_IN" { trace_width 0.8mm clearance 0.2mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
@@ -86,33 +86,27 @@ board "irrigation_controller" {
   // ---- B: valve drivers -----------------------------------------------------------------------
   group "VALVE 1" color "#7c3aed" {
     component J_VALVE1: connector "jst_xh_2pin" { placement_hint { edge: top priority: hard } }
-    component Q_V1: transistor "ao3400a_nmos"
+    component Q_V1: transistor "zxms6004dg"
     component R_G1: resistor "r_generic_0603" value "100"
     component R_PD1: resistor "r_generic_0603" value "100k"
     component D_FLY1: diode "d_schottky"
-    component R_SH1: resistor "r_generic_1206" value "0.1"
-    component R_IS1: resistor "r_generic_0603" value "1k"
-    component C_IS1: capacitor "c_generic_0603" value "10nF"
     component TP_V1: testpoint "testpoint_pad_1_5"
     notes "" {
       "J_VALVE1 pin1 +12V_VALVE, pin2 VALVE1_SW (low-side). Flyback cathode to +12V_VALVE."
-      "Short-circuit sensing: R_SH1 0.1 ohm 1 W (FOJAN FRM121WFR100TM) sits in the source of Q_V1; the sensed voltage is I x 0.1 ohm, 50 mV at the 0.5 A coil current and 0.15 V at the 1.5 A hold current of F1, read on PA1 through R_IS1 1 k and C_IS1 10 nF. Firmware turns the valve off when the sensed voltage exceeds 0.1 V (1.0 A, twice the coil current); a shorted coil cable then no longer holds the rail across Q_V1 until F1 trips. R_SH1 dissipates 0.225 W at 1.5 A, against its 1 W rating."
-      "Load: 12 V DC solenoid, coil current at most 0.5 A. AO3400A carries 0.5 A (rated far above, needs datasheet value sourcing for the exact figure), flyback diode 1N5819-class (1 A class), VALVE1_SW is class PWR12_NODE (0.8 mm, about 8x the width a 0.5 A / 10 C rise needs)."
+      "Short-circuit protection: Q_V1 is a Diodes ZXMS6004DG-13 self-protected low-side switch (DS46241), driven straight from the MCU through R_G1 100 ohm with R_PD1 100 k holding it off. At the 3.3 V drive (VIN 3 V in the datasheet) RDS(on) is 600 mohm maximum at 0.5 A (0.30 V, 0.15 W), the current limit is 0.7 A minimum and 1.7 A typical, above the 0.5 A coil, and the continuous drain current is at least 0.9 A. A hard short on the valve cable is limited to the current limit and ends in thermal shutdown (150 C minimum, 10 K hysteresis) with automatic restart, with short-circuit protection up to 36 V drain-source, so a short is handled in hardware, with no firmware involved; the datasheet table gives the limit at 25 C only. A shorted cable holds the rail at the limit until F1 (1.5 A hold) trips. The drain-source clamp (60 V minimum) is above the 21.5 V clamp of D_TVS_V. The source is on GND, so there is no shunt and no current sense; PA0 and PA1 are not used."
+      "Load: 12 V DC solenoid, coil current at most 0.5 A. The ZXMS6004DG carries 0.5 A (continuous drain current at least 0.9 A at 3 V drive), flyback diode 1N5819-class (1 A class), VALVE1_SW is class PWR12_NODE (0.8 mm, about 8x the width a 0.5 A / 10 C rise needs)."
     }
   }
   group "VALVE 2" color "#6d28d9" {
     component J_VALVE2: connector "jst_xh_2pin" { placement_hint { edge: top priority: hard } }
-    component Q_V2: transistor "ao3400a_nmos" { placement_hint { near: "J_VALVE2" priority: hard } }
+    component Q_V2: transistor "zxms6004dg" { placement_hint { near: "J_VALVE2" priority: hard } }
     component R_G2: resistor "r_generic_0603" value "100"
     component R_PD2: resistor "r_generic_0603" value "100k"
     component D_FLY2: diode "d_schottky" { placement_hint { near: "J_VALVE2" priority: hard } }
-    component R_SH2: resistor "r_generic_1206" value "0.1"
-    component R_IS2: resistor "r_generic_0603" value "1k"
-    component C_IS2: capacitor "c_generic_0603" value "10nF"
     component TP_V2: testpoint "testpoint_pad_1_5"
     notes "" {
       "J_VALVE2 pin1 +12V_VALVE, pin2 VALVE2_SW (low-side). Flyback cathode to +12V_VALVE."
-      "Short-circuit sensing: R_SH2 0.1 ohm 1 W (FOJAN FRM121WFR100TM) sits in the source of Q_V2; the sensed voltage is I x 0.1 ohm, 50 mV at the 0.5 A coil current and 0.15 V at the 1.5 A hold current of F1, read on PA0 through R_IS2 1 k and C_IS2 10 nF. Firmware turns the valve off when the sensed voltage exceeds 0.1 V (1.0 A, twice the coil current); a shorted coil cable then no longer holds the rail across Q_V2 until F1 trips. R_SH2 dissipates 0.225 W at 1.5 A, against its 1 W rating."
+      "Short-circuit protection: Q_V2 is a Diodes ZXMS6004DG-13 self-protected low-side switch (DS46241), driven straight from the MCU through R_G2 100 ohm with R_PD2 100 k holding it off. At the 3.3 V drive (VIN 3 V in the datasheet) RDS(on) is 600 mohm maximum at 0.5 A (0.30 V, 0.15 W), the current limit is 0.7 A minimum and 1.7 A typical, above the 0.5 A coil, and the continuous drain current is at least 0.9 A. A hard short on the valve cable is limited to the current limit and ends in thermal shutdown (150 C minimum, 10 K hysteresis) with automatic restart, with short-circuit protection up to 36 V drain-source, so a short is handled in hardware, with no firmware involved; the datasheet table gives the limit at 25 C only. A shorted cable holds the rail at the limit until F1 (1.5 A hold) trips. The drain-source clamp (60 V minimum) is above the 21.5 V clamp of D_TVS_V. The source is on GND, so there is no shunt and no current sense; PA0 and PA1 are not used."
       "Load: 12 V DC solenoid, coil current at most 0.5 A. Same checks as valve 1: MOSFET, flyback diode and PWR12_NODE tracks carry 0.5 A."
     }
   }
@@ -153,12 +147,12 @@ board "irrigation_controller" {
     component R_FSUP: resistor "r_generic_1206" value "100"
     component R_FPU: resistor "r_generic_0603" value "10k"
     component R_FS: resistor "r_generic_0603" value "2.2k"
-    component D_FZ: diode "d_zener_3v3"
+    component D_FCL: diode "bat54s_sot23"
     component C_FL: capacitor "c_generic_0603" value "1nF"
     component TP_FLOW: testpoint "testpoint_pad_1_5"
     component D_ESD_FL: diode "smaj15a_tvs" { placement_hint { near: "J_FLOW" priority: hard } }
     notes "" {
-      "J_FLOW is a 3-position PH header like J_SOIL1 and J_SOIL2, so it can be cross-mated; its pin order makes that safe. Pin1 GND, pin2 pulse, pin3 sensor supply (the soil connectors carry a probe electrode on pin1 and pin2 and GND on pin3). A soil probe in J_FLOW puts its electrode A on GND and its electrode B on the pulse input through R_FS, and 12 V through R_FSUP on its shield pin, which is not connected to the probe; a flow cable in a soil connector puts its supply on GND and its ground and pulse on the two driven probe nodes, so no 12 V reaches a signal pin in either case. The sensor supply comes from +12V_VALVE through R_FSUP 100 ohm 1206 (limits a crushed-cable short to about 0.12 A; a Hall meter draws 5 to 15 mA, so the drop is under 1.5 V) on pin3; pin1 is GND and pin2 the pulse. Open-collector assumed; 3.3 V zener D_FZ (cathode on FLOW_PULSE, anode on GND) behind R_FS 2.2 k clamps a push-pull output to the STM32G030 input range. Current at a 13.0 V sensor output: (13.0 - 3.3) / 2.2 k = 4.41 mA (12 V: 3.95 mA), about 3.3 V x 4.41 mA = 14.5 mW in the zener, far below a 500 mW SOD-123 zener class rating (exact rating needs datasheet sourcing). With the line open the 10 k pull-up R_FPU on +3V3 holds it at 3.3 V, so R_FPU adds at most 3.3 V / 10 k = 0.33 mA."
+      "J_FLOW is a 3-position PH header like J_SOIL1 and J_SOIL2, so it can be cross-mated; its pin order makes that safe. Pin1 GND, pin2 pulse, pin3 sensor supply (the soil connectors carry a probe electrode on pin1 and pin2 and GND on pin3). A soil probe in J_FLOW puts its electrode A on GND and its electrode B on the pulse input through R_FS, and 12 V through R_FSUP on its shield pin, which is not connected to the probe; a flow cable in a soil connector puts its supply on GND and its ground and pulse on the two driven probe nodes, so no 12 V reaches a signal pin in either case. The sensor supply comes from +12V_VALVE through R_FSUP 100 ohm 1206 (limits a crushed-cable short to about 0.12 A; a Hall meter draws 5 to 15 mA, so the drop is under 1.5 V) on pin3; pin1 is GND and pin2 the pulse. Open-collector or push-pull output. D_FCL, a BAT54S (Diodes DS11005), clamps FLOW_PULSE to GND and to +3V3 behind R_FS 2.2 k. It replaces a 3.3 V zener: the BZT52C3V3 datasheet (DS18004) gives Vz 3.1 to 3.5 V only at 5 mA and an impedance of up to 600 ohm at 1 mA, so at the 0.05 mA of the pull-up the zener would hold the line well under the input-high level. Worst cases, with VDD 3.2 to 3.4 V, resistors +/-1 %, input levels taken as 0.7 x VDD high and 0.3 x VDD low (STM32G030 datasheet not opened): open-collector high: the line floats to the 10 k pull-up R_FPU and the diode leakage is at most a few uA (IR 2 uA at 25 V and 25 C, less at 3.3 V), a drop of about 0.05 V, so the pin stays above VDD - 0.1 V; push-pull low: 3.4 V x 2.2 k / (10 k + 2.2 k) = 0.61 V, under 0.3 x VDD = 0.96 V; push-pull high at 13 V: D_FCL conducts to +3V3 with (13 - 3.3 - 0.4) / 2.2 k = 4.2 mA (VF at most 0.40 V at 10 mA), so the pin sits at most 3.8 V, inside the 5 V tolerance of the FT pin PA6; the 4.2 mA flows into +3V3 and is assumed to be absorbed by the board load, which was not measured; timing: R_FPU + R_FS = 12.2 k with C_FL 1 nF gives a time constant of 12 us, so 0.7 x VDD is reached in about 15 us, against the 250 us high time at 2 kHz."
     }
   }
 
@@ -215,9 +209,9 @@ board "irrigation_controller" {
     J1.p2 D_TVS.p2 D_TVS_V.p2 C_BULK.p2 U_IDEAL.gnd C_VIN.p2 C_IN1.p2 C_IN2.p2 U1.gnd C_OUT1.p2 C_OUT2.p2
     TP_GND.p1
     U2.VSS C_VDD1.p2 C_VDD2.p2 C_X1.p2 C_X2.p2 C_NRST.p2 SW_RESET.p2 J_SWD.p3 J_SWD.p5 J_SWD.p9
-    R_PD1.p2 R_PD2.p2 R_SH1.p2 R_SH2.p2 C_IS1.p2 C_IS2.p2
+    R_PD1.p2 R_PD2.p2 Q_V1.s Q_V2.s
     J_SOIL1.p3 C_F1.p2 C_F1B.p2 D_ESD_S1.gnd J_SOIL2.p3 C_F2.p2 C_F2B.p2 D_ESD_S2.gnd
-    J_FLOW.p1 C_FL.p2 D_FZ.anode D_ESD_FL.anode D_ESD_I2C.gnd
+    J_FLOW.p1 C_FL.p2 D_FCL.a D_ESD_FL.anode D_ESD_I2C.gnd
     U4.GND U_I2C.gnd R_ILIM.p2 C_LS_IN.p2 C_U4.p2 U5.vss U5.a0 U5.a1 U5.a2 U5.wp C_U5.p2 J_I2C.p1
     D_PWR.cathode D_VALVE.cathode D_12V.cathode
   }
@@ -240,7 +234,7 @@ board "irrigation_controller" {
   net "+3V3" class "PWR33" {
     L1.p2 C_OUT1.p1 C_OUT2.p1 U1.fb TP_3V3.p1
     U2.VDD C_VDD1.p1 C_VDD2.p1 R_NRST.p1 J_SWD.p1
-    R_FPU.p1
+    R_FPU.p1 D_FCL.k
     U4.VDD C_U4.p1 U5.vcc C_U5.p1 R_SDA.p1 R_SCL.p1 U_I2C.in U_I2C.en C_LS_IN.p1
     R_PWR.p1 D_ESD_S1.vcc D_ESD_S2.vcc D_ESD_I2C.vcc
   }
@@ -254,14 +248,10 @@ board "irrigation_controller" {
 
   // Valves (gates on the MCU top side, facing the valve drivers)
   net "VALVE1_GATE" class "SIG" { U2.PB3 R_G1.p1 }
-  net "VALVE1_GATE_Q" class "SIG" { R_G1.p2 Q_V1.g R_PD1.p1 }
-  net "VALVE1_ISENSE" class "PWR12_NODE" { Q_V1.s R_SH1.p1 R_IS1.p1 }
-  net "VALVE1_IS_ADC" class "SIG" { R_IS1.p2 C_IS1.p1 U2.PA1 }
+  net "VALVE1_GATE_Q" class "SIG" { R_G1.p2 Q_V1.in R_PD1.p1 }
   net "VALVE1_SW" class "PWR12_NODE" { Q_V1.d D_FLY1.anode J_VALVE1.p2 TP_V1.p1 }
   net "VALVE2_GATE" class "SIG" { U2.PB4 R_G2.p1 }
-  net "VALVE2_GATE_Q" class "SIG" { R_G2.p2 Q_V2.g R_PD2.p1 }
-  net "VALVE2_ISENSE" class "PWR12_NODE" { Q_V2.s R_SH2.p1 R_IS2.p1 }
-  net "VALVE2_IS_ADC" class "SIG" { R_IS2.p2 C_IS2.p1 U2.PA0 }
+  net "VALVE2_GATE_Q" class "SIG" { R_G2.p2 Q_V2.in R_PD2.p1 }
   net "VALVE2_SW" class "PWR12_NODE" { Q_V2.d D_FLY2.anode J_VALVE2.p2 TP_V2.p1 }
 
   // Soil 1: the probe is driven with alternating polarity from two GPIOs (PA4, PA8) through 10 k, and both probe nodes are sampled (PA2, PB0)
@@ -281,7 +271,7 @@ board "irrigation_controller" {
 
   // Flow
   net "FLOW_IN" class "SIG" { J_FLOW.p2 R_FPU.p2 R_FS.p1 D_ESD_FL.cathode }
-  net "FLOW_PULSE" class "SIG" { R_FS.p2 D_FZ.cathode C_FL.p1 U2.PA6 TP_FLOW.p1 }
+  net "FLOW_PULSE" class "SIG" { R_FS.p2 D_FCL.com C_FL.p1 U2.PA6 TP_FLOW.p1 }
 
   // I2C
   net "I2C_SDA" class "SIG" { U2.PB7 U4.SDA U5.sda R_SDA.p2 J_I2C.p3 TP_SDA.p1 D_ESD_I2C.io1 }

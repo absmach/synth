@@ -191,10 +191,8 @@
       "/SOIL2_B": "SIG",
       "/SWCLK": "SIG",
       "/SWDIO": "SIG",
-      "/VALVE1_ISENSE": "PWR12_NODE",
-      "/VALVE1_SW": "PWR12_NODE",
-      "/VALVE2_ISENSE": "PWR12_NODE",
-      "/VALVE2_SW": "PWR12_NODE",
+      "/VALVE1_GATE_Q": "SIG",
+      "/VALVE2_GATE_Q": "SIG",
       "BUCK_BS": "SIG",
       "BUCK_SW": "PWR12_NODE",
       "FLOW_IN": "SIG",
@@ -230,13 +228,9 @@
       "SWDIO": "SIG",
       "VALVE1_GATE": "SIG",
       "VALVE1_GATE_Q": "SIG",
-      "VALVE1_ISENSE": "PWR12_NODE",
-      "VALVE1_IS_ADC": "SIG",
       "VALVE1_SW": "PWR12_NODE",
       "VALVE2_GATE": "SIG",
       "VALVE2_GATE_Q": "SIG",
-      "VALVE2_ISENSE": "PWR12_NODE",
-      "VALVE2_IS_ADC": "SIG",
       "VALVE2_SW": "PWR12_NODE",
       "VIN_12V_RAW": "PWR12",
       "VIN_FUSED": "PWR12_IN"
@@ -263,20 +257,12 @@
         "pattern": "/*/SWCLK"
       },
       {
-        "netclass": "PWR12_NODE",
-        "pattern": "/*/VALVE1_ISENSE"
+        "netclass": "SIG",
+        "pattern": "/*/VALVE1_GATE_Q"
       },
       {
-        "netclass": "PWR12_NODE",
-        "pattern": "/*/VALVE1_SW"
-      },
-      {
-        "netclass": "PWR12_NODE",
-        "pattern": "/*/VALVE2_ISENSE"
-      },
-      {
-        "netclass": "PWR12_NODE",
-        "pattern": "/*/VALVE2_SW"
+        "netclass": "SIG",
+        "pattern": "/*/VALVE2_GATE_Q"
       },
       {
         "netclass": "SIG",

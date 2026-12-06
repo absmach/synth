@@ -1,0 +1,48 @@
+id = "bat54s_sot23"
+kind = "diode"
+description = "BAT54S dual series Schottky diode, 30 V, 200 mA, SOT-23. Pins per Diodes DS11005 Rev. 35-2 and the KiCad Diode:BAT54S symbol: 1 A (anode of the first diode), 2 K (cathode of the second diode), 3 COM (cathode of the first and anode of the second). VF at most 0.24 V at 0.1 mA, 0.32 V at 1 mA, 0.40 V at 10 mA, 0.50 V at 30 mA; IR at most 2 uA at 25 V (25 C); VRRM 30 V; IFRM 300 mA"
+version = 0
+lifecycle = "active"
+signed_by = []
+substitutes = []
+mpn = "BAT54S"
+lcsc_pn = "C171786"
+required_decoupling = []
+kicad_symbol = "Diode:BAT54S"
+kicad_footprint = "Package_TO_SOT_SMD:SOT-23"
+
+[[pins]]
+name = "a"
+number = "1"
+electrical_type = "passive"
+capabilities = []
+required = false
+
+[[pins]]
+name = "k"
+number = "2"
+electrical_type = "passive"
+capabilities = []
+required = false
+
+[[pins]]
+name = "com"
+number = "3"
+electrical_type = "passive"
+capabilities = []
+required = false
+
+[operating_conditions]
+max_voltage_v = 30.0
+max_current_ma = 200.0
+
+[footprint_dimensions]
+width_mm = 4.1
+height_mm = 3.4
+courtyard_margin_mm = 0.25
+
+[provenance]
+source = "authored"
+datasheet_url = "https://www.diodes.com/assets/Datasheets/ds11005.pdf"
+reviewed_by = "JeffMboya"
+reviewed_at = "2026-12-04"
