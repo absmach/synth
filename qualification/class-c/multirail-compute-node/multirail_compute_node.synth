@@ -2,6 +2,7 @@
 board "multirail_compute_node" {
   layers 4
   outline 47mm x 47mm
+  // Via-in-pad is needed only for the exposed pad of U1 (the LMR33640 HSOP thermal pad): its thermal vias sit inside the pad and are resin-filled and capped so solder does not wick through them.
   manufacturer "jlc-filled-via"
   requires via_in_pad
 
@@ -30,12 +31,12 @@ board "multirail_compute_node" {
   // ---- Power entry -------------------------------------------------------
   group "POWER ENTRY" color "#c2410c" {
     component J2: connector "header_1x2"
-    component F1: fuse "polyfuse_1r1a" { placement_hint { near: "J2" priority: hard } }
+    component F1: fuse "mf_msmf110_33x" { placement_hint { near: "J2" priority: hard } }
     component D1: diode "smaj15a_tvs" { placement_hint { near: "F1" priority: hard } }
     component D2: diode "ss36" { placement_hint { near: "D1" priority: hard } }
     component J1: connector "usb_c_receptacle" { escape { off } placement_hint { edge: left priority: hard } }
     component F2: fuse "polyfuse_1r1a" { placement_hint { near: "J1" priority: hard } }
-    component D3: diode "ptvs6v0s1ur" { placement_hint { near: "F2" priority: hard } }
+    component D3: diode "ptvs6v0s1ur" { placement_hint { near: "J1" priority: hard } }
     component D4: diode "ss36" { placement_hint { near: "D3" priority: hard } }
     component R11: resistor "r_generic_0603" value "5.1k" { placement_hint { near: "J1" priority: hard } }
     component R12: resistor "r_generic_0603" value "5.1k" { placement_hint { near: "J1" priority: hard } }
@@ -43,10 +44,10 @@ board "multirail_compute_node" {
     component D6: diode "esd_usb" { placement_hint { near: "J1" priority: hard } }
     component D11: diode "d_tvs_5v" { placement_hint { near: "R11" priority: hard } }
     component D12: diode "d_tvs_5v" { placement_hint { near: "R12" priority: hard } }
-    component C30: capacitor "c_generic_0805" value "10uF" { placement_hint { near: "F2" priority: hard } }
+    component C30: capacitor "c_generic_0805" value "10uF" { placement_hint { near: "J1" priority: hard } }
     notes "" {
       "DC input 5-12 V: PTC F1, TVS D1 (15 V standoff, 24.4 V clamp), SS36 D2 reverse block."
-      "USB VBUS: PTC F2, TVS D3, SS36 D4 ORs VBUS into VIN."
+      "USB VBUS: PTC F2, TVS D3, SS36 D4 ORs VBUS into VIN. F1 is a Bourns MF-MSMF110/33X, 33 V, so it can interrupt and hold a 15 to 24 V adapter fault that D1 clamps at 24.4 V. VBUS inrush: C30 10 uF plus C1, C2 and C3 behind D4 is about 30 uF, above the 10 uF of USB 2.0 7.2.4.1; the charge at 5 V is about 150 uC, accepted for this qualification board and not limited by a soft-start switch."
     }
   }
 
@@ -73,20 +74,20 @@ board "multirail_compute_node" {
   // ---- Linear rails and sequencing --------------------------------------
   group "LDO RAILS" color "#0a7d4a" {
     component U2: regulator "lp5907_3v3"
-    component C8: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U2" priority: hard } }
-    component C9: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U2" priority: hard } }
-    component U3: regulator "ap2112k_1v8"
-    component C10: capacitor "c_generic_0805" value "10uF" { placement_hint { near: "U3" priority: hard } }
-    component C11: capacitor "c_generic_0805" value "10uF" { placement_hint { near: "U3" priority: hard } }
-    component U5: regulator "tps22918_sot23_6"
-    component C12: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U5" priority: hard } }
-    component C13: capacitor "c_generic_0603" value "1nF" { placement_hint { near: "U5" priority: hard } }
-    component R16: resistor "r_generic_0603" value "100k" { placement_hint { near: "U5" priority: hard } }
-    component C17: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U5" priority: hard } }
-    component C14: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U5" priority: hard } }
-    component U4: regulator "tlv70012_ddc"
-    component C15: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U4" priority: hard } }
-    component C16: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U4" priority: hard } }
+    component C8: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U2.vin" priority: hard } }
+    component C9: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U2.vout" priority: hard } }
+    component U3: regulator "ap2112k_1v8" { placement_hint { near: "U5" priority: hard } }
+    component C10: capacitor "c_generic_0805" value "10uF" { placement_hint { near: "U3.vin" priority: hard } }
+    component C11: capacitor "c_generic_0805" value "10uF" { placement_hint { near: "U3.vout" priority: hard } }
+    component U5: regulator "tps22918_qod_sot23_6"
+    component C12: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U5.vin" priority: hard } }
+    component C13: capacitor "c_generic_0603" value "1nF" { placement_hint { near: "U5.ct" priority: hard } }
+    component R16: resistor "r_generic_0603" value "100k" { placement_hint { near: "U5.on" priority: hard } }
+    component C17: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U5.on" priority: hard } }
+    component C14: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U5.vout" priority: hard } }
+    component U4: regulator "tlv70012_ddc" { placement_hint { near: "U3" priority: hard } }
+    component C15: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U4.vout" priority: hard } }
+    component C16: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U4.vin" priority: hard } }
     notes "" {
       "3V3 LP5907 from 3V6; 1V8 AP2112K-1.8, which needs no minimum load; 1V2 TLV70012."
       "Sequence: 3V3 up, R16/C17 delay ~10 ms, TPS22918 passes 3V6 to the 1V8 LDO, 1V8 enables the 1V2 LDO."
@@ -108,17 +109,19 @@ board "multirail_compute_node" {
     component C27: capacitor "c_generic_0603" value "10pF" { placement_hint { near: "Y1" priority: hard } }
     component R9: resistor "r_generic_0603" value "10k" { placement_hint { near: "U6" priority: hard } }
     component R10: resistor "r_generic_0603" value "10k" { placement_hint { near: "U6" priority: hard } }
-    component R13: resistor "r_generic_0603" value "1.5k" { placement_hint { near: "U6" priority: hard } }
+    component R13: resistor "r_generic_0603" value "1.5k" { placement_hint { near: "U6.pa12" priority: hard } }
+    component R18: resistor "r_generic_0603" value "10k" { placement_hint { near: "U6" priority: soft } }
+    component R19: resistor "r_generic_0603" value "20k" { placement_hint { near: "R18" priority: hard } }
     component C28: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U6" priority: hard } }
     component SW1: switch "spst_tactile" { placement_hint { near: "U6" priority: hard } }
     component J3: connector "header_1x5" { placement_hint { near: "U6" priority: soft } }
     component U7: memory "w25q128jvsiq_208mil" { escape { off } placement_hint { near: "U6" priority: hard } }
-    component C29: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U7" priority: hard } }
+    component C29: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U7.vcc" priority: hard } }
     component R14: resistor "r_generic_0603" value "10k" { placement_hint { near: "U7" priority: hard } }
     component R15: resistor "r_generic_0603" value "10k" { placement_hint { near: "U7" priority: hard } }
     component R17: resistor "r_generic_0603" value "10k" { placement_hint { near: "U7" priority: hard } }
     notes "" {
-      "STM32F103C8 needs 3.3 V only; 8 MHz crystal for USB; SWD on J3."
+      "STM32F103C8 needs 3.3 V only; 8 MHz crystal for USB; SWD on J3. USB D+ pull-up: R13 1.5 k goes to PA8 (USB_PU), not to 3V3, so D+ is released while the board runs from J2; firmware drives PA8 high only while VBUS_SENSE is high. VBUS_SENSE: R18 10 k from VBUS and R19 20 k to GND divide 5 V to 3.33 V on PB12 (5.25 V gives 3.5 V, inside the 3.6 V limit)."
     }
   }
 
@@ -155,13 +158,13 @@ board "multirail_compute_node" {
   // ---- Nets: input -------------------------------------------------------
   net "DC_IN"    class "PWR" { J2.p1 F1.p1 }
   net "VIN_RAW"  class "PWR" { F1.p2 D1.cathode D2.anode }
-  net "VBUS"     class "PWR" { J1.vbus J1.vbus_b4 J1.vbus_a9 J1.vbus_b9 F2.p1 TP6.p1 C30.p1 }
+  net "VBUS"     class "PWR" { J1.vbus J1.vbus_b4 J1.vbus_a9 J1.vbus_b9 F2.p1 TP6.p1 C30.p1 R18.p1 }
   net "VBUS_F"   class "PWR" { F2.p2 D3.cathode D4.anode }
   power "VIN" 12v class "PWR" { D2.cathode D4.cathode U1.vin U1.en C1.p1 C2.p1 C3.p1 TP1.p1 }
   net "GND"      class "GNDC" {
     J2.p2 D1.anode D3.anode
     J1.gnd J1.gnd_b12 J1.gnd_a12 J1.gnd_b1 J1.shld
-    R11.p2 R12.p2 D5.gnd D6.gnd D11.anode D12.anode C30.p2 C17.p2
+    R11.p2 R12.p2 D5.gnd D6.gnd D11.anode D12.anode C30.p2 C17.p2 R19.p2
     U1.gnd U1.pad C1.p2 C2.p2 C3.p2 C4.p2 C5.p2 C7.p2 R3.p2
     U2.gnd C8.p2 C9.p2 U3.gnd C10.p2 C11.p2
     U5.gnd C12.p2 C13.p2 C14.p2 U4.gnd C15.p2 C16.p2
@@ -183,14 +186,14 @@ board "multirail_compute_node" {
     U2.vin U2.en C8.p1 U5.vin C12.p1
     R5.p1 TP2.p1
   }
-  power "V3V6_SW" 3.6v class "PWR" { U5.vout C14.p1 U3.vin U3.en C10.p1 U4.vin C16.p1 TP9.p1 J4.p1 }
+  power "V3V6_SW" 3.6v class "PWR" { U5.vout U5.qod C14.p1 U3.vin U3.en C10.p1 U4.vin C16.p1 TP9.p1 J4.p1 }
 
   // ---- Nets: LDO rails ---------------------------------------------------
   power "V3V3" 3.3v class "PWR_LOW" {
     U2.vout C9.p1 R16.p1 R1.p2
     U6.vdd U6.vdd_2 U6.vdd_3 U6.vdda U6.vbat
     C20.p1 C21.p1 C22.p1 C23.p1 C25.p1
-    C24.p1 C31.p1 R9.p1 R13.p1 R14.p2 R15.p2 R17.p2 U7.vcc C29.p1
+    C24.p1 C31.p1 R9.p1 R14.p2 R15.p2 R17.p2 U7.vcc C29.p1
     J3.p1 R6.p1 TP3.p1 J4.p2
   }
   power "V1V8" 1.8v class "PWR_LOW" { U3.vout C11.p1 U4.en TP4.p1 J4.p3 }
@@ -208,6 +211,8 @@ board "multirail_compute_node" {
 
   // ---- Nets: USB ---------------------------------------------------------
   net "USB_DP"   class "USB" { J1.dp J1.dp_b6 U6.pa12 R13.p2 D5.io }
+  net "USB_PU"   class "SIG_SLOW" { U6.pa8 R13.p1 }
+  net "VBUS_SENSE" class "SIG_SLOW" { R18.p2 R19.p1 U6.pb12 }
   net "USB_DN"   class "USB" { J1.dn J1.dn_b7 U6.pa11 D6.io }
   net "CC1"      class "SIG_SLOW" { J1.cc1 R11.p1 D11.cathode }
   net "CC2"      class "SIG_SLOW" { J1.cc2 R12.p1 D12.cathode }

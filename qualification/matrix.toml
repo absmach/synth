@@ -81,7 +81,7 @@ id = "multirail-compute-node"
 path = "qualification/class-c/multirail-compute-node/multirail_compute_node.synth"
 class = "C"
 status = "experimental"
-skip_reason = "not run by this job: the committed package comes from a build of PR 545 with a hand-written placement sidecar and has not been rebuilt on main, so no verdict is asserted here."
+skip_reason = "not run by this job: the route takes longer than the CI budget, so no verdict is asserted here. The committed package comes from a main 26331a6e build with a hand-written placement sidecar; the README records the exact command."
 rationale = "Multi-rail compute node (STM32F103C8, USB-C, a 4 A buck and three linear rails, four layers, 47 x 47 mm). Its package comes from the author's `synth export-kicad` run. See its README for what is and is not claimed."
 
 [[board]]

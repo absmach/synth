@@ -25,7 +25,7 @@
   "meta": {
     "filename": "multirail_compute_node.kicad_pro",
     "uuid": "80bdb9f0-dcd4-50ea-9324-158d9710a074",
-    "version": 1
+    "version": 3
   },
   "net_settings": {
     "classes": [
@@ -197,7 +197,6 @@
     },
     "net_colors": null,
     "netclass_assignments": {
-      "/BOOT": "BUCK_SW",
       "/CC1": "SIG_SLOW",
       "/CC2": "SIG_SLOW",
       "/FB": "SIG_SLOW",
@@ -207,16 +206,14 @@
       "/LED_B": "SIG_SLOW",
       "/NRST": "SIG_SLOW",
       "/PG_3V6": "SIG_SLOW",
-      "/SEQ_ON": "SIG_SLOW",
       "/SPI_CLK": "SPI",
-      "/SPI_CS": "SPI",
       "/SPI_MISO": "SPI",
       "/SPI_MOSI": "SPI",
-      "/SW": "BUCK_SW",
       "/SWCLK": "SIG_SLOW",
       "/SWDIO": "SIG_SLOW",
       "/USB_DN": "USB",
       "/USB_DP": "USB",
+      "/VBUS_SENSE": "SIG_SLOW",
       "/VCC_BUCK": "PWR_LOW",
       "/XIN": "XTAL",
       "/XOUT": "XTAL",
@@ -250,6 +247,7 @@
       "SWDIO": "SIG_SLOW",
       "USB_DN": "USB",
       "USB_DP": "USB",
+      "USB_PU": "SIG_SLOW",
       "V1V2": "PWR_LOW",
       "V1V8": "PWR_LOW",
       "V3V3": "PWR_LOW",
@@ -257,6 +255,7 @@
       "V3V6_SW": "PWR",
       "VBUS": "PWR",
       "VBUS_F": "PWR",
+      "VBUS_SENSE": "SIG_SLOW",
       "VCC_BUCK": "PWR_LOW",
       "VIN": "PWR",
       "VIN_RAW": "PWR",
@@ -264,14 +263,6 @@
       "XOUT": "XTAL"
     },
     "netclass_patterns": [
-      {
-        "netclass": "BUCK_SW",
-        "pattern": "/*/SW"
-      },
-      {
-        "netclass": "BUCK_SW",
-        "pattern": "/*/BOOT"
-      },
       {
         "netclass": "PWR_LOW",
         "pattern": "/*/VCC_BUCK"
@@ -283,10 +274,6 @@
       {
         "netclass": "SIG_SLOW",
         "pattern": "/*/PG_3V6"
-      },
-      {
-        "netclass": "SIG_SLOW",
-        "pattern": "/*/SEQ_ON"
       },
       {
         "netclass": "SIG_SLOW",
@@ -313,6 +300,10 @@
         "pattern": "/*/USB_DP"
       },
       {
+        "netclass": "SIG_SLOW",
+        "pattern": "/*/VBUS_SENSE"
+      },
+      {
         "netclass": "USB",
         "pattern": "/*/USB_DN"
       },
@@ -323,10 +314,6 @@
       {
         "netclass": "SIG_SLOW",
         "pattern": "/*/CC2"
-      },
-      {
-        "netclass": "SPI",
-        "pattern": "/*/SPI_CS"
       },
       {
         "netclass": "SPI",
