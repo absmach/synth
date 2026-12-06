@@ -35,9 +35,9 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | Parts in the BOM        | 89 lines: 75 parts and 14 board features (test points, mounting holes and fiducials) |
 | Parts placed in the CPL | 78: 75 parts and the three fiducials |
 | Nets                    | 44, all routed                                                                                                                                                                |
-| Track segments          | 470 |
-| Vias                    | 130, all 0.46/0.2 mm |
-| Track length            | 1149.9 mm |
+| Track segments          | 508 |
+| Vias                    | 131: 129 of 0.46/0.2 mm and 2 of 0.6/0.3 mm |
+| Track length            | 1173.9 mm |
 | Zones and planes        | `GND` poured on all four layers; the rails are tracks, not planes; `hot_buck` keepout rule area on `U1`; screw-head keepout zones on `H1` and `H2`                            |
 | Fab package             | `fab/gerbers.zip` (16 files), `fab/bom.csv`, `fab/cpl.csv`; every file is in `SHA256SUMS`                                                                                     |
 | 3D models               | Every part that KiCad's 3D library has a model for uses that model, through `${KICAD10_3DMODEL_DIR}`. `models/` holds the two STEP files the library lacks (`Fuse_1812_4532Metric.step`, a simplified body, and the HRO `USB_C_Receptacle_HRO_TYPE-C-31-M-12.step`) and the board model `multirail_compute_node.step`. The board file reaches them by `${KIPRJMOD}/../models/`. The USB-C STEP is the supplied HRO TYPE-C-31-M-12 model with its placement edited: its front face is flush with the board edge and its body sits on the board (the 1.605 mm height offset was removed), so the four shield legs go 1.0 mm into their holes. |
@@ -53,30 +53,65 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | Gerbers                            | Plotted from refilled zones          | Plotted by `kicad-cli` from the refilled zones of the committed board, after the reference labels were hidden |
 | Silkscreen reference labels        | Hidden except `U1` to `U7`, `J1` to `J4`, `SW1` and `Y1` | The other labels are hidden in the board file (`hide yes`), as in the DIN-rail board |
 | Courtyard fill                     | 51.3 % on the top | Courtyard bounding boxes of the 78 top parts (1132 mm2) over the 47 x 47 mm board; 54.4 % if the two mounting-hole keepout courtyards (70 mm2) are counted. Synth's own fill metric was not re-run |
-| Synth build                        | `main` `26331a6e` (built with `cargo build --release --target x86_64-unknown-linux-musl -p synth-cli`) | Board, Gerbers, fab files and schematic: `synth export-kicad --router kicad-routing-tools --kicad-routing-tools-repo <KiCadRoutingTools v0.24.2, ebc832a> --gerbers --drill --step --pnp --allow-unverified-parts --user-registry reproduce/user-registry` in `ghcr.io/absmach/synth-kicad-renderer:m2a-fix`, with a hand-written placement sidecar that pins every part. `reproduce/user-registry/` holds `tps22918_qod_sot23_6`, the TPS22918 without the stand-in KiCad symbol whose `QOD` pin ERC rejects when tied to `VOUT` (the registry already has `tps22918_sot23_6` for the same part number); a schematic-only export from it matches the committed schematic byte for byte. `--allow-unverified-parts` is needed because registry parts without a reviewer are in the design, so the export is marked UNTRUSTED / NOT FOR FABRICATION until a person reviews them. The step that rewrites the model paths, hides reference labels and renders the images is a local script, not Synth. |
+| Synth build                        | `main` `26331a6e` (built with `cargo build --release --target x86_64-unknown-linux-musl -p synth-cli`) | Board, Gerbers, fab files and schematic: `synth export-kicad --router kicad-routing-tools --kicad-routing-tools-repo <KiCadRoutingTools v0.24.2, ebc832a> --gerbers --drill --step --pnp --allow-unverified-parts --user-registry reproduce/user-registry` in `ghcr.io/absmach/synth-kicad-renderer:m2a-fix`, with a hand-written placement sidecar that pins every part. `reproduce/user-registry/` holds `tps22918_qod_sot23_6`, the TPS22918 without the stand-in KiCad symbol whose `QOD` pin ERC rejects when tied to `VOUT` (the registry already has `tps22918_sot23_6` for the same part number); a schematic-only export from it matches the committed schematic byte for byte. The `--allow-unverified-parts` flag was passed but is not needed for this board: the export log lists no part without a reviewer. The step that rewrites the model paths, hides reference labels and renders the images is a local script, not Synth. |
 | `synth validate`                   | 0 errors, 40 warnings                | 17 are schematic-layout findings: 9 `E-SYNTH-SCHEM-003`, 7 `E-SYNTH-SCHEM-001`, 1 `E-SYNTH-SCHEM-004` |
 | Schematic-layout findings          | Accepted as a group                  | They concern the drawing of the generated schematic, not the netlist or the board                     |
 | `synth validate` warning count     | Varies                               | The count changes with the Synth version                                                              |
 
 ### Layout distances
 
-Distances are measured on the board file (pad centre to pad centre, track length by net). Each row lists the value before the review fixes in brackets.
+Distances are pad centre to pad centre on the board file, by net for tracks. "Floor" is the closest position at which the part's courtyard does not overlap the courtyard of the IC it serves, ignoring every other part; `reproduce/layout/mindist.py` computes it from the footprints in the board file (rotations 0, 90, 180 and 270, 0.05 mm steps) and `reproduce/layout/limits.py` prints the table. KiCad rejects overlapping courtyards in the release check, so no part can be closer than its floor. A part above its floor is held back by a neighbour, a connector or the outline.
 
-| Item                                  | Measured                                   | Notes                                                       |
-| ------------------------------------- | ------------------------------------------ | ----------------------------------------------------------- |
-| `C3` 220 nF to `U1` VIN / GND         | 2.5 mm / 4.7 mm (7.1 / 7.1 mm)             | `C1` 5.0 mm and `C2` 4.0 mm from VIN; none is within 1.5 mm |
-| `C6` bootstrap to `U1` BOOT / SW      | 2.4 mm / 2.4 mm (9.3 mm)                   | `SW` net 4.9 mm; `C7` to VCC 2.7 mm (5.5 mm)                |
-| `R2` / `R3` to `U1` FB                | 2.1 mm / 3.8 mm (9.7 / 6.5 mm)             | FB track 4.4 mm on `F.Cu`, no vias (11.9 mm, 3 vias)        |
-| Non-GND copper on `In1.Cu`            | 0 mm (217 mm)                              | `PWR`, `PWR_LOW` and `SIG_SLOW` exclude `In1.Cu`            |
-| `U6` 100 nF caps to the VDD pins      | 2.4, 2.4, 3.9 and 4.0 mm                   | Not within the 2 mm asked for                               |
-| `Y1` to `XIN` / `XOUT` pins           | 4.2 mm / 6.3 mm; tracks 6.0 / 8.1 mm       | (24.5 / 12.9 mm); not matched                               |
-| `C28` NRST filter to the NRST pin     | 3.7 mm (16.3 mm)                           | NRST net is 54.5 mm (three layers)                          |
-| USB ESD `D5` / `D6` to `J1`           | 3.4 mm / 2.6 mm (8.3 / 6.7 mm)             | CC clamps `D11` / `D12` 4.7 / 2.6 mm                        |
-| LDO and switch capacitors to their pins | `C8` 2.2, `C9` 2.5, `C10` 1.8, `C11` 2.1, `C12` 2.0, `C13` 2.0, `R16` 1.9, `C16` 2.0 mm | Not within: `C14` 3.5, `C15` 4.7, `C17` 5.8 mm; `U4` is 20 mm from `U3` |
-| `C29` flash cap to `U7` VCC           | 2.2 mm (8.8 mm)                            |                                                             |
-| `D3` VBUS TVS to `J1` VBUS            | 4.4 mm (17 mm)                             | `C30` (VBUS 10 uF) is 13.8 mm from `J1`: the connector area is full |
+| Part to pin                               | Measured | Floor   | Before the review fixes |
+| ----------------------------------------- | -------- | ------- | ----------------------- |
+| `C3` 220 nF to `U1` VIN                   | 2.24 mm  | 1.78 mm | 7.05 mm                 |
+| `C6` bootstrap to `U1` BOOT               | 2.30 mm  | 1.78 mm | 9.3 mm                  |
+| `C20` to `U6` VDD                         | 1.99 mm  | 1.71 mm | not stated              |
+| `C21` to `U6` VDD                         | 2.07 mm  | 1.71 mm | 2.19 mm                 |
+| `C22` to `U6` VDD                         | 2.61 mm  | 1.71 mm | 5.45 and 6.82 mm        |
+| `C23` to `U6` VDD                         | 2.81 mm  | 1.71 mm | 4.12 and 7.00 mm        |
+| `C28` NRST filter to `U6` NRST            | 2.00 mm  | 1.73 mm | 16.3 mm                 |
+| `D5` USB ESD to `J1` D+                   | 2.20 mm  | 1.80 mm | 8.25 mm                 |
+| `D6` USB ESD to `J1` D-                   | 2.82 mm  | 1.80 mm | 6.72 mm                 |
+| `C8` to `U2` input                        | 2.21 mm  | 1.48 mm | 17.4 mm                 |
+| `C9` to `U2` output                       | 2.24 mm  | 1.48 mm | 17.3 mm                 |
+| `C10` to `U3` input                       | 1.82 mm  | 1.50 mm | 10.1 mm                 |
+| `C11` to `U3` output                      | 2.05 mm  | 1.50 mm | 10.7 mm                 |
+| `C12` to `U5` input                       | 4.69 mm  | 1.48 mm | about 28 mm             |
+| `C13` to `U5` CT                          | 1.88 mm  | 1.48 mm | 12 mm                   |
+| `C14` to `U5` output                      | 3.34 mm  | 1.48 mm | 23.4 mm                 |
+| `C17` to `U5` ON                          | 2.26 mm  | 1.48 mm | about 29 mm             |
+| `C15` to `U4` output                      | 1.98 mm  | 1.48 mm | not measured            |
+| `C16` to `U4` input                       | 2.00 mm  | 1.48 mm | not measured            |
+| `C29` flash cap to `U7` VCC               | 2.23 mm  | 1.73 mm | 8.8 mm                  |
+| `C30` VBUS cap to `J1` VBUS               | 2.34 mm  | 2.00 mm | 9.8 mm                  |
 
-All ESD and bypass distances above are limited by the part courtyards: Synth keeps a courtyard gap between neighbours, so a part cannot sit closer than about 2 mm to the courtyard of an LQFP or SOIC.
+Other measured values:
+
+| Item                                  | Value                                                                         |
+| ------------------------------------- | ----------------------------------------------------------------------------- |
+| `C3` to `U1` PGND pin                 | 3.9 mm (7.1 mm)                                                                |
+| `R2` / `R3` to `U1` FB                | 2.1 mm / 3.8 mm (9.7 / 6.5 mm); FB track 4.4 mm on `F.Cu`, no vias               |
+| Non-GND copper on `In1.Cu`            | 0 mm (217 mm); `PWR`, `PWR_LOW` and `SIG_SLOW` exclude `In1.Cu`                  |
+| `XIN` / `XOUT` tracks                 | 8.4 mm / 8.6 mm (24.5 / 12.9 mm): matched within 0.2 mm, not under 6 mm         |
+| `NRST` net                            | 47.9 mm on `F.Cu`, `B.Cu` and `In2.Cu`                                        |
+| USB D+ / D-                           | 39.7 mm / 35.5 mm, all on 0.2 mm tracks                                        |
+| `D3` VBUS TVS to `J1` VBUS            | 4.4 mm (17 mm); `C30` sits between them                                       |
+| `U4` to `U3`                          | 20 mm: the `near` hint is not met because no free spot for `U4` and its two capacitors exists closer |
+
+The floors are small compared with what the reviewers asked for (1 to 2 mm): an 0603 capacitor next to a small IC cannot get closer than about 1.5 mm without overlapping the courtyard, so the 1.5 mm and 2 mm targets are met only by the parts at their floor. `C12` (4.7 mm) and `C14` (3.3 mm) are the parts furthest above their floor: the placement search, which may move up to two small neighbours, found no closer spot that left every capacitor of `U5` legal. `C3` is 0.46 mm above its floor.
+
+### Limits that remain, with the facts
+
+| Item | Fact |
+| ---- | ---- |
+| 3 mm component-to-edge setback | Not in `PROMPT.md` and not in the text of #331 (no "3 mm" in either). Measured on the board file: 20 courtyards are closer than 3 mm to the outline (`J1` 0.05, `J3` 0.73, `R6` 0.87, `R11` 0.89, `H2` 1.05, `C2` 1.15, `J4` 1.23, `U3` 1.30, `R15` 1.44, `R14` 1.46, `D8` 1.60, `R8` 1.69, `R12` 1.94, `R16` 2.07, `L1` 2.25, `D9` 2.56, `F1` 2.72, `J2` 2.73, `F2` 2.96, `C11` 2.97 mm); a 3 mm margin on all four sides leaves a 41 x 41 mm area for 78 courtyards (1132 mm2), which is 67 % fill against 51 % now, so it needs a larger board. |
+| Thermal vias and keepout in the Synth source | Synth has no thermal-via statement: the parser has no such keyword, so the 12 vias of `U1` are `[[vias]]` entries of the placement sidecar. `qualification/class-b/buck` does the same (six vias in its sidecar, its README line "Six thermal vias, where TI asks for at least 4 x 3"). The `hot_buck` keepout is declared in the source and exported as a rule area. |
+| Reviewer of registry parts | Every registry part of this design names a reviewer (the export log has no unverified-part warning); `tps2553` is not used here. |
+| JLCPCB DFM and BOM-matching run | The JLCPCB check is a web tool and was not run; Synth's own DFM check ran and its counts are in the Checks section. |
+| Independent PCB expert sign-off (#40) | Needs a person; none is recorded. |
+| `F1` LCSC number | Bourns MF-MSMF110/33X-2 is listed by DigiKey (33 V, 1.1 A hold, 1812); a search for it on LCSC found no entry, only the 6 V, 16 V and 24 V neighbours (C89647, C210834, C210835). The BOM row says "not sourced". |
+| Packaging step | The step that rewrites the model paths, hides labels and renders the images is a local script. The layout scripts (`mindist.py`, `limits.py`, `optplace.py`) are in `reproduce/layout/`. |
 
 ### Design figures
 
@@ -110,14 +145,14 @@ All ESD and bypass distances above are limited by the part courtyards: Synth kee
 | Thermal          | `U1` junction temperature | With the 42.9 C/W of the datasheet table (the datasheet says it is not for design): 85 % gives Tj = 66 C at 50 C ambient and 97 C at 85 C; 80 % gives 73 C and 102 C. TI figure 9-3 shows about 28 C/W for 20 cm2 of four-layer copper, which would give lower values. The limit is 125 C. Not measured on hardware. | TI LMR33640 datasheet, sections 7.4 and 9.2.2.10; calculated |
 | Thermal          | `U1` thermal vias        | Exposed pad 2.41 x 3.1 mm (`GND`) carries twelve 0.46/0.2 mm vias in a 3 x 4 grid (0.9 mm by 0.8 mm pitch), as `[[vias]]` entries of the placement sidecar; Synth has no thermal-array statement | Measured on the board file; TI LMR33640 datasheet, section 9.5.1.1, asks for 4 x 3 |
 | Thermal          | `hot_buck` keepout       | 5 mm ring anchored on `U1`, exported as a rule area; its `allow` list holds the buck nets plus `GND`, `V3V3` and `V3V6`, so it is not a copper-free ring                     | .synth source; measured on the board file                                          |
-| Signal integrity | USB pair                 | Full speed only; D+ 41.0 mm (17.8 mm on `F.Cu`) and D- 36.6 mm (22.3 mm on `F.Cu`), the rest on `B.Cu`; the lines are not length-matched | Measured on the board file |
+| Signal integrity | USB pair                 | Full speed only; D+ 39.7 mm and D- 35.5 mm, all on `F.Cu`; the lines are not length-matched | Measured on the board file |
 | Signal integrity | USB skew                 | The 8.5 mm difference is about 47 ps against a 4 ns minimum edge; the `USB` class declares `edge_rate medium`; no `diff_pair` is declared | Measured on the board file; 5.5 ps/mm |
 | Signal integrity | Net classes              | `PWR` 0.6 mm (about 1.6 A), `PWR_LOW` 0.3 mm (about 1.0 A), `GNDC` 0.4 mm, `BUCK_SW` 0.6 mm on `F.Cu`, signals 0.2 mm                                                | IPC-2221, 10 K rise; .synth source                                                 |
 | Signal integrity | Return vias              | `XTAL` is locked to `F.Cu`; `SPI` may use `F.Cu`, `In2.Cu` and `B.Cu`; `USB` may use `F.Cu` and `B.Cu`. Synth lists 44 layer changes without a return via within 0.8 mm as advisories (`W-SYNTH-DRC-016`)                                                                                             | .synth source                                                                      |
 | Assembly         | Connectors on their edges | `J1` (USB-C) courtyard 0.05 mm and `J3` 0.73 mm from Edge.Cuts; the receptacle's mating face is flush with the edge | Measured on the board file |
 | Assembly         | Headers inboard          | `J4` 2.73 mm and `J2` 2.73 mm from the edge | Measured on the board file |
 | Assembly         | Other parts              | The nearest part courtyards are `C1`, 0.74 mm, and `R11`, 0.79 mm, from the edge; the LEDs are 2.47 mm (`D7`) and 3.19 mm (`D8` to `D10`) from it | Measured on the board file |
-| Assembly         | Through-hole to SMD pad  | At least 1.24 mm (`J1` shield pad to `F2` pad 2), under the JLCPCB rule of 2.1 mm; Synth's DFM check lists 17 such dangers | Measured on the board file |
+| Assembly         | Through-hole to SMD pad  | At least 1.24 mm (`J1` shield pad to `F2` pad 2), under the JLCPCB rule of 2.1 mm; Synth's DFM check lists 13 such dangers | Measured on the board file |
 | Assembly         | Mounting holes           | Nearest courtyard 3.36 mm (`C1`) from the `H1` centre and 3.38 mm (`R15`) from the `H2` centre | Measured on the board file |
 | Assembly         | Via rings                | 0.13 mm (0.46/0.2 mm), at the `jlc-filled-via` floor | Measured on the board file |
 
@@ -148,7 +183,7 @@ All ESD and bypass distances above are limited by the part courtyards: Synth kee
 | Unused rails                 | The 1.8 V and 1.2 V rails carry no load on the board.                                                      |
 | Low-rail limits              | `U3` and `U4` exceed 125 C at their rated current; see the thermal rows in Design figures.                 |
 | Via rings                    | A 0.20 mm annular ring is not met by the 0.46/0.2 mm vias. |
-| JLCPCB reports               | No JLCPCB DFM or BOM-matching run is recorded for this package. Synth's own DFM check lists 17 through-hole-to-SMD, 25 silk-to-hole, 13 silk-to-pad and 15 solder-mask-opening dangers. |
+| JLCPCB reports               | No JLCPCB DFM or BOM-matching run is recorded for this package. Synth's own DFM check lists 13 through-hole-to-SMD, 19 silk-to-hole, 13 silk-to-pad, 15 solder-mask-opening and 2 pad-to-pad dangers. |
 | Fiducial keepout             | `FID1` to `FID3` are placed, but Synth has no copper-free keepout for a fiducial. The nearest via is 3.2 mm from a fiducial centre, so a 2 mm keepout holds on this board by measurement, not by a rule. |
 | `hot_buck` keepout           | The `allow` list gained `VIN_RAW` (the 12 V input before the reverse diode) and `V3V3` (the pull-up `R1` on the power-good pin). With the parts this close, those nets have to pass inside the 5 mm ring. |
 | Green LED                    | `D8` changed from `led_green_0603` (now obsolete in the registry) to the reviewed `ltst_c190kgkt`, a yellow-green (574 nm) part. Its current at 3.3 V through `R6` was not re-calculated. |

@@ -206,7 +206,9 @@
       "/LED_B": "SIG_SLOW",
       "/NRST": "SIG_SLOW",
       "/PG_3V6": "SIG_SLOW",
+      "/SEQ_ON": "SIG_SLOW",
       "/SPI_CLK": "SPI",
+      "/SPI_CS": "SPI",
       "/SPI_MISO": "SPI",
       "/SPI_MOSI": "SPI",
       "/SWCLK": "SIG_SLOW",
@@ -277,6 +279,10 @@
       },
       {
         "netclass": "SIG_SLOW",
+        "pattern": "/*/SEQ_ON"
+      },
+      {
+        "netclass": "SIG_SLOW",
         "pattern": "/*/NRST"
       },
       {
@@ -314,6 +320,10 @@
       {
         "netclass": "SIG_SLOW",
         "pattern": "/*/CC2"
+      },
+      {
+        "netclass": "SPI",
+        "pattern": "/*/SPI_CS"
       },
       {
         "netclass": "SPI",
