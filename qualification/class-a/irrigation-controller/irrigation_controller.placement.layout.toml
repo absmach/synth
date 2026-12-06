@@ -40,7 +40,7 @@ dy = 0.0
 
 [components.TP_V2]
 layer = "bottom"
-x = 42.99
+x = 42.49
 y = 14.21
 rotation = 0
 source = "agent"
@@ -49,7 +49,7 @@ dx = 0.0
 dy = 0.0
 
 [components.Q_V2]
-x = 45.00
+x = 44.50
 y = 19.20
 rotation = 0
 source = "agent"
@@ -69,8 +69,8 @@ dy = 0.0
 
 [components.TP_VIN]
 layer = "bottom"
-x = 2.16
-y = 13.01
+x = 4.66
+y = 9.51
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -150,9 +150,9 @@ dx = 0.0
 dy = 0.0
 
 [components.D_FLY2]
-x = 39.20
+x = 38.80
 y = 14.10
-rotation = 180
+rotation = 0
 source = "agent"
 priority = "hard"
 dx = 0.0
@@ -169,8 +169,8 @@ dy = 0.0
 
 [components.TP_SWCLK]
 layer = "bottom"
-x = 48.02
-y = 26.67
+x = 48.52
+y = 31.17
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -215,7 +215,7 @@ dx = 0.0
 dy = 0.0
 
 [components.R_D2]
-x = 5.56
+x = 5.06
 y = 41.78
 rotation = 0
 source = "agent"
@@ -242,8 +242,8 @@ dx = 0.0
 dy = 0.0
 
 [components.F1]
-x = 4.40
-y = 9.40
+x = 3.90
+y = 12.90
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -290,7 +290,7 @@ dy = 0.0
 [components.TP_12V]
 layer = "bottom"
 x = 12.86
-y = 15.65
+y = 16.15
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -355,8 +355,8 @@ dy = 0.0
 
 [components.TP_V1]
 layer = "bottom"
-x = 28.79
-y = 17.17
+x = 28.29
+y = 16.17
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -493,7 +493,7 @@ dx = 0.0
 dy = 0.0
 
 [components.R_D1]
-x = 25.55
+x = 25.30
 y = 43.37
 rotation = 0
 source = "agent"
@@ -647,54 +647,54 @@ dx = 0.0
 dy = 0.0
 
 [components.C_VCAP]
-x = 5.74
-y = 14.90
-rotation = 270
+x = 8.53
+y = 11.75
+rotation = 90
 source = "agent"
 priority = "hard"
 dx = 0.0
 dy = 0.0
 
 [components.C_VIN]
-x = 14.85
-y = 13.65
-rotation = 0
+x = 5.03
+y = 16.40
+rotation = 180
 source = "agent"
 priority = "hard"
 dx = 0.0
 dy = 0.0
 
 [components.D_ESD_S1]
-x = 29.30
-y = 43.09
-rotation = 0
+x = 29.10
+y = 43.00
+rotation = 90
 source = "agent"
 priority = "hard"
 dx = 0.0
 dy = 0.0
 
 [components.D_ESD_S2]
-x = 20.10
-y = 43.09
-rotation = 0
+x = 19.58
+y = 43.00
+rotation = 90
 source = "agent"
 priority = "hard"
 dx = 0.0
 dy = 0.0
 
 [components.D_ESD_FL]
-x = 11.25
+x = 10.80
 y = 43.00
-rotation = 0
+rotation = 180
 source = "agent"
 priority = "hard"
 dx = 0.0
 dy = 0.0
 
 [components.D_ESD_I2C]
-x = 44.57
-y = 24.58
-rotation = 90
+x = 47.00
+y = 25.06
+rotation = 270
 source = "agent"
 priority = "hard"
 dx = 0.0
@@ -782,8 +782,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C_IN2]
-x = 24.70
-y = 17.00
+x = 24.05
+y = 16.91
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -791,18 +791,18 @@ dx = 0.0
 dy = 0.0
 
 [components.C_IN1]
-x = 20.10
-y = 14.50
-rotation = 90
+x = 20.55
+y = 14.16
+rotation = 180
 source = "agent"
 priority = "hard"
 dx = 0.0
 dy = 0.0
 
 [components.C_BS]
-x = 28.95
-y = 14.30
-rotation = 90
+x = 28.83
+y = 13.96
+rotation = 0
 source = "agent"
 priority = "hard"
 dx = 0.0
@@ -845,9 +845,9 @@ dx = 0.0
 dy = 0.0
 
 [components.R_G2]
-x = 43.50
-y = 27.40
-rotation = 0
+x = 43.75
+y = 26.90
+rotation = 90
 source = "agent"
 priority = "hard"
 dx = 0.0

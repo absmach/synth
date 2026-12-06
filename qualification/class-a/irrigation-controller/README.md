@@ -39,27 +39,58 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | Parts in the BOM        | 94 lines: 76 parts and 18 board features (4 mounting holes, 14 test points)                                                                                                                              |
 | Parts placed in the CPL | 76                                                                                                                                                                                                        |
 | Nets                    | 43                                                                                                                                                                                                        |
-| Track segments          | 720 |
-| Vias                    | 132: 130 of 0.6/0.2 mm and 2 of 0.6/0.3 mm |
-| Track length            | 1499.6 mm |
+| Track segments          | 701 |
+| Vias                    | 120, all 0.6/0.2 mm |
+| Track length            | 1410.4 mm |
 | Zones and planes        | GND pour on F.Cu and on B.Cu; four keepout zones at the screw heads of `H1` to `H4` on both layers                                                                                                        |
 | Fab package             | `fab/gerbers.zip` (copper, mask, paste, silkscreen, edge cuts, PTH and NPTH drill files and maps, job file), `fab/bom.csv`, `fab/cpl.csv`; STEP model in `models/`; images and schematic PDF in `images/` |
 | 3D models               | Every part that KiCad's 3D library has a model for uses that model, through `${KICAD10_3DMODEL_DIR}`. `models/` holds the STEP file the library lacks (`Fuse_1812_4532Metric.step`, a simplified body) and the test-point model and the board model `irrigation_controller.step`. The board file reaches them by `${KIPRJMOD}/../models/`. Mounting holes have no body. |
 | Courtyard fill          | 50.8 % on the top: courtyard bounding boxes of the 76 parts (1592 mm2, round courtyards by their circle) over the 58 x 54 mm board; 55.3 % if the four mounting-hole keepout courtyards (139 mm2) are counted. Synth's own fill metric was not re-run |
 | Reference labels        | Hidden in the board file except `U1`, `U2`, `U4`, `U5`, `U_IDEAL`, `Y1`, `SW_RESET` and the connectors (`J1`, `J_VALVE1`, `J_VALVE2`, `J_FLOW`, `J_I2C`, `J_SOIL1`, `J_SOIL2`, `J_SWD`), as in `qualification/class-d/din-io` |
 | Connector edges         | `J1`, `J_VALVE1`, `J_VALVE2`, `J_SOIL1`, `J_SOIL2`, `J_FLOW` and `J_I2C` are flush with the board edge (courtyard 0.0 mm from Edge.Cuts), as on the original board; `J_SWD` is a surface-mount header placed near the right edge |
-| Buck distances          | Pad to pad, measured on the board file: `C_IN2` (100 nF) 1.9 mm from `U1` VIN and GND; `C_IN1` (10 uF) 3.5 mm from VIN; `C_BS` 3.6 mm from BST and 3.2 mm from SW; `L1` pad 1 is 9.7 mm from the SW pin, so `BUCK_SW` is 22 mm long. The input capacitors are not within 1 mm because of their courtyards and the `C_OUT2` courtyard below `U1`. |
-| Valve distances         | Pad to pad, measured on the board file: the cathode-side flyback diodes `D_FLY1` and `D_FLY2` sit 6.0 mm and 6.9 mm from pin 2 of `J_VALVE1` and `J_VALVE2`, under each connector; `C_VIN` is 3.8 mm from the `U_IDEAL` input pin and `ID_VCAP` is 2.2 mm of track; `D_TVS_V` is 5 mm from `J_VALVE2`. |
 | Schematic               | `images/schematic.pdf`: vector pages, one per sheet, plotted by `kicad-cli sch export pdf`. |
+
+### Layout distances
+
+Distances are pad centre to pad centre on the board file. "Floor" is the closest position at which the part's courtyard does not overlap the courtyard of the part it serves, ignoring every other part; `reproduce/layout/mindist.py` computes it from the footprints in the board file (rotations 0, 90, 180 and 270, 0.05 mm steps) and `reproduce/layout/limits.py` prints the table. KiCad rejects overlapping courtyards in the release check, so no part can be closer than its floor. A part above its floor is held back by a neighbour or a connector.
+
+| Part to pin                                  | Measured | Floor   | Before the review fixes |
+| -------------------------------------------- | -------- | ------- | ----------------------- |
+| `C_IN2` 100 nF to `U1` VIN                   | 1.82 mm  | 1.48 mm | 4.6 mm                  |
+| `C_IN1` 10 uF to `U1` VIN                    | 2.05 mm  | 1.50 mm | 5.7 mm                  |
+| `C_BS` to `U1` BST                           | 2.35 mm  | 1.47 mm | 6.4 mm                  |
+| `C_BS` to `U1` SW                            | 3.78 mm  | 1.62 mm | 9 mm                    |
+| `C_VIN` to `U_IDEAL` anode                   | 2.24 mm  | 1.48 mm | 16.1 mm                 |
+| `C_VCAP` to `U_IDEAL` VCAP                   | 1.80 mm  | 1.47 mm | 18.0 mm                 |
+| `D_FLY1` to `J_VALVE1` pin 2                 | 6.00 mm  | 3.70 mm | not stated              |
+| `D_FLY2` to `J_VALVE2` pin 2                 | 6.03 mm  | 3.70 mm | 10.5 mm                 |
+| `D_ESD_S1` to `J_SOIL1` pin 1                | 3.25 mm  | 2.45 mm | 4.7 to 5.5 mm           |
+| `D_ESD_S2` to `J_SOIL2` pin 1                | 3.25 mm  | 2.45 mm | 4.7 to 5.5 mm           |
+| `D_ESD_FL` to `J_FLOW` pin 2                 | 4.26 mm  | 3.35 mm | 4.7 to 5.5 mm           |
+| `D_ESD_I2C` to `J_I2C` pin 3                 | 7.94 mm  | 2.45 mm | 5.7 mm                  |
+
+Other measured values: `L1` pad 1 is 9.7 mm from the `U1` switch pin, so `BUCK_SW` is 19 mm long; `ID_VCAP` is 2.2 mm of track; `D_TVS_V` is 5 mm from `J_VALVE2` and 14 mm from `J_VALVE1`; `NRST` is 65 mm, `I2C_SCL` 73 mm and `FLOW_PULSE` 28 mm, all at 0.2 mm.
+
+The floors are 1.5 mm for an 0603 capacitor next to a small IC and 2.5 to 3.7 mm for a part next to a through-hole connector, so the 1 mm asked for the buck input capacitors is below what the courtyards allow. `D_ESD_I2C` is the part furthest above its floor, and it is farther from its connector than before (7.9 mm against 2.5 mm; it was 5.7 mm): `J_I2C`, `Q_V2` and `R_G2` fill the space next to the connector, and the placement search found no closer legal spot.
 
 ### Checks
 
 | Check                              | Result                               | Notes                                                                                         |
 | ---------------------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------- |
-| KiCad DRC (10.0.8, --refill-zones) | 0 errors, 0 unconnected, 8 warnings | 7 `silk_over_copper` and 1 `silk_overlap`; run on the committed board with its `.kicad_dru` rules beside it |
+| KiCad DRC (10.0.8, --refill-zones) | 0 errors, 0 unconnected, 6 warnings | 6 `silk_over_copper`; run on the committed board with its `.kicad_dru` rules beside it |
 | Synth build                        | `main` `26331a6e` (built with `cargo build --release --target x86_64-unknown-linux-musl -p synth-cli`), which places from the sidecar alone and includes #563 (schematic parity), #565 and #567 (pour clearance) | Board, Gerbers, fab files and schematics: `synth export-kicad --router kicad-routing-tools --kicad-routing-tools-repo <KiCadRoutingTools v0.24.2, ebc832a> --gerbers --drill --step --pnp --allow-unverified-parts` in `ghcr.io/absmach/synth-kicad-renderer:m2a-fix`, with a hand-written placement sidecar that pins every part (bottom-side test points included). `--allow-unverified-parts` is needed because the registry part `tps2553_sot23_6` on `main` has no reviewer, so the export is marked UNTRUSTED / NOT FOR FABRICATION until a person reviews it. The step that rewrites the model paths, hides reference labels and renders the images is a local script, not Synth. |
-| KiCad ERC (10.0.8)                 | 0 errors, 0 unconnected, 30 warnings | 30 `lib_symbol_issues` (library symbol and footprint-link warnings) |
+| KiCad ERC (10.0.8)                 | 0 errors, 0 unconnected, 0 warnings | none |
 | KiCad schematic parity (10.0.8, --schematic-parity --refill-zones) | 0 errors, 17 warnings | All 17 are `net_conflict` on pads that the board leaves without a net while the schematic names them `unconnected-(...)`: the unused pins of `U2` (11), `J_SWD` (3), `U4` (2) and `U_I2C` (1). The schematic and the board come from the same build. |
+
+### Limits that remain, with the facts
+
+| Item | Fact |
+| ---- | ---- |
+| Buck input capacitors within about 1 mm | The courtyard floor of an 0603 next to `U1` is 1.48 mm (see Layout distances); `C_IN2` is at 1.82 mm. |
+| ESD arrays at the connector pins | Floors are 2.45 mm for the soil and I2C connectors and 3.35 mm for `J_FLOW`; the soil arrays are at 3.25 mm and `J_FLOW` at 4.26 mm. `D_ESD_I2C` is at 7.94 mm. |
+| Reviewer of registry parts | `tps2553_sot23_6` comes from `main` with an empty `reviewed_by`; the export is marked UNTRUSTED / NOT FOR FABRICATION until a person reviews it. |
+| Reproducible build | Built on `main` `26331a6e`; the exact command is in the Checks section. The matrix row stays experimental because the route takes longer than the CI budget. |
+| Packaging step | The step that rewrites the model paths, hides labels and renders the images is a local script. The layout scripts (`mindist.py`, `limits.py`, `optplace.py`) are in `reproduce/layout/`. |
 
 ### Design figures
 
@@ -99,7 +130,7 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | BOM parts             | 87 of 87 sourced | 79 from LCSC; others from RS, DigiKey, Farnell, JLCPCB and Mouser                                |
 | Board features        | 20, no part      | `H1` to `H4` and the 16 test points                                                              |
 | Hand-fitted parts     | 0                | None: `C_BULK`, `J_SWD` and `U4` are now JLCPCB-placeable parts                                  |
-| Datasheets not opened | 9 lines          | `C_BULK`, `C_IN1`, `R_ILIM`, `J_SWD`, `J1`, `U_I2C`, `Q_V1`, `Q_V2`, `D_FCL`: the datasheet is marked not opened or not found for the listed part |
+| Datasheets not opened | 8 lines          | `C_BULK`, `C_IN1`, `J_SWD`, `J1`, `U_I2C`, `Q_V1`, `Q_V2`, `D_FCL`: the datasheet is marked not opened or not found for the listed part |
 | `L1` stock            | Not read         | Order number taken from the JLCPCB listing                                                       |
 
 ## Not verified by Synth
@@ -110,7 +141,7 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | Valve rail protection | `D_TVS_V`, a second SMAJ13CA (21.5 V clamp at 18.6 A) on `+12V_VALVE`, 5 mm from `J_VALVE2` and 14 mm from `J_VALVE1`, clamps a transient that enters from a valve or flow cable; 21.5 V is below the 60 V clamp of the ZXMS6004DG and the 35 V absolute maximum of `U1`. The rail is also declared `protected` (net class `PWR12_VALVE`) so `E-SYNTH-DRC-025` does not add its 0.2 mm unprotected margin. The clamp was not tested with a surge generator; the long track to `J_VALVE1` is not clamped locally. |
 | Valve rail clearance | `U1` (exposed pad to pin 2, 0.295 mm) and `Q1` have pad gaps under the 0.30 mm the unprotected rule asks for, so no placement can meet it. `VIN_12V_RAW`, the connector side before the fuse, stays unprotected at 0.30 mm clearance (net class `PWR12`). |
 | Narrow tracks | `+12V_VALVE` has 0.8 mm of track at 0.2 mm and `VALVE2_SW` has 4 mm at 0.4 mm. `BUCK_SW` has 6.8 mm of its 23 mm at 0.2 mm, next to the switch pins. `NRST` is 53 mm, `I2C_SCL` 118 mm and `FLOW_PULSE` 28 mm, all at 0.2 mm. Synth cannot hold a net to a minimum width or a length. |
-| DFM | Synth's own DFM check lists 6 through-hole-to-SMD dangers (`J_SOIL1` to `D_ESD_S1` and `J_SOIL2` to `D_ESD_S2` at 2.035 mm, and four between `J_I2C` pins and `Q_V2` down to 1.225 mm, against the 2.1 mm minimum), 19 silk-to-hole and 22 silk-to-pad dangers. None has been run through JLCDFM. |
+| DFM | Synth's own DFM check lists 5 through-hole-to-SMD dangers (`J_SOIL1` to `D_ESD_S1` and `J_SOIL2` to `D_ESD_S2` at 2.035 mm, and three between `J_I2C` pins and `Q_V2` down to 1.725 mm, against the 2.1 mm minimum), 17 silk-to-hole and 22 silk-to-pad dangers. None has been run through JLCDFM. |
 | Hardware             | No board has been built, powered or run with firmware. Every figure here is calculated from datasheets and listings.                                                                        |
 | Valve current limit  | The datasheet gives the 0.7 A minimum current limit at 25 C only, so the margin over the 0.5 A coil at 85 C is not stated.                                                       |
 | Valve current        | The 0.5 A coil current is a stated assumption, not a measurement.                                                                                                                           |
