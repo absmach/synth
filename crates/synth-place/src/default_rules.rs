@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use synth_geometry::{Point, Rect, Rotation, mm_to_nm, nm_to_mm};
-use synth_ir::{Board, Component};
+use synth_ir::{Board, Component, ComponentId};
 
 use crate::floorplan::{self, BoardEdge};
 use crate::judge::{JudgeMetric, PlacementJudgement};
@@ -412,6 +412,32 @@ fn spacing_gaps(board: &Board) -> (i64, i64, i64) {
     }
 }
 
+thread_local! {
+    /// Parts the symmetry pass laid out as repeated copies; the rules leave them be.
+    static SYMMETRY_PINS: std::cell::RefCell<std::collections::HashSet<ComponentId>> =
+        std::cell::RefCell::new(std::collections::HashSet::new());
+}
+
+/// Holds the symmetry pins for the rules until dropped.
+pub(crate) struct SymmetryPinGuard;
+
+impl SymmetryPinGuard {
+    pub(crate) fn set(ids: impl Iterator<Item = ComponentId>) -> Self {
+        SYMMETRY_PINS.with(|pins| *pins.borrow_mut() = ids.collect());
+        Self
+    }
+}
+
+impl Drop for SymmetryPinGuard {
+    fn drop(&mut self) {
+        SYMMETRY_PINS.with(|pins| pins.borrow_mut().clear());
+    }
+}
+
+fn symmetry_pinned(id: ComponentId) -> bool {
+    SYMMETRY_PINS.with(|pins| pins.borrow().contains(&id))
+}
+
 /// Apply the three rules to `placement`, refitting the outline if any moved a part.
 pub(crate) fn apply(board: &Board, placement: &mut Placement, with_groups: bool) {
     let _ = apply_with_budget(board, placement, with_groups, review_budget(board));
@@ -448,6 +474,7 @@ pub(crate) fn apply_with_budget(
         .map(|placed| {
             board.component(placed.id).is_none_or(|component| {
                 component.placement_hint.is_some()
+                    || symmetry_pinned(placed.id)
                     || near_targets.contains(&component.refdes.as_str())
             })
         })
@@ -611,9 +638,9 @@ pub(crate) fn hug_docked_caps(board: &Board, placement: &mut Placement) {
         .components
         .iter()
         .map(|placed| {
-            board
-                .component(placed.id)
-                .is_none_or(|component| component.placement_hint.is_some())
+            board.component(placed.id).is_none_or(|component| {
+                component.placement_hint.is_some() || symmetry_pinned(placed.id)
+            })
         })
         .collect();
     let (gap_nm, infl, group_gap_nm) = spacing_gaps(board);
@@ -705,9 +732,9 @@ fn settle_edges(board: &Board, placement: &mut Placement, push_groups: bool) {
         .components
         .iter()
         .map(|placed| {
-            board
-                .component(placed.id)
-                .is_none_or(|component| component.placement_hint.is_some())
+            board.component(placed.id).is_none_or(|component| {
+                component.placement_hint.is_some() || symmetry_pinned(placed.id)
+            })
         })
         .collect();
     let (gap_nm, infl, group_gap_nm) = spacing_gaps(board);
@@ -1933,9 +1960,9 @@ fn compression_state<'a>(board: &'a Board, placement: &Placement) -> State<'a> {
         .components
         .iter()
         .map(|placed| {
-            board
-                .component(placed.id)
-                .is_none_or(|component| component.placement_hint.is_some())
+            board.component(placed.id).is_none_or(|component| {
+                component.placement_hint.is_some() || symmetry_pinned(placed.id)
+            })
         })
         .collect();
     let (gap_nm, infl, group_gap_nm) = spacing_gaps(board);
@@ -2477,9 +2504,9 @@ pub(crate) fn enforce_spacing(board: &Board, placement: &mut Placement) {
         .components
         .iter()
         .map(|placed| {
-            board
-                .component(placed.id)
-                .is_none_or(|component| component.placement_hint.is_some())
+            board.component(placed.id).is_none_or(|component| {
+                component.placement_hint.is_some() || symmetry_pinned(placed.id)
+            })
         })
         .collect();
     let mut state = State {
@@ -3338,7 +3365,28 @@ impl State<'_> {
                     } else {
                         (b, dir)
                     };
-                    for i in self.movable(mover) {
+                    let members = self.movable(mover);
+                    // A declared outline is a hard limit: on a board too full
+                    // for the group gap, the gap is best effort, not a reason to
+                    // push a group off the board and grow the outline without end.
+                    if self.board.outline.is_some() && self.board.placement_spacing_nm.is_some() {
+                        let (dx, dy) = if along_x {
+                            (sign * need, 0)
+                        } else {
+                            (0, sign * need)
+                        };
+                        let leaves = members.iter().any(|&i| {
+                            let r = self.rect(i);
+                            r.min.x_nm + dx < self.outline.min.x_nm
+                                || r.max.x_nm + dx > self.outline.max.x_nm
+                                || r.min.y_nm + dy < self.outline.min.y_nm
+                                || r.max.y_nm + dy > self.outline.max.y_nm
+                        });
+                        if leaves {
+                            continue;
+                        }
+                    }
+                    for i in members {
                         if along_x {
                             self.shift(i, sign * need, 0);
                         } else {

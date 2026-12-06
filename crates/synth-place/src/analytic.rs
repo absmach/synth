@@ -174,6 +174,7 @@ pub(crate) fn initial_positions(
         rotation_overrides,
         pinned,
         baseline,
+        courtyard_lookup,
     );
     let mut ids = Vec::with_capacity(board.components.len());
     let mut index = HashMap::with_capacity(board.components.len());
@@ -249,7 +250,9 @@ fn hard_anchor_positions(
     rotation_overrides: &HashMap<ComponentId, Rotation>,
     pinned: &PinnedPlacements,
     baseline: &crate::Placement,
+    courtyard_lookup: &HashMap<ComponentId, (f64, f64)>,
 ) -> HashMap<ComponentId, (Point, Rotation)> {
+    let mut snapped: Vec<(ComponentId, Point)> = Vec::new();
     let mut anchors: HashMap<ComponentId, (Point, Rotation)> = pinned
         .iter()
         .map(|(id, (point, rotation))| (*id, (*point, *rotation)))
@@ -289,6 +292,14 @@ fn hard_anchor_positions(
         let Some(point) = target else {
             continue;
         };
+        // On a board with a declared outline and spacing, a mounting hole
+        // hinted at a corner sits in that corner, a fixed distance from both
+        // edges, not at the middle of the quadrant.
+        let quadrant = point;
+        let point = mounting_hole_corner(board, component, hint, usable).unwrap_or(point);
+        if point != quadrant {
+            snapped.push((component.id, quadrant));
+        }
         let rotation = fp_targets.get(&component.id).map_or_else(
             || {
                 rotation_overrides
@@ -299,6 +310,54 @@ fn hard_anchor_positions(
             |target| target.rotation,
         );
         anchors.insert(component.id, (point, rotation));
+    }
+    // A corner another anchored part's courtyard covers: the hole slides along
+    // the nearer edge, on the same inset line, to the first free spot.
+    let rect_at = |id: ComponentId, c: Point, rot: Rotation| {
+        let (w, h) = courtyard_lookup.get(&id).copied().unwrap_or((2.0, 2.0));
+        let (w, h) = if rot.swaps_extents() { (h, w) } else { (w, h) };
+        Rect::from_center_half_extents(c, mm_to_nm(w / 2.0), mm_to_nm(h / 2.0))
+    };
+    for (id, _) in snapped {
+        let (corner, rotation) = anchors[&id];
+        let free = |c: Point| {
+            let mine = rect_at(id, c, rotation);
+            anchors.iter().all(|(other, (oc, orot))| {
+                *other == id || {
+                    let r = rect_at(*other, *oc, *orot);
+                    !(r.min.x_nm < mine.max.x_nm
+                        && mine.min.x_nm < r.max.x_nm
+                        && r.min.y_nm < mine.max.y_nm
+                        && mine.min.y_nm < r.max.y_nm)
+                }
+            })
+        };
+        if free(corner) {
+            continue;
+        }
+        let toward_x = if corner.x_nm < i64::midpoint(usable.min.x_nm, usable.max.x_nm) {
+            1
+        } else {
+            -1
+        };
+        let toward_y = if corner.y_nm < i64::midpoint(usable.min.y_nm, usable.max.y_nm) {
+            1
+        } else {
+            -1
+        };
+        let step = mm_to_nm(0.5);
+        let found = (1..=80).find_map(|k| {
+            let d = k * step;
+            [
+                Point::new(corner.x_nm + toward_x * d, corner.y_nm),
+                Point::new(corner.x_nm, corner.y_nm + toward_y * d),
+            ]
+            .into_iter()
+            .find(|&c| free(c))
+        });
+        if let Some(c) = found {
+            anchors.insert(id, (c, rotation));
+        }
     }
     anchors
 }
@@ -741,6 +800,47 @@ fn clamp_axis(value: f64, low: f64, high: f64) -> f64 {
     } else {
         value.max(low).min(high)
     }
+}
+
+/// Where a mounting hole hinted at a corner region belongs: the corner of
+/// `usable`, [`crate::HOLE_CENTRE_INSET_MM`] from each edge. Only a board that
+/// declares an outline and a spacing takes it; the others keep the quadrant.
+fn mounting_hole_corner(
+    board: &Board,
+    component: &synth_ir::Component,
+    hint: Option<&synth_ir::PlacementConstraint>,
+    usable: Rect,
+) -> Option<Point> {
+    use synth_ir::PlacementRegion as R;
+    if component.kind != "mounting_hole"
+        || board.outline.is_none()
+        || board.placement_spacing_nm.is_none()
+    {
+        return None;
+    }
+    let hint = hint?;
+    if hint.priority != synth_ir::PlacementPriority::Hard {
+        return None;
+    }
+    let inset = synth_geometry::mm_to_nm(crate::HOLE_CENTRE_INSET_MM);
+    let (left, top) = match hint.region.as_ref()? {
+        R::TopLeft => (true, true),
+        R::TopRight => (false, true),
+        R::BottomLeft => (true, false),
+        R::BottomRight => (false, false),
+        _ => return None,
+    };
+    let x = if left {
+        usable.min.x_nm + inset
+    } else {
+        usable.max.x_nm - inset
+    };
+    let y = if top {
+        usable.min.y_nm + inset
+    } else {
+        usable.max.y_nm - inset
+    };
+    Some(Point::new(x, y))
 }
 
 #[cfg(test)]

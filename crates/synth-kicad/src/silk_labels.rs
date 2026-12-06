@@ -41,6 +41,8 @@ const SIDE_GAP_MM: f64 = 0.35;
 const KEEP_CLEAR_MARGIN_MM: f64 = 0.15;
 /// A label keeps this far inside the board edge.
 const EDGE_CLEARANCE_MM: f64 = 0.2;
+/// A minor part's label further than this from its courtyard is not read as its.
+const FAR_LABEL_MM: f64 = 0.8;
 
 /// A side of a part's courtyard, in board axes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,6 +69,9 @@ pub(crate) struct LabelPart {
     pub side: Option<Side>,
     /// The part file asks for no label on the silkscreen.
     pub hidden: bool,
+    /// A small resistor or capacitor: its label is dropped rather than left
+    /// where it could be read as a neighbour's.
+    pub minor: bool,
 }
 
 /// A design's say over one label, from the placement sidecar.
@@ -248,7 +253,156 @@ pub(crate) fn place_labels(
         taken.push(label_box(part, pos));
         placed.insert(part.id, pos);
     }
+    refine_labels(parts, outline, overrides, keep_clear, &mut placed);
+    hide_unclear_minor_labels(parts, overrides, keep_clear, &mut placed);
     placed
+}
+
+/// A minor part's label that still sits on something, or too far from its part
+/// to tell whose it is, comes off the silkscreen: a label that cannot be read
+/// as belonging to one part is worse than none. The BOM and the assembly data
+/// still carry the designator.
+fn hide_unclear_minor_labels(
+    parts: &[LabelPart],
+    overrides: &HashMap<ComponentId, LabelOverride>,
+    keep_clear: &[Rect],
+    placed: &mut HashMap<ComponentId, LabelPos>,
+) {
+    // Worst first, so one dropped label can free the spot its neighbour needs.
+    let clash_of = |part: &LabelPart, placed: &HashMap<ComponentId, LabelPos>| -> i128 {
+        let Some(pos) = placed.get(&part.id).copied().filter(|p| !p.hidden) else {
+            return 0;
+        };
+        let b = label_box(part, pos);
+        let others: i128 = parts
+            .iter()
+            .filter(|o| o.id != part.id)
+            .map(|o| overlap_area(&grown(o.courtyard, NEIGHBOUR_CLEARANCE_MM), &b))
+            .sum();
+        let labels: i128 = parts
+            .iter()
+            .filter(|o| o.id != part.id)
+            .filter_map(|o| {
+                let other = placed.get(&o.id).copied().filter(|p| !p.hidden)?;
+                Some(overlap_area(
+                    &grown(label_box(o, other), LABEL_CLEARANCE_MM),
+                    &b,
+                ))
+            })
+            .sum();
+        let own = overlap_area(&grown(part.courtyard, 0.1), &b);
+        let copper: i128 = keep_clear
+            .iter()
+            .map(|c| overlap_area(&grown(*c, KEEP_CLEAR_MARGIN_MM), &b))
+            .sum();
+        let c = part.courtyard;
+        let far = {
+            let gap = |lo: i64, hi: i64, blo: i64, bhi: i64| (blo - hi).max(lo - bhi).max(0);
+            let dx = gap(c.min.x_nm, c.max.x_nm, b.min.x_nm, b.max.x_nm);
+            let dy = gap(c.min.y_nm, c.max.y_nm, b.min.y_nm, b.max.y_nm);
+            dx.max(dy) > mm_to_nm(FAR_LABEL_MM)
+        };
+        others + labels + own + copper + i128::from(far)
+    };
+    loop {
+        let worst = parts
+            .iter()
+            .filter(|p| p.minor && !overrides.get(&p.id).is_some_and(|o| o.hard))
+            .map(|p| (clash_of(p, placed), p))
+            .filter(|(c, _)| *c > 0)
+            .max_by_key(|(c, _)| *c);
+        let Some((_, part)) = worst else { break };
+        if let Some(pos) = placed.get_mut(&part.id) {
+            pos.hidden = true;
+        }
+    }
+}
+
+/// Second look at the labels that still sit on something: with every other
+/// label in place, each such label tries the plain candidates and a grid of
+/// spots around its part, and takes the one that clashes least, nearest first.
+fn refine_labels(
+    parts: &[LabelPart],
+    outline: Rect,
+    overrides: &HashMap<ComponentId, LabelOverride>,
+    keep_clear: &[Rect],
+    placed: &mut HashMap<ComponentId, LabelPos>,
+) {
+    let shown = |placed: &HashMap<ComponentId, LabelPos>, part: &LabelPart| {
+        placed.get(&part.id).is_some_and(|p| !p.hidden)
+    };
+    for _ in 0..4 {
+        let mut changed = false;
+        for part in parts {
+            if overrides.get(&part.id).is_some_and(|o| o.hard) || !shown(placed, part) {
+                continue;
+            }
+            let clash = |pos: LabelPos, placed: &HashMap<ComponentId, LabelPos>| -> i128 {
+                let b = label_box(part, pos);
+                parts
+                    .iter()
+                    .filter(|o| o.id != part.id)
+                    .map(|o| grown(o.courtyard, NEIGHBOUR_CLEARANCE_MM))
+                    .chain(std::iter::once(grown(part.courtyard, 0.1)))
+                    .chain(keep_clear.iter().map(|c| grown(*c, KEEP_CLEAR_MARGIN_MM)))
+                    .map(|c| overlap_area(&c, &b))
+                    .chain(parts.iter().filter(|o| o.id != part.id).filter_map(|o| {
+                        let other = *placed.get(&o.id)?;
+                        (!other.hidden).then(|| {
+                            overlap_area(&grown(label_box(o, other), LABEL_CLEARANCE_MM), &b)
+                        })
+                    }))
+                    .sum()
+            };
+            let current = placed[&part.id];
+            let now = clash(current, placed);
+            if now == 0 {
+                continue;
+            }
+            let c = part.courtyard;
+            let (mid_x, mid_y) = (
+                i64::midpoint(c.min.x_nm, c.max.x_nm),
+                i64::midpoint(c.min.y_nm, c.max.y_nm),
+            );
+            let mut candidates: Vec<LabelPos> = [Side::Above, Side::Below, Side::Left, Side::Right]
+                .map(|s| side_candidate(part, s))
+                .into();
+            candidates.extend(extra_candidates(part));
+            for angle in [0.0, 90.0] {
+                for ix in -10_i64..=10 {
+                    for iy in -10_i64..=10 {
+                        let centre =
+                            Point::new(mid_x + ix * mm_to_nm(0.5), mid_y + iy * mm_to_nm(0.5));
+                        candidates.push(local_label(part, centre, angle));
+                    }
+                }
+            }
+            let from = |pos: &LabelPos| {
+                let b = label_box(part, *pos);
+                let dx = i64::midpoint(b.min.x_nm, b.max.x_nm) - mid_x;
+                let dy = i64::midpoint(b.min.y_nm, b.max.y_nm) - mid_y;
+                #[allow(clippy::cast_precision_loss)]
+                let d = nm_to_mm(((dx as f64).hypot(dy as f64)) as i64);
+                #[allow(clippy::cast_possible_truncation)]
+                let pen = (d * 3.0e9) as i128;
+                pen
+            };
+            let best = candidates
+                .into_iter()
+                .filter(|p| inside(outline, label_box(part, *p)))
+                .map(|p| (clash(p, placed) + from(&p), p))
+                .min_by_key(|(cost, _)| *cost);
+            if let Some((cost, pos)) = best
+                && cost < now
+            {
+                placed.insert(part.id, pos);
+                changed = true;
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
 }
 
 /// A horizontal label just outside one side of the courtyard.
@@ -504,6 +658,7 @@ mod tests {
             half_extent_mm: (1.0, 0.5),
             side: None,
             hidden: false,
+            minor: false,
         }
     }
 
