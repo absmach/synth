@@ -357,6 +357,8 @@ pub const KRT_REQUIRED_CAPABILITIES: &[&str] = &[
     "bga_fanout.py:--output",
     "bga_fanout.py:--via-size",
     "bga_fanout.py:--via-drill",
+    "bga_fanout.py:--track-width",
+    "bga_fanout.py:--fab-overrides",
     "route_planes.py:--nets",
     "route_planes.py:--plane-layers",
     "qfn_fanout.py:--component",
@@ -796,6 +798,11 @@ mod tests {
         // The helper's two ends of the chain: routing and escape.
         assert!(KRT_REQUIRED_CAPABILITIES.contains(&"route.py:--json-out"));
         assert!(KRT_REQUIRED_CAPABILITIES.contains(&"check_connected.py"));
+        // The escape stage now takes the board's floor file and track width,
+        // so a checkout whose route stage has them but whose fanout does not
+        // must be refused at discovery rather than at argparse.
+        assert!(KRT_REQUIRED_CAPABILITIES.contains(&"bga_fanout.py:--fab-overrides"));
+        assert!(KRT_REQUIRED_CAPABILITIES.contains(&"bga_fanout.py:--track-width"));
     }
 
     #[test]

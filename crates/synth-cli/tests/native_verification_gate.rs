@@ -5,9 +5,6 @@
 mod stub_router;
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
-
-const SYNTH: &str = env!("CARGO_BIN_EXE_synth");
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -110,7 +107,7 @@ fn run_export(
     let router = stub_router::install(dir);
     let out = dir.join("out");
     let report_path = dir.join("verification.json");
-    let mut command = Command::new(SYNTH);
+    let mut command = stub_router::registry_isolation::synth();
     command
         .envs(router.envs())
         .arg("export-kicad")
@@ -384,7 +381,7 @@ fn a_missing_executable_is_unknown_and_blocks_a_requested_check() {
     // The gate is fail-closed on routing, so a router has to be present for
     // this test to be about the missing KiCad and nothing else.
     let router = stub_router::install(&dir);
-    let output = Command::new(SYNTH)
+    let output = stub_router::registry_isolation::synth()
         .envs(router.envs())
         .arg("export-kicad")
         .arg(design())
@@ -505,7 +502,7 @@ fn an_unsupported_version_is_unknown_before_the_tool_runs() {
     }
     let report_path = dir.join("verification.json");
     let router = stub_router::install(&dir);
-    let output = Command::new(SYNTH)
+    let output = stub_router::registry_isolation::synth()
         .envs(router.envs())
         .arg("export-kicad")
         .arg(design())
@@ -562,7 +559,7 @@ fn a_plain_export_still_succeeds_but_records_the_unknown() {
     // isolate what it is about: KiCad being absent is an unknown, not a
     // failure, and that must stay true once routing is satisfied.
     let router = stub_router::install(&dir);
-    let output = Command::new(SYNTH)
+    let output = stub_router::registry_isolation::synth()
         .envs(router.envs())
         .arg("export-kicad")
         .arg(design())
@@ -610,7 +607,7 @@ fn a_plain_export_with_allow_incomplete_is_a_draft_not_a_failure() {
     let dir = scratch("plain_draft");
     let report_path = dir.join("verification.json");
     let router = stub_router::install(&dir);
-    let output = Command::new(SYNTH)
+    let output = stub_router::registry_isolation::synth()
         .envs(router.envs())
         .arg("export-kicad")
         .arg(design())
@@ -649,7 +646,7 @@ fn allow_incomplete_refuses_to_emit_fabrication_artifacts() {
     // board and only afterwards fail.
     let dir = scratch("draft_fab");
     let router = stub_router::install(&dir);
-    let output = Command::new(SYNTH)
+    let output = stub_router::registry_isolation::synth()
         .envs(router.envs())
         .arg("export-kicad")
         .arg(design())
@@ -681,7 +678,7 @@ mod release_gate {
         // the environment for both.
         let dir = scratch(&format!("check_{label}"));
         let router = stub_router::install(&dir);
-        let output = Command::new(SYNTH)
+        let output = stub_router::registry_isolation::synth()
             .envs(router.envs())
             .envs(non_empty_design_env())
             .arg("check")
@@ -783,7 +780,7 @@ exit 0"#
         let dir = scratch("gate_router_flag");
         let cli = stub(&dir, &clean_stub());
         let router = stub_router::install(&dir);
-        let output = Command::new(SYNTH)
+        let output = stub_router::registry_isolation::synth()
             .envs(router.envs())
             .envs(non_empty_design_env())
             .arg("check")
@@ -888,7 +885,7 @@ exit 0"#
         let dir = scratch("gate_text");
         let cli = stub(&dir, &drc_stub(UNCONNECTED));
         let router = stub_router::install(&dir);
-        let output = Command::new(SYNTH)
+        let output = stub_router::registry_isolation::synth()
             .envs(router.envs())
             .envs(non_empty_design_env())
             .arg("check")

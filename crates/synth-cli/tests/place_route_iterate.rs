@@ -12,9 +12,6 @@ mod stub_router;
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
-
-const SYNTH: &str = env!("CARGO_BIN_EXE_synth");
 
 fn scratch(label: &str) -> PathBuf {
     let dir =
@@ -54,7 +51,7 @@ fn run_export(
     extra: &[&str],
     router: &stub_router::StubRouter,
 ) -> std::process::Output {
-    Command::new(SYNTH)
+    stub_router::registry_isolation::synth()
         .envs(router.envs())
         .arg("export-kicad")
         .arg(design)

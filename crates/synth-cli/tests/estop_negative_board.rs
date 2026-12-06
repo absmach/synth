@@ -3,10 +3,13 @@
 //! SYN-410 claim gate: an unsupported claim fails before any artifact is
 //! written, the experimental variant warns, and the baseline validates.
 
+#[path = "support/registry_isolation.rs"]
+mod registry_isolation;
+
 use std::process::Command;
 
 fn synth() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_synth"))
+    registry_isolation::synth()
 }
 
 fn package() -> std::path::PathBuf {

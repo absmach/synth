@@ -1374,7 +1374,16 @@ label_side = "inside"
 
         let res = load_tiered(&global, &user, false).expect("tiered load succeeds");
         assert_eq!(res.warnings.len(), 1, "one shadow expected");
-        assert!(matches!(res.warnings[0], LoadWarning::Shadow { ref id, .. } if id == "rp2350"));
+        match &res.warnings[0] {
+            LoadWarning::Shadow { id, user_path } => {
+                assert_eq!(id, "rp2350");
+                assert_eq!(
+                    user_path,
+                    &user.join("rp2350.synth.toml"),
+                    "the warning must name the user file that shadows the shipped part"
+                );
+            }
+        }
         // User entry wins: pin name should be the override's `b`.
         let rp = res.registry.lookup("rp2350").expect("rp2350 present");
         assert_eq!(rp.pins[0].name, "b");

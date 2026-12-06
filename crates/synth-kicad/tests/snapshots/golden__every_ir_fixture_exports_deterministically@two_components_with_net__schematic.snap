@@ -1712,6 +1712,18 @@ expression: schematic
 		)
 		(uuid "c721b3ee-28a8-5329-a60c-968b770fc648")
 	)
+	(global_label
+		"net_0"
+		(shape output)
+		(at 99.06 44.45 0)
+		(effects
+			(font
+				(size 1.15 1.15)
+			)
+			(justify left)
+		)
+		(uuid "17f9aeb6-8243-557a-a5bf-9a6d217b053e")
+	)
 	(no_connect
 		(at 60.96 22.86)
 		(uuid "4a3b6dd4-2928-533d-b2bb-1f7f5f881e9d")
