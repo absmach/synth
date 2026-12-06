@@ -25,7 +25,7 @@ board "irrigation_controller" {
 
   // ---- A: power input, protection, buck -------------------------------------------------------
   group "POWER INPUT" color "#c2410c" {
-    component J1: connector "jst_ph_2pin" { placement_hint { edge: left priority: hard } }
+    component J1: connector "jst_ph_2pin_s2b" { placement_hint { edge: left priority: hard } }
     component F1: fuse "polyfuse_1r5a"
     component Q1: transistor "dmt6007lfg"
     component U_IDEAL: regulator "lm74700_q1" { placement_hint { near: "Q1" priority: hard } }
