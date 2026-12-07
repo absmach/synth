@@ -34,3 +34,5 @@ breakdown_test_current_ma = 5.0
 source = "authored"
 generator = "hand-written from the Diodes Incorporated BZT52C series datasheet"
 datasheet_url = "https://www.diodes.com/datasheet/download/BZT52Cxx.pdf"
+reviewed_by = "SYN-408"
+reviewed_at = "2026-12-07"
