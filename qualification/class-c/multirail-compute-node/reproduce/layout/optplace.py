@@ -8,7 +8,7 @@ def movable(ref):
     p=P[ref]
     if not p['cy'] or ref.startswith('TP') or ref.startswith('FID') or ref.startswith('H'): return False
     w=p['cy'][2]-p['cy'][0]; h=p['cy'][3]-p['cy'][1]
-    return max(w,h)<6.0 and (ref[0] in 'CRD' or ref.startswith('SW') is False and False)
+    return max(w,h)<6.0 and ref[0] in 'CRD'
 pos={r:(p['X'],p['Y'],p['rot']) for r,p in P.items()}
 def b_of(r,x=None,y=None,rt=None):
     X,Y,R=pos[r]; return box(P[r],X if x is None else x,Y if y is None else y,R if rt is None else rt)

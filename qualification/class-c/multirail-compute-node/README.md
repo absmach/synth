@@ -108,9 +108,9 @@ The floors are small compared with what the reviewers asked for (1 to 2 mm): an 
 | 3 mm component-to-edge setback | Not in `PROMPT.md` and not in the text of #331 (no "3 mm" in either). Measured on the board file: 20 courtyards are closer than 3 mm to the outline (`J1` 0.05, `J3` 0.73, `R6` 0.87, `R11` 0.89, `H2` 1.05, `C2` 1.15, `J4` 1.23, `U3` 1.30, `R15` 1.44, `R14` 1.46, `D8` 1.60, `R8` 1.69, `R12` 1.94, `R16` 2.07, `L1` 2.25, `D9` 2.56, `F1` 2.72, `J2` 2.73, `F2` 2.96, `C11` 2.97 mm); a 3 mm margin on all four sides leaves a 41 x 41 mm area for 78 courtyards (1132 mm2), which is 67 % fill against 51 % now, so it needs a larger board. |
 | Thermal vias and keepout in the Synth source | Synth has no thermal-via statement: the parser has no such keyword, so the 12 vias of `U1` are `[[vias]]` entries of the placement sidecar. `qualification/class-b/buck` does the same (six vias in its sidecar, its README line "Six thermal vias, where TI asks for at least 4 x 3"). The `hot_buck` keepout is declared in the source and exported as a rule area. |
 | Reviewer of registry parts | Every registry part of this design names a reviewer (the export log has no unverified-part warning); `tps2553` is not used here. |
-| JLCPCB DFM and BOM-matching run | The JLCPCB check is a web tool and was not run; Synth's own DFM check ran and its counts are in the Checks section. |
+| JLCPCB DFM and BOM-matching run | The JLCPCB check is a web tool and was not run; `F1` has no LCSC listing and stays a consigned part; Synth's own DFM check ran and its counts are in the Checks section. |
 | Independent PCB expert sign-off (#40) | Needs a person; none is recorded. |
-| `F1` LCSC number | Bourns MF-MSMF110/33X-2 is listed by DigiKey (33 V, 1.1 A hold, 1812); a search for it on LCSC found no entry, only the 6 V, 16 V and 24 V neighbours (C89647, C210834, C210835). The BOM row says "not sourced". |
+| `F1` is consigned | Bourns MF-MSMF110/33X (the `-2` suffix is tape and reel). The Bourns datasheet (mfmsmf.pdf) gives 33 V, 1.1 A hold, 2.2 A trip, 0.06 to 0.20 ohm and the 1812 (4532 mm) body. LCSC has no listing for it, so JLCPCB cannot assemble `F1` from stock: you consign it. A stocked option is Littelfuse 1812L110/33MR (LCSC C142747: 33 V, 1.1 A hold, 1.95 A trip) but it is not in the registry. |
 | Packaging step | The step that rewrites the model paths, hides labels and renders the images is a local script. The layout scripts (`mindist.py`, `limits.py`, `optplace.py`) are in `reproduce/layout/`. |
 
 ### Design figures
@@ -179,7 +179,7 @@ The floors are small compared with what the reviewers asked for (1 to 2 mm): an 
 | Buck output from USB         | The current `U1` can deliver at 3.79 V is not stated, because its efficiency curve was not read.           |
 | Thermal array                | The twelve vias (3 x 4) match the 4 x 3 count TI recommends; the effect on the junction temperature was not measured. |
 | Thermal array in the source  | The twelve vias are in the placement sidecar, not a Synth statement. No copper area per hot part is declared. |
-| Courtyard fill               | 50.9 % by courtyard bounding box of the parts (54.0 % with the mounting-hole keepouts), above the Class C target of 30 %; Synth's own fill metric was not re-run. |
+| Courtyard fill               | 51.3 % by courtyard bounding box of the parts (54.4 % with the mounting-hole keepouts), above the Class C target of 30 %; Synth's own fill metric was not re-run. |
 | Unused rails                 | The 1.8 V and 1.2 V rails carry no load on the board.                                                      |
 | Low-rail limits              | `U3` and `U4` exceed 125 C at their rated current; see the thermal rows in Design figures.                 |
 | Via rings                    | A 0.20 mm annular ring is not met by the 0.46/0.2 mm vias. |
