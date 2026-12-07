@@ -24,6 +24,18 @@ non-plated hole, existing tracks and vias, and the Edge.Cuts outline (at
 name; nothing is dropped silently. The board is written only when every pad
 escaped.
 
+With `--under-pad` (absmach/synth#432) the helper escapes the connector the
+other way: one via at the centre of every netted pad, with no stub, blind from
+the pad's layer to the deepest declared layer on that side of the board
+(F.Cu to In3.Cu for `layers "In2.Cu", "In3.Cu"`). That is via-in-pad, so the
+via is written filled and capped, and locked so the general router cannot move
+it. It is a stack of laser microvias, one per dielectric it crosses, so the
+board's own stackup must keep every one of those dielectrics no thicker than
+the drill (the 1:1 aspect ratio a laser via is sold at); a board that does not
+is refused rather than given a via no one can drill. The pad's own copper is
+the via's land; clearance to every other pad, via, track, hole and the edge is
+checked on every layer the via passes through, not only its two ends.
+
 The last line printed is the `JSON_SUMMARY:` ledger the routing helper reads,
 in bga_fanout's shape: `requested`, `escaped`, `failed`, `unescaped_nets`.
 """
@@ -94,9 +106,12 @@ def _balanced(text: str, start: int) -> int:
 def _children(block: str, head: str) -> list[str]:
     """Top-level child lists of `block` whose head is `head`."""
     out = []
-    i = 1
-    depth_one = block.index(" ", 1) if " " in block else len(block)
-    i = depth_one
+    # Skip only the head token. Its end is the first whitespace or paren, not
+    # the first space: KiCad writes `(stackup` and a newline, and the first
+    # space is then inside the first child, which was silently dropped (the
+    # F.Cu-In1.Cu dielectric of every stackup went unchecked).
+    head_token = re.match(r"\([^\s()]*", block)
+    i = head_token.end() if head_token else 1
     while i < len(block):
         if block[i] == "(":
             end = _balanced(block, i)
@@ -158,6 +173,10 @@ def parse_footprint(block: str) -> Footprint | None:
             number, name = int(net.group(1)), net.group(2)
         else:
             number, name = None, net.group(1)
+        if not name:
+            # `(net 0 "")` is KiCad's no-net: an unconnected pad has nothing
+            # to escape, and a via on it is copper with no net.
+            continue
         pad_at = _numbers(pad, "at")
         size = _numbers(pad, "size")
         layers = re.search(r'\(layers\s+"([FB])\.Cu"', pad)
@@ -228,6 +247,47 @@ class Escape:
     pad: Pad
     via: tuple[float, float]
     target: str
+    # Every copper layer the via touches, pad layer first. A dogbone microvia
+    # spans two adjacent layers; an under-pad blind via spans all of them down
+    # to its target.
+    span: tuple[str, ...] = ()
+    # Under the pad: no stub, and the pad itself is the via's land.
+    under_pad: bool = False
+
+    def layers(self) -> tuple[str, ...]:
+        return self.span or (self.pad.layer, self.target)
+
+
+def poured_nets(text: str, layer: str) -> set[str]:
+    """Nets with a copper zone on `layer`. A keepout zone has no net."""
+    nets: set[str] = set()
+    for match in re.finditer(r"\(zone\b", text):
+        block = text[match.start():_balanced(text, match.start())]
+        net = re.search(r'\(net_name "([^"]*)"\)', block) or re.search(
+            r'^\s*\(net "([^"]*)"\)', block, re.M)
+        layers = re.search(r'^\s*\(layers? ((?:"[^"]*"\s*)+)\)', block, re.M)
+        if net and net.group(1) and layers and f'"{layer}"' in layers.group(1):
+            nets.add(net.group(1))
+    return nets
+
+
+def plan_under_pad(fp: Footprint, span: tuple[str, ...], via_size: float, via_drill: float,
+                   clearance: float, poured: frozenset[str] = frozenset()
+                   ) -> tuple[list[Escape], list[str]]:
+    """One via at the centre of every netted pad, spanning `span`.
+
+    A pad on a net poured on its own layer (GND under the connector) is
+    connected by the pour, so it gets no via: #432 asks for one via per
+    signal pad, and a via in a ground pad only drills the pour.
+    """
+    pads = [p for p in fp.pads if p.net_name not in poured]
+    if not pads:
+        return [], ["(no netted SMD pads)"]
+    skewed = [p.name for p in pads if abs(p.angle - round(p.angle / 90.0) * 90.0) > 0.01]
+    if skewed:
+        return [], [f"{name}: pad is not at a right angle to the footprint" for name in skewed]
+    escapes = [Escape(p, (p.x, p.y), span[-1], span, under_pad=True) for p in pads]
+    return escapes, check(fp, escapes, via_size, via_drill, 0.0, clearance)
 
 
 def plan(fp: Footprint, target: str, via_size: float, via_drill: float,
@@ -275,11 +335,16 @@ def check(fp: Footprint, escapes: list[Escape], via_size: float, via_drill: floa
         for pad in fp.pads:
             rect = _rect(pad)
             gap = _segment_rect(e.via, e.via, rect)
+            # Under the pad, its own pad is the via's land: the drill is meant
+            # to be in it. Every other pad still keeps the drill out.
+            if e.under_pad and pad is e.pad:
+                continue
             if gap < drill_r:
                 bad.append(f"{e.pad.name}: via drill touches pad {pad.name}")
             elif pad.net_name != e.pad.net_name and gap - radius < clearance - 1e-9:
                 bad.append(f"{e.pad.name}: via {gap - radius:.3f} mm from pad {pad.name}")
-            if pad.net_name != e.pad.net_name and _segment_rect(*stub, rect) - half < clearance - 1e-9:
+            if (not e.under_pad and pad.net_name != e.pad.net_name
+                    and _segment_rect(*stub, rect) - half < clearance - 1e-9):
                 bad.append(f"{e.pad.name}: stub too close to pad {pad.name}")
         for other in escapes:
             if other is e or other.pad.net_name == e.pad.net_name:
@@ -287,6 +352,8 @@ def check(fp: Footprint, escapes: list[Escape], via_size: float, via_drill: floa
             centres = math.dist(e.via, other.via)
             if centres - 2 * radius < clearance - 1e-9:
                 bad.append(f"{e.pad.name}: via {centres - 2 * radius:.3f} mm from via of {other.pad.name}")
+            if other.under_pad:
+                continue
             other_stub = ((other.pad.x, other.pad.y), other.via)
             if _point_segment(*e.via, *other_stub[0], *other_stub[1]) - radius - half < clearance - 1e-9:
                 bad.append(f"{e.pad.name}: via too close to the stub of {other.pad.name}")
@@ -312,6 +379,75 @@ def adjacent_layer(pad_layer: str, stack: list[str]) -> str | None:
     if pad_layer not in stack or len(stack) < 3:
         return None
     return stack[1] if stack.index(pad_layer) == 0 else stack[-2]
+
+
+def blind_span(pad_layer: str, declared: list[str], stack: list[str]) -> tuple[str, ...] | None:
+    """The layers a blind via from `pad_layer` crosses to reach the deepest
+    declared layer, pad layer first; `None` when none is declared on the inner
+    side of the pad (a blind via from F.Cu cannot reach B.Cu)."""
+    if pad_layer not in stack or len(stack) < 3:
+        return None
+    top = stack.index(pad_layer) == 0
+    inner = stack[1:-1]
+    reachable = [l for l in declared if l in inner]
+    if not reachable:
+        return None
+    if top:
+        deepest = max(stack.index(l) for l in reachable)
+        return tuple(stack[:deepest + 1])
+    deepest = min(stack.index(l) for l in reachable)
+    return tuple(reversed(stack[deepest:]))
+
+
+def dielectrics(text: str) -> list[tuple[str, str, float]] | None:
+    """(upper copper, lower copper, thickness mm) for each dielectric in the
+    board's stackup, top to bottom, or `None` when the board declares none."""
+    match = re.search(r"\(stackup\s", text)
+    if not match:
+        return None
+    block = text[match.start():_balanced(text, match.start())]
+    out: list[tuple[str, str, float]] = []
+    above: str | None = None
+    pending = 0.0
+    for layer in _children(block, "layer"):
+        name = re.match(r'\(layer\s+"([^"]+)"', layer)
+        if not name:
+            continue
+        if name.group(1).endswith(".Cu"):
+            if above is not None and pending:
+                out.append((above, name.group(1), pending))
+            above, pending = name.group(1), 0.0
+        elif name.group(1).startswith("dielectric"):
+            # One dielectric may be several sublayers; their thicknesses add.
+            pending += sum(float(t) for t in re.findall(r"\(thickness\s+([\d.]+)", layer))
+    return out or None
+
+
+def aspect_violations(text: str, span: tuple[str, ...], drill: float) -> list[str]:
+    """Why a stacked laser via over `span` cannot be drilled: a dielectric it
+    crosses that is thicker than its drill (each step is drilled through one,
+    at no more than 1:1), or one whose thickness the board does not declare.
+
+    This fails closed. A board with no stackup, or whose stackup leaves out a
+    step the via crosses, gives no thickness to check the 1:1 limit against,
+    so the step is refused rather than assumed thin enough
+    (absmach/synth#574 review)."""
+    stack = dielectrics(text)
+    if stack is None:
+        return [f"the board declares no stackup, so the {span[0]}-{span[-1]} blind via's "
+                f"dielectric spans cannot be checked against the {drill:.3f} mm laser "
+                f"drill (1:1)"]
+    thickness = {frozenset((a, b)): t for a, b, t in stack}
+    out = []
+    for a, b in zip(span, span[1:]):
+        t = thickness.get(frozenset((a, b)))
+        if t is None:
+            out.append(f"the stackup declares no dielectric between {a} and {b}, so that "
+                       f"step cannot be checked against the {drill:.3f} mm laser drill (1:1)")
+        elif t > drill + 1e-9:
+            out.append(f"{a}-{b} is {t:.3f} mm thick, over the {drill:.3f} mm laser "
+                       f"drill (1:1)")
+    return out
 
 
 @dataclass
@@ -437,14 +573,14 @@ def check_board(fp: Footprint, escapes: list[Escape], obstacles: list[Obstacle],
     for e in escapes:
         via = to_board(fp, *e.via)
         stub = (to_board(fp, e.pad.x, e.pad.y), via)
-        span = {e.pad.layer, e.target}
+        span = set(e.layers())
         for obstacle in obstacles:
             if obstacle.net is not None and obstacle.net == e.pad.net_name:
                 continue
             edge = obstacle.what == "board edge"
             need = edge_clearance if edge else clearance
             on_via = obstacle.layers is None or bool(obstacle.layers & span)
-            on_stub = obstacle.layers is None or e.pad.layer in obstacle.layers
+            on_stub = not e.under_pad and (obstacle.layers is None or e.pad.layer in obstacle.layers)
             if obstacle.rect is not None:
                 via_gap = _segment_rect(via, via, obstacle.rect) - radius
                 stub_gap = _segment_rect(*stub, obstacle.rect) - half
@@ -469,6 +605,15 @@ def copper(fp: Footprint, escapes: list[Escape], via_size: float, via_drill: flo
     for e in escapes:
         start = to_board(fp, e.pad.x, e.pad.y)
         end = to_board(fp, *e.via)
+        if e.under_pad:
+            # In the pad, so filled and capped (IPC-4761 type VII); locked so
+            # the general router meets it as finished copper.
+            out.append(
+                f'\t(via blind (at {end[0]:.4f} {end[1]:.4f}) (size {via_size}) (drill {via_drill}) '
+                f'(layers "{e.layers()[0]}" "{e.layers()[-1]}") (locked yes) (capping yes) '
+                f'(filling yes) {_net(e.pad)} (uuid "{uuid.uuid4()}"))'
+            )
+            continue
         out.append(
             f'\t(segment (start {start[0]:.4f} {start[1]:.4f}) (end {end[0]:.4f} {end[1]:.4f}) '
             f'(width {stub_width}) (layer "{e.pad.layer}") {_net(e.pad)} (uuid "{uuid.uuid4()}"))'
@@ -493,6 +638,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--clearance", type=float, default=0.1)
     parser.add_argument("--edge-clearance", type=float, default=0.3,
                         help="copper to Edge.Cuts, mm")
+    parser.add_argument("--under-pad", action="store_true",
+                        help="a filled, capped blind via at each pad centre, down to "
+                        "the deepest declared layer, instead of a dogbone")
     args = parser.parse_args(argv)
 
     def summary(requested: int, escaped: int, failed: list[str]) -> None:
@@ -520,6 +668,48 @@ def main(argv: list[str] | None = None) -> int:
     # The board's own stack decides the neighbour. A board file without a
     # layer table can only be read as F.Cu over In1.Cu.
     stack = copper_stack(text) or ["F.Cu", "In1.Cu"]
+    if args.under_pad:
+        span = blind_span(outer[0], args.layers, stack)
+        if span is None:
+            print(f"error: cannot escape {args.component} under-pad: none of the escape's "
+                  f"layers ({', '.join(args.layers)}) is an inner layer a blind via from "
+                  f"{outer[0]} can reach", file=sys.stderr)
+            summary(len(fp.pads), 0, [p.net_name for p in fp.pads] or [args.component])
+            return ESCAPE_FAILED
+        thick = aspect_violations(text, span, args.via_drill)
+        if thick:
+            for reason in thick:
+                print(f"error: cannot escape {args.component} under-pad: {reason}",
+                      file=sys.stderr)
+            summary(len(fp.pads), 0, [p.net_name for p in fp.pads])
+            return ESCAPE_FAILED
+        poured = frozenset(poured_nets(text, outer[0]))
+        escapes, bad = plan_under_pad(fp, span, args.via_size, args.via_drill, args.clearance,
+                                      poured)
+        if escapes and not bad:
+            bad = check_board(fp, escapes, board_obstacles(text, (start, end)), args.via_size,
+                              0.0, args.clearance, args.edge_clearance)
+        if bad or not escapes:
+            for reason in bad:
+                print(f"error: cannot escape {args.component} pad {reason}", file=sys.stderr)
+            failed_pads = sorted({reason.split(":")[0] for reason in bad}) or [args.component]
+            summary(len(fp.pads), 0, [
+                next((p.net_name for p in fp.pads if p.name == name), name)
+                for name in failed_pads
+            ])
+            return ESCAPE_FAILED
+        body = copper(fp, escapes, args.via_size, args.via_drill, 0.0)
+        close = text.rstrip().rfind(")")
+        args.output.write_text(text[:close].rstrip() + "\n" + body + "\n)\n")
+        nets = len({e.pad.net_name for e in escapes})
+        skipped = sorted({p.net_name for p in fp.pads if p.net_name in poured})
+        print(f"under-pad escape placed {len(escapes)} blind via(s) {span[0]}-{span[-1]} "
+              f"in the pads of {args.component} ({nets} net(s)); poured on {outer[0]}, "
+              f"no via: {', '.join(skipped) or 'none'}")
+        # The ledger counts nets, the unit the routing helper checks the
+        # board's new copper against: a net on two pads gains copper once.
+        summary(nets, nets, [])
+        return 0
     target = adjacent_layer(outer[0], stack) if len(stack) >= 3 else (
         "In1.Cu" if outer[0] == "F.Cu" else None)
     # The pad side may be left out of the declared list; the rest are the
