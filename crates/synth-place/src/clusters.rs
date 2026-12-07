@@ -54,7 +54,7 @@ const WANTED_GAP_MM: f64 = 3.0;
 pub(crate) fn tighten_groups(
     board: &Board,
     placement: &mut Placement,
-    frozen: &[bool],
+    pinned: &[bool],
     sizes: &HashMap<ComponentId, (f64, f64)>,
     usable: Rect,
 ) -> (usize, usize) {
@@ -65,7 +65,7 @@ pub(crate) fn tighten_groups(
         let (gap, counts) = tighten_with(
             board,
             placement,
-            frozen,
+            pinned,
             sizes,
             usable,
             net_max,
@@ -82,7 +82,7 @@ pub(crate) fn tighten_groups(
     let (gap, chosen, counts) = best.expect("SETTINGS is not empty");
     eprintln!("REPLACE clusters: kept the setting with gap {gap:.1} mm");
     *placement = chosen;
-    let snapped = snap_decoupling(board, placement, sizes, usable);
+    let snapped = snap_decoupling(board, placement, pinned, sizes, usable);
     if snapped > 0 {
         eprintln!("REPLACE clusters: {snapped} decoupling capacitors moved beside their IC");
     }
@@ -97,6 +97,7 @@ const DECOUPLING_REACH_MM: f64 = 5.0;
 fn snap_decoupling(
     board: &Board,
     placement: &mut Placement,
+    pinned: &[bool],
     sizes: &HashMap<ComponentId, (f64, f64)>,
     usable: Rect,
 ) -> usize {
@@ -149,6 +150,9 @@ fn snap_decoupling(
             continue;
         }
         for &cap in on_net.iter().filter(|&&i| kind_of(i) == "capacitor") {
+            if pinned.get(cap).copied().unwrap_or(false) {
+                continue;
+            }
             let rc = rect_of(&placement.components[cap]);
             let near = |ic: usize, r: &Rect| gap_nm(r, &rect_of(&placement.components[ic]));
             if ics.iter().any(|&ic| near(ic, &rc) <= reach) {
@@ -207,7 +211,7 @@ fn snap_decoupling(
 fn tighten_with(
     board: &Board,
     placement: &mut Placement,
-    frozen: &[bool],
+    pinned: &[bool],
     sizes: &HashMap<ComponentId, (f64, f64)>,
     usable: Rect,
     net_max: usize,
@@ -229,13 +233,13 @@ fn tighten_with(
         .iter()
         .enumerate()
         .map(|(i, p)| {
-            // Frozen parts are the symmetry pins and the anchored kinds; the kinds
-            // are excluded below, and a pinned leg moves as one cluster.
-            let _ = (i, frozen);
-            board.component(p.id).is_some_and(|c| {
-                !matches!(c.kind.as_str(), "connector" | "jack" | "mounting_hole")
-                    && c.placement_hint.is_none()
-            })
+            // A part the author pinned with a hard sidecar entry never moves,
+            // and neither do the anchored kinds.
+            !pinned.get(i).copied().unwrap_or(false)
+                && board.component(p.id).is_some_and(|c| {
+                    !matches!(c.kind.as_str(), "connector" | "jack" | "mounting_hole")
+                        && c.placement_hint.is_none()
+                })
         })
         .collect();
     let is_passive = |id: ComponentId| {

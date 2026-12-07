@@ -43,6 +43,7 @@ pub(crate) fn level_neighbours(
     board: &Board,
     placement: &mut Placement,
     frozen: &[bool],
+    pinned: &[bool],
     sizes: &HashMap<ComponentId, (f64, f64)>,
     usable: Rect,
     large: bool,
@@ -70,7 +71,8 @@ pub(crate) fn level_neighbours(
             let (w, h) = size_of(p.id);
             // The twin row's pin is a solver anchor; the dock has moved those
             // parts since, so the large pass may level them too.
-            (large || !frozen.get(*i).copied().unwrap_or(false))
+            !pinned.get(*i).copied().unwrap_or(false)
+                && (large || !frozen.get(*i).copied().unwrap_or(false))
                 && ((w * h < SMALL_MM2) != large)
                 && board.component(p.id).is_some_and(|c| {
                     matches!(c.kind.as_str(), "resistor" | "capacitor" | "diode")
@@ -232,6 +234,7 @@ pub(crate) fn level_neighbours(
 pub(crate) fn clamp_inside(
     board: &Board,
     placement: &mut Placement,
+    pinned: &[bool],
     sizes: &HashMap<ComponentId, (f64, f64)>,
     outline: Rect,
 ) -> usize {
@@ -252,7 +255,7 @@ pub(crate) fn clamp_inside(
                 !matches!(c.kind.as_str(), "connector" | "jack" | "mounting_hole")
                     && c.placement_hint.is_none()
             });
-        if !free {
+        if !free || pinned.get(i).copied().unwrap_or(false) {
             continue;
         }
         let r = rect_of(&placement.components[i]);

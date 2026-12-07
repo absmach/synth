@@ -210,3 +210,51 @@ fn the_tight_declared_outline_is_held_too() {
         "the outline grew past the declared size"
     );
 }
+
+/// Parts a hard sidecar entry pins keep their origin through the finishing
+/// passes: the clusters, the clamp and the levelling must route around them.
+#[test]
+fn hard_pinned_parts_do_not_move_in_the_finishing_passes() {
+    let board = tuned_board("64mm x 36mm");
+    let (start, fell_back) = synth_place::place_with_replace(&board).expect("replace places");
+    assert!(!fell_back, "RePlAce fell back to the default path");
+
+    let mut free = start.clone();
+    synth_place::finish_outline(&board, &mut free);
+    synth_place::finish_layout(&board, &mut free);
+    let pinned: std::collections::HashSet<_> = start
+        .components
+        .iter()
+        .filter(|before| {
+            let kind = board.component(before.id).map_or("", |c| c.kind.as_str());
+            !matches!(kind, "connector" | "jack" | "mounting_hole")
+                && free
+                    .components
+                    .iter()
+                    .any(|after| after.id == before.id && after.center != before.center)
+        })
+        .map(|before| before.id)
+        .collect();
+    assert!(
+        pinned.len() >= 5,
+        "the unpinned finish should move parts, moved {}",
+        pinned.len()
+    );
+
+    let mut held = start.clone();
+    synth_place::finish_outline_pinned(&board, &mut held, &pinned);
+    synth_place::finish_layout_pinned(&board, &mut held, &pinned);
+    for before in start.components.iter().filter(|p| pinned.contains(&p.id)) {
+        let after = held
+            .components
+            .iter()
+            .find(|p| p.id == before.id)
+            .expect("part kept");
+        assert_eq!(
+            (after.center, after.rotation),
+            (before.center, before.rotation),
+            "{:?} moved although a hard sidecar entry pins it",
+            before.id
+        );
+    }
+}
