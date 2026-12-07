@@ -789,6 +789,12 @@ impl SilkShape {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Footprint {
     pub reference: String,
+    /// The footprint's `Value` property: the symbol value the schematic
+    /// carries (`10k`, an IC's part name). Empty when it declares none.
+    pub value: String,
+    /// Every `(property "Name" "Value")` on the footprint, by name. Import
+    /// reads LCSC and MPN from here; DRC ignores the rest.
+    pub properties: BTreeMap<String, String>,
     pub lib_id: String,
     pub at: Point,
     pub layer: String,
@@ -1703,78 +1709,19 @@ fn parse_footprint(node: &Node) -> Footprint {
 
     let pads = node
         .find_all("pad")
-        .filter_map(|pad| {
-            let number = pad.body().first().and_then(Node::as_str)?.to_string();
-            let kind = pad
-                .body()
-                .get(1)
-                .and_then(Node::as_str)
-                .unwrap_or("")
-                .to_string();
-            let shape = pad
-                .body()
-                .get(2)
-                .and_then(Node::as_str)
-                .unwrap_or("")
-                .to_string();
-            let local = parse_point(pad, "at").unwrap_or_default();
-            let angle_deg = pad
-                .find("at")
-                .and_then(|n| n.body().get(2).and_then(Node::as_str))
-                .and_then(|s| s.parse::<f64>().ok())
-                .unwrap_or(0.0);
-            let corner_ratio = pad
-                .find("roundrect_rratio")
-                .and_then(|n| n.body().first().and_then(Node::as_str))
-                .and_then(|s| s.parse::<f64>().ok())
-                .unwrap_or(if shape == "roundrect" {
-                    KICAD_DEFAULT_ROUNDRECT_RATIO
-                } else {
-                    0.0
-                });
-            let size_nm = pad_size_nm(pad);
-            let bbox = match shape.as_str() {
-                "custom" => custom_pad_bbox(pad, size_nm),
-                // The wide end's corners reach `rect_delta / 2` past `size / 2`;
-                // KiCad's rect_delta.y widens the pad in X and .x heightens it in Y.
-                "trapezoid" => {
-                    let d = parse_point(pad, "rect_delta").unwrap_or_default();
-                    Some(((0, 0), widened_nm(size_nm, d)))
-                }
-                _ => None,
-            };
-            let layers = pad.layer_names();
-            let (net, net_name) = match pad.net_binding("net") {
-                Some((code, name)) => (code.and_then(|c| u32::try_from(c).ok()), name),
-                None => (None, None),
-            };
-            Some(Pad {
-                footprint: String::new(),
-                number,
-                kind,
-                shape,
-                at: to_board(local),
-                size_nm,
-                angle_deg,
-                corner_ratio,
-                drill_nm: pad_drill_nm(pad),
-                drill_offset_nm: pad_drill_offset_nm(pad),
-                solder_mask_margin_nm: solder_mask_margin_nm(node, pad),
-                kept_off_zones: kept_off_zones(node, pad),
-                bbox,
-                layers,
-                net,
-                net_name,
-            })
-        })
+        .filter_map(|pad| parse_pad(pad, node, to_board))
         .collect();
 
     let silk = footprint_silk(node, to_board);
 
     let reference = node.property("Reference").unwrap_or_default().to_string();
+    let value = node.property("Value").unwrap_or_default().to_string();
+    let properties = Footprint::properties_of(node);
 
     Footprint {
         reference,
+        value,
+        properties,
         lib_id,
         at,
         layer,
@@ -1787,7 +1734,88 @@ fn parse_footprint(node: &Node) -> Footprint {
     .with_pad_references()
 }
 
+/// One `(pad …)` of `footprint`, in board coordinates.
+fn parse_pad(pad: &Node, footprint: &Node, to_board: impl Fn(Point) -> Point) -> Option<Pad> {
+    let number = pad.body().first().and_then(Node::as_str)?.to_string();
+    let kind = pad
+        .body()
+        .get(1)
+        .and_then(Node::as_str)
+        .unwrap_or("")
+        .to_string();
+    let shape = pad
+        .body()
+        .get(2)
+        .and_then(Node::as_str)
+        .unwrap_or("")
+        .to_string();
+    let local = parse_point(pad, "at").unwrap_or_default();
+    let angle_deg = pad
+        .find("at")
+        .and_then(|n| n.body().get(2).and_then(Node::as_str))
+        .and_then(|s| s.parse::<f64>().ok())
+        .unwrap_or(0.0);
+    let corner_ratio = pad
+        .find("roundrect_rratio")
+        .and_then(|n| n.body().first().and_then(Node::as_str))
+        .and_then(|s| s.parse::<f64>().ok())
+        .unwrap_or(if shape == "roundrect" {
+            KICAD_DEFAULT_ROUNDRECT_RATIO
+        } else {
+            0.0
+        });
+    let size_nm = pad_size_nm(pad);
+    let bbox = match shape.as_str() {
+        "custom" => custom_pad_bbox(pad, size_nm),
+        // The wide end's corners reach `rect_delta / 2` past `size / 2`;
+        // KiCad's rect_delta.y widens the pad in X and .x heightens it in Y.
+        "trapezoid" => {
+            let d = parse_point(pad, "rect_delta").unwrap_or_default();
+            Some(((0, 0), widened_nm(size_nm, d)))
+        }
+        _ => None,
+    };
+    let layers = pad.layer_names();
+    let (net, net_name) = match pad.net_binding("net") {
+        Some((code, name)) => (code.and_then(|c| u32::try_from(c).ok()), name),
+        None => (None, None),
+    };
+    Some(Pad {
+        footprint: String::new(),
+        number,
+        kind,
+        shape,
+        at: to_board(local),
+        size_nm,
+        angle_deg,
+        corner_ratio,
+        drill_nm: pad_drill_nm(pad),
+        drill_offset_nm: pad_drill_offset_nm(pad),
+        solder_mask_margin_nm: solder_mask_margin_nm(footprint, pad),
+        kept_off_zones: kept_off_zones(footprint, pad),
+        bbox,
+        layers,
+        net,
+        net_name,
+    })
+}
+
 impl Footprint {
+    /// Every `(property "Name" "Value")` on the footprint, by name.
+    fn properties_of(node: &Node) -> BTreeMap<String, String> {
+        node.find_all("property")
+            .filter_map(|property| {
+                let name = property.body().first().and_then(Node::as_str)?;
+                let value = property
+                    .body()
+                    .get(1)
+                    .and_then(Node::as_str)
+                    .unwrap_or_default();
+                Some((name.to_string(), value.to_string()))
+            })
+            .collect()
+    }
+
     /// Stamp the owning reference onto each pad.
     #[must_use]
     fn with_pad_references(mut self) -> Self {

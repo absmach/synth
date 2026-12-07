@@ -752,6 +752,12 @@ enum Command {
         user_registry: Option<PathBuf>,
     },
 
+    /// Import an existing KiCad project into Synth source.
+    Import {
+        #[command(subcommand)]
+        cmd: ImportCommand,
+    },
+
     /// Install Synth's design-review and design-build agents and skills.
     Init {
         /// Agent/skill directory family to write.
@@ -882,6 +888,39 @@ enum RegistryCommand {
         /// instead of generating one.
         #[arg(long, value_name = "FILE", conflicts_with = "output")]
         verify: Option<PathBuf>,
+    },
+}
+
+/// Subcommands of `synth import`.
+#[derive(Debug, Subcommand)]
+enum ImportCommand {
+    /// Import a KiCad board into a Synth project directory.
+    ///
+    /// The `.kicad_pcb` is required. Every footprint is matched to a registry
+    /// part; a part the registry does not know is generated unverified. The
+    /// output directory must be empty or absent: an existing project is never
+    /// overwritten.
+    Kicad {
+        /// Path to the `.kicad_pcb` file.
+        board: PathBuf,
+
+        /// Directory to write the Synth project into (empty or absent).
+        #[arg(long, short, value_name = "DIR")]
+        out: PathBuf,
+
+        /// Path to the Tier-1 registry `parts` directory. Defaults to the
+        /// checkout's `registry/parts`, then the embedded seed registry.
+        #[arg(long, value_name = "DIR")]
+        registry: Option<PathBuf>,
+
+        /// Path to the Tier-2 (per-user) registry directory for generated parts.
+        #[arg(long, value_name = "DIR")]
+        user_registry: Option<PathBuf>,
+
+        /// Print the import report as JSON, the same document the MCP tool
+        /// returns.
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -1311,6 +1350,21 @@ fn main() -> ExitCode {
             place_route_budget_secs,
             dfm_gate,
         ),
+        Command::Import { cmd } => match cmd {
+            ImportCommand::Kicad {
+                board,
+                out,
+                registry,
+                user_registry,
+                json,
+            } => import_kicad_board(
+                &board,
+                &out,
+                registry.as_deref(),
+                user_registry.as_deref(),
+                json,
+            ),
+        },
         Command::Fix {
             input,
             registry,
@@ -3547,6 +3601,53 @@ fn infer_kind(lib_id: &str) -> &'static str {
     } else {
         "ic"
     }
+}
+
+/// `synth import kicad <board> --out <dir>`.
+///
+/// Thin by design: registry resolution is the only thing this surface adds.
+/// The whole import is `synth_kicad::import_kicad_project`, which the MCP tool
+/// `synth_import_project` calls too.
+fn import_kicad_board(
+    board: &Path,
+    out: &Path,
+    registry: Option<&Path>,
+    user_registry: Option<&Path>,
+    json: bool,
+) -> anyhow::Result<u8> {
+    let registry = load_registry_strict(registry, user_registry, false)
+        .ok_or_else(|| anyhow::anyhow!("component registry could not be loaded"))?;
+    let user = user_registry
+        .map(PathBuf::from)
+        .or_else(synth_registry::user_registry_dir);
+    let report = synth_kicad::import_kicad_project(&synth_kicad::ProjectImportRequest {
+        board,
+        out_dir: out,
+        registry: &registry,
+        user_registry: user.as_deref(),
+    })?;
+
+    if json {
+        println!("{}", serde_json::to_string_pretty(&report)?);
+    } else {
+        println!(
+            "imported {} parts ({} matched, {} generated), {} nets, {} layers -> {}",
+            report.parts.len(),
+            report.parts_matched,
+            report.parts_generated,
+            report.nets,
+            report.layers,
+            report.source_path
+        );
+        println!("report: {}", report.report_path);
+        if !report.skipped.is_empty() {
+            println!(
+                "{} item(s) were not imported exactly; see the report.",
+                report.skipped.len()
+            );
+        }
+    }
+    Ok(EXIT_SUCCESS)
 }
 
 /// `synth part import kicad <lib_id>` (Phase 15, R15.5).

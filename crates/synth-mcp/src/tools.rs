@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use synth_diagnostics::{Gate, GateReport};
 use synth_supply::Distributor;
 
-use crate::outcome::{Outcome, refusal, write_verified};
+use crate::outcome::{Outcome, hash_written, refusal, write_verified};
 
 thread_local! {
     /// Test-only override for the ngspice binary. The MCP schema deliberately
@@ -596,6 +596,20 @@ pub fn list_tools() -> Vec<McpToolInfo> {
             }),
         },
         McpToolInfo {
+            name: "synth_import_project".into(),
+            description: "Import an existing KiCad board into a Synth project directory. Reads the `.kicad_pcb` through the same read-only reader DRC uses, matches every footprint to a registry part (LCSC number, then MPN, then footprint plus value, then footprint), and writes `<board>.synth` source plus `<board>.import-report.json` naming every part, every match and everything the import skipped. A footprint the registry does not know is reported as a generated, unverified part. `out_dir` must be empty or absent: the import never overwrites work. A file that is not a readable KiCad board is refused with E-SYNTH-IMPORT-001, never imported as an empty board.".into(),
+            input_schema: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "board_path":    { "type": "string", "description": "Path to the `.kicad_pcb` to import (required)" },
+                    "out_dir":       { "type": "string", "description": "Directory to write the Synth project into; must be empty or absent (required)" },
+                    "registry_path": { "type": "string", "description": "Optional custom Tier-1 component registry path" },
+                    "user_registry": { "type": "string", "description": "Tier-2 registry directory for generated parts (defaults to SYNTH_USER_REGISTRY_DIR, then <out_dir>/parts)" }
+                },
+                "required": ["board_path", "out_dir"]
+            }),
+        },
+        McpToolInfo {
             name: "synth_search_registry_vector".into(),
             description: "Search the Synth component registry using natural language intent via 384-D dense semantic vector embeddings. Returns similarity-ranked parts matching free-form natural language prompts.".into(),
             input_schema: serde_json::json!({
@@ -890,6 +904,7 @@ fn dispatch_tool(
         "synth_evaluate_thermal_si" => execute_evaluate_thermal_si(args),
         "synth_cloud_mcp_endpoint" => execute_cloud_mcp_endpoint(args),
         "synth_import_part" => execute_import_part(args, default_registry),
+        "synth_import_project" => execute_import_project(args, default_registry),
         "synth_author_part" => execute_author_part(args, default_registry),
         "synth_search_registry_web" => execute_search_registry_web(args, default_registry),
         "synth_export_multiboard" => execute_export_multiboard(args),
@@ -6080,6 +6095,54 @@ type PlannedWrite = (&'static str, PathBuf, String);
 /// and measured before anything touches the registry; a failure there is a
 /// refusal with nothing written. The planned files are then written
 /// atomically in order, and a failure part-way reports exactly which landed.
+/// Import a KiCad board into a Synth project. The whole import is
+/// `synth_kicad::import_kicad_project`; this function only resolves the
+/// registry and reports the files it wrote.
+fn execute_import_project(args: &Value, default_registry: Option<&Path>) -> Result<Value, String> {
+    let board = args["board_path"].as_str().ok_or_else(|| {
+        refusal(
+            Some("board_path"),
+            "Missing required parameter 'board_path'",
+        )
+    })?;
+    let out_dir = args["out_dir"].as_str().ok_or_else(|| {
+        refusal(
+            Some("out_dir"),
+            "Missing required parameter 'out_dir' (an empty or absent directory)",
+        )
+    })?;
+    let registry = load_registry_tiered(args, default_registry)
+        .map_err(|e| refusal(Some("registry_path"), format!("Registry error: {e}")))?;
+    let user_registry = resolve_user_registry_opt(args);
+    let request = synth_kicad::ProjectImportRequest {
+        board: Path::new(board),
+        out_dir: Path::new(out_dir),
+        registry: &registry,
+        user_registry: user_registry.as_deref(),
+    };
+    let report = synth_kicad::import_kicad_project(&request).map_err(|e| {
+        let field = match &e {
+            synth_kicad::ProjectImportError::OutputNotEmpty { .. } => "out_dir",
+            synth_kicad::ProjectImportError::UnmatchedPart { .. } => "registry_path",
+            _ => "board_path",
+        };
+        refusal(Some(field), e.to_string())
+    })?;
+
+    let mut value =
+        serde_json::to_value(&report).map_err(|e| format!("cannot serialise the report: {e}"))?;
+    let mut outcome = Outcome::new();
+    for path in &report.files_written {
+        match hash_written(Path::new(path)) {
+            Ok(written) => outcome.wrote(written),
+            Err(e) => outcome.fail(serde_json::json!({ "path": path }), e),
+        }
+    }
+    outcome.apply(serde_json::json!({ "item": "kicad_project" }));
+    value["outcome"] = outcome.finish().to_value();
+    Ok(value)
+}
+
 fn execute_import_part(args: &Value, _default_registry: Option<&Path>) -> Result<Value, String> {
     let source = args["source"].as_str().unwrap_or("lcsc");
     let user_dir = resolve_user_registry(args).map_err(|e| refusal(Some("user_registry"), e))?;
@@ -7534,6 +7597,165 @@ electrical_type = "input"
         .expect("describe_placement should return a report");
         assert!(result["fitness"]["metrics"].is_array(), "{result}");
         assert!(result["fitness"]["score"].is_number(), "{result}");
+    }
+}
+
+/// `synth_import_project`: the one seam for the KiCad project import. Every
+/// test imports a real `.kicad_pcb` and judges the result by the file a
+/// normal export produces, not by the importer's internals.
+#[cfg(test)]
+mod import_project_tests {
+    use super::*;
+    use serde_json::json;
+    use std::collections::BTreeMap;
+    use synth_drc::pcb_read::PcbBoard;
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "synth_mcp_import_project_{name}_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn repo() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    }
+
+    fn fixture(name: &str) -> PathBuf {
+        repo().join("fixtures/kicad-import").join(name)
+    }
+
+    /// `(refdes, pad number) -> net name` for every pad on a board.
+    fn pad_nets(path: &Path) -> BTreeMap<(String, String), String> {
+        let text = std::fs::read_to_string(path).expect("the board reads");
+        let board = PcbBoard::parse(&text).expect("the board parses");
+        let mut out = BTreeMap::new();
+        for footprint in &board.footprints {
+            for pad in &footprint.pads {
+                out.insert(
+                    (footprint.reference.clone(), pad.number.clone()),
+                    pad.net_name.clone().unwrap_or_default(),
+                );
+            }
+        }
+        out
+    }
+
+    fn refdes(path: &Path) -> Vec<String> {
+        let text = std::fs::read_to_string(path).expect("the board reads");
+        PcbBoard::parse(&text)
+            .expect("the board parses")
+            .references()
+    }
+
+    #[test]
+    fn an_imported_board_exports_its_refdes_and_pad_nets_unchanged() {
+        let board = fixture("led.kicad_pcb");
+        let out = scratch("round_trip");
+        let registry = repo().join("registry/parts");
+        let user = out.join("user");
+        let imported = call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": board.to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+                "user_registry": user.to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("the import should succeed");
+        assert_eq!(imported["status"], "imported", "{imported}");
+        assert_eq!(imported["parts_matched"], 2, "{imported}");
+        assert_eq!(imported["parts_generated"], 0, "{imported}");
+
+        let source = out.join("led.synth");
+        assert!(source.is_file(), "the source is written");
+
+        let exported_dir = scratch("round_trip_export");
+        let exported = call_tool(
+            "synth_export",
+            &json!({
+                "file_path": source.to_str().unwrap(),
+                "out_dir": exported_dir.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+                "user_registry": user.to_str().unwrap(),
+                "allow_incomplete": true,
+            }),
+            None,
+        )
+        .expect("the imported source should export");
+        let pcb = exported["pcb_path"]
+            .as_str()
+            .expect("the export names its board");
+        assert_eq!(refdes(&board), refdes(Path::new(pcb)));
+        assert_eq!(pad_nets(&board), pad_nets(Path::new(pcb)));
+    }
+
+    #[test]
+    fn a_malformed_board_is_refused_and_writes_nothing() {
+        let dir = scratch("malformed");
+        let board = dir.join("broken.kicad_pcb");
+        std::fs::write(&board, "(kicad_pcb (unbalanced").unwrap();
+        let out = dir.join("out");
+        let refused = call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": board.to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect_err("a malformed board is refused");
+        assert!(refused.contains("E-SYNTH-IMPORT-001"), "{refused}");
+        assert!(!out.exists(), "nothing is written for a refused import");
+    }
+
+    #[test]
+    fn a_file_that_is_not_a_pcb_is_refused() {
+        let dir = scratch("not_a_pcb");
+        let board = dir.join("design.kicad_pcb");
+        std::fs::write(&board, "(kicad_sch (version 20240108))").unwrap();
+        let out = dir.join("out");
+        let refused = call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": board.to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect_err("a schematic is not a board");
+        assert!(refused.contains("E-SYNTH-IMPORT-001"), "{refused}");
+        assert!(!out.exists());
+    }
+
+    #[test]
+    fn a_non_empty_output_directory_is_refused_and_nothing_is_overwritten() {
+        let board = fixture("led.kicad_pcb");
+        let out = scratch("occupied");
+        let keep = out.join("my-work.txt");
+        std::fs::write(&keep, "do not lose me").unwrap();
+        let refused = call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": board.to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+                "registry_path": repo().join("registry/parts").to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect_err("a non-empty output directory is refused");
+        assert!(refused.contains("E-SYNTH-IMPORT-002"), "{refused}");
+        assert_eq!(
+            std::fs::read_to_string(&keep).unwrap(),
+            "do not lose me",
+            "the existing file is untouched"
+        );
+        assert_eq!(std::fs::read_dir(&out).unwrap().count(), 1);
     }
 }
 
