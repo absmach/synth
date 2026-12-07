@@ -6790,7 +6790,7 @@
 		)
 		(property
 			"Footprint"
-			"Capacitor_SMD:C_0805_2012Metric"
+			"Capacitor_SMD:C_1206_3216Metric"
 			(at 40.64 29.21 0)
 			(effects
 				(font

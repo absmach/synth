@@ -4,7 +4,7 @@ A two-zone irrigation controller powered from 12 V DC. It has an input fuse, a T
 
 The board answers case 1 of the Class A qualification set: a mixed power, MCU and field-wiring design. It claims only what the tables below show from the board files, the measured KiCad checks and the cited datasheets. No figure is measured on hardware.
 
-The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from the finished board. The prompts the agent ran are in the history at `e0e004eb`.
+[`PROMPT.md`](PROMPT.md) is the original request. The board departs from it in five places, listed as "Prompt deviation" rows in the parts table, each with its reason. The prompts the agent ran are in the history at `e0e004eb`.
 
 ## The board
 
@@ -19,7 +19,11 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | MCU clock                 | 32.768 kHz LSE crystal `Y1` Epson FC-135 32.7680KF-AG0 (7 pF load) with `C_X1` and `C_X2` (4.3 pF); HSI16 is the system clock, because the LQFP-32 has no HSE crystal oscillator                                                                                                                           |
 | Valves 1 and 2            | Per valve: a JST XH 2-pin connector (`J_VALVE1`, `J_VALVE2`); a low-side ZXMS6004DG self-protected MOSFET (`Q_V1`, `Q_V2`) with a 100 ohm gate resistor and a 100 k pull-down; a 1N5819HW flyback diode (`D_FLY1`, `D_FLY2`)                                                                                                       |
 | Valve short-circuit protection | Per valve, in the ZXMS6004DG itself: a current limit (0.7 A minimum, 1.7 A typical at 3 V drive), thermal shutdown with automatic restart and short-circuit protection up to 36 V; no shunt and no firmware involved |
-| Prompt deviation          | `PROMPT.md` asks for AO3400A MOSFETs with shunt current sensing. Review found a firmware trip cannot protect that driver from a hard short, so the board uses ZXMS6004DG self-protected switches without a shunt. |
+| Prompt deviation: buck    | `PROMPT.md` asks for an MP2307. The board uses the AP63203, because the MP2307 is not recommended for new designs. |
+| Prompt deviation: TVS     | `PROMPT.md` asks for a unidirectional SMAJ13A. The board uses the bidirectional SMAJ13CA, so a reversed supply does not forward-bias it and open `F1`, and adds `D_TVS_V` on `+12V_VALVE` for field-cable transients. |
+| Prompt deviation: supply connector | `PROMPT.md` asks for a JST XH supply connector. The board uses a PH 2-pin, so the supply cannot be cross-mated with the 2.5 mm XH valve connectors. |
+| Prompt deviation: valve drivers | `PROMPT.md` asks for AO3400A MOSFETs with shunt current sensing. A firmware trip cannot protect that driver from a hard short, so the board uses ZXMS6004DGQ-13 self-protected switches without a shunt. |
+| Prompt deviation: light sensor | `PROMPT.md` asks for an APDS-9301. No verified registry part exists for it, so the board uses the LTR-303ALS-01, an I2C ambient light sensor at address 0x29. |
 | Soil probes 1 and 2       | Per probe: a JST PH 3-pin connector (`J_SOIL1`, `J_SOIL2`; the probe is a two-electrode probe on pins 1 and 2, pin 3 GND only drains the cable shield and is terminated at the connector); AC excitation from two GPIOs through 10 k resistors (`R_S1`, `R_D1`, `R_S2`, `R_D2`); both probe nodes sampled through 1 k and 10 nF filters                                                                                                   |
 | Flow input                | `J_FLOW` JST PH 3-pin; supply limiter `R_FSUP` (100 ohm, 1206) between `+12V_VALVE` and pin 3 (pin 1 GND, pin 2 pulse); pull-up `R_FPU`; series resistor `R_FS`; BAT54S clamp `D_FCL` to GND and `+3V3` on the pulse input; filter `C_FL` (1 nF)                                                                                                                                                                              |
 | I2C                       | `J_I2C` JST PH 4-pin; 4.7 k pull-ups `R_SDA` and `R_SCL`; `U_I2C` TI TPS2553 current limiter (`R_ILIM` 180 k, `C_LS_IN`) on the connector 3.3 V; `U4` Lite-On LTR-303ALS-01 ambient light sensor and `U5` Microchip 24LC256 EEPROM, each with a 100 nF capacitor                                                                                                                                     |
@@ -39,13 +43,13 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | Parts in the BOM        | 94 lines: 76 parts and 18 board features (4 mounting holes, 14 test points)                                                                                                                              |
 | Parts placed in the CPL | 76                                                                                                                                                                                                        |
 | Nets                    | 43                                                                                                                                                                                                        |
-| Track segments          | 701 |
+| Track segments          | 699 |
 | Vias                    | 120, all 0.6/0.2 mm |
-| Track length            | 1410.4 mm |
+| Track length            | 1408.4 mm |
 | Zones and planes        | GND pour on F.Cu and on B.Cu; four keepout zones at the screw heads of `H1` to `H4` on both layers                                                                                                        |
 | Fab package             | `fab/gerbers.zip` (copper, mask, paste, silkscreen, edge cuts, PTH and NPTH drill files and maps, job file), `fab/bom.csv`, `fab/cpl.csv`; STEP model in `models/`; images and schematic PDF in `images/` |
 | 3D models               | Every part that KiCad's 3D library has a model for uses that model, through `${KICAD10_3DMODEL_DIR}`. `models/` holds the STEP file the library lacks (`Fuse_1812_4532Metric.step`, a simplified body) and the test-point model and the board model `irrigation_controller.step`. The board file reaches them by `${KIPRJMOD}/../models/`. Mounting holes have no body. |
-| Courtyard fill          | 50.8 % on the top: courtyard bounding boxes of the 76 parts (1592 mm2, round courtyards by their circle) over the 58 x 54 mm board; 55.3 % if the four mounting-hole keepout courtyards (139 mm2) are counted. Synth's own fill metric was not re-run |
+| Courtyard fill          | 51.0 % on the top: courtyard bounding boxes of the 76 parts (1596 mm2, round courtyards by their circle) over the 58 x 54 mm board; 55.4 % if the four mounting-hole keepout courtyards (139 mm2) are counted. Synth's own fill metric was not re-run |
 | Reference labels        | Hidden in the board file except `U1`, `U2`, `U4`, `U5`, `U_IDEAL`, `Y1`, `SW_RESET` and the connectors (`J1`, `J_VALVE1`, `J_VALVE2`, `J_FLOW`, `J_I2C`, `J_SOIL1`, `J_SOIL2`, `J_SWD`), as in `qualification/class-d/din-io` |
 | Connector edges         | `J1`, `J_VALVE1`, `J_VALVE2`, `J_SOIL1`, `J_SOIL2`, `J_FLOW` and `J_I2C` are flush with the board edge (courtyard 0.0 mm from Edge.Cuts), as on the original board; `J_SWD` is a surface-mount header placed near the right edge |
 | Schematic               | `images/schematic.pdf`: vector pages, one per sheet, plotted by `kicad-cli sch export pdf`. |
@@ -57,7 +61,7 @@ Distances are pad centre to pad centre on the board file. "Floor" is the closest
 | Part to pin                                  | Measured | Floor   | Before the review fixes |
 | -------------------------------------------- | -------- | ------- | ----------------------- |
 | `C_IN2` 100 nF to `U1` VIN                   | 1.82 mm  | 1.48 mm | 4.6 mm                  |
-| `C_IN1` 10 uF to `U1` VIN                    | 2.05 mm  | 1.50 mm | 5.7 mm                  |
+| `C_IN1` 10 uF to `U1` VIN                    | 2.09 mm  | 1.57 mm | 5.7 mm                  |
 | `C_BS` to `U1` BST                           | 2.35 mm  | 1.47 mm | 6.4 mm                  |
 | `C_BS` to `U1` SW                            | 3.78 mm  | 1.62 mm | 9 mm                    |
 | `C_VIN` to `U_IDEAL` anode                   | 2.24 mm  | 1.48 mm | 16.1 mm                 |
@@ -108,12 +112,12 @@ The floors are 1.5 mm for an 0603 capacitor next to a small IC and 2.5 to 3.7 mm
 | Protection       | Clamp margin, `U_IDEAL`    | At 21.5 V: 43.5 V below its 65 V maximum                                                                                                                                               | LM74700-Q1 datasheet; calculated           |
 | Protection       | Clamp margin, `Q1`         | At 21.5 V: 38.5 V below its 60 V rating                                                                                                                                                | DMT6007LFG datasheet; calculated           |
 | Protection       | Clamp margin, capacitors   | At 21.5 V: `C_BULK` is 13.5 V below its 35 V rating; `C_IN1`, `C_IN2` are 3.5 V below their 25 V rating                                                                                                                | `fab/bom.csv` ratings; calculated          |
-| Protection       | Valve short circuit        | `Q_V1` and `Q_V2` are ZXMS6004DG self-protected switches: current limit 0.7 A minimum at 3 V drive (0.2 A above the 0.5 A coil), 1.7 A typical, then thermal shutdown (150 C minimum) with auto restart; drain-source short-circuit protection up to 36 V. A hard short is limited to about 1.7 A until `F1` (1.5 A hold) trips. | ZXMS6004DG-13 datasheet DS46241 |
+| Protection       | Valve short circuit        | `Q_V1` and `Q_V2` are ZXMS6004DG self-protected switches: current limit 0.7 A minimum at 3 V drive (0.2 A above the 0.5 A coil), 1.7 A typical, then thermal shutdown (150 C minimum) with auto restart; drain-source short-circuit protection up to 36 V. A hard short is limited to about 1.7 A until `F1` (1.5 A hold) trips. | ZXMS6004DGQ-13 datasheet DS40473 |
 | Protection       | Flow input clamp           | `D_FCL` BAT54S behind `R_FS` 2.2 k: a 13 V push-pull output drives 4.2 mA into `+3V3` and the pin sits at 3.8 V at most; push-pull low reads 0.61 V (limit 0.96 V); open-collector high reads above VDD - 0.1 V. The earlier 3.3 V zener was dropped: its datasheet gives 3.1 to 3.5 V only at 5 mA. | BAT54S DS11005 and BZT52C3V3 DS18004 datasheets; calculated |
 | Thermal          | Fuse derating              | `F1` holds 1.5 A at 20 C, 1.25 A at 40 C, 1.10 A at 50 C and 0.60 A at 85 C                                                                                                            | 1812L150/16DR datasheet                    |
 | Thermal          | Ambient maximum            | 40 C: the 1.25 A load at 13.0 V equals the 1.25 A hold at 40 C                                                                                                                         | Calculated                                 |
-| Thermal          | Valve switch dissipation   | 0.15 W at 0.5 A (600 mohm maximum at 3 V drive), 16 K above ambient at the 106 C/W of the minimum-pad figure | ZXMS6004DG-13 datasheet; calculated |
-| Valve drive      | Valve current              | Coil at most 0.5 A. The ZXMS6004DG (0.9 A continuous at 3 V drive) and the 1N5819HW (1 A) are above it. | ZXMS6004DG-13 datasheet; Diodes 1N5819HW datasheet |
+| Thermal          | Valve switch dissipation   | 0.15 W at 0.5 A (600 mohm maximum at 3 V drive), 16 K above ambient at the 106 C/W of the minimum-pad figure | ZXMS6004DGQ-13 datasheet; calculated |
+| Valve drive      | Valve current              | Coil at most 0.5 A. The ZXMS6004DG (0.9 A continuous at 3 V drive) and the 1N5819HW (1 A) are above it. | ZXMS6004DGQ-13 datasheet; Diodes 1N5819HW datasheet |
 | Valve drive      | Valve net width            | Net classes `PWR12_VALVE` (`+12V_VALVE`) and `PWR12_NODE` (`VALVE*_SW`, `BUCK_SW`) ask for 0.8 mm and 0.25 mm clearance. Measured on the board file: `+12V_VALVE` has 154 mm: 150 mm at 0.8 mm, 3 mm at 0.6 mm and 0.8 mm at 0.2 mm; `VALVE1_SW` is 21 mm, all at 0.8 mm; `VALVE2_SW` is 26 mm: 21 mm at 0.8 mm and 4 mm at 0.4 mm | Measured on the board file; Synth has no minimum-width setting for a net class |
 | Sensing          | Soil probe formula         | With Vd = V(A) - V(B) in one phase, Rprobe = 20 k x Vd / (3.3 V - Vd). This cancels the drive level and the 10 k tolerances.                                                           | Calculated                                 |
 | Sensing          | Soil probe range           | Vd is 0.157 V at 1 k and 3.0 V at 200 k                                                                                                                                                | Calculated                                 |
@@ -130,7 +134,7 @@ The floors are 1.5 mm for an 0603 capacitor next to a small IC and 2.5 to 3.7 mm
 | BOM parts             | 87 of 87 sourced | 79 from LCSC; others from RS, DigiKey, Farnell, JLCPCB and Mouser                                |
 | Board features        | 20, no part      | `H1` to `H4` and the 16 test points                                                              |
 | Hand-fitted parts     | 0                | None: `C_BULK`, `J_SWD` and `U4` are now JLCPCB-placeable parts                                  |
-| Datasheets not opened | 8 lines          | `C_BULK`, `C_IN1`, `J_SWD`, `J1`, `U_I2C`, `Q_V1`, `Q_V2`, `D_FCL`: the datasheet is marked not opened or not found for the listed part |
+| Datasheets not opened | 6 lines          | `C_BULK`, `C_IN1`, `J_SWD`, `J1`, `U_I2C`, `D_FCL`: the datasheet is marked not opened or not found for the listed part |
 | `L1` stock            | Not read         | Order number taken from the JLCPCB listing                                                       |
 
 ## Not verified by Synth

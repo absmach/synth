@@ -791,8 +791,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C_IN1]
-x = 20.55
-y = 14.16
+x = 20.05
+y = 13.66
 rotation = 180
 source = "agent"
 priority = "hard"
