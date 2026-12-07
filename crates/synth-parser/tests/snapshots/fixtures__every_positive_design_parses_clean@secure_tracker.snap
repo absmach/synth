@@ -601,31 +601,31 @@ expression: ast
       {
         "stmt": "connection",
         "from": {
-          "component": "U4",
-          "pin": "gnd",
+          "component": "U1",
+          "pin": "usb_dp",
           "span": {
-            "byte_start": 2083,
-            "byte_end": 2089
+            "byte_start": 2114,
+            "byte_end": 2123
           }
         },
         "to": {
-          "component": "ANT1",
-          "pin": "gnd",
+          "component": "J1",
+          "pin": "dp",
           "span": {
-            "byte_start": 2093,
-            "byte_end": 2101
+            "byte_start": 2127,
+            "byte_end": 2132
           }
         },
         "span": {
-          "byte_start": 2075,
-          "byte_end": 2101
+          "byte_start": 2106,
+          "byte_end": 2132
         }
       },
       {
         "stmt": "connection",
         "from": {
           "component": "U1",
-          "pin": "usb_dp",
+          "pin": "usb_dn",
           "span": {
             "byte_start": 2143,
             "byte_end": 2152
@@ -633,7 +633,7 @@ expression: ast
         },
         "to": {
           "component": "J1",
-          "pin": "dp",
+          "pin": "dn",
           "span": {
             "byte_start": 2156,
             "byte_end": 2161
@@ -647,47 +647,24 @@ expression: ast
       {
         "stmt": "connection",
         "from": {
-          "component": "U1",
-          "pin": "usb_dn",
-          "span": {
-            "byte_start": 2172,
-            "byte_end": 2181
-          }
-        },
-        "to": {
-          "component": "J1",
-          "pin": "dn",
-          "span": {
-            "byte_start": 2185,
-            "byte_end": 2190
-          }
-        },
-        "span": {
-          "byte_start": 2164,
-          "byte_end": 2190
-        }
-      },
-      {
-        "stmt": "connection",
-        "from": {
           "component": "J1",
           "pin": "cc1",
           "span": {
-            "byte_start": 2201,
-            "byte_end": 2207
+            "byte_start": 2172,
+            "byte_end": 2178
           }
         },
         "to": {
           "component": "R1",
           "pin": "p1",
           "span": {
-            "byte_start": 2211,
-            "byte_end": 2216
+            "byte_start": 2182,
+            "byte_end": 2187
           }
         },
         "span": {
-          "byte_start": 2193,
-          "byte_end": 2216
+          "byte_start": 2164,
+          "byte_end": 2187
         }
       },
       {
@@ -696,21 +673,21 @@ expression: ast
           "component": "R1",
           "pin": "p2",
           "span": {
-            "byte_start": 2227,
-            "byte_end": 2232
+            "byte_start": 2198,
+            "byte_end": 2203
           }
         },
         "to": {
           "component": "U4",
           "pin": "gnd",
           "span": {
-            "byte_start": 2236,
-            "byte_end": 2242
+            "byte_start": 2207,
+            "byte_end": 2213
           }
         },
         "span": {
-          "byte_start": 2219,
-          "byte_end": 2242
+          "byte_start": 2190,
+          "byte_end": 2213
         }
       },
       {
@@ -719,21 +696,21 @@ expression: ast
           "component": "J1",
           "pin": "cc2",
           "span": {
-            "byte_start": 2253,
-            "byte_end": 2259
+            "byte_start": 2224,
+            "byte_end": 2230
           }
         },
         "to": {
           "component": "R2",
           "pin": "p1",
           "span": {
-            "byte_start": 2263,
-            "byte_end": 2268
+            "byte_start": 2234,
+            "byte_end": 2239
           }
         },
         "span": {
-          "byte_start": 2245,
-          "byte_end": 2268
+          "byte_start": 2216,
+          "byte_end": 2239
         }
       },
       {
@@ -742,21 +719,21 @@ expression: ast
           "component": "R2",
           "pin": "p2",
           "span": {
-            "byte_start": 2279,
-            "byte_end": 2284
+            "byte_start": 2250,
+            "byte_end": 2255
           }
         },
         "to": {
           "component": "U4",
           "pin": "gnd",
           "span": {
-            "byte_start": 2288,
-            "byte_end": 2294
+            "byte_start": 2259,
+            "byte_end": 2265
           }
         },
         "span": {
-          "byte_start": 2271,
-          "byte_end": 2294
+          "byte_start": 2242,
+          "byte_end": 2265
         }
       },
       {
@@ -765,21 +742,21 @@ expression: ast
           "component": "U1",
           "pin": "gp0",
           "span": {
-            "byte_start": 2349,
-            "byte_end": 2355
+            "byte_start": 2320,
+            "byte_end": 2326
           }
         },
         "to": {
           "component": "U2",
           "pin": "sda",
           "span": {
-            "byte_start": 2359,
-            "byte_end": 2365
+            "byte_start": 2330,
+            "byte_end": 2336
           }
         },
         "span": {
-          "byte_start": 2341,
-          "byte_end": 2365
+          "byte_start": 2312,
+          "byte_end": 2336
         }
       },
       {
@@ -788,21 +765,21 @@ expression: ast
           "component": "U1",
           "pin": "gp1",
           "span": {
-            "byte_start": 2376,
-            "byte_end": 2382
+            "byte_start": 2347,
+            "byte_end": 2353
           }
         },
         "to": {
           "component": "U2",
           "pin": "scl",
           "span": {
-            "byte_start": 2386,
-            "byte_end": 2392
+            "byte_start": 2357,
+            "byte_end": 2363
           }
         },
         "span": {
-          "byte_start": 2368,
-          "byte_end": 2392
+          "byte_start": 2339,
+          "byte_end": 2363
         }
       },
       {
@@ -811,21 +788,21 @@ expression: ast
           "component": "U1",
           "pin": "gp0",
           "span": {
-            "byte_start": 2403,
-            "byte_end": 2409
+            "byte_start": 2374,
+            "byte_end": 2380
           }
         },
         "to": {
           "component": "R3",
           "pin": "p1",
           "span": {
-            "byte_start": 2413,
-            "byte_end": 2418
+            "byte_start": 2384,
+            "byte_end": 2389
           }
         },
         "span": {
-          "byte_start": 2395,
-          "byte_end": 2418
+          "byte_start": 2366,
+          "byte_end": 2389
         }
       },
       {
@@ -834,21 +811,21 @@ expression: ast
           "component": "U4",
           "pin": "vout",
           "span": {
-            "byte_start": 2429,
-            "byte_end": 2436
+            "byte_start": 2400,
+            "byte_end": 2407
           }
         },
         "to": {
           "component": "R3",
           "pin": "p2",
           "span": {
-            "byte_start": 2440,
-            "byte_end": 2445
+            "byte_start": 2411,
+            "byte_end": 2416
           }
         },
         "span": {
-          "byte_start": 2421,
-          "byte_end": 2445
+          "byte_start": 2392,
+          "byte_end": 2416
         }
       },
       {
@@ -857,21 +834,21 @@ expression: ast
           "component": "U1",
           "pin": "gp1",
           "span": {
-            "byte_start": 2456,
-            "byte_end": 2462
+            "byte_start": 2427,
+            "byte_end": 2433
           }
         },
         "to": {
           "component": "R4",
           "pin": "p1",
           "span": {
-            "byte_start": 2466,
-            "byte_end": 2471
+            "byte_start": 2437,
+            "byte_end": 2442
           }
         },
         "span": {
-          "byte_start": 2448,
-          "byte_end": 2471
+          "byte_start": 2419,
+          "byte_end": 2442
         }
       },
       {
@@ -880,21 +857,21 @@ expression: ast
           "component": "U4",
           "pin": "vout",
           "span": {
-            "byte_start": 2482,
-            "byte_end": 2489
+            "byte_start": 2453,
+            "byte_end": 2460
           }
         },
         "to": {
           "component": "R4",
           "pin": "p2",
           "span": {
-            "byte_start": 2493,
-            "byte_end": 2498
+            "byte_start": 2464,
+            "byte_end": 2469
           }
         },
         "span": {
-          "byte_start": 2474,
-          "byte_end": 2498
+          "byte_start": 2445,
+          "byte_end": 2469
         }
       },
       {
@@ -903,21 +880,21 @@ expression: ast
           "component": "U1",
           "pin": "gp2",
           "span": {
-            "byte_start": 2541,
-            "byte_end": 2547
+            "byte_start": 2512,
+            "byte_end": 2518
           }
         },
         "to": {
           "component": "U3",
           "pin": "rx",
           "span": {
-            "byte_start": 2551,
-            "byte_end": 2556
+            "byte_start": 2522,
+            "byte_end": 2527
           }
         },
         "span": {
-          "byte_start": 2533,
-          "byte_end": 2556
+          "byte_start": 2504,
+          "byte_end": 2527
         }
       },
       {
@@ -926,21 +903,21 @@ expression: ast
           "component": "U1",
           "pin": "gp3",
           "span": {
-            "byte_start": 2567,
-            "byte_end": 2573
+            "byte_start": 2538,
+            "byte_end": 2544
           }
         },
         "to": {
           "component": "U3",
           "pin": "tx",
           "span": {
-            "byte_start": 2577,
-            "byte_end": 2582
+            "byte_start": 2548,
+            "byte_end": 2553
           }
         },
         "span": {
-          "byte_start": 2559,
-          "byte_end": 2582
+          "byte_start": 2530,
+          "byte_end": 2553
         }
       },
       {
@@ -949,21 +926,21 @@ expression: ast
           "component": "U1",
           "pin": "run",
           "span": {
-            "byte_start": 2613,
-            "byte_end": 2619
+            "byte_start": 2584,
+            "byte_end": 2590
           }
         },
         "to": {
           "component": "R5",
           "pin": "p1",
           "span": {
-            "byte_start": 2623,
-            "byte_end": 2628
+            "byte_start": 2594,
+            "byte_end": 2599
           }
         },
         "span": {
-          "byte_start": 2605,
-          "byte_end": 2628
+          "byte_start": 2576,
+          "byte_end": 2599
         }
       },
       {
@@ -972,21 +949,21 @@ expression: ast
           "component": "U4",
           "pin": "vout",
           "span": {
-            "byte_start": 2639,
-            "byte_end": 2646
+            "byte_start": 2610,
+            "byte_end": 2617
           }
         },
         "to": {
           "component": "R5",
           "pin": "p2",
           "span": {
-            "byte_start": 2650,
-            "byte_end": 2655
+            "byte_start": 2621,
+            "byte_end": 2626
           }
         },
         "span": {
-          "byte_start": 2631,
-          "byte_end": 2655
+          "byte_start": 2602,
+          "byte_end": 2626
         }
       },
       {
@@ -995,21 +972,21 @@ expression: ast
           "component": "U3",
           "pin": "reset_n",
           "span": {
-            "byte_start": 2666,
-            "byte_end": 2676
+            "byte_start": 2637,
+            "byte_end": 2647
           }
         },
         "to": {
           "component": "R6",
           "pin": "p1",
           "span": {
-            "byte_start": 2680,
-            "byte_end": 2685
+            "byte_start": 2651,
+            "byte_end": 2656
           }
         },
         "span": {
-          "byte_start": 2658,
-          "byte_end": 2685
+          "byte_start": 2629,
+          "byte_end": 2656
         }
       },
       {
@@ -1018,21 +995,21 @@ expression: ast
           "component": "U4",
           "pin": "vout",
           "span": {
-            "byte_start": 2696,
-            "byte_end": 2703
+            "byte_start": 2667,
+            "byte_end": 2674
           }
         },
         "to": {
           "component": "R6",
           "pin": "p2",
           "span": {
-            "byte_start": 2707,
-            "byte_end": 2712
+            "byte_start": 2678,
+            "byte_end": 2683
           }
         },
         "span": {
-          "byte_start": 2688,
-          "byte_end": 2712
+          "byte_start": 2659,
+          "byte_end": 2683
         }
       },
       {
@@ -1041,21 +1018,21 @@ expression: ast
           "component": "Y1",
           "pin": "out",
           "span": {
-            "byte_start": 2735,
-            "byte_end": 2741
+            "byte_start": 2706,
+            "byte_end": 2712
           }
         },
         "to": {
           "component": "U1",
           "pin": "xin",
           "span": {
-            "byte_start": 2745,
-            "byte_end": 2751
+            "byte_start": 2716,
+            "byte_end": 2722
           }
         },
         "span": {
-          "byte_start": 2727,
-          "byte_end": 2751
+          "byte_start": 2698,
+          "byte_end": 2722
         }
       },
       {
@@ -1064,21 +1041,21 @@ expression: ast
           "component": "U3",
           "pin": "main_ant",
           "span": {
-            "byte_start": 2784,
-            "byte_end": 2795
+            "byte_start": 2755,
+            "byte_end": 2766
           }
         },
         "to": {
           "component": "ANT1",
           "pin": "feed",
           "span": {
-            "byte_start": 2799,
-            "byte_end": 2808
+            "byte_start": 2770,
+            "byte_end": 2779
           }
         },
         "span": {
-          "byte_start": 2776,
-          "byte_end": 2808
+          "byte_start": 2747,
+          "byte_end": 2779
         }
       },
       {
@@ -1087,21 +1064,21 @@ expression: ast
           "component": "U1",
           "pin": "vdd_io",
           "span": {
-            "byte_start": 2848,
-            "byte_end": 2857
+            "byte_start": 2819,
+            "byte_end": 2828
           }
         },
         "to": {
           "component": "C1",
           "pin": "p1",
           "span": {
-            "byte_start": 2861,
-            "byte_end": 2866
+            "byte_start": 2832,
+            "byte_end": 2837
           }
         },
         "span": {
-          "byte_start": 2840,
-          "byte_end": 2866
+          "byte_start": 2811,
+          "byte_end": 2837
         }
       },
       {
@@ -1110,159 +1087,159 @@ expression: ast
           "component": "U4",
           "pin": "gnd",
           "span": {
-            "byte_start": 2877,
-            "byte_end": 2883
+            "byte_start": 2848,
+            "byte_end": 2854
           }
         },
         "to": {
           "component": "C1",
           "pin": "p2",
+          "span": {
+            "byte_start": 2858,
+            "byte_end": 2863
+          }
+        },
+        "span": {
+          "byte_start": 2840,
+          "byte_end": 2863
+        }
+      },
+      {
+        "stmt": "connection",
+        "from": {
+          "component": "U1",
+          "pin": "vdd_io",
+          "span": {
+            "byte_start": 2874,
+            "byte_end": 2883
+          }
+        },
+        "to": {
+          "component": "C2",
+          "pin": "p1",
           "span": {
             "byte_start": 2887,
             "byte_end": 2892
           }
         },
         "span": {
-          "byte_start": 2869,
+          "byte_start": 2866,
           "byte_end": 2892
         }
       },
       {
         "stmt": "connection",
         "from": {
-          "component": "U1",
-          "pin": "vdd_io",
-          "span": {
-            "byte_start": 2903,
-            "byte_end": 2912
-          }
-        },
-        "to": {
-          "component": "C2",
-          "pin": "p1",
-          "span": {
-            "byte_start": 2916,
-            "byte_end": 2921
-          }
-        },
-        "span": {
-          "byte_start": 2895,
-          "byte_end": 2921
-        }
-      },
-      {
-        "stmt": "connection",
-        "from": {
           "component": "U4",
           "pin": "gnd",
           "span": {
-            "byte_start": 2932,
-            "byte_end": 2938
+            "byte_start": 2903,
+            "byte_end": 2909
           }
         },
         "to": {
           "component": "C2",
           "pin": "p2",
+          "span": {
+            "byte_start": 2913,
+            "byte_end": 2918
+          }
+        },
+        "span": {
+          "byte_start": 2895,
+          "byte_end": 2918
+        }
+      },
+      {
+        "stmt": "connection",
+        "from": {
+          "component": "U1",
+          "pin": "vdd_io",
+          "span": {
+            "byte_start": 2929,
+            "byte_end": 2938
+          }
+        },
+        "to": {
+          "component": "C3",
+          "pin": "p1",
           "span": {
             "byte_start": 2942,
             "byte_end": 2947
           }
         },
         "span": {
-          "byte_start": 2924,
+          "byte_start": 2921,
           "byte_end": 2947
         }
       },
       {
         "stmt": "connection",
         "from": {
-          "component": "U1",
-          "pin": "vdd_io",
-          "span": {
-            "byte_start": 2958,
-            "byte_end": 2967
-          }
-        },
-        "to": {
-          "component": "C3",
-          "pin": "p1",
-          "span": {
-            "byte_start": 2971,
-            "byte_end": 2976
-          }
-        },
-        "span": {
-          "byte_start": 2950,
-          "byte_end": 2976
-        }
-      },
-      {
-        "stmt": "connection",
-        "from": {
           "component": "U4",
           "pin": "gnd",
           "span": {
-            "byte_start": 2987,
-            "byte_end": 2993
+            "byte_start": 2958,
+            "byte_end": 2964
           }
         },
         "to": {
           "component": "C3",
           "pin": "p2",
+          "span": {
+            "byte_start": 2968,
+            "byte_end": 2973
+          }
+        },
+        "span": {
+          "byte_start": 2950,
+          "byte_end": 2973
+        }
+      },
+      {
+        "stmt": "connection",
+        "from": {
+          "component": "U1",
+          "pin": "vdd_io",
+          "span": {
+            "byte_start": 2984,
+            "byte_end": 2993
+          }
+        },
+        "to": {
+          "component": "C4",
+          "pin": "p1",
           "span": {
             "byte_start": 2997,
             "byte_end": 3002
           }
         },
         "span": {
-          "byte_start": 2979,
+          "byte_start": 2976,
           "byte_end": 3002
         }
       },
       {
         "stmt": "connection",
         "from": {
-          "component": "U1",
-          "pin": "vdd_io",
+          "component": "U4",
+          "pin": "gnd",
           "span": {
             "byte_start": 3013,
-            "byte_end": 3022
+            "byte_end": 3019
           }
         },
         "to": {
           "component": "C4",
-          "pin": "p1",
+          "pin": "p2",
           "span": {
-            "byte_start": 3026,
-            "byte_end": 3031
+            "byte_start": 3023,
+            "byte_end": 3028
           }
         },
         "span": {
           "byte_start": 3005,
-          "byte_end": 3031
-        }
-      },
-      {
-        "stmt": "connection",
-        "from": {
-          "component": "U4",
-          "pin": "gnd",
-          "span": {
-            "byte_start": 3042,
-            "byte_end": 3048
-          }
-        },
-        "to": {
-          "component": "C4",
-          "pin": "p2",
-          "span": {
-            "byte_start": 3052,
-            "byte_end": 3057
-          }
-        },
-        "span": {
-          "byte_start": 3034,
-          "byte_end": 3057
+          "byte_end": 3028
         }
       },
       {
@@ -1271,21 +1248,21 @@ expression: ast
           "component": "U1",
           "pin": "vdd_core",
           "span": {
-            "byte_start": 3069,
-            "byte_end": 3080
+            "byte_start": 3040,
+            "byte_end": 3051
           }
         },
         "to": {
           "component": "C5",
           "pin": "p1",
           "span": {
-            "byte_start": 3084,
-            "byte_end": 3089
+            "byte_start": 3055,
+            "byte_end": 3060
           }
         },
         "span": {
-          "byte_start": 3061,
-          "byte_end": 3089
+          "byte_start": 3032,
+          "byte_end": 3060
         }
       },
       {
@@ -1294,21 +1271,21 @@ expression: ast
           "component": "U4",
           "pin": "gnd",
           "span": {
-            "byte_start": 3100,
-            "byte_end": 3106
+            "byte_start": 3071,
+            "byte_end": 3077
           }
         },
         "to": {
           "component": "C5",
           "pin": "p2",
           "span": {
-            "byte_start": 3110,
-            "byte_end": 3115
+            "byte_start": 3081,
+            "byte_end": 3086
           }
         },
         "span": {
-          "byte_start": 3092,
-          "byte_end": 3115
+          "byte_start": 3063,
+          "byte_end": 3086
         }
       },
       {
@@ -1317,21 +1294,21 @@ expression: ast
           "component": "U1",
           "pin": "vdd_core",
           "span": {
-            "byte_start": 3126,
-            "byte_end": 3137
+            "byte_start": 3097,
+            "byte_end": 3108
           }
         },
         "to": {
           "component": "C6",
           "pin": "p1",
           "span": {
-            "byte_start": 3141,
-            "byte_end": 3146
+            "byte_start": 3112,
+            "byte_end": 3117
           }
         },
         "span": {
-          "byte_start": 3118,
-          "byte_end": 3146
+          "byte_start": 3089,
+          "byte_end": 3117
         }
       },
       {
@@ -1340,21 +1317,21 @@ expression: ast
           "component": "U4",
           "pin": "gnd",
           "span": {
-            "byte_start": 3157,
-            "byte_end": 3163
+            "byte_start": 3128,
+            "byte_end": 3134
           }
         },
         "to": {
           "component": "C6",
           "pin": "p2",
           "span": {
-            "byte_start": 3167,
-            "byte_end": 3172
+            "byte_start": 3138,
+            "byte_end": 3143
           }
         },
         "span": {
-          "byte_start": 3149,
-          "byte_end": 3172
+          "byte_start": 3120,
+          "byte_end": 3143
         }
       },
       {
@@ -1363,21 +1340,21 @@ expression: ast
           "component": "U2",
           "pin": "vcc",
           "span": {
-            "byte_start": 3184,
-            "byte_end": 3190
+            "byte_start": 3155,
+            "byte_end": 3161
           }
         },
         "to": {
           "component": "C7",
           "pin": "p1",
           "span": {
-            "byte_start": 3194,
-            "byte_end": 3199
+            "byte_start": 3165,
+            "byte_end": 3170
           }
         },
         "span": {
-          "byte_start": 3176,
-          "byte_end": 3199
+          "byte_start": 3147,
+          "byte_end": 3170
         }
       },
       {
@@ -1386,21 +1363,21 @@ expression: ast
           "component": "U4",
           "pin": "gnd",
           "span": {
-            "byte_start": 3210,
-            "byte_end": 3216
+            "byte_start": 3181,
+            "byte_end": 3187
           }
         },
         "to": {
           "component": "C7",
           "pin": "p2",
           "span": {
-            "byte_start": 3220,
-            "byte_end": 3225
+            "byte_start": 3191,
+            "byte_end": 3196
           }
         },
         "span": {
-          "byte_start": 3202,
-          "byte_end": 3225
+          "byte_start": 3173,
+          "byte_end": 3196
         }
       },
       {
@@ -1409,21 +1386,21 @@ expression: ast
           "component": "U3",
           "pin": "vbatt",
           "span": {
-            "byte_start": 3237,
-            "byte_end": 3245
+            "byte_start": 3208,
+            "byte_end": 3216
           }
         },
         "to": {
           "component": "C8",
           "pin": "p1",
           "span": {
-            "byte_start": 3249,
-            "byte_end": 3254
+            "byte_start": 3220,
+            "byte_end": 3225
           }
         },
         "span": {
-          "byte_start": 3229,
-          "byte_end": 3254
+          "byte_start": 3200,
+          "byte_end": 3225
         }
       },
       {
@@ -1432,21 +1409,21 @@ expression: ast
           "component": "U4",
           "pin": "gnd",
           "span": {
-            "byte_start": 3265,
-            "byte_end": 3271
+            "byte_start": 3236,
+            "byte_end": 3242
           }
         },
         "to": {
           "component": "C8",
           "pin": "p2",
           "span": {
-            "byte_start": 3275,
-            "byte_end": 3280
+            "byte_start": 3246,
+            "byte_end": 3251
           }
         },
         "span": {
-          "byte_start": 3257,
-          "byte_end": 3280
+          "byte_start": 3228,
+          "byte_end": 3251
         }
       },
       {
@@ -1455,21 +1432,21 @@ expression: ast
           "component": "U4",
           "pin": "vin",
           "span": {
-            "byte_start": 3292,
-            "byte_end": 3298
+            "byte_start": 3263,
+            "byte_end": 3269
           }
         },
         "to": {
           "component": "C9",
           "pin": "p1",
           "span": {
-            "byte_start": 3302,
-            "byte_end": 3307
+            "byte_start": 3273,
+            "byte_end": 3278
           }
         },
         "span": {
-          "byte_start": 3284,
-          "byte_end": 3307
+          "byte_start": 3255,
+          "byte_end": 3278
         }
       },
       {
@@ -1478,21 +1455,21 @@ expression: ast
           "component": "U4",
           "pin": "gnd",
           "span": {
-            "byte_start": 3318,
-            "byte_end": 3324
+            "byte_start": 3289,
+            "byte_end": 3295
           }
         },
         "to": {
           "component": "C9",
           "pin": "p2",
           "span": {
-            "byte_start": 3328,
-            "byte_end": 3333
+            "byte_start": 3299,
+            "byte_end": 3304
           }
         },
         "span": {
-          "byte_start": 3310,
-          "byte_end": 3333
+          "byte_start": 3281,
+          "byte_end": 3304
         }
       },
       {
@@ -1501,21 +1478,21 @@ expression: ast
           "component": "U4",
           "pin": "vout",
           "span": {
-            "byte_start": 3345,
-            "byte_end": 3352
+            "byte_start": 3316,
+            "byte_end": 3323
           }
         },
         "to": {
           "component": "C10",
           "pin": "p1",
           "span": {
-            "byte_start": 3356,
-            "byte_end": 3362
+            "byte_start": 3327,
+            "byte_end": 3333
           }
         },
         "span": {
-          "byte_start": 3337,
-          "byte_end": 3362
+          "byte_start": 3308,
+          "byte_end": 3333
         }
       },
       {
@@ -1524,21 +1501,21 @@ expression: ast
           "component": "U4",
           "pin": "gnd",
           "span": {
-            "byte_start": 3373,
-            "byte_end": 3379
+            "byte_start": 3344,
+            "byte_end": 3350
           }
         },
         "to": {
           "component": "C10",
           "pin": "p2",
           "span": {
-            "byte_start": 3383,
-            "byte_end": 3389
+            "byte_start": 3354,
+            "byte_end": 3360
           }
         },
         "span": {
-          "byte_start": 3365,
-          "byte_end": 3389
+          "byte_start": 3336,
+          "byte_end": 3360
         }
       },
       {
@@ -1547,21 +1524,21 @@ expression: ast
           "component": "Y1",
           "pin": "vcc",
           "span": {
-            "byte_start": 3401,
-            "byte_end": 3407
+            "byte_start": 3372,
+            "byte_end": 3378
           }
         },
         "to": {
           "component": "C11",
           "pin": "p1",
           "span": {
-            "byte_start": 3411,
-            "byte_end": 3417
+            "byte_start": 3382,
+            "byte_end": 3388
           }
         },
         "span": {
-          "byte_start": 3393,
-          "byte_end": 3417
+          "byte_start": 3364,
+          "byte_end": 3388
         }
       },
       {
@@ -1570,21 +1547,21 @@ expression: ast
           "component": "U4",
           "pin": "gnd",
           "span": {
-            "byte_start": 3428,
-            "byte_end": 3434
+            "byte_start": 3399,
+            "byte_end": 3405
           }
         },
         "to": {
           "component": "C11",
           "pin": "p2",
           "span": {
-            "byte_start": 3438,
-            "byte_end": 3444
+            "byte_start": 3409,
+            "byte_end": 3415
           }
         },
         "span": {
-          "byte_start": 3420,
-          "byte_end": 3444
+          "byte_start": 3391,
+          "byte_end": 3415
         }
       },
       {
@@ -1597,14 +1574,14 @@ expression: ast
             "literal": "90",
             "unit": "ohm",
             "span": {
-              "byte_start": 3529,
-              "byte_end": 3534
+              "byte_start": 3500,
+              "byte_end": 3505
             }
           }
         ],
         "span": {
-          "byte_start": 3483,
-          "byte_end": 3538
+          "byte_start": 3454,
+          "byte_end": 3509
         }
       },
       {
@@ -1617,14 +1594,14 @@ expression: ast
             "literal": "50",
             "unit": "ohm",
             "span": {
-              "byte_start": 3590,
-              "byte_end": 3595
+              "byte_start": 3561,
+              "byte_end": 3566
             }
           }
         ],
         "span": {
-          "byte_start": 3542,
-          "byte_end": 3599
+          "byte_start": 3513,
+          "byte_end": 3570
         }
       },
       {
@@ -1636,24 +1613,24 @@ expression: ast
             "literal": "15",
             "unit": "mm",
             "span": {
-              "byte_start": 3632,
-              "byte_end": 3636
+              "byte_start": 3603,
+              "byte_end": 3607
             }
           }
         ],
         "span": {
-          "byte_start": 3603,
-          "byte_end": 3640
+          "byte_start": 3574,
+          "byte_end": 3611
         }
       }
     ],
     "span": {
       "byte_start": 189,
-      "byte_end": 3642
+      "byte_end": 3613
     }
   },
   "span": {
     "byte_start": 189,
-    "byte_end": 3642
+    "byte_end": 3613
   }
 }

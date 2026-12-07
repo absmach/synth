@@ -283,9 +283,66 @@ pub fn grid_arrays(board: &PcbBoard) -> Vec<String> {
             }
             let rows = lines(&mut copper.iter().map(|pad| pad.at.y_nm).collect());
             let columns = lines(&mut copper.iter().map(|pad| pad.at.x_nm).collect());
-            (rows >= MIN_LINES && columns >= MIN_LINES).then(|| footprint.reference.clone())
+            (rows >= MIN_LINES && columns >= MIN_LINES && !is_quad_perimeter(&copper, LINE_EPS_NM))
+                .then(|| footprint.reference.clone())
         })
         .collect()
+}
+
+/// Whether `copper` is a quad perimeter package (QFN, QFP): a ring of pads on
+/// all four sides with nothing inside it but an exposed pad.
+///
+/// Such a package has three or more distinct rows and columns, because each
+/// side row runs across the other axis, so the lattice test alone called every
+/// fine-pitch QFN a ball grid. The router then sent it to a grid escape, which
+/// fans out under the package and failed on every signal pin of the RP2350's
+/// QFN-60 (rtd-afe). A grid has signal pads inside the ring: a BGA's interior
+/// balls, an aQFN's inner row. A perimeter package has only its exposed pad
+/// there, one pad number (with any thermal-via pads that share it) and larger
+/// than a side pad. Unnumbered pads (paste apertures, mechanical pads) carry
+/// no net and are ignored.
+fn is_quad_perimeter(copper: &[&Pad], eps_nm: i64) -> bool {
+    /// Pads each side of the ring needs.
+    const MIN_SIDE_PADS: usize = 3;
+    let numbered: Vec<&Pad> = copper
+        .iter()
+        .copied()
+        .filter(|pad| !pad.number.is_empty())
+        .collect();
+    let (Some(min_x), Some(max_x), Some(min_y), Some(max_y)) = (
+        numbered.iter().map(|pad| pad.at.x_nm).min(),
+        numbered.iter().map(|pad| pad.at.x_nm).max(),
+        numbered.iter().map(|pad| pad.at.y_nm).min(),
+        numbered.iter().map(|pad| pad.at.y_nm).max(),
+    ) else {
+        return false;
+    };
+    let near = |a: i64, b: i64| (a - b).abs() <= eps_nm;
+    let side = |on: &dyn Fn(&Pad) -> bool| numbered.iter().filter(|pad| on(pad)).count();
+    if side(&|pad| near(pad.at.x_nm, min_x)) < MIN_SIDE_PADS
+        || side(&|pad| near(pad.at.x_nm, max_x)) < MIN_SIDE_PADS
+        || side(&|pad| near(pad.at.y_nm, min_y)) < MIN_SIDE_PADS
+        || side(&|pad| near(pad.at.y_nm, max_y)) < MIN_SIDE_PADS
+    {
+        return false;
+    }
+    let on_ring = |pad: &Pad| {
+        near(pad.at.x_nm, min_x)
+            || near(pad.at.x_nm, max_x)
+            || near(pad.at.y_nm, min_y)
+            || near(pad.at.y_nm, max_y)
+    };
+    let (ring, interior): (Vec<&Pad>, Vec<&Pad>) =
+        numbered.iter().copied().partition(|pad| on_ring(pad));
+    let Some(first) = interior.first() else {
+        return true;
+    };
+    if interior.iter().any(|pad| pad.number != first.number) {
+        return false;
+    }
+    let area = |pad: &Pad| i128::from(pad.size_nm.0) * i128::from(pad.size_nm.1);
+    let largest_side = ring.iter().map(|pad| area(pad)).max().unwrap_or(0);
+    interior.iter().map(|pad| area(pad)).max().unwrap_or(0) > largest_side
 }
 
 /// Pitch at or under which a perimeter package is escaped before routing.
@@ -600,6 +657,86 @@ mod tests {
             (escape.gap_mm - 0.2).abs() < 1e-6,
             "the gap must belong to that same pair, not to the mounting pad: {escape:?}"
         );
+    }
+
+    /// A `side`-pad-per-side quad package at `pitch` mm with a centred exposed
+    /// pad `ep` mm across (none when zero), numbered like KiCad's QFN
+    /// footprints: the sides 1.., the exposed pad last.
+    fn quad(side: usize, pitch: f64, ep: f64, lib: &str) -> String {
+        let mut pads = String::new();
+        let span = (side as f64 - 1.0) * pitch;
+        let reach = span / 2.0 + 0.6;
+        let mut n = 0;
+        for (dx, dy, w, h) in [
+            (0.0, 1.0, 0.2, 0.8),
+            (1.0, 0.0, 0.8, 0.2),
+            (0.0, -1.0, 0.2, 0.8),
+            (-1.0, 0.0, 0.8, 0.2),
+        ] {
+            for i in 0..side {
+                n += 1;
+                let along = i as f64 * pitch - span / 2.0;
+                let (x, y) = if dx == 0.0 {
+                    (along, dy * reach)
+                } else {
+                    (dx * reach, along)
+                };
+                let _ = write!(
+                    pads,
+                    "    (pad \"{n}\" smd roundrect (at {x:.4} {y:.4}) (size {w:.3} {h:.3})\n      \
+                     (layers \"F.Cu\" \"F.Paste\" \"F.Mask\") (net {n} \"N{n}\"))\n"
+                );
+            }
+        }
+        if ep > 0.0 {
+            n += 1;
+            let _ = write!(
+                pads,
+                "    (pad \"{n}\" smd rect (at 0 0) (size {ep:.3} {ep:.3})\n      \
+                 (layers \"F.Cu\" \"F.Mask\") (net 0 \"\"))\n    \
+                 (pad \"\" smd roundrect (at 0 0) (size 0.9 0.9) (layers \"F.Paste\"))\n"
+            );
+        }
+        format!(
+            "(kicad_pcb\n  (version 20260206)\n  (generator \"synth-eda\")\n  (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal) (44 \"Edge.Cuts\" user))\n  (net 0 \"\")\n  (footprint \"{lib}\"\n    (layer \"F.Cu\")\n    (at 10 20)\n    (property \"Reference\" \"U1\" (at 0 -1) (layer \"F.SilkS\"))\n{pads}  )\n  (gr_line (start 0 0) (end 40 0) (layer \"Edge.Cuts\") (width 0.1))\n  (gr_line (start 0 0) (end 0 30) (layer \"Edge.Cuts\") (width 0.1))\n  (gr_line (start 40 0) (end 40 30) (layer \"Edge.Cuts\") (width 0.1))\n  (gr_line (start 0 30) (end 40 30) (layer \"Edge.Cuts\") (width 0.1))\n)"
+        )
+    }
+
+    /// A QFN is a ring of side rows, not a lattice, even though each side row
+    /// gives it many distinct rows and columns. Calling the RP2350's QFN-60 a
+    /// grid sent it to the ball-grid escape, which failed on every signal pin.
+    /// It is escaped as a fine-pitch perimeter package instead.
+    #[test]
+    fn a_quad_flat_no_lead_package_is_not_a_grid() {
+        for (ep, what) in [(3.4, "with an exposed pad"), (0.0, "without one")] {
+            let qfn = board(&quad(
+                15,
+                0.4,
+                ep,
+                "Package_DFN_QFN:QFN-60-1EP_7x7mm_P0.4mm",
+            ));
+            assert!(
+                grid_arrays(&qfn).is_empty(),
+                "a QFN {what} is not a lattice"
+            );
+            assert_eq!(
+                fine_pitch_perimeter(&qfn),
+                vec!["U1".to_string()],
+                "a QFN {what} is a fine-pitch perimeter package"
+            );
+        }
+    }
+
+    /// The perimeter test must not swallow a real grid whose outer ring looks
+    /// like a QFN's: interior balls with their own pad numbers keep it a grid,
+    /// down to the smallest lattice, whose one interior ball is no bigger than
+    /// the rest.
+    #[test]
+    fn a_ball_grid_with_a_full_ring_stays_a_grid() {
+        for (rows, cols) in [(11, 11), (3, 3)] {
+            let bga = board(&grid(rows, cols, 0.8, 0.4, "Package_BGA:BGA"));
+            assert_eq!(grid_arrays(&bga), vec!["U1".to_string()], "{rows}x{cols}");
+        }
     }
 
     #[test]

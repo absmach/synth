@@ -7,7 +7,8 @@
 //! nets open (`reports/check.json`), so a routing assertion would either fail
 //! CI or silently bless an unrouted board.
 
-use std::process::Command;
+#[path = "support/registry_isolation.rs"]
+mod registry_isolation;
 
 fn workspace() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -21,7 +22,7 @@ fn workspace() -> std::path::PathBuf {
 fn din_io_source_validates_and_declares_the_io_set() {
     let root = workspace();
     let source = root.join("qualification/class-d/din-io/din_io.synth");
-    let output = Command::new(env!("CARGO_BIN_EXE_synth"))
+    let output = registry_isolation::synth()
         .arg("validate")
         .arg(&source)
         .env("SYNTH_REGISTRY", root.join("registry/parts"))

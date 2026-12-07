@@ -29,12 +29,17 @@ kicad-cli sch export netlist --format kicadsexpr -o "$STAGE/reports/rtd_afe.net"
 # The run records name the checkout they were built in; keep only the
 # repository-relative part so the committed evidence is portable.
 REPO=$(cd "$B/../../.." && pwd)
-python3 -I - "$REPO" "$STAGE/reports/release.json" "$STAGE/reports/rtd_afe.routing.json" "$STAGE/reports/rtd_afe.net" <<'PY'
-import pathlib, sys
-root = sys.argv[1] + "/"
-for name in sys.argv[2:]:
+# The export ran in a scratch directory, so its paths name that directory and
+# the FreeRouting JAR's own location; write them as the committed package
+# and the repository's JAR path instead.
+python3 -I - "$REPO" "$KC" "${B#"$REPO"/}/kicad" "$STAGE/reports/release.json" "$STAGE/reports/rtd_afe.routing.json" "$STAGE/reports/rtd_afe.net" <<'PY'
+import pathlib, re, sys
+root, stage, committed = sys.argv[1] + "/", sys.argv[2] + "/", sys.argv[3] + "/"
+for name in sys.argv[4:]:
     path = pathlib.Path(name)
-    path.write_text(path.read_text().replace(root, ""))
+    text = path.read_text().replace(stage, committed).replace(root, "")
+    text = re.sub(r'/[^"\s)]*/(tools/freerouting/freerouting-[\d.]+\.jar)', r"\1", text)
+    path.write_text(text)
 PY
 # Render and STEP-export from a scratch copy naming the custom 3D models (same substitution as agent-run/tools/step_export.sh).
 M3D=$STAGE/model; mkdir -p "$M3D"

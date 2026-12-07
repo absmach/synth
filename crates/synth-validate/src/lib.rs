@@ -400,6 +400,7 @@ fn all_rules(config: &ErcConfig) -> Vec<Box<dyn ErcRule>> {
         Box::new(deep_erc::PowerBudgetRule::new(config)),
         Box::new(deep_erc::OperatingEnvelopeRule),
         Box::new(deep_erc::FloatingCmosInputRule),
+        Box::new(deep_erc::DanglingPassiveRule),
         Box::new(deep_erc::OpenDrainPullupRule::new(config)),
         Box::new(deep_erc::ConnectorProtectionRule::new(config)),
         Box::new(deep_erc::Rs485TerminationRule),
@@ -3635,11 +3636,22 @@ impl ErcRule for RfFeedImpedanceRule {
                 let Some((_, net)) = board.nets_containing(component.id, pid).next() else {
                     continue;
                 };
-                let has_impedance = board.diff_pairs.iter().any(|dp| {
-                    (board.net_matches_name(net, &dp.positive)
-                        || board.net_matches_name(net, &dp.negative))
-                        && dp.impedance.is_some()
+                // A single-ended feed is controlled by its netclass's
+                // `impedance` target; a pair by its `diff_pair`'s. Accepting
+                // only the second pushed single-ended feeds into a
+                // `diff_pair` naming two pins of the same net.
+                let class_target = net.netclass.as_deref().is_some_and(|name| {
+                    board
+                        .netclasses
+                        .iter()
+                        .any(|class| class.name == name && class.impedance.is_some())
                 });
+                let has_impedance = class_target
+                    || board.diff_pairs.iter().any(|dp| {
+                        (board.net_matches_name(net, &dp.positive)
+                            || board.net_matches_name(net, &dp.negative))
+                            && dp.impedance.is_some()
+                    });
                 if !has_impedance {
                     out.push(
                         DiagnosticBuilder::new(

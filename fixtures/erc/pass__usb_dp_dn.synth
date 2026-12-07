@@ -26,4 +26,10 @@ board "usb_dp_dn_pass" {
   // USB DP↔DP, DN↔DN: both endpoints carry the right capability.
   connect U1.usb_dp -> U2.usb_dp
   connect U1.usb_dn -> U2.usb_dn
+  no_connect U1.swclk
+  no_connect U2.swclk
+  // VREG_FB senses the on-chip regulator's output; both MCUs share the one
+  // stand-in rail here.
+  connect U1.vreg_fb -> C1.p1
+  connect U2.vreg_fb -> C1.p1
 }

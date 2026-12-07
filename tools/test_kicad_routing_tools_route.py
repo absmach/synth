@@ -395,12 +395,16 @@ Path(sys.argv[sys.argv.index("--output") + 1]).write_text(
     source.replace("(kicad_pcb)", "(kicad_pcb) " + copper, 1)
 )
 if plan.get("summary", True):
-    print("JSON_SUMMARY: " + json.dumps({
+    summary = {
         "requested": plan.get("requested", 1),
         "escaped": plan.get("escaped", 1),
         "failed": plan.get("failed", 0),
         "unescaped_nets": plan.get("unescaped_nets", []),
-    }))
+    }
+    if plan.get("design_rules"):
+        summary["design_rules"] = plan["design_rules"]
+    print("JSON_SUMMARY: " + json.dumps(summary))
+sys.exit(plan.get("exit", 0))
 """
 
 
@@ -429,7 +433,7 @@ def run_fanout(components, required, allow_via_in_pad=False, plan=None):
         board.write_text("(kicad_pcb)")
         routed = adapter._fanout(
             sys.executable, repo, board, components, "underpad", 0.127, None, None,
-            "standard", False, "none", allow_via_in_pad, set(required),
+            "standard", False, "none", None, allow_via_in_pad, set(required),
         )
         log = repo / "py_router" / "fanout.log"
         calls = log.read_text().splitlines() if log.exists() else []
@@ -493,6 +497,66 @@ class FanoutTest(unittest.TestCase):
             run_fanout(["U1"], required=[], plan={"summary": False})
 
 
+class EscapeVerdictTest(unittest.TestCase):
+    """Any non-zero exit from the escape engine fails the route.
+
+    bga_fanout exits 3 under --strict-sizes when a feature was narrowed or a
+    fab-tier escalation fired. No run has shown a descent bounded by the
+    board's own floors that is worth excusing, so the adapter does not excuse
+    one: a summary that says the escalation stayed at the board's floors is
+    still a failed escape.
+    """
+
+    BOARD_FLOOR_ESCALATION = {
+        "escalation_policy": "board",
+        "fab_tier_target": "board_floors",
+        "fab_tier_escalations": 2,
+        "count": 0,
+        "narrowed": [],
+        "board_floors": {"track_width": 0.1},
+        "min_delivered": {},
+    }
+
+    def test_a_board_bounded_escalation_is_still_a_failure(self):
+        with self.assertRaises(RuntimeError):
+            run_fanout(["U1"], required=[],
+                       plan={"exit": 3, "design_rules": self.BOARD_FLOOR_ESCALATION})
+
+    def test_a_real_unescaped_ball_still_fails(self):
+        with self.assertRaises(RuntimeError):
+            run_fanout(["U1"], required=[],
+                       plan={"exit": 3, "failed": 1, "unescaped_nets": ["N1"],
+                             "design_rules": self.BOARD_FLOOR_ESCALATION})
+
+    def test_a_crash_fails(self):
+        with self.assertRaises(RuntimeError):
+            run_fanout(["U1"], required=[], plan={"exit": 1})
+
+
+class KnownGapTest(unittest.TestCase):
+    """A defect this change found but does not own.
+
+    On the CM4 carrier, U4 is a QFN whose pad field is a lattice, so it is
+    inferred as a grid array and handed to bga_fanout. The engine escapes 28
+    of its 29 requested balls and leaves U4.37 — the exposed pad, on the GND
+    plane — unescaped, so the route fails closed. Whether the pour serves that
+    pad is a fact the engine has to report; the adapter cannot infer it from
+    the ledger, and accepting a failed ball would weaken every escape.
+    """
+
+    @unittest.skip(
+        "known_gap: a QFN exposed pad is requested as a ball and bga_fanout "
+        "leaves it unescaped (CM4 U4.37); the engine must say whether the pour "
+        "serves it"
+    )
+    def test_an_inferred_package_whose_only_unescaped_ball_is_a_plane_pad_routes(self):
+        routed, _, _ = run_fanout(
+            ["U4"], required=[],
+            plan={"requested": 29, "escaped": 28, "failed": 1,
+                  "unescaped_nets": ["GND"], "copper": 28})
+        self.assertNotEqual(routed, "in.kicad_pcb")
+
+
 class FailClosedPrerequisiteTest(unittest.TestCase):
     def test_missing_route_planes_fails_when_declared(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -505,7 +569,7 @@ class FailClosedPrerequisiteTest(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 adapter._fanout(
                     sys.executable, repo, board, ["U1:channel:"], "underpad", 0.127,
-                    None, None, "standard", False, "none", False, {"U1"},
+                    None, None, "standard", False, "none", None, False, {"U1"},
                 )
 
     def test_failing_route_planes_fails_when_declared(self):
@@ -520,7 +584,7 @@ class FailClosedPrerequisiteTest(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 adapter._fanout(
                     sys.executable, repo, board, ["U1:channel:"], "underpad", 0.127,
-                    None, None, "standard", False, "none", False, {"U1"},
+                    None, None, "standard", False, "none", None, False, {"U1"},
                 )
 
     def test_missing_bga_fanout_fails_when_declared(self):
@@ -533,7 +597,7 @@ class FailClosedPrerequisiteTest(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 adapter._fanout(
                     sys.executable, repo, board, ["U1:channel:"], "underpad", 0.127,
-                    None, None, "standard", False, "none", False, {"U1"},
+                    None, None, "standard", False, "none", None, False, {"U1"},
                 )
 
 
@@ -549,7 +613,7 @@ class FailClosedPrerequisiteTest(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 adapter._fanout(
                     sys.executable, repo, board, ["U1:channel:"], "underpad", 0.127,
-                    None, None, "standard", False, "none", False, set(),
+                    None, None, "standard", False, "none", None, False, set(),
                 )
 
 
@@ -653,7 +717,8 @@ class StagedAdapterTest(unittest.TestCase):
     """The adapter end to end: pour, escape, route, against stub stages."""
 
     FLOORS = ("--escape-clearance", "0.2", "--escape-via-size", "0.6",
-              "--escape-via-drill", "0.3", "--allow-via-in-pad")
+              "--escape-via-drill", "0.3", "--escape-track-width", "0.1",
+              "--fab-overrides", "/tmp/fab-overrides.txt", "--allow-via-in-pad")
 
     def test_the_route_runs_on_the_escaped_board_with_the_floor_applied(self):
         code, _, logs, routed = run_staged(["U1"], extra=self.FLOORS)
@@ -666,9 +731,13 @@ class StagedAdapterTest(unittest.TestCase):
         escape = logs["fanout"][0]
         self.assertIn("in.poured.kicad_pcb --component U1", escape)
         for expected in ("--escape-method underpad", "--clearance 0.2",
-                         "--via-size 0.6 --via-drill 0.3", "--fab-tier standard",
-                         "--strict-sizes"):
+                         "--track-width 0.1", "--via-size 0.6 --via-drill 0.3",
+                         "--fab-overrides /tmp/fab-overrides.txt",
+                         "--fab-tier standard", "--strict-sizes"):
             self.assertIn(expected, escape)
+        # The profile floors pin the general pass too, so it is not routed
+        # back up to the engine's own tier.
+        self.assertIn("--fab-overrides /tmp/fab-overrides.txt", logs["route"][0])
         # And the general router is handed the escaped board, not the input.
         self.assertEqual(logs["route"][0].split()[0].rsplit("/", 1)[1],
                          "in.fanned0.kicad_pcb")
@@ -696,6 +765,43 @@ class StagedAdapterTest(unittest.TestCase):
         self.assertEqual(logs["route"][0].split()[0].rsplit("/", 1)[1],
                          "in.fanned0.kicad_pcb")
         self.assertEqual(logs["output"].count("(via micro"), 40)
+
+    def test_a_laser_under_pad_escape_writes_blind_vias_and_keeps_the_router_off_pads(self):
+        # absmach/synth#432: a declared under-pad escape on a 0.1 mm laser drill
+        # is Synth's blind-microvia helper, not the engine's through-via fanout,
+        # and the board's via-in-pad permission stops at that escape.
+        sys.path.insert(0, str(Path(__file__).parent))
+        from test_connector_fanout import under_pad_board
+
+        board, _ = under_pad_board()
+        code, stderr, logs, routed = run_staged(
+            ["J1:underpad:In2.Cu,In3.Cu"],
+            extra=("--escape-required", "J1", "--escape-clearance", "0.1",
+                   "--escape-via-size", "0.25", "--escape-via-drill", "0.1",
+                   "--allow-via-in-pad"),
+            missing=("bga_fanout", "route_planes"), board_text=board,
+        )
+        self.assertEqual((code, routed), (0, True), stderr)
+        self.assertEqual(logs["fanout"], [], "the engine's fanout must not run")
+        self.assertEqual(logs["output"].count("(via blind"), 40)
+        self.assertEqual(logs["output"].count('(layers "F.Cu" "In3.Cu") (locked yes) '
+                                              '(capping yes) (filling yes)'), 40)
+        self.assertIn("--same-net-pad-clearance 0.1", logs["route"][0])
+        self.assertNotIn("--same-net-pad-clearance -1", logs["route"][0])
+
+    def test_a_mechanical_under_pad_escape_still_goes_to_the_engine(self):
+        # 0.3 mm is a drilled via: the engine's under-pad fanout, as before.
+        code, stderr, logs, routed = run_staged(["U1"], extra=self.FLOORS)
+        self.assertEqual((code, routed), (0, True), stderr)
+        self.assertIn("--escape-method underpad", logs["fanout"][0])
+
+    def test_via_in_pad_does_not_reach_the_general_router(self):
+        # The permission is the declared escape's; the router keeps its vias
+        # off every pad (#432: router vias had landed in pads on the CM4).
+        code, _, logs, _ = run_staged(["U1"], extra=self.FLOORS)
+        self.assertEqual(code, 0)
+        self.assertIn("--same-net-pad-clearance 0.1", logs["route"][0])
+        self.assertNotIn("--same-net-pad-clearance -1", logs["route"][0])
 
     def test_an_unescapable_dogbone_fails_the_route_with_the_pad(self):
         sys.path.insert(0, str(Path(__file__).parent))

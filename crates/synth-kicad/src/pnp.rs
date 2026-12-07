@@ -57,9 +57,13 @@ pub fn build_pnp_csv(board: &Board, placement: &Placement) -> String {
         };
         let layer_str = match placement.layer {
             Layer::Top => "Top",
-            Layer::Bottom | Layer::Inner1 | Layer::Inner2 | Layer::Inner3 | Layer::Inner4 => {
-                "Bottom"
-            }
+            Layer::Bottom
+            | Layer::Inner1
+            | Layer::Inner2
+            | Layer::Inner3
+            | Layer::Inner4
+            | Layer::Inner5
+            | Layer::Inner6 => "Bottom",
         };
 
         let _ = writeln!(

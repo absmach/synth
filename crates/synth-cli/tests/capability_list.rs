@@ -3,10 +3,11 @@
 //! `synth capability list` states what Synth cannot do or cannot verify,
 //! in both the human table and the JSON descriptor.
 
-use std::process::Command;
+#[path = "support/registry_isolation.rs"]
+mod registry_isolation;
 
 fn capability_list(args: &[&str]) -> String {
-    let output = Command::new(env!("CARGO_BIN_EXE_synth"))
+    let output = registry_isolation::synth()
         .args(["capability", "list"])
         .args(args)
         .output()

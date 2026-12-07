@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use crate::capability::KRT_ENTRYPOINT;
-use crate::contract::{KiCadRoutingToolsOptions, RouteRequest, RouterEngine};
+use crate::contract::{FabricationPolicy, KiCadRoutingToolsOptions, RouteRequest, RouterEngine};
 use crate::failure::{RouterFailure, RouterFailureReason, RouterStage};
 use crate::freerouting::Candidate;
 use crate::result::{RouteArtifacts, RouteStatistics, RouterProvenance};
@@ -127,16 +127,104 @@ pub struct ViaInPad {
     pub locations: Vec<String>,
 }
 
+/// The engine's fab-floor file, derived from the board's manufacturing profile.
+///
+/// `--fab-tier advanced` is JLCPCB's generic capability, not this board's: it
+/// pins a 0.1 mm drill up to 0.15 and its escape track defaults to 0.3 mm. A
+/// board that declared a finer process (a 0.1 mm HDI drill) has to hand that
+/// process to the engine, or every stage is held to the tier instead.
+fn profile_fab_overrides(policy: &FabricationPolicy) -> String {
+    use std::fmt::Write as _;
+    let mut text = String::from(
+        "# Derived from the board's manufacturing profile; the engine's own\n\
+         # tier is a generic capability, this is the process the board ships to.\n",
+    );
+    let mut line = |key: &str, nm: i64| {
+        if nm > 0 {
+            let _ = writeln!(text, "{key} = {:.4}", synth_ir::Length(nm).to_mm());
+        }
+    };
+    // A drill with no declared annular ring would write a via with no copper
+    // ring at all, which no shop can make; leave the diameter to the engine.
+    if policy.min_drill_diameter_nm > 0 && policy.min_annular_ring_nm > 0 {
+        line(
+            "via_diameter",
+            policy.min_drill_diameter_nm + 2 * policy.min_annular_ring_nm,
+        );
+    }
+    line("via_drill", policy.min_drill_diameter_nm);
+    line("track_width", policy.min_track_width_nm);
+    line("clearance", policy.min_clearance_nm);
+    line("annular", policy.min_annular_ring_nm);
+    line("board_edge", policy.min_copper_to_edge_nm);
+    text
+}
+
+/// Write the profile's floor file beside the run's other KRT artifacts.
+fn write_profile_fab_overrides(request: &RouteRequest) -> Result<PathBuf, RouterFailure> {
+    let path = request
+        .out_dir
+        .join(format!("{}.krt-fab-overrides.txt", request.stem));
+    std::fs::write(&path, profile_fab_overrides(&request.policy)).map_err(|error| {
+        RouterFailure::io(
+            RouterEngine::KiCadRoutingTools,
+            format!(
+                "cannot write the board's fab floors to {}: {error}",
+                path.display()
+            ),
+        )
+    })?;
+    Ok(path)
+}
+
+/// The escape sizes the profile permits: the process floor, for every package.
+///
+/// Measured without the via flags, the escape placed 11 vias under the
+/// fabrication minimum drill; without the track width, the engine's 0.3 mm
+/// default cannot fit the 0.4 mm pitch of a DF40 connector and the escape only
+/// completes by descending to the board's floors. The floor is what a package
+/// at that pitch needs, but it is the process *minimum*, not a design choice:
+/// a coarser package (a 0.8 or 1.0 mm BGA) is escaped at the same minimum
+/// track, clearance and drill, which fits but costs etch yield and, on an HDI
+/// process, price. Power and ground balls escape at it too, through a stub and
+/// a minimum-drill via that carry little current. Sizing the track from the
+/// pitch and keeping the floor as its lower bound is a known gap (it needs the
+/// pad size, which the escape plan does not read yet).
+fn push_escape_floors(args: &mut Vec<String>, policy: &FabricationPolicy) {
+    let drill_nm = policy.min_drill_diameter_nm;
+    // A zero field is "no declared floor": leave the flag off so the engine's
+    // or the adapter's own default applies, never a literal 0 mm.
+    let mut flag = |name: &str, nm: i64| {
+        if nm > 0 {
+            args.push(name.to_string());
+            args.push(format!("{:.4}", synth_ir::Length(nm).to_mm()));
+        }
+    };
+    flag("--escape-via-drill", drill_nm);
+    if drill_nm > 0 && policy.min_annular_ring_nm > 0 {
+        flag(
+            "--escape-via-size",
+            drill_nm + 2 * policy.min_annular_ring_nm,
+        );
+    }
+    flag("--escape-track-width", policy.min_track_width_nm);
+    // Left unsaid, the adapter's own 0.1 mm clearance default applies,
+    // which is under both this floor and the engine's 0.25 mm.
+    flag("--escape-clearance", policy.min_clearance_nm);
+}
+
 /// Build the command line for a KiCadRoutingTools run.
 ///
 /// Pure, so the argv — including the fact that no FreeRouting flag ever
-/// appears here — is assertable without a checkout.
+/// appears here — is assertable without a checkout. `fab_overrides` is the
+/// resolved floor file: the operator's, or the one derived from the profile.
 #[must_use]
 pub fn build_command(
     request: &RouteRequest,
     python: &Path,
     helper: &Path,
     repo: &Path,
+    fab_overrides: &Path,
 ) -> Vec<String> {
     let options: &KiCadRoutingToolsOptions = &request.kicad_routing_tools;
     let mut args = vec![
@@ -169,31 +257,26 @@ pub fn build_command(
         } else {
             options.fab_tier.clone()
         },
-        // Via-in-pad is expressed as a clearance sentinel by the engine,
-        // not as its own flag, so the adapter maps the policy decision onto
-        // that encoding here rather than leaking a second meaning.
+        // The general router keeps its vias off every pad, whatever the board
+        // declared (#432). `requires via_in_pad` permits the declared escape;
+        // passed to the router as the engine's `-1` sentinel it also let the
+        // maze router drop vias into any pad it liked, which put 95 of them
+        // into the pads of a regulator and passives on the CM4 carrier.
         "--same-net-pad-clearance".to_string(),
-        if request.policy.allow_via_in_pad {
-            "-1".to_string()
-        } else {
-            format!("{:.4}", options.same_net_pad_clearance_mm)
-        },
+        format!("{:.4}", options.same_net_pad_clearance_mm),
     ];
-    // That sentinel reaches the general router only. The escape stage runs
-    // before it and decides on its own whether to put a via under a pad, so
-    // the permission has to arrive as the permission rather than as a
-    // clearance encoding the adapter happens to understand. Without it the
-    // fanout escaped under-pad on every dense grid, including boards that
-    // never declared `requires via_in_pad` and tiers that cannot fill one.
+    // The permission reaches the escape stage alone, as the permission. The
+    // escape runs before the router and decides whether to put a via under a
+    // pad; without the flag the fanout escaped under-pad on every dense grid,
+    // including boards that never declared `requires via_in_pad` and tiers
+    // that cannot fill one.
     if request.policy.allow_via_in_pad {
         args.push("--allow-via-in-pad".to_string());
     }
-    if let Some(overrides) = &options.fab_overrides {
-        args.extend([
-            "--fab-overrides".to_string(),
-            overrides.display().to_string(),
-        ]);
-    }
+    args.extend([
+        "--fab-overrides".to_string(),
+        fab_overrides.display().to_string(),
+    ]);
     if options.strict_sizes {
         args.push("--strict-sizes".to_string());
     }
@@ -221,32 +304,7 @@ pub fn build_command(
     let candidates = escape_plan(request);
     let escaping = !candidates.is_empty();
     if escaping {
-        // Escape with the smallest via the declared process permits, not with
-        // the engine's default. Measured without this, the escape placed 11
-        // vias under the fabrication minimum drill — the independent gate
-        // caught them, but a board that cannot be drilled is not an escape.
-        //
-        // The floor rather than a netclass value because a ball grid's nets
-        // span several classes, and the one thing every escape via on the
-        // package must satisfy is the process.
-        let drill_nm = request.policy.min_drill_diameter_nm;
-        let diameter_nm = drill_nm + 2 * request.policy.min_annular_ring_nm;
-        args.extend([
-            "--escape-via-drill".to_string(),
-            format!("{:.4}", synth_ir::Length(drill_nm).to_mm()),
-            "--escape-via-size".to_string(),
-            format!("{:.4}", synth_ir::Length(diameter_nm).to_mm()),
-            // And the clearance the escape routes to, for the same reason the
-            // via is sized here. Left unsaid, the adapter's own 0.1 mm default
-            // applies, which is under both this floor and the engine's 0.25 mm
-            // — an escape squeezed through a channel the board never agreed
-            // to, and the independent gate then rejects the copper for it.
-            "--escape-clearance".to_string(),
-            format!(
-                "{:.4}",
-                synth_ir::Length(request.policy.min_clearance_nm).to_mm()
-            ),
-        ]);
+        push_escape_floors(&mut args, &request.policy);
         for spec in candidates {
             args.extend(["--fanout-component".to_string(), spec]);
         }
@@ -405,7 +463,15 @@ pub fn route(request: &RouteRequest) -> Result<Candidate, RouterFailure> {
     }
 
     check_baseline(request)?;
-    let argv = build_command(request, &python, &helper, &repo);
+    // The engine's tier is a generic capability; driving it at the board's
+    // own process is what keeps a fine-pitch escape from being designed at a
+    // drill and track the pitch cannot take. An operator's floor file
+    // replaces the derived one; the escape sizes still come from the profile.
+    let fab_overrides = match &request.kicad_routing_tools.fab_overrides {
+        Some(path) => path.clone(),
+        None => write_profile_fab_overrides(request)?,
+    };
+    let argv = build_command(request, &python, &helper, &repo, &fab_overrides);
     let start = std::time::Instant::now();
     let invocation = crate::process::run_in_process_group(
         &python,
@@ -475,9 +541,23 @@ pub fn route(request: &RouteRequest) -> Result<Candidate, RouterFailure> {
         "allow_via_in_pad".to_string(),
         request.policy.allow_via_in_pad.to_string(),
     );
-    if let Some(overrides) = &request.kicad_routing_tools.fab_overrides {
-        settings.insert("fab_overrides".to_string(), overrides.display().to_string());
-    }
+    settings.insert(
+        "fab_overrides".to_string(),
+        fab_overrides.display().to_string(),
+    );
+    // Where the floors came from, so a result traces to the sizes that made
+    // it: the engine's general pass reads the operator's file when given, the
+    // escape always sizes from the profile.
+    settings.insert(
+        "fab_overrides_from".to_string(),
+        if request.kicad_routing_tools.fab_overrides.is_some() {
+            "operator"
+        } else {
+            "profile"
+        }
+        .to_string(),
+    );
+    settings.insert("escape_sizes_from".to_string(), "profile".to_string());
     settings.insert(
         "wall_clock_secs".to_string(),
         request.limits.wall_clock.as_secs().to_string(),
@@ -822,6 +902,7 @@ mod tests {
             Path::new("/usr/bin/python3"),
             Path::new("/repo/tools/kicad_routing_tools_route.py"),
             Path::new("/opt/krt"),
+            Path::new("/tmp/fab-overrides.txt"),
         )
         .join(" ")
     }
@@ -1020,6 +1101,115 @@ mod tests {
         assert!(joined.contains("--escape-clearance 0.1270"), "{joined}");
     }
 
+    /// The engine's own `advanced` tier is a generic JLC capability: it pins
+    /// a 0.1 mm drill up to 0.15 and lays its 0.3 mm escape track. A 0.4 mm
+    /// pitch can take neither, so the board's declared floors — and a track
+    /// width at them — have to reach the escape stage.
+    #[test]
+    fn the_boards_hdi_floors_reach_the_escape_stage() {
+        let (mut request, dir) = with_baseline(&grid_pads(11, 11, 0.8));
+        request.policy.min_track_width_nm = 100_000;
+        request.policy.min_clearance_nm = 100_000;
+        request.policy.min_drill_diameter_nm = 100_000;
+        request.policy.min_annular_ring_nm = 75_000;
+        request.policy.min_copper_to_edge_nm = 200_000;
+        let joined = argv(&request);
+        std::fs::remove_dir_all(&dir).ok();
+        for expected in [
+            "--escape-track-width 0.1000",
+            "--escape-via-drill 0.1000",
+            "--escape-via-size 0.2500",
+            "--escape-clearance 0.1000",
+            "--fab-overrides /tmp/fab-overrides.txt",
+        ] {
+            assert!(joined.contains(expected), "{expected} missing: {joined}");
+        }
+    }
+
+    /// A zero floor is "no declared floor": the escape flags must be left off
+    /// (the engine would read `--escape-clearance 0.0000` as a real zero), and
+    /// a drill-less profile must not write a via diameter on its own.
+    #[test]
+    fn an_undeclared_floor_is_left_off_the_escape_flags_and_the_file() {
+        let mut policy = request().policy;
+        policy.min_track_width_nm = 0;
+        policy.min_clearance_nm = 0;
+        policy.min_drill_diameter_nm = 0;
+        policy.min_annular_ring_nm = 75_000;
+        let mut args = Vec::new();
+        push_escape_floors(&mut args, &policy);
+        assert!(args.is_empty(), "{args:?}");
+        let text = profile_fab_overrides(&policy);
+        assert!(!text.contains("via_diameter"), "{text}");
+        assert!(text.contains("annular = 0.0750"), "{text}");
+    }
+
+    /// A drill with no declared annular ring would give a via whose diameter is
+    /// its drill, no copper ring at all. Neither the file nor the escape flags
+    /// may carry one: the engine's or the adapter's default applies instead.
+    #[test]
+    fn a_drill_without_an_annular_ring_writes_no_via_size() {
+        let mut policy = request().policy;
+        policy.min_drill_diameter_nm = 100_000;
+        policy.min_annular_ring_nm = 0;
+        let mut args = Vec::new();
+        push_escape_floors(&mut args, &policy);
+        assert!(!args.iter().any(|a| a == "--escape-via-size"), "{args:?}");
+        assert!(args.iter().any(|a| a == "--escape-via-drill"), "{args:?}");
+        let text = profile_fab_overrides(&policy);
+        assert!(!text.contains("via_diameter"), "{text}");
+        assert!(text.contains("via_drill = 0.1000"), "{text}");
+    }
+
+    #[test]
+    fn the_profile_floors_are_written_for_the_engine() {
+        let mut request = request();
+        request.policy.min_track_width_nm = 100_000;
+        request.policy.min_clearance_nm = 100_000;
+        request.policy.min_drill_diameter_nm = 100_000;
+        request.policy.min_annular_ring_nm = 75_000;
+        request.policy.min_copper_to_edge_nm = 200_000;
+        let text = profile_fab_overrides(&request.policy);
+        for line in [
+            "via_diameter = 0.2500",
+            "via_drill = 0.1000",
+            "track_width = 0.1000",
+            "clearance = 0.1000",
+            "annular = 0.0750",
+            "board_edge = 0.2000",
+        ] {
+            assert!(text.contains(line), "{line} missing from {text}");
+        }
+    }
+
+    /// The resolved floor file is written into the run's own directory, so a
+    /// failed or aborted route leaves the floors it used beside its other
+    /// artifacts rather than in a shared temp path.
+    #[test]
+    fn the_profile_floors_are_written_beside_the_run() {
+        let (mut request, dir) = with_baseline(&grid_pads(11, 11, 0.8));
+        request.policy.min_drill_diameter_nm = 100_000;
+        request.policy.min_annular_ring_nm = 75_000;
+        let path = write_profile_fab_overrides(&request).expect("write the floors");
+        assert_eq!(path, dir.join("demo.krt-fab-overrides.txt"));
+        let text = std::fs::read_to_string(&path).expect("read the floors");
+        assert!(text.contains("via_diameter = 0.2500"), "{text}");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// A zero field is "no declared floor", not "zero millimetres": writing
+    /// it would make the engine reject the file, so the key is left out and
+    /// the engine's own tier floor applies.
+    #[test]
+    fn an_unset_profile_floor_is_left_to_the_engine() {
+        let policy = FabricationPolicy {
+            min_clearance_nm: 0,
+            ..FabricationPolicy::default()
+        };
+        let text = profile_fab_overrides(&policy);
+        assert!(!text.contains("clearance ="), "{text}");
+    }
+
     /// The escape plan is read off the baseline, so a baseline that cannot be
     /// read must stop the run rather than produce an empty plan.
     #[test]
@@ -1171,8 +1361,11 @@ mod tests {
         }
     }
 
+    /// absmach/synth#432: `requires via_in_pad` permits the declared escape,
+    /// so it reaches the escape stage as `--allow-via-in-pad`; the general
+    /// router keeps the positive same-net pad clearance either way.
     #[test]
-    fn via_in_pad_is_encoded_as_the_engines_clearance_sentinel() {
+    fn via_in_pad_permits_the_escape_and_never_the_general_router() {
         let permissive = RouteRequest {
             policy: FabricationPolicy {
                 allow_via_in_pad: true,
@@ -1180,7 +1373,10 @@ mod tests {
             },
             ..request()
         };
-        assert!(argv(&permissive).contains("--same-net-pad-clearance -1"));
+        let args = argv(&permissive);
+        assert!(args.contains("--allow-via-in-pad"), "{args}");
+        assert!(args.contains("--same-net-pad-clearance 0.1000"), "{args}");
+        assert!(!args.contains("--same-net-pad-clearance -1"), "{args}");
 
         let strict = request();
         assert!(argv(&strict).contains("--same-net-pad-clearance 0.1000"));
@@ -1267,6 +1463,7 @@ mod tests {
             Path::new("python3"),
             Path::new("helper.py"),
             Path::new("/opt/krt"),
+            Path::new("/tmp/fab-overrides.txt"),
         );
         assert!(args[1].ends_with("demo.synth.kicad_pcb"), "{args:?}");
         assert!(

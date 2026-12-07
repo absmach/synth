@@ -134,6 +134,13 @@ jobs:
           cargo nextest run --workspace --locked \
             --partition count:${{ matrix.shard }}/3
 
+      # `nextest` skips `#[ignore]`d tests, and this one runs a minutes-long
+      # `synth validate` on the CM4 carrier. Run it alone so the triage in
+      # the triage verdicts recorded in the PR stay true.
+      - name: Run the pinned CM4 carrier ERC triage
+        if: matrix.shard == 1
+        run: cargo test -p synth-cli --locked --test cm4_carrier_board -- --ignored the_synth_erc_triage_is_pinned
+
       - name: Run doctests
         if: matrix.shard == 1
         run: cargo test --workspace --locked --doc
@@ -231,6 +238,14 @@ jobs:
           key: ${{ runner.os }}-routing-engines-${{ hashFiles('scripts/setup-routing-engines.sh') }}
           restore-keys: |
             ${{ runner.os }}-routing-engines-
+
+      # FreeRouting 2.4.1 is built for Java 25 (class-file version 69); the
+      # runner's default Java 17 cannot load it.
+      - name: Install the Java runtime FreeRouting needs
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
 
       - name: Install the routing engines the corpus records
         run: scripts/setup-routing-engines.sh

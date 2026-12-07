@@ -265,5 +265,210 @@ class FailureTest(unittest.TestCase):
         self.assertIn("no footprint J9", done.stderr)
 
 
+# --- under-pad blind microvia escape (absmach/synth#432) ----------------------
+
+STACK8 = """\t(layers
+\t\t(0 "F.Cu" signal)
+\t\t(4 "In1.Cu" power)
+\t\t(6 "In2.Cu" signal)
+\t\t(8 "In3.Cu" signal)
+\t\t(10 "In4.Cu" power)
+\t\t(12 "In5.Cu" signal)
+\t\t(14 "In6.Cu" signal)
+\t\t(2 "B.Cu" signal)
+\t\t(25 "Edge.Cuts" user)
+\t)"""
+
+
+def stackup(thicknesses: list[float]) -> str:
+    """A board `(setup (stackup ...))` with the given dielectric thicknesses
+    between the eight copper layers, top to bottom."""
+    names = ["F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "B.Cu"]
+    out = []
+    for i, name in enumerate(names):
+        out.append(f'\t\t\t(layer "{name}" (type "copper") (thickness 0.035))')
+        if i < len(thicknesses):
+            out.append(f'\t\t\t(layer "dielectric {i + 1}" (type "prepreg") '
+                       f'(thickness {thicknesses[i]}) (material "FR4") (epsilon_r 4.1))')
+    return "\t(setup\n\t\t(stackup\n" + "\n".join(out) + "\n\t\t)\n\t)"
+
+
+HDI = [0.1, 0.1, 0.1, 0.72, 0.1, 0.1, 0.1]
+
+
+def under_pad_board(thicknesses: list[float] | None = None,
+                    extra: str = "") -> tuple[str, list[dict]]:
+    return connector_board(stack=STACK8 + "\n" + stackup(thicknesses or HDI), extra=extra)
+
+
+def blind_vias(text: str) -> list[dict]:
+    out = []
+    for m in re.finditer(r"\(via blind ([^\n]*)\)", text):
+        body = m.group(1)
+        at = re.search(r"\(at ([-\d.]+) ([-\d.]+)\)", body)
+        layers = re.search(r'\(layers "([^"]+)" "([^"]+)"\)', body)
+        out.append({
+            "x": float(at.group(1)), "y": float(at.group(2)),
+            "size": float(re.search(r"\(size ([\d.]+)\)", body).group(1)),
+            "drill": float(re.search(r"\(drill ([\d.]+)\)", body).group(1)),
+            "layers": (layers.group(1), layers.group(2)),
+            "net": int(re.search(r"\(net (\d+)\)", body).group(1)),
+            "filled": "(filling yes)" in body, "capped": "(capping yes)" in body,
+            "locked": "(locked yes)" in body,
+        })
+    return out
+
+
+UNDER_PAD = ("--under-pad",)
+ESCAPE_LAYERS = ("In2.Cu", "In3.Cu")
+
+
+class UnderPadTest(unittest.TestCase):
+    def setUp(self):
+        self.board, self.pads = under_pad_board()
+        self.done, self.out = run(self.board, *UNDER_PAD, layers=ESCAPE_LAYERS)
+
+    def test_every_pad_gets_one_blind_via_at_its_centre(self):
+        self.assertEqual(self.done.returncode, 0, self.done.stderr)
+        got = blind_vias(self.out)
+        self.assertEqual(len(got), len(self.pads))
+        for pad in self.pads:
+            mine = [v for v in got if v["net"] == pad["net"]]
+            self.assertEqual(len(mine), 1, f"pad {pad['name']}")
+            self.assertAlmostEqual(mine[0]["x"], pad["x"], places=3)
+            self.assertAlmostEqual(mine[0]["y"], pad["y"], places=3)
+
+    def test_the_via_is_a_filled_capped_locked_microvia_to_the_deepest_declared_layer(self):
+        for via in blind_vias(self.out):
+            self.assertEqual(via["layers"], ("F.Cu", "In3.Cu"))
+            self.assertEqual((via["size"], via["drill"]), (0.25, 0.1))
+            self.assertTrue(via["filled"] and via["capped"] and via["locked"], via)
+
+    def test_no_stub_and_no_through_via_is_written(self):
+        self.assertEqual(stubs(self.out), [])
+        self.assertNotRegex(self.out, r"\(via \(at")
+        self.assertNotIn("(via micro", self.out)
+
+    def test_different_net_vias_and_pads_keep_the_clearance(self):
+        got = blind_vias(self.out)
+        for via in got:
+            r = via["size"] / 2
+            for pad in self.pads:
+                if pad["net"] != via["net"]:
+                    self.assertGreaterEqual(point_rect(via["x"], via["y"], pad) - r, 0.1 - 1e-6)
+            for other in got:
+                if other["net"] != via["net"]:
+                    gap = math.dist((via["x"], via["y"]), (other["x"], other["y"])) - 2 * r
+                    self.assertGreaterEqual(gap, 0.1 - 1e-6)
+
+    def test_the_summary_counts_every_net(self):
+        self.assertIn('"escaped": 40', self.done.stdout)
+        self.assertIn('"failed": 0', self.done.stdout)
+
+
+def zone(net: str, layer: str) -> str:
+    return (f'\t(zone\n\t\t(net "{net}")\n\t\t(layer "{layer}")\n\t\t(uuid "z-{net}")\n'
+            '\t\t(polygon (pts (xy 0 0) (xy 100 0) (xy 100 80) (xy 0 80)))\n\t)')
+
+
+class UnderPadPourTest(unittest.TestCase):
+    """The CM4 board's first 8-layer route stopped here: the helper put a
+    via in every GND pad and counted pads, the routing helper counted nets."""
+
+    def test_a_pad_poured_on_its_own_layer_gets_no_via(self):
+        board, pads = under_pad_board(extra=zone("S1", "F.Cu") + "\n" + zone("S2", "In1.Cu"))
+        done, out = run(board, *UNDER_PAD, layers=ESCAPE_LAYERS)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        nets = {v["net"] for v in blind_vias(out)}
+        self.assertNotIn(1, nets, "S1 is poured on F.Cu, the pad's layer")
+        self.assertIn(2, nets, "S2's pour is on In1.Cu, not the pad's layer")
+        self.assertEqual(len(blind_vias(out)), len(pads) - 1)
+        self.assertIn('"escaped": 39', done.stdout)
+        self.assertIn("no via: S1", done.stdout)
+
+    def test_an_unconnected_pad_gets_no_via(self):
+        board, pads = under_pad_board()
+        # Pad 3 becomes a no-connect: KiCad writes it as net 0, "".
+        board = board.replace('(net 3 "S3")', '(net 0 "")')
+        done, out = run(board, *UNDER_PAD, layers=ESCAPE_LAYERS)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertNotIn(0, {v["net"] for v in blind_vias(out)})
+        self.assertEqual(len(blind_vias(out)), len(pads) - 1)
+        self.assertIn('"escaped": 39', done.stdout)
+
+
+class UnderPadRefusalTest(unittest.TestCase):
+    def test_a_dielectric_thicker_than_the_drill_is_refused(self):
+        # In1-In2 at 0.2 mm: a 0.1 mm laser step through it is 2:1.
+        board, _ = under_pad_board([0.1, 0.2, 0.1, 0.72, 0.1, 0.2, 0.1])
+        done, out = run(board, *UNDER_PAD, layers=ESCAPE_LAYERS)
+        self.assertEqual(done.returncode, 4)
+        self.assertIsNone(out)
+        self.assertIn("In1.Cu-In2.Cu is 0.200 mm thick", done.stderr)
+
+    def test_a_dielectric_below_the_target_is_not_judged(self):
+        # The core under In3 is thick, and the via never crosses it.
+        board, _ = under_pad_board([0.1, 0.1, 0.1, 1.2, 0.1, 0.1, 0.1])
+        done, _ = run(board, *UNDER_PAD, layers=ESCAPE_LAYERS)
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_a_thick_top_dielectric_is_refused(self):
+        # F.Cu-In1.Cu is the first child of `(stackup`; it was once skipped by
+        # the parser, so a 2:1 top step passed unchecked.
+        board, _ = under_pad_board([0.2, 0.1, 0.1, 0.72, 0.1, 0.1, 0.1])
+        done, out = run(board, *UNDER_PAD, layers=ESCAPE_LAYERS)
+        self.assertEqual(done.returncode, 4)
+        self.assertIsNone(out)
+        self.assertIn("F.Cu-In1.Cu is 0.200 mm thick", done.stderr)
+
+    def test_a_board_without_a_stackup_is_refused(self):
+        # absmach/synth#574 review: with no stackup there is no dielectric
+        # thickness to hold the 1:1 laser limit against, so the escape must
+        # fail closed instead of writing an unchecked blind via.
+        board, _ = connector_board(stack=STACK8)
+        self.assertNotIn("(stackup", board)
+        done, out = run(board, *UNDER_PAD, layers=ESCAPE_LAYERS)
+        self.assertEqual(done.returncode, 4)
+        self.assertIsNone(out)
+        self.assertIn("declares no stackup", done.stderr)
+
+    def test_a_stackup_missing_a_crossed_dielectric_is_refused(self):
+        # Only the first dielectric is declared: In1-In2 is crossed but has
+        # no thickness, so it cannot be checked either.
+        board, _ = under_pad_board([0.1])
+        done, out = run(board, *UNDER_PAD, layers=ESCAPE_LAYERS)
+        self.assertEqual(done.returncode, 4)
+        self.assertIsNone(out)
+        self.assertIn("no dielectric between In1.Cu and In2.Cu", done.stderr)
+
+    def test_no_inner_layer_declared_is_refused(self):
+        board, _ = under_pad_board()
+        done, out = run(board, *UNDER_PAD, layers=("F.Cu", "B.Cu"))
+        self.assertEqual(done.returncode, 4)
+        self.assertIsNone(out)
+        self.assertIn("none of the escape's layers", done.stderr)
+
+    def test_a_foreign_track_on_a_layer_the_via_crosses_fails_the_pad(self):
+        # A track on In2 -- crossed by the via, not one of its ends -- running
+        # past pad 5's centre.
+        _, pads = under_pad_board()
+        pad = pads[4]
+        track = (f'\t(segment (start {pad["x"] - 0.05:.4f} {pad["y"] - 1:.4f}) '
+                 f'(end {pad["x"] - 0.05:.4f} {pad["y"] + 1:.4f}) (width 0.1) '
+                 '(layer "In2.Cu") (net 999) (uuid "t"))')
+        board, _ = under_pad_board(extra=track)
+        done, out = run(board, *UNDER_PAD, layers=("In3.Cu",))
+        self.assertEqual(done.returncode, 4)
+        self.assertIsNone(out)
+        self.assertRegex(done.stderr, rf"pad {pad['name']}: via [\d.]+ mm from track")
+
+    def test_the_dogbone_is_unchanged_without_the_flag(self):
+        board, _ = connector_board()
+        done, out = run(board)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(blind_vias(out), [])
+        self.assertTrue(vias(out))
+
+
 if __name__ == "__main__":
     unittest.main()
