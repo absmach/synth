@@ -38,3 +38,5 @@ required = true
 source = "authored"
 generator = "hand-written from the Infineon IRF4905 datasheet"
 datasheet_url = "https://www.infineon.com/assets/row/public/documents/24/49/infineon-irf4905-datasheet-en.pdf"
+reviewed_by = "SYN-408"
+reviewed_at = "2026-12-07"

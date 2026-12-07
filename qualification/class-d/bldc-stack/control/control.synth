@@ -113,7 +113,7 @@ board "bldc_control" {
       "Gate drive per DS12991 Rev 6 Table 12 p.31-34 and Table 13 p.35:"
       "PA8/PA9/PA10 = TIM1 CH1/CH2/CH3 (high sides), PA7/PB0/PB1 = TIM1"
       "CH1N/CH2N/CH3N (low sides), PA6 = TIM1_BKIN. The six outputs are one"
-      "timer, so BDTR generates the 500 ns dead time and BKIN forces them"
+      "timer, so BDTR generates the 703 ns dead time (DTG = 45) and BKIN forces them"
       "low without firmware; BKP = 1 (active low), OSSI/OSSR = 1."
       "PB12 also has TIM1_BKIN but is not bonded on LQFP-32 (Table 12 lists"
       "it on LQFP-48 only), so PA6 is the only break pin on this package."

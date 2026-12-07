@@ -17023,7 +17023,7 @@
 		(uuid "d0e5dcbb-1517-5a42-9fc0-ab73c76e8251")
 	)
 	(text
-		"timer, so BDTR generates the 500 ns dead time and BKIN forces them"
+		"timer, so BDTR generates the 703 ns dead time (DTG = 45) and BKIN forces them"
 		(at 357.803 134.1631 0)
 		(effects
 			(font
@@ -17031,7 +17031,7 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "4fefe21c-0af7-5992-928f-8a75ffff9856")
+		(uuid "1137d3b1-30ae-568e-96dc-89038f2faea2")
 	)
 	(text
 		"low without firmware; BKP = 1 (active low), OSSI/OSSR = 1."
