@@ -168,6 +168,7 @@
       "/BOOT": "UART",
       "/ENC_A": "SPI",
       "/ENC_B": "SPI",
+      "/FAULT_N": "SPI",
       "/GATE_EN": "SPI",
       "/HALL_U_MCU": "SPI",
       "/HALL_V_MCU": "SPI",
@@ -181,19 +182,20 @@
       "/LED_FAULT": "SPI",
       "/LED_STATUS": "SPI",
       "/PWM_UH": "SPI",
-      "/PWM_UL": "UART",
-      "/PWM_VH": "SPI",
+      "/PWM_UL": "SPI",
+      "/PWM_VH": "UART",
       "/PWM_VL": "SPI",
       "/PWM_WH": "SPI",
-      "/PWM_WL": "SPI",
       "/RS485_DE": "SPI",
       "/RS485_RX_MCU": "UART",
       "/RS485_TX": "UART",
+      "/SENSE_12V": "SPI",
       "/VBUS_SENSE": "SENSE",
       "/VBUS_SENSE_ADC": "SPI",
       "BOOT": "UART",
       "ENC_A": "SPI",
       "ENC_B": "SPI",
+      "FAULT_N": "SPI",
       "GATE_EN": "SPI",
       "GND": "PWR",
       "HALL_U_MCU": "SPI",
@@ -209,15 +211,15 @@
       "LED_STATUS": "SPI",
       "NRST": "Reset",
       "PWM_UH": "SPI",
-      "PWM_UL": "UART",
-      "PWM_VH": "SPI",
+      "PWM_UL": "SPI",
+      "PWM_VH": "UART",
       "PWM_VL": "SPI",
       "PWM_WH": "SPI",
-      "PWM_WL": "SPI",
       "RS485_DE": "SPI",
       "RS485_RX": "UART",
       "RS485_RX_MCU": "UART",
       "RS485_TX": "UART",
+      "SENSE_12V": "SPI",
       "VBUS_SENSE": "SENSE",
       "VBUS_SENSE_ADC": "SPI"
     },
@@ -237,6 +239,10 @@
       {
         "netclass": "SPI",
         "pattern": "/*/VBUS_SENSE_ADC"
+      },
+      {
+        "netclass": "SPI",
+        "pattern": "/*/SENSE_12V"
       },
       {
         "netclass": "SPI",
@@ -275,11 +281,11 @@
         "pattern": "/*/PWM_UH"
       },
       {
-        "netclass": "UART",
+        "netclass": "SPI",
         "pattern": "/*/PWM_UL"
       },
       {
-        "netclass": "SPI",
+        "netclass": "UART",
         "pattern": "/*/PWM_VH"
       },
       {
@@ -289,10 +295,6 @@
       {
         "netclass": "SPI",
         "pattern": "/*/PWM_WH"
-      },
-      {
-        "netclass": "SPI",
-        "pattern": "/*/PWM_WL"
       },
       {
         "netclass": "SENSE",
@@ -313,6 +315,10 @@
       {
         "netclass": "SPI",
         "pattern": "/*/GATE_EN"
+      },
+      {
+        "netclass": "SPI",
+        "pattern": "/*/FAULT_N"
       },
       {
         "netclass": "SPI",
