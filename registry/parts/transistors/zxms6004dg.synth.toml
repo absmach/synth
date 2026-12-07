@@ -43,6 +43,6 @@ courtyard_margin_mm = 0.25
 
 [provenance]
 source = "authored"
-datasheet_url = "https://www.diodes.com/datasheet/download/ZXMS6004DG-13.pdf"
+datasheet_url = "https://www.diodes.com/assets/Datasheets/ZXMS6004DGQ.pdf"
 reviewed_by = "JeffMboya"
 reviewed_at = "2026-12-06"

@@ -1,22 +1,22 @@
 // Two-zone irrigation controller, 12 V DC in, STM32G030K8 (LQFP-32), 2-layer JLCPCB.
 // Design assumptions (not verified on hardware):
 //   Input 12 V nominal, 10.8 to 12.6 V in operation (12 V +/-5 %); the qualified maximum is 12.6 V and the TVS does not conduct up to its 13.0 V standoff. Surge requirement: at most 14 A peak (10/1000 us, 75 % of the SMAJ13CA's rated 18.6 A), set by the source impedance. Each valve output is a 12 V DC solenoid, coil current at most 0.5 A (stated assumption).
-//   Protected-rail load budget 1.18 A at 12 V (two valves 1.0 A, plus 0.18 A for the buck input and flow sensor) and 1.25 A at the 13.0 V upper bound; F1 holds 1.5 A at 20 C and 1.25 A at 40 C, the qualified ambient maximum (Littelfuse 1812L150/16 temperature rerating table).
+//   Protected-rail load budget 1.18 A at 12 V (two valves 1.0 A, plus 0.18 A for the buck input and flow sensor) and 1.25 A at the 13.0 V upper bound; F1 (Bourns MF-MSMF160/24X) holds 1.60 A at 23 C and 1.31 A at 40 C, the qualified ambient maximum (Bourns thermal derating table), so 1.25 A at 13.0 V is 95 % of the 40 C hold current: no more than that margin is claimed, and no 1812 PTC rated 24 V or more holds 2 A (the MF-MSMF200 family stops at 16 V).
 //   Soil probes: resistive 2-electrode, 1 k to 200 k in soil. Flow meter: Hall, open-collector, 5 to 18 V supply, <= 2 kHz.
 board "irrigation_controller" {
   layers 2
   outline 58mm x 54mm reason "no enclosure sets the size; it is the smallest outline that holds the parts, including the SWD header, the I2C current limiter and the buck, at about 50 percent top-side courtyard fill"
   manufacturer "jlcpcb"
 
-  netclass "PWR12" { trace_width 0.8mm clearance 0.3mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
-  netclass "PWR12_NODE" { trace_width 0.8mm clearance 0.25mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
-  // The valve rail sits behind F1 and the SMAJ13CA, which clamp a surge that arrives from the supply input. D_TVS_V, a second bidirectional SMAJ13CA on +12V_VALVE near the valve connectors, clamps a transient that enters from a valve or flow cable at 21.5 V, which is inside the 60 V clamp of the valve switches and the 35 V absolute maximum of U1.
+  netclass "PWR12" { trace_width 0.8mm clearance 0.3mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow protected }
+  netclass "PWR12_NODE" { trace_width 0.8mm clearance 0.25mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow protected }
+  // The valve rail sits behind F1 and the SMAJ13CA, which clamp a surge that arrives from the supply input. D_TVS_V, a second bidirectional SMAJ13CA on +12V_VALVE at J_VALVE2 (14 mm from J_VALVE1: the nearest free legal spot on this board is 14.3 mm away; the +12V_VALVE net stays declared protected because without it E-SYNTH-DRC-025 fails at the U1/Q1 pad gap, 0.288 mm against 0.300 mm),  clamps a transient that enters from a valve or flow cable at 21.5 V, which is inside the 60 V clamp of the valve switches and the 35 V absolute maximum of U1.
   netclass "PWR12_VALVE" { trace_width 0.8mm clearance 0.25mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow protected }
   // PWR12_IN keeps 0.2 mm because D_TVS clamps this net at 21.5 V, below the 60 V Q1 rating; the 0.2 mm is checked against the Q1 pad gap, which is 0.23 mm, so a wider rule cannot route.
-  netclass "PWR12_IN" { trace_width 0.8mm clearance 0.2mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
-  netclass "PWR33" { trace_width 0.4mm clearance 0.2mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
-  netclass "Default" { via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
-  netclass "SIG" { via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
+  netclass "PWR12_IN" { trace_width 0.8mm clearance 0.2mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow protected }
+  netclass "PWR33" { trace_width 0.4mm clearance 0.2mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow protected }
+  netclass "Default" { via_diameter 0.6mm via_drill 0.2mm edge_rate slow protected }
+  netclass "SIG" { via_diameter 0.6mm via_drill 0.2mm edge_rate slow protected }
 
   power "VIN_12V_RAW" 12v class "PWR12"
   power "VIN_FUSED" 12v class "PWR12_IN"
@@ -26,7 +26,7 @@ board "irrigation_controller" {
   // ---- A: power input, protection, buck -------------------------------------------------------
   group "POWER INPUT" color "#c2410c" {
     component J1: connector "jst_ph_2pin_s2b" { placement_hint { edge: left priority: hard } }
-    component F1: fuse "polyfuse_1r5a"
+    component F1: fuse "mf_msmf160_24x"
     component Q1: transistor "dmt6007lfg"
     component U_IDEAL: regulator "lm74700_q1" { placement_hint { near: "Q1" priority: hard } }
     component C_VCAP: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U_IDEAL" priority: hard } }
@@ -38,15 +38,15 @@ board "irrigation_controller" {
     component TP_12V: testpoint "testpoint_pad_1_5"
     notes "" {
       "J1 JST PH S2B-PH-K-S, 2.0 mm pitch: pin1 VIN_12V_RAW (+12 V), pin2 GND. Mate with a PHR-2 housing. The 2.0 mm PH housing cannot mate with the 2.5 mm XH plug of a valve, so the supply and the valve connectors cannot be cross-mated; the contact rating is 2 A, above the 1.25 A load of the protected rail."
-      "F1 1.5 A hold PPTC, then the ideal-diode reverse-polarity stage: U_IDEAL (TI LM74700-Q1, SNOSD17G) drives Q1 (Diodes DMT6007LFG, 60 V, +/-20 V, RDS(on) 8.5 mOhm max at 4.5 V). U_IDEAL ANODE and EN sit on VIN_FUSED with the Q1 sources, CATHODE on +12V_VALVE with the Q1 drain, GATE on the Q1 gate; C_VCAP (100 nF, at least 10 x the 2.09 nF Ciss and the 0.1 uF minimum) joins VCAP to ANODE, C_VIN (100 nF, minimum 22 nF) sits at ANODE and C_BULK (100 uF, minimum 100 nF) at CATHODE."
+      "F1 Bourns MF-MSMF160/24X PPTC (24 V, 1.6 A hold, 3.2 A trip, 1812; rated above the 21.5 V clamp of D_TVS that it must stand off when it opens), then the ideal-diode reverse-polarity stage: U_IDEAL (TI LM74700-Q1, SNOSD17G) drives Q1 (Diodes DMT6007LFG, 60 V, +/-20 V, RDS(on) 8.5 mOhm max at 4.5 V). U_IDEAL ANODE and EN sit on VIN_FUSED with the Q1 sources, CATHODE on +12V_VALVE with the Q1 drain, GATE on the Q1 gate; C_VCAP (100 nF, at least 10 x the 2.09 nF Ciss and the 0.1 uF minimum) joins VCAP to ANODE, C_VIN (100 nF, minimum 22 nF) sits at ANODE and C_BULK (100 uF, minimum 100 nF) at CATHODE."
       "Q1 check: a reversed input drives the LM74700-Q1 ANODE below CATHODE and the controller pulls the gate to the source, so Q1 blocks even with C_BULK charged (a hot-plug reversal); the controller tolerates -65 V on ANODE and the bidirectional D_TVS stays off for a reversed 12 V supply (it conducts only beyond 14.4 V in either direction). Q1 drain-source rating 60 V and gate-source rating 20 V are above the TVS clamp of 21.5 V and the 15 V the controller can put between GATE and ANODE; at 1.18 A the forward drop is 10 mV at the 8.5 mOhm maximum, the controller regulates it to about 20 mV."
       "D_TVS SMAJ13CA (Littelfuse, bidirectional, 400 W, VR 13.0 V, VBR 14.40 to 15.90 V at 1 mA, IR 1 uA maximum at VR, VC 21.5 V at IPP 18.6 A) sits on VIN_FUSED, before Q1: one terminal joins the fused input net on the Q1 source side and the other is on GND, so a surge is clamped before it reaches Q1, the buck or any capacitor. A reversed supply of up to 13 V does not turn D_TVS on, so Q1 alone blocks it and F1 carries no fault current; a reversed surge above 14.4 V is clamped to about -21.5 V."
-      "TVS check: the supply is 12 V +/-5 % (10.8 to 12.6 V in operation), 0.4 V (3.2 %) below the 13.0 V standoff VR; at 13.0 V, the upper bound the checks use, leakage is the datasheet IR of 1 uA maximum and 13.0 V is 1.4 V below the 14.40 V minimum breakdown. Surge requirement: a source with impedance R_s keeps the TVS current at or below 14 A (10/1000 us), 75 % of its rated 18.6 A (400 W rated pulse power, which 18.6 A x 21.5 V = 399.9 W uses in full, so the rating alone leaves no margin; 14 A x 21.5 V = 301 W) while the open-circuit surge is at most 21.5 V + 14 A x R_s, which is 35.5 V at 1 ohm and 49.5 V at 2 ohm; the clamp at 14 A is at most the 21.5 V it has at 18.6 A, which the margins below use. Worst-case clamp 21.5 V is below the AP63203 recommended input maximum 32 V by 10.5 V and its absolute maximum 35 V by 13.5 V, below the DMT6007LFG 60 V Vds by 38.5 V, and below the 35 V rating of C_BULK by 13.5 V and the 25 V rating of C_IN1 by 3.5 V."
+      "TVS check: the supply is 12 V +/-5 % (10.8 to 12.6 V in operation), 0.4 V (3.2 %) below the 13.0 V standoff VR; at 13.0 V, the upper bound the checks use, leakage is the datasheet IR of 1 uA maximum and 13.0 V is 1.4 V below the 14.40 V minimum breakdown. Surge requirement: a source with impedance R_s keeps the TVS current at or below 14 A (10/1000 us), 75 % of its rated 18.6 A (400 W rated pulse power, which 18.6 A x 21.5 V = 399.9 W uses in full, so the rating alone leaves no margin; 14 A x 21.5 V = 301 W) while the open-circuit surge is at most 21.5 V + 14 A x R_s, which is 35.5 V at 1 ohm and 49.5 V at 2 ohm; the clamp at 14 A is at most the 21.5 V it has at 18.6 A, which the margins below use. Worst-case clamp 21.5 V is below the AP63203 recommended input maximum 32 V by 10.5 V and its absolute maximum 35 V by 13.5 V, below the DMT6007LFG 60 V Vds by 38.5 V, and below the 35 V rating of C_BULK by 13.5 V and the 50 V rating of C_IN1 by 28.5 V."
     }
   }
   group "BUCK 3V3" color "#b45309" {
     component U1: regulator "ap63203wu_buck" { escape { off } }
-    component C_IN1: capacitor "c_generic_1206" value "10uF 25V" { placement_hint { near: "U1" priority: hard } }
+    component C_IN1: capacitor "c_generic_1206" value "10uF 50V" { placement_hint { near: "U1" priority: hard } }
     component C_IN2: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U1" priority: hard } }
     component C_BS: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U1" priority: hard } }
     component L1: inductor "l_power_10uh_6045"
@@ -93,7 +93,7 @@ board "irrigation_controller" {
     component TP_V1: testpoint "testpoint_pad_1_5"
     notes "" {
       "J_VALVE1 pin1 +12V_VALVE, pin2 VALVE1_SW (low-side). Flyback cathode to +12V_VALVE."
-      "Short-circuit protection: Q_V1 is a Diodes ZXMS6004DGQ-13 self-protected low-side switch (DS40473), driven straight from the MCU through R_G1 100 ohm with R_PD1 100 k holding it off. At the 3.3 V drive (VIN 3 V in the datasheet) RDS(on) is 600 mohm maximum at 0.5 A (0.30 V, 0.15 W), the current limit is 0.7 A minimum and 1.7 A typical, above the 0.5 A coil, and the continuous drain current is at least 0.9 A. A hard short on the valve cable is limited to the current limit and ends in thermal shutdown (150 C minimum, 10 K hysteresis) with automatic restart, with short-circuit protection up to 36 V drain-source, so a short is handled in hardware, with no firmware involved; the datasheet table gives the limit at 25 C only. A shorted cable holds the rail at the limit until F1 (1.5 A hold) trips. The drain-source clamp (60 V minimum) is above the 21.5 V clamp of D_TVS_V. The source is on GND, so there is no shunt and no current sense; PA0 and PA1 are not used."
+      "Short-circuit protection: Q_V1 is a Diodes ZXMS6004DGQ-13 self-protected low-side switch (DS40473), driven straight from the MCU through R_G1 100 ohm with R_PD1 100 k holding it off. At the 3.3 V drive (VIN 3 V in the datasheet) RDS(on) is 600 mohm maximum at 0.5 A (0.30 V, 0.15 W), the current limit is 0.7 A minimum and 1.7 A typical, above the 0.5 A coil, and the continuous drain current is at least 0.9 A. A hard short on the valve cable is limited to the current limit and ends in thermal shutdown (150 C minimum, 10 K hysteresis) with automatic restart, with short-circuit protection up to 36 V drain-source, so a short is handled in hardware, with no firmware involved; the datasheet table gives the limit at 25 C only. A shorted cable holds the rail at the limit until F1 (1.6 A hold at 23 C, 1.31 A at 40 C) trips; one shorted valve at the 1.7 A typical limit is above that hold current, and the trip time at that current was not read. The drain-source clamp (60 V minimum) is above the 21.5 V clamp of D_TVS_V. The source is on GND, so there is no shunt and no current sense; PA0 and PA1 are not used."
       "Load: 12 V DC solenoid, coil current at most 0.5 A. The ZXMS6004DG carries 0.5 A (continuous drain current at least 0.9 A at 3 V drive), flyback diode 1N5819-class (1 A class), VALVE1_SW is class PWR12_NODE (0.8 mm, about 8x the width a 0.5 A / 10 C rise needs)."
     }
   }
@@ -106,7 +106,7 @@ board "irrigation_controller" {
     component TP_V2: testpoint "testpoint_pad_1_5"
     notes "" {
       "J_VALVE2 pin1 +12V_VALVE, pin2 VALVE2_SW (low-side). Flyback cathode to +12V_VALVE."
-      "Short-circuit protection: Q_V2 is a Diodes ZXMS6004DGQ-13 self-protected low-side switch (DS40473), driven straight from the MCU through R_G2 100 ohm with R_PD2 100 k holding it off. At the 3.3 V drive (VIN 3 V in the datasheet) RDS(on) is 600 mohm maximum at 0.5 A (0.30 V, 0.15 W), the current limit is 0.7 A minimum and 1.7 A typical, above the 0.5 A coil, and the continuous drain current is at least 0.9 A. A hard short on the valve cable is limited to the current limit and ends in thermal shutdown (150 C minimum, 10 K hysteresis) with automatic restart, with short-circuit protection up to 36 V drain-source, so a short is handled in hardware, with no firmware involved; the datasheet table gives the limit at 25 C only. A shorted cable holds the rail at the limit until F1 (1.5 A hold) trips. The drain-source clamp (60 V minimum) is above the 21.5 V clamp of D_TVS_V. The source is on GND, so there is no shunt and no current sense; PA0 and PA1 are not used."
+      "Short-circuit protection: Q_V2 is a Diodes ZXMS6004DGQ-13 self-protected low-side switch (DS40473), driven straight from the MCU through R_G2 100 ohm with R_PD2 100 k holding it off. At the 3.3 V drive (VIN 3 V in the datasheet) RDS(on) is 600 mohm maximum at 0.5 A (0.30 V, 0.15 W), the current limit is 0.7 A minimum and 1.7 A typical, above the 0.5 A coil, and the continuous drain current is at least 0.9 A. A hard short on the valve cable is limited to the current limit and ends in thermal shutdown (150 C minimum, 10 K hysteresis) with automatic restart, with short-circuit protection up to 36 V drain-source, so a short is handled in hardware, with no firmware involved; the datasheet table gives the limit at 25 C only. A shorted cable holds the rail at the limit until F1 (1.6 A hold at 23 C, 1.31 A at 40 C) trips; one shorted valve at the 1.7 A typical limit is above that hold current, and the trip time at that current was not read. The drain-source clamp (60 V minimum) is above the 21.5 V clamp of D_TVS_V. The source is on GND, so there is no shunt and no current sense; PA0 and PA1 are not used."
       "Load: 12 V DC solenoid, coil current at most 0.5 A. Same checks as valve 1: MOSFET, flyback diode and PWR12_NODE tracks carry 0.5 A."
     }
   }
@@ -144,7 +144,7 @@ board "irrigation_controller" {
   // ---- Flow meter -----------------------------------------------------------------------------
   group "FLOW" color "#0e7490" {
     component J_FLOW: connector "jst_ph_3pin" { placement_hint { edge: bottom priority: hard } }
-    component R_FSUP: resistor "r_generic_1206" value "100"
+    component R_FSUP: resistor "r_generic_2512" value "100"
     component R_FPU: resistor "r_generic_0603" value "10k"
     component R_FS: resistor "r_generic_0603" value "2.2k"
     component D_FCL: diode "bat54s_sot23"

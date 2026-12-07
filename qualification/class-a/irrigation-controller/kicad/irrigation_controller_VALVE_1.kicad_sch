@@ -3,7 +3,7 @@
 	(generator "synth-eda")
 	(generator_version "10.0")
 	(uuid "d2f419c8-7a80-53ee-9b39-921b0a16c905")
-	(paper "User" 955 175)
+	(paper "User" 1095 175)
 	(title_block
 		(title "irrigation_controller — VALVE 1")
 		(date "")
@@ -3388,105 +3388,6 @@
 		)
 		(embedded_fonts no)
 	)
-		(symbol "Mechanical:MountingHole"
-		(pin_names
-			(offset 1.016)
-		)
-		(exclude_from_sim no)
-		(in_bom no)
-		(on_board yes)
-		(in_pos_files yes)
-		(duplicate_pin_numbers_are_jumpers no)
-		(property "Reference" "H"
-			(at 0 5.08 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "MountingHole"
-			(at 0 3.175 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Mounting Hole without connection"
-			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "ki_keywords" "mounting hole"
-			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "ki_fp_filters" "MountingHole*"
-			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(symbol "MountingHole_0_1"
-			(circle
-				(center 0 0)
-				(radius 1.27)
-				(stroke
-					(width 1.27)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-		)
-		(embedded_fonts no)
-	)
 		(symbol "Device:Polyfuse"
 		(pin_numbers
 			(hide yes)
@@ -3647,6 +3548,105 @@
 							(size 1.27 1.27)
 						)
 					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+		(symbol "Mechanical:MountingHole"
+		(pin_names
+			(offset 1.016)
+		)
+		(exclude_from_sim no)
+		(in_bom no)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "H"
+			(at 0 5.08 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "MountingHole"
+			(at 0 3.175 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Mounting Hole without connection"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "mounting hole"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_fp_filters" "MountingHole*"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "MountingHole_0_1"
+			(circle
+				(center 0 0)
+				(radius 1.27)
+				(stroke
+					(width 1.27)
+					(type default)
+				)
+				(fill
+					(type none)
 				)
 			)
 		)
@@ -6114,7 +6114,7 @@
 			)
 			(property
 				"Datasheet"
-				"https://www.diodes.com/datasheet/download/ZXMS6004DG-13.pdf"
+				"https://www.diodes.com/assets/Datasheets/ZXMS6004DGQ.pdf"
 				(at 0 0 0)
 				(effects
 					(font
@@ -6546,7 +6546,7 @@
 		)
 		(property
 			"Datasheet"
-			"https://www.diodes.com/datasheet/download/ZXMS6004DG-13.pdf"
+			"https://www.diodes.com/assets/Datasheets/ZXMS6004DGQ.pdf"
 			(at 88.9 29.21 0)
 			(effects
 				(font
@@ -7377,7 +7377,7 @@
 	)
 	(text
 		"VALVE 1"
-		(at 467.9545 15.81 0)
+		(at 536.8295 15.81 0)
 		(effects
 			(font
 				(size 2.54 2.54)
@@ -7410,7 +7410,7 @@
 		(uuid "d1bfcfce-fead-59e3-a0ca-287175b36db8")
 	)
 	(text
-		"Short-circuit protection: Q_V1 is a Diodes ZXMS6004DGQ-13 self-protected low-side switch (DS40473), driven straight from the MCU through R_G1 100 ohm with R_PD1 100 k holding it off. At the 3.3 V drive (VIN 3 V in the datasheet) RDS(on) is 600 mohm maximum at 0.5 A (0.30 V, 0.15 W), the current limit is 0.7 A minimum and 1.7 A typical, above the 0.5 A coil, and the continuous drain current is at least 0.9 A. A hard short on the valve cable is limited to the current limit and ends in thermal shutdown (150 C minimum, 10 K hysteresis) with automatic restart, with short-circuit protection up to 36 V drain-source, so a short is handled in hardware, with no firmware involved; the datasheet table gives the limit at 25 C only. A shorted cable holds the rail at the limit until F1 (1.5 A hold) trips. The drain-source clamp (60 V minimum) is above the 21.5 V clamp of D_TVS_V. The source is on GND, so there is no shunt and no current sense; PA0 and PA1 are not used."
+		"Short-circuit protection: Q_V1 is a Diodes ZXMS6004DGQ-13 self-protected low-side switch (DS40473), driven straight from the MCU through R_G1 100 ohm with R_PD1 100 k holding it off. At the 3.3 V drive (VIN 3 V in the datasheet) RDS(on) is 600 mohm maximum at 0.5 A (0.30 V, 0.15 W), the current limit is 0.7 A minimum and 1.7 A typical, above the 0.5 A coil, and the continuous drain current is at least 0.9 A. A hard short on the valve cable is limited to the current limit and ends in thermal shutdown (150 C minimum, 10 K hysteresis) with automatic restart, with short-circuit protection up to 36 V drain-source, so a short is handled in hardware, with no firmware involved; the datasheet table gives the limit at 25 C only. A shorted cable holds the rail at the limit until F1 (1.6 A hold at 23 C, 1.31 A at 40 C) trips; one shorted valve at the 1.7 A typical limit is above that hold current, and the trip time at that current was not read. The drain-source clamp (60 V minimum) is above the 21.5 V clamp of D_TVS_V. The source is on GND, so there is no shunt and no current sense; PA0 and PA1 are not used."
 		(at 16.6 120.73 0)
 		(effects
 			(font
@@ -7418,7 +7418,7 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "07b5baad-c2a4-5eb2-bd0c-2eda9c006ff2")
+		(uuid "970a23ff-b3ed-5775-9b65-128c3dbdacb2")
 	)
 	(text
 		"Load: 12 V DC solenoid, coil current at most 0.5 A. The ZXMS6004DG carries 0.5 A (continuous drain current at least 0.9 A at 3 V drive), flyback diode 1N5819-class (1 A class), VALVE1_SW is class PWR12_NODE (0.8 mm, about 8x the width a 0.5 A / 10 C rise needs)."
@@ -7433,8 +7433,8 @@
 	)
 	(polyline
 		(pts
-			(xy 941.2 12.27)
-			(xy 941.2 128.27)
+			(xy 1078.95 12.27)
+			(xy 1078.95 128.27)
 		)
 		(stroke
 			(width 0.254)
@@ -7446,7 +7446,7 @@
 	(polyline
 		(pts
 			(xy 11.6 128.27)
-			(xy 941.2 128.27)
+			(xy 1078.95 128.27)
 		)
 		(stroke
 			(width 0.254)

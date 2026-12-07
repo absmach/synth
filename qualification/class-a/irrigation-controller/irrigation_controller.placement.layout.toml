@@ -593,8 +593,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R_F2]
-x = 11.19
-y = 37.67
+x = 10.69
+y = 36.67
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -620,8 +620,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R_FPU]
-x = 11.17
-y = 39.91
+x = 13.67
+y = 36.41
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -683,8 +683,8 @@ dx = 0.0
 dy = 0.0
 
 [components.D_ESD_FL]
-x = 10.80
-y = 43.00
+x = 10.30
+y = 43.50
 rotation = 180
 source = "agent"
 priority = "hard"
@@ -728,8 +728,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C_F2B]
-x = 19.97
-y = 38.53
+x = 17.97
+y = 36.53
 rotation = 0
 source = "agent"
 priority = "hard"
