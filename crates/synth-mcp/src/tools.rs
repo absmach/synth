@@ -8341,6 +8341,104 @@ mod import_project_tests {
         );
     }
 
+    /// A class-scoped custom clearance rule overrides the class value and
+    /// reaches the exported project; a rule Synth cannot express is reported.
+    #[test]
+    fn a_custom_drc_rule_is_imported_and_enforced_after_export() {
+        let board = fixture("dru.kicad_pcb");
+        let out = scratch("dru");
+        let registry = repo().join("registry/parts");
+        let imported = call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": board.to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("the import should succeed");
+        assert_eq!(imported["drc_rules"], 2, "{imported}");
+        assert!(
+            imported["skipped"].as_array().unwrap().iter().any(|item| {
+                item["what"] == "drc_rule"
+                    && item["name"] == "manufacturer hole clearance"
+                    && item["detail"]
+                        .as_str()
+                        .is_some_and(|detail| detail.contains("net class"))
+            }),
+            "{imported}"
+        );
+        let source = std::fs::read_to_string(out.join("dru.synth")).unwrap();
+        assert!(
+            source.contains("netclass \"PWR\" {\n    trace_width 0.6mm\n    clearance 0.45mm"),
+            "the custom clearance overrides the project value:\n{source}"
+        );
+        assert!(
+            source.contains("netclass \"SIG\" {\n    trace_width 0.35mm"),
+            "the custom width overrides the project value:\n{source}"
+        );
+
+        let exported_dir = scratch("dru_export");
+        let exported = call_tool(
+            "synth_export",
+            &json!({
+                "file_path": out.join("dru.synth").to_str().unwrap(),
+                "out_dir": exported_dir.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+                "allow_incomplete": true,
+            }),
+            None,
+        )
+        .expect("the imported source should export");
+        let pro: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(exported["project_path"].as_str().unwrap()).unwrap(),
+        )
+        .unwrap();
+        let classes = pro["net_settings"]["classes"].as_array().unwrap();
+        let class = |name: &str| {
+            classes
+                .iter()
+                .find(|class| class["name"] == name)
+                .unwrap_or_else(|| panic!("class {name} is missing"))
+        };
+        assert!(
+            (class("PWR")["clearance"].as_f64().unwrap() - 0.45).abs() < 1e-9,
+            "KiCad enforces the imported clearance: {}",
+            class("PWR")["clearance"]
+        );
+        assert!(
+            (class("SIG")["track_width"].as_f64().unwrap() - 0.35).abs() < 1e-9,
+            "KiCad enforces the imported width: {}",
+            class("SIG")["track_width"]
+        );
+    }
+
+    #[test]
+    fn a_board_without_a_kicad_dru_imports_cleanly() {
+        let board = fixture("placement.kicad_pcb");
+        let out = scratch("no_dru");
+        let imported = call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": board.to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+                "registry_path": repo().join("registry/parts").to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("the import should succeed");
+        assert_eq!(imported["drc_rules"], 0, "{imported}");
+        assert!(
+            imported["skipped"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|item| item["what"] != "drc_rule"),
+            "{imported}"
+        );
+    }
+
     fn parse_board(path: &Path) -> PcbBoard {
         let text = std::fs::read_to_string(path).expect("the board reads");
         PcbBoard::parse(&text).expect("the board parses")

@@ -11,6 +11,7 @@
 //! command and the MCP tool are thin wrappers that resolve the registry and
 //! print or return the same [`ImportReport`]; neither holds import logic.
 
+mod rules;
 mod schematic;
 mod settings;
 
@@ -111,6 +112,8 @@ pub struct ImportReport {
     pub netclasses: Vec<String>,
     /// Whether the board's stackup was imported.
     pub stackup: bool,
+    /// Net classes whose values a `.kicad_dru` rule overrode.
+    pub drc_rules: usize,
     /// The schematic read, when one was given.
     pub schematic: Option<String>,
     /// Sheet group names, root first.
@@ -142,6 +145,7 @@ impl ImportReport {
             keepouts: 0,
             netclasses: Vec::new(),
             stackup: false,
+            drc_rules: 0,
             schematic: None,
             sheets: Vec::new(),
             no_groups_reason: None,
@@ -235,7 +239,8 @@ pub fn import_kicad_project(
     }
     let outline = board_outline(&board, &mut report);
     let stackup = import_stackup(&board, &mut report);
-    let net_classes = settings::read(request.board, &mut report);
+    let mut net_classes = settings::read(request.board, &mut report);
+    rules::read(request.board).apply(&mut net_classes, &mut report);
     report.netclasses = net_classes
         .classes
         .iter()
