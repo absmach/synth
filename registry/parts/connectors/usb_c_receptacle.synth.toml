@@ -20,6 +20,10 @@ mating_face = "bottom"
 # allows that recess and up to 0.5 mm overhang; deeper recesses fail.
 mating_plane_offset_mm = 3.65
 mating_overhang_mm = [-0.5, 0.5]
+# The recommended layout in HRO's drawing puts the PCB edge 3.19 mm from the
+# origin, so the front hangs 0.46 mm past it. Further in, the overmold of a
+# full-size plug can meet the PCB before the plug is seated.
+mating_seat_mm = 0.46
 
 [operating_conditions]
 min_voltage_v = 1.8

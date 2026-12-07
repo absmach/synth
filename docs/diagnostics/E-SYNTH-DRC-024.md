@@ -32,6 +32,17 @@ bound, so the delta is the exact distance out of range. The outline fit docks
 such a part on its plane too. It keeps the courtyard-flush edge when that is
 already in range, and otherwise moves the edge so the plane is in range.
 
+A part can also state the overhang its drawing asks for, inside that range:
+
+```toml
+mating_seat_mm = 0.46
+```
+
+Once the outline is final, the export slides such a connector out to its seat,
+by up to 2.5 mm. It leaves the connector where it is if a placement sidecar
+positions it, or if the move would overlap another part or bring copper too
+close to the edge. This rule still judges the range, not the seat.
+
 | Part | Plane offset | Overhang range |
 |------|--------------|----------------|
 | USB-C receptacle (HRO TYPE-C-31-M-12) | 3.65 mm | -0.5 to 0.5 mm |
@@ -43,6 +54,8 @@ The offsets are the body fronts on the stock footprints' F.Fab layer. Each
 stock courtyard runs 0.5 mm past its body front, so a courtyard-flush part
 has its plane 0.5 mm in. The ranges accept that recess and an overhang of the
 same size. They are read from the footprints, not from a mechanical drawing.
+The USB-C seat is from HRO's drawing, which puts the PCB edge 3.19 mm from the
+footprint origin.
 A mid-mount part that needs a specific overhang states its own range.
 
 ### A part without a declared plane

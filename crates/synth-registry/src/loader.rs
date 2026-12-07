@@ -597,12 +597,13 @@ fn validate_part(path: &Path, part: &Part) -> Result<(), LoadError> {
             .mating_plane_offset_mm
             .into_iter()
             .chain(dims.mating_overhang_mm.into_iter().flatten())
+            .chain(dims.mating_seat_mm)
             .find(|v| !v.is_finite());
         if let Some(value) = not_finite {
             return Err(LoadError::InvalidFootprintDimensions {
                 path: path.to_path_buf(),
                 message: format!(
-                    "mating_plane_offset_mm and mating_overhang_mm must be finite, found {value}"
+                    "mating_plane_offset_mm, mating_overhang_mm and mating_seat_mm must be finite, found {value}"
                 ),
             });
         }
@@ -623,6 +624,17 @@ fn validate_part(path: &Path, part: &Part) -> Result<(), LoadError> {
                     "mating_overhang_mm [{lo}, {hi}] needs min <= max and a mating_plane_offset_mm"
                 ),
             });
+        }
+        if let Some(seat) = dims.mating_seat_mm {
+            let [lo, hi] = dims.mating_overhang_mm.unwrap_or([0.0, 0.0]);
+            if dims.mating_plane_offset_mm.is_none() || !(lo..=hi).contains(&seat) {
+                return Err(LoadError::InvalidFootprintDimensions {
+                    path: path.to_path_buf(),
+                    message: format!(
+                        "mating_seat_mm {seat} needs a mating_plane_offset_mm and must be inside mating_overhang_mm [{lo}, {hi}]"
+                    ),
+                });
+            }
         }
     }
 
@@ -1835,6 +1847,23 @@ label_side = "inside"
         }
     }
 
+    #[test]
+    fn a_mating_seat_must_be_inside_the_overhang_range() {
+        let load = |extra: &str| {
+            let toml = format!(
+                "id = \"t_conn\"\nkind = \"connector\"\n\
+                 [footprint_dimensions]\nwidth_mm = 9.0\nheight_mm = 7.0\n\
+                 mating_face = \"bottom\"\n{extra}\n\
+                 [[pins]]\nname = \"p1\"\nnumber = \"1\"\nelectrical_type = \"passive\"\n"
+            );
+            load_from_strs(&[("t_conn.synth.toml", toml.as_str())]).is_ok()
+        };
+        let plane = "mating_plane_offset_mm = 3.0\nmating_overhang_mm = [-0.5, 0.5]";
+        assert!(load(&format!("{plane}\nmating_seat_mm = 0.46")));
+        assert!(!load(&format!("{plane}\nmating_seat_mm = 0.6")));
+        assert!(!load("mating_seat_mm = 0.0"), "needs a plane");
+    }
+
     /// TOML reads `nan` and `inf` as floats; a mating plane at either is no
     /// position, and NaN would pass every range comparison.
     #[test]
@@ -1844,6 +1873,7 @@ label_side = "inside"
             ("mating_plane_offset_mm", "inf"),
             ("mating_overhang_mm", "[0.0, nan]"),
             ("mating_overhang_mm", "[-inf, 0.5]"),
+            ("mating_seat_mm", "nan"),
         ] {
             let offset = if key == "mating_plane_offset_mm" {
                 String::new()

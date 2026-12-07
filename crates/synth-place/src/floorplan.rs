@@ -286,6 +286,104 @@ pub fn connector_depth_issues(
     issues
 }
 
+/// The furthest [`seat_connectors`] slides a connector, in mm. It covers the
+/// rim between a courtyard-flush position and the seat. A connector further in
+/// than this is not on the edge, and sliding it alone would leave its passives
+/// behind.
+const SEAT_TRAVEL_MM: f64 = 2.5;
+
+/// Slide each edge connector out to the overhang its drawing asks for
+/// (`mating_seat_mm`).
+///
+/// The placement rules dock connectors by courtyard, which ends past the body
+/// front, so a receptacle that must overhang the edge ends up recessed and its
+/// plug can meet the PCB first. Run this last, once the outline is final:
+/// moving the edge instead would let a corner hole or a neighbour's rim push it
+/// back, and every earlier step would have to allow for the overhang.
+///
+/// A connector in `fixed` keeps its place, as does one whose move would bring
+/// copper too close to the edge or its courtyard onto another part.
+pub fn seat_connectors<S: std::hash::BuildHasher>(
+    board: &Board,
+    placement: &mut crate::Placement,
+    fixed: &std::collections::HashSet<synth_ir::ComponentId, S>,
+) {
+    let outline = placement.board_outline;
+    let clearance = synth_geometry::mm_to_nm(crate::COPPER_EDGE_CLEARANCE_MM);
+    let travel = synth_geometry::mm_to_nm(SEAT_TRAVEL_MM);
+    let docked: Vec<(synth_ir::ComponentId, BoardEdge)> =
+        edge_connectors(board, outline, &placement.components)
+            .into_iter()
+            .filter(|found| found.placement.rotation == found.expected)
+            .map(|found| (found.placement.id, found.edge))
+            .collect();
+    for (id, edge) in docked {
+        let Some(component) = board.component(id).filter(|_| !fixed.contains(&id)) else {
+            continue;
+        };
+        let Some(index) = placement.components.iter().position(|p| p.id == id) else {
+            continue;
+        };
+        let mut seated = placement.components[index];
+        let seat = component
+            .part
+            .as_ref()
+            .and_then(|part| part.footprint_dimensions.as_ref()?.mating_seat_mm);
+        let (Some(seat), Some(plane)) = (seat, mating_plane(component, &seated)) else {
+            continue;
+        };
+        let out = synth_geometry::mm_to_nm(seat) - plane.overhang_past(outline);
+        if !(1..=travel).contains(&out) {
+            continue;
+        }
+        match edge {
+            BoardEdge::Top => seated.center.y_nm -= out,
+            BoardEdge::Bottom => seated.center.y_nm += out,
+            BoardEdge::Left => seated.center.x_nm -= out,
+            BoardEdge::Right => seated.center.x_nm += out,
+        }
+        let copper_clear =
+            crate::exported_pad_bounds(component, &seated).is_none_or(|copper| match edge {
+                BoardEdge::Top => copper.min.y_nm - outline.min.y_nm >= clearance,
+                BoardEdge::Bottom => outline.max.y_nm - copper.max.y_nm >= clearance,
+                BoardEdge::Left => copper.min.x_nm - outline.min.x_nm >= clearance,
+                BoardEdge::Right => outline.max.x_nm - copper.max.x_nm >= clearance,
+            });
+        let courtyard = crate::sidecar_courtyard_rect(board, component, &seated);
+        let blocked = placement.components.iter().any(|other| {
+            other.id != id
+                && other.layer == seated.layer
+                && board.component(other.id).is_some_and(|other_component| {
+                    courtyard.intersects(&crate::sidecar_courtyard_rect(
+                        board,
+                        other_component,
+                        other,
+                    ))
+                })
+        });
+        if copper_clear && !blocked {
+            placement.components[index] = seated;
+        }
+    }
+}
+
+/// Whether a placed connector's mating plane overhangs its edge of `outline`
+/// within the range its part allows. Its courtyard then reaches past that edge
+/// by design.
+#[must_use]
+pub fn overhangs_as_declared(
+    component: &synth_ir::Component,
+    placement: &crate::ComponentPlacement,
+    outline: Rect,
+) -> Option<BoardEdge> {
+    let plane = mating_plane(component, placement)?;
+    let slack = synth_geometry::mm_to_nm(MIN_DEPTH_TOLERANCE_MM);
+    let overhang = plane.overhang_past(outline);
+    (plane.overhang_nm.0 - slack..=plane.overhang_nm.1 + slack)
+        .contains(&overhang)
+        .then_some(plane.side)
+}
+
 /// An edge-mounted connector with the edge it opens through resolved.
 struct EdgeConnector<'a> {
     refdes: String,

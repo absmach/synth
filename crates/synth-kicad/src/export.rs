@@ -336,18 +336,7 @@ pub fn repacked_placement_candidates(
     board: &Board,
     sidecars: &Sidecars,
 ) -> Result<Vec<synth_place::Placement>, ExportError> {
-    let frozen: std::collections::HashSet<synth_ir::ComponentId> = sidecars
-        .placement_path()
-        .filter(|path| path.exists())
-        .and_then(synth_layout::sidecar::SidecarLayout::load_from_file)
-        .map_or_else(std::collections::HashSet::new, |sidecar| {
-            board
-                .components
-                .iter()
-                .filter(|component| sidecar.components.contains_key(&component.refdes))
-                .map(|component| component.id)
-                .collect()
-        });
+    let frozen = sidecar_parts(board, sidecars.placement_path());
     let candidates = placement_candidates(board, sidecars)?;
     let mut repacked = Vec::with_capacity(candidates.len());
     for candidate in candidates {
@@ -1052,6 +1041,35 @@ fn place_for_export(
 /// [`place_for_export`] plus the warnings the placement earned: today, the
 /// hard hints the fallback ladder had to relax.
 fn place_for_export_warned(
+    board: &Board,
+    sidecar: Option<&Path>,
+    allow_replace: bool,
+) -> Result<(synth_place::Placement, Vec<synth_diagnostics::Diagnostic>), synth_place::PlaceError> {
+    let (mut placement, warnings) = place_unseated(board, sidecar, allow_replace)?;
+    synth_place::floorplan::seat_connectors(board, &mut placement, &sidecar_parts(board, sidecar));
+    Ok((placement, warnings))
+}
+
+/// The parts the author's placement sidecar positions.
+fn sidecar_parts(
+    board: &Board,
+    sidecar: Option<&Path>,
+) -> std::collections::HashSet<synth_ir::ComponentId> {
+    sidecar
+        .filter(|path| path.exists())
+        .and_then(synth_layout::sidecar::SidecarLayout::load_from_file)
+        .map_or_else(std::collections::HashSet::new, |sidecar| {
+            board
+                .components
+                .iter()
+                .filter(|component| sidecar.components.contains_key(&component.refdes))
+                .map(|component| component.id)
+                .collect()
+        })
+}
+
+/// The export placement before its connectors are seated on the finished edge.
+fn place_unseated(
     board: &Board,
     sidecar: Option<&Path>,
     allow_replace: bool,

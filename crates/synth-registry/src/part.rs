@@ -237,6 +237,11 @@ pub struct FootprintDimensions {
     /// recessed. Defaults to `[0, 0]` (flush) when only the offset is given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mating_overhang_mm: Option<[f64; 2]>,
+    /// The overhang the manufacturer's drawing asks for, in mm, inside
+    /// [`Self::mating_overhang_mm`]. Placement docks the part anywhere in the
+    /// range; the export then slides it here once the board edge is final.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mating_seat_mm: Option<f64>,
     /// Side of the part the reference label prefers on the silkscreen, in
     /// board axes after placement. Tried before the default offset; the
     /// exporter still moves the label if that side is blocked.
