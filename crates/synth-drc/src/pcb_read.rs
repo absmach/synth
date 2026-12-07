@@ -883,6 +883,38 @@ pub struct Zone {
     pub rule_area: bool,
 }
 
+/// The board's `(setup (stackup …))`, copper and dielectric layers only.
+///
+/// KiCad's stackup interleaves technical layers (silk, paste, mask) with the
+/// copper and dielectric ones. The technical layers are not part of a Synth
+/// stackup, so they are skipped here rather than reported: the board's layer
+/// count says all that matters about them.
+fn parse_stackup(root: &Node) -> Option<Vec<StackupEntry>> {
+    let stackup = root.find("setup")?.find("stackup")?;
+    let mut entries = Vec::new();
+    for layer in stackup.find_all("layer") {
+        let Some(name) = layer.body().first().and_then(Node::as_str) else {
+            continue;
+        };
+        let kind = layer
+            .find("type")
+            .and_then(|kind| kind.body().first())
+            .and_then(Node::as_str)
+            .unwrap_or_default();
+        let thickness_nm = layer.child_f64("thickness").map_or(0, mm_to_nm);
+        if kind == "copper" {
+            entries.push(StackupEntry::Copper { thickness_nm });
+        } else if name.starts_with("dielectric") {
+            entries.push(StackupEntry::Insulator {
+                thickness_nm,
+                er: layer.child_f64("epsilon_r"),
+                material: layer.child_atom("material").map(ToString::to_string),
+            });
+        }
+    }
+    (!entries.is_empty()).then_some(entries)
+}
+
 /// One `(zone …)`, its net resolved, its outlines and keepout read.
 fn parse_zone(zone: &Node) -> Zone {
     // A zone's net is written `(net <code>)`, `(net <code> "<name>")`,
@@ -1020,6 +1052,19 @@ fn zone_fills(zone: &Node) -> Vec<(String, Vec<Vec<Point>>)> {
     out
 }
 
+/// One layer of the board's declared stackup, in file order.
+#[derive(Debug, Clone, PartialEq)]
+pub enum StackupEntry {
+    Copper {
+        thickness_nm: i64,
+    },
+    Insulator {
+        thickness_nm: i64,
+        er: Option<f64>,
+        material: Option<String>,
+    },
+}
+
 /// A routed board as read back from disk.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PcbBoard {
@@ -1049,6 +1094,9 @@ pub struct PcbBoard {
     /// The board's `(setup (pad_to_mask_clearance X))`, in nanometres: how
     /// far every solder-mask opening extends past its pad's copper.
     pub pad_to_mask_clearance_nm: i64,
+    /// The declared stackup, copper and dielectric only, in file order.
+    /// `None` when the board has no `(stackup …)` block.
+    pub stackup: Option<Vec<StackupEntry>>,
 }
 
 impl PcbBoard {
@@ -1086,6 +1134,7 @@ impl PcbBoard {
             silk_unread: 0,
             track_unread: 0,
             pad_to_mask_clearance_nm: pad_to_mask_clearance_nm(&root),
+            stackup: parse_stackup(&root),
         };
 
         board.layers = root.layer_names();

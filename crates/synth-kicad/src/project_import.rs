@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use synth_diagnostics::{Diagnostic, DiagnosticBuilder, Location, Severity, Span};
-use synth_drc::pcb_read::{Footprint, PcbBoard};
+use synth_drc::pcb_read::{Footprint, PcbBoard, StackupEntry};
 use synth_layout::sidecar::{
     OverridePriority, OverrideSource, SIDECAR_SCHEMA_VERSION, SidecarLayout, SidecarPlacement,
 };
@@ -109,6 +109,8 @@ pub struct ImportReport {
     pub keepouts: usize,
     /// Net classes imported from the `.kicad_pro`, in file order.
     pub netclasses: Vec<String>,
+    /// Whether the board's stackup was imported.
+    pub stackup: bool,
     /// The schematic read, when one was given.
     pub schematic: Option<String>,
     /// Sheet group names, root first.
@@ -139,6 +141,7 @@ impl ImportReport {
             parts_generated: 0,
             keepouts: 0,
             netclasses: Vec::new(),
+            stackup: false,
             schematic: None,
             sheets: Vec::new(),
             no_groups_reason: None,
@@ -231,6 +234,7 @@ pub fn import_kicad_project(
             Some("no .kicad_sch was given, so the source has no sheet groups".to_string());
     }
     let outline = board_outline(&board, &mut report);
+    let stackup = import_stackup(&board, &mut report);
     let net_classes = settings::read(request.board, &mut report);
     report.netclasses = net_classes
         .classes
@@ -243,6 +247,7 @@ pub fn import_kicad_project(
         &board_name,
         &matched,
         outline.as_ref(),
+        stackup.as_deref(),
         &net_classes,
         &mut report,
     );
@@ -854,11 +859,86 @@ fn reconcile(
     matched.no_connects.dedup();
 }
 
+/// The board's stackup, when Synth can express it: 2, 4 or 6 alternating
+/// copper and dielectric layers, each with a thickness, and every dielectric
+/// with a dielectric constant. Anything else is reported and left out rather
+/// than approximated, because a wrong stackup feeds the SI rules.
+fn import_stackup(board: &PcbBoard, report: &mut ImportReport) -> Option<Vec<StackupEntry>> {
+    let board_name = report.board_name.clone();
+    let Some(entries) = board.stackup.as_ref() else {
+        report.warn(
+            "W-SYNTH-KICAD-103",
+            "stackup",
+            &board_name,
+            "the board declares no stackup; the exporter's default thickness applies",
+        );
+        return None;
+    };
+    let copper = entries
+        .iter()
+        .filter(|entry| matches!(entry, StackupEntry::Copper { .. }))
+        .count();
+    if !matches!(copper, 2 | 4 | 6) {
+        report.warn(
+            "W-SYNTH-KICAD-103",
+            "stackup",
+            &board_name,
+            format!(
+                "Synth stackups cover 2, 4 or 6 copper layers; this board has {copper}, so its stackup was not imported"
+            ),
+        );
+        return None;
+    }
+    let starts_and_ends_with_copper = matches!(entries.first(), Some(StackupEntry::Copper { .. }))
+        && matches!(entries.last(), Some(StackupEntry::Copper { .. }));
+    let alternates = entries.windows(2).all(|pair| {
+        matches!(
+            (&pair[0], &pair[1]),
+            (StackupEntry::Copper { .. }, StackupEntry::Insulator { .. })
+                | (StackupEntry::Insulator { .. }, StackupEntry::Copper { .. })
+        )
+    });
+    if !starts_and_ends_with_copper || !alternates {
+        report.warn(
+            "W-SYNTH-KICAD-103",
+            "stackup",
+            &board_name,
+            "the stackup does not alternate copper and dielectric layers from the top copper to the bottom; it was not imported",
+        );
+        return None;
+    }
+    for (index, entry) in entries.iter().enumerate() {
+        match entry {
+            StackupEntry::Copper { thickness_nm } if *thickness_nm > 0 => {}
+            StackupEntry::Insulator {
+                thickness_nm,
+                er: Some(er),
+                ..
+            } if *thickness_nm > 0 && er.is_finite() && *er > 0.0 => {}
+            _ => {
+                report.warn(
+                    "W-SYNTH-KICAD-103",
+                    "stackup",
+                    &board_name,
+                    format!(
+                        "stackup layer {} has no usable thickness or dielectric constant; the stackup was not imported",
+                        index + 1
+                    ),
+                );
+                return None;
+            }
+        }
+    }
+    report.stackup = true;
+    Some(entries.clone())
+}
+
 fn render_source(
     board: &PcbBoard,
     board_name: &str,
     matched: &MatchedBoard<'_>,
     outline: Option<&BoardOutline>,
+    stackup: Option<&[StackupEntry]>,
     net_classes: &settings::NetClasses,
     report: &mut ImportReport,
 ) -> String {
@@ -903,6 +983,38 @@ fn render_source(
                 "the board outline is not a rectangle at the origin; it is imported into the placement sidecar but cannot be written as an `outline` statement",
             ),
         }
+    }
+
+    if let Some(stackup) = stackup {
+        out.push('\n');
+        let _ = writeln!(out, "  stackup {{");
+        for entry in stackup {
+            match entry {
+                StackupEntry::Copper { thickness_nm } => {
+                    let _ = writeln!(
+                        out,
+                        "    copper {}mm",
+                        trim_mm(synth_geometry::nm_to_mm(*thickness_nm))
+                    );
+                }
+                StackupEntry::Insulator {
+                    thickness_nm,
+                    er,
+                    material,
+                } => {
+                    let mut line = format!(
+                        "    insulator {}mm er {}",
+                        trim_mm(synth_geometry::nm_to_mm(*thickness_nm)),
+                        er.unwrap_or_default()
+                    );
+                    if let Some(material) = material.as_deref().filter(|m| !m.is_empty()) {
+                        let _ = write!(line, " material \"{}\"", escape(material));
+                    }
+                    let _ = writeln!(out, "{line}");
+                }
+            }
+        }
+        let _ = writeln!(out, "  }}");
     }
 
     for class in &net_classes.classes {

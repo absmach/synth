@@ -8216,6 +8216,131 @@ mod import_project_tests {
         );
     }
 
+    /// The stackup is imported for a 2-layer and a 4-layer board, and its
+    /// copper and dielectric entries match after a re-export.
+    #[test]
+    fn the_stackup_round_trips_for_two_and_four_layer_boards() {
+        for name in ["stackup2", "stackup4"] {
+            let board = fixture(&format!("{name}.kicad_pcb"));
+            let out = scratch(&format!("{name}_stackup"));
+            let registry = repo().join("registry/parts");
+            let imported = call_tool(
+                "synth_import_project",
+                &json!({
+                    "board_path": board.to_str().unwrap(),
+                    "out_dir": out.to_str().unwrap(),
+                    "registry_path": registry.to_str().unwrap(),
+                }),
+                None,
+            )
+            .expect("the import should succeed");
+            assert_eq!(imported["stackup"], true, "{imported}");
+            let source = std::fs::read_to_string(out.join(format!("{name}.synth"))).unwrap();
+            assert!(source.contains("stackup {"), "{source}");
+
+            let exported_dir = scratch(&format!("{name}_stackup_export"));
+            let exported = call_tool(
+                "synth_export",
+                &json!({
+                    "file_path": out.join(format!("{name}.synth")).to_str().unwrap(),
+                    "out_dir": exported_dir.to_str().unwrap(),
+                    "registry_path": registry.to_str().unwrap(),
+                    "allow_incomplete": true,
+                }),
+                None,
+            )
+            .expect("the imported source should export");
+            let original = parse_board(&board);
+            let round_trip = parse_board(Path::new(exported["pcb_path"].as_str().unwrap()));
+            let original_stackup = original.stackup.expect("the fixture declares a stackup");
+            let round_trip_stackup = round_trip.stackup.expect("the export declares a stackup");
+            assert_eq!(
+                original_stackup.len(),
+                round_trip_stackup.len(),
+                "{name}: {original_stackup:?} -> {round_trip_stackup:?}"
+            );
+            for (before, after) in original_stackup.iter().zip(&round_trip_stackup) {
+                match (before, after) {
+                    (
+                        synth_drc::pcb_read::StackupEntry::Copper { thickness_nm: a },
+                        synth_drc::pcb_read::StackupEntry::Copper { thickness_nm: b },
+                    )
+                    | (
+                        synth_drc::pcb_read::StackupEntry::Insulator {
+                            thickness_nm: a, ..
+                        },
+                        synth_drc::pcb_read::StackupEntry::Insulator {
+                            thickness_nm: b, ..
+                        },
+                    ) => assert_eq!(a, b, "{name}"),
+                    _ => panic!("{name}: the stackup changed shape: {before:?} -> {after:?}"),
+                }
+                if let (
+                    synth_drc::pcb_read::StackupEntry::Insulator {
+                        er: before_er,
+                        material: before_material,
+                        ..
+                    },
+                    synth_drc::pcb_read::StackupEntry::Insulator {
+                        er: after_er,
+                        material: after_material,
+                        ..
+                    },
+                ) = (before, after)
+                {
+                    assert_eq!(before_er, after_er, "{name}");
+                    assert_eq!(before_material, after_material, "{name}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_board_without_a_stackup_falls_back_and_says_so() {
+        let board = fixture("placement.kicad_pcb");
+        let out = scratch("no_stackup");
+        let registry = repo().join("registry/parts");
+        let imported = call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": board.to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("the import should succeed");
+        assert_eq!(imported["stackup"], false, "{imported}");
+        assert!(
+            imported["skipped"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|item| item["what"] == "stackup"),
+            "{imported}"
+        );
+        let source = std::fs::read_to_string(out.join("placement.synth")).unwrap();
+        assert!(!source.contains("stackup {"), "{source}");
+
+        let exported_dir = scratch("no_stackup_export");
+        let exported = call_tool(
+            "synth_export",
+            &json!({
+                "file_path": out.join("placement.synth").to_str().unwrap(),
+                "out_dir": exported_dir.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+                "allow_incomplete": true,
+            }),
+            None,
+        )
+        .expect("the imported source should export");
+        let pcb = std::fs::read_to_string(exported["pcb_path"].as_str().unwrap()).unwrap();
+        assert!(
+            !pcb.contains("(stackup"),
+            "the exporter default applies: {pcb}"
+        );
+    }
+
     fn parse_board(path: &Path) -> PcbBoard {
         let text = std::fs::read_to_string(path).expect("the board reads");
         PcbBoard::parse(&text).expect("the board parses")

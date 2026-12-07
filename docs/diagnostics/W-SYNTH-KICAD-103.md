@@ -24,6 +24,8 @@ Common cases and what each means:
 | `the rule area's polygon is imported as a circle` | Synth keepouts are circular | Check the covered region, or re-draw the keepout |
 | `the rule area allows tracks or vias` | A Synth keepout always blocks both | Keep the rule in KiCad, or narrow it |
 | `the component is on the board but not in the schematic` | The board is ahead of the drawing | Review the imported part; it is still on the board |
+| `the board declares no stackup` | The exporter's default thickness applies | Declare a `stackup` in the source if the real stack matters |
+| `Synth stackups cover 2, 4 or 6 copper layers` | The board's layer count is outside the stackup rule | Keep the stackup in KiCad; Synth routes with its default |
 | `pad ... is not a pin of part ...` | The registry part does not declare that pad | Add the pin to the registry part, or give the pad a generated part |
 
 ## Minimal reproduction
