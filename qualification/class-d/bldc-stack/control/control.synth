@@ -1,8 +1,9 @@
 // SYN-408: BLDC stack, control board (bldc_control).
 //
-// 12 V logic rail from the power board -> LM1117-3.3 -> 3.3 V.
-// STM32G030K8 LQFP32: three phase PWM pairs (TIM1 CH1-3, TIM3 CH1-3),
-// three Hall inputs, four ADC channels, USART1 on PB6/PB7 for RS-485.
+// 12 V logic rail from the power board -> LMR38010 buck -> 3.3 V.
+// STM32G030K8 LQFP32: six complementary gate outputs on TIM1 (CH1-3 and
+// CH1N-3N) with BDTR dead time, TIM1_BKIN on FAULT_N, three Hall inputs,
+// four ADC channels, TIM3 CH1/CH2 for the encoder, USART1 on PB6/PB7.
 // J_B2B carries the six gate-drive lines, three current-sense inputs,
 // the bus and 12 V sense lines, GATE_EN, FAULT_N, 3.3 V, 12 V and ground.
 board "bldc_control" {
@@ -90,8 +91,22 @@ board "bldc_control" {
       "STM32G030K8T6, LQFP-32. VDD 3.3 V with 100 nF + 4.7 uF."
       "PA14 is SWCLK on this package and also BOOT0; the boot button pulls it"
       "high through 1k, so a debugger driving SWCLK low is not shorted."
-      "PWM: PA8/PA9/PA10 = TIM1 CH1/2/3, PB4/PB5/PB0 = TIM3 CH1/2/3."
-      "USART1: PB6 TX, PB7 RX, PB8 DE/RE. ADC: PA0/PA1/PA2/PA7, PB1."
+      "Gate drive per DS12991 Rev 6 Table 12 p.31-34 and Table 13 p.35:"
+      "PA8/PA9/PA10 = TIM1 CH1/CH2/CH3 (high sides), PA7/PB0/PB1 = TIM1"
+      "CH1N/CH2N/CH3N (low sides), PA6 = TIM1_BKIN. The six outputs are one"
+      "timer, so BDTR generates the 500 ns dead time and BKIN forces them"
+      "low without firmware; BKP = 1 (active low), OSSI/OSSR = 1."
+      "PB12 also has TIM1_BKIN but is not bonded on LQFP-32 (Table 12 lists"
+      "it on LQFP-48 only), so PA6 is the only break pin on this package."
+      "USART1: PB6 TX, PB7 RX, PB8 DE/RE."
+      "ADC: PA0/PA1/PA2/PA3 = ADC_IN0/1/2/3 (ISENSE_U/V/W, VBUS), PB2 ="
+      "ADC_IN10 (12 V sense). PA7 and PB1 were the VBUS and 12 V ADC inputs"
+      "before the TIM1 remap; see the SENSE notes."
+      "Encoder: PB4/PB5 = TIM3 CH1/CH2, hardware quadrature with IC1F/IC2F."
+      "PA11 is Hall W, PA15 the status LED. PB3/PB4/PA15 are the JTAG"
+      "JTDO/NJTRST/JTDI pins; with SWD-only debug (PA13/PA14) firmware must"
+      "release them to GPIO. PB3 already drove the fault LED before this"
+      "rework."
     }
   }
 
@@ -156,8 +171,8 @@ board "bldc_control" {
     component D_LED_FAULT: led "ltst_c190krkt" value "FAULT"
     component R_LED_FAULT: resistor "r_generic_0603" value "470"
     notes "" {
-      "PB2 drives the green status LED, PB3 the red fault LED, both active high."
-      "(3.3 - 2.1) / 470 = 2.6 mA."
+      "PA15 drives the green status LED, PB3 the red fault LED, both active"
+      "high. (3.3 - 2.1) / 470 = 2.6 mA."
     }
   }
 
@@ -176,8 +191,10 @@ board "bldc_control" {
     notes "" {
       "ISENSE_U/V/W arrive as 0-2 V from the power-board amplifiers; 1k + 100 nF"
       "at PA0/PA1/PA2 (fc = 1.6 kHz)."
-      "VBUS_SENSE is divided on the power board; 1k + 100 nF at PA7."
-      "12 V rail sense: 100k/22k gives 12 x 22/122 = 2.16 V at PB1."
+      "VBUS_SENSE is divided on the power board; 1k + 100 nF at PA3"
+      "(ADC_IN3). PA7 is now TIM1_CH1N."
+      "12 V rail sense: 100k/22k gives 12 x 22/122 = 2.16 V at PB2"
+      "(ADC_IN10). PB1 is now TIM1_CH3N."
     }
   }
 
@@ -238,7 +255,7 @@ board "bldc_control" {
   connect R_ISENSE_U.p2 -> U1.PA0 as "ISENSE_U_ADC"
   connect R_ISENSE_V.p2 -> U1.PA1 as "ISENSE_V_ADC"
   connect R_ISENSE_W.p2 -> U1.PA2 as "ISENSE_W_ADC"
-  connect R_VBUS_S.p2 -> U1.PA7 as "VBUS_SENSE_ADC"
+  connect R_VBUS_S.p2 -> U1.PA3 as "VBUS_SENSE_ADC"
   connect R_ISENSE_U.p2 -> C_ISENSE_U.p1 as "ISENSE_U_ADC"
   connect R_ISENSE_V.p2 -> C_ISENSE_V.p1 as "ISENSE_V_ADC"
   connect R_ISENSE_W.p2 -> C_ISENSE_W.p1 as "ISENSE_W_ADC"
@@ -246,17 +263,17 @@ board "bldc_control" {
 
   connect R_12V_T.p2 -> R_12V_B.p1 as "SENSE_12V"
   connect R_12V_T.p2 -> C_12V_S.p1 as "SENSE_12V"
-  connect R_12V_B.p1 -> U1.PB1 as "SENSE_12V"
+  connect R_12V_B.p1 -> U1.PB2 as "SENSE_12V"
 
   net "GATE_EN" { U1.PB9, J_B2B.p11, R_GATE_EN.p1 }
-  net "FAULT_N" { U1.PC14, J_B2B.p12, R_FAULT.p2, C_FAULT.p1 }
+  net "FAULT_N" { U1.PA6, J_B2B.p12, R_FAULT.p2, C_FAULT.p1 }
 
   net "HALL_U" { J_HALL_U.p2, R_HALL_U.p1, R_HALL_SU.p1 }
   net "HALL_V" { J_HALL_V.p2, R_HALL_V.p1, R_HALL_SV.p1 }
   net "HALL_W" { J_HALL_W.p2, R_HALL_W.p1, R_HALL_SW.p1 }
   connect R_HALL_SU.p2 -> U1.PA4 as "HALL_U_MCU"
   connect R_HALL_SV.p2 -> U1.PA5 as "HALL_V_MCU"
-  connect R_HALL_SW.p2 -> U1.PA6 as "HALL_W_MCU"
+  connect R_HALL_SW.p2 -> U1.PA11 as "HALL_W_MCU"
   connect R_HALL_SU.p2 -> C_HALL_U.p1 as "HALL_U_MCU"
   connect R_HALL_SV.p2 -> C_HALL_V.p1 as "HALL_V_MCU"
   connect R_HALL_SW.p2 -> C_HALL_W.p1 as "HALL_W_MCU"
@@ -278,7 +295,7 @@ board "bldc_control" {
   connect U1.PA13 -> J_SWD.p2 as "SWDIO"
   connect U1.PA14 -> J_SWD.p3 as "BOOT"
 
-  connect U1.PB2 -> R_LED_STATUS.p2 as "LED_STATUS"
+  connect U1.PA15 -> R_LED_STATUS.p2 as "LED_STATUS"
   connect R_LED_STATUS.p2 -> D_LED_STATUS.anode as "LED_STATUS"
   connect U1.PB3 -> R_LED_FAULT.p2 as "LED_FAULT"
   connect R_LED_FAULT.p2 -> D_LED_FAULT.anode as "LED_FAULT"
