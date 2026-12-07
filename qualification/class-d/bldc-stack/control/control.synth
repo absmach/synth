@@ -120,13 +120,17 @@ board "bldc_control" {
     component R_HALL_SU: resistor "r_generic_0603" value "1k"
     component R_HALL_SV: resistor "r_generic_0603" value "1k"
     component R_HALL_SW: resistor "r_generic_0603" value "1k"
-    component C_HALL_U: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
-    component C_HALL_V: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
-    component C_HALL_W: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
+    component C_HALL_U: capacitor "c_generic_0603" value "1nF" dielectric "X7R" voltage "16V"
+    component C_HALL_V: capacitor "c_generic_0603" value "1nF" dielectric "X7R" voltage "16V"
+    component C_HALL_W: capacitor "c_generic_0603" value "1nF" dielectric "X7R" voltage "16V"
     notes "" {
       "Each Hall connector: pin 1 +3V3, pin 2 output, pin 3 GND."
-      "10k pull-up, 1k series and 100 nF at the MCU pin: fc = 1/(2 pi 1k 100n) = 1.6 kHz."
-      "Outputs go to PA4, PA5 and PA6."
+      "Open-collector output: 10k pull-up and 1k series into 1 nF at the MCU"
+      "pin. Rising edge tau = (10k + 1k) x 1 nF = 11 us, and V_IH (0.7 VDD)"
+      "is reached in 11 us x ln(3.3/0.99) = 13 us; falling edge, the sensor"
+      "sinks through 1k, tau = 1 us and V_IL in 1.2 us. The old 100 nF gave"
+      "tau = 1.1 ms rising, slower than a Hall edge at 3000 rpm (2.5 ms)."
+      "Outputs go to PA4, PA5 and PA11."
     }
   }
 
@@ -134,11 +138,16 @@ board "bldc_control" {
     component J_ENC: connector "header_1x4" value "ENC" { placement_hint { edge: bottom priority: hard } }
     component R_ENC_A: resistor "r_generic_0603" value "10k"
     component R_ENC_B: resistor "r_generic_0603" value "10k"
-    component C_ENC_A: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
-    component C_ENC_B: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
+    component C_ENC_A: capacitor "c_generic_0603" value "1nF" dielectric "X7R" voltage "16V"
+    component C_ENC_B: capacitor "c_generic_0603" value "1nF" dielectric "X7R" voltage "16V"
     notes "" {
-      "J_ENC: 1 +3V3, 2 A, 3 B, 4 GND. Open-collector encoder assumed,"
-      "so A and B have 10k pull-ups and 100 nF to ground (fc = 160 Hz)."
+      "J_ENC: 1 +3V3, 2 A, 3 B, 4 GND. Open-collector encoder assumed, so A"
+      "and B have 10k pull-ups and 1 nF to ground: rising tau = 10 us, and"
+      "the 1 nF still filters ringing without the 1 ms delay of the old"
+      "100 nF. A and B go to PB4/PB5 = TIM3 CH1/CH2, hardware quadrature."
+      "Debounce is TIM3 IC1F/IC2F = 0b1111: 8 samples at f_DTS/32, which is"
+      "4 us at 64 MHz. A 100-line encoder at 3000 rpm has 5 kHz edges, 200 us"
+      "apart, so the filter eats 2 % of the period."
     }
   }
 
@@ -278,8 +287,8 @@ board "bldc_control" {
   connect R_HALL_SV.p2 -> C_HALL_V.p1 as "HALL_V_MCU"
   connect R_HALL_SW.p2 -> C_HALL_W.p1 as "HALL_W_MCU"
 
-  net "ENC_A" { J_ENC.p2, R_ENC_A.p1, C_ENC_A.p1, U1.PA11 }
-  net "ENC_B" { J_ENC.p3, R_ENC_B.p1, C_ENC_B.p1, U1.PA12 }
+  net "ENC_A" { J_ENC.p2, R_ENC_A.p1, C_ENC_A.p1, U1.PB4 }
+  net "ENC_B" { J_ENC.p3, R_ENC_B.p1, C_ENC_B.p1, U1.PB5 }
 
   net "RS485_TX" { U1.PB6, U_RS485.di }
   net "RS485_RX" { U_RS485.ro, R_RS485_RX.p1 }
