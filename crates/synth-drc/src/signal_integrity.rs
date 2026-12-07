@@ -26,6 +26,45 @@ use synth_pcb::{Routing, Segment};
 use crate::Violation;
 use crate::profile::ManufacturerProfile;
 
+/// The IPC-2221 width a class's declared `current` needs, in nm, or `None`
+/// when the class declares no current.
+///
+/// Sized against the board's own manufacturer profile (its allowed
+/// temperature rise) and the thinnest copper of its stackup, so the width
+/// holds on every layer the router may pick. The exporter routes a class at
+/// this width and `E-SYNTH-NETCLASS-002` compares it with the class's
+/// impedance width, so both read the same number.
+#[must_use]
+pub fn class_ampacity_width_nm(board: &Board, class: &synth_ir::NetClass) -> Option<i64> {
+    let current = class.current?;
+    let profile = ManufacturerProfile::for_layers(
+        board.manufacturer.as_deref().unwrap_or("jlc-standard"),
+        board.layers,
+    );
+    let delta_t_c =
+        f64::from(i32::try_from(profile.ampacity_delta_t_milli_c).unwrap_or(10_000)) / 1000.0;
+    let thickness_nm = StackupProfile::for_board(board)
+        .layers
+        .iter()
+        .map(|layer| layer.copper_thickness.0)
+        .min()
+        .unwrap_or_else(|| mm_to_nm(0.035));
+    Some(required_width_nm(current.0, thickness_nm, delta_t_c))
+}
+
+/// The outer-layer microstrip width a class's single-ended `impedance` target
+/// needs over the declared stackup, in nm. `None` without a target, without a
+/// declared stackup, or when no legal width reaches the target.
+#[must_use]
+pub fn class_impedance_width_nm(board: &Board, class: &synth_ir::NetClass) -> Option<i64> {
+    let impedance = class.impedance?;
+    let outer = StackupProfile::declared(board)?.outer_microstrip_params()?;
+    let min_width_mm = nm_to_mm(ManufacturerProfile::jlc_standard().min_trace_width_nm);
+    synth_geometry::derive_microstrip_width_mm(impedance.to_ohms(), &outer, min_width_mm)
+        .ok()
+        .map(mm_to_nm)
+}
+
 /// IPC-2221 external-layer ampacity: the width a trace needs to carry
 /// `current_ua` with a `delta_t_c` rise over `thickness_nm` copper.
 ///

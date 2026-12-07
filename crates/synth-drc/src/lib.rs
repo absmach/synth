@@ -76,6 +76,9 @@ pub use signal_integrity::{
     return_path_medium_net_names,
 };
 pub use signal_integrity::{RETURN_VIA_CLEARANCE_NM, return_via_window_nm};
+/// The widths a netclass's `impedance` target and declared `current` need,
+/// shared by the exporter and `E-SYNTH-NETCLASS-002`.
+pub use signal_integrity::{class_ampacity_width_nm, class_impedance_width_nm};
 
 use serde::{Deserialize, Serialize};
 use synth_geometry::Point;

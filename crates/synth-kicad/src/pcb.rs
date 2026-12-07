@@ -2871,59 +2871,39 @@ struct DerivedGeometry {
     gap_mm: Option<f64>,
 }
 
-/// A declared class's trace width for the router.
-///
-/// What the author wrote, or — when the class declares a `current` but no width
-/// — the IPC-2221 width that current needs, so the engine widens a
-/// high-current rail instead of routing it at the default and failing the
-/// ampacity check afterwards. Falls back to the profile default.
-///
-/// The width is sized against the board's own manufacturer profile and declared
-/// stackup — the same inputs the ampacity DRC uses — so a custom profile (a
-/// different allowed temperature rise) or a thinner stackup is not under-sized
-/// and then failed after routing. The thinnest copper in the stackup is the
-/// worst case the router can pick, so a rail stays wide enough on every layer.
+/// A declared class's trace width for the router: [`class_width_mm`], else
+/// the profile default.
 fn declared_trace_width_mm(class: &synth_ir::NetClass, board: &Board) -> f64 {
-    if let Some(width) = class.trace_width {
-        return width.to_mm();
-    }
-    if let Some(width) = class_impedance_width_mm(board, class) {
-        return width;
-    }
-    if let Some(current) = class.current {
-        let profile = synth_drc::ManufacturerProfile::for_layers(
-            board.manufacturer.as_deref().unwrap_or("jlc-standard"),
-            board.layers,
-        );
-        let delta_t_c =
-            f64::from(i32::try_from(profile.ampacity_delta_t_milli_c).unwrap_or(10_000)) / 1000.0;
-        let thickness_nm = synth_geometry::StackupProfile::for_board(board)
-            .layers
-            .iter()
-            .map(|layer| layer.copper_thickness.0)
-            .min()
-            .unwrap_or_else(|| mm_to_nm(0.035));
-        let width_nm = synth_drc::required_width_nm(current.0, thickness_nm, delta_t_c);
-        return nm_to_mm(width_nm);
-    }
-    0.127
+    class_width_mm(board, class).unwrap_or(0.127)
 }
 
-/// The width a class's own single-ended `impedance` target needs, when the
-/// class declares no `trace_width`: the outer-layer microstrip width over the
-/// declared stackup, the same derivation [`derived_controlled_geometry`] uses
-/// for a `diff_pair` leg. `None` without a target, without a declared
-/// stackup, or when no legal width reaches the target.
+/// What the author wrote, or the width the class's own constraints derive.
 ///
-/// Without this a `netclass "RF" { impedance 50ohm }` was written to both the
-/// project file and the board at the generic default width, so the copy KiCad
-/// enforces disagreed with the stackup the target was declared against.
-pub(crate) fn class_impedance_width_mm(board: &Board, class: &synth_ir::NetClass) -> Option<f64> {
-    let impedance = class.impedance?;
-    let outer = synth_geometry::StackupProfile::declared(board)?.outer_microstrip_params()?;
-    let min_width_mm =
-        synth_ir::Length(synth_drc::ManufacturerProfile::jlc_standard().min_trace_width_nm).to_mm();
-    synth_geometry::derive_microstrip_width_mm(impedance.to_ohms(), &outer, min_width_mm).ok()
+/// With no `trace_width`, an `impedance` target gives the outer-layer
+/// microstrip width over the declared stackup (the derivation the
+/// `diff_pair` legs use), and a `current` gives the IPC-2221 width on the
+/// thinnest copper at the profile's temperature rise. A class that declares
+/// both gets the wider of the two: a trace is never routed narrower than its
+/// current needs. When the current needs more than the impedance width,
+/// `E-SYNTH-NETCLASS-002` rejects the class at validate, so that conflict
+/// never reaches an export silently.
+///
+/// Without the impedance derivation a `netclass "RF" { impedance 50ohm }` was
+/// written to both the project file and the board at the generic default
+/// width, so the copy KiCad enforces disagreed with the stackup the target was
+/// declared against.
+pub(crate) fn class_width_mm(board: &Board, class: &synth_ir::NetClass) -> Option<f64> {
+    if let Some(width) = class.trace_width {
+        return Some(width.to_mm());
+    }
+    [
+        synth_drc::class_impedance_width_nm(board, class),
+        synth_drc::class_ampacity_width_nm(board, class),
+    ]
+    .into_iter()
+    .flatten()
+    .max()
+    .map(nm_to_mm)
 }
 
 fn derived_controlled_geometry(board: &Board) -> Vec<(synth_ir::NetId, DerivedGeometry)> {

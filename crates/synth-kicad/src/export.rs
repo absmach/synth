@@ -1951,10 +1951,14 @@ fn build_net_settings<'a>(
         rules.insert(
             nc.name.as_str(),
             (
-                nc.trace_width.map_or_else(
-                    || crate::pcb::class_impedance_width_mm(board, nc).unwrap_or(0.2),
-                    synth_ir::Length::to_mm,
-                ),
+                // A class with an impedance target gets its derived width,
+                // widened to its declared current's; any other class without
+                // a width keeps KiCad's 0.2 mm default here.
+                if nc.trace_width.is_some() || nc.impedance.is_some() {
+                    crate::pcb::class_width_mm(board, nc).unwrap_or(0.2)
+                } else {
+                    0.2
+                },
                 nc.clearance
                     .map_or(default_clearance, synth_ir::Length::to_mm),
             ),
@@ -2721,6 +2725,54 @@ mod tests {
             .expect("RF50 class");
         let width = rf["track_width"].as_f64().unwrap();
         assert!((width - 0.1456).abs() < 0.0005, "RF50 width {width}");
+    }
+
+    /// absmach/synth#571 review: a class that declares an impedance target and
+    /// a current is never written narrower than the current needs. 1 A on 1 oz
+    /// needs about 0.30 mm, wider than the 0.1456 mm 50 ohm trace, so the
+    /// class takes the current's width (and `E-SYNTH-NETCLASS-002` reports the
+    /// conflict at validate); 100 mA fits inside the 50 ohm width, which stays.
+    #[test]
+    fn a_class_with_impedance_and_current_is_never_narrower_than_its_current_needs() {
+        let width_for = |current: &str| {
+            let board = board_from(&format!(
+                r#"board "b" {{
+                    layers 4
+                    stackup {{
+                        copper 0.035mm
+                        insulator 0.1mm er 4.3
+                        copper 0.035mm
+                        insulator 1.0mm er 4.4
+                        copper 0.035mm
+                        insulator 0.1mm er 4.3
+                        copper 0.035mm
+                    }}
+                    netclass "RF50" {{ impedance 50ohm current {current} }}
+                    component U1: antenna "ant_chip_2g4"
+                    component C1: capacitor "c_generic_0402" value "1pF"
+                    connect U1.feed -> C1.p1 as "RF_FEED" class "RF50"
+                }}"#
+            ));
+            let settings = build_net_settings(&board, std::iter::empty());
+            settings["classes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|c| c["name"] == "RF50")
+                .expect("RF50 class")["track_width"]
+                .as_f64()
+                .unwrap()
+        };
+        let carried = width_for("100mA");
+        assert!(
+            (carried - 0.1456).abs() < 0.0005,
+            "RF50 at 100 mA: {carried}"
+        );
+        let widened = width_for("1A");
+        assert!(
+            widened > 0.25,
+            "RF50 at 1 A kept {widened} mm, below its current's need"
+        );
     }
 
     #[test]
