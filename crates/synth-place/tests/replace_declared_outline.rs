@@ -3,6 +3,7 @@
 //! A declared outline the first-fit default cannot pack must still reach
 //! RePlAce, which packs by density.
 
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use synth_geometry::{Rect, mm_to_nm};
@@ -21,9 +22,15 @@ fn workspace_root() -> PathBuf {
 fn tight_board() -> Board {
     let path =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tight_outline_control.synth");
-    let source = std::fs::read_to_string(&path).expect("read fixture");
-    let file = path.display().to_string();
-    let parse = synth_parser::parse(&source, file.clone());
+    board_from_source(
+        &std::fs::read_to_string(&path).expect("read fixture"),
+        &path.display().to_string(),
+    )
+}
+
+fn board_from_source(source: &str, file: &str) -> Board {
+    let file = file.to_string();
+    let parse = synth_parser::parse(source, file.clone());
     let ast = parse.ast.as_ref().expect("parse ok");
     let registry = synth_registry::load_dir(&workspace_root().join("registry").join("parts"))
         .expect("registry");
@@ -120,4 +127,47 @@ fn replace_packs_an_outline_the_first_fit_default_cannot() {
             );
         }
     }
+}
+
+/// A declared-outline board with one connector and `probes` test points, enough
+/// of them that the top side fills and the placer puts some on the back. 36 on
+/// 30 x 20 mm is a count where a side-blind overlap check rejects the result.
+fn probe_board(probes: usize, outline: &str) -> Board {
+    let mut src = format!(
+        "board \"two_sided\" {{\n  layers 2\n  outline {outline}\n  component J1: connector \"header_1x4\" {{ placement_hint {{ edge: left priority: hard }} }}\n"
+    );
+    for i in 1..=probes {
+        let _ = write!(
+            src,
+            "  component TP{i}: testpoint \"testpoint_pad_1_5\"\n  connect J1.p1 -> TP{i}.p1 as \"N{i}\"\n"
+        );
+    }
+    src += "}\n";
+    board_from_source(&src, "two_sided.synth")
+}
+
+/// Probes the placer puts on the back may sit under a top part. The solve's
+/// final overlap check follows the review's side rule, so a legal two-sided
+/// placement on a declared outline is kept, not sent to the fallback.
+#[test]
+fn a_two_sided_placement_on_a_declared_outline_is_kept() {
+    let board = probe_board(36, "30mm x 20mm");
+    let (placement, fell_back) = synth_place::place_with_replace(&board).expect("replace places");
+    assert!(!fell_back, "a two-sided placement was sent to the fallback");
+    assert!(
+        placement
+            .components
+            .iter()
+            .any(|placed| placed.layer == synth_geometry::Layer::Bottom),
+        "no probe is on the bottom any more; crowd the top side again"
+    );
+    let declared = board.outline.as_ref().expect("declared outline");
+    assert_eq!(
+        placement.board_outline,
+        Rect::new(
+            synth_geometry::Point::new(0, 0),
+            synth_geometry::Point::new(declared.width.0, declared.height.0),
+        ),
+        "the declared outline was replaced"
+    );
 }
