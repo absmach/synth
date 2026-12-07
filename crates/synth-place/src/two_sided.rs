@@ -697,6 +697,7 @@ fn no_room(item: &Item<'_>, outline: Rect, tried: usize) -> PlaceError {
         board_w_mm: outline.width_nm() as f64 / 1e6,
         board_h_mm: outline.height_nm() as f64 / 1e6,
         tried,
+        retry_refdes: None,
     }
 }
 

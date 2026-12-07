@@ -3485,20 +3485,26 @@ fn place_with_tuning_impl<S: ::std::hash::BuildHasher>(
         seed,
         compact,
         pinned,
+        pinned_layers,
         seed_mode,
         false,
     ) {
-        Err(error @ PlaceError::NoLegalPosition { .. }) if ring_retry => place_with_tuning_pass(
-            board,
-            extra_margin_mm,
-            rotation_overrides,
-            seed,
-            compact,
-            pinned,
-            seed_mode,
-            true,
-        )
-        .map_err(|retry_error| merge_retry_error(error, retry_error)),
+        Err(error @ PlaceError::NoLegalPosition { .. })
+            if ring_retry && !two_sided::requested(board) =>
+        {
+            place_with_tuning_pass(
+                board,
+                extra_margin_mm,
+                rotation_overrides,
+                seed,
+                compact,
+                pinned,
+                pinned_layers,
+                seed_mode,
+                true,
+            )
+            .map_err(|retry_error| merge_retry_error(error, retry_error))
+        }
         other => other,
     }
 }
@@ -3544,6 +3550,7 @@ fn place_with_tuning_pass<S: ::std::hash::BuildHasher>(
     seed: u64,
     compact: bool,
     pinned: &PinnedPlacements,
+    pinned_layers: &PinnedLayers,
     seed_mode: SeedMode,
     wrap_rings: bool,
 ) -> Result<Placement, PlaceError> {
