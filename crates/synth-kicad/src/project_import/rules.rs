@@ -66,33 +66,60 @@ pub(crate) fn read(board: &Path) -> DrcRules {
             .and_then(synth_drc::pcb_read::Node::as_str)
             .unwrap_or("<unnamed rule>")
             .to_string();
-        let Some((kind, min_mm)) = constraint_min_mm(rule) else {
+        // One rule can carry several constraints (`clearance` plus
+        // `track_width`); each maps on its own. A constraint that does not map
+        // is reported, and the others still land.
+        let mut constraints: Vec<(String, f64)> = Vec::new();
+        let mut unreadable = 0_usize;
+        for constraint in rule.find_all("constraint") {
+            match constraint_min_mm(constraint) {
+                Some(parsed) => constraints.push(parsed),
+                None => unreadable += 1,
+            }
+        }
+        if unreadable > 0 {
             rules.unmapped.push((
-                name,
-                "the rule's constraint or minimum is not a millimetre value Synth can map"
-                    .to_string(),
+                name.clone(),
+                format!(
+                    "{unreadable} constraint(s) have no millimetre minimum Synth can map; those constraints stay in KiCad"
+                ),
             ));
+        }
+        if constraints.is_empty() {
             continue;
-        };
+        }
         let Some(class) = class_condition(rule) else {
+            let kinds: Vec<&str> = constraints.iter().map(|(kind, _)| kind.as_str()).collect();
             rules.unmapped.push((
                 name,
                 format!(
-                    "`{kind}` is scoped by a condition Synth cannot express as a net class; the rule stays in KiCad"
+                    "`{}` is scoped by a condition Synth cannot express as a net class; the rule stays in KiCad",
+                    kinds.join("`/`")
                 ),
             ));
             continue;
         };
-        let entry = rules.overrides.entry(class).or_default();
-        match kind.as_str() {
-            "clearance" => entry.clearance_mm = Some(min_mm),
-            "track_width" => entry.trace_width_mm = Some(min_mm),
-            other => rules.unmapped.push((
-                name,
-                format!(
-                    "`{other}` is not part of Synth's net-class model (clearance, trace width, via geometry); the rule stays in KiCad"
-                ),
-            )),
+        let mut applied = ClassOverride::default();
+        for (kind, min_mm) in constraints {
+            match kind.as_str() {
+                "clearance" => applied.clearance_mm = Some(min_mm),
+                "track_width" => applied.trace_width_mm = Some(min_mm),
+                other => rules.unmapped.push((
+                    name.clone(),
+                    format!(
+                        "`{other}` is not part of Synth's net-class model (clearance, trace width, via geometry); the rule stays in KiCad"
+                    ),
+                )),
+            }
+        }
+        if applied.clearance_mm.is_some() || applied.trace_width_mm.is_some() {
+            let entry = rules.overrides.entry(class).or_default();
+            if applied.clearance_mm.is_some() {
+                entry.clearance_mm = applied.clearance_mm;
+            }
+            if applied.trace_width_mm.is_some() {
+                entry.trace_width_mm = applied.trace_width_mm;
+            }
         }
     }
     rules
@@ -152,8 +179,7 @@ impl DrcRules {
 }
 
 /// `(constraint clearance (min 0.45mm))` → `("clearance", 0.45)`.
-fn constraint_min_mm(rule: &synth_drc::pcb_read::Node) -> Option<(String, f64)> {
-    let constraint = rule.find("constraint")?;
+fn constraint_min_mm(constraint: &synth_drc::pcb_read::Node) -> Option<(String, f64)> {
     let kind = constraint
         .body()
         .first()

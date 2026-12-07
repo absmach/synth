@@ -6119,11 +6119,13 @@ fn execute_import_project(args: &Value, default_registry: Option<&Path>) -> Resu
     };
     let report = synth_kicad::import_kicad_project(&request).map_err(|e| {
         let field = match &e {
-            synth_kicad::ProjectImportError::OutputNotEmpty { .. }
-            | synth_kicad::ProjectImportError::Write { .. } => "out_dir",
-            synth_kicad::ProjectImportError::NotABoard { .. } => "board_path",
+            synth_kicad::ProjectImportError::OutputNotEmpty { .. } => Some("out_dir"),
+            synth_kicad::ProjectImportError::NotABoard { .. } => Some("board_path"),
+            // The message names the exact path; it can be the output
+            // directory or the user registry.
+            synth_kicad::ProjectImportError::Write { .. } => None,
         };
-        refusal(Some(field), e.to_string())
+        refusal(field, e.to_string())
     })?;
 
     let mut value =
@@ -8074,8 +8076,28 @@ mod import_project_tests {
         );
         assert!(
             skipped.iter().any(|item| item["what"] == "netclass"
-                && item["detail"].as_str().unwrap().contains("microvia")),
-            "the microvia geometry KiCad carries is named: {skipped:?}"
+                && item["name"] == "microvia_diameter"
+                && item["detail"]
+                    .as_str()
+                    .unwrap()
+                    .contains("not part of Synth's")),
+            "the microvia geometry KiCad carries is named per field: {skipped:?}"
+        );
+        assert!(
+            skipped
+                .iter()
+                .any(|item| item["what"] == "netclass" && item["name"] == "microvia_drill"),
+            "{skipped:?}"
+        );
+        assert!(
+            skipped
+                .iter()
+                .any(|item| item["what"] == "netclass" && item["name"] == "bus_width"),
+            "{skipped:?}"
+        );
+        assert!(
+            skipped.iter().all(|item| item["name"] != "tuning_profile"),
+            "an empty tuning profile is not a dropped setting: {skipped:?}"
         );
         assert!(
             skipped.iter().any(|item| item["what"] == "keepout"
@@ -8239,6 +8261,25 @@ mod import_project_tests {
             !source.contains("component R3:"),
             "R3 was not merged:\n{source}"
         );
+        let diagnostics = imported["diagnostics"].as_array().unwrap();
+        assert!(
+            diagnostics.iter().any(|d| d["title"]
+                .as_str()
+                .is_some_and(|title| title.contains("board but not in the schematic"))
+                && d["location"]["file"]
+                    .as_str()
+                    .is_some_and(|file| file.ends_with("grouped.kicad_pcb"))),
+            "a board fact points at the board: {diagnostics:?}"
+        );
+        assert!(
+            diagnostics.iter().any(|d| d["title"]
+                .as_str()
+                .is_some_and(|title| title.contains("schematic but not on the board"))
+                && d["location"]["file"]
+                    .as_str()
+                    .is_some_and(|file| file.ends_with("grouped_mismatch.kicad_sch"))),
+            "a schematic fact points at the schematic: {diagnostics:?}"
+        );
     }
 
     /// The stackup is imported for a 2-layer and a 4-layer board, and its
@@ -8394,6 +8435,19 @@ mod import_project_tests {
             }),
             "{imported}"
         );
+        let diagnostics = imported["diagnostics"].as_array().unwrap();
+        assert!(
+            diagnostics.iter().any(|d| d["location"]["file"]
+                .as_str()
+                .is_some_and(|file| file.ends_with("dru.kicad_dru"))),
+            "the unmapped rule points at the rules file: {diagnostics:?}"
+        );
+        assert!(
+            diagnostics.iter().any(|d| d["location"]["file"]
+                .as_str()
+                .is_some_and(|file| file.ends_with("dru.kicad_pro"))),
+            "the net-class findings point at the project file: {diagnostics:?}"
+        );
         let source = std::fs::read_to_string(out.join("dru.synth")).unwrap();
         assert!(
             source.contains("netclass \"PWR\" {\n    trace_width 0.6mm\n    clearance 0.45mm"),
@@ -8436,6 +8490,37 @@ mod import_project_tests {
             (class("SIG")["track_width"].as_f64().unwrap() - 0.35).abs() < 1e-9,
             "KiCad enforces the imported width: {}",
             class("SIG")["track_width"]
+        );
+    }
+
+    /// One rule can carry several constraints; each maps onto the class.
+    #[test]
+    fn a_rule_with_two_constraints_maps_both() {
+        let dir = scratch("dru_two_constraints");
+        let board = dir.join("board.kicad_pcb");
+        std::fs::copy(fixture("dru.kicad_pcb"), &board).unwrap();
+        std::fs::copy(fixture("dru.kicad_pro"), dir.join("board.kicad_pro")).unwrap();
+        std::fs::write(
+            dir.join("board.kicad_dru"),
+            "(version 1)\n(rule \"PWR both\"\n  (constraint clearance (min 0.31mm))\n  (constraint track_width (min 0.91mm))\n  (condition \"A.NetClass == 'PWR'\"))\n",
+        )
+        .unwrap();
+        let out = dir.join("out");
+        let imported = call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": board.to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+                "registry_path": repo().join("registry/parts").to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("the import should succeed");
+        assert_eq!(imported["drc_rules"], 1, "{imported}");
+        let source = std::fs::read_to_string(out.join("board.synth")).unwrap();
+        assert!(
+            source.contains("netclass \"PWR\" {\n    trace_width 0.91mm\n    clearance 0.31mm"),
+            "both constraints reach the class:\n{source}"
         );
     }
 
@@ -8666,6 +8751,59 @@ mod import_project_tests {
         );
     }
 
+    /// Two footprints with one refdes: the first is the component, and the
+    /// sidecar must place that one, not the second.
+    #[test]
+    fn a_duplicate_refdes_keeps_the_first_footprint_in_the_sidecar() {
+        let dir = scratch("duplicate_refdes");
+        let board = dir.join("dupes.kicad_pcb");
+        let footprint = |x: &str, y: &str| {
+            format!(
+                "  (footprint \"Resistor_SMD:R_0603_1608Metric\" (layer \"F.Cu\") (at {x} {y} 0)\n\
+                 \x20   (property \"Reference\" \"R1\" (at 0 0 0) (layer \"F.SilkS\"))\n\
+                 \x20   (property \"Value\" \"r_generic_0603\" (at 0 0 0) (layer \"F.Fab\"))\n\
+                 \x20   (pad \"1\" smd roundrect (at -0.7875 0 0) (size 0.8 0.95) (layers \"F.Cu\" \"F.Paste\" \"F.Mask\") (net 2 \"VCC\"))\n\
+                 \x20   (pad \"2\" smd roundrect (at 0.7875 0 0) (size 0.8 0.95) (layers \"F.Cu\" \"F.Paste\" \"F.Mask\") (net 1 \"GND\")))\n"
+            )
+        };
+        std::fs::write(
+            &board,
+            format!(
+                "(kicad_pcb (version 20240108)\n  (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal))\n  (net 0 \"\") (net 1 \"GND\") (net 2 \"VCC\")\n{}{})",
+                footprint("10", "10"),
+                footprint("20", "20")
+            ),
+        )
+        .unwrap();
+        let out = dir.join("out");
+        let imported = call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": board.to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+                "registry_path": repo().join("registry/parts").to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("the import should succeed");
+        assert!(
+            imported["skipped"].as_array().unwrap().iter().any(|item| {
+                item["name"] == "R1"
+                    && item["detail"]
+                        .as_str()
+                        .is_some_and(|detail| detail.contains("duplicate"))
+            }),
+            "the duplicate is reported: {imported}"
+        );
+        let sidecar = synth_layout::sidecar::SidecarLayout::load_from_file(
+            &out.join("dupes.placement.layout.toml"),
+        )
+        .expect("the sidecar loads");
+        assert_eq!(sidecar.components.len(), 1);
+        assert_eq!(sidecar.components["R1"].x, 10.0, "the first footprint wins");
+        assert_eq!(sidecar.components["R1"].y, 10.0);
+    }
+
     /// A footprint id is untrusted text that becomes a TOML string. A quote
     /// or a newline in it must not end the string or add a field.
     #[test]
@@ -8694,6 +8832,15 @@ mod import_project_tests {
         )
         .expect("a hostile footprint id does not stop the import");
         assert_eq!(imported["status"], "imported", "{imported}");
+        assert!(
+            imported["skipped"].as_array().unwrap().iter().any(|item| {
+                item["what"] == "footprint"
+                    && item["detail"].as_str().is_some_and(|detail| {
+                        detail.contains("bundled KiCad library does not carry")
+                    })
+            }),
+            "a footprint the KiCad library does not carry is reported: {imported}"
+        );
 
         let registry = synth_registry::load_dir(&user).expect("every generated part loads");
         let part = registry
@@ -8718,11 +8865,13 @@ mod import_project_tests {
         );
     }
 
-    /// Two imports of the same board write the same source and sidecar bytes.
+    /// Two imports of the same board write the same source and sidecar bytes,
+    /// and the sidecar's component tables are in key order rather than the
+    /// sidecar map's own iteration order.
     /// (The report names its own output directory, so it differs by design.)
     #[test]
     fn the_same_board_imports_to_the_same_source_and_sidecar_bytes() {
-        let board = fixture("led.kicad_pcb");
+        let board = fixture("placement.kicad_pcb");
         let registry = repo().join("registry/parts");
         let mut written = Vec::new();
         for name in ["repeat_a", "repeat_b"] {
@@ -8738,14 +8887,27 @@ mod import_project_tests {
             )
             .expect("the import should succeed");
             written.push((
-                std::fs::read(out.join("led.synth")).unwrap(),
-                std::fs::read(out.join("led.placement.layout.toml")).unwrap(),
+                std::fs::read(out.join("placement.synth")).unwrap(),
+                std::fs::read(out.join("placement.placement.layout.toml")).unwrap(),
             ));
         }
         assert_eq!(written[0].0, written[1].0, "the source is identical");
         assert_eq!(
             written[0].1, written[1].1,
             "the sidecar is identical, including component order"
+        );
+        let sidecar = String::from_utf8(written[0].1.clone()).unwrap();
+        let order: Vec<&str> = sidecar
+            .lines()
+            .filter_map(|line| {
+                line.strip_prefix("[components.")
+                    .and_then(|rest| rest.strip_suffix(']'))
+            })
+            .collect();
+        assert_eq!(
+            order,
+            ["C1", "R1", "R2"],
+            "the component tables are sorted:\n{sidecar}"
         );
     }
 

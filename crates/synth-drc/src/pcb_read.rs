@@ -1977,19 +1977,12 @@ fn collect_edge_cuts(node: &Node, out: &mut Vec<(Point, Point)>) {
             }
         }
         Some("gr_rect") => {
-            if let (Some(start), Some(end)) = (parse_point(node, "start"), parse_point(node, "end"))
-            {
+            if let Some(corners) = rect_corners(node) {
                 // Four sides, not the diagonal. A rectangle's `start`/`end` are
                 // opposite corners, so reading it as one segment turns the
                 // board edge into a slash across the board.
-                let corners = [
-                    start,
-                    Point::new(end.x_nm, start.y_nm),
-                    end,
-                    Point::new(start.x_nm, end.y_nm),
-                ];
-                for index in 0..4 {
-                    out.push((corners[index], corners[(index + 1) % 4]));
+                for index in 0..corners.len() {
+                    out.push((corners[index], corners[(index + 1) % corners.len()]));
                 }
             }
         }
@@ -2001,49 +1994,18 @@ fn collect_edge_cuts(node: &Node, out: &mut Vec<(Point, Point)>) {
             }
         }
         Some("gr_circle") => {
-            let (Some(centre), Some(edge)) =
-                (parse_point(node, "center"), parse_point(node, "end"))
-            else {
-                return;
-            };
-            let radius = ((edge.x_nm - centre.x_nm) as f64).hypot((edge.y_nm - centre.y_nm) as f64);
-            let points = arc_points(
-                (centre.x_nm as f64, centre.y_nm as f64),
-                radius,
-                0.0,
-                std::f64::consts::TAU,
-            );
-            for pair in points.windows(2) {
-                out.push((pair[0], pair[1]));
+            if let Some(points) = circle_vertices(node) {
+                for pair in points.windows(2) {
+                    out.push((pair[0], pair[1]));
+                }
             }
         }
         Some("gr_poly") => {
-            let Some(pts) = node.find("pts") else {
-                return;
-            };
-            let vertices: Vec<Point> = pts
-                .find_all("xy")
-                .filter_map(|xy| {
-                    let x = xy
-                        .body()
-                        .first()
-                        .and_then(Node::as_str)?
-                        .parse::<f64>()
-                        .ok()?;
-                    let y = xy
-                        .body()
-                        .get(1)
-                        .and_then(Node::as_str)?
-                        .parse::<f64>()
-                        .ok()?;
-                    Some(Point::new(mm_to_nm(x), mm_to_nm(y)))
-                })
-                .collect();
-            if vertices.len() < 3 {
-                return;
-            }
-            for index in 0..vertices.len() {
-                out.push((vertices[index], vertices[(index + 1) % vertices.len()]));
+            // `polygon_vertices` samples a rounded corner's `(arc …)` too.
+            if let Some(vertices) = polygon_vertices(node) {
+                for index in 0..vertices.len() {
+                    out.push((vertices[index], vertices[(index + 1) % vertices.len()]));
+                }
             }
         }
         _ => {}
@@ -2156,6 +2118,12 @@ mod tests {
                 (a.x_mm(), a.y_mm()) == (0.0, 0.0) && (b.x_mm(), b.y_mm()) == (4.0, 0.0)
             }),
             "the polygon's first side is an edge"
+        );
+        assert!(
+            board.edge_cuts.iter().any(|(a, b)| {
+                (a.x_mm(), a.y_mm()) == (0.0, 2.0) && (b.x_mm(), b.y_mm()) == (0.0, 0.0)
+            }),
+            "the polygon closes back to its first corner"
         );
         let right = board
             .edge_cuts

@@ -146,7 +146,12 @@ pub(crate) fn read(board: &Path, report: &mut ImportReport) -> NetClasses {
             "bus_width",
             "tuning_profile",
         ] {
-            if class.get(key).is_some_and(|value| !value.is_null()) {
+            let present = class.get(key).is_some_and(|value| match value {
+                Value::Null => false,
+                Value::String(text) => !text.is_empty(),
+                _ => true,
+            });
+            if present {
                 unmapped_fields
                     .entry(key)
                     .or_default()
@@ -169,9 +174,10 @@ pub(crate) fn read(board: &Path, report: &mut ImportReport) -> NetClasses {
             &file,
             "W-SYNTH-KICAD-103",
             "netclass",
-            &classes.join(", "),
+            field,
             format!(
-                "`{field}` is not part of Synth's net-class model; it was not imported for these classes"
+                "`{field}` is not part of Synth's net-class model; it was not imported for {}",
+                classes.join(", ")
             ),
         );
     }

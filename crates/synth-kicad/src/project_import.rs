@@ -441,12 +441,14 @@ fn match_parts<'a>(
                 generated_dir,
                 report,
             )?;
-            if let Some(path) = written {
+            if let Some((path, wrote)) = written {
                 report.generated_parts.push(GeneratedPart {
                     part_id: id.clone(),
                     path: path.display().to_string(),
                 });
-                report.files_written.push(path.display().to_string());
+                if wrote {
+                    report.files_written.push(path.display().to_string());
+                }
             }
             generated.push(Generated {
                 id: id.clone(),
@@ -598,7 +600,7 @@ fn generated_id(
     planned: &[Generated],
     dir: &Path,
     report: &mut ImportReport,
-) -> Result<(String, Option<PathBuf>), ProjectImportError> {
+) -> Result<(String, Option<(PathBuf, bool)>), ProjectImportError> {
     if !footprint_in_kicad_library(&footprint.lib_id) {
         report.warn(
             "W-SYNTH-KICAD-106",
@@ -638,7 +640,7 @@ fn generated_id(
             if !reusable_file {
                 write_file(&path, toml.as_bytes())?;
             }
-            return Ok((candidate, Some(path)));
+            return Ok((candidate, Some((path, !reusable_file))));
         }
         candidate = format!("{base}_{suffix}");
         suffix += 1;
@@ -722,13 +724,25 @@ fn generated_part_toml(id: &str, kind: &str, footprint: &str, pins: &[GeneratedP
     out
 }
 
-/// A value safe inside a TOML basic string. `escape` alone leaves a newline
-/// raw, which ends the string and lets a hostile footprint id write fields.
+/// A value safe inside a TOML basic string. `escape` alone leaves a control
+/// character raw, which can end the string or make the file unparseable, so a
+/// hostile footprint id could write fields of its own.
 fn toml_string(text: &str) -> String {
-    escape(text)
-        .replace('\n', "\\n")
-        .replace('\r', "\\r")
-        .replace('\t', "\\t")
+    let mut out = String::with_capacity(text.len());
+    for character in text.chars() {
+        match character {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            character if character.is_control() => {
+                let _ = write!(out, "\\u{:04X}", u32::from(character));
+            }
+            character => out.push(character),
+        }
+    }
+    out
 }
 
 /// Match a footprint to a registry part by LCSC, MPN, part id plus footprint,
@@ -846,8 +860,7 @@ fn reconcile(
             }
         } else {
             part.sheet = Some("not in schematic".to_string());
-            report.warn_in(
-                &drawing.file,
+            report.warn(
                 "W-SYNTH-KICAD-104",
                 "schematic",
                 &refdes,
@@ -1263,7 +1276,17 @@ fn board_outline(board: &PcbBoard, report: &mut ImportReport) -> Option<BoardOut
         );
         return None;
     }
-    let loops = outline_loops(&board.edge_cuts);
+    let (loops, open) = outline_loops(&board.edge_cuts);
+    if open > 0 {
+        report.warn(
+            "W-SYNTH-KICAD-103",
+            "outline",
+            &board_name,
+            format!(
+                "{open} Edge.Cuts chain(s) did not close and were not imported; only closed loops can bound the board"
+            ),
+        );
+    }
     if loops.is_empty() {
         report.warn(
             "W-SYNTH-KICAD-103",
@@ -1303,16 +1326,17 @@ fn board_outline(board: &PcbBoard, report: &mut ImportReport) -> Option<BoardOut
 }
 
 /// Chain Edge.Cuts segments into closed loops of board millimetres. A chain
-/// that does not close is left out; it cannot bound a board.
+/// that does not close is left out and counted; it cannot bound a board.
 fn outline_loops(
     segments: &[(synth_drc::pcb_read::Point, synth_drc::pcb_read::Point)],
-) -> Vec<Vec<(f64, f64)>> {
+) -> (Vec<Vec<(f64, f64)>>, usize) {
     const TOL_NM: i64 = 1_000;
     let near = |a: &synth_drc::pcb_read::Point, b: &synth_drc::pcb_read::Point| {
         (a.x_nm - b.x_nm).abs() <= TOL_NM && (a.y_nm - b.y_nm).abs() <= TOL_NM
     };
     let mut remaining = segments.to_vec();
     let mut loops = Vec::new();
+    let mut open = 0_usize;
     while let Some((start, end)) = remaining.pop() {
         let mut points = vec![start, end];
         loop {
@@ -1337,9 +1361,11 @@ fn outline_loops(
                     .map(|point| (point.x_mm(), point.y_mm()))
                     .collect(),
             );
+        } else {
+            open += 1;
         }
     }
-    loops
+    (loops, open)
 }
 
 fn bbox(points: &[(f64, f64)]) -> (f64, f64, f64, f64) {

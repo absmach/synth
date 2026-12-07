@@ -28,7 +28,8 @@
         "name": "PWR",
         "track_width": 0.6,
         "via_diameter": 0.8,
-        "via_drill": 0.4
+        "via_drill": 0.4,
+        "bus_width": 12
       },
       {
         "clearance": 0.25,
@@ -39,7 +40,8 @@
         "name": "SIG",
         "track_width": 0.3,
         "via_diameter": 0.6,
-        "via_drill": 0.3
+        "via_drill": 0.3,
+        "tuning_profile": ""
       }
     ],
     "net_colors": null,

@@ -350,12 +350,17 @@ impl SidecarLayout {
         std::fs::write(path, content)
     }
 
-    /// Save with the component table in key order, so two runs over the same
-    /// input write byte-identical files. `save_to_file` keeps the map's own
-    /// iteration order; the import reports on files, so it must be stable.
+    /// Save with tables in key order, so two runs over the same input write
+    /// byte-identical files. `save_to_file` keeps the map's own iteration
+    /// order; the import reports on files, so it must be stable.
+    ///
+    /// `toml::Value` keeps insertion order (the `preserve_order` feature is
+    /// on by default in toml 1.2), so the tables are rebuilt in sorted order
+    /// rather than relying on the map type.
     pub fn save_to_file_sorted(&self, path: &Path) -> std::io::Result<()> {
-        let value = toml::Value::try_from(self)
+        let mut value = toml::Value::try_from(self)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+        sort_tables(&mut value);
         let content = toml::to_string_pretty(&value)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
         std::fs::write(path, content)
@@ -495,6 +500,29 @@ impl SidecarLayout {
             layout.sheet_size = crate::fit_sheet_size_any(min_x, max_x, min_y, max_y);
             crate::centre_on_sheet(board, layout);
         }
+    }
+}
+
+/// Rebuild every table in sorted key order, recursively. `toml::Value`'s
+/// table preserves insertion order, which is the iteration order of whatever
+/// map it was serialised from.
+fn sort_tables(value: &mut toml::Value) {
+    match value {
+        toml::Value::Table(table) => {
+            let mut entries: Vec<(String, toml::Value)> =
+                std::mem::take(table).into_iter().collect();
+            entries.sort_by(|a, b| a.0.cmp(&b.0));
+            for (key, mut child) in entries {
+                sort_tables(&mut child);
+                table.insert(key, child);
+            }
+        }
+        toml::Value::Array(items) => {
+            for item in items {
+                sort_tables(item);
+            }
+        }
+        _ => {}
     }
 }
 
@@ -1100,5 +1128,41 @@ mod forced_label_tests {
         // Must not panic, and must leave the real net's wire alone.
         sidecar.apply_forced_labels(&board, &mut layout);
         assert!(layout.wires.iter().any(|w| w.net == NetId(0)));
+    }
+
+    #[test]
+    fn sorted_save_orders_component_tables_by_refdes() {
+        let mut sidecar = SidecarLayout::default();
+        for refdes in ["U3", "C1", "R2"] {
+            sidecar.components.insert(
+                refdes.to_string(),
+                SidecarPlacement {
+                    x: 1.0,
+                    y: 2.0,
+                    rotation: 0,
+                    sheet: None,
+                    source: OverrideSource::Agent,
+                    priority: OverridePriority::Hard,
+                    timestamp: None,
+                    relative_to: None,
+                    dx: 0.0,
+                    dy: 0.0,
+                    layer: None,
+                },
+            );
+        }
+        let path =
+            std::env::temp_dir().join(format!("synth_sidecar_sorted_{}.toml", std::process::id()));
+        sidecar.save_to_file_sorted(&path).expect("writes");
+        let text = std::fs::read_to_string(&path).expect("reads");
+        let _ = std::fs::remove_file(&path);
+        let order: Vec<&str> = text
+            .lines()
+            .filter_map(|line| {
+                line.strip_prefix("[components.")
+                    .and_then(|rest| rest.strip_suffix(']'))
+            })
+            .collect();
+        assert_eq!(order, ["C1", "R2", "U3"], "{text}");
     }
 }
