@@ -26,9 +26,9 @@ images and STEP are generated from `kicad/`.
 
 | | |
 | --- | --- |
-| Synth | `synth-cli 0.1.6`, commit `078ae778` (the PR head this package lives on) |
+| Synth | `synth` 0.1.7, release build of commit `99615683` on this branch: `main` at `3018bcf9` plus the ground-fence via fix. The export trace's `server.version` and `export/evidence.json`'s `tool_version` (both `0.1.7`) are this build. No Synth source changed after that commit; the later commits on the branch touch only this package |
 | Router | KiCadRoutingTools `v0.24.2` (`ebc832a`), Python 3.14 |
-| KiCad | 10.0.8 (`/usr/share/kicad`) |
+| KiCad | 10.0.8 (`/usr/share/kicad`), which ran DRC, ERC, the fabrication outputs, images and STEP. The trace's `kicad_version` of `10.0.5` is the file format Synth writes, a constant in Synth, not the installed KiCad |
 | Fab profile | `jlcpcb`, 4 layers, 1.6 mm |
 
 ## Inputs
