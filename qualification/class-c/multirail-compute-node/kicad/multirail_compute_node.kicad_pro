@@ -216,7 +216,6 @@
       "/USB_DN": "USB",
       "/USB_DP": "USB",
       "/VBUS_SENSE": "SIG_SLOW",
-      "/VCC_BUCK": "PWR_LOW",
       "/XIN": "XTAL",
       "/XOUT": "XTAL",
       "BOOT": "BUCK_SW",
@@ -265,10 +264,6 @@
       "XOUT": "XTAL"
     },
     "netclass_patterns": [
-      {
-        "netclass": "PWR_LOW",
-        "pattern": "/*/VCC_BUCK"
-      },
       {
         "netclass": "SIG_SLOW",
         "pattern": "/*/FB"

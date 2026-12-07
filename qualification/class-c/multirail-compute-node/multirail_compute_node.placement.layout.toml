@@ -112,17 +112,8 @@ dy = 0.0
 
 [components.D5]
 x = 11.50
-y = 32.58
-rotation = 0
-source = "agent"
-priority = "hard"
-dx = 0.0
-dy = 0.0
-
-[components.D6]
-x = 11.50
-y = 30.33
-rotation = 0
+y = 31.45
+rotation = 270
 source = "agent"
 priority = "hard"
 dx = 0.0
