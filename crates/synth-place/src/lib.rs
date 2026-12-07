@@ -11963,6 +11963,31 @@ mod tests {
         assert_eq!(placement.board_outline.max.y_nm, mm_to_nm(19.75 - 0.6));
     }
 
+    /// Compression used to stop a wall at a part's courtyard, 0.25 mm from its
+    /// pads, which fails the fab's 0.3 mm copper-to-edge rule.
+    #[test]
+    fn compression_keeps_copper_clear_of_the_edge() {
+        let board = load_board("../../fixtures/designs/component_cap_only.synth");
+        let mut placement = place(&board).expect("place");
+        let cap = placement.components[0];
+        let component = board.component(cap.id).expect("C1");
+        let courtyard = sidecar_courtyard_rect(&board, component, &cap);
+        let slack = mm_to_nm(6.0);
+        placement.board_outline = courtyard;
+        placement.board_outline.max.x_nm += slack;
+
+        compress_outline(&board, &mut placement);
+
+        let edge = placement.board_outline.max.x_nm;
+        assert!(edge < courtyard.max.x_nm + slack, "the wall moved in");
+        let copper = exported_pad_bounds(component, &placement.components[0]).expect("pads");
+        let gap = nm_to_mm(edge - copper.max.x_nm);
+        assert!(
+            gap >= COPPER_EDGE_CLEARANCE_MM,
+            "copper ended {gap:.2} mm from the edge"
+        );
+    }
+
     /// When the courtyard-flush edge already puts the plane in range the
     /// declared plane changes nothing.
     #[test]
