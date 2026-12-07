@@ -398,10 +398,7 @@
       "min_via_annular_width": 0.13,
       "min_via_diameter": 0.46
     },
-    "records_rev": 3,
-    "power_widths": {
-      "GPIO_PA1": 0.25
-    },
+    "records_rev": 2,
     "same_net_pad_clearance": 0.1
   }
 }

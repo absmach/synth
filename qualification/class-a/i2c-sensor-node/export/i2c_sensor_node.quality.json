@@ -9,15 +9,15 @@
   "drc": {
     "errors": 0,
     "unconnected": 0,
-    "warnings": 0
+    "warnings": 1
   },
   "via_in_pad": 0,
   "undersized_tracks": 0,
   "undersized_vias": 0,
   "undersized_annular": 0,
-  "segments": 870,
-  "vias": 254,
-  "wire_length_mm": 2280.879725,
+  "segments": 847,
+  "vias": 257,
+  "wire_length_mm": 2493.830214,
   "blocking_reasons": [],
   "unavailable_checks": [],
   "engine": "kicad-routing-tools",

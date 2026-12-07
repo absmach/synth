@@ -31,8 +31,8 @@ D6,PRTR5V0U2X,Package_TO_SOT_SMD:SOT-143,SOT-143,,PRTR5V0U2X,,,,1,sourced
 D7,PRTR5V0U2X,Package_TO_SOT_SMD:SOT-143,SOT-143,,PRTR5V0U2X,,,,1,sourced
 D8,PRTR5V0U2X,Package_TO_SOT_SMD:SOT-143,SOT-143,,PRTR5V0U2X,,,,1,sourced
 D9,PRTR5V0U2X,Package_TO_SOT_SMD:SOT-143,SOT-143,,PRTR5V0U2X,,,,1,sourced
-F1,0.5A hold,Fuse:Fuse_Bourns_MF-RG300,1812,Littelfuse,1812L050/60MR,C87383,"PPTC, hold 0.5 A, 60 V (LCSC listing); trip 1 A (LCSC listing)",,1,sourced
-F2,0.5A hold,Fuse:Fuse_Bourns_MF-RG300,1812,Littelfuse,1812L050/60MR,C87383,"PPTC, hold 0.5 A, 60 V (LCSC listing); trip 1 A (LCSC listing)",,1,sourced
+F1,0.5A hold,Fuse:Fuse_1812_4532Metric,1812,Littelfuse,1812L050/60MR,C87383,"PPTC, hold 0.5 A, 60 V (LCSC listing); trip 1 A (LCSC listing)",,1,sourced
+F2,0.5A hold,Fuse:Fuse_1812_4532Metric,1812,Littelfuse,1812L050/60MR,C87383,"PPTC, hold 0.5 A, 60 V (LCSC listing); trip 1 A (LCSC listing)",,1,sourced
 H1,(no value),MountingHole:MountingHole_2.5mm,MountingHole_2.5mm,,,,,,1,mechanical
 H2,(no value),MountingHole:MountingHole_2.5mm,MountingHole_2.5mm,,,,,,1,mechanical
 H3,(no value),MountingHole:MountingHole_2.5mm,MountingHole_2.5mm,,,,,,1,mechanical
@@ -43,7 +43,7 @@ J3,JST S4B-PH-K-S,Connector_JST:JST_PH_S4B-PH-K_1x04_P2.00mm_Horizontal,JST-PH_S
 J4,SWD,Connector_PinHeader_2.54mm:PinHeader_1x05_P2.54mm_Vertical,PinHeader-1x05_P2.54mm_Vertical,Harwin,M20-9990546,C3328227,"3 A per contact, contact resistance 30 mohm, -40 to 105 C (DigiKey and Farnell listings)",https://azcus.digikey.com/en/products/detail/harwin-inc/M20-9990546/3728232 (listing),1,sourced
 J5,GPIO,Connector_PinHeader_2.54mm:PinHeader_1x12_P2.54mm_Vertical,PinHeader-1x12_P2.54mm_Vertical,Harwin,M20-9991246,C2840012,"250 V, 3 A, 6 mm mating pin (JLCPCB listing)",,1,sourced
 Q1,IRLML6244,Package_TO_SOT_SMD:SOT-23,SOT-23,,IRLML6244TRPBF,C143946,,,1,sourced
-R1,5.1k,Resistor_SMD:R_0603_1608Metric,0603,,,,,,1,needs sourcing
+R1,5.1k,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF5101T5E,C23186,"5.1 kohm, +/-1 %, 100 mW, 75 V max, +/-100 ppm/C",https://www.lcsc.com/datasheet/C23186.pdf,1,sourced
 R10,4.7k,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF4701T5E,C23162,"4.7 kohm, +/-1 %, 100 mW, 75 V max, +/-100 ppm/C",https://www.lcsc.com/datasheet/C23162.pdf,1,sourced
 R11,330,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF3300T5E,C23138,"330 ohm, 1 %, 100 mW, 75 V",,1,sourced
 R12,1k,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF1001T5E,C21190,"1 kohm, +/-1 %, 100 mW, 75 V max, +/-100 ppm/C",https://www.lcsc.com/datasheet/C21190.pdf,1,sourced
@@ -54,7 +54,7 @@ R16,330,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF3300T5E,C23138,"330
 R17,330,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF3300T5E,C23138,"330 ohm, 1 %, 100 mW, 75 V",,1,sourced
 R18,330,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF3300T5E,C23138,"330 ohm, 1 %, 100 mW, 75 V",,1,sourced
 R19,330,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF3300T5E,C23138,"330 ohm, 1 %, 100 mW, 75 V",,1,sourced
-R2,5.1k,Resistor_SMD:R_0603_1608Metric,0603,,,,,,1,needs sourcing
+R2,5.1k,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF5101T5E,C23186,"5.1 kohm, +/-1 %, 100 mW, 75 V max, +/-100 ppm/C",https://www.lcsc.com/datasheet/C23186.pdf,1,sourced
 R20,330,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF3300T5E,C23138,"330 ohm, 1 %, 100 mW, 75 V",,1,sourced
 R21,330,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF3300T5E,C23138,"330 ohm, 1 %, 100 mW, 75 V",,1,sourced
 R22,330,Resistor_SMD:R_0603_1608Metric,0603,UNI-ROYAL,0603WAF3300T5E,C23138,"330 ohm, 1 %, 100 mW, 75 V",,1,sourced

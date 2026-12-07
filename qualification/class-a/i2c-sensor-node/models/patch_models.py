@@ -7,9 +7,11 @@ Run after ``synth export-kicad``:
 
 * A model shipped with KiCad is rewritten from an absolute path to
   ``${KICAD10_3DMODEL_DIR}/...`` so the project is portable.
-* A model KiCad does not ship (the HRO USB-C receptacle, the Bourns
-  MF-RG300 polyfuse, the 1.5 mm test-point pad and the 2.5 mm mounting
-  hole) is pointed at the deterministic local copy under ``models/``.
+* A model KiCad does not ship (the HRO USB-C receptacle, the 1812
+  polyfuse, the 1.5 mm test-point pad and the 2.5 mm mounting hole) is
+  pointed at the deterministic local copy under ``models/``. The 1812
+  polyfuse uses KiCad's stock 1812 (4532 metric) chip body, the same
+  package outline.
   Those four files are committed beside this script.
 * A footprint with no model at all gets a local fallback, so every part
   in the exported board resolves to a file.
@@ -26,7 +28,7 @@ import pcbnew
 # are the nearest stock geometry of the same package; the board entry keeps
 # its own placement and orientation.
 LOCAL_MODELS = {
-    "Fuse_Bourns_MF-RG300.step": "Fuse_Bourns_MF-RG300.step",
+    "Fuse_1812_4532Metric.step": "Fuse_1812_4532Metric.step",
     "USB_C_Receptacle_HRO_TYPE-C-31-M-12.step":
         "USB_C_Receptacle_HRO_TYPE-C-31-M-12.step",
     "TestPoint_Pad_D1.5mm.step": "TestPoint_Pad_D1.5mm.step",

@@ -40,7 +40,7 @@ def short_footprint(fp):
         (r"^Bosch_LGA-(\d+)", r"LGA-\1"), (r"USB_C", "USB-C"),
         (r"JST_XH", "JST-XH"), (r"JST_PH", "JST-PH"),
         (r"PinHeader_(1x\d+)", r"PinHeader-\1"), (r"SW_SPST", "PTS645"),
-        (r"^Fuse_Bourns_MF-RG300", "1812"),
+        (r"^Fuse_(\d{4})_\d{4}Metric", r"\1"),
     ]:
         if re.search(pattern, name):
             return re.sub(pattern, repl, name)

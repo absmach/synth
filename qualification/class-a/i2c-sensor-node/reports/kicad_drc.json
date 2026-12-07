@@ -1,7 +1,7 @@
 {
     "$schema": "https://schemas.kicad.org/drc.v1.json",
     "coordinate_units": "mm",
-    "date": "2026-12-04T20:48:17",
+    "date": "2026-12-07T13:41:38",
     "ignored_checks": [
         {
             "description": "Footprint has no courtyard defined",
@@ -37,8 +37,8 @@
                 {
                     "description": "Pad 3 [<no net>] of D9 on F.Cu",
                     "pos": {
-                        "x": 29.27,
-                        "y": 54.34
+                        "x": 28.77,
+                        "y": 78.5
                     },
                     "uuid": "1558d16c-4280-51df-8b2e-132fa125cab0"
                 }
@@ -53,7 +53,7 @@
                     "description": "Pad A8 [<no net>] of J2 on F.Cu",
                     "pos": {
                         "x": 8.195,
-                        "y": 39.25
+                        "y": 46.75
                     },
                     "uuid": "e3569fd1-1915-51ea-81ec-fccba875b79a"
                 }
@@ -68,7 +68,7 @@
                     "description": "Pad B8 [<no net>] of J2 on F.Cu",
                     "pos": {
                         "x": 8.195,
-                        "y": 36.25
+                        "y": 43.75
                     },
                     "uuid": "10628cf2-4d32-532c-b99c-05a4c599113e"
                 }
@@ -83,7 +83,7 @@
                     "description": "Footprint J2",
                     "pos": {
                         "x": 4.15,
-                        "y": 38.0
+                        "y": 45.5
                     },
                     "uuid": "90f27bd8-e69d-5b66-ae21-0bd3479952e6"
                 }
@@ -98,7 +98,7 @@
                     "description": "Footprint J2",
                     "pos": {
                         "x": 4.15,
-                        "y": 38.0
+                        "y": 45.5
                     },
                     "uuid": "90f27bd8-e69d-5b66-ae21-0bd3479952e6"
                 }
@@ -113,7 +113,7 @@
                     "description": "Footprint J2",
                     "pos": {
                         "x": 4.15,
-                        "y": 38.0
+                        "y": 45.5
                     },
                     "uuid": "90f27bd8-e69d-5b66-ae21-0bd3479952e6"
                 }
@@ -128,7 +128,7 @@
                     "description": "Footprint J2",
                     "pos": {
                         "x": 4.15,
-                        "y": 38.0
+                        "y": 45.5
                     },
                     "uuid": "90f27bd8-e69d-5b66-ae21-0bd3479952e6"
                 }
@@ -143,7 +143,7 @@
                     "description": "Footprint J2",
                     "pos": {
                         "x": 4.15,
-                        "y": 38.0
+                        "y": 45.5
                     },
                     "uuid": "90f27bd8-e69d-5b66-ae21-0bd3479952e6"
                 }
@@ -158,7 +158,7 @@
                     "description": "Footprint J2",
                     "pos": {
                         "x": 4.15,
-                        "y": 38.0
+                        "y": 45.5
                     },
                     "uuid": "90f27bd8-e69d-5b66-ae21-0bd3479952e6"
                 }
@@ -173,7 +173,7 @@
                     "description": "Footprint J2",
                     "pos": {
                         "x": 4.15,
-                        "y": 38.0
+                        "y": 45.5
                     },
                     "uuid": "90f27bd8-e69d-5b66-ae21-0bd3479952e6"
                 }
@@ -188,7 +188,7 @@
                     "description": "Footprint J2",
                     "pos": {
                         "x": 4.15,
-                        "y": 38.0
+                        "y": 45.5
                     },
                     "uuid": "90f27bd8-e69d-5b66-ae21-0bd3479952e6"
                 }
@@ -202,7 +202,7 @@
                 {
                     "description": "Pad 7 [<no net>] of U4 on F.Cu",
                     "pos": {
-                        "x": 41.895,
+                        "x": 30.835,
                         "y": 42.755
                     },
                     "uuid": "69ebcfa2-f923-5129-99dc-114cb5f99046"
@@ -217,7 +217,7 @@
                 {
                     "description": "Pad 8 [<no net>] of U4 on F.Cu",
                     "pos": {
-                        "x": 43.165,
+                        "x": 32.105,
                         "y": 42.755
                     },
                     "uuid": "48748b91-830c-56fd-b604-b1ac5ab823f4"

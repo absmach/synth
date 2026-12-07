@@ -1,19 +1,31 @@
+# Package copy of the shipped `polyfuse`, re-pointed at the part this board
+# orders. The shipped part places Bourns' MF-RG300 radial (through-hole)
+# footprint, but F1/F2 are sourced as Littelfuse 1812L050/60MR (LCSC C87383),
+# an SMD 1812 PPTC: the BOM and CPL asked for an SMD part on through-holes.
+#
+# Reviewed 2026-12-07 against Littelfuse's 1812L datasheet (as LCSC serves
+# it for C87383): 1812L050/60 holds 0.50 A, trips at 1.00 A, 60 V max, 10 A
+# max; body 4.37-4.73 x 3.07-3.41 mm, 1.2-1.8 mm thick. Two terminals,
+# non-polar. Littelfuse's pad layout is a 3.15 mm gap with 3.45 x 1.78 mm
+# pads; KiCad's Fuse_1812_4532Metric has the same 3.15 mm gap and 3.4 mm pad
+# height with 1.125 mm pads, which still cover the 0.3-1.2 mm terminations.
+# Accepted for reflow. max_current_ma is the hold current.
 id = "polyfuse"
 kind = "fuse"
-description = "Resettable polyfuse (PPTC), 2-pin"
+description = "Resettable polyfuse (PPTC), SMD 1812, 2-pin: Littelfuse 1812L050/60MR, 0.5 A hold, 1 A trip, 60 V"
 kicad_symbol = "Device:Polyfuse"
-kicad_footprint = "Fuse:Fuse_Bourns_MF-RG300"
+kicad_footprint = "Fuse:Fuse_1812_4532Metric"
 
 [footprint_dimensions]
 label_hidden = true
-width_mm = 7.6
-height_mm = 3.5
+width_mm = 5.9
+height_mm = 3.9
 courtyard_margin_mm = 0.25
 
 [operating_conditions]
 min_voltage_v = 0.0
-max_voltage_v = 16.0
-max_current_ma = 3000.0
+max_voltage_v = 60.0
+max_current_ma = 500.0
 
 [[pins]]
 name = "p1"
@@ -26,6 +38,7 @@ number = "2"
 electrical_type = "passive"
 
 [provenance]
-source = "seed"
-reviewed_by = "synth-seed-review"
-reviewed_at = "2026-11-13"
+source = "authored"
+reviewed_by = "rodneyosodo"
+reviewed_at = "2026-12-07"
+datasheet_url = "https://www.lcsc.com/datasheet/C87383.pdf"

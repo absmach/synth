@@ -63,6 +63,14 @@ KICAD10_FOOTPRINT_DIR=/usr/share/kicad/footprints \
 KICAD10_SYMBOL_DIR=/usr/share/kicad/symbols \
 kicad-cli pcb drc --format json --severity-all --refill-zones \
   --schematic-parity -o reports/kicad_drc.json kicad/i2c_sensor_node.kicad_pcb
+# The router ends one +3V3 segment past the via it joins (track_dangling):
+# cut that overrun back to the via centre, then re-run the same DRC.
+/usr/bin/python3 agent-run/tools/trim_dangling.py \
+  kicad/i2c_sensor_node.kicad_pcb reports/kicad_drc.json
+KICAD10_FOOTPRINT_DIR=/usr/share/kicad/footprints \
+KICAD10_SYMBOL_DIR=/usr/share/kicad/symbols \
+kicad-cli pcb drc --format json --severity-all --refill-zones \
+  --schematic-parity -o reports/kicad_drc.json kicad/i2c_sensor_node.kicad_pcb
 KICAD10_SYMBOL_DIR=/usr/share/kicad/symbols \
 kicad-cli sch erc --format json --severity-all \
   -o reports/kicad_erc.json kicad/i2c_sensor_node.kicad_sch

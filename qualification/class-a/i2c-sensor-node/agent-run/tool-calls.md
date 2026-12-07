@@ -13,7 +13,7 @@ record.
    packages were given `escape { off }`, so the general router handles them.
 3. Placement iterations: the JST input and USB-C were pinned to the left edge,
    the UART JST to the right edge and the GPIO header to the top edge. The
-   final auto-placement/compaction is 47.78 × 76.10 mm.
+   final auto-placement/compaction is 44.59 × 90.10 mm.
 4. `synth validate` again — no errors. `D15` was migrated from the obsolete
    `led_green_0603` to `ltst_c190kgkt`; `U4.V3` is modelled as a passive tap at
    3.3 V.
