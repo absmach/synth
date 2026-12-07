@@ -11,6 +11,7 @@
 //! command and the MCP tool are thin wrappers that resolve the registry and
 //! print or return the same [`ImportReport`]; neither holds import logic.
 
+mod schematic;
 mod settings;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -108,6 +109,12 @@ pub struct ImportReport {
     pub keepouts: usize,
     /// Net classes imported from the `.kicad_pro`, in file order.
     pub netclasses: Vec<String>,
+    /// The schematic read, when one was given.
+    pub schematic: Option<String>,
+    /// Sheet group names, root first.
+    pub sheets: Vec<String>,
+    /// Why the source has no groups, when it has none.
+    pub no_groups_reason: Option<String>,
     /// The Tier-2 part files this import had to make, one per unknown
     /// footprint.
     pub generated_parts: Vec<GeneratedPart>,
@@ -132,6 +139,9 @@ impl ImportReport {
             parts_generated: 0,
             keepouts: 0,
             netclasses: Vec::new(),
+            schematic: None,
+            sheets: Vec::new(),
+            no_groups_reason: None,
             generated_parts: Vec::new(),
             skipped: Vec::new(),
             diagnostics: Vec::new(),
@@ -157,6 +167,9 @@ impl ImportReport {
 #[derive(Debug)]
 pub struct ProjectImportRequest<'a> {
     pub board: &'a Path,
+    /// Optional schematic: adds sheet groups, symbol properties and
+    /// no-connects, and is checked against the board.
+    pub schematic: Option<&'a Path>,
     pub out_dir: &'a Path,
     pub registry: &'a synth_registry::Registry,
     /// Where generated parts are written. Defaults to `SYNTH_USER_REGISTRY_DIR`
@@ -207,7 +220,16 @@ pub fn import_kicad_project(
     })?;
 
     let generated_dir = generated_dir(request);
-    let matched = match_parts(&board, request.registry, &generated_dir, &mut report)?;
+    let mut matched = match_parts(&board, request.registry, &generated_dir, &mut report)?;
+    if let Some(schematic_path) = request.schematic {
+        let drawing = schematic::read(schematic_path, &mut report);
+        report.schematic = Some(schematic_path.display().to_string());
+        report.sheets.clone_from(&drawing.sheets);
+        reconcile(&mut matched, &drawing, &mut report);
+    } else {
+        report.no_groups_reason =
+            Some("no .kicad_sch was given, so the source has no sheet groups".to_string());
+    }
     let outline = board_outline(&board, &mut report);
     let net_classes = settings::read(request.board, &mut report);
     report.netclasses = net_classes
@@ -297,6 +319,10 @@ struct MatchedBoard<'a> {
     parts: Vec<MatchedPart<'a>>,
     /// `net name -> [(refdes, pin name)]`, sorted.
     nets: BTreeMap<String, Vec<(String, String)>>,
+    /// Nets the schematic drives through a power symbol.
+    power_nets: BTreeSet<String>,
+    /// `REFDES.PIN` the schematic marks no-connect.
+    no_connects: Vec<String>,
 }
 
 struct MatchedPart<'a> {
@@ -305,6 +331,12 @@ struct MatchedPart<'a> {
     part: Option<&'a synth_registry::Part>,
     part_id: String,
     kind: String,
+    /// Pad number to the pin name the source writes.
+    pin_names: BTreeMap<String, String>,
+    lcsc_pn: Option<String>,
+    mpn: Option<String>,
+    /// The sheet group this component belongs to, when a schematic was read.
+    sheet: Option<String>,
 }
 
 /// Where generated parts are written: the caller's Tier-2 directory, the
@@ -327,6 +359,8 @@ fn match_parts<'a>(
     let mut matched = MatchedBoard {
         parts: Vec::new(),
         nets: BTreeMap::new(),
+        power_nets: BTreeSet::new(),
+        no_connects: Vec::new(),
     };
     let mut seen_refdes: BTreeSet<String> = BTreeSet::new();
     let mut generated: Vec<Generated> = Vec::new();
@@ -462,6 +496,10 @@ fn match_parts<'a>(
             part,
             part_id,
             kind,
+            pin_names: number_to_name,
+            lcsc_pn: property_any(footprint, &["LCSC", "LCSC Part", "LCSC Part #"]),
+            mpn: property_any(footprint, &["MPN", "Manufacturer Part Number"]),
+            sheet: None,
         });
     }
 
@@ -729,6 +767,93 @@ fn property_any(footprint: &Footprint, names: &[&str]) -> Option<String> {
     })
 }
 
+/// Fold the schematic into the board import: sheet groups, symbol
+/// properties, no-connects, power nets, and every disagreement reported.
+fn reconcile(
+    matched: &mut MatchedBoard<'_>,
+    drawing: &schematic::Schematic,
+    report: &mut ImportReport,
+) {
+    let board_refs: BTreeSet<String> = matched
+        .parts
+        .iter()
+        .map(|part| part.footprint.reference.trim().to_string())
+        .collect();
+    for part in &mut matched.parts {
+        let refdes = part.footprint.reference.trim().to_string();
+        if let Some(symbol) = drawing.symbols.get(&refdes) {
+            part.sheet = Some(symbol.sheet.clone());
+            if let Some(mpn) = symbol.mpn.as_deref().filter(|mpn| !mpn.is_empty()) {
+                part.mpn = Some(mpn.to_string());
+            }
+            if let Some(lcsc) = symbol.lcsc.as_deref().filter(|lcsc| !lcsc.is_empty()) {
+                part.lcsc_pn = Some(lcsc.to_string());
+            }
+            if let Some(footprint) = symbol
+                .footprint
+                .as_deref()
+                .filter(|footprint| !footprint.is_empty())
+                && !footprint.eq_ignore_ascii_case(&part.footprint.lib_id)
+            {
+                report.warn(
+                    "W-SYNTH-IMPORT-004",
+                    "schematic",
+                    &refdes,
+                    format!(
+                        "the schematic gives footprint `{footprint}` but the board has `{}`; the board wins",
+                        part.footprint.lib_id
+                    ),
+                );
+            }
+        } else {
+            part.sheet = Some("not in schematic".to_string());
+            report.warn(
+                "W-SYNTH-IMPORT-004",
+                "schematic",
+                &refdes,
+                "the component is on the board but not in the schematic; it is grouped under `not in schematic`",
+            );
+        }
+    }
+    for refdes in drawing.symbols.keys() {
+        if !board_refs.contains(refdes) {
+            report.warn(
+                "W-SYNTH-IMPORT-004",
+                "schematic",
+                refdes,
+                "the symbol is in the schematic but not on the board; it was not merged",
+            );
+        }
+    }
+    matched.power_nets.clone_from(&drawing.power_nets);
+    for (refdes, number) in &drawing.no_connects {
+        let Some(part) = matched
+            .parts
+            .iter()
+            .find(|part| part.footprint.reference.trim() == refdes)
+        else {
+            report.warn(
+                "W-SYNTH-IMPORT-004",
+                "schematic",
+                refdes,
+                format!("a no-connect names `{refdes}`, which is not on the board"),
+            );
+            continue;
+        };
+        match part.pin_names.get(number).filter(|pin| is_identifier(pin)) {
+            Some(pin) => matched.no_connects.push(format!("{refdes}.{pin}")),
+            None => report.warn(
+                "W-SYNTH-IMPORT-004",
+                "schematic",
+                refdes,
+                format!("a no-connect is on pad `{number}`, which is not an imported pin"),
+            ),
+        }
+    }
+    matched.no_connects.sort();
+    matched.no_connects.dedup();
+}
+
 fn render_source(
     board: &PcbBoard,
     board_name: &str,
@@ -820,20 +945,33 @@ fn render_source(
         let _ = writeln!(out, "  }}");
     }
 
-    for part in &matched.parts {
-        out.push('\n');
-        let value = if part.footprint.value.trim().is_empty() {
-            String::new()
-        } else {
-            format!(" value \"{}\"", escape(&part.footprint.value))
-        };
-        let _ = writeln!(
-            out,
-            "  component {}: {} \"{}\"{value}",
-            part.footprint.reference.trim(),
-            part.kind,
-            part.part_id
-        );
+    let grouped = matched.parts.iter().any(|part| part.sheet.is_some());
+    if grouped {
+        let mut groups: Vec<String> = report.sheets.clone();
+        for part in &matched.parts {
+            if let Some(sheet) = &part.sheet
+                && !groups.contains(sheet)
+            {
+                groups.push(sheet.clone());
+            }
+        }
+        for group in groups {
+            out.push('\n');
+            let _ = writeln!(out, "  group \"{}\" {{", escape(&group));
+            for part in matched
+                .parts
+                .iter()
+                .filter(|part| part.sheet.as_deref() == Some(group.as_str()))
+            {
+                render_component(&mut out, part, "    ");
+            }
+            let _ = writeln!(out, "  }}");
+        }
+    } else {
+        for part in &matched.parts {
+            out.push('\n');
+            render_component(&mut out, part, "  ");
+        }
     }
 
     for (net, endpoints) in &matched.nets {
@@ -859,6 +997,27 @@ fn render_source(
                 String::new()
             }
         });
+        if matched.power_nets.contains(net) {
+            match net_voltage(net) {
+                Some(voltage) => {
+                    let _ = writeln!(
+                        out,
+                        "  power \"{}\"{class} {}v {{ {list} }}",
+                        escape(net),
+                        trim_mm(voltage)
+                    );
+                    continue;
+                }
+                None => {
+                    report.warn(
+                        "W-SYNTH-IMPORT-005",
+                        "power",
+                        net,
+                        "the schematic drives this net with a power symbol but its name carries no nominal voltage; it is declared as a plain net",
+                    );
+                }
+            }
+        }
         let _ = writeln!(out, "  net \"{}\"{class} {{ {list} }}", escape(net));
     }
 
@@ -876,8 +1035,58 @@ fn render_source(
         );
     }
 
+    if !matched.no_connects.is_empty() {
+        let _ = writeln!(out);
+        let _ = writeln!(out, "  no_connect {}", matched.no_connects.join(", "));
+    }
+
     out.push_str("}\n");
     out
+}
+
+/// One `component` line at `indent`, with the per-instance sourcing the
+/// source can carry. A property the registry part already declares is left
+/// out: the registry is the authority for it.
+fn render_component(out: &mut String, part: &MatchedPart<'_>, indent: &str) {
+    let mut attributes = String::new();
+    if !part.footprint.value.trim().is_empty() {
+        let _ = write!(attributes, " value \"{}\"", escape(&part.footprint.value));
+    }
+    if part.part.and_then(|part| part.lcsc_pn.as_deref()).is_none()
+        && let Some(lcsc) = part.lcsc_pn.as_deref().filter(|value| !value.is_empty())
+    {
+        let _ = write!(attributes, " lcsc_pn \"{}\"", escape(lcsc));
+    }
+    if part.part.and_then(|part| part.mpn.as_deref()).is_none()
+        && let Some(mpn) = part.mpn.as_deref().filter(|value| !value.is_empty())
+    {
+        let _ = write!(attributes, " mpn \"{}\"", escape(mpn));
+    }
+    let _ = writeln!(
+        out,
+        "{indent}component {}: {} \"{}\"{attributes}",
+        part.footprint.reference.trim(),
+        part.kind,
+        part.part_id
+    );
+}
+
+/// The nominal voltage a power-net name carries (`+3V3` → 3.3, `5V` → 5,
+/// `GND` → 0). `None` when the name says nothing.
+fn net_voltage(name: &str) -> Option<f64> {
+    let upper = name.to_ascii_uppercase();
+    if upper.starts_with("GND") || upper.starts_with("VSS") || upper.ends_with("GND") {
+        return Some(0.0);
+    }
+    let rest = upper.trim_start_matches('+');
+    let (value, fraction) = rest.split_once('V')?;
+    if fraction.is_empty() {
+        return value.parse().ok();
+    }
+    if fraction.chars().all(|character| character.is_ascii_digit()) {
+        return format!("{value}.{fraction}").parse().ok();
+    }
+    None
 }
 
 /// The board's outer Edge.Cuts boundary, as imported.

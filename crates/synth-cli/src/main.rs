@@ -904,6 +904,11 @@ enum ImportCommand {
         /// Path to the `.kicad_pcb` file.
         board: PathBuf,
 
+        /// Optional `.kicad_sch`: adds sheet groups, symbol properties and
+        /// no-connects to the source, and is checked against the board.
+        #[arg(long, value_name = "FILE")]
+        sch: Option<PathBuf>,
+
         /// Directory to write the Synth project into (empty or absent).
         #[arg(long, short, value_name = "DIR")]
         out: PathBuf,
@@ -1353,12 +1358,14 @@ fn main() -> ExitCode {
         Command::Import { cmd } => match cmd {
             ImportCommand::Kicad {
                 board,
+                sch,
                 out,
                 registry,
                 user_registry,
                 json,
             } => import_kicad_board(
                 &board,
+                sch.as_deref(),
                 &out,
                 registry.as_deref(),
                 user_registry.as_deref(),
@@ -3610,6 +3617,7 @@ fn infer_kind(lib_id: &str) -> &'static str {
 /// `synth_import_project` calls too.
 fn import_kicad_board(
     board: &Path,
+    schematic: Option<&Path>,
     out: &Path,
     registry: Option<&Path>,
     user_registry: Option<&Path>,
@@ -3622,6 +3630,7 @@ fn import_kicad_board(
         .or_else(synth_registry::user_registry_dir);
     let report = synth_kicad::import_kicad_project(&synth_kicad::ProjectImportRequest {
         board,
+        schematic,
         out_dir: out,
         registry: &registry,
         user_registry: user.as_deref(),

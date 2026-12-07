@@ -602,6 +602,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                 "type": "object",
                 "properties": {
                     "board_path":    { "type": "string", "description": "Path to the `.kicad_pcb` to import (required)" },
+                    "sch_path":      { "type": "string", "description": "Optional path to the `.kicad_sch`: adds sheet groups, symbol properties and no-connects to the source, and is checked against the board" },
                     "out_dir":       { "type": "string", "description": "Directory to write the Synth project into; must be empty or absent (required)" },
                     "registry_path": { "type": "string", "description": "Optional custom Tier-1 component registry path" },
                     "user_registry": { "type": "string", "description": "Tier-2 registry directory for generated parts (defaults to SYNTH_USER_REGISTRY_DIR, then <out_dir>/parts)" }
@@ -6114,8 +6115,10 @@ fn execute_import_project(args: &Value, default_registry: Option<&Path>) -> Resu
     let registry = load_registry_tiered(args, default_registry)
         .map_err(|e| refusal(Some("registry_path"), format!("Registry error: {e}")))?;
     let user_registry = resolve_user_registry_opt(args);
+    let schematic = args["sch_path"].as_str().map(Path::new);
     let request = synth_kicad::ProjectImportRequest {
         board: Path::new(board),
+        schematic,
         out_dir: Path::new(out_dir),
         registry: &registry,
         user_registry: user_registry.as_deref(),
@@ -8081,6 +8084,135 @@ mod import_project_tests {
                 .iter()
                 .any(|item| item["what"] == "kicad_pro"),
             "{imported}"
+        );
+    }
+
+    #[test]
+    fn a_schematic_groups_parts_by_sheet_and_carries_its_properties() {
+        let board = fixture("grouped.kicad_pcb");
+        let schematic = fixture("grouped.kicad_sch");
+        let out = scratch("grouped");
+        let registry = repo().join("registry/parts");
+        let imported = call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": board.to_str().unwrap(),
+                "sch_path": schematic.to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("the import should succeed");
+        assert_eq!(
+            imported["sheets"],
+            json!(["grouped", "POWER"]),
+            "{imported}"
+        );
+        assert_eq!(imported["no_groups_reason"], serde_json::Value::Null);
+
+        let source = std::fs::read_to_string(out.join("grouped.synth")).unwrap();
+        let root = source.find("group \"grouped\"").expect("the root group");
+        let power = source.find("group \"POWER\"").expect("the POWER group");
+        let r1 = source.find("component R1:").expect("R1");
+        let r2 = source.find("component R2:").expect("R2");
+        assert!(
+            root < r1 && r1 < power,
+            "R1 belongs to the root sheet:\n{source}"
+        );
+        assert!(power < r2, "R2 belongs to the POWER sheet:\n{source}");
+        assert!(source.contains("lcsc_pn \"C843814\""), "{source}");
+        assert!(source.contains("mpn \"RC0603FR-071KL\""), "{source}");
+        assert!(source.contains("no_connect R1.p2"), "{source}");
+        assert!(source.contains("power \"+3V3\" 3.3v"), "{source}");
+
+        let exported_dir = scratch("grouped_export");
+        let exported = call_tool(
+            "synth_export",
+            &json!({
+                "file_path": out.join("grouped.synth").to_str().unwrap(),
+                "out_dir": exported_dir.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+                "allow_incomplete": true,
+            }),
+            None,
+        )
+        .expect("the grouped source should export");
+        assert_eq!(
+            pad_nets(&board),
+            pad_nets(Path::new(
+                exported["pcb_path"].as_str().expect("a board path")
+            )),
+            "a grouped source still carries the board's connectivity"
+        );
+    }
+
+    #[test]
+    fn without_a_schematic_the_report_says_there_are_no_groups() {
+        let board = fixture("placement.kicad_pcb");
+        let out = scratch("no_schematic");
+        let imported = call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": board.to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+                "registry_path": repo().join("registry/parts").to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("the import should succeed");
+        assert_eq!(imported["sheets"], json!([]), "{imported}");
+        assert!(
+            imported["no_groups_reason"]
+                .as_str()
+                .is_some_and(|reason| reason.contains("no .kicad_sch")),
+            "{imported}"
+        );
+        let source = std::fs::read_to_string(out.join("placement.synth")).unwrap();
+        assert!(!source.contains("group "), "{source}");
+    }
+
+    #[test]
+    fn a_schematic_that_disagrees_with_the_board_is_reported() {
+        let board = fixture("grouped.kicad_pcb");
+        let schematic = fixture("grouped_mismatch.kicad_sch");
+        let out = scratch("mismatch");
+        let imported = call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": board.to_str().unwrap(),
+                "sch_path": schematic.to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+                "registry_path": repo().join("registry/parts").to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("a disagreement is reported, not fatal");
+        let skipped = imported["skipped"].as_array().unwrap();
+        assert!(
+            skipped.iter().any(|item| item["name"] == "R3"
+                && item["detail"]
+                    .as_str()
+                    .unwrap()
+                    .contains("schematic but not on the board")),
+            "{skipped:?}"
+        );
+        assert!(
+            skipped.iter().any(|item| item["name"] == "R2"
+                && item["detail"]
+                    .as_str()
+                    .unwrap()
+                    .contains("board but not in the schematic")),
+            "{skipped:?}"
+        );
+        let source = std::fs::read_to_string(out.join("grouped.synth")).unwrap();
+        assert!(source.contains("group \"not in schematic\""), "{source}");
+        let group = source.find("group \"not in schematic\"").unwrap();
+        let r2 = source.find("component R2:").expect("R2 is imported");
+        assert!(group < r2, "{source}");
+        assert!(
+            !source.contains("component R3:"),
+            "R3 was not merged:\n{source}"
         );
     }
 

@@ -33,6 +33,57 @@ fn file_names(value: &serde_json::Value) -> Vec<String> {
 }
 
 #[test]
+fn the_cli_and_the_mcp_tool_agree_when_a_schematic_is_given() {
+    let root = repo();
+    let board = root.join("fixtures/kicad-import/grouped.kicad_pcb");
+    let schematic = root.join("fixtures/kicad-import/grouped.kicad_sch");
+    let registry = root.join("registry/parts");
+    let cli_out = scratch("grouped_cli");
+    let mcp_out = scratch("grouped_mcp");
+
+    let output = Command::new(env!("CARGO_BIN_EXE_synth"))
+        .args(["import", "kicad"])
+        .arg(&board)
+        .arg("--sch")
+        .arg(&schematic)
+        .arg("--out")
+        .arg(&cli_out)
+        .arg("--registry")
+        .arg(&registry)
+        .arg("--json")
+        .output()
+        .expect("the CLI runs");
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let cli: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("the CLI prints JSON");
+
+    let mcp = synth_mcp::tools::call_tool(
+        "synth_import_project",
+        &serde_json::json!({
+            "board_path": board.to_str().unwrap(),
+            "sch_path": schematic.to_str().unwrap(),
+            "out_dir": mcp_out.to_str().unwrap(),
+            "registry_path": registry.to_str().unwrap(),
+        }),
+        None,
+    )
+    .expect("the MCP tool imports");
+
+    for key in ["status", "parts", "sheets", "skipped", "no_groups_reason"] {
+        assert_eq!(cli[key], mcp[key], "`{key}` differs between the surfaces");
+    }
+    let source = std::fs::read_to_string(cli_out.join("grouped.synth")).unwrap();
+    assert!(source.contains("group \"POWER\""), "{source}");
+
+    let _ = std::fs::remove_dir_all(&cli_out);
+    let _ = std::fs::remove_dir_all(&mcp_out);
+}
+
+#[test]
 fn the_cli_and_the_mcp_tool_report_the_same_import() {
     let root = repo();
     let board = root.join("fixtures/kicad-import/led.kicad_pcb");
