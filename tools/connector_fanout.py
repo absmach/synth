@@ -106,9 +106,12 @@ def _balanced(text: str, start: int) -> int:
 def _children(block: str, head: str) -> list[str]:
     """Top-level child lists of `block` whose head is `head`."""
     out = []
-    i = 1
-    depth_one = block.index(" ", 1) if " " in block else len(block)
-    i = depth_one
+    # Skip only the head token. Its end is the first whitespace or paren, not
+    # the first space: KiCad writes `(stackup` and a newline, and the first
+    # space is then inside the first child, which was silently dropped (the
+    # F.Cu-In1.Cu dielectric of every stackup went unchecked).
+    head_token = re.match(r"\([^\s()]*", block)
+    i = head_token.end() if head_token else 1
     while i < len(block):
         if block[i] == "(":
             end = _balanced(block, i)
@@ -421,17 +424,30 @@ def dielectrics(text: str) -> list[tuple[str, str, float]] | None:
 
 
 def aspect_violations(text: str, span: tuple[str, ...], drill: float) -> list[str]:
-    """The dielectrics a stacked laser via crosses that are thicker than its
-    drill: each step is drilled through one, at no more than 1:1."""
+    """Why a stacked laser via over `span` cannot be drilled: a dielectric it
+    crosses that is thicker than its drill (each step is drilled through one,
+    at no more than 1:1), or one whose thickness the board does not declare.
+
+    This fails closed. A board with no stackup, or whose stackup leaves out a
+    step the via crosses, gives no thickness to check the 1:1 limit against,
+    so the step is refused rather than assumed thin enough
+    (absmach/synth#574 review)."""
     stack = dielectrics(text)
     if stack is None:
-        return []
-    crossed = set(zip(span, span[1:])) | set(zip(span[1:], span))
-    return [
-        f"{a}-{b} is {t:.3f} mm thick, over the {drill:.3f} mm laser drill (1:1)"
-        for a, b, t in stack
-        if (a, b) in crossed and t > drill + 1e-9
-    ]
+        return [f"the board declares no stackup, so the {span[0]}-{span[-1]} blind via's "
+                f"dielectric spans cannot be checked against the {drill:.3f} mm laser "
+                f"drill (1:1)"]
+    thickness = {frozenset((a, b)): t for a, b, t in stack}
+    out = []
+    for a, b in zip(span, span[1:]):
+        t = thickness.get(frozenset((a, b)))
+        if t is None:
+            out.append(f"the stackup declares no dielectric between {a} and {b}, so that "
+                       f"step cannot be checked against the {drill:.3f} mm laser drill (1:1)")
+        elif t > drill + 1e-9:
+            out.append(f"{a}-{b} is {t:.3f} mm thick, over the {drill:.3f} mm laser "
+                       f"drill (1:1)")
+    return out
 
 
 @dataclass

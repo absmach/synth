@@ -412,6 +412,35 @@ class UnderPadRefusalTest(unittest.TestCase):
         done, _ = run(board, *UNDER_PAD, layers=ESCAPE_LAYERS)
         self.assertEqual(done.returncode, 0, done.stderr)
 
+    def test_a_thick_top_dielectric_is_refused(self):
+        # F.Cu-In1.Cu is the first child of `(stackup`; it was once skipped by
+        # the parser, so a 2:1 top step passed unchecked.
+        board, _ = under_pad_board([0.2, 0.1, 0.1, 0.72, 0.1, 0.1, 0.1])
+        done, out = run(board, *UNDER_PAD, layers=ESCAPE_LAYERS)
+        self.assertEqual(done.returncode, 4)
+        self.assertIsNone(out)
+        self.assertIn("F.Cu-In1.Cu is 0.200 mm thick", done.stderr)
+
+    def test_a_board_without_a_stackup_is_refused(self):
+        # absmach/synth#574 review: with no stackup there is no dielectric
+        # thickness to hold the 1:1 laser limit against, so the escape must
+        # fail closed instead of writing an unchecked blind via.
+        board, _ = connector_board(stack=STACK8)
+        self.assertNotIn("(stackup", board)
+        done, out = run(board, *UNDER_PAD, layers=ESCAPE_LAYERS)
+        self.assertEqual(done.returncode, 4)
+        self.assertIsNone(out)
+        self.assertIn("declares no stackup", done.stderr)
+
+    def test_a_stackup_missing_a_crossed_dielectric_is_refused(self):
+        # Only the first dielectric is declared: In1-In2 is crossed but has
+        # no thickness, so it cannot be checked either.
+        board, _ = under_pad_board([0.1])
+        done, out = run(board, *UNDER_PAD, layers=ESCAPE_LAYERS)
+        self.assertEqual(done.returncode, 4)
+        self.assertIsNone(out)
+        self.assertIn("no dielectric between In1.Cu and In2.Cu", done.stderr)
+
     def test_no_inner_layer_declared_is_refused(self):
         board, _ = under_pad_board()
         done, out = run(board, *UNDER_PAD, layers=("F.Cu", "B.Cu"))
