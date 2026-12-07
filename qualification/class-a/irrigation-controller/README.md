@@ -43,9 +43,9 @@ The board answers case 1 of the Class A qualification set: a mixed power, MCU an
 | Parts in the BOM        | 94 lines: 76 parts and 18 board features (4 mounting holes, 14 test points)                                                                                                                              |
 | Parts placed in the CPL | 76                                                                                                                                                                                                        |
 | Nets                    | 43                                                                                                                                                                                                        |
-| Track segments          | 668 |
-| Vias                    | 120, all 0.6/0.2 mm |
-| Track length            | 1433.1 mm |
+| Track segments          | 672 |
+| Vias                    | 110: 109 at 0.6/0.2 mm and 1 at 0.46/0.2 mm |
+| Track length            | 1338.7 mm |
 | Zones and planes        | GND pour on F.Cu and on B.Cu; four keepout zones at the screw heads of `H1` to `H4` on both layers                                                                                                        |
 | Fab package             | `fab/gerbers.zip` (copper, mask, paste, silkscreen, edge cuts, PTH and NPTH drill files and maps, job file), `fab/bom.csv`, `fab/cpl.csv`; STEP model in `models/`; images and schematic PDF in `images/` |
 | 3D models               | Every part that KiCad's 3D library has a model for uses that model, through `${KICAD10_3DMODEL_DIR}`. `models/` holds the STEP file the library lacks (`Fuse_1812_4532Metric.step`, a simplified body) and the test-point model and the board model `irrigation_controller.step`. The board file reaches them by `${KIPRJMOD}/../models/`. Mounting holes have no body. |
@@ -66,6 +66,14 @@ Distances are pad centre to pad centre on the board file. "Floor" is the closest
 | `C_BS` to `U1` SW                            | 3.78 mm  | 1.62 mm | 9 mm                    |
 | `C_VIN` to `U_IDEAL` anode                   | 2.24 mm  | 1.48 mm | 16.1 mm                 |
 | `C_VCAP` to `U_IDEAL` VCAP                   | 1.80 mm  | 1.47 mm | 18.0 mm                 |
+| `C_VDD1` to `U2` VDD                         | 2.55 mm  | 1.73 mm | 9.57 mm                 |
+| `C_VDD2` to `U2` VDD                         | 3.29 mm  | 1.80 mm | 8.97 mm                 |
+| `C_OUT1` to `L1` pad 2                       | 4.94 mm  | 2.28 mm | 7.11 mm                 |
+| `C_OUT2` to `L1` pad 2                       | 6.13 mm  | 2.28 mm | 8.96 mm                 |
+| `C_X1` to `Y1` pad 1                         | 2.54 mm  | 1.47 mm | 7.53 mm                 |
+| `C_X2` to `Y1` pad 2                         | 2.24 mm  | 1.47 mm | 8.25 mm                 |
+| `L1` to `U1` switch pin                      | 9.72 mm  | 2.38 mm | 9.7 mm                  |
+| `Y1` to `U2` OSC_IN                          | 6.66 mm  | 1.80 mm | 6.7 mm                  |
 | `D_FLY1` to `J_VALVE1` pin 2                 | 6.00 mm  | 3.70 mm | not stated              |
 | `D_FLY2` to `J_VALVE2` pin 2                 | 6.03 mm  | 3.70 mm | 10.5 mm                 |
 | `D_ESD_S1` to `J_SOIL1` pin 1                | 3.25 mm  | 2.45 mm | 4.7 to 5.5 mm           |
@@ -73,7 +81,7 @@ Distances are pad centre to pad centre on the board file. "Floor" is the closest
 | `D_ESD_FL` to `J_FLOW` pin 2                 | 3.82 mm  | 3.35 mm | 4.7 to 5.5 mm           |
 | `D_ESD_I2C` to `J_I2C` pin 3                 | 7.94 mm  | 2.45 mm | 5.7 mm                  |
 
-Other measured values: `L1` pad 1 is 9.7 mm from the `U1` switch pin, so `BUCK_SW` is 19 mm long; `ID_VCAP` is 1.9 mm of track; `D_TVS_V` is 5 mm from `J_VALVE2` and 14 mm from `J_VALVE1`; `NRST` is 62 mm, `I2C_SCL` 74 mm and `FLOW_PULSE` 28 mm, all at 0.2 mm.
+Other measured values: `L1` pad 1 is 9.7 mm from the `U1` switch pin, so `BUCK_SW` is 17 mm long; `ID_VCAP` is 1.9 mm of track; `D_TVS_V` is 5 mm from `J_VALVE2` and 14 mm from `J_VALVE1`; `NRST` is 83 mm, `I2C_SCL` 70 mm and `FLOW_PULSE` 32 mm, all at 0.2 mm.
 
 The floors are 1.5 mm for an 0603 capacitor next to a small IC and 2.5 to 3.7 mm for a part next to a through-hole connector, so the 1 mm asked for the buck input capacitors is below what the courtyards allow. `D_ESD_I2C` is the part furthest above its floor, and it is farther from its connector than before (7.9 mm against 2.5 mm; it was 5.7 mm): `J_I2C`, `Q_V2` and `R_G2` fill the space next to the connector, and the placement search found no closer legal spot.
 
@@ -93,6 +101,7 @@ The floors are 1.5 mm for an 0603 capacitor next to a small IC and 2.5 to 3.7 mm
 | Buck input capacitors within about 1 mm | The courtyard floor of an 0603 next to `U1` is 1.48 mm (see Layout distances); `C_IN2` is at 1.82 mm. |
 | ESD arrays at the connector pins | Floors are 2.45 mm for the soil and I2C connectors and 3.35 mm for `J_FLOW`; the soil arrays are at 3.25 mm and `J_FLOW` at 4.26 mm. `D_ESD_I2C` is at 7.94 mm. |
 | Reviewer of registry parts | `tps2553_sot23_6` comes from `main` with an empty `reviewed_by`, and `mf_msmf160_24x` (`F1`, authored from the Bourns datasheet) has no reviewer; the export is marked UNTRUSTED / NOT FOR FABRICATION until a person reviews it. |
+| Switch node and crystal | `L1` stays 9.72 mm from the `U1` switch pin (floor 2.38 mm): a search of the board for a free legal position (0.6 mm courtyard gap) found none within 40 mm, because the top side is 51.6 % full. `Y1` is 6.66 mm from `U2` OSC_IN (floor 1.80 mm) for the same reason; its load capacitors are 2.2 to 2.5 mm from it. `C_OUT1` and `C_OUT2` are 4.94 and 6.13 mm from `L1` against a 2.28 mm floor; the datasheet layout asks for them next to `L1`. |
 | Reproducible build | Built on `main` `26331a6e`; the exact command is in the Checks section. The matrix row stays experimental because the route takes longer than the CI budget. |
 | Packaging step | The step that rewrites the model paths, hides labels and renders the images is a local script. The layout scripts (`mindist.py`, `limits.py`, `optplace.py`) are in `reproduce/layout/`. |
 
@@ -118,7 +127,7 @@ The floors are 1.5 mm for an 0603 capacitor next to a small IC and 2.5 to 3.7 mm
 | Thermal          | Ambient maximum            | 40 C: the 1.25 A load at 13.0 V is 95 % of the 1.31 A hold at 40 C; 2 A at 24 V or more does not exist in the 1812 PTC families read (MF-MSMF200 stops at 16 V)                                                                                                                         | Calculated                                 |
 | Thermal          | Valve switch dissipation   | 0.15 W at 0.5 A (600 mohm maximum at 3 V drive), 16 K above ambient at the 106 C/W of the minimum-pad figure | ZXMS6004DGQ-13 datasheet; calculated |
 | Valve drive      | Valve current              | Coil at most 0.5 A. The ZXMS6004DG (0.9 A continuous at 3 V drive) and the 1N5819HW (1 A) are above it. | ZXMS6004DGQ-13 datasheet; Diodes 1N5819HW datasheet |
-| Valve drive      | Valve net width            | Net classes `PWR12_VALVE` (`+12V_VALVE`) and `PWR12_NODE` (`VALVE*_SW`, `BUCK_SW`) ask for 0.8 mm and 0.25 mm clearance. Measured on the board file: `+12V_VALVE` has 137 mm: 133 mm at 0.8 mm and 4 mm at 0.6 mm; `VALVE1_SW` is 36 mm, all at 0.8 mm; `VALVE2_SW` is 26 mm: 20 mm at 0.8 mm and 5 mm at 0.4 mm | Measured on the board file; Synth has no minimum-width setting for a net class |
+| Valve drive      | Valve net width            | Net classes `PWR12_VALVE` (`+12V_VALVE`) and `PWR12_NODE` (`VALVE*_SW`, `BUCK_SW`) ask for 0.8 mm and 0.25 mm clearance. Measured on the board file: `+12V_VALVE` has 148 mm: 143 mm at 0.8 mm and 5 mm at 0.6 mm; `VALVE1_SW` is 30 mm and `VALVE2_SW` 29 mm, both all at 0.8 mm | Measured on the board file; Synth has no minimum-width setting for a net class |
 | Sensing          | Soil probe formula         | With Vd = V(A) - V(B) in one phase, Rprobe = 20 k x Vd / (3.3 V - Vd). This cancels the drive level and the 10 k tolerances.                                                           | Calculated                                 |
 | Sensing          | Soil probe range           | Vd is 0.157 V at 1 k and 3.0 V at 200 k                                                                                                                                                | Calculated                                 |
 | Sensing          | Soil probe DC              | Both drive pins idle low or Hi-Z, so the probe sees no DC                                                                                                                              | Circuit in `irrigation_controller.synth`   |
@@ -141,10 +150,10 @@ The floors are 1.5 mm for an 0603 capacitor next to a small IC and 2.5 to 3.7 mm
 
 | Area                 | What is not verified                                                                                                                                                                        |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Return paths | The export lists 86 return-via advisories (`W-SYNTH-DRC-016`). |
+| Return paths | The export lists 74 return-via advisories (`W-SYNTH-DRC-016`). |
 | Valve rail protection | `D_TVS_V`, a second SMAJ13CA (21.5 V clamp at 18.6 A) on `+12V_VALVE`, 5 mm from `J_VALVE2` and 14 mm from `J_VALVE1`, clamps a transient that enters from a valve or flow cable; 21.5 V is below the 60 V clamp of the ZXMS6004DG and the 35 V absolute maximum of `U1`. The rail stays declared `protected` (net class `PWR12_VALVE`): a trial export without it failed `E-SYNTH-DRC-025` at `U1`/`Q1` pad `Q1.5` (0.288 mm against 0.300 mm), and no free legal spot for a second clamp within 14.3 mm of `J_VALVE1` exists, so the run to `J_VALVE1` is not clamped locally. The clamp was not tested with a surge generator; the long track to `J_VALVE1` is not clamped locally. |
 | Valve rail clearance | `U1` (exposed pad to pin 2, 0.295 mm) and `Q1` have pad gaps under the 0.30 mm the unprotected rule asks for, so no placement can meet it. `VIN_12V_RAW`, the connector side before the fuse, stays unprotected at 0.30 mm clearance (net class `PWR12`). |
-| Narrow tracks | `VALVE2_SW` has 5 mm at 0.4 mm. `BUCK_SW` has 6.7 mm of its 19 mm at 0.2 mm, next to the switch pins. `GND` has 0.1 mm of track at 0.1 mm. `NRST` is 62 mm, `I2C_SCL` 74 mm and `FLOW_PULSE` 28 mm, all at 0.2 mm. `SOIL1_A` is 97 mm (26 mm in the previous routing) and `I2C_SDA` 107 mm. Synth cannot hold a net to a minimum width or a length. |
+| Narrow tracks | `BUCK_SW` has 5.5 mm of its 17 mm at 0.2 mm, next to the switch pins. `NRST` is 83 mm, `I2C_SCL` 70 mm, `I2C_SDA` 94 mm and `FLOW_PULSE` 32 mm, all at 0.2 mm. Synth cannot hold a net to a minimum width or a length. |
 | DFM | Synth's own DFM check lists 5 through-hole-to-SMD dangers (`J_SOIL1` to `D_ESD_S1` and `J_SOIL2` to `D_ESD_S2` at 2.035 mm, and three between `J_I2C` pins and `Q_V2` down to 1.725 mm, against the 2.1 mm minimum), 17 silk-to-hole and 22 silk-to-pad dangers. None has been run through JLCDFM. |
 | Hardware             | No board has been built, powered or run with firmware. Every figure here is calculated from datasheets and listings.                                                                        |
 | Valve current limit  | The datasheet gives the 0.7 A minimum current limit at 25 C only, so the margin over the 0.5 A coil at 85 C is not stated.                                                       |

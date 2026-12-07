@@ -21,9 +21,9 @@ dx = 0.0
 dy = 0.0
 
 [components.C_FL]
-x = 5.64
-y = 30.31
-rotation = 0
+x = 6.14
+y = 27.81
+rotation = 90
 source = "agent"
 priority = "hard"
 dx = 0.0
@@ -141,7 +141,7 @@ dx = 0.0
 dy = 0.0
 
 [components.D_FCL]
-x = 4.32
+x = 3.32
 y = 32.80
 rotation = 0
 source = "agent"
@@ -159,9 +159,9 @@ dx = 0.0
 dy = 0.0
 
 [components.C_NRST]
-x = 15.40
-y = 31.20
-rotation = 180
+x = 7.90
+y = 33.45
+rotation = 270
 source = "agent"
 priority = "hard"
 dx = 0.0
@@ -269,9 +269,9 @@ dx = 0.0
 dy = 0.0
 
 [components.C_OUT1]
-x = 14.39
-y = 27.83
-rotation = 0
+x = 15.98
+y = 14.70
+rotation = 90
 source = "agent"
 priority = "hard"
 dx = 0.0
@@ -438,9 +438,9 @@ dx = 0.0
 dy = 0.0
 
 [components.C_OUT2]
-x = 24.97
-y = 19.10
-rotation = 0
+x = 11.98
+y = 26.95
+rotation = 180
 source = "agent"
 priority = "hard"
 dx = 0.0
@@ -511,36 +511,36 @@ dx = 0.0
 dy = 0.0
 
 [components.C_VDD1]
-x = 9.83
-y = 28.24
-rotation = 0
+x = 16.02
+y = 28.35
+rotation = 90
 source = "agent"
 priority = "hard"
 dx = 0.0
 dy = 0.0
 
 [components.C_VDD2]
-x = 11.51
-y = 33.72
-rotation = 0
+x = 15.77
+y = 32.35
+rotation = 270
 source = "agent"
 priority = "hard"
 dx = 0.0
 dy = 0.0
 
 [components.C_X2]
-x = 2.52
-y = 30.24
-rotation = 0
+x = 6.98
+y = 30.55
+rotation = 180
 source = "agent"
 priority = "hard"
 dx = 0.0
 dy = 0.0
 
 [components.C_X1]
-x = 6.75
-y = 27.00
-rotation = 0
+x = 11.23
+y = 33.30
+rotation = 180
 source = "agent"
 priority = "hard"
 dx = 0.0
