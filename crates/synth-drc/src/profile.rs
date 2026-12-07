@@ -414,6 +414,14 @@ impl ManufacturerProfile {
             ir_drop_budget_mv: default_ir_drop_budget_mv(),
             voltage_clearance: VoltageClearanceRules::default(),
             via_in_pad: false,
+            // Source: JLCPCB "PCB assembly capabilities"
+            // (https://jlcpcb.com/capabilities/pcb-assembly-capabilities), Assembly
+            // Types table: Standard PCBA is "Single & double sided placement
+            // (SMT/Thru-hole)", Economic PCBA is "Single sided placement". Its price
+            // page (https://jlcpcb.com/help/article/pcb-assembly-price) lists a
+            // double-side setup and stencil fee for Standard PCBA only. So this is
+            // true for the Standard PCBA tier; a board that orders Economic PCBA
+            // cannot place both sides. Both pages were read on 2026-12-07.
             double_sided_assembly: true,
             via_in_pad_land_extra_nm: 0,
         }
@@ -514,6 +522,8 @@ impl ManufacturerProfile {
         Self {
             name: "jlc-filled-via".to_string(),
             via_in_pad: true,
+            // Same source and tier as `jlc_standard`: Standard PCBA places both
+            // sides; filled vias are a fabrication option and change nothing here.
             double_sided_assembly: true,
             via_in_pad_land_extra_nm: mm_to_nm(0.15),
             // JLCPCB offers the filled-via process on 2- and 4-layer builds.
@@ -529,6 +539,10 @@ impl ManufacturerProfile {
     /// The built-in profiles whose assembly places parts on both sides, by the
     /// name a board writes in `manufacturer "<name>"`. The test beside this keeps
     /// it true.
+    ///
+    /// JLCPCB offers it on its Standard PCBA tier only, not Economic PCBA; see the
+    /// source note on [`Self::jlc_standard`]. A profile names the fabrication
+    /// tier, so a board that orders Economic PCBA must not rely on this.
     pub const OFFERING_DOUBLE_SIDED_ASSEMBLY: &'static [&'static str] =
         &["jlc-standard", "jlc-filled-via", "jlc-advanced"];
 

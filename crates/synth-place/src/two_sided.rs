@@ -8,9 +8,12 @@
 //! and the packing are separate steps:
 //!
 //! 1. **Assign sides.** A mounting hole or fiducial occupies both sides and is
-//!    charged to both. Every other part, a through-hole connector included,
-//!    goes, largest first, to the side with the smaller total so far; a part
-//!    drilled through the board still blocks the other side where it stands. A test point goes to the bottom, as it does in
+//!    charged to both. A part pinned to a side stays there. Inductors,
+//!    electrolytics, parts with a through-hole pad and large parts stay on the
+//!    top, since the bottom is reflowed upside down. A part with a `near` hint
+//!    follows its anchor. The rest go, largest first, to the side with the
+//!    smaller total so far. A part with a through-hole pad still blocks the
+//!    other side where it stands. A test point goes to the bottom, as it does in
 //!    a single-sided board.
 //! 2. **Pack each side.** Fixed parts (mounting holes in their corners, edge
 //!    connectors on their edge, a part with a `region` hint) are placed first.
@@ -35,7 +38,7 @@ use std::collections::{HashMap, HashSet};
 use synth_geometry::{Layer, Point, Rect, Rotation, mm_to_nm};
 use synth_ir::{Board, Component, ComponentId, PlacementEdge, PlacementRegion};
 
-use crate::{ComponentPlacement, PinnedPlacements, PlaceError, Placement};
+use crate::{ComponentPlacement, PinnedLayers, PinnedPlacements, PlaceError, Placement};
 
 /// Clear distance kept between two courtyards on one side, in mm.
 const GAP_MM: f64 = 0.5;
@@ -94,27 +97,30 @@ impl Item<'_> {
 }
 
 /// Whether a part has a pad drilled through the board.
-fn drilled_through(board: &Board, component: &Component) -> bool {
-    let by_kind = matches!(
-        component.kind.as_str(),
-        "mounting_hole" | "fiducial" | "connector" | "jack" | "receptacle"
-    );
-    let by_pads = component
+///
+/// A hole or fiducial is charged to both sides by `has_no_body`; for anything
+/// else the footprint's pads decide, so an SMD USB-C, FPC or JST connector does
+/// not block the other side. The kind is only a fallback for a footprint that
+/// cannot be read.
+fn drilled_through(component: &Component) -> bool {
+    if matches!(component.kind.as_str(), "mounting_hole" | "fiducial") {
+        return true;
+    }
+    match component
         .part
         .as_ref()
         .and_then(|part| part.kicad_footprint.as_deref())
         .and_then(synth_layout::kicad_footprint_loader::pads)
-        .is_some_and(|pads| {
-            pads.iter().any(|pad| {
-                pad.is_npth
-                    || matches!(
-                        pad.copper_layers,
-                        synth_layout::kicad_footprint_loader::PadCopperLayers::Both
-                    )
-            })
-        });
-    let _ = board;
-    by_kind || by_pads
+    {
+        Some(pads) => pads.iter().any(|pad| {
+            pad.is_npth
+                || matches!(
+                    pad.copper_layers,
+                    synth_layout::kicad_footprint_loader::PadCopperLayers::Both
+                )
+        }),
+        None => matches!(component.kind.as_str(), "connector" | "jack" | "receptacle"),
+    }
 }
 
 fn items<'a>(
@@ -137,7 +143,7 @@ fn items<'a>(
                     .get(&component.id)
                     .copied()
                     .unwrap_or(Rotation::Zero),
-                both_sides: drilled_through(board, component),
+                both_sides: drilled_through(component),
                 feature: component.kind == "testpoint"
                     || synth_layout::is_board_feature_kind(&component.kind),
             }
@@ -152,41 +158,132 @@ fn has_no_body(item: &Item<'_>) -> bool {
     matches!(item.component.kind.as_str(), "mounting_hole" | "fiducial")
 }
 
+/// Courtyard area from which a part counts as heavy or tall, in mm².
+///
+/// The registry carries no mass or body height, so the courtyard is the proxy:
+/// a part this large stays on the top, where it is not reflowed upside down.
+const HEAVY_AREA_MM2: f64 = 100.0;
+
+/// Whether a part is kept on the top side for assembly.
+///
+/// The bottom goes through the second reflow upside down, so a heavy or tall
+/// part there can drop off. Inductors, electrolytics, through-hole parts and
+/// parts above [`HEAVY_AREA_MM2`] stay on the top.
+fn stays_on_top(item: &Item<'_>) -> bool {
+    let component = item.component;
+    if component.kind == "testpoint" {
+        return false;
+    }
+    let electrolytic = component.part.as_ref().is_some_and(|part| {
+        part.id
+            .as_str()
+            .to_ascii_lowercase()
+            .contains("electrolytic")
+            || part
+                .description
+                .as_deref()
+                .is_some_and(|text| text.to_ascii_lowercase().contains("electrolytic"))
+    });
+    component.kind == "inductor"
+        || electrolytic
+        || item.both_sides
+        || item.area_mm2() >= HEAVY_AREA_MM2
+}
+
+/// The part a `near` hint names, when the hint exists and resolves.
+fn near_anchor(board: &Board, item: &Item<'_>) -> Option<ComponentId> {
+    let near = item.component.placement_hint.as_ref()?.near.as_deref()?;
+    crate::resolve_near_target(board, near).map(|(anchor, _)| anchor)
+}
+
 /// The side each part goes on, balanced by courtyard area.
 ///
 /// A part drilled through the board is charged to both sides and returned as
-/// `None`; every other part is `Some(layer)`.
-fn assign(items: &[Item<'_>]) -> HashMap<ComponentId, Option<Layer>> {
+/// `None`; every other part is `Some(layer)`. In order:
+///
+/// 1. A hole or fiducial is charged to both sides.
+/// 2. A part pinned to a side stays there and seeds that side's area.
+/// 3. A part that must stay on the top (see [`stays_on_top`]) goes there.
+/// 4. The rest without a `near` anchor are balanced, largest first.
+/// 5. A part with a `near` anchor follows the anchor's side, so a decoupling
+///    capacitor is not a via away from its IC. One whose anchor has no side
+///    (a hole, a cycle) is balanced.
+fn assign(
+    board: &Board,
+    items: &[Item<'_>],
+    pinned_layers: &PinnedLayers,
+) -> HashMap<ComponentId, Option<Layer>> {
     let mut sides: HashMap<ComponentId, Option<Layer>> = HashMap::new();
     let mut area = [0.0_f64; 2];
+    let slot = |side: Layer| usize::from(side == Layer::Bottom);
     for item in items.iter().filter(|item| has_no_body(item)) {
         sides.insert(item.component.id, None);
         area[0] += item.area_mm2();
         area[1] += item.area_mm2();
     }
+    for item in items.iter().filter(|item| !has_no_body(item)) {
+        if let Some(&side) = pinned_layers.get(&item.component.id) {
+            sides.insert(item.component.id, Some(side));
+            area[slot(side)] += item.area_mm2();
+        }
+    }
     let mut free: Vec<&Item<'_>> = items
         .iter()
-        .filter(|item| !has_no_body(item) && item.component.kind != "testpoint")
+        .filter(|item| !has_no_body(item) && !sides.contains_key(&item.component.id))
         .collect();
     free.sort_by(|a, b| {
         b.area_mm2()
             .total_cmp(&a.area_mm2())
             .then_with(|| a.component.refdes.cmp(&b.component.refdes))
     });
-    for item in free {
-        let (side, slot) = if area[0] <= area[1] {
-            (Layer::Top, 0)
-        } else {
-            (Layer::Bottom, 1)
-        };
-        area[slot] += item.area_mm2();
-        sides.insert(item.component.id, Some(side));
+    let (top_only, free): (Vec<_>, Vec<_>) = free.into_iter().partition(|item| stays_on_top(item));
+    for item in top_only {
+        area[0] += item.area_mm2();
+        sides.insert(item.component.id, Some(Layer::Top));
     }
-    for item in items
-        .iter()
-        .filter(|item| !has_no_body(item) && item.component.kind == "testpoint")
-    {
+    let (testpoints, free): (Vec<_>, Vec<_>) = free
+        .into_iter()
+        .partition(|item| item.component.kind == "testpoint");
+    let (followers, leaders): (Vec<_>, Vec<_>) = free
+        .into_iter()
+        .partition(|item| near_anchor(board, item).is_some());
+    let balance =
+        |item: &Item<'_>, area: &mut [f64; 2], sides: &mut HashMap<ComponentId, Option<Layer>>| {
+            let side = if area[0] <= area[1] {
+                Layer::Top
+            } else {
+                Layer::Bottom
+            };
+            area[slot(side)] += item.area_mm2();
+            sides.insert(item.component.id, Some(side));
+        };
+    for item in &leaders {
+        balance(item, &mut area, &mut sides);
+    }
+    for item in &testpoints {
         sides.insert(item.component.id, Some(Layer::Bottom));
+    }
+    let mut waiting = followers;
+    loop {
+        let before = waiting.len();
+        waiting.retain(|item| {
+            let anchor_side =
+                near_anchor(board, item).and_then(|anchor| sides.get(&anchor).copied().flatten());
+            match anchor_side {
+                Some(side) => {
+                    area[slot(side)] += item.area_mm2();
+                    sides.insert(item.component.id, Some(side));
+                    false
+                }
+                None => true,
+            }
+        });
+        if waiting.len() == before {
+            break;
+        }
+    }
+    for item in &waiting {
+        balance(item, &mut area, &mut sides);
     }
     sides
 }
@@ -294,6 +391,41 @@ impl Occupancy {
                 );
                 tried += 1;
                 if self.fits(side, item.rect_at(centre, rotation), flush) {
+                    return Some((centre, tried));
+                }
+            }
+        }
+        None
+    }
+}
+
+impl Occupancy {
+    /// The free courtyard centre nearest `target` that keeps the coordinate
+    /// perpendicular to `edge`, so a connector stays on its rim.
+    fn along_edge(
+        &self,
+        side: Layer,
+        item: &Item<'_>,
+        rotation: Rotation,
+        target: Point,
+        edge: &PlacementEdge,
+    ) -> Option<(Point, usize)> {
+        let along_x = matches!(edge, PlacementEdge::Top | PlacementEdge::Bottom);
+        let reach = (self.outline.width_nm().max(self.outline.height_nm())) / SEARCH_STEP_NM;
+        let mut tried = 0_usize;
+        for step in 0..=reach {
+            let offset = step * SEARCH_STEP_NM;
+            for sign in [1_i64, -1] {
+                if step == 0 && sign == -1 {
+                    continue;
+                }
+                let centre = if along_x {
+                    Point::new(target.x_nm + sign * offset, target.y_nm)
+                } else {
+                    Point::new(target.x_nm, target.y_nm + sign * offset)
+                };
+                tried += 1;
+                if self.fits(side, item.rect_at(centre, rotation), true) {
                     return Some((centre, tried));
                 }
             }
@@ -455,9 +587,19 @@ fn pack(
         let Some((target, flush)) = hinted_target(item, item.rotation, outline, margin_nm) else {
             continue;
         };
-        let spot = occupied
-            .nearest(layer, item, item.rotation, target, flush)
-            .ok_or_else(|| no_room(item, outline, tried_total))?;
+        let edge = item
+            .component
+            .placement_hint
+            .as_ref()
+            .and_then(|hint| hint.edge.as_ref());
+        // A flush connector keeps its mating face on the rim: it slides along
+        // its edge and never moves inboard. Any other part takes the nearest
+        // free spot in any direction.
+        let spot = match edge.filter(|_| flush) {
+            Some(edge) => occupied.along_edge(layer, item, item.rotation, target, edge),
+            None => occupied.nearest(layer, item, item.rotation, target, flush),
+        }
+        .ok_or_else(|| no_room(item, outline, tried_total))?;
         tried_total += spot.1;
         occupied.add(
             if item.both_sides { None } else { side },
@@ -630,9 +772,10 @@ pub fn place<S: std::hash::BuildHasher>(
     extra_margin_mm: f64,
     rotation_overrides: &HashMap<ComponentId, Rotation, S>,
     pinned: &PinnedPlacements,
+    pinned_layers: &PinnedLayers,
 ) -> Result<Placement, PlaceError> {
     let items = items(board, rotation_overrides);
-    let sides = assign(&items);
+    let sides = assign(board, &items, pinned_layers);
     let gap_nm = mm_to_nm(
         GAP_MM
             .max(crate::spacing_gap_mm(board).unwrap_or(0.0))
@@ -710,7 +853,7 @@ pub fn overlapping_pairs(board: &Board, placement: &Placement) -> Vec<(String, S
             Some((
                 component,
                 placed.layer,
-                drilled_through(board, component),
+                drilled_through(component),
                 Rect::from_center_half_extents(placed.center, hw, hh),
             ))
         })
@@ -727,4 +870,127 @@ pub fn overlapping_pairs(board: &Board, placement: &Placement) -> Vec<(String, S
         }
     }
     pairs
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lower(body: &str, outline: &str) -> Board {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("..")
+            .join("..")
+            .canonicalize()
+            .unwrap();
+        let registry = synth_registry::load_dir(&root.join("registry").join("parts")).unwrap();
+        let src =
+            format!("board \"b\" {{\n requires double_sided_assembly\n {outline}\n {body}\n}}");
+        let parsed = synth_parser::parse(&src, "inline.synth");
+        assert!(!parsed.has_errors(), "{:?}", parsed.diagnostics);
+        synth_ir::lower(&parsed.ast.unwrap(), &registry, "inline.synth")
+            .board
+            .unwrap()
+    }
+
+    fn run(board: &Board) -> Result<Placement, PlaceError> {
+        place(
+            board,
+            0.0,
+            &HashMap::new(),
+            &PinnedPlacements::new(),
+            &PinnedLayers::new(),
+        )
+    }
+
+    fn at<'a>(board: &Board, placement: &'a Placement, refdes: &str) -> &'a ComponentPlacement {
+        let id = board
+            .components
+            .iter()
+            .find(|c| c.refdes == refdes)
+            .unwrap()
+            .id;
+        placement.components.iter().find(|p| p.id == id).unwrap()
+    }
+
+    #[test]
+    fn two_edge_connectors_share_their_edge_or_fail_and_never_move_inboard() {
+        let two = "component J1: connector \"header_1x3\" { placement_hint { edge: right priority: hard } }\n\
+                   component J2: connector \"header_1x3\" { placement_hint { edge: right priority: hard } }";
+        let board = lower(two, "outline 20mm x 30mm");
+        let placement = run(&board).expect("two headers fit one 30 mm edge");
+        let (j1, j2) = (at(&board, &placement, "J1"), at(&board, &placement, "J2"));
+        assert_eq!(j1.center.x_nm, j2.center.x_nm, "{j1:?} {j2:?}");
+        assert_ne!(j1.center.y_nm, j2.center.y_nm);
+        // Nothing is inboard of the first: the rim coordinate is shared.
+        let short = lower(two, "outline 20mm x 12mm");
+        assert!(
+            matches!(run(&short), Err(PlaceError::NoLegalPosition { .. })),
+            "a connector with no room on its edge fails instead of moving inboard"
+        );
+    }
+
+    #[test]
+    fn an_smd_connector_is_not_drilled_through_and_a_header_is() {
+        let board = lower(
+            "component J1: connector \"header_1x3\"\n component R1: resistor \"r_generic_0603\"",
+            "",
+        );
+        let mut header = board.components[0].clone();
+        assert!(drilled_through(&header));
+        let smd = "Connector_JST:JST_PH_S2B-PH-SM4-TB_1x02-1MP_P2.00mm_Horizontal";
+        if synth_layout::kicad_footprint_loader::pads(smd).is_none() {
+            eprintln!("KiCad footprint library absent: SMD case skipped");
+            return;
+        }
+        header.part.as_mut().unwrap().kicad_footprint = Some(smd.to_string());
+        assert!(!drilled_through(&header), "SMD pads do not cross the board");
+    }
+
+    #[test]
+    fn a_part_pinned_to_the_bottom_is_packed_and_balanced_on_the_bottom() {
+        let board = lower(
+            "component R1: resistor \"r_generic_0603\"\n component R2: resistor \"r_generic_0603\"",
+            "outline 10mm x 10mm",
+        );
+        let id = |r: &str| board.components.iter().find(|c| c.refdes == r).unwrap().id;
+        let centre = Point::new(5_000_000, 5_000_000);
+        let pinned: PinnedPlacements = [(id("R1"), (centre, Rotation::Zero))].into();
+        let layers: PinnedLayers = [(id("R1"), Layer::Bottom)].into();
+        let placement = place(&board, 0.0, &HashMap::new(), &pinned, &layers).expect("places");
+        let (r1, r2) = (at(&board, &placement, "R1"), at(&board, &placement, "R2"));
+        assert_eq!(r1.layer, Layer::Bottom);
+        assert_eq!(r1.center, centre);
+        // R2 is free and goes to the other side, where nothing is pinned, so it
+        // takes the middle of the board that R1 holds on the bottom.
+        assert_eq!(r2.layer, Layer::Top);
+        assert_eq!(r2.center, centre);
+        assert!(overlapping_pairs(&board, &placement).is_empty());
+    }
+
+    #[test]
+    fn heavy_parts_stay_on_top_and_a_near_part_follows_its_anchor() {
+        let board = lower(
+            "component E1: capacitor \"c_electrolytic_1000uf\"\n\
+             component L1: inductor \"l_1210_10uh\"\n\
+             component C1: capacitor \"c_generic_0603\" { placement_hint { near: \"E1\" } }\n\
+             component R1: resistor \"r_generic_0603\"\n\
+             component R2: resistor \"r_generic_0603\"\n\
+             component R3: resistor \"r_generic_0603\"",
+            "",
+        );
+        let placement = run(&board).expect("places");
+        for refdes in ["E1", "L1", "C1"] {
+            assert_eq!(
+                at(&board, &placement, refdes).layer,
+                Layer::Top,
+                "{refdes} follows the heavy part's side"
+            );
+        }
+        assert!(
+            ["R1", "R2", "R3"]
+                .iter()
+                .any(|r| at(&board, &placement, r).layer == Layer::Bottom),
+            "the free parts still balance onto the bottom"
+        );
+    }
 }

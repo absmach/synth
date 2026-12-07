@@ -18,7 +18,8 @@ board "node" {
 ```
 
 Choose a manufacturer whose assembly offers it. `jlc-standard`, `jlc-filled-via` and
-`jlc-advanced` do. A profile that does not raises `E-SYNTH-PROCESS-002`. The
+`jlc-advanced` do, on the assumption that you order JLCPCB Standard PCBA. JLCPCB lists
+double-sided placement for Standard PCBA and not for Economic PCBA. A profile that does not raises `E-SYNTH-PROCESS-002`. The
 `profiles_offering_double_sided_assembly` field of the capability descriptor lists the
 tiers.
 
@@ -29,15 +30,28 @@ tiers.
 ## How parts are split
 
 1. A mounting hole or fiducial has no body. It counts toward both sides' area.
-2. Every other part goes, largest first, to the side with the smaller total so far. A
-   through-hole connector or pin header is one of these: its body counts on its own side
-   only. A test point goes to the bottom.
-3. Each side is packed on its own. Two courtyards collide only when they are on the same
-   side or one of them is drilled through, because its pins cross the board.
+2. A part you pin to a side in the sidecar stays on that side. It seeds that side's area
+   before the rest are balanced.
+3. These parts stay on the top, because the bottom is reflowed upside down:
+   - inductors and electrolytic capacitors
+   - parts with a through-hole pad (read from the footprint, not the part kind)
+   - parts whose courtyard is 100 mm2 or larger (a proxy: the registry has no mass or
+     body height)
+4. A part with a `near` hint goes to the side of its anchor, so a decoupling capacitor
+   stays one hop from its IC.
+5. The remaining parts go, largest first, to the side with the smaller total. A test
+   point goes to the bottom.
+6. Each side is packed on its own. Two courtyards collide only when they are on the same
+   side or one of them has a through-hole pad.
+
+> [!NOTE]
+> An SMD connector is not drilled through, so it does not block the other side. A
+> through-hole connector or pin header does.
 
 A `placement_hint` still applies: `edge` and `region` fix a part's position, and `near`
-puts a part next to its anchor. A `near` target can be on the other side. The part sits
-beside the anchor's position, on its own side.
+puts a part next to its anchor. A connector with a hard `edge` hint slides along its edge
+and never moves inboard. If its edge has no room, placement fails with
+`NoLegalPosition`.
 
 ## What "equal" means
 
@@ -57,8 +71,9 @@ lands in the right place on the back.
 
 ## Limits
 
-- The pick-and-place file lists each bottom part with its negated rotation, as KiCad
-  does. JLCPCB's own bottom-side rotation convention was not checked.
+- The pick-and-place file lists each bottom part with its negated rotation. A test
+  checks this against `kicad-cli pcb export pos`. JLCPCB's own bottom-side rotation
+  convention was not checked.
 - A double-sided order is priced and set up per side by the fab. Check the quote before
   you commit the design.
 - Silkscreen labels for bottom parts are placed by the same rules as the top. Check the

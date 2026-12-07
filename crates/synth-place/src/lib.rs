@@ -2200,6 +2200,23 @@ fn place_with_tuning_and_sidecar_seeded_impl<S: ::std::hash::BuildHasher>(
                 .collect()
         });
 
+    let pinned_layers: PinnedLayers = loaded.as_ref().map_or_else(PinnedLayers::new, |sidecar| {
+        board
+            .components
+            .iter()
+            .filter_map(|component| {
+                let entry = sidecar.components.get(&component.refdes)?;
+                if entry.relative_to.is_some() {
+                    return None;
+                }
+                Some((
+                    component.id,
+                    sidecar_layer(component, entry.layer.as_deref()),
+                ))
+            })
+            .collect()
+    });
+
     // A fully pinned board inside a declared outline has nothing to solve:
     // the sidecar already states every coordinate, and running the solver
     // only reproduces them more slowly. Legalisation still runs below.
@@ -2241,6 +2258,7 @@ fn place_with_tuning_and_sidecar_seeded_impl<S: ::std::hash::BuildHasher>(
         seed,
         !has_sidecar,
         &pinned,
+        &pinned_layers,
         seed_mode,
     )?;
     crate::stage_trace::record_time("place_solve", solve_start.elapsed());
@@ -2837,6 +2855,7 @@ fn place_with_default_tuning(
         0,
         compact,
         &PinnedPlacements::new(),
+        &PinnedLayers::new(),
         SeedMode::Cem,
     )?;
     crate::stage_trace::record_time("place_solve", solve_start.elapsed());
@@ -2891,6 +2910,7 @@ fn place_with_export_winner(
         seed,
         compact,
         &PinnedPlacements::new(),
+        &PinnedLayers::new(),
         SeedMode::Cem,
     ) {
         Ok(mut placement) => {
@@ -3223,6 +3243,7 @@ pub fn place_with_tuning_seeded<S: ::std::hash::BuildHasher>(
         seed,
         true,
         &PinnedPlacements::new(),
+        &PinnedLayers::new(),
         SeedMode::Cem,
     )
 }
@@ -3238,6 +3259,7 @@ fn place_with_tuning_impl<S: ::std::hash::BuildHasher>(
     seed: u64,
     compact: bool,
     pinned: &PinnedPlacements,
+    pinned_layers: &PinnedLayers,
     seed_mode: SeedMode,
 ) -> Result<Placement, PlaceError> {
     use synth_layout::pcb_courtyard_geometry_for_part;
@@ -3249,7 +3271,13 @@ fn place_with_tuning_impl<S: ::std::hash::BuildHasher>(
 
     // A board that needs double-sided assembly is split between the two sides.
     if two_sided::requested(board) {
-        return two_sided::place(board, extra_margin_mm, rotation_overrides, pinned);
+        return two_sided::place(
+            board,
+            extra_margin_mm,
+            rotation_overrides,
+            pinned,
+            pinned_layers,
+        );
     }
 
     // Per-component courtyard geometry: (id, (cx, cy), (w, h)).
@@ -4324,6 +4352,10 @@ fn rotated_half_extents(rotation: Rotation, unrot_half_w: i64, unrot_half_h: i64
 /// A pinned component is a constraint on the solver, not an adjustment made
 /// after it: see [`place_with_tuning_and_sidecar_seeded`].
 pub(crate) type PinnedPlacements = std::collections::HashMap<ComponentId, (Point, Rotation)>;
+
+/// The side a sidecar pins a part to. Only the two-sided placer reads it; the
+/// single-sided solver puts everything on the top and applies the layer after.
+pub(crate) type PinnedLayers = std::collections::HashMap<ComponentId, Layer>;
 
 fn courtyard_rect_at_anchor(
     anchor: Point,
