@@ -28,8 +28,8 @@ Common cases and what each means:
 | `no net is assigned to this class` | A `.kicad_dru` rule mapped onto a class no net belongs to | Assign the nets with `class "NAME"`, or keep the rule in KiCad |
 | `the component is on the board but not in the schematic` | The board is ahead of the drawing | Review the imported part; it is still on the board |
 | `the board declares no stackup` | The exporter's default thickness applies | Declare a `stackup` in the source if the real stack matters |
-| `the board has no Edge.Cuts` / `do not form a closed loop` | No outline was imported; the export is auto-sized | Add a closed outline on Edge.Cuts |
-| `Edge.Cuts chain(s) did not close` | A gapped chain is not part of the outline | Close the gap, or accept that only closed loops bound the board |
+| `the board has no Edge.Cuts` | No outline was imported; the export is auto-sized | Add a closed outline on Edge.Cuts |
+| `Edge.Cuts chain(s) did not close` | No outline was imported; the export is auto-sized | Close the gap, or accept that only closed loops bound the board |
 | `the board outline is not a rectangle at the origin` | Only a rectangle at the origin can be an `outline` statement; the polygon is in the placement sidecar | Nothing to do: a normal export reproduces the sidecar polygon |
 | `clearance` is scoped by a condition Synth cannot express | Only `A.NetClass == 'NAME'` rules map onto a net class | Keep the rule in `.kicad_dru`, or apply it per class |
 | `Synth stackups cover 2, 4 or 6 copper layers` | The board's layer count is outside the stackup rule | Keep the stackup in KiCad; Synth routes with its default |

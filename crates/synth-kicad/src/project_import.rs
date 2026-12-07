@@ -626,21 +626,24 @@ fn generated_id(
             &footprint.lib_id,
             pins,
         );
-        let taken = registry.lookup(&candidate).is_some()
-            || planned.iter().any(|entry| entry.id == candidate);
         // A file this import would write byte-for-byte is the same part, so a
-        // second import of the same board reuses it.
+        // second import of the same board reuses it instead of adding `_2`,
+        // `_3`, … to the registry. The registry already holding this id is
+        // that same file, so it is not a conflict.
         let reusable_file =
             path.exists() && std::fs::read_to_string(&path).is_ok_and(|text| text == toml);
-        if !taken && (!path.exists() || reusable_file) {
+        if reusable_file {
+            return Ok((candidate, Some((path, false))));
+        }
+        let taken = registry.lookup(&candidate).is_some()
+            || planned.iter().any(|entry| entry.id == candidate);
+        if !taken && !path.exists() {
             std::fs::create_dir_all(dir).map_err(|e| ProjectImportError::Write {
                 path: dir.display().to_string(),
                 detail: e.to_string(),
             })?;
-            if !reusable_file {
-                write_file(&path, toml.as_bytes())?;
-            }
-            return Ok((candidate, Some((path, !reusable_file))));
+            write_file(&path, toml.as_bytes())?;
+            return Ok((candidate, Some((path, true))));
         }
         candidate = format!("{base}_{suffix}");
         suffix += 1;
@@ -980,6 +983,22 @@ fn import_stackup(board: &PcbBoard, report: &mut ImportReport) -> Option<Vec<Sta
             }
         }
     }
+    if entries.iter().any(|entry| {
+        matches!(
+            entry,
+            StackupEntry::Insulator {
+                loss_tangent: Some(_),
+                ..
+            }
+        )
+    }) {
+        report.warn(
+            "W-SYNTH-KICAD-103",
+            "stackup",
+            &board_name,
+            "loss tangent is not part of Synth's stackup model; it was not imported",
+        );
+    }
     report.stackup = true;
     Some(entries.clone())
 }
@@ -1052,6 +1071,7 @@ fn render_source(
                     thickness_nm,
                     er,
                     material,
+                    ..
                 } => {
                     let mut line = format!(
                         "    insulator {}mm er {}",
@@ -1283,16 +1303,8 @@ fn board_outline(board: &PcbBoard, report: &mut ImportReport) -> Option<BoardOut
             "outline",
             &board_name,
             format!(
-                "{open} Edge.Cuts chain(s) did not close and were not imported; only closed loops can bound the board"
+                "{open} Edge.Cuts chain(s) did not close; no outline was imported and the exported board is auto-sized"
             ),
-        );
-    }
-    if loops.is_empty() {
-        report.warn(
-            "W-SYNTH-KICAD-103",
-            "outline",
-            &board_name,
-            "the board's Edge.Cuts segments do not form a closed loop; no outline was imported and the exported board is auto-sized",
         );
         return None;
     }

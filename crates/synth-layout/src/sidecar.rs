@@ -354,13 +354,13 @@ impl SidecarLayout {
     /// byte-identical files. `save_to_file` keeps the map's own iteration
     /// order; the import reports on files, so it must be stable.
     ///
-    /// `toml::Value` keeps insertion order (the `preserve_order` feature is
-    /// on by default in toml 1.2), so the tables are rebuilt in sorted order
-    /// rather than relying on the map type.
+    /// Going through `toml::Value` sorts the keys because its table is a
+    /// `BTreeMap` while the `preserve_order` feature is off. If that feature
+    /// ever turns on, the sorted-order tests fail rather than the output
+    /// quietly losing its order.
     pub fn save_to_file_sorted(&self, path: &Path) -> std::io::Result<()> {
-        let mut value = toml::Value::try_from(self)
+        let value = toml::Value::try_from(self)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-        sort_tables(&mut value);
         let content = toml::to_string_pretty(&value)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
         std::fs::write(path, content)
@@ -500,29 +500,6 @@ impl SidecarLayout {
             layout.sheet_size = crate::fit_sheet_size_any(min_x, max_x, min_y, max_y);
             crate::centre_on_sheet(board, layout);
         }
-    }
-}
-
-/// Rebuild every table in sorted key order, recursively. `toml::Value`'s
-/// table preserves insertion order, which is the iteration order of whatever
-/// map it was serialised from.
-fn sort_tables(value: &mut toml::Value) {
-    match value {
-        toml::Value::Table(table) => {
-            let mut entries: Vec<(String, toml::Value)> =
-                std::mem::take(table).into_iter().collect();
-            entries.sort_by(|a, b| a.0.cmp(&b.0));
-            for (key, mut child) in entries {
-                sort_tables(&mut child);
-                table.insert(key, child);
-            }
-        }
-        toml::Value::Array(items) => {
-            for item in items {
-                sort_tables(item);
-            }
-        }
-        _ => {}
     }
 }
 
@@ -1129,6 +1106,11 @@ mod forced_label_tests {
         sidecar.apply_forced_labels(&board, &mut layout);
         assert!(layout.wires.iter().any(|w| w.net == NetId(0)));
     }
+}
+
+#[cfg(test)]
+mod sorted_save_tests {
+    use super::*;
 
     #[test]
     fn sorted_save_orders_component_tables_by_refdes() {

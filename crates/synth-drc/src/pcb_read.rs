@@ -909,6 +909,7 @@ fn parse_stackup(root: &Node) -> Option<Vec<StackupEntry>> {
                 thickness_nm,
                 er: layer.child_f64("epsilon_r"),
                 material: layer.child_atom("material").map(ToString::to_string),
+                loss_tangent: layer.child_f64("loss_tangent"),
             });
         }
     }
@@ -1062,6 +1063,7 @@ pub enum StackupEntry {
         thickness_nm: i64,
         er: Option<f64>,
         material: Option<String>,
+        loss_tangent: Option<f64>,
     },
 }
 
@@ -2108,6 +2110,7 @@ mod tests {
         let text = r#"(kicad_pcb (version 20240108)
             (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
             (gr_poly (pts (xy 0 0) (xy 4 0) (xy 4 2) (xy 0 2)) (layer "Edge.Cuts"))
+            (gr_poly (pts (xy 20 0) (xy 24 0) (arc (start 24 0) (mid 25 1) (end 24 2)) (xy 20 2)) (layer "Edge.Cuts"))
             (gr_circle (center 10 10) (end 12 10) (layer "Edge.Cuts"))
         )"#;
         let board = super::PcbBoard::parse(text).expect("the board parses");
@@ -2125,14 +2128,20 @@ mod tests {
             }),
             "the polygon closes back to its first corner"
         );
-        let right = board
-            .edge_cuts
-            .iter()
-            .map(|(a, _)| a.x_mm())
-            .fold(f64::NEG_INFINITY, f64::max);
         assert!(
-            (right - 12.0).abs() < 0.05,
-            "the circle's far side is at 12 mm, got {right}"
+            board
+                .edge_cuts
+                .iter()
+                .any(|(a, _)| a.x_mm() > 24.9 && a.y_mm() > 0.2),
+            "a rounded corner's arc is sampled, not cut as a chord: {:?}",
+            board.edge_cuts.len()
+        );
+        assert!(
+            board
+                .edge_cuts
+                .iter()
+                .any(|(a, _)| (a.x_mm() - 12.0).abs() < 0.05),
+            "the circle's far side is at 12 mm"
         );
     }
 

@@ -7868,6 +7868,7 @@ mod import_project_tests {
     /// pads, the report names every generated part, and the gate reports
     /// them unreviewed.
     #[test]
+    #[allow(clippy::too_many_lines)] // one import, a reuse, an export and a validate on the same files
     fn unknown_parts_are_generated_unverified_and_the_gate_says_so() {
         let board = fixture("unknown.kicad_pcb");
         let out = scratch("unknown_parts");
@@ -7912,6 +7913,34 @@ mod import_project_tests {
                 .is_some_and(|id| id.contains("mountinghole"))),
             "{imported}"
         );
+
+        // A second import into a fresh output directory finds the part files
+        // already there, reuses them, and does not claim to write them again.
+        let again_dir = scratch("unknown_parts_again");
+        let again = call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": board.to_str().unwrap(),
+                "out_dir": again_dir.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+                "user_registry": user.to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("a second import reuses the generated parts");
+        // The already-written parts are reused, so the registry does not grow
+        // with `_2`, `_3`, … copies of the same part.
+        assert_eq!(
+            again["files_written"].as_array().unwrap().len(),
+            3,
+            "{again}"
+        );
+        let part_files = std::fs::read_dir(&user)
+            .unwrap()
+            .flatten()
+            .filter(|entry| entry.file_name().to_string_lossy().starts_with("imported_"))
+            .count();
+        assert_eq!(part_files, 3, "no duplicate generated parts: {part_files}");
 
         let exported_dir = scratch("unknown_parts_export");
         let exported = call_tool(
@@ -8301,6 +8330,17 @@ mod import_project_tests {
             )
             .expect("the import should succeed");
             assert_eq!(imported["stackup"], true, "{imported}");
+            if name == "stackup2" {
+                assert!(
+                    imported["skipped"].as_array().unwrap().iter().any(|item| {
+                        item["what"] == "stackup"
+                            && item["detail"]
+                                .as_str()
+                                .is_some_and(|detail| detail.contains("loss tangent"))
+                    }),
+                    "the loss tangent Synth cannot express is named: {imported}"
+                );
+            }
             let source = std::fs::read_to_string(out.join(format!("{name}.synth"))).unwrap();
             assert!(source.contains("stackup {"), "{source}");
 
@@ -8502,7 +8542,9 @@ mod import_project_tests {
         std::fs::copy(fixture("dru.kicad_pro"), dir.join("board.kicad_pro")).unwrap();
         std::fs::write(
             dir.join("board.kicad_dru"),
-            "(version 1)\n(rule \"PWR both\"\n  (constraint clearance (min 0.31mm))\n  (constraint track_width (min 0.91mm))\n  (condition \"A.NetClass == 'PWR'\"))\n",
+            "(version 1)\n\
+             (rule \"PWR both\"\n  (constraint clearance (min 0.31mm))\n  (constraint track_width (min 0.91mm))\n  (condition \"A.NetClass == 'PWR'\"))\n\
+             (rule \"SIG mixed\"\n  (constraint clearance (min 0.2mil))\n  (constraint track_width (min 0.41mm))\n  (condition \"A.NetClass == 'SIG'\"))\n",
         )
         .unwrap();
         let out = dir.join("out");
@@ -8516,11 +8558,24 @@ mod import_project_tests {
             None,
         )
         .expect("the import should succeed");
-        assert_eq!(imported["drc_rules"], 1, "{imported}");
+        assert_eq!(imported["drc_rules"], 2, "{imported}");
         let source = std::fs::read_to_string(out.join("board.synth")).unwrap();
         assert!(
             source.contains("netclass \"PWR\" {\n    trace_width 0.91mm\n    clearance 0.31mm"),
             "both constraints reach the class:\n{source}"
+        );
+        assert!(
+            source.contains("netclass \"SIG\" {\n    trace_width 0.41mm"),
+            "the readable constraint lands even when its sibling does not:\n{source}"
+        );
+        assert!(
+            imported["skipped"].as_array().unwrap().iter().any(|item| {
+                item["what"] == "drc_rule"
+                    && item["detail"]
+                        .as_str()
+                        .is_some_and(|detail| detail.contains("no millimetre minimum"))
+            }),
+            "the unreadable minimum is reported: {imported}"
         );
     }
 
