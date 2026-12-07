@@ -30,6 +30,14 @@ x = 30.4
 y = 25.3
 net = "GND"
 
+# U1 pin 17 (CLK) is strapped to GND for the internal oscillator. Its pad
+# sits between the +3V3 (15/16) and RESET (18) escapes, so the F.Cu fill
+# around it is cut off unless a GND via ties it from under the package.
+[[vias]]
+x = 13.54
+y = 23.65
+net = "GND"
+
 
 [components.H1]
 x = 6.0
@@ -59,7 +67,7 @@ priority = "hard"
 # The input filter stays next to J2 and U1; the reference and analog-supply
 # support parts sit in the top-left, which used to be 24 x 22 mm of bare board.
 [components.J2]
-x = 14.8
+x = 18.61
 y = 41.7
 rotation = 270
 priority = "hard"
@@ -193,7 +201,7 @@ rotation = 0
 priority = "hard"
 
 [components.J3]
-x = 28.0
+x = 25.46
 y = 41.7
 rotation = 90
 priority = "hard"
@@ -297,7 +305,7 @@ priority = "hard"
 # --- USB-C readout: top edge, short pair to the MCU -------------------------
 [components.J1]
 x = 22.55
-y = 6.0
+y = 5.44
 rotation = 180
 priority = "hard"
 
@@ -315,7 +323,7 @@ priority = "hard"
 
 [components.R_DP]
 x = 26.0
-y = 15.0
+y = 14.5
 rotation = 90
 priority = "hard"
 

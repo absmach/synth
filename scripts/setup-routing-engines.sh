@@ -102,7 +102,7 @@ install_freerouting() {
   mv "${tmp}" "${JAR_PATH}"
   info "installed ${JAR_PATH}"
   if ! command -v java >/dev/null 2>&1; then
-    warn "no java on PATH; FreeRouting needs a Java runtime (17+)"
+    warn "no java on PATH; FreeRouting needs a Java runtime (25+)"
   fi
 }
 
