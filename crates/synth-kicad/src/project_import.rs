@@ -11,6 +11,8 @@
 //! command and the MCP tool are thin wrappers that resolve the registry and
 //! print or return the same [`ImportReport`]; neither holds import logic.
 
+mod settings;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -102,6 +104,10 @@ pub struct ImportReport {
     pub parts: Vec<ImportedPart>,
     pub parts_matched: usize,
     pub parts_generated: usize,
+    /// Rule areas imported as Synth keepouts.
+    pub keepouts: usize,
+    /// Net classes imported from the `.kicad_pro`, in file order.
+    pub netclasses: Vec<String>,
     /// The Tier-2 part files this import had to make, one per unknown
     /// footprint.
     pub generated_parts: Vec<GeneratedPart>,
@@ -124,6 +130,8 @@ impl ImportReport {
             parts: Vec::new(),
             parts_matched: 0,
             parts_generated: 0,
+            keepouts: 0,
+            netclasses: Vec::new(),
             generated_parts: Vec::new(),
             skipped: Vec::new(),
             diagnostics: Vec::new(),
@@ -201,8 +209,21 @@ pub fn import_kicad_project(
     let generated_dir = generated_dir(request);
     let matched = match_parts(&board, request.registry, &generated_dir, &mut report)?;
     let outline = board_outline(&board, &mut report);
+    let net_classes = settings::read(request.board, &mut report);
+    report.netclasses = net_classes
+        .classes
+        .iter()
+        .map(|class| class.name.clone())
+        .collect();
 
-    let source = render_source(&board, &board_name, &matched, outline.as_ref(), &mut report);
+    let source = render_source(
+        &board,
+        &board_name,
+        &matched,
+        outline.as_ref(),
+        &net_classes,
+        &mut report,
+    );
     report.nets = matched.nets.len();
 
     let source_path = request.out_dir.join(format!("{stem}.synth"));
@@ -713,6 +734,7 @@ fn render_source(
     board_name: &str,
     matched: &MatchedBoard<'_>,
     outline: Option<&BoardOutline>,
+    net_classes: &settings::NetClasses,
     report: &mut ImportReport,
 ) -> String {
     let mut out = String::new();
@@ -758,6 +780,46 @@ fn render_source(
         }
     }
 
+    for class in &net_classes.classes {
+        out.push('\n');
+        let _ = writeln!(out, "  netclass \"{}\" {{", escape(&class.name));
+        if let Some(width) = class.trace_width_mm {
+            let _ = writeln!(out, "    trace_width {}mm", trim_mm(width));
+        }
+        if let Some(clearance) = class.clearance_mm {
+            let _ = writeln!(out, "    clearance {}mm", trim_mm(clearance));
+        }
+        if let Some(diameter) = class.via_diameter_mm {
+            let _ = writeln!(out, "    via_diameter {}mm", trim_mm(diameter));
+        }
+        if let Some(drill) = class.via_drill_mm {
+            let _ = writeln!(out, "    via_drill {}mm", trim_mm(drill));
+        }
+        let _ = writeln!(out, "  }}");
+    }
+
+    for keepout in import_keepouts(board, report) {
+        out.push('\n');
+        let _ = writeln!(out, "  keepout {} {{", keepout.name);
+        let _ = writeln!(
+            out,
+            "    at {}mm {}mm",
+            trim_mm(keepout.centre.0),
+            trim_mm(keepout.centre.1)
+        );
+        let _ = writeln!(out, "    radius {}mm", trim_mm(keepout.radius));
+        if !keepout.layers.is_empty() {
+            let layers = keepout
+                .layers
+                .iter()
+                .map(|layer| format!("\"{layer}\""))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let _ = writeln!(out, "    layers {layers}");
+        }
+        let _ = writeln!(out, "  }}");
+    }
+
     for part in &matched.parts {
         out.push('\n');
         let value = if part.footprint.value.trim().is_empty() {
@@ -784,7 +846,20 @@ fn render_source(
             .map(|(refdes, pin)| format!("{refdes}.{pin}"))
             .collect::<Vec<_>>()
             .join(", ");
-        let _ = writeln!(out, "  net \"{}\" {{ {list} }}", escape(net));
+        let class = net_classes.assignments.get(net).map_or_else(String::new, |class| {
+            if net_classes.declared(class) {
+                format!(" class \"{}\"", escape(class))
+            } else {
+                report.warn(
+                    "W-SYNTH-IMPORT-005",
+                    "netclass",
+                    class,
+                    format!("net `{net}` is assigned to class `{class}`, which the project does not declare; the net joins no class"),
+                );
+                String::new()
+            }
+        });
+        let _ = writeln!(out, "  net \"{}\"{class} {{ {list} }}", escape(net));
     }
 
     // Declared nets nothing on the board touches cannot be represented as
@@ -967,6 +1042,100 @@ fn layout_fits(width: f64, height: f64, matched: &MatchedBoard<'_>) -> bool {
             && centre.x_nm + half_x <= synth_geometry::mm_to_nm(width) - inset
             && centre.y_nm + half_y <= synth_geometry::mm_to_nm(height) - inset
     })
+}
+
+/// A rule area as a Synth keepout: a circle covering the area's bounding box.
+struct ImportedKeepout {
+    name: String,
+    centre: (f64, f64),
+    radius: f64,
+    layers: Vec<String>,
+}
+
+/// Every rule area on the board that means what a Synth keepout means: tracks
+/// and vias excluded, everything else allowed. An area with different
+/// restrictions is reported, because Synth's keepout always blocks tracks and
+/// vias and a polygon would silently change what is allowed.
+fn import_keepouts(board: &PcbBoard, report: &mut ImportReport) -> Vec<ImportedKeepout> {
+    let mut out = Vec::new();
+    for (index, zone) in board.zones.iter().filter(|zone| zone.rule_area).enumerate() {
+        let allows_tracks = zone.keepout.get("tracks").map(String::as_str) != Some("not_allowed");
+        let allows_vias = zone.keepout.get("vias").map(String::as_str) != Some("not_allowed");
+        if allows_tracks || allows_vias {
+            report.warn(
+                "W-SYNTH-IMPORT-005",
+                "keepout",
+                zone.name.as_deref().unwrap_or("rule area"),
+                "the rule area allows tracks or vias; a Synth keepout always blocks both, so it was not imported",
+            );
+            continue;
+        }
+        if !zone.outlines.is_empty() {
+            let base = zone
+                .outlines
+                .first()
+                .map_or_else(Vec::new, |(_, points)| points.clone());
+            if zone.outlines.iter().any(|(_, points)| points != &base) {
+                report.warn(
+                    "W-SYNTH-IMPORT-005",
+                    "keepout",
+                    zone.name.as_deref().unwrap_or("rule area"),
+                    "the rule area has different outlines per layer; one circle covering the first outline was imported",
+                );
+            }
+        }
+        let points: Vec<(f64, f64)> = zone
+            .outlines
+            .iter()
+            .flat_map(|(_, points)| points)
+            .map(|point| (point.x_mm(), point.y_mm()))
+            .collect();
+        if points.len() < 3 {
+            report.warn(
+                "W-SYNTH-IMPORT-005",
+                "keepout",
+                zone.name.as_deref().unwrap_or("rule area"),
+                "the rule area has no polygon; it was not imported",
+            );
+            continue;
+        }
+        let (min_x, max_x, min_y, max_y) = bbox(&points);
+        let centre = (f64::midpoint(min_x, max_x), f64::midpoint(min_y, max_y));
+        let radius = ((max_x - min_x).hypot(max_y - min_y)) / 2.0;
+        let copper = board.copper_layers();
+        let mut layers: Vec<String> = zone
+            .layers
+            .iter()
+            .filter(|layer| copper.iter().any(|copper| copper == *layer))
+            .cloned()
+            .collect();
+        layers.dedup();
+        let name = zone
+            .name
+            .as_deref()
+            .filter(|name| is_identifier(name))
+            .map_or_else(
+                || format!("imported_keepout_{}", index + 1),
+                ToString::to_string,
+            );
+        report.warn(
+            "W-SYNTH-IMPORT-005",
+            "keepout",
+            &name,
+            format!(
+                "the rule area's polygon is imported as a circle of radius {} mm covering it",
+                trim_mm(radius)
+            ),
+        );
+        out.push(ImportedKeepout {
+            name,
+            centre,
+            radius,
+            layers,
+        });
+    }
+    report.keepouts = out.len();
+    out
 }
 
 /// A millimetre value without a trailing run of zeros, which keeps the

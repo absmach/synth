@@ -849,6 +849,8 @@ impl std::fmt::Display for Via {
 /// A copper zone.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Zone {
+    /// The zone's `(name "…")`, when it declares one. Rule areas often do not.
+    pub name: Option<String>,
     pub net: Option<u32>,
     pub net_name: Option<String>,
     pub layers: Vec<String>,
@@ -872,8 +874,53 @@ pub struct Zone {
     /// Whether the zone is a rule area that keeps vias out, `(keepout (vias
     /// not_allowed))`, such as the one under a mounting hole's screw head.
     pub keeps_vias_out: bool,
+    /// A rule area's restrictions, by object (`tracks`, `vias`, `pads`,
+    /// `copperpour`, `footprints`), each `allowed` or `not_allowed`. Empty for
+    /// a copper zone. An importer needs the whole set to know whether the
+    /// area means what a Synth keepout means.
+    pub keepout: BTreeMap<String, String>,
     /// Whether the zone is a rule area (`(keepout …)`), which never pours.
     pub rule_area: bool,
+}
+
+/// One `(zone …)`, its net resolved, its outlines and keepout read.
+fn parse_zone(zone: &Node) -> Zone {
+    // A zone's net is written `(net <code>)`, `(net <code> "<name>")`,
+    // or — on a board with no net table, as KiCadRoutingTools writes
+    // — `(net "<name>")`. `net_name` is a separate optional child.
+    // Reading only the numeric form left the pour's net unset, so it
+    // never matched its own net and a ground plane read as no copper:
+    // every pad on that net was then reported stranded.
+    let (code, bound_name) = match zone.net_binding("net") {
+        Some((code, name)) => (code, name),
+        None => (None, None),
+    };
+    let keepout = zone.find("keepout");
+    let restrictions: BTreeMap<String, String> =
+        keepout.map_or_else(BTreeMap::default, |keepout| {
+            keepout
+                .body()
+                .iter()
+                .filter_map(|entry| {
+                    let key = entry.head()?.to_string();
+                    let value = entry.body().first().and_then(Node::as_str)?;
+                    Some((key, value.to_string()))
+                })
+                .collect()
+        });
+    Zone {
+        name: zone.child_atom("name").map(ToString::to_string),
+        net: code.and_then(|c| u32::try_from(c).ok()),
+        net_name: bound_name.or_else(|| zone.child_atom("net_name").map(ToString::to_string)),
+        layers: zone.layer_names(),
+        outlines: zone_outlines(zone),
+        fills: zone_fills(zone),
+        filled: zone_fill_enabled(zone),
+        rule_area: keepout.is_some(),
+        keeps_vias_out: keepout.and_then(|keepout| keepout.child_atom("vias"))
+            == Some("not_allowed"),
+        keepout: restrictions,
+    }
 }
 
 /// Read a zone's pour outlines, keyed by layer.
@@ -1092,30 +1139,7 @@ impl PcbBoard {
             }
         }
         for zone in root.find_all("zone") {
-            // A zone's net is written `(net <code>)`, `(net <code> "<name>")`,
-            // or — on a board with no net table, as KiCadRoutingTools writes
-            // — `(net "<name>")`. `net_name` is a separate optional child.
-            // Reading only the numeric form left the pour's net unset, so it
-            // never matched its own net and a ground plane read as no copper:
-            // every pad on that net was then reported stranded.
-            let (code, bound_name) = match zone.net_binding("net") {
-                Some((code, name)) => (code, name),
-                None => (None, None),
-            };
-            board.zones.push(Zone {
-                net: code.and_then(|c| u32::try_from(c).ok()),
-                net_name: bound_name
-                    .or_else(|| zone.child_atom("net_name").map(ToString::to_string)),
-                layers: zone.layer_names(),
-                outlines: zone_outlines(zone),
-                fills: zone_fills(zone),
-                filled: zone_fill_enabled(zone),
-                rule_area: zone.find("keepout").is_some(),
-                keeps_vias_out: zone
-                    .find("keepout")
-                    .and_then(|keepout| keepout.child_atom("vias"))
-                    == Some("not_allowed"),
-            });
+            board.zones.push(parse_zone(zone));
         }
         for graphic in root
             .body()

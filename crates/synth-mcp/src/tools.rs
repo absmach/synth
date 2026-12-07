@@ -7923,6 +7923,167 @@ mod import_project_tests {
         assert_eq!(refs, ["H1", "R9", "U1"], "{validated}");
     }
 
+    /// Outline, layer count, keepouts and net classes survive the round trip.
+    #[test]
+    #[allow(clippy::too_many_lines)] // one import, one export, four assertions on the same files
+    fn board_settings_round_trip_with_the_outline_layers_keepouts_and_net_classes() {
+        let board = fixture("settings.kicad_pcb");
+        let out = scratch("settings");
+        let registry = repo().join("registry/parts");
+        let imported = call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": board.to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("the import should succeed");
+        assert_eq!(imported["layers"], 4, "{imported}");
+        assert_eq!(imported["keepouts"], 2, "{imported}");
+        assert_eq!(
+            imported["netclasses"],
+            json!(["Default", "PWR", "SIG"]),
+            "{imported}"
+        );
+
+        let exported_dir = scratch("settings_export");
+        let exported = call_tool(
+            "synth_export",
+            &json!({
+                "file_path": out.join("settings.synth").to_str().unwrap(),
+                "out_dir": exported_dir.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+                "allow_incomplete": true,
+            }),
+            None,
+        )
+        .expect("the imported source should export");
+        let pcb = parse_board(Path::new(exported["pcb_path"].as_str().expect("a path")));
+        let original = parse_board(&board);
+        assert_eq!(pcb.copper_layers().len(), 4, "layer count");
+
+        let edge_bbox = |board: &PcbBoard| {
+            let mut xs: Vec<f64> = Vec::new();
+            let mut ys: Vec<f64> = Vec::new();
+            for (start, end) in &board.edge_cuts {
+                for point in [start, end] {
+                    xs.push(point.x_mm());
+                    ys.push(point.y_mm());
+                }
+            }
+            (
+                xs.iter().copied().fold(f64::INFINITY, f64::min),
+                xs.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+                ys.iter().copied().fold(f64::INFINITY, f64::min),
+                ys.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+            )
+        };
+        let (ox0, ox1, oy0, oy1) = edge_bbox(&original);
+        let (px0, px1, py0, py1) = edge_bbox(&pcb);
+        assert!(
+            (ox0 - px0).abs() < 0.001
+                && (ox1 - px1).abs() < 0.001
+                && (oy0 - py0).abs() < 0.001
+                && (oy1 - py1).abs() < 0.001,
+            "outline moved: {ox0},{oy0}..{ox1},{oy1} -> {px0},{py0}..{px1},{py1}"
+        );
+
+        // Every imported rule area is a rule area again, on its own layer,
+        // covering the region it covered before (a circle around it).
+        let original_keepouts: Vec<_> = original.zones.iter().filter(|z| z.rule_area).collect();
+        let exported_keepouts: Vec<_> = pcb.zones.iter().filter(|z| z.rule_area).collect();
+        assert_eq!(exported_keepouts.len(), original_keepouts.len());
+        let bounds = |zone: &synth_drc::pcb_read::Zone| {
+            zone.outlines.iter().flat_map(|(_, points)| points).fold(
+                (
+                    f64::INFINITY,
+                    f64::NEG_INFINITY,
+                    f64::INFINITY,
+                    f64::NEG_INFINITY,
+                ),
+                |(x0, x1, y0, y1), point| {
+                    (
+                        x0.min(point.x_mm()),
+                        x1.max(point.x_mm()),
+                        y0.min(point.y_mm()),
+                        y1.max(point.y_mm()),
+                    )
+                },
+            )
+        };
+        for keepout in &original_keepouts {
+            let (x0, x1, y0, y1) = bounds(keepout);
+            let found = exported_keepouts.iter().find(|exported| {
+                let (ex0, ex1, ey0, ey1) = bounds(exported);
+                ex0 <= x0 + 0.001 && ex1 >= x1 - 0.001 && ey0 <= y0 + 0.001 && ey1 >= y1 - 0.001
+            });
+            let found = found.unwrap_or_else(|| {
+                panic!("no exported rule area covers {x0},{y0}..{x1},{y1}: {exported_keepouts:?}")
+            });
+            let mut original_layers = keepout.layers.clone();
+            original_layers.sort();
+            let mut found_layers = found.layers.clone();
+            found_layers.sort();
+            assert_eq!(original_layers, found_layers, "keepout layers");
+        }
+
+        // The project file carries the imported class values and membership.
+        let pro: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(exported["project_path"].as_str().expect("a project"))
+                .unwrap(),
+        )
+        .unwrap();
+        let classes = pro["net_settings"]["classes"].as_array().unwrap();
+        let class = |name: &str| {
+            classes
+                .iter()
+                .find(|class| class["name"] == name)
+                .unwrap_or_else(|| panic!("class {name} is missing: {classes:?}"))
+        };
+        assert!((class("PWR")["clearance"].as_f64().unwrap() - 0.4).abs() < 1e-9);
+        assert!((class("PWR")["track_width"].as_f64().unwrap() - 0.6).abs() < 1e-9);
+        assert!((class("SIG")["clearance"].as_f64().unwrap() - 0.25).abs() < 1e-9);
+        let assignments = &pro["net_settings"]["netclass_assignments"];
+        assert_eq!(assignments["GND"], "PWR");
+        assert_eq!(assignments["VCC"], "PWR");
+        assert_eq!(assignments["MID"], "SIG");
+
+        // The unmapped settings are named, not dropped.
+        let skipped = imported["skipped"].as_array().unwrap();
+        assert!(
+            skipped.iter().any(|item| item["what"] == "netclass"
+                && item["detail"].as_str().unwrap().contains("diff")),
+            "{skipped:?}"
+        );
+    }
+
+    #[test]
+    fn a_missing_kicad_project_file_is_reported_not_an_error() {
+        let board = fixture("placement.kicad_pcb");
+        let out = scratch("no_project");
+        let imported = call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": board.to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+                "registry_path": repo().join("registry/parts").to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("a missing .kicad_pro must not block the import");
+        assert_eq!(imported["status"], "imported", "{imported}");
+        assert!(
+            imported["skipped"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|item| item["what"] == "kicad_pro"),
+            "{imported}"
+        );
+    }
+
     fn parse_board(path: &Path) -> PcbBoard {
         let text = std::fs::read_to_string(path).expect("the board reads");
         PcbBoard::parse(&text).expect("the board parses")
