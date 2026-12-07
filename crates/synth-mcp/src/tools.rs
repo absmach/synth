@@ -597,15 +597,15 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_import_project".into(),
-            description: "Import an existing KiCad board into a Synth project directory. Reads the `.kicad_pcb` through the same read-only reader DRC uses, matches every footprint to a registry part (LCSC number, then MPN, then footprint plus value, then footprint), and writes `<board>.synth` source plus `<board>.import-report.json` naming every part, every match and everything the import skipped. A footprint the registry does not know is reported as a generated, unverified part. `out_dir` must be empty or absent: the import never overwrites work. A file that is not a readable KiCad board is refused with E-SYNTH-KICAD-101, never imported as an empty board.".into(),
+            description: "Import a KiCad board into Synth source. Writes source, a placement sidecar and a report. Unknown footprints become unverified parts. `out_dir` must be empty. A non-board is refused (E-SYNTH-KICAD-101).".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
-                    "board_path":    { "type": "string", "description": "Path to the `.kicad_pcb` to import (required)" },
-                    "sch_path":      { "type": "string", "description": "Optional path to the `.kicad_sch`: adds sheet groups, symbol properties and no-connects to the source, and is checked against the board" },
-                    "out_dir":       { "type": "string", "description": "Directory to write the Synth project into; must be empty or absent (required)" },
-                    "registry_path": { "type": "string", "description": "Optional custom Tier-1 component registry path" },
-                    "user_registry": { "type": "string", "description": "Tier-2 registry directory for generated parts (defaults to SYNTH_USER_REGISTRY_DIR, then <out_dir>/parts)" }
+                    "board_path":    { "type": "string", "description": "Path to the `.kicad_pcb`" },
+                    "sch_path":      { "type": "string", "description": "Optional `.kicad_sch`: adds groups, properties and no-connects" },
+                    "out_dir":       { "type": "string", "description": "Empty or absent output directory (required)" },
+                    "registry_path": { "type": "string", "description": "Optional Tier-1 registry" },
+                    "user_registry": { "type": "string", "description": "Tier-2 directory for generated parts" }
                 },
                 "required": ["board_path", "out_dir"]
             }),
