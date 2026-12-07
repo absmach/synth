@@ -26,7 +26,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.6"
+version = "0.1.7"
 edition = "2024"
 rust-version = "1.100"
 license = "Apache-2.0"
@@ -107,26 +107,26 @@ include_dir = "0.7"
 schemars = "1.2"
 
 # Workspace crates referenced by path
-synth-diagnostics = { path = "crates/synth-diagnostics", version = "0.1.6" }
-synth-ast = { path = "crates/synth-ast", version = "0.1.6" }
-synth-parser = { path = "crates/synth-parser", version = "0.1.6" }
-synth-ir = { path = "crates/synth-ir", version = "0.1.6" }
-synth-geometry = { path = "crates/synth-geometry", version = "0.1.6" }
-synth-layout = { path = "crates/synth-layout", version = "0.1.6" }
-synth-registry = { path = "crates/synth-registry", version = "0.1.6" }
-synth-knowledge = { path = "crates/synth-knowledge", version = "0.1.6" }
-synth-validate = { path = "crates/synth-validate", version = "0.1.6" }
-synth-kicad = { path = "crates/synth-kicad", version = "0.1.6" }
-synth-place = { path = "crates/synth-place", version = "0.1.6" }
-synth-router = { path = "crates/synth-router", version = "0.1.6" }
-synth-pcb = { path = "crates/synth-pcb", version = "0.1.6" }
-synth-drc = { path = "crates/synth-drc", version = "0.1.6" }
-synth-mcp = { path = "crates/synth-mcp", version = "0.1.6" }
-synth-render = { path = "crates/synth-render", version = "0.1.6" }
-synth-smt = { path = "crates/synth-smt", version = "0.1.6" }
-synth-supply = { path = "crates/synth-supply", version = "0.1.6" }
-synth-cost = { path = "crates/synth-cost", version = "0.1.6" }
-synth-sim = { path = "crates/synth-sim", version = "0.1.6" }
+synth-diagnostics = { path = "crates/synth-diagnostics", version = "0.1.7" }
+synth-ast = { path = "crates/synth-ast", version = "0.1.7" }
+synth-parser = { path = "crates/synth-parser", version = "0.1.7" }
+synth-ir = { path = "crates/synth-ir", version = "0.1.7" }
+synth-geometry = { path = "crates/synth-geometry", version = "0.1.7" }
+synth-layout = { path = "crates/synth-layout", version = "0.1.7" }
+synth-registry = { path = "crates/synth-registry", version = "0.1.7" }
+synth-knowledge = { path = "crates/synth-knowledge", version = "0.1.7" }
+synth-validate = { path = "crates/synth-validate", version = "0.1.7" }
+synth-kicad = { path = "crates/synth-kicad", version = "0.1.7" }
+synth-place = { path = "crates/synth-place", version = "0.1.7" }
+synth-router = { path = "crates/synth-router", version = "0.1.7" }
+synth-pcb = { path = "crates/synth-pcb", version = "0.1.7" }
+synth-drc = { path = "crates/synth-drc", version = "0.1.7" }
+synth-mcp = { path = "crates/synth-mcp", version = "0.1.7" }
+synth-render = { path = "crates/synth-render", version = "0.1.7" }
+synth-smt = { path = "crates/synth-smt", version = "0.1.7" }
+synth-supply = { path = "crates/synth-supply", version = "0.1.7" }
+synth-cost = { path = "crates/synth-cost", version = "0.1.7" }
+synth-sim = { path = "crates/synth-sim", version = "0.1.7" }
 
 [profile.release]
 lto = "thin"
