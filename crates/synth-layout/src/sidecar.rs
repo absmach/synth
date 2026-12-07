@@ -350,6 +350,17 @@ impl SidecarLayout {
         std::fs::write(path, content)
     }
 
+    /// Save with the component table in key order, so two runs over the same
+    /// input write byte-identical files. `save_to_file` keeps the map's own
+    /// iteration order; the import reports on files, so it must be stable.
+    pub fn save_to_file_sorted(&self, path: &Path) -> std::io::Result<()> {
+        let value = toml::Value::try_from(self)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+        let content = toml::to_string_pretty(&value)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+        std::fs::write(path, content)
+    }
+
     pub fn merge_override(&mut self, refdes: String, placement: SidecarPlacement) {
         if let Some(existing) = self.components.get(&refdes)
             && existing.source == OverrideSource::HumanDrag

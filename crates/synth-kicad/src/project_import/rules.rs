@@ -27,6 +27,8 @@ pub(crate) struct DrcRules {
     pub overrides: BTreeMap<String, ClassOverride>,
     /// `(rule name, why it could not be mapped)`, in file order.
     pub unmapped: Vec<(String, String)>,
+    /// The `.kicad_dru` the rules came from, for the diagnostics.
+    pub file: String,
 }
 
 /// Read `<board stem>.kicad_dru`. A missing file is normal and quiet; an
@@ -34,6 +36,7 @@ pub(crate) struct DrcRules {
 pub(crate) fn read(board: &Path) -> DrcRules {
     let mut rules = DrcRules::default();
     let path = board.with_extension("kicad_dru");
+    rules.file = path.display().to_string();
     if !path.is_file() {
         return rules;
     }
@@ -125,7 +128,24 @@ impl DrcRules {
             }
         }
         for (name, why) in &self.unmapped {
-            report.warn("W-SYNTH-KICAD-103", "drc_rule", name, why.clone());
+            report.warn_in(
+                &self.file,
+                "W-SYNTH-KICAD-103",
+                "drc_rule",
+                name,
+                why.clone(),
+            );
+        }
+        for name in self.overrides.keys() {
+            if !net_classes.assignments.values().any(|class| class == name) {
+                report.warn_in(
+                    &self.file,
+                    "W-SYNTH-KICAD-103",
+                    "drc_rule",
+                    name,
+                    "no net is assigned to this class, so the imported rule cannot fire; assign the nets in the source or keep the rule in KiCad",
+                );
+            }
         }
         report.drc_rules = self.overrides.len();
     }

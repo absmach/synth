@@ -34,13 +34,18 @@ imported/
   old-board.synth                    ← the source you edit from now on
   old-board.placement.layout.toml    ← imported footprint positions, rotations and sides
   old-board.import-report.json       ← every part, match, skipped object and diagnostic
+  parts/                             ← only when a part was generated and no user registry is configured
 ```
 
 The import refuses to write into a non-empty directory (`E-SYNTH-KICAD-102`). Nothing is overwritten and no existing project is merged into.
 
+Only the KiCad 6+ `(footprint …)` board format is read. A KiCad 5 board (`(module …)`), a truncated file or a board with no footprints is refused with `E-SYNTH-KICAD-101` rather than imported as an empty project. Outlines drawn with lines, rectangles, arcs, polygons and circles on `Edge.Cuts` are read; a non-rectangular outline is carried in the placement sidecar, and a missing or unclosed outline is reported.
+
 ### Parts
 
-Each footprint is matched to a registry part by LCSC number, then MPN, then footprint plus value, then footprint alone. A footprint the registry does not know becomes a generated, unverified Tier-2 part whose pins are named after its pads (`p1` is pad 1). Generated parts are listed in the report and report `W-SYNTH-PART-UNVERIFIED` until a person reviews them, exactly like parts from `synth part import kicad`. Pass `--user-registry` (CLI) or `user_registry` (MCP) to choose where they are written.
+Each footprint is matched to a registry part by LCSC number, then MPN, then footprint plus value, then footprint alone. A footprint the registry does not know becomes a generated, unverified Tier-2 part whose pins are named after its pads (`p1` is pad 1). Generated parts are listed in the report and report `W-SYNTH-PART-UNVERIFIED` until a person reviews them, exactly like parts from `synth part import kicad`. They are written to `--user-registry` (CLI) or `user_registry` (MCP), or to `SYNTH_USER_REGISTRY_DIR`; only when neither is configured do they land in `<out>/parts`, and the report gives the path so the next command can be told where to look.
+
+A class-scoped custom DRC rule is mapped onto the net class it names. If no net belongs to that class, the rule cannot fire and the report says so; a rule whose condition is anything other than `A.NetClass == 'NAME'`, or whose constraint is not clearance or track width, is reported rather than guessed.
 
 ### What is not imported yet
 

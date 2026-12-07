@@ -1190,11 +1190,12 @@ impl PcbBoard {
         for zone in root.find_all("zone") {
             board.zones.push(parse_zone(zone));
         }
-        for graphic in root
-            .body()
-            .iter()
-            .filter(|n| matches!(n.head(), Some("gr_line" | "gr_rect" | "gr_arc")))
-        {
+        for graphic in root.body().iter().filter(|n| {
+            matches!(
+                n.head(),
+                Some("gr_line" | "gr_rect" | "gr_arc" | "gr_poly" | "gr_circle")
+            )
+        }) {
             collect_edge_cuts(graphic, &mut board.edge_cuts);
         }
         board.silk = root
@@ -1999,6 +2000,52 @@ fn collect_edge_cuts(node: &Node, out: &mut Vec<(Point, Point)>) {
                 }
             }
         }
+        Some("gr_circle") => {
+            let (Some(centre), Some(edge)) =
+                (parse_point(node, "center"), parse_point(node, "end"))
+            else {
+                return;
+            };
+            let radius = ((edge.x_nm - centre.x_nm) as f64).hypot((edge.y_nm - centre.y_nm) as f64);
+            let points = arc_points(
+                (centre.x_nm as f64, centre.y_nm as f64),
+                radius,
+                0.0,
+                std::f64::consts::TAU,
+            );
+            for pair in points.windows(2) {
+                out.push((pair[0], pair[1]));
+            }
+        }
+        Some("gr_poly") => {
+            let Some(pts) = node.find("pts") else {
+                return;
+            };
+            let vertices: Vec<Point> = pts
+                .find_all("xy")
+                .filter_map(|xy| {
+                    let x = xy
+                        .body()
+                        .first()
+                        .and_then(Node::as_str)?
+                        .parse::<f64>()
+                        .ok()?;
+                    let y = xy
+                        .body()
+                        .get(1)
+                        .and_then(Node::as_str)?
+                        .parse::<f64>()
+                        .ok()?;
+                    Some(Point::new(mm_to_nm(x), mm_to_nm(y)))
+                })
+                .collect();
+            if vertices.len() < 3 {
+                return;
+            }
+            for index in 0..vertices.len() {
+                out.push((vertices[index], vertices[(index + 1) % vertices.len()]));
+            }
+        }
         _ => {}
     }
 }
@@ -2092,6 +2139,33 @@ mod tests {
         // 1.6 x 0.8 mm roundrect, 20 um step: pinned from before the cap rose.
         let pad = pad_at_origin("roundrect", 1.6, 0.8, 0.0, 0.25);
         assert_eq!(pad.outline_points_nm(20_000.0).len(), 225);
+    }
+
+    #[test]
+    fn edge_cuts_reads_polygons_and_circles() {
+        let text = r#"(kicad_pcb (version 20240108)
+            (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+            (gr_poly (pts (xy 0 0) (xy 4 0) (xy 4 2) (xy 0 2)) (layer "Edge.Cuts"))
+            (gr_circle (center 10 10) (end 12 10) (layer "Edge.Cuts"))
+        )"#;
+        let board = super::PcbBoard::parse(text).expect("the board parses");
+        // Four polygon sides plus the sampled circle.
+        assert!(board.edge_cuts.len() > 16, "{}", board.edge_cuts.len());
+        assert!(
+            board.edge_cuts.iter().any(|(a, b)| {
+                (a.x_mm(), a.y_mm()) == (0.0, 0.0) && (b.x_mm(), b.y_mm()) == (4.0, 0.0)
+            }),
+            "the polygon's first side is an edge"
+        );
+        let right = board
+            .edge_cuts
+            .iter()
+            .map(|(a, _)| a.x_mm())
+            .fold(f64::NEG_INFINITY, f64::max);
+        assert!(
+            (right - 12.0).abs() < 0.05,
+            "the circle's far side is at 12 mm, got {right}"
+        );
     }
 
     #[test]

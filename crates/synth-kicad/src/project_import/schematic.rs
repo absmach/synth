@@ -18,6 +18,8 @@ use super::ImportReport;
 /// Every board component named by the schematic, and where it lives.
 #[derive(Debug, Default)]
 pub(crate) struct Schematic {
+    /// The root schematic file, for the diagnostics.
+    pub file: String,
     /// Sheet names in traversal order, root first.
     pub sheets: Vec<String>,
     /// Non-power symbol by reference designator.
@@ -44,7 +46,10 @@ struct Pin {
 /// Read a schematic and the sheets it instantiates. A malformed file is
 /// reported and leaves the board import otherwise unchanged.
 pub(crate) fn read(path: &Path, report: &mut ImportReport) -> Schematic {
-    let mut schematic = Schematic::default();
+    let mut schematic = Schematic {
+        file: path.display().to_string(),
+        ..Schematic::default()
+    };
     let mut visited: BTreeSet<std::path::PathBuf> = BTreeSet::new();
     let root_name = path
         .file_stem()
@@ -65,7 +70,8 @@ fn read_file(
 ) {
     const MAX_DEPTH: usize = 16;
     if depth > MAX_DEPTH {
-        report.warn(
+        report.warn_in(
+            &path.display().to_string(),
             "W-SYNTH-KICAD-104",
             "schematic",
             sheet,
@@ -75,7 +81,8 @@ fn read_file(
     }
     let canonical = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     if !visited.insert(canonical.clone()) {
-        report.warn(
+        report.warn_in(
+            &path.display().to_string(),
             "W-SYNTH-KICAD-104",
             "schematic",
             sheet,
@@ -89,7 +96,8 @@ fn read_file(
     let text = match std::fs::read_to_string(path) {
         Ok(text) => text,
         Err(e) => {
-            report.warn(
+            report.warn_in(
+                &path.display().to_string(),
                 "W-SYNTH-KICAD-104",
                 "schematic",
                 sheet,
@@ -104,7 +112,8 @@ fn read_file(
     let root = match parse_sexpr(&text) {
         Ok(root) => root,
         Err(e) => {
-            report.warn(
+            report.warn_in(
+                &path.display().to_string(),
                 "W-SYNTH-KICAD-104",
                 "schematic",
                 sheet,
@@ -114,7 +123,8 @@ fn read_file(
         }
     };
     if root.head() != Some("kicad_sch") {
-        report.warn(
+        report.warn_in(
+            &path.display().to_string(),
             "W-SYNTH-KICAD-104",
             "schematic",
             sheet,
@@ -152,7 +162,8 @@ fn read_file(
             continue;
         }
         let Some(reference) = symbol_reference(instance) else {
-            report.warn(
+            report.warn_in(
+                &path.display().to_string(),
                 "W-SYNTH-KICAD-104",
                 "schematic",
                 sheet,
@@ -161,7 +172,8 @@ fn read_file(
             continue;
         };
         if let Some(previous) = schematic.symbols.get(&reference) {
-            report.warn(
+            report.warn_in(
+                &path.display().to_string(),
                 "W-SYNTH-KICAD-104",
                 "schematic",
                 &reference,
@@ -217,7 +229,8 @@ fn read_file(
             Some((_, refdes, number)) => {
                 schematic.no_connects.push((refdes.clone(), number.clone()));
             }
-            None => report.warn(
+            None => report.warn_in(
+                &path.display().to_string(),
                 "W-SYNTH-KICAD-104",
                 "schematic",
                 sheet,
@@ -230,7 +243,8 @@ fn read_file(
         let name = child.property("Sheetname").unwrap_or_default();
         let file = child.property("Sheetfile").unwrap_or_default();
         if file.is_empty() {
-            report.warn(
+            report.warn_in(
+                &path.display().to_string(),
                 "W-SYNTH-KICAD-104",
                 "schematic",
                 name,

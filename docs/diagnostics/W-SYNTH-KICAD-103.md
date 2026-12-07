@@ -9,7 +9,7 @@ The import carries what Synth's model can express and names everything it
 cannot. This code is the one report entry per skipped or approximated object:
 a pad whose net has no matching pin, a net nothing on the board touches, a
 rule area, a net-class setting, a power net with no nominal voltage, a
-rotation that is not a quarter turn, or a missing `.kicad_pro`.
+missing `.kicad_pro`, or an outline it could not derive.
 
 The import succeeds. The source and the report together say what is missing,
 so nothing is lost silently.
@@ -21,10 +21,15 @@ Common cases and what each means:
 | `no .kicad_pro beside the board` | Net classes were not imported; the exporter defaults apply | Copy the project file beside the board, or set the classes in the source |
 | `netclass pattern(s) are not mapped` | Synth assigns classes per net, not by glob pattern | Add `class "NAME"` to the affected nets |
 | `diff-pair width and gap are not mapped` | The board alone does not say which nets form a pair | Declare `diff_pair` in the source |
+| `` `microvia_diameter` … is not part of Synth's net-class model`` | Microvias and bus widths have no Synth equivalent | Keep them in KiCad, or use the class values Synth can express |
 | `the rule area's polygon is imported as a circle` | Synth keepouts are circular | Check the covered region, or re-draw the keepout |
+| `the rule area also keeps out` | A Synth keepout only blocks tracks and vias | Keep the extra restriction in KiCad |
 | `the rule area allows tracks or vias` | A Synth keepout always blocks both | Keep the rule in KiCad, or narrow it |
+| `no net is assigned to this class` | A `.kicad_dru` rule mapped onto a class no net belongs to | Assign the nets with `class "NAME"`, or keep the rule in KiCad |
 | `the component is on the board but not in the schematic` | The board is ahead of the drawing | Review the imported part; it is still on the board |
 | `the board declares no stackup` | The exporter's default thickness applies | Declare a `stackup` in the source if the real stack matters |
+| `the board has no Edge.Cuts` / `do not form a closed loop` | No outline was imported; the export is auto-sized | Add a closed outline on Edge.Cuts |
+| `the board outline is not a rectangle at the origin` | Only a rectangle at the origin can be an `outline` statement; the polygon is in the placement sidecar | Nothing to do: a normal export reproduces the sidecar polygon |
 | `clearance` is scoped by a condition Synth cannot express | Only `A.NetClass == 'NAME'` rules map onto a net class | Keep the rule in `.kicad_dru`, or apply it per class |
 | `Synth stackups cover 2, 4 or 6 copper layers` | The board's layer count is outside the stackup rule | Keep the stackup in KiCad; Synth routes with its default |
 | `pad ... is not a pin of part ...` | The registry part does not declare that pad | Add the pin to the registry part, or give the pad a generated part |

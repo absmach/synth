@@ -1,0 +1,23 @@
+{
+  "board": {
+    "design_settings": {}
+  },
+  "meta": {
+    "filename": "grouped.kicad_pro",
+    "version": 1
+  },
+  "net_settings": {
+    "classes": [
+      {
+        "clearance": 0.4,
+        "name": "PWR",
+        "track_width": 0.6,
+        "via_diameter": 0.8,
+        "via_drill": 0.4
+      }
+    ],
+    "netclass_assignments": {
+      "+3V3": "PWR"
+    }
+  }
+}

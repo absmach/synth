@@ -55,7 +55,8 @@ pub(crate) fn read(board: &Path, report: &mut ImportReport) -> NetClasses {
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
         Err(e) => {
-            report.warn(
+            report.warn_in(
+                &path.display().to_string(),
                 "W-SYNTH-KICAD-103",
                 "kicad_pro",
                 &board_name,
@@ -70,7 +71,8 @@ pub(crate) fn read(board: &Path, report: &mut ImportReport) -> NetClasses {
     let json: Value = match serde_json::from_str(&text) {
         Ok(json) => json,
         Err(e) => {
-            report.warn(
+            report.warn_in(
+                &path.display().to_string(),
                 "W-SYNTH-KICAD-103",
                 "kicad_pro",
                 &board_name,
@@ -83,7 +85,8 @@ pub(crate) fn read(board: &Path, report: &mut ImportReport) -> NetClasses {
         }
     };
     let Some(settings) = json.get("net_settings") else {
-        report.warn(
+        report.warn_in(
+            &path.display().to_string(),
             "W-SYNTH-KICAD-103",
             "kicad_pro",
             &board_name,
@@ -91,9 +94,11 @@ pub(crate) fn read(board: &Path, report: &mut ImportReport) -> NetClasses {
         );
         return NetClasses::default();
     };
+    let file = path.display().to_string();
 
     let mut out = NetClasses::default();
     let mut diff_pair_classes: Vec<String> = Vec::new();
+    let mut unmapped_fields: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     for class in settings
         .get("classes")
         .and_then(Value::as_array)
@@ -101,7 +106,8 @@ pub(crate) fn read(board: &Path, report: &mut ImportReport) -> NetClasses {
         .flatten()
     {
         let Some(name) = class.get("name").and_then(Value::as_str) else {
-            report.warn(
+            report.warn_in(
+                &file,
                 "W-SYNTH-KICAD-103",
                 "netclass",
                 &board_name,
@@ -122,7 +128,8 @@ pub(crate) fn read(board: &Path, report: &mut ImportReport) -> NetClasses {
             && imported.via_diameter_mm.is_none()
             && imported.via_drill_mm.is_none()
         {
-            report.warn(
+            report.warn_in(
+                &file,
                 "W-SYNTH-KICAD-103",
                 "netclass",
                 name,
@@ -133,14 +140,39 @@ pub(crate) fn read(board: &Path, report: &mut ImportReport) -> NetClasses {
         if class.get("diff_pair_width").is_some() || class.get("diff_pair_gap").is_some() {
             diff_pair_classes.push(name.to_string());
         }
+        for key in [
+            "microvia_diameter",
+            "microvia_drill",
+            "bus_width",
+            "tuning_profile",
+        ] {
+            if class.get(key).is_some_and(|value| !value.is_null()) {
+                unmapped_fields
+                    .entry(key)
+                    .or_default()
+                    .push(name.to_string());
+            }
+        }
         out.classes.push(imported);
     }
     if !diff_pair_classes.is_empty() {
-        report.warn(
+        report.warn_in(
+            &file,
             "W-SYNTH-KICAD-103",
             "netclass",
             &diff_pair_classes.join(", "),
             "diff-pair width and gap are not mapped: Synth declares a differential pair on a pair of nets, and the board alone does not say which nets form one",
+        );
+    }
+    for (field, classes) in &unmapped_fields {
+        report.warn_in(
+            &file,
+            "W-SYNTH-KICAD-103",
+            "netclass",
+            &classes.join(", "),
+            format!(
+                "`{field}` is not part of Synth's net-class model; it was not imported for these classes"
+            ),
         );
     }
 
@@ -159,7 +191,8 @@ pub(crate) fn read(board: &Path, report: &mut ImportReport) -> NetClasses {
         .and_then(Value::as_array)
         .map_or(0, Vec::len);
     if patterns > 0 {
-        report.warn(
+        report.warn_in(
+            &file,
             "W-SYNTH-KICAD-103",
             "netclass",
             &board_name,
