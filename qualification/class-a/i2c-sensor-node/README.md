@@ -11,6 +11,37 @@ dispositioned in [`reports/erc_dispositions.md`](reports/erc_dispositions.md).
 The board is **not fabricated, assembled or qualified**. `qualified` stays
 `false` in [`qualification.json`](qualification.json).
 
+## Why four layers
+
+The earlier Class A package on `main` is a two-layer board: 57 parts on
+8.4 x 5 cm, with no USB. This revision carries 87 parts on 44.59 x 90.10 mm
+(40.2 cm², against 42 cm²). The 30 added parts are the USB-C receptacle, the
+CH340C bridge with its protection and the BOOT0 hold-low, and their passives
+and LEDs. The prompt also asks for every connector on an edge and a compact
+board. With USB-C and JST on one edge, the TSSOP-20 MCU and the USB-C escapes
+need more than two signal layers at this density, so the board is routed on
+four.
+
+What the extra layers demonstrate is **multi-layer signal routing of a dense
+mixed board**: KiCadRoutingTools routing 51 nets across four copper layers,
+with Synth's DRC and connectivity gates passing. Measured on the committed
+board:
+
+| Layer | Track | Nets |
+| --- | --- | --- |
+| F.Cu | 810 mm | 51 |
+| In1.Cu | 620 mm | 29 |
+| In2.Cu | 548 mm | 24 |
+| B.Cu | 515 mm | 18 |
+
+GND is poured on all four layers, but **neither inner layer is a dedicated
+reference plane**: both carry signals. That is why `export/evidence.json`
+lists return-path advisories (track with no reference copper under it) on
+power-entry traces. This board does not
+demonstrate a plane stackup or controlled impedance. A board that needs those
+(USB high speed, RF) should declare a stackup with a solid inner GND layer.
+The full-speed USB here (12 Mbit/s) does not.
+
 ## Scope: USB-C and CH340C stay
 
 An earlier revision's prompt asked for a board without USB: no USB-C, no
@@ -26,9 +57,9 @@ gives a serial console.
 
 | Item | Value |
 | --- | --- |
-| Board | 47.78 × 76.10 mm, 4 copper layers (F.Cu, In1.Cu, In2.Cu, B.Cu) |
+| Board | 44.59 × 90.10 mm, 4 copper layers (F.Cu, In1.Cu, In2.Cu, B.Cu) |
 | Parts | 87 (74 SMT placements + 13 mechanical) |
-| Routing | 870 track segments, 254 vias, 51 connected nets, 0 open nets |
+| Routing | 847 track segments, 257 vias, 51 connected nets, 0 open nets |
 | USB-C | `J2` courtyard is 0.255 mm from the left edge, the same as `J1`; the mating face points out of the board |
 | Other connectors | `J3` 0.455 mm from the right edge, `J5` 0.005 mm from the top edge, `J4` 0.005 mm from the bottom edge |
 | Silkscreen | 20 notable references (`J*`, `U*`, `SW1`, `TP1`–`TP9`); 67 passive references are hidden by the package's `user-registry` |
@@ -49,7 +80,7 @@ KiCad 3D package does not contain:
 
 | Board footprint model | Committed file | Source |
 | --- | --- | --- |
-| `Fuse_Bourns_MF-RG300.step` | `models/Fuse_Bourns_MF-RG300.step` | nearest stock 1812 fuse body |
+| `Fuse_1812_4532Metric.step` | `models/Fuse_1812_4532Metric.step` | KiCad's stock 1812 (4532 metric) chip body, the same package outline |
 | `USB_C_Receptacle_HRO_TYPE-C-31-M-12.step` | `models/USB_C_Receptacle_HRO_TYPE-C-31-M-12.step` | nearest stock USB-C receptacle body |
 | `TestPoint_Pad_D1.5mm.step` | `models/TestPoint_Pad_D1.5mm.step` | stock compact test-point body |
 | `MountingHole_2.5mm.step` | `models/MountingHole_2.5mm.step` | stock M2.5 mounting body |
@@ -87,8 +118,9 @@ no footprint-library issues.
 
 `fab/` contains `gerbers.zip` (Gerber + Excellon drill + drill map), `cpl.csv`
 (74 SMT placements), `bom.csv` (one orderable line per reference) and their
-SHA-256 sums. Two 0603 5.1 kΩ resistors (`R1`, `R2`) are marked
-`needs sourcing`; every other assembled part has a reviewed MPN/LCSC identity.
+SHA-256 sums. Every assembled part has a reviewed MPN/LCSC identity; the USB-C
+CC resistors `R1` and `R2` are UNI-ROYAL 0603WAF5101T5E (LCSC C23186,
+5.1 kΩ ±1 %), inside the ±20 % Rd tolerance USB Type-C requires.
 The package is a fabrication *draft*, not an approved order.
 
 ## Reproduce

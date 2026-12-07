@@ -74,7 +74,7 @@
     "title": "decoupling capacitor separation",
     "message": "decoupling capacitor `C1` (group \"3V3 REGULATOR\") is 58.5 mm from its target IC `U1` (group \"3V3 REGULATOR\") (rail net \"+5V_PROT\"), exceeding the 25 mm limit",
     "location": {
-      "file": "/tmp/opencode/pr386/qualification/class-a/i2c-sensor-node/i2c_sensor_node.synth",
+      "file": "/home/rodneyosodo/code/absmach/synth-own-386/qualification/class-a/i2c-sensor-node/i2c_sensor_node.synth",
       "byte_start": 4985,
       "byte_end": 5043,
       "line_start": 0,
@@ -99,7 +99,7 @@
     "title": "decoupling capacitor separation",
     "message": "decoupling capacitor `C2` (group \"3V3 REGULATOR\") is 27.1 mm from its target IC `U1` (group \"3V3 REGULATOR\") (rail net \"+5V_PROT\"), exceeding the 25 mm limit",
     "location": {
-      "file": "/tmp/opencode/pr386/qualification/class-a/i2c-sensor-node/i2c_sensor_node.synth",
+      "file": "/home/rodneyosodo/code/absmach/synth-own-386/qualification/class-a/i2c-sensor-node/i2c_sensor_node.synth",
       "byte_start": 4985,
       "byte_end": 5043,
       "line_start": 0,
@@ -124,7 +124,7 @@
     "title": "decoupling capacitor separation",
     "message": "decoupling capacitor `C4` (group \"3V3 REGULATOR\") is 27.1 mm from its target IC `U1` (group \"3V3 REGULATOR\") (rail net \"+3V3\"), exceeding the 25 mm limit",
     "location": {
-      "file": "/tmp/opencode/pr386/qualification/class-a/i2c-sensor-node/i2c_sensor_node.synth",
+      "file": "/home/rodneyosodo/code/absmach/synth-own-386/qualification/class-a/i2c-sensor-node/i2c_sensor_node.synth",
       "byte_start": 4985,
       "byte_end": 5043,
       "line_start": 0,
@@ -149,7 +149,7 @@
     "title": "decoupling capacitor separation",
     "message": "decoupling capacitor `C5` (group \"3V3 REGULATOR\") is 58.5 mm from its target IC `U1` (group \"3V3 REGULATOR\") (rail net \"+3V3\"), exceeding the 25 mm limit",
     "location": {
-      "file": "/tmp/opencode/pr386/qualification/class-a/i2c-sensor-node/i2c_sensor_node.synth",
+      "file": "/home/rodneyosodo/code/absmach/synth-own-386/qualification/class-a/i2c-sensor-node/i2c_sensor_node.synth",
       "byte_start": 4985,
       "byte_end": 5043,
       "line_start": 0,
@@ -174,7 +174,7 @@
     "title": "decoupling capacitor separation",
     "message": "decoupling capacitor `C11` (group \"I2C SENSING\") is 32.6 mm from its target IC `U3` (group \"I2C SENSING\") (rail net \"+3V3\"), exceeding the 25 mm limit",
     "location": {
-      "file": "/tmp/opencode/pr386/qualification/class-a/i2c-sensor-node/i2c_sensor_node.synth",
+      "file": "/home/rodneyosodo/code/absmach/synth-own-386/qualification/class-a/i2c-sensor-node/i2c_sensor_node.synth",
       "byte_start": 9673,
       "byte_end": 9722,
       "line_start": 0,

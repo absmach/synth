@@ -1,6 +1,6 @@
 {
   "schema_version": "synth.evidence.v1",
-  "design_hash": "869a7abb091c8113630bcf98389a7752227ce85b03372130d6a5a19ca387df03",
+  "design_hash": "2f4daf01ebcfc13784cbd46f5440bfb1a0d928079cc95954fb4866217090abfe",
   "files": [
     {
       "path": "fabrication.json",
@@ -84,7 +84,7 @@
     },
     {
       "path": "registry/polyfuse.synth.toml",
-      "sha256": "8bb124efa27a33d759ecf18234b369b4dce1985098f7968ab4b116fea719b210"
+      "sha256": "e622d427aef477bd85c62c77717807f355c4598fb39e15f0de6c9dafd1d19484"
     },
     {
       "path": "registry/prtr5v0u2x.synth.toml",
@@ -119,8 +119,8 @@
       "sha256": "c051cda075b88f613bf79bce4a2b4f9078ef5bfc6445479a5e5385d3727cd8c0"
     }
   ],
-  "tool_version": "0.1.6",
-  "generated_at": "2026-12-04T17:41:39.986918669+00:00",
+  "tool_version": "0.1.7",
+  "generated_at": "2026-12-07T10:37:50.366433185+00:00",
   "verdict": "READY",
   "gates": [
     {
@@ -143,13 +143,14 @@
     },
     {
       "name": "kicad_drc",
-      "status": "pass",
+      "status": "warn",
+      "reason": "1 warning(s)",
       "evidence_ref": "validation.kicad_drc"
     },
     {
       "name": "signal_integrity",
       "status": "warn",
-      "reason": "16 advisory finding(s)",
+      "reason": "7 advisory finding(s)",
       "evidence_ref": "signal_integrity"
     },
     {
