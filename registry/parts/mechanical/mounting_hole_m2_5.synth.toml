@@ -10,6 +10,8 @@ kicad_footprint = "MountingHole:MountingHole_2.5mm"
 width_mm = 2.5
 height_mm = 2.5
 courtyard_margin_mm = 1.5
+# KiCad gives this footprint no type, only flags.
+mount = "unspecified"
 
 [provenance]
 source = "seed"

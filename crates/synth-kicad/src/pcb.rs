@@ -3612,11 +3612,13 @@ fn build_footprint_instance(
         has_model
     } else {
         if component.dnp {
-            let mount = fallback_footprint_mount(part.kicad_footprint.as_deref().unwrap_or(lib_id));
-            children.push(Sexp::list(
-                "attr",
-                vec![Sexp::atom(mount), Sexp::atom("dnp")],
-            ));
+            let attr = fallback_footprint_mount(part, lib_id)
+                .kicad_attr()
+                .into_iter()
+                .chain(["dnp"])
+                .map(Sexp::atom)
+                .collect();
+            children.push(Sexp::list("attr", attr));
         }
         // No inline body (no bundled KiCad footprint): synthesize a
         // fallback footprint from the part's `footprint_dimensions` +
@@ -4395,14 +4397,24 @@ fn format_angle(v: f64) -> String {
     }
 }
 
-/// The KiCad footprint type, `through_hole` or `smd`, of a part exported with a
-/// synthesized fallback body. The fallback has no library body to read the
-/// type from, so it is taken from the footprint the part names: KiCad's
-/// libraries put through-hole parts in `*_THT` libraries (`Resistor_THT`,
+/// The KiCad footprint type of a part exported with a synthesized fallback
+/// body. The fallback has no library body to read the type from, so the part's
+/// declared `footprint_dimensions.mount` is used. A part that does not declare
+/// one falls back to the footprint it names: KiCad's libraries put
+/// through-hole parts in `*_THT` libraries (`Resistor_THT`,
 /// `Package_TO_SOT_THT`, ...) or in libraries that hold nothing else
 /// (`Package_DIP`, pin headers and sockets, terminal blocks), and tag the
-/// footprint name `THT` where a library mixes the two.
-fn fallback_footprint_mount(footprint: &str) -> &'static str {
+/// footprint name `THT` in some libraries that mix the two. Others, such as
+/// `Connector_JST`, do not, which is why a part can declare its type.
+fn fallback_footprint_mount(
+    part: &synth_registry::Part,
+    lib_id: &str,
+) -> synth_registry::FootprintMount {
+    use synth_registry::FootprintMount;
+    if let Some(mount) = part.footprint_dimensions.as_ref().and_then(|d| d.mount) {
+        return mount;
+    }
+    let footprint = part.kicad_footprint.as_deref().unwrap_or(lib_id);
     let (library, name) = footprint.split_once(':').unwrap_or(("", footprint));
     let through_hole_library = library.ends_with("_THT")
         || library.contains("_THT_")
@@ -4418,9 +4430,9 @@ fn fallback_footprint_mount(footprint: &str) -> &'static str {
         .split(|c: char| !c.is_ascii_alphanumeric())
         .any(|word| word == "THT");
     if through_hole_library || through_hole_name {
-        "through_hole"
+        FootprintMount::ThroughHole
     } else {
-        "smd"
+        FootprintMount::Smd
     }
 }
 
@@ -6066,9 +6078,31 @@ mod tests {
     /// footprint the part names, so a through-hole part is not exported SMD.
     #[test]
     fn a_dnp_fallback_footprint_keeps_the_parts_footprint_type() {
+        use synth_registry::FootprintMount;
+
         fn dnp_fallback_attr(kicad_footprint: Option<&str>) -> String {
+            dnp_fallback_attr_declared(kicad_footprint, None)
+        }
+        fn dnp_fallback_attr_declared(
+            kicad_footprint: Option<&str>,
+            mount: Option<synth_registry::FootprintMount>,
+        ) -> String {
             let mut part = no_footprint_part();
             part.kicad_footprint = kicad_footprint.map(str::to_string);
+            if mount.is_some() {
+                part.footprint_dimensions = Some(synth_registry::FootprintDimensions {
+                    width_mm: 4.0,
+                    height_mm: 4.0,
+                    courtyard_margin_mm: None,
+                    mating_face: None,
+                    mating_plane_offset_mm: None,
+                    mating_overhang_mm: None,
+                    mating_seat_mm: None,
+                    label_side: None,
+                    label_hidden: None,
+                    mount,
+                });
+            }
             let lib_id = kicad_footprint.unwrap_or("synth:nofp");
             assert!(
                 synth_layout::kicad_footprint_loader::inline_body(lib_id).is_none(),
@@ -6138,6 +6172,77 @@ mod tests {
         ] {
             assert_eq!(dnp_fallback_attr(tht), "(attr through_hole dnp)", "{tht:?}");
         }
+
+        // KiCad's JST library mixes through-hole and SMD with no `THT` in
+        // either name, so the name alone reads this through-hole header as
+        // SMD. The part's declared mount wins over the name.
+        let jst = Some("Connector_JST:JST_XH_S4B-XH-A-1_1x04_P2.50mm_Horizontal_NotInLibrary");
+        assert_eq!(
+            dnp_fallback_attr_declared(jst, Some(FootprintMount::ThroughHole)),
+            "(attr through_hole dnp)"
+        );
+        assert_eq!(
+            dnp_fallback_attr_declared(
+                Some("Resistor_THT:R_Axial_NotInLibrary"),
+                Some(FootprintMount::Smd)
+            ),
+            "(attr smd dnp)"
+        );
+        // A mounting hole has no type, only flags.
+        assert_eq!(
+            dnp_fallback_attr_declared(
+                Some("MountingHole:MountingHole_2.5mm_NotInLibrary"),
+                Some(FootprintMount::Unspecified)
+            ),
+            "(attr dnp)"
+        );
+    }
+
+    /// Every shipped part whose footprint KiCad installs here gets the type
+    /// KiCad's own file gives it if that file goes missing and the exporter
+    /// falls back to a synthesized body: from its declared `mount`, or else
+    /// from its footprint name. A part the name misreads must declare it.
+    #[test]
+    fn every_shipped_parts_fallback_mount_matches_its_kicad_footprint() {
+        let mut checked = 0;
+        let mut wrong = Vec::new();
+        for (id, part) in synth_registry::embedded_registry().iter() {
+            let Some(footprint) = part.kicad_footprint.as_deref() else {
+                continue;
+            };
+            let Some(body) = synth_layout::kicad_footprint_loader::inline_body(footprint) else {
+                continue;
+            };
+            let kicad = match body.find("(attr") {
+                Some(start) => {
+                    let attr = &body[start..start + body[start..].find(')').expect("attr closes")];
+                    if attr.split_whitespace().any(|t| t == "through_hole") {
+                        Some("through_hole")
+                    } else if attr.split_whitespace().any(|t| t == "smd") {
+                        Some("smd")
+                    } else {
+                        None
+                    }
+                }
+                None if body.contains(" thru_hole ") => Some("through_hole"),
+                None => Some("smd"),
+            };
+            checked += 1;
+            let fallback = fallback_footprint_mount(part, footprint).kicad_attr();
+            if fallback != kicad {
+                wrong.push(format!(
+                    "{id}: {footprint} is {kicad:?}, fallback {fallback:?}"
+                ));
+            }
+        }
+        if checked == 0 {
+            eprintln!("KiCad footprint libraries not installed; nothing to compare");
+        }
+        assert!(
+            wrong.is_empty(),
+            "declare `mount` in [footprint_dimensions]:\n{}",
+            wrong.join("\n")
+        );
     }
 
     /// The USB-C pad groups (VBUS on A4/B4/A9/B9, GND on A1/B1/A12/B12) are
@@ -6516,6 +6621,7 @@ mod tests {
             mating_seat_mm: None,
             label_side: None,
             label_hidden: None,
+            mount: None,
         });
         let component = synth_ir::Component {
             id: ComponentId(0),

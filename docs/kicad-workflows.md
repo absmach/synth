@@ -331,6 +331,7 @@ JLCPCB / PCBWay / NextPCB expect their own column mappings (Comment, Designator,
 Design documentation lives in the `.synth` source, not in KiCad:
 
 - `component R7: resistor "r_generic_0603" dnp` marks do-not-populate: the symbol exports `(dnp yes)`, the part is left out of `bom.csv` and `pnp.csv`, and ERC still checks it like any other part.
+  The board marks its footprint `dnp` too. When the part's KiCad footprint is not installed and the export synthesizes a body, the footprint type in `(attr ...)` comes from the part file's `[footprint_dimensions] mount` (`smd`, `through_hole` or `unspecified`), or else from the footprint name (`*_THT` libraries, `THT` in the name). Declare `mount` on a part whose name does not say, such as a JST through-hole header.
 - `notes "Title" { "line one" … }` renders a titled text block — under the group's outline box when written inside a `group`, else stacked at the sheet's bottom-left.
 - Every `group` gets a caption plus an outline box, and every connector gets a `pin: net` legend generated from the netlist.
 

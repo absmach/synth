@@ -55,7 +55,8 @@ expression: board
             0.5
           ],
           "label_side": null,
-          "label_hidden": null
+          "label_hidden": null,
+          "mount": "through_hole"
         },
         "operating_conditions": {
           "min_voltage_v": 0.0,

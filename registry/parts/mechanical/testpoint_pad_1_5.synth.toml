@@ -9,6 +9,8 @@ kicad_footprint = "TestPoint:TestPoint_Pad_D1.5mm"
 width_mm = 1.5
 height_mm = 1.5
 courtyard_margin_mm = 0.5
+# KiCad gives this footprint no type, only flags.
+mount = "unspecified"
 
 [[pins]]
 name = "p1"
