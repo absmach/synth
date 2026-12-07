@@ -11,14 +11,16 @@ power.
 Three things count as a supply:
 
 - a `power_output` pin — a regulator's output, a charger's;
-- a `connector`, `jack` or `receptacle`, because the net leaves the board and
-  what drives it there is not in the source;
+- a pin of a `connector`, `jack` or `receptacle`, because the net leaves the
+  board and what drives it there is not in the source. A pin made for a signal,
+  such as USB data, is not a supply;
 - a passive whose **other** terminal is on a net that is neither this one nor a
   ground — a ferrite bead, a fuse or a series resistor feeding a rail from
   another rail.
 
-A decoupling capacitor is not a supply, however many of them a net carries:
-its far plate is on ground, so it brings no power in from anywhere. Treating
+A capacitor is not a supply, however many of them a net carries: it blocks
+direct current. That also finds a ground pin which only reaches a capacitor.
+Treating
 every passive as a supply made this rule unable to fire on any board that
 satisfies `E-SYNTH-POWER-001`, which is the rule that requires the decoupling.
 
