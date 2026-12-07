@@ -9,11 +9,11 @@
 (rule "voltage +12V clearance outer"
   (layer outer)
   (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GH_U' && B.NetName != 'GH_V' && B.NetName != 'GH_W' && B.NetName != 'GL_U' && B.NetName != 'GL_V' && B.NetName != 'GL_W' && B.NetName != 'GND' && B.NetName != 'VBUS'"))
+  (condition "A.NetName == '+12V' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'HO_U' && B.NetName != 'HO_V' && B.NetName != 'HO_W' && B.NetName != 'LO_U' && B.NetName != 'LO_V' && B.NetName != 'LO_W' && B.NetName != 'VBUS'"))
 (rule "voltage +12V hole outer"
   (layer outer)
   (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GH_U' && B.NetName != 'GH_V' && B.NetName != 'GH_W' && B.NetName != 'GL_U' && B.NetName != 'GL_V' && B.NetName != 'GL_W' && B.NetName != 'GND' && B.NetName != 'VBUS'"))
+  (condition "A.NetName == '+12V' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'HO_U' && B.NetName != 'HO_V' && B.NetName != 'HO_W' && B.NetName != 'LO_U' && B.NetName != 'LO_V' && B.NetName != 'LO_W' && B.NetName != 'VBUS'"))
 (rule "voltage +12V to +12V_B2B clearance outer"
   (layer outer)
   (constraint clearance (min 0.3mm))
@@ -38,54 +38,6 @@
   (layer outer)
   (constraint hole_clearance (min 0.3mm))
   (condition "A.NetName == '+12V' && B.NetName == '+3V3'"))
-(rule "voltage +12V to GH_U clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V' && B.NetName == 'GH_U'"))
-(rule "voltage +12V to GH_U hole outer"
-  (layer outer)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V' && B.NetName == 'GH_U'"))
-(rule "voltage +12V to GH_V clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V' && B.NetName == 'GH_V'"))
-(rule "voltage +12V to GH_V hole outer"
-  (layer outer)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V' && B.NetName == 'GH_V'"))
-(rule "voltage +12V to GH_W clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V' && B.NetName == 'GH_W'"))
-(rule "voltage +12V to GH_W hole outer"
-  (layer outer)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V' && B.NetName == 'GH_W'"))
-(rule "voltage +12V to GL_U clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V' && B.NetName == 'GL_U'"))
-(rule "voltage +12V to GL_U hole outer"
-  (layer outer)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V' && B.NetName == 'GL_U'"))
-(rule "voltage +12V to GL_V clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V' && B.NetName == 'GL_V'"))
-(rule "voltage +12V to GL_V hole outer"
-  (layer outer)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V' && B.NetName == 'GL_V'"))
-(rule "voltage +12V to GL_W clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V' && B.NetName == 'GL_W'"))
-(rule "voltage +12V to GL_W hole outer"
-  (layer outer)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V' && B.NetName == 'GL_W'"))
 (rule "voltage +12V to GND clearance outer"
   (layer outer)
   (constraint clearance (min 0.3mm))
@@ -94,6 +46,54 @@
   (layer outer)
   (constraint hole_clearance (min 0.3mm))
   (condition "A.NetName == '+12V' && B.NetName == 'GND'"))
+(rule "voltage +12V to HO_U clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'HO_U'"))
+(rule "voltage +12V to HO_U hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'HO_U'"))
+(rule "voltage +12V to HO_V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'HO_V'"))
+(rule "voltage +12V to HO_V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'HO_V'"))
+(rule "voltage +12V to HO_W clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'HO_W'"))
+(rule "voltage +12V to HO_W hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'HO_W'"))
+(rule "voltage +12V to LO_U clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'LO_U'"))
+(rule "voltage +12V to LO_U hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'LO_U'"))
+(rule "voltage +12V to LO_V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'LO_V'"))
+(rule "voltage +12V to LO_V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'LO_V'"))
+(rule "voltage +12V to LO_W clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'LO_W'"))
+(rule "voltage +12V to LO_W hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'LO_W'"))
 (rule "voltage +12V to VBUS clearance outer"
   (layer outer)
   (constraint clearance (min 0.3mm))
@@ -105,11 +105,11 @@
 (rule "voltage +12V clearance inner"
   (layer inner)
   (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GH_U' && B.NetName != 'GH_V' && B.NetName != 'GH_W' && B.NetName != 'GL_U' && B.NetName != 'GL_V' && B.NetName != 'GL_W' && B.NetName != 'GND' && B.NetName != 'VBUS'"))
+  (condition "A.NetName == '+12V' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'HO_U' && B.NetName != 'HO_V' && B.NetName != 'HO_W' && B.NetName != 'LO_U' && B.NetName != 'LO_V' && B.NetName != 'LO_W' && B.NetName != 'VBUS'"))
 (rule "voltage +12V hole inner"
   (layer inner)
   (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GH_U' && B.NetName != 'GH_V' && B.NetName != 'GH_W' && B.NetName != 'GL_U' && B.NetName != 'GL_V' && B.NetName != 'GL_W' && B.NetName != 'GND' && B.NetName != 'VBUS'"))
+  (condition "A.NetName == '+12V' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'HO_U' && B.NetName != 'HO_V' && B.NetName != 'HO_W' && B.NetName != 'LO_U' && B.NetName != 'LO_V' && B.NetName != 'LO_W' && B.NetName != 'VBUS'"))
 (rule "voltage +12V to +12V_B2B clearance inner"
   (layer inner)
   (constraint clearance (min 0.3mm))
@@ -134,54 +134,6 @@
   (layer inner)
   (constraint hole_clearance (min 0.3mm))
   (condition "A.NetName == '+12V' && B.NetName == '+3V3'"))
-(rule "voltage +12V to GH_U clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V' && B.NetName == 'GH_U'"))
-(rule "voltage +12V to GH_U hole inner"
-  (layer inner)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V' && B.NetName == 'GH_U'"))
-(rule "voltage +12V to GH_V clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V' && B.NetName == 'GH_V'"))
-(rule "voltage +12V to GH_V hole inner"
-  (layer inner)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V' && B.NetName == 'GH_V'"))
-(rule "voltage +12V to GH_W clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V' && B.NetName == 'GH_W'"))
-(rule "voltage +12V to GH_W hole inner"
-  (layer inner)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V' && B.NetName == 'GH_W'"))
-(rule "voltage +12V to GL_U clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V' && B.NetName == 'GL_U'"))
-(rule "voltage +12V to GL_U hole inner"
-  (layer inner)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V' && B.NetName == 'GL_U'"))
-(rule "voltage +12V to GL_V clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V' && B.NetName == 'GL_V'"))
-(rule "voltage +12V to GL_V hole inner"
-  (layer inner)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V' && B.NetName == 'GL_V'"))
-(rule "voltage +12V to GL_W clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V' && B.NetName == 'GL_W'"))
-(rule "voltage +12V to GL_W hole inner"
-  (layer inner)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V' && B.NetName == 'GL_W'"))
 (rule "voltage +12V to GND clearance inner"
   (layer inner)
   (constraint clearance (min 0.3mm))
@@ -190,6 +142,54 @@
   (layer inner)
   (constraint hole_clearance (min 0.3mm))
   (condition "A.NetName == '+12V' && B.NetName == 'GND'"))
+(rule "voltage +12V to HO_U clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'HO_U'"))
+(rule "voltage +12V to HO_U hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'HO_U'"))
+(rule "voltage +12V to HO_V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'HO_V'"))
+(rule "voltage +12V to HO_V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'HO_V'"))
+(rule "voltage +12V to HO_W clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'HO_W'"))
+(rule "voltage +12V to HO_W hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'HO_W'"))
+(rule "voltage +12V to LO_U clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'LO_U'"))
+(rule "voltage +12V to LO_U hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'LO_U'"))
+(rule "voltage +12V to LO_V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'LO_V'"))
+(rule "voltage +12V to LO_V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'LO_V'"))
+(rule "voltage +12V to LO_W clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'LO_W'"))
+(rule "voltage +12V to LO_W hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V' && B.NetName == 'LO_W'"))
 (rule "voltage +12V to VBUS clearance inner"
   (layer inner)
   (constraint clearance (min 0.3mm))
@@ -201,11 +201,11 @@
 (rule "voltage +12V_B2B clearance outer"
   (layer outer)
   (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_B2B' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GH_U' && B.NetName != 'GH_V' && B.NetName != 'GH_W' && B.NetName != 'GL_U' && B.NetName != 'GL_V' && B.NetName != 'GL_W' && B.NetName != 'GND' && B.NetName != 'VBUS'"))
+  (condition "A.NetName == '+12V_B2B' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'HO_U' && B.NetName != 'HO_V' && B.NetName != 'HO_W' && B.NetName != 'LO_U' && B.NetName != 'LO_V' && B.NetName != 'LO_W' && B.NetName != 'VBUS'"))
 (rule "voltage +12V_B2B hole outer"
   (layer outer)
   (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_B2B' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GH_U' && B.NetName != 'GH_V' && B.NetName != 'GH_W' && B.NetName != 'GL_U' && B.NetName != 'GL_V' && B.NetName != 'GL_W' && B.NetName != 'GND' && B.NetName != 'VBUS'"))
+  (condition "A.NetName == '+12V_B2B' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'HO_U' && B.NetName != 'HO_V' && B.NetName != 'HO_W' && B.NetName != 'LO_U' && B.NetName != 'LO_V' && B.NetName != 'LO_W' && B.NetName != 'VBUS'"))
 (rule "voltage +12V_B2B to +12V_GD clearance outer"
   (layer outer)
   (constraint clearance (min 0.3mm))
@@ -222,54 +222,6 @@
   (layer outer)
   (constraint hole_clearance (min 0.3mm))
   (condition "A.NetName == '+12V_B2B' && B.NetName == '+3V3'"))
-(rule "voltage +12V_B2B to GH_U clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_B2B' && B.NetName == 'GH_U'"))
-(rule "voltage +12V_B2B to GH_U hole outer"
-  (layer outer)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_B2B' && B.NetName == 'GH_U'"))
-(rule "voltage +12V_B2B to GH_V clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_B2B' && B.NetName == 'GH_V'"))
-(rule "voltage +12V_B2B to GH_V hole outer"
-  (layer outer)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_B2B' && B.NetName == 'GH_V'"))
-(rule "voltage +12V_B2B to GH_W clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_B2B' && B.NetName == 'GH_W'"))
-(rule "voltage +12V_B2B to GH_W hole outer"
-  (layer outer)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_B2B' && B.NetName == 'GH_W'"))
-(rule "voltage +12V_B2B to GL_U clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_B2B' && B.NetName == 'GL_U'"))
-(rule "voltage +12V_B2B to GL_U hole outer"
-  (layer outer)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_B2B' && B.NetName == 'GL_U'"))
-(rule "voltage +12V_B2B to GL_V clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_B2B' && B.NetName == 'GL_V'"))
-(rule "voltage +12V_B2B to GL_V hole outer"
-  (layer outer)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_B2B' && B.NetName == 'GL_V'"))
-(rule "voltage +12V_B2B to GL_W clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_B2B' && B.NetName == 'GL_W'"))
-(rule "voltage +12V_B2B to GL_W hole outer"
-  (layer outer)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_B2B' && B.NetName == 'GL_W'"))
 (rule "voltage +12V_B2B to GND clearance outer"
   (layer outer)
   (constraint clearance (min 0.3mm))
@@ -278,6 +230,54 @@
   (layer outer)
   (constraint hole_clearance (min 0.3mm))
   (condition "A.NetName == '+12V_B2B' && B.NetName == 'GND'"))
+(rule "voltage +12V_B2B to HO_U clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_B2B' && B.NetName == 'HO_U'"))
+(rule "voltage +12V_B2B to HO_U hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_B2B' && B.NetName == 'HO_U'"))
+(rule "voltage +12V_B2B to HO_V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_B2B' && B.NetName == 'HO_V'"))
+(rule "voltage +12V_B2B to HO_V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_B2B' && B.NetName == 'HO_V'"))
+(rule "voltage +12V_B2B to HO_W clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_B2B' && B.NetName == 'HO_W'"))
+(rule "voltage +12V_B2B to HO_W hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_B2B' && B.NetName == 'HO_W'"))
+(rule "voltage +12V_B2B to LO_U clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_B2B' && B.NetName == 'LO_U'"))
+(rule "voltage +12V_B2B to LO_U hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_B2B' && B.NetName == 'LO_U'"))
+(rule "voltage +12V_B2B to LO_V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_B2B' && B.NetName == 'LO_V'"))
+(rule "voltage +12V_B2B to LO_V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_B2B' && B.NetName == 'LO_V'"))
+(rule "voltage +12V_B2B to LO_W clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_B2B' && B.NetName == 'LO_W'"))
+(rule "voltage +12V_B2B to LO_W hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_B2B' && B.NetName == 'LO_W'"))
 (rule "voltage +12V_B2B to VBUS clearance outer"
   (layer outer)
   (constraint clearance (min 0.3mm))
@@ -289,11 +289,11 @@
 (rule "voltage +12V_B2B clearance inner"
   (layer inner)
   (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_B2B' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GH_U' && B.NetName != 'GH_V' && B.NetName != 'GH_W' && B.NetName != 'GL_U' && B.NetName != 'GL_V' && B.NetName != 'GL_W' && B.NetName != 'GND' && B.NetName != 'VBUS'"))
+  (condition "A.NetName == '+12V_B2B' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'HO_U' && B.NetName != 'HO_V' && B.NetName != 'HO_W' && B.NetName != 'LO_U' && B.NetName != 'LO_V' && B.NetName != 'LO_W' && B.NetName != 'VBUS'"))
 (rule "voltage +12V_B2B hole inner"
   (layer inner)
   (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_B2B' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GH_U' && B.NetName != 'GH_V' && B.NetName != 'GH_W' && B.NetName != 'GL_U' && B.NetName != 'GL_V' && B.NetName != 'GL_W' && B.NetName != 'GND' && B.NetName != 'VBUS'"))
+  (condition "A.NetName == '+12V_B2B' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'HO_U' && B.NetName != 'HO_V' && B.NetName != 'HO_W' && B.NetName != 'LO_U' && B.NetName != 'LO_V' && B.NetName != 'LO_W' && B.NetName != 'VBUS'"))
 (rule "voltage +12V_B2B to +12V_GD clearance inner"
   (layer inner)
   (constraint clearance (min 0.3mm))
@@ -310,54 +310,6 @@
   (layer inner)
   (constraint hole_clearance (min 0.3mm))
   (condition "A.NetName == '+12V_B2B' && B.NetName == '+3V3'"))
-(rule "voltage +12V_B2B to GH_U clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_B2B' && B.NetName == 'GH_U'"))
-(rule "voltage +12V_B2B to GH_U hole inner"
-  (layer inner)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_B2B' && B.NetName == 'GH_U'"))
-(rule "voltage +12V_B2B to GH_V clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_B2B' && B.NetName == 'GH_V'"))
-(rule "voltage +12V_B2B to GH_V hole inner"
-  (layer inner)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_B2B' && B.NetName == 'GH_V'"))
-(rule "voltage +12V_B2B to GH_W clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_B2B' && B.NetName == 'GH_W'"))
-(rule "voltage +12V_B2B to GH_W hole inner"
-  (layer inner)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_B2B' && B.NetName == 'GH_W'"))
-(rule "voltage +12V_B2B to GL_U clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_B2B' && B.NetName == 'GL_U'"))
-(rule "voltage +12V_B2B to GL_U hole inner"
-  (layer inner)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_B2B' && B.NetName == 'GL_U'"))
-(rule "voltage +12V_B2B to GL_V clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_B2B' && B.NetName == 'GL_V'"))
-(rule "voltage +12V_B2B to GL_V hole inner"
-  (layer inner)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_B2B' && B.NetName == 'GL_V'"))
-(rule "voltage +12V_B2B to GL_W clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_B2B' && B.NetName == 'GL_W'"))
-(rule "voltage +12V_B2B to GL_W hole inner"
-  (layer inner)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_B2B' && B.NetName == 'GL_W'"))
 (rule "voltage +12V_B2B to GND clearance inner"
   (layer inner)
   (constraint clearance (min 0.3mm))
@@ -366,6 +318,54 @@
   (layer inner)
   (constraint hole_clearance (min 0.3mm))
   (condition "A.NetName == '+12V_B2B' && B.NetName == 'GND'"))
+(rule "voltage +12V_B2B to HO_U clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_B2B' && B.NetName == 'HO_U'"))
+(rule "voltage +12V_B2B to HO_U hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_B2B' && B.NetName == 'HO_U'"))
+(rule "voltage +12V_B2B to HO_V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_B2B' && B.NetName == 'HO_V'"))
+(rule "voltage +12V_B2B to HO_V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_B2B' && B.NetName == 'HO_V'"))
+(rule "voltage +12V_B2B to HO_W clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_B2B' && B.NetName == 'HO_W'"))
+(rule "voltage +12V_B2B to HO_W hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_B2B' && B.NetName == 'HO_W'"))
+(rule "voltage +12V_B2B to LO_U clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_B2B' && B.NetName == 'LO_U'"))
+(rule "voltage +12V_B2B to LO_U hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_B2B' && B.NetName == 'LO_U'"))
+(rule "voltage +12V_B2B to LO_V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_B2B' && B.NetName == 'LO_V'"))
+(rule "voltage +12V_B2B to LO_V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_B2B' && B.NetName == 'LO_V'"))
+(rule "voltage +12V_B2B to LO_W clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_B2B' && B.NetName == 'LO_W'"))
+(rule "voltage +12V_B2B to LO_W hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_B2B' && B.NetName == 'LO_W'"))
 (rule "voltage +12V_B2B to VBUS clearance inner"
   (layer inner)
   (constraint clearance (min 0.3mm))
@@ -377,11 +377,11 @@
 (rule "voltage +12V_GD clearance outer"
   (layer outer)
   (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_GD' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GH_U' && B.NetName != 'GH_V' && B.NetName != 'GH_W' && B.NetName != 'GL_U' && B.NetName != 'GL_V' && B.NetName != 'GL_W' && B.NetName != 'GND' && B.NetName != 'VBUS'"))
+  (condition "A.NetName == '+12V_GD' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'HO_U' && B.NetName != 'HO_V' && B.NetName != 'HO_W' && B.NetName != 'LO_U' && B.NetName != 'LO_V' && B.NetName != 'LO_W' && B.NetName != 'VBUS'"))
 (rule "voltage +12V_GD hole outer"
   (layer outer)
   (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_GD' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GH_U' && B.NetName != 'GH_V' && B.NetName != 'GH_W' && B.NetName != 'GL_U' && B.NetName != 'GL_V' && B.NetName != 'GL_W' && B.NetName != 'GND' && B.NetName != 'VBUS'"))
+  (condition "A.NetName == '+12V_GD' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'HO_U' && B.NetName != 'HO_V' && B.NetName != 'HO_W' && B.NetName != 'LO_U' && B.NetName != 'LO_V' && B.NetName != 'LO_W' && B.NetName != 'VBUS'"))
 (rule "voltage +12V_GD to +3V3 clearance outer"
   (layer outer)
   (constraint clearance (min 0.3mm))
@@ -390,54 +390,6 @@
   (layer outer)
   (constraint hole_clearance (min 0.3mm))
   (condition "A.NetName == '+12V_GD' && B.NetName == '+3V3'"))
-(rule "voltage +12V_GD to GH_U clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_GD' && B.NetName == 'GH_U'"))
-(rule "voltage +12V_GD to GH_U hole outer"
-  (layer outer)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_GD' && B.NetName == 'GH_U'"))
-(rule "voltage +12V_GD to GH_V clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_GD' && B.NetName == 'GH_V'"))
-(rule "voltage +12V_GD to GH_V hole outer"
-  (layer outer)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_GD' && B.NetName == 'GH_V'"))
-(rule "voltage +12V_GD to GH_W clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_GD' && B.NetName == 'GH_W'"))
-(rule "voltage +12V_GD to GH_W hole outer"
-  (layer outer)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_GD' && B.NetName == 'GH_W'"))
-(rule "voltage +12V_GD to GL_U clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_GD' && B.NetName == 'GL_U'"))
-(rule "voltage +12V_GD to GL_U hole outer"
-  (layer outer)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_GD' && B.NetName == 'GL_U'"))
-(rule "voltage +12V_GD to GL_V clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_GD' && B.NetName == 'GL_V'"))
-(rule "voltage +12V_GD to GL_V hole outer"
-  (layer outer)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_GD' && B.NetName == 'GL_V'"))
-(rule "voltage +12V_GD to GL_W clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_GD' && B.NetName == 'GL_W'"))
-(rule "voltage +12V_GD to GL_W hole outer"
-  (layer outer)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_GD' && B.NetName == 'GL_W'"))
 (rule "voltage +12V_GD to GND clearance outer"
   (layer outer)
   (constraint clearance (min 0.3mm))
@@ -446,6 +398,54 @@
   (layer outer)
   (constraint hole_clearance (min 0.3mm))
   (condition "A.NetName == '+12V_GD' && B.NetName == 'GND'"))
+(rule "voltage +12V_GD to HO_U clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_GD' && B.NetName == 'HO_U'"))
+(rule "voltage +12V_GD to HO_U hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_GD' && B.NetName == 'HO_U'"))
+(rule "voltage +12V_GD to HO_V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_GD' && B.NetName == 'HO_V'"))
+(rule "voltage +12V_GD to HO_V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_GD' && B.NetName == 'HO_V'"))
+(rule "voltage +12V_GD to HO_W clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_GD' && B.NetName == 'HO_W'"))
+(rule "voltage +12V_GD to HO_W hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_GD' && B.NetName == 'HO_W'"))
+(rule "voltage +12V_GD to LO_U clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_GD' && B.NetName == 'LO_U'"))
+(rule "voltage +12V_GD to LO_U hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_GD' && B.NetName == 'LO_U'"))
+(rule "voltage +12V_GD to LO_V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_GD' && B.NetName == 'LO_V'"))
+(rule "voltage +12V_GD to LO_V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_GD' && B.NetName == 'LO_V'"))
+(rule "voltage +12V_GD to LO_W clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_GD' && B.NetName == 'LO_W'"))
+(rule "voltage +12V_GD to LO_W hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_GD' && B.NetName == 'LO_W'"))
 (rule "voltage +12V_GD to VBUS clearance outer"
   (layer outer)
   (constraint clearance (min 0.3mm))
@@ -457,11 +457,11 @@
 (rule "voltage +12V_GD clearance inner"
   (layer inner)
   (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_GD' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GH_U' && B.NetName != 'GH_V' && B.NetName != 'GH_W' && B.NetName != 'GL_U' && B.NetName != 'GL_V' && B.NetName != 'GL_W' && B.NetName != 'GND' && B.NetName != 'VBUS'"))
+  (condition "A.NetName == '+12V_GD' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'HO_U' && B.NetName != 'HO_V' && B.NetName != 'HO_W' && B.NetName != 'LO_U' && B.NetName != 'LO_V' && B.NetName != 'LO_W' && B.NetName != 'VBUS'"))
 (rule "voltage +12V_GD hole inner"
   (layer inner)
   (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_GD' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GH_U' && B.NetName != 'GH_V' && B.NetName != 'GH_W' && B.NetName != 'GL_U' && B.NetName != 'GL_V' && B.NetName != 'GL_W' && B.NetName != 'GND' && B.NetName != 'VBUS'"))
+  (condition "A.NetName == '+12V_GD' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'HO_U' && B.NetName != 'HO_V' && B.NetName != 'HO_W' && B.NetName != 'LO_U' && B.NetName != 'LO_V' && B.NetName != 'LO_W' && B.NetName != 'VBUS'"))
 (rule "voltage +12V_GD to +3V3 clearance inner"
   (layer inner)
   (constraint clearance (min 0.3mm))
@@ -470,54 +470,6 @@
   (layer inner)
   (constraint hole_clearance (min 0.3mm))
   (condition "A.NetName == '+12V_GD' && B.NetName == '+3V3'"))
-(rule "voltage +12V_GD to GH_U clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_GD' && B.NetName == 'GH_U'"))
-(rule "voltage +12V_GD to GH_U hole inner"
-  (layer inner)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_GD' && B.NetName == 'GH_U'"))
-(rule "voltage +12V_GD to GH_V clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_GD' && B.NetName == 'GH_V'"))
-(rule "voltage +12V_GD to GH_V hole inner"
-  (layer inner)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_GD' && B.NetName == 'GH_V'"))
-(rule "voltage +12V_GD to GH_W clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_GD' && B.NetName == 'GH_W'"))
-(rule "voltage +12V_GD to GH_W hole inner"
-  (layer inner)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_GD' && B.NetName == 'GH_W'"))
-(rule "voltage +12V_GD to GL_U clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_GD' && B.NetName == 'GL_U'"))
-(rule "voltage +12V_GD to GL_U hole inner"
-  (layer inner)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_GD' && B.NetName == 'GL_U'"))
-(rule "voltage +12V_GD to GL_V clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_GD' && B.NetName == 'GL_V'"))
-(rule "voltage +12V_GD to GL_V hole inner"
-  (layer inner)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_GD' && B.NetName == 'GL_V'"))
-(rule "voltage +12V_GD to GL_W clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_GD' && B.NetName == 'GL_W'"))
-(rule "voltage +12V_GD to GL_W hole inner"
-  (layer inner)
-  (constraint hole_clearance (min 0.3mm))
-  (condition "A.NetName == '+12V_GD' && B.NetName == 'GL_W'"))
 (rule "voltage +12V_GD to GND clearance inner"
   (layer inner)
   (constraint clearance (min 0.3mm))
@@ -526,6 +478,54 @@
   (layer inner)
   (constraint hole_clearance (min 0.3mm))
   (condition "A.NetName == '+12V_GD' && B.NetName == 'GND'"))
+(rule "voltage +12V_GD to HO_U clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_GD' && B.NetName == 'HO_U'"))
+(rule "voltage +12V_GD to HO_U hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_GD' && B.NetName == 'HO_U'"))
+(rule "voltage +12V_GD to HO_V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_GD' && B.NetName == 'HO_V'"))
+(rule "voltage +12V_GD to HO_V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_GD' && B.NetName == 'HO_V'"))
+(rule "voltage +12V_GD to HO_W clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_GD' && B.NetName == 'HO_W'"))
+(rule "voltage +12V_GD to HO_W hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_GD' && B.NetName == 'HO_W'"))
+(rule "voltage +12V_GD to LO_U clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_GD' && B.NetName == 'LO_U'"))
+(rule "voltage +12V_GD to LO_U hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_GD' && B.NetName == 'LO_U'"))
+(rule "voltage +12V_GD to LO_V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_GD' && B.NetName == 'LO_V'"))
+(rule "voltage +12V_GD to LO_V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_GD' && B.NetName == 'LO_V'"))
+(rule "voltage +12V_GD to LO_W clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_GD' && B.NetName == 'LO_W'"))
+(rule "voltage +12V_GD to LO_W hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+12V_GD' && B.NetName == 'LO_W'"))
 (rule "voltage +12V_GD to VBUS clearance inner"
   (layer inner)
   (constraint clearance (min 0.3mm))
@@ -537,35 +537,35 @@
 (rule "voltage +3V3 clearance outer"
   (layer outer)
   (constraint clearance (min 0.2mm))
-  (condition "A.NetName == '+3V3' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GH_U' && B.NetName != 'GH_V' && B.NetName != 'GH_W' && B.NetName != 'GL_U' && B.NetName != 'GL_V' && B.NetName != 'GL_W' && B.NetName != 'GND' && B.NetName != 'VBUS'"))
-(rule "voltage +3V3 to GH_U clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == '+3V3' && B.NetName == 'GH_U'"))
-(rule "voltage +3V3 to GH_V clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == '+3V3' && B.NetName == 'GH_V'"))
-(rule "voltage +3V3 to GH_W clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == '+3V3' && B.NetName == 'GH_W'"))
-(rule "voltage +3V3 to GL_U clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == '+3V3' && B.NetName == 'GL_U'"))
-(rule "voltage +3V3 to GL_V clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == '+3V3' && B.NetName == 'GL_V'"))
-(rule "voltage +3V3 to GL_W clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == '+3V3' && B.NetName == 'GL_W'"))
+  (condition "A.NetName == '+3V3' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'HO_U' && B.NetName != 'HO_V' && B.NetName != 'HO_W' && B.NetName != 'LO_U' && B.NetName != 'LO_V' && B.NetName != 'LO_W' && B.NetName != 'VBUS'"))
 (rule "voltage +3V3 to GND clearance outer"
   (layer outer)
   (constraint clearance (min 0.2mm))
   (condition "A.NetName == '+3V3' && B.NetName == 'GND'"))
+(rule "voltage +3V3 to HO_U clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'HO_U'"))
+(rule "voltage +3V3 to HO_V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'HO_V'"))
+(rule "voltage +3V3 to HO_W clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'HO_W'"))
+(rule "voltage +3V3 to LO_U clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'LO_U'"))
+(rule "voltage +3V3 to LO_V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'LO_V'"))
+(rule "voltage +3V3 to LO_W clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'LO_W'"))
 (rule "voltage +3V3 to VBUS clearance outer"
   (layer outer)
   (constraint clearance (min 0.2mm))
@@ -573,139 +573,67 @@
 (rule "voltage +3V3 clearance inner"
   (layer inner)
   (constraint clearance (min 0.2mm))
-  (condition "A.NetName == '+3V3' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GH_U' && B.NetName != 'GH_V' && B.NetName != 'GH_W' && B.NetName != 'GL_U' && B.NetName != 'GL_V' && B.NetName != 'GL_W' && B.NetName != 'GND' && B.NetName != 'VBUS'"))
-(rule "voltage +3V3 to GH_U clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == '+3V3' && B.NetName == 'GH_U'"))
-(rule "voltage +3V3 to GH_V clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == '+3V3' && B.NetName == 'GH_V'"))
-(rule "voltage +3V3 to GH_W clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == '+3V3' && B.NetName == 'GH_W'"))
-(rule "voltage +3V3 to GL_U clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == '+3V3' && B.NetName == 'GL_U'"))
-(rule "voltage +3V3 to GL_V clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == '+3V3' && B.NetName == 'GL_V'"))
-(rule "voltage +3V3 to GL_W clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == '+3V3' && B.NetName == 'GL_W'"))
+  (condition "A.NetName == '+3V3' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'HO_U' && B.NetName != 'HO_V' && B.NetName != 'HO_W' && B.NetName != 'LO_U' && B.NetName != 'LO_V' && B.NetName != 'LO_W' && B.NetName != 'VBUS'"))
 (rule "voltage +3V3 to GND clearance inner"
   (layer inner)
   (constraint clearance (min 0.2mm))
   (condition "A.NetName == '+3V3' && B.NetName == 'GND'"))
+(rule "voltage +3V3 to HO_U clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'HO_U'"))
+(rule "voltage +3V3 to HO_V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'HO_V'"))
+(rule "voltage +3V3 to HO_W clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'HO_W'"))
+(rule "voltage +3V3 to LO_U clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'LO_U'"))
+(rule "voltage +3V3 to LO_V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'LO_V'"))
+(rule "voltage +3V3 to LO_W clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'LO_W'"))
 (rule "voltage +3V3 to VBUS clearance inner"
   (layer inner)
   (constraint clearance (min 0.2mm))
   (condition "A.NetName == '+3V3' && B.NetName == 'VBUS'"))
-(rule "voltage GH_U to GND clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == 'GH_U' && B.NetName == 'GND'"))
-(rule "voltage GH_U to VBUS clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == 'GH_U' && B.NetName == 'VBUS'"))
-(rule "voltage GH_U to GND clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == 'GH_U' && B.NetName == 'GND'"))
-(rule "voltage GH_U to VBUS clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == 'GH_U' && B.NetName == 'VBUS'"))
-(rule "voltage GH_V to GND clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == 'GH_V' && B.NetName == 'GND'"))
-(rule "voltage GH_V to VBUS clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == 'GH_V' && B.NetName == 'VBUS'"))
-(rule "voltage GH_V to GND clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == 'GH_V' && B.NetName == 'GND'"))
-(rule "voltage GH_V to VBUS clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == 'GH_V' && B.NetName == 'VBUS'"))
-(rule "voltage GH_W to GND clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == 'GH_W' && B.NetName == 'GND'"))
-(rule "voltage GH_W to VBUS clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == 'GH_W' && B.NetName == 'VBUS'"))
-(rule "voltage GH_W to GND clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == 'GH_W' && B.NetName == 'GND'"))
-(rule "voltage GH_W to VBUS clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == 'GH_W' && B.NetName == 'VBUS'"))
-(rule "voltage GL_U to GND clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == 'GL_U' && B.NetName == 'GND'"))
-(rule "voltage GL_U to VBUS clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == 'GL_U' && B.NetName == 'VBUS'"))
-(rule "voltage GL_U to GND clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == 'GL_U' && B.NetName == 'GND'"))
-(rule "voltage GL_U to VBUS clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == 'GL_U' && B.NetName == 'VBUS'"))
-(rule "voltage GL_V to GND clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == 'GL_V' && B.NetName == 'GND'"))
-(rule "voltage GL_V to VBUS clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == 'GL_V' && B.NetName == 'VBUS'"))
-(rule "voltage GL_V to GND clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == 'GL_V' && B.NetName == 'GND'"))
-(rule "voltage GL_V to VBUS clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == 'GL_V' && B.NetName == 'VBUS'"))
-(rule "voltage GL_W to GND clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == 'GL_W' && B.NetName == 'GND'"))
-(rule "voltage GL_W to VBUS clearance outer"
-  (layer outer)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == 'GL_W' && B.NetName == 'VBUS'"))
-(rule "voltage GL_W to GND clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == 'GL_W' && B.NetName == 'GND'"))
-(rule "voltage GL_W to VBUS clearance inner"
-  (layer inner)
-  (constraint clearance (min 0.2mm))
-  (condition "A.NetName == 'GL_W' && B.NetName == 'VBUS'"))
 (rule "voltage GND clearance outer"
   (layer outer)
   (constraint clearance (min 0.2mm))
-  (condition "A.NetName == 'GND' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GH_U' && B.NetName != 'GH_V' && B.NetName != 'GH_W' && B.NetName != 'GL_U' && B.NetName != 'GL_V' && B.NetName != 'GL_W' && B.NetName != 'GND' && B.NetName != 'VBUS'"))
+  (condition "A.NetName == 'GND' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'HO_U' && B.NetName != 'HO_V' && B.NetName != 'HO_W' && B.NetName != 'LO_U' && B.NetName != 'LO_V' && B.NetName != 'LO_W' && B.NetName != 'VBUS'"))
+(rule "voltage GND to HO_U clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'HO_U'"))
+(rule "voltage GND to HO_V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'HO_V'"))
+(rule "voltage GND to HO_W clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'HO_W'"))
+(rule "voltage GND to LO_U clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'LO_U'"))
+(rule "voltage GND to LO_V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'LO_V'"))
+(rule "voltage GND to LO_W clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'LO_W'"))
 (rule "voltage GND to VBUS clearance outer"
   (layer outer)
   (constraint clearance (min 0.2mm))
@@ -713,16 +641,88 @@
 (rule "voltage GND clearance inner"
   (layer inner)
   (constraint clearance (min 0.2mm))
-  (condition "A.NetName == 'GND' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GH_U' && B.NetName != 'GH_V' && B.NetName != 'GH_W' && B.NetName != 'GL_U' && B.NetName != 'GL_V' && B.NetName != 'GL_W' && B.NetName != 'GND' && B.NetName != 'VBUS'"))
+  (condition "A.NetName == 'GND' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'HO_U' && B.NetName != 'HO_V' && B.NetName != 'HO_W' && B.NetName != 'LO_U' && B.NetName != 'LO_V' && B.NetName != 'LO_W' && B.NetName != 'VBUS'"))
+(rule "voltage GND to HO_U clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'HO_U'"))
+(rule "voltage GND to HO_V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'HO_V'"))
+(rule "voltage GND to HO_W clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'HO_W'"))
+(rule "voltage GND to LO_U clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'LO_U'"))
+(rule "voltage GND to LO_V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'LO_V'"))
+(rule "voltage GND to LO_W clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'LO_W'"))
 (rule "voltage GND to VBUS clearance inner"
   (layer inner)
   (constraint clearance (min 0.2mm))
   (condition "A.NetName == 'GND' && B.NetName == 'VBUS'"))
+(rule "voltage HO_U to VBUS clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'HO_U' && B.NetName == 'VBUS'"))
+(rule "voltage HO_U to VBUS clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'HO_U' && B.NetName == 'VBUS'"))
+(rule "voltage HO_V to VBUS clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'HO_V' && B.NetName == 'VBUS'"))
+(rule "voltage HO_V to VBUS clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'HO_V' && B.NetName == 'VBUS'"))
+(rule "voltage HO_W to VBUS clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'HO_W' && B.NetName == 'VBUS'"))
+(rule "voltage HO_W to VBUS clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'HO_W' && B.NetName == 'VBUS'"))
+(rule "voltage LO_U to VBUS clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'LO_U' && B.NetName == 'VBUS'"))
+(rule "voltage LO_U to VBUS clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'LO_U' && B.NetName == 'VBUS'"))
+(rule "voltage LO_V to VBUS clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'LO_V' && B.NetName == 'VBUS'"))
+(rule "voltage LO_V to VBUS clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'LO_V' && B.NetName == 'VBUS'"))
+(rule "voltage LO_W to VBUS clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'LO_W' && B.NetName == 'VBUS'"))
+(rule "voltage LO_W to VBUS clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'LO_W' && B.NetName == 'VBUS'"))
 (rule "voltage VBUS clearance outer"
   (layer outer)
   (constraint clearance (min 0.2mm))
-  (condition "A.NetName == 'VBUS' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GH_U' && B.NetName != 'GH_V' && B.NetName != 'GH_W' && B.NetName != 'GL_U' && B.NetName != 'GL_V' && B.NetName != 'GL_W' && B.NetName != 'GND' && B.NetName != 'VBUS'"))
+  (condition "A.NetName == 'VBUS' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'HO_U' && B.NetName != 'HO_V' && B.NetName != 'HO_W' && B.NetName != 'LO_U' && B.NetName != 'LO_V' && B.NetName != 'LO_W' && B.NetName != 'VBUS'"))
 (rule "voltage VBUS clearance inner"
   (layer inner)
   (constraint clearance (min 0.2mm))
-  (condition "A.NetName == 'VBUS' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GH_U' && B.NetName != 'GH_V' && B.NetName != 'GH_W' && B.NetName != 'GL_U' && B.NetName != 'GL_V' && B.NetName != 'GL_W' && B.NetName != 'GND' && B.NetName != 'VBUS'"))
+  (condition "A.NetName == 'VBUS' && B.NetName != '+12V' && B.NetName != '+12V_B2B' && B.NetName != '+12V_GD' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'HO_U' && B.NetName != 'HO_V' && B.NetName != 'HO_W' && B.NetName != 'LO_U' && B.NetName != 'LO_V' && B.NetName != 'LO_W' && B.NetName != 'VBUS'"))
