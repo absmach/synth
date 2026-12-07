@@ -15,9 +15,9 @@ copper past it but its feed, and the 50 ohm width is computed from JLC's
 published JLC04161H-3313 stackup and is the width the exported net class and
 every routed feed track use. Nothing has been fabricated, powered or
 RF-measured, the antenna match is the datasheet's evaluation-board start
-point and needs VNA tuning, the other passives are generic lines with no
-MPN, and the RF, USB and fabrication review gates are open. The seven Murata
-RF, crystal and decoupling parts are reviewed against their datasheets
+point and needs VNA tuning (`C_AM2` stays DNP until then), and the RF, USB
+and fabrication review gates are open. Every populated part has a sourced,
+reviewed MPN, and the component review is signed off by rodneyosodo
 (QUALIFICATION.md, Parts). `qualification.json` keeps `qualified: false`.
 Do not order this revision as a qualified design.
 
@@ -70,7 +70,6 @@ the per-part datasheet review: [`QUALIFICATION.md`](QUALIFICATION.md).
 - Fabrication: no JLC quote yet confirms 4-layer filled, capped vias (POFV)
   or the JLC04161H-3313 stackup with impedance control; the 50 ohm width
   depends on the stackup.
-- Parts: the seven Murata RF, crystal and NP0 parts in
-  `reproduce/user-registry/` need review against their datasheets; the
-  other generic passives carry no MPN (see QUALIFICATION.md).
+- Parts: `C_AM2` (antenna pi shunt) stays DNP until VNA tuning sets its
+  value; then it needs a C0G part like `C_AM1`.
 - Firmware, bring-up, current consumption, USB enumeration, sensor accuracy.

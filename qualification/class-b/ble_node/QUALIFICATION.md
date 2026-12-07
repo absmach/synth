@@ -31,7 +31,7 @@ Nothing has been fabricated, powered or RF-measured.
   --refill-zones --schematic-parity` and `kicad-cli sch erc --severity-all`
   on that export; the images use `kicad-cli pcb render` and
   `sch export pdf`, as `class-b/rtd-afe/check.sh` does.
-- Evidence verdict `READY`, design hash `b46c73aeca273556…`
+- Evidence verdict `READY`, design hash `a4447731be7ebbc1…`
   (`reports/evidence.json`). `kicad/` holds the routed board as exported,
   with the 3D model paths rewritten to `${KICAD10_3DMODEL_DIR}` so it opens on
   other machines. `SHA256SUMS` covers every file here.
@@ -258,8 +258,23 @@ stock-footprint silk as the U2 `silk_to_pad` findings.
 | C_DEC5 | Murata GRM1555C1H821JA01J (LCSC C2169145) | 820 pF +/-5 %, C0G, 50 V, 0402 | MPN chosen; reviewed 2026-12-07 |
 | L_RF1 | Murata LQG15HS4N7B02D (LCSC C162543) | 4.7 nH +/-0.1 nH (+/-2.1 %), multilayer high-frequency, 0402 | MPN chosen; reviewed 2026-12-07 |
 | L_AM1 | Murata LQG15HS5N6B02D (LCSC C162545) | 5.6 nH +/-0.1 nH (+/-1.8 %), multilayer high-frequency, 0402 | MPN chosen; reviewed 2026-12-07 |
-| C_AM2 | generic 0402, DNP | value set by VNA tuning | open |
-| other R/C | generic 0402/0603/0805 | values per Nordic table and LP5907/BME280 datasheets; no MPN | open for sourcing |
+| C_AM2 | generic 0402 footprint, **DNP** (`dnp` in the source, excluded from the BOM and CPL) | value set by VNA tuning | DNP until tuning |
+| C_VDD_A22, C_VDD_AD14, C_VDD_AD23, C_DEC1 | Samsung CL05B104KO5NNNC (LCSC C1525) | 100 nF +/-10 %, X7R, 16 V, 0402; VDD_NRF 3.3 V and DEC1 0.9 V | sourced; reviewed 2026-12-07 |
+| C_SENS, C_RESET | Samsung CL10B104KB8NNNC (LCSC C1591) | 100 nF +/-10 %, X7R, 50 V, 0603; 3.3 V | sourced; reviewed 2026-12-07 |
+| C_LDO_IN, C_LDO_OUT, C_VDD_B1, C_DEC4 | Samsung CL10A105KB8NNNC (LCSC C15849) | 1 uF +/-10 %, X5R, 50 V, 0603; VBUS 5 V at most | sourced; reviewed 2026-12-07 |
+| C_NRF_VBUS, C_DECUSB, C_VDD_W1 | Samsung CL10A475KO8NNNC (LCSC C19666) | 4.7 uF +/-10 %, X5R, 16 V, 0603; VBUS 5 V at most (3.2x margin); X5R DC bias lowers the effective value on VBUS, accepted for bulk decoupling | sourced; reviewed 2026-12-07 |
+| C_VBUS | Samsung CL21A106KAYNNNE (LCSC C15850) | 10 uF +/-10 %, X5R, 25 V, 0805; VBUS 5 V | sourced; reviewed 2026-12-07 |
+| R_RESET | UNI-ROYAL 0603WAF1002T5E (LCSC C25804) | 10 kohm +/-1 %, 100 mW, 0603 | sourced; reviewed 2026-12-07 |
+| R_I2C_SCL, R_I2C_SDA | UNI-ROYAL 0603WAF4701T5E (LCSC C23162) | 4.7 kohm +/-1 %, 100 mW, 0603 | sourced; reviewed 2026-12-07 |
+| R_CC1, R_CC2 | UNI-ROYAL 0603WAF5101T5E (LCSC C23186) | 5.1 kohm +/-1 %, 100 mW, 0603; inside Type-C's 5.1 kohm +/-20 % Rd | sourced; reviewed 2026-12-07 |
+
+The populated generic passives now name these parts through package
+registry entries in `reproduce/user-registry/` (`c_samsung_*`,
+`r_uniroyal_*`), each with `reviewed_by = "rodneyosodo"`. Each was checked
+against its LCSC listing and the manufacturer's part-numbering scheme (size,
+dielectric, value, tolerance and voltage codes), and its rail against the
+rating. All are two-terminal and non-polar on KiCad's stock IPC-7351 lands,
+the same footprints the generic parts used, so the route is unchanged.
 
 The seven Murata parts live in `reproduce/user-registry/` with
 `reviewed_by = "rodneyosodo"`, `reviewed_at = "2026-12-07"`. Each was checked

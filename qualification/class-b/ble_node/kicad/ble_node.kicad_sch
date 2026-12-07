@@ -5905,7 +5905,7 @@
 		)
 		(property
 			"Datasheet"
-			""
+			"https://www.lcsc.com/datasheet/C23186.pdf"
 			(at 488.95 208.28 0)
 			(effects
 				(font
@@ -5916,7 +5916,7 @@
 		)
 		(property
 			"MPN"
-			""
+			"0603WAF5101T5E"
 			(at 488.95 208.28 0)
 			(effects
 				(font
@@ -5927,7 +5927,7 @@
 		)
 		(property
 			"LCSC"
-			""
+			"C23186"
 			(at 488.95 208.28 0)
 			(effects
 				(font
@@ -5979,7 +5979,7 @@
 		)
 		(property
 			"Datasheet"
-			""
+			"https://www.lcsc.com/datasheet/C23186.pdf"
 			(at 488.95 260.35 0)
 			(effects
 				(font
@@ -5990,7 +5990,7 @@
 		)
 		(property
 			"MPN"
-			""
+			"0603WAF5101T5E"
 			(at 488.95 260.35 0)
 			(effects
 				(font
@@ -6001,7 +6001,7 @@
 		)
 		(property
 			"LCSC"
-			""
+			"C23186"
 			(at 488.95 260.35 0)
 			(effects
 				(font
@@ -6127,7 +6127,7 @@
 		)
 		(property
 			"Datasheet"
-			""
+			"https://www.lcsc.com/datasheet/C15850.pdf"
 			(at 508 273.05 0)
 			(effects
 				(font
@@ -6138,7 +6138,7 @@
 		)
 		(property
 			"MPN"
-			""
+			"CL21A106KAYNNNE"
 			(at 508 273.05 0)
 			(effects
 				(font
@@ -6149,7 +6149,7 @@
 		)
 		(property
 			"LCSC"
-			""
+			"C15850"
 			(at 508 273.05 0)
 			(effects
 				(font
@@ -6201,7 +6201,7 @@
 		)
 		(property
 			"Datasheet"
-			""
+			"https://www.lcsc.com/datasheet/C15849.pdf"
 			(at 441.96 337.82 0)
 			(effects
 				(font
@@ -6212,7 +6212,7 @@
 		)
 		(property
 			"MPN"
-			""
+			"CL10A105KB8NNNC"
 			(at 441.96 337.82 0)
 			(effects
 				(font
@@ -6223,7 +6223,7 @@
 		)
 		(property
 			"LCSC"
-			""
+			"C15849"
 			(at 441.96 337.82 0)
 			(effects
 				(font
@@ -6235,7 +6235,7 @@
 	)
 	(symbol
 		(lib_id "Device:C")
-		(at 529.59 273.05 0)
+		(at 535.94 273.05 0)
 		(unit 1)
 		(in_bom yes)
 		(on_board yes)
@@ -6243,7 +6243,7 @@
 		(property
 			"Reference"
 			"C_LDO_OUT"
-			(at 534.13 271.78 0)
+			(at 540.48 271.78 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6254,7 +6254,7 @@
 		(property
 			"Value"
 			"1uF"
-			(at 534.13 274.32 0)
+			(at 540.48 274.32 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6265,7 +6265,7 @@
 		(property
 			"Footprint"
 			"Capacitor_SMD:C_0603_1608Metric"
-			(at 529.59 273.05 0)
+			(at 535.94 273.05 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6275,8 +6275,8 @@
 		)
 		(property
 			"Datasheet"
-			""
-			(at 529.59 273.05 0)
+			"https://www.lcsc.com/datasheet/C15849.pdf"
+			(at 535.94 273.05 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6286,8 +6286,8 @@
 		)
 		(property
 			"MPN"
-			""
-			(at 529.59 273.05 0)
+			"CL10A105KB8NNNC"
+			(at 535.94 273.05 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6297,8 +6297,8 @@
 		)
 		(property
 			"LCSC"
-			""
-			(at 529.59 273.05 0)
+			"C15849"
+			(at 535.94 273.05 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6584,7 +6584,7 @@
 		)
 		(property
 			"Datasheet"
-			""
+			"https://www.lcsc.com/datasheet/C15849.pdf"
 			(at 118.11 265.43 0)
 			(effects
 				(font
@@ -6595,7 +6595,7 @@
 		)
 		(property
 			"MPN"
-			""
+			"CL10A105KB8NNNC"
 			(at 118.11 265.43 0)
 			(effects
 				(font
@@ -6606,7 +6606,7 @@
 		)
 		(property
 			"LCSC"
-			""
+			"C15849"
 			(at 118.11 265.43 0)
 			(effects
 				(font
@@ -6618,7 +6618,7 @@
 	)
 	(symbol
 		(lib_id "Device:C")
-		(at 140.97 265.43 0)
+		(at 146.05 265.43 0)
 		(unit 1)
 		(in_bom yes)
 		(on_board yes)
@@ -6626,7 +6626,7 @@
 		(property
 			"Reference"
 			"C_VDD_A22"
-			(at 145.51 264.16 0)
+			(at 150.59 264.16 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6637,7 +6637,7 @@
 		(property
 			"Value"
 			"100nF"
-			(at 145.51 266.7 0)
+			(at 150.59 266.7 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6648,7 +6648,7 @@
 		(property
 			"Footprint"
 			"Capacitor_SMD:C_0402_1005Metric"
-			(at 140.97 265.43 0)
+			(at 146.05 265.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6658,8 +6658,8 @@
 		)
 		(property
 			"Datasheet"
-			""
-			(at 140.97 265.43 0)
+			"https://www.lcsc.com/datasheet/C1525.pdf"
+			(at 146.05 265.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6669,8 +6669,8 @@
 		)
 		(property
 			"MPN"
-			""
-			(at 140.97 265.43 0)
+			"CL05B104KO5NNNC"
+			(at 146.05 265.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6680,8 +6680,8 @@
 		)
 		(property
 			"LCSC"
-			""
-			(at 140.97 265.43 0)
+			"C1525"
+			(at 146.05 265.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6692,7 +6692,7 @@
 	)
 	(symbol
 		(lib_id "Device:C")
-		(at 162.56 265.43 0)
+		(at 173.99 265.43 0)
 		(unit 1)
 		(in_bom yes)
 		(on_board yes)
@@ -6700,7 +6700,7 @@
 		(property
 			"Reference"
 			"C_VDD_AD23"
-			(at 167.1 264.16 0)
+			(at 178.53 264.16 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6711,7 +6711,7 @@
 		(property
 			"Value"
 			"100nF"
-			(at 167.1 266.7 0)
+			(at 178.53 266.7 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6722,7 +6722,7 @@
 		(property
 			"Footprint"
 			"Capacitor_SMD:C_0402_1005Metric"
-			(at 162.56 265.43 0)
+			(at 173.99 265.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6732,8 +6732,8 @@
 		)
 		(property
 			"Datasheet"
-			""
-			(at 162.56 265.43 0)
+			"https://www.lcsc.com/datasheet/C1525.pdf"
+			(at 173.99 265.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6743,8 +6743,8 @@
 		)
 		(property
 			"MPN"
-			""
-			(at 162.56 265.43 0)
+			"CL05B104KO5NNNC"
+			(at 173.99 265.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6754,8 +6754,8 @@
 		)
 		(property
 			"LCSC"
-			""
-			(at 162.56 265.43 0)
+			"C1525"
+			(at 173.99 265.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6766,7 +6766,7 @@
 	)
 	(symbol
 		(lib_id "Device:C")
-		(at 185.42 265.43 0)
+		(at 201.93 265.43 0)
 		(unit 1)
 		(in_bom yes)
 		(on_board yes)
@@ -6774,7 +6774,7 @@
 		(property
 			"Reference"
 			"C_VDD_AD14"
-			(at 189.96 264.16 0)
+			(at 206.47 264.16 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6785,7 +6785,7 @@
 		(property
 			"Value"
 			"100nF"
-			(at 189.96 266.7 0)
+			(at 206.47 266.7 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6796,7 +6796,7 @@
 		(property
 			"Footprint"
 			"Capacitor_SMD:C_0402_1005Metric"
-			(at 185.42 265.43 0)
+			(at 201.93 265.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6806,8 +6806,8 @@
 		)
 		(property
 			"Datasheet"
-			""
-			(at 185.42 265.43 0)
+			"https://www.lcsc.com/datasheet/C1525.pdf"
+			(at 201.93 265.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6817,8 +6817,8 @@
 		)
 		(property
 			"MPN"
-			""
-			(at 185.42 265.43 0)
+			"CL05B104KO5NNNC"
+			(at 201.93 265.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6828,8 +6828,8 @@
 		)
 		(property
 			"LCSC"
-			""
-			(at 185.42 265.43 0)
+			"C1525"
+			(at 201.93 265.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6840,7 +6840,7 @@
 	)
 	(symbol
 		(lib_id "Device:C")
-		(at 207.01 265.43 0)
+		(at 229.87 265.43 0)
 		(unit 1)
 		(in_bom yes)
 		(on_board yes)
@@ -6848,7 +6848,7 @@
 		(property
 			"Reference"
 			"C_VDD_W1"
-			(at 211.55 264.16 0)
+			(at 234.41 264.16 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6859,7 +6859,7 @@
 		(property
 			"Value"
 			"4.7uF"
-			(at 211.55 266.7 0)
+			(at 234.41 266.7 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6870,7 +6870,7 @@
 		(property
 			"Footprint"
 			"Capacitor_SMD:C_0603_1608Metric"
-			(at 207.01 265.43 0)
+			(at 229.87 265.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6880,8 +6880,8 @@
 		)
 		(property
 			"Datasheet"
-			""
-			(at 207.01 265.43 0)
+			"https://www.lcsc.com/datasheet/C19666.pdf"
+			(at 229.87 265.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6891,8 +6891,8 @@
 		)
 		(property
 			"MPN"
-			""
-			(at 207.01 265.43 0)
+			"CL10A475KO8NNNC"
+			(at 229.87 265.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6902,8 +6902,8 @@
 		)
 		(property
 			"LCSC"
-			""
-			(at 207.01 265.43 0)
+			"C19666"
+			(at 229.87 265.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -6954,7 +6954,7 @@
 		)
 		(property
 			"Datasheet"
-			""
+			"https://www.lcsc.com/datasheet/C1525.pdf"
 			(at 187.96 127 0)
 			(effects
 				(font
@@ -6965,7 +6965,7 @@
 		)
 		(property
 			"MPN"
-			""
+			"CL05B104KO5NNNC"
 			(at 187.96 127 0)
 			(effects
 				(font
@@ -6976,7 +6976,7 @@
 		)
 		(property
 			"LCSC"
-			""
+			"C1525"
 			(at 187.96 127 0)
 			(effects
 				(font
@@ -7102,7 +7102,7 @@
 		)
 		(property
 			"Datasheet"
-			""
+			"https://www.lcsc.com/datasheet/C15849.pdf"
 			(at 276.86 127 0)
 			(effects
 				(font
@@ -7113,7 +7113,7 @@
 		)
 		(property
 			"MPN"
-			""
+			"CL10A105KB8NNNC"
 			(at 276.86 127 0)
 			(effects
 				(font
@@ -7124,7 +7124,7 @@
 		)
 		(property
 			"LCSC"
-			""
+			"C15849"
 			(at 276.86 127 0)
 			(effects
 				(font
@@ -7250,7 +7250,7 @@
 		)
 		(property
 			"Datasheet"
-			""
+			"https://www.lcsc.com/datasheet/C19666.pdf"
 			(at 367.03 127 0)
 			(effects
 				(font
@@ -7261,7 +7261,7 @@
 		)
 		(property
 			"MPN"
-			""
+			"CL10A475KO8NNNC"
 			(at 367.03 127 0)
 			(effects
 				(font
@@ -7272,7 +7272,7 @@
 		)
 		(property
 			"LCSC"
-			""
+			"C19666"
 			(at 367.03 127 0)
 			(effects
 				(font
@@ -7284,7 +7284,7 @@
 	)
 	(symbol
 		(lib_id "Device:C")
-		(at 229.87 265.43 0)
+		(at 257.81 265.43 0)
 		(unit 1)
 		(in_bom yes)
 		(on_board yes)
@@ -7292,7 +7292,7 @@
 		(property
 			"Reference"
 			"C_NRF_VBUS"
-			(at 234.41 264.16 0)
+			(at 262.35 264.16 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7303,7 +7303,7 @@
 		(property
 			"Value"
 			"4.7uF"
-			(at 234.41 266.7 0)
+			(at 262.35 266.7 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7314,7 +7314,7 @@
 		(property
 			"Footprint"
 			"Capacitor_SMD:C_0603_1608Metric"
-			(at 229.87 265.43 0)
+			(at 257.81 265.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7324,8 +7324,8 @@
 		)
 		(property
 			"Datasheet"
-			""
-			(at 229.87 265.43 0)
+			"https://www.lcsc.com/datasheet/C19666.pdf"
+			(at 257.81 265.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7335,8 +7335,8 @@
 		)
 		(property
 			"MPN"
-			""
-			(at 229.87 265.43 0)
+			"CL10A475KO8NNNC"
+			(at 257.81 265.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7346,8 +7346,8 @@
 		)
 		(property
 			"LCSC"
-			""
-			(at 229.87 265.43 0)
+			"C19666"
+			(at 257.81 265.43 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -7398,7 +7398,7 @@
 		)
 		(property
 			"Datasheet"
-			""
+			"https://www.lcsc.com/datasheet/C25804.pdf"
 			(at 45.72 95.25 0)
 			(effects
 				(font
@@ -7409,7 +7409,7 @@
 		)
 		(property
 			"MPN"
-			""
+			"0603WAF1002T5E"
 			(at 45.72 95.25 0)
 			(effects
 				(font
@@ -7420,7 +7420,7 @@
 		)
 		(property
 			"LCSC"
-			""
+			"C25804"
 			(at 45.72 95.25 0)
 			(effects
 				(font
@@ -7546,7 +7546,7 @@
 		)
 		(property
 			"Datasheet"
-			""
+			"https://www.lcsc.com/datasheet/C1591.pdf"
 			(at 45.72 157.48 0)
 			(effects
 				(font
@@ -7557,7 +7557,7 @@
 		)
 		(property
 			"MPN"
-			""
+			"CL10B104KB8NNNC"
 			(at 45.72 157.48 0)
 			(effects
 				(font
@@ -7568,7 +7568,7 @@
 		)
 		(property
 			"LCSC"
-			""
+			"C1591"
 			(at 45.72 157.48 0)
 			(effects
 				(font
@@ -8436,7 +8436,7 @@
 		)
 		(property
 			"Datasheet"
-			""
+			"https://www.lcsc.com/datasheet/C1591.pdf"
 			(at 523.24 87.63 0)
 			(effects
 				(font
@@ -8447,7 +8447,7 @@
 		)
 		(property
 			"MPN"
-			""
+			"CL10B104KB8NNNC"
 			(at 523.24 87.63 0)
 			(effects
 				(font
@@ -8458,7 +8458,7 @@
 		)
 		(property
 			"LCSC"
-			""
+			"C1591"
 			(at 523.24 87.63 0)
 			(effects
 				(font
@@ -8510,7 +8510,7 @@
 		)
 		(property
 			"Datasheet"
-			""
+			"https://www.lcsc.com/datasheet/C23162.pdf"
 			(at 552.45 33.02 0)
 			(effects
 				(font
@@ -8521,7 +8521,7 @@
 		)
 		(property
 			"MPN"
-			""
+			"0603WAF4701T5E"
 			(at 552.45 33.02 0)
 			(effects
 				(font
@@ -8532,7 +8532,7 @@
 		)
 		(property
 			"LCSC"
-			""
+			"C23162"
 			(at 552.45 33.02 0)
 			(effects
 				(font
@@ -8584,7 +8584,7 @@
 		)
 		(property
 			"Datasheet"
-			""
+			"https://www.lcsc.com/datasheet/C23162.pdf"
 			(at 552.45 71.12 0)
 			(effects
 				(font
@@ -8595,7 +8595,7 @@
 		)
 		(property
 			"MPN"
-			""
+			"0603WAF4701T5E"
 			(at 552.45 71.12 0)
 			(effects
 				(font
@@ -8606,7 +8606,7 @@
 		)
 		(property
 			"LCSC"
-			""
+			"C23162"
 			(at 552.45 71.12 0)
 			(effects
 				(font
@@ -9318,8 +9318,8 @@
 	)
 	(wire
 		(pts
-			(xy 229.87 261.62)
-			(xy 229.87 259.08)
+			(xy 257.81 261.62)
+			(xy 257.81 259.08)
 		)
 		(stroke
 			(width 0)
@@ -9329,7 +9329,7 @@
 	)
 	(symbol
 		(lib_id "power:VBUS")
-		(at 229.87 259.08 0)
+		(at 257.81 259.08 0)
 		(unit 1)
 		(in_bom no)
 		(on_board no)
@@ -9337,7 +9337,7 @@
 		(property
 			"Reference"
 			"#PWR2730"
-			(at 229.87 259.08 0)
+			(at 257.81 259.08 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -9348,7 +9348,7 @@
 		(property
 			"Value"
 			"VBUS"
-			(at 229.87 255.27 0)
+			(at 257.81 255.27 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -9681,8 +9681,8 @@
 	)
 	(wire
 		(pts
-			(xy 529.59 276.86)
-			(xy 529.59 279.4)
+			(xy 535.94 276.86)
+			(xy 535.94 279.4)
 		)
 		(stroke
 			(width 0)
@@ -9692,7 +9692,7 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 529.59 279.4 0)
+		(at 535.94 279.4 0)
 		(unit 1)
 		(in_bom no)
 		(on_board no)
@@ -9700,7 +9700,7 @@
 		(property
 			"Reference"
 			"#PWR8938"
-			(at 529.59 279.4 0)
+			(at 535.94 279.4 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -9711,7 +9711,7 @@
 		(property
 			"Value"
 			"GND"
-			(at 529.59 283.21 0)
+			(at 535.94 283.21 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -10067,8 +10067,8 @@
 	)
 	(wire
 		(pts
-			(xy 140.97 269.24)
-			(xy 140.97 271.78)
+			(xy 146.05 269.24)
+			(xy 146.05 271.78)
 		)
 		(stroke
 			(width 0)
@@ -10078,7 +10078,7 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 140.97 271.78 0)
+		(at 146.05 271.78 0)
 		(unit 1)
 		(in_bom no)
 		(on_board no)
@@ -10086,7 +10086,7 @@
 		(property
 			"Reference"
 			"#PWR6369"
-			(at 140.97 271.78 0)
+			(at 146.05 271.78 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -10097,7 +10097,7 @@
 		(property
 			"Value"
 			"GND"
-			(at 140.97 275.59 0)
+			(at 146.05 275.59 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -10107,8 +10107,8 @@
 	)
 	(wire
 		(pts
-			(xy 162.56 269.24)
-			(xy 162.56 271.78)
+			(xy 173.99 269.24)
+			(xy 173.99 271.78)
 		)
 		(stroke
 			(width 0)
@@ -10118,7 +10118,7 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 162.56 271.78 0)
+		(at 173.99 271.78 0)
 		(unit 1)
 		(in_bom no)
 		(on_board no)
@@ -10126,7 +10126,7 @@
 		(property
 			"Reference"
 			"#PWR2184"
-			(at 162.56 271.78 0)
+			(at 173.99 271.78 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -10137,7 +10137,7 @@
 		(property
 			"Value"
 			"GND"
-			(at 162.56 275.59 0)
+			(at 173.99 275.59 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -10147,8 +10147,8 @@
 	)
 	(wire
 		(pts
-			(xy 185.42 269.24)
-			(xy 185.42 271.78)
+			(xy 201.93 269.24)
+			(xy 201.93 271.78)
 		)
 		(stroke
 			(width 0)
@@ -10158,7 +10158,7 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 185.42 271.78 0)
+		(at 201.93 271.78 0)
 		(unit 1)
 		(in_bom no)
 		(on_board no)
@@ -10166,7 +10166,7 @@
 		(property
 			"Reference"
 			"#PWR3806"
-			(at 185.42 271.78 0)
+			(at 201.93 271.78 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -10177,7 +10177,7 @@
 		(property
 			"Value"
 			"GND"
-			(at 185.42 275.59 0)
+			(at 201.93 275.59 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -10187,8 +10187,8 @@
 	)
 	(wire
 		(pts
-			(xy 207.01 269.24)
-			(xy 207.01 271.78)
+			(xy 229.87 269.24)
+			(xy 229.87 271.78)
 		)
 		(stroke
 			(width 0)
@@ -10198,7 +10198,7 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 207.01 271.78 0)
+		(at 229.87 271.78 0)
 		(unit 1)
 		(in_bom no)
 		(on_board no)
@@ -10206,7 +10206,7 @@
 		(property
 			"Reference"
 			"#PWR9127"
-			(at 207.01 271.78 0)
+			(at 229.87 271.78 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -10217,7 +10217,7 @@
 		(property
 			"Value"
 			"GND"
-			(at 207.01 275.59 0)
+			(at 229.87 275.59 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -10427,8 +10427,8 @@
 	)
 	(wire
 		(pts
-			(xy 229.87 269.24)
-			(xy 229.87 271.78)
+			(xy 257.81 269.24)
+			(xy 257.81 271.78)
 		)
 		(stroke
 			(width 0)
@@ -10438,7 +10438,7 @@
 	)
 	(symbol
 		(lib_id "power:GND")
-		(at 229.87 271.78 0)
+		(at 257.81 271.78 0)
 		(unit 1)
 		(in_bom no)
 		(on_board no)
@@ -10446,7 +10446,7 @@
 		(property
 			"Reference"
 			"#PWR4423"
-			(at 229.87 271.78 0)
+			(at 257.81 271.78 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -10457,7 +10457,7 @@
 		(property
 			"Value"
 			"GND"
-			(at 229.87 275.59 0)
+			(at 257.81 275.59 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -11111,8 +11111,8 @@
 	)
 	(wire
 		(pts
-			(xy 529.59 269.24)
-			(xy 529.59 266.7)
+			(xy 535.94 269.24)
+			(xy 535.94 266.7)
 		)
 		(stroke
 			(width 0)
@@ -11122,7 +11122,7 @@
 	)
 	(symbol
 		(lib_id "power:+3V3")
-		(at 529.59 266.7 0)
+		(at 535.94 266.7 0)
 		(unit 1)
 		(in_bom no)
 		(on_board no)
@@ -11130,7 +11130,7 @@
 		(property
 			"Reference"
 			"#PWR6151"
-			(at 529.59 266.7 0)
+			(at 535.94 266.7 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -11141,7 +11141,7 @@
 		(property
 			"Value"
 			"+3V3"
-			(at 529.59 262.89 0)
+			(at 535.94 262.89 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -11799,8 +11799,8 @@
 	)
 	(wire
 		(pts
-			(xy 140.97 261.62)
-			(xy 140.97 259.08)
+			(xy 146.05 261.62)
+			(xy 146.05 259.08)
 		)
 		(stroke
 			(width 0)
@@ -11810,7 +11810,7 @@
 	)
 	(symbol
 		(lib_id "synth:VDD_NRF")
-		(at 140.97 259.08 0)
+		(at 146.05 259.08 0)
 		(unit 1)
 		(in_bom no)
 		(on_board no)
@@ -11818,7 +11818,7 @@
 		(property
 			"Reference"
 			"#PWR5023"
-			(at 140.97 259.08 0)
+			(at 146.05 259.08 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -11829,7 +11829,7 @@
 		(property
 			"Value"
 			"VDD_NRF"
-			(at 140.97 255.27 0)
+			(at 146.05 255.27 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -11839,8 +11839,8 @@
 	)
 	(wire
 		(pts
-			(xy 162.56 261.62)
-			(xy 162.56 259.08)
+			(xy 173.99 261.62)
+			(xy 173.99 259.08)
 		)
 		(stroke
 			(width 0)
@@ -11850,7 +11850,7 @@
 	)
 	(symbol
 		(lib_id "synth:VDD_NRF")
-		(at 162.56 259.08 0)
+		(at 173.99 259.08 0)
 		(unit 1)
 		(in_bom no)
 		(on_board no)
@@ -11858,7 +11858,7 @@
 		(property
 			"Reference"
 			"#PWR1150"
-			(at 162.56 259.08 0)
+			(at 173.99 259.08 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -11869,7 +11869,7 @@
 		(property
 			"Value"
 			"VDD_NRF"
-			(at 162.56 255.27 0)
+			(at 173.99 255.27 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -11879,8 +11879,8 @@
 	)
 	(wire
 		(pts
-			(xy 185.42 261.62)
-			(xy 185.42 259.08)
+			(xy 201.93 261.62)
+			(xy 201.93 259.08)
 		)
 		(stroke
 			(width 0)
@@ -11890,7 +11890,7 @@
 	)
 	(symbol
 		(lib_id "synth:VDD_NRF")
-		(at 185.42 259.08 0)
+		(at 201.93 259.08 0)
 		(unit 1)
 		(in_bom no)
 		(on_board no)
@@ -11898,7 +11898,7 @@
 		(property
 			"Reference"
 			"#PWR5073"
-			(at 185.42 259.08 0)
+			(at 201.93 259.08 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -11909,7 +11909,7 @@
 		(property
 			"Value"
 			"VDD_NRF"
-			(at 185.42 255.27 0)
+			(at 201.93 255.27 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -11919,8 +11919,8 @@
 	)
 	(wire
 		(pts
-			(xy 207.01 261.62)
-			(xy 207.01 259.08)
+			(xy 229.87 261.62)
+			(xy 229.87 259.08)
 		)
 		(stroke
 			(width 0)
@@ -11930,7 +11930,7 @@
 	)
 	(symbol
 		(lib_id "synth:VDD_NRF")
-		(at 207.01 259.08 0)
+		(at 229.87 259.08 0)
 		(unit 1)
 		(in_bom no)
 		(on_board no)
@@ -11938,7 +11938,7 @@
 		(property
 			"Reference"
 			"#PWR9170"
-			(at 207.01 259.08 0)
+			(at 229.87 259.08 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -11949,7 +11949,7 @@
 		(property
 			"Value"
 			"VDD_NRF"
-			(at 207.01 255.27 0)
+			(at 229.87 255.27 0)
 			(effects
 				(font
 					(size 1.27 1.27)

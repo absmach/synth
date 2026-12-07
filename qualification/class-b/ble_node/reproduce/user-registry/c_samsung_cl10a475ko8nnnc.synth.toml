@@ -1,0 +1,41 @@
+# Samsung Electro-Mechanics CL10A475KO8NNNC: 4.7 uF +/-10 % 16 V X5R 0603 MLCC,
+# for C_NRF_VBUS, C_DECUSB, C_VDD_W1 on the BLE node. Reviewed 2026-12-07
+# against the LCSC listing for C19666 and Samsung Electro-Mechanics's part-
+# numbering scheme: CL10 = 0603, A = X5R, 475 = 4.7 uF, K = +/-10 %, O = 16 V;
+# value, tolerance, dielectric, rating and package match the listing. Two
+# terminals, non-polar: no pin permutation is possible. The land is KiCad's
+# stock C_0603_1608Metric, the IPC-7351 nominal land for this size. Rail: VBUS
+# (5 V), DECUSB and VDD_NRF (3.3 V): 3.2x margin on VBUS. X5R loses capacitance
+# under DC bias, so on VBUS the effective value is below 4.7 uF; accepted for
+# bulk decoupling and recorded.
+id = "c_samsung_cl10a475ko8nnnc"
+kind = "capacitor"
+description = "Samsung Electro-Mechanics CL10A475KO8NNNC, 4.7 uF +/-10 % 16 V X5R 0603 MLCC; LCSC C19666"
+mpn = "CL10A475KO8NNNC"
+lcsc_pn = "C19666"
+kicad_symbol = "Device:C"
+kicad_footprint = "Capacitor_SMD:C_0603_1608Metric"
+
+[footprint_dimensions]
+width_mm = 2.96
+height_mm = 1.46
+courtyard_margin_mm = 0.25
+
+[operating_conditions]
+max_voltage_v = 16.0
+
+[[pins]]
+name = "p1"
+number = "1"
+electrical_type = "passive"
+
+[[pins]]
+name = "p2"
+number = "2"
+electrical_type = "passive"
+
+[provenance]
+source = "authored"
+reviewed_by = "rodneyosodo"
+reviewed_at = "2026-12-07"
+datasheet_url = "https://www.lcsc.com/datasheet/C19666.pdf"

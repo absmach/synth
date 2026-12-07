@@ -1,0 +1,38 @@
+# Samsung Electro-Mechanics CL21A106KAYNNNE: 10 uF +/-10 % 25 V X5R 0805 MLCC,
+# for C_VBUS on the BLE node. Reviewed 2026-12-07 against the LCSC listing for
+# C15850 and Samsung Electro-Mechanics's part-numbering scheme: CL21 = 0805, A
+# = X5R, 106 = 10 uF, K = +/-10 %, A = 25 V; value, tolerance, dielectric,
+# rating and package match the listing. Two terminals, non-polar: no pin
+# permutation is possible. The land is KiCad's stock C_0805_2012Metric, the
+# IPC-7351 nominal land for this size. Rail: VBUS (5 V): 5x margin.
+id = "c_samsung_cl21a106kaynnne"
+kind = "capacitor"
+description = "Samsung Electro-Mechanics CL21A106KAYNNNE, 10 uF +/-10 % 25 V X5R 0805 MLCC; LCSC C15850"
+mpn = "CL21A106KAYNNNE"
+lcsc_pn = "C15850"
+kicad_symbol = "Device:C"
+kicad_footprint = "Capacitor_SMD:C_0805_2012Metric"
+
+[footprint_dimensions]
+width_mm = 3.4
+height_mm = 1.96
+courtyard_margin_mm = 0.25
+
+[operating_conditions]
+max_voltage_v = 25.0
+
+[[pins]]
+name = "p1"
+number = "1"
+electrical_type = "passive"
+
+[[pins]]
+name = "p2"
+number = "2"
+electrical_type = "passive"
+
+[provenance]
+source = "authored"
+reviewed_by = "rodneyosodo"
+reviewed_at = "2026-12-07"
+datasheet_url = "https://www.lcsc.com/datasheet/C15850.pdf"

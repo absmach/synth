@@ -1,6 +1,6 @@
 {
   "schema_version": "synth.evidence.v1",
-  "design_hash": "b46c73aeca273556d9adf56779573b70ba5aa00c0f2633e14cf90dc2f1c45023",
+  "design_hash": "a4447731be7ebbc10db74373edc085946140f3dbf3ce0126dc9ff77c95e477b7",
   "files": [
     {
       "path": "ble_node.placement.layout.toml",
@@ -8,7 +8,7 @@
     },
     {
       "path": "ble_node.synth",
-      "sha256": "f1af89ab4e15075a16f16467ecf73c9c698c1820a9115c44809d578b37fd95a2"
+      "sha256": "5accb950e46be5a891232c3e69278c29537d8697d303d8dced7f5e7f5c733cdd"
     },
     {
       "path": "fabrication.json",
@@ -27,14 +27,6 @@
       "sha256": "3616a9a353d79aa35392a51f3d153b4229d925936937c36946a18ffc3bf2ee26"
     },
     {
-      "path": "registry/c_generic_0603.synth.toml",
-      "sha256": "1f418d2abbd46d549422ebc71b2e37f500c44077264f3622c27eafa3870b20be"
-    },
-    {
-      "path": "registry/c_generic_0805.synth.toml",
-      "sha256": "5bdf95319b7910d99bac22a4e5f6e8dc1c76178231f1075e5a5cb435d11993be"
-    },
-    {
       "path": "registry/ferrite_bead_0603.synth.toml",
       "sha256": "d9b54110493b474931f8be5a242ebd67e385fcdc5f3bdb4c1e48da0e04fd05ca"
     },
@@ -49,10 +41,6 @@
     {
       "path": "registry/nrf52840.synth.toml",
       "sha256": "1a2dacca2a4ac6af443db1f7d83c4762fb06eddc1f74bb592d4ca130173d32b1"
-    },
-    {
-      "path": "registry/r_generic_0603.synth.toml",
-      "sha256": "641d81018bd63ed075ce1e4d83b78ff4a90ee98a613582912022edaf359188b9"
     },
     {
       "path": "registry/spst_tactile.synth.toml",
@@ -72,7 +60,7 @@
     }
   ],
   "tool_version": "0.1.7",
-  "generated_at": "2026-12-07T09:17:54.375783+00:00",
+  "generated_at": "2026-12-07T10:14:18.901140213+00:00",
   "verdict": "READY",
   "gates": [
     {

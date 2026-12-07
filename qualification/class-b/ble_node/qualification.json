@@ -27,8 +27,10 @@
       "evidence": "Not done. Stackup set to JLC's published JLC04161H-3313; five vias in pads (0.46/0.20 mm at U1 D23, AC5, AC13 and U2 pad 2; 0.6/0.3 mm at X1 pad 3) need epoxy-filled, capped vias (POFV, which JLC lists for 0.15 to 0.55 mm vias and charges for on 4 layers). Open: a JLC quote confirming both. DFM: no solder-mask or THT-to-SMD findings; silkscreen findings on stock footprints and via spacing warnings dispositioned in QUALIFICATION.md."
     },
     "component_review": {
-      "passed": false,
-      "evidence": "Datasheet review in QUALIFICATION.md. RF, crystal, DEC3 and DEC5 capacitors now name Murata C0G MPNs and the two RF inductors Murata LQG15HS +/-0.1 nH parts. Those seven registry entries (reproduce/user-registry) are reviewed against Murata's datasheets (rodneyosodo, 2026-12-07): value, tolerance, C0G, rating, 1005 package, non-polar pins, and the KiCad 0402 lands against Murata's recommended lands. Open: other generic passives carry no MPN; C_AM2's value waits for VNA tuning."
+      "passed": true,
+      "signed_off_by": "rodneyosodo",
+      "signed_off_at": "2026-12-07",
+      "evidence": "Every populated part has a sourced MPN reviewed against its datasheet or listing (QUALIFICATION.md, Parts). The seven Murata RF, crystal and C0G decoupling parts are checked against Murata's documents, including the KiCad 0402 lands against Murata's recommended lands. The 19 populated generic passives now name Samsung CL MLCCs and UNI-ROYAL 0603WAF resistors (8 package registry entries), checked against their LCSC listings, part-numbering codes and rail voltages. C_AM2 is DNP (dnp in the source, absent from the BOM and CPL) until VNA tuning sets its value."
     }
   }
 }

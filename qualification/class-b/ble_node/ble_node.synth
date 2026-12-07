@@ -67,12 +67,12 @@ board "ble_node" {
   // ---- Power Chain (USB-C 5V to 3.3V LDO) ------------------------------
   group "USB-C INPUT / 3V3 LDO" color "#c2410c" {
     component J1: connector "usb_c_receptacle" { escape { off } placement_hint { edge: top priority: hard } }
-    component R_CC1: resistor "r_generic_0603" value "5.1k"
-    component R_CC2: resistor "r_generic_0603" value "5.1k"
+    component R_CC1: resistor "r_uniroyal_0603waf5101t5e" value "5.1k"
+    component R_CC2: resistor "r_uniroyal_0603waf5101t5e" value "5.1k"
     component U_LDO: regulator "lp5907_3v3" value "LP5907-3.3"
-    component C_VBUS: capacitor "c_generic_0805" value "10uF"
-    component C_LDO_IN: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U_LDO.vin" priority: hard } }
-    component C_LDO_OUT: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U_LDO.vout" priority: hard } }
+    component C_VBUS: capacitor "c_samsung_cl21a106kaynnne" value "10uF"
+    component C_LDO_IN: capacitor "c_samsung_cl10a105kb8nnnc" value "1uF" { placement_hint { near: "U_LDO.vin" priority: hard } }
+    component C_LDO_OUT: capacitor "c_samsung_cl10a105kb8nnnc" value "1uF" { placement_hint { near: "U_LDO.vout" priority: hard } }
     // One low-capacitance array on every receptacle signal: D+/D- and both
     // CC pins. 0.5 pF per line (TI SLVSBO7O, 6.3.4) leaves full-speed USB
     // unloaded, and the 5.5 V stand-off covers the CC pins' signalling.
@@ -126,22 +126,22 @@ board "ble_node" {
     component U1: mcu "nrf52840" value "nRF52840-QIAA" { escape { method underpad } }
     // VDD decoupling (PS Table 153): C14 1.0uF on B1, C12/C8/C7 100nF on
     // A22/AD23/AD14, C6 4.7uF on W1 + VDDH + DCCH.
-    component C_VDD_B1: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U1.vdd_4" priority: hard } }
-    component C_VDD_A22: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U1.vdd" priority: hard } }
-    component C_VDD_AD23: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U1.vdd_3" priority: hard } }
-    component C_VDD_AD14: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U1.vdd_2" priority: hard } }
-    component C_VDD_W1: capacitor "c_generic_0603" value "4.7uF" { placement_hint { near: "U1.vdd_5" priority: hard } }
+    component C_VDD_B1: capacitor "c_samsung_cl10a105kb8nnnc" value "1uF" { placement_hint { near: "U1.vdd_4" priority: hard } }
+    component C_VDD_A22: capacitor "c_samsung_cl05b104ko5nnnc" value "100nF" { placement_hint { near: "U1.vdd" priority: hard } }
+    component C_VDD_AD23: capacitor "c_samsung_cl05b104ko5nnnc" value "100nF" { placement_hint { near: "U1.vdd_3" priority: hard } }
+    component C_VDD_AD14: capacitor "c_samsung_cl05b104ko5nnnc" value "100nF" { placement_hint { near: "U1.vdd_2" priority: hard } }
+    component C_VDD_W1: capacitor "c_samsung_cl10a475ko8nnnc" value "4.7uF" { placement_hint { near: "U1.vdd_5" priority: hard } }
     // Regulator decoupling (PS Table 153): C5 DEC1, C11 DEC3, C15 DEC4/DEC6,
     // C9 DEC5, C20 DECUSB, C21 VBUS.
-    component C_DEC1: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U1.dec1" priority: hard } }
+    component C_DEC1: capacitor "c_samsung_cl05b104ko5nnnc" value "100nF" { placement_hint { near: "U1.dec1" priority: hard } }
     component C_DEC3: capacitor "c_murata_grm1555c1h101ja01d" value "100pF" { placement_hint { near: "U1.dec3" priority: hard } }
-    component C_DEC4: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U1.dec4" priority: hard } }
+    component C_DEC4: capacitor "c_samsung_cl10a105kb8nnnc" value "1uF" { placement_hint { near: "U1.dec4" priority: hard } }
     component C_DEC5: capacitor "c_murata_grm1555c1h821ja01j" value "820pF" { placement_hint { near: "U1.dec5" priority: hard } }
-    component C_DECUSB: capacitor "c_generic_0603" value "4.7uF" { placement_hint { near: "U1.decusb" priority: hard } }
-    component C_NRF_VBUS: capacitor "c_generic_0603" value "4.7uF" { placement_hint { near: "U1.vbus" priority: hard } }
-    component R_RESET: resistor "r_generic_0603" value "10k"
+    component C_DECUSB: capacitor "c_samsung_cl10a475ko8nnnc" value "4.7uF" { placement_hint { near: "U1.decusb" priority: hard } }
+    component C_NRF_VBUS: capacitor "c_samsung_cl10a475ko8nnnc" value "4.7uF" { placement_hint { near: "U1.vbus" priority: hard } }
+    component R_RESET: resistor "r_uniroyal_0603waf1002t5e" value "10k"
     component SW_RESET: switch "spst_tactile"
-    component C_RESET: capacitor "c_generic_0603" value "100nF"
+    component C_RESET: capacitor "c_samsung_cl10b104kb8nnnc" value "100nF"
     notes "" {
       "nRF52840-QIAA, Nordic reference circuit config no. 3 (PS v1.1 7.3.3)."
       "VDD/VDDH/DCCH tied to VDD_NRF; DC/DC off, so DCC and DEC2 stay open."
@@ -308,9 +308,9 @@ board "ble_node" {
   // ---- BME280 Environmental Sensor on I2C -------------------------------
   group "BME280 ENVIRONMENT SENSOR" color "#33a02c" {
     component U2: sensor "bme280" value "BME280"
-    component C_SENS: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U2.vdd" priority: hard } }
-    component R_I2C_SDA: resistor "r_generic_0603" value "4.7k" { placement_hint { near: "U2" priority: hard } }
-    component R_I2C_SCL: resistor "r_generic_0603" value "4.7k" { placement_hint { near: "U2" priority: hard } }
+    component C_SENS: capacitor "c_samsung_cl10b104kb8nnnc" value "100nF" { placement_hint { near: "U2.vdd" priority: hard } }
+    component R_I2C_SDA: resistor "r_uniroyal_0603waf4701t5e" value "4.7k" { placement_hint { near: "U2" priority: hard } }
+    component R_I2C_SCL: resistor "r_uniroyal_0603waf4701t5e" value "4.7k" { placement_hint { near: "U2" priority: hard } }
     notes "" {
       "BME280: temperature, humidity, pressure on I2C."
       "I2C address 0x76 (SDO tied low, CSB high)."

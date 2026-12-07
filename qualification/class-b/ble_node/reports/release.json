@@ -26,18 +26,6 @@
       "reviewed": true
     },
     {
-      "part_id": "c_generic_0603",
-      "reviewed_by": "JeffMboya",
-      "reviewed_at": "2026-11-01",
-      "reviewed": true
-    },
-    {
-      "part_id": "c_generic_0805",
-      "reviewed_by": "JeffMboya",
-      "reviewed_at": "2026-11-01",
-      "reviewed": true
-    },
-    {
       "part_id": "c_murata_gjm1555c1h120jb01d",
       "reviewed_by": "rodneyosodo",
       "reviewed_at": "2026-12-07",
@@ -63,6 +51,36 @@
     },
     {
       "part_id": "c_murata_grm1555c1h821ja01j",
+      "reviewed_by": "rodneyosodo",
+      "reviewed_at": "2026-12-07",
+      "reviewed": true
+    },
+    {
+      "part_id": "c_samsung_cl05b104ko5nnnc",
+      "reviewed_by": "rodneyosodo",
+      "reviewed_at": "2026-12-07",
+      "reviewed": true
+    },
+    {
+      "part_id": "c_samsung_cl10a105kb8nnnc",
+      "reviewed_by": "rodneyosodo",
+      "reviewed_at": "2026-12-07",
+      "reviewed": true
+    },
+    {
+      "part_id": "c_samsung_cl10a475ko8nnnc",
+      "reviewed_by": "rodneyosodo",
+      "reviewed_at": "2026-12-07",
+      "reviewed": true
+    },
+    {
+      "part_id": "c_samsung_cl10b104kb8nnnc",
+      "reviewed_by": "rodneyosodo",
+      "reviewed_at": "2026-12-07",
+      "reviewed": true
+    },
+    {
+      "part_id": "c_samsung_cl21a106kaynnne",
       "reviewed_by": "rodneyosodo",
       "reviewed_at": "2026-12-07",
       "reviewed": true
@@ -104,9 +122,21 @@
       "reviewed": true
     },
     {
-      "part_id": "r_generic_0603",
-      "reviewed_by": "JeffMboya",
-      "reviewed_at": "2026-11-01",
+      "part_id": "r_uniroyal_0603waf1002t5e",
+      "reviewed_by": "rodneyosodo",
+      "reviewed_at": "2026-12-07",
+      "reviewed": true
+    },
+    {
+      "part_id": "r_uniroyal_0603waf4701t5e",
+      "reviewed_by": "rodneyosodo",
+      "reviewed_at": "2026-12-07",
+      "reviewed": true
+    },
+    {
+      "part_id": "r_uniroyal_0603waf5101t5e",
+      "reviewed_by": "rodneyosodo",
+      "reviewed_at": "2026-12-07",
       "reviewed": true
     },
     {
@@ -138,7 +168,7 @@
     "engine": "kicad-routing-tools",
     "engine_version": "ebc832a",
     "state": "routed",
-    "input_hash": "acca088509e1ec36d3cd9a875c89869efaff8bcf9941e5c7bd75c377e30a033a",
+    "input_hash": "5778e4246907bccee9b5b13b957a812300cb58d8b0bcdd83246d15c7d1e76c88",
     "run_record": "<out>/ble_node.routing.json",
     "fabrication_notes": [
       "via at (18.200, 41.000) mm R_RESET.2: via-in-pad, order with filled and capped vias",
