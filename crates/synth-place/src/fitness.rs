@@ -269,6 +269,69 @@ fn support_distance(
     })
 }
 
+/// One bound support capacitor, measured pad to pad against its own limit.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SupportPair {
+    /// The IC the capacitor is bound to.
+    pub anchor: ComponentId,
+    /// The capacitor.
+    pub member: ComponentId,
+    /// Pad-to-pad distance, in millimetres.
+    pub distance_mm: f64,
+    /// Limit for this binding: the part's declared `max_distance_mm`, else
+    /// 3 mm for a decoupling cap and 5 mm for a rail or load cap.
+    pub limit_mm: f64,
+}
+
+/// Every bound support capacitor with its distance and limit, from the same
+/// `MemberBinding`s and pad offsets as `support_distance`. The pad lookup is
+/// built once, so a caller can check every pair without a rebuild per pair.
+/// A capacitor whose anchor or member is not placed is skipped.
+#[must_use]
+pub fn support_pairs(board: &Board, placement: &crate::Placement) -> Vec<SupportPair> {
+    let by_id: std::collections::HashMap<ComponentId, &crate::ComponentPlacement> = placement
+        .components
+        .iter()
+        .map(|placed| (placed.id, placed))
+        .collect();
+    let pad_offsets = crate::build_pad_offset_lookup(board);
+    let mut pairs = Vec::new();
+    for cluster in recognize_clusters(board) {
+        let Some(anchor) = by_id.get(&cluster.anchor) else {
+            continue;
+        };
+        for member in &cluster.members {
+            if !is_support_role(member.role) {
+                continue;
+            }
+            let Some(placed_member) = by_id.get(&member.component) else {
+                continue;
+            };
+            let anchor_pad = pad_position(
+                anchor,
+                pad_offsets.lookup(cluster.anchor, member.binding.anchor_pin.0 as usize),
+            );
+            let member_pad = pad_position(
+                placed_member,
+                pad_offsets.lookup(member.component, member.binding.member_pin.0 as usize),
+            );
+            pairs.push(SupportPair {
+                anchor: cluster.anchor,
+                member: member.component,
+                distance_mm: nm_to_mm(pad_distance_nm(anchor_pad, member_pad)),
+                limit_mm: support_limit(
+                    board
+                        .component(cluster.anchor)
+                        .and_then(|c| c.part.as_ref()),
+                    member.binding.anchor_pin,
+                    member.role,
+                ),
+            });
+        }
+    }
+    pairs
+}
+
 /// Share of two-pin passives parked in the top-edge connector lane.
 fn rail_band(
     board: &Board,

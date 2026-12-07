@@ -232,3 +232,76 @@ fn describe_placement_surfaces_the_stress_warning() {
         description.functional_warnings
     );
 }
+
+const LDO_SOURCE: &str = r#"board "ldo" { layers 2
+  component U1: regulator "ams1117_3v3"
+  component U2: mcu "stm32g030f6p6"
+  component C1: capacitor "c_generic_0805" value "10uF"
+  component C2: capacitor "c_generic_0805" value "10uF"
+  power "+5V" 5v { U1.vin }
+  power "+3V3" 3.3v { U1.vout U2.vdd }
+  connect U1.gnd -> C1.p2 as "GND"
+  connect U2.vss -> C1.p2
+  connect U1.vin -> C1.p1
+  connect U1.vout -> C2.p1
+}"#;
+
+fn ldo_board_with_load(load_ma: Option<f64>) -> Board {
+    let mut board = board_from_source(LDO_SOURCE);
+    let load = board
+        .components
+        .iter_mut()
+        .find(|component| component.refdes == "U2")
+        .expect("load");
+    load.part.as_mut().expect("part").operating_conditions =
+        load_ma.map(|max_current_ma| synth_registry::OperatingConditions {
+            max_current_ma: Some(max_current_ma),
+            ..Default::default()
+        });
+    board
+}
+
+#[test]
+fn an_ldo_is_hot_by_load_when_its_rail_draws_current() {
+    // (5 V - 3.3 V) x 1 A x 90 C/W = 153 C rise.
+    let board = ldo_board_with_load(Some(1000.0));
+    let classified = classify(&board);
+    let u1 = id(&board, "U1");
+
+    assert!(classified.has(u1, PartRole::Hot), "{classified:?}");
+    assert_eq!(
+        classified.evidence(u1, PartRole::Hot),
+        Some(RoleEvidence::ByLoad)
+    );
+}
+
+#[test]
+fn an_ldo_feeding_a_light_load_is_not_hot() {
+    // 1.7 V x 10 mA x 90 C/W = 1.5 C rise, whatever the package rating says.
+    let board = ldo_board_with_load(Some(10.0));
+    let classified = classify(&board);
+
+    assert!(
+        !classified.has(id(&board, "U1"), PartRole::Hot),
+        "{classified:?}"
+    );
+}
+
+#[test]
+fn an_ldo_with_no_known_load_gets_an_assumption_not_a_role() {
+    let board = ldo_board_with_load(None);
+    let classified = classify(&board);
+
+    assert!(
+        !classified.has(id(&board, "U1"), PartRole::Hot),
+        "{classified:?}"
+    );
+    assert!(
+        classified
+            .assumptions
+            .iter()
+            .any(|note| note.contains("U1") && note.contains("load")),
+        "{:?}",
+        classified.assumptions
+    );
+}

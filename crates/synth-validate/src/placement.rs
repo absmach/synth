@@ -5,13 +5,13 @@
 //! Validates `synth_place::Placement` against `synth_ir::Board` without
 //! sharing placement decisions or check logic with `synth-place`. Pad
 //! positions (footprint offsets and rotation) come from
-//! `synth_place::pin_pad_distance_mm`, so both sides agree on where a pad is;
+//! `synth_place::fitness::support_pairs`, so both sides agree on where a pad is;
 //! every threshold and the decoupling check itself stay local. Emits stable
 //! `E-SYNTH-PLACE-*` and `W-SYNTH-PLACE-*` diagnostics.
 
 use synth_diagnostics::{Diagnostic, DiagnosticBuilder, Location, Severity};
 use synth_geometry::{Rect, mm_to_nm, nm_to_mm};
-use synth_ir::{Board, ComponentId, PinId};
+use synth_ir::{Board, ComponentId};
 use synth_place::{ComponentPlacement, Placement};
 
 /// Independently validate a placement against the board constraints.
@@ -204,78 +204,41 @@ pub fn validate_placement(board: &Board, placement: &Placement, file: &str) -> V
         }
     }
 
-    // 4. Decoupling distance check (W-SYNTH-PLACE-003). The limit is the
-    // fitness support-distance measure: pad to pad, 3 mm by default, not the
-    // old 15 mm centre-to-centre rule.
-    for component in &board.components {
-        let Some(part) = component.part.as_ref() else {
+    // 4. Decoupling distance check (W-SYNTH-PLACE-003). Only the capacitors
+    // the cluster recogniser binds to an IC are judged, each against its own
+    // limit (3 mm decoupling, 5 mm rail/load, or the part's declared
+    // `max_distance_mm`), so this agrees with the fitness support-distance
+    // reading and does not flag bulk caps elsewhere on the rail.
+    for pair in synth_place::fitness::support_pairs(board, placement) {
+        if pair.distance_mm <= pair.limit_mm {
+            continue;
+        }
+        let (Some(anchor), Some(cap)) =
+            (board.component(pair.anchor), board.component(pair.member))
+        else {
             continue;
         };
-        if !placement_lookup.contains_key(&component.id) {
-            continue;
-        }
-
-        for rule in &part.required_decoupling {
-            let max_allowed_mm = rule.max_distance_mm.unwrap_or(3.0);
-
-            let Some(pin_idx) = part.pins.iter().position(|p| p.name == rule.net) else {
-                continue;
-            };
-            let pid = PinId(pin_idx as u32);
-            let Some((_, net)) = board.nets_containing(component.id, pid).next() else {
-                continue;
-            };
-
-            for ep in &net.endpoints {
-                if ep.component == component.id {
-                    continue;
-                }
-                let Some(other_comp) = board.components.iter().find(|c| c.id == ep.component)
-                else {
-                    continue;
-                };
-                let is_cap = other_comp
-                    .part
-                    .as_ref()
-                    .is_some_and(|p| p.kind == "capacitor");
-                if !is_cap {
-                    continue;
-                }
-
-                let Some(dist_mm) = synth_place::pin_pad_distance_mm(
-                    board,
-                    placement,
-                    (component.id, pid),
-                    (ep.component, ep.pin),
-                ) else {
-                    continue;
-                };
-
-                if dist_mm > max_allowed_mm {
-                    diagnostics.push(
-                        DiagnosticBuilder::new(
-                            "W-SYNTH-PLACE-003",
-                            Severity::Warning,
-                            format!(
-                                "Decoupling capacitor `{}` is too far from `{}`",
-                                other_comp.refdes, component.refdes
-                            ),
-                        )
-                        .location(Location::from_span(file.to_string(), component.source_span))
-                        .expected(format!(
-                            "decoupling capacitor to be within {max_allowed_mm:.1} mm of `{}`",
-                            component.refdes
-                        ))
-                        .found(format!(
-                            "`{}` is {dist_mm:.1} mm away from `{}`",
-                            other_comp.refdes, component.refdes
-                        ))
-                        .explanation_url("synth.docs/diagnostics/W-SYNTH-PLACE-003")
-                        .build(),
-                    );
-                }
-            }
-        }
+        diagnostics.push(
+            DiagnosticBuilder::new(
+                "W-SYNTH-PLACE-003",
+                Severity::Warning,
+                format!(
+                    "Decoupling capacitor `{}` is too far from `{}`",
+                    cap.refdes, anchor.refdes
+                ),
+            )
+            .location(Location::from_span(file.to_string(), anchor.source_span))
+            .expected(format!(
+                "decoupling capacitor to be within {:.1} mm of `{}`",
+                pair.limit_mm, anchor.refdes
+            ))
+            .found(format!(
+                "`{}` is {:.1} mm away from `{}`",
+                cap.refdes, pair.distance_mm, anchor.refdes
+            ))
+            .explanation_url("synth.docs/diagnostics/W-SYNTH-PLACE-003")
+            .build(),
+        );
     }
 
     diagnostics

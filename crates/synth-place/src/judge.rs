@@ -834,6 +834,35 @@ fn hole_corner(parts: &[Part<'_>], outline: Rect) -> Option<JudgeMetric> {
 /// Parts of one part id inside one group that sit off the group's majority
 /// rotation.
 pub(crate) fn orientation_spread(board: &Board, placement: &Placement) -> JudgeMetric {
+    let spread: usize = orientation_buckets(board, placement)
+        .iter()
+        .map(|&(_, off)| off)
+        .sum();
+    JudgeMetric {
+        key: "orientation_spread".into(),
+        measured: spread as f64,
+        limit: None,
+        failures: 0,
+        score: None,
+        weight: 0.0,
+        contribution: 0.0,
+    }
+}
+
+/// Parts off their group's majority rotation, counting only groups where the
+/// spread is a pattern: at least two parts and more than 25 % of the group.
+/// One turned connector or polarised part is a reading, not a warning.
+pub(crate) fn orientation_outliers(board: &Board, placement: &Placement) -> usize {
+    orientation_buckets(board, placement)
+        .iter()
+        .filter(|&&(len, off)| off >= 2 && off * 4 > len)
+        .map(|&(_, off)| off)
+        .sum()
+}
+
+/// `(parts, parts off the majority rotation)` per (group, part id) bucket of
+/// two or more parts.
+fn orientation_buckets(board: &Board, placement: &Placement) -> Vec<(usize, usize)> {
     let mut buckets: std::collections::BTreeMap<(String, String), Vec<synth_geometry::Rotation>> =
         std::collections::BTreeMap::new();
     for component in &board.components {
@@ -852,7 +881,7 @@ pub(crate) fn orientation_spread(board: &Board, placement: &Placement) -> JudgeM
             .or_default()
             .push(placed.rotation);
     }
-    let mut spread = 0_usize;
+    let mut result = Vec::new();
     for rotations in buckets.values() {
         if rotations.len() < 2 {
             continue;
@@ -862,17 +891,9 @@ pub(crate) fn orientation_spread(board: &Board, placement: &Placement) -> JudgeM
             counts[rotation_index(*rotation)] += 1;
         }
         let majority = counts.iter().copied().max().unwrap_or(0);
-        spread += rotations.len() - majority;
+        result.push((rotations.len(), rotations.len() - majority));
     }
-    JudgeMetric {
-        key: "orientation_spread".into(),
-        measured: spread as f64,
-        limit: None,
-        failures: 0,
-        score: None,
-        weight: 0.0,
-        contribution: 0.0,
-    }
+    result
 }
 
 fn rotation_index(rotation: synth_geometry::Rotation) -> usize {

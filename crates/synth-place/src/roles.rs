@@ -39,8 +39,10 @@ pub enum PartRole {
 pub enum RoleEvidence {
     /// A pin capability on the part.
     ByPin,
-    /// The part's kind, id or declared thermal data.
+    /// The part's kind or id.
     ByKind,
+    /// The dissipation the board's own rail load puts on the part.
+    ByLoad,
 }
 
 /// One role and the evidence that assigned it.
@@ -93,6 +95,7 @@ const HOT_RISE_C: f64 = 20.0;
 pub fn classify(board: &Board) -> RoleClassification {
     let mut parts = Vec::new();
     let mut assumptions = Vec::new();
+    let domains = synth_ir::infer_power_domains(board);
     for component in &board.components {
         if component.part.is_none() {
             assumptions.push(format!(
@@ -101,7 +104,19 @@ pub fn classify(board: &Board) -> RoleClassification {
             ));
             continue;
         }
-        let roles = roles_of(component);
+        let mut roles = roles_of(component);
+        match linear_dissipation(board, component, &domains) {
+            Dissipation::Known(rise_c) if rise_c >= HOT_RISE_C => roles.push(RoleAssignment {
+                role: PartRole::Hot,
+                evidence: RoleEvidence::ByLoad,
+            }),
+            Dissipation::Known(_) | Dissipation::NotApplicable => {}
+            Dissipation::Unknown => assumptions.push(format!(
+                "{} is a linear regulator with thermal data but its rail load or voltage is \
+                 unknown; it was not treated as a heat source",
+                component.refdes
+            )),
+        }
         if !roles.is_empty() {
             parts.push((component.id, roles));
         }
@@ -109,8 +124,9 @@ pub fn classify(board: &Board) -> RoleClassification {
     RoleClassification { parts, assumptions }
 }
 
-/// Roles of one component, in a fixed order: Noisy, Sensitive, Hot,
-/// TempSensitive, StressSensitive.
+/// Roles of one component that its part data alone decides, in a fixed order:
+/// Noisy, Sensitive, TempSensitive, StressSensitive. `Hot` needs the board's
+/// rail load, so only [`classify`] assigns it.
 #[must_use]
 pub fn roles_of(component: &Component) -> Vec<RoleAssignment> {
     let mut roles = Vec::new();
@@ -146,13 +162,6 @@ pub fn roles_of(component: &Component) -> Vec<RoleAssignment> {
         if sensitive_pin {
             assign(PartRole::Sensitive, RoleEvidence::ByPin);
         }
-        if let Some(operating) = part.operating_conditions.as_ref()
-            && let (Some(power_mw), Some(theta_c_per_w)) =
-                (operating.max_power_mw, operating.thermal_resistance_c_per_w)
-            && power_mw * theta_c_per_w / 1000.0 >= HOT_RISE_C
-        {
-            assign(PartRole::Hot, RoleEvidence::ByKind);
-        }
     }
 
     if is_crystal(component) {
@@ -173,6 +182,109 @@ pub fn roles_of(component: &Component) -> Vec<RoleAssignment> {
         assign(PartRole::Noisy, RoleEvidence::ByKind);
     }
     roles
+}
+
+/// Temperature rise of a linear regulator at the load its own board draws.
+enum Dissipation {
+    /// Not a linear regulator with thermal data: nothing to judge.
+    NotApplicable,
+    /// A linear regulator whose input, output or load is not known.
+    Unknown,
+    /// Rise above ambient in degrees C: (Vin - Vout) x I_load x theta_ja.
+    Known(f64),
+}
+
+/// Dissipation of a linear regulator from the rail it feeds. The part's
+/// `max_power_mw` is a rating, so it is not used: an LDO feeding a 10 mA
+/// sensor is not a heat source. The load is the summed declared draw of the
+/// other parts on the output rail, skipping connectors and test points whose
+/// `max_current_ma` is a contact rating.
+fn linear_dissipation(
+    board: &Board,
+    regulator: &Component,
+    domains: &synth_ir::PowerDomainMap,
+) -> Dissipation {
+    use synth_registry::ElectricalType;
+    let Some(part) = regulator.part.as_ref() else {
+        return Dissipation::NotApplicable;
+    };
+    let Some(theta_c_per_w) = part
+        .operating_conditions
+        .as_ref()
+        .and_then(|operating| operating.thermal_resistance_c_per_w)
+    else {
+        return Dissipation::NotApplicable;
+    };
+    if is_switching_converter(regulator) || has_kind(regulator, &["buck", "boost"]) {
+        return Dissipation::NotApplicable;
+    }
+    let is_ground = |name: &str| {
+        matches!(
+            name.to_ascii_lowercase().as_str(),
+            "gnd" | "vss" | "vssa" | "ground"
+        )
+    };
+    let output = part
+        .pins
+        .iter()
+        .position(|pin| pin.electrical_type == ElectricalType::PowerOutput);
+    let input = part
+        .pins
+        .iter()
+        .position(|pin| pin.electrical_type == ElectricalType::PowerInput && !is_ground(&pin.name));
+    let (Some(output), Some(input)) = (output, input) else {
+        return Dissipation::NotApplicable;
+    };
+    let net_of = |pin: usize| {
+        board
+            .nets_containing(regulator.id, synth_ir::PinId(pin as u32))
+            .next()
+    };
+    let (Some((out_id, out_net)), Some((in_id, _))) = (net_of(output), net_of(input)) else {
+        return Dissipation::Unknown;
+    };
+    let voltage = |id| {
+        domains
+            .get(id)
+            .and_then(synth_ir::PowerDomainKind::nominal_voltage)
+    };
+    let (Some(v_in), Some(v_out)) = (voltage(in_id), voltage(out_id)) else {
+        return Dissipation::Unknown;
+    };
+    let mut load_ma = 0.0_f64;
+    let mut counted = std::collections::BTreeSet::new();
+    for endpoint in &out_net.endpoints {
+        if endpoint.component == regulator.id || !counted.insert(endpoint.component) {
+            continue;
+        }
+        let Some(load) = board.component(endpoint.component) else {
+            continue;
+        };
+        if has_kind(
+            load,
+            &[
+                "connector",
+                "jack",
+                "test_point",
+                "mounting_hole",
+                "fiducial",
+            ],
+        ) {
+            continue;
+        }
+        if let Some(draw) = load
+            .part
+            .as_ref()
+            .and_then(|part| part.operating_conditions.as_ref())
+            .and_then(|operating| operating.max_current_ma)
+        {
+            load_ma += draw;
+        }
+    }
+    if load_ma <= 0.0 {
+        return Dissipation::Unknown;
+    }
+    Dissipation::Known((v_in - v_out).max(0.0) * load_ma * theta_c_per_w / 1000.0)
 }
 
 /// Whether the source kind or the resolved registry kind is one of `kinds`.
@@ -507,5 +619,6 @@ fn evidence_name(evidence: RoleEvidence) -> &'static str {
     match evidence {
         RoleEvidence::ByPin => "pin",
         RoleEvidence::ByKind => "kind",
+        RoleEvidence::ByLoad => "load",
     }
 }

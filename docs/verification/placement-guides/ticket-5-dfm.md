@@ -9,7 +9,8 @@ rotation (`limit: None`, `score: None`, `failures: 0`). A bucket needs at
 least two parts to count.
 
 `crates/synth-place/src/lib.rs` adds a warning line when the spread is
-non-zero: "N part(s) are rotated away from their group's majority
+non-zero (review fix: only for a group with at least 2 parts off the majority
+and more than 25 % of it; the judge row still reports every part): "N part(s) are rotated away from their group's majority
 orientation".
 
 W-SYNTH-PLACE-003 now uses the fitness pad-to-pad measurement:
@@ -20,12 +21,12 @@ W-SYNTH-PLACE-003 now uses the fitness pad-to-pad measurement:
 - The default limit drops from 15.0 mm centre-to-centre (L1) to **3.0 mm
   pad-to-pad**, matching `fitness::SUPPORT_LIMIT_MM`. A part's declared
   `max_distance_mm` still overrides it.
-- The check still walks every capacitor endpoint on the anchor's
-  `required_decoupling` net. It does not use the cluster recogniser's
-  `MemberBinding`, so it is not identical to `fitness::support_distance`,
-  which only judges bound capacitors and applies 5 mm to rail/load caps.
-  That widening is the source of the extra warnings below; it is not a
-  fitness regression.
+- Review fix: the check now judges only the capacitors the cluster
+  recogniser binds to an IC (`MemberBinding`), through
+  `synth_place::fitness::support_pairs`, which builds the pad lookup once.
+  Each pair uses its own limit (the part's `max_distance_mm`, else 3 mm
+  decoupling and 5 mm rail/load), so W-003 and `fitness::support_distance`
+  agree. `pin_pad_distance_mm` was removed.
 
 ## Tests
 
@@ -33,8 +34,10 @@ W-SYNTH-PLACE-003 now uses the fitness pad-to-pad measurement:
 
 - `three_leds_with_one_turned_ninety_degrees_have_spread_one` — three
   `led_green_0603` in one group, one at 90° → `orientation_spread == 1`,
-  limited/scored fields `None`, placement unchanged, and
-  `describe_placement` warns with "orientation" and the count.
+  limited/scored fields `None`, placement unchanged, and no
+  `describe_placement` orientation warning.
+- `two_of_four_leds_turned_away_warns` — two of four at 90° warns with the
+  count.
 
 `crates/synth-validate/tests/placement_validation_test.rs`:
 
@@ -46,6 +49,10 @@ W-SYNTH-PLACE-003 now uses the fitness pad-to-pad measurement:
 orientation_spread`.
 
 ## Warning-count impact
+
+**Superseded.** The table below was measured before the review fix above,
+when W-003 walked every capacitor on the rail. It has not been re-measured
+with the binding-based check.
 
 The new default is much tighter than 15 mm centre-to-centre. A headless
 `place_with_sidecar` + `validate_placement` audit on the shipped registry:

@@ -53,8 +53,9 @@ warnings and their counts are in `ticket-3-warnings.md`.
 
 - All distances are centre-to-centre. Courtyard overlap can occur at the
   warning distances; the ticket's 2.0 mm test fixes the convention.
-- `W-SYNTH-PLACE-003` moved from 15 mm centre-to-centre to 3 mm pad-to-pad,
-  which raises its warning count substantially (see `ticket-5-dfm.md`).
+- `W-SYNTH-PLACE-003` moved from 15 mm centre-to-centre to a pad-to-pad
+  limit on bound capacitors only (see `ticket-5-dfm.md`; the counts there
+  predate the binding-based check and were not re-measured).
 - `hs_connector_reach` reports the nearest connector-to-IC pair on a declared
   pair; a pair with two connectors reports the nearer one.
 - The separation queries are O(n²) and recompute cluster recognition per

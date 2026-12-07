@@ -6,7 +6,14 @@
 
 - `Noisy` by pin: any `SwitchNode` or `ClockOutput` capability.
 - `Sensitive` by pin: any `AnalogInput`, `RfFeed` or `Feedback` capability.
-- `Hot` by kind data: `max_power_mw * thermal_resistance_c_per_w / 1000 >= 20 °C`.
+- `Hot` by load: a linear regulator (a `power_output` and a non-ground
+  `power_input` pin, not a buck/boost) whose rail load puts
+  `(Vin - Vout) * I_load * thermal_resistance_c_per_w / 1000 >= 20 °C` on it.
+  `I_load` is the summed `max_current_ma` of the other parts on the output
+  rail (connectors and test points skipped); voltages come from the inferred
+  power domains. The `max_power_mw` rating is not used. With no known load or
+  voltage, `classify` records an assumption and assigns no role. Evidence is
+  `by load`.
 - By kind/id fallback: crystal/oscillator → `Sensitive` + `StressSensitive`;
   sensor → `TempSensitive` + `StressSensitive`; opamp → `Sensitive`;
   antenna → `Sensitive`; buck/boost/DC-DC id → `Noisy`. "Kind" means the
@@ -51,5 +58,7 @@ and pass. `cargo clean` run after the build.
 
 ## Open items
 
+- Hot is judged on the board's own load, so a board that declares no loads on
+  a regulator rail gets no `Hot` role (an assumption is recorded instead).
 - Hot threshold is a judgement call (20 °C junction rise); the guides give no
   number.

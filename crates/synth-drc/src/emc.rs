@@ -285,21 +285,38 @@ mod tests {
         assert!(noise[0].message.contains("by kind"), "{}", noise[0].message);
     }
 
-    #[test]
-    fn a_regulator_one_mm_from_a_temperature_sensor_is_a_thermal_warning() {
-        let board = board_from_source(
-            r#"board "thermal" { layers 2
-                group "POWER" {
-                    component U1: regulator "ams1117_3v3"
-                }
-                group "SENSE" {
-                    component U2: sensor "tmp117_temperature"
-                }
-            }"#,
-        );
-        let placement = two_part_placement(&board, "U1", "U2");
+    const LDO_NEXT_TO_SENSOR: &str = r#"board "thermal" { layers 2
+        group "POWER" {
+            component U1: regulator "ams1117_3v3"
+            component U3: mcu "stm32g030f6p6"
+        }
+        group "SENSE" {
+            component U2: sensor "tmp117_temperature"
+        }
+        power "+5V" 5v { U1.vin }
+        power "+3V3" 3.3v { U1.vout U3.vdd }
+    }"#;
 
-        let violations = check_emc_placement(&board, &placement);
+    fn ldo_next_to_sensor(load_ma: Option<f64>) -> Vec<Violation> {
+        let mut board = board_from_source(LDO_NEXT_TO_SENSOR);
+        board
+            .components
+            .iter_mut()
+            .find(|component| component.refdes == "U3")
+            .and_then(|component| component.part.as_mut())
+            .expect("load part")
+            .operating_conditions =
+            load_ma.map(|max_current_ma| synth_registry::OperatingConditions {
+                max_current_ma: Some(max_current_ma),
+                ..Default::default()
+            });
+        let placement = two_part_placement(&board, "U1", "U2");
+        check_emc_placement(&board, &placement)
+    }
+
+    #[test]
+    fn a_loaded_regulator_one_mm_from_a_temperature_sensor_is_a_thermal_warning() {
+        let violations = ldo_next_to_sensor(Some(1000.0));
 
         let thermal: Vec<_> = violations
             .iter()
@@ -307,9 +324,21 @@ mod tests {
             .collect();
         assert_eq!(thermal.len(), 1, "{violations:?}");
         assert!(
-            thermal[0].message.contains("by kind"),
+            thermal[0].message.contains("by load"),
             "{}",
             thermal[0].message
+        );
+    }
+
+    #[test]
+    fn a_lightly_loaded_regulator_beside_a_temperature_sensor_is_not_a_thermal_warning() {
+        let violations = ldo_next_to_sensor(Some(10.0));
+
+        assert!(
+            violations
+                .iter()
+                .all(|violation| violation.code != "W-SYNTH-DRC-027"),
+            "{violations:?}"
         );
     }
 }

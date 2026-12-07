@@ -34,8 +34,8 @@ code, to `describe_placement().functional_warnings`, so the MCP
   `W-SYNTH-DRC-028`, message contains `by kind` and `1.0 mm`.
 - `a_buck_one_mm_from_an_opamp_is_a_noise_warning` → one
   `W-SYNTH-DRC-026`, message contains `by pin` and `by kind`.
-- `a_regulator_one_mm_from_a_temperature_sensor_is_a_thermal_warning` → one
-  `W-SYNTH-DRC-027`, message contains `by kind`.
+- `a_loaded_regulator_one_mm_from_a_temperature_sensor_is_a_thermal_warning` → one
+  `W-SYNTH-DRC-027`, message contains `by load` (and a 10 mA load gives none).
 
 `crates/synth-place/tests/roles.rs`:
 
