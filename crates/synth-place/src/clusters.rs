@@ -288,45 +288,6 @@ fn tighten_with(
             }
         }
     }
-    // A decoupling capacitor sits on a supply net the IC also uses; that net is
-    // too big to be a small net, so tie each capacitor to the nearest non-passive
-    // part sharing one of its supply nets.
-    for net in board
-        .nets
-        .iter()
-        .filter(|net| !net.name.to_ascii_uppercase().contains("GND"))
-    {
-        let on_net: Vec<usize> = net
-            .endpoints
-            .iter()
-            .filter_map(|e| index_of.get(&e.component).copied())
-            .filter(|&i| movable[i])
-            .collect();
-        for &cap in &on_net {
-            let is_cap = board
-                .component(placement.components[cap].id)
-                .is_some_and(|c| c.kind == "capacitor");
-            if !is_cap {
-                continue;
-            }
-            let here = placement.components[cap].center;
-            let nearest = on_net
-                .iter()
-                .copied()
-                .filter(|&i| !is_passive(placement.components[i].id))
-                .min_by_key(|&i| {
-                    let c = placement.components[i].center;
-                    (c.x_nm - here.x_nm).abs() + (c.y_nm - here.y_nm).abs()
-                });
-            if let Some(ic) = nearest {
-                let (x, y) = (find(&mut root, cap), find(&mut root, ic));
-                if x != y && size[x] + size[y] <= max_cluster {
-                    root[y] = x;
-                    size[x] += size[y];
-                }
-            }
-        }
-    }
     let mut members: Vec<Vec<usize>> = Vec::new();
     let mut slot: HashMap<usize, usize> = HashMap::new();
     for i in 0..n {
