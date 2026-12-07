@@ -30,7 +30,9 @@
     },
     "component_review": {
       "passed": true,
-      "evidence": "R1 and R2 (USB-C CC Rd, 5.1 kOhm 0603) are sourced as UNI-ROYAL 0603WAF5101T5E (LCSC C23186): 5.1 kOhm +/-1 %, 100 mW, 75 V, +/-100 ppm/C, against the 5.1 kOhm +/-20 % Rd the USB Type-C specification requires; checked against the LCSC listing by rodneyosodo on 2026-12-07. fab/bom.csv now has 87 rows, 0 needing sourcing, 13 mechanical. Every other assembled part has a reviewed MPN/LCSC identity."
+      "signed_off_by": "rodneyosodo",
+      "signed_off_at": "2026-12-07",
+      "evidence": "R1 and R2 (USB-C CC Rd, 5.1 kOhm 0603) are sourced as UNI-ROYAL 0603WAF5101T5E (LCSC C23186): 5.1 kOhm +/-1 %, 100 mW, 75 V, +/-100 ppm/C, against the 5.1 kOhm +/-20 % Rd the USB Type-C specification requires; checked against the LCSC listing by rodneyosodo on 2026-12-07. fab/bom.csv now has 87 rows, 0 needing sourcing, 13 mechanical. Every other assembled part has a reviewed MPN/LCSC identity. F1/F2 (Littelfuse 1812L050/60MR, LCSC C87383, 60 V, 0.5 A hold) now sit on Fuse_1812_4532Metric, checked against the datasheet's recommended land (same 3.15 mm gap); the earlier through-hole MF-RG300 footprint is gone."
     }
   }
 }
