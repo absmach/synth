@@ -399,9 +399,18 @@ pub fn build_pcb(
                 })
                 .collect();
             let fence_pads = all_pad_rects(board, placement);
+            let via_size = stitch_via_size(
+                board,
+                board
+                    .nets
+                    .iter()
+                    .find(|n| n.name == *net_name)
+                    .and_then(|n| n.netclass.as_deref()),
+            );
+            let via_radius_nm = mm_to_nm(via_size.0 / 2.0);
             for (stitch_index, point) in ground_fence_points(outline, inset, &holes)
                 .into_iter()
-                .map(|point| clear_of_pads(point, outline, inset, &fence_pads))
+                .map(|point| clear_of_pads(point, outline, inset, &fence_pads, via_radius_nm))
                 .enumerate()
             {
                 if region
@@ -419,14 +428,7 @@ pub fn build_pcb(
                     *pcb_net,
                     project,
                     plane_index * 4 + stitch_index,
-                    stitch_via_size(
-                        board,
-                        board
-                            .nets
-                            .iter()
-                            .find(|n| n.name == *net_name)
-                            .and_then(|n| n.netclass.as_deref()),
-                    ),
+                    via_size,
                 ));
             }
         }
@@ -2063,8 +2065,12 @@ fn clear_of_pads(
     outline: synth_geometry::Rect,
     inset_nm: i64,
     pads: &[PadRect],
+    via_radius_nm: i64,
 ) -> Point {
-    let need = mm_to_nm(GROUND_VIA_RADIUS_MM) + PLANE_VIA_FAB_CLEARANCE_NM;
+    // The via the fence actually places: a ground class that declares a
+    // 0.8 mm via needs 0.1 mm more room than the 0.6 mm default, or the
+    // fence lands a via 0.15 mm from a header pad.
+    let need = via_radius_nm.max(mm_to_nm(GROUND_VIA_RADIUS_MM)) + PLANE_VIA_FAB_CLEARANCE_NM;
     let clear = |at: Point| {
         pads.iter()
             .all(|(centre, half)| point_to_rect_nm(at, *centre, *half) >= need as f64)
@@ -4673,14 +4679,39 @@ mod tests {
             (mm_to_nm(0.85), mm_to_nm(0.85)),
         );
         let via = Point::new(mm_to_nm(30.0), mm_to_nm(1.5));
-        let moved = clear_of_pads(via, outline, mm_to_nm(1.5), &[pad]);
+        let moved = clear_of_pads(via, outline, mm_to_nm(1.5), &[pad], mm_to_nm(0.3));
         assert_ne!(moved, via);
         assert_eq!(moved.y_nm, via.y_nm);
         assert!(
             point_to_rect_nm(moved, pad.0, pad.1)
                 >= (mm_to_nm(GROUND_VIA_RADIUS_MM) + PLANE_VIA_FAB_CLEARANCE_NM) as f64
         );
-        assert_eq!(clear_of_pads(via, outline, mm_to_nm(1.5), &[]), via);
+        assert_eq!(
+            clear_of_pads(via, outline, mm_to_nm(1.5), &[], mm_to_nm(0.3)),
+            via
+        );
+    }
+
+    /// A ground class with a 0.8 mm via: the fence keeps the via's own
+    /// radius off the pad, not the 0.6 mm default's. The I2C sensor node's
+    /// fence via sat 0.151 mm from a header pad against a 0.17 mm rule.
+    #[test]
+    #[allow(clippy::cast_precision_loss)] // nanometres on a board are far below 2^52
+    fn a_fence_via_keeps_its_own_radius_off_a_pad() {
+        let outline =
+            synth_geometry::Rect::new(Point::new(0, 0), Point::new(mm_to_nm(60.0), mm_to_nm(30.0)));
+        let pad = (
+            Point::new(mm_to_nm(8.52), mm_to_nm(2.27)),
+            (mm_to_nm(0.85), mm_to_nm(0.85)),
+        );
+        // Clear for a 0.6 mm via, 0.1 mm short for a 0.8 mm one.
+        let via = Point::new(mm_to_nm(7.1), mm_to_nm(2.0));
+        let radius = mm_to_nm(0.4);
+        let moved = clear_of_pads(via, outline, mm_to_nm(1.5), &[pad], radius);
+        assert_ne!(moved, via, "a 0.8 mm via at 0.17 mm from the pad must move");
+        assert!(
+            point_to_rect_nm(moved, pad.0, pad.1) >= (radius + PLANE_VIA_FAB_CLEARANCE_NM) as f64
+        );
     }
 
     #[test]
