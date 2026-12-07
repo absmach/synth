@@ -1895,17 +1895,38 @@ fn collect_edge_cuts(node: &Node, out: &mut Vec<(Point, Point)>) {
     if !matches!(layer, Some("Edge.Cuts")) {
         return;
     }
-    let (start, end) = match node.head() {
-        Some("gr_line") => (parse_point(node, "start"), parse_point(node, "end")),
-        Some("gr_rect") => {
-            let start = parse_point(node, "start");
-            let end = parse_point(node, "end");
-            (start, end)
+    match node.head() {
+        Some("gr_line") => {
+            if let (Some(start), Some(end)) = (parse_point(node, "start"), parse_point(node, "end"))
+            {
+                out.push((start, end));
+            }
         }
-        _ => (None, None),
-    };
-    if let (Some(start), Some(end)) = (start, end) {
-        out.push((start, end));
+        Some("gr_rect") => {
+            if let (Some(start), Some(end)) = (parse_point(node, "start"), parse_point(node, "end"))
+            {
+                // Four sides, not the diagonal. A rectangle's `start`/`end` are
+                // opposite corners, so reading it as one segment turns the
+                // board edge into a slash across the board.
+                let corners = [
+                    start,
+                    Point::new(end.x_nm, start.y_nm),
+                    end,
+                    Point::new(start.x_nm, end.y_nm),
+                ];
+                for index in 0..4 {
+                    out.push((corners[index], corners[(index + 1) % 4]));
+                }
+            }
+        }
+        Some("gr_arc") => {
+            if let Some(points) = arc_vertices(node) {
+                for pair in points.windows(2) {
+                    out.push((pair[0], pair[1]));
+                }
+            }
+        }
+        _ => {}
     }
 }
 

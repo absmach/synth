@@ -2400,8 +2400,11 @@ fn place_with_tuning_and_sidecar_seeded_impl<S: ::std::hash::BuildHasher>(
     // A fully pinned board inside a declared outline has nothing to solve:
     // the sidecar already states every coordinate, and running the solver
     // only reproduces them more slowly. Legalisation still runs below.
-    if pinned.len() == board.components.len()
-        && let Some(outline) = board.outline.as_ref()
+    // An explicit sidecar outline is a frame too, which is what lets an
+    // imported board keep its layout when its outline is not the
+    // origin-anchored rectangle a source can declare.
+    let early_frame = loaded.as_ref().and_then(sidecar_outline_rect);
+    if pinned.len() == board.components.len() && (board.outline.is_some() || early_frame.is_some())
     {
         let mut components: Vec<ComponentPlacement> = board
             .components
@@ -2417,11 +2420,17 @@ fn place_with_tuning_and_sidecar_seeded_impl<S: ::std::hash::BuildHasher>(
             })
             .collect();
         components.sort_by_key(|placed| placed.id.0);
+        let board_outline = board.outline.as_ref().map_or_else(
+            || early_frame.expect("checked above"),
+            |outline| {
+                Rect::new(
+                    Point::new(0, 0),
+                    Point::new(outline.width.0, outline.height.0),
+                )
+            },
+        );
         let mut placement = Placement {
-            board_outline: Rect::new(
-                Point::new(0, 0),
-                Point::new(outline.width.0, outline.height.0),
-            ),
+            board_outline,
             components,
         };
         if let Some(sidecar) = loaded.as_ref() {

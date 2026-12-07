@@ -7696,6 +7696,152 @@ mod import_project_tests {
     }
 
     #[test]
+    fn an_imported_layout_exports_the_same_positions_rotations_and_sides() {
+        let board = fixture("placement.kicad_pcb");
+        let out = scratch("placement");
+        let registry = repo().join("registry/parts");
+        let imported = call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": board.to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("the import should succeed");
+        assert_eq!(imported["status"], "imported", "{imported}");
+        assert_eq!(imported["parts_matched"], 3, "{imported}");
+        let sidecar = out.join("placement.placement.layout.toml");
+        assert!(sidecar.is_file(), "the placement sidecar is written");
+
+        let exported_dir = scratch("placement_export");
+        let exported = call_tool(
+            "synth_export",
+            &json!({
+                "file_path": out.join("placement.synth").to_str().unwrap(),
+                "out_dir": exported_dir.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+                "allow_incomplete": true,
+            }),
+            None,
+        )
+        .expect("the imported source should export");
+
+        let original = parse_board(&board);
+        let round_trip = parse_board(Path::new(
+            exported["pcb_path"].as_str().expect("the board path"),
+        ));
+        let mut sides: Vec<&str> = original
+            .footprints
+            .iter()
+            .map(|f| f.layer.as_str())
+            .collect();
+        sides.sort_unstable();
+        sides.dedup();
+        assert!(
+            sides.contains(&"B.Cu"),
+            "the fixture must carry a bottom-side part"
+        );
+        assert!(
+            original
+                .footprints
+                .iter()
+                .any(|f| f.rotation_deg.abs() > 1.0),
+            "the fixture must carry a rotated part"
+        );
+
+        for footprint in &original.footprints {
+            let other = round_trip
+                .footprints
+                .iter()
+                .find(|f| f.reference == footprint.reference)
+                .unwrap_or_else(|| panic!("{} is missing from the export", footprint.reference));
+            assert!(
+                (footprint.at.x_mm() - other.at.x_mm()).abs() < 0.001
+                    && (footprint.at.y_mm() - other.at.y_mm()).abs() < 0.001,
+                "{} moved: {:?} -> {:?}",
+                footprint.reference,
+                footprint.at,
+                other.at
+            );
+            // A back-side footprint may be written -90 where the input said
+            // 270; the two are the same angle.
+            let turn =
+                (footprint.rotation_deg - other.rotation_deg + 180.0).rem_euclid(360.0) - 180.0;
+            assert!(
+                turn.abs() < 0.001,
+                "{} rotated: {} -> {}",
+                footprint.reference,
+                footprint.rotation_deg,
+                other.rotation_deg
+            );
+            assert_eq!(
+                footprint.layer, other.layer,
+                "{} changed side",
+                footprint.reference
+            );
+        }
+    }
+
+    /// The led fixture's outline starts away from the origin, so no `outline`
+    /// statement can express it. Its placement sidecar carries the polygon,
+    /// and the placer must keep the pinned coordinates against that frame
+    /// instead of compacting them.
+    #[test]
+    fn an_offset_board_keeps_its_layout_through_the_sidecar_outline() {
+        let board = fixture("led.kicad_pcb");
+        let out = scratch("offset_layout");
+        let registry = repo().join("registry/parts");
+        call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": board.to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("the import should succeed");
+
+        let exported_dir = scratch("offset_layout_export");
+        let exported = call_tool(
+            "synth_export",
+            &json!({
+                "file_path": out.join("led.synth").to_str().unwrap(),
+                "out_dir": exported_dir.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+                "allow_incomplete": true,
+            }),
+            None,
+        )
+        .expect("the imported source should export");
+
+        let original = parse_board(&board);
+        let round_trip = parse_board(Path::new(exported["pcb_path"].as_str().expect("a path")));
+        for footprint in &original.footprints {
+            let other = round_trip
+                .footprints
+                .iter()
+                .find(|f| f.reference == footprint.reference)
+                .unwrap_or_else(|| panic!("{} is missing", footprint.reference));
+            assert!(
+                (footprint.at.x_mm() - other.at.x_mm()).abs() < 0.001
+                    && (footprint.at.y_mm() - other.at.y_mm()).abs() < 0.001,
+                "{} moved: {:?} -> {:?}",
+                footprint.reference,
+                footprint.at,
+                other.at
+            );
+        }
+    }
+
+    fn parse_board(path: &Path) -> PcbBoard {
+        let text = std::fs::read_to_string(path).expect("the board reads");
+        PcbBoard::parse(&text).expect("the board parses")
+    }
+
+    #[test]
     fn a_malformed_board_is_refused_and_writes_nothing() {
         let dir = scratch("malformed");
         let board = dir.join("broken.kicad_pcb");

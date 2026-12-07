@@ -82,7 +82,7 @@ fn the_cli_and_the_mcp_tool_report_the_same_import() {
         assert_eq!(cli[key], mcp[key], "`{key}` differs between the surfaces");
     }
     assert_eq!(file_names(&cli), file_names(&mcp));
-    assert_eq!(file_names(&cli).len(), 2, "{cli}");
+    assert_eq!(file_names(&cli).len(), 3, "{cli}");
     assert!(
         std::fs::read_to_string(cli_out.join("led.synth")).is_ok(),
         "the CLI wrote the source"
@@ -90,6 +90,10 @@ fn the_cli_and_the_mcp_tool_report_the_same_import() {
     assert!(
         std::fs::read_to_string(mcp_out.join("led.synth")).is_ok(),
         "the MCP tool wrote the source"
+    );
+    assert!(
+        std::fs::read_to_string(cli_out.join("led.placement.layout.toml")).is_ok(),
+        "the CLI wrote the placement sidecar"
     );
 
     let _ = std::fs::remove_dir_all(&cli_out);

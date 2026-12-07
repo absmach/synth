@@ -18,6 +18,9 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use synth_diagnostics::{Diagnostic, DiagnosticBuilder, Location, Severity, Span};
 use synth_drc::pcb_read::{Footprint, PcbBoard};
+use synth_layout::sidecar::{
+    OverridePriority, OverrideSource, SIDECAR_SCHEMA_VERSION, SidecarLayout, SidecarPlacement,
+};
 
 /// Suffix of the import report written beside the source.
 pub const IMPORT_REPORT_SUFFIX: &str = ".import-report.json";
@@ -89,6 +92,8 @@ pub struct ImportReport {
     pub nets: usize,
     /// The `.synth` source written.
     pub source_path: String,
+    /// The placement sidecar written from the imported footprint positions.
+    pub placement_sidecar: String,
     /// The import report itself.
     pub report_path: String,
     pub files_written: Vec<String>,
@@ -108,6 +113,7 @@ impl ImportReport {
             layers: 0,
             nets: 0,
             source_path: String::new(),
+            placement_sidecar: String::new(),
             report_path: String::new(),
             files_written: Vec::new(),
             parts: Vec::new(),
@@ -187,14 +193,28 @@ pub fn import_kicad_project(
     })?;
 
     let matched = match_parts(&board, request.registry, &mut report)?;
+    let outline = board_outline(&board, &mut report);
 
-    let source = render_source(&board, &board_name, &matched, &mut report);
+    let source = render_source(&board, &board_name, &matched, outline.as_ref(), &mut report);
     report.nets = matched.nets.len();
 
     let source_path = request.out_dir.join(format!("{stem}.synth"));
     write_file(&source_path, source.as_bytes())?;
     report.source_path = source_path.display().to_string();
     report.files_written.push(report.source_path.clone());
+
+    let sidecar_path = request
+        .out_dir
+        .join(format!("{stem}.placement.layout.toml"));
+    let sidecar = placement_sidecar(&board, outline.as_ref(), &mut report);
+    sidecar
+        .save_to_file(&sidecar_path)
+        .map_err(|e| ProjectImportError::Write {
+            path: sidecar_path.display().to_string(),
+            detail: e.to_string(),
+        })?;
+    report.placement_sidecar = sidecar_path.display().to_string();
+    report.files_written.push(report.placement_sidecar.clone());
 
     report.report_path = request
         .out_dir
@@ -253,6 +273,7 @@ struct MatchedBoard<'a> {
 
 struct MatchedPart<'a> {
     footprint: &'a Footprint,
+    part: &'a synth_registry::Part,
     part_id: String,
     kind: String,
 }
@@ -359,6 +380,7 @@ fn match_parts<'a>(
         }
         matched.parts.push(MatchedPart {
             footprint,
+            part,
             part_id,
             kind,
         });
@@ -449,6 +471,7 @@ fn render_source(
     board: &PcbBoard,
     board_name: &str,
     matched: &MatchedBoard<'_>,
+    outline: Option<&BoardOutline>,
     report: &mut ImportReport,
 ) -> String {
     let mut out = String::new();
@@ -465,6 +488,34 @@ fn render_source(
     );
     let _ = writeln!(out, "board \"{board_name}\" {{");
     let _ = writeln!(out, "  layers {}", report.layers);
+    if let Some(outline) = outline {
+        match outline.rectangle {
+            Some((width, height)) if layout_fits(width, height, matched) => {
+                // The frame keeps the placer from compacting the pinned sidecar
+                // positions. The edge inset is the placer's: a part whose
+                // courtyard comes closer than it would be rejected against a
+                // declared outline, so such a board declares none.
+                let _ = writeln!(
+                    out,
+                    "  outline {}mm x {}mm reason \"imported from KiCad\"",
+                    trim_mm(width),
+                    trim_mm(height)
+                );
+            }
+            Some(_) => report.warn(
+                "W-SYNTH-IMPORT-005",
+                "outline",
+                board_name,
+                "parts sit inside the placer's edge inset, so the source declares no `outline`; the exact outline is in the placement sidecar and the placer may compact the imported positions",
+            ),
+            None => report.warn(
+                "W-SYNTH-IMPORT-005",
+                "outline",
+                board_name,
+                "the board outline is not a rectangle at the origin; it is imported into the placement sidecar but cannot be written as an `outline` statement",
+            ),
+        }
+    }
 
     for part in &matched.parts {
         out.push('\n');
@@ -511,6 +562,257 @@ fn render_source(
 
     out.push_str("}\n");
     out
+}
+
+/// The board's outer Edge.Cuts boundary, as imported.
+struct BoardOutline {
+    /// The closed outer boundary in board millimetres, first point not
+    /// repeated at the end.
+    polygon: Vec<(f64, f64)>,
+    /// `Some((width, height))` when the boundary is an axis-aligned rectangle
+    /// whose lower-left corner is the origin: the only shape an `outline`
+    /// statement can express exactly.
+    rectangle: Option<(f64, f64)>,
+}
+
+/// Read the outer Edge.Cuts loop. Cutouts (inner loops) are reported, not
+/// silently dropped: the placement sidecar holds one closed outline.
+fn board_outline(board: &PcbBoard, report: &mut ImportReport) -> Option<BoardOutline> {
+    let board_name = report.board_name.clone();
+    let loops = outline_loops(&board.edge_cuts);
+    let cutouts = loops.len().saturating_sub(1);
+    let outer = loops
+        .into_iter()
+        .map(|points| {
+            let (min_x, max_x, min_y, max_y) = bbox(&points);
+            (points, (max_x - min_x) * (max_y - min_y))
+        })
+        .max_by(|(_, a), (_, b)| a.total_cmp(b))
+        .map(|(points, _)| points)?;
+    if cutouts > 0 {
+        report.warn(
+            "W-SYNTH-IMPORT-005",
+            "outline",
+            &board_name,
+            format!(
+                "the board has {cutouts} inner cutout(s) on Edge.Cuts; only the outer boundary is imported"
+            ),
+        );
+    }
+    let (min_x, max_x, min_y, max_y) = bbox(&outer);
+    let at_origin = min_x.abs() < 0.001 && min_y.abs() < 0.001;
+    let rectangle =
+        (outer.len() == 4 && at_origin && axis_aligned_rectangle(&outer)).then_some((max_x, max_y));
+    Some(BoardOutline {
+        polygon: outer,
+        rectangle,
+    })
+}
+
+/// Chain Edge.Cuts segments into closed loops of board millimetres. A chain
+/// that does not close is left out; it cannot bound a board.
+fn outline_loops(
+    segments: &[(synth_drc::pcb_read::Point, synth_drc::pcb_read::Point)],
+) -> Vec<Vec<(f64, f64)>> {
+    const TOL_NM: i64 = 1_000;
+    let near = |a: &synth_drc::pcb_read::Point, b: &synth_drc::pcb_read::Point| {
+        (a.x_nm - b.x_nm).abs() <= TOL_NM && (a.y_nm - b.y_nm).abs() <= TOL_NM
+    };
+    let mut remaining = segments.to_vec();
+    let mut loops = Vec::new();
+    while let Some((start, end)) = remaining.pop() {
+        let mut points = vec![start, end];
+        loop {
+            let tip = *points.last().expect("the chain has a tip");
+            if points.len() > 2 && near(&tip, &points[0]) {
+                break;
+            }
+            let Some(index) = remaining
+                .iter()
+                .position(|(a, b)| near(a, &tip) || near(b, &tip))
+            else {
+                break;
+            };
+            let (a, b) = remaining.swap_remove(index);
+            points.push(if near(&a, &tip) { b } else { a });
+        }
+        if points.len() > 2 && near(points.last().expect("a tip"), &points[0]) {
+            points.pop();
+            loops.push(
+                points
+                    .into_iter()
+                    .map(|point| (point.x_mm(), point.y_mm()))
+                    .collect(),
+            );
+        }
+    }
+    loops
+}
+
+fn bbox(points: &[(f64, f64)]) -> (f64, f64, f64, f64) {
+    points.iter().fold(
+        (
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+        ),
+        |(min_x, max_x, min_y, max_y), (x, y)| {
+            (min_x.min(*x), max_x.max(*x), min_y.min(*y), max_y.max(*y))
+        },
+    )
+}
+
+/// Four points whose consecutive sides each run along one axis.
+fn axis_aligned_rectangle(points: &[(f64, f64)]) -> bool {
+    points.windows(2).all(|pair| {
+        let (a, b) = (pair[0], pair[1]);
+        (a.0 - b.0).abs() < 0.001 || (a.1 - b.1).abs() < 0.001
+    }) && {
+        let (first, last) = (points[0], points[points.len() - 1]);
+        (first.0 - last.0).abs() < 0.001 || (first.1 - last.1).abs() < 0.001
+    }
+}
+
+/// Whether every part's courtyard keeps the inset the placer requires of a
+/// sidecar inside a declared outline.
+fn layout_fits(width: f64, height: f64, matched: &MatchedBoard<'_>) -> bool {
+    const INSET_MM: f64 = 0.5;
+    matched.parts.iter().all(|matched| {
+        let footprint = matched.footprint;
+        let bottom = footprint.layer.to_ascii_lowercase().starts_with("b.");
+        let effective = if bottom {
+            -footprint.rotation_deg
+        } else {
+            footprint.rotation_deg
+        };
+        let (rotation, _) = quarter_turn(effective);
+        let rotation = match rotation {
+            90 => synth_geometry::Rotation::Ninety,
+            180 => synth_geometry::Rotation::OneEighty,
+            270 => synth_geometry::Rotation::TwoSeventy,
+            _ => synth_geometry::Rotation::Zero,
+        };
+        let layer = if bottom {
+            synth_geometry::Layer::Bottom
+        } else {
+            synth_geometry::Layer::Top
+        };
+        let centre = synth_place::courtyard_center_from_origin_on_layer(
+            Some(matched.part),
+            synth_geometry::Point::new(footprint.at.x_nm, footprint.at.y_nm),
+            rotation,
+            layer,
+        );
+        let (_, (w, h)) = synth_layout::pcb_courtyard_geometry_for_part(matched.part);
+        let (w, h) = if matches!(
+            rotation,
+            synth_geometry::Rotation::Ninety | synth_geometry::Rotation::TwoSeventy
+        ) {
+            (h, w)
+        } else {
+            (w, h)
+        };
+        let half_x = synth_geometry::mm_to_nm(w / 2.0);
+        let half_y = synth_geometry::mm_to_nm(h / 2.0);
+        let inset = synth_geometry::mm_to_nm(INSET_MM);
+        centre.x_nm - half_x >= inset
+            && centre.y_nm - half_y >= inset
+            && centre.x_nm + half_x <= synth_geometry::mm_to_nm(width) - inset
+            && centre.y_nm + half_y <= synth_geometry::mm_to_nm(height) - inset
+    })
+}
+
+/// A millimetre value without a trailing run of zeros, which keeps the
+/// generated source readable and stable.
+fn trim_mm(value: f64) -> String {
+    let text = format!("{value:.4}");
+    let trimmed = text.trim_end_matches('0').trim_end_matches('.');
+    if trimmed.is_empty() {
+        "0".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+/// The imported footprint origins, rotations and sides in the existing
+/// placement sidecar, so a normal export reproduces the layout it came from.
+fn placement_sidecar(
+    board: &PcbBoard,
+    outline: Option<&BoardOutline>,
+    report: &mut ImportReport,
+) -> SidecarLayout {
+    let mut sidecar = SidecarLayout {
+        schema_version: SIDECAR_SCHEMA_VERSION,
+        ..SidecarLayout::default()
+    };
+    if let Some(outline) = outline {
+        sidecar.outline = outline
+            .polygon
+            .iter()
+            .map(|(x, y)| synth_layout::sidecar::SidecarPoint { x: *x, y: *y })
+            .collect();
+    }
+    for footprint in &board.footprints {
+        let refdes = footprint.reference.trim();
+        if refdes.is_empty() || !is_identifier(refdes) {
+            continue;
+        }
+        // KiCad negates a back-side footprint's angle when it flips the part
+        // to B.Cu; the exporter negates it back. Store the exporter's value so
+        // a re-export carries the angle the KiCad file had.
+        let bottom = footprint.layer.to_ascii_lowercase().starts_with("b.");
+        let effective = if bottom {
+            -footprint.rotation_deg
+        } else {
+            footprint.rotation_deg
+        };
+        let (rotation, exact) = quarter_turn(effective);
+        if !exact {
+            report.warn(
+                "W-SYNTH-IMPORT-006",
+                "footprint",
+                refdes,
+                format!(
+                    "rotation {}° is not a quarter turn; placed at {rotation}° in the sidecar",
+                    footprint.rotation_deg
+                ),
+            );
+        }
+        sidecar.components.insert(
+            refdes.to_string(),
+            SidecarPlacement {
+                x: footprint.at.x_mm(),
+                y: footprint.at.y_mm(),
+                rotation,
+                sheet: None,
+                source: OverrideSource::Agent,
+                priority: OverridePriority::Hard,
+                timestamp: None,
+                relative_to: None,
+                dx: 0.0,
+                dy: 0.0,
+                layer: bottom.then(|| "bottom".to_string()),
+            },
+        );
+    }
+    sidecar
+}
+
+/// The sidecar's rotation is a quarter turn. A footprint at any other angle is
+/// snapped to the nearest one, and the caller reports it.
+fn quarter_turn(degrees: f64) -> (u32, bool) {
+    let normalized = degrees.rem_euclid(360.0);
+    for turn in [0_u32, 90, 180, 270] {
+        if (normalized - f64::from(turn)).abs() < 0.01 {
+            return (turn, true);
+        }
+    }
+    let snapped = (normalized / 90.0).round() as i64;
+    (
+        u32::try_from(snapped.rem_euclid(4) * 90).unwrap_or(0),
+        false,
+    )
 }
 
 /// True when `name` is a Synth identifier (the parser's ident rule).
