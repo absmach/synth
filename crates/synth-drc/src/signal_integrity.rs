@@ -37,10 +37,7 @@ use crate::profile::ManufacturerProfile;
 #[must_use]
 pub fn class_ampacity_width_nm(board: &Board, class: &synth_ir::NetClass) -> Option<i64> {
     let current = class.current?;
-    let profile = ManufacturerProfile::for_layers(
-        board.manufacturer.as_deref().unwrap_or("jlc-standard"),
-        board.layers,
-    );
+    let profile = ManufacturerProfile::for_board(board);
     let delta_t_c =
         f64::from(i32::try_from(profile.ampacity_delta_t_milli_c).unwrap_or(10_000)) / 1000.0;
     let thickness_nm = StackupProfile::for_board(board)
@@ -54,12 +51,15 @@ pub fn class_ampacity_width_nm(board: &Board, class: &synth_ir::NetClass) -> Opt
 
 /// The outer-layer microstrip width a class's single-ended `impedance` target
 /// needs over the declared stackup, in nm. `None` without a target, without a
-/// declared stackup, or when no legal width reaches the target.
+/// declared stackup, or when no width the board's manufacturer profile allows
+/// reaches the target: the derivation never goes below that profile's minimum
+/// trace width (see [`ManufacturerProfile::impedance_derivation_floors_nm`]),
+/// so a PCBWay board is never handed a JLC-only width.
 #[must_use]
 pub fn class_impedance_width_nm(board: &Board, class: &synth_ir::NetClass) -> Option<i64> {
     let impedance = class.impedance?;
     let outer = StackupProfile::declared(board)?.outer_microstrip_params()?;
-    let min_width_mm = nm_to_mm(ManufacturerProfile::jlc_standard().min_trace_width_nm);
+    let min_width_mm = nm_to_mm(ManufacturerProfile::impedance_derivation_floors_nm(board).0);
     synth_geometry::derive_microstrip_width_mm(impedance.to_ohms(), &outer, min_width_mm)
         .ok()
         .map(mm_to_nm)

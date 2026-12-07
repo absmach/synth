@@ -2872,9 +2872,13 @@ struct DerivedGeometry {
 }
 
 /// A declared class's trace width for the router: [`class_width_mm`], else
-/// the profile default.
-fn declared_trace_width_mm(class: &synth_ir::NetClass, board: &Board) -> f64 {
-    class_width_mm(board, class).unwrap_or(0.127)
+/// 0.127 mm, raised to the board's manufacturer minimum where that is wider
+/// (PCBWay's 0.15 mm). A class whose impedance target no legal width reaches
+/// lands here too, and `E-SYNTH-IMPEDANCE-002` reports that target.
+pub(crate) fn declared_trace_width_mm(class: &synth_ir::NetClass, board: &Board) -> f64 {
+    class_width_mm(board, class).unwrap_or_else(|| {
+        nm_to_mm(synth_drc::ManufacturerProfile::for_board(board).min_trace_width_nm).max(0.127)
+    })
 }
 
 /// What the author wrote, or the width the class's own constraints derive.
@@ -2915,9 +2919,11 @@ fn derived_controlled_geometry(board: &Board) -> Vec<(synth_ir::NetId, DerivedGe
     else {
         return Vec::new();
     };
-    let profile = synth_drc::ManufacturerProfile::jlc_standard();
-    let min_width_mm = synth_ir::Length(profile.min_trace_width_nm).to_mm();
-    let min_gap_mm = synth_ir::Length(profile.min_copper_clearance_nm).to_mm();
+    // Never below the board's own fab floors: a pair derived under JLC's
+    // 0.127 mm would be narrower than a PCBWay board may build.
+    let floors = synth_drc::ManufacturerProfile::impedance_derivation_floors_nm(board);
+    let min_width_mm = synth_ir::Length(floors.0).to_mm();
+    let min_gap_mm = synth_ir::Length(floors.1).to_mm();
     board
         .impedance_legs()
         .filter(|(pos, neg, ..)| {

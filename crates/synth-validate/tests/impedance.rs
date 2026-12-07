@@ -368,3 +368,27 @@ fn an_impedance_width_that_carries_the_declared_current_is_not_reported() {
         "{diags:#?}"
     );
 }
+
+/// absmach/synth#571 review: whether a netclass impedance target is reachable
+/// depends on the board's manufacturer floor. The 50 ohm trace here is
+/// 0.1456 mm: JLC's 0.127 mm floor allows it, PCBWay's 0.15 mm does not, so
+/// only the PCBWay board reports the target as unreachable.
+#[test]
+fn a_target_only_a_narrower_fab_reaches_is_unreachable_on_the_boards_own_fab() {
+    let source = |manufacturer: &str| {
+        rf_class_with_current("10mA").replace(
+            "  layers 4\n",
+            &format!("  layers 4\n  manufacturer \"{manufacturer}\"\n"),
+        )
+    };
+    let jlc = diagnostics_of(&source("jlcpcb"), "rf_jlc.synth");
+    assert!(
+        with_code(&jlc, "E-SYNTH-IMPEDANCE-002").is_empty(),
+        "{jlc:#?}"
+    );
+    let pcbway = diagnostics_of(&source("pcbway"), "rf_pcbway.synth");
+    assert!(
+        !with_code(&pcbway, "E-SYNTH-IMPEDANCE-002").is_empty(),
+        "{pcbway:#?}"
+    );
+}

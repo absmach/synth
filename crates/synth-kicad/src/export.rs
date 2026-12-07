@@ -1711,10 +1711,7 @@ fn placement_score(board: &Board, placement: &synth_place::Placement) -> usize {
 /// The profile of the manufacturer the board declares, resolved as the router
 /// resolves it, so the exported rules and the router work to the same numbers.
 pub(crate) fn manufacturer_profile(board: &Board) -> synth_drc::ManufacturerProfile {
-    synth_drc::ManufacturerProfile::for_layers(
-        board.manufacturer.as_deref().unwrap_or_default(),
-        board.layers,
-    )
+    synth_drc::ManufacturerProfile::for_board(board)
 }
 
 /// The project's custom DRC rules (`<board>.kicad_dru`), from the board's
@@ -2773,6 +2770,95 @@ mod tests {
             widened > 0.25,
             "RF50 at 1 A kept {widened} mm, below its current's need"
         );
+    }
+
+    /// absmach/synth#571 review: the impedance width is derived against the
+    /// board's own manufacturer floor, not JLC's. The 50 ohm trace over this
+    /// stackup is 0.1456 mm: legal on JLC (0.127 mm floor), below PCBWay's
+    /// 0.15 mm. On PCBWay the target is unreachable, so no width is derived
+    /// and both the router and the project file stay at or above 0.15 mm.
+    #[test]
+    fn an_impedance_width_is_never_derived_below_the_boards_manufacturer_floor() {
+        let board_for = |manufacturer: &str| {
+            board_from(&format!(
+                r#"board "b" {{
+                    layers 4
+                    manufacturer "{manufacturer}"
+                    stackup {{
+                        copper 0.035mm
+                        insulator 0.1mm er 4.3
+                        copper 0.035mm
+                        insulator 1.0mm er 4.4
+                        copper 0.035mm
+                        insulator 0.1mm er 4.3
+                        copper 0.035mm
+                    }}
+                    netclass "RF50" {{ impedance 50ohm }}
+                    component U1: antenna "ant_chip_2g4"
+                    component C1: capacitor "c_generic_0402" value "1pF"
+                    connect U1.feed -> C1.p1 as "RF_FEED" class "RF50"
+                }}"#
+            ))
+        };
+        let rf50 = |board: &Board| {
+            board
+                .netclasses
+                .iter()
+                .find(|c| c.name == "RF50")
+                .expect("RF50 class")
+                .clone()
+        };
+        let project_width = |board: &Board| {
+            build_net_settings(board, std::iter::empty())["classes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|c| c["name"] == "RF50")
+                .expect("RF50 class")["track_width"]
+                .as_f64()
+                .unwrap()
+        };
+
+        let jlc = board_for("jlcpcb");
+        let derived = crate::pcb::class_width_mm(&jlc, &rf50(&jlc)).expect("JLC reaches 50 ohm");
+        assert!((derived - 0.1456).abs() < 0.0005, "JLC width {derived}");
+
+        let pcbway = board_for("pcbway");
+        assert_eq!(
+            crate::pcb::class_width_mm(&pcbway, &rf50(&pcbway)),
+            None,
+            "a width below PCBWay's 0.15 mm floor must not be derived"
+        );
+        let router = crate::pcb::declared_trace_width_mm(&rf50(&pcbway), &pcbway);
+        assert!(router >= 0.15 - 1e-9, "PCBWay router width {router}");
+        let project = project_width(&pcbway);
+        assert!(project >= 0.15 - 1e-9, "PCBWay project width {project}");
+    }
+
+    /// The derivation floors honour a coarser fab and keep a finer one at
+    /// `jlc-standard`'s, so the HDI boards already routed keep their derived
+    /// pair geometry (`ice40-hdmi-node`'s 100 ohm pairs stay 0.127 mm).
+    #[test]
+    fn impedance_derivation_floors_take_the_stricter_of_jlc_and_the_boards_fab() {
+        let floors = |manufacturer: &str, layers: u32| {
+            let board = board_from(&format!(
+                r#"board "b" {{
+                    layers {layers}
+                    manufacturer "{manufacturer}"
+                    component R1: resistor "r_generic_0603"
+                }}"#
+            ));
+            let (width, gap) =
+                synth_drc::ManufacturerProfile::impedance_derivation_floors_nm(&board);
+            (
+                synth_geometry::nm_to_mm(width),
+                synth_geometry::nm_to_mm(gap),
+            )
+        };
+        assert_eq!(floors("jlcpcb", 4), (0.127, 0.127));
+        assert_eq!(floors("pcbway", 4), (0.15, 0.15));
+        assert_eq!(floors("jlc-advanced", 6), (0.127, 0.127));
+        assert_eq!(floors("jlc-hdi", 6), (0.127, 0.127));
     }
 
     #[test]
