@@ -19,14 +19,14 @@ fn workspace_root() -> PathBuf {
 
 /// The BLDC control board on a 72 x 42 mm outline with a 1 mm spacing: 61
 /// parts, hard edge hints on the connectors and corner holes.
-fn tuned_board() -> Board {
+fn tuned_board(outline: &str) -> Board {
     let path =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tight_outline_control.synth");
     let source = std::fs::read_to_string(&path)
         .expect("read fixture")
         .replace(
             "outline 60mm x 32mm",
-            "outline 72mm x 42mm\n  placement { spacing = 1.0mm }",
+            &format!("outline {outline}\n  placement {{ spacing = 1.0mm }}"),
         );
     let file = path.display().to_string();
     let parse = synth_parser::parse(&source, file.clone());
@@ -66,7 +66,11 @@ fn courtyard(board: &Board, placed: &synth_place::ComponentPlacement) -> Rect {
 }
 
 fn tuned_placement() -> (Board, synth_place::Placement) {
-    let board = tuned_board();
+    placement_on("72mm x 42mm")
+}
+
+fn placement_on(outline: &str) -> (Board, synth_place::Placement) {
+    let board = tuned_board(outline);
     let (mut placement, fell_back) =
         synth_place::place_with_replace(&board).expect("replace places");
     assert!(!fell_back, "RePlAce fell back to the default path");
@@ -190,4 +194,19 @@ fn decoupling_capacitors_stay_near_their_ic() {
         }
     }
     assert!(checked > 0, "no decoupling capacitor was checked");
+}
+
+#[test]
+fn the_tight_declared_outline_is_held_too() {
+    // 64 x 36 mm is the control board's real outline; it must not grow.
+    let (board, placement) = placement_on("64mm x 36mm");
+    let declared = board.outline.as_ref().expect("declared outline");
+    assert_eq!(
+        (
+            placement.board_outline.width_nm(),
+            placement.board_outline.height_nm()
+        ),
+        (declared.width.0, declared.height.0),
+        "the outline grew past the declared size"
+    );
 }
