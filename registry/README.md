@@ -70,6 +70,13 @@ The `capabilities` list is the _semantic_ layer. A capability like
 [`PinCapability::required_electrical_type`](../crates/synth-registry/src/capability.rs));
 the loader rejects parts that violate this.
 
+Programming-access capabilities tell ERC how the part can be programmed:
+`swdio` / `swclk`, `isp_mosi` / `isp_miso` / `isp_sck` / `isp_reset`, and
+`boot_uart_tx` / `boot_uart_rx`. A `boot_mode` pin is the strap a UART
+bootloader needs. When an MCU declares one of those interfaces,
+`E-SYNTH-PROG-001` / `E-SYNTH-PROG-002` require a complete path to a connector
+or test pads, or an explicit board-level waiver for pre-programmed boards.
+
 ### Pin drive data
 
 An output-capable pin (output, three-statable, open-drain, bidirectional) may

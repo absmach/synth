@@ -158,25 +158,25 @@ electrical_type = "do_not_connect"
 name = "pa9"
 number = "22"
 electrical_type = "bidirectional"
-capabilities = ["gpio", "i2c_scl"]
+capabilities = ["gpio", "i2c_scl", "boot_uart_tx"]
 
 [[pins]]
 name = "pa10"
 number = "23"
 electrical_type = "bidirectional"
-capabilities = ["gpio", "i2c_sda"]
+capabilities = ["gpio", "i2c_sda", "boot_uart_rx"]
 
 [[pins]]
 name = "pa13"
 number = "24"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+capabilities = ["gpio", "swdio"]
 
 [[pins]]
 name = "pa14"
 number = "25"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+capabilities = ["gpio", "swclk"]
 
 [[pins]]
 name = "pa15"

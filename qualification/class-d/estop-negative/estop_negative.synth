@@ -1,6 +1,7 @@
 // Baseline for the SYN-410 claim test: two STM32G030s cross-checking each
 // other. This is the claim fixture, not the full e-stop relay board.
 board "estop_negative" {
+  waive "E-SYNTH-PROG-001" "estop_negative" "bench claim fixture; the MCUs are programmed on a fixture before installation"
   layers 2
   manufacturer "jlcpcb"
   outline 60mm x 40mm reason "bench safety monitor"

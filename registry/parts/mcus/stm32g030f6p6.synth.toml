@@ -123,28 +123,28 @@ required = false
 name = "pa9_pa11"
 number = "16"
 electrical_type = "bidirectional"
-capabilities = ["gpio", "uart_tx", "i2c_scl", "spi_miso"]
+capabilities = ["gpio", "uart_tx", "boot_uart_tx", "i2c_scl", "spi_miso"]
 required = false
 
 [[pins]]
 name = "pa10_pa12"
 number = "17"
 electrical_type = "bidirectional"
-capabilities = ["gpio", "uart_rx", "i2c_sda", "spi_mosi"]
+capabilities = ["gpio", "uart_rx", "boot_uart_rx", "i2c_sda", "spi_mosi"]
 required = false
 
 [[pins]]
 name = "pa13"
 number = "18"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+capabilities = ["gpio", "swdio"]
 required = false
 
 [[pins]]
 name = "pa14_pa15"
 number = "19"
 electrical_type = "bidirectional"
-capabilities = ["gpio", "boot_mode", "spi_cs"]
+capabilities = ["gpio", "boot_mode", "swclk", "spi_cs"]
 required = false
 
 [[pins]]

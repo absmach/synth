@@ -47,13 +47,13 @@ capabilities = ["gpio", "boot_mode"]
 name = "io1_tx"
 number = "35"
 electrical_type = "bidirectional"
-capabilities = ["gpio", "uart_tx"]
+capabilities = ["gpio", "uart_tx", "boot_uart_tx"]
 
 [[pins]]
 name = "io3_rx"
 number = "34"
 electrical_type = "bidirectional"
-capabilities = ["gpio", "uart_rx"]
+capabilities = ["gpio", "uart_rx", "boot_uart_rx"]
 
 [[pins]]
 name = "io21_sda"

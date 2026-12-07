@@ -1,0 +1,50 @@
+# E-SYNTH-PROG-002 — programming interface cannot select boot mode
+
+**Severity:** error
+**Stage:** erc
+
+## What this means
+
+The MCU's UART bootloader TX and RX pins reach a connector or test pad, but
+the boot pin is hard-strapped. A UART bootloader is entered only when the boot
+pin is at the bootloader level at reset. A fixed pull-down (or pull-up) with no
+jumper, switch, header or test pad cannot select that level, so the serial
+connector is a console, not a programming port.
+
+This is distinct from `E-SYNTH-PROG-001`: the missing piece is not copper to
+the UART, it is control of the boot strap.
+
+## Minimal reproduction
+
+```synth
+board "env_logger" {
+  layers 2
+  component U2: mcu "stm32f103c8"
+  component J2: connector "header_1x4"
+  component R_BOOT0: resistor "r_generic_0603" value "10k"
+
+  connect U2.pa9  -> J2.p2
+  connect U2.pa10 -> J2.p3
+  connect U2.boot0 -> R_BOOT0.p1
+  connect R_BOOT0.p2 -> "GND"
+}
+```
+
+The STM32F103 ROM bootloader samples BOOT0 at reset. Here J2 carries USART1
+TX/RX, but BOOT0 is tied low, so the header cannot enter the bootloader.
+
+## Suggested fix
+
+Expose the boot pin on the programming header, with a jumper or switch that can
+assert the bootloader level. For a bootloader header, three pins are enough:
+BOOT, TX, RX, GND (and a pull resistor to the run level). A proper SWD header
+is an alternative.
+
+For a board that is deliberately programmed before assembly, socketed, or
+programmed on a fixture, record a board-level exemption with the reason:
+
+```synth
+waive "E-SYNTH-PROG-002" "env_logger" "programmed before the USB-C connector is fitted"
+```
+
+The finding stays visible as information and carries that reason.

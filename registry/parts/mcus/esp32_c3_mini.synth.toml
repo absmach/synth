@@ -210,13 +210,13 @@ electrical_type = "do_not_connect"
 name = "rxd0"
 number = "30"
 electrical_type = "bidirectional"
-capabilities = ["gpio", "uart_rx"]
+capabilities = ["gpio", "uart_rx", "boot_uart_rx"]
 
 [[pins]]
 name = "txd0"
 number = "31"
 electrical_type = "bidirectional"
-capabilities = ["gpio", "uart_tx"]
+capabilities = ["gpio", "uart_tx", "boot_uart_tx"]
 
 [[pins]]
 name = "nc_11"

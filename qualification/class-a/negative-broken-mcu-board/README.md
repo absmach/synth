@@ -18,15 +18,16 @@ this file is the specification.
 This board is never routed and never exported. Reaching the router would mean
 the compiler had let it through.
 
-## The four defects, and what each produces
+## The five defects, and what each produces
 
 | Defect | Diagnostic | Count |
 | --- | --- | --- |
 | Required pins left unconnected | `E-SYNTH-CONNECT-001` | 2 |
 | Duplicate reference designators | `E-SYNTH-NAME-001` | 2 |
 | A generic passive with no value | `E-SYNTH-VALUE-001` | 1 |
+| No programming interface | `E-SYNTH-PROG-001` | 1 |
 
-Five error-level diagnostics in total. Each names the component and the pin or
+Six error-level diagnostics in total. Each names the component and the pin or
 designator at fault, and each points at a line in the source.
 
 `crates/synth-cli/tests/class_a_negative_board.rs` compares that set against

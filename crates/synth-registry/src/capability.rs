@@ -172,6 +172,16 @@ pub enum PinCapability {
     UartTx,
     UartRx,
 
+    // Programming / debug access
+    Swdio,
+    Swclk,
+    IspMosi,
+    IspMiso,
+    IspSck,
+    IspReset,
+    BootUartTx,
+    BootUartRx,
+
     // Analog
     AnalogInput,
     AnalogOutput,
@@ -248,6 +258,14 @@ impl PinCapability {
             PinCapability::I2cScl => "I2C_SCL",
             PinCapability::UartTx => "UART_TX",
             PinCapability::UartRx => "UART_RX",
+            PinCapability::Swdio => "SWDIO",
+            PinCapability::Swclk => "SWCLK",
+            PinCapability::IspMosi => "ISP_MOSI",
+            PinCapability::IspMiso => "ISP_MISO",
+            PinCapability::IspSck => "ISP_SCK",
+            PinCapability::IspReset => "ISP_RESET",
+            PinCapability::BootUartTx => "BOOT_UART_TX",
+            PinCapability::BootUartRx => "BOOT_UART_RX",
             PinCapability::AnalogInput => "ANALOG_IN",
             PinCapability::AnalogOutput => "ANALOG_OUT",
             PinCapability::ClockInput => "CLK_IN",
@@ -375,6 +393,10 @@ mod tests {
         assert_eq!(PinCapability::SpiMosi.canonical_name(), "SPI_MOSI");
         assert_eq!(PinCapability::UsbDp.canonical_name(), "USB_DP");
         assert_eq!(PinCapability::UartTx.canonical_name(), "UART_TX");
+        assert_eq!(PinCapability::Swdio.canonical_name(), "SWDIO");
+        assert_eq!(PinCapability::Swclk.canonical_name(), "SWCLK");
+        assert_eq!(PinCapability::IspMosi.canonical_name(), "ISP_MOSI");
+        assert_eq!(PinCapability::BootUartTx.canonical_name(), "BOOT_UART_TX");
     }
 
     #[test]

@@ -344,6 +344,7 @@ fn all_rules(config: &ErcConfig) -> Vec<Box<dyn ErcRule>> {
         Box::new(ClockInputNoSourceRule),
         Box::new(ResetCapabilityFloatingRule),
         Box::new(BootModeFloatingRule),
+        Box::new(ProgrammingAccessRule),
         Box::new(AnalogDigitalMixingRule),
         Box::new(PlacementSpacingRangeRule),
         Box::new(KeepoutMissingRadiusRule),
@@ -2255,6 +2256,314 @@ impl ErcRule for BootModeFloatingRule {
 }
 
 // -----------------------------------------------------------------------------
+// E-SYNTH-PROG-001 / E-SYNTH-PROG-002 — no reachable programming interface
+// -----------------------------------------------------------------------------
+
+/// Component kinds that put a signal where a person, probe or cable can reach
+/// it. A programming interface on any of these is usable; one that stops at a
+/// resistor, capacitor or the MCU itself is not.
+const PROGRAMMING_ACCESS_KINDS: &[&str] = &[
+    "connector",
+    "jack",
+    "receptacle",
+    "testpoint",
+    "test_point",
+    "header",
+];
+
+/// Access kinds plus parts a person can operate to select a boot level. A
+/// switch or jumper on the boot pin is a valid boot-mode select, even though
+/// it is not a connector.
+const PROGRAMMING_SELECTABLE_KINDS: &[&str] = &[
+    "connector",
+    "jack",
+    "receptacle",
+    "testpoint",
+    "test_point",
+    "header",
+    "switch",
+    "jumper",
+];
+
+fn component_kind(component: &Component) -> &str {
+    component
+        .part
+        .as_ref()
+        .map_or(component.kind.as_str(), |part| part.kind.as_str())
+}
+
+fn programming_access_kind(component: &Component) -> bool {
+    PROGRAMMING_ACCESS_KINDS.contains(&component_kind(component))
+}
+
+fn programming_selectable_kind(component: &Component) -> bool {
+    PROGRAMMING_SELECTABLE_KINDS.contains(&component_kind(component))
+}
+
+fn is_series_resistor(component: &Component) -> bool {
+    component_kind(component) == "resistor"
+        && component
+            .part
+            .as_ref()
+            .is_some_and(|part| part.pins.len() == 2)
+}
+
+fn net_is_supply(board: &Board, net: &synth_ir::Net) -> bool {
+    let name = net.name.to_ascii_lowercase();
+    if ["gnd", "vss", "vcc", "vdd", "vbus"]
+        .iter()
+        .any(|token| name.contains(token))
+    {
+        return true;
+    }
+    net.endpoints.iter().any(|endpoint| {
+        board
+            .pin(endpoint.component, endpoint.pin)
+            .is_some_and(|pin| pin.electrical_type.is_power())
+    })
+}
+
+/// Whether `net` reaches a programming access point, optionally following a
+/// series resistor. A pull-up or pull-down to a rail is not a programming
+/// path: the traversal refuses to cross into a supply net.
+fn net_reaches_programming(
+    board: &Board,
+    net_id: NetId,
+    selectable: bool,
+    visited: &mut std::collections::BTreeSet<NetId>,
+    depth: u8,
+) -> bool {
+    if depth > 8 || !visited.insert(net_id) {
+        return false;
+    }
+    let Some(net) = board.net(net_id) else {
+        return false;
+    };
+
+    for endpoint in &net.endpoints {
+        let Some(component) = board.component(endpoint.component) else {
+            continue;
+        };
+        if programming_access_kind(component)
+            || (selectable && programming_selectable_kind(component))
+        {
+            return true;
+        }
+    }
+
+    for endpoint in &net.endpoints {
+        let Some(component) = board.component(endpoint.component) else {
+            continue;
+        };
+        if !is_series_resistor(component) {
+            continue;
+        }
+        let other_pin = if endpoint.pin.0 == 0 {
+            PinId(1)
+        } else {
+            PinId(0)
+        };
+        let Some((linked_id, linked_net)) = board.nets_containing(component.id, other_pin).next()
+        else {
+            continue;
+        };
+        if net_is_supply(board, linked_net) {
+            continue;
+        }
+        if net_reaches_programming(board, linked_id, selectable, visited, depth + 1) {
+            return true;
+        }
+    }
+
+    false
+}
+
+fn pin_reaches_programming(
+    board: &Board,
+    component: ComponentId,
+    pin: PinId,
+    selectable: bool,
+) -> bool {
+    for (net_id, _) in board.nets_containing(component, pin) {
+        let mut visited = std::collections::BTreeSet::new();
+        if net_reaches_programming(board, net_id, selectable, &mut visited, 0) {
+            return true;
+        }
+    }
+    false
+}
+
+fn capability_pin(part: &synth_registry::Part, capability: PinCapability) -> Option<PinId> {
+    part.pins
+        .iter()
+        .position(|pin| pin.capabilities.contains(&capability))
+        .map(|index| PinId(index as u32))
+}
+
+fn part_label(part: &synth_registry::Part) -> String {
+    part.mpn.clone().unwrap_or_else(|| part.id.to_string())
+}
+
+/// A board can be programmed before assembly, socketed, or programmed on a
+/// fixture. That is a legitimate choice, but it has to be explicit: the board
+/// records a waiver on its own name for the code the rule would emit. The
+/// finding stays visible as information and carries the author's reason.
+struct ProgrammingAccessRule;
+
+impl ErcRule for ProgrammingAccessRule {
+    fn code(&self) -> &'static str {
+        "E-SYNTH-PROG-001"
+    }
+
+    fn category(&self) -> ErcCategory {
+        ErcCategory::Boot
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn check(&self, board: &Board, file: &str) -> Vec<Diagnostic> {
+        let mut out = Vec::new();
+
+        for component in &board.components {
+            let Some(part) = component.part.as_ref() else {
+                continue;
+            };
+
+            let swdio = capability_pin(part, PinCapability::Swdio);
+            let swclk = capability_pin(part, PinCapability::Swclk);
+            let isp_mosi = capability_pin(part, PinCapability::IspMosi);
+            let isp_miso = capability_pin(part, PinCapability::IspMiso);
+            let isp_sck = capability_pin(part, PinCapability::IspSck);
+            let isp_reset = capability_pin(part, PinCapability::IspReset);
+            let boot_uart_tx = capability_pin(part, PinCapability::BootUartTx);
+            let boot_uart_rx = capability_pin(part, PinCapability::BootUartRx);
+            let boot_mode = capability_pin(part, PinCapability::BootMode);
+
+            let has_swd = swdio.is_some() && swclk.is_some();
+            let has_isp = isp_mosi.is_some()
+                && isp_miso.is_some()
+                && isp_sck.is_some()
+                && isp_reset.is_some();
+            let has_uart = boot_uart_tx.is_some() && boot_uart_rx.is_some();
+            if !has_swd && !has_isp && !has_uart {
+                continue;
+            }
+
+            let swd_ok = match (swdio, swclk) {
+                (Some(swdio), Some(swclk)) => {
+                    pin_reaches_programming(board, component.id, swdio, false)
+                        && pin_reaches_programming(board, component.id, swclk, false)
+                }
+                _ => false,
+            };
+            let isp_ok = match (isp_mosi, isp_miso, isp_sck, isp_reset) {
+                (Some(mosi), Some(miso), Some(sck), Some(reset)) => {
+                    pin_reaches_programming(board, component.id, mosi, false)
+                        && pin_reaches_programming(board, component.id, miso, false)
+                        && pin_reaches_programming(board, component.id, sck, false)
+                        && pin_reaches_programming(board, component.id, reset, false)
+                }
+                _ => false,
+            };
+            let (uart_pins_reachable, boot_selectable) = match (boot_uart_tx, boot_uart_rx) {
+                (Some(tx), Some(rx)) => (
+                    pin_reaches_programming(board, component.id, tx, false)
+                        && pin_reaches_programming(board, component.id, rx, false),
+                    boot_mode.is_some_and(|boot| {
+                        pin_reaches_programming(board, component.id, boot, true)
+                    }),
+                ),
+                _ => (false, false),
+            };
+            let uart_ok = uart_pins_reachable && boot_selectable;
+
+            if swd_ok || isp_ok || uart_ok {
+                continue;
+            }
+
+            let mut declared = Vec::new();
+            if has_swd {
+                declared.push("SWD");
+            }
+            if has_isp {
+                declared.push("ISP");
+            }
+            if has_uart {
+                declared.push("UART bootloader");
+            }
+            let declared = declared.join(", ");
+            let label = part_label(part);
+
+            let (code, title, expected, found) = if uart_pins_reachable {
+                let boot = boot_mode.map_or_else(
+                    || "no boot-mode pin declared".to_string(),
+                    |pin| part.pins[pin.0 as usize].name.clone(),
+                );
+                let boot_net = boot_mode
+                    .and_then(|pin| {
+                        board
+                            .nets_containing(component.id, pin)
+                            .next()
+                            .map(|(_, net)| net.name.clone())
+                    })
+                    .unwrap_or_else(|| "unconnected".to_string());
+                (
+                    "E-SYNTH-PROG-002",
+                    "programming interface cannot select boot mode",
+                    "the boot pin on a jumper, switch, header or test pad, not hard-strapped with no way to assert the other level",
+                    format!(
+                        "{} ({}) exposes UART bootloader TX/RX on an external connector, but boot pin `{}` on net `{}` is hard-strapped; no jumper, switch or header can select boot mode",
+                        component.refdes, label, boot, boot_net
+                    ),
+                )
+            } else {
+                (
+                    "E-SYNTH-PROG-001",
+                    "MCU has no reachable programming interface",
+                    "SWDIO/SWCLK, ISP MOSI/MISO/SCK/RESET, or UART bootloader TX/RX on a connector or test pads",
+                    format!(
+                        "{} ({}) declares {} but no complete path reaches an external connector or test pad",
+                        component.refdes, label, declared
+                    ),
+                )
+            };
+
+            let exemption = board.waivers.iter().find(|waiver| {
+                waiver.code == code
+                    && waiver.target == board.name
+                    && !waiver.reason.trim().is_empty()
+            });
+            if let Some(waiver) = exemption {
+                out.push(
+                    DiagnosticBuilder::new(
+                        code,
+                        Severity::Info,
+                        "programming access exemption recorded",
+                    )
+                    .location(Location::from_span(file.to_string(), component.source_span))
+                    .expected(
+                        "a board-level programming exemption naming the board and stating why no onboard access is needed",
+                    )
+                    .found(format!("{}; exemption: {}", found, waiver.reason))
+                    .explanation_url(format!("synth.docs/diagnostics/{code}"))
+                    .build(),
+                );
+            } else {
+                out.push(
+                    DiagnosticBuilder::new(code, Severity::Error, title)
+                        .location(Location::from_span(file.to_string(), component.source_span))
+                        .expected(expected)
+                        .found(found)
+                        .explanation_url(format!("synth.docs/diagnostics/{code}"))
+                        .build(),
+                );
+            }
+        }
+
+        out
+    }
+}
+
+// -----------------------------------------------------------------------------
 // E-SYNTH-ANALOG-001 — analog pin sharing a net with a digital output
 // -----------------------------------------------------------------------------
 
@@ -3225,6 +3534,14 @@ fn cap_name(cap: PinCapability) -> &'static str {
         PinCapability::I2cScl => "i2c_scl",
         PinCapability::UartTx => "uart_tx",
         PinCapability::UartRx => "uart_rx",
+        PinCapability::Swdio => "swdio",
+        PinCapability::Swclk => "swclk",
+        PinCapability::IspMosi => "isp_mosi",
+        PinCapability::IspMiso => "isp_miso",
+        PinCapability::IspSck => "isp_sck",
+        PinCapability::IspReset => "isp_reset",
+        PinCapability::BootUartTx => "boot_uart_tx",
+        PinCapability::BootUartRx => "boot_uart_rx",
         PinCapability::AnalogInput => "analog_input",
         PinCapability::AnalogOutput => "analog_output",
         PinCapability::ClockInput => "clock_input",

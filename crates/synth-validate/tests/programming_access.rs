@@ -1,0 +1,266 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Board-level programming-access checks: a board may pass connectivity and
+//! DRC while no programming interface reaches a connector or test pad.
+//!
+//! The three failing shapes are the ones that exposed the gap: a UART console
+//! with a hard-strapped boot pin, and two ATmega boards whose ISP pins never
+//! leave the board. The positives exercise a series resistor (the common SWD
+//! header), a direct ISP header, and a selectable UART boot strap.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use synth_diagnostics::{Diagnostic, Severity};
+use synth_ir::Board;
+use synth_validate::{apply_waivers, run_erc};
+
+fn workspace_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("..")
+        .canonicalize()
+        .expect("workspace root")
+}
+
+fn registry() -> synth_registry::Registry {
+    synth_registry::load_dir(&workspace_root().join("registry").join("parts"))
+        .expect("seed registry loads")
+}
+
+fn board(source: &str, file: &str) -> Board {
+    let parse = synth_parser::parse(source, file.to_string());
+    let ast = parse.ast.as_ref().expect("source parses");
+    synth_ir::lower(ast, &registry(), file)
+        .board
+        .expect("source lowers")
+}
+
+fn board_file(relative: &str) -> Board {
+    let path = workspace_root().join(relative);
+    let source = fs::read_to_string(&path).unwrap_or_else(|error| {
+        panic!("reading {}: {error}", path.display());
+    });
+    board(&source, &path.file_name().unwrap().to_string_lossy())
+}
+
+fn diagnostics(board: &Board) -> Vec<Diagnostic> {
+    run_erc(board, "programming_access.synth")
+}
+
+fn hits<'a>(diagnostics: &'a [Diagnostic], code: &str) -> Vec<&'a Diagnostic> {
+    diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.code == code)
+        .collect()
+}
+
+#[test]
+fn the_environment_logger_uart_header_cannot_enter_the_bootloader() {
+    let board = board_file("examples/env_logger/env_logger.synth");
+    let diagnostics = diagnostics(&board);
+
+    assert!(
+        hits(&diagnostics, "E-SYNTH-PROG-001").is_empty(),
+        "J2 exposes the bootloader UART, so this is the boot-mode finding: {diagnostics:?}"
+    );
+    let findings = hits(&diagnostics, "E-SYNTH-PROG-002");
+    assert_eq!(findings.len(), 1, "{diagnostics:?}");
+    assert_eq!(findings[0].severity, Severity::Error);
+    let found = findings[0].found.as_deref().unwrap_or_default();
+    assert!(found.contains("U2"), "{found}");
+    assert!(found.contains("boot0"), "{found}");
+}
+
+#[test]
+fn the_atmega_flash_board_has_no_isp_or_uart_access() {
+    let board = board_file("examples/sensor_logger/sensor_logger.synth");
+    let diagnostics = diagnostics(&board);
+
+    let findings = hits(&diagnostics, "E-SYNTH-PROG-001");
+    assert_eq!(findings.len(), 1, "{diagnostics:?}");
+    assert!(hits(&diagnostics, "E-SYNTH-PROG-002").is_empty());
+    let found = findings[0].found.as_deref().unwrap_or_default();
+    assert!(found.contains("U2"), "{found}");
+    assert!(found.contains("ISP"), "{found}");
+}
+
+#[test]
+fn a_battery_atmega_board_with_only_a_probe_header_is_unprogrammable() {
+    let board = board(
+        r#"board "soil_sensor" {
+            layers 2
+            component U1: mcu "atmega328p"
+            component J1: connector "header_1x2"
+            component J2: connector "header_1x3"
+
+            connect J1.p1 -> U1.vcc
+            connect J1.p1 -> U1.avcc
+            connect J1.p2 -> U1.gnd
+            connect J1.p2 -> U1.gnd_2
+            connect U1.pd7 -> J2.p1
+            connect U1.pc0 -> J2.p2
+            connect J1.p2 -> J2.p3
+        }"#,
+        "soil_sensor.synth",
+    );
+
+    let diagnostics = diagnostics(&board);
+    assert_eq!(
+        hits(&diagnostics, "E-SYNTH-PROG-001").len(),
+        1,
+        "{diagnostics:?}"
+    );
+    assert!(hits(&diagnostics, "E-SYNTH-PROG-002").is_empty());
+}
+
+#[test]
+fn swd_through_series_resistors_counts_as_a_programming_path() {
+    let board = board(
+        r#"board "swd" {
+            layers 2
+            component U1: mcu "stm32f103c8"
+            component J1: connector "header_1x5"
+            component R1: resistor "r_generic_0603"
+            component R2: resistor "r_generic_0603"
+
+            connect U1.pa13 -> R1.p1
+            connect R1.p2 -> J1.p2
+            connect U1.pa14 -> R2.p1
+            connect R2.p2 -> J1.p3
+            connect U1.nrst -> J1.p5
+        }"#,
+        "swd.synth",
+    );
+
+    let diagnostics = diagnostics(&board);
+    assert!(
+        hits(&diagnostics, "E-SYNTH-PROG-001").is_empty()
+            && hits(&diagnostics, "E-SYNTH-PROG-002").is_empty(),
+        "{diagnostics:?}"
+    );
+}
+
+#[test]
+fn a_complete_isp_header_counts_as_a_programming_path() {
+    let board = board(
+        r#"board "isp" {
+            layers 2
+            component U1: mcu "atmega328p"
+            component J1: connector "header_1x6_prog"
+
+            connect U1.pb3_mosi -> J1.p1
+            connect U1.pb4_miso -> J1.p2
+            connect U1.pb5_sck  -> J1.p3
+            connect U1.reset    -> J1.p4
+        }"#,
+        "isp.synth",
+    );
+
+    let diagnostics = diagnostics(&board);
+    assert!(
+        hits(&diagnostics, "E-SYNTH-PROG-001").is_empty()
+            && hits(&diagnostics, "E-SYNTH-PROG-002").is_empty(),
+        "{diagnostics:?}"
+    );
+}
+
+#[test]
+fn a_uart_boot_header_with_a_selectable_boot_pin_counts_as_a_programming_path() {
+    let board = board(
+        r#"board "uart_boot" {
+            layers 2
+            component U1: mcu "stm32f103c8"
+            component J1: connector "header_1x5"
+            component R1: resistor "r_generic_0603"
+
+            connect U1.pa9  -> J1.p1
+            connect U1.pa10 -> J1.p2
+            connect U1.boot0 -> J1.p3
+            connect U1.boot0 -> R1.p1
+            connect R1.p2 -> "GND"
+        }"#,
+        "uart_boot.synth",
+    );
+
+    let diagnostics = diagnostics(&board);
+    assert!(
+        hits(&diagnostics, "E-SYNTH-PROG-001").is_empty()
+            && hits(&diagnostics, "E-SYNTH-PROG-002").is_empty(),
+        "{diagnostics:?}"
+    );
+}
+
+#[test]
+fn a_complete_swd_path_does_not_require_a_selectable_boot_pin() {
+    let board = board(
+        r#"board "swd_and_strapped_boot" {
+            layers 2
+            component U1: mcu "stm32f103c8"
+            component J1: connector "header_1x5"
+            component R1: resistor "r_generic_0603"
+            component R2: resistor "r_generic_0603"
+            component R_BOOT0: resistor "r_generic_0603"
+
+            connect U1.pa13 -> R1.p1
+            connect R1.p2 -> J1.p2
+            connect U1.pa14 -> R2.p1
+            connect R2.p2 -> J1.p3
+            connect U1.boot0 -> R_BOOT0.p1
+            connect R_BOOT0.p2 -> "GND"
+        }"#,
+        "swd_and_strapped_boot.synth",
+    );
+
+    let diagnostics = diagnostics(&board);
+    assert!(
+        hits(&diagnostics, "E-SYNTH-PROG-001").is_empty()
+            && hits(&diagnostics, "E-SYNTH-PROG-002").is_empty(),
+        "{diagnostics:?}"
+    );
+}
+
+#[test]
+fn a_board_level_waiver_records_a_preprogrammed_exemption() {
+    let source = r#"board "preprogrammed" {
+        layers 2
+        waive "E-SYNTH-PROG-001" "preprogrammed" "programmed on the fixture before assembly"
+        component U1: mcu "atmega328p"
+        component J1: connector "header_1x2"
+        connect J1.p1 -> U1.vcc
+        connect J1.p2 -> U1.gnd
+    }"#;
+    let board = board(source, "preprogrammed.synth");
+    let mut diagnostics = diagnostics(&board);
+
+    let findings = hits(&diagnostics, "E-SYNTH-PROG-001");
+    assert_eq!(findings.len(), 1, "{diagnostics:?}");
+    assert_eq!(findings[0].severity, Severity::Info);
+
+    apply_waivers(&board, "preprogrammed.synth", &mut diagnostics);
+    let findings = hits(&diagnostics, "E-SYNTH-PROG-001");
+    assert_eq!(findings.len(), 1, "{diagnostics:?}");
+    assert!(
+        findings[0].waived.is_some(),
+        "the exemption stays a visible waived finding: {findings:?}"
+    );
+}
+
+#[test]
+fn a_waiver_on_the_other_programming_code_does_not_hide_the_finding() {
+    let source = r#"board "preprogrammed" {
+        layers 2
+        waive "E-SYNTH-PROG-002" "preprogrammed" "this code is not the one that fires"
+        component U1: mcu "atmega328p"
+        component J1: connector "header_1x2"
+        connect J1.p1 -> U1.vcc
+        connect J1.p2 -> U1.gnd
+    }"#;
+    let board = board(source, "preprogrammed.synth");
+    let diagnostics = diagnostics(&board);
+
+    let findings = hits(&diagnostics, "E-SYNTH-PROG-001");
+    assert_eq!(findings.len(), 1, "{diagnostics:?}");
+    assert_eq!(findings[0].severity, Severity::Error);
+    assert!(findings[0].waived.is_none());
+}

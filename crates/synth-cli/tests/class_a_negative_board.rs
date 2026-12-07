@@ -3,9 +3,9 @@
 //! The Class-A negative board is only worth keeping if it keeps failing the
 //! way its spec sheet says it does.
 //!
-//! Four defects are planted in
+//! Five defects are planted in
 //! `qualification/class-a/negative-broken-mcu-board`, and the README
-//! tabulates the five error-level diagnostics they produce. Nothing asserted
+//! tabulates the six error-level diagnostics they produce. Nothing asserted
 //! that, so a rule that stopped firing would have read as silence: the board
 //! would still exit non-zero on the remaining defects and the missing finding
 //! would not show up anywhere.
@@ -37,6 +37,8 @@ fn declared() -> BTreeMap<&'static str, usize> {
         ("E-SYNTH-NAME-001", 2),
         // R1 is a generic passive with no value.
         ("E-SYNTH-VALUE-001", 1),
+        // U1 has no SWD, ISP or UART bootloader path to a connector.
+        ("E-SYNTH-PROG-001", 1),
     ])
 }
 
