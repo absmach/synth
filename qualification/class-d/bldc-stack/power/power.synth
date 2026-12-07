@@ -305,22 +305,22 @@ board "bldc_power" {
     R_GS_WL.p2, R_SH_W.p1, R_CS_W_IN.p1
   }
 
-  connect U_GD_U.ho -> R_GH_U.p1 as "GH_U"
+  connect U_GD_U.ho -> R_GH_U.p1 as "HO_U"
   connect R_GH_U.p2 -> Q_UH.gate as "GH_U"
   connect R_GS_UH.p1 -> Q_UH.gate as "GH_U"
-  connect U_GD_U.lo -> R_GL_U.p1 as "GL_U"
+  connect U_GD_U.lo -> R_GL_U.p1 as "LO_U"
   connect R_GL_U.p2 -> Q_UL.gate as "GL_U"
   connect R_GS_UL.p1 -> Q_UL.gate as "GL_U"
-  connect U_GD_V.ho -> R_GH_V.p1 as "GH_V"
+  connect U_GD_V.ho -> R_GH_V.p1 as "HO_V"
   connect R_GH_V.p2 -> Q_VH.gate as "GH_V"
   connect R_GS_VH.p1 -> Q_VH.gate as "GH_V"
-  connect U_GD_V.lo -> R_GL_V.p1 as "GL_V"
+  connect U_GD_V.lo -> R_GL_V.p1 as "LO_V"
   connect R_GL_V.p2 -> Q_VL.gate as "GL_V"
   connect R_GS_VL.p1 -> Q_VL.gate as "GL_V"
-  connect U_GD_W.ho -> R_GH_W.p1 as "GH_W"
+  connect U_GD_W.ho -> R_GH_W.p1 as "HO_W"
   connect R_GH_W.p2 -> Q_WH.gate as "GH_W"
   connect R_GS_WH.p1 -> Q_WH.gate as "GH_W"
-  connect U_GD_W.lo -> R_GL_W.p1 as "GL_W"
+  connect U_GD_W.lo -> R_GL_W.p1 as "LO_W"
   connect R_GL_W.p2 -> Q_WL.gate as "GL_W"
   connect R_GS_WL.p1 -> Q_WL.gate as "GL_W"
 
