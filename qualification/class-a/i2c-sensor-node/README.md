@@ -11,6 +11,17 @@ dispositioned in [`reports/erc_dispositions.md`](reports/erc_dispositions.md).
 The board is **not fabricated, assembled or qualified**. `qualified` stays
 `false` in [`qualification.json`](qualification.json).
 
+## Scope: USB-C and CH340C stay
+
+An earlier revision's prompt asked for a board without USB: no USB-C, no
+CH340C, programming through SWD only (review comment
+https://github.com/absmach/synth/pull/386#issuecomment-6657520075). This
+revision's prompt, [`agent-run/prompt.md`](agent-run/prompt.md), replaces it:
+it keeps the USB-C powered design and the CH340C serial bridge. So `J2` (USB-C),
+`U4` (CH340C), `Q1` (the BOOT0 hold-low) and the USB protection are part of the
+design, not leftovers. SWD on `J4` is still the programming path. The CH340C
+gives a serial console.
+
 ## Layout
 
 | Item | Value |
