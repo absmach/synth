@@ -1,0 +1,41 @@
+# W-SYNTH-KICAD-103 — a board object or setting was not imported exactly
+
+**Severity:** warning
+**Stage:** import — board
+
+## What this means
+
+The import carries what Synth's model can express and names everything it
+cannot. This code is the one report entry per skipped or approximated object:
+a pad whose net has no matching pin, a net nothing on the board touches, a
+rule area, a net-class setting, a power net with no nominal voltage, a
+rotation that is not a quarter turn, or a missing `.kicad_pro`.
+
+The import succeeds. The source and the report together say what is missing,
+so nothing is lost silently.
+
+Common cases and what each means:
+
+| Detail starts with | What happened | What to do |
+| --- | --- | --- |
+| `no .kicad_pro beside the board` | Net classes were not imported; the exporter defaults apply | Copy the project file beside the board, or set the classes in the source |
+| `netclass pattern(s) are not mapped` | Synth assigns classes per net, not by glob pattern | Add `class "NAME"` to the affected nets |
+| `diff-pair width and gap are not mapped` | The board alone does not say which nets form a pair | Declare `diff_pair` in the source |
+| `the rule area's polygon is imported as a circle` | Synth keepouts are circular | Check the covered region, or re-draw the keepout |
+| `the rule area allows tracks or vias` | A Synth keepout always blocks both | Keep the rule in KiCad, or narrow it |
+| `the component is on the board but not in the schematic` | The board is ahead of the drawing | Review the imported part; it is still on the board |
+| `pad ... is not a pin of part ...` | The registry part does not declare that pad | Add the pin to the registry part, or give the pad a generated part |
+
+## Minimal reproduction
+
+```json
+{ "what": "kicad_pro", "name": "board",
+  "detail": "no .kicad_pro beside the board; net classes were not imported and the exporter defaults apply" }
+```
+
+## Suggested fix
+
+Read the import report at `<out>/<board>.import-report.json` and address each
+entry that matters to the design. An entry that does not matter is safe to
+ignore: it names something the imported source already reproduces by other
+means (for example a keepout approximated by a covering circle).

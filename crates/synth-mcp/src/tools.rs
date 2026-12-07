@@ -597,7 +597,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_import_project".into(),
-            description: "Import an existing KiCad board into a Synth project directory. Reads the `.kicad_pcb` through the same read-only reader DRC uses, matches every footprint to a registry part (LCSC number, then MPN, then footprint plus value, then footprint), and writes `<board>.synth` source plus `<board>.import-report.json` naming every part, every match and everything the import skipped. A footprint the registry does not know is reported as a generated, unverified part. `out_dir` must be empty or absent: the import never overwrites work. A file that is not a readable KiCad board is refused with E-SYNTH-IMPORT-001, never imported as an empty board.".into(),
+            description: "Import an existing KiCad board into a Synth project directory. Reads the `.kicad_pcb` through the same read-only reader DRC uses, matches every footprint to a registry part (LCSC number, then MPN, then footprint plus value, then footprint), and writes `<board>.synth` source plus `<board>.import-report.json` naming every part, every match and everything the import skipped. A footprint the registry does not know is reported as a generated, unverified part. `out_dir` must be empty or absent: the import never overwrites work. A file that is not a readable KiCad board is refused with E-SYNTH-KICAD-101, never imported as an empty board.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -8236,7 +8236,7 @@ mod import_project_tests {
             None,
         )
         .expect_err("a malformed board is refused");
-        assert!(refused.contains("E-SYNTH-IMPORT-001"), "{refused}");
+        assert!(refused.contains("E-SYNTH-KICAD-101"), "{refused}");
         assert!(!out.exists(), "nothing is written for a refused import");
     }
 
@@ -8255,7 +8255,7 @@ mod import_project_tests {
             None,
         )
         .expect_err("a schematic is not a board");
-        assert!(refused.contains("E-SYNTH-IMPORT-001"), "{refused}");
+        assert!(refused.contains("E-SYNTH-KICAD-101"), "{refused}");
         assert!(!out.exists());
     }
 
@@ -8275,7 +8275,7 @@ mod import_project_tests {
             None,
         )
         .expect_err("a non-empty output directory is refused");
-        assert!(refused.contains("E-SYNTH-IMPORT-002"), "{refused}");
+        assert!(refused.contains("E-SYNTH-KICAD-102"), "{refused}");
         assert_eq!(
             std::fs::read_to_string(&keep).unwrap(),
             "do not lose me",
@@ -8490,6 +8490,57 @@ mod tool_registration_tests {
         )
         .expect_err("a KiCad import without a footprint is refused");
         assert!(refused.contains("footprint"), "{refused}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The published schema for `synth_import_project` names the two inputs
+    /// the runtime refuses to run without, and every optional input has a
+    /// description. Mirrors the `synth_import_part` schema test.
+    #[test]
+    fn the_import_project_schema_names_its_required_inputs() {
+        let tool = list_tools()
+            .into_iter()
+            .find(|tool| tool.name == "synth_import_project")
+            .expect("the tool is listed");
+        let required: Vec<&str> = tool.input_schema["required"]
+            .as_array()
+            .expect("required inputs")
+            .iter()
+            .filter_map(|value| value.as_str())
+            .collect();
+        assert!(required.contains(&"board_path"), "{required:?}");
+        assert!(required.contains(&"out_dir"), "{required:?}");
+        for property in [
+            "board_path",
+            "sch_path",
+            "out_dir",
+            "registry_path",
+            "user_registry",
+        ] {
+            assert!(
+                tool.input_schema["properties"].get(property).is_some(),
+                "`{property}` is missing from the schema"
+            );
+        }
+
+        let dir = std::env::temp_dir().join(format!(
+            "synth_import_project_schema_{}",
+            std::process::id()
+        ));
+        let refused = call_tool(
+            "synth_import_project",
+            &serde_json::json!({ "out_dir": dir.to_str().unwrap() }),
+            None,
+        )
+        .expect_err("a request without a board path is refused");
+        assert!(refused.contains("board_path"), "{refused}");
+        let refused = call_tool(
+            "synth_import_project",
+            &serde_json::json!({ "board_path": "board.kicad_pcb" }),
+            None,
+        )
+        .expect_err("a request without an output directory is refused");
+        assert!(refused.contains("out_dir"), "{refused}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

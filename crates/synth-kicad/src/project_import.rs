@@ -32,15 +32,15 @@ pub const IMPORT_REPORT_SUFFIX: &str = ".import-report.json";
 #[derive(Debug, thiserror::Error)]
 pub enum ProjectImportError {
     /// The input is not a readable KiCad board. Never treated as an empty one.
-    #[error("E-SYNTH-IMPORT-001: `{file}` is not a readable KiCad board: {detail}")]
+    #[error("E-SYNTH-KICAD-101: `{file}` is not a readable KiCad board: {detail}")]
     NotABoard { file: String, detail: String },
     /// The output directory already holds something. The import never
     /// overwrites work.
     #[error(
-        "E-SYNTH-IMPORT-002: output directory `{dir}` is not empty; choose an empty directory or remove it first"
+        "E-SYNTH-KICAD-102: output directory `{dir}` is not empty; choose an empty directory or remove it first"
     )]
     OutputNotEmpty { dir: String },
-    #[error("E-SYNTH-IMPORT-001: cannot write `{path}`: {detail}")]
+    #[error("E-SYNTH-KICAD-101: cannot write `{path}`: {detail}")]
     Write { path: String, detail: String },
 }
 
@@ -49,8 +49,8 @@ impl ProjectImportError {
     #[must_use]
     pub fn code(&self) -> &'static str {
         match self {
-            Self::OutputNotEmpty { .. } => "E-SYNTH-IMPORT-002",
-            Self::NotABoard { .. } | Self::Write { .. } => "E-SYNTH-IMPORT-001",
+            Self::OutputNotEmpty { .. } => "E-SYNTH-KICAD-102",
+            Self::NotABoard { .. } | Self::Write { .. } => "E-SYNTH-KICAD-101",
         }
     }
 }
@@ -369,7 +369,7 @@ fn match_parts<'a>(
         let refdes = footprint.reference.trim().to_string();
         if refdes.is_empty() {
             report.warn(
-                "W-SYNTH-IMPORT-005",
+                "W-SYNTH-KICAD-103",
                 "footprint",
                 &footprint.lib_id,
                 "footprint has no Reference property; it was not imported",
@@ -378,7 +378,7 @@ fn match_parts<'a>(
         }
         if !is_identifier(&refdes) {
             report.warn(
-                "W-SYNTH-IMPORT-005",
+                "W-SYNTH-KICAD-103",
                 "footprint",
                 &refdes,
                 format!(
@@ -389,7 +389,7 @@ fn match_parts<'a>(
         }
         if !seen_refdes.insert(refdes.clone()) {
             report.warn(
-                "W-SYNTH-IMPORT-005",
+                "W-SYNTH-KICAD-103",
                 "footprint",
                 &refdes,
                 "duplicate reference designator; only the first footprint was imported",
@@ -482,7 +482,7 @@ fn match_parts<'a>(
         }
         for number in missing {
             report.warn(
-                "W-SYNTH-IMPORT-005",
+                "W-SYNTH-KICAD-103",
                 "pad",
                 &format!("{refdes}.{number}"),
                 format!(
@@ -535,7 +535,7 @@ fn footprint_pins(footprint: &Footprint, report: &mut ImportReport) -> Vec<Gener
     for pad in &footprint.pads {
         if pad.number.is_empty() {
             report.warn(
-                "W-SYNTH-IMPORT-005",
+                "W-SYNTH-KICAD-103",
                 "pad",
                 &footprint.reference,
                 "a pad with no number was skipped; it has no pin to connect",
@@ -574,7 +574,7 @@ fn generated_id(
 ) -> Result<(String, Option<PathBuf>), ProjectImportError> {
     if !footprint_in_kicad_library(&footprint.lib_id) {
         report.warn(
-            "W-SYNTH-IMPORT-007",
+            "W-SYNTH-KICAD-106",
             "footprint",
             &footprint.lib_id,
             "the generated part names a footprint the bundled KiCad library does not carry; export will refuse it until the .kicad_mod is supplied",
@@ -796,7 +796,7 @@ fn reconcile(
                 && !footprint.eq_ignore_ascii_case(&part.footprint.lib_id)
             {
                 report.warn(
-                    "W-SYNTH-IMPORT-004",
+                    "W-SYNTH-KICAD-104",
                     "schematic",
                     &refdes,
                     format!(
@@ -808,7 +808,7 @@ fn reconcile(
         } else {
             part.sheet = Some("not in schematic".to_string());
             report.warn(
-                "W-SYNTH-IMPORT-004",
+                "W-SYNTH-KICAD-104",
                 "schematic",
                 &refdes,
                 "the component is on the board but not in the schematic; it is grouped under `not in schematic`",
@@ -818,7 +818,7 @@ fn reconcile(
     for refdes in drawing.symbols.keys() {
         if !board_refs.contains(refdes) {
             report.warn(
-                "W-SYNTH-IMPORT-004",
+                "W-SYNTH-KICAD-104",
                 "schematic",
                 refdes,
                 "the symbol is in the schematic but not on the board; it was not merged",
@@ -833,7 +833,7 @@ fn reconcile(
             .find(|part| part.footprint.reference.trim() == refdes)
         else {
             report.warn(
-                "W-SYNTH-IMPORT-004",
+                "W-SYNTH-KICAD-104",
                 "schematic",
                 refdes,
                 format!("a no-connect names `{refdes}`, which is not on the board"),
@@ -843,7 +843,7 @@ fn reconcile(
         match part.pin_names.get(number).filter(|pin| is_identifier(pin)) {
             Some(pin) => matched.no_connects.push(format!("{refdes}.{pin}")),
             None => report.warn(
-                "W-SYNTH-IMPORT-004",
+                "W-SYNTH-KICAD-104",
                 "schematic",
                 refdes,
                 format!("a no-connect is on pad `{number}`, which is not an imported pin"),
@@ -891,13 +891,13 @@ fn render_source(
                 );
             }
             Some(_) => report.warn(
-                "W-SYNTH-IMPORT-005",
+                "W-SYNTH-KICAD-103",
                 "outline",
                 board_name,
                 "parts sit inside the placer's edge inset, so the source declares no `outline`; the exact outline is in the placement sidecar and the placer may compact the imported positions",
             ),
             None => report.warn(
-                "W-SYNTH-IMPORT-005",
+                "W-SYNTH-KICAD-103",
                 "outline",
                 board_name,
                 "the board outline is not a rectangle at the origin; it is imported into the placement sidecar but cannot be written as an `outline` statement",
@@ -989,7 +989,7 @@ fn render_source(
                 format!(" class \"{}\"", escape(class))
             } else {
                 report.warn(
-                    "W-SYNTH-IMPORT-005",
+                    "W-SYNTH-KICAD-103",
                     "netclass",
                     class,
                     format!("net `{net}` is assigned to class `{class}`, which the project does not declare; the net joins no class"),
@@ -1010,7 +1010,7 @@ fn render_source(
                 }
                 None => {
                     report.warn(
-                        "W-SYNTH-IMPORT-005",
+                        "W-SYNTH-KICAD-103",
                         "power",
                         net,
                         "the schematic drives this net with a power symbol but its name carries no nominal voltage; it is declared as a plain net",
@@ -1028,7 +1028,7 @@ fn render_source(
             continue;
         }
         report.warn(
-            "W-SYNTH-IMPORT-005",
+            "W-SYNTH-KICAD-103",
             "net",
             &net,
             format!("net `{net}` has no pad on the board; it was not imported"),
@@ -1116,7 +1116,7 @@ fn board_outline(board: &PcbBoard, report: &mut ImportReport) -> Option<BoardOut
         .map(|(points, _)| points)?;
     if cutouts > 0 {
         report.warn(
-            "W-SYNTH-IMPORT-005",
+            "W-SYNTH-KICAD-103",
             "outline",
             &board_name,
             format!(
@@ -1272,7 +1272,7 @@ fn import_keepouts(board: &PcbBoard, report: &mut ImportReport) -> Vec<ImportedK
         let allows_vias = zone.keepout.get("vias").map(String::as_str) != Some("not_allowed");
         if allows_tracks || allows_vias {
             report.warn(
-                "W-SYNTH-IMPORT-005",
+                "W-SYNTH-KICAD-103",
                 "keepout",
                 zone.name.as_deref().unwrap_or("rule area"),
                 "the rule area allows tracks or vias; a Synth keepout always blocks both, so it was not imported",
@@ -1286,7 +1286,7 @@ fn import_keepouts(board: &PcbBoard, report: &mut ImportReport) -> Vec<ImportedK
                 .map_or_else(Vec::new, |(_, points)| points.clone());
             if zone.outlines.iter().any(|(_, points)| points != &base) {
                 report.warn(
-                    "W-SYNTH-IMPORT-005",
+                    "W-SYNTH-KICAD-103",
                     "keepout",
                     zone.name.as_deref().unwrap_or("rule area"),
                     "the rule area has different outlines per layer; one circle covering the first outline was imported",
@@ -1301,7 +1301,7 @@ fn import_keepouts(board: &PcbBoard, report: &mut ImportReport) -> Vec<ImportedK
             .collect();
         if points.len() < 3 {
             report.warn(
-                "W-SYNTH-IMPORT-005",
+                "W-SYNTH-KICAD-103",
                 "keepout",
                 zone.name.as_deref().unwrap_or("rule area"),
                 "the rule area has no polygon; it was not imported",
@@ -1328,7 +1328,7 @@ fn import_keepouts(board: &PcbBoard, report: &mut ImportReport) -> Vec<ImportedK
                 ToString::to_string,
             );
         report.warn(
-            "W-SYNTH-IMPORT-005",
+            "W-SYNTH-KICAD-103",
             "keepout",
             &name,
             format!(
@@ -1394,7 +1394,7 @@ fn placement_sidecar(
         let (rotation, exact) = quarter_turn(effective);
         if !exact {
             report.warn(
-                "W-SYNTH-IMPORT-006",
+                "W-SYNTH-KICAD-105",
                 "footprint",
                 refdes,
                 format!(

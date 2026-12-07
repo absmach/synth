@@ -66,7 +66,7 @@ fn read_file(
     const MAX_DEPTH: usize = 16;
     if depth > MAX_DEPTH {
         report.warn(
-            "W-SYNTH-IMPORT-004",
+            "W-SYNTH-KICAD-104",
             "schematic",
             sheet,
             "sheet nesting is deeper than 16 levels; the deeper sheets were not read",
@@ -76,7 +76,7 @@ fn read_file(
     let canonical = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     if !visited.insert(canonical.clone()) {
         report.warn(
-            "W-SYNTH-IMPORT-004",
+            "W-SYNTH-KICAD-104",
             "schematic",
             sheet,
             format!(
@@ -90,7 +90,7 @@ fn read_file(
         Ok(text) => text,
         Err(e) => {
             report.warn(
-                "W-SYNTH-IMPORT-004",
+                "W-SYNTH-KICAD-104",
                 "schematic",
                 sheet,
                 format!(
@@ -105,7 +105,7 @@ fn read_file(
         Ok(root) => root,
         Err(e) => {
             report.warn(
-                "W-SYNTH-IMPORT-004",
+                "W-SYNTH-KICAD-104",
                 "schematic",
                 sheet,
                 format!("{} is not a readable KiCad schematic ({e})", path.display()),
@@ -115,7 +115,7 @@ fn read_file(
     };
     if root.head() != Some("kicad_sch") {
         report.warn(
-            "W-SYNTH-IMPORT-004",
+            "W-SYNTH-KICAD-104",
             "schematic",
             sheet,
             format!("{} is not a `kicad_sch` document", path.display()),
@@ -153,7 +153,7 @@ fn read_file(
         }
         let Some(reference) = symbol_reference(instance) else {
             report.warn(
-                "W-SYNTH-IMPORT-004",
+                "W-SYNTH-KICAD-104",
                 "schematic",
                 sheet,
                 format!("a `{lib_id}` symbol in `{sheet}` has no reference and was ignored"),
@@ -162,7 +162,7 @@ fn read_file(
         };
         if let Some(previous) = schematic.symbols.get(&reference) {
             report.warn(
-                "W-SYNTH-IMPORT-004",
+                "W-SYNTH-KICAD-104",
                 "schematic",
                 &reference,
                 format!(
@@ -218,7 +218,7 @@ fn read_file(
                 schematic.no_connects.push((refdes.clone(), number.clone()));
             }
             None => report.warn(
-                "W-SYNTH-IMPORT-004",
+                "W-SYNTH-KICAD-104",
                 "schematic",
                 sheet,
                 format!("a no-connect at ({x}, {y}) matches no symbol pin; it was not imported"),
@@ -231,7 +231,7 @@ fn read_file(
         let file = child.property("Sheetfile").unwrap_or_default();
         if file.is_empty() {
             report.warn(
-                "W-SYNTH-IMPORT-004",
+                "W-SYNTH-KICAD-104",
                 "schematic",
                 name,
                 "a sheet instance names no file; it was not read",

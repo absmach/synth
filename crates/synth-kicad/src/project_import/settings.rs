@@ -45,7 +45,7 @@ pub(crate) fn read(board: &Path, report: &mut ImportReport) -> NetClasses {
     let path = board.with_extension("kicad_pro");
     if !path.is_file() {
         report.warn(
-            "W-SYNTH-IMPORT-005",
+            "W-SYNTH-KICAD-103",
             "kicad_pro",
             &board_name,
             "no .kicad_pro beside the board; net classes were not imported and the exporter defaults apply",
@@ -56,7 +56,7 @@ pub(crate) fn read(board: &Path, report: &mut ImportReport) -> NetClasses {
         Ok(text) => text,
         Err(e) => {
             report.warn(
-                "W-SYNTH-IMPORT-005",
+                "W-SYNTH-KICAD-103",
                 "kicad_pro",
                 &board_name,
                 format!(
@@ -71,7 +71,7 @@ pub(crate) fn read(board: &Path, report: &mut ImportReport) -> NetClasses {
         Ok(json) => json,
         Err(e) => {
             report.warn(
-                "W-SYNTH-IMPORT-005",
+                "W-SYNTH-KICAD-103",
                 "kicad_pro",
                 &board_name,
                 format!(
@@ -84,7 +84,7 @@ pub(crate) fn read(board: &Path, report: &mut ImportReport) -> NetClasses {
     };
     let Some(settings) = json.get("net_settings") else {
         report.warn(
-            "W-SYNTH-IMPORT-005",
+            "W-SYNTH-KICAD-103",
             "kicad_pro",
             &board_name,
             "the .kicad_pro carries no net_settings; net classes were not imported",
@@ -102,7 +102,7 @@ pub(crate) fn read(board: &Path, report: &mut ImportReport) -> NetClasses {
     {
         let Some(name) = class.get("name").and_then(Value::as_str) else {
             report.warn(
-                "W-SYNTH-IMPORT-005",
+                "W-SYNTH-KICAD-103",
                 "netclass",
                 &board_name,
                 "a net class in the .kicad_pro has no name and was skipped",
@@ -123,7 +123,7 @@ pub(crate) fn read(board: &Path, report: &mut ImportReport) -> NetClasses {
             && imported.via_drill_mm.is_none()
         {
             report.warn(
-                "W-SYNTH-IMPORT-005",
+                "W-SYNTH-KICAD-103",
                 "netclass",
                 name,
                 "the class declares no width, clearance or via geometry Synth can express; it was skipped",
@@ -137,7 +137,7 @@ pub(crate) fn read(board: &Path, report: &mut ImportReport) -> NetClasses {
     }
     if !diff_pair_classes.is_empty() {
         report.warn(
-            "W-SYNTH-IMPORT-005",
+            "W-SYNTH-KICAD-103",
             "netclass",
             &diff_pair_classes.join(", "),
             "diff-pair width and gap are not mapped: Synth declares a differential pair on a pair of nets, and the board alone does not say which nets form one",
@@ -160,7 +160,7 @@ pub(crate) fn read(board: &Path, report: &mut ImportReport) -> NetClasses {
         .map_or(0, Vec::len);
     if patterns > 0 {
         report.warn(
-            "W-SYNTH-IMPORT-005",
+            "W-SYNTH-KICAD-103",
             "netclass",
             &board_name,
             format!(
