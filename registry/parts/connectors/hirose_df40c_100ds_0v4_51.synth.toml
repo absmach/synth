@@ -17,8 +17,9 @@ mating_face = "top"
 # for 100 contacts or fewer, 50 V AC, -55 C to +85 C). Pad-to-signal map and pin types: Raspberry Pi
 # CM4 datasheet RP-008168-DS-4 (build 30/06/2026), Pinout tables. LCSC C597931 is this MPN.
 # max_current_ma 1400 is the CM4's typical operating draw (datasheet 5.3), not a maximum;
-# the six +5V contacts are rated 6 x 0.3 A = 1.8 A. Pin 84 is the only power_output and pins 86,
-# 88 and 90 are passive so each CM4 supply net has one declared driver.
+# the six +5V contacts are rated 6 x 0.3 A = 1.8 A. Pins 84 and 88 are the power_output of the
+# 3.3 V and 1.8 V rails (CM4 datasheet: 84/86 are +3.3v Output, 88/90 are +1.8v Output); 86 and 90
+# are passive so each rail has one declared driver.
 [operating_conditions]
 min_voltage_v = 4.75
 max_voltage_v = 5.5
@@ -498,7 +499,7 @@ required = true
 [[pins]]
 name = "p88"
 number = "88"
-electrical_type = "passive"
+electrical_type = "power_output"
 
 [[pins]]
 name = "p89"
