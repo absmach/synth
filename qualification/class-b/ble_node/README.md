@@ -15,9 +15,10 @@ copper past it but its feed, and the 50 ohm width is computed from JLC's
 published JLC04161H-3313 stackup and is the width the exported net class and
 every routed feed track use. Nothing has been fabricated, powered or
 RF-measured, the antenna match is the datasheet's evaluation-board start
-point and needs VNA tuning, the RF and crystal parts' registry entries are
-unreviewed (the export is marked `UNTRUSTED / NOT FOR FABRICATION`), and
-every human review gate is open. `qualification.json` keeps `qualified: false`.
+point and needs VNA tuning, the other passives are generic lines with no
+MPN, and the RF, USB and fabrication review gates are open. The seven Murata
+RF, crystal and decoupling parts are reviewed against their datasheets
+(QUALIFICATION.md, Parts). `qualification.json` keeps `qualified: false`.
 Do not order this revision as a qualified design.
 
 Prompt to reproduce: [`PROMPT.md`](PROMPT.md). Measurements, calculations and
@@ -53,12 +54,12 @@ the per-part datasheet review: [`QUALIFICATION.md`](QUALIFICATION.md).
 
 | Check | Result | Evidence |
 | --- | --- | --- |
-| `synth validate` | 0 errors, 26 warnings, all dispositioned | `reports/ble_node.validate.txt`, QUALIFICATION.md |
+| `synth validate` | 0 errors, 17 warnings, all dispositioned | `reports/ble_node.validate.txt`, QUALIFICATION.md |
 | KiCad DRC, all severities, zones refilled | 0 errors, 0 unconnected, 3 warnings (U2's stock silk over copper) | `reports/ble_node.kicad-drc.json` |
 | Schematic/board connectivity | identical: every pad on the same net in both | QUALIFICATION.md; parity items are names and fields only |
 | KiCad ERC | 0 errors, 2 warnings | `reports/ble_node.kicad-erc.json` |
 | Board reopens in KiCad 10.0.8 | yes, 39 footprints | `pcbnew.LoadBoard` |
-| Synth release gate | `production_status: untrusted`: unreviewed parts (router and export gates only, see its `gate_scope`) | `reports/release.json` |
+| Synth release gate | `production_status: production`, `release_ready: true`, no overrides (router and export gates only, see its `gate_scope`; not a fabrication approval) | `reports/release.json` |
 | Qualification matrix | `ble-node` row runs and passes at KiCadRoutingTools `ebc832a` | `qualification/matrix.toml` |
 | RF, fabrication, component, USB reviews | **open** | QUALIFICATION.md |
 

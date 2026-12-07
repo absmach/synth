@@ -2,10 +2,11 @@
 
 This file records what was measured on the exported board and what was
 checked against datasheets. It is not a qualification sign-off.
-`reports/release.json` says `production_status: untrusted` and
-`release_ready: false`, because the RF, crystal and NP0 decoupling parts
-are new registry entries no one has reviewed yet (see Parts). Its own
-`gate_scope` says that verdict covers only Synth's routing and export gates.
+`reports/release.json` says `production_status: production` and
+`release_ready: true` with no overrides: the seven new Murata parts are now
+reviewed against their datasheets (see Parts), so the export no longer needs
+`--allow-unverified-parts`. Its own `gate_scope` says that verdict covers
+only Synth's routing and export gates; it is not a fabrication approval.
 Every review gate below that needs a person is open, and
 `qualification.json` keeps `qualified: false`.
 
@@ -23,7 +24,7 @@ Nothing has been fabricated, powered or RF-measured.
   synth export-kicad qualification/class-b/ble_node/ble_node.synth \
     --router kicad-routing-tools --strict-registry \
     --user-registry qualification/class-b/ble_node/reproduce/user-registry \
-    --allow-unverified-parts --validate-erc --pnp --gerbers --drill --step
+    --validate-erc --pnp --gerbers --drill --step
   ```
 
   The KiCad DRC and ERC reports are `kicad-cli pcb drc --severity-all
@@ -44,7 +45,7 @@ Nothing has been fabricated, powered or RF-measured.
 
 | Check | Result | Evidence |
 | --- | --- | --- |
-| `synth validate` | 0 errors, 26 warnings, 2 info | `reports/ble_node.validate.txt`; dispositioned below |
+| `synth validate` | 0 errors, 17 warnings, 2 info | `reports/ble_node.validate.txt`; dispositioned below |
 | KiCad DRC, `--severity-all --refill-zones` | 0 errors, 0 unconnected, 3 warnings | `reports/ble_node.kicad-drc.json`; the warnings are `silk_over_copper` on U2's stock outline |
 | KiCad schematic parity (names) | 63 `net_conflict`; none is a connection | dispositioned below |
 | KiCad ERC, all severities | 0 errors, 2 warnings | `reports/ble_node.kicad-erc.json`; dispositioned below |
@@ -78,7 +79,6 @@ Nothing has been fabricated, powered or RF-measured.
 | E-SYNTH-ESD-001 no reverse-polarity protection on VBUS | 1 | Accepted for this node: the USB-C plug is keyed and cannot reverse VBUS. |
 | E-SYNTH-SCHEM-003 decoupling separation | 11 | Schematic-sheet spacing only. On the board every decoupling cap is at its ball (table below). |
 | E-SYNTH-SCHEM-004 / -005 | 2 | Schematic readability advisories. |
-| W-SYNTH-PART-UNVERIFIED | 9 | The nine components on the seven new Murata parts (Parts); open until reviewed. |
 | W-SYNTH-THERMAL-002 | 2 | U1 and the LP5907 dissipate tens of milliwatts; not estimated. |
 | W-SYNTH-ANOMALY-001 | 1 | Advisory. |
 
@@ -251,27 +251,54 @@ stock-footprint silk as the U2 `silk_to_pad` findings.
 | U2 | Bosch BME280 | VDD 1.71 to 3.6 V; CSB high and SDO low select I2C 0x76 | checked |
 | J_SWD | Harwin M20-9990546 | 1x5 2.54 mm header | checked |
 | SW_RESET | C&K PTS645SM43SMTR92 LFS | SPST tactile, SMD | checked |
-| C_RF1, C_AM1 | Murata GJM1555C1HR80WB01D (LCSC C88902) | 0.8 pF +/-0.05 pF, C0G, 50 V, 0402 | MPN chosen; registry review open |
-| C_RF2 | Murata GJM1555C1HR50WB01D (LCSC C76912) | 0.5 pF +/-0.05 pF, C0G, 50 V, 0402 | MPN chosen; registry review open |
-| C_XTAL1, C_XTAL2 | Murata GJM1555C1H120JB01D (LCSC C85875) | 12 pF +/-5 %, C0G, 50 V, 0402 | MPN chosen; registry review open |
-| C_DEC3 | Murata GRM1555C1H101JA01D (LCSC C77177) | 100 pF +/-5 %, C0G, 50 V, 0402 | MPN chosen; registry review open |
-| C_DEC5 | Murata GRM1555C1H821JA01J (LCSC C2169145) | 820 pF +/-5 %, C0G, 50 V, 0402 | MPN chosen; registry review open |
-| L_RF1 | Murata LQG15HS4N7B02D (LCSC C162543) | 4.7 nH +/-0.1 nH (+/-2.1 %), multilayer high-frequency, 0402 | MPN chosen; registry review open |
-| L_AM1 | Murata LQG15HS5N6B02D (LCSC C162545) | 5.6 nH +/-0.1 nH (+/-1.8 %), multilayer high-frequency, 0402 | MPN chosen; registry review open |
+| C_RF1, C_AM1 | Murata GJM1555C1HR80WB01D (LCSC C88902) | 0.8 pF +/-0.05 pF, C0G, 50 V, 0402 | MPN chosen; reviewed 2026-12-07 |
+| C_RF2 | Murata GJM1555C1HR50WB01D (LCSC C76912) | 0.5 pF +/-0.05 pF, C0G, 50 V, 0402 | MPN chosen; reviewed 2026-12-07 |
+| C_XTAL1, C_XTAL2 | Murata GJM1555C1H120JB01D (LCSC C85875) | 12 pF +/-5 %, C0G, 50 V, 0402 | MPN chosen; reviewed 2026-12-07 |
+| C_DEC3 | Murata GRM1555C1H101JA01D (LCSC C77177) | 100 pF +/-5 %, C0G, 50 V, 0402 | MPN chosen; reviewed 2026-12-07 |
+| C_DEC5 | Murata GRM1555C1H821JA01J (LCSC C2169145) | 820 pF +/-5 %, C0G, 50 V, 0402 | MPN chosen; reviewed 2026-12-07 |
+| L_RF1 | Murata LQG15HS4N7B02D (LCSC C162543) | 4.7 nH +/-0.1 nH (+/-2.1 %), multilayer high-frequency, 0402 | MPN chosen; reviewed 2026-12-07 |
+| L_AM1 | Murata LQG15HS5N6B02D (LCSC C162545) | 5.6 nH +/-0.1 nH (+/-1.8 %), multilayer high-frequency, 0402 | MPN chosen; reviewed 2026-12-07 |
 | C_AM2 | generic 0402, DNP | value set by VNA tuning | open |
 | other R/C | generic 0402/0603/0805 | values per Nordic table and LP5907/BME280 datasheets; no MPN | open for sourcing |
 
-The seven Murata parts live in `reproduce/user-registry/`, not the shipped
-registry: they carry `source = "authored"` and no `reviewed_by`, so the
-release is `untrusted` and the export prints
-`UNTRUSTED / NOT FOR FABRICATION [W-SYNTH-PART-UNVERIFIED]`. Values,
-tolerances and dielectric come from the Murata and LCSC listings; each uses
-KiCad's stock 0402 land (`C_0402_1005Metric` / `L_0402_1005Metric`), which
-matches Murata's 1.0 x 0.5 mm body. A reviewer must check each against the
-Murata datasheet, then they can move into `registry/parts/` with
-`reviewed_by` set. The Nordic table asks for +/-5 % inductors; both
-inductors are +/-0.1 nH, inside that. Murata's thinner LQP15MN thin-film
-series was not used because DigiKey lists it obsolete.
+The seven Murata parts live in `reproduce/user-registry/` with
+`reviewed_by = "rodneyosodo"`, `reviewed_at = "2026-12-07"`. Each was checked
+against Murata's own document, as LCSC serves it for that part number:
+
+| Part | Murata document | Checked |
+| --- | --- | --- |
+| GJM1555C1HR50WB01D | reference sheet GJM1555C1HR50WB01_ | 0.5 pF +/-0.05 pF (W), C0G 0+/-30 ppm/C, DC 50 V, -55 to 125 C |
+| GRM1555C1H101JA01D | reference sheet GRM1555C1H101JA01_ | 100 pF +/-5 % (J), C0G, DC 50 V, -55 to 125 C |
+| GRM1555C1H821JA01J | reference sheet GRM1555C1H821JA01_ | 820 pF +/-5 % (J), C0G, DC 50 V; J = 330 mm reel |
+| GJM1555C1H120JB01D | C02E catalog, GJM part list | 12 pF +/-5 %, C0G, DC 50 V, T 0.55 mm max |
+| GJM1555C1HR80WB01D | GJM catalog, GJM part list | 0.80 pF +/-0.05 pF, C0G, DC 50 V |
+| LQG15HS4N7B02D | O05E catalog, LQG15HS_02 list | 4.7 nH +/-0.1 nH (B), Q 8 min at 100 MHz, 700 mA, 0.16 ohm, SRF 6 GHz |
+| LQG15HS5N6B02D | O05E catalog, LQG15HS_02 list | 5.6 nH +/-0.1 nH (B), Q 8 min at 100 MHz, 650 mA, 0.18 ohm, SRF 4.5 GHz |
+
+- **Package and pins.** Every body is 1.0 x 0.5 x 0.5 mm (+/-0.05), 1005 /
+  0402. All seven are two-terminal and non-polar, so pins 1 and 2 may land on
+  either electrode: no pin permutation is possible.
+- **Lands.** The board uses KiCad's stock 0402 lands. They are close to
+  Murata's recommendation, slightly larger outward:
+
+  | | Gap | Pad length / overall | Pad width |
+  | --- | --- | --- | --- |
+  | Murata GJM/GRM15 reflow (body +/-0.05) | 0.3 to 0.5 | 0.35 to 0.45 each | 0.4 to 0.6 |
+  | Murata GJM15 RF table | 0.4 | 1.5 overall | 0.5 |
+  | KiCad `C_0402_1005Metric` | 0.40 | 0.56 each, 1.52 overall | 0.62 |
+  | Murata LQG15H | 0.4 | 1.4 to 1.5 overall | 0.5 to 0.6 |
+  | KiCad `L_0402_1005Metric` | 0.38 | 1.56 overall | 0.64 |
+
+  Accepted: gap and overall length match within 0.06 mm, and the extra land
+  is the IPC-7351 nominal fillet. Murata notes an LQG's Q is highest when the
+  land does not project past the electrode; the small excess is part of what
+  the open VNA tuning absorbs.
+- The Nordic table asks for +/-5 % inductors; both are +/-0.1 nH (+/-2.1 %
+  and +/-1.8 %). Murata's thinner LQP15MN thin-film series was not used
+  because DigiKey lists it obsolete.
+
+The parts stay in the package's user registry rather than `registry/parts/`;
+moving them into the shipped registry is a separate change.
 
 ## Synth defects found and fixed
 

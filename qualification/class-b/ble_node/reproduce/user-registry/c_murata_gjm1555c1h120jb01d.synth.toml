@@ -1,10 +1,20 @@
-# Murata GJM1555C1H120JB01D: 12 pF +/-5 % 50 V C0G (NP0) 0402 MLCC, GJM high-Q RF series.
-# The C0G dielectric is what the nRF52840 reference circuit asks of its RF,
-# crystal and DEC3/DEC5 capacitors (nRF52840 PS v1.1, Table 153), which the
-# generic X7R/X5R 0402 line does not give. The MPN, value, C0G, 50 V and 0402
-# are as lcsc.com/product-detail/C85875.html lists them under LCSC/JLCPCB C85875; the tolerance is
-# Murata's suffix code. No one has reviewed this part against the Murata
-# datasheet yet, so it carries no reviewer.
+# Murata GJM1555C1H120JB01D: 12 pF +/-5 % 50 V C0G (NP0) 0402 MLCC, GJM high-Q
+# RF series. The C0G dielectric is what the nRF52840 reference circuit asks of
+# its RF, crystal and DEC3/DEC5 capacitors (nRF52840 PS v1.1, Table 153), which
+# the generic X7R/X5R 0402 line does not give. The MPN, value, C0G, 50 V and
+# 0402 are as lcsc.com/product-detail/C85875.html lists them under LCSC/JLCPCB
+# C85875; the tolerance is Murata's suffix code.
+#
+# Reviewed 2026-12-07 against Murata C02E catalog (LCSC C85875 datasheet), GJM
+# Series part number list and GJM15 land table: 12 pF +/-5 %, C0G, DC 50 V, T
+# 0.55 mm max; body 1.0x0.5x0.5 mm (+/-0.05), e 0.15-0.35, g 0.3 min. Two
+# terminals, non-polar: pins 1/2 map to either electrode, so no pin permutation
+# is possible. Package 0402/1005 matches the footprint. Murata's GJM/GRM15
+# reflow land (body +/-0.05): a 0.3-0.5 gap, b 0.35-0.45 pad length, c 0.4-0.6
+# wide (GJM15 RF table: a 0.4, b 1.5 overall, c 0.5). KiCad C_0402_1005Metric:
+# 0.40 gap, 0.56 pads (1.52 overall), 0.62 wide: gap and overall length match,
+# pads are longer and 0.02 mm wider than Murata's range. Accepted as the
+# IPC-7351 nominal land; a slightly larger solder fillet, no change to pinout.
 id = "c_murata_gjm1555c1h120jb01d"
 kind = "capacitor"
 description = "Murata GJM1555C1H120JB01D, 12 pF +/-5 % 50 V C0G 0402 MLCC (GJM high-Q RF); LCSC C85875"
@@ -33,4 +43,6 @@ electrical_type = "passive"
 
 [provenance]
 source = "authored"
+reviewed_by = "rodneyosodo"
+reviewed_at = "2026-12-07"
 datasheet_url = "https://www.murata.com/en-us/products/productdetail?partno=GJM1555C1H120JB01%23"

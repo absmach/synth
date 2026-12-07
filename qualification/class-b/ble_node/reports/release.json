@@ -1,29 +1,11 @@
 {
   "schema_version": "synth.release.v1",
-  "tool_version": "synth-cli 0.1.6",
+  "tool_version": "synth-cli 0.1.7",
   "input": "qualification/class-b/ble_node/ble_node.synth",
   "fab_requested": true,
-  "production_status": "untrusted",
-  "release_ready": false,
+  "production_status": "production",
+  "release_ready": true,
   "gate_scope": "production_status and release_ready cover only Synth's routing and export gates: override flags, route validation and signal integrity. They are not a fabrication approval, a qualification result or a component review.",
-  "overrides": [
-    {
-      "kind": "unverified_parts",
-      "flag": "--allow-unverified-parts",
-      "code": "W-SYNTH-PART-UNVERIFIED",
-      "consequence": "no reviewer has checked these part definitions against their datasheets",
-      "affected_parts": [
-        "c_murata_grm1555c1h101ja01d",
-        "c_murata_grm1555c1h821ja01j",
-        "c_murata_gjm1555c1h120jb01d",
-        "c_murata_gjm1555c1hr80wb01d",
-        "l_murata_lqg15hs4n7b02d",
-        "c_murata_gjm1555c1hr50wb01d",
-        "l_murata_lqg15hs5n6b02d"
-      ],
-      "detail": "7 part(s) have no reviewer"
-    }
-  ],
   "reviewer_state": [
     {
       "part_id": "ant_chip_2g4",
@@ -57,23 +39,33 @@
     },
     {
       "part_id": "c_murata_gjm1555c1h120jb01d",
-      "reviewed": false
+      "reviewed_by": "rodneyosodo",
+      "reviewed_at": "2026-12-07",
+      "reviewed": true
     },
     {
       "part_id": "c_murata_gjm1555c1hr50wb01d",
-      "reviewed": false
+      "reviewed_by": "rodneyosodo",
+      "reviewed_at": "2026-12-07",
+      "reviewed": true
     },
     {
       "part_id": "c_murata_gjm1555c1hr80wb01d",
-      "reviewed": false
+      "reviewed_by": "rodneyosodo",
+      "reviewed_at": "2026-12-07",
+      "reviewed": true
     },
     {
       "part_id": "c_murata_grm1555c1h101ja01d",
-      "reviewed": false
+      "reviewed_by": "rodneyosodo",
+      "reviewed_at": "2026-12-07",
+      "reviewed": true
     },
     {
       "part_id": "c_murata_grm1555c1h821ja01j",
-      "reviewed": false
+      "reviewed_by": "rodneyosodo",
+      "reviewed_at": "2026-12-07",
+      "reviewed": true
     },
     {
       "part_id": "ferrite_bead_0603",
@@ -89,11 +81,15 @@
     },
     {
       "part_id": "l_murata_lqg15hs4n7b02d",
-      "reviewed": false
+      "reviewed_by": "rodneyosodo",
+      "reviewed_at": "2026-12-07",
+      "reviewed": true
     },
     {
       "part_id": "l_murata_lqg15hs5n6b02d",
-      "reviewed": false
+      "reviewed_by": "rodneyosodo",
+      "reviewed_at": "2026-12-07",
+      "reviewed": true
     },
     {
       "part_id": "lp5907_3v3",
@@ -189,12 +185,12 @@
       },
       {
         "code": "W-SYNTH-DRC-016",
-        "message": "net 12 changes layers at (28.00, 27.80) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+        "message": "net 12 changes layers at (28.00, 31.50) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
         "blocking": false
       },
       {
         "code": "W-SYNTH-DRC-016",
-        "message": "net 12 changes layers at (28.00, 31.50) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
+        "message": "net 12 changes layers at (28.00, 27.80) mm with no ground return via within 0.80 mm, so the return current has to jump reference planes",
         "blocking": false
       },
       {

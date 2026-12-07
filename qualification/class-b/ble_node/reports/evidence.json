@@ -71,8 +71,8 @@
       "sha256": "0aeacd546a2a622042d5cab9a88cc514c7eb10a84eace82a46267c2302be6744"
     }
   ],
-  "tool_version": "0.1.6",
-  "generated_at": "2026-12-04T12:22:14.063944433+00:00",
+  "tool_version": "0.1.7",
+  "generated_at": "2026-12-07T09:17:54.375783+00:00",
   "verdict": "READY",
   "gates": [
     {
