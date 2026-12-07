@@ -61,18 +61,37 @@ board "bldc_control" {
     }
   }
 
-  group "3V3 LDO" color "#0072b2" {
-    component U_LDO: regulator "ams1117_3v3" value "AMS1117-3.3"
-    component C_LDO_IN: capacitor "c_generic_1206" value "10uF" dielectric "X7R" voltage "50V"
-    component C_LDO_IN2: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "50V"
-    component C_LDO_OUT: capacitor "c_generic_0603" value "10uF" dielectric "X7R" voltage "16V"
+  group "3V3 BUCK" color "#0072b2" {
+    component U_BUCK: regulator "lmr38010" value "LMR38010"
+    component L_BUCK: inductor "l_bourns_srn6045ta_6r8m" value "6.8uH"
+    component C_BUCK_IN: capacitor "c_generic_1206" value "10uF" dielectric "X7R" voltage "50V"
+    component C_BUCK_IN2: capacitor "c_generic_0603" value "220nF" dielectric "X7R" voltage "50V"
+    component C_BUCK_OUT1: capacitor "c_generic_1206" value "22uF" dielectric "X7R" voltage "16V"
+    component C_BUCK_OUT2: capacitor "c_generic_1206" value "22uF" dielectric "X7R" voltage "16V"
+    component C_BUCK_OUT3: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
+    component C_BUCK_BOOT: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
+    component C_BUCK_FF: capacitor "c_generic_0603" value "100pF" dielectric "C0G" voltage "16V"
+    component R_BUCK_RT: resistor "r_generic_0603" value "33k" tolerance "1%"
+    component R_BUCK_FB_T: resistor "r_generic_0603" value "23.2k" tolerance "1%"
+    component R_BUCK_FB_B: resistor "r_generic_0603" value "10k" tolerance "1%"
     component L_B3V3: inductor "ferrite_bead_0603" value "600ohm@100MHz"
     component C_B2B: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
     notes "" {
-      "12 V logic rail -> AMS1117-3.3. At 100 mA the loss is (12 - 3.3) x 0.1 = 0.87 W;"
-      "the SOT-223 tab is VOUT, so the copper under it is 3.3 V, not ground."
-      "Dropout is 1.3 V max at 800 mA; 12 V leaves ample headroom."
-      "L_B3V3 isolates the board-to-board 3.3 V pin from the local rail."
+      "+3V3 load: STM32G030K8 at 64 MHz 7.5 mA (DS12991 Table 25 max at"
+      "85 C); THVD1450 3.0 mA (datasheet ICC max, driver and receiver on)"
+      "plus 33.3 mA driving 2 V into two 120 R terminators (60 R); three"
+      "Hall sensors 15 mA (5 mA each, assumed); encoder 20 mA (assumed);"
+      "four MCP6022 amplifiers 5.4 mA (1.35 mA each, DS20001685E); VREF"
+      "divider 1.65 mA; two LEDs 5.2 mA; LMR38010 quiescent 1 mA. Total"
+      "92 mA worst case."
+      "The AMS1117 would drop (12 - 3.3) x 0.092 = 0.80 W, and at its"
+      "SOT-223 90 C/W (AMS1117 datasheet p.1) that is a 72 C rise, above"
+      "the 60 C limit; its tab is VOUT so the copper cannot spread into a"
+      "ground pour. The LMR38010 buck loses about 0.05 W at 85 % efficiency."
+      "RT 33k sets 800 kHz (LMR38010 datasheet SNVSC73B 8.3.4); 6.8 uH keeps"
+      "the ripple at 0.44 A p-p. FB: 1.0 V x (1 + 23.2k/10k) = 3.32 V."
+      "The output feeds the board-to-board 3.3 V pin through L_B3V3, which"
+      "isolates it from the power-board op-amps and reference."
     }
   }
 
@@ -215,11 +234,13 @@ board "bldc_control" {
   }
 
   net "+12V_LOGIC" class "RAIL12" {
-    J_B2B.p14, U_LDO.vin, C_LDO_IN.p1, C_LDO_IN2.p1, R_12V_T.p1
+    J_B2B.p14, U_BUCK.vin, U_BUCK.en, C_BUCK_IN.p1, C_BUCK_IN2.p1,
+    R_12V_T.p1
   }
 
   net "+3V3" class "PWR" {
-    U_LDO.vout, C_LDO_OUT.p1, L_B3V3.p1,
+    L_BUCK.p2, C_BUCK_OUT1.p1, C_BUCK_OUT2.p1, C_BUCK_OUT3.p1,
+    R_BUCK_FB_T.p1, C_BUCK_FF.p1, L_B3V3.p1,
     U1.VDD, C_VDD1.p1, C_VDD2.p1, R_NRST.p1,
     R_HALL_U.p2, R_HALL_V.p2, R_HALL_W.p2,
     J_HALL_U.p1, J_HALL_V.p1, J_HALL_W.p1,
@@ -236,7 +257,9 @@ board "bldc_control" {
 
   net "GND" class "PWR" {
     J_B2B.p15, J_B2B.p16, J_B2B.p17, J_B2B.p18, J_B2B.p19, J_B2B.p20,
-    U_LDO.gnd, C_LDO_IN.p2, C_LDO_IN2.p2, C_LDO_OUT.p2, C_B2B.p2,
+    U_BUCK.gnd, U_BUCK.pad, C_BUCK_IN.p2, C_BUCK_IN2.p2,
+    C_BUCK_OUT1.p2, C_BUCK_OUT2.p2, C_BUCK_OUT3.p2,
+    R_BUCK_RT.p2, R_BUCK_FB_B.p2, C_B2B.p2,
     U1.VSS, C_VDD1.p2, C_VDD2.p2, C_NRST.p2,
     J_HALL_U.p3, J_HALL_V.p3, J_HALL_W.p3,
     C_HALL_U.p2, C_HALL_V.p2, C_HALL_W.p2,
@@ -249,12 +272,20 @@ board "bldc_control" {
     R_GATE_EN.p2, C_FAULT.p2
   }
 
+  connect U_BUCK.sw -> L_BUCK.p1 as "SW_BUCK"
+  connect U_BUCK.sw -> C_BUCK_BOOT.p2 as "SW_BUCK"
+  connect U_BUCK.boot -> C_BUCK_BOOT.p1 as "BOOT_BUCK"
+  connect U_BUCK.rt_sync -> R_BUCK_RT.p1 as "RT_BUCK"
+  connect U_BUCK.fb -> R_BUCK_FB_T.p2 as "FB_BUCK"
+  connect U_BUCK.fb -> R_BUCK_FB_B.p1 as "FB_BUCK"
+  connect U_BUCK.fb -> C_BUCK_FF.p2 as "FB_BUCK"
+
   net "PWM_UH" { U1.PA8, J_B2B.p1 }
-  net "PWM_UL" { U1.PA9, J_B2B.p2 }
-  net "PWM_VH" { U1.PA10, J_B2B.p3 }
-  net "PWM_VL" { U1.PB4, J_B2B.p4 }
-  net "PWM_WH" { U1.PB5, J_B2B.p5 }
-  net "PWM_WL" { U1.PB0, J_B2B.p6 }
+  net "PWM_UL" { U1.PA7, J_B2B.p2 }
+  net "PWM_VH" { U1.PA9, J_B2B.p3 }
+  net "PWM_VL" { U1.PB0, J_B2B.p4 }
+  net "PWM_WH" { U1.PA10, J_B2B.p5 }
+  net "PWM_WL" { U1.PB1, J_B2B.p6 }
 
   net "ISENSE_U" class "SENSE" { R_ISENSE_U.p1, J_B2B.p7 }
   net "ISENSE_V" class "SENSE" { R_ISENSE_V.p1, J_B2B.p8 }
