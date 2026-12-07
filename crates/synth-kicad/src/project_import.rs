@@ -13,7 +13,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use synth_diagnostics::{Diagnostic, DiagnosticBuilder, Location, Severity, Span};
@@ -37,10 +37,6 @@ pub enum ProjectImportError {
         "E-SYNTH-IMPORT-002: output directory `{dir}` is not empty; choose an empty directory or remove it first"
     )]
     OutputNotEmpty { dir: String },
-    /// A footprint's part is not in the registry and no part could be made
-    /// from it.
-    #[error("E-SYNTH-IMPORT-003: footprint `{footprint}` on `{refdes}` matches no registry part")]
-    UnmatchedPart { refdes: String, footprint: String },
     #[error("E-SYNTH-IMPORT-001: cannot write `{path}`: {detail}")]
     Write { path: String, detail: String },
 }
@@ -51,7 +47,6 @@ impl ProjectImportError {
     pub fn code(&self) -> &'static str {
         match self {
             Self::OutputNotEmpty { .. } => "E-SYNTH-IMPORT-002",
-            Self::UnmatchedPart { .. } => "E-SYNTH-IMPORT-003",
             Self::NotABoard { .. } | Self::Write { .. } => "E-SYNTH-IMPORT-001",
         }
     }
@@ -81,6 +76,13 @@ pub struct SkippedItem {
     pub detail: String,
 }
 
+/// A Tier-2 part the import wrote for a footprint the registry does not know.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GeneratedPart {
+    pub part_id: String,
+    pub path: String,
+}
+
 /// What one import did: files, parts, and everything it could not carry over.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ImportReport {
@@ -100,6 +102,9 @@ pub struct ImportReport {
     pub parts: Vec<ImportedPart>,
     pub parts_matched: usize,
     pub parts_generated: usize,
+    /// The Tier-2 part files this import had to make, one per unknown
+    /// footprint.
+    pub generated_parts: Vec<GeneratedPart>,
     pub skipped: Vec<SkippedItem>,
     pub diagnostics: Vec<Diagnostic>,
 }
@@ -119,6 +124,7 @@ impl ImportReport {
             parts: Vec::new(),
             parts_matched: 0,
             parts_generated: 0,
+            generated_parts: Vec::new(),
             skipped: Vec::new(),
             diagnostics: Vec::new(),
         }
@@ -192,7 +198,8 @@ pub fn import_kicad_project(
         detail: e.to_string(),
     })?;
 
-    let matched = match_parts(&board, request.registry, &mut report)?;
+    let generated_dir = generated_dir(request);
+    let matched = match_parts(&board, request.registry, &generated_dir, &mut report)?;
     let outline = board_outline(&board, &mut report);
 
     let source = render_source(&board, &board_name, &matched, outline.as_ref(), &mut report);
@@ -273,14 +280,27 @@ struct MatchedBoard<'a> {
 
 struct MatchedPart<'a> {
     footprint: &'a Footprint,
-    part: &'a synth_registry::Part,
+    /// `None` for a part this import made for an unknown footprint.
+    part: Option<&'a synth_registry::Part>,
     part_id: String,
     kind: String,
+}
+
+/// Where generated parts are written: the caller's Tier-2 directory, the
+/// configured one, or a `parts` directory inside the imported project so the
+/// project stays self-contained.
+fn generated_dir(request: &ProjectImportRequest<'_>) -> PathBuf {
+    request
+        .user_registry
+        .map(Path::to_path_buf)
+        .or_else(synth_registry::user_registry_dir)
+        .unwrap_or_else(|| request.out_dir.join("parts"))
 }
 
 fn match_parts<'a>(
     board: &'a PcbBoard,
     registry: &'a synth_registry::Registry,
+    generated_dir: &Path,
     report: &mut ImportReport,
 ) -> Result<MatchedBoard<'a>, ProjectImportError> {
     let mut matched = MatchedBoard {
@@ -288,6 +308,7 @@ fn match_parts<'a>(
         nets: BTreeMap::new(),
     };
     let mut seen_refdes: BTreeSet<String> = BTreeSet::new();
+    let mut generated: Vec<Generated> = Vec::new();
 
     for footprint in &board.footprints {
         let refdes = footprint.reference.trim().to_string();
@@ -321,32 +342,69 @@ fn match_parts<'a>(
             continue;
         }
 
-        let Some((part, matched_by)) = find_part(footprint, registry) else {
-            return Err(ProjectImportError::UnmatchedPart {
-                refdes,
+        let match_result = find_part(footprint, registry);
+        let (part, part_id, kind, matched_by) = if let Some((part, how)) = match_result {
+            (
+                Some(part),
+                part.id.as_str().to_string(),
+                part.kind.clone(),
+                how.to_string(),
+            )
+        } else {
+            let pins = footprint_pins(footprint, report);
+            let (id, written) = generated_id(
+                footprint,
+                &pins,
+                registry,
+                &generated,
+                generated_dir,
+                report,
+            )?;
+            if let Some(path) = written {
+                report.generated_parts.push(GeneratedPart {
+                    part_id: id.clone(),
+                    path: path.display().to_string(),
+                });
+            }
+            generated.push(Generated {
+                id: id.clone(),
                 footprint: footprint.lib_id.clone(),
+                pins,
             });
+            report.parts_generated += 1;
+            (
+                None,
+                id,
+                infer_kind(&footprint.lib_id),
+                "generated".to_string(),
+            )
         };
-        let kind = part.kind.clone();
-        let part_id = part.id.as_str().to_string();
-        report.parts_matched += 1;
+        if part.is_some() {
+            report.parts_matched += 1;
+        }
         report.parts.push(ImportedPart {
             refdes: refdes.clone(),
             part: part_id.clone(),
             kind: kind.clone(),
             value: footprint.value.clone(),
             footprint: footprint.lib_id.clone(),
-            matched_by: matched_by.to_string(),
+            matched_by: matched_by.clone(),
         });
 
-        // Pad number to pin name. A registry part names its pins; the board
-        // names its pads by number. Two pads with the same number are one
-        // electrical pin.
+        // Pad number to pin name. A registry part names its pins; a generated
+        // part names each pin after its pad number. Two pads with the same
+        // number are one electrical pin.
         let mut number_to_name: BTreeMap<String, String> = BTreeMap::new();
-        for pin in &part.pins {
-            number_to_name
-                .entry(pin.number.0.clone())
-                .or_insert_with(|| pin.name.clone());
+        if let Some(part) = part {
+            for pin in &part.pins {
+                number_to_name
+                    .entry(pin.number.0.clone())
+                    .or_insert_with(|| pin.name.clone());
+            }
+        } else if let Some(entry) = generated.last() {
+            for pin in &entry.pins {
+                number_to_name.insert(pin.number.clone(), pin.name.clone());
+            }
         }
         let mut missing: BTreeSet<String> = BTreeSet::new();
         for pad in &footprint.pads {
@@ -391,6 +449,189 @@ fn match_parts<'a>(
         endpoints.dedup();
     }
     Ok(matched)
+}
+
+/// A generated part already planned by this import.
+struct Generated {
+    id: String,
+    footprint: String,
+    pins: Vec<GeneratedPin>,
+}
+
+/// One generated pin: its raw pad number and the identifier the source uses.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct GeneratedPin {
+    name: String,
+    number: String,
+}
+
+/// The unique pads a generated part declares as pins, in number order.
+///
+/// The pin *name* is the pad number when the language accepts it as an
+/// identifier (`A1`, `EP`), and `p<number>` otherwise (`1` becomes `p1`):
+/// a `.synth` endpoint cannot start with a digit. The pin *number* stays the
+/// raw pad number, so the exporter binds the net to the right pad.
+fn footprint_pins(footprint: &Footprint, report: &mut ImportReport) -> Vec<GeneratedPin> {
+    let mut numbers: Vec<String> = Vec::new();
+    for pad in &footprint.pads {
+        if pad.number.is_empty() {
+            report.warn(
+                "W-SYNTH-IMPORT-005",
+                "pad",
+                &footprint.reference,
+                "a pad with no number was skipped; it has no pin to connect",
+            );
+        } else if !numbers.contains(&pad.number) {
+            numbers.push(pad.number.clone());
+        }
+    }
+    numbers.sort();
+    let mut pins: Vec<GeneratedPin> = Vec::new();
+    for number in numbers {
+        let mut name = if is_identifier(&number) {
+            number.clone()
+        } else {
+            format!("p{}", sanitize_id(&number))
+        };
+        let mut suffix = 2_u32;
+        while pins.iter().any(|pin| pin.name == name) {
+            name = format!("p{}_{suffix}", sanitize_id(&number));
+            suffix += 1;
+        }
+        pins.push(GeneratedPin { name, number });
+    }
+    pins
+}
+
+/// The id and file for a generated part, or `None` when this import already
+/// wrote one with the same footprint and pins.
+fn generated_id(
+    footprint: &Footprint,
+    pins: &[GeneratedPin],
+    registry: &synth_registry::Registry,
+    planned: &[Generated],
+    dir: &Path,
+    report: &mut ImportReport,
+) -> Result<(String, Option<PathBuf>), ProjectImportError> {
+    if !footprint_in_kicad_library(&footprint.lib_id) {
+        report.warn(
+            "W-SYNTH-IMPORT-007",
+            "footprint",
+            &footprint.lib_id,
+            "the generated part names a footprint the bundled KiCad library does not carry; export will refuse it until the .kicad_mod is supplied",
+        );
+    }
+    if let Some(existing) = planned
+        .iter()
+        .find(|entry| entry.footprint.eq_ignore_ascii_case(&footprint.lib_id) && entry.pins == pins)
+    {
+        return Ok((existing.id.clone(), None));
+    }
+    let base = format!("imported_{}", sanitize_id(&footprint.lib_id));
+    let mut candidate = base.clone();
+    let mut suffix = 2_u32;
+    loop {
+        let path = dir.join(format!("{candidate}.synth.toml"));
+        let toml = generated_part_toml(
+            &candidate,
+            &infer_kind(&footprint.lib_id),
+            &footprint.lib_id,
+            pins,
+        );
+        let taken = registry.lookup(&candidate).is_some()
+            || planned.iter().any(|entry| entry.id == candidate);
+        // A file this import would write byte-for-byte is the same part, so a
+        // second import of the same board reuses it.
+        let reusable_file =
+            path.exists() && std::fs::read_to_string(&path).is_ok_and(|text| text == toml);
+        if !taken && (!path.exists() || reusable_file) {
+            std::fs::create_dir_all(dir).map_err(|e| ProjectImportError::Write {
+                path: dir.display().to_string(),
+                detail: e.to_string(),
+            })?;
+            if !reusable_file {
+                write_file(&path, toml.as_bytes())?;
+            }
+            return Ok((candidate, Some(path)));
+        }
+        candidate = format!("{base}_{suffix}");
+        suffix += 1;
+    }
+}
+
+/// True when the bundled KiCad footprint library carries `lib_id`.
+fn footprint_in_kicad_library(lib_id: &str) -> bool {
+    synth_layout::kicad_footprint_loader::derive_footprint_dimensions(lib_id, 0.25).is_ok()
+}
+
+fn sanitize_id(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for character in text.chars() {
+        let character = character.to_ascii_lowercase();
+        if character.is_ascii_alphanumeric() {
+            out.push(character);
+        } else if !out.ends_with('_') {
+            out.push('_');
+        }
+    }
+    out.trim_matches('_').to_string()
+}
+
+/// Conservative kind from the footprint's library and name.
+fn infer_kind(footprint: &str) -> String {
+    let lower = footprint.to_ascii_lowercase();
+    let kind = if lower.contains("mountinghole") || lower.contains("mounting_hole") {
+        "mounting_hole"
+    } else if lower.contains("pinheader") || lower.contains("connector") || lower.contains("usb") {
+        "connector"
+    } else if lower.contains("capacitor") {
+        "capacitor"
+    } else if lower.contains("resistor") {
+        "resistor"
+    } else if lower.contains("inductor") {
+        "inductor"
+    } else if lower.contains("led") {
+        "led"
+    } else if lower.contains("diode") {
+        "diode"
+    } else if lower.contains("crystal") {
+        "crystal"
+    } else if lower.contains("switch") || lower.contains("button") {
+        "switch"
+    } else if lower.contains("fuse") {
+        "fuse"
+    } else if lower.contains("relay") {
+        "relay"
+    } else {
+        "ic"
+    };
+    kind.to_string()
+}
+
+/// A generated part in the same shape `synth part import kicad` writes:
+/// pins named by pad number, `provenance.source = imported`, no reviewer.
+fn generated_part_toml(id: &str, kind: &str, footprint: &str, pins: &[GeneratedPin]) -> String {
+    let mut out = String::new();
+    let _ = writeln!(out, "id = \"{id}\"");
+    let _ = writeln!(out, "kind = \"{kind}\"");
+    let _ = writeln!(
+        out,
+        "description = \"Imported from KiCad footprint {footprint}; pins are named by pad number and are unverified until reviewed\""
+    );
+    let _ = writeln!(out, "kicad_footprint = \"{footprint}\"");
+    let _ = writeln!(out);
+    let _ = writeln!(out, "[provenance]");
+    let _ = writeln!(out, "source = \"imported\"");
+    let _ = writeln!(out, "generator = \"synth-import-kicad 0.1\"");
+    let _ = writeln!(out, "reviewed_by = \"\"");
+    for pin in pins {
+        let _ = writeln!(out);
+        let _ = writeln!(out, "[[pins]]");
+        let _ = writeln!(out, "name = \"{}\"", escape(&pin.name));
+        let _ = writeln!(out, "number = \"{}\"", escape(&pin.number));
+        let _ = writeln!(out, "electrical_type = \"passive\"");
+    }
+    out
 }
 
 /// Match a footprint to a registry part by LCSC, MPN, part id plus footprint,
@@ -679,6 +920,11 @@ fn axis_aligned_rectangle(points: &[(f64, f64)]) -> bool {
 fn layout_fits(width: f64, height: f64, matched: &MatchedBoard<'_>) -> bool {
     const INSET_MM: f64 = 0.5;
     matched.parts.iter().all(|matched| {
+        let Some(part) = matched.part else {
+            // Without registry courtyard geometry there is nothing to measure
+            // the fit with; the sidecar outline still frames the export.
+            return false;
+        };
         let footprint = matched.footprint;
         let bottom = footprint.layer.to_ascii_lowercase().starts_with("b.");
         let effective = if bottom {
@@ -699,12 +945,12 @@ fn layout_fits(width: f64, height: f64, matched: &MatchedBoard<'_>) -> bool {
             synth_geometry::Layer::Top
         };
         let centre = synth_place::courtyard_center_from_origin_on_layer(
-            Some(matched.part),
+            Some(part),
             synth_geometry::Point::new(footprint.at.x_nm, footprint.at.y_nm),
             rotation,
             layer,
         );
-        let (_, (w, h)) = synth_layout::pcb_courtyard_geometry_for_part(matched.part);
+        let (_, (w, h)) = synth_layout::pcb_courtyard_geometry_for_part(part);
         let (w, h) = if matches!(
             rotation,
             synth_geometry::Rotation::Ninety | synth_geometry::Rotation::TwoSeventy

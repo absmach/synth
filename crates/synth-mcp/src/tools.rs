@@ -6123,7 +6123,6 @@ fn execute_import_project(args: &Value, default_registry: Option<&Path>) -> Resu
     let report = synth_kicad::import_kicad_project(&request).map_err(|e| {
         let field = match &e {
             synth_kicad::ProjectImportError::OutputNotEmpty { .. } => "out_dir",
-            synth_kicad::ProjectImportError::UnmatchedPart { .. } => "registry_path",
             _ => "board_path",
         };
         refusal(Some(field), e.to_string())
@@ -7635,6 +7634,10 @@ mod import_project_tests {
         let mut out = BTreeMap::new();
         for footprint in &board.footprints {
             for pad in &footprint.pads {
+                // A nameless pad is a mechanical feature, not a connection.
+                if pad.number.is_empty() {
+                    continue;
+                }
                 out.insert(
                     (footprint.reference.clone(), pad.number.clone()),
                     pad.net_name.clone().unwrap_or_default(),
@@ -7834,6 +7837,90 @@ mod import_project_tests {
                 other.at
             );
         }
+    }
+
+    /// A board whose parts are not in the registry still comes in: each
+    /// unknown footprint becomes an unverified Tier-2 part named after its
+    /// pads, the report names every generated part, and the gate reports
+    /// them unreviewed.
+    #[test]
+    fn unknown_parts_are_generated_unverified_and_the_gate_says_so() {
+        let board = fixture("unknown.kicad_pcb");
+        let out = scratch("unknown_parts");
+        let user = out.join("user");
+        let registry = repo().join("registry/parts");
+        let imported = call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": board.to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+                "user_registry": user.to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("an unknown part must not block the import");
+        assert_eq!(imported["status"], "imported", "{imported}");
+        assert_eq!(imported["parts_generated"], 3, "{imported}");
+        let generated = imported["generated_parts"]
+            .as_array()
+            .expect("the report lists generated parts");
+        assert_eq!(generated.len(), 3, "{imported}");
+        for part in generated {
+            let path = part["path"].as_str().expect("a part path");
+            let text = std::fs::read_to_string(path).expect("the generated part is written");
+            assert!(text.contains("source = \"imported\""), "{text}");
+            assert!(text.contains("reviewed_by = \"\""), "{text}");
+        }
+        // The nameless mounting hole still gets a part, with no pins.
+        assert!(
+            generated.iter().any(|p| p["part_id"]
+                .as_str()
+                .is_some_and(|id| id.contains("mountinghole"))),
+            "{imported}"
+        );
+
+        let exported_dir = scratch("unknown_parts_export");
+        let exported = call_tool(
+            "synth_export",
+            &json!({
+                "file_path": out.join("unknown.synth").to_str().unwrap(),
+                "out_dir": exported_dir.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+                "user_registry": user.to_str().unwrap(),
+                "allow_incomplete": true,
+            }),
+            None,
+        )
+        .expect("the generated parts should export");
+        assert_eq!(
+            pad_nets(&board),
+            pad_nets(Path::new(
+                exported["pcb_path"].as_str().expect("a board path")
+            )),
+            "connectivity survives the generated parts, including duplicate pad numbers"
+        );
+
+        let validated = call_tool(
+            "synth_validate",
+            &json!({
+                "file_path": out.join("unknown.synth").to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+                "user_registry": user.to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("the imported source validates");
+        let unreviewed: Vec<&str> = validated["diagnostics"]
+            .as_array()
+            .expect("diagnostics")
+            .iter()
+            .filter(|d| d["code"] == "W-SYNTH-PART-UNVERIFIED")
+            .filter_map(|d| d["primary_entity"]["id"].as_str())
+            .collect();
+        let mut refs = unreviewed;
+        refs.sort_unstable();
+        assert_eq!(refs, ["H1", "R9", "U1"], "{validated}");
     }
 
     fn parse_board(path: &Path) -> PcbBoard {
