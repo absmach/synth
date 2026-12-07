@@ -40,8 +40,8 @@ pub use loader::{
 };
 pub use part::{
     FootprintDimensions, LabelSide, Lifecycle, MatingFace, OperatingConditions, Part, PartId, Pin,
-    PinDrive, PinGate, PinNumber, PinPwm, Provenance, ProvenanceSource, RequiredDecoupling,
-    SpiceDialect, SpiceModel,
+    PinDrive, PinGate, PinNumber, PinPwm, ProgrammingMethod, Provenance, ProvenanceSource,
+    RequiredDecoupling, SpiceDialect, SpiceModel,
 };
 
 /// Clean-room EasyEDA → KiCad footprint converter (Phase 15, R15.4).

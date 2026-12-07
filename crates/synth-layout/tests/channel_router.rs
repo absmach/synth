@@ -61,6 +61,7 @@ fn two_pin_part() -> Part {
         footprint_dimensions: None,
         operating_conditions: None,
         spice: None,
+        programming: Vec::new(),
     }
 }
 

@@ -7516,6 +7516,7 @@ mod semantic_weights_tests {
             footprint_dimensions: None,
             operating_conditions: None,
             spice: None,
+            programming: Vec::new(),
         }
     }
 
@@ -7863,6 +7864,7 @@ mod soft_pin_swap_tests {
             footprint_dimensions: None,
             operating_conditions: None,
             spice: None,
+            programming: Vec::new(),
         }
     }
 
@@ -8124,6 +8126,7 @@ mod patterns_tests {
             footprint_dimensions: None,
             operating_conditions: None,
             spice: None,
+            programming: Vec::new(),
         }
     }
 
@@ -9089,6 +9092,7 @@ mod text_width_tests {
             footprint_dimensions: None,
             operating_conditions: None,
             spice: None,
+            programming: Vec::new(),
         }
     }
 
@@ -9753,6 +9757,7 @@ mod naming_tests {
             footprint_dimensions: None,
             operating_conditions: None,
             spice: None,
+            programming: Vec::new(),
         }
     }
 
@@ -10069,6 +10074,7 @@ mod documentation_tests {
             footprint_dimensions: None,
             operating_conditions: None,
             spice: None,
+            programming: Vec::new(),
         }
     }
 

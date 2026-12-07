@@ -809,6 +809,7 @@ mod tests {
             footprint_dimensions: None,
             operating_conditions: None,
             spice: None,
+            programming: Vec::new(),
         }
     }
 

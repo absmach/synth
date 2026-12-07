@@ -102,6 +102,11 @@ pub struct Part {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spice: Option<SpiceModel>,
 
+    /// The ways a blank part can be given its firmware. Empty when the part
+    /// runs none, or when nobody has recorded how it is programmed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub programming: Vec<ProgrammingMethod>,
+
     /// Curation/trust metadata (Phase 15, R15.3). Absent for legacy
     /// seed parts — treated as `source = "seed"` for back-compat, which
     /// is considered verified (proof-read by the core team). Generated,
@@ -159,6 +164,21 @@ pub enum ProvenanceSource {
     Imported,
     /// Produced by `synth_author_part` (datasheet-driven).
     Authored,
+}
+
+/// One way to load firmware into a blank part, from its datasheet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProgrammingMethod {
+    /// What an engineer calls it, e.g. `"SWD"` or `"USB"`.
+    pub method: String,
+    /// The signal pins a programmer must reach. All of them are needed;
+    /// supply and ground are taken for granted.
+    pub pins: Vec<String>,
+    /// Pins that only have to be held at a level while the part starts
+    /// (a boot strap), so a button is enough.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub straps: Vec<String>,
 }
 
 /// A SPICE subcircuit attached to a registry part.

@@ -220,6 +220,11 @@ number = "32"
 electrical_type = "bidirectional"
 capabilities = ["gpio"]
 
+# SWDIO is PA13 and SWCLK is PA14.
+[[programming]]
+method = "SWD"
+pins = ["pa13", "pa14"]
+
 [[required_decoupling]]
 net = "vdd"
 value = "100nf"

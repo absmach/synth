@@ -2842,6 +2842,7 @@ mod channel_router_tests {
             footprint_dimensions: None,
             operating_conditions: None,
             spice: None,
+            programming: Vec::new(),
         }
     }
 
@@ -3145,6 +3146,7 @@ mod drc_tests {
             footprint_dimensions: None,
             operating_conditions: None,
             spice: None,
+            programming: Vec::new(),
         }
     }
 
@@ -3390,6 +3392,7 @@ mod net_termination_tests {
             footprint_dimensions: None,
             operating_conditions: None,
             spice: None,
+            programming: Vec::new(),
         }
     }
 

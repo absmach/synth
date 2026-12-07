@@ -58,6 +58,7 @@ fn part(kind: &str, pins: Vec<RegPin>) -> Part {
         footprint_dimensions: None,
         operating_conditions: None,
         spice: None,
+        programming: Vec::new(),
     }
 }
 

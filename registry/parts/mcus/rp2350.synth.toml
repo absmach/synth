@@ -402,6 +402,15 @@ capabilities = ["spi_cs"]
 
 # --- Decoupling expectations ---
 
+# With no valid image in flash the boot ROM comes up as a USB drive.
+[[programming]]
+method = "USB"
+pins = ["usb_dp", "usb_dn"]
+
+[[programming]]
+method = "SWD"
+pins = ["swdio", "swclk"]
+
 [[required_decoupling]]
 net = "iovdd"
 value = "100nf"

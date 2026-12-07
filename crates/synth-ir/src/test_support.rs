@@ -66,6 +66,7 @@ pub fn part(kind: &str, pins: Vec<Pin>) -> Part {
         footprint_dimensions: None,
         operating_conditions: None,
         spice: None,
+        programming: Vec::new(),
     }
 }
 

@@ -346,6 +346,17 @@ number = "53"
 electrical_type = "passive"
 required = true
 
+# GPIO18 and GPIO19 are the built-in USB Serial/JTAG port. The UART download
+# mode needs GPIO9 low at reset.
+[[programming]]
+method = "USB"
+pins = ["io19", "io18"]
+
+[[programming]]
+method = "UART"
+pins = ["txd0", "rxd0"]
+straps = ["io9"]
+
 [[required_decoupling]]
 net = "vdd"
 value = "10uf"

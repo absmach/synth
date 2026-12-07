@@ -2388,6 +2388,164 @@ impl ErcRule for UnitTagMismatchRule {
 }
 
 // -----------------------------------------------------------------------------
+// W-SYNTH-PROGRAM-001 — no way to load firmware into a programmable part
+// -----------------------------------------------------------------------------
+
+/// A part that runs firmware needs a way in: at least one of its registry
+/// `[[programming]]` methods must have every signal pin on a connector or
+/// test point. Nothing else notices when it is missing, because unused debug
+/// pins are legal, and the assembled board then cannot be started.
+///
+/// A warning, not an error: a part can be bought or fitted already programmed.
+/// A part with no recorded method is never judged.
+pub(crate) struct ProgrammingAccessRule;
+
+impl ProgrammingAccessRule {
+    /// Whether `pin` can be reached from outside the board, directly or
+    /// through series resistors. A strap only has to be held at a level, so a
+    /// switch or a transistor that pulls it is enough.
+    fn reachable(
+        board: &Board,
+        domains: &Domains,
+        component: &synth_ir::Component,
+        pin: &str,
+        strap: bool,
+    ) -> bool {
+        let Some(start) = component
+            .part
+            .as_ref()
+            .and_then(|part| part.pins.iter().position(|p| p.name == pin))
+            .and_then(|index| u32::try_from(index).ok())
+            .and_then(|index| pin_net(board, component.id, PinId(index)))
+        else {
+            return false;
+        };
+        let mut seen = BTreeSet::from([start]);
+        let mut queue = vec![start];
+        while let Some(id) = queue.pop() {
+            let Some(net) = board.net(id) else {
+                continue;
+            };
+            // A pin tied to a supply or ground is fixed there, whatever else
+            // is on that net. Supply pins say so even where the net's name
+            // and voltage do not.
+            if is_ground_net(domains, net)
+                || is_rail_net(domains, id)
+                || net.endpoints.iter().any(|e| {
+                    board
+                        .pin(e.component, e.pin)
+                        .is_some_and(|p| p.electrical_type.is_power())
+                })
+            {
+                continue;
+            }
+            for endpoint in &net.endpoints {
+                let Some(other) = board
+                    .component(endpoint.component)
+                    .filter(|other| other.id != component.id)
+                else {
+                    continue;
+                };
+                let Some(part) = other.part.as_ref() else {
+                    continue;
+                };
+                match part.kind.to_ascii_lowercase().as_str() {
+                    "connector" | "testpoint" => return true,
+                    "switch" | "transistor" if strap => return true,
+                    "resistor" => {
+                        if let Some(next) = other_pin_net(board, other, endpoint.pin)
+                            && seen.insert(next)
+                        {
+                            queue.push(next);
+                        }
+                    }
+                    // A USB-to-serial bridge is the connector's other half.
+                    _ if part
+                        .pins
+                        .iter()
+                        .any(|p| p.capabilities.contains(&PinCapability::UsbDp))
+                        && part.programming.is_empty() =>
+                    {
+                        return true;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        false
+    }
+}
+
+impl ErcRule for ProgrammingAccessRule {
+    fn code(&self) -> &'static str {
+        "W-SYNTH-PROGRAM-001"
+    }
+
+    fn category(&self) -> ErcCategory {
+        ErcCategory::Boot
+    }
+
+    fn check(&self, board: &Board, file: &str) -> Vec<Diagnostic> {
+        let domains = domains(board);
+        let mut out = Vec::new();
+        for component in board.components.iter().filter(|c| !c.dnp) {
+            let Some(part) = component.part.as_ref() else {
+                continue;
+            };
+            // What each method still lacks; one with nothing missing will do.
+            let missing: Vec<(&str, Vec<&str>)> = part
+                .programming
+                .iter()
+                .map(|entry| {
+                    let pins = entry.pins.iter().map(|pin| (pin, false));
+                    let straps = entry.straps.iter().map(|pin| (pin, true));
+                    let lacking = pins
+                        .chain(straps)
+                        .filter(|(pin, strap)| {
+                            !Self::reachable(board, &domains, component, pin, *strap)
+                        })
+                        .map(|(pin, _)| pin.as_str())
+                        .collect();
+                    (entry.method.as_str(), lacking)
+                })
+                .collect();
+            if missing.is_empty() || missing.iter().any(|(_, pins)| pins.is_empty()) {
+                continue;
+            }
+            let found = missing
+                .iter()
+                .map(|(method, pins)| format!("{method} cannot reach {}", pins.join(", ")))
+                .collect::<Vec<_>>()
+                .join("; ");
+            let first = &part.programming[0];
+            out.push(
+                DiagnosticBuilder::new(
+                    self.code(),
+                    Severity::Warning,
+                    "no way to load firmware into this part",
+                )
+                .location(Location::from_span(file.to_string(), component.source_span))
+                .expected(format!(
+                    "{} to be programmable through a connector or test points",
+                    component.describe()
+                ))
+                .found(found)
+                .message(format!(
+                    "{} cannot be programmed once it is soldered; bring {} out to a header or \
+                     test points ({}), with its supply and ground beside them",
+                    component.describe(),
+                    first.pins.join(", "),
+                    first.method,
+                ))
+                .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
+                .build(),
+            );
+        }
+        out
+    }
+}
+
+// -----------------------------------------------------------------------------
 // E-SYNTH-PINMUX-002 — a named function routed to a pin that cannot carry it
 // -----------------------------------------------------------------------------
 
@@ -2686,6 +2844,7 @@ mod tests {
             operating_conditions: None,
             provenance: None,
             spice: None,
+            programming: Vec::new(),
         }
     }
 }

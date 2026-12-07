@@ -352,6 +352,7 @@ mod tests {
             operating_conditions: None,
             provenance: None,
             spice: None,
+            programming: Vec::new(),
         };
         let component = Component {
             id: ComponentId(0),

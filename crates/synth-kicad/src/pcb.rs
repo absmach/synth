@@ -4854,6 +4854,7 @@ mod tests {
             operating_conditions: None,
             provenance: None,
             spice: None,
+            programming: Vec::new(),
         }
     }
 

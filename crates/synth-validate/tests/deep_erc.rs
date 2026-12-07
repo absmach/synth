@@ -1311,6 +1311,7 @@ fn multi_unit_rails_split_is_an_error() {
         operating_conditions: None,
         provenance: None,
         spice: None,
+        programming: Vec::new(),
     };
     let board = Board {
         outline: None,
@@ -1509,6 +1510,130 @@ fn pin_function_support_ignores_passives_and_unrelated_names() {
 }"#,
     );
     assert!(codes(&diags, "E-SYNTH-PINMUX-002").is_empty(), "{diags:?}");
+}
+
+// ---------------------------------------------------------------------------
+// W-SYNTH-PROGRAM-001 — no way to load firmware into a programmable part
+// ---------------------------------------------------------------------------
+
+fn programming_warnings(body: &str) -> Vec<Diagnostic> {
+    let diags = validate(&format!("board \"t\" {{\n  layers 2\n{body}\n}}"));
+    codes(&diags, "W-SYNTH-PROGRAM-001")
+        .into_iter()
+        .cloned()
+        .collect()
+}
+
+#[test]
+fn a_serial_header_is_no_use_when_the_boot_pin_is_fixed_low() {
+    let hits = programming_warnings(
+        r#"  component U1: mcu "stm32f103c8"
+  component J1: connector "header_1x4"
+  component R1: resistor "r_generic_0603" value "10k"
+  connect U1.pa9 -> J1.p2
+  connect U1.pa10 -> J1.p3
+  connect U1.vss -> J1.p4
+  connect U1.boot0 -> R1.p1
+  connect R1.p2 -> U1.vss"#,
+    );
+    assert_eq!(hits.len(), 1, "{hits:?}");
+    assert_eq!(hits[0].severity, Severity::Warning);
+    let found = format!("{:?}", hits[0]);
+    assert!(found.contains("SWD cannot reach pa13, pa14"), "{found}");
+    assert!(
+        found.contains("UART bootloader cannot reach boot0"),
+        "{found}"
+    );
+}
+
+#[test]
+fn one_complete_programming_method_is_enough() {
+    // A debug header.
+    let swd = programming_warnings(
+        r#"  component U1: mcu "stm32f103c8"
+  component J1: connector "header_1x4"
+  connect U1.pa13 -> J1.p2
+  connect U1.pa14 -> J1.p3"#,
+    );
+    assert!(swd.is_empty(), "{swd:?}");
+    // Half of one is not.
+    let half = programming_warnings(
+        r#"  component U1: mcu "stm32f103c8"
+  component J1: connector "header_1x4"
+  connect U1.pa13 -> J1.p2"#,
+    );
+    assert_eq!(half.len(), 1, "{half:?}");
+    // The serial bootloader, with a button for the boot strap.
+    let uart = programming_warnings(
+        r#"  component U1: mcu "stm32f103c8"
+  component J1: connector "header_1x4"
+  component SW1: switch "spst_tactile"
+  connect U1.pa9 -> J1.p2
+  connect U1.pa10 -> J1.p3
+  connect U1.boot0 -> SW1.p1
+  connect SW1.p2 -> U1.vdd"#,
+    );
+    assert!(uart.is_empty(), "{uart:?}");
+}
+
+#[test]
+fn usb_through_series_resistors_programs_an_rp2350() {
+    let hits = programming_warnings(
+        r#"  component U1: mcu "rp2350"
+  component J1: connector "usb_c_receptacle"
+  component R1: resistor "r_generic_0603" value "27"
+  component R2: resistor "r_generic_0603" value "27"
+  connect U1.usb_dp -> R1.p1
+  connect R1.p2 -> J1.dp
+  connect U1.usb_dn -> R2.p1
+  connect R2.p2 -> J1.dn"#,
+    );
+    assert!(hits.is_empty(), "{hits:?}");
+}
+
+#[test]
+fn a_flash_chip_on_the_programming_bus_is_not_a_way_in() {
+    let hits = programming_warnings(
+        r#"  component U1: mcu "atmega328p"
+  component U2: memory "w25q128_flash_208mil"
+  component SW1: switch "spst_tactile"
+  connect U1.pb3_mosi -> U2.io0
+  connect U1.pb4_miso -> U2.io1
+  connect U1.pb5_sck -> U2.clk
+  connect U1.reset -> SW1.p1"#,
+    );
+    assert_eq!(hits.len(), 1, "{hits:?}");
+}
+
+#[test]
+fn a_part_programmed_before_assembly_can_be_waived() {
+    let registry = synth_registry::load_dir(&workspace_root().join("registry").join("parts"))
+        .expect("registry must load");
+    let src = r#"board "t" {
+  layers 2
+  component U1: mcu "atmega328p"
+  waive "W-SYNTH-PROGRAM-001" "U1" "programmed before assembly"
+}"#;
+    let parse = synth_parser::parse(src, "t.synth".to_string());
+    let lowered = synth_ir::lower(parse.ast.as_ref().unwrap(), &registry, "t.synth");
+    let board = lowered.board.expect("board lowers");
+    let mut diags = synth_validate::run_erc_with_config(&board, "t.synth", &ErcConfig::default());
+    synth_validate::apply_waivers(&board, "t.synth", &mut diags);
+    let hits = codes(&diags, "W-SYNTH-PROGRAM-001");
+    assert_eq!(hits.len(), 1, "{hits:?}");
+    assert!(hits[0].waived.is_some(), "{hits:?}");
+}
+
+#[test]
+fn every_microcontroller_says_how_it_is_programmed() {
+    let registry = synth_registry::load_dir(&workspace_root().join("registry").join("parts"))
+        .expect("registry must load");
+    let silent: Vec<_> = registry
+        .iter()
+        .filter(|(_, part)| part.kind == "mcu" && part.programming.is_empty())
+        .map(|(id, _)| format!("{id:?}"))
+        .collect();
+    assert!(silent.is_empty(), "no [[programming]] entry: {silent:?}");
 }
 
 // ---------------------------------------------------------------------------

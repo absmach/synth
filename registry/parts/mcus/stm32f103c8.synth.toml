@@ -324,6 +324,17 @@ number = "6"
 electrical_type = "bidirectional"
 capabilities = ["gpio"]
 
+# SWDIO is PA13 and SWCLK is PA14 (DS5319 Table 5). The ROM bootloader listens
+# on USART1 and only runs when BOOT0 is high at reset (AN2606).
+[[programming]]
+method = "SWD"
+pins = ["pa13", "pa14"]
+
+[[programming]]
+method = "UART bootloader"
+pins = ["pa9", "pa10"]
+straps = ["boot0"]
+
 [[required_decoupling]]
 net = "vdd"
 value = "100nf"

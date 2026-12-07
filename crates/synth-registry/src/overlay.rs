@@ -109,6 +109,19 @@ pub fn part_to_toml(part: &Part, header: &[&str]) -> String {
     if let Some(spice) = part.spice.as_ref() {
         write_spice(&mut out, spice);
     }
+    for entry in &part.programming {
+        let list = |pins: &[String]| {
+            let pins: Vec<String> = pins.iter().map(|pin| quoted(pin)).collect();
+            pins.join(", ")
+        };
+        let _ = writeln!(out);
+        let _ = writeln!(out, "[[programming]]");
+        let _ = writeln!(out, "method = {}", quoted(&entry.method));
+        let _ = writeln!(out, "pins = [{}]", list(&entry.pins));
+        if !entry.straps.is_empty() {
+            let _ = writeln!(out, "straps = [{}]", list(&entry.straps));
+        }
+    }
     for pin in &part.pins {
         write_pin(&mut out, pin);
     }
@@ -330,6 +343,11 @@ mod tests {
                 params: [("rout".to_string(), "100m".to_string())].into(),
                 dialect: Some(SpiceDialect::Lt),
             }),
+            programming: vec![crate::ProgrammingMethod {
+                method: "SWD".into(),
+                pins: vec!["vdd".into()],
+                straps: vec!["vdd".into()],
+            }],
             provenance: None,
         }
     }
@@ -354,6 +372,7 @@ mod tests {
         assert!(back.pins[0].required);
         assert_eq!(back.required_decoupling.len(), 1);
         assert_eq!(back.spice, part.spice);
+        assert_eq!(back.programming, part.programming);
     }
 
     #[test]

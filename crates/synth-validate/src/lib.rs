@@ -411,6 +411,7 @@ fn all_rules(config: &ErcConfig) -> Vec<Box<dyn ErcRule>> {
         Box::new(deep_erc::MultiUnitRailSplitRule),
         Box::new(deep_erc::UnitTagMismatchRule),
         Box::new(deep_erc::PinFunctionSupportRule),
+        Box::new(deep_erc::ProgrammingAccessRule),
         Box::new(deep_erc::CeramicDcBiasDeratingRule::new(config)),
         Box::new(RegulatorFeedbackOnSwitchNodeRule),
         Box::new(divider_tolerance::FeedbackDividerToleranceRule),
@@ -5511,6 +5512,7 @@ mod tests {
             operating_conditions: None,
             provenance: None,
             spice: None,
+            programming: Vec::new(),
         }
     }
 
@@ -5749,6 +5751,7 @@ mod tests {
             operating_conditions: None,
             provenance: None,
             spice: None,
+            programming: Vec::new(),
         }
     }
 
@@ -6076,6 +6079,7 @@ mod tests {
                 ..Default::default()
             }),
             spice: None,
+            programming: Vec::new(),
         };
         let board = Board {
             outline: None,

@@ -415,6 +415,11 @@ name = "p1_01"
 number = "Y23"
 electrical_type = "bidirectional"
 
+# SWD only: USB needs a bootloader that a blank chip does not have.
+[[programming]]
+method = "SWD"
+pins = ["swdio", "swdclk"]
+
 [[required_decoupling]]
 net = "vdd"
 value = "100nf"

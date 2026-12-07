@@ -102,6 +102,9 @@ pub enum LoadError {
     #[error("part {path}: invalid [spice] model ({message})")]
     InvalidSpiceModel { path: PathBuf, message: String },
 
+    #[error("part {path}: invalid [[programming]] entry ({message})")]
+    InvalidProgramming { path: PathBuf, message: String },
+
     #[error("part {path}: invalid [pins.drive] on pin `{pin}` ({message})")]
     InvalidPinDrive {
         path: PathBuf,
@@ -648,6 +651,7 @@ fn validate_part(path: &Path, part: &Part) -> Result<(), LoadError> {
         });
     }
 
+    validate_programming(path, part)?;
     if let Some(ref spice) = part.spice {
         validate_spice_model(path, spice)?;
     }
@@ -822,6 +826,32 @@ fn validate_pin_gate(path: &Path, pin: &str, gate: &crate::part::PinGate) -> Res
 /// Shape checks only: whether the model file exists or defines the subcircuit
 /// is checked when a simulation runs, so `validate` and `export` never fail on
 /// a missing model.
+/// A misspelt pin would make a method impossible to satisfy, or leave out the
+/// pin that matters.
+fn validate_programming(path: &Path, part: &Part) -> Result<(), LoadError> {
+    let invalid = |message: String| LoadError::InvalidProgramming {
+        path: path.to_path_buf(),
+        message,
+    };
+    for entry in &part.programming {
+        if entry.method.trim().is_empty() {
+            return Err(invalid("`method` is empty".to_string()));
+        }
+        if entry.pins.is_empty() {
+            return Err(invalid(format!("`{}` lists no pins", entry.method)));
+        }
+        for name in entry.pins.iter().chain(&entry.straps) {
+            if !part.pins.iter().any(|pin| pin.name == *name) {
+                return Err(invalid(format!(
+                    "`{}` names pin `{name}`, which the part does not have",
+                    entry.method
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn validate_spice_model(path: &Path, spice: &crate::part::SpiceModel) -> Result<(), LoadError> {
     let invalid = |message: String| LoadError::InvalidSpiceModel {
         path: path.to_path_buf(),
@@ -1530,6 +1560,13 @@ label_side = "inside"
              [[pins]]\nname = \"gnd\"\nnumber = \"3\"\nelectrical_type = \"power_input\"\n\
              {spice}"
         )
+    }
+
+    #[test]
+    fn a_programming_method_with_an_unknown_pin_fails_at_load() {
+        let toml = part_with_spice("[[programming]]\nmethod = \"SWD\"\npins = [\"swdoi\"]\n");
+        let err = load_from_strs(&[("spicey.synth.toml", &toml)]).expect_err("misspelt pin");
+        assert!(err.to_string().contains("`swdoi`"), "{err}");
     }
 
     #[test]

@@ -200,6 +200,12 @@ number = "13"
 electrical_type = "bidirectional"
 capabilities = ["gpio"]
 
+# Serial programming (DS40002061, Memory Programming). The serial bootloader is
+# left out: a blank chip does not have one.
+[[programming]]
+method = "ISP"
+pins = ["pb3_mosi", "pb4_miso", "pb5_sck", "reset"]
+
 [[required_decoupling]]
 net = "vcc"
 value = "100nf"

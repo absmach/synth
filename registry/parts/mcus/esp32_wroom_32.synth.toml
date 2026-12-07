@@ -259,6 +259,12 @@ name = "gnd_4"
 number = "39"
 electrical_type = "passive"
 
+# UART download mode needs GPIO0 low at reset.
+[[programming]]
+method = "UART"
+pins = ["io1_tx", "io3_rx"]
+straps = ["io0"]
+
 [[required_decoupling]]
 net = "vdd"
 value = "10uf"
