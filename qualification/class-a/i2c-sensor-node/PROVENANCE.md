@@ -78,6 +78,11 @@ kicad-cli sch erc --format json --severity-all \
 bash agent-run/tools/fab_package.sh "$PWD"
 ```
 
+`fab_package.sh` splits the drill files into PTH and NPTH and writes
+`fab/cpl.csv` through `agent-run/tools/jlc_cpl.py`, which corrects KiCad's
+rotations and connector origins for JLCPCB's part library. The JLCPCB DFM
+check of the result is in [`dfm/README.md`](dfm/README.md).
+
 Images and STEP:
 
 ```sh
@@ -95,6 +100,7 @@ kicad-cli pcb export step --force --subst-models --no-dnp \
 - Route/release verdict: `export/evidence.json` (`READY`), `export/i2c_sensor_node.quality.json`.
 - DRC: `reports/kicad_drc.json`; dispositions in `reports/drc_dispositions.md`.
 - ERC: `reports/kicad_erc.json`; dispositions in `reports/erc_dispositions.md`.
+- JLCPCB DFM, BOM match and placement preview: `dfm/README.md`.
 - BOM/CPL reconciliation: `reports/bom_reconciliation.csv` (87 BOM rows, 74 CPL matches, 13 mechanical, 0 unmatched).
 - File hashes: [`SHA256SUMS`](SHA256SUMS), [`fab/SHA256SUMS`](fab/SHA256SUMS),
   [`fab/GERBER_CONTENT_SHA256`](fab/GERBER_CONTENT_SHA256).

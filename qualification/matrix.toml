@@ -41,8 +41,9 @@ id = "i2c-sensor-node"
 path = "qualification/class-a/i2c-sensor-node/i2c_sensor_node.synth"
 class = "A"
 status = "experimental"
-skip_reason = "the route does not validate on this branch: with KiCadRoutingTools 9399bfb (the corpus's pinned revision), the routed board is rejected with 99 blocking findings — one copper-to-edge DRC error (0.270 mm against the 0.300 mm rule), signal vias without a ground return via, and an untied GND island. The committed evidence passed at synth 0ceb7b80, KiCad 10.0.6. The row stays here, unrun, until the route validates again."
-rationale = "STM32G030 reading a BME680 and an EEPROM over I2C, from a protected 5 V rail. Two copper layers, 57 parts. The parts the shipped registry does not carry are in the row's reproduce/user-registry, which the reproduce script loads too."
+user_registry = "user-registry"
+skip_reason = "not run by this job: the committed board was routed through Synth's MCP server with KiCadRoutingTools v0.24.2 (ebc832a), not the matrix's pinned 9399bfb, and the route was not re-run at that revision. The package README records the commands and versions and marks every rubric row."
+rationale = "USB-C powered STM32G030 reading a BME680 and a 24LC256 over I2C, with a JST 5 V input diode-ORed with VBUS, an AMS1117-3.3 and a CH340C serial bridge. Four copper layers, 87 parts, 44.59 x 90.10 mm. The parts the shipped registry does not carry are in the row's user-registry."
 
 [[board]]
 id = "protected-power-entry"

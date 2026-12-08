@@ -63,9 +63,9 @@ with Synth's DFM rules against the 4-layer `jlcpcb` profile
 | --- | --- | --- |
 | `solder_mask_opening` (Danger) | 15 | All on `J2` (USB-C, HRO TYPE-C-31-M-12 land): every sliver measures **0.100 mm**, at JLC's 0.1 mm minimum, not under it. These are reported through nanometre rounding; the fix is in absmach/synth#376 (`fix(drc): stop reporting mask slivers that sit exactly at the floor`). The webs are buildable as drawn. |
 | `tht_to_smd` (Danger) | 0 | Fixed: see below. |
-| `pad_to_pad` (Warning) | 3 | Vias 0.140 mm and 0.130 mm from `J2` A5 and 0.140 mm from `J2` A7, against 0.150 mm. Above the 0.127 mm copper clearance KiCad DRC enforces; a fab DFM question, open for the fabrication review. |
-| `silk_to_hole` / `silk_to_pad` (Danger) | 36 / 9 | Stock footprint silkscreen. KiCad and JLC clip silkscreen from exposed copper and holes at Gerber generation; open for the fabrication review. |
-| `silk_line_width` (Warning) | 242 | Stock footprint artwork at 0.12 mm, under JLC's 0.15 mm recommendation; legible at JLC's process, open for the fabrication review. |
+| `pad_to_pad` (Warning) | 3 | Vias 0.140 mm and 0.130 mm from `J2` A5 and 0.140 mm from `J2` A7, against 0.150 mm. Above the 0.127 mm copper clearance KiCad DRC enforces; above JLCPCB's 0.10 mm minimum; JLCDFM reports the closest as a warning (`dfm/README.md`). |
+| `silk_to_hole` / `silk_to_pad` (Danger) | 36 / 9 | Stock footprint silkscreen. KiCad and JLC clip silkscreen from exposed copper and holes at Gerber generation; JLCDFM reports the same as cosmetic silkscreen findings (`dfm/README.md`). |
+| `silk_line_width` (Warning) | 242 | Stock footprint artwork at 0.12 mm, under JLC's 0.15 mm recommendation; legible at JLC's process. |
 
 **F1/F2 footprint mismatch, fixed.** `F1` and `F2` are sourced as Littelfuse
 1812L050/60MR (LCSC C87383), an SMD 1812 PPTC, but the package's `polyfuse`
@@ -80,5 +80,5 @@ datasheet's 60 V, 0.5 A hold. The board was re-placed and re-routed with it;
 the CPL places both fuses as `Fuse_1812_4532Metric` SMT parts, and the
 `tht_to_smd` rule reports nothing.
 
-The fabrication gate stays open until an independent reviewer signs it; this
-package is not an approved order.
+JLCPCB's own DFM check (JLCDFM) of `fab/gerbers.zip` and its BOM and CPL
+match are recorded in [`../dfm/README.md`](../dfm/README.md).

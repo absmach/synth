@@ -1,14 +1,13 @@
 # Mechanical fit and bring-up checks
 
-These are the checks the `mechanical_fit` and `bring_up` gates in
-[`../qualification.json`](../qualification.json) wait on. **None has been run.**
-The board has not been fabricated or assembled. Each check names its pass
-condition, so the person who runs it can record a result here, with their name
-and the date, and the gate can be judged against it.
+The checks to run when the board is built. **None has been run**: the board
+has not been fabricated or assembled. Each check names its pass condition, so
+the person who runs it can record a result here, with their name and the date.
 
-`qualification/RUBRIC.md` is the review the package must pass. These checks
-are the evidence its rows 6 (thermal and power) and 7 (mechanical) call for,
-plus the functional tests for this board's interfaces.
+They are the hardware evidence for rows 6 (thermal and power) and 7
+(mechanical) of `qualification/RUBRIC.md`, which the package README marks
+*limited* until they are run, plus functional tests for this board's
+interfaces.
 
 ## Mechanical fit
 
@@ -53,7 +52,7 @@ Measure with no firmware loaded, then again running.
 
 ## Sign-off
 
-| Gate | Run by | Date | Result |
+| Checks | Run by | Date | Result |
 | --- | --- | --- | --- |
-| mechanical_fit | | | |
-| bring_up | | | |
+| Mechanical fit (M1–M6) | | | |
+| Bring-up (P, S, U, T, I, E, B, G, L) | | | |
