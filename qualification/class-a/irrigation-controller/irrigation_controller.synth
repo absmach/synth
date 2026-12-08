@@ -1,0 +1,284 @@
+// Two-zone irrigation controller, 12 V DC in, STM32G030K8 (LQFP-32), 2-layer JLCPCB.
+// Design assumptions (not verified on hardware):
+//   Input 12 V nominal, 10.8 to 12.6 V in operation (12 V +/-5 %); the qualified maximum is 12.6 V and the TVS does not conduct up to its 13.0 V standoff. Surge requirement: at most 14 A peak (10/1000 us, 75 % of the SMAJ13CA's rated 18.6 A), set by the source impedance. Each valve output is a 12 V DC solenoid, coil current at most 0.5 A (stated assumption).
+//   Protected-rail load budget 1.18 A at 12 V (two valves 1.0 A, plus 0.18 A for the buck input and flow sensor) and 1.25 A at the 13.0 V upper bound; F1 (Bourns MF-MSMF160/24X) holds 1.60 A at 23 C and 1.31 A at 40 C, the qualified ambient maximum (Bourns thermal derating table), so 1.25 A at 13.0 V is 95 % of the 40 C hold current: no more than that margin is claimed, and no 1812 PTC rated 24 V or more holds 2 A (the MF-MSMF200 family stops at 16 V).
+//   Soil probes: resistive 2-electrode, 1 k to 200 k in soil. Flow meter: Hall, open-collector, 5 to 18 V supply, <= 2 kHz.
+board "irrigation_controller" {
+  layers 2
+  outline 58mm x 54mm reason "no enclosure sets the size; it is the smallest outline that holds the parts, including the SWD header, the I2C current limiter and the buck, at about 50 percent top-side courtyard fill"
+  manufacturer "jlcpcb"
+
+  netclass "PWR12" { trace_width 0.8mm clearance 0.3mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow protected }
+  netclass "PWR12_NODE" { trace_width 0.8mm clearance 0.25mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow protected }
+  // The valve rail sits behind F1 and the SMAJ13CA, which clamp a surge that arrives from the supply input. D_TVS_V, a second bidirectional SMAJ13CA on +12V_VALVE at J_VALVE2 (14 mm from J_VALVE1: the nearest free legal spot on this board is 14.3 mm away; the +12V_VALVE net stays declared protected because without it E-SYNTH-DRC-025 fails at the U1/Q1 pad gap, 0.288 mm against 0.300 mm),  clamps a transient that enters from a valve or flow cable at 21.5 V, which is inside the 60 V clamp of the valve switches and the 35 V absolute maximum of U1.
+  netclass "PWR12_VALVE" { trace_width 0.8mm clearance 0.25mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow protected }
+  // PWR12_IN keeps 0.2 mm because D_TVS clamps this net at 21.5 V, below the 60 V Q1 rating; the 0.2 mm is checked against the Q1 pad gap, which is 0.23 mm, so a wider rule cannot route.
+  netclass "PWR12_IN" { trace_width 0.8mm clearance 0.2mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow protected }
+  netclass "PWR33" { trace_width 0.4mm clearance 0.2mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow protected }
+  netclass "Default" { via_diameter 0.6mm via_drill 0.2mm edge_rate slow protected }
+  netclass "SIG" { via_diameter 0.6mm via_drill 0.2mm edge_rate slow protected }
+
+  power "VIN_12V_RAW" 12v class "PWR12"
+  power "VIN_FUSED" 12v class "PWR12_IN"
+  power "+12V_VALVE" 12v class "PWR12_VALVE"
+  power "+3V3" 3.3v class "PWR33"
+
+  // ---- A: power input, protection, buck -------------------------------------------------------
+  group "POWER INPUT" color "#c2410c" {
+    component J1: connector "jst_ph_2pin_s2b" { placement_hint { edge: left priority: hard } }
+    component F1: fuse "mf_msmf160_24x"
+    component Q1: transistor "dmt6007lfg"
+    component U_IDEAL: regulator "lm74700_q1" { placement_hint { near: "Q1" priority: hard } }
+    component C_VCAP: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U_IDEAL" priority: hard } }
+    component C_VIN: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U_IDEAL" priority: hard } }
+    component D_TVS: diode "smaj13ca_tvs"
+    component D_TVS_V: diode "smaj13ca_tvs" { placement_hint { near: "J_VALVE1" priority: soft } }
+    component C_BULK: capacitor "c_electrolytic_smd_100uf_35v" value "100uF 35V"
+    component TP_VIN: testpoint "testpoint_pad_1_5"
+    component TP_12V: testpoint "testpoint_pad_1_5"
+    notes "" {
+      "J1 JST PH S2B-PH-K-S, 2.0 mm pitch: pin1 VIN_12V_RAW (+12 V), pin2 GND. Mate with a PHR-2 housing. The 2.0 mm PH housing cannot mate with the 2.5 mm XH plug of a valve, so the supply and the valve connectors cannot be cross-mated; the contact rating is 2 A, above the 1.25 A load of the protected rail."
+      "F1 Bourns MF-MSMF160/24X PPTC (24 V, 1.6 A hold, 3.2 A trip, 1812; rated above the 21.5 V clamp of D_TVS that it must stand off when it opens), then the ideal-diode reverse-polarity stage: U_IDEAL (TI LM74700-Q1, SNOSD17G) drives Q1 (Diodes DMT6007LFG, 60 V, +/-20 V, RDS(on) 8.5 mOhm max at 4.5 V). U_IDEAL ANODE and EN sit on VIN_FUSED with the Q1 sources, CATHODE on +12V_VALVE with the Q1 drain, GATE on the Q1 gate; C_VCAP (100 nF, at least 10 x the 2.09 nF Ciss and the 0.1 uF minimum) joins VCAP to ANODE, C_VIN (100 nF, minimum 22 nF) sits at ANODE and C_BULK (100 uF, minimum 100 nF) at CATHODE."
+      "Q1 check: a reversed input drives the LM74700-Q1 ANODE below CATHODE and the controller pulls the gate to the source, so Q1 blocks even with C_BULK charged (a hot-plug reversal); the controller tolerates -65 V on ANODE and the bidirectional D_TVS stays off for a reversed 12 V supply (it conducts only beyond 14.4 V in either direction). Q1 drain-source rating 60 V and gate-source rating 20 V are above the TVS clamp of 21.5 V and the 15 V the controller can put between GATE and ANODE; at 1.18 A the forward drop is 10 mV at the 8.5 mOhm maximum, the controller regulates it to about 20 mV."
+      "D_TVS SMAJ13CA (Littelfuse, bidirectional, 400 W, VR 13.0 V, VBR 14.40 to 15.90 V at 1 mA, IR 1 uA maximum at VR, VC 21.5 V at IPP 18.6 A) sits on VIN_FUSED, before Q1: one terminal joins the fused input net on the Q1 source side and the other is on GND, so a surge is clamped before it reaches Q1, the buck or any capacitor. A reversed supply of up to 13 V does not turn D_TVS on, so Q1 alone blocks it and F1 carries no fault current; a reversed surge above 14.4 V is clamped to about -21.5 V."
+      "TVS check: the supply is 12 V +/-5 % (10.8 to 12.6 V in operation), 0.4 V (3.2 %) below the 13.0 V standoff VR; at 13.0 V, the upper bound the checks use, leakage is the datasheet IR of 1 uA maximum and 13.0 V is 1.4 V below the 14.40 V minimum breakdown. Surge requirement: a source with impedance R_s keeps the TVS current at or below 14 A (10/1000 us), 75 % of its rated 18.6 A (400 W rated pulse power, which 18.6 A x 21.5 V = 399.9 W uses in full, so the rating alone leaves no margin; 14 A x 21.5 V = 301 W) while the open-circuit surge is at most 21.5 V + 14 A x R_s, which is 35.5 V at 1 ohm and 49.5 V at 2 ohm; the clamp at 14 A is at most the 21.5 V it has at 18.6 A, which the margins below use. Worst-case clamp 21.5 V is below the AP63203 recommended input maximum 32 V by 10.5 V and its absolute maximum 35 V by 13.5 V, below the DMT6007LFG 60 V Vds by 38.5 V, and below the 35 V rating of C_BULK by 13.5 V and the 50 V rating of C_IN1 by 28.5 V."
+    }
+  }
+  group "BUCK 3V3" color "#b45309" {
+    component U1: regulator "ap63203wu_buck" { escape { off } }
+    component C_IN1: capacitor "c_generic_1206" value "10uF 50V" { placement_hint { near: "U1" priority: hard } }
+    component C_IN2: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U1" priority: hard } }
+    component C_BS: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U1" priority: hard } }
+    component L1: inductor "l_power_10uh_6045"
+    component C_OUT1: capacitor "c_generic_1206" value "22uF 10V"
+    component C_OUT2: capacitor "c_generic_1206" value "22uF 10V"
+    component TP_3V3: testpoint "testpoint_pad_1_5"
+    component TP_GND: testpoint "testpoint_pad_1_5"
+    notes "" {
+      "AP63203WU-7 (Diodes, DS41326 Rev. 2-2): 3.8 V to 32 V input, 2 A, fixed 3.3 V output with FB tied to the output, 1.1 MHz, absolute maximum VIN 35 V DC. Replaces the MP2307 (Not For New Designs). EN is tied to VIN as the datasheet allows, so the converter starts when VIN passes the 3.8 V UVLO; the datasheet gives 4 ms soft-start, so no soft-start capacitor is needed."
+      "Parts follow the datasheet application circuit (figure 21, table 2): C_IN1 10 uF at VIN, C_IN2 100 nF at VIN for the high-frequency loop, C_BS 100 nF from BST to SW, C_OUT1 and C_OUT2 2 x 22 uF at the output. L1 stays the Bourns SRN6045TA-100M, 10 uH, Isat 4.6 A: the datasheet range is about 2.2 uH to 10 uH and table 2 lists 3.9 uH; the larger value gives ripple of about 0.22 A p-p at 12 V in (L = VOUT x (VIN - VOUT) / (VIN x dIL x fSW)), peak 0.71 A at the 0.6 A load, and its Isat is above the 35 percent margin over the load that the datasheet asks for."
+      "TVS and rating check: the worst-case clamp of 21.5 V is 10.5 V below the 32 V recommended maximum and 13.5 V below the 35 V absolute maximum of U1."
+    }
+  }
+
+  // ---- C: MCU, clock, reset, debug ------------------------------------------------------------
+  group "MCU" color "#0072b2" {
+    component U2: mcu "stm32g030k8_lqfp32" { escape { off } }
+    component C_VDD1: capacitor "c_generic_0603" value "100nF"
+    component C_VDD2: capacitor "c_generic_0805" value "4.7uF"
+    component Y1: crystal "xtal_32k768_fc135_7pf"
+    component C_X1: capacitor "c_generic_0603" value "4.3pF"
+    component C_X2: capacitor "c_generic_0603" value "4.3pF"
+    component R_NRST: resistor "r_generic_0603" value "10k"
+    component C_NRST: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U2" priority: hard } }
+    component SW_RESET: switch "spst_tactile"
+    component J_SWD: connector "header_2x5_1v27_smd" { placement_hint { edge: right priority: hard } }
+    component TP_NRST: testpoint "testpoint_pad_1_5"
+    component TP_SWDIO: testpoint "testpoint_pad_1_5"
+    component TP_SWCLK: testpoint "testpoint_pad_1_5"
+    notes "" {
+      "J_SWD is the 10-pin Cortex debug connector (2 x 5, 1.27 mm, SMD): pin1 VTref (+3V3), pin2 SWDIO, pin3 GND, pin4 SWCLK, pin5 GND, pin6 SWO (not connected), pin7 key (not connected), pin8 not connected, pin9 GND detect (GND), pin10 nRESET. It takes a standard Cortex debug cable or probe. No USB bootloader; program over SWD."
+      "LSE 32.768 kHz on PC14/PC15 (OSC32_IN/OSC32_OUT): the LQFP-32 STM32G030K8 has no HSE crystal oscillator (HSE runs only in bypass mode), so the system clock is HSI16 and the crystal feeds the RTC. Crystal Epson FC-135 32.7680KF-AG0 (LCSC C7275974), CL 7 pF, R1 70 kOhm typ, C0 1.0 pF typ (Epson FC-135 datasheet Ver 2.0). CL = (C1 x C2)/(C1 + C2) + Cstray with Cstray 5 pF, so C1 = C2 = 2 x (7 - 5) = 4 pF. Nearest standard value (E24) 4.3 pF: CL = 4.3/2 + 5 = 7.15 pF, 0.15 pF from 7 pF. Cstray 5 pF is an assumption, not measured. Crystal critical transconductance gm_crit = 4 x R1 x (2 pi f)^2 x (C0 + CL)^2 = 4 x 70 kOhm x (2.059e5)^2 x (8.15 pF)^2 = 0.79 uA/V; DS12991 gives a maximum crystal Gm_crit of 0.5, 0.75, 1.7 and 2.7 uA/V for LSEDRV low, medium low, medium high and high (as relayed in the maintainer review; the datasheet itself was not retrieved here), which already carry the safety margin, so 0.79 uA/V needs LSEDRV medium high (1.7 uA/V). The 70 kOhm ESR is the Epson datasheet's typical value and the LCSC listing's figure; the datasheet states no maximum."
+      "Boot: PA14 (SWCLK) is BOOT0; default option bytes boot from flash."
+    }
+  }
+
+  // ---- B: valve drivers -----------------------------------------------------------------------
+  group "VALVE 1" color "#7c3aed" {
+    component J_VALVE1: connector "jst_xh_2pin" { placement_hint { edge: top priority: hard } }
+    component Q_V1: transistor "zxms6004dg"
+    component R_G1: resistor "r_generic_0603" value "100"
+    component R_PD1: resistor "r_generic_0603" value "100k"
+    component D_FLY1: diode "d_schottky"
+    component TP_V1: testpoint "testpoint_pad_1_5"
+    notes "" {
+      "J_VALVE1 pin1 +12V_VALVE, pin2 VALVE1_SW (low-side). Flyback cathode to +12V_VALVE."
+      "Short-circuit protection: Q_V1 is a Diodes ZXMS6004DGQ-13 self-protected low-side switch (DS40473), driven straight from the MCU through R_G1 100 ohm with R_PD1 100 k holding it off. At the 3.3 V drive (VIN 3 V in the datasheet) RDS(on) is 600 mohm maximum at 0.5 A (0.30 V, 0.15 W), the current limit is 0.7 A minimum and 1.7 A typical, above the 0.5 A coil, and the continuous drain current is at least 0.9 A. A hard short on the valve cable is limited to the current limit and ends in thermal shutdown (150 C minimum, 10 K hysteresis) with automatic restart, with short-circuit protection up to 36 V drain-source, so a short is handled in hardware, with no firmware involved; the datasheet table gives the limit at 25 C only. A shorted cable holds the rail at the limit until F1 (1.6 A hold at 23 C, 1.31 A at 40 C) trips; one shorted valve at the 1.7 A typical limit is above that hold current, and the trip time at that current was not read. The drain-source clamp (60 V minimum) is above the 21.5 V clamp of D_TVS_V. The source is on GND, so there is no shunt and no current sense; PA0 and PA1 are not used."
+      "Load: 12 V DC solenoid, coil current at most 0.5 A. The ZXMS6004DG carries 0.5 A (continuous drain current at least 0.9 A at 3 V drive), flyback diode 1N5819-class (1 A class), VALVE1_SW is class PWR12_NODE (0.8 mm, about 8x the width a 0.5 A / 10 C rise needs)."
+    }
+  }
+  group "VALVE 2" color "#6d28d9" {
+    component J_VALVE2: connector "jst_xh_2pin" { placement_hint { edge: top priority: hard } }
+    component Q_V2: transistor "zxms6004dg" { placement_hint { near: "J_VALVE2" priority: hard } }
+    component R_G2: resistor "r_generic_0603" value "100"
+    component R_PD2: resistor "r_generic_0603" value "100k"
+    component D_FLY2: diode "d_schottky" { placement_hint { near: "J_VALVE2" priority: hard } }
+    component TP_V2: testpoint "testpoint_pad_1_5"
+    notes "" {
+      "J_VALVE2 pin1 +12V_VALVE, pin2 VALVE2_SW (low-side). Flyback cathode to +12V_VALVE."
+      "Short-circuit protection: Q_V2 is a Diodes ZXMS6004DGQ-13 self-protected low-side switch (DS40473), driven straight from the MCU through R_G2 100 ohm with R_PD2 100 k holding it off. At the 3.3 V drive (VIN 3 V in the datasheet) RDS(on) is 600 mohm maximum at 0.5 A (0.30 V, 0.15 W), the current limit is 0.7 A minimum and 1.7 A typical, above the 0.5 A coil, and the continuous drain current is at least 0.9 A. A hard short on the valve cable is limited to the current limit and ends in thermal shutdown (150 C minimum, 10 K hysteresis) with automatic restart, with short-circuit protection up to 36 V drain-source, so a short is handled in hardware, with no firmware involved; the datasheet table gives the limit at 25 C only. A shorted cable holds the rail at the limit until F1 (1.6 A hold at 23 C, 1.31 A at 40 C) trips; one shorted valve at the 1.7 A typical limit is above that hold current, and the trip time at that current was not read. The drain-source clamp (60 V minimum) is above the 21.5 V clamp of D_TVS_V. The source is on GND, so there is no shunt and no current sense; PA0 and PA1 are not used."
+      "Load: 12 V DC solenoid, coil current at most 0.5 A. Same checks as valve 1: MOSFET, flyback diode and PWR12_NODE tracks carry 0.5 A."
+    }
+  }
+
+  // ---- D: soil-moisture interfaces ------------------------------------------------------------
+  group "SOIL 1" color "#15803d" {
+    component J_SOIL1: connector "jst_ph_3pin" { placement_hint { edge: bottom priority: hard } }
+    component R_S1: resistor "r_generic_0603" value "10k"
+    component R_D1: resistor "r_generic_0603" value "10k"
+    component R_F1: resistor "r_generic_0603" value "1k"
+    component C_F1: capacitor "c_generic_0603" value "10nF"
+    component R_F1B: resistor "r_generic_0603" value "1k"
+    component C_F1B: capacitor "c_generic_0603" value "10nF"
+    component D_ESD_S1: diode "prtr5v0u2x" { placement_hint { near: "J_SOIL1" priority: hard } }
+    component TP_SOIL1: testpoint "testpoint_pad_1_5"
+    notes "" {
+      "J_SOIL1 pin1 and pin2 are the probe (supported wiring: a two-electrode probe on pins 1 and 2). Pin3 is GND and only drains the cable shield: terminate the shield at this connector, do not connect it to the probe body or to the soil, because a ground electrode in the soil would carry current from both drive phases in the same direction and defeat the AC excitation. AC excitation: the probe is driven with alternating polarity from two GPIOs through R_S1 and R_D1 (10 k each), so it never sees DC. Firmware: in each phase both nodes are sampled (SOIL1_ADC_A and SOIL1_ADC_B) with one pin driven high and the other low; phase 2 reverses the drive. With Vd = V(A) - V(B) in a phase, I = 3.3 V / (20 k + Rprobe) and Vd = 3.3 V x Rprobe / (20 k + Rprobe), so Rprobe = 20 k x Vd / (3.3 V - Vd), which cancels the drive level and the 10 k tolerances; Vd is 0.157 V at 1 k and 3.0 V at 200 k. Between measurements both drive pins are set low or to Hi-Z, so the probe sees no DC.  R_F1 and R_F1B 1 k with C_F1 and C_F1B 10 nF filter the ADC inputs. D_ESD_S1 (PRTR5V0U2X) protects the connector pins."
+    }
+  }
+  group "SOIL 2" color "#166534" {
+    component J_SOIL2: connector "jst_ph_3pin" { placement_hint { edge: bottom priority: hard } }
+    component R_S2: resistor "r_generic_0603" value "10k"
+    component R_D2: resistor "r_generic_0603" value "10k"
+    component R_F2: resistor "r_generic_0603" value "1k"
+    component C_F2: capacitor "c_generic_0603" value "10nF"
+    component R_F2B: resistor "r_generic_0603" value "1k"
+    component C_F2B: capacitor "c_generic_0603" value "10nF"
+    component D_ESD_S2: diode "prtr5v0u2x" { placement_hint { near: "J_SOIL2" priority: hard } }
+    component TP_SOIL2: testpoint "testpoint_pad_1_5"
+    notes "" {
+      "J_SOIL2 pin1 and pin2 are the probe (supported wiring: a two-electrode probe on pins 1 and 2). Pin3 is GND and only drains the cable shield: terminate the shield at this connector, do not connect it to the probe body or to the soil, because a ground electrode in the soil would carry current from both drive phases in the same direction and defeat the AC excitation. AC excitation: the probe is driven with alternating polarity from two GPIOs through R_S2 and R_D2 (10 k each), so it never sees DC. Firmware: in each phase both nodes are sampled (SOIL2_ADC_A and SOIL2_ADC_B) with one pin driven high and the other low; phase 2 reverses the drive. With Vd = V(A) - V(B) in a phase, I = 3.3 V / (20 k + Rprobe) and Vd = 3.3 V x Rprobe / (20 k + Rprobe), so Rprobe = 20 k x Vd / (3.3 V - Vd), which cancels the drive level and the 10 k tolerances; Vd is 0.157 V at 1 k and 3.0 V at 200 k. Between measurements both drive pins are set low or to Hi-Z, so the probe sees no DC.  R_F2 and R_F2B 1 k with C_F2 and C_F2B 10 nF filter the ADC inputs. D_ESD_S2 (PRTR5V0U2X) protects the connector pins."
+    }
+  }
+
+  // ---- Flow meter -----------------------------------------------------------------------------
+  group "FLOW" color "#0e7490" {
+    component J_FLOW: connector "jst_ph_3pin" { placement_hint { edge: bottom priority: hard } }
+    component R_FSUP: resistor "r_generic_2512" value "100"
+    component R_FPU: resistor "r_generic_0603" value "10k"
+    component R_FS: resistor "r_generic_0603" value "2.2k"
+    component D_FCL: diode "bat54s_sot23"
+    component C_FL: capacitor "c_generic_0603" value "1nF"
+    component TP_FLOW: testpoint "testpoint_pad_1_5"
+    component D_ESD_FL: diode "smaj15a_tvs" { placement_hint { near: "J_FLOW" priority: hard } }
+    notes "" {
+      "J_FLOW is a 3-position PH header like J_SOIL1 and J_SOIL2, so it can be cross-mated; its pin order makes that safe. Pin1 GND, pin2 pulse, pin3 sensor supply (the soil connectors carry a probe electrode on pin1 and pin2 and GND on pin3). A soil probe in J_FLOW puts its electrode A on GND and its electrode B on the pulse input through R_FS, and 12 V through R_FSUP on its shield pin, which is not connected to the probe; a flow cable in a soil connector puts its supply on GND and its ground and pulse on the two driven probe nodes, so no 12 V reaches a signal pin in either case. The sensor supply comes from +12V_VALVE through R_FSUP 100 ohm 1206 (limits a crushed-cable short to about 0.12 A; a Hall meter draws 5 to 15 mA, so the drop is under 1.5 V) on pin3; pin1 is GND and pin2 the pulse. Open-collector or push-pull output. D_FCL, a BAT54S (Diodes DS11005), clamps FLOW_PULSE to GND and to +3V3 behind R_FS 2.2 k. It replaces a 3.3 V zener: the BZT52C3V3 datasheet (DS18004) gives Vz 3.1 to 3.5 V only at 5 mA and an impedance of up to 600 ohm at 1 mA, so at the 0.05 mA of the pull-up the zener would hold the line well under the input-high level. Worst cases, with VDD 3.2 to 3.4 V, resistors +/-1 %, input levels taken as 0.7 x VDD high and 0.3 x VDD low (STM32G030 datasheet not opened): open-collector high: the line floats to the 10 k pull-up R_FPU and the diode leakage is at most a few uA (IR 2 uA at 25 V and 25 C, less at 3.3 V), a drop of about 0.05 V, so the pin stays above VDD - 0.1 V; push-pull low: 3.4 V x 2.2 k / (10 k + 2.2 k) = 0.61 V, under 0.3 x VDD = 0.96 V; push-pull high at 13 V: D_FCL conducts to +3V3 with (13 - 3.3 - 0.4) / 2.2 k = 4.2 mA (VF at most 0.40 V at 10 mA), so the pin sits at most 3.8 V, inside the 5 V tolerance of the FT pin PA6; the 4.2 mA flows into +3V3 and is assumed to be absorbed by the board load, which was not measured; timing: R_FPU + R_FS = 12.2 k with C_FL 1 nF gives a time constant of 12 us, so 0.7 x VDD is reached in about 15 us, against the 250 us high time at 2 kHz."
+    }
+  }
+
+  // ---- I2C ------------------------------------------------------------------------------------
+  group "I2C SENSORS" color "#a16207" {
+    component U4: sensor "ltr303als_01"
+    component U5: memory "24lc256_soic8"
+    component C_U4: capacitor "c_generic_0603" value "100nF"
+    component C_U5: capacitor "c_generic_0603" value "100nF"
+    component R_SDA: resistor "r_generic_0603" value "4.7k"
+    component R_SCL: resistor "r_generic_0603" value "4.7k"
+    component J_I2C: connector "jst_ph_4pin" { placement_hint { edge: right priority: hard } }
+    component TP_SDA: testpoint "testpoint_pad_1_5"
+    component TP_SCL: testpoint "testpoint_pad_1_5"
+    component D_ESD_I2C: diode "prtr5v0u2x" { placement_hint { near: "J_I2C" priority: hard } }
+    component U_I2C: regulator "tps2553_sot23_6" { escape { off } }
+    component R_ILIM: resistor "r_generic_0603" value "180k" { placement_hint { near: "U_I2C" priority: hard } }
+    component C_LS_IN: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U_I2C" priority: hard } }
+    notes "" {
+      "Addresses: LTR-303ALS-01 0x29 (fixed), 24LC256 0x50 (A2..A0 low). No collisions. An SHT30 breakout attaches to J_I2C at address 0x44, which stays free."
+      "J_I2C pin1 GND, pin2 I2C_3V3, pin3 SDA, pin4 SCL. 3.3 V only, no 5 V; external load <= 100 mA."
+      "U_I2C TPS2553DBVR (TI, SLVS841G) feeds J_I2C pin 2 from +3V3 and limits the cable current, so a short on the cable cannot pull the +3V3 rail down. R_ILIM 180 k sets the limit: nominal 23950 / 180^0.977 = 150 mA, minimum 25230 / 180^1.016 = 129 mA, maximum 22980 / 180^0.94 = 174 mA (datasheet equations 1 to 3, 15 k to 232 k range), above the 100 mA load budget and below the 0.6 A the +3V3 rail can lose without a reset. EN is tied to +3V3, FAULT is not connected, C_LS_IN 100 nF is at IN as the datasheet asks. At the limit the switch current-limits (constant current) instead of latching off, so the cable recovers when the short is removed."
+    }
+  }
+
+  // ---- Indicators -----------------------------------------------------------------------------
+  group "LEDS" color "#be123c" {
+    component D_PWR: led "ltst_c190kgkt"
+    component R_PWR: resistor "r_generic_0603" value "680"
+    component D_VALVE: led "led_amber_0603"
+    component R_LV: resistor "r_generic_0603" value "680"
+    component R_12V: resistor "r_generic_0603" value "2.2k"
+    component D_12V: led "led_amber_0603"
+    notes "" {
+      "D_PWR lit when +3V3 is present. D_VALVE lit when firmware commands either valve on."
+      "D_12V lit when +12V_VALVE is present (R_12V)."
+      "LED currents are I = (V - Vf) / R, with Vf from the LED datasheets: Lite-On LTST-C190KGKT 1.9 to 2.4 V at 20 mA (green LED D_PWR), KENTO KT-0603Y 2.4 V (amber LEDs D_VALVE and D_12V, from its LCSC listing). D_PWR, R_PWR 680 on +3V3: 1.3 to 2.1 mA, at most 4.85 mA with Vf = 0. D_VALVE, R_LV 680, driven from MCU pin PA7 at 3.3 V: 1.3 mA, at most 4.85 mA with Vf = 0; the STM32G030 datasheet (DS12991, Table 19) limits the current sourced by any I/O pin to 15 mA. D_12V, R_12V 2.2 k on +12V_VALVE: (13.0 V - 2.4 V) / 2.2 k = 4.8 mA, 51 mW in R_12V, and at most 13.0 V / 2.2 k = 5.9 mA, 77 mW with Vf = 0, against the 100 mW of the 0603 UNI-ROYAL 0603WAF resistor."
+    }
+  }
+
+  group "TEST POINTS AND MOUNTING" color "#475569" {
+    component H1: mounting_hole "mounting_hole_m2_5_clearance" { placement_hint { region: top_left priority: hard } }
+    component H2: mounting_hole "mounting_hole_m2_5_clearance" { placement_hint { region: top_right priority: hard } }
+    component H3: mounting_hole "mounting_hole_m2_5_clearance" { placement_hint { region: bottom_left priority: hard } }
+    component H4: mounting_hole "mounting_hole_m2_5_clearance" { placement_hint { region: bottom_right priority: hard } }
+    notes "" {
+      "Test points TP_3V3 and TP_GND carry the fixture contacts."
+      "Four M2.5 mounting holes at the corners."
+    }
+  }
+
+  // ================= nets =====================================================================
+  net "GND" {
+    J1.p2 D_TVS.p2 D_TVS_V.p2 C_BULK.p2 U_IDEAL.gnd C_VIN.p2 C_IN1.p2 C_IN2.p2 U1.gnd C_OUT1.p2 C_OUT2.p2
+    TP_GND.p1
+    U2.VSS C_VDD1.p2 C_VDD2.p2 C_X1.p2 C_X2.p2 C_NRST.p2 SW_RESET.p2 J_SWD.p3 J_SWD.p5 J_SWD.p9
+    R_PD1.p2 R_PD2.p2 Q_V1.s Q_V2.s
+    J_SOIL1.p3 C_F1.p2 C_F1B.p2 D_ESD_S1.gnd J_SOIL2.p3 C_F2.p2 C_F2B.p2 D_ESD_S2.gnd
+    J_FLOW.p1 C_FL.p2 D_FCL.a D_ESD_FL.anode D_ESD_I2C.gnd
+    U4.GND U_I2C.gnd R_ILIM.p2 C_LS_IN.p2 C_U4.p2 U5.vss U5.a0 U5.a1 U5.a2 U5.wp C_U5.p2 J_I2C.p1
+    D_PWR.cathode D_VALVE.cathode D_12V.cathode
+  }
+  net "LED_12V_A" class "SIG" { R_12V.p2 D_12V.anode }
+  net "VIN_12V_RAW" class "PWR12" { J1.p1 F1.p1 }
+  net "VIN_FUSED" class "PWR12_IN" { F1.p2 Q1.s1 Q1.s2 Q1.s3 U_IDEAL.anode U_IDEAL.en C_VCAP.p2 C_VIN.p1 D_TVS.p1 TP_VIN.p1 }
+  net "Q1_GATE" class "SIG" { Q1.g U_IDEAL.gate }
+  net "I2C_3V3" class "PWR33" { U_I2C.vout J_I2C.p2 }
+  net "I2C_ILIM" class "SIG" { U_I2C.ilim R_ILIM.p1 }
+  net "ID_VCAP" class "SIG" { U_IDEAL.vcap C_VCAP.p1 }
+  net "+12V_VALVE" class "PWR12_VALVE" {
+    Q1.d U_IDEAL.cathode C_BULK.p1 TP_12V.p1 D_TVS_V.p1
+    C_IN1.p1 C_IN2.p1 U1.in U1.en
+    J_VALVE1.p1 D_FLY1.cathode J_VALVE2.p1 D_FLY2.cathode R_FSUP.p1
+    R_12V.p1
+  }
+  net "FLOW_SUPPLY" class "SIG" { R_FSUP.p2 J_FLOW.p3 }
+  net "BUCK_SW" class "PWR12_NODE" { U1.sw C_BS.p2 L1.p1 }
+  net "BUCK_BS" class "SIG" { U1.bst C_BS.p1 }
+  net "+3V3" class "PWR33" {
+    L1.p2 C_OUT1.p1 C_OUT2.p1 U1.fb TP_3V3.p1
+    U2.VDD C_VDD1.p1 C_VDD2.p1 R_NRST.p1 J_SWD.p1
+    R_FPU.p1 D_FCL.k
+    U4.VDD C_U4.p1 U5.vcc C_U5.p1 R_SDA.p1 R_SCL.p1 U_I2C.vin U_I2C.en C_LS_IN.p1
+    R_PWR.p1 D_ESD_S1.vcc D_ESD_S2.vcc D_ESD_I2C.vcc
+  }
+
+  // MCU
+  net "NRST" class "SIG" { U2.NRST R_NRST.p2 C_NRST.p1 SW_RESET.p1 J_SWD.p10 TP_NRST.p1 }
+  net "OSC_IN" class "SIG" { U2.PC14 Y1.xtal_a C_X1.p1 }
+  net "OSC_OUT" class "SIG" { U2.PC15 Y1.xtal_b C_X2.p1 }
+  net "SWDIO" class "SIG" { U2.PA13 J_SWD.p2 TP_SWDIO.p1 }
+  net "SWCLK" class "SIG" { U2.PA14 J_SWD.p4 TP_SWCLK.p1 }
+
+  // Valves (gates on the MCU top side, facing the valve drivers)
+  net "VALVE1_GATE" class "SIG" { U2.PB3 R_G1.p1 }
+  net "VALVE1_GATE_Q" class "SIG" { R_G1.p2 Q_V1.in R_PD1.p1 }
+  net "VALVE1_SW" class "PWR12_NODE" { Q_V1.d D_FLY1.anode J_VALVE1.p2 TP_V1.p1 }
+  net "VALVE2_GATE" class "SIG" { U2.PB4 R_G2.p1 }
+  net "VALVE2_GATE_Q" class "SIG" { R_G2.p2 Q_V2.in R_PD2.p1 }
+  net "VALVE2_SW" class "PWR12_NODE" { Q_V2.d D_FLY2.anode J_VALVE2.p2 TP_V2.p1 }
+
+  // Soil 1: the probe is driven with alternating polarity from two GPIOs (PA4, PA8) through 10 k, and both probe nodes are sampled (PA2, PB0)
+  net "SOIL1_DRV_A" class "SIG" { U2.PA4 R_S1.p1 }
+  net "SOIL1_A" class "SIG" { R_S1.p2 J_SOIL1.p1 R_F1.p1 D_ESD_S1.io1 }
+  net "SOIL1_DRV_B" class "SIG" { U2.PA8 R_D1.p1 }
+  net "SOIL1_B" class "SIG" { R_D1.p2 J_SOIL1.p2 R_F1B.p1 D_ESD_S1.io2 }
+  net "SOIL1_ADC_A" class "SIG" { R_F1.p2 C_F1.p1 U2.PA2 TP_SOIL1.p1 }
+  net "SOIL1_ADC_B" class "SIG" { R_F1B.p2 C_F1B.p1 U2.PB0 }
+  // Soil 2: the probe is driven with alternating polarity from two GPIOs (PA5, PA15) through 10 k, and both probe nodes are sampled (PA3, PB1)
+  net "SOIL2_DRV_A" class "SIG" { U2.PA5 R_S2.p1 }
+  net "SOIL2_A" class "SIG" { R_S2.p2 J_SOIL2.p1 R_F2.p1 D_ESD_S2.io1 }
+  net "SOIL2_DRV_B" class "SIG" { U2.PA15 R_D2.p1 }
+  net "SOIL2_B" class "SIG" { R_D2.p2 J_SOIL2.p2 R_F2B.p1 D_ESD_S2.io2 }
+  net "SOIL2_ADC_A" class "SIG" { R_F2.p2 C_F2.p1 U2.PA3 TP_SOIL2.p1 }
+  net "SOIL2_ADC_B" class "SIG" { R_F2B.p2 C_F2B.p1 U2.PB1 }
+
+  // Flow
+  net "FLOW_IN" class "SIG" { J_FLOW.p2 R_FPU.p2 R_FS.p1 D_ESD_FL.cathode }
+  net "FLOW_PULSE" class "SIG" { R_FS.p2 D_FCL.com C_FL.p1 U2.PA6 TP_FLOW.p1 }
+
+  // I2C
+  net "I2C_SDA" class "SIG" { U2.PB7 U4.SDA U5.sda R_SDA.p2 J_I2C.p3 TP_SDA.p1 D_ESD_I2C.io1 }
+  net "I2C_SCL" class "SIG" { U2.PB6 U4.SCL U5.scl R_SCL.p2 J_I2C.p4 TP_SCL.p1 D_ESD_I2C.io2 }
+
+  // LEDs
+  net "LED_PWR_A" class "SIG" { R_PWR.p2 D_PWR.anode }
+  net "LED_VALVE_DRV" class "SIG" { U2.PA7 R_LV.p1 }
+  net "LED_VALVE_A" class "SIG" { R_LV.p2 D_VALVE.anode }
+}

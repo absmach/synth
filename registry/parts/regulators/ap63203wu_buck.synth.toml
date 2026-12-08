@@ -1,0 +1,70 @@
+id = "ap63203wu_buck"
+kind = "regulator"
+description = "Diodes AP63203WU-7 3.8 V to 32 V input, 2 A synchronous step-down converter, fixed 3.3 V output, 1.1 MHz, TSOT-26. Pinout and ratings per datasheet DS41326 Rev. 2-2: 1 FB (tied to the output), 2 EN (tie to VIN to start automatically), 3 VIN, 4 GND, 5 SW, 6 BST; VIN absolute maximum 35 V DC. Recommended parts for 3.3 V (table 2): 10 uF input, 3.9 uH inductor, 2 x 22 uF output, 100 nF between BST and SW"
+version = 0
+lifecycle = "active"
+signed_by = []
+substitutes = []
+mpn = "AP63203WU-7"
+lcsc_pn = "C780769"
+required_decoupling = []
+kicad_symbol = "Regulator_Switching:AP63203WU"
+kicad_footprint = "Package_TO_SOT_SMD:TSOT-23-6"
+
+[[pins]]
+name = "fb"
+number = "1"
+electrical_type = "input"
+capabilities = ["feedback"]
+required = false
+
+[[pins]]
+name = "en"
+number = "2"
+electrical_type = "input"
+capabilities = []
+required = false
+
+[[pins]]
+name = "in"
+number = "3"
+electrical_type = "power_input"
+capabilities = []
+required = false
+
+[[pins]]
+name = "gnd"
+number = "4"
+electrical_type = "power_input"
+capabilities = []
+required = false
+
+[[pins]]
+name = "sw"
+number = "5"
+electrical_type = "passive"
+capabilities = ["switch_node"]
+required = false
+
+[[pins]]
+name = "bst"
+number = "6"
+electrical_type = "passive"
+capabilities = []
+required = false
+
+[operating_conditions]
+min_voltage_v = 3.8
+max_voltage_v = 32.0
+max_current_ma = 2000.0
+
+[footprint_dimensions]
+width_mm = 4.1
+height_mm = 3.4
+courtyard_margin_mm = 0.25
+
+[provenance]
+source = "authored"
+datasheet_url = "https://cdn.sparkfun.com/assets/e/3/d/9/d/AP63200-AP63201-AP63203-AP63205.pdf"
+reviewed_by = "JeffMboya"
+reviewed_at = "2026-12-04"

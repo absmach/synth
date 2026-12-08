@@ -1,0 +1,29 @@
+id = "mf_msmf160_24x"
+kind = "fuse"
+description = "Bourns MF-MSMF160/24X resettable PTC fuse, 1812. Ihold 1.6 A at 23 C (1.31 A at 40 C, 0.66 A at 85 C), Itrip 3.2 A, Vmax 24 V, 20 A max. Datasheet mfmsmf.pdf read; the -2 suffix is tape and reel; no LCSC listing found"
+mpn = "MF-MSMF160/24X"
+kicad_symbol = "Device:Polyfuse"
+kicad_footprint = "Fuse:Fuse_1812_4532Metric"
+
+[footprint_dimensions]
+width_mm = 4.5
+height_mm = 3.2
+courtyard_margin_mm = 0.25
+
+[operating_conditions]
+max_voltage_v = 24.0
+max_current_ma = 1600
+
+[[pins]]
+name = "p1"
+number = "1"
+electrical_type = "passive"
+
+[[pins]]
+name = "p2"
+number = "2"
+electrical_type = "passive"
+
+[provenance]
+source = "authored"
+datasheet_url = "https://www.bourns.com/docs/Product-Datasheets/mfmsmf.pdf"

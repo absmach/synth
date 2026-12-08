@@ -1,0 +1,48 @@
+id = "zxms6004dg"
+kind = "transistor"
+description = "Diodes ZXMS6004DGQ-13 (AEC-Q101) 60 V self-protected low-side IntelliFET, SOT-223, logic-level input specified at 3 V and 5 V. DS40473 Rev. 3-2: VIN 0 to 5.5 V, VIH at least 3 V, VIL at most 0.7 V; RDS(on) 400 mohm typical and 600 mohm maximum at VIN 3 V and 0.5 A; current limit 0.7 A minimum and 1.7 A typical at VIN 3 V; continuous drain current at least 0.9 A at VIN 3 V (1.2 A with 1 inch square copper); drain-source clamp 60 to 70 V; short-circuit protection up to VDS 36 V with auto restart; thermal shutdown 150 C minimum with 10 K hysteresis; HBM 4 kV. Pins: 1 IN, 2 D (and the tab), 3 S. KiCad has no symbol, so the schematic exporter draws the part from this pin map. LCSC C2157978 is this DGQ-13 part; the figures were read from its datasheet"
+version = 0
+lifecycle = "active"
+signed_by = []
+substitutes = []
+mpn = "ZXMS6004DGQ-13"
+lcsc_pn = "C2157978"
+required_decoupling = []
+kicad_footprint = "Package_TO_SOT_SMD:SOT-223-3_TabPin2"
+
+[[pins]]
+name = "in"
+number = "1"
+electrical_type = "input"
+capabilities = []
+required = false
+voltage_max_v = 5.5
+
+[[pins]]
+name = "d"
+number = "2"
+electrical_type = "passive"
+capabilities = []
+required = false
+
+[[pins]]
+name = "s"
+number = "3"
+electrical_type = "passive"
+capabilities = []
+required = false
+
+[operating_conditions]
+max_voltage_v = 60.0
+max_current_ma = 900.0
+
+[footprint_dimensions]
+width_mm = 9.3
+height_mm = 7.7
+courtyard_margin_mm = 0.25
+
+[provenance]
+source = "authored"
+datasheet_url = "https://www.diodes.com/assets/Datasheets/ZXMS6004DGQ.pdf"
+reviewed_by = "JeffMboya"
+reviewed_at = "2026-12-06"
