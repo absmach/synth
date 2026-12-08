@@ -1638,7 +1638,7 @@
 			)
 			(property
 				"Datasheet"
-				""
+				"https://www.ti.com/lit/ds/symlink/lmr38010.pdf"
 				(at 0 0 0)
 				(effects
 					(font
@@ -4762,7 +4762,7 @@
 		)
 		(property
 			"Datasheet"
-			"https://www.lcsc.com/product-detail/C5116480.html"
+			"https://www.lcsc.com/datasheet/C5116480.pdf"
 			(at 53.34 40.64 0)
 			(effects
 				(font
@@ -4836,7 +4836,7 @@
 		)
 		(property
 			"Datasheet"
-			""
+			"https://www.ti.com/lit/ds/symlink/lmr38010.pdf"
 			(at 146.05 106.68 0)
 			(effects
 				(font
@@ -17540,7 +17540,7 @@
 		(uuid "5a0016fb-13b5-53be-8b0f-9aaea74ec946")
 	)
 	(text
-		"Four M2.5 non-plated holes. H1-H4 are at the same board coordinates"
+		"Four M2.5 non-plated holes, one per corner (placement_hint hard). The two"
 		(at 20 388 0)
 		(effects
 			(font
@@ -17548,10 +17548,10 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "3f303fe8-0467-5b7e-bcc9-fef93a419fd3")
+		(uuid "1fcfeac4-a95a-5641-b0b9-73b9120690cf")
 	)
 	(text
-		"as the power board so the two boards stack."
+		"boards have different outlines (64 x 36 and 76 x 56 mm), so the hole"
 		(at 20 390.54 0)
 		(effects
 			(font
@@ -17559,7 +17559,29 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "86a66e6f-17b0-5a76-b838-8e388415d594")
+		(uuid "44721829-4abd-5ead-8b93-0e4e84ecf7fc")
+	)
+	(text
+		"spans differ and the boards do not stack on common standoffs yet; the"
+		(at 20 393.08 0)
+		(effects
+			(font
+				(size 1 1)
+			)
+			(justify left bottom)
+		)
+		(uuid "f1ba7c75-6c2c-5760-ab6f-9308b1ea902f")
+	)
+	(text
+		"language has no fixed hole coordinates, only a placement sidecar."
+		(at 20 395.62 0)
+		(effects
+			(font
+				(size 1 1)
+			)
+			(justify left bottom)
+		)
+		(uuid "03fe45d0-2951-5dfd-b4c9-f7dd731b75fd")
 	)
 	(polyline
 		(pts

@@ -11,7 +11,7 @@ The board is **not fabricated, not powered and not hardware-tested**. It is rout
 - Placement used `SYNTH_PLACE_REPLACE=1` inside the declared outline.
 
 - Known gaps: the mounting holes are one per corner of each outline, so the two boards (76 x 56 and 64 x 36 mm) have different hole spans and do not share standoffs yet; the overcurrent comparator is not latched, so firmware must latch FAULT_N; the TIM1 dead time (DTG = 45, 703 ns) exists only in the notes because the repo has no firmware; the IR2101 needs VIH 3.0 V min and the MCU drives 3.3 V; the silkscreen still reports overlap warnings.
-- Simulated with ngspice (not a full-board simulation): gate dead time, bootstrap hold-up, overcurrent trip range (11.9 to 13.8 A).
+- Simulated with ngspice (not a full-board simulation): gate dead time, bootstrap hold-up, overcurrent trip range (11.9 to 13.8 A), and the 12 V buck ripple (open-loop switched model at 0.65 A: 1.12 A p-p inductor ripple, 8.0 mV output ripple, matching the hand calculation; no loop or transient simulation).
 
 ## Reproducing the route
 
