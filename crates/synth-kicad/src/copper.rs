@@ -41,6 +41,10 @@ const MOVE_TOLERANCE_MM: f64 = 0.001;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CopperPart {
     pub refdes: String,
+    /// The registry part the import mapped the footprint to. A part swapped
+    /// in the source changes this, and its copper is stale even if it sits in
+    /// the same place.
+    pub part: String,
     /// `x`, `y` in board millimetres.
     pub at_mm: [f64; 2],
     pub rotation_deg: f64,
@@ -109,17 +113,24 @@ impl CopperSidecar {
     /// Read a board's copper into a sidecar, restricted to the parts the
     /// import actually carried over.
     ///
-    /// A footprint the import skipped (no reference, bad identifier) is left
-    /// out of the snapshot: the export cannot have it, and including it would
-    /// drop the copper on every net it touched.
+    /// `imported` maps each imported reference designator to the registry
+    /// part the import chose. A footprint the import skipped (no reference,
+    /// bad identifier) is absent from the map and left out of the snapshot:
+    /// the export cannot have it, and including it would drop the copper on
+    /// every net it touched.
     #[must_use]
-    pub fn from_board(board: &PcbBoard, imported: &BTreeSet<String>) -> Self {
+    pub fn from_board(board: &PcbBoard, imported: &BTreeMap<String, String>) -> Self {
         let parts: Vec<CopperPart> = board
             .footprints
             .iter()
-            .filter(|footprint| imported.contains(footprint.reference.trim()))
-            .map(|footprint| CopperPart {
+            .filter_map(|footprint| {
+                imported
+                    .get(footprint.reference.trim())
+                    .map(|part| (footprint, part))
+            })
+            .map(|(footprint, part)| CopperPart {
                 refdes: footprint.reference.trim().to_string(),
+                part: part.clone(),
                 at_mm: [footprint.at.x_mm(), footprint.at.y_mm()],
                 rotation_deg: footprint.rotation_deg,
                 layer: footprint.layer.clone(),
@@ -263,7 +274,11 @@ impl CopperSidecar {
     ///
     /// # Errors
     /// [`CopperError::Board`] when the exported board cannot be read back.
-    pub fn merge(&self, pcb_text: &str) -> Result<CopperMerge, CopperError> {
+    pub fn merge(
+        &self,
+        pcb_text: &str,
+        exported_parts: &BTreeMap<String, String>,
+    ) -> Result<CopperMerge, CopperError> {
         let exported = PcbBoard::parse(pcb_text).map_err(|e| CopperError::Board {
             path: "<exported board>".to_string(),
             detail: e.to_string(),
@@ -280,7 +295,7 @@ impl CopperSidecar {
             .iter()
             .map(|f| (f.reference.trim(), [f.at.x_mm(), f.at.y_mm()]))
             .collect();
-        let changed = self.changed_parts(&exported, &placed);
+        let changed = self.changed_parts(&exported, &placed, exported_parts);
         let mut report = CopperMergeReport::default();
 
         let mut blocks: Vec<String> = Vec::new();
@@ -337,11 +352,13 @@ impl CopperSidecar {
         })
     }
 
-    /// The parts whose placement or pad nets differ from this snapshot.
+    /// The parts whose identity, placement or pad nets differ from this
+    /// snapshot.
     fn changed_parts(
         &self,
         exported: &PcbBoard,
         placed: &BTreeMap<&str, [f64; 2]>,
+        exported_parts: &BTreeMap<String, String>,
     ) -> BTreeSet<String> {
         let mut changed = BTreeSet::new();
         for part in &self.parts {
@@ -373,7 +390,8 @@ impl CopperSidecar {
                         .map(|net| (pad.number.clone(), net.to_string()))
                 })
                 .collect();
-            if moved || rotated || footprint.layer != part.layer || pads != part.pads {
+            let swapped = exported_parts.get(&part.refdes) != Some(&part.part);
+            if moved || rotated || swapped || footprint.layer != part.layer || pads != part.pads {
                 changed.insert(part.refdes.clone());
             }
         }

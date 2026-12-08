@@ -4421,8 +4421,18 @@ fn execute_export(args: &Value, default_registry: Option<&Path>) -> Result<Value
     let routing = if let Some(sidecar) = &copper_sidecar {
         let un_routed = std::fs::read_to_string(&res.pcb_path)
             .map_err(|e| format!("could not read the exported board back: {e}"))?;
+        let exported_parts: std::collections::BTreeMap<String, String> = board
+            .components
+            .iter()
+            .filter_map(|component| {
+                component
+                    .part
+                    .as_ref()
+                    .map(|part| (component.refdes.clone(), part.id.as_str().to_string()))
+            })
+            .collect();
         let merged = sidecar
-            .merge(&un_routed)
+            .merge(&un_routed, &exported_parts)
             .map_err(|e| format!("copper sidecar could not be merged: {e}"))?;
         request.preserve_baseline().map_err(|f| f.to_string())?;
         std::fs::write(&res.pcb_path, &merged.text)
@@ -8042,6 +8052,150 @@ mod import_project_tests {
                 .is_some_and(|errors| errors == 0),
             "the DRC ran and found no error: {exported}"
         );
+    }
+
+    /// Import the copper fixture, apply `edit` to its source and placement
+    /// sidecar, and export the edited project as a draft.
+    fn edit_and_export(
+        name: &str,
+        edit: impl FnOnce(&mut String, &mut String),
+    ) -> serde_json::Value {
+        let out = scratch(name);
+        let registry = repo().join("registry/parts");
+        call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": fixture("copper.kicad_pcb").to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("the import should succeed");
+        let source_path = out.join("copper.synth");
+        let placement_path = out.join("copper.placement.layout.toml");
+        let mut source = std::fs::read_to_string(&source_path).expect("the source is written");
+        let mut placement =
+            std::fs::read_to_string(&placement_path).expect("the placement sidecar is written");
+        edit(&mut source, &mut placement);
+        std::fs::write(&source_path, source).expect("the source is editable");
+        std::fs::write(&placement_path, placement).expect("the sidecar is editable");
+
+        call_tool(
+            "synth_export",
+            &json!({
+                "file_path": source_path.to_str().unwrap(),
+                "out_dir": scratch(&format!("{name}_export")).to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+                "allow_incomplete": true,
+            }),
+            None,
+        )
+        .expect("the edited project should export")
+    }
+
+    /// Count the copper items in an exported board, by kind.
+    fn copper_counts(path: &Path) -> (usize, usize, usize, usize) {
+        let board = parse_board(path);
+        (
+            board.segments.len(),
+            board.arcs.len(),
+            board.vias.len(),
+            board.zones.len(),
+        )
+    }
+
+    /// Swapping one part drops the copper on its nets and keeps the copper on
+    /// nets it was not on; the report's counts are the board's contents.
+    #[test]
+    fn editing_one_part_drops_its_copper_and_keeps_the_others() {
+        let exported = edit_and_export("edit_part", |source, _| {
+            *source = source.replace(
+                "component R1: resistor \"r_generic_0805\"",
+                "component R1: resistor \"r_generic_0603\"",
+            );
+        });
+        assert_eq!(
+            exported["copper"]["dropped_nets"],
+            json!(["MID"]),
+            "{exported}"
+        );
+        assert_eq!(exported["copper"]["kept"], 1, "{exported}");
+        assert_eq!(exported["copper"]["dropped"], 4, "{exported}");
+        assert_eq!(exported["copper"]["zones_kept"], 1, "GND was untouched");
+        assert_eq!(exported["copper"]["tracks_kept"], 0, "{exported}");
+        let path = Path::new(exported["pcb_path"].as_str().expect("the board path"));
+        assert_eq!(
+            copper_counts(path),
+            (0, 0, 0, 1),
+            "the board holds only the kept zone"
+        );
+    }
+
+    /// Moving a part drops its copper: the tracks still end where its pads
+    /// used to be.
+    #[test]
+    fn moving_a_part_drops_its_copper() {
+        let exported = edit_and_export("move_part", |_, placement| {
+            // R1 is the one that can move legally: the LED sits between the
+            // placer's edge inset at both ends of its range.
+            *placement = placement.replace("y = 1.5", "y = 2.5");
+        });
+        assert_eq!(exported["copper"]["kept"], 1, "{exported}");
+        assert_eq!(exported["copper"]["dropped"], 4, "{exported}");
+        assert_eq!(
+            exported["copper"]["dropped_nets"],
+            json!(["MID"]),
+            "{exported}"
+        );
+        let path = Path::new(exported["pcb_path"].as_str().expect("the board path"));
+        assert_eq!(copper_counts(path), (0, 0, 0, 1), "only the GND zone stays");
+    }
+
+    /// Removing a part drops every item on its nets; a net it was not on
+    /// keeps its copper.
+    #[test]
+    fn removing_a_part_drops_its_copper() {
+        let exported = edit_and_export("remove_part", |source, placement| {
+            *source = source
+                .replace(
+                    "  component R1: resistor \"r_generic_0805\" value \"150\"\n\n",
+                    "",
+                )
+                .replace("{ LED1.anode, R1.p2 }", "{ LED1.anode }")
+                .replace("  net \"VCC\" { R1.p1 }\n", "");
+            let start = placement.find("[components.R1]").expect("R1 is placed");
+            let end = start
+                + placement[start..]
+                    .find("[[outline]]")
+                    .expect("the outline follows the parts");
+            placement.replace_range(start..end, "");
+        });
+        assert_eq!(
+            exported["copper"]["dropped_nets"],
+            json!(["MID"]),
+            "{exported}"
+        );
+        assert_eq!(exported["copper"]["kept"], 1, "{exported}");
+        assert_eq!(exported["copper"]["dropped"], 4, "{exported}");
+    }
+
+    /// Re-netting a pin changes the part's pad nets, so its copper is stale
+    /// on every net it was on.
+    #[test]
+    fn renneting_a_pin_drops_that_parts_copper() {
+        let exported = edit_and_export("renet_part", |source, _| {
+            *source = source
+                .replace("{ LED1.anode, R1.p2 }", "{ LED1.anode }")
+                .replace("{ R1.p1 }", "{ R1.p1, R1.p2 }");
+        });
+        assert_eq!(
+            exported["copper"]["dropped_nets"],
+            json!(["MID"]),
+            "{exported}"
+        );
+        assert_eq!(exported["copper"]["kept"], 1, "GND kept its zone");
+        assert_eq!(exported["copper"]["dropped"], 4, "{exported}");
     }
 
     #[test]

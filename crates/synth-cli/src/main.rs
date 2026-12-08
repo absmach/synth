@@ -7382,8 +7382,18 @@ fn route_imported_copper(
     let sidecar = synth_kicad::copper::CopperSidecar::load(&sidecar_path)
         .map_err(|e| anyhow::anyhow!(e.to_string()))?;
     let un_routed = std::fs::read_to_string(&result.pcb_path)?;
+    let exported_parts: std::collections::BTreeMap<String, String> = board
+        .components
+        .iter()
+        .filter_map(|component| {
+            component
+                .part
+                .as_ref()
+                .map(|part| (component.refdes.clone(), part.id.as_str().to_string()))
+        })
+        .collect();
     let merged = sidecar
-        .merge(&un_routed)
+        .merge(&un_routed, &exported_parts)
         .map_err(|e| anyhow::anyhow!(e.to_string()))?;
     let request = build_route_request(board, result, engine.into(), options, &[])?;
     request

@@ -311,12 +311,17 @@ pub fn import_kicad_project(
     report.placement_sidecar = sidecar_path.display().to_string();
     report.files_written.push(report.placement_sidecar.clone());
 
-    let imported_refdes: BTreeSet<String> = matched
+    let imported_parts: BTreeMap<String, String> = matched
         .parts
         .iter()
-        .map(|part| part.footprint.reference.trim().to_string())
+        .map(|part| {
+            (
+                part.footprint.reference.trim().to_string(),
+                part.part_id.clone(),
+            )
+        })
         .collect();
-    let copper = crate::copper::CopperSidecar::from_board(&board, &imported_refdes);
+    let copper = crate::copper::CopperSidecar::from_board(&board, &imported_parts);
     let copper_path = crate::copper::sidecar_path_for(&source_path);
     copper.save(&copper_path).map_err(|e| match e {
         crate::copper::CopperError::Write { path, detail } => {
