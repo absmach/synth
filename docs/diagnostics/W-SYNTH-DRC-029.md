@@ -22,7 +22,9 @@ the layer it was routed on.
 
 What counts as a gap:
 
-- at least 0.15 mm of the trace with no reference copper under it;
+- at least 0.30 mm of the trace with no reference copper under it. A shorter
+  run is the pour's clearance around a via or pad, not a split; the antipad
+  clips traced on the corpus measured 0.15-0.18 mm, so a 0.20 mm run is quiet;
 - the trace's whole width uncovered at that point, not just its centre line —
   a pour clearance that clips one edge of the trace does not break the return
   path;
@@ -31,9 +33,12 @@ What counts as a gap:
 
 Only layers the board declares as planes (`(layers (4 "In1.Cu" power) …)`) are
 measured. A 2-layer board, or a board whose signals have no plane beside them,
-is skipped with a note on stderr: there is no plane to keep. A pour that
+is skipped with a note: the CLI logs it at info level and the MCP tool result
+carries it in `signal_integrity_notes`. There is no plane to keep. A pour that
 declares a plane but has never been refilled has no copper to measure and is
-reported as **not measured**, never as a pass.
+reported as **not measured**, never as a pass. A poured plane-layer zone whose
+net is neither ground nor a rail inferred from the design is not a reference
+plane; the rule notes it rather than treating the layer as measured.
 
 At most one warning is reported per net (or per differential pair) per layer,
 for its worst run, so a dense board does not flood.
@@ -48,9 +53,9 @@ A 4-layer board with a split GND pour on `In1.Cu` and a signal crossing it on
   (fill yes)
   (polygon (pts (xy 0 0) (xy 40 0) (xy 40 40) (xy 0 40)))
   (filled_polygon (layer "In1.Cu")
-    (pts (xy 0 0) (xy 9.9 0) (xy 9.9 40) (xy 0 40)))
+    (pts (xy 0 0) (xy 9.8 0) (xy 9.8 40) (xy 0 40)))
   (filled_polygon (layer "In1.Cu")
-    (pts (xy 10.1 0) (xy 40 0) (xy 40 40) (xy 10.1 40))))
+    (pts (xy 10.2 0) (xy 40 0) (xy 40 40) (xy 10.2 40))))
 (segment (start 5 10) (end 15 10) (width 0.15) (layer "F.Cu") (net 1))
 ```
 
@@ -65,7 +70,7 @@ the declaration says its edge does not need the plane.
 ## Example
 
 ```
-net `SIG` on F.Cu runs 0.20 mm at (10.00, 10.00) mm with no GND copper on
+net `SIG` on F.Cu runs 0.32 mm at (10.00, 10.00) mm with no GND copper on
 In1.Cu under it, so its return current has to go around the gap
 ```
 

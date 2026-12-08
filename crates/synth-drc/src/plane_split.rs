@@ -423,6 +423,11 @@ fn describe(layers: &BTreeSet<String>, nets: &BTreeSet<String>) -> String {
 
 /// Reference-plane continuity for every routed signal the return-path rules
 /// treat as critical. Advisory (`W-SYNTH-DRC-029`).
+///
+/// The router's `check_plane_splits` (`synth-router/src/validate.rs`) is the
+/// pre-route midpoint test and counts every filled zone as a plane; this rule
+/// probes the whole trace's width and only ground or inferred-rail reference
+/// nets.
 #[allow(clippy::too_many_lines)]
 pub fn check_plane_split(board: &Board, pcb: &PcbBoard) -> Findings {
     let mut findings = Findings::default();

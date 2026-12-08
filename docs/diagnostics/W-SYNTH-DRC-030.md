@@ -5,14 +5,17 @@
 
 ## What this means
 
-A part on the board is an RF front end — a balun, LNA, RF switch, filter or
-antenna, or a part with an `rf_feed` pin — and one of its ground pads joins a
-copper pour through a thermal relief instead of solid copper. The relief's
-spokes add inductance between the pad and its plane, which is exactly the
-connection an RF ground cannot afford: the return current has to cross the
-spokes, and the pad's reference floats with the part. The message names the
-part, the pad, the net, the pour's layer, the connection in use and where it
-came from (`zone default` or `pad override (zone_connect N)`).
+A part on the board is an RF front end — a balun, LNA, RF switch, RF filter or
+antenna, or an antenna matching network — and one of its ground pads joins a
+copper pour through a thermal relief instead of solid copper. The RF role is
+the placement classifier's kind/id match, not a pin capability: an MCU with an
+`rf_feed` pin is sensitive, not an RF front end, so its ground pads are not
+judged. The relief's spokes add inductance between the pad and its plane, which
+is exactly the connection an RF ground cannot afford: the return current has to
+cross the spokes, and the pad's reference floats with the part. The message
+names the part, the pad, the net, the pour's layer, the connection in use and
+where it came from (`zone default`, `zone default (thru-hole only)` or
+`pad override (zone_connect N)`).
 
 The connection is read from the `.kicad_pcb`: the zone's `(connect_pads …)`
 default — `(clearance …)` is a relief, `yes` (or `full`) is solid,
@@ -23,7 +26,9 @@ solid, `3` relief for a through-hole pad and solid for an SMD one). KiCad's
 file format defines these types in the Zone section:
 <https://dev-docs.kicad.org/en/file-formats/sexpr-intro/#_zone>. A pad with no
 pour it touches, a pour on a layer the pad is not on, and a pad on a signal net
-are not judged.
+are not judged. Known gap: a footprint-level `(zone_connect N)` is not read;
+only the pad's own override and the zone default are, so a footprint declared
+solid can still be judged by its zone's relief default.
 
 The same rule also writes an informational note — not a warning — for a large
 exposed pad (declared `footprint_only` by the part) or a large pad on a power
