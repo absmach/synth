@@ -293,11 +293,19 @@ pub fn placement_candidates(
     let margins = [relative_margin(-1.0), relative_margin(1.0)];
     let mut candidates = Vec::new();
     let mut first_error = None;
+    // Every candidate is seated as the export seats its own, so the one the
+    // router picks ships with its connectors where the route-free export would
+    // put them.
+    let fixed = sidecar_parts(board, sidecars.placement_path());
+    let seated = |mut placement: synth_place::Placement| {
+        synth_place::floorplan::seat_connectors(board, &mut placement, &fixed);
+        placement
+    };
     // The export winner is the smallest placement the route-free path would
     // ship. Offer it to the router first: if routing ties, the smaller board
     // wins instead of a route-loop-only arrangement the export never saw.
     match place_for_export_default(board, sidecars.placement_path()) {
-        Ok(export) => candidates.push(export),
+        Ok(export) => candidates.push(seated(export)),
         Err(error) => {
             eprintln!("warning: export winner solve failed: {error}");
             first_error = Some(error);
@@ -313,6 +321,7 @@ pub fn placement_candidates(
     )
     .map_err(|source| ExportError::Placement { source })?
     {
+        let candidate = seated(candidate);
         if !candidates.contains(&candidate) {
             candidates.push(candidate);
         }
@@ -336,23 +345,13 @@ pub fn repacked_placement_candidates(
     board: &Board,
     sidecars: &Sidecars,
 ) -> Result<Vec<synth_place::Placement>, ExportError> {
-    let frozen: std::collections::HashSet<synth_ir::ComponentId> = sidecars
-        .placement_path()
-        .filter(|path| path.exists())
-        .and_then(synth_layout::sidecar::SidecarLayout::load_from_file)
-        .map_or_else(std::collections::HashSet::new, |sidecar| {
-            board
-                .components
-                .iter()
-                .filter(|component| sidecar.components.contains_key(&component.refdes))
-                .map(|component| component.id)
-                .collect()
-        });
+    let frozen = sidecar_parts(board, sidecars.placement_path());
     let candidates = placement_candidates(board, sidecars)?;
     let mut repacked = Vec::with_capacity(candidates.len());
     for candidate in candidates {
         let mut candidate = synth_place::repack_interior(board, candidate, &frozen);
         synth_place::finish_outline(board, &mut candidate);
+        synth_place::floorplan::seat_connectors(board, &mut candidate, &frozen);
         if !repacked.contains(&candidate) {
             repacked.push(candidate);
         }
@@ -1052,6 +1051,35 @@ fn place_for_export(
 /// [`place_for_export`] plus the warnings the placement earned: today, the
 /// hard hints the fallback ladder had to relax.
 fn place_for_export_warned(
+    board: &Board,
+    sidecar: Option<&Path>,
+    allow_replace: bool,
+) -> Result<(synth_place::Placement, Vec<synth_diagnostics::Diagnostic>), synth_place::PlaceError> {
+    let (mut placement, warnings) = place_unseated(board, sidecar, allow_replace)?;
+    synth_place::floorplan::seat_connectors(board, &mut placement, &sidecar_parts(board, sidecar));
+    Ok((placement, warnings))
+}
+
+/// The parts the author's placement sidecar positions.
+fn sidecar_parts(
+    board: &Board,
+    sidecar: Option<&Path>,
+) -> std::collections::HashSet<synth_ir::ComponentId> {
+    sidecar
+        .filter(|path| path.exists())
+        .and_then(synth_layout::sidecar::SidecarLayout::load_from_file)
+        .map_or_else(std::collections::HashSet::new, |sidecar| {
+            board
+                .components
+                .iter()
+                .filter(|component| sidecar.components.contains_key(&component.refdes))
+                .map(|component| component.id)
+                .collect()
+        })
+}
+
+/// The export placement before its connectors are seated on the finished edge.
+fn place_unseated(
     board: &Board,
     sidecar: Option<&Path>,
     allow_replace: bool,

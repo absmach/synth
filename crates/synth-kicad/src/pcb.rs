@@ -6187,6 +6187,7 @@ mod tests {
             mating_face: None,
             mating_plane_offset_mm: None,
             mating_overhang_mm: None,
+            mating_seat_mm: None,
             label_side: None,
             label_hidden: None,
         });

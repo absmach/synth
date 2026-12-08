@@ -8809,10 +8809,31 @@ pub fn describe_placement(board: &Board, placement: &Placement) -> PlacementDesc
     // that KiCad will reject immediately.
     let board_keepin_nm = mm_to_nm(1.0);
     for (refdes, rect) in &courtyard_rects {
-        let outside = rect.min.x_nm < placement.board_outline.min.x_nm
-            || rect.min.y_nm < placement.board_outline.min.y_nm
-            || rect.max.x_nm > placement.board_outline.max.x_nm
-            || rect.max.y_nm > placement.board_outline.max.y_nm;
+        // A connector that overhangs its edge as its part declares reaches past
+        // that edge by design; its other sides are judged like any part's.
+        let open_side = board
+            .components
+            .iter()
+            .find(|component| component.refdes == *refdes)
+            .and_then(|component| {
+                let placed = placement.components.iter().find(|p| p.id == component.id)?;
+                floorplan::overhangs_as_declared(component, placed, placement.board_outline)
+            });
+        let outline = placement.board_outline;
+        let outside = [
+            (floorplan::BoardEdge::Left, rect.min.x_nm < outline.min.x_nm),
+            (floorplan::BoardEdge::Top, rect.min.y_nm < outline.min.y_nm),
+            (
+                floorplan::BoardEdge::Right,
+                rect.max.x_nm > outline.max.x_nm,
+            ),
+            (
+                floorplan::BoardEdge::Bottom,
+                rect.max.y_nm > outline.max.y_nm,
+            ),
+        ]
+        .into_iter()
+        .any(|(side, past)| past && Some(side) != open_side);
         if !outside {
             continue;
         }
@@ -12021,6 +12042,103 @@ mod tests {
         fit_outline_at(&board, &mut placement, mm_to_nm(1.0), mm_to_nm(1.0), true);
         // Plane at 16.44 + 3.31 = 19.75 mm; the edge belongs at 19.15 mm.
         assert_eq!(placement.board_outline.max.y_nm, mm_to_nm(19.75 - 0.6));
+    }
+
+    const MID_MOUNT: &str =
+        "mating_plane_offset_mm = 3.31\nmating_overhang_mm = [-0.5, 1.0]\nmating_seat_mm = 0.6";
+
+    /// J1 courtyard-flush on the bottom edge of a finished outline, which is
+    /// where the placement rules leave it, then seated.
+    fn seated_j1(
+        hole_at: Option<(f64, f64)>,
+        fixed: impl Fn(ComponentId) -> std::collections::HashSet<ComponentId>,
+    ) -> (i64, i64) {
+        let board = mechanical_board(MID_MOUNT, hole_at.is_some());
+        let mut placement = mechanical_placement(&board);
+        placement.board_outline.max.y_nm = mm_to_nm(20.0);
+        if let Some((x, y)) = hole_at {
+            placement.components[2].center = Point::new(mm_to_nm(x), mm_to_nm(y));
+        }
+        let before = placement.clone();
+        floorplan::seat_connectors(&board, &mut placement, &fixed(before.components[0].id));
+        assert_eq!(placement.board_outline, before.board_outline);
+        assert_eq!(placement.components[1..], before.components[1..]);
+        (
+            before.components[0].center.y_nm,
+            placement.components[0].center.y_nm,
+        )
+    }
+
+    /// The plane starts 0.25 mm inside the edge and has to hang 0.6 mm past
+    /// it. A corner hole beside the connector does not hold it back.
+    #[test]
+    fn seating_slides_a_recessed_connector_out_to_its_plane() {
+        for hole in [None, Some((25.0, 16.5))] {
+            let (before, after) = seated_j1(hole, |_| std::collections::HashSet::new());
+            assert_eq!(after - before, mm_to_nm(0.85), "hole {hole:?}");
+        }
+    }
+
+    #[test]
+    fn seating_leaves_a_connector_the_author_placed_or_a_part_blocks() {
+        let (before, after) = seated_j1(None, |j1| std::collections::HashSet::from([j1]));
+        assert_eq!(after, before, "positioned by a sidecar");
+        // The hole's keepout starts 0.5 mm below the connector's courtyard.
+        let (before, after) = seated_j1(Some((10.0, 23.5)), |_| std::collections::HashSet::new());
+        assert_eq!(after, before, "blocked by the hole");
+    }
+
+    /// A connector is drilled through, so a bottom part under the footprint it
+    /// would slide onto blocks the seat as a top part does.
+    #[test]
+    fn seating_is_blocked_by_a_part_on_the_other_side() {
+        let board = mechanical_board(MID_MOUNT, false);
+        let mut placement = mechanical_placement(&board);
+        // The edge is 1.5 mm past J1's courtyard, so the seat is 2.35 mm out,
+        // over R1 just behind the courtyard.
+        placement.board_outline.max.y_nm = mm_to_nm(21.5);
+        placement.components[1].center = Point::new(mm_to_nm(10.0), mm_to_nm(20.7));
+        let before = placement.clone();
+        floorplan::seat_connectors(&board, &mut placement, &std::collections::HashSet::new());
+        assert_eq!(placement, before, "slid on top of R1");
+        placement.components[1].layer = Layer::Bottom;
+        floorplan::seat_connectors(&board, &mut placement, &std::collections::HashSet::new());
+        assert_eq!(
+            placement.components[0], before.components[0],
+            "slid over R1 on the bottom"
+        );
+        placement.components[1].center = Point::new(mm_to_nm(25.0), mm_to_nm(5.0));
+        floorplan::seat_connectors(&board, &mut placement, &std::collections::HashSet::new());
+        assert_eq!(
+            placement.components[0].center.y_nm - before.components[0].center.y_nm,
+            mm_to_nm(2.35),
+            "with R1 away the connector seats"
+        );
+    }
+
+    /// Compression used to stop a wall at a part's courtyard, 0.25 mm from its
+    /// pads, which fails the fab's 0.3 mm copper-to-edge rule.
+    #[test]
+    fn compression_keeps_copper_clear_of_the_edge() {
+        let board = load_board("../../fixtures/designs/component_cap_only.synth");
+        let mut placement = place(&board).expect("place");
+        let cap = placement.components[0];
+        let component = board.component(cap.id).expect("C1");
+        let courtyard = sidecar_courtyard_rect(&board, component, &cap);
+        let slack = mm_to_nm(6.0);
+        placement.board_outline = courtyard;
+        placement.board_outline.max.x_nm += slack;
+
+        compress_outline(&board, &mut placement);
+
+        let edge = placement.board_outline.max.x_nm;
+        assert!(edge < courtyard.max.x_nm + slack, "the wall moved in");
+        let copper = exported_pad_bounds(component, &placement.components[0]).expect("pads");
+        let gap = nm_to_mm(edge - copper.max.x_nm);
+        assert!(
+            gap >= COPPER_EDGE_CLEARANCE_MM,
+            "copper ended {gap:.2} mm from the edge"
+        );
     }
 
     /// When the courtyard-flush edge already puts the plane in range the
