@@ -44,10 +44,12 @@ pub const CODE: &str = "W-SYNTH-DRC-029";
 
 /// The shortest run of a trace with no reference copper under it that counts
 /// as a gap, in nanometres. A pour clears its own pads and vias, so a trace
-/// passing over one of those clearances is uncovered for a fraction of a
-/// millimetre; a split, a slot, or the pour edge leaves a run at least this
-/// long. 0.15 mm.
-const MIN_GAP_NM: i64 = 150_000;
+/// passing beside one of those clearances is uncovered for a fraction of a
+/// millimetre: the antipad clips traced on the corpus measured 0.15-0.18 mm.
+/// A split, a slot, or the pour edge leaves a run at least this long. 0.30 mm.
+/// Below it a run is in the same class as a pour clearance and is not reported;
+/// 0.20 mm is therefore quiet (see the `plane_split` tests).
+const MIN_GAP_NM: i64 = 300_000;
 
 /// Spacing between coverage probes along a trace, in nanometres.
 const PROBE_STEP_NM: i64 = 50_000;
@@ -725,7 +727,23 @@ mod tests {
     }
 
     #[test]
-    fn a_trace_over_a_zero_point_two_mm_slot_warns_with_its_length() {
+    fn a_trace_over_a_zero_point_one_mm_gap_is_quiet() {
+        let pcb = pcb(
+            FOUR_LAYERS,
+            &slotted_zone("In1.Cu", 2, "GND", 0.1),
+            &segment(1, "F.Cu", (5.0, 10.0), (15.0, 10.0)),
+        );
+
+        let findings = check_plane_split(&board(), &pcb);
+
+        assert!(findings.violations.is_empty(), "{findings:?}");
+    }
+
+    #[test]
+    fn a_trace_over_a_zero_point_two_mm_gap_is_quiet() {
+        // Below the 0.30 mm threshold a run cannot be told apart from the
+        // pour's clearance around a via or pad; the corpus's antipad clips
+        // measured 0.15-0.18 mm. See MIN_GAP_NM.
         let pcb = pcb(
             FOUR_LAYERS,
             &slotted_zone("In1.Cu", 2, "GND", 0.2),
@@ -734,9 +752,43 @@ mod tests {
 
         let findings = check_plane_split(&board(), &pcb);
 
+        assert!(findings.violations.is_empty(), "{findings:?}");
+    }
+
+    #[test]
+    fn a_via_antipad_clip_is_quiet() {
+        // A trace skirting a 0.6 mm via's antipad is fully uncovered for
+        // 0.16 mm of its length: the same clearance class as a pour that
+        // clears a pad, not a plane split across the trace.
+        let zones = format!(
+            "{}\n{}",
+            slotted_zone("In1.Cu", 2, "GND", 0.16),
+            r#"(via (at 10 10) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 2))"#
+        );
+        let pcb = pcb(
+            FOUR_LAYERS,
+            &zones,
+            &segment(1, "F.Cu", (5.0, 10.0), (15.0, 10.0)),
+        );
+
+        let findings = check_plane_split(&board(), &pcb);
+
+        assert!(findings.violations.is_empty(), "{findings:?}");
+    }
+
+    #[test]
+    fn a_trace_over_a_zero_point_three_mm_slot_warns_with_its_length() {
+        let pcb = pcb(
+            FOUR_LAYERS,
+            &slotted_zone("In1.Cu", 2, "GND", 0.32),
+            &segment(1, "F.Cu", (5.0, 10.0), (15.0, 10.0)),
+        );
+
+        let findings = check_plane_split(&board(), &pcb);
+
         let violation = gap(&findings);
         assert!(violation.message.contains("net `SIG`"), "{violation:?}");
-        assert!(violation.message.contains("0.20 mm"), "{violation:?}");
+        assert!(violation.message.contains("0.32 mm"), "{violation:?}");
         assert!(
             violation.message.contains("no GND copper on In1.Cu"),
             "{violation:?}"
@@ -764,7 +816,7 @@ mod tests {
 
         let slotted = pcb(
             FOUR_LAYERS,
-            &slotted_zone("In1.Cu", 3, "+3V3", 0.2),
+            &slotted_zone("In1.Cu", 3, "+3V3", 0.32),
             &segment(1, "F.Cu", (5.0, 10.0), (15.0, 10.0)),
         );
         let findings = check_plane_split(&board, &slotted);
@@ -832,7 +884,7 @@ mod tests {
 
         let slotted = pcb(
             FOUR_LAYERS,
-            &slotted_zone("In2.Cu", 2, "GND", 0.2),
+            &slotted_zone("In2.Cu", 2, "GND", 0.32),
             &segment(1, "B.Cu", (5.0, 10.0), (15.0, 10.0)),
         );
         let findings = check_plane_split(&board, &slotted);
