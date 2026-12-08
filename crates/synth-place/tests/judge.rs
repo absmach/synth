@@ -183,7 +183,8 @@ fn a_header_turned_out_of_the_row_fails_header_alignment() {
         .iter_mut()
         .find(|part| part.id == header.id)
         .expect("J_ESC is placed");
-    placed.rotation = if placed.rotation == synth_geometry::Rotation::Ninety {
+    // A quarter turn; a half turn would leave it along the row.
+    placed.rotation = if placed.rotation.swaps_extents() {
         synth_geometry::Rotation::Zero
     } else {
         synth_geometry::Rotation::Ninety

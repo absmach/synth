@@ -64,12 +64,12 @@
     "distinct_texts": 243
   },
   "secure_tracker": {
-    "sha256": "2ab1d5a13407ae7e341b4e01d7ce976fcd0f794d40d97810958d2a9f6d6bf307",
-    "width": "419.9890mm",
-    "height": "297.0022mm",
-    "paths": 31230,
-    "texts": 814,
-    "distinct_texts": 464
+    "sha256": "9c3b28dd17286a974b211a9b5b18d20e81fa7f1d86a2ae4c7d0e03d229b43caa",
+    "width": "594.0044mm",
+    "height": "419.9890mm",
+    "paths": 31311,
+    "texts": 824,
+    "distinct_texts": 474
   },
   "sensor_logger": {
     "sha256": "e28f9275d624b70e587bb1ddda06a83a2022d7473083bd10cec3856c20406278",

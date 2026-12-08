@@ -1464,14 +1464,18 @@ fn mating_reach(
 }
 
 /// The side a wired connector with no hint docks on, and its reach: the side
-/// it sticks out of the body most.
+/// it sticks out of `others`, every other part, most. The other connectors
+/// count too. A connector level with the circuit on its own edge can reach a
+/// little past it towards a wall that another connector holds further out;
+/// measured against the circuit alone it was taken to dock there, and its rim
+/// then pushed its real edge away from it.
 fn docked_side_and_reach(
     board: &Board,
     component: &synth_ir::Component,
     placed: &ComponentPlacement,
-    body: Option<Rect>,
+    others: Option<Rect>,
 ) -> Option<(usize, [i64; 4])> {
-    let body = body?;
+    let others = others?;
     let real = sidecar_courtyard_rect(board, component, placed);
     let copper = exported_pad_bounds(component, placed).unwrap_or(real);
     let flush = mating_reach(component, placed, real, copper);
@@ -1482,10 +1486,10 @@ fn docked_side_and_reach(
         flush.max.y_nm,
     ];
     let reaches = [
-        body.min.x_nm - real.min.x_nm,
-        body.min.y_nm - real.min.y_nm,
-        real.max.x_nm - body.max.x_nm,
-        real.max.y_nm - body.max.y_nm,
+        others.min.x_nm - real.min.x_nm,
+        others.min.y_nm - real.min.y_nm,
+        real.max.x_nm - others.max.x_nm,
+        real.max.y_nm - others.max.y_nm,
     ];
     let side = (0..4).max_by_key(|&side| reaches[side])?;
     Some((side, flush))
@@ -1585,6 +1589,12 @@ fn outline_with_flush_connectors(
             ))
         })
         .collect();
+    let union = |a: Rect, b: Rect| {
+        Rect::new(
+            Point::new(a.min.x_nm.min(b.min.x_nm), a.min.y_nm.min(b.min.y_nm)),
+            Point::new(a.max.x_nm.max(b.max.x_nm), a.max.y_nm.max(b.max.y_nm)),
+        )
+    };
     // The body is the circuit the connectors dock around. A board feature (a
     // corner mounting hole, a fiducial) sits wherever the outline's corners
     // are, so counting it made a connector look as if it did not reach its
@@ -1597,12 +1607,7 @@ fn outline_with_flush_connectors(
             !is_flush(component) && !synth_layout::is_board_feature_kind(&component.kind)
         })
         .map(|(_, _, rect, _)| *rect)
-        .reduce(|a, b| {
-            Rect::new(
-                Point::new(a.min.x_nm.min(b.min.x_nm), a.min.y_nm.min(b.min.y_nm)),
-                Point::new(a.max.x_nm.max(b.max.x_nm), a.max.y_nm.max(b.max.y_nm)),
-            )
-        });
+        .reduce(union);
     // The flush line each hard-hinted connector fixes on its edge, merged
     // across the connectors that share one: edges 0/1 keep the smallest
     // (furthest out) minimum, edges 2/3 the largest maximum. Every other
@@ -1713,7 +1718,14 @@ fn outline_with_flush_connectors(
         } else if is_flush(component) {
             // A wired connector with no hint still docks flush: no hint names
             // its edge, so take the side it sticks out of most.
-            if let Some((side, flush)) = docked_side_and_reach(board, component, placed, body) {
+            let others = parts
+                .iter()
+                .filter(|(other, _, _, _)| {
+                    other.id != component.id && !synth_layout::is_board_feature_kind(&other.kind)
+                })
+                .map(|(_, _, rect, _)| *rect)
+                .reduce(union);
+            if let Some((side, flush)) = docked_side_and_reach(board, component, placed, others) {
                 reach[side] = flush[side];
             }
         } else {
@@ -11018,6 +11030,14 @@ pub fn repack_interior(
     }
     let mut candidate = keep_unless_worse(board, original.clone(), placement);
     candidate = squeeze_passive_band(board, candidate, &sizes, &spaced, &movable);
+    // The moves above were measured between part centres. The wires run between
+    // pads, and there a move can come out a little longer.
+    let pads = build_pad_offset_lookup(board);
+    if hpwl_total(board, &candidate.components, &pads)
+        > hpwl_total(board, &original.components, &pads)
+    {
+        return original;
+    }
     keep_unless_worse(board, original, candidate)
 }
 
