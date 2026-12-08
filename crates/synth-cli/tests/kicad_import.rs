@@ -4,8 +4,10 @@
 //! surfaces over one import. They must report the same thing: same parts,
 //! same counts, same files.
 
+#[path = "support/registry_isolation.rs"]
+mod registry_isolation;
+
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -41,7 +43,7 @@ fn the_cli_and_the_mcp_tool_agree_when_a_schematic_is_given() {
     let cli_out = scratch("grouped_cli");
     let mcp_out = scratch("grouped_mcp");
 
-    let output = Command::new(env!("CARGO_BIN_EXE_synth"))
+    let output = registry_isolation::synth()
         .args(["import", "kicad"])
         .arg(&board)
         .arg("--sch")
@@ -91,7 +93,7 @@ fn the_cli_and_the_mcp_tool_report_the_same_import() {
     let cli_out = scratch("import_cli");
     let mcp_out = scratch("import_mcp");
 
-    let output = Command::new(env!("CARGO_BIN_EXE_synth"))
+    let output = registry_isolation::synth()
         .args(["import", "kicad"])
         .arg(&board)
         .arg("--out")
