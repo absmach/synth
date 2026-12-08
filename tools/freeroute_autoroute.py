@@ -14,16 +14,20 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 from pathlib import Path
 
 import pcbnew
+
+from import_freerouting_ses_text import MIN_TRACK_MM, thin_track_count
 
 
 def _top_level_netclass_blocks(text: str) -> list[str]:
@@ -507,6 +511,209 @@ def _append_vias(board_path: str, board, added) -> None:
     )
 
 
+# Routing again has to fit in the caller's wall-clock budget (1200 s unless it
+# sets another) next to the first route, so a slow board is not routed again.
+REROUTES = 3
+REROUTE_MAX_SPENT_S = 180
+# A second route that takes far longer than the first is not converging.
+REROUTE_SLOWDOWN = 2
+REROUTE_MIN_TIMEOUT_S = 60
+# What FreeRouting narrows a track to where it does not fit.
+NECK_RATIO = 0.75
+FAN_OUT_WIDTH_MM = 0.2
+
+
+def unrouted_count(output: str) -> int | None:
+    """Connections FreeRouting's last score line leaves open, if it has one."""
+    counts = re.findall(r"final score: [^(]*\((\d+) unrouted", output)
+    return int(counts[-1]) if counts else None
+
+
+def widen_thin_tracks(dsn_text: str) -> str:
+    """The DSN with no track width that falls under the fab's minimum when narrowed.
+
+    Where a track does not fit, FreeRouting narrows a piece of it to 3/4 and
+    keeps the clearance for that width; no setting turns this off. A track
+    already at the fab's minimum then goes below it. The import widens it back,
+    which leaves it too near its neighbour.
+    """
+    least_um = math.ceil(MIN_TRACK_MM * 1000 / NECK_RATIO)
+    return re.sub(
+        r"\(width (\d+(?:\.\d+)?)\)",
+        lambda match: f"(width {least_um})"
+        if float(match[1]) < least_um
+        else match[0],
+        dsn_text,
+    )
+
+
+def _pad_name(pad) -> str:
+    return f"{pad.GetParentFootprint().GetReference()}.{pad.GetNumber()}"
+
+
+_VOLTAGE_RULE = re.compile(
+    r"\(constraint clearance \(min ([\d.]+)mm\)\)\s*"
+    r"""\(condition "A\.NetName == '([^']*)'(?: && B\.NetName == '([^']*)')?"""
+)
+_DSN_NAME = r'(?:"[^"]*"|[^\s()"]+)'
+_DSN_CLASS = re.compile(
+    rf"[ \t]*\(class ({_DSN_NAME})((?:\s+{_DSN_NAME})*)"
+    r"(\s*\(circuit.*?\(clearance )([\d.]+)(\)\s*\)\s*\)[ \t]*\n?)",
+    re.S,
+)
+
+
+def rule_clearances(rules: str) -> dict[str, float]:
+    """The copper clearance in mm each net needs by the board's `.kicad_dru`.
+
+    Two nets are held apart by the larger of their values, so a rule for a pair
+    only raises the net that already needs more.
+    """
+    found = [(float(mm), a, b) for mm, a, b in _VOLTAGE_RULE.findall(rules)]
+    needs: dict[str, float] = {}
+    for mm, net, other in found:
+        if not other:
+            needs[net] = max(mm, needs.get(net, 0))
+    for mm, net, other in found:
+        if other and max(needs.get(net, 0), needs.get(other, 0)) < mm:
+            needs[max((net, other), key=lambda name: needs.get(name, 0))] = mm
+    return needs
+
+
+def apply_clearances(dsn_text: str, needs: dict[str, float]) -> str:
+    """The DSN with each net of `needs` in a class that keeps its clearance.
+
+    KiCad's DSN export knows the net classes but not the custom rules. The
+    router holds two classes apart by the larger of their clearances.
+    """
+    # A quote in a net name is `?` in a rule.
+    patterns = [
+        (re.compile(re.escape(name).replace(r"\?", ".")), mm * 1000)
+        for name, mm in needs.items()
+    ]
+
+    def split(block: re.Match) -> str:
+        name, nets, middle, clearance, tail = block.groups()
+        members: dict[float, list[str]] = {float(clearance): []}
+        for net in re.findall(_DSN_NAME, nets):
+            need = max(
+                (um for p, um in patterns if p.fullmatch(net.strip('"'))), default=0
+            )
+            members.setdefault(max(need, float(clearance)), []).append(net)
+        if len(members) == 1:
+            return block[0]
+        return "".join(
+            f"    (class {name if um == float(clearance) else _wider_name(name, um)}"
+            + "".join(f"\n      {net}" for net in names)
+            + f"{middle}{um:g}{tail}"
+            for um, names in members.items()
+        )
+
+    return _DSN_CLASS.sub(split, dsn_text)
+
+
+def _wider_name(name: str, um: float) -> str:
+    plain = name.strip('"')
+    return f'"{plain}_{um:g}um"'
+
+
+def export_dsn(board, dsn: str, needs: dict[str, float]) -> bool:
+    if not pcbnew.ExportSpecctraDSN(board, dsn):
+        return False
+    path = Path(dsn)
+    path.write_text(apply_clearances(path.read_text(), needs))
+    return True
+
+
+def cut_off_pads(board_path: str) -> list[str]:
+    """The pads, as `U2.8`, on a pour piece that is cut off from its net."""
+    board = pcbnew.LoadBoard(board_path)
+    pads = [pad for pad in board.GetPads() if pad.IsOnCopperLayer()]
+    return sorted(
+        {
+            _pad_name(pad)
+            for _net, _layer, _piece, on_piece in _floating_pieces(
+                board, all_tracks(board), pads
+            )
+            for pad in on_piece
+        }
+    )
+
+
+def _fan_out_spot(piece, tracks, pads, pad):
+    """The nearest spot for a via that a straight track from `pad` reaches."""
+    net = pad.GetNetCode()
+    layer = pad.GetLayer()
+    start = pad.GetPosition()
+    inner = pcbnew.SHAPE_POLY_SET(piece)
+    inner.Deflate(
+        _mm(STITCH_ROOMS_MM[-1]),
+        pcbnew.CORNER_STRATEGY_ROUND_ALL_CORNERS,
+        _mm(STITCH_DEFLATE_ERROR_MM),
+    )
+    others = [
+        item.GetEffectiveShape(layer)
+        for item in [*tracks, *pads]
+        if item.GetNetCode() != net and item.IsOnLayer(layer)
+    ]
+    for dx, dy in _STITCH_OFFSETS:
+        point = pcbnew.VECTOR2I(
+            start.x + _mm(dx * STITCH_STEP_MM), start.y + _mm(dy * STITCH_STEP_MM)
+        )
+        if (
+            not inner.PointInside(point)
+            or not _near_pad(pad, layer, point, _mm(STITCH_TIE_MM))
+            or _inside_pad_disc(pads, net, point)
+            or not _via_fits(tracks, pads, net, point)
+        ):
+            continue
+        stub = pcbnew.SHAPE_SEGMENT(start, point, _mm(FAN_OUT_WIDTH_MM))
+        if not any(shape.Collide(stub, _mm(STITCH_CLEARANCE_MM)) for shape in others):
+            return point
+    return None
+
+
+def fan_out_poured_pads(board, names) -> int:
+    """Give the poured pads `names` a track and a via each before routing.
+
+    The router counts a pad on a pour as connected and may then run tracks all
+    round it, which cuts its piece of pour off with no room left for a via.
+    Copper laid first keeps the way out open. Returns the number of pads done.
+    """
+    pads = [pad for pad in board.GetPads() if pad.IsOnCopperLayer()]
+    tracks = all_tracks(board)
+    pcbnew.ZONE_FILLER(board).Fill(board.Zones())
+    done = 0
+    for zone in board.Zones():
+        layer = zone.GetFirstLayer()
+        if layer not in (pcbnew.F_Cu, pcbnew.B_Cu):
+            continue
+        net = zone.GetNetCode()
+        for piece in _fragments(zone.GetFilledPolysList(layer)):
+            for pad in pads:
+                if (
+                    _pad_name(pad) not in names
+                    or pad.GetNetCode() != net
+                    or pad.GetAttribute() != pcbnew.PAD_ATTRIB_SMD
+                    or not pad.IsOnLayer(layer)
+                    or not piece.PointInside(pad.GetPosition())
+                ):
+                    continue
+                point = _fan_out_spot(piece, tracks, pads, pad)
+                if point is None:
+                    continue
+                stub = pcbnew.PCB_TRACK(board)
+                stub.SetStart(pad.GetPosition())
+                stub.SetEnd(point)
+                stub.SetWidth(_mm(FAN_OUT_WIDTH_MM))
+                stub.SetLayer(layer)
+                stub.SetNetCode(net)
+                board.Add(stub)
+                tracks += [stub, _add_via(board, net, point)]
+                done += 1
+    return done
+
+
 def java_version(java: str) -> str | None:
     """First line of the interpreter's version banner, if it answers."""
     try:
@@ -625,7 +832,11 @@ def main() -> int:
         # KiCad's SES importer can discard named netclasses. Keep the source
         # settings alive and restore them after import so the routed board is
         # checked with the same Power/RF constraints as the exported board.
-        if not pcbnew.ExportSpecctraDSN(export_board, dsn):
+        source = Path(args.input_board)
+        stem = source.name.removesuffix(".kicad_pcb").removesuffix(".synth")
+        rules = source.with_name(f"{stem}.kicad_dru")
+        needs = rule_clearances(rules.read_text()) if rules.exists() else {}
+        if not export_dsn(export_board, dsn, needs):
             write_report(router=engine, error="dsn_export_failed")
             raise SystemExit("KiCad Specctra DSN export failed")
 
@@ -674,7 +885,11 @@ def main() -> int:
                     "--router.copper_to_edge_clearance_um="
                     f"{args.copper_to_edge_clearance_um}"
                 )
+        started = time.monotonic()
         completed = subprocess.run(command, capture_output=True, text=True)
+        reroute_timeout_s = max(
+            REROUTE_MIN_TIMEOUT_S, REROUTE_SLOWDOWN * (time.monotonic() - started)
+        )
         if completed.returncode != 0:
             write_report(
                 router=engine,
@@ -721,24 +936,94 @@ def main() -> int:
         # records before adding the SES records, so the original source file
         # remains a suitable merge base even when the DSN was exported from a
         # copper-free duplicate.
-        merge_input = args.input_board
-        merger = os.path.join(
-            os.path.dirname(__file__), "import_freerouting_ses_text.py"
-        )
-        subprocess.run(
-            [sys.executable, merger, merge_input, ses, args.output_board],
-            check=True,
-        )
+        def finish(ses_path: str, output: str, report: str) -> dict:
+            """Import a SES result, stitch its pours and return the report."""
+            here = os.path.dirname(__file__)
+            merger = os.path.join(here, "import_freerouting_ses_text.py")
+            subprocess.run(
+                [sys.executable, merger, args.input_board, ses_path, output],
+                check=True,
+            )
+            postprocess = [
+                sys.executable,
+                os.path.join(here, "freeroute_postprocess.py"),
+                output,
+                "--report",
+                report,
+            ]
+            if args.allow_via_in_pad:
+                postprocess.append("--allow-via-in-pad")
+            subprocess.run(postprocess, check=True)
+            return json.loads(Path(report).read_text())
 
-        postprocess = os.path.join(
-            os.path.dirname(__file__), "freeroute_postprocess.py"
-        )
-        command = [sys.executable, postprocess, args.output_board]
-        if args.allow_via_in_pad:
-            command.append("--allow-via-in-pad")
-        if args.report:
-            command.extend(["--report", args.report])
-        subprocess.run(command, check=True)
+        report_path = os.path.join(work, "report.json")
+        report = finish(ses, args.output_board, report_path)
+
+        def faults(ses_path: str, stitched: dict) -> tuple[int, list[str]]:
+            """The number of tracks that are too thin, and the pads cut off."""
+            thin = thin_track_count(Path(ses_path).read_text())
+            return thin, stitched.get("cut_off_pads", [])
+
+        # A fault the import cannot repair has its cause taken away and the
+        # board is routed again. The new result is taken only when it has fewer
+        # faults and leaves no more connections open.
+        notes = []
+        best = latest = faults(ses, report)
+        best_open = unrouted_count(completed.stdout)
+        widen, fan_out = False, set()
+        for attempt in range(REROUTES if args.jar else 0):
+            if not any(best) or time.monotonic() - started > REROUTE_MAX_SPENT_S:
+                break
+            # One change at a time: each takes room from the router, and the
+            # first is often enough.
+            added = set(latest[1]) - fan_out
+            if added:
+                fan_out |= added
+                fan_out_poured_pads(export_board, added)
+            elif latest[0] and not widen:
+                widen = True
+            else:
+                break
+            if not export_dsn(export_board, dsn, needs):
+                break
+            if widen:
+                Path(dsn).write_text(widen_thin_tracks(Path(dsn).read_text()))
+            os.remove(ses)
+            os.makedirs(data, exist_ok=True)
+            try:
+                again = subprocess.run(
+                    command, capture_output=True, text=True, timeout=reroute_timeout_s
+                )
+            except subprocess.TimeoutExpired:
+                notes.append(f"routing again took over {reroute_timeout_s:.0f} s, stopped")
+                print(notes[-1], flush=True)
+                break
+            if again.returncode != 0 or not os.path.exists(ses):
+                break
+            retry_board = os.path.join(work, f"retry-{attempt}.kicad_pcb")
+            retry_report = finish(ses, retry_board, report_path)
+            latest, still_open = faults(ses, retry_report), unrouted_count(again.stdout)
+            better = (
+                still_open is not None
+                and (best_open is None or still_open <= best_open)
+                and latest[0] + len(latest[1]) < best[0] + len(best[1])
+            )
+            notes.append(
+                f"routed again{' from wider tracks' if widen else ''}"
+                f"{' with ground vias laid first at ' + ', '.join(sorted(fan_out)) if fan_out else ''}"
+                f": {still_open} open (was {best_open}), "
+                f"{latest[0] + len(latest[1])} fault(s) (was {best[0] + len(best[1])}), "
+                f"{'taken' if better else 'not taken'}"
+            )
+            print(notes[-1], flush=True)
+            if better:
+                best, best_open, report = latest, still_open, retry_report
+                shutil.copyfile(retry_board, args.output_board)
+                if args.ses_output:
+                    shutil.copyfile(ses, args.ses_output)
+                sys.stdout.write(again.stdout)
+        report["notes"] = [*report.get("notes", []), *notes]
+        write_report(**report)
     return 0
 
 

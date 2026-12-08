@@ -48,6 +48,20 @@ def run_importer(directory: Path, name: str, board_text: str = BOARD) -> str:
     return out.read_text()
 
 
+class ViaSize(unittest.TestCase):
+    def test_a_via_keeps_the_size_it_was_routed_with(self):
+        # Every via but the 0.8 mm one was written as 0.6 mm. A dense board
+        # routed with 0.46 mm vias came out with 89 clearance errors.
+        for name, size in (
+            ("Via[0-5]_460:200_um", ("0.46", "0.2")),
+            ("Via[0-1]_600:300_um", ("0.6", "0.3")),
+            ("Via[0-1]_800:400_um", ("0.8", "0.4")),
+        ):
+            self.assertEqual(importer.via_size(name), size)
+        with self.assertRaises(SystemExit):
+            importer.via_size("Via")
+
+
 class FractionalCoordinates(unittest.TestCase):
     def test_a_fractional_ses_unit_is_read_rather_than_rejected(self):
         # FreeRouting 2.5.0 and later can place a wire point on half a SES
