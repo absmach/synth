@@ -293,11 +293,19 @@ pub fn placement_candidates(
     let margins = [relative_margin(-1.0), relative_margin(1.0)];
     let mut candidates = Vec::new();
     let mut first_error = None;
+    // Every candidate is seated as the export seats its own, so the one the
+    // router picks ships with its connectors where the route-free export would
+    // put them.
+    let fixed = sidecar_parts(board, sidecars.placement_path());
+    let seated = |mut placement: synth_place::Placement| {
+        synth_place::floorplan::seat_connectors(board, &mut placement, &fixed);
+        placement
+    };
     // The export winner is the smallest placement the route-free path would
     // ship. Offer it to the router first: if routing ties, the smaller board
     // wins instead of a route-loop-only arrangement the export never saw.
     match place_for_export_default(board, sidecars.placement_path()) {
-        Ok(export) => candidates.push(export),
+        Ok(export) => candidates.push(seated(export)),
         Err(error) => {
             eprintln!("warning: export winner solve failed: {error}");
             first_error = Some(error);
@@ -313,6 +321,7 @@ pub fn placement_candidates(
     )
     .map_err(|source| ExportError::Placement { source })?
     {
+        let candidate = seated(candidate);
         if !candidates.contains(&candidate) {
             candidates.push(candidate);
         }
@@ -342,6 +351,7 @@ pub fn repacked_placement_candidates(
     for candidate in candidates {
         let mut candidate = synth_place::repack_interior(board, candidate, &frozen);
         synth_place::finish_outline(board, &mut candidate);
+        synth_place::floorplan::seat_connectors(board, &mut candidate, &frozen);
         if !repacked.contains(&candidate) {
             repacked.push(candidate);
         }

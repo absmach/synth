@@ -12028,6 +12028,34 @@ mod tests {
         assert_eq!(after, before, "blocked by the hole");
     }
 
+    /// A connector is drilled through, so a bottom part under the footprint it
+    /// would slide onto blocks the seat as a top part does.
+    #[test]
+    fn seating_is_blocked_by_a_part_on_the_other_side() {
+        let board = mechanical_board(MID_MOUNT, false);
+        let mut placement = mechanical_placement(&board);
+        // The edge is 1.5 mm past J1's courtyard, so the seat is 2.35 mm out,
+        // over R1 just behind the courtyard.
+        placement.board_outline.max.y_nm = mm_to_nm(21.5);
+        placement.components[1].center = Point::new(mm_to_nm(10.0), mm_to_nm(20.7));
+        let before = placement.clone();
+        floorplan::seat_connectors(&board, &mut placement, &std::collections::HashSet::new());
+        assert_eq!(placement, before, "slid on top of R1");
+        placement.components[1].layer = Layer::Bottom;
+        floorplan::seat_connectors(&board, &mut placement, &std::collections::HashSet::new());
+        assert_eq!(
+            placement.components[0], before.components[0],
+            "slid over R1 on the bottom"
+        );
+        placement.components[1].center = Point::new(mm_to_nm(25.0), mm_to_nm(5.0));
+        floorplan::seat_connectors(&board, &mut placement, &std::collections::HashSet::new());
+        assert_eq!(
+            placement.components[0].center.y_nm - before.components[0].center.y_nm,
+            mm_to_nm(2.35),
+            "with R1 away the connector seats"
+        );
+    }
+
     /// Compression used to stop a wall at a part's courtyard, 0.25 mm from its
     /// pads, which fails the fab's 0.3 mm copper-to-edge rule.
     #[test]

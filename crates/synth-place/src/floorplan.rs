@@ -350,9 +350,13 @@ pub fn seat_connectors<S: std::hash::BuildHasher>(
                 BoardEdge::Right => outline.max.x_nm - copper.max.x_nm >= clearance,
             });
         let courtyard = crate::sidecar_courtyard_rect(board, component, &seated);
+        // A connector is drilled through, so a part on the other side under
+        // its new footprint blocks the move as one on its own side does.
         let blocked = placement.components.iter().any(|other| {
             other.id != id
-                && other.layer == seated.layer
+                && (other.layer == seated.layer
+                    || crate::occupies_both_sides(board, &seated)
+                    || crate::occupies_both_sides(board, other))
                 && board.component(other.id).is_some_and(|other_component| {
                     courtyard.intersects(&crate::sidecar_courtyard_rect(
                         board,
