@@ -4171,6 +4171,7 @@ fn routed_signal_integrity(board: &synth_ir::Board, pcb_path: &Path) -> Vec<synt
     violations.extend(synth_drc::voltage_clearance::check_voltage_clearance(
         board, &routed, &profile,
     ));
+    violations.extend(synth_drc::plane_split::check_plane_split(board, &routed).violations);
     violations
 }
 

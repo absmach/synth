@@ -7168,6 +7168,13 @@ fn synth_drc_on_routed(
     violations.extend(synth_drc::voltage_clearance::check_voltage_clearance(
         board, &routed, profile,
     ));
+    // Reference-plane continuity reads the poured copper, which only the board
+    // file has; a plane layer beside each signal is what it measures.
+    let plane = synth_drc::plane_split::check_plane_split(board, &routed);
+    for note in plane.notes {
+        info!("{note}");
+    }
+    violations.extend(plane.violations);
     violations
 }
 

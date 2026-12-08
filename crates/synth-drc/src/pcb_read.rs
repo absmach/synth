@@ -1013,6 +1013,30 @@ fn zone_fill_enabled(zone: &Node) -> bool {
     }
 }
 
+/// Read the copper layers the board declares as planes.
+///
+/// KiCad writes each copper layer as `(id "name" type)`; a plane is `power`.
+/// `pcbnew` offers `power` and `mixed` for a plane, and the exporter writes
+/// `power` for the inner layers it pours. A `mixed` layer is a signal layer
+/// with a pour, not a reference plane.
+fn plane_layers(root: &Node) -> Vec<String> {
+    let Some(layers) = root.find("layers") else {
+        return Vec::new();
+    };
+    layers
+        .body()
+        .iter()
+        .filter_map(|entry| {
+            let Node::List(_) = entry else {
+                return None;
+            };
+            let name = entry.body().first().and_then(Node::as_str)?;
+            let kind = entry.body().get(1).and_then(Node::as_str)?;
+            (kind == "power" && name.ends_with(".Cu")).then(|| name.to_string())
+        })
+        .collect()
+}
+
 /// Read a zone's poured copper, keyed by layer.
 ///
 /// KiCad writes one `(filled_polygon (layer "…") (pts …))` per disjoint poured
@@ -1081,6 +1105,11 @@ pub struct PcbBoard {
     pub generator: Option<String>,
     /// Declared layer names in file order.
     pub layers: Vec<String>,
+    /// Copper layers the board declares as planes, from
+    /// `(layers (4 "In1.Cu" power) ...)`, in file order. The declaration is
+    /// what the exporter and pcbnew both write for an inner plane; a signal
+    /// layer that happens to carry a pour is not one.
+    pub plane_layers: Vec<String>,
     /// Net code to net name.
     pub nets: BTreeMap<u32, String>,
     pub footprints: Vec<Footprint>,
@@ -1115,6 +1144,7 @@ impl PcbBoard {
     /// Returns [`PcbParseError`] when the file is not a readable
     /// `kicad_pcb` tree. A malformed candidate is never treated as an
     /// empty one: an empty board passes every "is anything missing?" check.
+    #[allow(clippy::too_many_lines)]
     pub fn parse(text: &str) -> Result<Self, PcbParseError> {
         let root = parse_sexpr(text)?;
         if root.head() != Some("kicad_pcb") {
@@ -1131,6 +1161,7 @@ impl PcbBoard {
             version: root.child_atom("version").map(ToString::to_string),
             generator: root.child_atom("generator").map(ToString::to_string),
             layers: Vec::new(),
+            plane_layers: Vec::new(),
             nets: BTreeMap::new(),
             footprints: Vec::new(),
             segments: Vec::new(),
@@ -1147,6 +1178,7 @@ impl PcbBoard {
         };
 
         board.layers = root.layer_names();
+        board.plane_layers = plane_layers(&root);
 
         // Net codes come from the net table, which is written
         // `(net <code> "<name>")`. Only that shape declares a net; a
