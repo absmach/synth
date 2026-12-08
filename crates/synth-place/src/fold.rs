@@ -1808,10 +1808,15 @@ fn metrics_not_worse(before: &Rows, after: &Rows, allow_usb_move: bool) -> bool 
     } else {
         !went_up(after.usb, before.usb)
     };
+    // Even rows are a matter of looks; a connector inside the board cannot be
+    // plugged in. The pack of a 65-part board seated four of its five
+    // connectors and was refused for its rows, which left all five inside.
+    let aligned_ok = after.dock_failures < before.dock_failures
+        || !went_down(after.alignment.map(|a| a + ALIGN_SLACK), before.alignment);
     usb_ok
         && !went_down(after.dock, before.dock)
         && after.dock_failures <= before.dock_failures
-        && !went_down(after.alignment.map(|a| a + ALIGN_SLACK), before.alignment)
+        && aligned_ok
         && !went_down(after.ring, before.ring)
         && !went_down(after.group_gap, before.group_gap)
         && after.group_failures <= before.group_failures
@@ -2416,6 +2421,17 @@ mod tests {
         assert!(
             !judged_better(&before, &after, true),
             "a USB offset past its limit must reject"
+        );
+        after.usb = Some(0.0);
+        after.alignment = Some(0.7);
+        assert!(
+            judged_better(&before, &after, false),
+            "less even rows must not refuse a fold that seats a connector"
+        );
+        before.dock_failures = 0;
+        assert!(
+            !judged_better(&before, &after, false),
+            "less even rows alone must reject"
         );
     }
 
