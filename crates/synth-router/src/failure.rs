@@ -280,6 +280,10 @@ fn default_remediation(engine: RouterEngine, reason: RouterFailureReason) -> Str
                  unavailable internal router names a different problem"
                     .to_string()
             }
+            RouterEngine::Imported => {
+                "imported copper comes from the project's copper sidecar; no router is involved"
+                    .to_string()
+            }
         },
         RouterFailureReason::JarMissing => {
             "point --freerouting-jar at a readable freerouting JAR (or SYNTH_FREEROUTING_JAR)"

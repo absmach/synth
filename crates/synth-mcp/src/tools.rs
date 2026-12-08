@@ -4230,6 +4230,16 @@ fn execute_export(args: &Value, default_registry: Option<&Path>) -> Result<Value
         })?;
     let out_dir = PathBuf::from(out_dir_str);
 
+    // An imported project carries the board's copper beside its source.
+    // Reading it before the export refuses a bad sidecar before anything
+    // is written.
+    let copper_path = synth_kicad::copper::sidecar_path_for(Path::new(file_name));
+    let copper_sidecar = copper_path
+        .is_file()
+        .then(|| synth_kicad::copper::CopperSidecar::load(&copper_path))
+        .transpose()
+        .map_err(|e| refusal(Some("file_path"), e.to_string()))?;
+
     // Everything up to the export call is validation: a failure there is a
     // refusal, and nothing has been written to `out_dir`.
     let parse = synth_parser::parse(&source, file_name.to_string());
@@ -4407,8 +4417,27 @@ fn execute_export(args: &Value, default_registry: Option<&Path>) -> Result<Value
     request.use_board_diff_pairs(&board);
     let process_warnings = grant_processes(&mut request, &board);
     request.input_hash = sha256_of(&res.pcb_path);
-    request.preserve_baseline().map_err(|f| f.to_string())?;
-    let routing = synth_router::route(&request);
+    let mut copper_report = None;
+    let routing = if let Some(sidecar) = &copper_sidecar {
+        let un_routed = std::fs::read_to_string(&res.pcb_path)
+            .map_err(|e| format!("could not read the exported board back: {e}"))?;
+        let merged = sidecar
+            .merge(&un_routed)
+            .map_err(|e| format!("copper sidecar could not be merged: {e}"))?;
+        request.preserve_baseline().map_err(|f| f.to_string())?;
+        std::fs::write(&res.pcb_path, &merged.text)
+            .map_err(|e| format!("could not write the board with its copper: {e}"))?;
+        if let Ok(written) = crate::outcome::hash_written(&res.pcb_path) {
+            outcome.wrote(written);
+        }
+        copper_report = Some(merged.report);
+        // The copper is the board's own, validated by the same independent
+        // checks a routed candidate faces. No engine runs over it.
+        synth_router::route_imported(&request)
+    } else {
+        request.preserve_baseline().map_err(|f| f.to_string())?;
+        synth_router::route(&request)
+    };
 
     let route_complete = routing.is_fabrication_ready();
     if !route_complete && !allow_incomplete {
@@ -4422,6 +4451,9 @@ fn execute_export(args: &Value, default_registry: Option<&Path>) -> Result<Value
              labelled draft. The un-routed baseline is preserved at {}.",
             request.baseline_path().display()
         ));
+        if let Some(report) = &copper_report {
+            payload["copper"] = serde_json::json!(report);
+        }
         gates.extend(route_gates(&routing, None));
         outcome.fail(
             serde_json::json!({ "item": "routing" }),
@@ -4471,6 +4503,9 @@ fn execute_export(args: &Value, default_registry: Option<&Path>) -> Result<Value
         let mut payload = route_report_payload(&routing);
         payload["signal_integrity"] = serde_json::json!(&signal_integrity.violations);
         payload["signal_integrity_notes"] = serde_json::json!(&signal_integrity.notes);
+        if let Some(report) = &copper_report {
+            payload["copper"] = serde_json::json!(report);
+        }
         payload["hint"] = serde_json::Value::String(format!(
             "The routed board has {si_blocking} blocking signal/power-integrity finding(s). \
              Fix the routing, or set allow_incomplete=true for an explicitly labelled draft."
@@ -4563,6 +4598,9 @@ fn execute_export(args: &Value, default_registry: Option<&Path>) -> Result<Value
     });
     if let Some(search) = placement_search {
         result["placement_search"] = search;
+    }
+    if let Some(report) = &copper_report {
+        result["copper"] = serde_json::json!(report);
     }
     if let Some(notice) = sidecar_migration_notice(file_name) {
         result["sidecar_migration"] = serde_json::json!(notice);
@@ -7776,6 +7814,150 @@ mod import_project_tests {
         assert_eq!(pad_nets(&board), pad_nets(Path::new(pcb)));
     }
 
+    /// Copper is read into the versioned sidecar and merged back on export:
+    /// an unchanged import returns the same tracks, arcs, vias and zones,
+    /// with nothing dropped.
+    #[test]
+    fn an_imported_board_keeps_its_tracks_arcs_vias_and_zones() {
+        let board = fixture("copper.kicad_pcb");
+        let out = scratch("copper");
+        let registry = repo().join("registry/parts");
+        let imported = call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": board.to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("the import should succeed");
+        assert_eq!(imported["status"], "imported", "{imported}");
+        assert_eq!(imported["copper"]["tracks"], 2, "{imported}");
+        assert_eq!(imported["copper"]["arcs"], 1, "{imported}");
+        assert_eq!(imported["copper"]["vias"], 1, "{imported}");
+        assert_eq!(imported["copper"]["zones"], 1, "{imported}");
+        let sidecar = out.join("copper.copper.toml");
+        assert!(sidecar.is_file(), "the copper sidecar is written");
+
+        let exported_dir = scratch("copper_export");
+        let exported = call_tool(
+            "synth_export",
+            &json!({
+                "file_path": out.join("copper.synth").to_str().unwrap(),
+                "out_dir": exported_dir.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+                "allow_incomplete": true,
+            }),
+            None,
+        )
+        .expect("the imported source should export");
+        assert_eq!(exported["copper"]["tracks_kept"], 2, "{exported}");
+        assert_eq!(exported["copper"]["arcs_kept"], 1, "{exported}");
+        assert_eq!(exported["copper"]["vias_kept"], 1, "{exported}");
+        assert_eq!(exported["copper"]["zones_kept"], 1, "{exported}");
+        assert_eq!(exported["copper"]["dropped"], 0, "{exported}");
+
+        let original = parse_board(&board);
+        let round_trip = parse_board(Path::new(
+            exported["pcb_path"].as_str().expect("the board path"),
+        ));
+        let net_of = |board: &PcbBoard, net: Option<u32>| {
+            net.and_then(|code| board.nets.get(&code)).cloned()
+        };
+        assert_eq!(original.segments.len(), round_trip.segments.len());
+        for (before, after) in original.segments.iter().zip(&round_trip.segments) {
+            assert_eq!(
+                (
+                    before.start,
+                    before.end,
+                    before.width_nm,
+                    before.layer.as_str()
+                ),
+                (after.start, after.end, after.width_nm, after.layer.as_str()),
+                "track geometry moved"
+            );
+            assert_eq!(
+                net_of(&original, before.net),
+                net_of(&round_trip, after.net),
+                "track net changed"
+            );
+        }
+
+        assert_eq!(original.arcs.len(), 1, "the fixture carries one arc");
+        assert_eq!(original.arcs.len(), round_trip.arcs.len());
+        for (before, after) in original.arcs.iter().zip(&round_trip.arcs) {
+            assert_eq!(
+                (before.start, before.mid, before.end, before.width_nm),
+                (after.start, after.mid, after.end, after.width_nm),
+                "arc geometry moved"
+            );
+            assert_eq!(before.layers, after.layers, "arc layer changed");
+        }
+
+        assert_eq!(original.vias.len(), 1, "the fixture carries one via");
+        assert_eq!(original.vias.len(), round_trip.vias.len());
+        for (before, after) in original.vias.iter().zip(&round_trip.vias) {
+            assert_eq!(
+                (before.at, before.size_nm, before.drill_nm),
+                (after.at, after.size_nm, after.drill_nm),
+                "via geometry moved"
+            );
+            // The span is kept as written, so a via from the top copper to an
+            // inner layer still reaches that layer.
+            assert_eq!(before.layers, after.layers, "via span changed");
+        }
+
+        assert_eq!(original.zones.len(), 1, "the fixture carries one zone");
+        assert_eq!(original.zones.len(), round_trip.zones.len());
+        for (before, after) in original.zones.iter().zip(&round_trip.zones) {
+            assert_eq!(before.outlines, after.outlines, "zone outline changed");
+            assert_eq!(before.fills, after.fills, "zone fill changed");
+            assert_eq!(
+                net_of(&original, before.net),
+                net_of(&round_trip, after.net),
+                "zone net changed"
+            );
+        }
+    }
+
+    /// A sidecar from a newer Synth is refused with a diagnostic rather than
+    /// merged as though its fields meant what this version means.
+    #[test]
+    fn an_unknown_copper_sidecar_version_is_refused() {
+        let board = fixture("copper.kicad_pcb");
+        let out = scratch("copper_version");
+        let registry = repo().join("registry/parts");
+        call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": board.to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("the import should succeed");
+        let sidecar = out.join("copper.copper.toml");
+        let text = std::fs::read_to_string(&sidecar).expect("the sidecar is written");
+        let text = text.replacen("version = 1", "version = 99", 1);
+        std::fs::write(&sidecar, text).expect("the sidecar is rewritable");
+
+        let error = call_tool(
+            "synth_export",
+            &json!({
+                "file_path": out.join("copper.synth").to_str().unwrap(),
+                "out_dir": scratch("copper_version_export").to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+                "allow_incomplete": true,
+            }),
+            None,
+        )
+        .expect_err("an unknown sidecar version must be refused");
+        assert!(error.contains("E-SYNTH-KICAD-107"), "{error}");
+        assert!(error.contains("99"), "{error}");
+    }
+
     #[test]
     fn an_imported_layout_exports_the_same_positions_rotations_and_sides() {
         let board = fixture("placement.kicad_pcb");
@@ -7986,7 +8168,7 @@ mod import_project_tests {
         // with `_2`, `_3`, … copies of the same part.
         assert_eq!(
             again["files_written"].as_array().unwrap().len(),
-            3,
+            4,
             "{again}"
         );
         let part_files = std::fs::read_dir(&user)

@@ -98,6 +98,10 @@ pub struct ImportReport {
     pub source_path: String,
     /// The placement sidecar written from the imported footprint positions.
     pub placement_sidecar: String,
+    /// The copper sidecar written from the imported tracks, vias and zones.
+    pub copper_sidecar: String,
+    /// What the copper sidecar holds, by kind.
+    pub copper: crate::copper::CopperCounts,
     /// The import report itself.
     pub report_path: String,
     pub files_written: Vec<String>,
@@ -138,6 +142,8 @@ impl ImportReport {
             nets: 0,
             source_path: String::new(),
             placement_sidecar: String::new(),
+            copper_sidecar: String::new(),
+            copper: crate::copper::CopperCounts::default(),
             report_path: String::new(),
             files_written: Vec::new(),
             parts: Vec::new(),
@@ -304,6 +310,26 @@ pub fn import_kicad_project(
         })?;
     report.placement_sidecar = sidecar_path.display().to_string();
     report.files_written.push(report.placement_sidecar.clone());
+
+    let imported_refdes: BTreeSet<String> = matched
+        .parts
+        .iter()
+        .map(|part| part.footprint.reference.trim().to_string())
+        .collect();
+    let copper = crate::copper::CopperSidecar::from_board(&board, &imported_refdes);
+    let copper_path = crate::copper::sidecar_path_for(&source_path);
+    copper.save(&copper_path).map_err(|e| match e {
+        crate::copper::CopperError::Write { path, detail } => {
+            ProjectImportError::Write { path, detail }
+        }
+        other => ProjectImportError::Write {
+            path: copper_path.display().to_string(),
+            detail: other.to_string(),
+        },
+    })?;
+    report.copper = copper.counts();
+    report.copper_sidecar = copper_path.display().to_string();
+    report.files_written.push(report.copper_sidecar.clone());
 
     report.report_path = request
         .out_dir

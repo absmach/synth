@@ -33,6 +33,7 @@ Without a schematic the import still succeeds and the report says the source has
 imported/
   old-board.synth                    ← the source you edit from now on
   old-board.placement.layout.toml    ← imported footprint positions, rotations and sides
+  old-board.copper.toml              ← imported tracks, arcs, vias and zones (versioned)
   old-board.import-report.json       ← every part, match, skipped object and diagnostic
   parts/                             ← only when a part was generated and no user registry is configured
 ```
@@ -49,9 +50,17 @@ A board made outside Synth keeps its own footprints, and KiCad's library does no
 
 A class-scoped custom DRC rule is mapped onto the net class it names. If no net belongs to that class, the rule cannot fire and the report says so; a rule whose condition is anything other than `A.NetClass == 'NAME'`, or whose constraint is not clearance or track width, is reported rather than guessed.
 
+### Copper: kept, dropped, and validated
+
+Tracks, arcs, vias and zones (with their fills) are read into `<board>.copper.toml`, a versioned sidecar keyed by net name, with a snapshot of every part and pad the copper was taken against. Each item is kept as the KiCad block it came from, so a re-export writes the board's own geometry — arc tracks stay arcs, a via that spans the top copper to an inner layer still spans it, and a pour keeps its filled polygons.
+
+A normal export (`synth export-kicad`, `synth_export`) finds the sidecar beside the source, merges it into the exported `.kicad_pcb`, and reports `copper.kept` / `copper.dropped` with per-kind counts. An unchanged import keeps everything and drops nothing. Copper on a net is kept only while that net still has the same pads and every part on it is in the same place, on the same side, at the same rotation; copper on a moved, removed or re-netted part is dropped, so the board never carries stale copper. The un-routed export is preserved as `<board>.synth.kicad_pcb`.
+
+Imported copper is not trusted because it came from the board: it passes the same independent validation as an engine-routed board — topology against the un-routed export, connectivity re-derived from the copper, and `kicad-cli pcb drc` with zones refilled. A short, an open net or a DRC error blocks a release export exactly as it would after routing; the routing run record names the engine as `imported`. A sidecar whose `version` this Synth does not know is refused with `E-SYNTH-KICAD-107` rather than read as though its fields meant the current version.
+
 ### What is not imported yet
 
-This import brings the netlist, parts, settings and layout. **Copper is not imported**: tracks, vias and zone fill stay in the KiCad file. The imported source describes the same board, and a normal export routes it again from the netlist, so expect a re-routed board rather than byte-identical copper. The `.kicad_pcb` beside the import is the record of the original routing until copper import lands.
+3D models are not imported. Symbol-level schematic content is only used for groups and properties; the schematic is not rewritten. Everything else in the board — netlist, parts, settings, stackup, DRC rules, keepouts and copper — now comes across.
 
 ### The import report is the handover
 

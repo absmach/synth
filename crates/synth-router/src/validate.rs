@@ -27,11 +27,12 @@
 #![allow(clippy::cast_precision_loss)]
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
 use crate::contract::{FabricationPolicy, RouteRequest};
-use crate::pcb_read::{Pad, PcbBoard, Point, entry_is_copper};
+use crate::pcb_read::{Pad, PcbBoard, Point, Segment, entry_is_copper};
 /// Distance tolerance, in nanometres, for copper that is *meant* to touch.
 ///
 /// Routers round to four decimal places when they write coordinates, so
@@ -286,9 +287,23 @@ pub fn validate_candidate(
     request: &RouteRequest,
     candidate: &crate::freerouting::Candidate,
 ) -> FabricationVerdict {
+    validate_paths(request, &request.baseline_path(), &candidate.candidate_path)
+}
+
+/// Validate the board at `candidate_path` against the board at
+/// `baseline_path`, independently of who produced either.
+///
+/// [`validate_candidate`] is the router's entry point; an importer that
+/// merged its own copper calls this directly, so imported copper faces the
+/// same topology, connectivity and DRC checks as an engine's output.
+pub fn validate_paths(
+    request: &RouteRequest,
+    baseline_path: &Path,
+    candidate_path: &Path,
+) -> FabricationVerdict {
     let mut verdict = FabricationVerdict::default();
 
-    let baseline = match read_board(&request.baseline_path()) {
+    let baseline = match read_board(baseline_path) {
         Ok(board) => board,
         Err(detail) => {
             verdict
@@ -297,7 +312,7 @@ pub fn validate_candidate(
             return verdict;
         }
     };
-    let routed = match read_board(&candidate.candidate_path) {
+    let routed = match read_board(candidate_path) {
         Ok(board) => board,
         Err(detail) => {
             verdict
@@ -335,7 +350,7 @@ pub fn validate_candidate(
     // second run over the same board, which can disagree if the board
     // changed in between — and would let the summary say `kicad_drc: null`
     // beside a verdict of `routed`.
-    let drc = crate::drc::run_detailed(&candidate.candidate_path, request);
+    let drc = crate::drc::run_detailed(candidate_path, request);
     let counts = if drc.unavailable_reason.is_some() {
         None
     } else {
@@ -495,6 +510,10 @@ enum Item {
     /// keyed only one of them and the rest vanished from the graph.
     Pad(usize),
     Segment(usize),
+    /// One chord of an `(arc …)` track, from `board.arc_chords`. A curved
+    /// track is copper like any other; leaving it out of the graph reported a
+    /// net routed only through arcs as open however clean the board was.
+    ArcChord(usize),
     Via(usize),
 }
 
@@ -527,6 +546,11 @@ pub fn check_connectivity(board: &PcbBoard, policy: &FabricationPolicy) -> Conne
     for (idx, _) in board.segments.iter().enumerate() {
         if let Some(net) = board.segments[idx].net.filter(|n| *n != 0) {
             by_net.entry(net).or_default().push(Item::Segment(idx));
+        }
+    }
+    for (idx, chord) in board.arc_chords.iter().enumerate() {
+        if let Some(net) = chord.net.filter(|n| *n != 0) {
+            by_net.entry(net).or_default().push(Item::ArcChord(idx));
         }
     }
     for (idx, _) in board.vias.iter().enumerate() {
@@ -883,8 +907,9 @@ fn zone_copper_items(board: &PcbBoard, net: u32, items: &[Item], pads: &[&Pad]) 
                         entry_is_copper(layer) && covered_by_zone(&zones, layer, &pad.at)
                     })
             }
-            Item::Segment(idx) => {
-                let segment = &board.segments[*idx];
+            Item::Segment(_) | Item::ArcChord(_) => {
+                let segment =
+                    track_at(board, item).expect("a track item indexes the board it came from");
                 covered_by_zone(&zones, &segment.layer, &segment.start)
                     || covered_by_zone(&zones, &segment.layer, &segment.end)
             }
@@ -977,43 +1002,40 @@ fn point_on_segment(point: &Point, a: &Point, b: &Point) -> bool {
 }
 
 fn items_touch(board: &PcbBoard, a: &Item, b: &Item, pads: &[&Pad]) -> bool {
-    match (a, b) {
-        (Item::Pad(x), Item::Pad(y)) => pads_touch(pads[*x], pads[*y]),
-        (Item::Pad(x), Item::Segment(s)) | (Item::Segment(s), Item::Pad(x)) => {
-            let pad = pads[*x];
-            let segment = &board.segments[*s];
+    // A straight track and one arc chord are the same kind of copper here:
+    // both index a track-shaped value, and only which list it comes from
+    // differs.
+    if let (Item::Pad(x), Item::Pad(y)) = (a, b) {
+        return pads_touch(pads[*x], pads[*y]);
+    }
+    if let Item::Pad(x) = a {
+        let pad = pads[*x];
+        if let Some(segment) = track_at(board, b) {
             // Matched by name with the wildcard rule, not by set membership:
             // a through-hole pad's `"*.Cu"` is in no `BTreeSet` alongside a
             // literal `B.Cu`.
-            pad_layers(&pad.layers)
+            return pad_layers(&pad.layers)
                 .iter()
                 .any(|l| layer_entries_match(l, &segment.layer))
                 && pad.segment_distance_nm(segment.start, segment.end)
-                    <= segment.width_nm as f64 / 2.0 + TOUCH_TOLERANCE_NM as f64
+                    <= segment.width_nm as f64 / 2.0 + TOUCH_TOLERANCE_NM as f64;
         }
-        (Item::Pad(x), Item::Via(v)) | (Item::Via(v), Item::Pad(x)) => {
-            let pad = pads[*x];
+        if let Item::Via(v) = b {
             let via = &board.vias[*v];
-            shares_layer(pad, &via.layers)
+            return shares_layer(pad, &via.layers)
                 && pad.signed_distance_nm(via.at)
-                    <= via.size_nm as f64 / 2.0 + TOUCH_TOLERANCE_NM as f64
+                    <= via.size_nm as f64 / 2.0 + TOUCH_TOLERANCE_NM as f64;
         }
-        (Item::Segment(x), Item::Segment(y)) => {
-            let first = &board.segments[*x];
-            let second = &board.segments[*y];
-            first.layer == second.layer
-                && segment_distance(first.start, first.end, second.start, second.end)
-                    <= i64::midpoint(first.width_nm, second.width_nm) + TOUCH_TOLERANCE_NM
-        }
-        (Item::Segment(s), Item::Via(v)) | (Item::Via(v), Item::Segment(s)) => {
-            // A via connects every layer it spans, so a track on any of
-            // them touches it.
-            let segment = &board.segments[*s];
-            let via = &board.vias[*v];
-            via.layers.contains(&segment.layer)
-                && point_segment_distance(via.at, segment.start, segment.end)
-                    <= via.size_nm / 2 + segment.width_nm / 2 + TOUCH_TOLERANCE_NM
-        }
+    }
+    if let Item::Pad(_) = b {
+        return items_touch(board, b, a, pads);
+    }
+    if let (Some(first), Some(second)) = (track_at(board, a), track_at(board, b)) {
+        return first.layer == second.layer
+            && segment_distance(first.start, first.end, second.start, second.end)
+                <= i64::midpoint(first.width_nm, second.width_nm) + TOUCH_TOLERANCE_NM;
+    }
+    match (a, b) {
         (Item::Via(x), Item::Via(y)) => {
             board.vias[*x]
                 .layers
@@ -1022,6 +1044,27 @@ fn items_touch(board: &PcbBoard, a: &Item, b: &Item, pads: &[&Pad]) -> bool {
                 && point_distance(board.vias[*x].at, board.vias[*y].at)
                     <= board.vias[*x].size_nm / 2 + board.vias[*y].size_nm / 2 + TOUCH_TOLERANCE_NM
         }
+        (Item::Via(v), other) | (other, Item::Via(v)) => {
+            // A via connects every layer it spans, so a track on any of them
+            // touches it.
+            let Some(segment) = track_at(board, other) else {
+                return false;
+            };
+            let via = &board.vias[*v];
+            via.layers.contains(&segment.layer)
+                && point_segment_distance(via.at, segment.start, segment.end)
+                    <= via.size_nm / 2 + segment.width_nm / 2 + TOUCH_TOLERANCE_NM
+        }
+        _ => false,
+    }
+}
+
+/// The track-shaped value an item names: a straight segment or one arc chord.
+fn track_at<'a>(board: &'a PcbBoard, item: &Item) -> Option<&'a Segment> {
+    match item {
+        Item::Segment(index) => board.segments.get(*index),
+        Item::ArcChord(index) => board.arc_chords.get(*index),
+        _ => None,
     }
 }
 
