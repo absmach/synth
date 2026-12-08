@@ -100,5 +100,7 @@ electrical_type = "passive"
 
 [provenance]
 source = "authored"
-generator = "hand-written from the LCSC C5116480 listing and the KiCad Conn_02x10_Odd_Even convention"
-datasheet_url = "https://www.lcsc.com/product-detail/C5116480.html"
+generator = "hand-written from the manufacturer drawing (2.54 mm pitch, 2 rows, 2.5 A) and the KiCad Conn_02x10_Odd_Even convention"
+datasheet_url = "https://www.lcsc.com/datasheet/C5116480.pdf"
+reviewed_by = "SYN-408"
+reviewed_at = "2026-12-08"

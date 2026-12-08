@@ -32,7 +32,7 @@ breakdown_test_current_ma = 5.0
 
 [provenance]
 source = "authored"
-generator = "hand-written from the Diodes Incorporated BZT52C series datasheet"
+generator = "hand-written from the Diodes Incorporated BZT52C series datasheet; LCSC C2104 is the JSCJ BZT52C15 (Diodes brand BZT52C15-7-F is end-of-life, PCN-2780)"
 datasheet_url = "https://www.diodes.com/datasheet/download/BZT52Cxx.pdf"
 reviewed_by = "SYN-408"
 reviewed_at = "2026-12-07"
