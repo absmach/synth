@@ -10,8 +10,8 @@
 //! 1. **Assign sides.** A mounting hole or fiducial occupies both sides and is
 //!    charged to both. A part pinned to a side stays there. Inductors,
 //!    electrolytics, parts with a through-hole pad and large parts stay on the
-//!    top, since the bottom is reflowed upside down. A part with a `near` hint
-//!    follows its anchor. The rest go, largest first, to the side with the
+//!    top, since the bottom is reflowed upside down. A part with a `priority: hard`
+//!    `near` hint follows its anchor; a soft `near` hint leaves it to the balancer. The rest go, largest first, to the side with the
 //!    smaller total so far. A part with a through-hole pad still blocks the
 //!    other side where it stands. A test point goes to the bottom, as it does in
 //!    a single-sided board.
@@ -190,9 +190,14 @@ fn stays_on_top(item: &Item<'_>) -> bool {
         || item.area_mm2() >= HEAVY_AREA_MM2
 }
 
-/// The part a `near` hint names, when the hint exists and resolves.
+/// The part a hard `near` hint names, when the hint exists and resolves. A soft
+/// hint returns `None`, so the balancer is free to place the part on either side.
 fn near_anchor(board: &Board, item: &Item<'_>) -> Option<ComponentId> {
-    let near = item.component.placement_hint.as_ref()?.near.as_deref()?;
+    let hint = item.component.placement_hint.as_ref()?;
+    if hint.priority != synth_ir::PlacementPriority::Hard {
+        return None;
+    }
+    let near = hint.near.as_deref()?;
     crate::resolve_near_target(board, near).map(|(anchor, _)| anchor)
 }
 
@@ -204,8 +209,8 @@ fn near_anchor(board: &Board, item: &Item<'_>) -> Option<ComponentId> {
 /// 1. A hole or fiducial is charged to both sides.
 /// 2. A part pinned to a side stays there and seeds that side's area.
 /// 3. A part that must stay on the top (see [`stays_on_top`]) goes there.
-/// 4. The rest without a `near` anchor are balanced, largest first.
-/// 5. A part with a `near` anchor follows the anchor's side, so a decoupling
+/// 4. The rest without a hard `near` anchor are balanced, largest first.
+/// 5. A part with a hard `near` anchor follows the anchor's side, so a decoupling
 ///    capacitor is not a via away from its IC. One whose anchor has no side
 ///    (a hole, a cycle) is balanced.
 fn assign(
@@ -973,7 +978,7 @@ mod tests {
         let board = lower(
             "component E1: capacitor \"c_electrolytic_1000uf\"\n\
              component L1: inductor \"l_1210_10uh\"\n\
-             component C1: capacitor \"c_generic_0603\" { placement_hint { near: \"E1\" } }\n\
+             component C1: capacitor \"c_generic_0603\" { placement_hint { near: \"E1\" priority: hard } }\n\
              component R1: resistor \"r_generic_0603\"\n\
              component R2: resistor \"r_generic_0603\"\n\
              component R3: resistor \"r_generic_0603\"",
@@ -992,6 +997,24 @@ mod tests {
                 .iter()
                 .any(|r| at(&board, &placement, r).layer == Layer::Bottom),
             "the free parts still balance onto the bottom"
+        );
+    }
+
+    #[test]
+    fn a_soft_near_part_is_balanced_instead_of_following_its_anchor() {
+        let board = lower(
+            "component E1: capacitor \"c_electrolytic_1000uf\"\n\
+             component C1: capacitor \"c_generic_0603\" { placement_hint { near: \"E1\" } }\n\
+             component C2: capacitor \"c_generic_0603\" { placement_hint { near: \"E1\" } }",
+            "",
+        );
+        let placement = run(&board).expect("places");
+        assert_eq!(at(&board, &placement, "E1").layer, Layer::Top);
+        assert!(
+            ["C1", "C2"]
+                .iter()
+                .any(|r| at(&board, &placement, r).layer == Layer::Bottom),
+            "a soft hint leaves the part to the lighter side"
         );
     }
 }

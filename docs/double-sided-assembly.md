@@ -37,7 +37,7 @@ tiers.
    - parts with a through-hole pad (read from the footprint, not the part kind)
    - parts whose courtyard is 100 mm2 or larger (a proxy: the registry has no mass or
      body height)
-4. A part with a `near` hint goes to the side of its anchor, so a decoupling capacitor
+4. A part with a `priority: hard` `near` hint goes to the side of its anchor, so a decoupling capacitor
    stays one hop from its IC.
 5. The remaining parts go, largest first, to the side with the smaller total. A test
    point goes to the bottom.
