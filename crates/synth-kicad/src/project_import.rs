@@ -76,6 +76,15 @@ pub struct GeneratedPart {
     pub path: String,
 }
 
+/// A footprint the board carried itself, written out as a `.kicad_mod` beside
+/// its generated part so the export uses the board's own geometry.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WrittenFootprint {
+    /// The library id the generated part now names, `library:footprint`.
+    pub footprint: String,
+    pub path: String,
+}
+
 /// What one import did: files, parts, and everything it could not carry over.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ImportReport {
@@ -112,6 +121,9 @@ pub struct ImportReport {
     /// The Tier-2 part files this import had to make, one per unknown
     /// footprint.
     pub generated_parts: Vec<GeneratedPart>,
+    /// The board's own footprints, written as `.kicad_mod` files beside the
+    /// generated parts that name them.
+    pub written_footprints: Vec<WrittenFootprint>,
     pub skipped: Vec<SkippedItem>,
     pub diagnostics: Vec<Diagnostic>,
 }
@@ -139,6 +151,7 @@ impl ImportReport {
             sheets: Vec::new(),
             no_groups_reason: None,
             generated_parts: Vec::new(),
+            written_footprints: Vec::new(),
             skipped: Vec::new(),
             diagnostics: Vec::new(),
         }
@@ -441,13 +454,14 @@ fn match_parts<'a>(
             )
         } else {
             let pins = footprint_pins(footprint, report);
+            let footprint_id = copy_board_footprint(footprint, generated_dir, report);
             let (id, written) = generated_id(
                 footprint,
+                &footprint_id,
                 &pins,
                 registry,
                 &generated,
                 generated_dir,
-                report,
             )?;
             if let Some((path, wrote)) = written {
                 report.generated_parts.push(GeneratedPart {
@@ -460,16 +474,11 @@ fn match_parts<'a>(
             }
             generated.push(Generated {
                 id: id.clone(),
-                footprint: footprint.lib_id.clone(),
+                footprint: footprint_id.clone(),
                 pins,
             });
             report.parts_generated += 1;
-            (
-                None,
-                id,
-                infer_kind(&footprint.lib_id),
-                "generated".to_string(),
-            )
+            (None, id, infer_kind(&footprint_id), "generated".to_string())
         };
         if part.is_some() {
             report.parts_matched += 1;
@@ -601,25 +610,20 @@ fn footprint_pins(footprint: &Footprint, report: &mut ImportReport) -> Vec<Gener
 
 /// The id and file for a generated part, or `None` when this import already
 /// wrote one with the same footprint and pins.
+///
+/// `lib_id` is the footprint the part names: the board's own id when KiCad
+/// carries it, the copy's id when the board does.
 fn generated_id(
     footprint: &Footprint,
+    lib_id: &str,
     pins: &[GeneratedPin],
     registry: &synth_registry::Registry,
     planned: &[Generated],
     dir: &Path,
-    report: &mut ImportReport,
 ) -> Result<(String, Option<(PathBuf, bool)>), ProjectImportError> {
-    if !footprint_in_kicad_library(&footprint.lib_id) {
-        report.warn(
-            "W-SYNTH-KICAD-106",
-            "footprint",
-            &footprint.lib_id,
-            "the generated part names a footprint the bundled KiCad library does not carry; export will refuse it until the .kicad_mod is supplied",
-        );
-    }
     if let Some(existing) = planned
         .iter()
-        .find(|entry| entry.footprint.eq_ignore_ascii_case(&footprint.lib_id) && entry.pins == pins)
+        .find(|entry| entry.footprint.eq_ignore_ascii_case(lib_id) && entry.pins == pins)
     {
         return Ok((existing.id.clone(), None));
     }
@@ -628,12 +632,7 @@ fn generated_id(
     let mut suffix = 2_u32;
     loop {
         let path = dir.join(format!("{candidate}.synth.toml"));
-        let toml = generated_part_toml(
-            &candidate,
-            &infer_kind(&footprint.lib_id),
-            &footprint.lib_id,
-            pins,
-        );
+        let toml = generated_part_toml(&candidate, &infer_kind(lib_id), lib_id, pins);
         // A file this import would write byte-for-byte is the same part, so a
         // second import of the same board reuses it instead of adding `_2`,
         // `_3`, … to the registry. The registry already holding this id is
@@ -658,9 +657,242 @@ fn generated_id(
     }
 }
 
-/// True when the bundled KiCad footprint library carries `lib_id`.
+/// True when KiCad's own footprint library carries `lib_id`.
+///
+/// A copy this import wrote earlier does not count: the board's copy is the
+/// authority, so an edited board refreshes its file instead of keeping a stale
+/// one that happens to resolve.
 fn footprint_in_kicad_library(lib_id: &str) -> bool {
-    synth_layout::kicad_footprint_loader::derive_footprint_dimensions(lib_id, 0.25).is_ok()
+    synth_layout::kicad_footprint_loader::bundled_footprint_exists(lib_id)
+}
+
+/// Write the board's embedded copy of a footprint the KiCad library does not
+/// carry, and return the library id the generated part must name.
+///
+/// The board stores a footprint in the board's frame, which is not what the
+/// library holds: a bottom-side part's pads are mirrored and on the back
+/// layers, and a pad's angle is the library's angle turned by the instance
+/// (added on the front, subtracted on the back). `flip_footprint_body` and
+/// `add_footprint_angle_to_pads` are the exporter's inverse, so putting the
+/// text through them here makes the exported board reproduce the pads the
+/// board had. A copy that cannot be written is the only case that raises
+/// W-SYNTH-KICAD-106: the part is still generated, and the export refuses it
+/// later rather than guessing its pads.
+fn copy_board_footprint(
+    footprint: &Footprint,
+    user_registry: &Path,
+    report: &mut ImportReport,
+) -> String {
+    if footprint_in_kicad_library(&footprint.lib_id) {
+        return footprint.lib_id.clone();
+    }
+    let (library, name) = footprint_copy_id(&footprint.lib_id);
+    let lib_id = format!("{library}:{name}");
+    let path = footprint_copy_dir(user_registry)
+        .join(format!("{library}.pretty"))
+        .join(format!("{name}.kicad_mod"));
+    let refuse = |report: &mut ImportReport, detail: String| {
+        report.warn("W-SYNTH-KICAD-106", "footprint", &footprint.lib_id, detail);
+        lib_id.clone()
+    };
+    let Some(text) = footprint_module(footprint, &name) else {
+        return refuse(
+            report,
+            "the board carries no footprint definition this import can write; export will refuse the generated part until the .kicad_mod is supplied".to_string(),
+        );
+    };
+    // A file this import would write byte-for-byte is the same footprint, so a
+    // second import reuses it instead of adding a numbered copy.
+    let unchanged = std::fs::read_to_string(&path).is_ok_and(|existing| existing == text);
+    if !unchanged
+        && let Some(parent) = path.parent()
+        && let Err(error) =
+            std::fs::create_dir_all(parent).and_then(|()| std::fs::write(&path, &text))
+    {
+        return refuse(
+            report,
+            format!(
+                "the board's copy of the footprint could not be written to `{}`: {error}; export will refuse the generated part until the .kicad_mod is supplied",
+                path.display()
+            ),
+        );
+    }
+    if !unchanged {
+        report.files_written.push(path.display().to_string());
+    }
+    if !report
+        .written_footprints
+        .iter()
+        .any(|written| Path::new(&written.path) == path)
+    {
+        report.written_footprints.push(WrittenFootprint {
+            footprint: lib_id.clone(),
+            path: path.display().to_string(),
+        });
+    }
+    lib_id
+}
+
+/// Where a generated part's own footprint copy goes: the `footprints`
+/// directory of the user registry, the same place `synth part import` writes
+/// one, so export resolves both the same way.
+fn footprint_copy_dir(user_registry: &Path) -> PathBuf {
+    user_registry.join("footprints")
+}
+
+/// The library id and file name a board's footprint is written under.
+///
+/// Both halves of a lib id become path components, so each is reduced to
+/// letters, digits and underscores: a hostile id (`../../etc/passwd`), one too
+/// long for a file name, or one carrying a quote cannot escape the registry or
+/// break the file. The part names the reduced id, so the export resolves the
+/// copy like any other footprint.
+fn footprint_copy_id(lib_id: &str) -> (String, String) {
+    let (library, name) = lib_id.split_once(':').unwrap_or(("imported", lib_id));
+    (
+        safe_component(library, "library"),
+        safe_component(name, "footprint"),
+    )
+}
+
+/// One path component from untrusted text.
+///
+/// `-` and `.` are ordinary in a KiCad name (`LED_D5.0mm`), so they stay; a
+/// path separator, a quote, a control character or anything else becomes `_`.
+/// A name that would still be a directory step (`.`, `..`) or would exceed a
+/// file name falls back to `fallback`.
+fn safe_component(text: &str, fallback: &str) -> String {
+    // Most filesystems cap a name at 255 bytes, and `.pretty`/`.kicad_mod`
+    // take some of that; 80 leaves room for the registry's own layout.
+    const LIMIT: usize = 80;
+    let mut out = String::with_capacity(text.len());
+    for character in text.chars() {
+        if character.is_ascii_alphanumeric() || matches!(character, '_' | '-' | '.') {
+            out.push(character);
+        } else if !out.ends_with('_') {
+            out.push('_');
+        }
+    }
+    let out = out.trim_matches('_').to_string();
+    let out = if out.len() > LIMIT {
+        out[..LIMIT]
+            .trim_end_matches('.')
+            .trim_end_matches('_')
+            .to_string()
+    } else {
+        out
+    };
+    if out.is_empty() || out == "." || out == ".." {
+        fallback.to_string()
+    } else {
+        out
+    }
+}
+
+/// The `.kicad_mod` text for a board's embedded footprint.
+fn footprint_module(footprint: &Footprint, name: &str) -> Option<String> {
+    if !footprint.source.trim_start().starts_with("(footprint") {
+        return None;
+    }
+    let body = crate::pcb::strip_footprint_head(&footprint.source);
+    let body = strip_instance_placement(&body)?;
+    // Put the body back in the footprint's own frame, the inverse of what the
+    // exporter does: mirror it to the front for a bottom-side part, and undo
+    // the footprint's turn on every pad angle (KiCad writes a pad's absolute
+    // orientation). A back-side part's instance angle is the negated one, so
+    // its turn is added rather than subtracted.
+    let (body, turn) = if footprint.layer.starts_with('B') {
+        (
+            crate::pcb::flip_footprint_body(&body),
+            footprint.rotation_deg,
+        )
+    } else {
+        (body, -footprint.rotation_deg)
+    };
+    let body = crate::pcb::add_footprint_angle_to_pads(&body, turn);
+    let body = strip_pad_nets(&body)?;
+    Some(format!(
+        "(footprint \"{}\"\n\t(version 20240108)\n\t(generator \"synth-import-kicad\")\n{}\n)\n",
+        escape(name),
+        body.trim_end()
+    ))
+}
+
+/// The end offset of the list that opens at `start` (one past its `)`),
+/// ignoring parentheses inside a quoted string.
+fn list_end(text: &str, start: usize) -> Option<usize> {
+    if text.as_bytes().get(start) != Some(&b'(') {
+        return None;
+    }
+    let bytes = text.as_bytes();
+    let mut depth = 0_i32;
+    let mut quoted = false;
+    let mut i = start;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' if quoted => i += 1,
+            b'"' => quoted = !quoted,
+            b'(' if !quoted => depth += 1,
+            b')' if !quoted => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i + 1);
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    None
+}
+
+/// `text` with every top-level child list whose head is in `heads` dropped.
+fn without_children(text: &str, heads: &[&str]) -> Option<String> {
+    let mut out = String::with_capacity(text.len());
+    let mut pos = 0;
+    while pos < text.len() {
+        let rest = text[pos..].trim_start();
+        let gap = text[pos..].len() - rest.len();
+        out.push_str(&text[pos..pos + gap]);
+        pos += gap;
+        if pos >= text.len() {
+            break;
+        }
+        let end = list_end(text, pos)?;
+        let head = text[pos + 1..]
+            .trim_start()
+            .split(|c: char| c.is_whitespace() || c == '(' || c == ')')
+            .next()
+            .unwrap_or("");
+        if !heads.contains(&head) {
+            out.push_str(&text[pos..end]);
+        }
+        pos = end;
+    }
+    Some(out)
+}
+
+/// Remove what belongs to the board's instance rather than the footprint's
+/// definition: where it was placed, its uuid on that board, and whether the
+/// board locked it.
+fn strip_instance_placement(body: &str) -> Option<String> {
+    without_children(body, &["at", "uuid", "locked"])
+}
+
+/// Remove every pad's `(net …)`: a library footprint carries none, and the
+/// exporter stamps the nets the design has rather than the ones the board had.
+fn strip_pad_nets(body: &str) -> Option<String> {
+    let mut out = String::with_capacity(body.len());
+    let mut pos = 0;
+    while let Some(rel) = body[pos..].find("(pad ") {
+        let start = pos + rel;
+        let end = list_end(body, start)?;
+        out.push_str(&body[pos..start]);
+        out.push_str(&without_children(&body[start..end], &["net"])?);
+        pos = end;
+    }
+    out.push_str(&body[pos..]);
+    Some(out)
 }
 
 fn sanitize_id(text: &str) -> String {

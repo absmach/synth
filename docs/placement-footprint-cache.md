@@ -42,10 +42,11 @@ Layer 2 removes the per-call geometry lookup from the relax loop.
 - Bundled KiCad footprints, and anything resolved through
   `KICAD_FOOTPRINT_DIR`, are treated as immutable for the life of the process,
   so their entries need no key beyond the resolved path.
-- Tier-2 user footprints (`SYNTH_USER_FOOTPRINT_DIR`) are keyed by resolved
-  path plus file mtime. Editing one between two calls in the same process is
-  seen on the next call. The key is mtime equality, so an edit that leaves the
-  mtime unchanged is not seen.
+- Tier-2 user footprints (`SYNTH_USER_FOOTPRINT_DIR`, and the `footprints`
+  directory beside the user registry's parts, where a board import writes the
+  board's own footprints) are keyed by resolved path plus file mtime. Editing
+  one between two calls in the same process is seen on the next call. The key
+  is mtime equality, so an edit that leaves the mtime unchanged is not seen.
 - The registry reload points clear the cache: `load_registry_strict` in
   `crates/synth-cli/src/main.rs` (the commands that lower a board, including
   the second load after automatic footprint repair) and
@@ -57,11 +58,10 @@ Layer 2 removes the per-call geometry lookup from the relax loop.
   that was missing and then appears is read on the next call. A successful
   parse that finds no pads or no courtyard is cached as `Absent`, because that
   is a property of the file, not a read failure.
-- The user footprint directory itself is resolved once by `bundled_dir()`'s
-  `OnceLock`, as it was before this cache. There is no in-process user-dir
-  reload; changing `SYNTH_USER_FOOTPRINT_DIR` takes effect in a new process.
-  Registry reloads clear the parsed values, and per-file mtime covers edits
-  inside the directory the process resolved.
+- The user footprint directories are resolved on each lookup, so a directory
+  that appears mid-process (an import writing its first footprint) is found by
+  the next call. `footprint_path` stats each root for the one name it is
+  asked about; the parsed values are still cached per resolved file.
 - A per-`State` geometry vector is invalidated with the `State`; it stores only
   values from the part file, never from a placement.
 

@@ -5195,7 +5195,7 @@ fn repair_unresolvable_footprints(
         let Some(wanted) = part.kicad_footprint.as_deref() else {
             continue;
         };
-        if synth_layout::kicad_footprint_loader::pads(wanted).is_some() {
+        if synth_layout::kicad_footprint_loader::footprint_available(wanted) {
             continue;
         }
         if gaps.iter().any(|g| g.part_id == part.id.as_str()) {
@@ -5373,7 +5373,7 @@ fn part_resolve_footprint(
         let Some(wanted) = part.kicad_footprint.as_deref() else {
             continue;
         };
-        if synth_layout::kicad_footprint_loader::pads(wanted).is_some() {
+        if synth_layout::kicad_footprint_loader::footprint_available(wanted) {
             continue;
         }
         unresolvable += 1;

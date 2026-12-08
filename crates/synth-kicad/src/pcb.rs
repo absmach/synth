@@ -4047,7 +4047,7 @@ fn first_quoted_after<'a>(block: &'a str, head: &str) -> Option<&'a str> {
     Some(&rest[..q2])
 }
 
-fn strip_footprint_head(body: &str) -> String {
+pub(crate) fn strip_footprint_head(body: &str) -> String {
     let s = body.trim();
     if !s.starts_with('(') {
         return body.to_string();
@@ -4149,7 +4149,7 @@ fn mirror_number(value: f64) -> String {
 /// those values in the file on a top-bottom flip and applies the flip at
 /// render time from the footprint's B.Cu side. Mirroring them here would
 /// double-transform the STEP body.
-fn flip_footprint_body(body: &str) -> String {
+pub(crate) fn flip_footprint_body(body: &str) -> String {
     // An `(at …)` can belong to a pad or to a text item; they use different
     // angle transforms, so record which byte ranges are pads first.
     let mut pad_ranges = Vec::new();
@@ -4357,7 +4357,7 @@ fn mirror_text_item(item: &str) -> String {
 /// footprint turned by `angle_deg` needs the same turn on each pad. A pad
 /// with no angle gets one; the result stays in `0..360`. The pad's own `at`
 /// is the first one after its head, before any primitive.
-fn add_footprint_angle_to_pads(body: &str, angle_deg: f64) -> String {
+pub(crate) fn add_footprint_angle_to_pads(body: &str, angle_deg: f64) -> String {
     if angle_deg == 0.0 {
         return body.to_string();
     }

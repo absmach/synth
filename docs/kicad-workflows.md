@@ -45,6 +45,8 @@ Only the KiCad 6+ `(footprint …)` board format is read. A KiCad 5 board (`(mod
 
 Each footprint is matched to a registry part by LCSC number, then MPN, then footprint plus value, then footprint alone. A footprint the registry does not know becomes a generated, unverified Tier-2 part whose pins are named after its pads (`p1` is pad 1). Generated parts are listed in the report and report `W-SYNTH-PART-UNVERIFIED` until a person reviews them, exactly like parts from `synth part import kicad`. They are written to `--user-registry` (CLI) or `user_registry` (MCP), or to `SYNTH_USER_REGISTRY_DIR`; only when neither is configured do they land in `<out>/parts`, and the report gives the path so the next command can be told where to look.
 
+A board made outside Synth keeps its own footprints, and KiCad's library does not carry them. The board embeds a full copy of each, so the import writes that copy as a real `.kicad_mod` under `<user registry>/footprints/`, where the export resolves it like any other footprint; a stock footprint still comes from KiCad's own library. The report lists every copy under `written_footprints`, two parts that share a footprint share one copy, and re-importing reuses it instead of adding a numbered one. Only a copy that could not be written raises `W-SYNTH-KICAD-106`, and the export then refuses that part rather than guessing its pads.
+
 A class-scoped custom DRC rule is mapped onto the net class it names. If no net belongs to that class, the rule cannot fire and the report says so; a rule whose condition is anything other than `A.NetClass == 'NAME'`, or whose constraint is not clearance or track width, is reported rather than guessed.
 
 ### What is not imported yet

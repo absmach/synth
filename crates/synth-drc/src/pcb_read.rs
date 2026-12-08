@@ -811,6 +811,10 @@ pub struct Footprint {
     /// Silkscreen graphics the reader does not understand (curves, legacy
     /// arcs): neither measured nor part of any finding.
     pub silk_unread: usize,
+    /// The footprint's own text, exactly as the board embeds it. A board made
+    /// outside Synth keeps the whole footprint definition here, and import
+    /// writes it back out as a `.kicad_mod`; DRC ignores it.
+    pub source: String,
 }
 
 /// A track segment.
@@ -1174,6 +1178,9 @@ impl PcbBoard {
 
         for footprint in root.find_all("footprint") {
             board.footprints.push(parse_footprint(footprint));
+        }
+        for (footprint, source) in board.footprints.iter_mut().zip(footprint_blocks(text)) {
+            footprint.source = source;
         }
         for segment in root.find_all("segment") {
             match parse_segment(segment) {
@@ -1752,6 +1759,47 @@ fn footprint_silk(node: &Node, to_board: impl Fn(Point) -> Point + Copy) -> Vec<
         .collect()
 }
 
+/// The raw text of every top-level `(footprint …)` block, in file order.
+///
+/// A board carries the whole definition of each footprint it uses, which is
+/// what an import copies into the user registry. The node tree keeps no
+/// quoting or spacing, so the copy is taken from the file's own text.
+fn footprint_blocks(text: &str) -> Vec<String> {
+    let bytes = text.as_bytes();
+    let mut blocks = Vec::new();
+    let mut depth = 0_usize;
+    let mut quoted = false;
+    let mut start: Option<usize> = None;
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' if quoted => i += 1,
+            b'"' => quoted = !quoted,
+            b'(' if !quoted => {
+                depth += 1;
+                if depth == 2
+                    && start.is_none()
+                    && let Some(rest) = text[i + 1..].strip_prefix("footprint")
+                    && rest.starts_with(|c: char| c.is_whitespace())
+                {
+                    start = Some(i);
+                }
+            }
+            b')' if !quoted => {
+                if depth == 2
+                    && let Some(begin) = start.take()
+                {
+                    blocks.push(text[begin..=i].to_string());
+                }
+                depth = depth.saturating_sub(1);
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    blocks
+}
+
 fn kept_off_zones(footprint: &Node, pad: &Node) -> bool {
     pad.child_atom("zone_connect")
         .or_else(|| footprint.child_atom("zone_connect"))
@@ -1812,6 +1860,8 @@ fn parse_footprint(node: &Node) -> Footprint {
         silk,
         silk_text: count_silk_text(node.body()),
         silk_unread: count_unread_silk(node.body()),
+        // Filled in by `PcbBoard::parse`, which still has the file's text.
+        source: String::new(),
     }
     .with_pad_references()
 }

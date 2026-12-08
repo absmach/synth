@@ -7985,6 +7985,306 @@ mod import_project_tests {
         assert_eq!(refs, ["H1", "R9", "U1"], "{validated}");
     }
 
+    /// Pad geometry in board space: kind, shape, centre, angle, size, drill
+    /// and layers, per `(refdes, pad number)`, for footprints whose library id
+    /// is in `lib_ids`.
+    fn pad_geometry(path: &Path, lib_ids: &[String]) -> BTreeMap<(String, String), String> {
+        let text = std::fs::read_to_string(path).expect("the board reads");
+        let board = PcbBoard::parse(&text).expect("the board parses");
+        let mut out = BTreeMap::new();
+        for footprint in &board.footprints {
+            if !lib_ids.contains(&footprint.lib_id) {
+                continue;
+            }
+            for pad in &footprint.pads {
+                let mut layers = pad.layers.clone();
+                layers.sort_unstable();
+                out.insert(
+                    (footprint.reference.clone(), pad.number.clone()),
+                    format!(
+                        "{} {} at ({},{}) {:.3} deg size ({},{}) drill ({},{}) layers {:?}",
+                        pad.kind,
+                        pad.shape,
+                        pad.at.x_nm,
+                        pad.at.y_nm,
+                        pad.angle_deg,
+                        pad.size_nm.0,
+                        pad.size_nm.1,
+                        pad.drill_nm.0,
+                        pad.drill_nm.1,
+                        layers
+                    ),
+                );
+            }
+        }
+        out
+    }
+
+    /// A board made outside Synth carries its own footprints, which the
+    /// bundled KiCad library does not have. The import must write each
+    /// embedded copy beside its generated part, and the export must then use
+    /// that copy instead of refusing the board.
+    ///
+    /// The loader finds the user registry through the environment, so the
+    /// body runs in a child process: setting it here would leak into every
+    /// other test in this binary.
+    #[test]
+    #[allow(clippy::too_many_lines)] // one import, one export, the assertions share the files
+    fn board_local_footprints_import_and_export_from_the_user_registry() {
+        if std::env::var_os("IMPORT_FOOTPRINT_CHILD").is_none() {
+            let user = scratch("board_local_user");
+            let output = std::process::Command::new(std::env::current_exe().expect("test binary"))
+                .args([
+                    "--nocapture",
+                    "board_local_footprints_import_and_export_from_the_user_registry",
+                ])
+                .env("IMPORT_FOOTPRINT_CHILD", "1")
+                .env("SYNTH_USER_REGISTRY_DIR", user.to_str().unwrap())
+                .env_remove("SYNTH_USER_FOOTPRINT_DIR")
+                .output()
+                .expect("child test");
+            assert!(
+                output.status.success(),
+                "{}{}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
+
+        let user =
+            PathBuf::from(std::env::var("SYNTH_USER_REGISTRY_DIR").expect("the child's registry"));
+        let board = fixture("board_local.kicad_pcb");
+        let out = user.join("import");
+        let registry = repo().join("registry/parts");
+        let imported = call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": board.to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("a board with its own footprints imports");
+
+        let copies: Vec<PathBuf> = imported["written_footprints"]
+            .as_array()
+            .expect("the report lists every written footprint")
+            .iter()
+            .map(|item| PathBuf::from(item["path"].as_str().expect("a path")))
+            .collect();
+        assert_eq!(copies.len(), 3, "{imported}");
+        let footprint_dir = user.join("footprints");
+        for copy in &copies {
+            assert!(
+                copy.starts_with(&footprint_dir),
+                "the copy sits in the user registry: {}",
+                copy.display()
+            );
+            assert!(copy.is_file(), "`{}` was written", copy.display());
+        }
+        // Only the board-local footprints are copied; the stock resistor
+        // still comes from KiCad's own library.
+        assert!(
+            copies
+                .iter()
+                .all(|copy| !copy.to_string_lossy().contains("R_0603")),
+            "{copies:?}"
+        );
+        // J1 and J2 share one footprint, so they share one copy.
+        assert_eq!(
+            copies
+                .iter()
+                .filter(|copy| copy.to_string_lossy().contains("tex_socket_3"))
+                .count(),
+            1,
+            "{copies:?}"
+        );
+
+        let exported = call_tool(
+            "synth_export",
+            &json!({
+                "file_path": out.join("board_local.synth").to_str().unwrap(),
+                "out_dir": user.join("exp").to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("the imported source exports");
+        assert!(
+            exported["parts_without_real_footprint"]
+                .as_array()
+                .is_none_or(Vec::is_empty),
+            "the board's own footprints resolve: {exported}"
+        );
+        let pcb = exported["pcb_path"].as_str().map_or_else(
+            || user.join("exp").join("board_local.kicad_pcb"),
+            PathBuf::from,
+        );
+        let copied: Vec<String> = imported["written_footprints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| item["footprint"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(
+            pad_geometry(&board, &copied),
+            pad_geometry(&pcb, &copied),
+            "every copied footprint's pads come back at the same place, with the same size, shape, drill and layers"
+        );
+
+        // A second import of the same board reuses the part and its footprint
+        // instead of adding numbered copies.
+        let again_dir = user.join("import_again");
+        let again = call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": board.to_str().unwrap(),
+                "out_dir": again_dir.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("a second import reuses what the first wrote");
+        assert_eq!(
+            again["parts_generated"], 0,
+            "the parts the first import wrote are found again: {again}"
+        );
+        let footprint_files = walk_files(&footprint_dir)
+            .iter()
+            .filter(|path| path.extension().is_some_and(|e| e == "kicad_mod"))
+            .count();
+        assert_eq!(footprint_files, 3, "no numbered copies: {footprint_files}");
+        let part_files = std::fs::read_dir(&user)
+            .unwrap()
+            .flatten()
+            .filter(|entry| {
+                entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("imported_acme")
+            })
+            .count();
+        assert_eq!(part_files, 3, "no duplicate generated parts: {part_files}");
+    }
+
+    /// Every file under `dir`, recursively.
+    fn walk_files(dir: &Path) -> Vec<PathBuf> {
+        let mut out = Vec::new();
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return out;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                out.extend(walk_files(&path));
+            } else {
+                out.push(path);
+            }
+        }
+        out
+    }
+
+    /// A footprint id becomes a directory and file name, and a footprint may
+    /// have no pads at all. Neither may escape the registry, break the file,
+    /// or stop the import.
+    #[test]
+    fn a_hostile_or_empty_board_footprint_cannot_break_the_registry() {
+        let user = scratch("board_local_odd_user");
+        let out = user.join("import");
+        let imported = call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": fixture("board_local_odd.kicad_pcb").to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+                "registry_path": repo().join("registry/parts").to_str().unwrap(),
+                "user_registry": user.to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("odd footprints do not stop the import");
+        assert_eq!(imported["status"], "imported", "{imported}");
+
+        let copies: Vec<PathBuf> = imported["written_footprints"]
+            .as_array()
+            .expect("the report lists every written footprint")
+            .iter()
+            .map(|item| PathBuf::from(item["path"].as_str().expect("a path")))
+            .collect();
+        assert_eq!(copies.len(), 4, "{imported}");
+        let root = user.join("footprints").canonicalize().expect("the root");
+        for copy in &copies {
+            let resolved = copy.canonicalize().expect("the copy exists");
+            assert!(
+                resolved.starts_with(&root),
+                "`{}` escaped the registry",
+                copy.display()
+            );
+            assert!(resolved.is_file(), "`{}` was written", copy.display());
+        }
+        // A footprint with no pads is a real footprint file: it is written,
+        // with no pad blocks in it.
+        let bare = copies
+            .iter()
+            .find(|copy| copy.to_string_lossy().contains("bare"))
+            .unwrap_or_else(|| panic!("the no-pad footprint was copied: {copies:?}"));
+        let text = std::fs::read_to_string(bare).expect("the copy reads");
+        assert!(
+            !text.contains("(pad "),
+            "a footprint with no pads has none: {text}"
+        );
+        // The registry still loads, so no id wrote a broken part or a file
+        // outside it.
+        synth_registry::load_dir(&user).expect("every generated part loads");
+    }
+
+    /// W-SYNTH-KICAD-106 is now only about a copy that could not be written:
+    /// the part is still generated, the failure is reported, and the rest of
+    /// the board still imports.
+    #[test]
+    fn a_footprint_copy_that_cannot_be_written_is_reported() {
+        let user = scratch("board_local_blocked_user");
+        // A file where the footprints directory belongs: every copy fails.
+        std::fs::write(user.join("footprints"), "not a directory").unwrap();
+        let out = user.join("import");
+        let imported = call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": fixture("board_local.kicad_pcb").to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+                "registry_path": repo().join("registry/parts").to_str().unwrap(),
+                "user_registry": user.to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("a copy that fails to write does not stop the import");
+        assert_eq!(imported["status"], "imported", "{imported}");
+        assert!(
+            imported["diagnostics"]
+                .as_array()
+                .expect("diagnostics")
+                .iter()
+                .any(|d| d["code"] == "W-SYNTH-KICAD-106"),
+            "the failed copy is reported: {imported}"
+        );
+        assert!(
+            imported["written_footprints"]
+                .as_array()
+                .expect("the report lists them")
+                .is_empty(),
+            "nothing was written: {imported}"
+        );
+        assert_eq!(
+            imported["generated_parts"]
+                .as_array()
+                .expect("the parts are still generated")
+                .len(),
+            3,
+            "{imported}"
+        );
+    }
+
     /// Outline, layer count, keepouts and net classes survive the round trip.
     #[test]
     #[allow(clippy::too_many_lines)] // one import, one export, four assertions on the same files
@@ -8942,8 +9242,9 @@ mod import_project_tests {
         assert_eq!(sidecar.components["R1"].y, 10.0);
     }
 
-    /// A footprint id is untrusted text that becomes a TOML string. A quote
-    /// or a newline in it must not end the string or add a field.
+    /// A footprint id is untrusted text that becomes a TOML string and a file
+    /// name. A quote or a newline in it must not end the string, add a field,
+    /// or escape the directory the board's copy is written to.
     #[test]
     fn a_hostile_footprint_id_cannot_break_the_generated_part() {
         let dir = scratch("hostile_id");
@@ -8971,13 +9272,12 @@ mod import_project_tests {
         .expect("a hostile footprint id does not stop the import");
         assert_eq!(imported["status"], "imported", "{imported}");
         assert!(
-            imported["skipped"].as_array().unwrap().iter().any(|item| {
-                item["what"] == "footprint"
-                    && item["detail"].as_str().is_some_and(|detail| {
-                        detail.contains("bundled KiCad library does not carry")
-                    })
-            }),
-            "a footprint the KiCad library does not carry is reported: {imported}"
+            imported["written_footprints"]
+                .as_array()
+                .expect("the report lists every written footprint")
+                .iter()
+                .any(|item| item["footprint"] == "imported:Evil_Lib_pwned_x"),
+            "the board's copy is written under an id that is a path: {imported}"
         );
 
         let registry = synth_registry::load_dir(&user).expect("every generated part loads");
@@ -8994,12 +9294,10 @@ mod import_project_tests {
             provenance.reviewed_by.as_deref().unwrap_or("").is_empty(),
             "the id cannot mark the part reviewed"
         );
-        assert!(
-            part.kicad_footprint
-                .as_deref()
-                .is_some_and(|id| id.contains("Evil\"Lib")),
-            "the id survives as data: {:?}",
-            part.kicad_footprint
+        assert_eq!(
+            part.kicad_footprint.as_deref(),
+            Some("imported:Evil_Lib_pwned_x"),
+            "the part names the copy, not text that cannot be a path"
         );
     }
 

@@ -60,7 +60,7 @@ mod pnp;
 pub mod project_import;
 pub use project_import::{
     IMPORT_REPORT_SUFFIX, ImportReport, ImportedPart, ProjectImportError, ProjectImportRequest,
-    SkippedItem, import_kicad_project,
+    SkippedItem, WrittenFootprint, import_kicad_project,
 };
 mod sch_svg;
 pub mod schem_erc;

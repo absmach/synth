@@ -471,8 +471,9 @@ pub fn resolve_one(
     part_pins: &[String],
 ) -> Option<Candidate> {
     // Only try to repair a reference that does not already work. A part
-    // pointing at a real footprint is not this function's business.
-    if crate::kicad_footprint_loader::pads(footprint_ref).is_some() {
+    // pointing at a real footprint is not this function's business, and a
+    // pad-less one (a logo, a fiducial) is still real.
+    if crate::kicad_footprint_loader::footprint_available(footprint_ref) {
         return None;
     }
     let mut ranked =
