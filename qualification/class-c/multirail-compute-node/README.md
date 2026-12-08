@@ -49,7 +49,7 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | ---------------------------------- | ------------------------------------ | ----------------------------------------------------------------------------------------------------- |
 | KiCad DRC (10.0.8, --refill-zones) | 0 errors, 7 warnings, 0 unconnected  | 3 `lib_footprint_mismatch` and 4 `silk_over_copper` |
 | KiCad ERC (10.0.8)                 | 0 errors, 2 warnings, 0 unconnected | 2 `lib_symbol_mismatch` (`TPD4E05U06DQA`, `AP2112K-1.8`) |
-| KiCad schematic parity (10.0.8, --schematic-parity --refill-zones) | 0 errors, 33 warnings | All 33 are `net_conflict` on pads that the board leaves without a net while the schematic names them `unconnected-(...)`: the unused pins of `U6`, `J1`, `J4`, `U2` to `U5` and `U7`. The schematic and the board come from the same build. |
+| KiCad schematic parity (10.0.8, --schematic-parity --refill-zones) | 0 errors, 39 warnings | All 39 are `net_conflict` on pads that the board leaves without a net while the schematic names them `unconnected-(...)`: the unused pins of `U6` (20), `J1` (10), `D5` (6: ch3, ch4 and NC pins 6, 7, 9, 10) and `U2`, `U3`, `U4` (1 each). The schematic and the board come from the same build. |
 | Gerbers                            | Plotted from refilled zones          | Plotted by `kicad-cli` from the refilled zones of the committed board, after the reference labels were hidden |
 | Silkscreen reference labels        | Hidden except `U1` to `U7`, `J1` to `J4`, `SW1` and `Y1` | The other labels are hidden in the board file (`hide yes`), as in the DIN-rail board |
 | Courtyard fill                     | 50.9 % on the top | Courtyard bounding boxes of the 77 top parts (1125 mm2) over the 47 x 47 mm board; 54.1 % if the two mounting-hole keepout courtyards (70 mm2) are counted. Synth's own fill metric was not re-run |
@@ -152,7 +152,7 @@ The floors are small compared with what the reviewers asked for (1 to 2 mm): an 
 | Assembly         | Connectors on their edges | `J1` (USB-C) courtyard 0.05 mm and `J3` 0.73 mm from Edge.Cuts; the receptacle's mating face is flush with the edge | Measured on the board file |
 | Assembly         | Headers inboard          | `J4` 2.73 mm and `J2` 2.73 mm from the edge | Measured on the board file |
 | Assembly         | Other parts              | The nearest part courtyards are `C1`, 0.74 mm, and `R11`, 0.79 mm, from the edge; the LEDs are 2.47 mm (`D7`) and 3.19 mm (`D8` to `D10`) from it | Measured on the board file |
-| Assembly         | Through-hole to SMD pad  | At least 1.24 mm (`J1` shield pad to `F2` pad 2), under the JLCPCB rule of 2.1 mm; Synth's DFM check lists 13 such dangers | Measured on the board file |
+| Assembly         | Through-hole to SMD pad  | At least 1.388 mm (`J1` shield to `D3` pad 1; then 1.409 mm at `D3` pad 2 and 1.430 mm at `F2` pads 1 and 2), under the JLCPCB rule of 2.1 mm; Synth's DFM check lists 13 such dangers | Measured on the board file |
 | Assembly         | Mounting holes           | Nearest courtyard 3.36 mm (`C1`) from the `H1` centre and 3.38 mm (`R15`) from the `H2` centre | Measured on the board file |
 | Assembly         | Via rings                | 0.13 mm (0.46/0.2 mm), at the `jlc-filled-via` floor | Measured on the board file |
 
@@ -183,10 +183,10 @@ The floors are small compared with what the reviewers asked for (1 to 2 mm): an 
 | Unused rails                 | The 1.8 V and 1.2 V rails carry no load on the board.                                                      |
 | Low-rail limits              | `U3` and `U4` exceed 125 C at their rated current; see the thermal rows in Design figures.                 |
 | Via rings                    | A 0.20 mm annular ring is not met by the 0.46/0.2 mm vias. |
-| JLCPCB reports               | No JLCPCB DFM or BOM-matching run is recorded for this package. Synth's own DFM check lists 13 through-hole-to-SMD, 19 silk-to-hole, 13 silk-to-pad, 15 solder-mask-opening and 2 pad-to-pad dangers. |
+| JLCPCB reports               | No JLCPCB DFM or BOM-matching run is recorded for this package. Synth's own DFM check lists 13 through-hole-to-SMD, 20 silk-to-hole, 13 silk-to-pad, 15 solder-mask-opening and 2 pad-to-pad dangers. |
 | Fiducial keepout             | `FID1` to `FID3` are placed, but Synth has no copper-free keepout for a fiducial. The nearest via is 3.2 mm from a fiducial centre, so a 2 mm keepout holds on this board by measurement, not by a rule. |
 | `hot_buck` keepout           | The `allow` list gained `VIN_RAW` (the 12 V input before the reverse diode) and `V3V3` (the pull-up `R1` on the power-good pin). With the parts this close, those nets have to pass inside the 5 mm ring. |
 | Green LED                    | `D8` changed from `led_green_0603` (now obsolete in the registry) to the reviewed `ltst_c190kgkt`, a yellow-green (574 nm) part. Its current at 3.3 V through `R6` was not re-calculated. |
-| USB ESD capacitance          | `D5` is 0.5 pF typical per channel (TI SLVSBO7O); the `D11` and `D12` CC clamps (PESD5V0S1BA) were not read. |
+| USB ESD capacitance          | `D5` is 0.5 pF typical per channel (TI SLVSBO7O); the `D11` and `D12` CC clamps (PESD5V0S1BA) are 35 pF typical, 45 pF maximum (Nexperia datasheet): read, and harmless on CC. |
 | Stock                        | The stock is not firm.                                                                                     |
 | Independent sign-off         | The independent PCB review required by #40 is still open.                                                  |
