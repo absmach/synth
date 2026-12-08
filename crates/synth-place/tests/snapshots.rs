@@ -426,11 +426,6 @@ const TOP_ENTRY_CONNECTORS: [&str; 4] = [
     "nanosim_gct_sim8060_6_0_14_00",
 ];
 
-/// Screw terminal blocks are wired from the side, not plugged into an edge, and
-/// their wire-entry face is not yet modelled: declaring one moved the BLDC power
-/// board's edge connectors and left it unroutable.
-const SCREW_TERMINALS: [&str; 2] = ["terminal_block_mkds_2pin", "terminal_block_mkds_3pin"];
-
 /// A connector part that goes on a board edge says which way its plug opens, or
 /// the placer has nothing to orient it by and the DRC cannot check it. Vertical
 /// pin headers are the exception: their opening faces up, not out of an edge.
@@ -447,7 +442,6 @@ fn every_edge_connector_declares_which_way_its_plug_opens() {
         if !matches!(part.kind.as_str(), "connector" | "jack")
             || part.id.0.starts_with("header_")
             || TOP_ENTRY_CONNECTORS.contains(&part.id.0.as_str())
-            || SCREW_TERMINALS.contains(&part.id.0.as_str())
         {
             continue;
         }
