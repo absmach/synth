@@ -495,6 +495,11 @@ pub fn export_pcb_only(
         warnings.extend(placement_warnings);
         placement
     };
+    warnings.extend(synth_place::far_support_part_diagnostic(
+        board,
+        &placement,
+        &board.name,
+    ));
     let placement_sidecar = sidecars
         .placement_path()
         .and_then(synth_layout::sidecar::SidecarLayout::load_from_file);
@@ -773,6 +778,11 @@ fn export_inner(
         warnings.extend(placement_warnings);
         placement
     };
+    warnings.extend(synth_place::far_support_part_diagnostic(
+        board,
+        &placement,
+        &board.name,
+    ));
     let fitness_path = out_dir.join(format!("{stem}.fitness.json"));
     if std::env::var_os("SYNTH_EXPORT_FITNESS").is_some() {
         let report = synth_place::fitness(board, &placement);
@@ -1163,6 +1173,29 @@ fn place_for_export_default_warned(
                 }));
         }
     };
+    let mut best = finish_best_candidate(candidates, finish_after, has_sidecar);
+    // A sidecar is the author's own floorplan.
+    if !has_sidecar {
+        synth_place::seat_support_parts(board, &mut best, |before, after| {
+            no_less_sound(board, before, after)
+        });
+    }
+    // A hard sidecar entry legalisation had to move is a conflict in the
+    // author's floorplan; say so rather than export it somewhere else.
+    let warnings = sidecar
+        .filter(|path| path.exists())
+        .and_then(|path| synth_place::moved_hard_pin_diagnostic(board, &best, path, &board.name))
+        .into_iter()
+        .collect();
+    Ok((best, warnings))
+}
+
+/// Choose among the sweep's candidates and finish the chosen one.
+fn finish_best_candidate(
+    candidates: Vec<(Board, synth_place::Placement)>,
+    finish_after: bool,
+    has_sidecar: bool,
+) -> synth_place::Placement {
     let (source, mut best) = candidates
         .into_iter()
         .min_by_key(|(source, placement)| placement_key(source, placement))
@@ -1197,14 +1230,25 @@ fn place_for_export_default_warned(
             }
         }
     }
-    // A hard sidecar entry legalisation had to move is a conflict in the
-    // author's floorplan; say so rather than export it somewhere else.
-    let warnings = sidecar
-        .filter(|path| path.exists())
-        .and_then(|path| synth_place::moved_hard_pin_diagnostic(board, &best, path, &board.name))
-        .into_iter()
-        .collect();
-    Ok((best, warnings))
+    best
+}
+
+/// Whether `after` is at least as good as `before` on everything the candidate
+/// choice ranks above size, and a plane pad it could stitch still can be.
+fn no_less_sound(
+    board: &Board,
+    before: &synth_place::Placement,
+    after: &synth_place::Placement,
+) -> bool {
+    let sound = |placement| {
+        let (violations, contracts, crowding, overlong, ..) = placement_key(board, placement);
+        [violations, contracts, crowding, overlong]
+    };
+    sound(after)
+        .iter()
+        .zip(sound(before))
+        .all(|(after, before)| *after <= before)
+        && (pcb::plane_pads_stitchable(board, after) || !pcb::plane_pads_stitchable(board, before))
 }
 
 /// Every placement the export chooses among, in a deterministic order.

@@ -5601,9 +5601,8 @@ fn export_kicad(
         }
     }
     .map_err(|e| anyhow::anyhow!("kicad export failed: {e}"))?;
-    for warning in &result.warnings {
-        write_diagnostics_to_stderr(std::slice::from_ref(warning))?;
-    }
+    // The message names the parts; the title alone gives nothing to act on.
+    write_diagnostics(&result.warnings, true)?;
 
     // The final export counts against the budget too, so the limit is worked out
     // after it: the router gets what the export left, never less than it needs to
