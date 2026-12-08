@@ -95,6 +95,24 @@ fn a_sensor_declared_as_an_ic_still_uses_its_registry_kind() {
 }
 
 #[test]
+fn a_balun_is_an_rf_part_by_kind() {
+    let board = board_from_source(
+        r#"board "rf" { layers 2
+            component BAL1: balun "balun_2g4"
+        }"#,
+    );
+    let classified = classify(&board);
+    let bal = id(&board, "BAL1");
+
+    assert!(classified.has(bal, PartRole::Rf), "{classified:?}");
+    assert_eq!(
+        classified.evidence(bal, PartRole::Rf),
+        Some(RoleEvidence::ByKind)
+    );
+    assert!(!classified.has(bal, PartRole::Noisy), "{classified:?}");
+}
+
+#[test]
 fn a_plain_resistor_has_no_role() {
     let board = role_board();
     let classified = classify(&board);

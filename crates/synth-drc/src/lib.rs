@@ -68,6 +68,7 @@ pub mod plane_split;
 mod profile;
 mod rules;
 mod signal_integrity;
+pub mod thermal_relief;
 pub mod voltage_clearance;
 /// The IPC-2221 width a `current` needs. Re-exported so the exporter can size
 /// a high-current net's trace for the router.

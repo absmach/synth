@@ -405,6 +405,18 @@ const MAX_OUTLINE_STEPS: i64 = 4096;
 /// KiCad's corner radius for a `roundrect` pad that gives no `roundrect_rratio`.
 const KICAD_DEFAULT_ROUNDRECT_RATIO: f64 = 0.25;
 
+/// How a zone or a pad connects to a pour.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PadConnect {
+    /// `(connect_pads no …)` or `(zone_connect 0)`: no connection.
+    None,
+    /// `(connect_pads (clearance …))` or `(zone_connect 1)`: thermal relief
+    /// spokes.
+    Relief,
+    /// `(connect_pads yes …)` or `(zone_connect 2)`: solid copper.
+    Solid,
+}
+
 /// A pad as it appears on the board, with its net resolved.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Pad {
@@ -445,6 +457,9 @@ pub struct Pad {
     /// it; [`Pad::signed_distance_nm`] measures `size_nm` alone.
     pub bbox: Option<((i64, i64), (i64, i64))>,
     pub layers: Vec<String>,
+    /// The pad's `(zone_connect N)` override, as written: 0 none, 1 relief,
+    /// 2 solid, 3 relief for a through-hole pad and solid for an SMD one.
+    pub zone_connect: Option<u8>,
     /// Net code as written in the file, if the pad carries one.
     pub net: Option<u32>,
     /// Net name as written in the file, if the pad carries one.
@@ -621,6 +636,24 @@ impl Pad {
     #[must_use]
     pub fn copper_on(&self, layer: &str) -> bool {
         self.kind != "np_thru_hole" && self.layers.iter().any(|l| layer_covers(l, layer))
+    }
+
+    /// The connection this pad asks for, or `None` when it has no
+    /// `(zone_connect …)` override and takes the zone's default.
+    ///
+    /// `3` is KiCad's "relief for through-hole, solid for SMD": a plated hole
+    /// is soldered by hand and wants the relief, a surface-mount pad is
+    /// reflowed and wants the copper.
+    #[must_use]
+    pub fn zone_connection(&self) -> Option<PadConnect> {
+        let tht = self.kind == "thru_hole" || self.kind == "np_thru_hole";
+        match self.zone_connect? {
+            0 => Some(PadConnect::None),
+            1 => Some(PadConnect::Relief),
+            3 if tht => Some(PadConnect::Relief),
+            2 | 3 => Some(PadConnect::Solid),
+            _ => None,
+        }
     }
 
     /// The pad's drilled hole as a stadium (a circle when `a == b`), in board
@@ -815,6 +848,11 @@ pub struct Footprint {
     /// outside Synth keeps the whole footprint definition here, and import
     /// writes it back out as a `.kicad_mod`; DRC ignores it.
     pub source: String,
+    /// Paste apertures that split a pad: graphics drawn on a paste layer, and
+    /// pads that are paste only. A large exposed pad whose paste is windowed
+    /// has at least one; a pad covered by a single aperture of its own size
+    /// has none.
+    pub paste_shapes: usize,
 }
 
 /// A track segment.
@@ -878,6 +916,10 @@ pub struct Zone {
     pub fills: Vec<(String, Vec<Vec<Point>>)>,
     /// Whether the zone is set to fill at all.
     pub filled: bool,
+    /// How pads on the zone's net connect by default: `(connect_pads yes …)`
+    /// is solid, `(connect_pads (clearance …))` is a thermal relief, and a
+    /// zone with no `connect_pads` block takes KiCad's default, a relief.
+    pub connect_pads: PadConnect,
     /// Whether the zone is a rule area that keeps vias out, `(keepout (vias
     /// not_allowed))`, such as the one under a mounting hole's screw head.
     pub keeps_vias_out: bool,
@@ -960,6 +1002,23 @@ fn parse_zone(zone: &Node) -> Zone {
         keeps_vias_out: keepout.and_then(|keepout| keepout.child_atom("vias"))
             == Some("not_allowed"),
         keepout: restrictions,
+        connect_pads: zone_connect_pads(zone),
+    }
+}
+
+/// How a zone connects the pads on its net, from `(connect_pads …)`.
+///
+/// KiCad writes `(connect_pads yes (clearance …))` for a solid connection and
+/// `(connect_pads (clearance …))` for thermal reliefs; a zone with no
+/// `connect_pads` block takes the default, reliefs.
+fn zone_connect_pads(zone: &Node) -> PadConnect {
+    let Some(connect) = zone.find("connect_pads") else {
+        return PadConnect::Relief;
+    };
+    match connect.body().first().and_then(Node::as_str) {
+        Some("yes") => PadConnect::Solid,
+        Some("no") => PadConnect::None,
+        _ => PadConnect::Relief,
     }
 }
 
@@ -1838,6 +1897,7 @@ fn kept_off_zones(footprint: &Node, pad: &Node) -> bool {
         .is_some_and(|mode| mode == "0")
 }
 
+#[allow(clippy::too_many_lines)]
 fn parse_footprint(node: &Node) -> Footprint {
     let lib_id = node
         .body()
@@ -1894,6 +1954,7 @@ fn parse_footprint(node: &Node) -> Footprint {
         silk_unread: count_unread_silk(node.body()),
         // Filled in by `PcbBoard::parse`, which still has the file's text.
         source: String::new(),
+        paste_shapes: paste_shapes(node),
     }
     .with_pad_references()
 }
@@ -1957,11 +2018,48 @@ fn parse_pad(pad: &Node, footprint: &Node, to_board: impl Fn(Point) -> Point) ->
         drill_offset_nm: pad_drill_offset_nm(pad),
         solder_mask_margin_nm: solder_mask_margin_nm(footprint, pad),
         kept_off_zones: kept_off_zones(footprint, pad),
+        zone_connect: pad
+            .child_i64("zone_connect")
+            .and_then(|value| u8::try_from(value).ok()),
         bbox,
         layers,
         net,
         net_name,
     })
+}
+
+/// Count the paste apertures that split a pad: footprint graphics on a paste
+/// layer, paste-only pads, and the same shapes inside a custom pad's
+/// `(primitives …)`.
+fn paste_shapes(footprint: &Node) -> usize {
+    let on_paste = |shape: &Node| {
+        shape
+            .child_atom("layer")
+            .is_some_and(|layer| layer.ends_with(".Paste"))
+    };
+    let mut count = footprint
+        .body()
+        .iter()
+        .filter(|shape| {
+            matches!(shape.head(), Some(head) if head.starts_with("fp_") || head.starts_with("gr_"))
+                && on_paste(shape)
+        })
+        .count();
+    for pad in footprint.find_all("pad") {
+        let layers = pad.layer_names();
+        let copper = layers.iter().any(|layer| layer.ends_with(".Cu"));
+        if !copper && layers.iter().any(|layer| layer.ends_with(".Paste")) {
+            count += 1;
+        }
+        if let Some(primitives) = pad.find("primitives") {
+            count += primitives
+                .body()
+                .iter()
+                .filter(|shape| on_paste(shape))
+                .count();
+        }
+    }
+    count
 }
 
 impl Footprint {
@@ -2170,6 +2268,7 @@ mod tests {
             kept_off_zones: false,
             bbox: None,
             layers: vec!["F.Cu".to_string()],
+            zone_connect: None,
             net: None,
             net_name: None,
         }

@@ -42,7 +42,7 @@ filled from the diagnostics index, not from reading the rule's code; confirm bef
 | SI-8 | Diff-pair skew and matched-bus skew within budget | STD, DS | Covered | [E-SYNTH-DRC-014](diagnostics/E-SYNTH-DRC-014.md), [E-SYNTH-DRC-019](diagnostics/E-SYNTH-DRC-019.md) | |
 | SI-9 | Parallel traces spaced to limit crosstalk | BOOK | Covered | [W-SYNTH-DRC-013](diagnostics/W-SYNTH-DRC-013.md) | |
 | SI-10 | Net length limits per class | DS | Covered | [E-SYNTH-DRC-018](diagnostics/E-SYNTH-DRC-018.md) | |
-| SI-11 | Thermal reliefs off RF ground pads (solid connection) | REV (Lukas H.) | Ticket | W-SYNTH-DRC-030 (planned) | Needs an RF part classification (kind/id match). |
+| SI-11 | Thermal reliefs off RF ground pads (solid connection) | REV (Lukas H.) | Covered | [W-SYNTH-DRC-030](diagnostics/W-SYNTH-DRC-030.md) | RF role by kind (balun, LNA, RF switch, filter, antenna) or an `rf_feed` pin. Reads zone `connect_pads` and pad `zone_connect`. |
 | SI-12 | RF feed has a keepout and a controlled impedance | DS | Covered | [E-SYNTH-RF-001](diagnostics/E-SYNTH-RF-001.md), [E-SYNTH-RF-003](diagnostics/E-SYNTH-RF-003.md) | |
 | SI-13 | Noisy parts away from sensitive parts | BOOK | In PR | W-SYNTH-DRC-026 (PR 577) | Centre-to-centre distance, not courtyard clearance (known gap in the PR). |
 
@@ -88,7 +88,7 @@ filled from the diagnostics index, not from reading the rule's code; confirm bef
 | MF-7 | Test points reachable (back side, one per key net) | OWN (Rodney, qualification rule) | Missing | none | Today a qualification-review convention, not a rule. |
 | MF-8 | Fiducials, panelisation, tooling holes | FAB | Missing | none | |
 | MF-9 | Assembly yield feedback from the assembler into rules | REV (Cliff H.) | Missing | none | Long term: each assembly review adds a rule. Needs a partner feed. |
-| MF-10 | Thermal reliefs on power pads for hand and reflow soldering | STD | Missing | none | Opposite of SI-11; same pad-to-zone connection reader. |
+| MF-10 | Thermal reliefs on power pads for hand and reflow soldering | STD | Partial | [W-SYNTH-DRC-030](diagnostics/W-SYNTH-DRC-030.md) | Info note only: a large exposed or power pad solid to a pour with one paste aperture is noted. No rule requires a relief on a power pad. |
 
 ## Adding a row
 

@@ -4172,6 +4172,7 @@ fn routed_signal_integrity(board: &synth_ir::Board, pcb_path: &Path) -> Vec<synt
         board, &routed, &profile,
     ));
     violations.extend(synth_drc::plane_split::check_plane_split(board, &routed).violations);
+    violations.extend(synth_drc::thermal_relief::check_thermal_reliefs(board, &routed).violations);
     violations
 }
 

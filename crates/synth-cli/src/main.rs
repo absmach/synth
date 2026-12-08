@@ -7175,6 +7175,11 @@ fn synth_drc_on_routed(
         info!("{note}");
     }
     violations.extend(plane.violations);
+    let relief = synth_drc::thermal_relief::check_thermal_reliefs(board, &routed);
+    for note in relief.notes {
+        info!("{note}");
+    }
+    violations.extend(relief.violations);
     violations
 }
 

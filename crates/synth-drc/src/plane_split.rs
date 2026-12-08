@@ -71,7 +71,7 @@ impl ReferenceLayer {
 }
 
 /// Even-odd point-in-polygon test.
-fn contains(polygon: &[Point], point: Point) -> bool {
+pub(crate) fn contains(polygon: &[Point], point: Point) -> bool {
     let n = polygon.len();
     let mut inside = false;
     for i in 0..n {
@@ -105,7 +105,11 @@ fn copper_layers(pcb: &PcbBoard) -> Vec<&str> {
         .collect()
 }
 
-fn net_name(pcb: &PcbBoard, code: Option<u32>, named: Option<&String>) -> Option<String> {
+pub(crate) fn net_name(
+    pcb: &PcbBoard,
+    code: Option<u32>,
+    named: Option<&String>,
+) -> Option<String> {
     code.and_then(|c| pcb.nets.get(&c).cloned())
         .or_else(|| named.cloned())
         .filter(|name| !name.is_empty())
@@ -122,7 +126,7 @@ fn net_ids(board: &Board, names: &BTreeSet<String>) -> Vec<NetId> {
 
 /// Every net the rule treats as reference copper: ground by topology or pin
 /// name, and the rails the power-domain inference finds.
-fn reference_nets(board: &Board) -> BTreeSet<String> {
+pub(crate) fn reference_nets(board: &Board) -> BTreeSet<String> {
     let mut nets: BTreeSet<String> = ground_net_names(board).into_iter().collect();
     let domains = synth_ir::infer_power_domains(board);
     nets.extend(
