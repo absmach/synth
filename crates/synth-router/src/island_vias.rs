@@ -861,13 +861,34 @@ struct PadBox {
 }
 
 impl PadBox {
+    /// The pad's `size`. For a custom pad that is its anchor only: what surely
+    /// is copper, so what may count as touching.
     fn new(pad: &crate::pcb_read::Pad) -> Self {
-        let angle = pad.angle_deg.to_radians();
+        // The board's y axis points down, so the angle turns the other way.
+        let angle = -pad.angle_deg.to_radians();
         Self {
             at: (pad.at.x_mm(), pad.at.y_mm()),
             half: (nm_to_mm(pad.size_nm.0) / 2.0, nm_to_mm(pad.size_nm.1) / 2.0),
             cos: angle.cos(),
             sin: angle.sin(),
+        }
+    }
+
+    /// The box round all of the pad's copper: what other copper keeps off. A
+    /// custom pad can reach far past its anchor. A ground via was put on the
+    /// corner pin of a QFN that way.
+    fn copper(pad: &crate::pcb_read::Pad) -> Self {
+        let anchor = Self::new(pad);
+        let ((ox, oy), (w, h)) = pad.frame();
+        let mm = |nm: f64| nm / NM_PER_MM;
+        let (ox, oy) = (mm(ox), mm(oy));
+        Self {
+            at: (
+                anchor.at.0 + ox * anchor.cos - oy * anchor.sin,
+                anchor.at.1 + ox * anchor.sin + oy * anchor.cos,
+            ),
+            half: (mm(w) / 2.0, mm(h) / 2.0),
+            ..anchor
         }
     }
 
@@ -1005,7 +1026,7 @@ impl Keepout {
             for pad in &footprint.pads {
                 let own_pad = net_of(board, pad.net, pad.net_name.as_ref()).as_deref() == Some(own);
                 if !(skip_own_pads && own_pad) {
-                    pads.push(PadBox::new(pad));
+                    pads.push(PadBox::copper(pad));
                 }
             }
         }
@@ -3553,6 +3574,36 @@ mod tests {
         assert!((pad.distance((0.0, 1.2)) - 0.2).abs() < 1e-9);
         assert!(pad.distance((0.0, 0.9)).abs() < 1e-9, "inside is zero");
         assert!((pad.distance((1.0, 0.0)) - 0.5).abs() < 1e-9);
+    }
+
+    /// The keepout and the board reader have to agree on where a pad's copper
+    /// is, at any angle. The pad is a small anchor with a 2 x 1 mm polygon
+    /// beside it.
+    #[test]
+    fn the_keepout_covers_all_of_a_custom_pad_at_any_angle() {
+        for angle in ["0", "30", "90", "200"] {
+            let text = format!(
+                r#"(kicad_pcb (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+  (footprint "X" (layer "F.Cu") (at 10 10)
+    (pad "8" smd custom (at 0 0 {angle}) (size 0.2 0.2) (layers "F.Cu") (net 2 "SIG")
+      (options (clearance outline) (anchor rect))
+      (primitives (gr_poly (pts (xy 0 0) (xy 2 0) (xy 2 1) (xy 0 1)) (width 0) (fill yes))))))"#
+            );
+            let board = PcbBoard::parse(&text).expect("board");
+            let pad = board.pads().next().expect("pad");
+            let shape = PadBox::copper(pad);
+            for step in 0..36 {
+                let turn = f64::from(step * 10).to_radians();
+                let p = (10.0 + 1.5 * turn.cos(), 10.0 + 1.5 * turn.sin());
+                let at = Point::new(mm_to_nm(p.0), mm_to_nm(p.1));
+                let expected = (pad.copper_distance_nm(at) / 1e6).max(0.0);
+                assert!(
+                    (shape.distance(p) - expected).abs() < 1e-5,
+                    "{angle} deg at {p:?}: {} against {expected}",
+                    shape.distance(p)
+                );
+            }
+        }
     }
 
     #[test]
