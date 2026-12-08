@@ -55,6 +55,8 @@ fn interior_repack_placement_report() {
         let sidecars = synth_kicad::Sidecars {
             schematic: None,
             placement: None,
+
+            copper: None,
         };
         let base = synth_kicad::placement_candidates(&board, &sidecars).expect("base");
         let repacked =

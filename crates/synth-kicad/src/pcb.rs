@@ -118,6 +118,36 @@ pub fn build_pcb(
     fixed_vias: &[synth_layout::sidecar::SidecarVia],
     outline: &[synth_layout::sidecar::SidecarPoint],
 ) -> Result<Sexp, PcbBuildError> {
+    build_pcb_with(
+        board,
+        placement,
+        routing,
+        project,
+        label_overrides,
+        fixed_vias,
+        outline,
+        true,
+    )
+}
+
+/// [`build_pcb`] with the automatic ground planes and their fence vias on or
+/// off.
+///
+/// They are on for a board Synth builds from a netlist: the planes are the
+/// connection the netlist describes. They are off for an imported board,
+/// which brought the copper it was actually made with; a pour Synth invents
+/// on top of that is new copper the import never saw.
+#[allow(clippy::implicit_hasher, clippy::too_many_arguments)]
+pub fn build_pcb_with(
+    board: &Board,
+    placement: &Placement,
+    routing: &Routing,
+    project: &Uuid,
+    label_overrides: &HashMap<String, synth_layout::sidecar::SidecarLabel>,
+    fixed_vias: &[synth_layout::sidecar::SidecarVia],
+    outline: &[synth_layout::sidecar::SidecarPoint],
+    auto_planes: bool,
+) -> Result<Sexp, PcbBuildError> {
     let placements_by_id: HashMap<ComponentId, &ComponentPlacement> =
         placement.components.iter().map(|p| (p.id, p)).collect();
 
@@ -335,6 +365,9 @@ pub fn build_pcb(
         };
 
     for (plane_index, (pcb_net, net_name, net_id)) in plane_nets.iter().enumerate() {
+        if !auto_planes {
+            break;
+        }
         let region = ground_zone_region(board, placement, *net_id, &plane_nets);
         for layer in &gnd_layers {
             // The first plane keeps the layer-only key so single-ground uuids stay unchanged.

@@ -292,6 +292,8 @@ fn human_sidecar_overrides_win_over_dsl_hints_in_exported_pcb() {
         &synth_kicad::Sidecars {
             schematic: None,
             placement: Some(sidecar_path.clone()),
+
+            copper: None,
         },
     )
     .expect("export");

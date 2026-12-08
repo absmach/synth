@@ -306,6 +306,9 @@ pub struct SidecarLabel {
 pub enum OverrideSource {
     Agent,
     HumanDrag,
+    /// Written by the KiCad import: the positions are the board's own, not a
+    /// hand edit, and the placer keeps them exactly.
+    Imported,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

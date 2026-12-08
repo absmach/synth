@@ -58,6 +58,8 @@ A normal export (`synth export-kicad`, `synth_export`) finds the sidecar beside 
 
 Imported copper is not trusted because it came from the board: it passes the same independent validation as an engine-routed board — topology against the un-routed export, connectivity re-derived from the copper, and `kicad-cli pcb drc` with zones refilled. A short, an open net or a DRC error blocks a release export exactly as it would after routing; the routing run record names the engine as `imported`. A sidecar whose `version` this Synth does not know is refused with `E-SYNTH-KICAD-107` rather than read as though its fields meant the current version.
 
+The round-trip gate is `crates/synth-cli/tests/kicad_roundtrip_gate.rs`, and CI runs it on every checked-in qualification board: import, export unchanged, and compare the reference designators, the pad-to-net map, the positions and rotations, the copper geometry, and the `kicad-cli pcb drc` verdict with the original. To run it against boards Synth did not write, point `SYNTH_EXTERNAL_BOARDS` at a directory (`/usr/share/kicad/demos`, a checkout of your own boards) and run the external test; a failure there names the board and what differed, and is not part of the release gate.
+
 ### What is not imported yet
 
 3D models are not imported. Symbol-level schematic content is only used for groups and properties; the schematic is not rewritten. Everything else in the board — netlist, parts, settings, stackup, DRC rules, keepouts and copper — now comes across.

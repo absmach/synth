@@ -297,13 +297,38 @@ impl CopperSidecar {
             .collect();
         let changed = self.changed_parts(&exported, &placed, exported_parts);
         let mut report = CopperMergeReport::default();
+        // The exporter pours its own ground planes. A sidecar zone on a net
+        // and layer the export already pours is represented by that pour, and
+        // emitting the sidecar block as well would put two zones with the same
+        // net and layer (and often the same UUID) on the board, which KiCad's
+        // refill cannot resolve.
+        let exported_zones: BTreeSet<(String, String)> = exported
+            .zones
+            .iter()
+            .filter(|zone| !zone.rule_area)
+            .filter_map(|zone| zone_net(&exported, zone).map(|net| (net, zone.layers.clone())))
+            .flat_map(|(net, layers)| layers.into_iter().map(move |layer| (net.clone(), layer)))
+            .collect();
 
         let mut blocks: Vec<String> = Vec::new();
         for item in &self.items {
             let kept = !item.net.is_empty()
                 && codes.contains_key(item.net.as_str())
-                && endpoints.get(&item.net) == Some(&self.snapshot_endpoints(&item.net))
+                && endpoints.get(&item.net).is_some_and(|now| {
+                    // The snapshot's pads must still all be on the net. A pad
+                    // the export *adds* to it (a power leg the exporter fans
+                    // out) asks for new copper; it does not make the copper
+                    // that is already there stale.
+                    self.snapshot_endpoints(&item.net).is_subset(now)
+                })
                 && self.parts_on_net(&item.net).is_disjoint(&changed);
+            // A kept zone the export already pours is represented by that
+            // pour; it is copper kept, not copper dropped.
+            let replaced = kept
+                && item.kind == CopperKind::Zone
+                && zone_layers(&item.sexp)
+                    .iter()
+                    .any(|layer| exported_zones.contains(&(item.net.clone(), layer.clone())));
             match item.kind {
                 CopperKind::Track => {
                     if kept {
@@ -329,14 +354,27 @@ impl CopperSidecar {
                 CopperKind::Zone => {
                     if kept {
                         report.zones_kept += 1;
+                        if replaced {
+                            report.zones_replaced += 1;
+                        }
                     } else {
                         report.zones_dropped += 1;
                     }
                 }
             }
-            if kept {
-                blocks.push(with_net(&item.sexp, codes[item.net.as_str()]));
-            } else {
+            if kept && !replaced {
+                let block = with_net(&item.sexp, codes[item.net.as_str()]);
+                // The export pours its own ground planes. A pour from the
+                // board outranks them, so the board's own plane keeps the
+                // copper it had and the new ground pour fills around it
+                // instead of carving it into islands.
+                let block = if item.kind == CopperKind::Zone {
+                    with_priority(&with_net_name(&block, &item.net), 2)
+                } else {
+                    block
+                };
+                blocks.push(block);
+            } else if !kept {
                 report.dropped_nets.insert(item.net.clone());
             }
         }
@@ -379,19 +417,20 @@ impl CopperSidecar {
             let turn =
                 (footprint.rotation_deg - part.rotation_deg + 180.0).rem_euclid(360.0) - 180.0;
             let rotated = turn.abs() > MOVE_TOLERANCE_MM;
-            let pads: BTreeMap<String, String> = footprint
-                .pads
-                .iter()
-                .filter(|pad| !pad.number.is_empty())
-                .filter_map(|pad| {
-                    pad.net_name
-                        .as_deref()
-                        .filter(|net| !net.is_empty())
-                        .map(|net| (pad.number.clone(), net.to_string()))
-                })
-                .collect();
+            // Every pad the board had must still carry the net it had. A pad
+            // the exporter adds to this part (a fanned-out power leg the board
+            // left open) is new work for the router, not a stale connection.
+            let pads_match = part.pads.iter().all(|(number, net)| {
+                footprint
+                    .pads
+                    .iter()
+                    .find(|pad| &pad.number == number)
+                    .and_then(|pad| pad.net_name.as_deref())
+                    .filter(|net| !net.is_empty())
+                    == Some(net.as_str())
+            });
             let swapped = exported_parts.get(&part.refdes) != Some(&part.part);
-            if moved || rotated || swapped || footprint.layer != part.layer || pads != part.pads {
+            if moved || rotated || swapped || footprint.layer != part.layer || !pads_match {
                 changed.insert(part.refdes.clone());
             }
         }
@@ -441,6 +480,8 @@ pub struct CopperMergeReport {
     pub vias_dropped: usize,
     pub zones_kept: usize,
     pub zones_dropped: usize,
+    /// Kept zones the export pours itself, so their block was not written.
+    pub zones_replaced: usize,
     pub kept: usize,
     pub dropped: usize,
     /// Nets whose copper was dropped, so the report names what was lost.
@@ -454,7 +495,53 @@ pub struct CopperMerge {
     pub report: CopperMergeReport,
 }
 
-/// `(refdes, pad)` endpoints per net, from a board.
+/// The net a zone is poured on, by name.
+fn zone_net(board: &PcbBoard, zone: &synth_drc::pcb_read::Zone) -> Option<String> {
+    zone.net
+        .and_then(|code| board.nets.get(&code))
+        .or(zone.net_name.as_ref())
+        .filter(|net| !net.is_empty())
+        .cloned()
+}
+
+/// The copper layers a stored zone block names.
+///
+/// The zone's own layer declaration is the first `(layer …)` or `(layers …)`
+/// in the block; every later one belongs to a `filled_polygon`.
+fn zone_layers(sexp: &str) -> Vec<String> {
+    let mut quoted = false;
+    let bytes = sexp.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' if quoted => i += 1,
+            b'"' => quoted = !quoted,
+            b'(' if !quoted => {
+                let rest = &sexp[i + 1..];
+                let handled = rest.strip_prefix("layers").or_else(|| {
+                    rest.strip_prefix("layer")
+                        .filter(|after| after.starts_with(|c: char| c.is_whitespace()))
+                });
+                if let Some(after) = handled
+                    && after.starts_with(|c: char| c.is_whitespace() || c == '"')
+                {
+                    return after
+                        .split('"')
+                        .skip(1)
+                        .step_by(2)
+                        .filter(|name| name.ends_with(".Cu"))
+                        .map(ToString::to_string)
+                        .collect();
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    Vec::new()
+}
+
+/// The `(refdes, pad)` endpoints per net, from a board.
 fn pads_by_net(board: &PcbBoard) -> BTreeMap<String, BTreeSet<(String, String)>> {
     let mut out: BTreeMap<String, BTreeSet<(String, String)>> = BTreeMap::new();
     for footprint in &board.footprints {
@@ -521,6 +608,72 @@ fn with_net(sexp: &str, code: u32) -> String {
         i += 1;
     }
     sexp.to_string()
+}
+
+/// Raise a stored zone block's pour priority, inserting one when the block
+/// has none (KiCad's default is 0, below the export's own ground pours).
+fn with_priority(sexp: &str, priority: u32) -> String {
+    let Some(start) = sexp.find("(priority ") else {
+        // No priority group: put one after the zone's net name.
+        let Some(anchor) = sexp
+            .find("(net_name")
+            .and_then(|start| sexp[start..].find(')').map(|offset| start + offset))
+        else {
+            return sexp.to_string();
+        };
+        let mut out = String::with_capacity(sexp.len() + 16);
+        out.push_str(&sexp[..=anchor]);
+        out.push_str("\n\t\t(priority ");
+        out.push_str(&priority.to_string());
+        out.push(')');
+        out.push_str(&sexp[anchor + 1..]);
+        return out;
+    };
+    let digits = start + "(priority ".len();
+    let end = sexp[digits..]
+        .find(|c: char| !c.is_ascii_digit())
+        .map_or(sexp.len(), |offset| digits + offset);
+    let mut out = String::with_capacity(sexp.len() + 1);
+    out.push_str(&sexp[..digits]);
+    out.push_str(&priority.to_string());
+    out.push_str(&sexp[end..]);
+    out
+}
+
+/// Give a stored zone block the exported net's name.
+///
+/// KiCad writes a zone's net as the code plus a separate `(net_name "…")`.
+/// A block that came from a name-only `(net "GND")` loses the name when the
+/// code is substituted, and a zone with a code and no name is poured on no
+/// net at all — the board loads with the right outline and connects nothing.
+fn with_net_name(sexp: &str, name: &str) -> String {
+    let quoted = format!("\"{}\"", name.replace('\\', "\\\\").replace('"', "\\\""));
+    if let Some(start) = sexp.find("(net_name") {
+        let open = sexp[start..].find('"').map(|offset| start + offset);
+        let close =
+            open.and_then(|open| sexp[open + 1..].find('"').map(|offset| open + 1 + offset));
+        if let (Some(open), Some(close)) = (open, close) {
+            let mut out = String::with_capacity(sexp.len() + quoted.len());
+            out.push_str(&sexp[..open]);
+            out.push_str(&quoted);
+            out.push_str(&sexp[close + 1..]);
+            return out;
+        }
+    }
+    // No name yet: put one right after the zone's `(net …)` group.
+    let Some(net) = sexp.find("(net ") else {
+        return sexp.to_string();
+    };
+    let Some(close) = sexp[net..].find(')').map(|offset| net + offset) else {
+        return sexp.to_string();
+    };
+    let mut out = String::with_capacity(sexp.len() + quoted.len() + 12);
+    out.push_str(&sexp[..=close]);
+    out.push_str("\n\t\t(net_name ");
+    out.push_str(&quoted);
+    out.push(')');
+    out.push_str(&sexp[close + 1..]);
+    out
 }
 
 /// Put the kept blocks before the board's closing parenthesis.

@@ -1078,21 +1078,71 @@ fn find_part<'a>(
     footprint: &Footprint,
     registry: &'a synth_registry::Registry,
 ) -> Option<(&'a synth_registry::Part, &'static str)> {
+    let (part, how) = find_part_any(footprint, registry)?;
+    Some((live(registry, part, footprint), how))
+}
+
+/// The live part an obsolete match stands for.
+///
+/// A board that still carries a retired part must import to source that
+/// compiles; the registry's own diagnostic tells the user to migrate to the
+/// part's substitute. A substitute only stands in when it has every pad the
+/// footprint uses — a different pad map is not a drop-in replacement, and
+/// swapping it would silently rewire the board.
+fn live<'a>(
+    registry: &'a synth_registry::Registry,
+    part: &'a synth_registry::Part,
+    footprint: &Footprint,
+) -> &'a synth_registry::Part {
+    if part.lifecycle != synth_registry::Lifecycle::Obsolete {
+        return part;
+    }
+    let pads: BTreeSet<&str> = footprint
+        .pads
+        .iter()
+        .filter(|pad| !pad.number.is_empty())
+        .map(|pad| pad.number.as_str())
+        .collect();
+    for id in &part.substitutes {
+        if let Some(candidate) = registry.lookup(id.as_str())
+            && candidate.lifecycle != synth_registry::Lifecycle::Obsolete
+            && pads
+                .iter()
+                .all(|pad| candidate.pins.iter().any(|pin| pin.number.0 == *pad))
+        {
+            return candidate;
+        }
+    }
+    part
+}
+
+fn find_part_any<'a>(
+    footprint: &Footprint,
+    registry: &'a synth_registry::Registry,
+) -> Option<(&'a synth_registry::Part, &'static str)> {
     if let Some(code) = property_any(footprint, &["LCSC", "LCSC Part", "LCSC Part #"])
-        && let Some(part) = find_by(registry, |p| {
-            p.lcsc_pn
-                .as_deref()
-                .is_some_and(|v| v.eq_ignore_ascii_case(&code))
-        })
+        && let Some(part) = find_by(
+            registry,
+            |p| {
+                p.lcsc_pn
+                    .as_deref()
+                    .is_some_and(|v| v.eq_ignore_ascii_case(&code))
+            },
+            footprint,
+        )
     {
         return Some((part, "lcsc"));
     }
     if let Some(mpn) = property_any(footprint, &["MPN", "Manufacturer Part Number"])
-        && let Some(part) = find_by(registry, |p| {
-            p.mpn
-                .as_deref()
-                .is_some_and(|v| v.eq_ignore_ascii_case(&mpn))
-        })
+        && let Some(part) = find_by(
+            registry,
+            |p| {
+                p.mpn
+                    .as_deref()
+                    .is_some_and(|v| v.eq_ignore_ascii_case(&mpn))
+            },
+            footprint,
+        )
     {
         return Some((part, "mpn"));
     }
@@ -1122,16 +1172,35 @@ fn find_part<'a>(
     None
 }
 
-fn find_by(
-    registry: &synth_registry::Registry,
+/// The best candidate for a match, preferring the part whose KiCad footprint
+/// is the one on the board.
+///
+/// One chip is often in the registry twice, once per package (`w25q128_flash`
+/// and `w25q128_flash_208mil` share an LCSC number). Picking the first by id
+/// imports the board's 208-mil flash as the narrower package, and the export
+/// then moves every pad out from under the copper that was routed to it. The
+/// board says which package it has; that part wins.
+fn find_by<'a>(
+    registry: &'a synth_registry::Registry,
     predicate: impl Fn(&synth_registry::Part) -> bool,
-) -> Option<&synth_registry::Part> {
+    footprint: &Footprint,
+) -> Option<&'a synth_registry::Part> {
     let mut candidates: Vec<&synth_registry::Part> = registry
         .iter()
         .filter(|(_, part)| predicate(part))
         .map(|(_, part)| part)
         .collect();
-    candidates.sort_by(|a, b| a.id.as_str().cmp(b.id.as_str()));
+    candidates.sort_by(|a, b| {
+        let a_matches = a
+            .kicad_footprint
+            .as_deref()
+            .is_some_and(|f| f.eq_ignore_ascii_case(&footprint.lib_id));
+        let b_matches = b
+            .kicad_footprint
+            .as_deref()
+            .is_some_and(|f| f.eq_ignore_ascii_case(&footprint.lib_id));
+        (!a_matches, a.id.as_str()).cmp(&(!b_matches, b.id.as_str()))
+    });
     candidates.first().copied()
 }
 
@@ -1791,7 +1860,8 @@ fn layout_fits(width: f64, height: f64, matched: &MatchedBoard<'_>) -> bool {
     })
 }
 
-/// A rule area as a Synth keepout: a circle covering the area's bounding box.
+/// A rule area as a Synth keepout: the largest circle inside the area's
+/// bounding box.
 struct ImportedKeepout {
     name: String,
     centre: (f64, f64),
@@ -1849,7 +1919,7 @@ fn import_keepouts(board: &PcbBoard, report: &mut ImportReport) -> Vec<ImportedK
                     "W-SYNTH-KICAD-103",
                     "keepout",
                     zone.name.as_deref().unwrap_or("rule area"),
-                    "the rule area has different outlines per layer; one circle covering every outline was imported",
+                    "the rule area has different outlines per layer; one circle inside every outline was imported",
                 );
             }
         }
@@ -1870,7 +1940,11 @@ fn import_keepouts(board: &PcbBoard, report: &mut ImportReport) -> Vec<ImportedK
         }
         let (min_x, max_x, min_y, max_y) = bbox(&points);
         let centre = (f64::midpoint(min_x, max_x), f64::midpoint(min_y, max_y));
-        let radius = ((max_x - min_x).hypot(max_y - min_y)) / 2.0;
+        // The largest circle that fits inside the box, not the one that wraps
+        // it. A wrapping circle reaches past the area's corners and forbids
+        // copper the board allowed there, which turns a legal via into a DRC
+        // error the moment the imported board is exported again.
+        let radius = (max_x - min_x).min(max_y - min_y) / 2.0;
         let copper = board.copper_layers();
         let mut layers: Vec<String> = zone
             .layers
@@ -1971,7 +2045,7 @@ fn placement_sidecar(
                 y: footprint.at.y_mm(),
                 rotation,
                 sheet: None,
-                source: OverrideSource::Agent,
+                source: OverrideSource::Imported,
                 priority: OverridePriority::Hard,
                 timestamp: None,
                 relative_to: None,

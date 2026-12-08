@@ -135,7 +135,7 @@ fn the_cli_and_the_mcp_tool_report_the_same_import() {
         assert_eq!(cli[key], mcp[key], "`{key}` differs between the surfaces");
     }
     assert_eq!(file_names(&cli), file_names(&mcp));
-    assert_eq!(file_names(&cli).len(), 4, "{cli}");
+    assert_eq!(file_names(&cli).len(), 3, "{cli}");
     assert!(
         std::fs::read_to_string(cli_out.join("led.synth")).is_ok(),
         "the CLI wrote the source"

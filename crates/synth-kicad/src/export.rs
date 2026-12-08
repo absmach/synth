@@ -98,6 +98,12 @@ pub struct Sidecars {
     pub schematic: Option<PathBuf>,
     /// `<design>.placement.layout.toml` — board millimetres.
     pub placement: Option<PathBuf>,
+    /// `<design>.copper.toml` — an imported board's own copper.
+    ///
+    /// When set, the export does not synthesize ground planes or plane-fence
+    /// vias: the project brought its copper, and adding a pour of Synth's own
+    /// would put new copper on the board the import did not describe.
+    pub copper: Option<PathBuf>,
 }
 
 impl Sidecars {
@@ -107,9 +113,11 @@ impl Sidecars {
     /// The preferred entry point: it is the only place that decides which
     /// file belongs to which coordinate space.
     pub fn resolve_for(design: &Path) -> Self {
+        let copper = crate::copper::sidecar_path_for(design);
         Self {
             schematic: synth_layout::schematic_sidecar_path(design),
             placement: synth_layout::placement_sidecar_path(design),
+            copper: copper.is_file().then_some(copper),
         }
     }
 
@@ -146,6 +154,8 @@ pub fn export_with_sidecar(
         &Sidecars {
             schematic: sidecar.map(Path::to_path_buf),
             placement: None,
+
+            copper: None,
         },
     )
 }
@@ -198,6 +208,8 @@ pub fn export_with_sidecar_and_routing_order(
         &Sidecars {
             schematic: sidecar.map(Path::to_path_buf),
             placement: None,
+
+            copper: None,
         },
         routing_order,
     )
@@ -509,7 +521,7 @@ pub fn export_pcb_only(
     let outline: &[synth_layout::sidecar::SidecarPoint] = placement_sidecar
         .as_ref()
         .map_or(&[], |sidecar| sidecar.outline.as_slice());
-    let pcb_text = pcb::build_pcb(
+    let pcb_text = pcb::build_pcb_with(
         board,
         &placement,
         &synth_pcb::Routing::default(),
@@ -517,6 +529,7 @@ pub fn export_pcb_only(
         &label_overrides,
         &fixed_vias,
         outline,
+        sidecars.copper.is_none(),
     )
     .map_err(|error| match error {
         pcb::PcbBuildError::PlaneFanout(e) => ExportError::PlaneFanout {
@@ -815,7 +828,7 @@ fn export_inner(
     let outline: &[synth_layout::sidecar::SidecarPoint] = placement_sidecar
         .as_ref()
         .map_or(&[], |sidecar| sidecar.outline.as_slice());
-    let pcb_text = pcb::build_pcb(
+    let pcb_text = pcb::build_pcb_with(
         board,
         &placement,
         &synth_pcb::Routing::default(),
@@ -823,6 +836,7 @@ fn export_inner(
         &label_overrides,
         &fixed_vias,
         outline,
+        sidecars.copper.is_none(),
     )
     .map_err(|error| match error {
         pcb::PcbBuildError::PlaneFanout(e) => ExportError::PlaneFanout {

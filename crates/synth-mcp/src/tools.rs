@@ -2392,6 +2392,8 @@ fn route_design_externally_with(
         &synth_kicad::Sidecars {
             schematic: schematic_sidecar,
             placement: placement_sidecar,
+
+            copper: None,
         },
     )
     .map_err(|e| format!("Export failed: {e}"))?;
@@ -4328,6 +4330,7 @@ fn execute_export(args: &Value, default_registry: Option<&Path>) -> Result<Value
     let sidecars = synth_kicad::Sidecars {
         schematic: schematic_sidecar.clone(),
         placement: placement_sidecar.clone(),
+        copper: copper_path.is_file().then_some(copper_path.clone()),
     };
     let engine = resolve_router(args).map_err(|e| refusal(Some("router"), e))?;
 
@@ -4950,6 +4953,8 @@ fn execute_compact_layout(args: &Value, default_registry: Option<&Path>) -> Resu
         &synth_kicad::Sidecars {
             schematic: None,
             placement: Some(original.clone()),
+
+            copper: None,
         },
     )
     .map_err(|e| format!("Could not place the start layout: {e}"))?;
@@ -8925,12 +8930,19 @@ mod import_project_tests {
         };
         for keepout in &original_keepouts {
             let (x0, x1, y0, y1) = bounds(keepout);
+            // A rule area is a polygon and a Synth keepout is a circle, so
+            // the exported rule area is the circle inside the area's box. It
+            // lands on the same centre and layers.
+            let (centre_x, centre_y) = (f64::midpoint(x0, x1), f64::midpoint(y0, y1));
             let found = exported_keepouts.iter().find(|exported| {
                 let (ex0, ex1, ey0, ey1) = bounds(exported);
-                ex0 <= x0 + 0.001 && ex1 >= x1 - 0.001 && ey0 <= y0 + 0.001 && ey1 >= y1 - 0.001
+                (f64::midpoint(ex0, ex1) - centre_x).abs() < 0.001
+                    && (f64::midpoint(ey0, ey1) - centre_y).abs() < 0.001
             });
             let found = found.unwrap_or_else(|| {
-                panic!("no exported rule area covers {x0},{y0}..{x1},{y1}: {exported_keepouts:?}")
+                panic!(
+                    "no exported rule area is centred on {centre_x},{centre_y}: {exported_keepouts:?}"
+                )
             });
             let mut original_layers = keepout.layers.clone();
             original_layers.sort();
