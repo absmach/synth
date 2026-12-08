@@ -7958,6 +7958,92 @@ mod import_project_tests {
         assert!(error.contains("99"), "{error}");
     }
 
+    /// Import `board` into a scratch directory and export it as a release,
+    /// returning the export payload.
+    fn import_and_export(name: &str, board: &Path) -> serde_json::Value {
+        let out = scratch(&format!("{name}_import"));
+        let registry = repo().join("registry/parts");
+        call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": board.to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("the import should succeed");
+        let stem = board
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .expect("the fixture has a name");
+        call_tool(
+            "synth_export",
+            &json!({
+                "file_path": out.join(format!("{stem}.synth")).to_str().unwrap(),
+                "out_dir": scratch(&format!("{name}_export")).to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("the export runs")
+    }
+
+    /// Imported copper is judged by the same independent validation a routed
+    /// board faces, so an imported track that does not join its net's pads
+    /// fails a release export instead of shipping as a successful one.
+    #[test]
+    fn an_imported_open_track_fails_the_release_gate() {
+        let exported = import_and_export("open", &fixture("copper_open.kicad_pcb"));
+        assert_eq!(exported["state"], "validation_failed", "{exported}");
+        assert_eq!(
+            exported["validation"]["fabrication_ready"], false,
+            "{exported}"
+        );
+        let blocking = exported["validation"]["blocking_reasons"].to_string();
+        assert!(
+            blocking.contains("MID") && blocking.contains("not fully connected"),
+            "the open net is the reason: {blocking}"
+        );
+        assert_eq!(exported["verdict"], "NOT_READY", "{exported}");
+    }
+
+    /// A short is caught by the same `kicad-cli pcb drc` a routed board gets.
+    #[test]
+    fn an_imported_short_fails_the_release_gate() {
+        let exported = import_and_export("short", &fixture("copper_short.kicad_pcb"));
+        assert_eq!(exported["state"], "validation_failed", "{exported}");
+        let drc = &exported["validation"]["kicad_drc"];
+        assert!(
+            drc["errors"].as_u64().unwrap_or(0) > 0,
+            "the crossing tracks are a DRC error: {drc}"
+        );
+        assert_eq!(exported["drc_clean"], false, "{exported}");
+        assert_eq!(exported["verdict"], "NOT_READY", "{exported}");
+    }
+
+    /// A clean imported board gets the verdict a clean routed board gets:
+    /// fabrication-ready, in the `routed` state, with the engine recorded as
+    /// `imported`.
+    #[test]
+    fn a_clean_imported_board_passes_the_routed_verdict() {
+        let exported = import_and_export("clean", &fixture("copper.kicad_pcb"));
+        assert_eq!(exported["status"], "success", "{exported}");
+        assert_eq!(exported["release_ready"], true, "{exported}");
+        assert_eq!(exported["routing"]["engine"], "imported", "{exported}");
+        assert_eq!(exported["routing"]["state"], "routed", "{exported}");
+        assert_eq!(
+            exported["routing"]["validation"]["fabrication_ready"], true,
+            "{exported}"
+        );
+        assert!(
+            exported["routing"]["validation"]["kicad_drc"]["errors"]
+                .as_u64()
+                .is_some_and(|errors| errors == 0),
+            "the DRC ran and found no error: {exported}"
+        );
+    }
+
     #[test]
     fn an_imported_layout_exports_the_same_positions_rotations_and_sides() {
         let board = fixture("placement.kicad_pcb");
