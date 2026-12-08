@@ -312,6 +312,7 @@ impl ErcRule for ClaimRule {
     }
 }
 
+#[allow(clippy::too_many_lines)] // one entry per rule
 fn all_rules(config: &ErcConfig) -> Vec<Box<dyn ErcRule>> {
     vec![
         // Board-shape advisories run first so their estimate reaches the
