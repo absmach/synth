@@ -60,7 +60,7 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 
 ### Layout distances
 
-Distances are pad centre to pad centre on the board file, by net for tracks. "Floor" is the closest position at which the part's courtyard does not overlap the courtyard of the IC it serves, ignoring every other part; `reproduce/layout/mindist.py` computes it from the footprints in the board file (rotations 0, 90, 180 and 270, 0.05 mm steps) and `reproduce/layout/limits.py` prints the table. KiCad rejects overlapping courtyards in the release check, so no part can be closer than its floor. A part above its floor is held back by a neighbour, a connector or the outline.
+Distances are pad centre to pad centre on the board file, by net for tracks. "Floor" is the closest position at which the part's courtyard does not overlap the courtyard of the IC it serves, ignoring every other part; it is computed from the footprints in the board file (rotations 0, 90, 180 and 270, 0.05 mm steps). KiCad rejects overlapping courtyards in the release check, so no part can be closer than its floor. A part above its floor is held back by a neighbour, a connector or the outline.
 
 | Part to pin                               | Measured | Floor   | Before the review fixes |
 | ----------------------------------------- | -------- | ------- | ----------------------- |
@@ -111,7 +111,7 @@ The floors are small compared with what the reviewers asked for (1 to 2 mm): an 
 | JLCPCB DFM and BOM-matching run | The JLCPCB check is a web tool and was not run, so the package is not claimed manufacturable. Open from Synth's DFM advisories: USB-C mask slivers of 0.100 mm and 1.39 to 1.43 mm shield gaps to `F2` and `D3`, at or below JLC rules; `F1` has no LCSC listing and stays a consigned part; Synth's own DFM check ran and its counts are in the Checks section. |
 | Independent PCB expert sign-off (#40) | Needs a person; none is recorded. |
 | `F1` is consigned | Bourns MF-MSMF110/33X (the `-2` suffix is tape and reel). The Bourns datasheet (mfmsmf.pdf) gives 33 V, 1.1 A hold, 2.2 A trip, 0.06 to 0.20 ohm and the 1812 (4532 mm) body. LCSC has no listing for it, so JLCPCB cannot assemble `F1` from stock: you consign it. A stocked option is Littelfuse 1812L110/33MR (LCSC C142747: 33 V, 1.1 A hold, 1.95 A trip) but it is not in the registry. |
-| Packaging step | The step that rewrites the model paths, hides labels and renders the images is a local script. The layout scripts (`mindist.py`, `limits.py`, `optplace.py`) are in `reproduce/layout/`. |
+| Packaging step | The step that rewrites the model paths, hides labels and renders the images is a local script. The layout scripts that measured the floors and searched for capacitor positions are local and not part of the package. |
 
 ### Design figures
 
