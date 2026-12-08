@@ -1764,19 +1764,18 @@ impl ErcRule for PowerInputWithoutSourceRule {
         use synth_registry::ElectricalType;
         let mut out = Vec::new();
         for net in &board.nets {
-            let has_power_input = net.endpoints.iter().any(|e| {
+            let Some(unpowered) = net.endpoints.iter().find(|e| {
                 board
                     .pin(e.component, e.pin)
                     .is_some_and(|p| matches!(p.electrical_type, ElectricalType::PowerInput))
-            });
-            if !has_power_input {
+            }) else {
                 continue;
-            }
+            };
             let has_source = net.endpoints.iter().any(|e| {
                 // A net that reaches the board edge takes its power from off
                 // the board, and what supplies it there is not in this source.
                 if is_board_edge(board, e.component) {
-                    return true;
+                    return board.pin(e.component, e.pin).is_none_or(may_bring_power);
                 }
                 board
                     .pin(e.component, e.pin)
@@ -1787,7 +1786,8 @@ impl ErcRule for PowerInputWithoutSourceRule {
                         // series resistor all do — but only when its other
                         // terminal is on a net that could be carrying any.
                         // A decoupling capacitor's far plate is on ground, so
-                        // it brings nothing in. Accepting every passive left
+                        // it brings nothing in, and nor does one to a rail:
+                        // it blocks direct current. Accepting every passive left
                         // this rule unable to fire on any board that
                         // satisfies E-SYNTH-POWER-001, which is the rule that
                         // demands the decoupling in the first place.
@@ -1798,16 +1798,15 @@ impl ErcRule for PowerInputWithoutSourceRule {
                     })
             });
             if !has_source {
-                let first = &net.endpoints[0];
-                let comp = board.component(first.component).expect("c");
-                let pin = board.pin(first.component, first.pin).expect("p");
+                let comp = board.component(unpowered.component).expect("c");
+                let pin = board.pin(unpowered.component, unpowered.pin).expect("p");
                 out.push(
                     DiagnosticBuilder::new(
                         self.code(),
                         Severity::Error,
                         "power net has no power output source",
                     )
-                    .location(Location::from_span(file.to_string(), first.source_span))
+                    .location(Location::from_span(file.to_string(), unpowered.source_span))
                     .expected(format!(
                         "at least one power_output or passive source on net `{}`",
                         net.name,
@@ -1818,15 +1817,8 @@ impl ErcRule for PowerInputWithoutSourceRule {
                         comp.describe_pin(&pin.name),
                     ))
                     .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
-                    .suggested_fix(synth_diagnostics::Patch {
-                        confidence: 0.7,
-                        rationale: Some(format!("wire power net `{}` to connector", net.name)),
-                        patch_consequence_preview: None,
-                        kind: synth_diagnostics::PatchKind::InsertAt {
-                            at: board.source_span.byte_end.saturating_sub(1),
-                            text: format!("  connect {}.{} -> J1.p1\n", comp.refdes, pin.name),
-                        },
-                    })
+                    // No suggested fix: which rail, or ground, this pin belongs on
+                    // is in its datasheet, and a guess here gets wired.
                     .build(),
                 );
             }
@@ -4550,15 +4542,39 @@ fn is_ground_net(board: &Board, net: &synth_ir::Net) -> bool {
         || lower.starts_with("vss")
 }
 
+/// Whether a connector's pin could be where power comes onto the board. A pin
+/// made for a signal is not: wiring a supply pin to USB data does not power it.
+/// A plain header pin is passive, and carries whatever it is given.
+fn may_bring_power(pin: &synth_registry::Pin) -> bool {
+    use synth_registry::ElectricalType as T;
+    let signal = matches!(
+        pin.electrical_type,
+        T::DifferentialPositive
+            | T::DifferentialNegative
+            | T::Input
+            | T::Output
+            | T::ThreeStatable
+            | T::OpenDrainLow
+            | T::OpenDrainHigh
+            | T::Clock
+            | T::Rf
+            | T::DoNotConnect
+    );
+    !signal && (pin.capabilities.is_empty() || pin.capabilities.contains(&PinCapability::UsbVbus))
+}
+
 /// Whether a passive sitting on `net` reaches a net that could be carrying
 /// power in, which is what makes it a possible source for `E-SYNTH-POWER-003`.
 ///
 /// A series element — ferrite bead, fuse, resistor — has its other terminal on
-/// another rail. A decoupling capacitor has it on ground.
+/// another rail. A capacitor never is one, whatever its other terminal is on.
 fn passive_reaches_another_rail(board: &Board, net: NetId, component: ComponentId) -> bool {
     let Some(part) = board.component(component).and_then(|c| c.part.as_ref()) else {
         return false;
     };
+    if part.kind == "capacitor" {
+        return false;
+    }
     (0..part.pins.len()).any(|idx| {
         board
             .nets_containing(component, PinId(u32::try_from(idx).unwrap_or(u32::MAX)))
