@@ -1626,7 +1626,7 @@
 		)
 		(property
 			"Datasheet"
-			""
+			"https://www.ti.com/lit/ds/symlink/lmr38010.pdf"
 			(at 0 0 0)
 			(effects
 				(font
