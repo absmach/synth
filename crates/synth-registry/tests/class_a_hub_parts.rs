@@ -30,12 +30,10 @@ fn number(part: &synth_registry::Part, pin: &str) -> String {
 fn every_hub_part_with_a_kicad_symbol_names_it() {
     // `mp2307_buck_ep` is the exception: KiCad has no MP2307 symbol, and the
     // closest (MP2303ADN) has no exposed-pad pin, which this part must declare.
-    for id in [
-        "header_1x8",
-        "bzt52c3v3",
-        "l_power_10uh_6045",
-        "tps22918_sot23_6",
-    ] {
+    // `tps22918_sot23_6` is the other: KiCad has no TPS22918 symbol, and the
+    // stand-in (TPS22917DBV) types QOD as an open collector, which ERC rejects
+    // when QOD is tied to VOUT, so the exporter draws it from the pin map.
+    for id in ["header_1x8", "bzt52c3v3", "l_power_10uh_6045"] {
         let p = part(id);
         assert!(
             p.kicad_symbol.as_deref().is_some_and(|s| s.contains(':')),

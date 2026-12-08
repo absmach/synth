@@ -86,6 +86,14 @@ router = "free-routing"
 rationale = "PT100 four-wire RTD front end (ADS124S08, REF5025, RP2350 as the host side). Re-routed on main with FreeRouting 2.4.1: KiCad DRC 0 errors, 0 warnings, 0 unconnected; schematic and board connectivity identical; one GND plane, signed off against #363. Its QUALIFICATION.md records what is still open (SI/PI review, metrology, USB protection, fabrication)."
 
 [[board]]
+id = "multirail-compute-node"
+path = "qualification/class-c/multirail-compute-node/multirail_compute_node.synth"
+class = "C"
+status = "experimental"
+skip_reason = "not run by this job: the route takes longer than the CI budget, so no verdict is asserted here. The committed package comes from a main 26331a6e build with a hand-written placement sidecar; the README records the exact command."
+rationale = "Multi-rail compute node (STM32F103C8, USB-C, a 4 A buck and three linear rails, four layers, 47 x 47 mm). Its package comes from the author's `synth export-kicad` run. See its README for what is and is not claimed."
+
+[[board]]
 id = "ice40-bga-node"
 path = "qualification/class-c/ice40-bga-node/ice40_bga_node.synth"
 class = "C"
