@@ -422,6 +422,14 @@ fn match_parts<'a>(
             );
             continue;
         }
+        if footprint.dnp {
+            report.warn(
+                "W-SYNTH-KICAD-103",
+                "footprint",
+                &refdes,
+                "the footprint is marked do-not-populate (dnp); Synth has no such attribute, so the part is imported as a populated one",
+            );
+        }
 
         let match_result = find_part(footprint, registry);
         let (part, part_id, kind, matched_by) = if let Some((part, how)) = match_result {
@@ -1159,6 +1167,14 @@ fn render_source(
 
     for (net, endpoints) in &matched.nets {
         if endpoints.is_empty() {
+            continue;
+        }
+        // KiCad names an unused pad's net `unconnected-(REF-PadN)`. When the
+        // schematic marks that pin no-connect, the pin is declared once, as
+        // a no-connect: Synth rejects a pin that is also wired.
+        if let [(refdes, pin)] = endpoints.as_slice()
+            && matched.no_connects.contains(&format!("{refdes}.{pin}"))
+        {
             continue;
         }
         let _ = writeln!(out);

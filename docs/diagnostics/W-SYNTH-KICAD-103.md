@@ -28,6 +28,7 @@ Common cases and what each means:
 | `no net is assigned to this class` | A `.kicad_dru` rule mapped onto a class no net belongs to | Assign the nets with `class "NAME"`, or keep the rule in KiCad |
 | `the component is on the board but not in the schematic` | The board is ahead of the drawing | Review the imported part; it is still on the board |
 | `the board declares no stackup` | The exporter's default thickness applies | Declare a `stackup` in the source if the real stack matters |
+| `the footprint is marked do-not-populate` | Synth has no DNP attribute, so the part is imported as populated | Remove it from the BOM yourself, or leave it unplaced in KiCad |
 | `the board has no Edge.Cuts` | No outline was imported; the export is auto-sized | Add a closed outline on Edge.Cuts |
 | `Edge.Cuts chain(s) did not close` | No outline was imported; the export is auto-sized | Close the gap, or accept that only closed loops bound the board |
 | `the board outline is not a rectangle at the origin` | Only a rectangle at the origin can be an `outline` statement; the polygon is in the placement sidecar | Nothing to do: a normal export reproduces the sidecar polygon |

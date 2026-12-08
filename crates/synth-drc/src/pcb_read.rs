@@ -795,6 +795,9 @@ pub struct Footprint {
     /// Every `(property "Name" "Value")` on the footprint, by name. Import
     /// reads LCSC and MPN from here; DRC ignores the rest.
     pub properties: BTreeMap<String, String>,
+    /// Whether the footprint's `(attr …)` marks it do-not-populate. Import
+    /// reports it; DRC ignores it.
+    pub dnp: bool,
     pub lib_id: String,
     pub at: Point,
     pub layer: String,
@@ -1798,6 +1801,9 @@ fn parse_footprint(node: &Node) -> Footprint {
         reference,
         value,
         properties,
+        dnp: node
+            .find("attr")
+            .is_some_and(|attr| attr.body().iter().any(|flag| flag.as_str() == Some("dnp"))),
         lib_id,
         at,
         layer,

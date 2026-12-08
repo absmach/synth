@@ -8223,6 +8223,46 @@ mod import_project_tests {
         );
     }
 
+    /// KiCad names an unused pad's net `unconnected-(REF-PadN)`, and the
+    /// schematic marks the same pin no-connect. Synth rejects a pin that is
+    /// both wired and no-connect, so the import must not declare the net.
+    #[test]
+    fn a_no_connect_pin_with_a_kicad_unconnected_net_still_exports() {
+        let board = fixture("grouped_nc_net.kicad_pcb");
+        let schematic = fixture("grouped.kicad_sch");
+        let out = scratch("nc_net");
+        let registry = repo().join("registry/parts");
+        let imported = call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": board.to_str().unwrap(),
+                "sch_path": schematic.to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("the import should succeed");
+        let source = std::fs::read_to_string(out.join("grouped_nc_net.synth")).unwrap();
+        assert!(source.contains("no_connect R1.p2"), "{source}");
+        assert!(
+            !source.contains("unconnected-(R1-Pad2)"),
+            "the no-connect pin is not also a net:\n{source}"
+        );
+        let exported_dir = scratch("nc_net_export");
+        call_tool(
+            "synth_export",
+            &json!({
+                "file_path": out.join("grouped_nc_net.synth").to_str().unwrap(),
+                "out_dir": exported_dir.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+                "allow_incomplete": true,
+            }),
+            None,
+        )
+        .unwrap_or_else(|error| panic!("the imported source should export: {error}\n{imported}"));
+    }
+
     #[test]
     fn without_a_schematic_the_report_says_there_are_no_groups() {
         let board = fixture("placement.kicad_pcb");
@@ -8803,6 +8843,49 @@ mod import_project_tests {
                 .iter()
                 .any(|item| item["what"] == "outline"),
             "the missing outline is reported: {imported}"
+        );
+    }
+
+    /// A do-not-populate part has no Synth attribute, so the import must say
+    /// it will be populated rather than drop the mark without a word.
+    #[test]
+    fn a_do_not_populate_part_is_reported_not_dropped_silently() {
+        let dir = scratch("dnp");
+        let board = dir.join("dnp.kicad_pcb");
+        std::fs::write(
+            &board,
+            "(kicad_pcb (version 20240108)\n\
+             (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal))\n\
+             (net 0 \"\") (net 1 \"GND\") (net 2 \"VCC\")\n\
+             (footprint \"Resistor_SMD:R_0603_1608Metric\" (layer \"F.Cu\") (at 10 10 0)\n\
+               (property \"Reference\" \"R1\" (at 0 0 0) (layer \"F.SilkS\"))\n\
+               (property \"Value\" \"r_generic_0603\" (at 0 0 0) (layer \"F.Fab\"))\n\
+               (attr smd dnp)\n\
+               (pad \"1\" smd roundrect (at -0.7875 0 0) (size 0.8 0.95) (layers \"F.Cu\" \"F.Paste\" \"F.Mask\") (net 2 \"VCC\"))\n\
+               (pad \"2\" smd roundrect (at 0.7875 0 0) (size 0.8 0.95) (layers \"F.Cu\" \"F.Paste\" \"F.Mask\") (net 1 \"GND\"))))\n",
+        )
+        .unwrap();
+        let out = dir.join("out");
+        let imported = call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": board.to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+                "registry_path": repo().join("registry/parts").to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("a board with a DNP part still imports");
+        assert!(
+            imported["skipped"].as_array().unwrap().iter().any(|item| {
+                item["what"] == "footprint"
+                    && item["name"] == "R1"
+                    && item["detail"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .contains("do-not-populate")
+            }),
+            "the DNP mark is reported: {imported}"
         );
     }
 
