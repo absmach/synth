@@ -434,6 +434,10 @@ pub struct Pad {
     /// rule that needs the opening, because it is a property of the board
     /// rather than the pad.
     pub solder_mask_margin_nm: i64,
+    /// `(zone_connect 0)` on the pad, or on its footprint when the pad has no
+    /// setting of its own: KiCad keeps every pour clear of the pad, its own
+    /// net's included, so only a track or a via connects it.
+    pub kept_off_zones: bool,
     /// For a `custom` pad, the bounding box of its anchor and primitives; for
     /// a `trapezoid`, the box around its corners (`size` plus `rect_delta`);
     /// as `(centre offset, size)` in the pad's own frame. `None` for every
@@ -1662,6 +1666,12 @@ fn footprint_silk(node: &Node, to_board: impl Fn(Point) -> Point + Copy) -> Vec<
         .collect()
 }
 
+fn kept_off_zones(footprint: &Node, pad: &Node) -> bool {
+    pad.child_atom("zone_connect")
+        .or_else(|| footprint.child_atom("zone_connect"))
+        .is_some_and(|mode| mode == "0")
+}
+
 fn parse_footprint(node: &Node) -> Footprint {
     let lib_id = node
         .body()
@@ -1749,15 +1759,12 @@ fn parse_footprint(node: &Node) -> Footprint {
                 drill_nm: pad_drill_nm(pad),
                 drill_offset_nm: pad_drill_offset_nm(pad),
                 solder_mask_margin_nm: solder_mask_margin_nm(node, pad),
+                kept_off_zones: kept_off_zones(node, pad),
                 bbox,
                 layers,
                 net,
                 net_name,
             })
-        })
-        .map(|mut pad| {
-            pad.footprint = String::new();
-            pad
         })
         .collect();
 
@@ -1938,6 +1945,7 @@ mod tests {
             drill_nm: (0, 0),
             drill_offset_nm: (0, 0),
             solder_mask_margin_nm: 0,
+            kept_off_zones: false,
             bbox: None,
             layers: vec!["F.Cu".to_string()],
             net: None,

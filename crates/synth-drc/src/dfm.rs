@@ -386,6 +386,7 @@ fn via_as_pad(via: &Via) -> Pad {
         drill_nm: (via.drill_nm, via.drill_nm),
         drill_offset_nm: (0, 0),
         solder_mask_margin_nm: 0,
+        kept_off_zones: false,
         bbox: None,
         layers: via.layers.clone(),
         net: via.net,
