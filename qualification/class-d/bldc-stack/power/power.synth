@@ -214,9 +214,9 @@ board "bldc_power" {
       "39k adds a 41 kHz pole, above the current-loop bandwidth."
       "D_OC_U/V/W diode-OR the three amplifier outputs, so the comparator"
       "sees the largest phase current, not phase W alone. R_FAULT_SENSE 100k"
-      "sets the diode current (about 11 uA at the 1.65 V trip); C_OC filters"
+      "sets the diode current (about 21 uA at the 2.58 V trip); C_OC filters"
       "the OR node. D_REF in the reference path has the same part and current,"
-      "so the two forward drops cancel and the trip is 1.65 V = 8.25 A on any"
+      "so the two forward drops cancel and the trip is 2.58 V = 12.9 A on any"
       "phase regardless of temperature."
     }
   }
@@ -239,7 +239,16 @@ board "bldc_power" {
     notes "" {
       "LMR38010 (85 V absolute maximum, above the 48.4 V TVS clamp), 1 A."
       "Vout = 1.0 V x (1 + 110k/10k) = 12.0 V."
-      "R_RT 33k sets 800 kHz; L 6.8 uH keeps the ripple below 0.3 A at 12 V/1 A."
+      "R_RT 33k sets about 800 kHz (RT 49.9k gives 525 kHz typ, datasheet"
+      "SNVSC73B electrical table). Inductor ripple dI = Vout (1 - D) / (L x f): 1.10 A p-p"
+      "at 24 V in (D 0.5), 1.29 A at 28.8 V. The high-side limit is 1.3 A min"
+      "and the minimum peak 0.25 A, so full-load operation is limited to about"
+      "0.65 A at 28.8 V (Iout + dI/2 <= 1.3 A). The 12 V load is about 50 mA"
+      "(control board 92 mA at 3.3 V through its buck is 30 mA at 12 V; three"
+      "IR2101 IQCC 0.8 mA; gate charge 6 x 76 nC x 20 kHz = 9 mA), so the buck"
+      "sits in PFM and the peak stays near 0.6 A. Output ripple 1.1 A /"
+      "(8 x 800 kHz x 22 uF derated) = 7.8 mV. tON at 28.8 V in is 521 ns,"
+      "above the 131 ns maximum minimum on-time."
       "L_12B2B isolates the board-to-board 12 V pin from the buck output."
     }
   }
@@ -256,7 +265,7 @@ board "bldc_power" {
 
   group "OVER-CURRENT FLAG" color "#be123c" {
     component R_REF_T: resistor "r_generic_0603" value "1k" tolerance "1%"
-    component R_REF_B: resistor "r_generic_0603" value "1k" tolerance "1%"
+    component R_REF_B: resistor "r_generic_0603" value "3.6k" tolerance "1%"
     component C_REF: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
     component D_REF: diode "d_generic" value "1N4148"
     component R_REF_CMP: resistor "r_generic_0603" value "100k"
@@ -265,12 +274,17 @@ board "bldc_power" {
     component R_FAULT_PD: resistor "r_generic_0603" value "100k"
     component Q_FAULT: transistor "npn_bjt_2n3904" value "2N3904"
     notes "" {
-      "Reference: 3.3 V x 1k/(1k+1k) = 1.65 V, about 8.25 A on the 5 mOhm"
-      "shunt (1.65 V / (40 x 5 mOhm))."
-      "D_REF drops one diode from the 1.65 V reference into R_REF_CMP, and"
+      "Reference: 3.3 V x 3.6k/(1k+3.6k) = 2.58 V, about 12.9 A on the 5 mOhm"
+      "shunt (2.58 V / (40 x 5 mOhm)). The trip sits above the 10 A rating so"
+      "normal PWM ripple on a 10 A bus does not trip it. ngspice (1N4148 model,"
+      "OR + reference chain): 12.84 A at -40, 27 and 105 C; with 1% shunt and"
+      "resistors, +-0.5 mV MCP6022 offset (datasheet Rev E, VOS industrial) and"
+      "3V3 +-3%, the trip lies between 11.9 and 13.8 A. Amplifier output at the"
+      "trip is 2.58 V, inside the MCP6022 rail-to-rail swing on 3.3 V."
+      "D_REF drops one diode from the 2.58 V reference into R_REF_CMP, and"
       "D_OC_U/V/W drop one diode from the largest current-sense output into"
-      "R_FAULT_SENSE. Same part, same 11 uA current: the drops cancel, so the"
-      "comparator trips at 1.65 V over temperature."
+      "R_FAULT_SENSE. Same part, same 21 uA current: the drops cancel, so the"
+      "comparator trips at the reference over temperature."
       "U_CS2 channel B output high on overcurrent -> Q_FAULT pulls FAULT_N low."
       "FAULT_N is active low. It goes to J_B2B pin 12 (TIM1 BKIN on the"
       "control board) and to Q_GE_FAULT's base, so it also removes the driver"
@@ -300,7 +314,10 @@ board "bldc_power" {
 
   group "MECHANICAL" color "#64748b" {
     notes "" {
-      "Four M2.5 non-plated holes at the same board coordinates as the control board."
+      "Four M2.5 non-plated holes, one per corner (placement_hint hard). The two"
+      "boards have different outlines (76 x 56 and 64 x 36 mm), so the hole"
+      "spans differ and the boards do not stack on common standoffs yet; the"
+      "language has no fixed hole coordinates, only a placement sidecar."
     }
   }
 

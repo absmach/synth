@@ -102,7 +102,7 @@ Designator,Val,Package,Mid X,Mid Y,Rotation,Layer
 "R_LIN_U","10k","Resistor_SMD:R_0603_1608Metric",58.000,18.670,0,"Top"
 "R_LIN_V","10k","Resistor_SMD:R_0603_1608Metric",65.000,23.170,0,"Top"
 "R_LIN_W","10k","Resistor_SMD:R_0603_1608Metric",61.500,16.170,0,"Top"
-"R_REF_B","1k","Resistor_SMD:R_0603_1608Metric",59.500,47.670,0,"Top"
+"R_REF_B","3.6k","Resistor_SMD:R_0603_1608Metric",59.500,47.670,0,"Top"
 "R_REF_CMP","100k","Resistor_SMD:R_0603_1608Metric",65.000,40.170,0,"Top"
 "R_REF_T","1k","Resistor_SMD:R_0603_1608Metric",61.500,41.670,0,"Top"
 "R_REV_G1","22k","Resistor_SMD:R_0603_1608Metric",13.500,40.170,0,"Top"

@@ -6,9 +6,23 @@ The board is **not fabricated, not powered and not hardware-tested**. It is rout
 
 ## Not verified by Synth
 
-- Ten registry parts used across the stack carry no `reviewed_by`: `terminal_block_mkds_2pin`, `irf4905`, `bzt52c15`, `c_electrolytic_470uf_50v`, `bsc030n08ns5`, `ir2101`, `mcp6022_sn`, `lmr38010`, `header_2x10_socket`, `terminal_block_mkds_3pin`. The fab files here were exported with `--allow-unverified-parts`, so they are a preview, not a release.
+- All parts used by the stack carry `reviewed_by` (checked against the manufacturer datasheet or drawing on 2026-12-07/08). Their `max_voltage_v` for `header_2x10` and `header_2x10_socket` is not printed in the drawings (only dielectric withstand), and `mcp6022_sn` `max_current_ma` is not a datasheet limit. The stack is still not a release: simulation covers only the gate dead time and the bootstrap hold-up.
 - The 12 V nets use a dedicated `RAIL12` net class (0.3 mm clearance), set from the voltage-derived rule.
 - Placement used `SYNTH_PLACE_REPLACE=1` inside the declared outline.
+
+- Known gaps: the mounting holes are one per corner of each outline, so the two boards (76 x 56 and 64 x 36 mm) have different hole spans and do not share standoffs yet; the overcurrent comparator is not latched, so firmware must latch FAULT_N; the TIM1 dead time (DTG = 45, 703 ns) exists only in the notes because the repo has no firmware; the IR2101 needs VIH 3.0 V min and the MCU drives 3.3 V; the silkscreen still reports overlap warnings.
+- Simulated with ngspice (not a full-board simulation): gate dead time, bootstrap hold-up, overcurrent trip range (11.9 to 13.8 A).
+
+## Reproducing the route
+
+The RePlAce placer is opt-in and the router wall-clock cap defaults to 20 minutes. This board needs both settings changed:
+
+```sh
+SYNTH_PLACE_REPLACE=1 SYNTH_ROUTER_TIMEOUT_SECS=3000 \
+  synth export-kicad control.synth --out out --gerbers --drill --pnp --jobs 2
+```
+
+Without `SYNTH_PLACE_REPLACE=1` placement stops with `E-SYNTH-PLACE-002`. With the default 20 minute cap the router can end before the via-in-pad retry finishes.
 
 ## Files
 
