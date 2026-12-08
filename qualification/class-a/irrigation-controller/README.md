@@ -56,7 +56,7 @@ The board answers case 1 of the Class A qualification set: a mixed power, MCU an
 
 ### Layout distances
 
-Distances are pad centre to pad centre on the board file. "Floor" is the closest position at which the part's courtyard does not overlap the courtyard of the part it serves, ignoring every other part; `reproduce/layout/mindist.py` computes it from the footprints in the board file (rotations 0, 90, 180 and 270, 0.05 mm steps) and `reproduce/layout/limits.py` prints the table. KiCad rejects overlapping courtyards in the release check, so no part can be closer than its floor. A part above its floor is held back by a neighbour or a connector.
+Distances are pad centre to pad centre on the board file. "Floor" is the closest position at which the part's courtyard does not overlap the courtyard of the part it serves, ignoring every other part; it is computed from the footprints in the board file (rotations 0, 90, 180 and 270, 0.05 mm steps). KiCad rejects overlapping courtyards in the release check, so no part can be closer than its floor. A part above its floor is held back by a neighbour or a connector.
 
 | Part to pin                                  | Measured | Floor   | Before the review fixes |
 | -------------------------------------------- | -------- | ------- | ----------------------- |
@@ -103,7 +103,7 @@ The floors are 1.5 mm for an 0603 capacitor next to a small IC and 2.5 to 3.7 mm
 | Reviewer of registry parts | `tps2553_sot23_6` comes from `main` with an empty `reviewed_by`, and `mf_msmf160_24x` (`F1`, authored from the Bourns datasheet) has no reviewer; the export is marked UNTRUSTED / NOT FOR FABRICATION until a person reviews it. |
 | Switch node and crystal | `L1` stays 9.72 mm from the `U1` switch pin (floor 2.38 mm): a search of the board for a free legal position (0.6 mm courtyard gap) found none within 40 mm, because the top side is 51.6 % full. `Y1` is 6.66 mm from `U2` OSC_IN (floor 1.80 mm) for the same reason; its load capacitors are 2.2 to 2.5 mm from it. `C_OUT1` and `C_OUT2` are 4.94 and 6.13 mm from `L1` against a 2.28 mm floor; the datasheet layout asks for them next to `L1`. |
 | Reproducible build | Built on `main` `26331a6e`; the exact command is in the Checks section. The matrix row stays experimental because the route takes longer than the CI budget. |
-| Packaging step | The step that rewrites the model paths, hides labels and renders the images is a local script. The layout scripts (`mindist.py`, `limits.py`, `optplace.py`) are in `reproduce/layout/`. |
+| Packaging step | The step that rewrites the model paths, hides labels and renders the images is a local script. The layout scripts that measured the floors and searched for capacitor positions are local and not part of the package. |
 
 ### Design figures
 
