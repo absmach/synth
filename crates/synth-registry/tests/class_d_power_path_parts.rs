@@ -305,9 +305,8 @@ fn the_tps22918_carries_the_datasheets_ratings_and_pin_types() {
         .expect("the ON pin");
     assert!(on.required, "ON must not be left floating");
 
-    // Same table, I/O column: CT is an output. The KiCad
-    // Power_Management:TPS22917DBV symbol this part names also types it
-    // output, so the registry must not downgrade it to passive.
+    // Same table, I/O column: CT is an output, so the registry must not
+    // downgrade it to passive.
     let ct = part
         .pins
         .iter()

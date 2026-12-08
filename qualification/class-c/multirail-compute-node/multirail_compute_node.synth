@@ -78,7 +78,7 @@ board "multirail_compute_node" {
     component U3: regulator "ap2112k_1v8" { placement_hint { near: "U5" priority: hard } }
     component C10: capacitor "c_generic_0805" value "10uF" { placement_hint { near: "U3.vin" priority: hard } }
     component C11: capacitor "c_generic_0805" value "10uF" { placement_hint { near: "U3.vout" priority: hard } }
-    component U5: regulator "tps22918_qod_sot23_6"
+    component U5: regulator "tps22918_sot23_6"
     component C12: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U5.vin" priority: hard } }
     component C13: capacitor "c_generic_0603" value "1nF" { placement_hint { near: "U5.ct" priority: hard } }
     component R16: resistor "r_generic_0603" value "100k" { placement_hint { near: "U5.on" priority: hard } }

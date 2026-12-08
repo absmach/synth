@@ -5250,7 +5250,7 @@
 			)
 		))
 	(symbol
-		"synth:tps22918_qod_sot23_6"
+		"synth:tps22918_sot23_6"
 		(pin_names
 			(offset 0.508)
 		)
@@ -5262,7 +5262,7 @@
 		(property
 			"Reference"
 			"U"
-			(at 0 16.51 0)
+			(at 0 15.24 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5271,8 +5271,8 @@
 		)
 		(property
 			"Value"
-			"tps22918_qod_sot23_6"
-			(at 0 19.05 0)
+			"tps22918_sot23_6"
+			(at 0 17.78 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -5302,10 +5302,10 @@
 			)
 		)
 		(symbol
-			"tps22918_qod_sot23_6_0_1"
+			"tps22918_sot23_6_0_1"
 			(rectangle
-				(start -7.62 -13.97)
-				(end 7.62 13.97)
+				(start -7.62 -12.7)
+				(end 7.62 12.7)
 				(stroke
 					(width 0.254)
 					(type default)
@@ -5316,11 +5316,11 @@
 			)
 		)
 		(symbol
-			"tps22918_qod_sot23_6_1_1"
+			"tps22918_sot23_6_1_1"
 			(pin
 				power_in
 				line
-				(at -2.54 16.51 270)
+				(at -2.54 15.24 270)
 				(length 2.54)
 				(name
 					"vin"
@@ -5342,7 +5342,7 @@
 			(pin
 				power_in
 				line
-				(at -2.54 -16.51 90)
+				(at -2.54 -15.24 90)
 				(length 2.54)
 				(name
 					"gnd"
@@ -5364,7 +5364,7 @@
 			(pin
 				input
 				line
-				(at -10.16 3.81 0)
+				(at -10.16 2.54 0)
 				(length 2.54)
 				(name
 					"on"
@@ -5384,9 +5384,9 @@
 				)
 			)
 			(pin
-				passive
+				output
 				line
-				(at -10.16 1.27 0)
+				(at 10.16 2.54 180)
 				(length 2.54)
 				(name
 					"ct"
@@ -5408,7 +5408,7 @@
 			(pin
 				passive
 				line
-				(at -10.16 -1.27 0)
+				(at -10.16 -0 0)
 				(length 2.54)
 				(name
 					"qod"
@@ -5430,7 +5430,7 @@
 			(pin
 				power_out
 				line
-				(at 0 16.51 270)
+				(at 0 15.24 270)
 				(length 2.54)
 				(name
 					"vout"
