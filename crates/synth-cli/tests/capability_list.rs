@@ -100,6 +100,16 @@ fn the_descriptor_states_where_the_via_in_pad_decision_lives() {
         "a board cannot reach the capability without a tier that offers it"
     );
     assert!(
+        processes["processes"]["double_sided_assembly"].is_string(),
+        "double_sided_assembly must be described, not merely listed"
+    );
+    assert!(
+        processes["profiles_offering_double_sided_assembly"]
+            .as_array()
+            .is_some_and(|tiers| tiers.iter().any(|t| t == "jlc-advanced")),
+        "a board cannot ask for two-sided assembly without a tier that offers it"
+    );
+    assert!(
         processes["gate"]
             .as_str()
             .is_some_and(|g| g.contains("E-SYNTH-PROCESS-002")),

@@ -93,6 +93,7 @@ mod repeats;
 mod replace;
 pub mod replace_params;
 pub mod score;
+pub mod two_sided;
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -204,8 +205,9 @@ pub fn courtyard_center_from_origin(
     part: Option<&synth_registry::Part>,
     origin: Point,
     rotation: Rotation,
+    layer: Layer,
 ) -> Point {
-    courtyard_center_from_origin_on_layer(part, origin, rotation, Layer::Top)
+    courtyard_center_from_origin_on_layer(part, origin, rotation, layer)
 }
 
 /// [`courtyard_center_from_origin`] for a footprint on `layer`.
@@ -755,7 +757,7 @@ pub fn apply_sidecar_overrides(
                     rotation,
                     layer,
                 );
-                if p.center != center || p.rotation != rotation {
+                if p.center != center || p.rotation != rotation || p.layer != layer {
                     changed = true;
                 }
                 p.center = center;
@@ -2361,6 +2363,23 @@ fn place_with_tuning_and_sidecar_seeded_impl<S: ::std::hash::BuildHasher>(
                 .collect()
         });
 
+    let pinned_layers: PinnedLayers = loaded.as_ref().map_or_else(PinnedLayers::new, |sidecar| {
+        board
+            .components
+            .iter()
+            .filter_map(|component| {
+                let entry = sidecar.components.get(&component.refdes)?;
+                if entry.relative_to.is_some() {
+                    return None;
+                }
+                Some((
+                    component.id,
+                    sidecar_layer(component, entry.layer.as_deref()),
+                ))
+            })
+            .collect()
+    });
+
     // A fully pinned board inside a declared outline has nothing to solve:
     // the sidecar already states every coordinate, and running the solver
     // only reproduces them more slowly. Legalisation still runs below.
@@ -2402,6 +2421,7 @@ fn place_with_tuning_and_sidecar_seeded_impl<S: ::std::hash::BuildHasher>(
         seed,
         !has_sidecar,
         &pinned,
+        &pinned_layers,
         seed_mode,
         true,
     )?;
@@ -3006,6 +3026,7 @@ fn place_with_default_tuning(
         0,
         compact,
         &PinnedPlacements::new(),
+        &PinnedLayers::new(),
         SeedMode::Cem,
         true,
     )?;
@@ -3062,6 +3083,7 @@ fn export_sweep_candidates(
         seed,
         compact,
         &PinnedPlacements::new(),
+        &PinnedLayers::new(),
         SeedMode::Cem,
         ring_retry,
     ) {
@@ -3429,6 +3451,7 @@ pub fn place_with_tuning_seeded<S: ::std::hash::BuildHasher>(
         seed,
         true,
         &PinnedPlacements::new(),
+        &PinnedLayers::new(),
         SeedMode::Cem,
         true,
     )
@@ -3445,6 +3468,7 @@ fn place_with_tuning_impl<S: ::std::hash::BuildHasher>(
     seed: u64,
     compact: bool,
     pinned: &PinnedPlacements,
+    pinned_layers: &PinnedLayers,
     seed_mode: SeedMode,
     ring_retry: bool,
 ) -> Result<Placement, PlaceError> {
@@ -3461,20 +3485,26 @@ fn place_with_tuning_impl<S: ::std::hash::BuildHasher>(
         seed,
         compact,
         pinned,
+        pinned_layers,
         seed_mode,
         false,
     ) {
-        Err(error @ PlaceError::NoLegalPosition { .. }) if ring_retry => place_with_tuning_pass(
-            board,
-            extra_margin_mm,
-            rotation_overrides,
-            seed,
-            compact,
-            pinned,
-            seed_mode,
-            true,
-        )
-        .map_err(|retry_error| merge_retry_error(error, retry_error)),
+        Err(error @ PlaceError::NoLegalPosition { .. })
+            if ring_retry && !two_sided::requested(board) =>
+        {
+            place_with_tuning_pass(
+                board,
+                extra_margin_mm,
+                rotation_overrides,
+                seed,
+                compact,
+                pinned,
+                pinned_layers,
+                seed_mode,
+                true,
+            )
+            .map_err(|retry_error| merge_retry_error(error, retry_error))
+        }
         other => other,
     }
 }
@@ -3520,6 +3550,7 @@ fn place_with_tuning_pass<S: ::std::hash::BuildHasher>(
     seed: u64,
     compact: bool,
     pinned: &PinnedPlacements,
+    pinned_layers: &PinnedLayers,
     seed_mode: SeedMode,
     wrap_rings: bool,
 ) -> Result<Placement, PlaceError> {
@@ -3529,6 +3560,17 @@ fn place_with_tuning_pass<S: ::std::hash::BuildHasher>(
     // sweep still varies the caller's margin above it.
     let extra_margin_mm =
         spacing_gap_mm(board).map_or(extra_margin_mm, |gap| extra_margin_mm.max(gap));
+
+    // A board that needs double-sided assembly is split between the two sides.
+    if two_sided::requested(board) {
+        return two_sided::place(
+            board,
+            extra_margin_mm,
+            rotation_overrides,
+            pinned,
+            pinned_layers,
+        );
+    }
 
     // Per-component courtyard geometry: (id, (cx, cy), (w, h)).
     let courtyards_mm: Vec<(ComponentId, (f64, f64), (f64, f64))> = board
@@ -4604,6 +4646,10 @@ fn rotated_half_extents(rotation: Rotation, unrot_half_w: i64, unrot_half_h: i64
 /// A pinned component is a constraint on the solver, not an adjustment made
 /// after it: see [`place_with_tuning_and_sidecar_seeded`].
 pub(crate) type PinnedPlacements = std::collections::HashMap<ComponentId, (Point, Rotation)>;
+
+/// The side a sidecar pins a part to. Only the two-sided placer reads it; the
+/// single-sided solver puts everything on the top and applies the layer after.
+pub(crate) type PinnedLayers = std::collections::HashMap<ComponentId, Layer>;
 
 fn courtyard_rect_at_anchor(
     anchor: Point,
@@ -6754,7 +6800,9 @@ fn courtyards_non_overlapping(
 /// shared KiCad file-convention helper so placer beliefs about
 /// pin positions match what pcbnew renders from the export.
 fn apply_rotation(placement: ComponentPlacement, offset_nm: (i64, i64)) -> Point {
-    let (rx, ry) = placement.rotation.rotate_offset(offset_nm.0, offset_nm.1);
+    let (rx, ry) = placement
+        .rotation
+        .rotate_offset_on(placement.layer, offset_nm.0, offset_nm.1);
     Point::new(
         placement.center.x_nm.saturating_add(rx),
         placement.center.y_nm.saturating_add(ry),
@@ -11860,6 +11908,18 @@ mod tests {
             Layer::Bottom,
             "a two-pad part is mirrored to the bottom too"
         );
+        // Every part of the fixture whose footprint resolves can go on the back,
+        // not only the ones that look the same flipped.
+        for component in &board.components {
+            if component.part.is_some() {
+                assert_eq!(
+                    sidecar_layer(component, Some("bottom")),
+                    Layer::Bottom,
+                    "{}",
+                    component.refdes
+                );
+            }
+        }
     }
 
     /// Lower a SynthSpec source held in the test itself.

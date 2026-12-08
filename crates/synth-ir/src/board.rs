@@ -165,6 +165,9 @@ pub enum ProcessRequirement {
     /// process that cannot do it, the same copper is a solder-bridging
     /// defect.
     ViaInPad,
+    /// The assembly house places parts on both sides of the board. A board
+    /// that asks for it is placed with its parts split between top and bottom.
+    DoubleSidedAssembly,
 }
 
 impl ProcessRequirement {
@@ -173,6 +176,7 @@ impl ProcessRequirement {
     pub fn from_source(name: &str) -> Option<Self> {
         match name {
             "via_in_pad" => Some(Self::ViaInPad),
+            "double_sided_assembly" => Some(Self::DoubleSidedAssembly),
             _ => None,
         }
     }
@@ -182,12 +186,13 @@ impl ProcessRequirement {
     pub const fn as_source(self) -> &'static str {
         match self {
             Self::ViaInPad => "via_in_pad",
+            Self::DoubleSidedAssembly => "double_sided_assembly",
         }
     }
 
     /// Every requirement this build knows, for the "expected one of" list
     /// an unknown name is reported against.
-    pub const ALL: &'static [Self] = &[Self::ViaInPad];
+    pub const ALL: &'static [Self] = &[Self::ViaInPad, Self::DoubleSidedAssembly];
 }
 
 /// A standard schematic page, selectable per design with

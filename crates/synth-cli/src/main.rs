@@ -1786,15 +1786,17 @@ fn capability_descriptor() -> serde_json::Value {
                 "diff_pair": ["impedance", "max_skew", "couple"],
                 "keepout": ["radius", "anchor", "at", "layers", "allow"],
                 "component": ["placement_hint", "escape"],
-                "requires": ["via_in_pad"]
+                "requires": ["via_in_pad", "double_sided_assembly"]
             },
             "fabrication_processes": {
                 "declared_by": "requires <process>",
                 "offered_by": "the manufacturer profile the board's `manufacturer` resolves to",
                 "processes": {
-                    "via_in_pad": "the process fills and caps a via drilled inside an SMD pad, which at fine pitch is the only escape the geometry leaves"
+                    "via_in_pad": "the process fills and caps a via drilled inside an SMD pad, which at fine pitch is the only escape the geometry leaves",
+                    "double_sided_assembly": "the assembly house places parts on both sides of the board; the placer splits the parts between the sides so each carries the same courtyard area"
                 },
                 "profiles_offering_via_in_pad": ["jlc-filled-via", "jlc-advanced"],
+                "profiles_offering_double_sided_assembly": ["jlc-standard", "jlc-filled-via", "jlc-advanced"],
                 "gate": "E-SYNTH-PROCESS-002: a requirement the declared tier does not offer is an error, so a requirement is never a permission on its own",
                 "via_geometry": "netclass via_diameter / via_drill reach the exported net class; E-SYNTH-PROCESS-003 checks both against the profile's drill and annular-ring floors",
                 "escape": "dense grid arrays (three pad rows and three columns, at or below 1.3 mm pitch) are escaped before routing by KiCadRoutingTools, with the escape via sized from the declared process floor and the fabrication tier pinned to it. A component's `escape { method … layers … }` block overrides the engine and layers, and `escape { off }` leaves a package to the general router; pattern and direction are not declarable, see the escape_pattern_and_direction limit",

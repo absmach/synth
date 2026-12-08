@@ -447,6 +447,7 @@ fn a_board_pinned_from_its_own_output_is_a_fixed_point() {
         connector.part.as_ref(),
         synth_geometry::Point::new(0, 0),
         synth_geometry::Rotation::Zero,
+        synth_geometry::Layer::Top,
     );
     assert_ne!(
         (offset.x_nm, offset.y_nm),
@@ -482,4 +483,68 @@ fn a_board_pinned_from_its_own_output_is_a_fixed_point() {
         }
         placement = next;
     }
+}
+
+/// A footprint's origin and its courtyard centre convert both ways on either
+/// side of the board. The offset is mirrored and the rotation negated for the
+/// back, so a part whose courtyard is off its origin is not moved when it is
+/// flipped (absmach/synth#540).
+#[test]
+fn a_footprint_origin_round_trips_through_its_courtyard_centre_on_both_sides() {
+    let fixture = workspace_root()
+        .join("examples")
+        .join("placement_and_diff_pair")
+        .join("placement_and_diff_pair.synth");
+    let board = load_board(&fixture);
+    let connector = board
+        .components
+        .iter()
+        .find(|c| c.refdes == "J1")
+        .expect("fixture has J1");
+    let origin = synth_geometry::Point::new(40_000_000, 30_000_000);
+    for layer in [synth_geometry::Layer::Top, synth_geometry::Layer::Bottom] {
+        for rotation in [
+            synth_geometry::Rotation::Zero,
+            synth_geometry::Rotation::Ninety,
+            synth_geometry::Rotation::OneEighty,
+            synth_geometry::Rotation::TwoSeventy,
+        ] {
+            let centre = synth_place::courtyard_center_from_origin(
+                connector.part.as_ref(),
+                origin,
+                rotation,
+                layer,
+            );
+            let placed = synth_place::ComponentPlacement {
+                id: connector.id,
+                center: centre,
+                rotation,
+                layer,
+            };
+            let back = synth_place::footprint_origin(connector.part.as_ref(), &placed);
+            assert_eq!(back, origin, "{layer:?} {rotation:?}");
+        }
+    }
+    // The courtyard sits on the other side of the origin once flipped.
+    let top = synth_place::courtyard_center_from_origin(
+        connector.part.as_ref(),
+        origin,
+        synth_geometry::Rotation::Zero,
+        synth_geometry::Layer::Top,
+    );
+    let bottom = synth_place::courtyard_center_from_origin(
+        connector.part.as_ref(),
+        origin,
+        synth_geometry::Rotation::Zero,
+        synth_geometry::Layer::Bottom,
+    );
+    assert_eq!(
+        top.x_nm, bottom.x_nm,
+        "the X offset is unchanged by the flip"
+    );
+    assert_eq!(
+        top.y_nm - origin.y_nm,
+        origin.y_nm - bottom.y_nm,
+        "the Y offset is mirrored by the flip"
+    );
 }
