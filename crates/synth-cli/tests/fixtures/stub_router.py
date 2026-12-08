@@ -41,6 +41,7 @@ FLAGS_WITH_VALUE = {
     "--stats",
     "--passes",
     "--threads",
+    "--time-limit-s",
     "--jar",
     "--java",
     "--repo",

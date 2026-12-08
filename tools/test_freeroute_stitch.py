@@ -191,6 +191,22 @@ def unconnected(path):
 
 
 @unittest.skipIf(pcbnew is None, "pcbnew not available")
+class RerouteTime(unittest.TestCase):
+    def test_another_route_and_its_import_fit_in_the_callers_limit(self):
+        from freeroute_autoroute import reroute_timeout
+
+        # Plenty of time: twice the first route, and at least a minute.
+        self.assertEqual(reroute_timeout(50, 5, 60, 1200), 100)
+        self.assertEqual(reroute_timeout(10, 5, 20, 1200), 60)
+        # 110 s of 300 s went into the first route: 220 s more would be killed.
+        self.assertEqual(reroute_timeout(110, 5, 120, 300), 160)
+        # Less time left than the first route took, or a slow board.
+        self.assertEqual(reroute_timeout(70, 5, 80, 150), 0)
+        self.assertEqual(reroute_timeout(170, 5, 181, 1200), 0)
+        self.assertEqual(reroute_timeout(1, 5, 149, 150), 0)
+
+
+@unittest.skipIf(pcbnew is None, "pcbnew not available")
 class StitchFloatingPour(unittest.TestCase):
     def test_cut_off_ground_piece_gets_one_via(self):
         import freeroute_autoroute as router

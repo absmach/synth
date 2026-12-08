@@ -511,16 +511,36 @@ def _append_vias(board_path: str, board, added) -> None:
     )
 
 
-# Routing again has to fit in the caller's wall-clock budget (1200 s unless it
-# sets another) next to the first route, so a slow board is not routed again.
 REROUTES = 3
+# A slow board is not routed again.
 REROUTE_MAX_SPENT_S = 180
 # A second route that takes far longer than the first is not converging.
 REROUTE_SLOWDOWN = 2
 REROUTE_MIN_TIMEOUT_S = 60
+# For a caller that does not say when it stops the run.
+DEFAULT_TIME_LIMIT_S = 150
+TIME_LIMIT_MARGIN_S = 10
 # What FreeRouting narrows a track to where it does not fit.
 NECK_RATIO = 0.75
 FAN_OUT_WIDTH_MM = 0.2
+
+
+def reroute_timeout(
+    first_route_s: float, finish_s: float, spent_s: float, limit_s: float
+) -> float:
+    """Seconds another route may take, or 0 when there is no time for one.
+
+    The caller kills the run at `limit_s`, and the finished first result is lost
+    with it. So the import after the route has to fit as well, and a route that
+    would get less time than the first one needed is not started.
+    """
+    left_s = limit_s - spent_s - 2 * finish_s - TIME_LIMIT_MARGIN_S
+    allowed_s = min(
+        max(REROUTE_MIN_TIMEOUT_S, REROUTE_SLOWDOWN * first_route_s), left_s
+    )
+    if spent_s > REROUTE_MAX_SPENT_S or allowed_s < first_route_s:
+        return 0
+    return max(allowed_s, 0)
 
 
 def unrouted_count(output: str) -> int | None:
@@ -727,6 +747,7 @@ def java_version(java: str) -> str | None:
 
 
 def main() -> int:
+    began = time.monotonic()
     parser = argparse.ArgumentParser()
     parser.add_argument("input_board")
     parser.add_argument("output_board")
@@ -756,6 +777,15 @@ def main() -> int:
     )
     parser.add_argument("--passes", type=int, default=40)
     parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument(
+        "--time-limit-s",
+        type=float,
+        default=DEFAULT_TIME_LIMIT_S,
+        help=(
+            "when the caller stops this run, in seconds from its start. Routing "
+            "again has to fit in it; the first route is not cut short"
+        ),
+    )
     parser.add_argument(
         "--ses-output",
         help="copy the FreeRouting SES result to this path before KiCad import",
@@ -887,9 +917,7 @@ def main() -> int:
                 )
         started = time.monotonic()
         completed = subprocess.run(command, capture_output=True, text=True)
-        reroute_timeout_s = max(
-            REROUTE_MIN_TIMEOUT_S, REROUTE_SLOWDOWN * (time.monotonic() - started)
-        )
+        first_route_s = time.monotonic() - started
         if completed.returncode != 0:
             write_report(
                 router=engine,
@@ -957,7 +985,9 @@ def main() -> int:
             return json.loads(Path(report).read_text())
 
         report_path = os.path.join(work, "report.json")
+        started = time.monotonic()
         report = finish(ses, args.output_board, report_path)
+        finish_s = time.monotonic() - started
 
         def faults(ses_path: str, stitched: dict) -> tuple[int, list[str]]:
             """The number of tracks that are too thin, and the pads cut off."""
@@ -972,7 +1002,14 @@ def main() -> int:
         best_open = unrouted_count(completed.stdout)
         widen, fan_out = False, set()
         for attempt in range(REROUTES if args.jar else 0):
-            if not any(best) or time.monotonic() - started > REROUTE_MAX_SPENT_S:
+            if not any(best):
+                break
+            reroute_timeout_s = reroute_timeout(
+                first_route_s, finish_s, time.monotonic() - began, args.time_limit_s
+            )
+            if not reroute_timeout_s:
+                notes.append("not routed again: no time left for it")
+                print(notes[-1], flush=True)
                 break
             # One change at a time: each takes room from the router, and the
             # first is often enough.
@@ -1001,7 +1038,12 @@ def main() -> int:
             if again.returncode != 0 or not os.path.exists(ses):
                 break
             retry_board = os.path.join(work, f"retry-{attempt}.kicad_pcb")
-            retry_report = finish(ses, retry_board, report_path)
+            try:
+                retry_report = finish(ses, retry_board, report_path)
+            except subprocess.CalledProcessError:
+                notes.append("routed again, but the result could not be imported")
+                print(notes[-1], flush=True)
+                break
             latest, still_open = faults(ses, retry_report), unrouted_count(again.stdout)
             better = (
                 still_open is not None

@@ -105,6 +105,10 @@ fn command_tail(request: &RouteRequest) -> Vec<String> {
         request.limits.max_passes.to_string(),
         "--threads".to_string(),
         request.limits.max_threads.to_string(),
+        // When this run is killed. The helper may route a second time, and
+        // must not lose a finished result by doing so.
+        "--time-limit-s".to_string(),
+        request.limits.wall_clock.as_secs().to_string(),
         "--ses-output".to_string(),
         request.ses_path().display().to_string(),
         "--report".to_string(),
@@ -735,6 +739,17 @@ mod tests {
         assert!(
             joined.contains("--passes 40"),
             "the shared limits still travel"
+        );
+    }
+
+    #[test]
+    fn the_helper_is_told_when_its_run_is_killed() {
+        let mut request = request();
+        request.limits = RouterLimits::default().with_wall_clock(300);
+        assert!(
+            argv(&request).contains("--time-limit-s 300"),
+            "{}",
+            argv(&request)
         );
     }
 
