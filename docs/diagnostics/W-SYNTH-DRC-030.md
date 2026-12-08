@@ -15,11 +15,15 @@ part, the pad, the net, the pour's layer, the connection in use and where it
 came from (`zone default` or `pad override (zone_connect N)`).
 
 The connection is read from the `.kicad_pcb`: the zone's `(connect_pads …)`
-default — `(clearance …)` is a relief, `yes` is solid, and a zone with no block
-takes KiCad's default, a relief — and the pad's `(zone_connect N)` override
-(`0` none, `1` relief, `2` solid, `3` relief for a through-hole pad and solid
-for an SMD one). A pad with no pour it touches, a pour on a layer the pad is
-not on, and a pad on a signal net are not judged.
+default — `(clearance …)` is a relief, `yes` (or `full`) is solid,
+`thru_hole_only` is a relief on a through-hole pad and solid on an SMD pad,
+`no` is no connection, and a zone with no block takes KiCad's default, a
+relief — and the pad's `(zone_connect N)` override (`0` none, `1` relief, `2`
+solid, `3` relief for a through-hole pad and solid for an SMD one). KiCad's
+file format defines these types in the Zone section:
+<https://dev-docs.kicad.org/en/file-formats/sexpr-intro/#_zone>. A pad with no
+pour it touches, a pour on a layer the pad is not on, and a pad on a signal net
+are not judged.
 
 The same rule also writes an informational note — not a warning — for a large
 exposed pad (declared `footprint_only` by the part) or a large pad on a power

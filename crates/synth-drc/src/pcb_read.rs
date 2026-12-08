@@ -413,8 +413,14 @@ pub enum PadConnect {
     /// `(connect_pads (clearance …))` or `(zone_connect 1)`: thermal relief
     /// spokes.
     Relief,
-    /// `(connect_pads yes …)` or `(zone_connect 2)`: solid copper.
+    /// `(connect_pads yes …)`, `(connect_pads full …)` or `(zone_connect 2)`:
+    /// solid copper.
     Solid,
+    /// `(connect_pads thru_hole_only …)` (and `zone_connect 3`): a plated
+    /// hole gets a relief, a surface-mount pad gets solid copper. A zone
+    /// default only; a pad's own override is resolved by
+    /// [`Pad::zone_connection`].
+    ThtOnly,
 }
 
 /// A pad as it appears on the board, with its net resolved.
@@ -917,8 +923,11 @@ pub struct Zone {
     /// Whether the zone is set to fill at all.
     pub filled: bool,
     /// How pads on the zone's net connect by default: `(connect_pads yes …)`
-    /// is solid, `(connect_pads (clearance …))` is a thermal relief, and a
-    /// zone with no `connect_pads` block takes KiCad's default, a relief.
+    /// (or `full`) is solid, `(connect_pads (clearance …))` is a thermal
+    /// relief, `(connect_pads thru_hole_only …)` is a relief for a plated
+    /// hole and solid for an SMD pad, `(connect_pads no …)` is no connection,
+    /// and a zone with no `connect_pads` block takes KiCad's default, a
+    /// relief.
     pub connect_pads: PadConnect,
     /// Whether the zone is a rule area that keeps vias out, `(keepout (vias
     /// not_allowed))`, such as the one under a mounting hole's screw head.
@@ -1009,15 +1018,19 @@ fn parse_zone(zone: &Node) -> Zone {
 /// How a zone connects the pads on its net, from `(connect_pads …)`.
 ///
 /// KiCad writes `(connect_pads yes (clearance …))` for a solid connection and
-/// `(connect_pads (clearance …))` for thermal reliefs; a zone with no
-/// `connect_pads` block takes the default, reliefs.
+/// `(connect_pads (clearance …))` for thermal reliefs. The file format also
+/// names `full` for solid and `thru_hole_only` for a relief on plated holes
+/// and solid copper on SMD pads; a zone with no `connect_pads` block takes the
+/// default, reliefs. See the KiCad s-expression file format, Zone section:
+/// <https://dev-docs.kicad.org/en/file-formats/sexpr-intro/#_zone>.
 fn zone_connect_pads(zone: &Node) -> PadConnect {
     let Some(connect) = zone.find("connect_pads") else {
         return PadConnect::Relief;
     };
     match connect.body().first().and_then(Node::as_str) {
-        Some("yes") => PadConnect::Solid,
+        Some("yes" | "full") => PadConnect::Solid,
         Some("no") => PadConnect::None,
+        Some("thru_hole_only") => PadConnect::ThtOnly,
         _ => PadConnect::Relief,
     }
 }
