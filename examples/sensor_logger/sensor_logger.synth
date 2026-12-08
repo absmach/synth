@@ -16,8 +16,8 @@ board "sensor_logger" {
   component D1: diode      "esd_usb"
   component D2: diode      "esd_usb"
   component U1: regulator  "ams1117_3v3"
-  component C1: capacitor  "c_generic_0805" value "10uF"   // bulk on VBUS (5V)
-  component C2: capacitor  "c_generic_0805" value "22uF"   // input cap on regulator
+  component C1: capacitor  "c_generic_0805" value "100nF"  // VBUS bypass
+  component C2: capacitor  "c_generic_0805" value "10uF"   // regulator input; USB allows 10uF in all on VBUS
   component C3: capacitor  "c_generic_0805" value "22uF"   // output cap on regulator
   component C4: capacitor  "c_generic_0603" value "100nF"   // 3V3 decoupling
 

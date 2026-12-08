@@ -367,6 +367,7 @@ fn all_rules(config: &ErcConfig) -> Vec<Box<dyn ErcRule>> {
         Box::new(stackup::ImpedanceNotVerifiedRule),
         Box::new(EmptyBoardRule),
         Box::new(UsbCcPullDownRule),
+        Box::new(UsbVbusCapacitanceRule),
         Box::new(SpiDirectionRule),
         Box::new(DiffPairBothLegsConnectedRule),
         Box::new(DiffPairNetReuseRule),
@@ -3288,6 +3289,144 @@ fn floating_cc_pins(board: &Board, file: &str, code: &'static str) -> Vec<Diagno
         );
     }
     out
+}
+
+// -----------------------------------------------------------------------------
+// E-SYNTH-USB-003 — too much capacitance on USB power at plug-in
+// -----------------------------------------------------------------------------
+
+/// The most capacitance a USB 2.0 device may connect to VBUS at plug-in,
+/// 10 µF, plus 10 % so that a 100 nF bypass beside a 10 µF capacitor passes.
+const USB_VBUS_MAX_F: f64 = 11.0e-6;
+
+/// Adds up the capacitors from a USB connector's VBUS to ground. They all
+/// charge at once when the cable goes in, and the surge can pull the host's
+/// supply down. Fuses, ferrite beads and inductors do not limit that surge, so
+/// the net behind one counts too; a load switch or regulator ends the search.
+struct UsbVbusCapacitanceRule;
+
+impl ErcRule for UsbVbusCapacitanceRule {
+    fn code(&self) -> &'static str {
+        "E-SYNTH-USB-003"
+    }
+
+    fn category(&self) -> ErcCategory {
+        ErcCategory::Power
+    }
+
+    fn check(&self, board: &Board, file: &str) -> Vec<Diagnostic> {
+        let mut out = Vec::new();
+        let mut reported = std::collections::BTreeSet::new();
+        for component in &board.components {
+            let Some(part) = component.part.as_ref().filter(|p| p.kind == "connector") else {
+                continue;
+            };
+            let vbus: Vec<NetId> = part
+                .pins
+                .iter()
+                .enumerate()
+                .filter(|(_, pin)| pin.capabilities.contains(&PinCapability::UsbVbus))
+                .filter_map(|(index, _)| {
+                    let pin = PinId(u32::try_from(index).ok()?);
+                    board.nets_containing(component.id, pin).next()
+                })
+                .map(|(id, _)| id)
+                .collect();
+            let nets = nets_fed_at_plug_in(board, vbus);
+            let on_vbus = |id: &NetId| board.net(*id);
+            // A board that drives VBUS is the host side, which needs bulk. The
+            // connector's own VBUS pin may be typed as an output too.
+            let board_drives_vbus = nets.iter().filter_map(on_vbus).any(|net| {
+                net.endpoints.iter().any(|e| {
+                    board.pin(e.component, e.pin).is_some_and(|p| {
+                        p.electrical_type == ElectricalType::PowerOutput
+                            && !p.capabilities.contains(&PinCapability::UsbVbus)
+                    })
+                })
+            });
+            if board_drives_vbus {
+                continue;
+            }
+            let mut caps = std::collections::BTreeMap::new();
+            for net in nets.iter().filter_map(on_vbus) {
+                for e in &net.endpoints {
+                    if let Some((cap, farads)) = capacitor_to_ground(board, e.component, e.pin) {
+                        caps.insert(cap.id, (cap.refdes.as_str(), farads));
+                    }
+                }
+            }
+            let total_f: f64 = caps.values().map(|(_, farads)| farads).sum();
+            // The tiny allowance absorbs rounding in the sum.
+            if total_f <= USB_VBUS_MAX_F * (1.0 + 1e-9) || !reported.insert(nets) {
+                continue;
+            }
+            let names: Vec<&str> = caps.values().map(|(refdes, _)| *refdes).collect();
+            out.push(
+                DiagnosticBuilder::new(
+                    self.code(),
+                    Severity::Warning,
+                    "too much capacitance on USB power at plug-in",
+                )
+                .location(Location::from_span(file.to_string(), component.source_span))
+                .expected(
+                    "at most 10 µF from VBUS to ground, or a load switch with a controlled \
+                     rise time in front of the rest",
+                )
+                .found(format!(
+                    "{:.1} µF charges from {} at plug-in: {}",
+                    total_f * 1e6,
+                    component.refdes,
+                    names.join(", "),
+                ))
+                .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
+                .build(),
+            );
+        }
+        out
+    }
+}
+
+/// `start` and every net joined to it through a fuse, ferrite bead or inductor.
+fn nets_fed_at_plug_in(board: &Board, start: Vec<NetId>) -> std::collections::BTreeSet<NetId> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut queue = start;
+    while let Some(id) = queue.pop() {
+        let Some(net) = board.net(id) else {
+            continue;
+        };
+        if is_ground_net(board, net) || !seen.insert(id) {
+            continue;
+        }
+        for e in &net.endpoints {
+            let passes_surge = board.component(e.component).is_some_and(|c| {
+                !c.dnp
+                    && c.part.as_ref().is_some_and(|p| {
+                        p.pins.len() == 2 && matches!(p.kind.as_str(), "fuse" | "inductor")
+                    })
+            });
+            if passes_surge {
+                let far = PinId(u32::from(e.pin.0 == 0));
+                queue.extend(board.nets_containing(e.component, far).map(|(id, _)| id));
+            }
+        }
+    }
+    seen
+}
+
+/// The fitted capacitor `id` and its value in farads, when the terminal other
+/// than `pin` is on ground. `None` for an unreadable value.
+fn capacitor_to_ground(board: &Board, id: ComponentId, pin: PinId) -> Option<(&Component, f64)> {
+    let cap = board.component(id)?;
+    let part = cap.part.as_ref()?;
+    if cap.dnp || part.kind != "capacitor" || part.pins.len() != 2 {
+        return None;
+    }
+    let far = PinId(u32::from(pin.0 == 0));
+    let (_, net) = board.nets_containing(id, far).next()?;
+    if !is_ground_net(board, net) {
+        return None;
+    }
+    Some((cap, parse_capacitance(cap.value.as_deref()?)?))
 }
 
 // -----------------------------------------------------------------------------

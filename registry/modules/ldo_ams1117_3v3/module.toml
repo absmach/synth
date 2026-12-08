@@ -1,11 +1,13 @@
 id = "ldo_ams1117_3v3"
 module = "LdoAms1117"
-version = "1.0.0"
+version = "1.1.0"
 title = "AMS1117-3.3 LDO"
-description = "AMS1117-3.3 fixed 3.3 V LDO in SOT-223 with the data sheet's 10 uF input and 22 uF output capacitor, and a second 10 uF on each side."
+description = "AMS1117-3.3 fixed 3.3 V LDO in SOT-223 with the data sheet's 10 uF input and 22 uF output capacitor, and a second 10 uF on the output."
 tags = ["power", "ldo", "regulator", "3v3"]
 notes = [
-  "C3 and C4 (10 uF each) meet the registry part's two-capacitor decoupling rule; they add to the data sheet minimum and never replace C2.","Dropout is about 1.1 V at 800 mA; a 5 V input leaves margin, a 3.7 V cell does not."]
+  "C3 (10 uF) meets the registry part's two-capacitor output rule; it adds to the data sheet minimum and never replaces C2.",
+  "The input has one 10 uF capacitor, the most USB 2.0 allows at plug-in. On a USB board, keep c_in at 10uF and add no other bulk on VBUS.",
+  "Dropout is about 1.1 V at 800 mA; a 5 V input leaves margin, a 3.7 V cell does not."]
 
 [provenance]
 source = "Advanced Monolithic Systems AMS1117 data sheet"

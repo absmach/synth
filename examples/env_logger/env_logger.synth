@@ -19,8 +19,8 @@ board "env_logger" {
       component R_CC1: resistor "r_generic_0603" value "5.1k"   // 5.1k CC1 pull-down to GND
       component R_CC2: resistor "r_generic_0603" value "5.1k"   // 5.1k CC2 pull-down to GND
       component U1: regulator  "ams1117_3v3" value "AMS1117-3.3"
-      component C1: capacitor  "c_generic_0805" value "10uF"   // VBUS 5V bulk capacitor
-      component C2: capacitor  "c_generic_0805" value "22uF"   // AMS1117 input capacitor (22uF)
+      component C1: capacitor  "c_generic_0805" value "100nF"  // VBUS bypass
+      component C2: capacitor  "c_generic_0805" value "10uF"   // AMS1117 input capacitor; USB allows 10uF in all on VBUS
       component C3: capacitor  "c_generic_0805" value "22uF"   // AMS1117 output capacitor (22uF)
       component C7: capacitor  "c_generic_0603" value "100nF"   // AMS1117 output 100nF decoupling
       notes "" {

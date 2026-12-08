@@ -49,7 +49,7 @@ required = true
 [[required_decoupling]]
 net = "vin"
 value = "10uf"
-count = 2
+count = 1
 
 [[required_decoupling]]
 net = "vout"
