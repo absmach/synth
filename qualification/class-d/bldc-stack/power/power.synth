@@ -8,9 +8,11 @@
 // also removes the gate-driver supply through Q_GE.
 board "bldc_power" {
   layers 4
-  outline 76mm x 56mm
-  manufacturer "jlcpcb"
+  outline 90mm x 66mm
+  placement { spacing = 1.0mm }
+  manufacturer "jlc-filled-via"
   revision "A"
+  requires via_in_pad
 
   stackup {
     copper 0.07mm

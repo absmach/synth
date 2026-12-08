@@ -9,6 +9,7 @@
 board "bldc_control" {
   layers 6
   outline 64mm x 36mm
+  placement { spacing = 1.0mm }
   manufacturer "jlcpcb"
   revision "A"
 

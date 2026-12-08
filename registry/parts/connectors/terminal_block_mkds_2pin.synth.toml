@@ -11,6 +11,15 @@ kicad_footprint = "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1
 width_mm = 10.16
 height_mm = 10.0
 courtyard_margin_mm = 0.25
+# Wire-entry (horizontal) footprint: the housing extends toward +y from the
+# pad row and the wire enters from that end, read from the KiCad
+# TerminalBlock_Phoenix MKDS-1,5 footprint (F.Fab front edge at y = 4.6).
+mating_face = "bottom"
+# Mating plane: the housing front on F.Fab, 4.6 mm from the footprint origin
+# along the mating face, with the same 0.5 mm recess or overhang the JST
+# parts allow.
+mating_plane_offset_mm = 4.6
+mating_overhang_mm = [-0.5, 0.5]
 
 [operating_conditions]
 max_voltage_v = 400.0
