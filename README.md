@@ -25,7 +25,7 @@ board "env_logger" {
     group "USB-C INPUT / 3V3 LDO" color "#c2410c" {
       component J1: connector "usb_c_receptacle"
       component U1: regulator "ams1117_3v3" value "AMS1117-3.3"
-      component C2: capacitor "c_generic_0805" value "22uF"
+      component C2: capacitor "c_generic_0805" value "10uF"
     }
 
     connect J1.vbus -> U1.vin
@@ -75,7 +75,7 @@ Verify the checksum before running the binary. On Windows, check it with `certut
 The Linux binaries are built against glibc 2.35, so they run on Debian Bookworm, Ubuntu 22.04, and newer.
 
 > [!NOTE]
-> The component registry and example designs ship inside the repository and track `main`, which has moved ahead of the latest release. Pair a prebuilt binary with its own tag (`git checkout v0.1.6`, where the example paths differ from those below), or install from source to follow the Quick Start as written.
+> The component registry and example designs ship inside the repository and track `main`, which has moved ahead of the latest release. Pair a prebuilt binary with its own tag (`git checkout v0.1.7`, where the example paths differ from those below), or install from source to follow the Quick Start as written.
 
 ### Cargo
 
@@ -83,7 +83,7 @@ Synth is not on crates.io, so install it from Git. Requires Rust 1.100 or newer.
 
 ```bash
 # Latest release
-cargo install --git https://github.com/absmach/synth --tag v0.1.6 --locked synth-cli
+cargo install --git https://github.com/absmach/synth --tag v0.1.7 --locked synth-cli
 
 # Current main
 cargo install --git https://github.com/absmach/synth --locked synth-cli

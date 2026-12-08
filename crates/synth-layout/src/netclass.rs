@@ -246,15 +246,14 @@ pub fn net_colors(board: &Board) -> BTreeMap<NetId, [u8; 3]> {
 /// KiCad derives net names from the drawing, not from our IR, so the
 /// IR name (`net_7`) never matches. The visible name comes from:
 ///
-/// * a **power symbol** — a global net named by the symbol's value
-///   (`+3V3`, `GND`, `VBUS`), with no sheet-path prefix; or
-/// * a **local label** — the label text prefixed by the sheet path,
-///   so `SDA` on the root sheet becomes `/SDA`.
+/// * a **global label** — the bare label text (`SDA`), which is what
+///   KiCad uses as the net name; a local label would carry its sheet
+///   path (`/SDA`) instead.
 ///
 /// Both spellings are returned for a labelled net (bare and
-/// root-prefixed) because a net that is later moved onto a sub-sheet
-/// keeps the bare form as a prefix match; deeper paths are covered by
-/// the glob pattern the exporter emits alongside.
+/// root-prefixed). The bare one names a global label; the prefixed one
+/// is what a sheet-local `(label)` would have been named, and is kept
+/// as a harmless alias for hierarchies that still spell it that way.
 ///
 /// A net with neither a flag nor a label is auto-named by KiCad from
 /// one of its pins and is deliberately absent here — [`net_colors`]

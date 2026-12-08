@@ -426,7 +426,8 @@ impl Recognizer {
     /// `required_decoupling` count (default 1). Without that cap the LDO
     /// would absorb every capacitor on the shared power rail — including
     /// the decoupling caps belonging to the downstream ICs that rail
-    /// feeds — leaving those ICs visibly undecoupled.
+    /// feeds — leaving those ICs visibly undecoupled. The input keeps two
+    /// even when one is required: a bulk capacitor and its bypass.
     fn ldo_blocks(&mut self, board: &Board) {
         for component in &board.components {
             if self.claimed.contains(&component.id) {
@@ -448,7 +449,8 @@ impl Recognizer {
                     .required_decoupling
                     .iter()
                     .find(|d| d.net == pin.name)
-                    .map_or(1, |d| d.count.max(1) as usize);
+                    .map_or(1, |d| d.count.max(1) as usize)
+                    .max(if lower == "vin" { 2 } else { 1 });
                 let anchor_pin = PinId(u32::try_from(pin_idx).unwrap_or(0));
                 let mut claimed_for_rail = 0_usize;
                 for (net, other) in
@@ -1993,6 +1995,35 @@ mod tests {
         if let Some(surplus) = ldo.members.iter().find(|m| m.component.0 == 3) {
             assert_eq!(surplus.role, MemberRole::OrphanRailCap);
         }
+    }
+
+    /// One required input capacitor still leaves room for its bypass.
+    #[test]
+    fn a_regulator_keeps_a_bulk_and_a_bypass_on_its_input() {
+        let reg = part_with_decoupling(
+            "regulator",
+            vec![
+                pin("vin", ElectricalType::PowerInput),
+                pin("gnd", ElectricalType::GroundReference),
+            ],
+            &[("vin", 1)],
+        );
+        let cap = || part("capacitor", vec![passive_pin("p1"), passive_pin("p2")]);
+        let b = plain_board(
+            vec![
+                component(0, "U1", reg),
+                component(1, "C1", cap()),
+                component(2, "C2", cap()),
+            ],
+            vec![
+                net(0, "VIN", &[(0, 0), (1, 0), (2, 0)]),
+                net(1, "GND", &[(0, 1), (1, 1), (2, 1)]),
+            ],
+        );
+        let clusters = recognize_clusters(&b);
+        let ldo = find(&clusters, 0);
+        assert_eq!(member_of(ldo, 1).role, MemberRole::RailCap);
+        assert_eq!(member_of(ldo, 2).role, MemberRole::RailCap);
     }
 
     /// An RF matching network is recognized for the board, where the

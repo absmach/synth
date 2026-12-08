@@ -1,0 +1,93 @@
+id = "header_2x5_1v27_smd"
+kind = "connector"
+description = "Harwin M50-3600542R, 2 x 5 contact 1.27 mm pitch (0.05 in) vertical SMD pin header, JLCPCB C5357940, for the 10-pin Cortex debug (SWD) layout"
+version = 0
+lifecycle = "active"
+signed_by = []
+substitutes = []
+mpn = "M50-3600542R"
+lcsc_pn = "C5357940"
+required_decoupling = []
+kicad_symbol = "Connector_Generic:Conn_02x05_Odd_Even"
+kicad_footprint = "Connector_PinHeader_1.27mm:PinHeader_2x05_P1.27mm_Vertical_SMD"
+
+[[pins]]
+name = "p1"
+number = "1"
+electrical_type = "passive"
+capabilities = []
+required = false
+
+[[pins]]
+name = "p2"
+number = "2"
+electrical_type = "passive"
+capabilities = []
+required = false
+
+[[pins]]
+name = "p3"
+number = "3"
+electrical_type = "passive"
+capabilities = []
+required = false
+
+[[pins]]
+name = "p4"
+number = "4"
+electrical_type = "passive"
+capabilities = []
+required = false
+
+[[pins]]
+name = "p5"
+number = "5"
+electrical_type = "passive"
+capabilities = []
+required = false
+
+[[pins]]
+name = "p6"
+number = "6"
+electrical_type = "passive"
+capabilities = []
+required = false
+
+[[pins]]
+name = "p7"
+number = "7"
+electrical_type = "passive"
+capabilities = []
+required = false
+
+[[pins]]
+name = "p8"
+number = "8"
+electrical_type = "passive"
+capabilities = []
+required = false
+
+[[pins]]
+name = "p9"
+number = "9"
+electrical_type = "passive"
+capabilities = []
+required = false
+
+[[pins]]
+name = "p10"
+number = "10"
+electrical_type = "passive"
+capabilities = []
+required = false
+
+[footprint_dimensions]
+width_mm = 5.5
+height_mm = 7.0
+courtyard_margin_mm = 0.25
+
+[provenance]
+source = "authored"
+datasheet_url = "https://jlcpcb.com/partdetail/Harwin-M503600542R/C5357940"
+reviewed_by = "JeffMboya"
+reviewed_at = "2026-12-04"

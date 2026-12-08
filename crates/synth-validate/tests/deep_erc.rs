@@ -684,7 +684,7 @@ fn gpio_driven_led_with_a_resistor_is_not_flagged() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn floating_input_on_a_used_part_warns_only_for_non_required_pins() {
+fn floating_input_on_a_used_part_flags_only_for_non_required_pins() {
     let src = r#"board "t" {
       layers 2
       component U1: ic "lm555_timer"
@@ -705,8 +705,164 @@ fn floating_input_on_a_used_part_warns_only_for_non_required_pins() {
     let found = hits[0].found.clone().unwrap_or_default();
     assert!(found.contains("ctrl"), "{found}");
     assert!(
+        hits[0].suggested_fixes.is_empty(),
+        "wiring or declaring an input unused is a design choice, not an auto-fix"
+    );
+    assert!(
         !codes(&diags, "E-SYNTH-CONNECT-001").is_empty(),
         "required floating pins are E-SYNTH-CONNECT-001's job"
+    );
+}
+
+#[test]
+fn floating_control_pin_on_a_timer_is_reported() {
+    // A 555's CTRL pin left open picks up noise on the comparator threshold.
+    // A warning until the registry can say which inputs a
+    // datasheet allows to float; blocking would leave `no_connect` as the only
+    // way out, and it fixes nothing on an input that really floats.
+    let src = r#"board "t" {
+      layers 2
+      component U1: ic "lm555_timer"
+      component R1: resistor "r_generic_0603"
+      connect U1.gnd -> R1.p1
+    }"#;
+    let diags = validate(src);
+    let hits = codes(&diags, "E-SYNTH-CONNECT-008");
+    let found: Vec<String> = hits
+        .iter()
+        .map(|d| d.found.clone().unwrap_or_default())
+        .collect();
+    assert!(
+        found.iter().any(|f| f.contains("ctrl")),
+        "CTRL floats: {found:?}"
+    );
+    assert!(hits.iter().all(|d| d.severity == Severity::Warning));
+    assert!(
+        hits.iter().all(|d| d.suggested_fixes.is_empty()),
+        "no auto no-connect on a control pin: that would leave it floating"
+    );
+}
+
+#[test]
+fn declared_no_connect_silences_a_floating_enable_pin() {
+    let src = r#"board "t" {
+      layers 2
+      component U1: ic "lm555_timer"
+      component R1: resistor "r_generic_0603"
+      connect U1.gnd -> R1.p1
+      no_connect U1.ctrl
+    }"#;
+    let diags = validate(src);
+    let found: Vec<String> = codes(&diags, "E-SYNTH-CONNECT-008")
+        .iter()
+        .map(|d| d.found.clone().unwrap_or_default())
+        .collect();
+    assert!(
+        !found.iter().any(|f| f.contains("ctrl")),
+        "an intentional no-connect is not a floating input: {found:?}"
+    );
+}
+
+#[test]
+fn dangling_led_anode_is_flagged() {
+    // The status LED's resistor sits in GND and its anode is on nothing, so
+    // the LED can never light. One connected terminal is a dangling passive.
+    let src = r#"board "t" {
+      layers 2
+      component D1: led "ltst_c190kgkt"
+      component U1: ic "lm555_timer"
+      connect D1.cathode -> U1.gnd
+    }"#;
+    let diags = validate(src);
+    let hits = codes(&diags, "E-SYNTH-CONNECT-010");
+    assert_eq!(hits.len(), 1, "only D1 has a dangling terminal: {hits:?}");
+    assert_eq!(hits[0].severity, Severity::Warning);
+    let found = hits[0].found.clone().unwrap_or_default();
+    assert!(found.contains("D1.anode"), "{found}");
+    let expected = hits[0].expected.clone().unwrap_or_default();
+    assert!(
+        expected.contains("both terminals of D1 to be wired"),
+        "the part, not one of its pins, has two terminals: {expected}"
+    );
+}
+
+#[test]
+fn declared_no_connect_does_not_silence_a_dangling_passive() {
+    // A spare terminal declared no-connect still leaves a two-terminal part
+    // carrying no current: declaring it only records the defect.
+    let src = r#"board "t" {
+      layers 2
+      component D1: led "ltst_c190kgkt"
+      component U1: ic "lm555_timer"
+      connect D1.cathode -> U1.gnd
+      no_connect D1.anode
+    }"#;
+    let diags = validate(src);
+    assert_eq!(
+        codes(&diags, "E-SYNTH-CONNECT-010").len(),
+        1,
+        "a no-connect on the spare terminal is not a wired terminal"
+    );
+}
+
+#[test]
+fn floating_reset_pin_is_left_to_the_reset_rule() {
+    let src = r#"board "t" {
+      layers 2
+      component U1: ic "w5500_ethernet"
+      component C1: capacitor "c_generic_0603"
+      connect U1.vdd -> C1.p1
+      connect U1.gnd -> C1.p2
+      connect U1.rxn -> U1.rxp as "RX"
+      connect U1.xi_clkin -> C1.p1 as "CLK"
+      connect U1.intn -> C1.p1 as "INT"
+      connect U1.pmode0 -> C1.p1 as "P0"
+      connect U1.pmode1 -> C1.p1 as "P1"
+      connect U1.pmode2 -> C1.p1 as "P2"
+    }"#;
+    let diags = validate(src);
+    assert_eq!(
+        codes(&diags, "E-SYNTH-RESET-001").len(),
+        1,
+        "the reset rule owns the floating reset pin"
+    );
+    assert!(
+        codes(&diags, "E-SYNTH-CONNECT-008").is_empty(),
+        "a reset pin must not be reported twice"
+    );
+}
+
+#[test]
+fn dangling_series_resistor_on_a_signal_net_is_flagged() {
+    // The HDMI DDC series resistor pattern: one end on a connector signal,
+    // the other on nothing. Only checking parts tied to a rail would miss it.
+    let src = r#"board "t" {
+      layers 2
+      component J1: connector "header_1x2"
+      component R1: resistor "r_generic_0603" value "2.2k"
+      connect J1.p1 -> R1.p1 as "DDC_SDA"
+    }"#;
+    let diags = validate(src);
+    assert_eq!(
+        codes(&diags, "E-SYNTH-CONNECT-010").len(),
+        1,
+        "a series resistor with one floating end is dangling"
+    );
+}
+
+#[test]
+fn two_terminal_part_with_both_terminals_connected_is_not_dangling() {
+    let src = r#"board "t" {
+      layers 2
+      component D1: led "ltst_c190kgkt"
+      component R1: resistor "r_generic_0603"
+      connect D1.anode -> R1.p1
+      connect D1.cathode -> R1.p2
+    }"#;
+    let diags = validate(src);
+    assert!(
+        codes(&diags, "E-SYNTH-CONNECT-010").is_empty(),
+        "a fully wired passive is not dangling"
     );
 }
 

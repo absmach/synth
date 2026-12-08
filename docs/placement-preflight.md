@@ -76,6 +76,37 @@ does. When the ladder softened or dropped a hint the source declared **hard**,
 `W-SYNTH-PLACE-004` on stderr; the export returns the placement with the same
 warning in `ExportResult.warnings`. Relaxing a soft hint stays a note.
 
+### The passive fallback
+
+A passive packs from the hull boundary first and, when every boundary candidate
+is illegal, from eight compass and diagonal rays around its target at the
+0.5 mm pitch. The rays stop at 49.5 mm and miss the pockets between them, so a
+dense canvas can leave one legal slot that no probe sees. When every rung of a
+solve pass has failed for want of a legal position, a single solve runs once
+more and, after the rays, tries every other 0.5 mm anchor the canvas allows,
+upright and turned 90 degrees, nearest first (ties broken by `dy`, then `dx`).
+A board that packed as written never reaches that second pass, so its placement
+is unchanged. The export's candidate sweep (several margins and seeds, one
+winner) runs as written first and retries with the ring only when no entry
+placed, so a sweep that already has a winner keeps it.
+
+The ray points go before the grid, so the slot found is the nearest of the
+pockets the rays missed, not always the nearest legal slot on the canvas: a ray
+point beats a closer pocket that sits off the rays. A part with a decoupling
+distance prefers a slot within it, on the retry as on the first pass: any slot
+within the limit beats a nearer one beyond it. When none is within the limit the
+nearest legal slot stands, and the review reports the achieved distance against
+the limit. Any other passive may land anywhere on the canvas on the retry.
+
+A board that places on the retry may place on a later canvas or a relaxed hint
+level, and the report names that rung; a retry that lets a board place earlier
+than the ladder would have can therefore change that board's placement. The
+fixed-canvas path keeps the as-written search, so the ladder's rungs do not
+change. The second pass is the price on a board that fails as written. When the
+retry fails too, `E-SYNTH-PLACE-002` keeps the as-written blocker, adds the
+retry's probes to the `tried` count, and names the retry's blocker when it is a
+different part.
+
 ## Test points
 
 **Test points are placed after all other parts, nearest free spot to their
@@ -165,6 +196,9 @@ cohesion. The snapshot is unchanged: the rules do not spend the budget on
 
 
 ## Measured
+
+**Measured before the whole-ring retry (#562): do not compare a post-fix run
+against these tables.**
 
 **2026-11-25, code `ef8e8492`, synth 0.1.4, rustc 1.100.0 (0ef1bc386 2026-11-09),
 cargo 1.100.0 (3acc79c0c 2026-11-05), kicad-cli 10.0.7.** The board is the

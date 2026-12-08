@@ -101,7 +101,7 @@ pub fn handle_jsonrpc_request(req: Value, default_registry: Option<&Path>) -> Va
                 },
                 "serverInfo": {
                     "name": "synth-mcp",
-                    "version": "0.1.6"
+                    "version": "0.1.7"
                 },
                 "instructions": SERVER_INSTRUCTIONS
             }

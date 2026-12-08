@@ -248,6 +248,33 @@ impl Rotation {
         }
     }
 
+    /// The quarter turn that undoes this one.
+    #[must_use]
+    pub fn negated(self) -> Self {
+        match self {
+            Self::Zero => Self::Zero,
+            Self::Ninety => Self::TwoSeventy,
+            Self::OneEighty => Self::OneEighty,
+            Self::TwoSeventy => Self::Ninety,
+        }
+    }
+
+    /// [`Self::rotate_offset`] for a footprint on `layer`.
+    ///
+    /// Flipping a footprint to the back mirrors it across its own X axis (local
+    /// `y` becomes `-y`) and negates its orientation, which is how the exporter
+    /// writes a bottom footprint and how KiCad's top-bottom flip behaves. A part
+    /// whose courtyard or pads are off its origin lands somewhere else on the
+    /// back than on the front, so every consumer of a pad or courtyard offset has
+    /// to come through here with the placement's layer.
+    #[must_use]
+    pub fn rotate_offset_on(self, layer: Layer, x: i64, y: i64) -> (i64, i64) {
+        match layer {
+            Layer::Bottom => self.negated().rotate_offset(x, -y),
+            _ => self.rotate_offset(x, y),
+        }
+    }
+
     /// True when this rotation swaps a footprint-local rectangle's
     /// width and height (quarter turns).
     #[must_use]
@@ -266,60 +293,68 @@ pub enum Layer {
     Inner2,
     Inner3,
     Inner4,
+    Inner5,
+    Inner6,
     Bottom,
 }
 
 impl Layer {
+    /// The inner layers, top to bottom.
+    pub const INNER: [Self; 6] = [
+        Self::Inner1,
+        Self::Inner2,
+        Self::Inner3,
+        Self::Inner4,
+        Self::Inner5,
+        Self::Inner6,
+    ];
+
+    /// The inner layer number (1 for `In1.Cu`), or `None` for an outer layer.
+    #[must_use]
+    pub fn inner_number(self) -> Option<usize> {
+        Self::INNER.iter().position(|l| *l == self).map(|i| i + 1)
+    }
+
+    /// The copper index of this layer on a board of `total_layers`, top 0.
+    ///
+    /// An inner layer the board does not have (`Inner5` on a 6-layer board)
+    /// is clamped to the bottom, as the 4-layer board always did for
+    /// `Inner3`/`Inner4`.
     #[must_use]
     pub fn index(self, total_layers: usize) -> usize {
-        if total_layers <= 2 {
-            match self {
-                Self::Top => 0,
-                _ => 1,
-            }
-        } else if total_layers == 4 {
-            match self {
-                Self::Top => 0,
-                Self::Inner1 => 1,
-                Self::Inner2 => 2,
-                Self::Inner3 | Self::Inner4 | Self::Bottom => 3,
-            }
-        } else {
-            match self {
-                Self::Top => 0,
-                Self::Inner1 => 1,
-                Self::Inner2 => 2,
-                Self::Inner3 => 3,
-                Self::Inner4 => 4,
-                Self::Bottom => total_layers.saturating_sub(1),
-            }
+        let bottom = total_layers.max(2) - 1;
+        match self {
+            Self::Top => 0,
+            Self::Bottom => bottom,
+            inner => inner.inner_number().map_or(bottom, |n| n.min(bottom)),
         }
     }
 
+    /// The layer at copper index `idx` of a board of `total_layers`.
+    ///
+    /// Index 0 is the top and the last index the bottom; everything between
+    /// is an inner layer in order, up to the six inner layers of an 8-layer
+    /// board. An index past the stack is the bottom.
     #[must_use]
     pub fn from_index(idx: usize, total_layers: usize) -> Self {
-        if total_layers <= 2 {
-            match idx {
-                0 => Self::Top,
-                _ => Self::Bottom,
-            }
-        } else if total_layers == 4 {
-            match idx {
-                0 => Self::Top,
-                1 => Self::Inner1,
-                2 => Self::Inner2,
-                _ => Self::Bottom,
-            }
+        let bottom = total_layers.max(2) - 1;
+        if idx == 0 {
+            Self::Top
+        } else if idx >= bottom {
+            Self::Bottom
         } else {
-            match idx {
-                0 => Self::Top,
-                1 => Self::Inner1,
-                2 => Self::Inner2,
-                3 => Self::Inner3,
-                4 => Self::Inner4,
-                _ => Self::Bottom,
-            }
+            Self::INNER.get(idx - 1).copied().unwrap_or(Self::Bottom)
         }
+    }
+
+    /// The layer a KiCad copper layer name names, or `None` for one that is
+    /// not a copper layer Synth writes.
+    #[must_use]
+    pub fn from_name(name: &str) -> Option<Self> {
+        [Self::Top, Self::Bottom]
+            .into_iter()
+            .chain(Self::INNER)
+            .find(|layer| layer.name() == name)
     }
 
     #[must_use]
@@ -330,6 +365,8 @@ impl Layer {
             Self::Inner2 => "In2.Cu",
             Self::Inner3 => "In3.Cu",
             Self::Inner4 => "In4.Cu",
+            Self::Inner5 => "In5.Cu",
+            Self::Inner6 => "In6.Cu",
             Self::Bottom => "B.Cu",
         }
     }
@@ -350,6 +387,43 @@ impl Layer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_bottom_footprint_mirrors_its_local_y_and_negates_its_rotation() {
+        // Top is the plain rotation.
+        for r in [
+            Rotation::Zero,
+            Rotation::Ninety,
+            Rotation::OneEighty,
+            Rotation::TwoSeventy,
+        ] {
+            assert_eq!(
+                r.rotate_offset_on(Layer::Top, 7, -3),
+                r.rotate_offset(7, -3)
+            );
+        }
+        // On the back, local y flips and the quarter turn runs the other way.
+        assert_eq!(
+            Rotation::Zero.rotate_offset_on(Layer::Bottom, 2, 3),
+            (2, -3)
+        );
+        assert_eq!(
+            Rotation::Ninety.rotate_offset_on(Layer::Bottom, 2, 3),
+            (3, 2)
+        );
+        assert_eq!(
+            Rotation::OneEighty.rotate_offset_on(Layer::Bottom, 2, 3),
+            (-2, 3)
+        );
+        assert_eq!(
+            Rotation::TwoSeventy.rotate_offset_on(Layer::Bottom, 2, 3),
+            (-3, -2)
+        );
+        // A point on the footprint's own X axis stays on it at 0 and 180 degrees.
+        assert_eq!(Rotation::Zero.rotate_offset_on(Layer::Bottom, 5, 0), (5, 0));
+        assert_eq!(Rotation::Ninety.negated(), Rotation::TwoSeventy);
+        assert_eq!(Rotation::OneEighty.negated(), Rotation::OneEighty);
+    }
 
     #[test]
     fn mm_nm_roundtrip_is_lossless_for_representable_values() {
@@ -436,5 +510,45 @@ mod tests {
         assert_eq!(Layer::Inner3.index(4), 3);
         assert_eq!(Layer::Inner4.index(4), 3);
         assert_eq!(Layer::from_index(3, 4).name_for_stackup(4), "B.Cu");
+    }
+
+    #[test]
+    fn six_layer_stack_is_unchanged() {
+        let names: Vec<_> = (0..6).map(|i| Layer::from_index(i, 6).name()).collect();
+        assert_eq!(
+            names,
+            ["F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"]
+        );
+        assert_eq!(Layer::Bottom.index(6), 5);
+        assert_eq!(Layer::Inner4.index(6), 4);
+        // A layer the board does not have clamps to the bottom.
+        assert_eq!(Layer::Inner5.index(6), 5);
+        assert_eq!(Layer::Inner6.index(6), 5);
+    }
+
+    /// Before eight layers were supported, indices 5 and 6 of an 8-layer
+    /// stack both came back as `Bottom`: three layers named B.Cu.
+    #[test]
+    fn eight_layer_stack_names_every_copper_layer_once() {
+        let names: Vec<_> = (0..8).map(|i| Layer::from_index(i, 8).name()).collect();
+        assert_eq!(
+            names,
+            [
+                "F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "B.Cu"
+            ]
+        );
+        for i in 0..8 {
+            assert_eq!(Layer::from_index(i, 8).index(8), i);
+        }
+    }
+
+    #[test]
+    fn from_name_inverts_name_for_every_layer() {
+        for i in 0..8 {
+            let layer = Layer::from_index(i, 8);
+            assert_eq!(Layer::from_name(layer.name()), Some(layer));
+        }
+        assert_eq!(Layer::from_name("In7.Cu"), None);
+        assert_eq!(Layer::from_name("F.SilkS"), None);
     }
 }

@@ -357,6 +357,7 @@ electrical_type = "power_input"
 name = "vreg_fb"
 number = "50"
 electrical_type = "input"
+required = true
 
 [[pins]]
 name = "adc_avdd"

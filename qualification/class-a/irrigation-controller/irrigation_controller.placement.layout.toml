@@ -1,0 +1,863 @@
+schema_version = 2
+forced_net_labels = []
+fit_sheet = false
+
+[components.J_I2C]
+x = 51.25
+y = 22.06
+rotation = 90
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_SCL]
+x = 31.12
+y = 23.97
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_FL]
+x = 6.14
+y = 27.81
+rotation = 90
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.J_SWD]
+x = 53.60
+y = 30.00
+rotation = 90
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.TP_V2]
+layer = "bottom"
+x = 42.49
+y = 14.21
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.Q_V2]
+x = 44.50
+y = 19.20
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.TP_SOIL2]
+layer = "bottom"
+x = 26.84
+y = 39.74
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.TP_VIN]
+layer = "bottom"
+x = 4.66
+y = 9.51
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_PWR]
+x = 38.82
+y = 47.81
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.U2]
+x = 22.70
+y = 30.00
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.D_TVS]
+x = 11.46
+y = 6.45
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_F2]
+x = 23.80
+y = 41.23
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_LV]
+x = 42.49
+y = 47.81
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.D_PWR]
+x = 39.16
+y = 49.90
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.U5]
+x = 40.91
+y = 43.75
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.D_FCL]
+x = 3.32
+y = 32.80
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.D_FLY2]
+x = 38.80
+y = 14.10
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_NRST]
+x = 7.90
+y = 33.45
+rotation = 270
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.TP_SWCLK]
+layer = "bottom"
+x = 48.52
+y = 31.17
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_U5]
+x = 40.75
+y = 37.02
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.SW_RESET]
+x = 33.53
+y = 36.77
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.Y1]
+x = 11.23
+y = 30.80
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.TP_3V3]
+layer = "bottom"
+x = 3.80
+y = 28.18
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_D2]
+x = 5.06
+y = 41.78
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_F1]
+x = 31.27
+y = 32.01
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.J_SOIL2]
+x = 20.58
+y = 47.25
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.F1]
+x = 3.90
+y = 12.90
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.Q_V1]
+x = 35.00
+y = 19.50
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_S2]
+x = 23.05
+y = 38.33
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_OUT1]
+x = 15.98
+y = 14.70
+rotation = 90
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.TP_GND]
+layer = "bottom"
+x = 3.60
+y = 35.86
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.TP_12V]
+layer = "bottom"
+x = 12.86
+y = 16.15
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.H1]
+x = 4.00
+y = 4.00
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_12V]
+x = 38.67
+y = 52.15
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.TP_SOIL1]
+layer = "bottom"
+x = 27.03
+y = 36.74
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.H2]
+x = 54.00
+y = 4.00
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.H3]
+x = 4.00
+y = 50.00
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.TP_NRST]
+layer = "bottom"
+x = 29.66
+y = 27.92
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.TP_V1]
+layer = "bottom"
+x = 28.29
+y = 16.17
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.Q1]
+x = 12.09
+y = 10.92
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.H4]
+x = 54.00
+y = 50.00
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.J_VALVE2]
+x = 43.55
+y = 8.10
+rotation = 180
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_F1]
+x = 40.69
+y = 34.93
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.TP_FLOW]
+layer = "bottom"
+x = 7.55
+y = 32.78
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.TP_SDA]
+layer = "bottom"
+x = 38.25
+y = 30.90
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.D_12V]
+x = 42.78
+y = 50.03
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.J_VALVE1]
+x = 34.47
+y = 8.10
+rotation = 180
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_OUT2]
+x = 11.98
+y = 26.95
+rotation = 180
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_NRST]
+x = 46.10
+y = 29.03
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_SDA]
+x = 30.44
+y = 25.56
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.TP_SWDIO]
+layer = "bottom"
+x = 41.58
+y = 24.20
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.U4]
+x = 34.92
+y = 30.83
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.J1]
+x = 8.20
+y = 20.58
+rotation = 270
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_D1]
+x = 25.30
+y = 43.37
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.J_SOIL1]
+x = 30.10
+y = 47.25
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_VDD1]
+x = 16.02
+y = 28.35
+rotation = 90
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_VDD2]
+x = 15.77
+y = 32.35
+rotation = 270
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_X2]
+x = 6.98
+y = 30.55
+rotation = 180
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_X1]
+x = 11.23
+y = 33.30
+rotation = 180
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_FS]
+x = 7.51
+y = 39.64
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.TP_SCL]
+layer = "bottom"
+x = 42.49
+y = 29.90
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_BULK]
+x = 23.76
+y = 7.45
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.D_VALVE]
+x = 48.70
+y = 45.41
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.J_FLOW]
+x = 11.05
+y = 47.25
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_F2]
+x = 10.69
+y = 36.67
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.D_FLY1]
+x = 33.62
+y = 14.10
+rotation = 180
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_S1]
+x = 38.08
+y = 28.43
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_FPU]
+x = 13.67
+y = 36.41
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_U4]
+x = 34.70
+y = 27.57
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.U1]
+x = 24.69
+y = 14.16
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_VCAP]
+x = 8.53
+y = 11.75
+rotation = 90
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_VIN]
+x = 5.03
+y = 16.40
+rotation = 180
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.D_ESD_S1]
+x = 29.10
+y = 43.00
+rotation = 90
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.D_ESD_S2]
+x = 19.58
+y = 43.00
+rotation = 90
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.D_ESD_FL]
+x = 10.30
+y = 43.50
+rotation = 180
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.D_ESD_I2C]
+x = 47.00
+y = 25.06
+rotation = 270
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_F1B]
+x = 40.27
+y = 33.14
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_F1B]
+x = 29.55
+y = 30.25
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_F2B]
+x = 7.59
+y = 37.34
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_F2B]
+x = 17.97
+y = 36.53
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.U_IDEAL]
+x = 9.17
+y = 15.20
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_FSUP]
+x = 15.58
+y = 39.45
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.U_I2C]
+x = 47.00
+y = 38.00
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_ILIM]
+x = 50.60
+y = 38.00
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_LS_IN]
+x = 47.00
+y = 41.20
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_IN2]
+x = 24.05
+y = 16.91
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_IN1]
+x = 20.05
+y = 13.66
+rotation = 180
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_BS]
+x = 28.83
+y = 13.96
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.L1]
+x = 16.80
+y = 20.95
+rotation = 180
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.D_TVS_V]
+x = 50.50
+y = 8.80
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_G1]
+x = 35.00
+y = 25.40
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_PD1]
+x = 38.50
+y = 25.40
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_G2]
+x = 43.75
+y = 26.90
+rotation = 90
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_PD2]
+x = 45.50
+y = 30.90
+rotation = 0
+source = "agent"
+priority = "hard"
+dx = 0.0
+dy = 0.0

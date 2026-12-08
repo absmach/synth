@@ -1,0 +1,7 @@
+board "c10l" {
+  layers 2
+  component L1: inductor "l_generic_0603"
+  component U1: ic "lm555_timer"
+  connect L1.p1 -> U1.vcc
+  // L1.p2 is on no net, so the inductor carries no current
+}

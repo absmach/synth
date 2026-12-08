@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use serde_json::json;
 use thiserror::Error;
 
+use synth_geometry::{Point, Rect, Rotation, mm_to_nm};
 use synth_ir::Board;
 
 use crate::bom;
@@ -292,11 +293,19 @@ pub fn placement_candidates(
     let margins = [relative_margin(-1.0), relative_margin(1.0)];
     let mut candidates = Vec::new();
     let mut first_error = None;
+    // Every candidate is seated as the export seats its own, so the one the
+    // router picks ships with its connectors where the route-free export would
+    // put them.
+    let fixed = sidecar_parts(board, sidecars.placement_path());
+    let seated = |mut placement: synth_place::Placement| {
+        synth_place::floorplan::seat_connectors(board, &mut placement, &fixed);
+        placement
+    };
     // The export winner is the smallest placement the route-free path would
     // ship. Offer it to the router first: if routing ties, the smaller board
     // wins instead of a route-loop-only arrangement the export never saw.
     match place_for_export_default(board, sidecars.placement_path()) {
-        Ok(export) => candidates.push(export),
+        Ok(export) => candidates.push(seated(export)),
         Err(error) => {
             eprintln!("warning: export winner solve failed: {error}");
             first_error = Some(error);
@@ -312,6 +321,7 @@ pub fn placement_candidates(
     )
     .map_err(|source| ExportError::Placement { source })?
     {
+        let candidate = seated(candidate);
         if !candidates.contains(&candidate) {
             candidates.push(candidate);
         }
@@ -335,28 +345,209 @@ pub fn repacked_placement_candidates(
     board: &Board,
     sidecars: &Sidecars,
 ) -> Result<Vec<synth_place::Placement>, ExportError> {
-    let frozen: std::collections::HashSet<synth_ir::ComponentId> = sidecars
-        .placement_path()
-        .filter(|path| path.exists())
-        .and_then(synth_layout::sidecar::SidecarLayout::load_from_file)
-        .map_or_else(std::collections::HashSet::new, |sidecar| {
-            board
-                .components
-                .iter()
-                .filter(|component| sidecar.components.contains_key(&component.refdes))
-                .map(|component| component.id)
-                .collect()
-        });
+    let frozen = sidecar_parts(board, sidecars.placement_path());
     let candidates = placement_candidates(board, sidecars)?;
     let mut repacked = Vec::with_capacity(candidates.len());
     for candidate in candidates {
         let mut candidate = synth_place::repack_interior(board, candidate, &frozen);
         synth_place::finish_outline(board, &mut candidate);
+        synth_place::floorplan::seat_connectors(board, &mut candidate, &frozen);
         if !repacked.contains(&candidate) {
             repacked.push(candidate);
         }
     }
     Ok(repacked)
+}
+
+/// Build a placement directly from every absolute entry in the placement
+/// sidecar. No solver runs: the caller has already decided where every part
+/// goes. The outline is the board envelope the sidecar was written against.
+fn placement_from_sidecar(
+    board: &Board,
+    sidecar: &synth_layout::sidecar::SidecarLayout,
+) -> Option<synth_place::Placement> {
+    let mut components = Vec::with_capacity(board.components.len());
+    for comp in &board.components {
+        let sc = sidecar.components.get(&comp.refdes)?;
+        if sc.relative_to.is_some() {
+            return None;
+        }
+        components.push(synth_place::ComponentPlacement {
+            id: comp.id,
+            center: Point::new(mm_to_nm(sc.x), mm_to_nm(sc.y)),
+            rotation: match sc.rotation {
+                90 => Rotation::Ninety,
+                180 => Rotation::OneEighty,
+                270 => Rotation::TwoSeventy,
+                _ => Rotation::Zero,
+            },
+            layer: synth_place::sidecar_layer(comp, sc.layer.as_deref()),
+        });
+    }
+    Some(synth_place::Placement {
+        board_outline: sidecar_envelope(board, sidecar, &components),
+        components,
+    })
+}
+
+/// The board envelope for a sidecar-driven placement: the declared `outline`
+/// first, then the extent of the sidecar's outline polygon, then the extent of
+/// the placed part centres.
+fn sidecar_envelope(
+    board: &Board,
+    sidecar: &synth_layout::sidecar::SidecarLayout,
+    components: &[synth_place::ComponentPlacement],
+) -> Rect {
+    if let Some(outline) = board.outline.as_ref() {
+        return Rect::new(
+            Point::new(0, 0),
+            Point::new(outline.width.0, outline.height.0),
+        );
+    }
+    let points: Vec<Point> = if sidecar.outline.is_empty() {
+        components.iter().map(|c| c.center).collect()
+    } else {
+        sidecar
+            .outline
+            .iter()
+            .map(|p| Point::new(mm_to_nm(p.x), mm_to_nm(p.y)))
+            .collect()
+    };
+    let min_x = points.iter().map(|p| p.x_nm).min().unwrap_or(0);
+    let min_y = points.iter().map(|p| p.y_nm).min().unwrap_or(0);
+    let max_x = points.iter().map(|p| p.x_nm).max().unwrap_or(0);
+    let max_y = points.iter().map(|p| p.y_nm).max().unwrap_or(0);
+    Rect::new(Point::new(min_x, min_y), Point::new(max_x, max_y))
+}
+
+/// Write the PCB-side artifacts only: project, DRC rules, `.kicad_pcb`, BOM
+/// and PnP. The schematic layout and `.kicad_sch` are skipped, so a board
+/// whose schematic layout is slow can still produce the copper and the
+/// fabrication-side files.
+///
+/// The `.kicad_pro` carries the board's DRC settings but no sheet list; the
+/// PCB opens standalone. `schematic_path` and `library_path` are returned for
+/// API compatibility and are not written.
+///
+/// # Errors
+/// Same I/O and placement-file errors as [`export`].
+pub fn export_pcb_only(
+    board: &Board,
+    out_dir: &Path,
+    sidecars: &Sidecars,
+) -> Result<ExportResult, ExportError> {
+    std::fs::create_dir_all(out_dir).map_err(|source| ExportError::CreateDir {
+        path: out_dir.to_path_buf(),
+        source,
+    })?;
+
+    let stem = sanitize_filename(&board.name);
+    let project_path = out_dir.join(format!("{stem}.kicad_pro"));
+    let schematic_path = out_dir.join(format!("{stem}.kicad_sch"));
+    let library_path = out_dir.join(format!("{stem}.kicad_sym"));
+    let pcb_path = out_dir.join(format!("{stem}.kicad_pcb"));
+    let bom_path = out_dir.join("bom.csv");
+    let project_namespace = uuid_v5::project_namespace(&board.name);
+
+    let project_doc = json!({
+        "board": design_settings(board),
+        "boards": [],
+        "meta": {
+            "filename": format!("{stem}.kicad_pro"),
+            "version": 3,
+            "uuid": project_namespace.to_string(),
+        },
+        // The classes carry the clearances and widths the router and
+        // `kicad-cli pcb drc` must agree on. There is no schematic layout on
+        // this path, but the classes come from the board, not the sheets.
+        "net_settings": build_net_settings(board, std::iter::empty()),
+        "schematic": {
+            "annotate_start_num": 0,
+            "drawing": {},
+            "variants": [],
+        },
+        "sheets": [[
+            uuid_v5::derive_entity_uuid(&project_namespace, "sheet", "root").to_string(),
+            "",
+        ]],
+    });
+    write_file(
+        &project_path,
+        &serde_json::to_string_pretty(&project_doc)
+            .map_err(|source| ExportError::SerializeProject { source })?,
+    )?;
+    write_file(
+        &out_dir.join(format!("{stem}.kicad_dru")),
+        &design_rules(&manufacturer_profile(board), board),
+    )?;
+
+    let mut warnings: Vec<synth_diagnostics::Diagnostic> = Vec::new();
+    let placement = if let Some(placement) = sidecars
+        .placement_path()
+        .and_then(synth_layout::sidecar::SidecarLayout::load_from_file)
+        .and_then(|sidecar| placement_from_sidecar(board, &sidecar))
+    {
+        placement
+    } else {
+        let (placement, placement_warnings) =
+            place_for_export_warned(board, sidecars.placement_path(), true)
+                .map_err(|source| ExportError::Placement { source })?;
+        warnings.extend(placement_warnings);
+        placement
+    };
+    let placement_sidecar = sidecars
+        .placement_path()
+        .and_then(synth_layout::sidecar::SidecarLayout::load_from_file);
+    let (label_overrides, fixed_vias) = placement_sidecar
+        .as_ref()
+        .map_or_default(|sidecar| (sidecar.labels.clone(), sidecar.vias.clone()));
+    let outline: &[synth_layout::sidecar::SidecarPoint] = placement_sidecar
+        .as_ref()
+        .map_or(&[], |sidecar| sidecar.outline.as_slice());
+    let pcb_text = pcb::build_pcb(
+        board,
+        &placement,
+        &synth_pcb::Routing::default(),
+        &project_namespace,
+        &label_overrides,
+        &fixed_vias,
+        outline,
+    )
+    .map_err(|error| match error {
+        pcb::PcbBuildError::PlaneFanout(e) => ExportError::PlaneFanout {
+            net: e.net,
+            detail: e.detail,
+        },
+        pcb::PcbBuildError::Keepout(e) => ExportError::Keepout {
+            name: e.name,
+            detail: e.detail,
+        },
+    })?
+    .to_string_pretty();
+    write_file(&pcb_path, &pcb_text)?;
+
+    write_file(&bom_path, &bom::build_bom_csv(board))?;
+    for variant in &board.variants {
+        let variant_path = out_dir.join(format!("bom.{}.csv", sanitize_filename(&variant.name)));
+        write_file(
+            &variant_path,
+            &bom::build_bom_csv_for_variant(board, variant),
+        )?;
+    }
+    write_file(
+        &out_dir.join("pnp.csv"),
+        &crate::pnp::build_pnp_csv(board, &placement),
+    )?;
+
+    Ok(ExportResult {
+        out_dir: out_dir.to_path_buf(),
+        project_path,
+        schematic_path,
+        library_path,
+        pcb_path,
+        bom_path,
+        warnings,
+    })
 }
 
 fn export_inner(
@@ -431,7 +622,7 @@ fn export_inner(
         "boards": [],
         "meta": {
             "filename": format!("{stem}.kicad_pro"),
-            "version": 1,
+            "version": 3,
             "uuid": project_namespace.to_string(),
         },
         "net_settings": net_settings,
@@ -739,7 +930,7 @@ pub fn export_schematic_only(
         "boards": [],
         "meta": {
             "filename": format!("{stem}.kicad_pro"),
-            "version": 1,
+            "version": 3,
             "uuid": project_namespace.to_string(),
         },
         "net_settings": net_settings,
@@ -864,6 +1055,35 @@ fn place_for_export_warned(
     sidecar: Option<&Path>,
     allow_replace: bool,
 ) -> Result<(synth_place::Placement, Vec<synth_diagnostics::Diagnostic>), synth_place::PlaceError> {
+    let (mut placement, warnings) = place_unseated(board, sidecar, allow_replace)?;
+    synth_place::floorplan::seat_connectors(board, &mut placement, &sidecar_parts(board, sidecar));
+    Ok((placement, warnings))
+}
+
+/// The parts the author's placement sidecar positions.
+fn sidecar_parts(
+    board: &Board,
+    sidecar: Option<&Path>,
+) -> std::collections::HashSet<synth_ir::ComponentId> {
+    sidecar
+        .filter(|path| path.exists())
+        .and_then(synth_layout::sidecar::SidecarLayout::load_from_file)
+        .map_or_else(std::collections::HashSet::new, |sidecar| {
+            board
+                .components
+                .iter()
+                .filter(|component| sidecar.components.contains_key(&component.refdes))
+                .map(|component| component.id)
+                .collect()
+        })
+}
+
+/// The export placement before its connectors are seated on the finished edge.
+fn place_unseated(
+    board: &Board,
+    sidecar: Option<&Path>,
+    allow_replace: bool,
+) -> Result<(synth_place::Placement, Vec<synth_diagnostics::Diagnostic>), synth_place::PlaceError> {
     // Local experiment seam for the RePlAce params loop; production never sets
     // it. The route-free export still validates and fits the outline below.
     if allow_replace && synth_place::replace_enabled() && sidecar.is_none_or(|path| !path.exists())
@@ -939,6 +1159,7 @@ fn place_for_export_default_warned(
                     board_w_mm: board.outline.as_ref().map_or(0.0, |o| o.width.to_mm()),
                     board_h_mm: board.outline.as_ref().map_or(0.0, |o| o.height.to_mm()),
                     tried: board.components.len(),
+                    retry_refdes: None,
                 }));
         }
     };
@@ -976,7 +1197,14 @@ fn place_for_export_default_warned(
             }
         }
     }
-    Ok((best, Vec::new()))
+    // A hard sidecar entry legalisation had to move is a conflict in the
+    // author's floorplan; say so rather than export it somewhere else.
+    let warnings = sidecar
+        .filter(|path| path.exists())
+        .and_then(|path| synth_place::moved_hard_pin_diagnostic(board, &best, path, &board.name))
+        .into_iter()
+        .collect();
+    Ok((best, warnings))
 }
 
 /// Every placement the export chooses among, in a deterministic order.
@@ -2128,6 +2356,79 @@ mod tests {
         }
     }
 
+    fn sidecar_entry(
+        x: f64,
+        y: f64,
+        layer: Option<&str>,
+    ) -> synth_layout::sidecar::SidecarPlacement {
+        synth_layout::sidecar::SidecarPlacement {
+            x,
+            y,
+            rotation: 0,
+            sheet: None,
+            source: synth_layout::sidecar::OverrideSource::Agent,
+            priority: synth_layout::sidecar::OverridePriority::Hard,
+            timestamp: None,
+            relative_to: None,
+            dx: 0.0,
+            dy: 0.0,
+            layer: layer.map(str::to_string),
+        }
+    }
+
+    fn sidecar_for(board: &Board, layer: Option<&str>) -> synth_layout::sidecar::SidecarLayout {
+        let mut sidecar = synth_layout::sidecar::SidecarLayout::default();
+        for component in &board.components {
+            let layer = if component.refdes == "TP1" {
+                layer
+            } else {
+                None
+            };
+            sidecar
+                .components
+                .insert(component.refdes.clone(), sidecar_entry(10.0, 10.0, layer));
+        }
+        sidecar
+    }
+
+    /// A pinned sidecar placement honours a back-side test point and fits the
+    /// envelope to the sidecar outline, not a fixed 100 x 80 mm.
+    #[test]
+    fn sidecar_placement_keeps_the_layer_and_the_outline() {
+        let board = board_from(
+            "board \"tp\" {\n  layers 2\n  component U1: mcu \"rp2350\"\n  \
+             component TP1: testpoint \"testpoint_pad_1_5\"\n}\n",
+        );
+        let mut sidecar = sidecar_for(&board, Some("bottom"));
+        sidecar.outline = [(0.0, 0.0), (40.0, 0.0), (40.0, 25.0), (0.0, 25.0)]
+            .iter()
+            .map(|&(x, y)| synth_layout::sidecar::SidecarPoint { x, y })
+            .collect();
+        let placement = placement_from_sidecar(&board, &sidecar).expect("every part is pinned");
+        let tp = board.components.iter().find(|c| c.refdes == "TP1").unwrap();
+        let on = |id| {
+            placement
+                .components
+                .iter()
+                .find(|c| c.id == id)
+                .unwrap()
+                .layer
+        };
+        assert_eq!(on(tp.id), synth_geometry::Layer::Bottom);
+        assert_eq!(
+            placement.board_outline.width_nm(),
+            synth_geometry::mm_to_nm(40.0)
+        );
+        assert_eq!(
+            placement.board_outline.height_nm(),
+            synth_geometry::mm_to_nm(25.0)
+        );
+        // Without the sidecar layer the test point stays on top.
+        let top = placement_from_sidecar(&board, &sidecar_for(&board, None)).unwrap();
+        let tp_top = top.components.iter().find(|c| c.id == tp.id).unwrap();
+        assert_eq!(tp_top.layer, synth_geometry::Layer::Top);
+    }
+
     fn outline_area_nm2(placement: &synth_place::Placement) -> u64 {
         u64::try_from(placement.board_outline.width_nm().max(0)).unwrap()
             * u64::try_from(placement.board_outline.height_nm().max(0)).unwrap()
@@ -2344,7 +2645,7 @@ mod tests {
         let sch_path = dir.join(format!("{stem}.kicad_sch"));
         std::fs::write(&sch_path, &sch).unwrap();
         let pro = serde_json::to_string_pretty(&json!({
-            "meta": { "filename": format!("{stem}.kicad_pro"), "version": 1,
+            "meta": { "filename": format!("{stem}.kicad_pro"), "version": 3,
                       "uuid": project.to_string() },
             "net_settings": build_net_settings(&board, std::iter::once(&synth_layout::layout(&board))),
             "sheets": [],

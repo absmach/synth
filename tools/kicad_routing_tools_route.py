@@ -13,8 +13,9 @@ promote itself.
 
 Exit status is therefore deliberately narrow:
 
-* `0` — the engine ran and its own policy gate passed. Says nothing about
-  whether the board is actually routable.
+* `0` — the engine ran and its own policy gate passed, or descended only to
+  the board's declared floors. Says nothing about whether the board is
+  actually routable.
 * non-zero — the engine failed, or its own policy gate rejected the result.
 
 A malformed summary is a failure rather than a shrug. The previous
@@ -42,6 +43,11 @@ ESCAPE_FAILED = 4
 
 # Engine via penalty for the first attempt; its own default is 75.
 KEEP_LAYER_VIA_COST = 1000
+# The largest drill a laser makes (JLCPCB HDI: 0.075 to 0.125 mm, 0.10 mm by
+# default). An under-pad escape at or under it is a stack of blind microvias,
+# which Synth's own helper places (#432); a wider drill is a mechanical via and
+# the engine's under-pad fanout's to make.
+LASER_DRILL_MAX_MM = 0.15
 
 
 def _plane_zones(board: Path) -> list[tuple[str, str]]:
@@ -141,8 +147,9 @@ def _verify_escape(refdes: str, origin: str, summary: dict | None,
 def _fanout(python: str, repo: Path, board: Path, components: list[str],
             method: str, clearance: float, via_size: float | None,
             via_drill: float | None, fab_tier: str, strict_sizes: bool,
-            escalation: str, allow_via_in_pad: bool,
-            required: set[str]) -> Path:
+            escalation: str, fab_overrides: str | None,
+            allow_via_in_pad: bool, required: set[str],
+            track_width: float | None = None) -> Path:
     """Escape every named package, returning the board to route next.
 
     Two stages, in the order KiCadRoutingTools documents (#562): pour the
@@ -164,12 +171,17 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
     would. Every escape is then held to its own ledger (see `_verify_escape`),
     because bga_fanout exits 0 even when it drops balls it could not escape.
 
-    The fabrication floor travels with every stage. `--fab-tier auto` is
+    The fabrication floor travels with the engine escape. `--fab-tier auto` is
     documented to escalate to an advanced tier when a fine-pitch escape needs
     one, which is the right default for a human at a terminal and the wrong one
     for a board that has already named its manufacturer: measured without these
     flags, escaping a 121-ball BGA rewrote the project's own minimums from
-    0.56/0.3 down to 0.35/0.2 and placed 11 vias there.
+    0.56/0.3 down to 0.35/0.2 and placed 11 vias there. The escape draws at the
+    profile's track width and takes the profile's floor file for the same
+    reason: the engine's own 0.3 mm escape track and advanced-tier 0.15 mm
+    drill cannot fit a 0.4 mm pitch. Any non-zero exit from the engine is a
+    failure: no run has shown a board-bounded descent that needs excusing, so
+    none is.
     """
     # `REFDES[:method[:layers]]`: a design that declared an `escape` block
     # names its own engine and layers, and one that declared nothing takes the
@@ -239,9 +251,17 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
         current = poured
 
     # A two-row fine-pitch connector is escaped by Synth's own dogbone helper
-    # (#433); every other package by the engine's fanout.
+    # (#433), and an under-pad escape on a laser drill by the same helper's
+    # blind-microvia mode (#432): the engine's under-pad fanout writes through
+    # vias, and refuses one wider than a 0.2 mm DF40 pad. Every other package
+    # goes to the engine's fanout.
     dogbone = Path(__file__).with_name("connector_fanout.py")
-    if any(m != "connector_dogbone" for _, m, _ in plan) and not fanout.is_file():
+    laser = bool(via_drill) and via_drill <= LASER_DRILL_MAX_MM + 1e-9
+
+    def ours(method: str) -> bool:
+        return method == "connector_dogbone" or (method == "underpad" and laser)
+
+    if any(not ours(m) for _, m, _ in plan) and not fanout.is_file():
         raise RuntimeError(
             f"escaping {escaping} needs bga_fanout.py, which is not under "
             f"{repo}; the escape cannot run"
@@ -251,7 +271,7 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
     for index, (refdes, want_method, want_layers) in enumerate(plan):
         fanned = board.with_suffix(f".fanned{index}.kicad_pcb")
         fanned.unlink(missing_ok=True)
-        if want_method == "connector_dogbone":
+        if ours(want_method):
             # Microvias in the channel between the rows, then the general
             # router takes the board. Its own sizes (0.25/0.1 mm) unless the
             # net class declared the escape via.
@@ -266,6 +286,8 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
                 command.extend(want_layers)
             if via_size and via_drill:
                 command.extend(("--via-size", str(via_size), "--via-drill", str(via_drill)))
+            if want_method == "underpad":
+                command.append("--under-pad")
         else:
             command = [
                 python, str(fanout), str(current),
@@ -282,7 +304,14 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
             # with the engine's default.
             if via_size and via_drill:
                 command.extend(("--via-size", str(via_size), "--via-drill", str(via_drill)))
+            # The escape track is the width the board's process permits. Left
+            # unsaid, the engine's own 0.3 mm default applies, which a 0.4 mm
+            # pitch cannot take between adjacent balls.
+            if track_width:
+                command.extend(("--track-width", str(track_width)))
             command.extend(("--fab-tier", fab_tier, "--escalation", escalation))
+            if fab_overrides:
+                command.extend(("--fab-overrides", str(fab_overrides)))
             if strict_sizes:
                 command.append("--strict-sizes")
         print(f"escaping {refdes}:", " ".join(command), flush=True)
@@ -290,12 +319,12 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
         done = subprocess.run(command, check=False, stdout=subprocess.PIPE, text=True)
         sys.stdout.write(done.stdout)
         sys.stdout.flush()
-        if done.returncode != 0 or not fanned.is_file():
+        summary = _escape_summary(done.stdout)
+        if not fanned.is_file() or done.returncode:
             raise RuntimeError(
                 f"{origin} escape of {refdes} failed; the route fails rather "
                 "than handing the package to the general router unescaped"
             )
-        summary = _escape_summary(done.stdout)
         _verify_escape(refdes, origin, summary, current, fanned)
         asked += int((summary or {}).get("requested") or 0)
         current = fanned
@@ -528,6 +557,12 @@ def main() -> int:
     )
     parser.add_argument("--escape-via-size", type=float)
     parser.add_argument("--escape-via-drill", type=float)
+    parser.add_argument(
+        "--escape-track-width",
+        type=float,
+        help="Track width for the escape (KRT: --track-width). Absent, the "
+        "engine's own 0.3 mm default applies, which a fine pitch cannot take.",
+    )
     # A net the design pinned to copper layers (`netclass { layers … }`),
     # routed on those layers before the general pass. Repeatable.
     parser.add_argument("--net-layers", action="append", default=[],
@@ -559,8 +594,10 @@ def main() -> int:
             args.fab_tier,
             args.strict_sizes,
             args.escalation,
+            args.fab_overrides,
             args.allow_via_in_pad,
             {r.split(":", 1)[0] for r in (args.escape_required or [])},
+            args.escape_track_width,
             )
         except RuntimeError as error:
             print(f"error: {error}", file=sys.stderr)
@@ -569,8 +606,10 @@ def main() -> int:
         pinned_base = [
             "--ordering", args.ordering,
             "--escalation", args.escalation,
+            # The board's via-in-pad permission is for its declared escape,
+            # which has already run: the pinned pass keeps its vias off pads.
             "--same-net-pad-clearance",
-            str(-1 if args.allow_via_in_pad else args.same_net_pad_clearance),
+            str(args.same_net_pad_clearance),
             "--fab-tier", args.fab_tier,
         ]
         if args.fab_overrides:
@@ -600,8 +639,12 @@ def main() -> int:
         str(stats),
         "--escalation",
         args.escalation,
+        # `requires via_in_pad` permits the declared escape, not every via the
+        # general router places (#432): left at -1, it dropped 95 vias into
+        # the pads of a regulator and passives on the CM4 carrier. The escape
+        # stage above has the permission; the router never does.
         "--same-net-pad-clearance",
-        str(-1 if args.allow_via_in_pad else args.same_net_pad_clearance),
+        str(args.same_net_pad_clearance),
         "--fab-tier",
         args.fab_tier,
     ]

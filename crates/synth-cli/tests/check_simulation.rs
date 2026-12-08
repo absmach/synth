@@ -101,7 +101,7 @@ fn design_with_sidecar(dir: &Path) -> PathBuf {
 }
 
 fn run_check(design: &Path, ngspice: &Path) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_synth"))
+    stub_router::registry_isolation::synth()
         .arg("check")
         .arg(design)
         .arg("--json")
@@ -112,7 +112,7 @@ fn run_check(design: &Path, ngspice: &Path) -> Output {
 }
 
 fn run_check_human(design: &Path, ngspice: &Path) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_synth"))
+    stub_router::registry_isolation::synth()
         .arg("check")
         .arg(design)
         .env("NGSPICE", ngspice)
@@ -302,7 +302,7 @@ fn fab_keeps_the_simulation_stage() {
     let stub = stub_ngspice(&dir, "ok");
     let router = stub_router::install(&dir);
 
-    let output = Command::new(env!("CARGO_BIN_EXE_synth"))
+    let output = stub_router::registry_isolation::synth()
         .arg("check")
         .arg(&design)
         .arg("--fab")
@@ -329,7 +329,7 @@ fn a_high_stage_budget_still_runs_the_simulation() {
     let design = design_with_sidecar(&dir);
     let stub = stub_ngspice(&dir, "ok");
 
-    let output = Command::new(env!("CARGO_BIN_EXE_synth"))
+    let output = stub_router::registry_isolation::synth()
         .arg("check")
         .arg(&design)
         .arg("--json")
@@ -402,7 +402,7 @@ fn a_simulation_setup_error_is_unknown() {
     let design = design_with_sidecar(&dir);
     let stub = stub_ngspice(&dir, "ok");
 
-    let output = Command::new(env!("CARGO_BIN_EXE_synth"))
+    let output = stub_router::registry_isolation::synth()
         .arg("check")
         .arg(&design)
         .arg("--json")

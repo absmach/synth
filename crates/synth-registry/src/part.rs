@@ -237,6 +237,11 @@ pub struct FootprintDimensions {
     /// recessed. Defaults to `[0, 0]` (flush) when only the offset is given.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mating_overhang_mm: Option<[f64; 2]>,
+    /// The overhang the manufacturer's drawing asks for, in mm, inside
+    /// [`Self::mating_overhang_mm`]. Placement docks the part anywhere in the
+    /// range; the export then slides it here once the board edge is final.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mating_seat_mm: Option<f64>,
     /// Side of the part the reference label prefers on the silkscreen, in
     /// board axes after placement. Tried before the default offset; the
     /// exporter still moves the label if that side is blocked.
@@ -335,6 +340,43 @@ pub struct OperatingConditions {
     /// Output change over the input range, as a percent of the output.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line_regulation_pct: Option<f64>,
+    /// EN pin voltage at which the regulator starts switching, in volts: the
+    /// datasheet's minimum, typical and maximum rising threshold. A testbench
+    /// divider midpoint at the intended turn-on input is checked against the
+    /// minimum and maximum so the limit is the device's, not a guess.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enable_rising_v_min: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enable_rising_v_typ: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enable_rising_v_max: Option<f64>,
+    /// EN pin voltage at which the regulator stops switching, in volts, for
+    /// a datasheet that states an absolute falling threshold.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enable_falling_v_min: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enable_falling_v_typ: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enable_falling_v_max: Option<f64>,
+    /// Hysteresis below the rising threshold, in volts, for a datasheet that
+    /// states hysteresis instead of an absolute falling threshold. The
+    /// falling threshold is then `enable_rising_v_* - enable_hysteresis_v_typ`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub enable_hysteresis_v_typ: Option<f64>,
+    /// Power-good low-level output voltage, in volts: the datasheet's
+    /// maximum at [`Self::pg_test_current_ma`]. A pull-up resistor must keep
+    /// the released level high and still let the flag pull below the next
+    /// regulator's EN-low threshold.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pg_vol_max_v: Option<f64>,
+    /// Sink current the power-good low level is specified at, in milliamps.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pg_test_current_ma: Option<f64>,
+    /// Power-good on-resistance, in ohms, for a datasheet that specifies the
+    /// flag as a resistance instead of a low-level voltage. The low level at
+    /// a sink current `I` is then `I * pg_rds_on_typ_ohm`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pg_rds_on_typ_ohm: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

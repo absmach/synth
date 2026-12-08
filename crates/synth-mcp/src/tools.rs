@@ -1294,7 +1294,7 @@ fn execute_language_reference(_args: &Value) -> Value {
                 },
                 {
                     "form": "stackup { copper <thickness><unit> | insulator <thickness><unit> er <number> [material \"<name>\"] ... }",
-                    "description": "Declares the board's physical layers from the top of the board to the bottom: copper and insulator entries that alternate, starting and ending with copper. The number of copper entries must equal `layers`, and `layers` must be 2, 4 or 6 (E-SYNTH-STACKUP-001). Thicknesses are lengths (mm or mil); `er` is the insulator's dielectric constant, a plain number. The exporter writes it to the .kicad_pcb stackup section and sets the board thickness to the stack total. Synth has no fabricator presets and no default stack: omit the block and the board exports the exporter's default thickness with no stackup section.",
+                    "description": "Declares the board's physical layers from the top of the board to the bottom: copper and insulator entries that alternate, starting and ending with copper. The number of copper entries must equal `layers`, and `layers` must be 2, 4, 6 or 8 (E-SYNTH-STACKUP-001). Thicknesses are lengths (mm or mil); `er` is the insulator's dielectric constant, a plain number. The exporter writes it to the .kicad_pcb stackup section and sets the board thickness to the stack total. Synth has no fabricator presets and no default stack: omit the block and the board exports the exporter's default thickness with no stackup section.",
                     "example": "stackup { copper 0.035mm insulator 1.5mm er 4.4 material \"FR4\" copper 0.035mm }"
                 },
                 {
@@ -4087,14 +4087,10 @@ fn routed_signal_integrity(board: &synth_ir::Board, pcb_path: &Path) -> Vec<synt
             .find(|net| net.name == *name)
             .map(|net| net.id)
     };
-    let layer = |name: &str| match name {
-        "B.Cu" => synth_geometry::Layer::Bottom,
-        "In1.Cu" => synth_geometry::Layer::Inner1,
-        "In2.Cu" => synth_geometry::Layer::Inner2,
-        "In3.Cu" => synth_geometry::Layer::Inner3,
-        "In4.Cu" => synth_geometry::Layer::Inner4,
-        _ => synth_geometry::Layer::Top,
-    };
+    // Every copper layer Synth writes, In5/In6 included (see the CLI's
+    // `pcb_layer`).
+    let layer =
+        |name: &str| synth_geometry::Layer::from_name(name).unwrap_or(synth_geometry::Layer::Top);
     let segments = routed
         .segments
         .iter()
@@ -6067,6 +6063,7 @@ fn ensure_footprint_dimensions(part: &mut synth_registry::Part) -> Result<(), St
         mating_face: None,
         mating_plane_offset_mm: None,
         mating_overhang_mm: None,
+        mating_seat_mm: None,
         label_side: None,
         label_hidden: None,
     });

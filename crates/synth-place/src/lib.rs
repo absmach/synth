@@ -93,6 +93,7 @@ mod repeats;
 mod replace;
 pub mod replace_params;
 pub mod score;
+pub mod two_sided;
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -204,8 +205,9 @@ pub fn courtyard_center_from_origin(
     part: Option<&synth_registry::Part>,
     origin: Point,
     rotation: Rotation,
+    layer: Layer,
 ) -> Point {
-    courtyard_center_from_origin_on_layer(part, origin, rotation, Layer::Top)
+    courtyard_center_from_origin_on_layer(part, origin, rotation, layer)
 }
 
 /// [`courtyard_center_from_origin`] for a footprint on `layer`.
@@ -280,7 +282,7 @@ fn inverse_rotation(rotation: Rotation) -> Rotation {
 /// across the board's X axis, so any part with a resolvable footprint can sit
 /// on the bottom. A value other than `top` or `bottom` warns and keeps the
 /// part on top.
-fn sidecar_layer(comp: &synth_ir::Component, layer: Option<&str>) -> Layer {
+pub fn sidecar_layer(comp: &synth_ir::Component, layer: Option<&str>) -> Layer {
     let Some(layer) = layer else {
         return Layer::Top;
     };
@@ -374,13 +376,19 @@ pub enum PlaceError {
     #[error(
         "E-SYNTH-PLACE-002 no legal position for `{refdes}` on \
          {board_w_mm:.1} × {board_h_mm:.1} mm board after \
-         {tried} positions tried"
+         {tried} positions tried{}",
+        retry_note(.retry_refdes.as_ref())
     )]
     NoLegalPosition {
         refdes: String,
         board_w_mm: f64,
         board_h_mm: f64,
         tried: usize,
+        /// The part the whole-ring retry stopped at, when it differs from
+        /// `refdes`: the as-written solve blocked on `refdes`, the retry got
+        /// further and blocked here. `None` when no retry ran or both name
+        /// the same part.
+        retry_refdes: Option<String>,
     },
 
     /// A sidecar placed a part outside the board rectangle the source declared.
@@ -397,6 +405,13 @@ pub enum PlaceError {
     /// Hard placement hint conflicts with board constraints or courtyard space.
     #[error("E-SYNTH-PLACE-HINT-001 hard placement hint conflict for `{refdes}`")]
     HintConflict { refdes: String },
+}
+
+/// The sentence the retry's own blocker adds to `E-SYNTH-PLACE-002`, if any.
+fn retry_note(retry_refdes: Option<&String>) -> String {
+    retry_refdes.map_or_else(String::new, |refdes| {
+        format!("; the whole-ring retry stopped at `{refdes}`")
+    })
 }
 
 impl PlaceError {
@@ -439,6 +454,7 @@ impl PlaceError {
                 board_w_mm,
                 board_h_mm,
                 tried,
+                retry_refdes,
             } => {
                 let mut builder = DiagnosticBuilder::new(
                     "E-SYNTH-PLACE-002",
@@ -449,7 +465,8 @@ impl PlaceError {
                     "After {tried} grid-cell attempts on a \
                      {board_w_mm:.1} × {board_h_mm:.1} mm board, no position \
                      accommodates `{refdes}` without colliding with a previously \
-                     placed component's courtyard."
+                     placed component's courtyard{}.",
+                    retry_note(retry_refdes.as_ref())
                 ));
                 if let Some(span) = component_span(board, refdes) {
                     builder = builder.location(Location::from_span(file, span));
@@ -740,7 +757,7 @@ pub fn apply_sidecar_overrides(
                     rotation,
                     layer,
                 );
-                if p.center != center || p.rotation != rotation {
+                if p.center != center || p.rotation != rotation || p.layer != layer {
                     changed = true;
                 }
                 p.center = center;
@@ -756,8 +773,17 @@ pub fn apply_sidecar_overrides(
     // An outline sized for the automatic arrangement is not a verdict on a
     // coordinate the author chose, so widen it around the pinned parts before
     // legalisation judges them against it. A declared outline is the verdict.
+    //
+    // A sidecar `outline` is a verdict too: the exporter draws it as Edge.Cuts
+    // in place of the fitted rectangle, so legalisation must judge the pins
+    // against it. Judging them against the fitted rectangle let a hard pin be
+    // nudged onto board the exported outline does not have.
     if board.outline.is_none() {
-        expand_outline_for_pinned(board, placement, sidecar);
+        if let Some(outline) = sidecar_outline_rect(sidecar) {
+            placement.board_outline = outline;
+        } else {
+            expand_outline_for_pinned(board, placement, sidecar);
+        }
     }
 
     // Agent/human overrides are authoritative only within the physical
@@ -766,6 +792,26 @@ pub fn apply_sidecar_overrides(
     // legal overrides remain verbatim; this keeps sidecars expressive without
     // allowing an invalid KiCad board to reach routing or export.
     legalize_sidecar_overrides(board, placement, sidecar);
+}
+
+/// The bounding box of the sidecar's explicit `outline`, when it declares one.
+///
+/// A non-rectangular outline (a notch) is judged by its box, so a part in the
+/// notch is not caught here; the exported board's DRC still is.
+fn sidecar_outline_rect(sidecar: &synth_layout::sidecar::SidecarLayout) -> Option<Rect> {
+    let first = sidecar.outline.first()?;
+    let start = Point::new(mm_to_nm(first.x), mm_to_nm(first.y));
+    let (min, max) = sidecar
+        .outline
+        .iter()
+        .map(|point| Point::new(mm_to_nm(point.x), mm_to_nm(point.y)))
+        .fold((start, start), |(min, max), point| {
+            (
+                Point::new(min.x_nm.min(point.x_nm), min.y_nm.min(point.y_nm)),
+                Point::new(max.x_nm.max(point.x_nm), max.y_nm.max(point.y_nm)),
+            )
+        });
+    Some(Rect::new(min, max))
 }
 
 /// Grow the outline until every sidecar-pinned courtyard is inside it.
@@ -2006,6 +2052,125 @@ fn legalize_sidecar_overrides(
     }
 }
 
+/// The diagnostic code for a `priority = "hard"` sidecar entry the finished
+/// placement did not put where the sidecar asked.
+pub const HARD_PIN_MOVED_CODE: &str = "W-SYNTH-PLACE-007";
+
+/// Largest origin difference still read as "where the sidecar asked": the
+/// exporter rounds to 0.01 mm, so anything past that is a real move.
+const HARD_PIN_TOLERANCE_NM: i64 = 10_000;
+
+/// A hard sidecar entry the placement moved.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MovedHardPin {
+    /// The moved part's designator.
+    pub refdes: String,
+    /// The footprint origin the sidecar asked for, in board millimetres.
+    pub requested_mm: (f64, f64),
+    /// The footprint origin the placement gave it, in board millimetres.
+    pub placed_mm: (f64, f64),
+}
+
+/// Every absolute `priority = "hard"` sidecar entry whose footprint origin in
+/// `placement` is not the one the sidecar names.
+///
+/// Legalisation moves a pinned part when its slot collides with another
+/// courtyard, including another hard pin. That is a conflict in the sidecar,
+/// and the author has to resolve it: a hard pin that silently drifts can end
+/// up off the board while every other check passes. `relative_to` entries are
+/// not checked; their anchor may have moved legitimately.
+#[must_use]
+pub fn moved_hard_pins(
+    board: &Board,
+    placement: &Placement,
+    sidecar: &synth_layout::sidecar::SidecarLayout,
+) -> Vec<MovedHardPin> {
+    let mut moved: Vec<MovedHardPin> = board
+        .components
+        .iter()
+        .filter_map(|component| {
+            let entry = sidecar.components.get(&component.refdes)?;
+            if entry.relative_to.is_some()
+                || entry.priority != synth_layout::sidecar::OverridePriority::Hard
+            {
+                return None;
+            }
+            let placed = placement
+                .components
+                .iter()
+                .find(|placed| placed.id == component.id)?;
+            let origin = footprint_origin(component.part.as_ref(), placed);
+            let requested = Point::new(mm_to_nm(entry.x), mm_to_nm(entry.y));
+            let off = (origin.x_nm - requested.x_nm)
+                .abs()
+                .max((origin.y_nm - requested.y_nm).abs());
+            (off > HARD_PIN_TOLERANCE_NM).then(|| MovedHardPin {
+                refdes: component.refdes.clone(),
+                requested_mm: (entry.x, entry.y),
+                placed_mm: (
+                    synth_geometry::nm_to_mm(origin.x_nm),
+                    synth_geometry::nm_to_mm(origin.y_nm),
+                ),
+            })
+        })
+        .collect();
+    moved.sort_by(|a, b| a.refdes.cmp(&b.refdes));
+    moved
+}
+
+/// A `W-SYNTH-PLACE-007` warning naming every hard sidecar entry
+/// [`moved_hard_pins`] finds, or `None` when every one was honoured or there is
+/// no readable sidecar at `sidecar_path`.
+#[must_use]
+pub fn moved_hard_pin_diagnostic(
+    board: &Board,
+    placement: &Placement,
+    sidecar_path: &std::path::Path,
+    file: &str,
+) -> Option<Diagnostic> {
+    let sidecar = synth_layout::sidecar::SidecarLayout::load_from_file(sidecar_path)?;
+    let moved = moved_hard_pins(board, placement, &sidecar);
+    if moved.is_empty() {
+        return None;
+    }
+    let parts = moved
+        .iter()
+        .map(|pin| {
+            format!(
+                "`{}` asked for ({:.2}, {:.2}) mm, placed at ({:.2}, {:.2}) mm",
+                pin.refdes,
+                pin.requested_mm.0,
+                pin.requested_mm.1,
+                pin.placed_mm.0,
+                pin.placed_mm.1
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("; ");
+    Some(
+        DiagnosticBuilder::new(
+            HARD_PIN_MOVED_CODE,
+            Severity::Warning,
+            "placement moved a hard sidecar entry",
+        )
+        .location(Location::from_span(file.to_string(), board.source_span))
+        .message(format!(
+            "{} part(s) pinned with priority = \"hard\" in {} could not take the \
+             requested origin (it collides with another courtyard or leaves the \
+             board) and were moved: {parts}",
+            moved.len(),
+            sidecar_path.file_name().map_or_else(
+                || sidecar_path.display().to_string(),
+                |name| { name.to_string_lossy().into_owned() }
+            ),
+        ))
+        .expected("every hard sidecar entry at its requested footprint origin")
+        .found(format!("{} hard sidecar entr(ies) moved", moved.len()))
+        .explanation_url(format!("synth.docs/diagnostics/{HARD_PIN_MOVED_CODE}"))
+        .build(),
+    )
+}
+
 /// Nearest legal square to `requested`, searched as an expanding ring.
 ///
 /// Deterministic: the first legal square found on the smallest ring wins,
@@ -2198,6 +2363,23 @@ fn place_with_tuning_and_sidecar_seeded_impl<S: ::std::hash::BuildHasher>(
                 .collect()
         });
 
+    let pinned_layers: PinnedLayers = loaded.as_ref().map_or_else(PinnedLayers::new, |sidecar| {
+        board
+            .components
+            .iter()
+            .filter_map(|component| {
+                let entry = sidecar.components.get(&component.refdes)?;
+                if entry.relative_to.is_some() {
+                    return None;
+                }
+                Some((
+                    component.id,
+                    sidecar_layer(component, entry.layer.as_deref()),
+                ))
+            })
+            .collect()
+    });
+
     // A fully pinned board inside a declared outline has nothing to solve:
     // the sidecar already states every coordinate, and running the solver
     // only reproduces them more slowly. Legalisation still runs below.
@@ -2239,19 +2421,28 @@ fn place_with_tuning_and_sidecar_seeded_impl<S: ::std::hash::BuildHasher>(
         seed,
         !has_sidecar,
         &pinned,
+        &pinned_layers,
         seed_mode,
+        true,
     )?;
     crate::stage_trace::record_time("place_solve", solve_start.elapsed());
     if let Some(sidecar) = loaded.as_ref() {
         apply_sidecar_overrides(board, &mut placement, sidecar);
         // The pinned coordinates are a floorplan, not a packing: they leave
         // bands no courtyard uses. Slide them shut before the outline is
-        // fitted. A declared outline fixes the frame, so the floorplan stays.
-        if board.outline.is_none() {
+        // fitted. A declared outline, in the source or the sidecar, fixes the
+        // frame, so the floorplan stays.
+        if board.outline.is_none() && sidecar.outline.is_empty() {
             close_pinned_bands(board, &mut placement, sidecar);
         }
     }
-    if board.outline.is_none() && sidecar_path.is_some_and(std::path::Path::exists) {
+    let sidecar_frame = loaded
+        .as_ref()
+        .is_some_and(|sidecar| !sidecar.outline.is_empty());
+    if sidecar_frame {
+        // The exporter draws the sidecar outline; fitting another here would
+        // judge later passes against an edge the board does not have.
+    } else if board.outline.is_none() && sidecar_path.is_some_and(std::path::Path::exists) {
         tighten_outline_after_sidecar(board, &mut placement);
     } else if rules && board.outline.is_none() {
         // A sidecar is the author's own floorplan, so the rules leave it be.
@@ -2835,7 +3026,9 @@ fn place_with_default_tuning(
         0,
         compact,
         &PinnedPlacements::new(),
+        &PinnedLayers::new(),
         SeedMode::Cem,
+        true,
     )?;
     crate::stage_trace::record_time("place_solve", solve_start.elapsed());
     // A declared outline is the author's frame; the rules' outline fit would
@@ -2874,12 +3067,13 @@ fn hints_are_all_soft(board: &Board) -> bool {
 /// `place()` uses this only when the single default solve cannot be folded:
 /// the export has always chosen among several margins and seeds, and a fold
 /// rejection on the single solve is exactly where that breadth matters.
-fn place_with_export_winner(
+/// The export sweep's solves, as written unless `ring_retry` is set.
+fn export_sweep_candidates(
     board: &Board,
     compact: bool,
-    with_groups: bool,
     rotation_overrides: &std::collections::HashMap<ComponentId, Rotation>,
-) -> Result<Placement, PlaceError> {
+    ring_retry: bool,
+) -> (Vec<Placement>, Option<PlaceError>) {
     let mut candidates: Vec<Placement> = Vec::new();
     let mut first_error: Option<PlaceError> = None;
     let mut solve = |solve_board: &Board, margin: f64, seed: u64| match place_with_tuning_impl(
@@ -2889,7 +3083,9 @@ fn place_with_export_winner(
         seed,
         compact,
         &PinnedPlacements::new(),
+        &PinnedLayers::new(),
         SeedMode::Cem,
+        ring_retry,
     ) {
         Ok(mut placement) => {
             if board.outline.is_none() {
@@ -2935,6 +3131,33 @@ fn place_with_export_winner(
         }
     }
     drop(solve);
+    (candidates, first_error)
+}
+
+/// Run a sweep as written; only when it placed nothing, run it again with the
+/// passive fallback's whole-ring retry. A sweep that already has a candidate
+/// keeps exactly the candidates (and so the winner) it had before the retry
+/// existed.
+fn ring_retry_if_none_placed<T>(
+    mut sweep: impl FnMut(bool) -> (Vec<T>, Option<PlaceError>),
+) -> (Vec<T>, Option<PlaceError>) {
+    let as_written = sweep(false);
+    if as_written.0.is_empty() {
+        sweep(true)
+    } else {
+        as_written
+    }
+}
+
+fn place_with_export_winner(
+    board: &Board,
+    compact: bool,
+    with_groups: bool,
+    rotation_overrides: &std::collections::HashMap<ComponentId, Rotation>,
+) -> Result<Placement, PlaceError> {
+    let (candidates, first_error) = ring_retry_if_none_placed(|ring_retry| {
+        export_sweep_candidates(board, compact, rotation_overrides, ring_retry)
+    });
     let area_nm2 = |placement: &Placement| {
         u64::try_from(placement.board_outline.width_nm())
             .unwrap_or(0)
@@ -3081,6 +3304,11 @@ fn place_with_dimensions_rotated(
         Point::new(0, 0),
         Point::new(mm_to_nm(width_mm), mm_to_nm(height_mm)),
     );
+    // A fixed canvas keeps the as-written fallback search. The whole-ring
+    // retry belongs to the tuning pass, so a canvas that fails is reported as
+    // before and the ladder moves on; enabling it here would let a rung that
+    // fails today place instead, changing which canvas wins for a board that
+    // already places on a later one.
     let placement = place_with_outline(
         board,
         outline,
@@ -3091,6 +3319,7 @@ fn place_with_dimensions_rotated(
         0,
         &PinnedPlacements::new(),
         SeedMode::Cem,
+        false,
     )?;
 
     // `place_with_outline` tightens automatic outlines after solving. For an
@@ -3108,6 +3337,7 @@ fn place_with_dimensions_rotated(
             board_w_mm: width_mm,
             board_h_mm: height_mm,
             tried: board.components.len(),
+            retry_refdes: None,
         });
     }
 
@@ -3221,14 +3451,16 @@ pub fn place_with_tuning_seeded<S: ::std::hash::BuildHasher>(
         seed,
         true,
         &PinnedPlacements::new(),
+        &PinnedLayers::new(),
         SeedMode::Cem,
+        true,
     )
 }
 
 /// `compact` squeezes the finished layout. A caller that is about to apply a
 /// placement sidecar passes false: the sidecar was written against the
 /// uncompacted layout, and every part it leaves alone must stay where it was.
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_arguments)]
 fn place_with_tuning_impl<S: ::std::hash::BuildHasher>(
     board: &Board,
     extra_margin_mm: f64,
@@ -3236,7 +3468,91 @@ fn place_with_tuning_impl<S: ::std::hash::BuildHasher>(
     seed: u64,
     compact: bool,
     pinned: &PinnedPlacements,
+    pinned_layers: &PinnedLayers,
     seed_mode: SeedMode,
+    ring_retry: bool,
+) -> Result<Placement, PlaceError> {
+    // A board that places as written keeps exactly that placement. Only a
+    // board the as-written solve cannot pack for want of a slot retries with
+    // the passive fallback's whole-ring search, which finds the slots its
+    // eight probe rays miss on a dense canvas (E-SYNTH-PLACE-002). A caller
+    // that chooses among several solves passes `ring_retry = false` and
+    // decides for itself whether to retry (see `ring_retry_if_none_placed`).
+    match place_with_tuning_pass(
+        board,
+        extra_margin_mm,
+        rotation_overrides,
+        seed,
+        compact,
+        pinned,
+        pinned_layers,
+        seed_mode,
+        false,
+    ) {
+        Err(error @ PlaceError::NoLegalPosition { .. })
+            if ring_retry && !two_sided::requested(board) =>
+        {
+            place_with_tuning_pass(
+                board,
+                extra_margin_mm,
+                rotation_overrides,
+                seed,
+                compact,
+                pinned,
+                pinned_layers,
+                seed_mode,
+                true,
+            )
+            .map_err(|retry_error| merge_retry_error(error, retry_error))
+        }
+        other => other,
+    }
+}
+
+/// The error for a solve whose whole-ring retry failed too.
+///
+/// The as-written blocker stays the headline. The retry's probes are added to
+/// `tried`, so the count is what was searched, and a retry that blocked on a
+/// different part names it: it got further, and is the part to look at next.
+fn merge_retry_error(error: PlaceError, retry_error: PlaceError) -> PlaceError {
+    match (error, retry_error) {
+        (
+            PlaceError::NoLegalPosition {
+                refdes,
+                board_w_mm,
+                board_h_mm,
+                tried,
+                retry_refdes,
+            },
+            PlaceError::NoLegalPosition {
+                refdes: retry_part,
+                tried: retry_tried,
+                ..
+            },
+        ) => PlaceError::NoLegalPosition {
+            retry_refdes: retry_refdes.or_else(|| (retry_part != refdes).then_some(retry_part)),
+            refdes,
+            board_w_mm,
+            board_h_mm,
+            tried: tried.saturating_add(retry_tried),
+        },
+        (error, _) => error,
+    }
+}
+
+/// One solve pass of [`place_with_tuning_impl`]; `wrap_rings` enables the
+/// whole-ring passive fallback for a retry after the as-written pass failed.
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
+fn place_with_tuning_pass<S: ::std::hash::BuildHasher>(
+    board: &Board,
+    extra_margin_mm: f64,
+    rotation_overrides: &std::collections::HashMap<ComponentId, synth_geometry::Rotation, S>,
+    seed: u64,
+    compact: bool,
+    pinned: &PinnedPlacements,
+    pinned_layers: &PinnedLayers,
+    seed_mode: SeedMode,
+    wrap_rings: bool,
 ) -> Result<Placement, PlaceError> {
     use synth_layout::pcb_courtyard_geometry_for_part;
 
@@ -3244,6 +3560,17 @@ fn place_with_tuning_impl<S: ::std::hash::BuildHasher>(
     // sweep still varies the caller's margin above it.
     let extra_margin_mm =
         spacing_gap_mm(board).map_or(extra_margin_mm, |gap| extra_margin_mm.max(gap));
+
+    // A board that needs double-sided assembly is split between the two sides.
+    if two_sided::requested(board) {
+        return two_sided::place(
+            board,
+            extra_margin_mm,
+            rotation_overrides,
+            pinned,
+            pinned_layers,
+        );
+    }
 
     // Per-component courtyard geometry: (id, (cx, cy), (w, h)).
     let courtyards_mm: Vec<(ComponentId, (f64, f64), (f64, f64))> = board
@@ -3279,6 +3606,7 @@ fn place_with_tuning_impl<S: ::std::hash::BuildHasher>(
             seed,
             pinned,
             seed_mode,
+            wrap_rings,
         );
     }
 
@@ -3323,6 +3651,7 @@ fn place_with_tuning_impl<S: ::std::hash::BuildHasher>(
             seed,
             pinned,
             seed_mode,
+            wrap_rings,
         )
     };
     for (rung, (board_w_mm, board_h_mm, square_family)) in candidates.into_iter().enumerate() {
@@ -4318,6 +4647,10 @@ fn rotated_half_extents(rotation: Rotation, unrot_half_w: i64, unrot_half_h: i64
 /// after it: see [`place_with_tuning_and_sidecar_seeded`].
 pub(crate) type PinnedPlacements = std::collections::HashMap<ComponentId, (Point, Rotation)>;
 
+/// The side a sidecar pins a part to. Only the two-sided placer reads it; the
+/// single-sided solver puts everything on the top and applies the layer after.
+pub(crate) type PinnedLayers = std::collections::HashMap<ComponentId, Layer>;
+
 fn courtyard_rect_at_anchor(
     anchor: Point,
     rotation: Rotation,
@@ -4429,6 +4762,7 @@ fn seeded_order_key(seed: u64, id: u32) -> u64 {
     x ^ (x >> 31)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn place_with_outline<S: ::std::hash::BuildHasher>(
     board: &Board,
     board_outline: Rect,
@@ -4439,6 +4773,7 @@ fn place_with_outline<S: ::std::hash::BuildHasher>(
     seed: u64,
     pinned: &PinnedPlacements,
     seed_mode: SeedMode,
+    wrap_rings: bool,
 ) -> Result<Placement, PlaceError> {
     // Test points stay in the packing order while they fit, so a board that
     // already places is unchanged. Only a failed solve retries with the probes
@@ -4455,6 +4790,7 @@ fn place_with_outline<S: ::std::hash::BuildHasher>(
         pinned,
         seed_mode,
         false,
+        wrap_rings,
     ) {
         Ok(placement) => Ok(placement),
         Err(error) => {
@@ -4476,6 +4812,7 @@ fn place_with_outline<S: ::std::hash::BuildHasher>(
                 pinned,
                 seed_mode,
                 true,
+                wrap_rings,
             )
         }
     }
@@ -4498,6 +4835,7 @@ fn place_with_outline_impl<S: ::std::hash::BuildHasher>(
     pinned: &PinnedPlacements,
     seed_mode: SeedMode,
     defer_probes: bool,
+    wrap_rings: bool,
 ) -> Result<Placement, PlaceError> {
     use synth_geometry::nm_to_mm;
     let mut resolved_rotation_overrides: std::collections::HashMap<
@@ -5304,6 +5642,7 @@ fn place_with_outline_impl<S: ::std::hash::BuildHasher>(
                     board_w_mm,
                     board_h_mm,
                     tried,
+                    retry_refdes: None,
                 });
             }
             backtracks += 1;
@@ -5349,6 +5688,7 @@ fn place_with_outline_impl<S: ::std::hash::BuildHasher>(
             &courtyard_offset_lookup,
             &pad_offsets,
             usable,
+            wrap_rings,
         )?;
     }
 
@@ -6460,7 +6800,9 @@ fn courtyards_non_overlapping(
 /// shared KiCad file-convention helper so placer beliefs about
 /// pin positions match what pcbnew renders from the export.
 fn apply_rotation(placement: ComponentPlacement, offset_nm: (i64, i64)) -> Point {
-    let (rx, ry) = placement.rotation.rotate_offset(offset_nm.0, offset_nm.1);
+    let (rx, ry) = placement
+        .rotation
+        .rotate_offset_on(placement.layer, offset_nm.0, offset_nm.1);
     Point::new(
         placement.center.x_nm.saturating_add(rx),
         placement.center.y_nm.saturating_add(ry),
@@ -8467,10 +8809,31 @@ pub fn describe_placement(board: &Board, placement: &Placement) -> PlacementDesc
     // that KiCad will reject immediately.
     let board_keepin_nm = mm_to_nm(1.0);
     for (refdes, rect) in &courtyard_rects {
-        let outside = rect.min.x_nm < placement.board_outline.min.x_nm
-            || rect.min.y_nm < placement.board_outline.min.y_nm
-            || rect.max.x_nm > placement.board_outline.max.x_nm
-            || rect.max.y_nm > placement.board_outline.max.y_nm;
+        // A connector that overhangs its edge as its part declares reaches past
+        // that edge by design; its other sides are judged like any part's.
+        let open_side = board
+            .components
+            .iter()
+            .find(|component| component.refdes == *refdes)
+            .and_then(|component| {
+                let placed = placement.components.iter().find(|p| p.id == component.id)?;
+                floorplan::overhangs_as_declared(component, placed, placement.board_outline)
+            });
+        let outline = placement.board_outline;
+        let outside = [
+            (floorplan::BoardEdge::Left, rect.min.x_nm < outline.min.x_nm),
+            (floorplan::BoardEdge::Top, rect.min.y_nm < outline.min.y_nm),
+            (
+                floorplan::BoardEdge::Right,
+                rect.max.x_nm > outline.max.x_nm,
+            ),
+            (
+                floorplan::BoardEdge::Bottom,
+                rect.max.y_nm > outline.max.y_nm,
+            ),
+        ]
+        .into_iter()
+        .any(|(side, past)| past && Some(side) != open_side);
         if !outside {
             continue;
         }
@@ -10413,6 +10776,7 @@ fn legalize_continuous(
             board_w_mm: synth_geometry::nm_to_mm(placement.board_outline.width_nm()),
             board_h_mm: synth_geometry::nm_to_mm(placement.board_outline.height_nm()),
             tried: placement.components.len(),
+            retry_refdes: None,
         });
     }
     Ok(placement)
@@ -11355,6 +11719,42 @@ fn rotation_from_degrees(degrees: u32) -> Rotation {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn a_failed_retry_keeps_the_blocker_and_adds_its_probes() {
+        let no_slot = |refdes: &str, tried| PlaceError::NoLegalPosition {
+            refdes: refdes.to_string(),
+            board_w_mm: 10.0,
+            board_h_mm: 8.0,
+            tried,
+            retry_refdes: None,
+        };
+        // The retry got further and blocked on another part: name it.
+        let PlaceError::NoLegalPosition {
+            refdes,
+            tried,
+            retry_refdes,
+            ..
+        } = merge_retry_error(no_slot("C1", 100), no_slot("C2", 40))
+        else {
+            panic!("expected NoLegalPosition");
+        };
+        assert_eq!((refdes.as_str(), tried), ("C1", 140));
+        assert_eq!(retry_refdes.as_deref(), Some("C2"));
+        // The same blocker twice is not worth a second name.
+        let PlaceError::NoLegalPosition { retry_refdes, .. } =
+            merge_retry_error(no_slot("C1", 100), no_slot("C1", 40))
+        else {
+            panic!("expected NoLegalPosition");
+        };
+        assert_eq!(retry_refdes, None);
+        let message = merge_retry_error(no_slot("C1", 100), no_slot("C2", 40)).to_string();
+        assert!(
+            message.contains("after 140 positions tried")
+                && message.contains("whole-ring retry stopped at `C2`"),
+            "{message}"
+        );
+    }
+
+    #[test]
     fn mounting_holes_take_the_old_inset_only_in_the_auto_fit_path() {
         let board = board_from_source(
             r#"board "holes" {
@@ -11529,6 +11929,18 @@ mod tests {
             Layer::Bottom,
             "a two-pad part is mirrored to the bottom too"
         );
+        // Every part of the fixture whose footprint resolves can go on the back,
+        // not only the ones that look the same flipped.
+        for component in &board.components {
+            if component.part.is_some() {
+                assert_eq!(
+                    sidecar_layer(component, Some("bottom")),
+                    Layer::Bottom,
+                    "{}",
+                    component.refdes
+                );
+            }
+        }
     }
 
     /// Lower a SynthSpec source held in the test itself.
@@ -11630,6 +12042,103 @@ mod tests {
         fit_outline_at(&board, &mut placement, mm_to_nm(1.0), mm_to_nm(1.0), true);
         // Plane at 16.44 + 3.31 = 19.75 mm; the edge belongs at 19.15 mm.
         assert_eq!(placement.board_outline.max.y_nm, mm_to_nm(19.75 - 0.6));
+    }
+
+    const MID_MOUNT: &str =
+        "mating_plane_offset_mm = 3.31\nmating_overhang_mm = [-0.5, 1.0]\nmating_seat_mm = 0.6";
+
+    /// J1 courtyard-flush on the bottom edge of a finished outline, which is
+    /// where the placement rules leave it, then seated.
+    fn seated_j1(
+        hole_at: Option<(f64, f64)>,
+        fixed: impl Fn(ComponentId) -> std::collections::HashSet<ComponentId>,
+    ) -> (i64, i64) {
+        let board = mechanical_board(MID_MOUNT, hole_at.is_some());
+        let mut placement = mechanical_placement(&board);
+        placement.board_outline.max.y_nm = mm_to_nm(20.0);
+        if let Some((x, y)) = hole_at {
+            placement.components[2].center = Point::new(mm_to_nm(x), mm_to_nm(y));
+        }
+        let before = placement.clone();
+        floorplan::seat_connectors(&board, &mut placement, &fixed(before.components[0].id));
+        assert_eq!(placement.board_outline, before.board_outline);
+        assert_eq!(placement.components[1..], before.components[1..]);
+        (
+            before.components[0].center.y_nm,
+            placement.components[0].center.y_nm,
+        )
+    }
+
+    /// The plane starts 0.25 mm inside the edge and has to hang 0.6 mm past
+    /// it. A corner hole beside the connector does not hold it back.
+    #[test]
+    fn seating_slides_a_recessed_connector_out_to_its_plane() {
+        for hole in [None, Some((25.0, 16.5))] {
+            let (before, after) = seated_j1(hole, |_| std::collections::HashSet::new());
+            assert_eq!(after - before, mm_to_nm(0.85), "hole {hole:?}");
+        }
+    }
+
+    #[test]
+    fn seating_leaves_a_connector_the_author_placed_or_a_part_blocks() {
+        let (before, after) = seated_j1(None, |j1| std::collections::HashSet::from([j1]));
+        assert_eq!(after, before, "positioned by a sidecar");
+        // The hole's keepout starts 0.5 mm below the connector's courtyard.
+        let (before, after) = seated_j1(Some((10.0, 23.5)), |_| std::collections::HashSet::new());
+        assert_eq!(after, before, "blocked by the hole");
+    }
+
+    /// A connector is drilled through, so a bottom part under the footprint it
+    /// would slide onto blocks the seat as a top part does.
+    #[test]
+    fn seating_is_blocked_by_a_part_on_the_other_side() {
+        let board = mechanical_board(MID_MOUNT, false);
+        let mut placement = mechanical_placement(&board);
+        // The edge is 1.5 mm past J1's courtyard, so the seat is 2.35 mm out,
+        // over R1 just behind the courtyard.
+        placement.board_outline.max.y_nm = mm_to_nm(21.5);
+        placement.components[1].center = Point::new(mm_to_nm(10.0), mm_to_nm(20.7));
+        let before = placement.clone();
+        floorplan::seat_connectors(&board, &mut placement, &std::collections::HashSet::new());
+        assert_eq!(placement, before, "slid on top of R1");
+        placement.components[1].layer = Layer::Bottom;
+        floorplan::seat_connectors(&board, &mut placement, &std::collections::HashSet::new());
+        assert_eq!(
+            placement.components[0], before.components[0],
+            "slid over R1 on the bottom"
+        );
+        placement.components[1].center = Point::new(mm_to_nm(25.0), mm_to_nm(5.0));
+        floorplan::seat_connectors(&board, &mut placement, &std::collections::HashSet::new());
+        assert_eq!(
+            placement.components[0].center.y_nm - before.components[0].center.y_nm,
+            mm_to_nm(2.35),
+            "with R1 away the connector seats"
+        );
+    }
+
+    /// Compression used to stop a wall at a part's courtyard, 0.25 mm from its
+    /// pads, which fails the fab's 0.3 mm copper-to-edge rule.
+    #[test]
+    fn compression_keeps_copper_clear_of_the_edge() {
+        let board = load_board("../../fixtures/designs/component_cap_only.synth");
+        let mut placement = place(&board).expect("place");
+        let cap = placement.components[0];
+        let component = board.component(cap.id).expect("C1");
+        let courtyard = sidecar_courtyard_rect(&board, component, &cap);
+        let slack = mm_to_nm(6.0);
+        placement.board_outline = courtyard;
+        placement.board_outline.max.x_nm += slack;
+
+        compress_outline(&board, &mut placement);
+
+        let edge = placement.board_outline.max.x_nm;
+        assert!(edge < courtyard.max.x_nm + slack, "the wall moved in");
+        let copper = exported_pad_bounds(component, &placement.components[0]).expect("pads");
+        let gap = nm_to_mm(edge - copper.max.x_nm);
+        assert!(
+            gap >= COPPER_EDGE_CLEARANCE_MM,
+            "copper ended {gap:.2} mm from the edge"
+        );
     }
 
     /// When the courtyard-flush edge already puts the plane in range the
@@ -13828,6 +14337,7 @@ board "near" {
             0,
             &PinnedPlacements::new(),
             SeedMode::Cem,
+            false,
         )
         .expect("place");
         let rects = authoritative_courtyards(&board, &placed);
@@ -13911,6 +14421,94 @@ board "near" {
 
         let after = area_mm2(&exported_outline(&board, &closed).expect("outline"));
         assert!(after < before, "band closed: {after} < {before}");
+    }
+
+    /// The two-part board, its placement re-framed in `frame`, and the sidecar
+    /// `toml` applied to it the way the placer applies one.
+    fn apply_sidecar_in_frame(
+        toml: &str,
+        name: &str,
+        frame: Rect,
+    ) -> (Board, Placement, synth_layout::sidecar::SidecarLayout) {
+        let components = r#"
+            component H1: mounting_hole "mounting_hole_m2_5_clearance"
+            component R1: resistor "r_generic_0603" value "10k"
+        "#;
+        let (board, mut placement) = row_board(components, &[30.0, 45.0]);
+        placement.board_outline = frame;
+        let path =
+            std::env::temp_dir().join(format!("synth-place-{name}-{}.toml", std::process::id()));
+        std::fs::write(&path, toml).expect("sidecar TOML written");
+        let sidecar =
+            synth_layout::sidecar::SidecarLayout::load_from_file(&path).expect("sidecar loads");
+        std::fs::remove_file(&path).ok();
+        apply_sidecar_overrides(&board, &mut placement, &sidecar);
+        (board, placement, sidecar)
+    }
+
+    /// The fitted frame the solver hands over, wider than the sidecar's
+    /// outline, as it was on rtd-afe.
+    fn wide_frame() -> Rect {
+        Rect::new(
+            Point::new(mm_to_nm(-20.0), mm_to_nm(-20.0)),
+            Point::new(mm_to_nm(60.0), mm_to_nm(40.0)),
+        )
+    }
+
+    const SIDECAR_OUTLINE_20MM: &str = "[[outline]]\nx = 0.0\ny = 0.0\n\n[[outline]]\nx = 20.0\n\
+        y = 0.0\n\n[[outline]]\nx = 20.0\ny = 20.0\n\n[[outline]]\nx = 0.0\ny = 20.0\n";
+
+    /// A hard pin legalisation has to move is judged against the sidecar's own
+    /// outline, which is what the exporter draws, and is reported. Before, the
+    /// pins were judged against the placer's fitted rectangle: on rtd-afe a
+    /// mounting hole colliding with a connector was nudged to where its drill
+    /// sat half outside the exported Edge.Cuts, and nothing said so.
+    #[test]
+    fn a_moved_hard_pin_stays_inside_the_sidecar_outline_and_is_reported() {
+        let toml = format!(
+            "schema_version = 2\n\n[components.H1]\nx = 3.0\ny = 10.0\nrotation = 0\n\
+             priority = \"hard\"\n\n[components.R1]\nx = 3.0\ny = 10.0\nrotation = 0\n\
+             priority = \"hard\"\n\n{SIDECAR_OUTLINE_20MM}"
+        );
+        let (board, placed, sidecar) =
+            apply_sidecar_in_frame(&toml, "moved-hard-pin", wide_frame());
+        let outline = sidecar_outline_rect(&sidecar).expect("outline");
+        for component in &board.components {
+            let place = placed
+                .components
+                .iter()
+                .find(|p| p.id == component.id)
+                .expect("placed");
+            let rect = sidecar_courtyard_rect(&board, component, place);
+            let kept = component_edge_bounds(component, place, rect);
+            assert!(
+                kept.min.x_nm >= outline.min.x_nm
+                    && kept.min.y_nm >= outline.min.y_nm
+                    && kept.max.x_nm <= outline.max.x_nm
+                    && kept.max.y_nm <= outline.max.y_nm,
+                "{} leaves the sidecar outline: {kept:?} outside {outline:?}",
+                component.refdes
+            );
+        }
+        let moved = moved_hard_pins(&board, &placed, &sidecar);
+        assert_eq!(
+            moved.len(),
+            1,
+            "one of the two colliding pins moved: {moved:?}"
+        );
+        assert_eq!(moved[0].requested_mm, (3.0, 10.0));
+    }
+
+    #[test]
+    fn an_honoured_hard_pin_is_not_reported() {
+        let toml = format!(
+            "schema_version = 2\n\n[components.H1]\nx = 4.0\ny = 4.0\nrotation = 0\n\
+             priority = \"hard\"\n\n[components.R1]\nx = 12.0\ny = 10.0\nrotation = 0\n\
+             priority = \"hard\"\n\n{SIDECAR_OUTLINE_20MM}"
+        );
+        let (board, placed, sidecar) =
+            apply_sidecar_in_frame(&toml, "honoured-hard-pin", wide_frame());
+        assert!(moved_hard_pins(&board, &placed, &sidecar).is_empty());
     }
 
     /// A sidecar export fits its outline at the scheduled rim, not the wider
@@ -17355,5 +17953,42 @@ board "near" {
                 .collect()
         };
         assert_eq!(positions(&first), positions(&second));
+    }
+}
+
+#[cfg(test)]
+mod ring_retry_policy_tests {
+    use super::ring_retry_if_none_placed;
+
+    #[test]
+    fn a_sweep_that_placed_something_never_gets_the_ring_retry() {
+        let mut calls = Vec::new();
+        let (placed, error) = ring_retry_if_none_placed(|ring| {
+            calls.push(ring);
+            // As written one entry places; the ring would add a better one.
+            if ring {
+                (vec![1, 2], None)
+            } else {
+                (vec![1], None)
+            }
+        });
+        assert_eq!(calls, [false]);
+        assert_eq!(placed, [1]);
+        assert!(error.is_none());
+    }
+
+    #[test]
+    fn a_sweep_that_placed_nothing_retries_once_with_the_ring() {
+        let mut calls = Vec::new();
+        let (placed, _) = ring_retry_if_none_placed(|ring| {
+            calls.push(ring);
+            if ring {
+                (vec![7], None)
+            } else {
+                (Vec::new(), None)
+            }
+        });
+        assert_eq!(calls, [false, true]);
+        assert_eq!(placed, [7]);
     }
 }

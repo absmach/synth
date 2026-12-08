@@ -367,6 +367,7 @@ fn all_rules(config: &ErcConfig) -> Vec<Box<dyn ErcRule>> {
         Box::new(stackup::ImpedanceNotVerifiedRule),
         Box::new(EmptyBoardRule),
         Box::new(UsbCcPullDownRule),
+        Box::new(UsbVbusCapacitanceRule),
         Box::new(SpiDirectionRule),
         Box::new(DiffPairBothLegsConnectedRule),
         Box::new(DiffPairNetReuseRule),
@@ -400,6 +401,7 @@ fn all_rules(config: &ErcConfig) -> Vec<Box<dyn ErcRule>> {
         Box::new(deep_erc::PowerBudgetRule::new(config)),
         Box::new(deep_erc::OperatingEnvelopeRule),
         Box::new(deep_erc::FloatingCmosInputRule),
+        Box::new(deep_erc::DanglingPassiveRule),
         Box::new(deep_erc::OpenDrainPullupRule::new(config)),
         Box::new(deep_erc::ConnectorProtectionRule::new(config)),
         Box::new(deep_erc::Rs485TerminationRule),
@@ -1762,19 +1764,18 @@ impl ErcRule for PowerInputWithoutSourceRule {
         use synth_registry::ElectricalType;
         let mut out = Vec::new();
         for net in &board.nets {
-            let has_power_input = net.endpoints.iter().any(|e| {
+            let Some(unpowered) = net.endpoints.iter().find(|e| {
                 board
                     .pin(e.component, e.pin)
                     .is_some_and(|p| matches!(p.electrical_type, ElectricalType::PowerInput))
-            });
-            if !has_power_input {
+            }) else {
                 continue;
-            }
+            };
             let has_source = net.endpoints.iter().any(|e| {
                 // A net that reaches the board edge takes its power from off
                 // the board, and what supplies it there is not in this source.
                 if is_board_edge(board, e.component) {
-                    return true;
+                    return board.pin(e.component, e.pin).is_none_or(may_bring_power);
                 }
                 board
                     .pin(e.component, e.pin)
@@ -1785,7 +1786,8 @@ impl ErcRule for PowerInputWithoutSourceRule {
                         // series resistor all do — but only when its other
                         // terminal is on a net that could be carrying any.
                         // A decoupling capacitor's far plate is on ground, so
-                        // it brings nothing in. Accepting every passive left
+                        // it brings nothing in, and nor does one to a rail:
+                        // it blocks direct current. Accepting every passive left
                         // this rule unable to fire on any board that
                         // satisfies E-SYNTH-POWER-001, which is the rule that
                         // demands the decoupling in the first place.
@@ -1796,16 +1798,15 @@ impl ErcRule for PowerInputWithoutSourceRule {
                     })
             });
             if !has_source {
-                let first = &net.endpoints[0];
-                let comp = board.component(first.component).expect("c");
-                let pin = board.pin(first.component, first.pin).expect("p");
+                let comp = board.component(unpowered.component).expect("c");
+                let pin = board.pin(unpowered.component, unpowered.pin).expect("p");
                 out.push(
                     DiagnosticBuilder::new(
                         self.code(),
                         Severity::Error,
                         "power net has no power output source",
                     )
-                    .location(Location::from_span(file.to_string(), first.source_span))
+                    .location(Location::from_span(file.to_string(), unpowered.source_span))
                     .expected(format!(
                         "at least one power_output or passive source on net `{}`",
                         net.name,
@@ -1816,15 +1817,8 @@ impl ErcRule for PowerInputWithoutSourceRule {
                         comp.describe_pin(&pin.name),
                     ))
                     .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
-                    .suggested_fix(synth_diagnostics::Patch {
-                        confidence: 0.7,
-                        rationale: Some(format!("wire power net `{}` to connector", net.name)),
-                        patch_consequence_preview: None,
-                        kind: synth_diagnostics::PatchKind::InsertAt {
-                            at: board.source_span.byte_end.saturating_sub(1),
-                            text: format!("  connect {}.{} -> J1.p1\n", comp.refdes, pin.name),
-                        },
-                    })
+                    // No suggested fix: which rail, or ground, this pin belongs on
+                    // is in its datasheet, and a guess here gets wired.
                     .build(),
                 );
             }
@@ -2822,6 +2816,7 @@ impl ErcRule for RequiredProcessOfferedRule {
                 synth_ir::ProcessRequirement::ViaInPad => {
                     !profile.via_in_pad && !self.via_in_pad_override
                 }
+                synth_ir::ProcessRequirement::DoubleSidedAssembly => !profile.double_sided_assembly,
             })
             .map(|requirement| {
                 DiagnosticBuilder::new(
@@ -2839,8 +2834,15 @@ impl ErcRule for RequiredProcessOfferedRule {
                      declare `manufacturer \"{}\"` to use it",
                     requirement.as_source(),
                     profile.name,
-                    synth_drc::ManufacturerProfile::OFFERING_VIA_IN_PAD
-                        .join("\"` or `manufacturer \"")
+                    match requirement {
+                        synth_ir::ProcessRequirement::ViaInPad => {
+                            synth_drc::ManufacturerProfile::OFFERING_VIA_IN_PAD
+                        }
+                        synth_ir::ProcessRequirement::DoubleSidedAssembly => {
+                            synth_drc::ManufacturerProfile::OFFERING_DOUBLE_SIDED_ASSEMBLY
+                        }
+                    }
+                    .join("\"` or `manufacturer \"")
                 ))
                 .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
                 .build()
@@ -3282,6 +3284,144 @@ fn floating_cc_pins(board: &Board, file: &str, code: &'static str) -> Vec<Diagno
 }
 
 // -----------------------------------------------------------------------------
+// E-SYNTH-USB-003 — too much capacitance on USB power at plug-in
+// -----------------------------------------------------------------------------
+
+/// The most capacitance a USB 2.0 device may connect to VBUS at plug-in,
+/// 10 µF, plus 10 % so that a 100 nF bypass beside a 10 µF capacitor passes.
+const USB_VBUS_MAX_F: f64 = 11.0e-6;
+
+/// Adds up the capacitors from a USB connector's VBUS to ground. They all
+/// charge at once when the cable goes in, and the surge can pull the host's
+/// supply down. Fuses, ferrite beads and inductors do not limit that surge, so
+/// the net behind one counts too; a load switch or regulator ends the search.
+struct UsbVbusCapacitanceRule;
+
+impl ErcRule for UsbVbusCapacitanceRule {
+    fn code(&self) -> &'static str {
+        "E-SYNTH-USB-003"
+    }
+
+    fn category(&self) -> ErcCategory {
+        ErcCategory::Power
+    }
+
+    fn check(&self, board: &Board, file: &str) -> Vec<Diagnostic> {
+        let mut out = Vec::new();
+        let mut reported = std::collections::BTreeSet::new();
+        for component in &board.components {
+            let Some(part) = component.part.as_ref().filter(|p| p.kind == "connector") else {
+                continue;
+            };
+            let vbus: Vec<NetId> = part
+                .pins
+                .iter()
+                .enumerate()
+                .filter(|(_, pin)| pin.capabilities.contains(&PinCapability::UsbVbus))
+                .filter_map(|(index, _)| {
+                    let pin = PinId(u32::try_from(index).ok()?);
+                    board.nets_containing(component.id, pin).next()
+                })
+                .map(|(id, _)| id)
+                .collect();
+            let nets = nets_fed_at_plug_in(board, vbus);
+            let on_vbus = |id: &NetId| board.net(*id);
+            // A board that drives VBUS is the host side, which needs bulk. The
+            // connector's own VBUS pin may be typed as an output too.
+            let board_drives_vbus = nets.iter().filter_map(on_vbus).any(|net| {
+                net.endpoints.iter().any(|e| {
+                    board.pin(e.component, e.pin).is_some_and(|p| {
+                        p.electrical_type == ElectricalType::PowerOutput
+                            && !p.capabilities.contains(&PinCapability::UsbVbus)
+                    })
+                })
+            });
+            if board_drives_vbus {
+                continue;
+            }
+            let mut caps = std::collections::BTreeMap::new();
+            for net in nets.iter().filter_map(on_vbus) {
+                for e in &net.endpoints {
+                    if let Some((cap, farads)) = capacitor_to_ground(board, e.component, e.pin) {
+                        caps.insert(cap.id, (cap.refdes.as_str(), farads));
+                    }
+                }
+            }
+            let total_f: f64 = caps.values().map(|(_, farads)| farads).sum();
+            // The tiny allowance absorbs rounding in the sum.
+            if total_f <= USB_VBUS_MAX_F * (1.0 + 1e-9) || !reported.insert(nets) {
+                continue;
+            }
+            let names: Vec<&str> = caps.values().map(|(refdes, _)| *refdes).collect();
+            out.push(
+                DiagnosticBuilder::new(
+                    self.code(),
+                    Severity::Warning,
+                    "too much capacitance on USB power at plug-in",
+                )
+                .location(Location::from_span(file.to_string(), component.source_span))
+                .expected(
+                    "at most 10 µF from VBUS to ground, or a load switch with a controlled \
+                     rise time in front of the rest",
+                )
+                .found(format!(
+                    "{:.1} µF charges from {} at plug-in: {}",
+                    total_f * 1e6,
+                    component.refdes,
+                    names.join(", "),
+                ))
+                .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
+                .build(),
+            );
+        }
+        out
+    }
+}
+
+/// `start` and every net joined to it through a fuse, ferrite bead or inductor.
+fn nets_fed_at_plug_in(board: &Board, start: Vec<NetId>) -> std::collections::BTreeSet<NetId> {
+    let mut seen = std::collections::BTreeSet::new();
+    let mut queue = start;
+    while let Some(id) = queue.pop() {
+        let Some(net) = board.net(id) else {
+            continue;
+        };
+        if is_ground_net(board, net) || !seen.insert(id) {
+            continue;
+        }
+        for e in &net.endpoints {
+            let passes_surge = board.component(e.component).is_some_and(|c| {
+                !c.dnp
+                    && c.part.as_ref().is_some_and(|p| {
+                        p.pins.len() == 2 && matches!(p.kind.as_str(), "fuse" | "inductor")
+                    })
+            });
+            if passes_surge {
+                let far = PinId(u32::from(e.pin.0 == 0));
+                queue.extend(board.nets_containing(e.component, far).map(|(id, _)| id));
+            }
+        }
+    }
+    seen
+}
+
+/// The fitted capacitor `id` and its value in farads, when the terminal other
+/// than `pin` is on ground. `None` for an unreadable value.
+fn capacitor_to_ground(board: &Board, id: ComponentId, pin: PinId) -> Option<(&Component, f64)> {
+    let cap = board.component(id)?;
+    let part = cap.part.as_ref()?;
+    if cap.dnp || part.kind != "capacitor" || part.pins.len() != 2 {
+        return None;
+    }
+    let far = PinId(u32::from(pin.0 == 0));
+    let (_, net) = board.nets_containing(id, far).next()?;
+    if !is_ground_net(board, net) {
+        return None;
+    }
+    Some((cap, parse_capacitance(cap.value.as_deref()?)?))
+}
+
+// -----------------------------------------------------------------------------
 // E-SYNTH-SPI-002 — SPI MOSI/MISO pin direction mismatch
 // -----------------------------------------------------------------------------
 
@@ -3627,11 +3767,22 @@ impl ErcRule for RfFeedImpedanceRule {
                 let Some((_, net)) = board.nets_containing(component.id, pid).next() else {
                     continue;
                 };
-                let has_impedance = board.diff_pairs.iter().any(|dp| {
-                    (board.net_matches_name(net, &dp.positive)
-                        || board.net_matches_name(net, &dp.negative))
-                        && dp.impedance.is_some()
+                // A single-ended feed is controlled by its netclass's
+                // `impedance` target; a pair by its `diff_pair`'s. Accepting
+                // only the second pushed single-ended feeds into a
+                // `diff_pair` naming two pins of the same net.
+                let class_target = net.netclass.as_deref().is_some_and(|name| {
+                    board
+                        .netclasses
+                        .iter()
+                        .any(|class| class.name == name && class.impedance.is_some())
                 });
+                let has_impedance = class_target
+                    || board.diff_pairs.iter().any(|dp| {
+                        (board.net_matches_name(net, &dp.positive)
+                            || board.net_matches_name(net, &dp.negative))
+                            && dp.impedance.is_some()
+                    });
                 if !has_impedance {
                     out.push(
                         DiagnosticBuilder::new(
@@ -4391,15 +4542,39 @@ fn is_ground_net(board: &Board, net: &synth_ir::Net) -> bool {
         || lower.starts_with("vss")
 }
 
+/// Whether a connector's pin could be where power comes onto the board. A pin
+/// made for a signal is not: wiring a supply pin to USB data does not power it.
+/// A plain header pin is passive, and carries whatever it is given.
+fn may_bring_power(pin: &synth_registry::Pin) -> bool {
+    use synth_registry::ElectricalType as T;
+    let signal = matches!(
+        pin.electrical_type,
+        T::DifferentialPositive
+            | T::DifferentialNegative
+            | T::Input
+            | T::Output
+            | T::ThreeStatable
+            | T::OpenDrainLow
+            | T::OpenDrainHigh
+            | T::Clock
+            | T::Rf
+            | T::DoNotConnect
+    );
+    !signal && (pin.capabilities.is_empty() || pin.capabilities.contains(&PinCapability::UsbVbus))
+}
+
 /// Whether a passive sitting on `net` reaches a net that could be carrying
 /// power in, which is what makes it a possible source for `E-SYNTH-POWER-003`.
 ///
 /// A series element — ferrite bead, fuse, resistor — has its other terminal on
-/// another rail. A decoupling capacitor has it on ground.
+/// another rail. A capacitor never is one, whatever its other terminal is on.
 fn passive_reaches_another_rail(board: &Board, net: NetId, component: ComponentId) -> bool {
     let Some(part) = board.component(component).and_then(|c| c.part.as_ref()) else {
         return false;
     };
+    if part.kind == "capacitor" {
+        return false;
+    }
     (0..part.pins.len()).any(|idx| {
         board
             .nets_containing(component, PinId(u32::try_from(idx).unwrap_or(u32::MAX)))

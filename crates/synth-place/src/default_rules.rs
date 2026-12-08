@@ -2114,6 +2114,16 @@ fn moving_with_wall(state: &State<'_>, side: BoardEdge) -> Vec<bool> {
     moving
 }
 
+/// What a wall may not cross: a part's courtyard, or its copper plus the
+/// clearance copper keeps from Edge.Cuts, whichever reaches further. A 0.25 mm
+/// courtyard rim is less than the fab's copper-to-edge rule, so a wall stopped
+/// at the courtyard put a chip's pads too close to the board edge.
+fn edge_keep_in(state: &State<'_>, index: usize) -> Rect {
+    let rect = state.rect(index);
+    crate::exported_pad_bounds(state.component(index), &state.placed[index])
+        .map_or(rect, |copper| crate::connector_reach(rect, copper))
+}
+
 /// How far `side` can move before a stationary part leaves the outline.
 fn wall_room(state: &State<'_>, side: BoardEdge) -> i64 {
     let outline = state.outline;
@@ -2124,7 +2134,7 @@ fn wall_room(state: &State<'_>, side: BoardEdge) -> i64 {
         if moved || holes.contains(&index) {
             continue;
         }
-        let rect = state.rect(index);
+        let rect = edge_keep_in(state, index);
         let gap = match side {
             BoardEdge::Left => rect.min.x_nm - outline.min.x_nm,
             BoardEdge::Right => outline.max.x_nm - rect.max.x_nm,
@@ -2204,8 +2214,16 @@ fn move_wall(state: &mut State<'_>, side: BoardEdge, distance: i64) -> bool {
         if moved || holes.contains(&index) {
             continue;
         }
-        let rect = state.rect(index);
-        if !inside(rect, new) {
+        // Judge only the wall that moves: a part already close to another
+        // edge does not stop this one.
+        let keep = edge_keep_in(state, index);
+        let clear = match side {
+            BoardEdge::Left => keep.min.x_nm >= new.min.x_nm,
+            BoardEdge::Right => keep.max.x_nm <= new.max.x_nm,
+            BoardEdge::Top => keep.min.y_nm >= new.min.y_nm,
+            BoardEdge::Bottom => keep.max.y_nm <= new.max.y_nm,
+        };
+        if !clear || !inside(state.rect(index), new) {
             return false;
         }
     }

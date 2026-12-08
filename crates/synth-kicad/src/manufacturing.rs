@@ -164,7 +164,12 @@ pub fn build_jlcpcb_cpl_csv(
         let layer = match item.layer {
             Layer::Top => "Top",
             Layer::Bottom => "Bottom",
-            Layer::Inner1 | Layer::Inner2 | Layer::Inner3 | Layer::Inner4 => {
+            Layer::Inner1
+            | Layer::Inner2
+            | Layer::Inner3
+            | Layer::Inner4
+            | Layer::Inner5
+            | Layer::Inner6 => {
                 return Err(ManufacturingError::InnerLayerPlacement(
                     assignment.refdes.clone(),
                 ));

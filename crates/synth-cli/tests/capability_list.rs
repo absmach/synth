@@ -3,10 +3,11 @@
 //! `synth capability list` states what Synth cannot do or cannot verify,
 //! in both the human table and the JSON descriptor.
 
-use std::process::Command;
+#[path = "support/registry_isolation.rs"]
+mod registry_isolation;
 
 fn capability_list(args: &[&str]) -> String {
-    let output = Command::new(env!("CARGO_BIN_EXE_synth"))
+    let output = registry_isolation::synth()
         .args(["capability", "list"])
         .args(args)
         .output()
@@ -97,6 +98,16 @@ fn the_descriptor_states_where_the_via_in_pad_decision_lives() {
             .as_array()
             .is_some_and(|tiers| tiers.iter().any(|t| t == "jlc-filled-via")),
         "a board cannot reach the capability without a tier that offers it"
+    );
+    assert!(
+        processes["processes"]["double_sided_assembly"].is_string(),
+        "double_sided_assembly must be described, not merely listed"
+    );
+    assert!(
+        processes["profiles_offering_double_sided_assembly"]
+            .as_array()
+            .is_some_and(|tiers| tiers.iter().any(|t| t == "jlc-advanced")),
+        "a board cannot ask for two-sided assembly without a tier that offers it"
     );
     assert!(
         processes["gate"]

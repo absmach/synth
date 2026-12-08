@@ -1,0 +1,31 @@
+id = "c_electrolytic_smd_100uf_35v"
+kind = "capacitor"
+description = "Honor Elec RVT1V101M0810, 100 uF 35 V +/-20 % 105 C SMD aluminium electrolytic, 8 mm diameter x 10.2 mm, polarised (pin 1 is +); JLCPCB C37309"
+lcsc_pn = "C37309"
+mpn = "RVT1V101M0810"
+kicad_symbol = "Device:C_Polarized"
+kicad_footprint = "Capacitor_SMD:CP_Elec_8x10"
+
+[footprint_dimensions]
+width_mm = 10.5
+height_mm = 8.8
+courtyard_margin_mm = 0.25
+
+[operating_conditions]
+max_voltage_v = 35.0
+
+[[pins]]
+name = "p1"
+number = "1"
+electrical_type = "passive"
+
+[[pins]]
+name = "p2"
+number = "2"
+electrical_type = "passive"
+
+[provenance]
+source = "authored"
+datasheet_url = "https://www.lcsc.com/datasheet/C37309.pdf"
+reviewed_by = "JeffMboya"
+reviewed_at = "2026-12-04"

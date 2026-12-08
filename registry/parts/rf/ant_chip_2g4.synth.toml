@@ -27,10 +27,12 @@ electrical_type = "rf"
 capabilities = ["rf_feed"]
 required = true
 
+# Pad 2 is a mounting pad with no electrical role, not a ground: the antenna is
+# fed single-ended on pad 1. KiCad's Device:Antenna_Chip names it PCB_Trace.
 [[pins]]
-name = "gnd"
+name = "nc"
 number = "2"
-electrical_type = "passive"
+electrical_type = "do_not_connect"
 
 [provenance]
 source = "seed"

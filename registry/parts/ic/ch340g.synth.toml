@@ -59,6 +59,7 @@ capabilities = ["usb_dn"]
 name = "xi"
 number = "7"
 electrical_type = "input"
+required = true
 
 [[pins]]
 name = "xo"
