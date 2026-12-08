@@ -146,7 +146,6 @@ pub fn roles_of(component: &Component) -> Vec<RoleAssignment> {
     if let Some(part) = component.part.as_ref() {
         let mut noisy_pin = false;
         let mut sensitive_pin = false;
-        let mut rf_pin = false;
         for pin in &part.pins {
             noisy_pin |= pin.capabilities.iter().any(|capability| {
                 matches!(
@@ -160,16 +159,12 @@ pub fn roles_of(component: &Component) -> Vec<RoleAssignment> {
                     PinCapability::AnalogInput | PinCapability::RfFeed | PinCapability::Feedback
                 )
             });
-            rf_pin |= pin.capabilities.contains(&PinCapability::RfFeed);
         }
         if noisy_pin {
             assign(PartRole::Noisy, RoleEvidence::ByPin);
         }
         if sensitive_pin {
             assign(PartRole::Sensitive, RoleEvidence::ByPin);
-        }
-        if rf_pin {
-            assign(PartRole::Rf, RoleEvidence::ByPin);
         }
     }
 
@@ -312,13 +307,14 @@ fn has_kind(component: &Component, kinds: &[&str]) -> bool {
             .is_some_and(|part| kinds.contains(&part.kind.as_str()))
 }
 
-/// Whether a component is an RF front-end part: a balun, LNA, RF switch,
+/// Whether a component is an RF front-end part: a balun, LNA, RF switch, RF
 /// filter, antenna or antenna matching network, by source or registry kind or
 /// by an id that names one.
 ///
-/// The registry's only filter is the 2.4 GHz balun, so a part of kind
-/// `filter` is treated as an RF part. A plain EMI bead is an inductor kind and
-/// is not.
+/// The kind list is explicit on purpose. A plain `filter` is not enough: the
+/// registry's balun is `kind = "filter"`, but so is an EMI filter, which is a
+/// supply passive. The balun is still found by its id (`balun_2g4`), and an RF
+/// filter must say so (`rf_filter`).
 #[must_use]
 pub fn is_rf(component: &Component) -> bool {
     let id = component
@@ -331,7 +327,7 @@ pub fn is_rf(component: &Component) -> bool {
             "balun",
             "lna",
             "rf_switch",
-            "filter",
+            "rf_filter",
             "antenna",
             "antenna_matching",
         ],
@@ -340,6 +336,7 @@ pub fn is_rf(component: &Component) -> bool {
         "lna",
         "rf_switch",
         "rf_sw",
+        "rf_filter",
         "fbar",
         "saw_filter",
         "antenna",

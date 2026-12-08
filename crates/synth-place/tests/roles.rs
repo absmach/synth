@@ -113,6 +113,58 @@ fn a_balun_is_an_rf_part_by_kind() {
 }
 
 #[test]
+fn a_balun_registry_part_declared_as_an_ic_is_still_rf_by_id() {
+    // The registry's balun is `kind = "filter"`; the RF classification must
+    // come from its id, not from treating every filter as an RF part.
+    let board = board_from_source(
+        r#"board "rf" { layers 2
+            component BAL1: ic "balun_2g4"
+        }"#,
+    );
+    let classified = classify(&board);
+    let bal = id(&board, "BAL1");
+
+    assert!(classified.has(bal, PartRole::Rf), "{classified:?}");
+    assert_eq!(
+        classified.evidence(bal, PartRole::Rf),
+        Some(RoleEvidence::ByKind)
+    );
+}
+
+#[test]
+fn a_microcontroller_with_an_rf_feed_pin_is_not_an_rf_part() {
+    // The nRF52840 has an `rf_feed` pin, which makes it sensitive by pin. A
+    // feed pin is an output into the RF front end, not evidence that the whole
+    // part is one: calling it RF would put every ground pad of the MCU under
+    // the RF pad rule.
+    let board = board_from_source(
+        r#"board "nrf" { layers 2
+            component U1: mcu "nrf52840"
+        }"#,
+    );
+    let classified = classify(&board);
+    let u1 = id(&board, "U1");
+
+    assert!(!classified.has(u1, PartRole::Rf), "{classified:?}");
+    assert!(classified.has(u1, PartRole::Sensitive), "{classified:?}");
+}
+
+#[test]
+fn an_emi_filter_is_not_an_rf_part() {
+    // A part declared as a filter is not automatically an RF front end: an
+    // EMI filter is a passive on a supply, not a balun or an LNA.
+    let board = board_from_source(
+        r#"board "emi" { layers 2
+            component FL1: filter "ferrite_bead_0603" value "600R"
+        }"#,
+    );
+    let classified = classify(&board);
+    let fl1 = id(&board, "FL1");
+
+    assert!(!classified.has(fl1, PartRole::Rf), "{classified:?}");
+}
+
+#[test]
 fn a_plain_resistor_has_no_role() {
     let board = role_board();
     let classified = classify(&board);
