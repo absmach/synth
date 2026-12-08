@@ -55,7 +55,7 @@ expression: board
           {
             "net": "vin",
             "value": "10uf",
-            "count": 2,
+            "count": 1,
             "max_distance_mm": null
           },
           {

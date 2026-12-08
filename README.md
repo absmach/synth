@@ -25,7 +25,7 @@ board "env_logger" {
     group "USB-C INPUT / 3V3 LDO" color "#c2410c" {
       component J1: connector "usb_c_receptacle"
       component U1: regulator "ams1117_3v3" value "AMS1117-3.3"
-      component C2: capacitor "c_generic_0805" value "22uF"
+      component C2: capacitor "c_generic_0805" value "10uF"
     }
 
     connect J1.vbus -> U1.vin
