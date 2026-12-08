@@ -394,6 +394,31 @@ pub fn check_plane_split(board: &Board, pcb: &PcbBoard) -> Findings {
     if copper.is_empty() {
         return findings;
     }
+    // A pour on a declared plane layer that is not ground and not an inferred
+    // rail is not reference copper to this rule. Say so, once per net and
+    // layer, rather than skipping it silently: a rail the inference could not
+    // resolve would otherwise look like a measured plane.
+    let mut not_reference: BTreeSet<(String, String)> = BTreeSet::new();
+    for zone in pcb.zones.iter().filter(|zone| !zone.rule_area) {
+        let Some(net) = net_name(pcb, zone.net, zone.net_name.as_ref()) else {
+            continue;
+        };
+        if refs.contains(&net) {
+            continue;
+        }
+        for (layer, polygons) in &zone.fills {
+            if polygons.is_empty() || !pcb.plane_layers.iter().any(|plane| plane == layer) {
+                continue;
+            }
+            if not_reference.insert((layer.clone(), net.clone())) {
+                findings.notes.push(format!(
+                    "the {net} pour on {layer} was not treated as a reference plane: its net \
+                     is neither ground nor a rail inferred from the design, so traces beside \
+                     it were not measured"
+                ));
+            }
+        }
+    }
     let checked = checked_nets(board);
     let pairs = pair_of(board);
     let ground: BTreeSet<String> = ground_net_names(board).into_iter().collect();
@@ -976,6 +1001,28 @@ mod tests {
         assert!(violation.message.contains("not measured"), "{violation:?}");
         assert!(violation.message.contains("In1.Cu"), "{violation:?}");
         assert!(!violation.is_blocking());
+    }
+
+    #[test]
+    fn a_pour_whose_net_is_not_a_reference_plane_is_noted_not_measured() {
+        // A poured signal net on a declared plane layer is not reference
+        // copper; the rule says so instead of treating the layer as measured.
+        let pcb = pcb(
+            FOUR_LAYERS,
+            &zone("In1.Cu", 1, "SIG", true),
+            &segment(1, "F.Cu", (5.0, 10.0), (15.0, 10.0)),
+        );
+
+        let findings = check_plane_split(&board(), &pcb);
+
+        assert!(findings.violations.is_empty(), "{findings:?}");
+        assert_eq!(findings.notes.len(), 1, "{findings:?}");
+        assert!(
+            findings.notes[0].contains("not treated as a reference plane"),
+            "{findings:?}"
+        );
+        assert!(findings.notes[0].contains("SIG"), "{findings:?}");
+        assert!(findings.notes[0].contains("In1.Cu"), "{findings:?}");
     }
 
     #[test]
