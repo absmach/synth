@@ -99,3 +99,19 @@ does this for each board:
 For the `old` column, set `MIN_GAP_NM` back to `150_000` and rebuild; the
 findings are otherwise byte-identical, which is how the removed-run list above
 was diffed.
+
+## W-SYNTH-DRC-029 performance on cm4-carrier
+
+Release build, the same harness alternating the two binaries over seven runs
+each. `before` has no polygon bounding-box prefilter in
+`ReferenceLayer::covers`; `after` has it. Times are `check_plane_split` alone,
+as the harness reports it.
+
+| Run | Before | After |
+| --- | ---: | ---: |
+| min | 4.96 s | 3.80 s |
+| median | 5.18 s | 4.42 s |
+| max | 6.37 s | 4.82 s |
+
+The `029:` and `030:` finding lines of the two corpus runs diff empty (264
+lines): the prefilter changes the cost, not the coverage.

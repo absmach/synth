@@ -60,15 +60,56 @@ struct ReferenceLayer {
     /// The reference nets poured on this layer, for the message.
     nets: BTreeSet<String>,
     /// The poured polygons, in board coordinates.
-    polygons: Vec<Vec<Point>>,
+    polygons: Vec<Polygon>,
     /// A reference zone declares this layer but carries no fill: the copper
     /// that would be under the trace was never poured or measured.
     unfilled: bool,
 }
 
+/// A poured polygon with its bounding box, so a probe far outside it skips
+/// the even-odd test.
+#[derive(Debug)]
+struct Polygon {
+    points: Vec<Point>,
+    min_x: i64,
+    max_x: i64,
+    min_y: i64,
+    max_y: i64,
+}
+
+impl Polygon {
+    fn new(points: Vec<Point>) -> Self {
+        let mut min_x = i64::MAX;
+        let mut max_x = i64::MIN;
+        let mut min_y = i64::MAX;
+        let mut max_y = i64::MIN;
+        for point in &points {
+            min_x = min_x.min(point.x_nm);
+            max_x = max_x.max(point.x_nm);
+            min_y = min_y.min(point.y_nm);
+            max_y = max_y.max(point.y_nm);
+        }
+        Self {
+            points,
+            min_x,
+            max_x,
+            min_y,
+            max_y,
+        }
+    }
+
+    fn covers(&self, point: Point) -> bool {
+        point.x_nm >= self.min_x
+            && point.x_nm <= self.max_x
+            && point.y_nm >= self.min_y
+            && point.y_nm <= self.max_y
+            && contains(&self.points, point)
+    }
+}
+
 impl ReferenceLayer {
     fn covers(&self, point: Point) -> bool {
-        self.polygons.iter().any(|polygon| contains(polygon, point))
+        self.polygons.iter().any(|polygon| polygon.covers(point))
     }
 }
 
@@ -164,7 +205,7 @@ fn reference_layers(pcb: &PcbBoard, refs: &BTreeSet<String>) -> BTreeMap<String,
             for polygon in polygons.iter().filter(|polygon| polygon.len() >= 3) {
                 let copper = layers.entry(layer.clone()).or_default();
                 copper.nets.insert(net.clone());
-                copper.polygons.push(polygon.clone());
+                copper.polygons.push(Polygon::new(polygon.clone()));
                 poured.insert(layer.as_str());
             }
         }
@@ -719,6 +760,23 @@ mod tests {
         assert_eq!(gaps[0].code, CODE);
         assert!(!gaps[0].is_blocking());
         gaps[0]
+    }
+
+    #[test]
+    fn a_probe_outside_a_pour_bounding_box_is_not_covered() {
+        let layer = ReferenceLayer {
+            polygons: vec![Polygon::new(vec![
+                Point::new(0, 0),
+                Point::new(10, 0),
+                Point::new(10, 10),
+                Point::new(0, 10),
+            ])],
+            ..ReferenceLayer::default()
+        };
+
+        assert!(layer.covers(Point::new(5, 5)));
+        assert!(!layer.covers(Point::new(15, 5)));
+        assert!(!layer.covers(Point::new(5, -5)));
     }
 
     #[test]
