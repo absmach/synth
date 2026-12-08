@@ -41,7 +41,7 @@ coverage, PFH/PFD, common-cause analysis or certification path.
 | Baseline KiCad ERC | 0 errors, 3 warnings |
 | Negative claim | `E-SYNTH-CLAIM-001`, export exits 2, no `kicad/` directory |
 | Experimental claim | `W-SYNTH-CLAIM-002`; `release.json` has `production_status: untrusted`, `release_ready: false`, `experimental: true` |
-| Programming access | No onboard programming header. The bench fixture records `waive "E-SYNTH-PROG-001"` with the MCUs programmed on a fixture before installation. |
+| Programming access | No onboard programming header. The bench fixture records `waive "E-SYNTH-PROG-001"` on `U1` and on `U2`, each programmed on a fixture before installation. |
 | 3D models | all baseline footprints have a model |
 
 ## Reproduce

@@ -13,7 +13,9 @@ assembly.
 The rule follows a series resistor, because an SWD or ISP line often has a
 100 ohm resistor between the MCU and its header. It does not follow a pull-up
 or pull-down into a supply rail: a resistor to VCC or GND is a strap, not a
-programming path.
+programming path. A net is a supply rail when it is declared with
+`power "NAME" <voltage>` or a power or ground pin sits on it; the net's name
+is not used.
 
 The two failure modes are separate:
 
@@ -45,10 +47,11 @@ Bring every pin of one interface to a connector or test pads:
 - UART bootloader: TX, RX, GND, and a selectable boot pin.
 
 For a board that is deliberately programmed before assembly, socketed, or
-programmed on a fixture, record a board-level exemption with the reason:
+programmed on a fixture, record an exemption on the MCU's refdes with the reason:
 
 ```synth
-waive "E-SYNTH-PROG-001" "sensor_logger" "programmed on the test fixture before assembly"
+waive "E-SYNTH-PROG-001" "U2" "programmed on the test fixture before assembly"
 ```
 
-The finding stays visible as information and carries that reason.
+The finding stays visible as information and carries that reason. A waiver
+covers only the MCU it names; a board with two MCUs needs one for each.

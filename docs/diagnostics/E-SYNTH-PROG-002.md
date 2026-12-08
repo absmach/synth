@@ -36,15 +36,16 @@ TX/RX, but BOOT0 is tied low, so the header cannot enter the bootloader.
 ## Suggested fix
 
 Expose the boot pin on the programming header, with a jumper or switch that can
-assert the bootloader level. For a bootloader header, three pins are enough:
+assert the bootloader level. For a bootloader header, four pins are enough:
 BOOT, TX, RX, GND (and a pull resistor to the run level). A proper SWD header
 is an alternative.
 
 For a board that is deliberately programmed before assembly, socketed, or
-programmed on a fixture, record a board-level exemption with the reason:
+programmed on a fixture, record an exemption on the MCU's refdes with the reason:
 
 ```synth
-waive "E-SYNTH-PROG-002" "env_logger" "programmed before the USB-C connector is fitted"
+waive "E-SYNTH-PROG-002" "U2" "programmed before the USB-C connector is fitted"
 ```
 
-The finding stays visible as information and carries that reason.
+The finding stays visible as information and carries that reason. A waiver
+covers only the MCU it names; a board with two MCUs needs one for each.

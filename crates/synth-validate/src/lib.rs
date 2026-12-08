@@ -312,7 +312,7 @@ impl ErcRule for ClaimRule {
     }
 }
 
-#[allow(clippy::too_many_lines)] // one entry per rule
+<#[allow(clippy::too_many_lines)] // one entry per rule
 fn all_rules(config: &ErcConfig) -> Vec<Box<dyn ErcRule>> {
     vec![
         // Board-shape advisories run first so their estimate reaches the
@@ -2308,19 +2308,17 @@ fn is_series_resistor(component: &Component) -> bool {
             .is_some_and(|part| part.pins.len() == 2)
 }
 
+/// A supply or ground net: one declared as a rail (`power "NAME" <voltage>`)
+/// or one a power or ground pin sits on. Decided from pin electrical types,
+/// not the net's name, so a signal net whose name happens to contain `vdd`
+/// or `vbus` is still followed.
 fn net_is_supply(board: &Board, net: &synth_ir::Net) -> bool {
-    let name = net.name.to_ascii_lowercase();
-    if ["gnd", "vss", "vcc", "vdd", "vbus"]
-        .iter()
-        .any(|token| name.contains(token))
-    {
-        return true;
-    }
-    net.endpoints.iter().any(|endpoint| {
-        board
-            .pin(endpoint.component, endpoint.pin)
-            .is_some_and(|pin| pin.electrical_type.is_power())
-    })
+    net.voltage.is_some()
+        || net.endpoints.iter().any(|endpoint| {
+            board
+                .pin(endpoint.component, endpoint.pin)
+                .is_some_and(|pin| pin.electrical_type.is_power())
+        })
 }
 
 /// Whether `net` reaches a programming access point, optionally following a
@@ -2406,8 +2404,9 @@ fn part_label(part: &synth_registry::Part) -> String {
 
 /// A board can be programmed before assembly, socketed, or programmed on a
 /// fixture. That is a legitimate choice, but it has to be explicit: the board
-/// records a waiver on its own name for the code the rule would emit. The
-/// finding stays visible as information and carries the author's reason.
+/// records a waiver on the MCU's refdes for the code the rule would emit, so
+/// one waiver covers one MCU and not every MCU on the board. The finding stays
+/// visible as information and carries the author's reason.
 struct ProgrammingAccessRule;
 
 impl ErcRule for ProgrammingAccessRule {
@@ -2529,7 +2528,7 @@ impl ErcRule for ProgrammingAccessRule {
 
             let exemption = board.waivers.iter().find(|waiver| {
                 waiver.code == code
-                    && waiver.target == board.name
+                    && waiver.target == component.refdes
                     && !waiver.reason.trim().is_empty()
             });
             if let Some(waiver) = exemption {
@@ -2540,8 +2539,11 @@ impl ErcRule for ProgrammingAccessRule {
                         "programming access exemption recorded",
                     )
                     .location(Location::from_span(file.to_string(), component.source_span))
+                    .primary_entity(EntityRef::Component {
+                        id: component.refdes.clone(),
+                    })
                     .expected(
-                        "a board-level programming exemption naming the board and stating why no onboard access is needed",
+                        "a programming exemption naming the MCU's refdes and stating why no onboard access is needed",
                     )
                     .found(format!("{}; exemption: {}", found, waiver.reason))
                     .explanation_url(format!("synth.docs/diagnostics/{code}"))
@@ -2551,6 +2553,9 @@ impl ErcRule for ProgrammingAccessRule {
                 out.push(
                     DiagnosticBuilder::new(code, Severity::Error, title)
                         .location(Location::from_span(file.to_string(), component.source_span))
+                        .primary_entity(EntityRef::Component {
+                            id: component.refdes.clone(),
+                        })
                         .expected(expected)
                         .found(found)
                         .explanation_url(format!("synth.docs/diagnostics/{code}"))

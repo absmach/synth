@@ -75,7 +75,10 @@ Programming-access capabilities tell ERC how the part can be programmed:
 `boot_uart_tx` / `boot_uart_rx`. A `boot_mode` pin is the strap a UART
 bootloader needs. When an MCU declares one of those interfaces,
 `E-SYNTH-PROG-001` / `E-SYNTH-PROG-002` require a complete path to a connector
-or test pads, or an explicit board-level waiver for pre-programmed boards.
+or test pads, or an explicit waiver on the MCU's refdes for a pre-programmed
+MCU. Declare `boot_uart_*` only on a part that also has a `boot_mode` pin:
+without one the UART path can never pass. The ATmega328P has no boot strap
+(its UART bootloader is firmware, not ROM) and declares ISP only.
 
 ### Pin drive data
 

@@ -156,13 +156,13 @@ capabilities = ["gpio", "i2c_scl"]
 name = "pd0_rx"
 number = "2"
 electrical_type = "bidirectional"
-capabilities = ["gpio", "uart_rx", "boot_uart_rx"]
+capabilities = ["gpio", "uart_rx"]
 
 [[pins]]
 name = "pd1_tx"
 number = "3"
 electrical_type = "bidirectional"
-capabilities = ["gpio", "uart_tx", "boot_uart_tx"]
+capabilities = ["gpio", "uart_tx"]
 
 [[pins]]
 name = "pd2"
