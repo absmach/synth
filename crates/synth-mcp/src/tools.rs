@@ -8589,6 +8589,15 @@ mod import_project_tests {
                 copy.display()
             );
             assert!(copy.is_file(), "`{}` was written", copy.display());
+            // Every instance of this footprint shares the one file, so a net
+            // left in it would stamp the first instance's wiring onto the
+            // others; the exporter stamps each instance's own nets.
+            let text = std::fs::read_to_string(copy).expect("the copied footprint reads");
+            assert!(
+                !text.contains("(net "),
+                "a copied footprint carries no pad nets: {}",
+                copy.display()
+            );
         }
         // Only the board-local footprints are copied; the stock resistor
         // still comes from KiCad's own library.

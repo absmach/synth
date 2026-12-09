@@ -2115,23 +2115,3 @@ fn is_identifier(name: &str) -> bool {
 fn escape(text: &str) -> String {
     text.replace('\\', "\\\\").replace('"', "\\\"")
 }
-
-#[cfg(test)]
-mod tests {
-    use super::strip_pad_nets;
-
-    /// A `.kicad_mod` copied off a board must carry no pad nets: all
-    /// instances of the footprint share the one file, so a net left in it
-    /// stamps the first instance's wiring onto every other instance.
-    #[test]
-    fn a_copied_footprint_drops_every_pad_net() {
-        let body = "\t(pad \"1\" thru_hole oval\n\t\t(at 0 0)\n\t\t(size 1.6 2.8)\n\
-                    \t\t(net \"/VCC{slash}PIC\")\n\t\t(uuid \"0000\")\n\t)\n";
-        let stripped = strip_pad_nets(body).expect("the pad ends");
-        assert!(!stripped.contains("(net "), "the net is gone: {stripped}");
-        assert!(
-            stripped.contains("(pad \"1\"") && stripped.contains("(size 1.6 2.8)"),
-            "the pad itself is kept: {stripped}"
-        );
-    }
-}
