@@ -2391,12 +2391,15 @@ fn pin_reaches_programming(
     false
 }
 
-/// A ground net: a `GroundReference` pin sits on it, or it is the net the
+/// A ground net: a `GroundReference` pin sits on it, it is the net the
 /// board names `GND` (the name `power "GND" 0v` and bare `"GND"` strings in
 /// `connect` both produce it, often with no ground pin on the segment a
-/// pull resistor lands on).
+/// pull resistor lands on), or it is a rail declared at 0 V under any name
+/// (`power "VSS" 0v`). The 0 V case must win over `net_is_supply`, which
+/// treats every declared-voltage net as a supply.
 fn net_is_ground(board: &Board, net: &synth_ir::Net) -> bool {
     net.name == "GND"
+        || net.voltage.is_some_and(|v| v.to_v() == 0.0)
         || net.endpoints.iter().any(|endpoint| {
             board
                 .pin(endpoint.component, endpoint.pin)

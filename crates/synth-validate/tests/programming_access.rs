@@ -510,3 +510,33 @@ fn esp32_wroom_gpio2_floating_counts_as_a_programming_path() {
         "{diagnostics:?}"
     );
 }
+
+/// A pull-down to a ground rail declared under another name (`power "VSS"
+/// 0v`, with no ground-reference pin on the segment) is a defined-low bias,
+/// not a pull-up: a declared 0 V net is ground even though every
+/// declared-voltage net reads as a supply elsewhere.
+#[test]
+fn esp32_wroom_gpio2_pulled_down_to_a_vss_rail_counts_as_a_programming_path() {
+    let board = board(
+        r#"board "esp32_gpio2_vss" {
+            layers 2
+            component U1: mcu "esp32_wroom_32"
+            component J1: connector "header_1x5"
+            component R1: resistor "r_generic_0603"
+            power "VSS" 0v { R1.p2 }
+
+            connect U1.io1_tx -> J1.p1
+            connect U1.io3_rx -> J1.p2
+            connect U1.io0    -> J1.p3
+            connect U1.io2    -> R1.p1
+        }"#,
+        "esp32_gpio2_vss.synth",
+    );
+
+    let diagnostics = diagnostics(&board);
+    assert!(
+        hits(&diagnostics, "E-SYNTH-PROG-001").is_empty()
+            && hits(&diagnostics, "E-SYNTH-PROG-002").is_empty(),
+        "{diagnostics:?}"
+    );
+}
