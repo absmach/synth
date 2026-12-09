@@ -525,7 +525,8 @@ impl Pad {
     /// The pad's copper box in its own frame: centre offset and size. A
     /// custom or trapezoid pad's is its bounding box, and a drill offset
     /// moves the copper away from the hole.
-    fn frame(&self) -> ((f64, f64), (f64, f64)) {
+    #[must_use]
+    pub fn frame(&self) -> ((f64, f64), (f64, f64)) {
         let (o, s) = self.bbox.unwrap_or(((0, 0), self.size_nm));
         (
             (
