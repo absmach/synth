@@ -7833,6 +7833,7 @@ mod import_project_tests {
     /// an unchanged import returns the same tracks, arcs, vias and zones,
     /// with nothing dropped.
     #[test]
+    #[allow(clippy::too_many_lines)] // one linear comparison per fact the gate checks
     fn an_imported_board_keeps_its_tracks_arcs_vias_and_zones() {
         let board = fixture("copper.kicad_pcb");
         let out = scratch("copper");

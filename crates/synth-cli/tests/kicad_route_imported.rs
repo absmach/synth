@@ -49,7 +49,7 @@ fn routing_a_design_with_a_copper_sidecar_keeps_the_automatic_plane() {
     .expect("write copper sidecar");
 
     let router = stub_router::install(&dir.join("stub"));
-    let routed = stub_router::registry_isolation::synth()
+    let run = stub_router::registry_isolation::synth()
         .envs(router.envs())
         .arg("route")
         .arg(&source)
@@ -57,14 +57,13 @@ fn routing_a_design_with_a_copper_sidecar_keeps_the_automatic_plane() {
         .arg(&registry)
         .output()
         .expect("the route command runs");
-    let report: serde_json::Value =
-        serde_json::from_slice(&routed.stdout).unwrap_or_else(|error| {
-            panic!(
-                "route printed no report ({error}): {}{}",
-                String::from_utf8_lossy(&routed.stdout),
-                String::from_utf8_lossy(&routed.stderr)
-            )
-        });
+    let report: serde_json::Value = serde_json::from_slice(&run.stdout).unwrap_or_else(|error| {
+        panic!(
+            "route printed no report ({error}): {}{}",
+            String::from_utf8_lossy(&run.stdout),
+            String::from_utf8_lossy(&run.stderr)
+        )
+    });
     let baseline = report["artifacts"]["baseline"]
         .as_str()
         .expect("the report names the un-routed baseline");
