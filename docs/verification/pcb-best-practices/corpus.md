@@ -42,7 +42,7 @@ corpus.
 At 150 000 nm the 029 findings included 13 runs shorter than 0.30 mm. The six
 the review identified are:
 
-| Board | Net | Layer | Run | Nearest feature |
+| Board | Net | Layer | Run | Nearest feature (centre distance) |
 | --- | --- | --- | ---: | --- |
 | `rtd-afe` | `ADC_DRDY` | F.Cu | 0.18 mm | 0.6 mm via, 0.371 mm from the run |
 | `rtd-afe` | `ADC_RESET_N` | F.Cu | 0.17 mm | 0.6 mm via, 0.379 mm |
@@ -102,16 +102,21 @@ was diffed.
 
 ## W-SYNTH-DRC-029 performance on cm4-carrier
 
-Release build, the same harness alternating the two binaries over seven runs
+Release build, the same harness alternating the two binaries over four runs
 each. `before` has no polygon bounding-box prefilter in
 `ReferenceLayer::covers`; `after` has it. Times are `check_plane_split` alone,
 as the harness reports it.
 
 | Run | Before | After |
 | --- | ---: | ---: |
-| min | 4.96 s | 3.80 s |
-| median | 5.18 s | 4.42 s |
-| max | 6.37 s | 4.82 s |
+| 1 | 5.03 s | 3.89 s |
+| 2 | 5.57 s | 4.31 s |
+| 3 | 5.56 s | 4.44 s |
+| 4 | 5.51 s | 4.15 s |
+| range | 5.03–5.57 s | 3.89–4.44 s |
+
+Every `after` run was faster than the `before` run it followed, but the spread
+across four runs is wide: this is the range measured, not a settled median.
 
 The `029:` and `030:` finding lines of the two corpus runs diff empty (264
 lines): the prefilter changes the cost, not the coverage.
