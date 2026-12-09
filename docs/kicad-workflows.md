@@ -1,8 +1,61 @@
-# Working with the KiCad projects Synth exports
+# Working with the KiCad projects Synth imports and exports
 
-Synth hands you a complete KiCad project. This guide covers what to do with it: the validation gates to run, how parts and BOM data stay trustworthy, reviewing the PCB, generating fabrication outputs, inspecting Gerbers, panelizing, and producing product renders.
+Synth hands you a complete KiCad project, and it accepts one too. This guide covers both directions: bringing an existing board into reviewable source, and what to do with the project Synth exports — the validation gates to run, how parts and BOM data stay trustworthy, reviewing the PCB, generating fabrication outputs, inspecting Gerbers, panelizing, and producing product renders.
 
-It is written for engineers and for coding agents, whether you drive Synth through the CLI (`synth validate`, `synth export-kicad`, …) or the MCP server (`synth_validate`, `synth_apply_patch`, `synth_export`, …).
+It is written for engineers and for coding agents, whether you drive Synth through the CLI (`synth validate`, `synth import kicad`, `synth export-kicad`, …) or the MCP server (`synth_validate`, `synth_import_project`, `synth_export`, …).
+
+## Bringing an existing KiCad project in
+
+The import is the reverse of the export: a `.kicad_pcb` becomes reviewable `.synth` source, and a normal export turns it back into a board.
+
+```console
+$ synth import kicad old-board.kicad_pcb --out imported/ --sch old-board.kicad_sch
+imported 24 parts (22 matched, 2 generated), 17 nets, 4 layers -> imported/old-board.synth
+report: imported/old-board.import-report.json
+```
+
+The same import is the MCP tool `synth_import_project` (`board_path`, optional `sch_path`, `out_dir`, optional `registry_path` / `user_registry`). Both surfaces call one function and return the same report.
+
+### Inputs
+
+| File | Required | What it adds |
+| --- | --- | --- |
+| `<board>.kicad_pcb` | yes | Parts, nets, footprint positions/rotations/sides, outline, layer count, keepouts | 
+| `<board>.kicad_sch` | no | Sheet groups, symbol MPN/LCSC properties, no-connects, power nets |
+| `<board>.kicad_pro` | read when present | Net classes: width, clearance, via geometry, membership |
+| `<board>.kicad_dru` | read when present | Custom DRC rules; see `W-SYNTH-KICAD-103` for what could not be mapped |
+
+Without a schematic the import still succeeds and the report says the source has no groups. A malformed or non-PCB file is refused with `E-SYNTH-KICAD-101`; it is never imported as an empty board.
+
+### Output
+
+```
+imported/
+  old-board.synth                    ← the source you edit from now on
+  old-board.placement.layout.toml    ← imported footprint positions, rotations and sides
+  old-board.import-report.json       ← every part, match, skipped object and diagnostic
+  parts/                             ← only when a part was generated and no user registry is configured
+```
+
+The import refuses to write into a non-empty directory (`E-SYNTH-KICAD-102`). Nothing is overwritten and no existing project is merged into.
+
+Only the KiCad 6+ `(footprint …)` board format is read. A KiCad 5 board (`(module …)`), a truncated file or a board with no footprints is refused with `E-SYNTH-KICAD-101` rather than imported as an empty project. Outlines drawn with lines, rectangles, arcs, polygons and circles on `Edge.Cuts` are read; a non-rectangular outline is carried in the placement sidecar, and a missing or unclosed outline is reported.
+
+### Parts
+
+Each footprint is matched to a registry part by LCSC number, then MPN, then footprint plus value, then footprint alone. A footprint the registry does not know becomes a generated, unverified Tier-2 part whose pins are named after its pads (`p1` is pad 1). Generated parts are listed in the report and report `W-SYNTH-PART-UNVERIFIED` until a person reviews them, exactly like parts from `synth part import kicad`. They are written to `--user-registry` (CLI) or `user_registry` (MCP), or to `SYNTH_USER_REGISTRY_DIR`; only when neither is configured do they land in `<out>/parts`, and the report gives the path so the next command can be told where to look.
+
+A board made outside Synth keeps its own footprints, and KiCad's library does not carry them. The board embeds a full copy of each, so the import writes that copy as a real `.kicad_mod` under `<user registry>/footprints/`, where the export resolves it like any other footprint; a stock footprint still comes from KiCad's own library. The report lists every copy under `written_footprints`, two parts that share a footprint share one copy, and re-importing reuses it instead of adding a numbered one. The user registry is shared by every import, so the import writes outside `--out` and never rewrites a file another board wrote: a copy (or generated part) already there is reused only when it is byte-identical, and otherwise this board's goes under the next numbered name (`tex_socket_3_2`), which its generated part names. For the same reason, a part matched by footprint alone is not reused when its footprint copy holds other pads than this board's. Only a copy that could not be written raises `W-SYNTH-KICAD-106`, and the export then refuses that part rather than guessing its pads.
+
+A class-scoped custom DRC rule is mapped onto the net class it names. If no net belongs to that class, the rule cannot fire and the report says so; a rule whose condition is anything other than `A.NetClass == 'NAME'`, or whose constraint is not clearance or track width, is reported rather than guessed.
+
+### What is not imported yet
+
+This import brings the netlist, parts, settings and layout. **Copper is not imported**: tracks, vias and zone fill stay in the KiCad file. The imported source describes the same board, and a normal export routes it again from the netlist, so expect a re-routed board rather than byte-identical copper. The `.kicad_pcb` beside the import is the record of the original routing until copper import lands.
+
+### The import report is the handover
+
+Read `<board>.import-report.json`. It lists the part-to-registry mapping (`lcsc`, `mpn`, `footprint_value`, `footprint`, `generated`), the files written, and one entry per skipped or approximated object: an unmatched pad, a net with no pad, a rule area approximated by a circle, an unmapped netclass pattern, a footprint rotation snapped to a quarter turn. Each entry carries a `W-SYNTH-KICAD-*` code with a page under `docs/diagnostics/`. An entry that matters is a review item; the rest is Synth being explicit about what it can and cannot express.
 
 ## Before you touch anything: what you own and what Synth owns
 

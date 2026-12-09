@@ -789,6 +789,15 @@ impl SilkShape {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Footprint {
     pub reference: String,
+    /// The footprint's `Value` property: the symbol value the schematic
+    /// carries (`10k`, an IC's part name). Empty when it declares none.
+    pub value: String,
+    /// Every `(property "Name" "Value")` on the footprint, by name. Import
+    /// reads LCSC and MPN from here; DRC ignores the rest.
+    pub properties: BTreeMap<String, String>,
+    /// Whether the footprint's `(attr …)` marks it do-not-populate. Import
+    /// reports it; DRC ignores it.
+    pub dnp: bool,
     pub lib_id: String,
     pub at: Point,
     pub layer: String,
@@ -802,6 +811,10 @@ pub struct Footprint {
     /// Silkscreen graphics the reader does not understand (curves, legacy
     /// arcs): neither measured nor part of any finding.
     pub silk_unread: usize,
+    /// The footprint's own text, exactly as the board embeds it. A board made
+    /// outside Synth keeps the whole footprint definition here, and import
+    /// writes it back out as a `.kicad_mod`; DRC ignores it.
+    pub source: String,
 }
 
 /// A track segment.
@@ -843,6 +856,8 @@ impl std::fmt::Display for Via {
 /// A copper zone.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Zone {
+    /// The zone's `(name "…")`, when it declares one. Rule areas often do not.
+    pub name: Option<String>,
     pub net: Option<u32>,
     pub net_name: Option<String>,
     pub layers: Vec<String>,
@@ -866,8 +881,86 @@ pub struct Zone {
     /// Whether the zone is a rule area that keeps vias out, `(keepout (vias
     /// not_allowed))`, such as the one under a mounting hole's screw head.
     pub keeps_vias_out: bool,
+    /// A rule area's restrictions, by object (`tracks`, `vias`, `pads`,
+    /// `copperpour`, `footprints`), each `allowed` or `not_allowed`. Empty for
+    /// a copper zone. An importer needs the whole set to know whether the
+    /// area means what a Synth keepout means.
+    pub keepout: BTreeMap<String, String>,
     /// Whether the zone is a rule area (`(keepout …)`), which never pours.
     pub rule_area: bool,
+}
+
+/// The board's `(setup (stackup …))`, copper and dielectric layers only.
+///
+/// KiCad's stackup interleaves technical layers (silk, paste, mask) with the
+/// copper and dielectric ones. The technical layers are not part of a Synth
+/// stackup, so they are skipped here rather than reported: the board's layer
+/// count says all that matters about them.
+fn parse_stackup(root: &Node) -> Option<Vec<StackupEntry>> {
+    let stackup = root.find("setup")?.find("stackup")?;
+    let mut entries = Vec::new();
+    for layer in stackup.find_all("layer") {
+        let Some(name) = layer.body().first().and_then(Node::as_str) else {
+            continue;
+        };
+        let kind = layer
+            .find("type")
+            .and_then(|kind| kind.body().first())
+            .and_then(Node::as_str)
+            .unwrap_or_default();
+        let thickness_nm = layer.child_f64("thickness").map_or(0, mm_to_nm);
+        if kind == "copper" {
+            entries.push(StackupEntry::Copper { thickness_nm });
+        } else if name.starts_with("dielectric") {
+            entries.push(StackupEntry::Insulator {
+                thickness_nm,
+                er: layer.child_f64("epsilon_r"),
+                material: layer.child_atom("material").map(ToString::to_string),
+                loss_tangent: layer.child_f64("loss_tangent"),
+            });
+        }
+    }
+    (!entries.is_empty()).then_some(entries)
+}
+
+/// One `(zone …)`, its net resolved, its outlines and keepout read.
+fn parse_zone(zone: &Node) -> Zone {
+    // A zone's net is written `(net <code>)`, `(net <code> "<name>")`,
+    // or — on a board with no net table, as KiCadRoutingTools writes
+    // — `(net "<name>")`. `net_name` is a separate optional child.
+    // Reading only the numeric form left the pour's net unset, so it
+    // never matched its own net and a ground plane read as no copper:
+    // every pad on that net was then reported stranded.
+    let (code, bound_name) = match zone.net_binding("net") {
+        Some((code, name)) => (code, name),
+        None => (None, None),
+    };
+    let keepout = zone.find("keepout");
+    let restrictions: BTreeMap<String, String> =
+        keepout.map_or_else(BTreeMap::default, |keepout| {
+            keepout
+                .body()
+                .iter()
+                .filter_map(|entry| {
+                    let key = entry.head()?.to_string();
+                    let value = entry.body().first().and_then(Node::as_str)?;
+                    Some((key, value.to_string()))
+                })
+                .collect()
+        });
+    Zone {
+        name: zone.child_atom("name").map(ToString::to_string),
+        net: code.and_then(|c| u32::try_from(c).ok()),
+        net_name: bound_name.or_else(|| zone.child_atom("net_name").map(ToString::to_string)),
+        layers: zone.layer_names(),
+        outlines: zone_outlines(zone),
+        fills: zone_fills(zone),
+        filled: zone_fill_enabled(zone),
+        rule_area: keepout.is_some(),
+        keeps_vias_out: keepout.and_then(|keepout| keepout.child_atom("vias"))
+            == Some("not_allowed"),
+        keepout: restrictions,
+    }
 }
 
 /// Read a zone's pour outlines, keyed by layer.
@@ -967,6 +1060,20 @@ fn zone_fills(zone: &Node) -> Vec<(String, Vec<Vec<Point>>)> {
     out
 }
 
+/// One layer of the board's declared stackup, in file order.
+#[derive(Debug, Clone, PartialEq)]
+pub enum StackupEntry {
+    Copper {
+        thickness_nm: i64,
+    },
+    Insulator {
+        thickness_nm: i64,
+        er: Option<f64>,
+        material: Option<String>,
+        loss_tangent: Option<f64>,
+    },
+}
+
 /// A routed board as read back from disk.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PcbBoard {
@@ -996,6 +1103,9 @@ pub struct PcbBoard {
     /// The board's `(setup (pad_to_mask_clearance X))`, in nanometres: how
     /// far every solder-mask opening extends past its pad's copper.
     pub pad_to_mask_clearance_nm: i64,
+    /// The declared stackup, copper and dielectric only, in file order.
+    /// `None` when the board has no `(stackup …)` block.
+    pub stackup: Option<Vec<StackupEntry>>,
 }
 
 impl PcbBoard {
@@ -1033,6 +1143,7 @@ impl PcbBoard {
             silk_unread: 0,
             track_unread: 0,
             pad_to_mask_clearance_nm: pad_to_mask_clearance_nm(&root),
+            stackup: parse_stackup(&root),
         };
 
         board.layers = root.layer_names();
@@ -1068,6 +1179,9 @@ impl PcbBoard {
         for footprint in root.find_all("footprint") {
             board.footprints.push(parse_footprint(footprint));
         }
+        for (footprint, source) in board.footprints.iter_mut().zip(footprint_blocks(text)) {
+            footprint.source = source;
+        }
         for segment in root.find_all("segment") {
             match parse_segment(segment) {
                 Some(parsed) => board.segments.push(parsed),
@@ -1086,36 +1200,14 @@ impl PcbBoard {
             }
         }
         for zone in root.find_all("zone") {
-            // A zone's net is written `(net <code>)`, `(net <code> "<name>")`,
-            // or — on a board with no net table, as KiCadRoutingTools writes
-            // — `(net "<name>")`. `net_name` is a separate optional child.
-            // Reading only the numeric form left the pour's net unset, so it
-            // never matched its own net and a ground plane read as no copper:
-            // every pad on that net was then reported stranded.
-            let (code, bound_name) = match zone.net_binding("net") {
-                Some((code, name)) => (code, name),
-                None => (None, None),
-            };
-            board.zones.push(Zone {
-                net: code.and_then(|c| u32::try_from(c).ok()),
-                net_name: bound_name
-                    .or_else(|| zone.child_atom("net_name").map(ToString::to_string)),
-                layers: zone.layer_names(),
-                outlines: zone_outlines(zone),
-                fills: zone_fills(zone),
-                filled: zone_fill_enabled(zone),
-                rule_area: zone.find("keepout").is_some(),
-                keeps_vias_out: zone
-                    .find("keepout")
-                    .and_then(|keepout| keepout.child_atom("vias"))
-                    == Some("not_allowed"),
-            });
+            board.zones.push(parse_zone(zone));
         }
-        for graphic in root
-            .body()
-            .iter()
-            .filter(|n| matches!(n.head(), Some("gr_line" | "gr_rect" | "gr_arc")))
-        {
+        for graphic in root.body().iter().filter(|n| {
+            matches!(
+                n.head(),
+                Some("gr_line" | "gr_rect" | "gr_arc" | "gr_poly" | "gr_circle")
+            )
+        }) {
             collect_edge_cuts(graphic, &mut board.edge_cuts);
         }
         board.silk = root
@@ -1667,6 +1759,47 @@ fn footprint_silk(node: &Node, to_board: impl Fn(Point) -> Point + Copy) -> Vec<
         .collect()
 }
 
+/// The raw text of every top-level `(footprint …)` block, in file order.
+///
+/// A board carries the whole definition of each footprint it uses, which is
+/// what an import copies into the user registry. The node tree keeps no
+/// quoting or spacing, so the copy is taken from the file's own text.
+fn footprint_blocks(text: &str) -> Vec<String> {
+    let bytes = text.as_bytes();
+    let mut blocks = Vec::new();
+    let mut depth = 0_usize;
+    let mut quoted = false;
+    let mut start: Option<usize> = None;
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' if quoted => i += 1,
+            b'"' => quoted = !quoted,
+            b'(' if !quoted => {
+                depth += 1;
+                if depth == 2
+                    && start.is_none()
+                    && let Some(rest) = text[i + 1..].strip_prefix("footprint")
+                    && rest.starts_with(|c: char| c.is_whitespace())
+                {
+                    start = Some(i);
+                }
+            }
+            b')' if !quoted => {
+                if depth == 2
+                    && let Some(begin) = start.take()
+                {
+                    blocks.push(text[begin..=i].to_string());
+                }
+                depth = depth.saturating_sub(1);
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    blocks
+}
+
 fn kept_off_zones(footprint: &Node, pad: &Node) -> bool {
     pad.child_atom("zone_connect")
         .or_else(|| footprint.child_atom("zone_connect"))
@@ -1703,78 +1836,22 @@ fn parse_footprint(node: &Node) -> Footprint {
 
     let pads = node
         .find_all("pad")
-        .filter_map(|pad| {
-            let number = pad.body().first().and_then(Node::as_str)?.to_string();
-            let kind = pad
-                .body()
-                .get(1)
-                .and_then(Node::as_str)
-                .unwrap_or("")
-                .to_string();
-            let shape = pad
-                .body()
-                .get(2)
-                .and_then(Node::as_str)
-                .unwrap_or("")
-                .to_string();
-            let local = parse_point(pad, "at").unwrap_or_default();
-            let angle_deg = pad
-                .find("at")
-                .and_then(|n| n.body().get(2).and_then(Node::as_str))
-                .and_then(|s| s.parse::<f64>().ok())
-                .unwrap_or(0.0);
-            let corner_ratio = pad
-                .find("roundrect_rratio")
-                .and_then(|n| n.body().first().and_then(Node::as_str))
-                .and_then(|s| s.parse::<f64>().ok())
-                .unwrap_or(if shape == "roundrect" {
-                    KICAD_DEFAULT_ROUNDRECT_RATIO
-                } else {
-                    0.0
-                });
-            let size_nm = pad_size_nm(pad);
-            let bbox = match shape.as_str() {
-                "custom" => custom_pad_bbox(pad, size_nm),
-                // The wide end's corners reach `rect_delta / 2` past `size / 2`;
-                // KiCad's rect_delta.y widens the pad in X and .x heightens it in Y.
-                "trapezoid" => {
-                    let d = parse_point(pad, "rect_delta").unwrap_or_default();
-                    Some(((0, 0), widened_nm(size_nm, d)))
-                }
-                _ => None,
-            };
-            let layers = pad.layer_names();
-            let (net, net_name) = match pad.net_binding("net") {
-                Some((code, name)) => (code.and_then(|c| u32::try_from(c).ok()), name),
-                None => (None, None),
-            };
-            Some(Pad {
-                footprint: String::new(),
-                number,
-                kind,
-                shape,
-                at: to_board(local),
-                size_nm,
-                angle_deg,
-                corner_ratio,
-                drill_nm: pad_drill_nm(pad),
-                drill_offset_nm: pad_drill_offset_nm(pad),
-                solder_mask_margin_nm: solder_mask_margin_nm(node, pad),
-                kept_off_zones: kept_off_zones(node, pad),
-                bbox,
-                layers,
-                net,
-                net_name,
-            })
-        })
+        .filter_map(|pad| parse_pad(pad, node, to_board))
         .collect();
 
     let silk = footprint_silk(node, to_board);
 
     let reference = node.property("Reference").unwrap_or_default().to_string();
+    let value = node.property("Value").unwrap_or_default().to_string();
+    let properties = Footprint::properties_of(node);
 
     Footprint {
         reference,
+        value,
+        properties,
+        dnp: node
+            .find("attr")
+            .is_some_and(|attr| attr.body().iter().any(|flag| flag.as_str() == Some("dnp"))),
         lib_id,
         at,
         layer,
@@ -1783,11 +1860,94 @@ fn parse_footprint(node: &Node) -> Footprint {
         silk,
         silk_text: count_silk_text(node.body()),
         silk_unread: count_unread_silk(node.body()),
+        // Filled in by `PcbBoard::parse`, which still has the file's text.
+        source: String::new(),
     }
     .with_pad_references()
 }
 
+/// One `(pad …)` of `footprint`, in board coordinates.
+fn parse_pad(pad: &Node, footprint: &Node, to_board: impl Fn(Point) -> Point) -> Option<Pad> {
+    let number = pad.body().first().and_then(Node::as_str)?.to_string();
+    let kind = pad
+        .body()
+        .get(1)
+        .and_then(Node::as_str)
+        .unwrap_or("")
+        .to_string();
+    let shape = pad
+        .body()
+        .get(2)
+        .and_then(Node::as_str)
+        .unwrap_or("")
+        .to_string();
+    let local = parse_point(pad, "at").unwrap_or_default();
+    let angle_deg = pad
+        .find("at")
+        .and_then(|n| n.body().get(2).and_then(Node::as_str))
+        .and_then(|s| s.parse::<f64>().ok())
+        .unwrap_or(0.0);
+    let corner_ratio = pad
+        .find("roundrect_rratio")
+        .and_then(|n| n.body().first().and_then(Node::as_str))
+        .and_then(|s| s.parse::<f64>().ok())
+        .unwrap_or(if shape == "roundrect" {
+            KICAD_DEFAULT_ROUNDRECT_RATIO
+        } else {
+            0.0
+        });
+    let size_nm = pad_size_nm(pad);
+    let bbox = match shape.as_str() {
+        "custom" => custom_pad_bbox(pad, size_nm),
+        // The wide end's corners reach `rect_delta / 2` past `size / 2`;
+        // KiCad's rect_delta.y widens the pad in X and .x heightens it in Y.
+        "trapezoid" => {
+            let d = parse_point(pad, "rect_delta").unwrap_or_default();
+            Some(((0, 0), widened_nm(size_nm, d)))
+        }
+        _ => None,
+    };
+    let layers = pad.layer_names();
+    let (net, net_name) = match pad.net_binding("net") {
+        Some((code, name)) => (code.and_then(|c| u32::try_from(c).ok()), name),
+        None => (None, None),
+    };
+    Some(Pad {
+        footprint: String::new(),
+        number,
+        kind,
+        shape,
+        at: to_board(local),
+        size_nm,
+        angle_deg,
+        corner_ratio,
+        drill_nm: pad_drill_nm(pad),
+        drill_offset_nm: pad_drill_offset_nm(pad),
+        solder_mask_margin_nm: solder_mask_margin_nm(footprint, pad),
+        kept_off_zones: kept_off_zones(footprint, pad),
+        bbox,
+        layers,
+        net,
+        net_name,
+    })
+}
+
 impl Footprint {
+    /// Every `(property "Name" "Value")` on the footprint, by name.
+    fn properties_of(node: &Node) -> BTreeMap<String, String> {
+        node.find_all("property")
+            .filter_map(|property| {
+                let name = property.body().first().and_then(Node::as_str)?;
+                let value = property
+                    .body()
+                    .get(1)
+                    .and_then(Node::as_str)
+                    .unwrap_or_default();
+                Some((name.to_string(), value.to_string()))
+            })
+            .collect()
+    }
+
     /// Stamp the owning reference onto each pad.
     #[must_use]
     fn with_pad_references(mut self) -> Self {
@@ -1867,17 +2027,46 @@ fn collect_edge_cuts(node: &Node, out: &mut Vec<(Point, Point)>) {
     if !matches!(layer, Some("Edge.Cuts")) {
         return;
     }
-    let (start, end) = match node.head() {
-        Some("gr_line") => (parse_point(node, "start"), parse_point(node, "end")),
-        Some("gr_rect") => {
-            let start = parse_point(node, "start");
-            let end = parse_point(node, "end");
-            (start, end)
+    match node.head() {
+        Some("gr_line") => {
+            if let (Some(start), Some(end)) = (parse_point(node, "start"), parse_point(node, "end"))
+            {
+                out.push((start, end));
+            }
         }
-        _ => (None, None),
-    };
-    if let (Some(start), Some(end)) = (start, end) {
-        out.push((start, end));
+        Some("gr_rect") => {
+            if let Some(corners) = rect_corners(node) {
+                // Four sides, not the diagonal. A rectangle's `start`/`end` are
+                // opposite corners, so reading it as one segment turns the
+                // board edge into a slash across the board.
+                for index in 0..corners.len() {
+                    out.push((corners[index], corners[(index + 1) % corners.len()]));
+                }
+            }
+        }
+        Some("gr_arc") => {
+            if let Some(points) = arc_vertices(node) {
+                for pair in points.windows(2) {
+                    out.push((pair[0], pair[1]));
+                }
+            }
+        }
+        Some("gr_circle") => {
+            if let Some(points) = circle_vertices(node) {
+                for pair in points.windows(2) {
+                    out.push((pair[0], pair[1]));
+                }
+            }
+        }
+        Some("gr_poly") => {
+            // `polygon_vertices` samples a rounded corner's `(arc …)` too.
+            if let Some(vertices) = polygon_vertices(node) {
+                for index in 0..vertices.len() {
+                    out.push((vertices[index], vertices[(index + 1) % vertices.len()]));
+                }
+            }
+        }
+        _ => {}
     }
 }
 
@@ -1970,6 +2159,46 @@ mod tests {
         // 1.6 x 0.8 mm roundrect, 20 um step: pinned from before the cap rose.
         let pad = pad_at_origin("roundrect", 1.6, 0.8, 0.0, 0.25);
         assert_eq!(pad.outline_points_nm(20_000.0).len(), 225);
+    }
+
+    #[test]
+    fn edge_cuts_reads_polygons_and_circles() {
+        let text = r#"(kicad_pcb (version 20240108)
+            (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+            (gr_poly (pts (xy 0 0) (xy 4 0) (xy 4 2) (xy 0 2)) (layer "Edge.Cuts"))
+            (gr_poly (pts (xy 20 0) (xy 24 0) (arc (start 24 0) (mid 25 1) (end 24 2)) (xy 20 2)) (layer "Edge.Cuts"))
+            (gr_circle (center 10 10) (end 12 10) (layer "Edge.Cuts"))
+        )"#;
+        let board = super::PcbBoard::parse(text).expect("the board parses");
+        // Four polygon sides plus the sampled circle.
+        assert!(board.edge_cuts.len() > 16, "{}", board.edge_cuts.len());
+        assert!(
+            board.edge_cuts.iter().any(|(a, b)| {
+                (a.x_mm(), a.y_mm()) == (0.0, 0.0) && (b.x_mm(), b.y_mm()) == (4.0, 0.0)
+            }),
+            "the polygon's first side is an edge"
+        );
+        assert!(
+            board.edge_cuts.iter().any(|(a, b)| {
+                (a.x_mm(), a.y_mm()) == (0.0, 2.0) && (b.x_mm(), b.y_mm()) == (0.0, 0.0)
+            }),
+            "the polygon closes back to its first corner"
+        );
+        assert!(
+            board
+                .edge_cuts
+                .iter()
+                .any(|(a, _)| a.x_mm() > 24.9 && a.y_mm() > 0.2),
+            "a rounded corner's arc is sampled, not cut as a chord: {:?}",
+            board.edge_cuts.len()
+        );
+        assert!(
+            board
+                .edge_cuts
+                .iter()
+                .any(|(a, _)| (a.x_mm() - 12.0).abs() < 0.05),
+            "the circle's far side is at 12 mm"
+        );
     }
 
     #[test]

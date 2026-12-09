@@ -1,0 +1,1983 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Import an existing KiCad project into Synth source.
+//!
+//! The inverse of the rest of this crate: instead of writing KiCad files, it
+//! reads a `.kicad_pcb` (and optionally a `.kicad_sch`) through the read-only
+//! reader in `synth-drc`, maps each footprint to a registry part, and writes a
+//! `.synth` project that a normal export turns back into the same board.
+//!
+//! One function, [`import_kicad_project`], is the whole import. The CLI
+//! command and the MCP tool are thin wrappers that resolve the registry and
+//! print or return the same [`ImportReport`]; neither holds import logic.
+
+mod rules;
+mod schematic;
+mod settings;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use synth_diagnostics::{Diagnostic, DiagnosticBuilder, Location, Severity, Span};
+use synth_drc::pcb_read::{Footprint, PcbBoard, StackupEntry};
+use synth_layout::sidecar::{
+    OverridePriority, OverrideSource, SIDECAR_SCHEMA_VERSION, SidecarLayout, SidecarPlacement,
+};
+
+/// Suffix of the import report written beside the source.
+pub const IMPORT_REPORT_SUFFIX: &str = ".import-report.json";
+
+/// Why an import could not start or could not finish.
+#[derive(Debug, thiserror::Error)]
+pub enum ProjectImportError {
+    /// The input is not a readable KiCad board. Never treated as an empty one.
+    #[error("E-SYNTH-KICAD-101: `{file}` is not a readable KiCad board: {detail}")]
+    NotABoard { file: String, detail: String },
+    /// The output directory already holds something. The import never
+    /// overwrites work.
+    #[error(
+        "E-SYNTH-KICAD-102: output directory `{dir}` is not empty; choose an empty directory or remove it first"
+    )]
+    OutputNotEmpty { dir: String },
+    #[error("E-SYNTH-KICAD-101: cannot write `{path}`: {detail}")]
+    Write { path: String, detail: String },
+}
+
+/// One imported component, as it was matched.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ImportedPart {
+    pub refdes: String,
+    pub part: String,
+    pub kind: String,
+    pub value: String,
+    pub footprint: String,
+    /// How the registry match was made: `lcsc`, `mpn`, `footprint_value`,
+    /// `footprint`, or `generated` for a part the import had to make.
+    pub matched_by: String,
+}
+
+/// One thing the import skipped or could not map exactly.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SkippedItem {
+    /// The object kind, e.g. `footprint`, `pad`, `stackup`.
+    pub what: String,
+    /// The object's name, when it has one.
+    pub name: String,
+    /// Why it was skipped and what it means for the result.
+    pub detail: String,
+}
+
+/// A Tier-2 part the import wrote for a footprint the registry does not know.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GeneratedPart {
+    pub part_id: String,
+    pub path: String,
+}
+
+/// A footprint the board carried itself, written out as a `.kicad_mod` beside
+/// its generated part so the export uses the board's own geometry.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WrittenFootprint {
+    /// The library id the generated part now names, `library:footprint`.
+    pub footprint: String,
+    pub path: String,
+}
+
+/// What one import did: files, parts, and everything it could not carry over.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ImportReport {
+    pub status: String,
+    /// The input board path.
+    pub board: String,
+    pub board_name: String,
+    pub layers: u32,
+    pub nets: usize,
+    /// The `.synth` source written.
+    pub source_path: String,
+    /// The placement sidecar written from the imported footprint positions.
+    pub placement_sidecar: String,
+    /// The import report itself.
+    pub report_path: String,
+    pub files_written: Vec<String>,
+    pub parts: Vec<ImportedPart>,
+    pub parts_matched: usize,
+    pub parts_generated: usize,
+    /// Rule areas imported as Synth keepouts.
+    pub keepouts: usize,
+    /// Net classes imported from the `.kicad_pro`, in file order.
+    pub netclasses: Vec<String>,
+    /// Whether the board's stackup was imported.
+    pub stackup: bool,
+    /// Net classes whose values a `.kicad_dru` rule overrode.
+    pub drc_rules: usize,
+    /// The schematic read, when one was given.
+    pub schematic: Option<String>,
+    /// Sheet group names, root first.
+    pub sheets: Vec<String>,
+    /// Why the source has no groups, when it has none.
+    pub no_groups_reason: Option<String>,
+    /// The Tier-2 part files this import had to make, one per unknown
+    /// footprint.
+    pub generated_parts: Vec<GeneratedPart>,
+    /// The board's own footprints, written as `.kicad_mod` files beside the
+    /// generated parts that name them.
+    pub written_footprints: Vec<WrittenFootprint>,
+    pub skipped: Vec<SkippedItem>,
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+impl ImportReport {
+    fn empty(board: &Path, board_name: &str) -> Self {
+        Self {
+            status: "imported".to_string(),
+            board: board.display().to_string(),
+            board_name: board_name.to_string(),
+            layers: 0,
+            nets: 0,
+            source_path: String::new(),
+            placement_sidecar: String::new(),
+            report_path: String::new(),
+            files_written: Vec::new(),
+            parts: Vec::new(),
+            parts_matched: 0,
+            parts_generated: 0,
+            keepouts: 0,
+            netclasses: Vec::new(),
+            stackup: false,
+            drc_rules: 0,
+            schematic: None,
+            sheets: Vec::new(),
+            no_groups_reason: None,
+            generated_parts: Vec::new(),
+            written_footprints: Vec::new(),
+            skipped: Vec::new(),
+            diagnostics: Vec::new(),
+        }
+    }
+
+    fn warn(&mut self, code: &str, what: &str, name: &str, detail: impl Into<String>) {
+        let board = self.board.clone();
+        self.warn_in(&board, code, what, name, detail);
+    }
+
+    /// The same, but the diagnostic points at the file the object lives in.
+    fn warn_in(
+        &mut self,
+        file: &str,
+        code: &str,
+        what: &str,
+        name: &str,
+        detail: impl Into<String>,
+    ) {
+        let detail = detail.into();
+        self.skipped.push(SkippedItem {
+            what: what.to_string(),
+            name: name.to_string(),
+            detail: detail.clone(),
+        });
+        self.diagnostics.push(
+            DiagnosticBuilder::new(code, Severity::Warning, detail)
+                .location(Location::from_span(file, Span::new(0, 0)))
+                .build(),
+        );
+    }
+}
+
+/// An import request. The surfaces resolve the registry; this owns the work.
+#[derive(Debug)]
+pub struct ProjectImportRequest<'a> {
+    pub board: &'a Path,
+    /// Optional schematic: adds sheet groups, symbol properties and
+    /// no-connects, and is checked against the board.
+    pub schematic: Option<&'a Path>,
+    pub out_dir: &'a Path,
+    pub registry: &'a synth_registry::Registry,
+    /// Where generated parts are written. Defaults to `SYNTH_USER_REGISTRY_DIR`
+    /// or, when that is unset, `<out>/parts`.
+    pub user_registry: Option<&'a Path>,
+}
+
+/// Import a KiCad board into a Synth project directory.
+///
+/// # Errors
+/// Returns [`ProjectImportError`] when the input is not a readable board, the
+/// output directory is not empty, or a part cannot be placed in the registry.
+pub fn import_kicad_project(
+    request: &ProjectImportRequest<'_>,
+) -> Result<ImportReport, ProjectImportError> {
+    let text =
+        std::fs::read_to_string(request.board).map_err(|e| ProjectImportError::NotABoard {
+            file: request.board.display().to_string(),
+            detail: e.to_string(),
+        })?;
+    let board = PcbBoard::parse(&text).map_err(|e| ProjectImportError::NotABoard {
+        file: request.board.display().to_string(),
+        detail: e.to_string(),
+    })?;
+    let stem = request
+        .board
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("board")
+        .to_string();
+    let board_name = stem.replace([' ', '-', '.'], "_");
+    let mut report = ImportReport::empty(request.board, &board_name);
+
+    let layers = board.copper_layers().len();
+    if layers == 0 {
+        return Err(ProjectImportError::NotABoard {
+            file: request.board.display().to_string(),
+            detail: "the board declares no copper layers".to_string(),
+        });
+    }
+    // A body with no footprints is what a truncated file and an unsupported
+    // format both look like. Importing it would write a project with nothing
+    // in it, which reads as success.
+    if board.footprints.is_empty() {
+        let legacy = text.contains("(module ");
+        return Err(ProjectImportError::NotABoard {
+            file: request.board.display().to_string(),
+            detail: if legacy {
+                "the board declares no footprints; it is a KiCad 5 `(module …)` board, which this reader does not support".to_string()
+            } else {
+                "the board declares no footprints; it is empty or truncated, not a project to import".to_string()
+            },
+        });
+    }
+    report.layers = u32::try_from(layers).unwrap_or(u32::MAX);
+
+    refuse_occupied(request.out_dir)?;
+    std::fs::create_dir_all(request.out_dir).map_err(|e| ProjectImportError::Write {
+        path: request.out_dir.display().to_string(),
+        detail: e.to_string(),
+    })?;
+
+    let generated_dir = generated_dir(request);
+    let mut matched = match_parts(&board, request.registry, &generated_dir, &mut report)?;
+    if let Some(schematic_path) = request.schematic {
+        let drawing = schematic::read(schematic_path, &mut report);
+        report.schematic = Some(schematic_path.display().to_string());
+        report.sheets.clone_from(&drawing.sheets);
+        reconcile(&mut matched, &drawing, &mut report);
+    } else {
+        report.no_groups_reason =
+            Some("no .kicad_sch was given, so the source has no sheet groups".to_string());
+    }
+    let outline = board_outline(&board, &mut report);
+    let stackup = import_stackup(&board, &mut report);
+    let mut net_classes = settings::read(request.board, &mut report);
+    rules::read(request.board).apply(&mut net_classes, &mut report);
+    report.netclasses = net_classes
+        .classes
+        .iter()
+        .map(|class| class.name.clone())
+        .collect();
+
+    let source = render_source(
+        &board,
+        &board_name,
+        &matched,
+        outline.as_ref(),
+        stackup.as_deref(),
+        &net_classes,
+        &mut report,
+    );
+    report.nets = matched.nets.len();
+
+    let source_path = request.out_dir.join(format!("{stem}.synth"));
+    write_file(&source_path, source.as_bytes())?;
+    report.source_path = source_path.display().to_string();
+    report.files_written.push(report.source_path.clone());
+
+    let sidecar_path = request
+        .out_dir
+        .join(format!("{stem}.placement.layout.toml"));
+    let sidecar = placement_sidecar(&board, outline.as_ref(), &mut report);
+    sidecar
+        .save_to_file_sorted(&sidecar_path)
+        .map_err(|e| ProjectImportError::Write {
+            path: sidecar_path.display().to_string(),
+            detail: e.to_string(),
+        })?;
+    report.placement_sidecar = sidecar_path.display().to_string();
+    report.files_written.push(report.placement_sidecar.clone());
+
+    report.report_path = request
+        .out_dir
+        .join(format!("{stem}{IMPORT_REPORT_SUFFIX}"))
+        .display()
+        .to_string();
+    report.files_written.push(report.report_path.clone());
+    let report_json =
+        serde_json::to_string_pretty(&report).map_err(|e| ProjectImportError::Write {
+            path: report.report_path.clone(),
+            detail: e.to_string(),
+        })?;
+    write_file(Path::new(&report.report_path), report_json.as_bytes())?;
+
+    Ok(report)
+}
+
+fn refuse_occupied(out_dir: &Path) -> Result<(), ProjectImportError> {
+    if !out_dir.exists() {
+        return Ok(());
+    }
+    if !out_dir.is_dir() {
+        return Err(ProjectImportError::OutputNotEmpty {
+            dir: out_dir.display().to_string(),
+        });
+    }
+    let occupied = std::fs::read_dir(out_dir)
+        .map_err(|e| ProjectImportError::Write {
+            path: out_dir.display().to_string(),
+            detail: e.to_string(),
+        })?
+        .next()
+        .is_some();
+    if occupied {
+        return Err(ProjectImportError::OutputNotEmpty {
+            dir: out_dir.display().to_string(),
+        });
+    }
+    Ok(())
+}
+
+fn write_file(path: &Path, bytes: &[u8]) -> Result<(), ProjectImportError> {
+    std::fs::write(path, bytes).map_err(|e| ProjectImportError::Write {
+        path: path.display().to_string(),
+        detail: e.to_string(),
+    })
+}
+
+/// The parts and pad-to-net binding the source will be written from.
+struct MatchedBoard<'a> {
+    /// The parts to write, in board order.
+    parts: Vec<MatchedPart<'a>>,
+    /// `net name -> [(refdes, pin name)]`, sorted.
+    nets: BTreeMap<String, Vec<(String, String)>>,
+    /// Nets the schematic drives through a power symbol.
+    power_nets: BTreeSet<String>,
+    /// `REFDES.PIN` the schematic marks no-connect.
+    no_connects: Vec<String>,
+}
+
+struct MatchedPart<'a> {
+    footprint: &'a Footprint,
+    /// `None` for a part this import made for an unknown footprint.
+    part: Option<&'a synth_registry::Part>,
+    part_id: String,
+    kind: String,
+    /// Pad number to the pin name the source writes.
+    pin_names: BTreeMap<String, String>,
+    lcsc_pn: Option<String>,
+    mpn: Option<String>,
+    /// The sheet group this component belongs to, when a schematic was read.
+    sheet: Option<String>,
+}
+
+/// Where generated parts are written: the caller's Tier-2 directory, the
+/// configured one, or a `parts` directory inside the imported project so the
+/// project stays self-contained.
+fn generated_dir(request: &ProjectImportRequest<'_>) -> PathBuf {
+    request
+        .user_registry
+        .map(Path::to_path_buf)
+        .or_else(synth_registry::user_registry_dir)
+        .unwrap_or_else(|| request.out_dir.join("parts"))
+}
+
+fn match_parts<'a>(
+    board: &'a PcbBoard,
+    registry: &'a synth_registry::Registry,
+    generated_dir: &Path,
+    report: &mut ImportReport,
+) -> Result<MatchedBoard<'a>, ProjectImportError> {
+    let mut matched = MatchedBoard {
+        parts: Vec::new(),
+        nets: BTreeMap::new(),
+        power_nets: BTreeSet::new(),
+        no_connects: Vec::new(),
+    };
+    let mut seen_refdes: BTreeSet<String> = BTreeSet::new();
+    let mut copied_footprints: BTreeMap<String, String> = BTreeMap::new();
+    let mut copy_differs: BTreeMap<String, bool> = BTreeMap::new();
+    let mut generated: Vec<Generated> = Vec::new();
+
+    for footprint in &board.footprints {
+        let refdes = footprint.reference.trim().to_string();
+        if refdes.is_empty() {
+            report.warn(
+                "W-SYNTH-KICAD-103",
+                "footprint",
+                &footprint.lib_id,
+                "footprint has no Reference property; it was not imported",
+            );
+            continue;
+        }
+        if !is_identifier(&refdes) {
+            report.warn(
+                "W-SYNTH-KICAD-103",
+                "footprint",
+                &refdes,
+                format!(
+                    "reference `{refdes}` is not a valid Synth identifier; it was not imported"
+                ),
+            );
+            continue;
+        }
+        if !seen_refdes.insert(refdes.clone()) {
+            report.warn(
+                "W-SYNTH-KICAD-103",
+                "footprint",
+                &refdes,
+                "duplicate reference designator; only the first footprint was imported",
+            );
+            continue;
+        }
+        if footprint.dnp {
+            report.warn(
+                "W-SYNTH-KICAD-103",
+                "footprint",
+                &refdes,
+                "the footprint is marked do-not-populate (dnp); Synth has no such attribute, so the part is imported as a populated one",
+            );
+        }
+
+        // Decided once per footprint id, on its first instance, like the copy.
+        let match_result = find_part(footprint, registry).filter(|(_, how)| {
+            !(matches!(*how, "footprint" | "footprint_value")
+                && *copy_differs
+                    .entry(footprint.lib_id.clone())
+                    .or_insert_with(|| board_copy_differs(footprint, generated_dir)))
+        });
+        let (part, part_id, kind, matched_by) = if let Some((part, how)) = match_result {
+            (
+                Some(part),
+                part.id.as_str().to_string(),
+                part.kind.clone(),
+                how.to_string(),
+            )
+        } else {
+            let pins = footprint_pins(footprint, report);
+            // Every instance of one footprint id shares the first instance's
+            // copy, as KiCad's own library would: instances differ only in
+            // their reference text and how their turn is written.
+            let footprint_id = if let Some(copied) = copied_footprints.get(&footprint.lib_id) {
+                copied.clone()
+            } else {
+                let copied = copy_board_footprint(footprint, generated_dir, report);
+                copied_footprints.insert(footprint.lib_id.clone(), copied.clone());
+                copied
+            };
+            let (id, written) = generated_id(
+                footprint,
+                &footprint_id,
+                &pins,
+                registry,
+                &generated,
+                generated_dir,
+            )?;
+            if let Some((path, wrote)) = written {
+                report.generated_parts.push(GeneratedPart {
+                    part_id: id.clone(),
+                    path: path.display().to_string(),
+                });
+                if wrote {
+                    report.files_written.push(path.display().to_string());
+                }
+            }
+            generated.push(Generated {
+                id: id.clone(),
+                footprint: footprint_id.clone(),
+                pins,
+            });
+            report.parts_generated += 1;
+            (None, id, infer_kind(&footprint_id), "generated".to_string())
+        };
+        if part.is_some() {
+            report.parts_matched += 1;
+        }
+        report.parts.push(ImportedPart {
+            refdes: refdes.clone(),
+            part: part_id.clone(),
+            kind: kind.clone(),
+            value: footprint.value.clone(),
+            footprint: footprint.lib_id.clone(),
+            matched_by: matched_by.clone(),
+        });
+
+        // Pad number to pin name. A registry part names its pins; a generated
+        // part names each pin after its pad number. Two pads with the same
+        // number are one electrical pin.
+        let mut number_to_name: BTreeMap<String, String> = BTreeMap::new();
+        if let Some(part) = part {
+            for pin in &part.pins {
+                number_to_name
+                    .entry(pin.number.0.clone())
+                    .or_insert_with(|| pin.name.clone());
+            }
+        } else if let Some(entry) = generated.last() {
+            for pin in &entry.pins {
+                number_to_name.insert(pin.number.clone(), pin.name.clone());
+            }
+        }
+        let mut missing: BTreeSet<String> = BTreeSet::new();
+        for pad in &footprint.pads {
+            let Some(net) = pad.net_name.as_deref().filter(|n| !n.is_empty()) else {
+                continue;
+            };
+            let Some(pin_name) = number_to_name.get(&pad.number) else {
+                missing.insert(pad.number.clone());
+                continue;
+            };
+            if !is_identifier(pin_name) {
+                missing.insert(pad.number.clone());
+                continue;
+            }
+            matched
+                .nets
+                .entry(net.to_string())
+                .or_default()
+                .push((refdes.clone(), pin_name.clone()));
+        }
+        for number in missing {
+            report.warn(
+                "W-SYNTH-KICAD-103",
+                "pad",
+                &format!("{refdes}.{number}"),
+                format!(
+                    "`{}` pad `{number}` is not a pin of part `{part_id}`; its net was not imported",
+                    footprint.lib_id
+                ),
+            );
+        }
+        matched.parts.push(MatchedPart {
+            footprint,
+            part,
+            part_id,
+            kind,
+            pin_names: number_to_name,
+            lcsc_pn: property_any(footprint, &["LCSC", "LCSC Part", "LCSC Part #"]),
+            mpn: property_any(footprint, &["MPN", "Manufacturer Part Number"]),
+            sheet: None,
+        });
+    }
+
+    for endpoints in matched.nets.values_mut() {
+        endpoints.sort();
+        endpoints.dedup();
+    }
+    Ok(matched)
+}
+
+/// A generated part already planned by this import.
+struct Generated {
+    id: String,
+    footprint: String,
+    pins: Vec<GeneratedPin>,
+}
+
+/// One generated pin: its raw pad number and the identifier the source uses.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct GeneratedPin {
+    name: String,
+    number: String,
+}
+
+/// The unique pads a generated part declares as pins, in number order.
+///
+/// The pin *name* is the pad number when the language accepts it as an
+/// identifier (`A1`, `EP`), and `p<number>` otherwise (`1` becomes `p1`):
+/// a `.synth` endpoint cannot start with a digit. The pin *number* stays the
+/// raw pad number, so the exporter binds the net to the right pad.
+fn footprint_pins(footprint: &Footprint, report: &mut ImportReport) -> Vec<GeneratedPin> {
+    let mut numbers: Vec<String> = Vec::new();
+    for pad in &footprint.pads {
+        if pad.number.is_empty() {
+            report.warn(
+                "W-SYNTH-KICAD-103",
+                "pad",
+                &footprint.reference,
+                "a pad with no number was skipped; it has no pin to connect",
+            );
+        } else if !numbers.contains(&pad.number) {
+            numbers.push(pad.number.clone());
+        }
+    }
+    numbers.sort();
+    let mut pins: Vec<GeneratedPin> = Vec::new();
+    for number in numbers {
+        let mut name = if is_identifier(&number) {
+            number.clone()
+        } else {
+            format!("p{}", sanitize_id(&number))
+        };
+        let mut suffix = 2_u32;
+        while pins.iter().any(|pin| pin.name == name) {
+            name = format!("p{}_{suffix}", sanitize_id(&number));
+            suffix += 1;
+        }
+        pins.push(GeneratedPin { name, number });
+    }
+    pins
+}
+
+/// The id and file for a generated part, or `None` when this import already
+/// wrote one with the same footprint and pins.
+///
+/// `lib_id` is the footprint the part names: the board's own id when KiCad
+/// carries it, the copy's id when the board does.
+fn generated_id(
+    footprint: &Footprint,
+    lib_id: &str,
+    pins: &[GeneratedPin],
+    registry: &synth_registry::Registry,
+    planned: &[Generated],
+    dir: &Path,
+) -> Result<(String, Option<(PathBuf, bool)>), ProjectImportError> {
+    if let Some(existing) = planned
+        .iter()
+        .find(|entry| entry.footprint.eq_ignore_ascii_case(lib_id) && entry.pins == pins)
+    {
+        return Ok((existing.id.clone(), None));
+    }
+    let base = format!("imported_{}", sanitize_id(&footprint.lib_id));
+    let mut candidate = base.clone();
+    let mut suffix = 2_u32;
+    loop {
+        let path = dir.join(format!("{candidate}.synth.toml"));
+        let toml = generated_part_toml(&candidate, &infer_kind(lib_id), lib_id, pins);
+        // A file this import would write byte-for-byte is the same part, so a
+        // second import of the same board reuses it instead of adding `_2`,
+        // `_3`, … to the registry. The registry already holding this id is
+        // that same file, so it is not a conflict.
+        let reusable_file =
+            path.exists() && std::fs::read_to_string(&path).is_ok_and(|text| text == toml);
+        if reusable_file {
+            return Ok((candidate, Some((path, false))));
+        }
+        let taken = registry.lookup(&candidate).is_some()
+            || planned.iter().any(|entry| entry.id == candidate);
+        if !taken && !path.exists() {
+            std::fs::create_dir_all(dir).map_err(|e| ProjectImportError::Write {
+                path: dir.display().to_string(),
+                detail: e.to_string(),
+            })?;
+            write_file(&path, toml.as_bytes())?;
+            return Ok((candidate, Some((path, true))));
+        }
+        candidate = format!("{base}_{suffix}");
+        suffix += 1;
+    }
+}
+
+/// True when KiCad's own footprint library carries `lib_id`.
+///
+/// A copy this import wrote earlier does not count: the board's copy is the
+/// authority, so an edited board writes its own (numbered) copy instead of
+/// resolving to a stale one.
+fn footprint_in_kicad_library(lib_id: &str) -> bool {
+    synth_layout::kicad_footprint_loader::bundled_footprint_exists(lib_id)
+}
+
+/// Write the board's embedded copy of a footprint the KiCad library does not
+/// carry, and return the library id the generated part must name.
+///
+/// The board stores a footprint in the board's frame, which is not what the
+/// library holds: a bottom-side part's pads are mirrored and on the back
+/// layers, and a pad's angle is the library's angle turned by the instance
+/// (added on the front, subtracted on the back). `flip_footprint_body` and
+/// `add_footprint_angle_to_pads` are the exporter's inverse, so putting the
+/// text through them here makes the exported board reproduce the pads the
+/// board had. A copy that cannot be written is the only case that raises
+/// W-SYNTH-KICAD-106: the part is still generated, and the export refuses it
+/// later rather than guessing its pads.
+fn copy_board_footprint(
+    footprint: &Footprint,
+    user_registry: &Path,
+    report: &mut ImportReport,
+) -> String {
+    if footprint_in_kicad_library(&footprint.lib_id) {
+        return footprint.lib_id.clone();
+    }
+    let (library, base) = footprint_copy_id(&footprint.lib_id);
+    let dir = footprint_copy_dir(user_registry).join(format!("{library}.pretty"));
+    let refuse = |report: &mut ImportReport, lib_id: String, detail: String| {
+        report.warn("W-SYNTH-KICAD-106", "footprint", &footprint.lib_id, detail);
+        lib_id
+    };
+    // The user registry is shared by every import, and `safe_component` maps
+    // different ids (`a/b`, `a:b`, `a_b`) to one file name. So a file that is
+    // already there is reused only when this import would write it
+    // byte-for-byte; any other content belongs to another board (or an
+    // earlier revision of this one) and takes the next numbered name, so an
+    // earlier project's pads never change under it.
+    let mut name = base.clone();
+    let mut suffix = 2_u32;
+    let (lib_id, path, text) = loop {
+        let lib_id = format!("{library}:{name}");
+        let path = dir.join(format!("{name}.kicad_mod"));
+        let Some(text) = footprint_module(footprint, &name) else {
+            return refuse(
+                report,
+                lib_id,
+                "the board carries no footprint definition this import can write; export will refuse the generated part until the .kicad_mod is supplied".to_string(),
+            );
+        };
+        match std::fs::read_to_string(&path) {
+            Ok(existing) if existing == text => break (lib_id, path, None),
+            Ok(_) => {
+                name = format!("{base}_{suffix}");
+                suffix += 1;
+            }
+            // Missing, or unreadable: try to write it, and report a failure.
+            Err(_) => break (lib_id, path, Some(text)),
+        }
+    };
+    if let Some(text) = text {
+        if let Err(error) =
+            std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&path, &text))
+        {
+            return refuse(
+                report,
+                lib_id,
+                format!(
+                    "the board's copy of the footprint could not be written to `{}`: {error}; export will refuse the generated part until the .kicad_mod is supplied",
+                    path.display()
+                ),
+            );
+        }
+        report.files_written.push(path.display().to_string());
+    }
+    if !report
+        .written_footprints
+        .iter()
+        .any(|written| Path::new(&written.path) == path)
+    {
+        report.written_footprints.push(WrittenFootprint {
+            footprint: lib_id.clone(),
+            path: path.display().to_string(),
+        });
+    }
+    lib_id
+}
+
+/// True when the user registry already holds a copy of this board-local
+/// footprint id whose pads are not this board's.
+///
+/// Another board (or an earlier revision of this one) wrote that copy, and the
+/// part generated with it names it. Matching that part by footprint alone
+/// would put the other board's pads under this board's copper, so the match
+/// is refused and this board gets its own copy and part.
+fn board_copy_differs(footprint: &Footprint, user_registry: &Path) -> bool {
+    if footprint_in_kicad_library(&footprint.lib_id) {
+        return false;
+    }
+    let (library, name) = footprint_copy_id(&footprint.lib_id);
+    let path = footprint_copy_dir(user_registry)
+        .join(format!("{library}.pretty"))
+        .join(format!("{name}.kicad_mod"));
+    let Ok(existing) = std::fs::read_to_string(&path) else {
+        return false;
+    };
+    footprint_module(footprint, &name).is_some_and(|text| text != existing)
+}
+
+/// Where a generated part's own footprint copy goes: the `footprints`
+/// directory of the user registry, the same place `synth part import` writes
+/// one, so export resolves both the same way.
+fn footprint_copy_dir(user_registry: &Path) -> PathBuf {
+    user_registry.join("footprints")
+}
+
+/// The library id and file name a board's footprint is written under.
+///
+/// Both halves of a lib id become path components, so each is reduced to
+/// letters, digits and underscores: a hostile id (`../../etc/passwd`), one too
+/// long for a file name, or one carrying a quote cannot escape the registry or
+/// break the file. The part names the reduced id, so the export resolves the
+/// copy like any other footprint.
+fn footprint_copy_id(lib_id: &str) -> (String, String) {
+    let (library, name) = lib_id.split_once(':').unwrap_or(("imported", lib_id));
+    (
+        safe_component(library, "library"),
+        safe_component(name, "footprint"),
+    )
+}
+
+/// One path component from untrusted text.
+///
+/// `-` and `.` are ordinary in a KiCad name (`LED_D5.0mm`), so they stay; a
+/// path separator, a quote, a control character or anything else becomes `_`.
+/// A name that would still be a directory step (`.`, `..`) or would exceed a
+/// file name falls back to `fallback`.
+fn safe_component(text: &str, fallback: &str) -> String {
+    // Most filesystems cap a name at 255 bytes, and `.pretty`/`.kicad_mod`
+    // take some of that; 80 leaves room for the registry's own layout.
+    const LIMIT: usize = 80;
+    let mut out = String::with_capacity(text.len());
+    for character in text.chars() {
+        if character.is_ascii_alphanumeric() || matches!(character, '_' | '-' | '.') {
+            out.push(character);
+        } else if !out.ends_with('_') {
+            out.push('_');
+        }
+    }
+    let out = out.trim_matches('_').to_string();
+    let out = if out.len() > LIMIT {
+        out[..LIMIT]
+            .trim_end_matches('.')
+            .trim_end_matches('_')
+            .to_string()
+    } else {
+        out
+    };
+    if out.is_empty() || out == "." || out == ".." {
+        fallback.to_string()
+    } else {
+        out
+    }
+}
+
+/// The `.kicad_mod` text for a board's embedded footprint.
+fn footprint_module(footprint: &Footprint, name: &str) -> Option<String> {
+    if !footprint.source.trim_start().starts_with("(footprint") {
+        return None;
+    }
+    let body = crate::pcb::strip_footprint_head(&footprint.source);
+    let body = strip_instance_placement(&body)?;
+    // Put the body back in the footprint's own frame, the inverse of what the
+    // exporter does: mirror it to the front for a bottom-side part, and undo
+    // the footprint's turn on every pad angle (KiCad writes a pad's absolute
+    // orientation). A back-side part's instance angle is the negated one, so
+    // its turn is added rather than subtracted.
+    let (body, turn) = if footprint.layer.starts_with('B') {
+        (
+            crate::pcb::flip_footprint_body(&body),
+            footprint.rotation_deg,
+        )
+    } else {
+        (body, -footprint.rotation_deg)
+    };
+    let body = crate::pcb::add_footprint_angle_to_pads(&body, turn);
+    let body = strip_pad_nets(&body)?;
+    Some(format!(
+        "(footprint \"{}\"\n\t(version 20240108)\n\t(generator \"synth-import-kicad\")\n{}\n)\n",
+        escape(name),
+        body.trim_end()
+    ))
+}
+
+/// The end offset of the list that opens at `start` (one past its `)`),
+/// ignoring parentheses inside a quoted string.
+fn list_end(text: &str, start: usize) -> Option<usize> {
+    if text.as_bytes().get(start) != Some(&b'(') {
+        return None;
+    }
+    let bytes = text.as_bytes();
+    let mut depth = 0_i32;
+    let mut quoted = false;
+    let mut i = start;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' if quoted => i += 1,
+            b'"' => quoted = !quoted,
+            b'(' if !quoted => depth += 1,
+            b')' if !quoted => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(i + 1);
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    None
+}
+
+/// `text` with every top-level child list whose head is in `heads` dropped.
+fn without_children(text: &str, heads: &[&str]) -> Option<String> {
+    let mut out = String::with_capacity(text.len());
+    let mut pos = 0;
+    while pos < text.len() {
+        let rest = text[pos..].trim_start();
+        let gap = text[pos..].len() - rest.len();
+        out.push_str(&text[pos..pos + gap]);
+        pos += gap;
+        if pos >= text.len() {
+            break;
+        }
+        let end = list_end(text, pos)?;
+        let head = text[pos + 1..]
+            .trim_start()
+            .split(|c: char| c.is_whitespace() || c == '(' || c == ')')
+            .next()
+            .unwrap_or("");
+        if !heads.contains(&head) {
+            out.push_str(&text[pos..end]);
+        }
+        pos = end;
+    }
+    Some(out)
+}
+
+/// Remove what belongs to the board's instance rather than the footprint's
+/// definition: where it was placed, its uuid on that board, and whether the
+/// board locked it.
+fn strip_instance_placement(body: &str) -> Option<String> {
+    without_children(body, &["at", "uuid", "locked"])
+}
+
+/// Remove every pad's `(net …)`: a library footprint carries none, and the
+/// exporter stamps the nets the design has rather than the ones the board had.
+fn strip_pad_nets(body: &str) -> Option<String> {
+    let mut out = String::with_capacity(body.len());
+    let mut pos = 0;
+    while let Some(rel) = body[pos..].find("(pad ") {
+        let start = pos + rel;
+        let end = list_end(body, start)?;
+        out.push_str(&body[pos..start]);
+        out.push_str(&without_children(&body[start..end], &["net"])?);
+        pos = end;
+    }
+    out.push_str(&body[pos..]);
+    Some(out)
+}
+
+fn sanitize_id(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for character in text.chars() {
+        let character = character.to_ascii_lowercase();
+        if character.is_ascii_alphanumeric() {
+            out.push(character);
+        } else if !out.ends_with('_') {
+            out.push('_');
+        }
+    }
+    out.trim_matches('_').to_string()
+}
+
+/// Conservative kind from the footprint's library and name.
+fn infer_kind(footprint: &str) -> String {
+    let lower = footprint.to_ascii_lowercase();
+    let kind = if lower.contains("mountinghole") || lower.contains("mounting_hole") {
+        "mounting_hole"
+    } else if lower.contains("pinheader") || lower.contains("connector") || lower.contains("usb") {
+        "connector"
+    } else if lower.contains("capacitor") {
+        "capacitor"
+    } else if lower.contains("resistor") {
+        "resistor"
+    } else if lower.contains("inductor") {
+        "inductor"
+    } else if lower.contains("led") {
+        "led"
+    } else if lower.contains("diode") {
+        "diode"
+    } else if lower.contains("crystal") {
+        "crystal"
+    } else if lower.contains("switch") || lower.contains("button") {
+        "switch"
+    } else if lower.contains("fuse") {
+        "fuse"
+    } else if lower.contains("relay") {
+        "relay"
+    } else {
+        "ic"
+    };
+    kind.to_string()
+}
+
+/// A generated part in the Tier-2 registry shape: pins named by pad number,
+/// `provenance.source = imported`, no reviewer. It names the KiCad footprint
+/// rather than a symbol, because a board carries no symbol.
+fn generated_part_toml(id: &str, kind: &str, footprint: &str, pins: &[GeneratedPin]) -> String {
+    let mut out = String::new();
+    let _ = writeln!(out, "id = \"{id}\"");
+    let _ = writeln!(out, "kind = \"{kind}\"");
+    let _ = writeln!(
+        out,
+        "description = \"Imported from KiCad footprint {}; pins are named by pad number and are unverified until reviewed\"",
+        toml_string(footprint)
+    );
+    let _ = writeln!(out, "kicad_footprint = \"{}\"", toml_string(footprint));
+    let _ = writeln!(out);
+    let _ = writeln!(out, "[provenance]");
+    let _ = writeln!(out, "source = \"imported\"");
+    let _ = writeln!(out, "generator = \"synth-import-kicad 0.1\"");
+    let _ = writeln!(out, "reviewed_by = \"\"");
+    for pin in pins {
+        let _ = writeln!(out);
+        let _ = writeln!(out, "[[pins]]");
+        let _ = writeln!(out, "name = \"{}\"", toml_string(&pin.name));
+        let _ = writeln!(out, "number = \"{}\"", toml_string(&pin.number));
+        let _ = writeln!(out, "electrical_type = \"passive\"");
+    }
+    out
+}
+
+/// A value safe inside a TOML basic string. `escape` alone leaves a control
+/// character raw, which can end the string or make the file unparseable, so a
+/// hostile footprint id could write fields of its own.
+fn toml_string(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for character in text.chars() {
+        match character {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            character if character.is_control() => {
+                let _ = write!(out, "\\u{:04X}", u32::from(character));
+            }
+            character => out.push(character),
+        }
+    }
+    out
+}
+
+/// Match a footprint to a registry part by LCSC, MPN, part id plus footprint,
+/// then footprint alone.
+fn find_part<'a>(
+    footprint: &Footprint,
+    registry: &'a synth_registry::Registry,
+) -> Option<(&'a synth_registry::Part, &'static str)> {
+    if let Some(code) = property_any(footprint, &["LCSC", "LCSC Part", "LCSC Part #"])
+        && let Some(part) = find_by(registry, |p| {
+            p.lcsc_pn
+                .as_deref()
+                .is_some_and(|v| v.eq_ignore_ascii_case(&code))
+        })
+    {
+        return Some((part, "lcsc"));
+    }
+    if let Some(mpn) = property_any(footprint, &["MPN", "Manufacturer Part Number"])
+        && let Some(part) = find_by(registry, |p| {
+            p.mpn
+                .as_deref()
+                .is_some_and(|v| v.eq_ignore_ascii_case(&mpn))
+        })
+    {
+        return Some((part, "mpn"));
+    }
+    // The Synth exporter writes the source value into the Value property, and
+    // a source that names no value leaves the part id there. That makes
+    // "footprint plus value" an exact key for a Synth-made board.
+    if let Some(part) = registry.lookup(footprint.value.trim())
+        && part
+            .kicad_footprint
+            .as_deref()
+            .is_some_and(|f| f.eq_ignore_ascii_case(&footprint.lib_id))
+    {
+        return Some((part, "footprint_value"));
+    }
+    let candidates: Vec<&synth_registry::Part> = registry
+        .iter()
+        .filter(|(_, p)| {
+            p.kicad_footprint
+                .as_deref()
+                .is_some_and(|f| f.eq_ignore_ascii_case(&footprint.lib_id))
+        })
+        .map(|(_, p)| p)
+        .collect();
+    if candidates.len() == 1 {
+        return Some((candidates[0], "footprint"));
+    }
+    None
+}
+
+fn find_by(
+    registry: &synth_registry::Registry,
+    predicate: impl Fn(&synth_registry::Part) -> bool,
+) -> Option<&synth_registry::Part> {
+    let mut candidates: Vec<&synth_registry::Part> = registry
+        .iter()
+        .filter(|(_, part)| predicate(part))
+        .map(|(_, part)| part)
+        .collect();
+    candidates.sort_by(|a, b| a.id.as_str().cmp(b.id.as_str()));
+    candidates.first().copied()
+}
+
+fn property_any(footprint: &Footprint, names: &[&str]) -> Option<String> {
+    names.iter().find_map(|name| {
+        footprint
+            .properties
+            .get(*name)
+            .map(|v| v.trim())
+            .filter(|v| !v.is_empty())
+            .map(ToString::to_string)
+    })
+}
+
+/// Fold the schematic into the board import: sheet groups, symbol
+/// properties, no-connects, power nets, and every disagreement reported.
+fn reconcile(
+    matched: &mut MatchedBoard<'_>,
+    drawing: &schematic::Schematic,
+    report: &mut ImportReport,
+) {
+    let board_refs: BTreeSet<String> = matched
+        .parts
+        .iter()
+        .map(|part| part.footprint.reference.trim().to_string())
+        .collect();
+    for part in &mut matched.parts {
+        let refdes = part.footprint.reference.trim().to_string();
+        if let Some(symbol) = drawing.symbols.get(&refdes) {
+            part.sheet = Some(symbol.sheet.clone());
+            if let Some(mpn) = symbol.mpn.as_deref().filter(|mpn| !mpn.is_empty()) {
+                part.mpn = Some(mpn.to_string());
+            }
+            if let Some(lcsc) = symbol.lcsc.as_deref().filter(|lcsc| !lcsc.is_empty()) {
+                part.lcsc_pn = Some(lcsc.to_string());
+            }
+            if let Some(footprint) = symbol
+                .footprint
+                .as_deref()
+                .filter(|footprint| !footprint.is_empty())
+                && !footprint.eq_ignore_ascii_case(&part.footprint.lib_id)
+            {
+                report.warn_in(
+                    &drawing.file,
+                    "W-SYNTH-KICAD-104",
+                    "schematic",
+                    &refdes,
+                    format!(
+                        "the schematic gives footprint `{footprint}` but the board has `{}`; the board wins",
+                        part.footprint.lib_id
+                    ),
+                );
+            }
+        } else {
+            part.sheet = Some("not in schematic".to_string());
+            report.warn(
+                "W-SYNTH-KICAD-104",
+                "schematic",
+                &refdes,
+                "the component is on the board but not in the schematic; it is grouped under `not in schematic`",
+            );
+        }
+    }
+    for refdes in drawing.symbols.keys() {
+        if !board_refs.contains(refdes) {
+            report.warn_in(
+                &drawing.file,
+                "W-SYNTH-KICAD-104",
+                "schematic",
+                refdes,
+                "the symbol is in the schematic but not on the board; it was not merged",
+            );
+        }
+    }
+    matched.power_nets.clone_from(&drawing.power_nets);
+    for (refdes, number) in &drawing.no_connects {
+        let Some(part) = matched
+            .parts
+            .iter()
+            .find(|part| part.footprint.reference.trim() == refdes)
+        else {
+            report.warn_in(
+                &drawing.file,
+                "W-SYNTH-KICAD-104",
+                "schematic",
+                refdes,
+                format!("a no-connect names `{refdes}`, which is not on the board"),
+            );
+            continue;
+        };
+        match part.pin_names.get(number).filter(|pin| is_identifier(pin)) {
+            Some(pin) => matched.no_connects.push(format!("{refdes}.{pin}")),
+            None => report.warn_in(
+                &drawing.file,
+                "W-SYNTH-KICAD-104",
+                "schematic",
+                refdes,
+                format!("a no-connect is on pad `{number}`, which is not an imported pin"),
+            ),
+        }
+    }
+    matched.no_connects.sort();
+    matched.no_connects.dedup();
+}
+
+/// The board's stackup, when Synth can express it: 2, 4 or 6 alternating
+/// copper and dielectric layers, each with a thickness, and every dielectric
+/// with a dielectric constant. Anything else is reported and left out rather
+/// than approximated, because a wrong stackup feeds the SI rules.
+fn import_stackup(board: &PcbBoard, report: &mut ImportReport) -> Option<Vec<StackupEntry>> {
+    let board_name = report.board_name.clone();
+    let Some(entries) = board.stackup.as_ref() else {
+        report.warn(
+            "W-SYNTH-KICAD-103",
+            "stackup",
+            &board_name,
+            "the board declares no stackup; the exporter's default thickness applies",
+        );
+        return None;
+    };
+    let copper = entries
+        .iter()
+        .filter(|entry| matches!(entry, StackupEntry::Copper { .. }))
+        .count();
+    if !matches!(copper, 2 | 4 | 6) {
+        report.warn(
+            "W-SYNTH-KICAD-103",
+            "stackup",
+            &board_name,
+            format!(
+                "Synth stackups cover 2, 4 or 6 copper layers; this board has {copper}, so its stackup was not imported"
+            ),
+        );
+        return None;
+    }
+    let starts_and_ends_with_copper = matches!(entries.first(), Some(StackupEntry::Copper { .. }))
+        && matches!(entries.last(), Some(StackupEntry::Copper { .. }));
+    let alternates = entries.windows(2).all(|pair| {
+        matches!(
+            (&pair[0], &pair[1]),
+            (StackupEntry::Copper { .. }, StackupEntry::Insulator { .. })
+                | (StackupEntry::Insulator { .. }, StackupEntry::Copper { .. })
+        )
+    });
+    if !starts_and_ends_with_copper || !alternates {
+        report.warn(
+            "W-SYNTH-KICAD-103",
+            "stackup",
+            &board_name,
+            "the stackup does not alternate copper and dielectric layers from the top copper to the bottom; it was not imported",
+        );
+        return None;
+    }
+    for (index, entry) in entries.iter().enumerate() {
+        match entry {
+            StackupEntry::Copper { thickness_nm } if *thickness_nm > 0 => {}
+            StackupEntry::Insulator {
+                thickness_nm,
+                er: Some(er),
+                ..
+            } if *thickness_nm > 0 && er.is_finite() && *er > 0.0 => {}
+            _ => {
+                report.warn(
+                    "W-SYNTH-KICAD-103",
+                    "stackup",
+                    &board_name,
+                    format!(
+                        "stackup layer {} has no usable thickness or dielectric constant; the stackup was not imported",
+                        index + 1
+                    ),
+                );
+                return None;
+            }
+        }
+    }
+    if entries.iter().any(|entry| {
+        matches!(
+            entry,
+            StackupEntry::Insulator {
+                loss_tangent: Some(_),
+                ..
+            }
+        )
+    }) {
+        report.warn(
+            "W-SYNTH-KICAD-103",
+            "stackup",
+            &board_name,
+            "loss tangent is not part of Synth's stackup model; it was not imported",
+        );
+    }
+    report.stackup = true;
+    Some(entries.clone())
+}
+
+fn render_source(
+    board: &PcbBoard,
+    board_name: &str,
+    matched: &MatchedBoard<'_>,
+    outline: Option<&BoardOutline>,
+    stackup: Option<&[StackupEntry]>,
+    net_classes: &settings::NetClasses,
+    report: &mut ImportReport,
+) -> String {
+    let mut out = String::new();
+    let _ = writeln!(
+        out,
+        "// Imported from `{}` by `synth import kicad`.",
+        report.board
+    );
+    let _ = writeln!(
+        out,
+        "// {} components, {} nets. The import report names everything it could not carry across.",
+        matched.parts.len(),
+        matched.nets.len()
+    );
+    let _ = writeln!(out, "board \"{board_name}\" {{");
+    let _ = writeln!(out, "  layers {}", report.layers);
+    if let Some(outline) = outline {
+        match outline.rectangle {
+            Some((width, height)) if layout_fits(width, height, matched) => {
+                // The frame keeps the placer from compacting the pinned sidecar
+                // positions. The edge inset is the placer's: a part whose
+                // courtyard comes closer than it would be rejected against a
+                // declared outline, so such a board declares none.
+                let _ = writeln!(
+                    out,
+                    "  outline {}mm x {}mm reason \"imported from KiCad\"",
+                    trim_mm(width),
+                    trim_mm(height)
+                );
+            }
+            Some(_) => report.warn(
+                "W-SYNTH-KICAD-103",
+                "outline",
+                board_name,
+                "parts sit inside the placer's edge inset, so the source declares no `outline`; the exact outline is in the placement sidecar and the placer may compact the imported positions",
+            ),
+            None => report.warn(
+                "W-SYNTH-KICAD-103",
+                "outline",
+                board_name,
+                "the board outline is not a rectangle at the origin; it is imported into the placement sidecar but cannot be written as an `outline` statement",
+            ),
+        }
+    }
+
+    if let Some(stackup) = stackup {
+        out.push('\n');
+        let _ = writeln!(out, "  stackup {{");
+        for entry in stackup {
+            match entry {
+                StackupEntry::Copper { thickness_nm } => {
+                    let _ = writeln!(
+                        out,
+                        "    copper {}mm",
+                        trim_mm(synth_geometry::nm_to_mm(*thickness_nm))
+                    );
+                }
+                StackupEntry::Insulator {
+                    thickness_nm,
+                    er,
+                    material,
+                    ..
+                } => {
+                    let mut line = format!(
+                        "    insulator {}mm er {}",
+                        trim_mm(synth_geometry::nm_to_mm(*thickness_nm)),
+                        er.unwrap_or_default()
+                    );
+                    if let Some(material) = material.as_deref().filter(|m| !m.is_empty()) {
+                        let _ = write!(line, " material \"{}\"", escape(material));
+                    }
+                    let _ = writeln!(out, "{line}");
+                }
+            }
+        }
+        let _ = writeln!(out, "  }}");
+    }
+
+    for class in &net_classes.classes {
+        out.push('\n');
+        let _ = writeln!(out, "  netclass \"{}\" {{", escape(&class.name));
+        if let Some(width) = class.trace_width_mm {
+            let _ = writeln!(out, "    trace_width {}mm", trim_mm(width));
+        }
+        if let Some(clearance) = class.clearance_mm {
+            let _ = writeln!(out, "    clearance {}mm", trim_mm(clearance));
+        }
+        if let Some(diameter) = class.via_diameter_mm {
+            let _ = writeln!(out, "    via_diameter {}mm", trim_mm(diameter));
+        }
+        if let Some(drill) = class.via_drill_mm {
+            let _ = writeln!(out, "    via_drill {}mm", trim_mm(drill));
+        }
+        let _ = writeln!(out, "  }}");
+    }
+
+    for keepout in import_keepouts(board, report) {
+        out.push('\n');
+        let _ = writeln!(out, "  keepout {} {{", keepout.name);
+        let _ = writeln!(
+            out,
+            "    at {}mm {}mm",
+            trim_mm(keepout.centre.0),
+            trim_mm(keepout.centre.1)
+        );
+        let _ = writeln!(out, "    radius {}mm", trim_mm(keepout.radius));
+        if !keepout.layers.is_empty() {
+            let layers = keepout
+                .layers
+                .iter()
+                .map(|layer| format!("\"{layer}\""))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let _ = writeln!(out, "    layers {layers}");
+        }
+        let _ = writeln!(out, "  }}");
+    }
+
+    let grouped = matched.parts.iter().any(|part| part.sheet.is_some());
+    if grouped {
+        let mut groups: Vec<String> = report.sheets.clone();
+        for part in &matched.parts {
+            if let Some(sheet) = &part.sheet
+                && !groups.contains(sheet)
+            {
+                groups.push(sheet.clone());
+            }
+        }
+        for group in groups {
+            out.push('\n');
+            let _ = writeln!(out, "  group \"{}\" {{", escape(&group));
+            for part in matched
+                .parts
+                .iter()
+                .filter(|part| part.sheet.as_deref() == Some(group.as_str()))
+            {
+                render_component(&mut out, part, "    ");
+            }
+            let _ = writeln!(out, "  }}");
+        }
+    } else {
+        for part in &matched.parts {
+            out.push('\n');
+            render_component(&mut out, part, "  ");
+        }
+    }
+
+    for (net, endpoints) in &matched.nets {
+        if endpoints.is_empty() {
+            continue;
+        }
+        // KiCad names an unused pad's net `unconnected-(REF-PadN)`. When the
+        // schematic marks that pin no-connect, the pin is declared once, as
+        // a no-connect: Synth rejects a pin that is also wired.
+        if let [(refdes, pin)] = endpoints.as_slice()
+            && matched.no_connects.contains(&format!("{refdes}.{pin}"))
+        {
+            continue;
+        }
+        let _ = writeln!(out);
+        let list = endpoints
+            .iter()
+            .map(|(refdes, pin)| format!("{refdes}.{pin}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let class = net_classes.assignments.get(net).map_or_else(String::new, |class| {
+            if net_classes.declared(class) {
+                format!(" class \"{}\"", escape(class))
+            } else {
+                report.warn(
+                    "W-SYNTH-KICAD-103",
+                    "netclass",
+                    class,
+                    format!("net `{net}` is assigned to class `{class}`, which the imported net classes do not declare; the net joins no class"),
+                );
+                String::new()
+            }
+        });
+        if matched.power_nets.contains(net) {
+            match net_voltage(net) {
+                Some(voltage) => {
+                    let _ = writeln!(
+                        out,
+                        "  power \"{}\" {}v{class} {{ {list} }}",
+                        escape(net),
+                        trim_mm(voltage)
+                    );
+                    continue;
+                }
+                None => {
+                    report.warn(
+                        "W-SYNTH-KICAD-103",
+                        "power",
+                        net,
+                        "the schematic drives this net with a power symbol but its name carries no nominal voltage; it is declared as a plain net",
+                    );
+                }
+            }
+        }
+        let _ = writeln!(out, "  net \"{}\"{class} {{ {list} }}", escape(net));
+    }
+
+    // Declared nets nothing on the board touches cannot be represented as
+    // pad membership; keep them as empty rails so names survive.
+    for net in board.net_names() {
+        if net.is_empty() || matched.nets.contains_key(&net) {
+            continue;
+        }
+        report.warn(
+            "W-SYNTH-KICAD-103",
+            "net",
+            &net,
+            format!("net `{net}` has no pad on the board; it was not imported"),
+        );
+    }
+
+    if !matched.no_connects.is_empty() {
+        let _ = writeln!(out);
+        let _ = writeln!(out, "  no_connect {}", matched.no_connects.join(", "));
+    }
+
+    out.push_str("}\n");
+    out
+}
+
+/// One `component` line at `indent`, with the per-instance sourcing the
+/// source can carry. A property the registry part already declares is left
+/// out: the registry is the authority for it.
+fn render_component(out: &mut String, part: &MatchedPart<'_>, indent: &str) {
+    let mut attributes = String::new();
+    if !part.footprint.value.trim().is_empty() {
+        let _ = write!(attributes, " value \"{}\"", escape(&part.footprint.value));
+    }
+    if part.part.and_then(|part| part.lcsc_pn.as_deref()).is_none()
+        && let Some(lcsc) = part.lcsc_pn.as_deref().filter(|value| !value.is_empty())
+    {
+        let _ = write!(attributes, " lcsc_pn \"{}\"", escape(lcsc));
+    }
+    if part.part.and_then(|part| part.mpn.as_deref()).is_none()
+        && let Some(mpn) = part.mpn.as_deref().filter(|value| !value.is_empty())
+    {
+        let _ = write!(attributes, " mpn \"{}\"", escape(mpn));
+    }
+    let _ = writeln!(
+        out,
+        "{indent}component {}: {} \"{}\"{attributes}",
+        part.footprint.reference.trim(),
+        part.kind,
+        part.part_id
+    );
+}
+
+/// The nominal voltage a power-net name carries (`+3V3` → 3.3, `5V` → 5,
+/// `GND` → 0). `None` when the name says nothing.
+fn net_voltage(name: &str) -> Option<f64> {
+    let upper = name.to_ascii_uppercase();
+    if upper.starts_with("GND") || upper.starts_with("VSS") || upper.ends_with("GND") {
+        return Some(0.0);
+    }
+    let rest = upper.trim_start_matches('+');
+    let (value, fraction) = rest.split_once('V')?;
+    if fraction.is_empty() {
+        return value.parse().ok();
+    }
+    if fraction.chars().all(|character| character.is_ascii_digit()) {
+        return format!("{value}.{fraction}").parse().ok();
+    }
+    None
+}
+
+/// The board's outer Edge.Cuts boundary, as imported.
+struct BoardOutline {
+    /// The closed outer boundary in board millimetres, first point not
+    /// repeated at the end.
+    polygon: Vec<(f64, f64)>,
+    /// `Some((width, height))` when the boundary is an axis-aligned rectangle
+    /// whose lower-left corner is the origin: the only shape an `outline`
+    /// statement can express exactly.
+    rectangle: Option<(f64, f64)>,
+}
+
+/// Read the outer Edge.Cuts loop. Cutouts (inner loops) are reported, not
+/// silently dropped: the placement sidecar holds one closed outline.
+fn board_outline(board: &PcbBoard, report: &mut ImportReport) -> Option<BoardOutline> {
+    let board_name = report.board_name.clone();
+    if board.edge_cuts.is_empty() {
+        report.warn(
+            "W-SYNTH-KICAD-103",
+            "outline",
+            &board_name,
+            "the board has no Edge.Cuts line, rectangle, arc, polygon or circle; no outline was imported and the exported board is auto-sized",
+        );
+        return None;
+    }
+    let (loops, open) = outline_loops(&board.edge_cuts);
+    if open > 0 {
+        report.warn(
+            "W-SYNTH-KICAD-103",
+            "outline",
+            &board_name,
+            format!(
+                "{open} Edge.Cuts chain(s) did not close; no outline was imported and the exported board is auto-sized"
+            ),
+        );
+        return None;
+    }
+    let cutouts = loops.len().saturating_sub(1);
+    let outer = loops
+        .into_iter()
+        .map(|points| {
+            let (min_x, max_x, min_y, max_y) = bbox(&points);
+            (points, (max_x - min_x) * (max_y - min_y))
+        })
+        .max_by(|(_, a), (_, b)| a.total_cmp(b))
+        .map(|(points, _)| points)?;
+    if cutouts > 0 {
+        report.warn(
+            "W-SYNTH-KICAD-103",
+            "outline",
+            &board_name,
+            format!(
+                "the board has {cutouts} inner cutout(s) on Edge.Cuts; only the outer boundary is imported"
+            ),
+        );
+    }
+    let (min_x, max_x, min_y, max_y) = bbox(&outer);
+    let at_origin = min_x.abs() < 0.001 && min_y.abs() < 0.001;
+    let rectangle =
+        (outer.len() == 4 && at_origin && axis_aligned_rectangle(&outer)).then_some((max_x, max_y));
+    Some(BoardOutline {
+        polygon: outer,
+        rectangle,
+    })
+}
+
+/// Chain Edge.Cuts segments into closed loops of board millimetres. A chain
+/// that does not close is left out and counted; it cannot bound a board.
+fn outline_loops(
+    segments: &[(synth_drc::pcb_read::Point, synth_drc::pcb_read::Point)],
+) -> (Vec<Vec<(f64, f64)>>, usize) {
+    const TOL_NM: i64 = 1_000;
+    let near = |a: &synth_drc::pcb_read::Point, b: &synth_drc::pcb_read::Point| {
+        (a.x_nm - b.x_nm).abs() <= TOL_NM && (a.y_nm - b.y_nm).abs() <= TOL_NM
+    };
+    let mut remaining = segments.to_vec();
+    let mut loops = Vec::new();
+    let mut open = 0_usize;
+    while let Some((start, end)) = remaining.pop() {
+        let mut points = vec![start, end];
+        loop {
+            let tip = *points.last().expect("the chain has a tip");
+            if points.len() > 2 && near(&tip, &points[0]) {
+                break;
+            }
+            let Some(index) = remaining
+                .iter()
+                .position(|(a, b)| near(a, &tip) || near(b, &tip))
+            else {
+                break;
+            };
+            let (a, b) = remaining.swap_remove(index);
+            points.push(if near(&a, &tip) { b } else { a });
+        }
+        if points.len() > 2 && near(points.last().expect("a tip"), &points[0]) {
+            points.pop();
+            loops.push(
+                points
+                    .into_iter()
+                    .map(|point| (point.x_mm(), point.y_mm()))
+                    .collect(),
+            );
+        } else {
+            open += 1;
+        }
+    }
+    (loops, open)
+}
+
+fn bbox(points: &[(f64, f64)]) -> (f64, f64, f64, f64) {
+    points.iter().fold(
+        (
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+        ),
+        |(min_x, max_x, min_y, max_y), (x, y)| {
+            (min_x.min(*x), max_x.max(*x), min_y.min(*y), max_y.max(*y))
+        },
+    )
+}
+
+/// Four points whose consecutive sides each run along one axis.
+fn axis_aligned_rectangle(points: &[(f64, f64)]) -> bool {
+    points.windows(2).all(|pair| {
+        let (a, b) = (pair[0], pair[1]);
+        (a.0 - b.0).abs() < 0.001 || (a.1 - b.1).abs() < 0.001
+    }) && {
+        let (first, last) = (points[0], points[points.len() - 1]);
+        (first.0 - last.0).abs() < 0.001 || (first.1 - last.1).abs() < 0.001
+    }
+}
+
+/// Whether every part's courtyard keeps the inset the placer requires of a
+/// sidecar inside a declared outline.
+fn layout_fits(width: f64, height: f64, matched: &MatchedBoard<'_>) -> bool {
+    const INSET_MM: f64 = 0.5;
+    matched.parts.iter().all(|matched| {
+        let Some(part) = matched.part else {
+            // Without registry courtyard geometry there is nothing to measure
+            // the fit with; the sidecar outline still frames the export.
+            return false;
+        };
+        let footprint = matched.footprint;
+        let bottom = footprint.layer.to_ascii_lowercase().starts_with("b.");
+        let effective = if bottom {
+            -footprint.rotation_deg
+        } else {
+            footprint.rotation_deg
+        };
+        let (rotation, _) = quarter_turn(effective);
+        let rotation = match rotation {
+            90 => synth_geometry::Rotation::Ninety,
+            180 => synth_geometry::Rotation::OneEighty,
+            270 => synth_geometry::Rotation::TwoSeventy,
+            _ => synth_geometry::Rotation::Zero,
+        };
+        let layer = if bottom {
+            synth_geometry::Layer::Bottom
+        } else {
+            synth_geometry::Layer::Top
+        };
+        let centre = synth_place::courtyard_center_from_origin_on_layer(
+            Some(part),
+            synth_geometry::Point::new(footprint.at.x_nm, footprint.at.y_nm),
+            rotation,
+            layer,
+        );
+        let (_, (w, h)) = synth_layout::pcb_courtyard_geometry_for_part(part);
+        let (w, h) = if matches!(
+            rotation,
+            synth_geometry::Rotation::Ninety | synth_geometry::Rotation::TwoSeventy
+        ) {
+            (h, w)
+        } else {
+            (w, h)
+        };
+        let half_x = synth_geometry::mm_to_nm(w / 2.0);
+        let half_y = synth_geometry::mm_to_nm(h / 2.0);
+        let inset = synth_geometry::mm_to_nm(INSET_MM);
+        centre.x_nm - half_x >= inset
+            && centre.y_nm - half_y >= inset
+            && centre.x_nm + half_x <= synth_geometry::mm_to_nm(width) - inset
+            && centre.y_nm + half_y <= synth_geometry::mm_to_nm(height) - inset
+    })
+}
+
+/// A rule area as a Synth keepout: a circle covering the area's bounding box.
+struct ImportedKeepout {
+    name: String,
+    centre: (f64, f64),
+    radius: f64,
+    layers: Vec<String>,
+}
+
+/// Every rule area on the board that means what a Synth keepout means: tracks
+/// and vias excluded, everything else allowed. An area with different
+/// restrictions is reported, because Synth's keepout always blocks tracks and
+/// vias and a polygon would silently change what is allowed.
+fn import_keepouts(board: &PcbBoard, report: &mut ImportReport) -> Vec<ImportedKeepout> {
+    let mut out = Vec::new();
+    for (index, zone) in board.zones.iter().filter(|zone| zone.rule_area).enumerate() {
+        let allows_tracks = zone.keepout.get("tracks").map(String::as_str) != Some("not_allowed");
+        let allows_vias = zone.keepout.get("vias").map(String::as_str) != Some("not_allowed");
+        if allows_tracks || allows_vias {
+            report.warn(
+                "W-SYNTH-KICAD-103",
+                "keepout",
+                zone.name.as_deref().unwrap_or("rule area"),
+                "the rule area allows tracks or vias; a Synth keepout always blocks both, so it was not imported",
+            );
+            continue;
+        }
+        // A Synth keepout only blocks tracks and vias. A rule area that also
+        // keeps pads, copper pour or footprints out is approximated, and the
+        // approximation is named rather than left to chance.
+        let extra: Vec<&str> = zone
+            .keepout
+            .iter()
+            .filter(|(what, value)| {
+                value.as_str() == "not_allowed" && !matches!(what.as_str(), "tracks" | "vias")
+            })
+            .map(|(what, _)| what.as_str())
+            .collect();
+        if !extra.is_empty() {
+            report.warn(
+                "W-SYNTH-KICAD-103",
+                "keepout",
+                zone.name.as_deref().unwrap_or("rule area"),
+                format!(
+                    "the rule area also keeps out {}; a Synth keepout only blocks tracks and vias, so that restriction was not imported",
+                    extra.join(", ")
+                ),
+            );
+        }
+        if !zone.outlines.is_empty() {
+            let base = zone
+                .outlines
+                .first()
+                .map_or_else(Vec::new, |(_, points)| points.clone());
+            if zone.outlines.iter().any(|(_, points)| points != &base) {
+                report.warn(
+                    "W-SYNTH-KICAD-103",
+                    "keepout",
+                    zone.name.as_deref().unwrap_or("rule area"),
+                    "the rule area has different outlines per layer; one circle covering every outline was imported",
+                );
+            }
+        }
+        let points: Vec<(f64, f64)> = zone
+            .outlines
+            .iter()
+            .flat_map(|(_, points)| points)
+            .map(|point| (point.x_mm(), point.y_mm()))
+            .collect();
+        if points.len() < 3 {
+            report.warn(
+                "W-SYNTH-KICAD-103",
+                "keepout",
+                zone.name.as_deref().unwrap_or("rule area"),
+                "the rule area has no polygon; it was not imported",
+            );
+            continue;
+        }
+        let (min_x, max_x, min_y, max_y) = bbox(&points);
+        let centre = (f64::midpoint(min_x, max_x), f64::midpoint(min_y, max_y));
+        let radius = ((max_x - min_x).hypot(max_y - min_y)) / 2.0;
+        let copper = board.copper_layers();
+        let mut layers: Vec<String> = zone
+            .layers
+            .iter()
+            .filter(|layer| copper.iter().any(|copper| copper == *layer))
+            .cloned()
+            .collect();
+        layers.dedup();
+        let name = zone
+            .name
+            .as_deref()
+            .filter(|name| is_identifier(name))
+            .map_or_else(
+                || format!("imported_keepout_{}", index + 1),
+                ToString::to_string,
+            );
+        report.warn(
+            "W-SYNTH-KICAD-103",
+            "keepout",
+            &name,
+            format!(
+                "the rule area's polygon is imported as a circle of radius {} mm covering it",
+                trim_mm(radius)
+            ),
+        );
+        out.push(ImportedKeepout {
+            name,
+            centre,
+            radius,
+            layers,
+        });
+    }
+    report.keepouts = out.len();
+    out
+}
+
+/// A millimetre value without a trailing run of zeros, which keeps the
+/// generated source readable and stable.
+fn trim_mm(value: f64) -> String {
+    let text = format!("{value:.4}");
+    let trimmed = text.trim_end_matches('0').trim_end_matches('.');
+    if trimmed.is_empty() {
+        "0".to_string()
+    } else {
+        trimmed.to_string()
+    }
+}
+
+/// The imported footprint origins, rotations and sides in the existing
+/// placement sidecar, so a normal export reproduces the layout it came from.
+fn placement_sidecar(
+    board: &PcbBoard,
+    outline: Option<&BoardOutline>,
+    report: &mut ImportReport,
+) -> SidecarLayout {
+    let mut sidecar = SidecarLayout {
+        schema_version: SIDECAR_SCHEMA_VERSION,
+        ..SidecarLayout::default()
+    };
+    if let Some(outline) = outline {
+        sidecar.outline = outline
+            .polygon
+            .iter()
+            .map(|(x, y)| synth_layout::sidecar::SidecarPoint { x: *x, y: *y })
+            .collect();
+    }
+    for footprint in &board.footprints {
+        let refdes = footprint.reference.trim();
+        if refdes.is_empty() || !is_identifier(refdes) {
+            continue;
+        }
+        // KiCad negates a back-side footprint's angle when it flips the part
+        // to B.Cu; the exporter negates it back. Store the exporter's value so
+        // a re-export carries the angle the KiCad file had.
+        let bottom = footprint.layer.to_ascii_lowercase().starts_with("b.");
+        let effective = if bottom {
+            -footprint.rotation_deg
+        } else {
+            footprint.rotation_deg
+        };
+        let (rotation, exact) = quarter_turn(effective);
+        if !exact {
+            report.warn(
+                "W-SYNTH-KICAD-105",
+                "footprint",
+                refdes,
+                format!(
+                    "rotation {}° is not a quarter turn; placed at {rotation}° in the sidecar",
+                    footprint.rotation_deg
+                ),
+            );
+        }
+        sidecar
+            .components
+            .entry(refdes.to_string())
+            .or_insert(SidecarPlacement {
+                x: footprint.at.x_mm(),
+                y: footprint.at.y_mm(),
+                rotation,
+                sheet: None,
+                source: OverrideSource::Agent,
+                priority: OverridePriority::Hard,
+                timestamp: None,
+                relative_to: None,
+                dx: 0.0,
+                dy: 0.0,
+                layer: bottom.then(|| "bottom".to_string()),
+            });
+    }
+    sidecar
+}
+
+/// The sidecar's rotation is a quarter turn. A footprint at any other angle is
+/// snapped to the nearest one, and the caller reports it.
+fn quarter_turn(degrees: f64) -> (u32, bool) {
+    let normalized = degrees.rem_euclid(360.0);
+    for turn in [0_u32, 90, 180, 270] {
+        if (normalized - f64::from(turn)).abs() < 0.01 {
+            return (turn, true);
+        }
+    }
+    let snapped = (normalized / 90.0).round() as i64;
+    (
+        u32::try_from(snapped.rem_euclid(4) * 90).unwrap_or(0),
+        false,
+    )
+}
+
+/// True when `name` is a Synth identifier (the parser's ident rule).
+fn is_identifier(name: &str) -> bool {
+    let mut chars = name.chars();
+    match chars.next() {
+        Some(c) if c.is_ascii_alphabetic() || c == '_' => {}
+        _ => return false,
+    }
+    chars.all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '/')
+}
+
+fn escape(text: &str) -> String {
+    text.replace('\\', "\\\\").replace('"', "\\\"")
+}

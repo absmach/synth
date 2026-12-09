@@ -1,0 +1,9 @@
+(version 1)
+(rule "PWR needs more clearance"
+	(constraint clearance (min 0.45mm))
+	(condition "A.NetClass == 'PWR'"))
+(rule "SIG minimum width"
+	(constraint track_width (min 0.35mm))
+	(condition "A.NetClass == 'SIG'"))
+(rule "manufacturer hole clearance"
+	(constraint hole_clearance (min 0.2mm)))

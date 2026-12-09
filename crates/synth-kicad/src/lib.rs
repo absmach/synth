@@ -57,6 +57,11 @@ mod pcb;
 pub use pcb::{PcbBuildError, build_pcb};
 pub mod pin_reconcile;
 mod pnp;
+pub mod project_import;
+pub use project_import::{
+    IMPORT_REPORT_SUFFIX, ImportReport, ImportedPart, ProjectImportError, ProjectImportRequest,
+    SkippedItem, WrittenFootprint, import_kicad_project,
+};
 mod sch_svg;
 pub mod schem_erc;
 pub mod schematic;

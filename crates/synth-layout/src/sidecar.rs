@@ -350,6 +350,22 @@ impl SidecarLayout {
         std::fs::write(path, content)
     }
 
+    /// Save with tables in key order, so two runs over the same input write
+    /// byte-identical files. `save_to_file` keeps the map's own iteration
+    /// order; the import reports on files, so it must be stable.
+    ///
+    /// Going through `toml::Value` sorts the keys because its table is a
+    /// `BTreeMap` while the `preserve_order` feature is off. If that feature
+    /// ever turns on, the sorted-order tests fail rather than the output
+    /// quietly losing its order.
+    pub fn save_to_file_sorted(&self, path: &Path) -> std::io::Result<()> {
+        let value = toml::Value::try_from(self)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+        let content = toml::to_string_pretty(&value)
+            .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
+        std::fs::write(path, content)
+    }
+
     pub fn merge_override(&mut self, refdes: String, placement: SidecarPlacement) {
         if let Some(existing) = self.components.get(&refdes)
             && existing.source == OverrideSource::HumanDrag
@@ -1089,5 +1105,46 @@ mod forced_label_tests {
         // Must not panic, and must leave the real net's wire alone.
         sidecar.apply_forced_labels(&board, &mut layout);
         assert!(layout.wires.iter().any(|w| w.net == NetId(0)));
+    }
+}
+
+#[cfg(test)]
+mod sorted_save_tests {
+    use super::*;
+
+    #[test]
+    fn sorted_save_orders_component_tables_by_refdes() {
+        let mut sidecar = SidecarLayout::default();
+        for refdes in ["U3", "C1", "R2"] {
+            sidecar.components.insert(
+                refdes.to_string(),
+                SidecarPlacement {
+                    x: 1.0,
+                    y: 2.0,
+                    rotation: 0,
+                    sheet: None,
+                    source: OverrideSource::Agent,
+                    priority: OverridePriority::Hard,
+                    timestamp: None,
+                    relative_to: None,
+                    dx: 0.0,
+                    dy: 0.0,
+                    layer: None,
+                },
+            );
+        }
+        let path =
+            std::env::temp_dir().join(format!("synth_sidecar_sorted_{}.toml", std::process::id()));
+        sidecar.save_to_file_sorted(&path).expect("writes");
+        let text = std::fs::read_to_string(&path).expect("reads");
+        let _ = std::fs::remove_file(&path);
+        let order: Vec<&str> = text
+            .lines()
+            .filter_map(|line| {
+                line.strip_prefix("[components.")
+                    .and_then(|rest| rest.strip_suffix(']'))
+            })
+            .collect();
+        assert_eq!(order, ["C1", "R2", "U3"], "{text}");
     }
 }
