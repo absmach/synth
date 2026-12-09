@@ -302,7 +302,7 @@ REPORT=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --report) REPORT="$2"; shift 2 ;;
-    --ses-output|--stats|--passes|--threads|--jar|--java|--repo|--python|--escalation|--fab-tier|--fab-overrides|--same-net-pad-clearance|--copper-to-edge-clearance-um)
+    --ses-output|--stats|--passes|--threads|--jar|--java|--repo|--python|--escalation|--fab-tier|--fab-overrides|--same-net-pad-clearance|--copper-to-edge-clearance-um|--time-limit-s)
       shift 2
       ;;
     --*) shift ;;

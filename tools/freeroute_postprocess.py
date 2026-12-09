@@ -9,7 +9,12 @@ from pathlib import Path
 
 import pcbnew
 
-from freeroute_autoroute import all_tracks, stitch_floating_pour, tie_distant_ground_pads
+from freeroute_autoroute import (
+    all_tracks,
+    cut_off_pads,
+    stitch_floating_pour,
+    tie_distant_ground_pads,
+)
 
 
 def main() -> int:
@@ -33,6 +38,7 @@ def main() -> int:
         "stitch_unresolved": unresolved,
         "ground_vias": len(tied),
         "ground_unresolved": tie_unresolved,
+        "cut_off_pads": cut_off_pads(args.board) if unresolved else [],
         "notes": [],
     }
     if args.report:

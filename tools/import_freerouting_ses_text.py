@@ -10,6 +10,9 @@ from pathlib import Path
 
 NAMESPACE = uuid.UUID("5d0f0ab5-3f4e-4b86-9f6e-2c5a8f1e7a31")
 
+# Thinnest track the fab makes. A thinner one in the SES is widened to this.
+MIN_TRACK_MM = 0.127
+
 
 def tokens(text: str):
     token = ""
@@ -118,6 +121,20 @@ def block_name(block: str) -> str:
     return block[1:].lstrip().split(None, 1)[0]
 
 
+def via_size(padstack: str) -> tuple[str, str]:
+    """Diameter and drill, in mm, from a KiCad via name such as `Via[0-1]_460:200_um`."""
+    size = re.search(r"_(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)_um", padstack)
+    if size is None:
+        raise SystemExit(f"error: via {padstack!r} does not state its size")
+    return fmt(float(size[1]) / 1000), fmt(float(size[2]) / 1000)
+
+
+def thin_track_count(ses_text: str) -> int:
+    """How many tracks of a SES result are thinner than the fab makes."""
+    widths = re.findall(r'\(path\s+(?:"[^"]*"|\S+)\s+(\d+(?:\.\d+)?)', ses_text)
+    return sum(coord(width) < MIN_TRACK_MM for width in widths)
+
+
 def board_net_codes(text: str) -> dict[str, str]:
     codes = {
         name: code for code, name in re.findall(r'\(net\s+(\d+)\s+"([^"]*)"\)', text)
@@ -154,7 +171,7 @@ def route_records(ses_text: str, net_codes: dict[str, str]):
             )
         for wire in children(net, "wire"):
             for path in children(wire, "path"):
-                layer, width = path[1], fmt(max(coord(path[2]), 0.127))
+                layer, width = path[1], fmt(max(coord(path[2]), MIN_TRACK_MM))
                 points = [xy(path[i], path[i + 1]) for i in range(3, len(path), 2)]
                 for first, second in zip(points, points[1:]):
                     item = content_uuid(
@@ -172,7 +189,7 @@ def route_records(ses_text: str, net_codes: dict[str, str]):
                     )
         for via in children(net, "via"):
             name, x, y = via[1:4]
-            diameter, drill = ("0.8", "0.4") if "800:400" in name else ("0.6", "0.3")
+            diameter, drill = via_size(name)
             px, py = xy(x, y)
             item = content_uuid(seen, "via", net_code, px, py, diameter, drill)
             records.append(

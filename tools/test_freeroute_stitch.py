@@ -191,6 +191,22 @@ def unconnected(path):
 
 
 @unittest.skipIf(pcbnew is None, "pcbnew not available")
+class RerouteTime(unittest.TestCase):
+    def test_another_route_and_its_import_fit_in_the_callers_limit(self):
+        from freeroute_autoroute import reroute_timeout
+
+        # Plenty of time: twice the first route, and at least a minute.
+        self.assertEqual(reroute_timeout(50, 5, 60, 1200), 100)
+        self.assertEqual(reroute_timeout(10, 5, 20, 1200), 60)
+        # 110 s of 300 s went into the first route: 220 s more would be killed.
+        self.assertEqual(reroute_timeout(110, 5, 120, 300), 160)
+        # Less time left than the first route took, or a slow board.
+        self.assertEqual(reroute_timeout(70, 5, 80, 150), 0)
+        self.assertEqual(reroute_timeout(170, 5, 181, 1200), 0)
+        self.assertEqual(reroute_timeout(1, 5, 149, 150), 0)
+
+
+@unittest.skipIf(pcbnew is None, "pcbnew not available")
 class StitchFloatingPour(unittest.TestCase):
     def test_cut_off_ground_piece_gets_one_via(self):
         import freeroute_autoroute as router
@@ -415,6 +431,133 @@ class TieDistantGroundPads(unittest.TestCase):
             self.assertEqual((len(added), unresolved), (1, 0))
             x, y = added[0]
             self.assertGreater(((x - 22) ** 2 + (y - 20) ** 2) ** 0.5, 1.0)
+
+
+@unittest.skipIf(pcbnew is None, "pcbnew not available")
+class RouteAgain(unittest.TestCase):
+    """What is changed before a board with a fault is routed a second time."""
+
+    def test_a_pad_boxed_in_by_tracks_is_named(self):
+        import freeroute_autoroute as router
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "board.kicad_pcb"
+            build_open_board(path, boxed=True)
+            self.assertEqual(router.cut_off_pads(str(path)), ["C2.2"])
+            build_open_board(path)
+            self.assertEqual(router.cut_off_pads(str(path)), [])
+
+    def test_only_the_named_pad_gets_a_track_and_a_via(self):
+        import freeroute_autoroute as router
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "board.kicad_pcb"
+            build_open_board(path)
+            board = pcbnew.LoadBoard(str(path))
+            before = len(router.all_tracks(board))
+
+            self.assertEqual(router.fan_out_poured_pads(board, {"C2.2"}), 1)
+
+            new = router.all_tracks(board)
+            self.assertEqual(len(new), before + 2)
+            stub = next(t for t in new if t.GetClass() == "PCB_TRACK")
+            self.assertEqual(stub.GetStart(), point(22, 20))
+            self.assertIn(
+                stub.GetEnd(), [t.GetPosition() for t in new if t is not stub]
+            )
+            self.assertEqual(stub.GetNetname(), "GND")
+
+    def test_a_track_narrowed_to_three_quarters_stays_at_the_minimum(self):
+        import freeroute_autoroute as router
+
+        dsn = "(rule (width 127)) (rule (width 169.5)) (rule (width 500))"
+        wider = router.widen_thin_tracks(dsn)
+        self.assertEqual(wider, "(rule (width 170)) (rule (width 170)) (rule (width 500))")
+        self.assertGreaterEqual(170 * router.NECK_RATIO, 127)
+
+    def test_the_thin_tracks_and_the_open_count_are_read(self):
+        import freeroute_autoroute as router
+
+        ses = "(wire (path F.Cu 1270 0 0 5 5)) (wire (path B.Cu 952 0 0 5 5))"
+        self.assertEqual(router.thin_track_count(ses), 1)
+        self.assertEqual(router.thin_track_count("(routes)"), 0)
+        log = "final score: 9.00 (3 unrouted and 0 violations)\nfinal score: 9.50 (1 unrouted and 0"
+        self.assertEqual(router.unrouted_count(log), 1)
+        self.assertIsNone(router.unrouted_count(""))
+
+
+RULES = """(version 1)
+(rule "manufacturer copper to hole"
+  (constraint hole_clearance (min 0.2mm)))
+(rule "voltage VBAT clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'VBAT' && B.NetName != 'GND' && B.NetName != 'VBAT'"))
+(rule "voltage GND to VBAT clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'VBAT'"))
+(rule "voltage GND to HV clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.6mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'HV?A'"))
+(rule "voltage HV clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.5mm))
+  (condition "A.NetName == 'HV?A' && B.NetName != 'GND'"))
+"""
+
+DSN = """    (class PWR GND VBAT "HV'A"
+      (circuit
+        (use_via "Via[0-1]_600:300_um")
+      )
+      (rule
+        (width 500)
+        (clearance 200)
+      )
+    )
+    (class "Net-(U1)" SDA
+      (circuit
+        (use_via "Via[0-1]_600:300_um")
+      )
+      (rule
+        (width 127)
+        (clearance 127)
+      )
+    )
+"""
+
+
+@unittest.skipIf(pcbnew is None, "pcbnew not available")
+class VoltageClearance(unittest.TestCase):
+    """KiCad's DSN leaves the custom rules out, so the router has to be told."""
+
+    def test_a_pair_rule_raises_only_the_net_that_needs_more(self):
+        import freeroute_autoroute as router
+
+        self.assertEqual(router.rule_clearances(RULES), {"VBAT": 0.3, "HV?A": 0.6})
+        self.assertEqual(router.rule_clearances("(version 1)"), {})
+
+    def test_each_net_gets_a_class_with_its_clearance(self):
+        import freeroute_autoroute as router
+
+        out = router.apply_clearances(DSN, router.rule_clearances(RULES))
+        found = {
+            block[1]: (block[2].split(), float(block[4]))
+            for block in router._DSN_CLASS.finditer(out)
+        }
+        self.assertEqual(
+            found,
+            {
+                "PWR": (["GND"], 200),
+                '"PWR_300um"': (["VBAT"], 300),
+                '"PWR_600um"': (["\"HV'A\""], 600),
+                '"Net-(U1)"': (["SDA"], 127),
+            },
+        )
+        self.assertEqual(out.count("("), out.count(")"))
+        self.assertEqual(out.count("(width 500)"), 3)
+        self.assertEqual(router.apply_clearances(DSN, {}), DSN)
 
 
 if __name__ == "__main__":
