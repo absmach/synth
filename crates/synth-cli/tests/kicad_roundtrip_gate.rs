@@ -84,32 +84,54 @@ fn placement(board: &PcbBoard, refdes: &str) -> Option<([f64; 2], f64, String)> 
         })
 }
 
+/// What the gate's `kicad-cli pcb drc` run produced.
+#[derive(Debug)]
+enum DrcRun {
+    /// The tool is not installed on this machine: the check cannot run here.
+    Unavailable,
+    /// The tool ran and its report was read.
+    Verdict(usize, usize),
+    /// The tool is installed but the run did not produce a readable verdict.
+    /// This is a failed check, not an absent one: treating it as "unavailable"
+    /// would let a board the tool cannot even open pass the gate.
+    Failed(String),
+}
+
 /// The `(errors, unconnected)` a `kicad-cli pcb drc` run reports for a copy
-/// of `path` judged by `rules_dir`'s project and custom rules, or `None` when
-/// the check could not run on this machine.
+/// of `path` judged by `rules_dir`'s project and custom rules.
 ///
 /// Both boards in a comparison are judged by the *same* ruler: the rules the
 /// import produced. A board whose original files carried a looser setup (an
 /// older trace minimum, say) would otherwise be compared under different
 /// constraints, and the verdict would say more about the two rulers than
 /// about the copper.
-fn kicad_drc(
+fn kicad_drc(path: &Path, rules_dir: &Path, rules_stem: &str, label: &str) -> DrcRun {
+    kicad_drc_with(Path::new("kicad-cli"), path, rules_dir, rules_stem, label)
+}
+
+/// [`kicad_drc`] with the binary named, so a test can drive a failing one.
+fn kicad_drc_with(
+    program: &Path,
     path: &Path,
     rules_dir: &Path,
     rules_stem: &str,
     label: &str,
-) -> Option<(usize, usize)> {
+) -> DrcRun {
     let dir = scratch(label);
     let board = dir.join("gate.kicad_pcb");
-    std::fs::copy(path, &board).ok()?;
+    if let Err(error) = std::fs::copy(path, &board) {
+        return DrcRun::Failed(format!("the board could not be copied: {error}"));
+    }
     for extension in ["kicad_pro", "kicad_dru"] {
         let source = rules_dir.join(format!("{rules_stem}.{extension}"));
-        if source.is_file() {
-            std::fs::copy(&source, dir.join(format!("gate.{extension}"))).ok()?;
+        if source.is_file()
+            && let Err(error) = std::fs::copy(&source, dir.join(format!("gate.{extension}")))
+        {
+            return DrcRun::Failed(format!("the rules could not be copied: {error}"));
         }
     }
     let report = dir.join("gate-drc.json");
-    let status = Command::new("kicad-cli")
+    let output = Command::new(program)
         .args([
             "pcb",
             "drc",
@@ -119,25 +141,48 @@ fn kicad_drc(
             "--severity-warning",
             "--refill-zones",
             "--output",
-            report.to_str()?,
-            board.to_str()?,
+            report.to_str().unwrap_or("gate-drc.json"),
+            board.to_str().unwrap_or("gate.kicad_pcb"),
         ])
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .ok()?;
-    if !status.success() {
-        return None;
+        .stderr(Stdio::piped())
+        .output();
+    let output = match output {
+        Ok(output) => output,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return DrcRun::Unavailable;
+        }
+        Err(error) => {
+            return DrcRun::Failed(format!("the tool could not be started: {error}"));
+        }
+    };
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return DrcRun::Failed(format!(
+            "the tool exited {}: {}",
+            output.status,
+            stderr.lines().next().unwrap_or("no diagnostic")
+        ));
     }
-    let value: serde_json::Value =
-        serde_json::from_str(&std::fs::read_to_string(&report).ok()?).ok()?;
-    let errors = value["violations"]
-        .as_array()?
+    let text = match std::fs::read_to_string(&report) {
+        Ok(text) => text,
+        Err(error) => return DrcRun::Failed(format!("no DRC report was written: {error}")),
+    };
+    let value: serde_json::Value = match serde_json::from_str(&text) {
+        Ok(value) => value,
+        Err(error) => return DrcRun::Failed(format!("the DRC report is not JSON: {error}")),
+    };
+    let Some(violations) = value["violations"].as_array() else {
+        return DrcRun::Failed("the DRC report has no violations list".to_string());
+    };
+    let Some(unconnected) = value["unconnected_items"].as_array() else {
+        return DrcRun::Failed("the DRC report has no unconnected_items list".to_string());
+    };
+    let errors = violations
         .iter()
         .filter(|finding| finding["severity"] == "error")
         .count();
-    let unconnected = value["unconnected_items"].as_array()?.len();
-    Some((errors, unconnected))
+    DrcRun::Verdict(errors, unconnected.len())
 }
 
 /// The copper a board carries that the sidecar is expected to carry over.
@@ -490,16 +535,24 @@ fn round_trip(board_path: &Path) -> Result<(), String> {
         // verdict it can rely on — clean or not, and the count of unconnected
         // items — while the copper geometry comparison above pins the items
         // themselves.
-        (Some((before_errors, before_open)), Some((after_errors, after_open)))
-            if (before_errors == 0) != (after_errors == 0) || before_open != after_open =>
-        {
+        (
+            DrcRun::Verdict(before_errors, before_open),
+            DrcRun::Verdict(after_errors, after_open),
+        ) if (before_errors == 0) != (after_errors == 0) || before_open != after_open => {
             Err(format!(
                 "kicad-cli pcb drc verdict changed: ({before_errors} errors, {before_open} unconnected) -> ({after_errors} errors, {after_open} unconnected)"
             ))
         }
-        (None, _) | (_, None) => {
+        // The tool ran on one side and not the other: the comparison the gate
+        // exists for did not happen, and that is a failure, not a skip.
+        (DrcRun::Failed(detail), _) | (_, DrcRun::Failed(detail)) => Err(format!(
+            "kicad-cli pcb drc did not produce a verdict: {detail}"
+        )),
+        // Only a missing tool is a skip: a machine without KiCad can still
+        // check the copper geometry.
+        (DrcRun::Unavailable, _) | (_, DrcRun::Unavailable) => {
             eprintln!(
-                "{}: kicad-cli pcb drc unavailable; the DRC comparison was skipped",
+                "{}: kicad-cli is not installed; the DRC comparison was skipped",
                 board_path.display()
             );
             Ok(())
@@ -591,4 +644,45 @@ fn external_boards_round_trip_when_configured() {
         dir.display()
     );
     run_gate(&boards);
+}
+
+/// A tool that is installed but cannot produce a report is a failed check,
+/// not a missing one: the gate must not pass a board the tool could not even
+/// judge.
+#[cfg(unix)]
+#[test]
+fn a_drc_run_that_fails_is_not_treated_as_unavailable() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = scratch("drc-failure");
+    let program = dir.join("kicad-cli");
+    std::fs::write(&program, "#!/bin/sh\nexit 1\n").expect("write the failing tool");
+    std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
+        .expect("make it executable");
+    let board = repo().join("fixtures/kicad-import/copper.kicad_pcb");
+    let run = kicad_drc_with(&program, &board, &dir, "copper", "drc-failure-run");
+    assert!(
+        matches!(run, DrcRun::Failed(_)),
+        "a tool error is a failed check: {run:?}"
+    );
+}
+
+/// A machine without KiCad can still check the copper, so an absent tool is
+/// the one outcome that skips the comparison.
+#[cfg(unix)]
+#[test]
+fn a_missing_drc_tool_is_a_skip() {
+    let dir = scratch("drc-missing");
+    let board = repo().join("fixtures/kicad-import/copper.kicad_pcb");
+    let run = kicad_drc_with(
+        Path::new("/nonexistent/kicad-cli"),
+        &board,
+        &dir,
+        "copper",
+        "drc-missing-run",
+    );
+    assert!(
+        matches!(run, DrcRun::Unavailable),
+        "an absent tool is a skip: {run:?}"
+    );
 }

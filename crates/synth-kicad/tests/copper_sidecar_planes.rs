@@ -46,9 +46,8 @@ fn an_un_routed_export_keeps_its_planes_what_ever_sidecars_exist() {
     )
     .expect("write copper sidecar");
 
-    let result =
-        synth_kicad::export_for_design(&board(), &dir.path().join("out"), &design, None)
-            .expect("the board exports");
+    let result = synth_kicad::export_for_design(&board(), &dir.path().join("out"), &design, None)
+        .expect("the board exports");
     let text = std::fs::read_to_string(&result.pcb_path).expect("the board reads");
     assert!(
         text.contains("(zone\n"),

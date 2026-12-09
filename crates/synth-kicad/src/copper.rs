@@ -374,11 +374,7 @@ impl CopperSidecar {
                 let block = with_net(&item.sexp, codes[item.net.as_str()]);
                 let block = if item.kind == CopperKind::Zone {
                     let block = with_net_name(&block, &item.net);
-                    if refill {
-                        without_fills(&block)
-                    } else {
-                        block
-                    }
+                    if refill { without_fills(&block) } else { block }
                 } else {
                     block
                 };
@@ -649,9 +645,7 @@ fn without_fills(sexp: &str) -> String {
             }
             b')' if !quoted => {
                 depth = depth.saturating_sub(1);
-                if depth == 1
-                    && skip.take().is_some()
-                {
+                if depth == 1 && skip.take().is_some() {
                     copied = i + 1;
                 }
             }
