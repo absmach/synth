@@ -963,6 +963,19 @@ fn strip_instance_placement(body: &str) -> Option<String> {
     without_children(body, &["at", "uuid", "locked"])
 }
 
+/// One parenthesised list with every child list whose head is in `heads`
+/// dropped. The list's own head and closing paren are kept.
+fn without_list_children(list: &str, heads: &[&str]) -> Option<String> {
+    let open = list.find('(')?;
+    let head_end = open + 1 + list[open + 1..].find(char::is_whitespace)?;
+    // The head is followed by bare atoms (a pad's number, kind and shape)
+    // before the first child list; keep them and start the walk there.
+    let body_start = head_end + list[head_end..].find('(')?;
+    let close = list.rfind(')')?;
+    let body = without_children(&list[body_start..close], heads)?;
+    Some(format!("{}{})", &list[..body_start], body))
+}
+
 /// Remove every pad's `(net …)`: a library footprint carries none, and the
 /// exporter stamps the nets the design has rather than the ones the board had.
 fn strip_pad_nets(body: &str) -> Option<String> {
@@ -972,7 +985,7 @@ fn strip_pad_nets(body: &str) -> Option<String> {
         let start = pos + rel;
         let end = list_end(body, start)?;
         out.push_str(&body[pos..start]);
-        out.push_str(&without_children(&body[start..end], &["net"])?);
+        out.push_str(&without_list_children(&body[start..end], &["net"])?);
         pos = end;
     }
     out.push_str(&body[pos..]);
@@ -2085,4 +2098,24 @@ fn is_identifier(name: &str) -> bool {
 
 fn escape(text: &str) -> String {
     text.replace('\\', "\\\\").replace('"', "\\\"")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::strip_pad_nets;
+
+    /// A `.kicad_mod` copied off a board must carry no pad nets: all
+    /// instances of the footprint share the one file, so a net left in it
+    /// stamps the first instance's wiring onto every other instance.
+    #[test]
+    fn a_copied_footprint_drops_every_pad_net() {
+        let body = "\t(pad \"1\" thru_hole oval\n\t\t(at 0 0)\n\t\t(size 1.6 2.8)\n\
+                    \t\t(net \"/VCC{slash}PIC\")\n\t\t(uuid \"0000\")\n\t)\n";
+        let stripped = strip_pad_nets(body).expect("the pad ends");
+        assert!(!stripped.contains("(net "), "the net is gone: {stripped}");
+        assert!(
+            stripped.contains("(pad \"1\"") && stripped.contains("(size 1.6 2.8)"),
+            "the pad itself is kept: {stripped}"
+        );
+    }
 }
