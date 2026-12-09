@@ -231,7 +231,7 @@ board "bldc_control" {
   group "MECHANICAL" color "#64748b" {
     notes "" {
       "Four M2.5 non-plated holes, one per corner (placement_hint hard). The two"
-      "boards have different outlines (64 x 36 and 76 x 56 mm), so the hole"
+      "boards have different outlines (64 x 36 and 90 x 66 mm), so the hole"
       "spans differ and the boards do not stack on common standoffs yet; the"
       "language has no fixed hole coordinates, only a placement sidecar."
     }

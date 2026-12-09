@@ -17632,7 +17632,7 @@
 		(uuid "2377fe96-dc84-545d-8937-81f0d99215df")
 	)
 	(text
-		"boards have different outlines (64 x 36 and 76 x 56 mm), so the hole"
+		"boards have different outlines (64 x 36 and 90 x 66 mm), so the hole"
 		(at 20 390.54 0)
 		(effects
 			(font
