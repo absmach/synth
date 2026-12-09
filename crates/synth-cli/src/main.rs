@@ -900,6 +900,12 @@ enum ImportCommand {
     /// part; a part the registry does not know is generated unverified. The
     /// output directory must be empty or absent: an existing project is never
     /// overwritten.
+    ///
+    /// Generated parts and the board's own footprints are written outside
+    /// `--out`, into the user registry (`--user-registry`, else
+    /// `SYNTH_USER_REGISTRY_DIR`), so later imports and exports find them. A
+    /// file already there is reused only when it is identical; otherwise the
+    /// import writes a numbered one and never rewrites another board's file.
     Kicad {
         /// Path to the `.kicad_pcb` file.
         board: PathBuf,

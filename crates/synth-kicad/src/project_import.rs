@@ -402,6 +402,8 @@ fn match_parts<'a>(
         no_connects: Vec::new(),
     };
     let mut seen_refdes: BTreeSet<String> = BTreeSet::new();
+    let mut copied_footprints: BTreeMap<String, String> = BTreeMap::new();
+    let mut copy_differs: BTreeMap<String, bool> = BTreeMap::new();
     let mut generated: Vec<Generated> = Vec::new();
 
     for footprint in &board.footprints {
@@ -444,7 +446,13 @@ fn match_parts<'a>(
             );
         }
 
-        let match_result = find_part(footprint, registry);
+        // Decided once per footprint id, on its first instance, like the copy.
+        let match_result = find_part(footprint, registry).filter(|(_, how)| {
+            !(matches!(*how, "footprint" | "footprint_value")
+                && *copy_differs
+                    .entry(footprint.lib_id.clone())
+                    .or_insert_with(|| board_copy_differs(footprint, generated_dir)))
+        });
         let (part, part_id, kind, matched_by) = if let Some((part, how)) = match_result {
             (
                 Some(part),
@@ -454,7 +462,16 @@ fn match_parts<'a>(
             )
         } else {
             let pins = footprint_pins(footprint, report);
-            let footprint_id = copy_board_footprint(footprint, generated_dir, report);
+            // Every instance of one footprint id shares the first instance's
+            // copy, as KiCad's own library would: instances differ only in
+            // their reference text and how their turn is written.
+            let footprint_id = if let Some(copied) = copied_footprints.get(&footprint.lib_id) {
+                copied.clone()
+            } else {
+                let copied = copy_board_footprint(footprint, generated_dir, report);
+                copied_footprints.insert(footprint.lib_id.clone(), copied.clone());
+                copied
+            };
             let (id, written) = generated_id(
                 footprint,
                 &footprint_id,
@@ -660,8 +677,8 @@ fn generated_id(
 /// True when KiCad's own footprint library carries `lib_id`.
 ///
 /// A copy this import wrote earlier does not count: the board's copy is the
-/// authority, so an edited board refreshes its file instead of keeping a stale
-/// one that happens to resolve.
+/// authority, so an edited board writes its own (numbered) copy instead of
+/// resolving to a stale one.
 fn footprint_in_kicad_library(lib_id: &str) -> bool {
     synth_layout::kicad_footprint_loader::bundled_footprint_exists(lib_id)
 }
@@ -686,38 +703,53 @@ fn copy_board_footprint(
     if footprint_in_kicad_library(&footprint.lib_id) {
         return footprint.lib_id.clone();
     }
-    let (library, name) = footprint_copy_id(&footprint.lib_id);
-    let lib_id = format!("{library}:{name}");
-    let path = footprint_copy_dir(user_registry)
-        .join(format!("{library}.pretty"))
-        .join(format!("{name}.kicad_mod"));
-    let refuse = |report: &mut ImportReport, detail: String| {
+    let (library, base) = footprint_copy_id(&footprint.lib_id);
+    let dir = footprint_copy_dir(user_registry).join(format!("{library}.pretty"));
+    let refuse = |report: &mut ImportReport, lib_id: String, detail: String| {
         report.warn("W-SYNTH-KICAD-106", "footprint", &footprint.lib_id, detail);
-        lib_id.clone()
+        lib_id
     };
-    let Some(text) = footprint_module(footprint, &name) else {
-        return refuse(
-            report,
-            "the board carries no footprint definition this import can write; export will refuse the generated part until the .kicad_mod is supplied".to_string(),
-        );
+    // The user registry is shared by every import, and `safe_component` maps
+    // different ids (`a/b`, `a:b`, `a_b`) to one file name. So a file that is
+    // already there is reused only when this import would write it
+    // byte-for-byte; any other content belongs to another board (or an
+    // earlier revision of this one) and takes the next numbered name, so an
+    // earlier project's pads never change under it.
+    let mut name = base.clone();
+    let mut suffix = 2_u32;
+    let (lib_id, path, text) = loop {
+        let lib_id = format!("{library}:{name}");
+        let path = dir.join(format!("{name}.kicad_mod"));
+        let Some(text) = footprint_module(footprint, &name) else {
+            return refuse(
+                report,
+                lib_id,
+                "the board carries no footprint definition this import can write; export will refuse the generated part until the .kicad_mod is supplied".to_string(),
+            );
+        };
+        match std::fs::read_to_string(&path) {
+            Ok(existing) if existing == text => break (lib_id, path, None),
+            Ok(_) => {
+                name = format!("{base}_{suffix}");
+                suffix += 1;
+            }
+            // Missing, or unreadable: try to write it, and report a failure.
+            Err(_) => break (lib_id, path, Some(text)),
+        }
     };
-    // A file this import would write byte-for-byte is the same footprint, so a
-    // second import reuses it instead of adding a numbered copy.
-    let unchanged = std::fs::read_to_string(&path).is_ok_and(|existing| existing == text);
-    if !unchanged
-        && let Some(parent) = path.parent()
-        && let Err(error) =
-            std::fs::create_dir_all(parent).and_then(|()| std::fs::write(&path, &text))
-    {
-        return refuse(
-            report,
-            format!(
-                "the board's copy of the footprint could not be written to `{}`: {error}; export will refuse the generated part until the .kicad_mod is supplied",
-                path.display()
-            ),
-        );
-    }
-    if !unchanged {
+    if let Some(text) = text {
+        if let Err(error) =
+            std::fs::create_dir_all(&dir).and_then(|()| std::fs::write(&path, &text))
+        {
+            return refuse(
+                report,
+                lib_id,
+                format!(
+                    "the board's copy of the footprint could not be written to `{}`: {error}; export will refuse the generated part until the .kicad_mod is supplied",
+                    path.display()
+                ),
+            );
+        }
         report.files_written.push(path.display().to_string());
     }
     if !report
@@ -731,6 +763,27 @@ fn copy_board_footprint(
         });
     }
     lib_id
+}
+
+/// True when the user registry already holds a copy of this board-local
+/// footprint id whose pads are not this board's.
+///
+/// Another board (or an earlier revision of this one) wrote that copy, and the
+/// part generated with it names it. Matching that part by footprint alone
+/// would put the other board's pads under this board's copper, so the match
+/// is refused and this board gets its own copy and part.
+fn board_copy_differs(footprint: &Footprint, user_registry: &Path) -> bool {
+    if footprint_in_kicad_library(&footprint.lib_id) {
+        return false;
+    }
+    let (library, name) = footprint_copy_id(&footprint.lib_id);
+    let path = footprint_copy_dir(user_registry)
+        .join(format!("{library}.pretty"))
+        .join(format!("{name}.kicad_mod"));
+    let Ok(existing) = std::fs::read_to_string(&path) else {
+        return false;
+    };
+    footprint_module(footprint, &name).is_some_and(|text| text != existing)
 }
 
 /// Where a generated part's own footprint copy goes: the `footprints`

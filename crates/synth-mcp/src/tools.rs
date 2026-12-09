@@ -8239,6 +8239,94 @@ mod import_project_tests {
         synth_registry::load_dir(&user).expect("every generated part loads");
     }
 
+    /// The user registry is shared by every import. A board whose own
+    /// footprint shares an id with another board's copy but has other pads
+    /// never rewrites that copy, and never borrows it through the other
+    /// board's generated part: it takes the next numbered name, and its own
+    /// generated part names that copy. Importing it again reuses both.
+    #[test]
+    fn a_board_footprint_never_overwrites_another_boards_copy() {
+        let user = scratch("board_local_collide_user");
+        let import = |board: &Path, out: &str| {
+            call_tool(
+                "synth_import_project",
+                &json!({
+                    "board_path": board.to_str().unwrap(),
+                    "out_dir": user.join(out).to_str().unwrap(),
+                    "registry_path": repo().join("registry/parts").to_str().unwrap(),
+                    "user_registry": user.to_str().unwrap(),
+                }),
+                None,
+            )
+            .expect("the board imports")
+        };
+        let board_a = fixture("board_local.kicad_pcb");
+        import(&board_a, "a");
+        let copy_a = user.join("footprints/acme_socket.pretty/tex_socket_3.kicad_mod");
+        let before = std::fs::read_to_string(&copy_a).expect("board A's copy");
+
+        // Board B: the same footprint ids, wider pads.
+        let board_b = user.join("board_b.kicad_pcb");
+        let text = std::fs::read_to_string(&board_a).unwrap();
+        assert!(text.contains("(size 1.6 2.8)"));
+        std::fs::write(&board_b, text.replace("(size 1.6 2.8)", "(size 1.7 2.9)")).unwrap();
+        let second = import(&board_b, "b");
+
+        assert_eq!(
+            std::fs::read_to_string(&copy_a).unwrap(),
+            before,
+            "board A's copy is untouched"
+        );
+        let renamed = second["written_footprints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["footprint"] == "acme_socket:tex_socket_3_2")
+            .unwrap_or_else(|| panic!("board B gets a numbered copy: {second}"));
+        let renamed_path = PathBuf::from(renamed["path"].as_str().unwrap());
+        assert!(
+            std::fs::read_to_string(&renamed_path)
+                .unwrap()
+                .contains("(size 1.7 2.9)"),
+            "the numbered copy holds board B's pads"
+        );
+        let j1 = second["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|part| part["refdes"] == "J1")
+            .expect("J1");
+        assert_eq!(j1["matched_by"], "generated", "{j1}");
+        let part_path = user.join(format!("{}.synth.toml", j1["part"].as_str().unwrap()));
+        assert!(
+            std::fs::read_to_string(&part_path)
+                .unwrap()
+                .contains("\"acme_socket:tex_socket_3_2\""),
+            "board B's part names its own copy"
+        );
+
+        // A second import of board B reuses its own part and copy.
+        let part_b = j1["part"].clone();
+        let files = walk_files(&user).len();
+        let again = import(&board_b, "b_again");
+        let j1 = again["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|part| part["refdes"] == "J1")
+            .expect("J1");
+        assert_eq!(j1["part"], part_b, "{j1}");
+        assert_eq!(
+            walk_files(&user)
+                .iter()
+                .filter(|path| !path.starts_with(user.join("b_again")))
+                .count(),
+            files,
+            "no new registry files"
+        );
+        synth_registry::load_dir(&user).expect("every generated part loads");
+    }
+
     /// W-SYNTH-KICAD-106 is now only about a copy that could not be written:
     /// the part is still generated, the failure is reported, and the rest of
     /// the board still imports.
