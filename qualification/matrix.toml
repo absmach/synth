@@ -22,7 +22,10 @@ schema_version = "synth.qualification.v1"
 # 9399bfb, FreeRouting 2.4.1) and says exactly what blocked it. The CI pin
 # moved to KiCadRoutingTools ebc832a (v0.24.2) on 2026-12-04 so the ble-node
 # row can run; the skipped rows were not re-verified at that revision, and a
-# skip that names 9399bfb records what was seen there.
+# skip that names 9399bfb records what was seen there. The rtd-afe skip was
+# verified on 2026-12-09 at FreeRouting 2.6.0 (the pin since the autorouter
+# update), KiCad 10.0.8: 2.4.1 still passes that row locally (0/0/0), 2.6.0
+# does not (2 clearance errors, 0 unconnected).
 #
 # Class C and D rows have no boards in the corpus yet; the matrix runs the
 # rows that exist and reports which cannot.
@@ -84,9 +87,8 @@ id = "rtd-afe"
 path = "qualification/class-b/rtd-afe/rtd_afe.synth"
 class = "B"
 status = "experimental"
-expect = "pass"
-router = "free-routing"
-rationale = "PT100 four-wire RTD front end (ADS124S08, REF5025, RP2350 as the host side). Re-routed on main with FreeRouting 2.4.1: KiCad DRC 0 errors, 0 warnings, 0 unconnected; schematic and board connectivity identical; one GND plane, signed off against #363. Its QUALIFICATION.md records what is still open (SI/PI review, metrology, USB protection, fabrication)."
+skip_reason = "the route does not validate at the pinned FreeRouting 2.6.0: the re-route connects every net (0 unconnected) but is rejected with 2 clearance findings — a 0.0365 mm VREG_LX exit stub on F.Cu passes 0.1137 mm from the +3V3 pad of U2 against the 0.1270 mm rule, and the engine's own log records the same 2 faults after its wider-track re-route ('not taken'). The committed evidence passed with FreeRouting 2.4.1 (0 errors, 0 warnings, 0 unconnected; signed off against #363). The row stays here, unrun, until the route validates again at the pinned revision. Verified 2026-12-09 (KiCad 10.0.8): 2.4.1 still passes this row locally, 2.6.0 does not."
+rationale = "PT100 four-wire RTD front end (ADS124S08, REF5025, RP2350 as the host side). Re-routed on main with FreeRouting 2.4.1: KiCad DRC 0 errors, 0 warnings, 0 unconnected; schematic and board connectivity identical; one GND plane, signed off against #363. Its QUALIFICATION.md records what is still open (SI/PI review, metrology, USB protection, fabrication). At the FreeRouting 2.6.0 pin the same board no longer validates (see skip_reason), so the pass this rationale records is the 2.4.1 evidence, not a current assertion."
 
 [[board]]
 id = "multirail-compute-node"

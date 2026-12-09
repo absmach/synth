@@ -264,6 +264,17 @@ fn default_remediation(engine: RouterEngine, reason: RouterFailureReason) -> Str
                  SYNTH_FASTROUTE_BIN"
                     .to_string()
             }
+            RouterEngine::Oxitrace => {
+                "install the Oxitrace binary (scripts/setup-routing-engines.sh builds \
+                 the pinned commit) and pass --oxitrace-binary, or set SYNTH_OXITRACE_BIN"
+                    .to_string()
+            }
+            RouterEngine::Trouting => {
+                "install a Trouting checkout (scripts/setup-routing-engines.sh) and pass \
+                 --trouting-repo, or set SYNTH_TROUTING_REPO; its Python must import \
+                 pcbnew plus numpy, scipy, shapely and Pillow"
+                    .to_string()
+            }
             RouterEngine::Internal => {
                 "the internal router is compiled in; nothing needs installing, so an \
                  unavailable internal router names a different problem"
@@ -286,15 +297,8 @@ fn default_remediation(engine: RouterEngine, reason: RouterFailureReason) -> Str
              py_router/route.py"
                 .to_string()
         }
-        RouterFailureReason::PythonMissing => {
-            "pass --kicad-routing-tools-python pointing at an interpreter with KiCadRoutingTools' \
-             dependencies installed"
-                .to_string()
-        }
-        RouterFailureReason::PythonBindingsMissing => {
-            "tools/freeroute_autoroute.py needs KiCad's pcbnew module, which ships with KiCad's \
-             own Python; point SYNTH_FREEROUTING_PYTHON at that interpreter"
-                .to_string()
+        RouterFailureReason::PythonMissing | RouterFailureReason::PythonBindingsMissing => {
+            python_remediation(engine, reason)
         }
         RouterFailureReason::SpawnFailed => {
             "check that the configured executable exists and is executable on this machine"
@@ -337,6 +341,37 @@ fn default_remediation(engine: RouterEngine, reason: RouterFailureReason) -> Str
         RouterFailureReason::Io => {
             "check filesystem permissions and free space in the output directory".to_string()
         }
+    }
+}
+
+/// The Python-interpreter remediations, engine-specific because Trouting and
+/// KiCadRoutingTools fail on different interpreters for different reasons:
+/// KiCadRoutingTools needs its own dependencies, Trouting needs KiCad's
+/// `pcbnew` bindings, and the FreeRouting helper needs the same bindings
+/// under a different variable name.
+fn python_remediation(engine: RouterEngine, reason: RouterFailureReason) -> String {
+    match (engine, reason) {
+        (RouterEngine::Trouting, RouterFailureReason::PythonMissing) => {
+            "pass --trouting-python pointing at an interpreter with KiCad's pcbnew and \
+             Trouting's dependencies (numpy, scipy, shapely, Pillow) installed"
+                .to_string()
+        }
+        (RouterEngine::Trouting, RouterFailureReason::PythonBindingsMissing) => {
+            "trouting.py needs KiCad's pcbnew module, which ships with KiCad's own \
+             Python; point SYNTH_TROUTING_PYTHON at that interpreter"
+                .to_string()
+        }
+        (_, RouterFailureReason::PythonMissing) => {
+            "pass --kicad-routing-tools-python pointing at an interpreter with \
+             KiCadRoutingTools' dependencies installed"
+                .to_string()
+        }
+        (_, RouterFailureReason::PythonBindingsMissing) => {
+            "tools/freeroute_autoroute.py needs KiCad's pcbnew module, which ships with \
+             KiCad's own Python; point SYNTH_FREEROUTING_PYTHON at that interpreter"
+                .to_string()
+        }
+        _ => unreachable!("python_remediation is only called for Python reasons"),
     }
 }
 

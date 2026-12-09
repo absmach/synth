@@ -60,6 +60,9 @@ jobs:
       - name: Test the KiCadRoutingTools adapter
         run: python3 tools/test_kicad_routing_tools_route.py
 
+      - name: Test routing-engine setup interpreter discovery
+        run: bash scripts/test_setup_routing_engines.sh
+
       - name: Run linter
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 

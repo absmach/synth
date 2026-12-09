@@ -242,11 +242,13 @@ enum Command {
         autoroute: bool,
         /// External router that generates the copper. `kicad-routing-tools`
         /// (default) needs an installed checkout; `freerouting` uses the
-        /// managed JAR and `fastroute` the managed Java-free binary. A
-        /// missing engine is a capability error, never a silent fallback.
+        /// managed JAR, `fastroute` and `oxitrace` the managed Java-free
+        /// binaries, and `trouting` an installed checkout. A missing engine
+        /// is a capability error, never a silent fallback. See
+        /// docs/autorouters.md.
         #[arg(long, value_enum, default_value_t = ExternalRouter::KicadRoutingTools)]
         router: ExternalRouter,
-        /// FreeRouting JAR. Defaults to tools/freerouting/freerouting-2.4.1.jar.
+        /// FreeRouting JAR. Defaults to tools/freerouting/freerouting-2.6.0.jar.
         #[arg(long, value_name = "JAR")]
         freerouting_jar: Option<PathBuf>,
         /// Java executable used for FreeRouting. Defaults to the bundled
@@ -257,6 +259,18 @@ enum Command {
         /// SYNTH_FASTROUTE_BIN or `fastroute` on PATH.
         #[arg(long, value_name = "BIN")]
         fastroute_binary: Option<PathBuf>,
+        /// Oxitrace binary (`oxt`, the Rust FreeRouting port). Defaults to
+        /// SYNTH_OXITRACE_BIN or `oxt` on PATH.
+        #[arg(long, value_name = "BIN")]
+        oxitrace_binary: Option<PathBuf>,
+        /// Trouting checkout, required with `--router trouting`. Defaults to
+        /// SYNTH_TROUTING_REPO or the setup script's install location.
+        #[arg(long, value_name = "DIR")]
+        trouting_repo: Option<PathBuf>,
+        /// Python interpreter for Trouting (imports pcbnew plus numpy,
+        /// scipy, shapely, Pillow). Defaults to SYNTH_TROUTING_PYTHON.
+        #[arg(long, value_name = "PYTHON")]
+        trouting_python: Option<PathBuf>,
         /// KiCadRoutingTools checkout, required with `--router kicad-routing-tools`.
         #[arg(long, value_name = "DIR")]
         kicad_routing_tools_repo: Option<PathBuf>,
@@ -427,11 +441,12 @@ enum Command {
         #[arg(long, value_name = "DIR")]
         registry: Option<PathBuf>,
 
-        /// External router to use. FreeRouting is the managed default;
-        /// `kicad-routing-tools` requires an installed checkout.
+        /// External router to use. `kicad-routing-tools` (default) requires
+        /// an installed checkout; `freerouting`, `fastroute`, `oxitrace` and
+        /// `trouting` are the alternatives. See docs/autorouters.md.
         #[arg(long, value_enum, default_value_t = ExternalRouter::KicadRoutingTools)]
         router: ExternalRouter,
-        /// FreeRouting JAR. Defaults to tools/freerouting/freerouting-2.4.1.jar.
+        /// FreeRouting JAR. Defaults to tools/freerouting/freerouting-2.6.0.jar.
         #[arg(long, value_name = "JAR")]
         freerouting_jar: Option<PathBuf>,
         /// Java executable used for FreeRouting. Defaults to the bundled
@@ -442,6 +457,18 @@ enum Command {
         /// SYNTH_FASTROUTE_BIN or `fastroute` on PATH.
         #[arg(long, value_name = "BIN")]
         fastroute_binary: Option<PathBuf>,
+        /// Oxitrace binary (`oxt`, the Rust FreeRouting port). Defaults to
+        /// SYNTH_OXITRACE_BIN or `oxt` on PATH.
+        #[arg(long, value_name = "BIN")]
+        oxitrace_binary: Option<PathBuf>,
+        /// Trouting checkout, required with `--router trouting`. Defaults to
+        /// SYNTH_TROUTING_REPO or the setup script's install location.
+        #[arg(long, value_name = "DIR")]
+        trouting_repo: Option<PathBuf>,
+        /// Python interpreter for Trouting (imports pcbnew plus numpy,
+        /// scipy, shapely, Pillow). Defaults to SYNTH_TROUTING_PYTHON.
+        #[arg(long, value_name = "PYTHON")]
+        trouting_python: Option<PathBuf>,
         /// KiCadRoutingTools checkout, required with
         /// `--router kicad-routing-tools`.
         #[arg(long, value_name = "DIR")]
@@ -504,11 +531,12 @@ enum Command {
         #[arg(long, value_name = "DIR")]
         registry: Option<PathBuf>,
 
-        /// External router to use. FreeRouting is the managed default;
-        /// `kicad-routing-tools` requires an installed checkout.
+        /// External router to use. `kicad-routing-tools` (default) requires
+        /// an installed checkout; `freerouting`, `fastroute`, `oxitrace` and
+        /// `trouting` are the alternatives. See docs/autorouters.md.
         #[arg(long, value_enum, default_value_t = ExternalRouter::KicadRoutingTools)]
         router: ExternalRouter,
-        /// FreeRouting JAR. Defaults to tools/freerouting/freerouting-2.4.1.jar.
+        /// FreeRouting JAR. Defaults to tools/freerouting/freerouting-2.6.0.jar.
         #[arg(long, value_name = "JAR")]
         freerouting_jar: Option<PathBuf>,
         /// Java executable used for FreeRouting. Defaults to the bundled
@@ -519,6 +547,18 @@ enum Command {
         /// SYNTH_FASTROUTE_BIN or `fastroute` on PATH.
         #[arg(long, value_name = "BIN")]
         fastroute_binary: Option<PathBuf>,
+        /// Oxitrace binary (`oxt`, the Rust FreeRouting port). Defaults to
+        /// SYNTH_OXITRACE_BIN or `oxt` on PATH.
+        #[arg(long, value_name = "BIN")]
+        oxitrace_binary: Option<PathBuf>,
+        /// Trouting checkout, required with `--router trouting`. Defaults to
+        /// SYNTH_TROUTING_REPO or the setup script's install location.
+        #[arg(long, value_name = "DIR")]
+        trouting_repo: Option<PathBuf>,
+        /// Python interpreter for Trouting (imports pcbnew plus numpy,
+        /// scipy, shapely, Pillow). Defaults to SYNTH_TROUTING_PYTHON.
+        #[arg(long, value_name = "PYTHON")]
+        trouting_python: Option<PathBuf>,
         /// KiCadRoutingTools checkout, required with
         /// `--router kicad-routing-tools`.
         #[arg(long, value_name = "DIR")]
@@ -1035,6 +1075,8 @@ enum ExternalRouter {
     FreeRouting,
     KicadRoutingTools,
     Fastroute,
+    Oxitrace,
+    Trouting,
 }
 
 impl From<ExternalRouter> for synth_router::RouterEngine {
@@ -1043,6 +1085,8 @@ impl From<ExternalRouter> for synth_router::RouterEngine {
             ExternalRouter::FreeRouting => Self::Freerouting,
             ExternalRouter::KicadRoutingTools => Self::KiCadRoutingTools,
             ExternalRouter::Fastroute => Self::Fastroute,
+            ExternalRouter::Oxitrace => Self::Oxitrace,
+            ExternalRouter::Trouting => Self::Trouting,
         }
     }
 }
@@ -1081,10 +1125,12 @@ fn pinned_engine(selected: ExternalRouter) -> ExternalRouter {
         Some(synth_router::RouterEngine::Freerouting) => ExternalRouter::FreeRouting,
         Some(synth_router::RouterEngine::KiCadRoutingTools) => ExternalRouter::KicadRoutingTools,
         Some(synth_router::RouterEngine::Fastroute) => ExternalRouter::Fastroute,
+        Some(synth_router::RouterEngine::Oxitrace) => ExternalRouter::Oxitrace,
+        Some(synth_router::RouterEngine::Trouting) => ExternalRouter::Trouting,
         Some(synth_router::RouterEngine::Internal) | None => {
             warn!(
                 "SYNTH_QUALIFY_ROUTER={value} names no external router (kicad-routing-tools, \
-                 freerouting or fastroute); the pin is ignored"
+                 freerouting, fastroute, oxitrace or trouting); the pin is ignored"
             );
             selected
         }
@@ -1255,6 +1301,9 @@ fn main() -> ExitCode {
             freerouting_jar,
             freerouting_java,
             fastroute_binary,
+            oxitrace_binary,
+            trouting_repo,
+            trouting_python,
             kicad_routing_tools_repo,
             kicad_routing_tools_python,
             krt_escalation,
@@ -1295,6 +1344,9 @@ fn main() -> ExitCode {
             freerouting_jar.as_deref(),
             freerouting_java.as_deref(),
             fastroute_binary.as_deref(),
+            oxitrace_binary.as_deref(),
+            trouting_repo.as_deref(),
+            trouting_python.as_deref(),
             kicad_routing_tools_repo.as_deref(),
             kicad_routing_tools_python.as_deref(),
             krt_escalation,
@@ -1346,6 +1398,9 @@ fn main() -> ExitCode {
             freerouting_jar,
             freerouting_java,
             fastroute_binary,
+            oxitrace_binary,
+            trouting_repo,
+            trouting_python,
             kicad_routing_tools_repo,
             kicad_routing_tools_python,
             krt_escalation,
@@ -1367,6 +1422,9 @@ fn main() -> ExitCode {
                 freerouting_jar.as_deref(),
                 freerouting_java.as_deref(),
                 fastroute_binary.as_deref(),
+                oxitrace_binary.as_deref(),
+                trouting_repo.as_deref(),
+                trouting_python.as_deref(),
                 kicad_routing_tools_repo.as_deref(),
                 kicad_routing_tools_python.as_deref(),
                 krt_escalation,
@@ -1389,6 +1447,9 @@ fn main() -> ExitCode {
             freerouting_jar,
             freerouting_java,
             fastroute_binary,
+            oxitrace_binary,
+            trouting_repo,
+            trouting_python,
             kicad_routing_tools_repo,
             kicad_routing_tools_python,
             krt_escalation,
@@ -1409,6 +1470,9 @@ fn main() -> ExitCode {
                 freerouting_jar.as_deref(),
                 freerouting_java.as_deref(),
                 fastroute_binary.as_deref(),
+                oxitrace_binary.as_deref(),
+                trouting_repo.as_deref(),
+                trouting_python.as_deref(),
                 kicad_routing_tools_repo.as_deref(),
                 kicad_routing_tools_python.as_deref(),
                 krt_escalation,
@@ -5336,6 +5400,9 @@ fn export_kicad(
     freerouting_jar: Option<&Path>,
     freerouting_java: Option<&Path>,
     fastroute_binary: Option<&Path>,
+    oxitrace_binary: Option<&Path>,
+    trouting_repo: Option<&Path>,
+    trouting_python: Option<&Path>,
     kicad_routing_tools_repo: Option<&Path>,
     kicad_routing_tools_python: Option<&Path>,
     krt_escalation: KrtEscalation,
@@ -5557,6 +5624,9 @@ fn export_kicad(
         freerouting_jar,
         freerouting_java,
         fastroute_binary,
+        oxitrace_binary,
+        trouting_repo,
+        trouting_python,
         kicad_routing_tools_repo,
         kicad_routing_tools_python,
         krt_escalation,
@@ -6466,6 +6536,9 @@ struct RouterOptions {
     freerouting_jar: Option<PathBuf>,
     freerouting_java: Option<PathBuf>,
     fastroute_binary: Option<PathBuf>,
+    oxitrace_binary: Option<PathBuf>,
+    trouting_repo: Option<PathBuf>,
+    trouting_python: Option<PathBuf>,
     kicad_routing_tools_repo: Option<PathBuf>,
     kicad_routing_tools_python: Option<PathBuf>,
     escalation: KrtEscalation,
@@ -6501,6 +6574,9 @@ fn router_options(
     freerouting_jar: Option<&Path>,
     freerouting_java: Option<&Path>,
     fastroute_binary: Option<&Path>,
+    oxitrace_binary: Option<&Path>,
+    trouting_repo: Option<&Path>,
+    trouting_python: Option<&Path>,
     kicad_routing_tools_repo: Option<&Path>,
     kicad_routing_tools_python: Option<&Path>,
     escalation: KrtEscalation,
@@ -6516,6 +6592,9 @@ fn router_options(
         freerouting_jar: freerouting_jar.map(Path::to_path_buf),
         freerouting_java: freerouting_java.map(Path::to_path_buf),
         fastroute_binary: fastroute_binary.map(Path::to_path_buf),
+        oxitrace_binary: oxitrace_binary.map(Path::to_path_buf),
+        trouting_repo: trouting_repo.map(Path::to_path_buf),
+        trouting_python: trouting_python.map(Path::to_path_buf),
         kicad_routing_tools_repo: kicad_routing_tools_repo.map(Path::to_path_buf),
         kicad_routing_tools_python: kicad_routing_tools_python.map(Path::to_path_buf),
         escalation,
@@ -6542,6 +6621,9 @@ fn apply_tool_flags(tools: &mut synth_router::ToolPaths, options: &RouterOptions
     overlay(&mut tools.freerouting_jar, &options.freerouting_jar);
     overlay(&mut tools.freerouting_java, &options.freerouting_java);
     overlay(&mut tools.fastroute_bin, &options.fastroute_binary);
+    overlay(&mut tools.oxitrace_bin, &options.oxitrace_binary);
+    overlay(&mut tools.trouting_repo, &options.trouting_repo);
+    overlay(&mut tools.trouting_python, &options.trouting_python);
     overlay(&mut tools.krt_repo, &options.kicad_routing_tools_repo);
     overlay(&mut tools.krt_python, &options.kicad_routing_tools_python);
 }
@@ -7879,6 +7961,9 @@ mod tests {
             freerouting_jar: Some(PathBuf::from("/flag/fr.jar")),
             freerouting_java: None,
             fastroute_binary: None,
+            oxitrace_binary: None,
+            trouting_repo: None,
+            trouting_python: None,
             kicad_routing_tools_repo: None,
             kicad_routing_tools_python: Some(PathBuf::from("/flag/python")),
             escalation: KrtEscalation::Off,
@@ -7913,6 +7998,9 @@ mod tests {
             None,
             None,
             None,
+            None,
+            None,
+            None,
             KrtEscalation::Board,
             KrtFabTier::Auto,
             None,
@@ -7926,6 +8014,9 @@ mod tests {
         assert!(
             !router_options(
                 ExternalRouter::KicadRoutingTools,
+                None,
+                None,
+                None,
                 None,
                 None,
                 None,
@@ -7982,6 +8073,9 @@ mod tests {
             freerouting_jar: None,
             freerouting_java: None,
             fastroute_binary: None,
+            oxitrace_binary: None,
+            trouting_repo: None,
+            trouting_python: None,
             kicad_routing_tools_repo: None,
             kicad_routing_tools_python: None,
             escalation: KrtEscalation::Off,

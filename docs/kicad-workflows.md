@@ -208,7 +208,7 @@ The delivered board has those same fills saved into it (the router's board, plus
 To compare two engines by hand, route each and run the same check over both:
 
 ```text
-synth route board.synth --out-dir /tmp/fr --freerouting-jar tools/freerouting/freerouting-2.4.1.jar
+synth route board.synth --out-dir /tmp/fr --freerouting-jar tools/freerouting/freerouting-2.6.0.jar
 synth route board.synth --out-dir /tmp/krt --router kicad-routing-tools \
   --kicad-routing-tools-repo /tmp/KiCadRoutingTools
 kicad-cli pcb drc --output /tmp/fr-drc.rpt /tmp/fr/fr/board.kicad_pcb
@@ -286,7 +286,32 @@ synth route board.synth --router fastroute \
   --freerouting-python /usr/bin/python3   # the interpreter that can import pcbnew
 ```
 
-`SYNTH_FASTROUTE_BIN` replaces the flag. Without either, Synth looks in `$XDG_DATA_HOME/synth/fastroute/`, then a bundled `tools/fastroute/`, then `PATH`. The pass/thread limits are shared with FreeRouting; FastRoute-specific switches come from `SYNTH_FASTROUTE_PARITY`, `SYNTH_FASTROUTE_ENHANCEMENTS=0`, and `SYNTH_FASTROUTE_MULTI_START=N`. Capability discovery checks `fastroute --version`, and both the quality report and the run record name the exact binary revision. `--best-of` considers KiCadRoutingTools, FreeRouting, and FastRoute and keeps the attempt that passes independent validation with the best cost — never the engine's own claim.
+`SYNTH_FASTROUTE_BIN` replaces the flag. Without either, Synth looks in `$XDG_DATA_HOME/synth/fastroute/`, then a bundled `tools/fastroute/`, then `PATH`. The pass/thread limits are shared with FreeRouting; FastRoute-specific switches come from `SYNTH_FASTROUTE_PARITY`, `SYNTH_FASTROUTE_ENHANCEMENTS=0`, and `SYNTH_FASTROUTE_MULTI_START=N`. Capability discovery checks `fastroute --version`, and both the quality report and the run record name the exact binary revision. `--best-of` considers every installed engine (KiCadRoutingTools, FreeRouting, FastRoute, Oxitrace and Trouting) and keeps the attempt that passes independent validation with the best cost — never the engine's own claim.
+
+#### Oxitrace (Rust FreeRouting port)
+
+[Oxitrace](https://github.com/pleahmacaka/oxitrace) is another Rust port of FreeRouting speaking the same Specctra DSN→SES contract — it accepts FreeRouting's own `-de`/`-do`/`-mp`/`-mt` flags — so Synth reuses the same round trip as FastRoute, with no FastRoute switch ever reaching it. Like FastRoute it is a separate optional GPL-3.0 binary, invoked over files only. It takes the board-edge floor as its `copper_to_edge_clearance_um` setting (Synth forwards its profile floor instead of leaving Oxitrace's 250 µm default), and `SYNTH_OXITRACE_DETERMINISTIC=1` adds its `--deterministic` work-limit routing. Oxitrace publishes no releases yet, so the setup script builds a pinned commit:
+
+```text
+synth route board.synth --router oxitrace
+synth route board.synth --router oxitrace --oxitrace-binary /path/to/oxt
+```
+
+`SYNTH_OXITRACE_BIN` replaces the flag; without either, Synth looks in `$XDG_DATA_HOME/synth/oxitrace/oxt`, then a bundled `tools/oxitrace/oxt`, then `oxt` on `PATH`.
+
+#### Trouting (direct .kicad_pcb, negotiated congestion)
+
+[Trouting](https://github.com/TommyHolt/trouting) (MIT) is a Python autorouter that reads the placed board through KiCad's `pcbnew`, routes all nets at once with a negotiated-congestion portfolio, stitches ground pours, and writes the `.kicad_pcb` back — no Specctra round trip. Synth drives it from an external checkout, like KiCadRoutingTools, handing it the preserved baseline and an `-o` candidate path; the shared wall clock becomes its `--max-minutes` and the thread limit its `--jobs`. Its part-move suggestion search is off by default (`--no-suggest`): Synth owns placement, so the advice has no consumer. `SYNTH_TROUTING_PLANE_COST` and `SYNTH_TROUTING_TRIES` set its portfolio knobs.
+
+```text
+synth route board.synth --router trouting
+synth route board.synth --router trouting --trouting-repo /path/to/trouting \
+  --trouting-python /usr/bin/python3   # must import pcbnew, numpy, scipy, shapely, Pillow
+```
+
+`SYNTH_TROUTING_REPO` / `SYNTH_TROUTING_PYTHON` replace the flags; without them Synth looks in `$XDG_DATA_HOME/synth/trouting`. Capability discovery imports `pcbnew` plus Trouting's requirements under the resolved interpreter before reporting the engine available. Trouting cannot pin nets to layers, so a board whose netclasses declare `layers` is refused for it (and for the Specctra engines) rather than routed without the guarantee.
+
+For the engine comparison — contracts, licences, pinned versions, and measured routing numbers — see [docs/autorouters.md](autorouters.md).
 
 KRT may adapt to fabrication floors and may write project DRC settings; review those changes explicitly rather than treating a zero-unconnected result as automatic production approval.
 

@@ -756,7 +756,16 @@ def main() -> int:
     # requiring --jar made the shared round trip impossible to reuse.
     parser.add_argument("--jar")
     parser.add_argument("--java", default="java")
-    parser.add_argument("--binary", help="FastRoute binary instead of a JAR + Java")
+    parser.add_argument("--binary", help="FastRoute/Oxitrace binary instead of a JAR + Java")
+    parser.add_argument(
+        "--engine-name",
+        help="name recorded in the report for a --binary run (default: fastroute)",
+    )
+    parser.add_argument(
+        "--deterministic",
+        action="store_true",
+        help="pass --deterministic to the binary (Oxitrace work-limit routing)",
+    )
     parser.add_argument("--fastroute-parity", action="store_true")
     parser.add_argument("--fastroute-no-enhancements", action="store_true")
     parser.add_argument("--fastroute-multi-start", type=int)
@@ -771,8 +780,9 @@ def main() -> int:
             "from the board's manufacturer profile. KiCad keeps this in a "
             "custom .kicad_dru rule that Specctra DSN export does not carry, "
             "so it has to be handed to the engine separately. FreeRouting "
-            "2.5.0+ honours it; 2.4.1 accepts and ignores it. Not forwarded "
-            "to FastRoute, which has no such setting."
+            "2.5.0+ honours it; older releases accept and ignore it. "
+            "Forwarded to Oxitrace as its copper_to_edge_clearance_um "
+            "setting; not forwarded to FastRoute, which has no such setting."
         ),
     )
     parser.add_argument("--passes", type=int, default=40)
@@ -820,8 +830,12 @@ def main() -> int:
     )
     args = parser.parse_args()
     if bool(args.jar) == bool(args.binary):
-        parser.error("supply exactly one of --jar (FreeRouting) or --binary (FastRoute)")
-    engine = "fastroute" if args.binary else "freerouting"
+        parser.error(
+            "supply exactly one of --jar (FreeRouting) or --binary (FastRoute/Oxitrace)"
+        )
+    engine = (
+        (args.engine_name or "fastroute") if args.binary else "freerouting"
+    )
 
     def write_report(**fields: object) -> None:
         """Record the engine's own account of the run.
@@ -891,6 +905,20 @@ def main() -> int:
                 command.append("--no-enhancements")
             if args.fastroute_multi_start:
                 command.append(f"--multi-start={args.fastroute_multi_start}")
+            # Oxitrace switches, likewise kept off the FastRoute path: its
+            # CLI translates the Freerouting flags above, and takes the
+            # board-edge floor as a --set setting rather than an argument.
+            if engine == "oxitrace":
+                if args.deterministic:
+                    command.append("--deterministic")
+                if args.copper_to_edge_clearance_um:
+                    command.append(
+                        "--set"
+                    )
+                    command.append(
+                        "copper_to_edge_clearance_um="
+                        f"{args.copper_to_edge_clearance_um}"
+                    )
         else:
             command = [
                 args.java,
