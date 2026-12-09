@@ -14,13 +14,24 @@ connector is a console, not a programming port.
 This is distinct from `E-SYNTH-PROG-001`: the missing piece is not copper to
 the UART, it is control of the boot strap.
 
-Some parts need a strap *combination*, not one pin. The ESP32-C3 enters UART
-download only with GPIO9 low and GPIO8 high at reset, so both pins are
-declared straps (`boot_mode` + `boot_strap_low` on GPIO9, `boot_strap_high`
-on GPIO8) and every one of them must be selectable. A header that exposes
-TX/RX and some other GPIO while the real straps are inaccessible is still
-not a programming port. The finding names each strap pin that cannot be
-selected and the level it needs at reset.
+Some parts need a strap *combination*, not one pin, and the straps are not
+all of the same kind:
+
+- A **mode-select** strap (`boot_mode`) must be externally selectable so
+  the user can drive the download level — ESP32-C3 GPIO9, classic ESP32
+  GPIO0, STM32 BOOT0.
+- A **level** strap (`boot_strap_low` / `boot_strap_high`) must sit at its
+  level at reset but need not be selectable — a pull-up, pull-down or tie
+  defines it. ESP32-C3 GPIO8 must be high (pull-up), and GPIO8 does not
+  need to reach a header.
+- A **not-high** strap (`boot_strap_low_or_floating`) must not be pulled
+  high — low or floating is required. Classic ESP32 GPIO2 is held high by
+  a pull-up on boards that can never enter serial download.
+
+A header that exposes TX/RX and some other GPIO while the real straps are
+inaccessible or wrongly biased is still not a programming port. The
+finding names each strap pin that fails its requirement and the level it
+needs at reset.
 
 ## Minimal reproduction
 

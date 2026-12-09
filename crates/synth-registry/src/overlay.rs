@@ -277,6 +277,7 @@ impl PinCapability {
             Self::BootMode => "boot_mode",
             Self::BootStrapLow => "boot_strap_low",
             Self::BootStrapHigh => "boot_strap_high",
+            Self::BootStrapLowOrFloating => "boot_strap_low_or_floating",
             Self::RfFeed => "rf_feed",
             Self::DiffPairPositive => "diff_pair_positive",
             Self::DiffPairNegative => "diff_pair_negative",

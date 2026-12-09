@@ -168,16 +168,18 @@ capabilities = ["gpio", "i2c_scl", "i2c_sda"]
 name = "io8"
 number = "22"
 electrical_type = "bidirectional"
-# UART download boot requires GPIO8 high at reset (with GPIO9 low).
+# UART download boot requires GPIO8 high at reset (with GPIO9 low). This is
+# a level strap: a pull-up defines it; it need not be selectable.
 capabilities = ["gpio", "boot_strap_high", "i2c_scl", "i2c_sda"]
 
 [[pins]]
 name = "io9"
 number = "23"
 electrical_type = "bidirectional"
-# UART download boot requires GPIO9 low at reset (with GPIO8 high); GPIO9
-# is the SPI-vs-download mode strap.
-capabilities = ["gpio", "boot_mode", "boot_strap_low", "i2c_scl", "i2c_sda"]
+# GPIO9 is the SPI-vs-download mode-select strap: driving it low at reset
+# (with GPIO8 high) enters UART download, so it must be externally
+# selectable rather than merely pulled down.
+capabilities = ["gpio", "boot_mode", "i2c_scl", "i2c_sda"]
 
 [[pins]]
 name = "nc_7"

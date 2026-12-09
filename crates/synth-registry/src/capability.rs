@@ -198,6 +198,10 @@ pub enum PinCapability {
     /// A boot strap pin that must be high at reset for the UART bootloader
     /// path (e.g. ESP32-C3 GPIO8).
     BootStrapHigh,
+    /// A boot strap pin that must not be high at reset for the UART
+    /// bootloader path: low or floating is required, pulled high blocks
+    /// download (e.g. classic ESP32 GPIO2).
+    BootStrapLowOrFloating,
 
     // RF
     RfFeed,
@@ -281,6 +285,7 @@ impl PinCapability {
             PinCapability::BootMode => "BOOT",
             PinCapability::BootStrapLow => "BOOT_STRAP_LOW",
             PinCapability::BootStrapHigh => "BOOT_STRAP_HIGH",
+            PinCapability::BootStrapLowOrFloating => "BOOT_STRAP_LOW_OR_FLOATING",
             PinCapability::RfFeed => "RF",
             PinCapability::DiffPairPositive => "DIFF_P",
             PinCapability::DiffPairNegative => "DIFF_N",

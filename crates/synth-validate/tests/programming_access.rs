@@ -397,18 +397,23 @@ fn esp32_c3_uart_header_with_only_gpio2_selectable_cannot_enter_download_mode() 
     assert!(found.contains("io8"), "{found}");
 }
 
+/// The valid ESP32-C3 shape: GPIO9 (the mode-select strap) on the header,
+/// GPIO8 held high by a pull-up. GPIO8 must be high at reset but need not
+/// be externally selectable.
 #[test]
-fn esp32_c3_uart_header_with_both_strap_pins_selectable_counts_as_a_programming_path() {
+fn esp32_c3_selectable_gpio9_with_gpio8_pulled_up_counts_as_a_programming_path() {
     let board = board(
         r#"board "esp32_c3_straps_ok" {
             layers 2
             component U1: mcu "esp32_c3_mini"
             component J1: connector "header_1x5"
+            component R1: resistor "r_generic_0603"
 
             connect U1.txd0 -> J1.p1
             connect U1.rxd0 -> J1.p2
             connect U1.io9  -> J1.p3
-            connect U1.io8  -> J1.p4
+            connect U1.io8  -> R1.p1
+            connect R1.p2   -> U1.vdd
         }"#,
         "esp32_c3_straps_ok.synth",
     );
@@ -453,4 +458,55 @@ fn stm32g030_pa14_boot0_selectable_counts_as_a_programming_path() {
             "{part}: {diagnostics:?}"
         );
     }
+}
+
+/// Classic ESP32 serial download needs GPIO0 low (selectable here) and
+/// GPIO2 low or floating. A board that pulls GPIO2 high can never enter
+/// download mode, selectable GPIO0 notwithstanding.
+#[test]
+fn esp32_wroom_gpio2_held_high_cannot_enter_serial_download() {
+    let board = board(
+        r#"board "esp32_gpio2_high" {
+            layers 2
+            component U1: mcu "esp32_wroom_32"
+            component J1: connector "header_1x5"
+            component R1: resistor "r_generic_0603"
+
+            connect U1.io1_tx -> J1.p1
+            connect U1.io3_rx -> J1.p2
+            connect U1.io0    -> J1.p3
+            connect U1.io2    -> R1.p1
+            connect R1.p2     -> U1.vdd
+        }"#,
+        "esp32_gpio2_high.synth",
+    );
+
+    let diagnostics = diagnostics(&board);
+    let findings = hits(&diagnostics, "E-SYNTH-PROG-002");
+    assert_eq!(findings.len(), 1, "{diagnostics:?}");
+    let found = findings[0].found.as_deref().unwrap_or_default();
+    assert!(found.contains("io2"), "{found}");
+}
+
+#[test]
+fn esp32_wroom_gpio2_floating_counts_as_a_programming_path() {
+    let board = board(
+        r#"board "esp32_gpio2_floating" {
+            layers 2
+            component U1: mcu "esp32_wroom_32"
+            component J1: connector "header_1x5"
+
+            connect U1.io1_tx -> J1.p1
+            connect U1.io3_rx -> J1.p2
+            connect U1.io0    -> J1.p3
+        }"#,
+        "esp32_gpio2_floating.synth",
+    );
+
+    let diagnostics = diagnostics(&board);
+    assert!(
+        hits(&diagnostics, "E-SYNTH-PROG-001").is_empty()
+            && hits(&diagnostics, "E-SYNTH-PROG-002").is_empty(),
+        "{diagnostics:?}"
+    );
 }

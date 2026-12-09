@@ -200,7 +200,9 @@ capabilities = ["gpio"]
 name = "io2"
 number = "24"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+# Serial download also requires GPIO2 low or floating at reset (with GPIO0
+# low); held high it blocks download boot.
+capabilities = ["gpio", "boot_strap_low_or_floating"]
 
 [[pins]]
 name = "io4"
