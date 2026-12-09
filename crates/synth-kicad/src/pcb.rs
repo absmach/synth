@@ -3318,16 +3318,10 @@ fn label_parts(
                 half_extent_mm: footprint_half_extent_mm(part),
                 side,
                 hidden,
-                minor: (component.refdes.starts_with('R') || component.refdes.starts_with('C'))
-                    && court_w * court_h < MINOR_COURTYARD_MM2,
             })
         })
         .collect()
 }
-
-/// A resistor or capacitor with a courtyard under this area (mm squared), 0805 and
-/// smaller, is minor for its silk label.
-const MINOR_COURTYARD_MM2: f64 = 9.0;
 
 /// The label side and visibility a part file asks for.
 fn part_label_hints(part: &synth_registry::Part) -> (Option<silk_labels::Side>, bool) {
