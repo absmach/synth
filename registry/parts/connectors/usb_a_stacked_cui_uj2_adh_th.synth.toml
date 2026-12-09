@@ -13,6 +13,8 @@ width_mm = 14.5
 height_mm = 17.0
 courtyard_margin_mm = 0.25
 mating_face = "top"
+# KiCad type of the footprint, which its name does not say.
+mount = "through_hole"
 
 # Reviewed 2026-12-04 against the Same Sky (CUI) UJ2-ADH-TH sheet dated 09/12/2024: rated 1.0 A, USB 2.0,
 # pins 1-4 lower port and 5-8 upper port in USB-A order (VBUS, D-, D+, GND). The sheet's drawing numbers the

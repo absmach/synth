@@ -26,6 +26,10 @@ struct Controlled<'a> {
     subject: String,
     target_ohms: f64,
     outer: Option<MicrostripParams>,
+    /// The board's manufacturer floors the derivation may not go below, the
+    /// same ones the exporter derives against.
+    min_width_mm: f64,
+    min_gap_mm: f64,
 }
 
 impl Controlled<'_> {
@@ -34,18 +38,18 @@ impl Controlled<'_> {
             Some(_) => derive_coupled_microstrip(
                 self.target_ohms,
                 outer,
-                min_trace_width_mm(),
-                min_clearance().to_mm(),
+                self.min_width_mm,
+                self.min_gap_mm,
             )
             .map(drop),
             None => {
-                derive_microstrip_width_mm(self.target_ohms, outer, min_trace_width_mm()).map(drop)
+                derive_microstrip_width_mm(self.target_ohms, outer, self.min_width_mm).map(drop)
             }
         }
     }
 
     fn declared(&self, board: &Board, leg: &Net) -> Option<(f64, Option<f64>)> {
-        let (width, gap) = board.declared_leg_geometry(leg, min_clearance())?;
+        let (width, gap) = board.declared_leg_geometry(leg, min_clearance(board))?;
         Some((width.to_mm(), self.partner.map(|_| gap.to_mm())))
     }
 }
@@ -66,6 +70,8 @@ fn impedance_at(outer: &MicrostripParams, width_mm: f64, gap_mm: Option<f64>) ->
 /// each of its member nets.
 fn controlled(board: &Board) -> Vec<Controlled<'_>> {
     let outer = board.stackup.as_ref().and_then(outer_microstrip_params);
+    let min_width_mm = min_trace_width_mm(board);
+    let min_gap_mm = min_clearance(board).to_mm();
     let mut out = Vec::new();
     for (net, neg, dp, impedance) in board.impedance_legs() {
         let partner = (neg.id != net.id).then_some(neg);
@@ -79,6 +85,8 @@ fn controlled(board: &Board) -> Vec<Controlled<'_>> {
             },
             target_ohms: impedance.to_ohms(),
             outer: outer.clone(),
+            min_width_mm,
+            min_gap_mm,
         });
     }
     for class in &board.netclasses {
@@ -97,6 +105,8 @@ fn controlled(board: &Board) -> Vec<Controlled<'_>> {
                 subject: format!("net `{}` in netclass `{}`", net.name, class.name),
                 target_ohms: impedance.to_ohms(),
                 outer: outer.clone(),
+                min_width_mm,
+                min_gap_mm,
             });
         }
     }
@@ -138,12 +148,15 @@ fn describe(geometry: Option<(f64, Option<f64>)>) -> String {
     }
 }
 
-fn min_trace_width_mm() -> f64 {
-    synth_ir::Length(synth_drc::ManufacturerProfile::jlc_standard().min_trace_width_nm).to_mm()
+/// The floors the exporter derives against, which honour the board's own
+/// manufacturer: a target only a JLC-width trace reaches is unreachable on a
+/// board that declares PCBWay.
+fn min_trace_width_mm(board: &Board) -> f64 {
+    Length(synth_drc::ManufacturerProfile::impedance_derivation_floors_nm(board).0).to_mm()
 }
 
-fn min_clearance() -> Length {
-    Length(synth_drc::ManufacturerProfile::jlc_standard().min_copper_clearance_nm)
+fn min_clearance(board: &Board) -> Length {
+    Length(synth_drc::ManufacturerProfile::impedance_derivation_floors_nm(board).1)
 }
 
 pub(crate) struct DeclaredWidthRule;

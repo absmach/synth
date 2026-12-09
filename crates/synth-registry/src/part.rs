@@ -251,6 +251,37 @@ pub struct FootprintDimensions {
     /// this per part in its placement sidecar.
     #[serde(default)]
     pub label_hidden: Option<bool>,
+    /// The footprint's KiCad type, as its library file's `(attr ...)` gives
+    /// it. Read only when that file is not installed and the exporter
+    /// synthesizes a body: the footprint name alone cannot always say, since
+    /// KiCad's `Connector_JST` library holds through-hole and SMD parts with
+    /// no `THT` in either name. Leave it out to fall back to the name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mount: Option<FootprintMount>,
+}
+
+/// A KiCad footprint type, the first token of the footprint's `(attr ...)`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FootprintMount {
+    /// `(attr smd)`.
+    Smd,
+    /// `(attr through_hole)`.
+    ThroughHole,
+    /// No type in the `(attr ...)`, as on KiCad's mounting holes and test
+    /// pads, which carry only `exclude_from_pos_files` and similar flags.
+    Unspecified,
+}
+
+impl FootprintMount {
+    /// The KiCad `(attr ...)` token, or `None` for [`Self::Unspecified`].
+    pub fn kicad_attr(self) -> Option<&'static str> {
+        match self {
+            Self::Smd => Some("smd"),
+            Self::ThroughHole => Some("through_hole"),
+            Self::Unspecified => None,
+        }
+    }
 }
 
 /// A side of a part, in board axes, for its silkscreen label.

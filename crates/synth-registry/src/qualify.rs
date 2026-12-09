@@ -1272,6 +1272,7 @@ mod tests {
                 mating_seat_mm: None,
                 label_side: None,
                 label_hidden: None,
+                mount: None,
             }),
             operating_conditions: None,
             spice: None,

@@ -11,6 +11,8 @@ kicad_footprint = "MountingHole:MountingHole_2.7mm_M2.5"
 width_mm = 2.7
 height_mm = 2.7
 courtyard_margin_mm = 1.6
+# KiCad gives this footprint no type, only flags.
+mount = "unspecified"
 
 [provenance]
 reviewed_by = "Steve Munene"

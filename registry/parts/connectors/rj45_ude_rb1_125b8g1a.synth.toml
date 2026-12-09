@@ -13,6 +13,8 @@ width_mm = 19.05
 height_mm = 22.78
 courtyard_margin_mm = 0.25
 mating_face = "bottom"
+# KiCad type of the footprint, which its name does not say.
+mount = "through_hole"
 
 # Reviewed 2026-12-04 against UDE spec RB115260-00: R1 centre tap, R2..R9 TD1..TD4 pairs, R10 GND
 # (schematic 3.1). LEDs: L1 anode / L2 cathode yellow, L3 anode / L4 cathode green (Vf 1.7 V to 2.6 V at 20 mA).

@@ -312,6 +312,7 @@ impl ErcRule for ClaimRule {
     }
 }
 
+#[allow(clippy::too_many_lines)] // one entry per rule
 fn all_rules(config: &ErcConfig) -> Vec<Box<dyn ErcRule>> {
     vec![
         // Board-shape advisories run first so their estimate reaches the
@@ -359,6 +360,7 @@ fn all_rules(config: &ErcConfig) -> Vec<Box<dyn ErcRule>> {
         Box::new(ProcessLayerApplicabilityRule),
         Box::new(ManufacturerNameRecognisedRule),
         Box::new(DeclaredViaGeometryRule),
+        Box::new(NetClassImpedanceCurrentRule),
         Box::new(stackup::StackupLayerCountRule),
         Box::new(stackup::StackupAlternationRule),
         Box::new(stackup::StackupNonPositiveRule),
@@ -2846,6 +2848,70 @@ impl ErcRule for RequiredProcessOfferedRule {
                 ))
                 .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
                 .build()
+            })
+            .collect()
+    }
+}
+
+// -----------------------------------------------------------------------------
+// E-SYNTH-NETCLASS-002 — an impedance width too narrow for the declared current
+// -----------------------------------------------------------------------------
+
+/// A class that declares an `impedance` target and a `current`, but no
+/// `trace_width`, has its width set by both. Over the declared stackup the
+/// target fixes one width; the current needs at least another (IPC-2221, at
+/// the profile's temperature rise on the thinnest copper). When the current
+/// needs more, no single width meets both: the exporter routes the class at
+/// the current's width, which misses the impedance target. Report it here
+/// instead of choosing for the author.
+struct NetClassImpedanceCurrentRule;
+
+impl ErcRule for NetClassImpedanceCurrentRule {
+    fn code(&self) -> &'static str {
+        "E-SYNTH-NETCLASS-002"
+    }
+
+    fn category(&self) -> ErcCategory {
+        ErcCategory::Board
+    }
+
+    fn check(&self, board: &Board, file: &str) -> Vec<Diagnostic> {
+        board
+            .netclasses
+            .iter()
+            .filter(|class| class.trace_width.is_none())
+            .filter_map(|class| {
+                let impedance_nm = synth_drc::class_impedance_width_nm(board, class)?;
+                let current_nm = synth_drc::class_ampacity_width_nm(board, class)?;
+                (current_nm > impedance_nm).then(|| {
+                    DiagnosticBuilder::new(
+                        self.code(),
+                        Severity::Error,
+                        format!(
+                            "netclass `{}`: its impedance width is too narrow for its declared current",
+                            class.name
+                        ),
+                    )
+                    .location(Location::from_span(file.to_string(), board.source_span))
+                    .expected(format!(
+                        "a width that meets both the {:.0} ohm target and the {:.2} A current",
+                        class.impedance.map_or(0.0, synth_ir::Impedance::to_ohms),
+                        class.current.map_or(0.0, synth_ir::Current::to_amps),
+                    ))
+                    .found(format!(
+                        "the {:.0} ohm target needs {:.3} mm over the declared stackup; \
+                         {:.2} A needs at least {:.3} mm. Put the current-carrying nets in \
+                         their own class, lower the declared current, or change the stackup \
+                         (a thicker outer dielectric widens the {:.0} ohm trace)",
+                        class.impedance.map_or(0.0, synth_ir::Impedance::to_ohms),
+                        synth_geometry::nm_to_mm(impedance_nm),
+                        class.current.map_or(0.0, synth_ir::Current::to_amps),
+                        synth_geometry::nm_to_mm(current_nm),
+                        class.impedance.map_or(0.0, synth_ir::Impedance::to_ohms),
+                    ))
+                    .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
+                    .build()
+                })
             })
             .collect()
     }

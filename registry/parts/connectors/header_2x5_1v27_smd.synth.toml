@@ -85,6 +85,7 @@ required = false
 width_mm = 5.5
 height_mm = 7.0
 courtyard_margin_mm = 0.25
+mount = "smd"
 
 [provenance]
 source = "authored"

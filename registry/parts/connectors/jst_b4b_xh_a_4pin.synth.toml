@@ -11,6 +11,8 @@ kicad_footprint = "Connector_JST:JST_XH_B4B-XH-A_1x04_P2.50mm_Vertical"
 width_mm = 13.4
 height_mm = 6.75
 courtyard_margin_mm = 0.25
+# KiCad type of the footprint, which its name does not say.
+mount = "through_hole"
 
 [operating_conditions]
 max_voltage_v = 250.0

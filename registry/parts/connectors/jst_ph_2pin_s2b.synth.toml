@@ -10,6 +10,7 @@ lcsc_pn = "C173752"
 width_mm = 1.0
 height_mm = 1.6
 courtyard_margin_mm = 0.25
+mount = "through_hole"
 # Side-entry (horizontal) footprint: the housing extends toward +y from the
 # pad row and the plug enters from that end, read from the footprint outline.
 mating_face = "bottom"

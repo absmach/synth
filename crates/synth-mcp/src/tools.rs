@@ -6066,6 +6066,7 @@ fn ensure_footprint_dimensions(part: &mut synth_registry::Part) -> Result<(), St
         mating_seat_mm: None,
         label_side: None,
         label_hidden: None,
+        mount: None,
     });
     Ok(())
 }
