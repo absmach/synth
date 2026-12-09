@@ -321,7 +321,6 @@ const ERC_TRIAGE: &[(&str, &str, usize)] = &[
     ("warning", "W-SYNTH-ANOMALY-001", 1),
     ("warning", "W-SYNTH-BOARD-005", 2),
     ("warning", "W-SYNTH-IMPEDANCE-001", 19),
-    ("warning", "W-SYNTH-PART-UNVERIFIED", 18),
     ("warning", "W-SYNTH-SUPPLY-002", 19),
 ];
 
@@ -446,9 +445,11 @@ fn text(output: &Output) -> (String, String) {
     )
 }
 
-/// The board's UVLO divider: at the 9.0 V turn-on input the midpoint sits
-/// inside the LMR33640 rising-threshold window, and at the 8.3 V turn-off
-/// input it sits at the falling threshold, below the rising minimum.
+/// The board's resistor networks: at the 9.0 V turn-on input the UVLO midpoint
+/// sits inside the LMR33640 rising-threshold window, at the 8.3 V turn-off input
+/// at the falling threshold; each feedback divider lands inside its regulator's
+/// VFB window; and with U1.pg low the PG_5V pull-down stays under the LMR38010
+/// EN falling minimum.
 #[test]
 fn the_uvlo_divider_meets_the_lmr33640_enable_window() {
     if real_ngspice::real_ngspice().is_none() {
@@ -465,9 +466,15 @@ fn the_uvlo_divider_meets_the_lmr33640_enable_window() {
     );
     assert!(stdout.contains("PASS uvlo_on"), "stdout:\n{stdout}");
     assert!(stdout.contains("PASS uvlo_off"), "stdout:\n{stdout}");
+    for measure in ["fb_5v", "fb_3v3", "pg_5v_low"] {
+        assert!(
+            stdout.contains(&format!("PASS {measure}")),
+            "{measure} must pass; stdout:\n{stdout}"
+        );
+    }
     assert!(
-        stdout.contains("limits_checked=2"),
-        "both measures must carry a limit; stdout:\n{stdout}"
+        stdout.contains("limits_checked=5"),
+        "all five measures must carry a limit; stdout:\n{stdout}"
     );
 }
 
@@ -608,7 +615,16 @@ fn known_gap_pg_release_level_has_one_simulated_connection() {
         toml::from_str(&std::fs::read_to_string(SIM_SIDECAR).expect("read the UVLO testbench"))
             .expect("the UVLO testbench is TOML");
     let table = testbench.as_table_mut().expect("a TOML table");
-    require_ignored(&mut table["ignore"], "R_PG");
+    // R_PG is modelled by the sidecar. The 3.3 V divider is ignored so the PG
+    // net is the only one left with a single simulated connection.
+    let ignore = table["ignore"].as_array_mut().expect("an ignore array");
+    assert!(
+        !ignore.iter().any(|e| e.as_str() == Some("R_PG")),
+        "R_PG is modelled by the sidecar"
+    );
+    for refdes in ["R_FB2_T", "R_FB2_B"] {
+        ignore.push(toml::Value::String(refdes.to_string()));
+    }
     // Hold +5V at its declared power and read the pulled-up PG node.
     table.remove("source");
     table.insert(
@@ -657,12 +673,4 @@ min = 1.4"#,
         report.contains("E-SYNTH-SIM-008") && report.contains("PG_5V"),
         "the gap is E-SYNTH-SIM-008 on PG_5V; got:\n{report}"
     );
-}
-
-/// Drop one refdes from a sidecar `ignore` array, leaving the rest.
-fn require_ignored(ignore: &mut toml::Value, refdes: &str) {
-    let entries = ignore.as_array_mut().expect("an ignore array");
-    let before = entries.len();
-    entries.retain(|entry| entry.as_str() != Some(refdes));
-    assert_eq!(entries.len(), before - 1, "`{refdes}` is in ignore");
 }

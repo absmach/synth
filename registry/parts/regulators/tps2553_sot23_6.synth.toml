@@ -1,6 +1,6 @@
 id = "tps2553_sot23_6"
 kind = "regulator"
-description = "TI TPS2553 precision adjustable current-limited power-distribution switch, SOT-23-6 (DBV), active-high enable, auto-retry on overcurrent (not the -1 latch-off or the 25530 QOD variant). 2.5 V to 6.5 V, 85 mOhm typical, current limit 75 mA to 1.7 A set by RILIM from ILIM to GND, open-drain FAULT. Pinout per datasheet SLVS841G Table 5-1, DBV: 1 IN, 2 GND, 3 EN, 4 FAULT, 5 ILIM, 6 OUT. The registry pin names vin and vout are the datasheet IN and OUT. KiCad has no TPS2553 symbol, so the exporter synthesizes one."
+description = "TI TPS2553 precision adjustable current-limited power-distribution switch, SOT-23-6 (DBV), active-high enable, constant-current limit with thermal cycling on overcurrent (not the -1 latch-off or the 25530 QOD variant). 2.5 V to 6.5 V, 85 mOhm typical, current limit 75 mA to 1.7 A set by RILIM from ILIM to GND, open-drain FAULT. Pinout per datasheet SLVS841G Table 5-1, DBV: 1 IN, 2 GND, 3 EN, 4 FAULT, 5 ILIM, 6 OUT. The registry pin names vin and vout are the datasheet IN and OUT. KiCad has no TPS2553 symbol, so the exporter synthesizes one."
 version = 0
 lifecycle = "active"
 signed_by = []
@@ -91,4 +91,5 @@ source = "authored"
 generator = "synth_author_part"
 datasheet_url = "https://www.ti.com/lit/ds/symlink/tps2553.pdf"
 revision = "SLVS841G, November 2008, revised October 2026"
-reviewed_by = ""
+reviewed_by = "Steve Munene"
+reviewed_at = "2026-12-04"

@@ -14,6 +14,10 @@ height_mm = 22.78
 courtyard_margin_mm = 0.25
 mating_face = "bottom"
 
+# Reviewed 2026-12-04 against UDE spec RB115260-00: R1 centre tap, R2..R9 TD1..TD4 pairs, R10 GND
+# (schematic 3.1). LEDs: L1 anode / L2 cathode yellow, L3 anode / L4 cathode green (Vf 1.7 V to 2.6 V at 20 mA).
+# The datasheet gives no current rating; max_current_ma 1000 is not from it and is not a contact rating.
+# LCSC C363353 is the RB1-125B8G1A.
 [operating_conditions]
 min_voltage_v = 0.0
 max_voltage_v = 5.5
@@ -108,4 +112,5 @@ electrical_type = "ground_reference"
 source = "authored"
 datasheet_url = "https://www.lcsc.com/datasheet/C363353.pdf"
 revision = "UDE RB115260-00, 2015-11-04"
-reviewed_by = ""
+reviewed_by = "Steve Munene"
+reviewed_at = "2026-12-04"
