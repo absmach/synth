@@ -30,6 +30,7 @@ pub mod modules;
 pub mod multiboard;
 pub mod power_domains;
 pub mod procurement;
+pub mod tolerance;
 pub mod units;
 
 #[cfg(test)]

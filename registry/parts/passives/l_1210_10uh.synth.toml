@@ -15,6 +15,7 @@ courtyard_margin_mm = 0.25
 # Rated current from the LCSC listing; confirm against the datasheet. Note that
 # it is a rated current, not a saturation current.
 [operating_conditions]
+value_tolerance_pct = 20.0
 max_current_ma = 900
 
 [[pins]]

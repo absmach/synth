@@ -21,8 +21,9 @@
 //! Every input comes from the design or the registry:
 //!
 //! - Resistor tolerance: the `tolerance "1%"` property, a percent token in
-//!   the value string (`value "10k 1%"`), or the tolerance letter of a Yageo
-//!   or Panasonic chip-resistor MPN.
+//!   the value string (`value "10k 1%"`), the tolerance letter of a Yageo
+//!   or Panasonic chip-resistor MPN, or the part's `value_tolerance_pct` in
+//!   the library ([`synth_ir::tolerance::stated`]).
 //! - Resistor drift: `tempco "100ppm"` on the resistor, applied over the
 //!   regulator's `temp_range "-40..85"` when both are declared.
 //! - Reference: the regulator's `feedback_vref_min_v`/`feedback_vref_max_v`,
@@ -96,92 +97,7 @@ pub fn nominal_vout(d: &Divider) -> f64 {
     f64::midpoint(d.vref_min_v, d.vref_max_v) * (1.0 + d.r_top_ohm / d.r_bottom_ohm)
 }
 
-/// Parse a percent tolerance such as `1%`, `0.1 %` or `±5%` into a fraction.
-/// Anything without a percent sign, or not in (0, 100), is `None`.
-#[must_use]
-pub fn parse_tolerance(input: &str) -> Option<f64> {
-    let s = input.trim().trim_start_matches(['±', '+']).trim();
-    let number = s.strip_suffix('%')?.trim();
-    let pct: f64 = number.parse().ok()?;
-    (pct > 0.0 && pct < 100.0).then_some(pct / 100.0)
-}
-
-/// Split a value string such as `10k 1%` into the resistance part and an
-/// optional tolerance. A value with no percent token returns itself and
-/// `None`.
-#[must_use]
-pub fn split_value_tolerance(value: &str) -> (String, Option<f64>) {
-    let mut kept = Vec::new();
-    let mut tol = None;
-    let tokens: Vec<&str> = value.split_whitespace().collect();
-    let mut i = 0;
-    while i < tokens.len() {
-        let token = tokens[i];
-        // `1 %` splits the number from its sign.
-        if tokens.get(i + 1) == Some(&"%")
-            && let Some(t) = parse_tolerance(&format!("{token}%"))
-        {
-            tol = Some(t);
-            i += 2;
-            continue;
-        }
-        if let Some(t) = parse_tolerance(token) {
-            tol = Some(t);
-        } else {
-            kept.push(token);
-        }
-        i += 1;
-    }
-    (kept.join(" "), tol)
-}
-
-/// The tolerance a chip-resistor MPN encodes, for the series whose code
-/// letter is documented: Yageo `RC`/`RT`/`AC`/`AT` (`RC0603FR-0710KL`, the
-/// letter after the size) and Panasonic `ERJ`/`ERA` (`ERJ-3EKF1002V`,
-/// `ERA-3AEB103V`, the letter before the value code).
-#[must_use]
-pub fn mpn_tolerance(mpn: &str) -> Option<f64> {
-    let upper = mpn.trim().to_ascii_uppercase();
-    let letter = |c: char| -> Option<f64> {
-        match c {
-            'A' => Some(0.0005),
-            'B' => Some(0.001),
-            'C' => Some(0.0025),
-            'D' => Some(0.005),
-            'F' => Some(0.01),
-            'G' => Some(0.02),
-            'J' => Some(0.05),
-            _ => None,
-        }
-    };
-    for prefix in ["RC", "RT", "AC", "AT"] {
-        if let Some(rest) = upper.strip_prefix(prefix) {
-            // Four size digits, then the tolerance letter.
-            let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
-            if digits.len() == 4 {
-                return rest.chars().nth(4).and_then(letter);
-            }
-        }
-    }
-    for prefix in ["ERJ-", "ERA-"] {
-        if let Some(rest) = upper.strip_prefix(prefix) {
-            // A size digit, a family code, then the letter before four or
-            // five value digits and the packaging letter: `3EKF1002V`.
-            let mut body: Vec<char> = rest.chars().collect();
-            // Drop the trailing packaging letter, then the letter before the
-            // value digits is the tolerance.
-            if body.last().is_some_and(char::is_ascii_alphabetic) {
-                body.pop();
-            }
-            let pos = body.iter().rposition(|c| !c.is_ascii_digit())?;
-            let digits = body.len() - pos - 1;
-            if (3..=5).contains(&digits) {
-                return letter(body[pos]);
-            }
-        }
-    }
-    None
-}
+pub use synth_ir::tolerance::{mpn_tolerance, parse_tolerance, split_value_tolerance};
 
 /// Parse a tempco such as `100ppm` or `25 ppm/C` into a fraction per °C.
 #[must_use]
@@ -221,27 +137,10 @@ struct Leg {
     refdes: String,
 }
 
+/// The tolerance the design, the part number or the library states. Never
+/// an assumed one: missing evidence is reported, not passed.
 fn resistor_tolerance(component: &Component) -> Option<f64> {
-    if let Some(t) = component
-        .properties
-        .get("Tolerance")
-        .and_then(|t| parse_tolerance(t))
-    {
-        return Some(t);
-    }
-    if let Some(t) = component
-        .value
-        .as_deref()
-        .and_then(|v| split_value_tolerance(v).1)
-    {
-        return Some(t);
-    }
-    component
-        .properties
-        .get("mpn")
-        .map(String::as_str)
-        .or_else(|| component.part.as_ref().and_then(|p| p.mpn.as_deref()))
-        .and_then(mpn_tolerance)
+    synth_ir::tolerance::stated(component).map(|range| range.widest())
 }
 
 fn leg(board: &Board, component: &Component, from: synth_ir::PinId) -> Option<Leg> {

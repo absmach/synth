@@ -4864,6 +4864,29 @@ fn assembly(
     })
 }
 
+/// The board as JSON, with each resistor's, capacitor's and inductor's
+/// `value_range`: how far its value may be from its marked value, and where
+/// that comes from. See docs/value-tolerance.md.
+fn with_value_ranges(board: Option<&synth_ir::Board>) -> anyhow::Result<serde_json::Value> {
+    let mut value = serde_json::to_value(board)?;
+    if let (Some(board), Some(components)) = (
+        board,
+        value
+            .get_mut("components")
+            .and_then(serde_json::Value::as_array_mut),
+    ) {
+        for (json, component) in components.iter_mut().zip(&board.components) {
+            if let (Some(object), Some(range)) = (
+                json.as_object_mut(),
+                synth_ir::tolerance::value_range(component),
+            ) {
+                object.insert("value_range".to_string(), serde_json::to_value(range)?);
+            }
+        }
+    }
+    Ok(value)
+}
+
 fn dump_ir(input: &Path, registry_dir: Option<&Path>, pretty: bool) -> anyhow::Result<u8> {
     let (source, file) = read_source(input)?;
     let parse = synth_parser::parse(&source, file.clone());
@@ -4899,6 +4922,7 @@ fn dump_ir(input: &Path, registry_dir: Option<&Path>, pretty: bool) -> anyhow::R
         None
     };
 
+    let board = with_value_ranges(board.as_ref())?;
     let stdout = std::io::stdout();
     let mut out = stdout.lock();
     if pretty {
