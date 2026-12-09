@@ -258,3 +258,57 @@ fn hard_pinned_parts_do_not_move_in_the_finishing_passes() {
         );
     }
 }
+
+/// A declared outline is the author's board (an enclosure, a mating stack).
+/// When it cannot hold the parts, finishing never grows it: the placement
+/// keeps the declared outline, and the check reports the parts outside.
+#[test]
+fn finishing_never_grows_a_declared_outline_that_cannot_hold_the_parts() {
+    let (mut board, mut placement) = tuned_placement();
+    // The parts were placed on 72 x 42 mm; declare a board half that size.
+    let declared = board.outline.as_mut().expect("declared outline");
+    declared.width.0 = mm_to_nm(40.0);
+    declared.height.0 = mm_to_nm(20.0);
+    synth_place::finish_outline(&board, &mut placement);
+    synth_place::finish_layout(&board, &mut placement);
+    assert_eq!(
+        (
+            placement.board_outline.width_nm(),
+            placement.board_outline.height_nm()
+        ),
+        (mm_to_nm(40.0), mm_to_nm(20.0)),
+        "the declared outline was replaced"
+    );
+}
+
+/// Every part the declared-outline check holds to the edge clearance stays
+/// inside it: a courtyard never reaches Edge.Cuts. Edge connectors and
+/// mounting holes are meant to meet the edge.
+#[test]
+fn free_parts_keep_clear_of_the_declared_edge() {
+    let (board, placement) = tuned_placement();
+    let outline = placement.board_outline;
+    for placed in &placement.components {
+        let Some(component) = board.component(placed.id) else {
+            continue;
+        };
+        if matches!(
+            component.kind.as_str(),
+            "connector" | "jack" | "mounting_hole"
+        ) {
+            continue;
+        }
+        let rect = courtyard(&board, placed);
+        // The copper edge clearance the declared-outline check holds a free
+        // part to.
+        let inset = mm_to_nm(0.5);
+        assert!(
+            rect.min.x_nm >= outline.min.x_nm + inset
+                && rect.min.y_nm >= outline.min.y_nm + inset
+                && rect.max.x_nm <= outline.max.x_nm - inset
+                && rect.max.y_nm <= outline.max.y_nm - inset,
+            "{} reaches the edge: {rect:?} in {outline:?}",
+            component.refdes
+        );
+    }
+}

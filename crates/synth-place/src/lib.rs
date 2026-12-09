@@ -1258,6 +1258,7 @@ pub fn finish_layout_pinned(
         })
         .collect();
     let outline = placement.board_outline;
+    let before = placement.clone();
     let free = vec![false; placement.components.len()];
     let pin_mask = pinned_mask(placement, pinned);
     let clamped = level::clamp_inside(board, placement, &pin_mask, &sizes, outline);
@@ -1266,11 +1267,72 @@ pub fn finish_layout_pinned(
         levelled +=
             level::level_neighbours(board, placement, &free, &pin_mask, &sizes, outline, large);
     }
+    // These passes run after the declared-outline check the solve ended on, so
+    // they answer to the same check: a tidy that adds an overlap or pushes a
+    // part into the edge clearance is undone.
+    if let Some(id) = declared_outline_violation(board, placement, &sizes)
+        && declared_outline_violation(board, &before, &sizes).is_none()
+    {
+        *placement = before;
+        replace_note(format_args!(
+            "REPLACE layout: tidy undone, it left {} outside the declared outline's clearance or overlapping",
+            refdes_of(board, id)
+        ));
+        return;
+    }
     if clamped + levelled > 0 {
         replace_note(format_args!(
             "REPLACE layout: {clamped} parts pulled inside the outline, {levelled} put on a shared line"
         ));
     }
+}
+
+fn refdes_of(board: &Board, id: ComponentId) -> String {
+    board
+        .component(id)
+        .map_or_else(|| "a part".to_string(), |c| c.refdes.clone())
+}
+
+/// The declared-outline check a finished placement must pass, the one the
+/// RePlAce solve ends on (#568): every part's courtyard inside the declared
+/// rectangle less its own edge inset ([`courtyard_edge_inset_nm`]), and no
+/// two courtyards meeting on copper they share. A docked connector and a
+/// mounting hole may meet the edge. Returns the first part that fails, or
+/// `None` for a clean placement or a board without a declared outline.
+fn declared_outline_violation(
+    board: &Board,
+    placement: &Placement,
+    sizes: &std::collections::HashMap<ComponentId, (f64, f64)>,
+) -> Option<ComponentId> {
+    let declared = board.outline.as_ref()?;
+    let declared = Rect::new(
+        Point::new(0, 0),
+        Point::new(declared.width.0, declared.height.0),
+    );
+    let size_of = |id: ComponentId| sizes.get(&id).copied().unwrap_or((10.0, 10.0));
+    let docked = wired_free_connectors(board);
+    let rects: Vec<Rect> = placement
+        .components
+        .iter()
+        .map(|placed| rotated_courtyard_rect(placed, size_of(placed.id)))
+        .collect();
+    for (placed, rect) in placement.components.iter().zip(&rects) {
+        let Some(component) = board.component(placed.id) else {
+            continue;
+        };
+        if docked.contains(&placed.id) || component.kind == "mounting_hole" {
+            continue;
+        }
+        let inset = courtyard_edge_inset_nm(component);
+        if rect.min.x_nm < declared.min.x_nm + inset
+            || rect.min.y_nm < declared.min.y_nm + inset
+            || rect.max.x_nm > declared.max.x_nm - inset
+            || rect.max.y_nm > declared.max.y_nm - inset
+        {
+            return Some(placed.id);
+        }
+    }
+    first_shared_copper_overlap(board, placement, &rects)
 }
 
 pub fn finish_outline(board: &Board, placement: &mut Placement) {
@@ -1299,6 +1361,14 @@ pub fn finish_outline_pinned(
     pinned: &std::collections::HashSet<ComponentId>,
 ) {
     let stage_start = std::time::Instant::now();
+    // A declared outline with a spacing is the author's board: it is never
+    // refit round the parts, so it can never grow. The tuned layout is tried
+    // inside it, and kept only if it passes the declared-outline check.
+    if board.outline.is_some() && board.placement_spacing_nm.is_some() {
+        hold_declared_outline(board, placement, pinned);
+        stage_trace::record("finish_outline", board, placement, stage_start.elapsed());
+        return;
+    }
     fit_outline_with_passive_margin_mm(
         board,
         placement,
@@ -1324,11 +1394,6 @@ pub fn finish_outline_pinned(
             default_rules::compress_outline(board, placement);
         }
     }
-    if board.outline.is_some() && board.placement_spacing_nm.is_some() {
-        hold_declared_outline(board, placement, pinned);
-        let pin_mask = pinned_mask(placement, pinned);
-        corner_holes(board, placement, false, &pin_mask);
-    }
     stage_trace::record("finish_outline", board, placement, stage_start.elapsed());
 }
 
@@ -1346,11 +1411,12 @@ pub fn refit_outline(board: &Board, placement: &mut Placement) {
     }
 }
 
-
-/// A declared outline is a limit, not a starting size: the fit and the dock
-/// rules may have grown it round the parts. Put the declared rectangle back and
-/// pull every part inside; keep the grown outline only when that cannot be done
-/// without an overlap or a part left outside, and say so.
+/// Lay the tuned board out once more inside its declared outline: seat the
+/// edge connectors and holes on the declared edges, then the clusters inside
+/// it. The result is kept only when it passes [`declared_outline_violation`]
+/// (zero overlaps, every part inside its edge inset); otherwise the placement
+/// the solve produced stays. Either way the outline is the declared rectangle:
+/// a declared board is never grown.
 fn hold_declared_outline(
     board: &Board,
     placement: &mut Placement,
@@ -1363,9 +1429,6 @@ fn hold_declared_outline(
         Point::new(0, 0),
         Point::new(declared.width.0, declared.height.0),
     );
-    if placement.board_outline == target {
-        return;
-    }
     let sizes: std::collections::HashMap<ComponentId, (f64, f64)> = board
         .components
         .iter()
@@ -1377,39 +1440,26 @@ fn hold_declared_outline(
             (component.id, size)
         })
         .collect();
-    let failures = |candidate: &Placement| {
-        let report = judge::judge(board, candidate);
-        let count = |key: &str| {
-            report
-                .metrics
-                .iter()
-                .find(|metric| metric.key == key)
-                .map_or(0, |metric| metric.failures)
-        };
-        (count("overlaps"), count("outside_outline"))
-    };
-    let before = failures(placement);
+    placement.board_outline = target;
     let mut held = placement.clone();
-    held.board_outline = target;
-    // The stages after the cluster pass moved parts again: seat the edge
-    // connectors and the holes on the declared edges, then lay the clusters out
-    // inside the declared rectangle once more.
     let pin_mask = pinned_mask(&held, pinned);
-    spread_edge_connectors(board, &mut held, target, &sizes, &pin_mask);
+    // An edge run too long for its edge leaves the connectors as they were;
+    // the check below judges the result either way.
+    let _ = spread_edge_connectors(board, &mut held, target, &sizes, &pin_mask);
     corner_holes(board, &mut held, true, &pin_mask);
     clusters::tighten_groups(board, &mut held, &pin_mask, &sizes, target);
     corner_holes(board, &mut held, false, &pin_mask);
     level::clamp_inside(board, &mut held, &pin_mask, &sizes, target);
     reseat_outside(board, &mut held, &pin_mask, &sizes, target);
-    let after = failures(&held);
-    if after.0 <= before.0 && after.1 == 0 {
-        *placement = held;
-        replace_note(format_args!("REPLACE outline: held the declared outline"));
-    } else {
-        replace_note(format_args!(
-            "REPLACE outline: the declared outline cannot hold the parts ({} overlaps, {} outside); kept the grown outline",
-            after.0, after.1
-        ));
+    match declared_outline_violation(board, &held, &sizes) {
+        None => {
+            *placement = held;
+            replace_note(format_args!("REPLACE outline: held the declared outline"));
+        }
+        Some(id) => replace_note(format_args!(
+            "REPLACE outline: the tuned layout leaves {} outside the declared outline's clearance or overlapping; kept the solved placement on the declared outline",
+            refdes_of(board, id)
+        )),
     }
 }
 
@@ -1431,11 +1481,13 @@ fn reseat_outside(
         };
         Rect::from_center_half_extents(p.center, mm_to_nm(w / 2.0), mm_to_nm(h / 2.0))
     };
-    let inside = |r: &Rect| {
-        r.min.x_nm >= target.min.x_nm
-            && r.max.x_nm <= target.max.x_nm
-            && r.min.y_nm >= target.min.y_nm
-            && r.max.y_nm <= target.max.y_nm
+    // Inside the target less the part's own edge clearance, the inset the
+    // declared-outline check holds it to.
+    let inside = |r: &Rect, inset: i64| {
+        r.min.x_nm >= target.min.x_nm + inset
+            && r.max.x_nm <= target.max.x_nm - inset
+            && r.min.y_nm >= target.min.y_nm + inset
+            && r.max.y_nm <= target.max.y_nm - inset
     };
     let step = mm_to_nm(0.25);
     for i in 0..placement.components.len() {
@@ -1445,9 +1497,12 @@ fn reseat_outside(
                 !matches!(c.kind.as_str(), "connector" | "jack" | "mounting_hole")
                     && c.placement_hint.is_none()
             });
+        let inset = board
+            .component(placement.components[i].id)
+            .map_or(0, courtyard_edge_inset_nm);
         if !free
             || pinned.get(i).copied().unwrap_or(false)
-            || inside(&rect_of(&placement.components[i]))
+            || inside(&rect_of(&placement.components[i]), inset)
         {
             continue;
         }
@@ -1465,7 +1520,7 @@ fn reseat_outside(
                 }
                 trial.center = c;
                 let r = rect_of(&trial);
-                if inside(&r)
+                if inside(&r, inset)
                     && rects
                         .iter()
                         .enumerate()
@@ -3776,11 +3831,18 @@ fn place_with_replace_unspaced(
     // pull stray parts back inside a declared outline, then put neighbours on
     // one line again, bulk capacitors included.
     let finish_outline = placement.board_outline;
+    // The frozen anchors (hard position hints, edge connectors) stay put in
+    // every finishing pass.
+    let anchors: &[bool] = if placement.components.len() == continuous.frozen.len() {
+        &continuous.frozen
+    } else {
+        &[]
+    };
     let clamped = if tuned {
         level::clamp_inside(
             board,
             &mut placement,
-            &[],
+            anchors,
             &courtyard_lookup,
             finish_outline,
         )
@@ -3794,7 +3856,7 @@ fn place_with_replace_unspaced(
                 board,
                 &mut placement,
                 &continuous.frozen,
-                &[],
+                anchors,
                 &courtyard_lookup,
                 finish_outline,
                 large,
@@ -3810,7 +3872,7 @@ fn place_with_replace_unspaced(
         let (pulled, shifted) = clusters::tighten_groups(
             board,
             &mut placement,
-            &[],
+            anchors,
             &courtyard_lookup,
             declared_rect.unwrap_or(finish_outline),
         );
