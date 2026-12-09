@@ -7925,6 +7925,19 @@ mod import_project_tests {
 
         assert_eq!(original.zones.len(), 1, "the fixture carries one zone");
         assert_eq!(original.zones.len(), round_trip.zones.len());
+        // The board's pour priority is part of its copper: two zones on one
+        // layer are ordered by it, so an export that rewrites every zone to
+        // the same number changes which one fills where.
+        assert!(
+            original.zones[0].source.contains("(priority 1)"),
+            "the fixture's zone carries a priority: {}",
+            original.zones[0].source
+        );
+        assert!(
+            round_trip.zones[0].source.contains("(priority 1)"),
+            "the board's zone priority is kept: {}",
+            round_trip.zones[0].source
+        );
         for (before, after) in original.zones.iter().zip(&round_trip.zones) {
             assert_eq!(before.outlines, after.outlines, "zone outline changed");
             assert_eq!(before.fills, after.fills, "zone fill changed");

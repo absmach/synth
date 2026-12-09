@@ -297,11 +297,12 @@ impl CopperSidecar {
             .collect();
         let changed = self.changed_parts(&exported, &placed, exported_parts);
         let mut report = CopperMergeReport::default();
-        // The exporter pours its own ground planes. A sidecar zone on a net
-        // and layer the export already pours is represented by that pour, and
-        // emitting the sidecar block as well would put two zones with the same
-        // net and layer (and often the same UUID) on the board, which KiCad's
-        // refill cannot resolve.
+        // A declared power plane (`netclass … plane`) is still poured by the
+        // exporter on its own inner layers. A sidecar zone on a net and layer
+        // the export already pours is represented by that pour, and emitting
+        // the sidecar block as well would put two zones with the same net and
+        // layer (and often the same UUID) on the board, which KiCad's refill
+        // cannot resolve.
         let exported_zones: BTreeSet<(String, String)> = exported
             .zones
             .iter()
@@ -364,12 +365,8 @@ impl CopperSidecar {
             }
             if kept && !replaced {
                 let block = with_net(&item.sexp, codes[item.net.as_str()]);
-                // The export pours its own ground planes. A pour from the
-                // board outranks them, so the board's own plane keeps the
-                // copper it had and the new ground pour fills around it
-                // instead of carving it into islands.
                 let block = if item.kind == CopperKind::Zone {
-                    with_priority(&with_net_name(&block, &item.net), 2)
+                    with_net_name(&block, &item.net)
                 } else {
                     block
                 };
@@ -608,36 +605,6 @@ fn with_net(sexp: &str, code: u32) -> String {
         i += 1;
     }
     sexp.to_string()
-}
-
-/// Raise a stored zone block's pour priority, inserting one when the block
-/// has none (KiCad's default is 0, below the export's own ground pours).
-fn with_priority(sexp: &str, priority: u32) -> String {
-    let Some(start) = sexp.find("(priority ") else {
-        // No priority group: put one after the zone's net name.
-        let Some(anchor) = sexp
-            .find("(net_name")
-            .and_then(|start| sexp[start..].find(')').map(|offset| start + offset))
-        else {
-            return sexp.to_string();
-        };
-        let mut out = String::with_capacity(sexp.len() + 16);
-        out.push_str(&sexp[..=anchor]);
-        out.push_str("\n\t\t(priority ");
-        out.push_str(&priority.to_string());
-        out.push(')');
-        out.push_str(&sexp[anchor + 1..]);
-        return out;
-    };
-    let digits = start + "(priority ".len();
-    let end = sexp[digits..]
-        .find(|c: char| !c.is_ascii_digit())
-        .map_or(sexp.len(), |offset| digits + offset);
-    let mut out = String::with_capacity(sexp.len() + 1);
-    out.push_str(&sexp[..digits]);
-    out.push_str(&priority.to_string());
-    out.push_str(&sexp[end..]);
-    out
 }
 
 /// Give a stored zone block the exported net's name.
