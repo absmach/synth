@@ -1,0 +1,92 @@
+board "atmega328p_flash_board" {
+  layers 2
+  manufacturer "jlcpcb"
+  group "POWER INPUT" region top_left title "USB-C 5 V input and 3.3 V regulation" {
+    notes "USB-C 5 V input and 3.3 V regulation" { "Power-only USB-C input with CC pull-downs and an AMS1117 LDO, whose stability with the ceramic output capacitor must be checked against its datasheet." }
+    component J1: connector "usb_c_receptacle" { placement_hint { edge: left priority: soft } }
+    component R1: resistor "r_generic_0603" value "5.1k" { placement_hint { near: J1 priority: soft } }
+    component R2: resistor "r_generic_0603" value "5.1k" { placement_hint { near: J1 priority: soft } }
+    component U1: regulator "ams1117_3v3" { placement_hint { region: top_left priority: soft } }
+    component C1: capacitor "c_generic_0805" value "10uF" { placement_hint { near: U1 priority: soft } }
+    component C2: capacitor "c_generic_0805" value "22uF" { placement_hint { near: U1 priority: soft } }
+  }
+  group "MCU" region center title "ATmega328P at 3.3 V" {
+    notes "ATmega328P at 3.3 V" { "Uses the internal oscillator and has no programming header, so program the DIP part in an external programmer before fitting it." }
+    component U2: mcu "atmega328p" { placement_hint { region: center priority: soft } }
+    component C3: capacitor "c_generic_0603" value "100nF" { placement_hint { near: U2 priority: soft } }
+    component C4: capacitor "c_generic_0603" value "100nF" { placement_hint { near: U2 priority: soft } }
+    component C5: capacitor "c_generic_0603" value "100nF" { placement_hint { near: U2 priority: soft } }
+    component R3: resistor "r_generic_0603" value "10k" { placement_hint { near: U2 priority: soft } }
+  }
+  group "SPI FLASH" region top_right title "W25Q128 128 Mbit SPI flash" {
+    notes "W25Q128 128 Mbit SPI flash" { "Standard SPI on PB2 to PB5, with pull-ups on CS, WP (IO2) and HOLD (IO3)." }
+    component U3: memory "w25q128_flash_208mil" { placement_hint { region: top_right priority: soft } }
+    component C6: capacitor "c_generic_0603" value "100nF" { placement_hint { near: U3 priority: soft } }
+    component R4: resistor "r_generic_0603" value "10k" { placement_hint { near: U3 priority: soft } }
+    component R5: resistor "r_generic_0603" value "10k" { placement_hint { near: U3 priority: soft } }
+    component R6: resistor "r_generic_0603" value "10k" { placement_hint { near: U3 priority: soft } }
+  }
+  group "RESET" region bottom_edge title "Manual reset button" {
+    notes "Manual reset button" { "Pressing the button pulls the MCU reset pin to ground." }
+    component SW1: switch "spst_tactile" { placement_hint { edge: bottom priority: soft } }
+  }
+  group "STATUS LED" region right_edge title "Red status LED on PD7" {
+    notes "Active-high LED with a 330 ohm series resistor, drawing about 4 mA." { "Active-high LED with a 330 ohm series resistor, drawing about 4 mA." }
+    component D1: led "led_red_0603" { placement_hint { edge: right priority: soft } }
+    component R7: resistor "r_generic_0603" value "330" { placement_hint { near: D1 priority: soft } }
+  }
+  connect J1.vbus -> U1.vin
+  connect J1.vbus_a9 -> U1.vin
+  connect J1.vbus_b4 -> U1.vin
+  connect J1.vbus_b9 -> U1.vin
+  connect J1.gnd -> U1.gnd
+  connect J1.gnd_a12 -> U1.gnd
+  connect J1.gnd_b1 -> U1.gnd
+  connect J1.gnd_b12 -> U1.gnd
+  connect J1.shld -> U1.gnd
+  connect J1.cc1 -> R1.p1
+  connect R1.p2 -> U1.gnd
+  connect J1.cc2 -> R2.p1
+  connect R2.p2 -> U1.gnd
+  connect C1.p1 -> U1.vout
+  connect C1.p2 -> U1.gnd
+  connect C2.p1 -> U1.vout
+  connect C2.p2 -> U1.gnd
+  connect U2.vcc -> U1.vout
+  connect U2.avcc -> U1.vout
+  connect U2.gnd -> U1.gnd
+  connect U2.gnd_2 -> U1.gnd
+  connect C3.p1 -> U2.vcc
+  connect C3.p2 -> U2.gnd
+  connect C4.p1 -> U2.avcc
+  connect C4.p2 -> U2.gnd_2
+  connect C5.p1 -> U2.aref
+  connect C5.p2 -> U2.gnd_2
+  connect R3.p1 -> U1.vout
+  connect R3.p2 -> U2.reset
+  connect SW1.p1 -> U2.reset
+  connect SW1.p2 -> U1.gnd
+  connect U3.vcc -> U1.vout
+  connect U3.gnd -> U1.gnd
+  connect C6.p1 -> U3.vcc
+  connect C6.p2 -> U3.gnd
+  connect U2.pb2_ss -> U3.cs
+  connect U2.pb3_mosi -> U3.io0
+  connect U2.pb4_miso -> U3.io1
+  connect U2.pb5_sck -> U3.clk
+  connect R4.p1 -> U1.vout
+  connect R4.p2 -> U3.cs
+  connect R5.p1 -> U1.vout
+  connect R5.p2 -> U3.io2
+  connect R6.p1 -> U1.vout
+  connect R6.p2 -> U3.io3
+  connect U2.pd7 -> R7.p1
+  connect R7.p2 -> D1.anode
+  connect D1.cathode -> U1.gnd
+  component C7: capacitor "c_generic_0603" value "10uF"
+  connect C7.p1 -> U1.vin
+  connect C7.p2 -> U1.gnd
+  component C8: capacitor "c_generic_0805" value "100nF"
+  connect C8.p1 -> U1.vin
+  connect C8.p2 -> U1.gnd
+}

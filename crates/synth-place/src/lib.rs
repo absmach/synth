@@ -1246,6 +1246,20 @@ pub fn finish_outline(board: &Board, placement: &mut Placement) {
     stage_trace::record("finish_outline", board, placement, stage_start.elapsed());
 }
 
+/// Fit the outline again round a finished placement whose parts moved: the
+/// tight rim, the grid trim, then the wall compression, without the feedback
+/// loop, so the parts stay where they are and only the edges follow them.
+///
+/// Seating support parts beside their pins runs after the outline is
+/// finished; a part it takes from an edge leaves that edge with nothing to
+/// hold it, and without this the board keeps the empty band.
+pub fn refit_outline(board: &Board, placement: &mut Placement) {
+    finish_outline_base(board, placement);
+    if default_rules::compression_enabled() {
+        compress_outline(board, placement);
+    }
+}
+
 /// Fit and grid trim only: the feedback loop calls this for each candidate so
 /// it never re-enters compression or itself.
 pub(crate) fn finish_outline_base(board: &Board, placement: &mut Placement) {
