@@ -40,3 +40,16 @@ The README's reproducibility table has the first ten characters of SHA-256 of ea
 | [`agent-run/tools/library_check.sh`](agent-run/tools/library_check.sh): `kicad-cli pcb drc --refill-zones --severity-all` and `kicad-cli sch erc --severity-all` with the footprint and symbol library tables configured ([`reports/fp-lib-table`](reports/fp-lib-table), [`reports/sym-lib-table`](reports/sym-lib-table)); [`agent-run/tools/footprint_diff.py`](agent-run/tools/footprint_diff.py) compares each footprint DRC reports as differing with its library file | [`reports/kicad_drc.json`](reports/kicad_drc.json), [`reports/kicad_erc.json`](reports/kicad_erc.json), [`reports/footprint_diff.txt`](reports/footprint_diff.txt) |
 | [`reproduce/compare_exports.py`](reproduce/compare_exports.py) on the three exports | the hash table in the README |
 | [`agent-run/tools/fab_package.sh`](agent-run/tools/fab_package.sh) | [`fab/`](fab/) |
+
+## Re-checks of 2026-12-08
+
+These change no Gerber, drill or BOM file; the Gerber content hash stays `daa736de85`.
+
+| Step | Command | Result file |
+|---|---|---|
+| CPL corrected for JLCPCB | `fab_package.sh` now writes the CPL through [`agent-run/tools/jlc_cpl.py`](agent-run/tools/jlc_cpl.py). For the committed CPL: `kicad-cli pcb export pos --format csv --units mm --side both --exclude-dnp -o pos_raw.csv export/i2c_sensor_node.kicad_pcb` (KiCad 10.0.8; its rows equal the previous CPL's position and rotation), then `python3 agent-run/tools/jlc_cpl.py export/i2c_sensor_node.kicad_pcb pos_raw.csv fab/i2c_sensor_node_cpl.csv` | [`fab/i2c_sensor_node_cpl.csv`](fab/i2c_sensor_node_cpl.csv), [`fab/SHA256SUMS`](fab/SHA256SUMS) |
+| JLCPCB DFM, BOM match and placement preview | jlcdfm.com, no order placed | [`dfm/README.md`](dfm/README.md) |
+| DRC and ERC on KiCad 10.0.8 | `KICAD10_FOOTPRINT_DIR=/usr/share/kicad/footprints KICAD10_SYMBOL_DIR=/usr/share/kicad/symbols bash agent-run/tools/library_check.sh export i2c_sensor_node <out>` | [`reports/kicad_drc_10.0.8.json`](reports/kicad_drc_10.0.8.json), [`reports/kicad_erc_10.0.8.json`](reports/kicad_erc_10.0.8.json): the same findings as the 10.0.6 reports |
+| STEP and renders | `kicad-cli pcb export step --force --no-dnp -o models/i2c_sensor_node.step export/i2c_sensor_node.kicad_pcb`; `kicad-cli pcb render --side top --quality high -o images/top.png …` (also `--side bottom`, and `--side top --rotate -35,0,35` for `angled.png`) | [`models/`](models/), [`images/`](images/) |
+| Bring-up and mechanical-fit plan | written from the source's pin and strap notes | [`reports/bring_up.md`](reports/bring_up.md) |
+| Qualification gate | | [`qualification.json`](qualification.json) |
