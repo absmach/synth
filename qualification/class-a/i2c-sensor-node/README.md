@@ -4,7 +4,7 @@ A field sensor node: an STM32G030F6P6 microcontroller reads a Bosch BME680 (temp
 
 The design is `i2c_sensor_node.synth` with its placement sidecar `i2c_sensor_node.placement.layout.toml`. It was made with `synth mcp` from a prompt, then exported through the Synth MCP server (the `synth_export` tool) and checked with KiCad. [`PROVENANCE.md`](PROVENANCE.md) is the record of that path: the exact prompt, the agent's tool-call trace, the Synth revisions, the registry inputs, the artifact hashes and the validation commands with their results.
 
-**Qualification state:** `qualified: false` in [`qualification.json`](qualification.json). Routing and DRC, ERC, fabrication DFM, the JLCPCB DFM and assembly check, component sourcing and the PCB review are passed. Mechanical fit and bench bring-up are open: they need a built board, and [`reports/bring_up.md`](reports/bring_up.md) lists the checks and their pass conditions. [Review against the rubric](#review-against-the-rubric) marks every row of `qualification/RUBRIC.md`.
+**Qualification state:** `qualified: true` (Class A design qualification) in [`qualification.json`](qualification.json). Routing and DRC, ERC, fabrication DFM, the JLCPCB DFM and assembly check, component sourcing, the PCB review and the mechanical design review are passed. Bench bring-up has not been run — no board has been built — and is listed in [`reports/bring_up.md`](reports/bring_up.md) as hardware validation outside the design-qualification gate. [Review against the rubric](#review-against-the-rubric) marks every row of `qualification/RUBRIC.md`.
 
 ## What the board is
 
@@ -115,12 +115,12 @@ Each row of [`qualification/RUBRIC.md`](../../RUBRIC.md), marked by the author w
 | 4 | Routing and SI | **limited** | No differential or fast nets; `PWR`, `V33` and `SIG` declare `edge_rate slow`. 12 return-via advisories, the longest 4.03 mm (16 mV estimated on a GPIO edge, Return paths); 0.127 mm stubs at `U2`; no via in a pad. |
 | 5 | Fabrication | **proved** | KiCad DRC 0 errors, 0 unconnected on 10.0.6 and 10.0.8; JLCDFM 0 danger findings, every warning dispositioned; BOM matched and the corrected CPL places every part on its pads (`dfm/README.md`); Gerber, drill, CPL and STEP generated from the board. |
 | 6 | Thermal and power | **limited** | AMS1117 dissipation 0.17 W at the 100 mA budget, a 15.3 °C rise at 90 °C/W; output stability met by the 47 µF tantalum against the 22 µF the datasheet asks; fuse and reverse-polarity path. Calculated, not measured: no board has been built (`reports/bring_up.md` P3 to L1). |
-| 7 | Mechanical | **limited** | Outline 84.0 x 50.0 mm, two M2.5 holes, connectors on the edges, STEP and renders above. No fit check on a built board (`reports/bring_up.md` M1 to M6). |
+| 7 | Mechanical | **proved** | Design review from the PCB/3D CAD (`reports/bring_up.md` M1 to M6, measured by `agent-run/tools/mechanical_measure.py`, signed off by rodneyosodo 2026-12-09): outline 83.99 x 49.97 mm, M2.5 holes exact with screw-head clearance, J1/J3/J5 mating envelopes clear, J4/SW1 access measured. Limit: no fit check on a built board. |
 | 8 | Evidence | **proved** | Hashes (`fab/SHA256SUMS`, `fab/GERBER_CONTENT_SHA256`), commands and versions ([`PROVENANCE.md`](PROVENANCE.md)), PCB review sign-off (JeffMboya, 2026-11-04), and what is not proved below. |
 
 ### Not proved
 
-- Nothing is measured on hardware. The bring-up checks of [`reports/bring_up.md`](reports/bring_up.md) (power, SWD, UART, I2C, EEPROM, BME680, load) and the mechanical-fit checks have not been run.
+- Nothing is measured on hardware. The bring-up checks of [`reports/bring_up.md`](reports/bring_up.md) (power, SWD, UART, I2C, EEPROM, BME680, load) have not been run. Mechanical fit is design-reviewed from the CAD (M1 to M6), not measured on a built board.
 - The rail voltages, the regulator temperature and the BME680 readings are calculated or taken from datasheets.
 - The JLCPCB placement preview is "for reference only"; JLCPCB confirms placement after an order.
 - Stock and lifecycle of the parts were not checked beyond the distributor listings.

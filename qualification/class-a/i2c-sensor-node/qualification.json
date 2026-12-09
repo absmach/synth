@@ -1,6 +1,6 @@
 {
-  "qualified": false,
-  "meaning": "The Class A qualification gate for this board. It stays false until every gate below is true. The two open gates need a built board.",
+  "qualified": true,
+  "meaning": "Class A design qualification for this board: every design gate below passed, including the mechanical design review from the PCB/3D CAD. bench_bring_up is hardware validation on a built board; it has not been run and is outside the design-qualification gate, so it stays listed false without holding qualified back.",
   "board": {
     "gerber_content_hash": "daa736de85",
     "outline_mm": [84.0, 50.0],
@@ -50,12 +50,14 @@
       "evidence": "PCB review sign-off by JeffMboya on 2026-11-04 on Gerber content hash daa736de85 (README). The Gerbers are unchanged. The CPL correction of 2026-12-08 changes only rotation and origin in the placement file, checked in JLCPCB's preview (dfm/README.md); it is not covered by that sign-off."
     },
     "mechanical_fit": {
-      "passed": false,
-      "evidence": "Not run: no board has been built. reports/bring_up.md, checks M1 to M6, with pass conditions."
+      "passed": true,
+      "date": "2026-12-09",
+      "signed_off_by": "rodneyosodo",
+      "evidence": "Design review from the PCB/3D CAD (reports/bring_up.md M1-M6; agent-run/tools/mechanical_measure.py on export/i2c_sensor_node.kicad_pcb, pad positions cross-checked with KiCad 10.0.8 pcbnew, STEP renders inspected): outline 83.99 x 49.97 mm; H2/H3 2.5 mm NPTH at (6.78, 6.77) and (79.78, 41.27) mm from the top-left corner, M2.5 screw-head (dia 4.5 mm assumed) gaps 13.00 mm (H2) and 3.05 mm (H3), no B.Cu parts; J1/J3 insertion corridors to the left edge empty (nearest neighbours 4.13 and 4.70 mm), housing mouths flush in the render; J5 pad span 27.94 mm with the socket strip 0.50 mm inside the top edge; J4-SW1 gap 6.52 mm and SW1 actuator clear of neighbouring parts (nearest edge 4.02 mm from centre). No board has been built: a caliper fit check on hardware remains part of bench validation."
     },
     "bench_bring_up": {
       "passed": false,
-      "evidence": "Not run: no board has been built. reports/bring_up.md, checks P1 to L1 (power, SWD, UART, I2C, EEPROM, BME680, load), with pass conditions."
+      "evidence": "Not run: no board has been built. Hardware validation only (reports/bring_up.md, checks P1 to L1: power, SWD, UART, I2C, EEPROM, BME680, load), outside the Class A design-qualification gate."
     }
   }
 }

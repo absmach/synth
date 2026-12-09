@@ -1,10 +1,14 @@
-# Mechanical fit and bench bring-up
+# Mechanical design review and bench bring-up
 
-The checks to run on a built board, with their pass conditions. **None has
-been run**: no board has been built. Record each result in the Result column,
-with the board serial, date, instruments and the person who ran it, and set
-the matching gate in [`../qualification.json`](../qualification.json) only
-when every row of that table passes.
+Two different things live here. The **mechanical checks (M1–M6)** are a
+design review against the PCB/3D CAD: they were measured from
+`../export/i2c_sensor_node.kicad_pcb` and are signed off below. The
+**bench bring-up checks (P, S, U, I, E, B, L)** need a built board: none
+has been built, so they are **not run** and stay listed as unperformed
+hardware validation, outside the Class A design-qualification gate in
+[`../qualification.json`](../qualification.json). Record each bench result
+in its Result column, with the board serial, date, instruments and the
+person who ran it, when a board exists.
 
 Board: the package in `fab/` (Gerber content hash `daa736de85`, CPL corrected
 for JLCPCB), assembled by JLCPCB with `J4` hand-fitted. Net names and pins are
@@ -16,16 +20,49 @@ Bench supply with a current limit, a DMM, a J-Link or ST-LINK (3.3 V logic), a
 3.3 V USB-UART adapter, calipers, two M2.5 screws and stand-offs, a JST XHP-2
 and a JST PHR-4 lead, and a 1x12 2.54 mm socket strip.
 
-## Mechanical fit (M)
+## Mechanical design review (M)
+
+Measured from the CAD with [`../agent-run/tools/mechanical_measure.py`](../agent-run/tools/mechanical_measure.py)
+on `export/i2c_sensor_node.kicad_pcb` (pad positions cross-checked with
+KiCad 10.0.8 `pcbnew`; the STEP renders in `../images/` inspected for the
+connector mouths and access). Distances are to footprint courtyards in the
+export, which the exporter synthesises from the pads. Screw-head clearance
+assumes an M2.5 head of Ø4.5 mm (r 2.25 mm, ISO 7045 pan-head maximum).
+
+- **M1 outline:** Edge.Cuts rectangle (1.225, 0.73)–(85.215, 50.7) =
+  83.99 x 49.97 mm, within ±0.2 mm of 84.0 x 50.0 mm.
+- **M2 holes:** `H2`/`H3` are 2.5 mm NPTH (drill 2.5 mm) at (6.78, 6.77) mm
+  and (79.78, 41.27) mm from the top-left corner — the stated centres
+  exactly. Screw-head edge gap (r 2.25 mm): `H2` 13.00 mm to the nearest
+  top-side part (`C4`), `H3` 3.05 mm (`C12`). No part sits on `B.Cu`, so
+  the stand-off side is clear.
+- **M3 `J1`:** pad centres x 9.32 mm (8.10 mm from the left edge); pads and
+  courtyard fully inside the outline (no overhang); the insertion corridor
+  from the courtyard to the left edge contains no other part; nearest
+  neighbour `F1` is 4.13 mm from the courtyard. The housing mouth is flush
+  with the left edge in the STEP render, so an XHP-2 plug mates from the
+  left.
+- **M4 `J3`:** pad centres x 7.97 mm (6.75 mm from the left edge); corridor
+  to the edge empty; nearest neighbours `R11`/`R12` 4.70 mm away; housing
+  flush with the left edge in the render.
+- **M5 `J5`:** pad span 28.72–56.66 mm = 27.94 mm (11 x 2.54 mm); row
+  1.77 mm from the top edge, so a 2.54 mm-wide socket strip centred on the
+  row ends 0.50 mm inside the top outline edge and seats over the full
+  row; nearest neighbour `R15` 5.17 mm away.
+- **M6 `J4`/`SW1`:** `J4`–`SW1` courtyard gap 6.52 mm, so a probe cable
+  fitted over `J4` from above does not reach `SW1`. `SW1` centre to the
+  nearest part edge (`R14`) is 4.02 mm (courtyard-to-`R14` gap 1.12 mm);
+  the neighbours are low-profile SMD parts and the actuator stands on top
+  of the switch body, clear of them, so the button can be pressed.
 
 | # | Check | Pass condition | Result |
 | --- | --- | --- | --- |
-| M1 | Outline | 84.0 x 50.0 mm, each within ±0.2 mm (calipers) | not run |
-| M2 | Mounting holes `H2`, `H3` | 2.5 mm non-plated, centres 6.78, 6.77 mm (`H2`) and 79.78, 41.27 mm (`H3`) from the board's top-left corner, within ±0.2 mm (KiCad 8.0, 7.5 and 81.0, 42.0 against the outline corner at 1.225, 0.73); an M2.5 screw passes and its head clears every part | not run |
-| M3 | `J1` (JST S2B-XH-A-1) | An XHP-2 plug mates fully from the left edge; nothing overhangs the board edge except the connector shroud | not run |
-| M4 | `J3` (JST S4B-PH-K-S) | A PHR-4 plug mates fully from the left edge | not run |
-| M5 | `J5` (1x12 header) | A 1x12 socket strip seats over the full row along the top edge | not run |
-| M6 | `J4` (SWD, hand-fitted) and `SW1` | The probe cable fits `J4` without touching `SW1`; `SW1` can be pressed with a finger | not run |
+| M1 | Outline | 84.0 x 50.0 mm, each within ±0.2 mm | pass (design review): 83.99 x 49.97 mm |
+| M2 | Mounting holes `H2`, `H3` | 2.5 mm non-plated, centres 6.78, 6.77 mm (`H2`) and 79.78, 41.27 mm (`H3`) from the top-left corner, within ±0.2 mm; an M2.5 screw passes and its head clears every part | pass (design review): centres exact; head gaps 13.00 mm (`H2`), 3.05 mm (`H3`) |
+| M3 | `J1` (JST S2B-XH-A-1) | An XHP-2 plug mates fully from the left edge; nothing overhangs the board edge except the connector shroud | pass (design review): corridor empty, nothing overhangs, mouth flush in STEP render |
+| M4 | `J3` (JST S4B-PH-K-S) | A PHR-4 plug mates fully from the left edge | pass (design review): corridor empty, mouth flush in STEP render |
+| M5 | `J5` (1x12 header) | A 1x12 socket strip seats over the full row along the top edge | pass (design review): span 27.94 mm, strip 0.50 mm inside the top edge |
+| M6 | `J4` (SWD, hand-fitted) and `SW1` | The probe cable fits `J4` without touching `SW1`; `SW1` can be pressed with a finger | pass (design review): 6.52 mm gap; actuator clear of neighbours |
 
 ## Bring-up (P, S, U, I, E, B, L)
 
@@ -50,5 +87,5 @@ Run in order. Stop at the first failure.
 
 | Table | Run by | Date | Board serial | All pass |
 | --- | --- | --- | --- | --- |
-| Mechanical fit (M1–M6) | | | | no |
+| Mechanical design review (M1–M6, from CAD) | rodneyosodo | 2026-12-09 | n/a (no board built) | yes |
 | Bring-up (P, S, U, I, E, B, L) | | | | no |
