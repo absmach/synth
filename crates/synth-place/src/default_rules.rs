@@ -2035,7 +2035,7 @@ fn compression_is_no_worse(before: &PlacementJudgement, after: &PlacementJudgeme
 
 /// Every gated row fails no more often after the step than before it. A row
 /// that was not measured before and has a failure after is a new failing gate.
-fn gates_not_worse(before: &PlacementJudgement, after: &PlacementJudgement) -> bool {
+pub(crate) fn gates_not_worse(before: &PlacementJudgement, after: &PlacementJudgement) -> bool {
     after
         .metrics
         .iter()

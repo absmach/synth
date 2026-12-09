@@ -93,6 +93,7 @@ mod repeats;
 mod replace;
 pub mod replace_params;
 pub mod score;
+mod support_parts;
 pub mod two_sided;
 
 use serde::{Deserialize, Serialize};
@@ -116,6 +117,10 @@ pub use legal::{
     fallback_placement, place_legal,
 };
 pub use routability::{RoutabilityEstimate, routability};
+pub use support_parts::{
+    FAR_SUPPORT_PART_CODE, SupportReach, far_support_part_diagnostic, seat_support_parts,
+    support_reach,
+};
 
 /// Final position + orientation of a single component on the PCB.
 ///
@@ -8141,59 +8146,49 @@ struct FarSupportPart {
     limit_mm: f64,
 }
 
+/// Whether a cluster member is judged by [`support_part_limit_mm`]. A crystal
+/// and a reset button have a rule of their own ([`SUPPORT_PART_MAX_MM`]).
+fn is_support_part(board: &Board, id: ComponentId) -> bool {
+    board
+        .component(id)
+        .is_some_and(|part| !matches!(part.kind.as_str(), "switch" | "crystal"))
+}
+
 /// Every member of a recognized functional cluster that sits farther from its
 /// anchor pad than [`support_part_limit_mm`] allows. The cluster pass names
 /// the member's role and the anchor pin it is bound to, so the rule is stated
 /// by role and holds for any board; it names no part. A crystal or a reset
 /// button is advised separately and is not repeated here.
 fn far_support_parts(board: &Board, placement: &Placement) -> Vec<FarSupportPart> {
-    let pad_offsets = build_pad_offset_lookup(board);
-    let by_id: std::collections::HashMap<ComponentId, &ComponentPlacement> =
-        placement.components.iter().map(|p| (p.id, p)).collect();
     let mut found = Vec::new();
-    for cluster in synth_ir::recognize_clusters(board) {
-        let Some(anchor) = board.component(cluster.anchor) else {
+    for seat in support_parts::support_seats(board) {
+        let (Some(part), Some(anchor), Some(pad), Some(placed)) = (
+            board.component(seat.part),
+            board.component(seat.anchor),
+            support_parts::target(&seat, placement),
+            placement.components.iter().find(|p| p.id == seat.part),
+        ) else {
             continue;
         };
-        let Some(anchor_placed) = by_id.get(&cluster.anchor) else {
+        let mm = support_parts::distance_mm(placed.center, pad);
+        // Not for a difference the message would round away.
+        if mm < seat.limit_mm + 0.05 {
             continue;
-        };
-        for member in &cluster.members {
-            let Some(part) = board.component(member.component) else {
-                continue;
-            };
-            if matches!(part.kind.as_str(), "switch" | "crystal") {
-                continue;
-            }
-            let Some(member_placed) = by_id.get(&member.component) else {
-                continue;
-            };
-            let pin = member.binding.anchor_pin.0;
-            let offset = pad_offsets
-                .lookup(cluster.anchor, pin as usize)
-                .unwrap_or((0, 0));
-            let pad = apply_rotation(**anchor_placed, offset);
-            let dx = synth_geometry::nm_to_mm(member_placed.center.x_nm - pad.x_nm);
-            let dy = synth_geometry::nm_to_mm(member_placed.center.y_nm - pad.y_nm);
-            let mm = dx.hypot(dy);
-            let limit_mm = support_part_limit_mm(member.role, is_dense_part(board, cluster.anchor));
-            if mm > limit_mm {
-                let pin_name = anchor
-                    .part
-                    .as_ref()
-                    .and_then(|p| p.pins.get(pin as usize))
-                    .map_or_else(|| pin.to_string(), |p| p.name.clone());
-                found.push(FarSupportPart {
-                    refdes: part.refdes.clone(),
-                    anchor: anchor.refdes.clone(),
-                    pin,
-                    pin_name,
-                    role: member.role,
-                    mm,
-                    limit_mm,
-                });
-            }
         }
+        let pin = seat.anchor_pin.0;
+        found.push(FarSupportPart {
+            refdes: part.refdes.clone(),
+            anchor: anchor.refdes.clone(),
+            pin,
+            pin_name: anchor
+                .part
+                .as_ref()
+                .and_then(|p| p.pins.get(pin as usize))
+                .map_or_else(|| pin.to_string(), |p| p.name.clone()),
+            role: seat.role,
+            mm,
+            limit_mm: seat.limit_mm,
+        });
     }
     found
 }
