@@ -969,9 +969,25 @@ fn without_list_children(list: &str, heads: &[&str]) -> Option<String> {
     let open = list.find('(')?;
     let head_end = open + 1 + list[open + 1..].find(char::is_whitespace)?;
     // The head is followed by bare atoms (a pad's number, kind and shape)
-    // before the first child list; keep them and start the walk there.
-    let body_start = head_end + list[head_end..].find('(')?;
+    // before the first child list; keep them and start the walk there. A
+    // quoted atom may itself contain `(`, so the scan ignores quotes.
+    let bytes = list.as_bytes();
+    let mut quoted = false;
+    let mut i = head_end;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' if quoted => i += 1,
+            b'"' => quoted = !quoted,
+            b'(' if !quoted => break,
+            _ => {}
+        }
+        i += 1;
+    }
+    let body_start = i;
     let close = list.rfind(')')?;
+    if body_start >= close {
+        return None;
+    }
     let body = without_children(&list[body_start..close], heads)?;
     Some(format!("{}{})", &list[..body_start], body))
 }
