@@ -171,3 +171,22 @@ fn a_two_sided_placement_on_a_declared_outline_is_kept() {
         "the declared outline was replaced"
     );
 }
+
+/// An unhinted connector that a net reaches is docked on an edge by the
+/// default rules, with its courtyard past the edge. The final edge check must
+/// accept that dock, not send the board to the fallback. The estop bench
+/// monitor has such a connector (J1) on a declared 60 x 40 mm outline.
+#[test]
+fn an_unhinted_connector_docked_on_the_edge_is_kept() {
+    let path =
+        workspace_root().join("qualification/class-d/estop-negative/estop_experimental.synth");
+    let board = board_from_source(
+        &std::fs::read_to_string(&path).expect("read estop board"),
+        &path.display().to_string(),
+    );
+    let (_, fell_back) = synth_place::place_with_replace(&board).expect("replace places");
+    assert!(
+        !fell_back,
+        "the docked connector sent the board to the fallback"
+    );
+}

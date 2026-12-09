@@ -3131,7 +3131,17 @@ fn place_with_replace_unspaced(
         // failed solve.
         let size_of = |id: ComponentId| courtyard_lookup.get(&id).copied().unwrap_or((10.0, 10.0));
         let mut failure = None;
+        // Unhinted connectors a net reaches are docked flush on an edge by the
+        // default rules, and a mounting hole's courtyard is a keepout that may
+        // overhang the edge. Neither is nudged or held to the edge clearance.
+        let docked = wired_free_connectors(board);
         for placed in &mut placement.components {
+            let is_hole = board
+                .component(placed.id)
+                .is_some_and(|c| c.kind == "mounting_hole");
+            if docked.contains(&placed.id) || is_hole {
+                continue;
+            }
             let inset = board
                 .component(placed.id)
                 .map_or(0, courtyard_edge_inset_nm);
