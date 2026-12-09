@@ -296,6 +296,13 @@ impl CopperSidecar {
             .map(|f| (f.reference.trim(), [f.at.x_mm(), f.at.y_mm()]))
             .collect();
         let changed = self.changed_parts(&exported, &placed, exported_parts);
+        // A pour's fill is derived from every pad and track on the board, not
+        // just its own net's. Once any part has changed, the stored fill still
+        // clears the pads that were there at import, so writing it back puts
+        // stale copper on the board: a part moved into the pour can be shorted
+        // by a fill no check re-derived. An unfilled pour is refilled by KiCad
+        // on load and by `kicad-cli --refill-zones`, so that is the safe form.
+        let refill = !changed.is_empty();
         let mut report = CopperMergeReport::default();
         // A declared power plane (`netclass … plane`) is still poured by the
         // exporter on its own inner layers. A sidecar zone on a net and layer
@@ -366,7 +373,12 @@ impl CopperSidecar {
             if kept && !replaced {
                 let block = with_net(&item.sexp, codes[item.net.as_str()]);
                 let block = if item.kind == CopperKind::Zone {
-                    with_net_name(&block, &item.net)
+                    let block = with_net_name(&block, &item.net);
+                    if refill {
+                        without_fills(&block)
+                    } else {
+                        block
+                    }
                 } else {
                     block
                 };
@@ -605,6 +617,54 @@ fn with_net(sexp: &str, code: u32) -> String {
         i += 1;
     }
     sexp.to_string()
+}
+
+/// A zone block without its stored `filled_polygon` children.
+///
+/// The block otherwise keeps its outline, settings and priority, so KiCad has
+/// everything it needs to refill it from the board it is written onto.
+fn without_fills(sexp: &str) -> String {
+    let bytes = sexp.as_bytes();
+    let mut out = String::with_capacity(sexp.len());
+    let mut depth = 0_usize;
+    let mut quoted = false;
+    let mut skip: Option<usize> = None;
+    let mut copied = 0_usize;
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' if quoted => i += 1,
+            b'"' => quoted = !quoted,
+            b'(' if !quoted => {
+                if depth == 1
+                    && skip.is_none()
+                    && sexp[i + 1..]
+                        .strip_prefix("filled_polygon")
+                        .is_some_and(|rest| rest.starts_with(|c: char| c.is_whitespace()))
+                {
+                    out.push_str(&sexp[copied..i]);
+                    skip = Some(i);
+                }
+                depth += 1;
+            }
+            b')' if !quoted => {
+                depth = depth.saturating_sub(1);
+                if depth == 1
+                    && skip.take().is_some()
+                {
+                    copied = i + 1;
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    if skip.is_some() {
+        // An unbalanced block is not a zone this can edit safely.
+        return sexp.to_string();
+    }
+    out.push_str(&sexp[copied..]);
+    out
 }
 
 /// Give a stored zone block the exported net's name.

@@ -8168,6 +8168,17 @@ mod import_project_tests {
         );
         let path = Path::new(exported["pcb_path"].as_str().expect("the board path"));
         assert_eq!(copper_counts(path), (0, 0, 0, 1), "only the GND zone stays");
+        // A pour that is kept after another part moved must be refilled from
+        // the board it is now on: its filled polygons still clear the pads
+        // that were there when the board was imported, and a part moved into
+        // the pour would be shorted by a fill no check re-derived.
+        let board = parse_board(path);
+        assert_eq!(board.zones.len(), 1);
+        assert!(
+            board.zones[0].fills.is_empty(),
+            "the kept zone carries no stale fill: {}",
+            board.zones[0].source
+        );
     }
 
     /// Removing a part drops every item on its nets; a net it was not on
