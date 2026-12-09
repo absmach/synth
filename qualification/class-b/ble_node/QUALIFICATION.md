@@ -89,7 +89,8 @@ RF inductors have MPNs.
 ## Antenna and keepout
 
 - Johanson 2450AT43F0100 datasheet: pad 1 is the feed, pad 2 is NC; E1 pad 2
-  is left unconnected (the registry calls the pin `gnd`; see defects). Body
+  is left unconnected in the source and carries no net in the exported
+  board (the registry names the pin `nc`). Body
   6.0 x 2.0 mm, land 7.0 mm long.
 - E1 is now at the physical board edge. The board is a 44.5 x 49 mm main
   body with a 10 x 10 mm tab (x 44.5 to 54.5, y 19 to 29) that carries only
@@ -334,8 +335,7 @@ pad-group fan-out on every part, and DNP footprints not marked.
 
 Not fixed here, for follow-up issues: an unmatched `keepout` name is skipped
 silently; the RF-003 guidance and DIFF-002 disagree about single-ended
-impedance targets; the `ant_chip_2g4` registry entry names the antenna's NC
-pad `gnd`; a source `outline W x H` fails fixed-outline placement
+impedance targets; a source `outline W x H` fails fixed-outline placement
 (PLACE-002) on this board, so the outline is drawn by the sidecar instead;
 sidecar label offsets do not land where `dx`/`dy` say.
 
