@@ -785,6 +785,36 @@ mod tests {
     }
 
     #[test]
+    fn a_probe_on_the_pour_bounding_box_edge_is_inside_it() {
+        // The bounding box is inclusive: a probe exactly on min_x or min_y
+        // must reach the even-odd test rather than be rejected by the prefilter.
+        let layer = ReferenceLayer {
+            polygons: vec![Polygon::new(vec![
+                Point::new(0, 0),
+                Point::new(10, 0),
+                Point::new(10, 10),
+                Point::new(0, 10),
+            ])],
+            ..ReferenceLayer::default()
+        };
+
+        assert!(layer.covers(Point::new(0, 5)), "left edge");
+        assert!(layer.covers(Point::new(5, 0)), "bottom edge");
+    }
+
+    #[test]
+    fn a_degenerate_pour_polygon_never_covers() {
+        // reference_layers drops polygons with fewer than three points; the
+        // type must still answer safely if one reaches it.
+        let empty = Polygon::new(Vec::new());
+        assert!(!empty.covers(Point::new(0, 0)));
+
+        let collinear = Polygon::new(vec![Point::new(0, 0), Point::new(5, 0), Point::new(10, 0)]);
+        assert!(!collinear.covers(Point::new(5, 0)));
+        assert!(!collinear.covers(Point::new(5, 1)));
+    }
+
+    #[test]
     fn a_two_layer_board_has_no_plane_to_measure_and_says_so() {
         let pcb = pcb(
             r#"(layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user))"#,
