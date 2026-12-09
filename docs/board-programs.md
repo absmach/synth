@@ -13,7 +13,9 @@ SWD, ISP, or a UART bootloader with a selectable boot strap. The path must
 reach a connector or test pads; a UART console with a hard-strapped boot pin is
 not a programming port. `E-SYNTH-PROG-001` and `E-SYNTH-PROG-002` enforce this
 from the registry capabilities (`swdio`, `swclk`, `isp_*`, `boot_uart_*`,
-`boot_mode`). A board that is programmed before assembly, socketed, or
+`boot_mode`, `boot_strap_low`, `boot_strap_high`). Where download boot needs a
+strap combination (ESP32-C3: GPIO9 low and GPIO8 high), every strap pin must
+be selectable. A board that is programmed before assembly, socketed, or
 programmed on a fixture records a waiver for the finding on each MCU's refdes,
 with its reason; the finding stays visible as information.
 

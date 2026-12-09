@@ -275,6 +275,8 @@ impl PinCapability {
             Self::ClockOutput => "clock_output",
             Self::Reset => "reset",
             Self::BootMode => "boot_mode",
+            Self::BootStrapLow => "boot_strap_low",
+            Self::BootStrapHigh => "boot_strap_high",
             Self::RfFeed => "rf_feed",
             Self::DiffPairPositive => "diff_pair_positive",
             Self::DiffPairNegative => "diff_pair_negative",

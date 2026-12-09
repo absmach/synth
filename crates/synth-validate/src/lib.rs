@@ -312,7 +312,7 @@ impl ErcRule for ClaimRule {
     }
 }
 
-<#[allow(clippy::too_many_lines)] // one entry per rule
+#[allow(clippy::too_many_lines)] // one entry per rule
 fn all_rules(config: &ErcConfig) -> Vec<Box<dyn ErcRule>> {
     vec![
         // Board-shape advisories run first so their estimate reaches the
@@ -2435,7 +2435,29 @@ impl ErcRule for ProgrammingAccessRule {
             let isp_reset = capability_pin(part, PinCapability::IspReset);
             let boot_uart_tx = capability_pin(part, PinCapability::BootUartTx);
             let boot_uart_rx = capability_pin(part, PinCapability::BootUartRx);
-            let boot_mode = capability_pin(part, PinCapability::BootMode);
+            // Every boot strap pin the UART path needs, with the level it
+            // must have at reset (`Some(true)` high, `Some(false)` low,
+            // `None` either level — a plain `boot_mode` select pin). The
+            // combination must be selectable as a whole: checking only the
+            // first `boot_mode` pin passes boards whose real combination
+            // (ESP32-C3: GPIO9 low and GPIO8 high) cannot be asserted.
+            let boot_straps: Vec<(PinId, Option<bool>)> = part
+                .pins
+                .iter()
+                .enumerate()
+                .filter_map(|(index, pin)| {
+                    let level = if pin.capabilities.contains(&PinCapability::BootStrapLow) {
+                        Some(false)
+                    } else if pin.capabilities.contains(&PinCapability::BootStrapHigh) {
+                        Some(true)
+                    } else if pin.capabilities.contains(&PinCapability::BootMode) {
+                        None
+                    } else {
+                        return None;
+                    };
+                    Some((PinId(index as u32), level))
+                })
+                .collect();
 
             let has_swd = swdio.is_some() && swclk.is_some();
             let has_isp = isp_mosi.is_some()
@@ -2467,9 +2489,10 @@ impl ErcRule for ProgrammingAccessRule {
                 (Some(tx), Some(rx)) => (
                     pin_reaches_programming(board, component.id, tx, false)
                         && pin_reaches_programming(board, component.id, rx, false),
-                    boot_mode.is_some_and(|boot| {
-                        pin_reaches_programming(board, component.id, boot, true)
-                    }),
+                    !boot_straps.is_empty()
+                        && boot_straps.iter().all(|(pin, _level)| {
+                            pin_reaches_programming(board, component.id, *pin, true)
+                        }),
                 ),
                 _ => (false, false),
             };
@@ -2493,25 +2516,42 @@ impl ErcRule for ProgrammingAccessRule {
             let label = part_label(part);
 
             let (code, title, expected, found) = if uart_pins_reachable {
-                let boot = boot_mode.map_or_else(
-                    || "no boot-mode pin declared".to_string(),
-                    |pin| part.pins[pin.0 as usize].name.clone(),
-                );
-                let boot_net = boot_mode
-                    .and_then(|pin| {
-                        board
-                            .nets_containing(component.id, pin)
-                            .next()
-                            .map(|(_, net)| net.name.clone())
+                let unselectable: Vec<String> = boot_straps
+                    .iter()
+                    .filter(|(pin, _level)| {
+                        !pin_reaches_programming(board, component.id, *pin, true)
                     })
-                    .unwrap_or_else(|| "unconnected".to_string());
+                    .map(|(pin, level)| {
+                        let name = &part.pins[pin.0 as usize].name;
+                        let net = board
+                            .nets_containing(component.id, *pin)
+                            .next()
+                            .map_or_else(|| "unconnected".to_string(), |(_, net)| net.name.clone());
+                        match level {
+                            Some(false) => {
+                                format!("boot strap `{name}` on net `{net}` (must be low at reset)")
+                            }
+                            Some(true) => {
+                                format!(
+                                    "boot strap `{name}` on net `{net}` (must be high at reset)"
+                                )
+                            }
+                            None => format!("boot strap `{name}` on net `{net}`"),
+                        }
+                    })
+                    .collect();
+                let detail = if boot_straps.is_empty() {
+                    "no boot strap pin is declared".to_string()
+                } else {
+                    format!("{} is hard-strapped", unselectable.join(", "))
+                };
                 (
                     "E-SYNTH-PROG-002",
                     "programming interface cannot select boot mode",
-                    "the boot pin on a jumper, switch, header or test pad, not hard-strapped with no way to assert the other level",
+                    "every boot strap pin on a jumper, switch, header or test pad, not hard-strapped with no way to assert the required level at reset",
                     format!(
-                        "{} ({}) exposes UART bootloader TX/RX on an external connector, but boot pin `{}` on net `{}` is hard-strapped; no jumper, switch or header can select boot mode",
-                        component.refdes, label, boot, boot_net
+                        "{} ({}) exposes UART bootloader TX/RX on an external connector, but {}; no jumper, switch or header can select every boot strap",
+                        component.refdes, label, detail
                     ),
                 )
             } else {
@@ -3553,6 +3593,8 @@ fn cap_name(cap: PinCapability) -> &'static str {
         PinCapability::ClockOutput => "clock_output",
         PinCapability::Reset => "reset",
         PinCapability::BootMode => "boot_mode",
+        PinCapability::BootStrapLow => "boot_strap_low",
+        PinCapability::BootStrapHigh => "boot_strap_high",
         PinCapability::UsbCc => "usb_cc",
         PinCapability::RfFeed => "rf_feed",
         _ => "?",

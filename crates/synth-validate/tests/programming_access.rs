@@ -363,3 +363,94 @@ fn an_atmega_uart_header_is_not_a_programming_path() {
     let found = findings[0].found.as_deref().unwrap_or_default();
     assert!(!found.contains("UART"), "ISP only: {found}");
 }
+
+/// Regression: the ESP32-C3 enters UART download only with GPIO9 low and
+/// GPIO8 high at reset. GPIO2 selects nothing, so a header carrying TX/RX
+/// and a selectable GPIO2 while GPIO8/GPIO9 are inaccessible must not pass.
+#[test]
+fn esp32_c3_uart_header_with_only_gpio2_selectable_cannot_enter_download_mode() {
+    let board = board(
+        r#"board "esp32_c3_straps" {
+            layers 2
+            component U1: mcu "esp32_c3_mini"
+            component J1: connector "header_1x5"
+            component R1: resistor "r_generic_0603"
+
+            connect U1.txd0 -> J1.p1
+            connect U1.rxd0 -> J1.p2
+            connect U1.io2  -> J1.p3
+            connect U1.io9  -> R1.p1
+            connect R1.p2   -> "GND"
+        }"#,
+        "esp32_c3_straps.synth",
+    );
+
+    let diagnostics = diagnostics(&board);
+    assert!(
+        hits(&diagnostics, "E-SYNTH-PROG-001").is_empty(),
+        "TX/RX reach the header, so this is the boot-strap finding: {diagnostics:?}"
+    );
+    let findings = hits(&diagnostics, "E-SYNTH-PROG-002");
+    assert_eq!(findings.len(), 1, "{diagnostics:?}");
+    let found = findings[0].found.as_deref().unwrap_or_default();
+    assert!(found.contains("io9"), "{found}");
+    assert!(found.contains("io8"), "{found}");
+}
+
+#[test]
+fn esp32_c3_uart_header_with_both_strap_pins_selectable_counts_as_a_programming_path() {
+    let board = board(
+        r#"board "esp32_c3_straps_ok" {
+            layers 2
+            component U1: mcu "esp32_c3_mini"
+            component J1: connector "header_1x5"
+
+            connect U1.txd0 -> J1.p1
+            connect U1.rxd0 -> J1.p2
+            connect U1.io9  -> J1.p3
+            connect U1.io8  -> J1.p4
+        }"#,
+        "esp32_c3_straps_ok.synth",
+    );
+
+    let diagnostics = diagnostics(&board);
+    assert!(
+        hits(&diagnostics, "E-SYNTH-PROG-001").is_empty()
+            && hits(&diagnostics, "E-SYNTH-PROG-002").is_empty(),
+        "{diagnostics:?}"
+    );
+}
+
+/// PA14 is BOOT0 (and SWCLK) on the STM32G030: a UART-only board exposing
+/// PA14 as a selectable strap has a boot-mode pin and must not be reported
+/// as having none.
+#[test]
+fn stm32g030_pa14_boot0_selectable_counts_as_a_programming_path() {
+    for (part, tx, rx, boot) in [
+        ("stm32g030", "pa9", "pa10", "pa14"),
+        ("stm32g030k8_lqfp32", "PA9", "PA10", "PA14"),
+    ] {
+        let source = format!(
+            r#"board "g030_uart_boot" {{
+                layers 2
+                component U1: mcu "{part}"
+                component J1: connector "header_1x5"
+                component R1: resistor "r_generic_0603"
+
+                connect U1.{tx}   -> J1.p1
+                connect U1.{rx}   -> J1.p2
+                connect U1.{boot} -> J1.p3
+                connect U1.{boot} -> R1.p1
+                connect R1.p2     -> "GND"
+            }}"#
+        );
+        let board = board(&source, "g030_uart_boot.synth");
+
+        let diagnostics = diagnostics(&board);
+        assert!(
+            hits(&diagnostics, "E-SYNTH-PROG-001").is_empty()
+                && hits(&diagnostics, "E-SYNTH-PROG-002").is_empty(),
+            "{part}: {diagnostics:?}"
+        );
+    }
+}

@@ -191,6 +191,13 @@ pub enum PinCapability {
     ClockOutput,
     Reset,
     BootMode,
+    /// A boot strap pin that must be low at reset for the UART bootloader
+    /// path (e.g. ESP32-C3 GPIO9). Part of the strap combination: every
+    /// strap pin must be selectable for the path to count as usable.
+    BootStrapLow,
+    /// A boot strap pin that must be high at reset for the UART bootloader
+    /// path (e.g. ESP32-C3 GPIO8).
+    BootStrapHigh,
 
     // RF
     RfFeed,
@@ -272,6 +279,8 @@ impl PinCapability {
             PinCapability::ClockOutput => "CLK_OUT",
             PinCapability::Reset => "RESET",
             PinCapability::BootMode => "BOOT",
+            PinCapability::BootStrapLow => "BOOT_STRAP_LOW",
+            PinCapability::BootStrapHigh => "BOOT_STRAP_HIGH",
             PinCapability::RfFeed => "RF",
             PinCapability::DiffPairPositive => "DIFF_P",
             PinCapability::DiffPairNegative => "DIFF_N",

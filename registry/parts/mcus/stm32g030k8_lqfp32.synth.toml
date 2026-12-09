@@ -169,7 +169,7 @@ capabilities = ["gpio", "swdio"]
 name = "PA14"
 number = "25"
 electrical_type = "bidirectional"
-capabilities = ["gpio", "uart_tx", "swclk"]
+capabilities = ["gpio", "uart_tx", "swclk", "boot_mode"]
 
 [[pins]]
 name = "PA15"

@@ -73,10 +73,17 @@ the loader rejects parts that violate this.
 Programming-access capabilities tell ERC how the part can be programmed:
 `swdio` / `swclk`, `isp_mosi` / `isp_miso` / `isp_sck` / `isp_reset`, and
 `boot_uart_tx` / `boot_uart_rx`. A `boot_mode` pin is the strap a UART
-bootloader needs. When an MCU declares one of those interfaces,
+bootloader needs. Some parts need a strap *combination*: every pin that
+must sit at a fixed level at reset carries `boot_strap_low` or
+`boot_strap_high` in addition to any `boot_mode` marking (ESP32-C3: GPIO9
+low and GPIO8 high for UART download; GPIO2 selects nothing and must not
+carry `boot_mode`). `E-SYNTH-PROG-002` requires every declared strap pin
+to be selectable, not just the first `boot_mode` pin.
+When an MCU declares one of those interfaces,
 `E-SYNTH-PROG-001` / `E-SYNTH-PROG-002` require a complete path to a connector
 or test pads, or an explicit waiver on the MCU's refdes for a pre-programmed
-MCU. Declare `boot_uart_*` only on a part that also has a `boot_mode` pin:
+MCU. Declare `boot_uart_*` only on a part that also has a boot strap pin
+(`boot_mode`, `boot_strap_low` or `boot_strap_high`):
 without one the UART path can never pass. The ATmega328P has no boot strap
 (its UART bootloader is firmware, not ROM) and declares ISP only.
 

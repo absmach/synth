@@ -68,7 +68,9 @@ electrical_type = "do_not_connect"
 name = "io2"
 number = "5"
 electrical_type = "bidirectional"
-capabilities = ["gpio", "boot_mode", "i2c_scl", "i2c_sda"]
+# GPIO2 does not select SPI-vs-download boot on the ESP32-C3; the boot
+# strap combination is GPIO9 low + GPIO8 high (see io8/io9 below).
+capabilities = ["gpio", "i2c_scl", "i2c_sda"]
 
 [[pins]]
 name = "io3"
@@ -166,13 +168,16 @@ capabilities = ["gpio", "i2c_scl", "i2c_sda"]
 name = "io8"
 number = "22"
 electrical_type = "bidirectional"
-capabilities = ["gpio", "boot_mode", "i2c_scl", "i2c_sda"]
+# UART download boot requires GPIO8 high at reset (with GPIO9 low).
+capabilities = ["gpio", "boot_strap_high", "i2c_scl", "i2c_sda"]
 
 [[pins]]
 name = "io9"
 number = "23"
 electrical_type = "bidirectional"
-capabilities = ["gpio", "boot_mode", "i2c_scl", "i2c_sda"]
+# UART download boot requires GPIO9 low at reset (with GPIO8 high); GPIO9
+# is the SPI-vs-download mode strap.
+capabilities = ["gpio", "boot_mode", "boot_strap_low", "i2c_scl", "i2c_sda"]
 
 [[pins]]
 name = "nc_7"

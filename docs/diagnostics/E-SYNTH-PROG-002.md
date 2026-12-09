@@ -14,6 +14,14 @@ connector is a console, not a programming port.
 This is distinct from `E-SYNTH-PROG-001`: the missing piece is not copper to
 the UART, it is control of the boot strap.
 
+Some parts need a strap *combination*, not one pin. The ESP32-C3 enters UART
+download only with GPIO9 low and GPIO8 high at reset, so both pins are
+declared straps (`boot_mode` + `boot_strap_low` on GPIO9, `boot_strap_high`
+on GPIO8) and every one of them must be selectable. A header that exposes
+TX/RX and some other GPIO while the real straps are inaccessible is still
+not a programming port. The finding names each strap pin that cannot be
+selected and the level it needs at reset.
+
 ## Minimal reproduction
 
 ```synth
@@ -35,7 +43,7 @@ TX/RX, but BOOT0 is tied low, so the header cannot enter the bootloader.
 
 ## Suggested fix
 
-Expose the boot pin on the programming header, with a jumper or switch that can
+Expose every boot strap pin on the programming header, with a jumper or switch that can
 assert the bootloader level. For a bootloader header, four pins are enough:
 BOOT, TX, RX, GND (and a pull resistor to the run level). A proper SWD header
 is an alternative.
