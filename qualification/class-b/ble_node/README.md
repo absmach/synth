@@ -61,7 +61,8 @@ the per-part datasheet review: [`QUALIFICATION.md`](QUALIFICATION.md).
 | Board reopens in KiCad 10.0.8 | yes, 39 footprints | `pcbnew.LoadBoard` |
 | Synth release gate | `production_status: production`, `release_ready: true`, no overrides (router and export gates only, see its `gate_scope`; not a fabrication approval) | `reports/release.json` |
 | Qualification matrix | `ble-node` row runs and passes at KiCadRoutingTools `ebc832a` | `qualification/matrix.toml` |
-| RF, fabrication, component, USB reviews | **open** | QUALIFICATION.md |
+| Component review | passed, signed off by rodneyosodo 2026-12-07 | QUALIFICATION.md, Parts |
+| RF, fabrication, USB reviews | **open** | QUALIFICATION.md |
 
 ## Not verified
 

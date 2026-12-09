@@ -346,6 +346,10 @@ Open gates:
 - RF review and VNA tuning of the antenna pi on a built board.
 - JLC quote confirming JLC04161H-3313 with impedance control and 4-layer
   POFV.
-- Review of the seven Murata registry entries against their datasheets.
 - USB review of the 0.5 pF ESD capacitance against the full-speed budget.
 - Bring-up.
+
+The component review is not in this list: every populated part now has a
+sourced MPN checked against its datasheet or listing (see Parts), signed
+off by rodneyosodo on 2026-12-07. `C_AM2` stays DNP until VNA tuning sets
+its value.

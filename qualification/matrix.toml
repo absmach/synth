@@ -152,6 +152,8 @@ status = "experimental"
 expect = "pass"
 user_registry = "reproduce/user-registry"
 # Verified 2026-12-04 at KiCadRoutingTools ebc832a, KiCad 10.0.8: pass, KiCad
-# DRC 0 errors, 0 unconnected, 3 warnings. The Murata RF and crystal parts it
-# uses are unreviewed and live in the row's user registry.
-rationale = "4-layer nRF52840 (aQFN-73) BLE environment node on Nordic's reference configuration 3, with a 50 ohm feed whose width is derived from JLC's JLC04161H-3313 stackup to a Johanson chip antenna on a board-edge tab, USB-C with a TPD4E05U06 ESD array and LP5907 supply, BME280 on I2C and SWD. KiCad DRC 0 errors, 0 unconnected; schematic and board connectivity identical. Not fabricated or RF-tuned, seven parts unreviewed; qualification.json stays false."
+# DRC 0 errors, 0 unconnected, 3 warnings. Every populated part's MPN is
+# reviewed (component review signed off 2026-12-07, QUALIFICATION.md Parts);
+# the RF, USB and fabrication gates stay open, so qualification.json stays
+# false.
+rationale = "4-layer nRF52840 (aQFN-73) BLE environment node on Nordic's reference configuration 3, with a 50 ohm feed whose width is derived from JLC's JLC04161H-3313 stackup to a Johanson chip antenna on a board-edge tab, USB-C with a TPD4E05U06 ESD array and LP5907 supply, BME280 on I2C and SWD. KiCad DRC 0 errors, 0 unconnected; schematic and board connectivity identical. Component review passed and signed off (all populated parts sourced and checked); not fabricated or RF-tuned, and the RF, USB and fabrication gates remain open, so qualification.json stays false."
