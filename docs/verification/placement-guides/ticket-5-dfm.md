@@ -50,25 +50,25 @@ orientation_spread`.
 
 ## Warning-count impact
 
-**Superseded.** The table below was measured before the review fix above,
-when W-003 walked every capacitor on the rail. It has not been re-measured
-with the binding-based check.
+Re-measured after the review fix with a headless `place_with_sidecar` +
+`validate_placement` audit on the shipped registry. The old column is the
+centre-to-centre 15 mm rule; the new column is 3 mm pad-to-pad on the
+capacitors the cluster recogniser binds, each against its own limit:
 
-The new default is much tighter than 15 mm centre-to-centre. A headless
-`place_with_sidecar` + `validate_placement` audit on the shipped registry:
-
-| board | old W-003 (15 mm L1) | new W-003 (3 mm pad-to-pad) |
+| board | old W-003 (15 mm L1) | new W-003 (bound, own limit) |
 | --- | ---: | ---: |
-| `examples/sensor_logger` | 28 | 43 |
-| `qualification/class-b/rtd-afe` | 23 | 46 |
-| `qualification/class-c/ice40-hdmi-node` | 56 | 65 |
-| `qualification/class-d/din-io` | 7 | 27 |
-| `crates/synth-place/tests/fixtures/dense_101` | 0 | 4 |
+| `examples/sensor_logger` | 28 | 8 |
+| `qualification/class-b/rtd-afe` | 23 | 16 |
+| `qualification/class-c/ice40-hdmi-node` | 56 | 22 |
+| `qualification/class-d/din-io` | 7 | 4 |
+| `crates/synth-place/tests/fixtures/dense_101` | 0 | 2 |
 
-`docs/layout-metrics.md` already records that 3 mm pad-to-pad "is not
-satisfiable beside an IC" with the placer's 3 mm routing channel. These are
-advisory warnings, not export gates, and the ticket asked for the fitness
-constant; the false-positive cost is an open item below.
+The `fitness` support-distance failure count equals the W-003 count on every
+board, so the verifier and the reading judge the same pairs. Four of the five
+boards fall below their old count; the earlier flood (43/46/65/27/4) came from
+the unbounded 3 mm rule and is gone. `docs/layout-metrics.md` still records
+that 3 mm pad-to-pad "is not satisfiable beside an IC" with the placer's 3 mm
+routing channel; the remaining warnings are advisory, not export gates.
 
 ## Commands and counts
 
@@ -90,11 +90,7 @@ exit 0
   no decoupling distance beyond "10 mm is too far".
 - Majority rotation breaks ties by enum order (0°, 90°, 180°, 270°); a 2-2
   split reports two parts off.
-- W-SYNTH-PLACE-003 now shares the pad geometry helper with synth-place. The
-  `synth-validate` banner was amended: it no longer claims no shared code,
-  only no shared placement decisions or check logic. A bug in the pad-offset
-  convention is now invisible to the verifier.
-- The 3 mm rule fires on every capacitor endpoint on the required-decoupling
-  net, not only on cluster-bound caps, so the counts above are higher than
-  `fitness`'s support failures. Binding the check to `MemberBinding` is the
-  next step if the warning noise is unacceptable.
+- W-SYNTH-PLACE-003 is not independent of synth-place: `support_pairs`
+  decides which capacitors are judged and each pair's limit. The
+  `synth-validate` banner says so; a recogniser bug shows up in both the
+  verifier and the fitness reading.

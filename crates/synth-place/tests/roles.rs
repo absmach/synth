@@ -305,3 +305,32 @@ fn an_ldo_with_no_known_load_gets_an_assumption_not_a_role() {
         classified.assumptions
     );
 }
+
+#[test]
+fn a_downstream_regulators_budget_is_not_counted_as_load() {
+    // U2 supplies a rail (power_budget = true), so its 1 A is a budget, not a
+    // draw. Nothing else loads the rail: no Hot role, an assumption instead.
+    let mut board = ldo_board_with_load(Some(1000.0));
+    board
+        .components
+        .iter_mut()
+        .find(|component| component.refdes == "U2")
+        .and_then(|component| component.part.as_mut())
+        .and_then(|part| part.operating_conditions.as_mut())
+        .expect("load")
+        .power_budget = Some(true);
+    let classified = classify(&board);
+
+    assert!(
+        !classified.has(id(&board, "U1"), PartRole::Hot),
+        "{classified:?}"
+    );
+    assert!(
+        classified
+            .assumptions
+            .iter()
+            .any(|note| note.contains("U1") && note.contains("load")),
+        "{:?}",
+        classified.assumptions
+    );
+}

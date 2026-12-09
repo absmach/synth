@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Independent placement verifier.
+//! Placement verifier.
 //!
-//! Validates `synth_place::Placement` against `synth_ir::Board` without
-//! sharing placement decisions or check logic with `synth-place`. Pad
-//! positions (footprint offsets and rotation) come from
-//! `synth_place::fitness::support_pairs`, so both sides agree on where a pad is;
-//! every threshold and the decoupling check itself stay local. Emits stable
-//! `E-SYNTH-PLACE-*` and `W-SYNTH-PLACE-*` diagnostics.
+//! Validates `synth_place::Placement` against `synth_ir::Board`. The
+//! structural checks (bounds, overlap, keepout, pin-to-pad distance) are local
+//! and share no logic with `synth-place`. W-SYNTH-PLACE-003 is not independent
+//! of `synth-place`: the IC/capacitor pairing and each pair's limit come from
+//! `synth_place::fitness::support_pairs` (the cluster recogniser's bindings),
+//! so it agrees with the fitness support-distance reading, and a recogniser
+//! bug shows up in both. Emits stable `E-SYNTH-PLACE-*` and
+//! `W-SYNTH-PLACE-*` diagnostics.
 
 use synth_diagnostics::{Diagnostic, DiagnosticBuilder, Location, Severity};
 use synth_geometry::{Rect, mm_to_nm, nm_to_mm};

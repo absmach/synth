@@ -272,9 +272,12 @@ fn linear_dissipation(
         ) {
             continue;
         }
+        // A part that supplies its own rail declares `max_current_ma` as a
+        // budget, not a draw, so it adds nothing here.
         if let Some(draw) = load
             .part
             .as_ref()
+            .filter(|part| !part.supplies_a_rail())
             .and_then(|part| part.operating_conditions.as_ref())
             .and_then(|operating| operating.max_current_ma)
         {

@@ -562,6 +562,26 @@ pub struct RequiredDecoupling {
 }
 
 impl Part {
+    /// Whether this part supplies a rail other components may draw from, so
+    /// that `max_current_ma` is a budget to spend rather than a draw to count.
+    /// An explicit `power_budget` wins; otherwise a `power_output` pin decides.
+    #[must_use]
+    pub fn supplies_a_rail(&self) -> bool {
+        let Some(oc) = self.operating_conditions.as_ref() else {
+            return false;
+        };
+        if oc.max_current_ma.is_none() {
+            return false;
+        }
+        match oc.power_budget {
+            Some(budget) => budget,
+            None => self
+                .pins
+                .iter()
+                .any(|p| p.electrical_type == ElectricalType::PowerOutput),
+        }
+    }
+
     pub fn find_pin(&self, name: &str) -> Option<&Pin> {
         self.pins.iter().find(|p| p.name == name)
     }
