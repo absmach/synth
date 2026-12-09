@@ -70,7 +70,7 @@ the declaration says its edge does not need the plane.
 ## Example
 
 ```
-net `SIG` on F.Cu runs 0.32 mm at (10.00, 10.00) mm with no GND copper on
+net `SIG` on F.Cu runs 0.40 mm at (10.00, 10.00) mm with no GND copper on
 In1.Cu under it, so its return current has to go around the gap
 ```
 
