@@ -45,6 +45,11 @@ board "b" {
 
 ## Suggested fix
 
+The exporter already asks the router for this width: a class with a `current`
+is written at the width it needs, and a rail without one gets a design rule
+(`.kicad_dru`) with the width its parts' current needs. So this fires when the
+router could not keep to it, or when the board was routed by hand.
+
 Give the net a `netclass` with its `current` (the message says how much), so
 the exporter routes it at the width that current needs. Or widen the net, add
 copper on another layer, split the current across parallel vias and traces, or

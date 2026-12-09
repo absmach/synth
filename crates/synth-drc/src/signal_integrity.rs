@@ -36,7 +36,14 @@ use crate::profile::ManufacturerProfile;
 /// impedance width, so both read the same number.
 #[must_use]
 pub fn class_ampacity_width_nm(board: &Board, class: &synth_ir::NetClass) -> Option<i64> {
-    let current = class.current?;
+    Some(current_width_nm(board, class.current?.0))
+}
+
+/// The IPC-2221 width `current_ua` needs on this board, in nm: at its
+/// manufacturer profile's allowed temperature rise, on the thinnest copper of
+/// its stackup, so the width holds on every layer the router may pick.
+#[must_use]
+pub fn current_width_nm(board: &Board, current_ua: i64) -> i64 {
     let profile = ManufacturerProfile::for_board(board);
     let delta_t_c =
         f64::from(i32::try_from(profile.ampacity_delta_t_milli_c).unwrap_or(10_000)) / 1000.0;
@@ -46,7 +53,7 @@ pub fn class_ampacity_width_nm(board: &Board, class: &synth_ir::NetClass) -> Opt
         .map(|layer| layer.copper_thickness.0)
         .min()
         .unwrap_or_else(|| mm_to_nm(0.035));
-    Some(required_width_nm(current.0, thickness_nm, delta_t_c))
+    required_width_nm(current_ua, thickness_nm, delta_t_c)
 }
 
 /// The outer-layer microstrip width a class's single-ended `impedance` target
