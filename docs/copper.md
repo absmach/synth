@@ -21,7 +21,7 @@ actually poured.
 | `layers` | Copper layers, top first. |
 | `nodes` | Each node's net, layer and position (mm). |
 | `pads` | The node of each pad, by `REF.PAD`. |
-| `pieces` | The copper between two nodes: `kind` (`track`, `via` or `spoke`), `net`, `layer`, nodes `a` and `b`, `length_mm`, `width_mm` (a via's drill), `ohms` and `henries`. |
+| `pieces` | The copper between two nodes: `kind` (`track`, `via` or `spoke`), `net`, `layer`, nodes `a` and `b`, `length_mm`, `width_mm` (a via's drill), `ohms`, `henries`, and `rated_amps`: the current that warms a track or via by 10 °C (IPC-2221; `k` 0.048 on an outer layer and for a via barrel, 0.024 inside). A simulation that knows the current through each piece can tell how warm it gets. |
 | `unfollowed` | Nets whose copper does not join all their pads, with the pads of each separate piece of copper. |
 | `assumptions` | What the circuit leaves out, to report beside any result built on it. |
 

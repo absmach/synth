@@ -43,6 +43,9 @@ const PLATING_M: f64 = 25e-6;
 const BOARD_M: f64 = 1.6e-3;
 /// A pad's spokes (or solid joint) into a pour, all of them together.
 pub const SPOKE_OHMS: f64 = 0.5e-3;
+/// The temperature rise a piece's `rated_amps` is for, in °C: the rise the
+/// track width check (`E-SYNTH-DRC-015`) allows by default.
+pub const RISE_C: f64 = 10.0;
 /// Copper this close is meant to touch: routers round coordinates.
 const TOUCH_NM: f64 = 2_000.0;
 /// A track shorter than this joins its ends instead of being a piece.
@@ -106,6 +109,10 @@ pub struct CopperPiece {
     pub ohms: f64,
     /// Zero for a spoke.
     pub henries: f64,
+    /// The current that warms a track or via by [`RISE_C`] (IPC-2221), in
+    /// amperes; none for a spoke.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rated_amps: Option<f64>,
 }
 
 /// A net whose copper leaves its pads apart.
@@ -264,6 +271,17 @@ struct Raw {
     width_m: f64,
     ohms: f64,
     henries: f64,
+    rated_amps: Option<f64>,
+}
+
+/// The current that warms copper of this cross-section by [`RISE_C`], by
+/// IPC-2221: `I = k · ΔT^0.44 · A^0.725`, with `A` in square mils, `k` 0.048
+/// on an outer layer and 0.024 inside the board, where the heat has further
+/// to go. A via's barrel counts as outer copper, as via calculators take it.
+fn rated_amps(area_m2: f64, outer: bool) -> f64 {
+    let mil = 25.4e-6;
+    let k = if outer { 0.048 } else { 0.024 };
+    k * RISE_C.powf(0.44) * (area_m2 / (mil * mil)).powf(0.725)
 }
 
 /// A track end on a layer: where it is, half its width, and its point.
@@ -374,6 +392,10 @@ impl Build {
                         ohms: OHM_METRES * h
                             / (std::f64::consts::PI * (drill + PLATING_M) * PLATING_M),
                         henries: barrel_henries(h, drill),
+                        rated_amps: Some(rated_amps(
+                            std::f64::consts::PI * (drill + PLATING_M) * PLATING_M,
+                            true,
+                        )),
                     });
                 }
                 above = Some(point);
@@ -474,6 +496,10 @@ impl Build {
                     width_m,
                     ohms: OHM_METRES * long_m / (width_m * t),
                     henries: track_henries(long_m, width_m, t, stack.height_m(layer)),
+                    rated_amps: Some(rated_amps(
+                        width_m * t,
+                        layer == 0 || layer + 1 == stack.layers.len(),
+                    )),
                 });
             }
         }
@@ -534,6 +560,7 @@ impl Build {
                             width_m: 0.0,
                             ohms: SPOKE_OHMS,
                             henries: 0.0,
+                            rated_amps: None,
                         });
                     }
                 }
@@ -662,6 +689,7 @@ impl Build {
                 width_mm: raw.width_m * 1000.0,
                 ohms: raw.ohms,
                 henries: raw.henries,
+                rated_amps: raw.rated_amps,
             });
         }
         let mut assumptions = vec![
@@ -824,6 +852,19 @@ mod tests {
         assert!(close(track.henries, henries), "{}", track.henries);
         let ends = [circuit.pads["R1.1"], circuit.pads["R2.1"]];
         assert!(ends.contains(&track.a) && ends.contains(&track.b) && track.a != track.b);
+    }
+
+    /// The current a track is rated for is the one the track width check
+    /// would size it at: about 0.74 A for 0.2 mm of 35 µm outer copper.
+    #[test]
+    fn a_track_is_rated_for_what_the_width_check_sizes_it_at() {
+        let circuit =
+            board(r#"(segment (start 10 10) (end 20 10) (width 0.2) (layer "F.Cu") (net 1))"#);
+        let amps = circuit.pieces[0].rated_amps.expect("a track is rated");
+        assert!((amps - 0.744).abs() < 0.005, "{amps}");
+        #[allow(clippy::cast_possible_truncation)]
+        let width = crate::signal_integrity::required_width_nm((amps * 1e6) as i64, 35_000, RISE_C);
+        assert!((width - 200_000).abs() < 1_000, "{width}");
     }
 
     #[test]
