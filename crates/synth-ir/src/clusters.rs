@@ -486,7 +486,11 @@ impl Recognizer {
 
     // ----- Pass 4: crystals ------------------------------------------------
 
-    /// A crystal with the capacitors loading each of its pins.
+    /// A crystal with the capacitors loading each of its oscillator pins.
+    ///
+    /// The case pins of a four-pad crystal are on ground, where every
+    /// capacitor of the board has a pin too. Only an oscillator net has the
+    /// load capacitors.
     fn crystals(&mut self, board: &Board) {
         for component in &board.components {
             if self.claimed.contains(&component.id) {
@@ -499,8 +503,15 @@ impl Recognizer {
                 continue;
             }
             let mut members = Vec::new();
-            for pin_idx in 0..part.pins.len() {
+            for (pin_idx, pin) in part.pins.iter().enumerate() {
                 let anchor_pin = PinId(u32::try_from(pin_idx).unwrap_or(0));
+                if is_ground_pin_name(&pin.name)
+                    || board
+                        .nets_containing(component.id, anchor_pin)
+                        .any(|(_, net)| net_is_ground(board, net) || net_is_rail(board, net))
+                {
+                    continue;
+                }
                 for (net, other) in
                     passive_endpoints(board, component.id, anchor_pin, &self.claimed)
                 {
@@ -1933,6 +1944,61 @@ mod tests {
         assert_eq!(xtal.members.len(), 2);
         assert_eq!(member_of(xtal, 1).binding.anchor_pin, PinId(0));
         assert_eq!(member_of(xtal, 2).binding.anchor_pin, PinId(1));
+    }
+
+    /// A four-pad crystal has its case on ground. The supply capacitors also
+    /// on ground are not its load capacitors, whatever the case pins are
+    /// called.
+    #[test]
+    fn a_crystal_does_not_claim_capacitors_through_its_grounded_case() {
+        for case_pin in ["gnd_2", "nc"] {
+            let crystal = component(
+                0,
+                "Y1",
+                part(
+                    "crystal",
+                    vec![
+                        pin("xtal_a", ElectricalType::Passive),
+                        pin(case_pin, ElectricalType::Passive),
+                    ],
+                ),
+            );
+            let cap = |id, refdes| {
+                component(
+                    id,
+                    refdes,
+                    part("capacitor", vec![passive_pin("p1"), passive_pin("p2")]),
+                )
+            };
+            let ic = component(
+                3,
+                "U1",
+                part_with_decoupling(
+                    "mcu",
+                    vec![
+                        pin("vdd", ElectricalType::PowerInput),
+                        pin("gnd", ElectricalType::GroundReference),
+                    ],
+                    &[("vdd", 1)],
+                ),
+            );
+            let b = plain_board(
+                vec![crystal, cap(1, "C1"), cap(2, "C2"), ic],
+                vec![
+                    net(0, "XTAL", &[(0, 0), (1, 0)]),
+                    net(1, "GND", &[(0, 1), (1, 1), (2, 1), (3, 1)]),
+                    net(2, "VDD", &[(2, 0), (3, 0)]),
+                ],
+            );
+            let clusters = recognize_clusters(&b);
+            let xtal = find(&clusters, 0);
+            assert_eq!(xtal.members.len(), 1, "{case_pin}: {xtal:?}");
+            assert_eq!(member_of(xtal, 1).role, MemberRole::LoadCap);
+            assert_eq!(
+                member_of(find(&clusters, 3), 2).role,
+                MemberRole::DecouplingCap
+            );
+        }
     }
 
     /// The regulator claims at most its declared allowance per rail, so
