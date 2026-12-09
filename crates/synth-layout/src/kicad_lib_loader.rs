@@ -77,6 +77,38 @@ fn bundled_dir() -> Option<PathBuf> {
 /// On any of these the caller should fall back to a synthesized
 /// rectangle so the export still succeeds.
 pub fn load_symbol(lib_id: &str) -> Option<String> {
+    load_symbol_shared(lib_id).map(|text| text.to_string())
+}
+
+/// Cached [`load_symbol`]: the exporter asks for the same stock symbol
+/// once per component instance, and re-reading + re-scanning the whole
+/// multi-megabyte library file per instance dominated export time.
+/// The retained value is the one extracted symbol block (kilobytes),
+/// shared until the process exits.
+pub(crate) fn load_symbol_shared(lib_id: &str) -> Option<std::sync::Arc<str>> {
+    static CACHE: OnceLock<
+        std::sync::Mutex<std::collections::HashMap<String, Option<std::sync::Arc<str>>>>,
+    > = OnceLock::new();
+    let cache = CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    {
+        let guard = cache
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(hit) = guard.get(lib_id) {
+            return hit.clone();
+        }
+    }
+    let computed = load_symbol_uncached(lib_id).map(std::sync::Arc::from);
+    let mut guard = cache
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    guard
+        .entry(lib_id.to_string())
+        .or_insert_with(|| computed.clone());
+    guard.get(lib_id).cloned().unwrap_or(computed)
+}
+
+fn load_symbol_uncached(lib_id: &str) -> Option<String> {
     let (lib_name, sym_name) = lib_id.split_once(':')?;
     let dir = bundled_dir()?;
     let lib_path = dir.join(format!("{lib_name}.kicad_sym"));
@@ -186,7 +218,7 @@ const UNIT_GAP_MM: f64 = 12.7;
 #[must_use]
 pub fn unit_offset_mm(lib_id: &str, unit: u32) -> (f64, f64) {
     let dy = raw_unit_offset(lib_id, unit);
-    let count = symbol_units(lib_id).map_or(1, |(_, count)| count);
+    let count = symbol_units_shared(lib_id).map_or(1, |units| units.1);
     if count < 2 {
         return (0.0, dy);
     }
@@ -238,13 +270,14 @@ fn unit_stack_offsets(lib_id: &str) -> Option<Vec<f64>> {
 }
 
 fn unit_stack_offsets_uncached(lib_id: &str) -> Option<Vec<f64>> {
-    let (units, count) = symbol_units(lib_id)?;
+    let units = symbol_units_shared(lib_id)?;
+    let (units, count) = (&units.0, units.1);
     if count < 2 {
         return None;
     }
-    let positions = pin_positions(lib_id)?;
+    let positions = pin_positions_shared(lib_id)?;
     let mut extent: Vec<Option<(f64, f64)>> = vec![None; count as usize];
-    for (number, unit) in &units {
+    for (number, unit) in units {
         let Some((_, y, _)) = positions.get(number) else {
             continue;
         };
@@ -273,11 +306,12 @@ fn unit_stack_offsets_uncached(lib_id: &str) -> Option<Vec<f64>> {
 /// single-unit symbol, a unit without pins, or unreadable pins.
 #[must_use]
 pub fn unit_pin_extent_mm(lib_id: &str, unit: u32) -> Option<(f64, f64)> {
-    let (units, count) = symbol_units(lib_id)?;
+    let units = symbol_units_shared(lib_id)?;
+    let (units, count) = (&units.0, units.1);
     if count < 2 {
         return None;
     }
-    let positions = pin_positions(lib_id)?;
+    let positions = pin_positions_shared(lib_id)?;
     let slot = unit.saturating_sub(1).min(count - 1);
     units
         .iter()
@@ -301,7 +335,7 @@ pub fn unit_stack_height_mm(lib_id: &str) -> f64 {
     if let Some(hit) = guard.get(lib_id) {
         return *hit;
     }
-    let count = symbol_units(lib_id).map_or(1, |(_, count)| count);
+    let count = symbol_units_shared(lib_id).map_or(1, |units| units.1);
     let height = raw_unit_offset(lib_id, count);
     guard.insert(lib_id.to_string(), height);
     height
@@ -313,10 +347,10 @@ pub fn unit_stack_height_mm(lib_id: &str) -> f64 {
 /// pins of units 2..N.
 #[must_use]
 pub fn pin_unit_offset(lib_id: &str, number: &str) -> (f64, f64) {
-    symbol_units(lib_id)
-        .and_then(|(map, count)| {
-            if count > 1 {
-                map.get(number).copied()
+    symbol_units_shared(lib_id)
+        .and_then(|units| {
+            if units.1 > 1 {
+                units.0.get(number).copied()
             } else {
                 None
             }
@@ -334,10 +368,17 @@ pub fn pin_unit_offset(lib_id: &str, number: &str) -> (f64, f64) {
 /// every unit; its pins are attributed to unit 1 here, which is where
 /// the router draws them.
 pub fn symbol_units(lib_id: &str) -> Option<(std::collections::BTreeMap<String, u32>, u32)> {
-    /// Pin number -> unit, plus the unit count, for one `lib_id`.
-    type Units = (std::collections::BTreeMap<String, u32>, u32);
-    static CACHE: OnceLock<std::sync::Mutex<std::collections::HashMap<String, Option<Units>>>> =
-        OnceLock::new();
+    symbol_units_shared(lib_id).map(|units| (*units).clone())
+}
+
+/// Shared [`symbol_units`]: an `Arc` clone instead of a cloned
+/// `BTreeMap` on every hit. `pin_unit_offset` asks per pin terminal.
+pub(crate) type SymbolUnits = (std::collections::BTreeMap<String, u32>, u32);
+
+pub(crate) fn symbol_units_shared(lib_id: &str) -> Option<std::sync::Arc<SymbolUnits>> {
+    static CACHE: OnceLock<
+        std::sync::Mutex<std::collections::HashMap<String, Option<std::sync::Arc<SymbolUnits>>>>,
+    > = OnceLock::new();
     let cache = CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
     let mut guard = cache
         .lock()
@@ -345,7 +386,7 @@ pub fn symbol_units(lib_id: &str) -> Option<(std::collections::BTreeMap<String, 
     if let Some(hit) = guard.get(lib_id) {
         return hit.clone();
     }
-    let computed = symbol_units_uncached(lib_id);
+    let computed = symbol_units_uncached(lib_id).map(std::sync::Arc::new);
     guard.insert(lib_id.to_string(), computed.clone());
     computed
 }
@@ -457,10 +498,19 @@ fn pin_numbers(block: &str) -> Vec<String> {
 /// call this for every pin of every component while carving approach
 /// corridors, and re-reading + re-parsing the (large) library files from
 /// disk each time pushed `synth layout` far past its latency budget.
+type PinMap = std::collections::HashMap<String, (f64, f64, f64)>;
 type PinPositionsCache =
-    std::sync::Mutex<std::collections::HashMap<String, Option<Vec<(String, (f64, f64, f64))>>>>;
+    std::sync::Mutex<std::collections::HashMap<String, Option<std::sync::Arc<PinMap>>>>;
 
-pub fn pin_positions(lib_id: &str) -> Option<std::collections::HashMap<String, (f64, f64, f64)>> {
+pub fn pin_positions(lib_id: &str) -> Option<PinMap> {
+    pin_positions_shared(lib_id).map(|map| (*map).clone())
+}
+
+/// Shared [`pin_positions`]: an `Arc` clone instead of a fresh
+/// `HashMap` of cloned strings on every hit. The router asks for a
+/// component's pin map once per pin terminal, so the cloning form
+/// allocated thousands of maps per routed board.
+pub(crate) fn pin_positions_shared(lib_id: &str) -> Option<std::sync::Arc<PinMap>> {
     static CACHE: OnceLock<PinPositionsCache> = OnceLock::new();
     let cache = CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
 
@@ -468,18 +518,12 @@ pub fn pin_positions(lib_id: &str) -> Option<std::collections::HashMap<String, (
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some(hit) = guard.get(lib_id) {
-        return hit
-            .as_ref()
-            .map(|entries| entries.iter().cloned().collect());
+        return hit.clone();
     }
 
-    let computed = pin_positions_uncached(lib_id).map(|map| {
-        let mut entries: Vec<(String, (f64, f64, f64))> = map.into_iter().collect();
-        entries.sort_by(|a, b| a.0.cmp(&b.0));
-        entries
-    });
+    let computed = pin_positions_uncached(lib_id).map(std::sync::Arc::new);
     guard.insert(lib_id.to_string(), computed.clone());
-    computed.map(|entries| entries.into_iter().collect())
+    computed
 }
 
 /// One physical pin parsed from a stock KiCad symbol.
@@ -509,11 +553,17 @@ pub struct PhysicalPin {
 /// nets to every physical power leg and (b) emit `(no_connect)`
 /// markers for every remaining un-mapped pin so KiCad ERC stays
 /// clean. Results are cached per `lib_id`, mirroring `pin_positions`.
-type PhysicalPinCache =
-    std::sync::Mutex<std::collections::HashMap<String, Option<Vec<PhysicalPin>>>>;
-
 pub fn physical_pins(lib_id: &str) -> Option<Vec<PhysicalPin>> {
-    static CACHE: OnceLock<PhysicalPinCache> = OnceLock::new();
+    physical_pins_shared(lib_id).map(|pins| (*pins).clone())
+}
+
+/// Shared [`physical_pins`]: an `Arc` clone instead of a cloned pin
+/// inventory (three strings per pin) on every hit.
+pub fn physical_pins_shared(lib_id: &str) -> Option<std::sync::Arc<Vec<PhysicalPin>>> {
+    type Cache = std::sync::Mutex<
+        std::collections::HashMap<String, Option<std::sync::Arc<Vec<PhysicalPin>>>>,
+    >;
+    static CACHE: OnceLock<Cache> = OnceLock::new();
     let cache = CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
 
     let mut guard = cache
@@ -523,7 +573,7 @@ pub fn physical_pins(lib_id: &str) -> Option<Vec<PhysicalPin>> {
         return hit.clone();
     }
 
-    let computed = physical_pins_uncached(lib_id);
+    let computed = physical_pins_uncached(lib_id).map(std::sync::Arc::new);
     guard.insert(lib_id.to_string(), computed.clone());
     computed
 }
