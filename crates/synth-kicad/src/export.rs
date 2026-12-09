@@ -121,6 +121,20 @@ impl Sidecars {
         }
     }
 
+    /// Both namespaces resolved, but never the copper sidecar.
+    ///
+    /// The copper sidecar suppresses the automatic planes because a normal
+    /// export merges the sidecar's own copper in their place. A caller that
+    /// writes the un-routed baseline — a router that routes from the netlist,
+    /// or the library export a caller merges afterwards — must not lose the
+    /// planes to a sidecar it is not going to use.
+    #[must_use]
+    pub fn resolve_baseline_for(design: &Path) -> Self {
+        let mut sidecars = Self::resolve_for(design);
+        sidecars.copper = None;
+        sidecars
+    }
+
     fn schematic_path(&self) -> Option<&Path> {
         self.schematic.as_deref()
     }
@@ -226,7 +240,7 @@ pub fn export_for_design(
     design: &Path,
     routing_order: Option<&[String]>,
 ) -> Result<ExportResult, ExportError> {
-    let sidecars = Sidecars::resolve_for(design);
+    let sidecars = Sidecars::resolve_baseline_for(design);
     export_with_sidecars_and_routing_order(board, out_dir, &sidecars, routing_order)
 }
 

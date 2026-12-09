@@ -5148,7 +5148,10 @@ fn route_design(
         std::process::id()
     ));
     let _ = std::fs::remove_dir_all(&out_dir);
-    let sidecars = synth_kicad::Sidecars::resolve_for(input);
+    // Routing produces its own copper. The imported sidecar must not switch
+    // the ground planes off for a board the router is about to route from
+    // the netlist.
+    let sidecars = synth_kicad::Sidecars::resolve_baseline_for(input);
     let result = synth_kicad::export_with_sidecars(board, &out_dir, &sidecars)
         .map_err(|e| anyhow::anyhow!("kicad export failed: {e}"))?;
 
