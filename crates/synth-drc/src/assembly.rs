@@ -214,8 +214,8 @@ pub fn check(
         .footprints
         .iter()
         .filter(|footprint| !footprint.reference.is_empty())
-        .filter_map(|footprint| {
-            let shape = Shape::of(footprint)?;
+        .map(|footprint| {
+            let shape = Shape::of(footprint);
             let part = shape.part(footprint);
             if part.orientation == Orientation::Unmarked {
                 findings.push(Finding {
@@ -231,7 +231,7 @@ pub fn check(
                     ),
                 });
             }
-            Some((part, shape))
+            (part, shape)
         })
         .collect();
     let mut unplaced = Vec::new();
@@ -311,20 +311,23 @@ struct LocalPad {
 }
 
 impl Shape {
-    fn of(footprint: &Footprint) -> Option<Self> {
+    fn of(footprint: &Footprint) -> Self {
         let numbered: Vec<&Pad> = footprint
             .pads
             .iter()
             .filter(|pad| !pad.number.is_empty())
             .collect();
-        if numbered.is_empty() {
-            return None;
-        }
-        let count = numbered.len() as f64;
-        let center = Point::new(
-            (numbered.iter().map(|pad| pad.at.x_nm as f64).sum::<f64>() / count).round() as i64,
-            (numbered.iter().map(|pad| pad.at.y_nm as f64).sum::<f64>() / count).round() as i64,
-        );
+        // A part with no numbered pad (a standoff, a logo) sits at its
+        // origin and goes any way round.
+        let count = numbered.len().max(1) as f64;
+        let center = if numbered.is_empty() {
+            footprint.at
+        } else {
+            Point::new(
+                (numbered.iter().map(|pad| pad.at.x_nm as f64).sum::<f64>() / count).round() as i64,
+                (numbered.iter().map(|pad| pad.at.y_nm as f64).sum::<f64>() / count).round() as i64,
+            )
+        };
         let angle = footprint.rotation_deg;
         let local = |p: Point| to_local(p, center, angle);
         let pads: Vec<LocalPad> = numbered
@@ -366,7 +369,7 @@ impl Shape {
             }
         }
         let attributes = attributes(&footprint.source);
-        Some(Self {
+        Self {
             center,
             angle,
             pads,
@@ -378,20 +381,24 @@ impl Shape {
                 && !attributes.contains("exclude_from_pos_files")
                 && !attributes.contains("board_only"),
             polarized,
-        })
+        }
     }
 
     fn part(&self, footprint: &Footprint) -> Part {
-        let (min, max) = self.pads.iter().fold(
-            ((f64::MAX, f64::MAX), (f64::MIN, f64::MIN)),
-            |(min, max), pad| {
-                let (hw, hh) = (pad.extent.0 / 2.0, pad.extent.1 / 2.0);
-                (
-                    (min.0.min(pad.at.0 - hw), min.1.min(pad.at.1 - hh)),
-                    (max.0.max(pad.at.0 + hw), max.1.max(pad.at.1 + hh)),
-                )
-            },
-        );
+        let (min, max) = if self.pads.is_empty() {
+            ((0.0, 0.0), (0.0, 0.0))
+        } else {
+            self.pads.iter().fold(
+                ((f64::MAX, f64::MAX), (f64::MIN, f64::MIN)),
+                |(min, max), pad| {
+                    let (hw, hh) = (pad.extent.0 / 2.0, pad.extent.1 / 2.0);
+                    (
+                        (min.0.min(pad.at.0 - hw), min.1.min(pad.at.1 - hh)),
+                        (max.0.max(pad.at.0 + hw), max.1.max(pad.at.1 + hh)),
+                    )
+                },
+            )
+        };
         let pin1 = first_pin(&footprint.pads).map(|pad| mm(pad.at));
         let orientation = if self.wrong_turns.is_empty() {
             if self.turns.is_empty() && (self.polarized || self.distinct() > 2) {
@@ -926,6 +933,25 @@ mod tests {
         };
         assert_eq!(part("rect").orientation, Orientation::Marked);
         assert_eq!(part("circle").orientation, Orientation::Unmarked);
+    }
+
+    /// A part with no numbered pad, such as a standoff, is still on the
+    /// board: a placement row for it is no finding.
+    #[test]
+    fn a_part_without_numbered_pads_is_on_the_board() {
+        let standoff = board(
+            "H1",
+            "MountingHole:MountingHole_3.2mm_M3",
+            "5 5",
+            "F.Cu",
+            r#"(pad "" np_thru_hole circle (at 0 0) (size 3.2 3.2) (drill 3.2) (layers "*.Cu" "*.Mask"))"#,
+        );
+        let rows =
+            read_placement("Designator,Mid X,Mid Y,Rotation,Layer\nH1,5,5,0,Top\n").expect("reads");
+        let report = check(&standoff, Some(&rows), &BTreeMap::new());
+        assert!(report.findings.is_empty(), "{:?}", report.findings);
+        assert_eq!(report.parts[0].orientation, Orientation::Any);
+        assert_eq!(report.parts[0].size, [0.0, 0.0]);
     }
 
     #[test]
