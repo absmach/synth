@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use std::cmp::Ordering;
-use std::collections::{BTreeSet, BinaryHeap, HashSet};
+use std::collections::{BinaryHeap, HashSet};
 use synth_ir::NetId;
 
 const GRID_STEP: f64 = 1.27; // 50 mil KiCad schematic grid step
@@ -67,11 +67,21 @@ pub struct SchematicGrid {
     min_y: f64,
     width_cells: i32,
     height_cells: i32,
-    blocked: BTreeSet<(i32, i32)>,
+    /// Flat `width_cells * height_cells` cell flags, indexed
+    /// `(y * width_cells + x)`. The A* search reads these per neighbor
+    /// expansion, so they are plain arrays, not sets: O(1) access with
+    /// no hashing or tree compares on the routing hot path.
+    blocked: Vec<bool>,
     /// The blocked cells that only reserve room for a part's Reference and
     /// Value text. [`Self::find_path`] may cross them when it is relaxed: the
     /// text moves clear of a wire afterwards, a body cannot.
-    soft: BTreeSet<(i32, i32)>,
+    soft: Vec<bool>,
+    /// Generation-stamped avoid cells for [`Self::find_path`]: stamped
+    /// with `avoid_gen` at the top of each search so the per-neighbor
+    /// check is an array read instead of a `HashSet` probe per
+    /// expansion. Sized like `blocked`.
+    avoid_stamp: Vec<u32>,
+    avoid_gen: u32,
     wire_segments: Vec<WireSegment>,
     /// Indices into `wire_segments`, by grid row for the horizontal ones and
     /// by grid column for the vertical ones. A move only meets segments on
@@ -150,8 +160,10 @@ impl SchematicGrid {
             min_y: y0,
             width_cells,
             height_cells,
-            blocked: BTreeSet::new(),
-            soft: BTreeSet::new(),
+            blocked: vec![false; (width_cells as usize) * (height_cells as usize)],
+            soft: vec![false; (width_cells as usize) * (height_cells as usize)],
+            avoid_stamp: vec![0; (width_cells as usize) * (height_cells as usize)],
+            avoid_gen: 0,
             wire_segments: Vec::new(),
             horizontal_by_row: vec![Vec::new(); height_cells.max(0) as usize],
             vertical_by_column: vec![Vec::new(); width_cells.max(0) as usize],
@@ -180,6 +192,10 @@ impl SchematicGrid {
         )
     }
 
+    fn cell_index(&self, pos: (i32, i32)) -> usize {
+        pos.1 as usize * self.width_cells as usize + pos.0 as usize
+    }
+
     #[allow(clippy::similar_names)]
     pub fn mark_obstacle_rect(&mut self, min_x: f64, min_y: f64, max_x: f64, max_y: f64) {
         let (gx1, gy1) = self.to_grid_pos(min_x, min_y);
@@ -192,8 +208,9 @@ impl SchematicGrid {
 
         for gx in min_gx..=max_gx {
             for gy in lo_gy..=hi_gy {
-                self.blocked.insert((gx, gy));
-                self.soft.remove(&(gx, gy));
+                let i = self.cell_index((gx, gy));
+                self.blocked[i] = true;
+                self.soft[i] = false;
             }
         }
     }
@@ -206,23 +223,24 @@ impl SchematicGrid {
         let (gx2, gy2) = self.to_grid_pos(max_x, max_y);
         for gx in gx1.min(gx2)..=gx1.max(gx2) {
             for gy in gy1.min(gy2)..=gy1.max(gy2) {
-                if self.blocked.insert((gx, gy)) {
-                    self.soft.insert((gx, gy));
+                let i = self.cell_index((gx, gy));
+                if !self.blocked[i] {
+                    self.blocked[i] = true;
+                    self.soft[i] = true;
                 }
             }
         }
     }
 
     pub fn unmark_pos(&mut self, x: f64, y: f64) {
-        let pos = self.to_grid_pos(x, y);
-        self.blocked.remove(&pos);
-        self.soft.remove(&pos);
+        let i = self.cell_index(self.to_grid_pos(x, y));
+        self.blocked[i] = false;
+        self.soft[i] = false;
     }
 
     /// Whether the cell covering `(x, y)` is currently blocked.
     pub fn is_blocked(&self, x: f64, y: f64) -> bool {
-        let pos = self.to_grid_pos(x, y);
-        self.blocked.contains(&pos)
+        self.blocked[self.cell_index(self.to_grid_pos(x, y))]
     }
 
     pub fn register_wire_segment(&mut self, p1: (f64, f64), p2: (f64, f64), net_id: NetId) {
@@ -291,7 +309,22 @@ impl SchematicGrid {
             };
             let line = if is_horiz { g1.1 } else { g1.0 };
 
-            for seg in &self.wire_segments {
+            // Only segments on this line can overlap; the row/column
+            // index holds exactly those (plus the always-scanned
+            // unindexed tail).
+            let same_line: &[usize] = if is_horiz {
+                usize::try_from(line)
+                    .ok()
+                    .and_then(|row| self.horizontal_by_row.get(row))
+                    .map_or(&[], Vec::as_slice)
+            } else {
+                usize::try_from(line)
+                    .ok()
+                    .and_then(|col| self.vertical_by_column.get(col))
+                    .map_or(&[], Vec::as_slice)
+            };
+            for &seg_index in same_line.iter().chain(&self.unindexed_segments) {
+                let seg = &self.wire_segments[seg_index];
                 if seg.net_id == net_id || seg.is_horizontal != is_horiz {
                     continue;
                 }
@@ -336,6 +369,21 @@ impl SchematicGrid {
 
         if start == target {
             return Some(vec![start_world, target_world]);
+        }
+
+        // Stamp this search's avoid cells so the neighbor loop reads an
+        // array instead of probing the caller's HashSet per expansion.
+        self.avoid_gen = self.avoid_gen.wrapping_add(1);
+        if self.avoid_gen == 0 {
+            self.avoid_stamp.fill(0);
+            self.avoid_gen = 1;
+        }
+        let avoid_gen = self.avoid_gen;
+        for &(ax, ay) in avoid {
+            if ax >= 0 && ay >= 0 && ax < self.width_cells && ay < self.height_cells {
+                let i = ay as usize * self.width_cells as usize + ax as usize;
+                self.avoid_stamp[i] = avoid_gen;
+            }
         }
 
         let mut open_set = BinaryHeap::new();
@@ -396,13 +444,13 @@ impl SchematicGrid {
                 }
 
                 // Check obstacle collisions (allow start and target cells to be reached)
-                if neighbor_pos != target
-                    && neighbor_pos != start
-                    && ((self.blocked.contains(&neighbor_pos)
-                        && !(relaxed && self.soft.contains(&neighbor_pos)))
-                        || avoid.contains(&neighbor_pos))
-                {
-                    continue;
+                if neighbor_pos != target && neighbor_pos != start {
+                    let ni = self.cell_index(neighbor_pos);
+                    if (self.blocked[ni] && !(relaxed && self.soft[ni]))
+                        || self.avoid_stamp[ni] == avoid_gen
+                    {
+                        continue;
+                    }
                 }
 
                 // Check wire segment conflicts with existing nets

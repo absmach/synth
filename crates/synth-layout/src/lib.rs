@@ -68,6 +68,24 @@ pub mod sheets;
 
 pub use placer::{NativeSemanticPlacer, Placer, default_placer};
 
+/// Stage timing for `SYNTH_PROFILE=1` runs: prints each layout stage's
+/// elapsed time to stderr. Off by default; the check is one cached
+/// boolean, so unprofiled runs pay nothing measurable.
+fn profile_enabled() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("SYNTH_PROFILE").is_some())
+}
+
+fn profile_lap(stage: &str, since: std::time::Instant) -> std::time::Instant {
+    if profile_enabled() {
+        eprintln!(
+            "[profile] {stage}: {:.1}ms",
+            since.elapsed().as_secs_f64() * 1000.0
+        );
+    }
+    std::time::Instant::now()
+}
+
 /// One candidate arrangement produced by `place_clusters`' fitting
 /// sweep, with the lexicographic key used to pick between them.
 ///
@@ -1092,8 +1110,11 @@ fn layout_with_overrides_and_power(
     overlay: &dyn Fn(&mut Layout),
     power_nets: &HashSet<NetId>,
 ) -> Layout {
+    let mut lap = std::time::Instant::now();
     let clusters = build_clusters_with_power(board, power_nets);
+    lap = profile_lap("build_clusters", lap);
     let mut layout = placer.place(board, &clusters);
+    lap = profile_lap("placer.place", lap);
     align_to_pin_grid(board, &mut layout);
     layout.power_flags = classify_power_flags(board);
     rotate_two_pin_with_power_flags(board, &mut layout);
@@ -1101,9 +1122,11 @@ fn layout_with_overrides_and_power(
     rotate_usb_esd_diodes(board, &clusters, &mut layout);
     rotate_series_resistors(board, &clusters, &mut layout);
     lock_connector_rotations(board, &mut layout);
+    lap = profile_lap("align+classify+rotations", lap);
     let before_overlay = layout.components.clone();
     overlay(&mut layout);
     route_and_label(board, &mut layout);
+    lap = profile_lap("route_and_label#1", lap);
     // A layout the overlay moved is a pinned one: its positions are kept.
     let pinned = layout.components != before_overlay;
     let mut cells = None;
@@ -1113,8 +1136,10 @@ fn layout_with_overrides_and_power(
                 break;
             }
             route_and_label(board, &mut layout);
+            lap = profile_lap("separate+route_and_label", lap);
         }
         cells = place_regions_in_floorplan(board, &mut layout);
+        lap = profile_lap("place_regions_in_floorplan", lap);
         // The cut cells are bigger than the content that asked for them.
         // Spread each region's parts over its cell before the boxes are
         // drawn, and route again because the parts moved.
@@ -1122,11 +1147,13 @@ fn layout_with_overrides_and_power(
             for _ in 0..SPREAD_ROUNDS {
                 spread_content_to_cells(board, &mut layout, cells);
                 route_and_label(board, &mut layout);
+                lap = profile_lap("spread+route_and_label", lap);
             }
         }
     }
     annotate_groups(board, &mut layout);
     place_connector_legends(board, &mut layout);
+    lap = profile_lap("annotate+legends", lap);
     // The region boxes tile the page: set them to their floorplan cells
     // before the notes are placed, so each note strip sits at the bottom of
     // its cell. Without a floorplan the boxes only know their content, so
@@ -1151,6 +1178,7 @@ fn layout_with_overrides_and_power(
     let extended = extend_boxes_to_frame_bottom(&mut layout);
     lower_notes_with_boxes(board, &mut layout, &extended);
     clamp_annotations_to_sheet(&mut layout);
+    let _ = profile_lap("notes+tail-stages", lap);
     layout
 }
 
@@ -3062,13 +3090,17 @@ fn settle_sheet_size(board: &Board, layout: &mut Layout) {
 /// (Stages A/B) — connectivity (`board`) is never touched here, only
 /// the visual routing derived from it.
 pub(crate) fn route_and_label(board: &Board, layout: &mut Layout) {
+    let mut lap = std::time::Instant::now();
     // Labels are classified AFTER placement so we know each
     // endpoint's coordinates and can measure span.
     layout.net_labels = classify_net_labels(board, layout);
+    lap = profile_lap("  classify_net_labels", lap);
     uniquify_and_place(board, layout, 0);
+    lap = profile_lap("  uniquify_and_place#1", lap);
     // Route every signal net over the placed sheet. Both consumers —
     // the browser preview and the KiCad export — share this router.
     let route = route::route_board(board, layout);
+    lap = profile_lap("  route_board", lap);
     layout.wires = route.wires;
     layout.junctions = route.junctions;
     // A label was placed before the wires existed, so a flag on a wired net
@@ -3106,7 +3138,9 @@ pub(crate) fn route_and_label(board: &Board, layout: &mut Layout) {
         }
     }
     rename_self_named_label_only_nets(board, layout, &truncated);
+    lap = profile_lap("  labels-after-route", lap);
     uniquify_and_place(board, layout, classified);
+    let _ = profile_lap("  uniquify_and_place#2", lap);
 }
 
 /// A label-only net has no wire to carry its name, so every endpoint needs a
@@ -3752,7 +3786,7 @@ pub fn body_size_for_part(part: &synth_registry::Part) -> (f64, f64) {
     {
         // A multi-unit symbol is drawn as a stack anchored at one
         // placement, so its reserved box is taller than one unit.
-        let units = kicad_lib_loader::symbol_units(lib_id).map_or(1, |(_, count)| count);
+        let units = kicad_lib_loader::symbol_units_shared(lib_id).map_or(1, |units| units.1);
         let h = bbox.1
             + if units > 1 {
                 kicad_lib_loader::unit_stack_height_mm(lib_id)
@@ -5917,7 +5951,7 @@ fn wrap_singleton_passive_rows(
         .filter_map(|c| {
             let part = board.component(c.anchor)?.part.as_ref()?;
             let lib_id = part.kicad_symbol.as_deref()?;
-            (kicad_lib_loader::symbol_units(lib_id)?.1 > 1).then_some(c.anchor)
+            (kicad_lib_loader::symbol_units_shared(lib_id)?.1 > 1).then_some(c.anchor)
         })
         .collect();
 
@@ -7037,7 +7071,7 @@ fn shift_into_margin(board: &Board, layout: &mut Layout) {
 /// `outward = (-cos θ, +sin θ)` in layout space.
 fn compute_anchor_pin_offset(part: &synth_registry::Part, pin_idx: usize) -> (f64, f64, PinSide) {
     if let Some(lib_id) = part.kicad_symbol.as_deref()
-        && let Some(pin_map) = kicad_lib_loader::pin_positions(lib_id)
+        && let Some(pin_map) = kicad_lib_loader::pin_positions_shared(lib_id)
         && let Some(pin) = part.pins.get(pin_idx)
         && let Some(&(px, py, angle)) = pin_map
             .get(&pin.number.0)
