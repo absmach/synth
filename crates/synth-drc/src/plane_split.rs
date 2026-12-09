@@ -421,29 +421,19 @@ fn describe(layers: &BTreeSet<String>, nets: &BTreeSet<String>) -> String {
     )
 }
 
-/// Reference-plane continuity for every routed signal the return-path rules
-/// treat as critical. Advisory (`W-SYNTH-DRC-029`).
-///
-/// The router's `check_plane_splits` (`synth-router/src/validate.rs`) is the
-/// pre-route midpoint test and counts every filled zone as a plane; this rule
-/// probes the whole trace's width and only ground or inferred-rail reference
-/// nets.
-#[allow(clippy::too_many_lines)]
-pub fn check_plane_split(board: &Board, pcb: &PcbBoard) -> Findings {
-    let mut findings = Findings::default();
-    let refs = reference_nets(board);
-    if refs.is_empty() {
-        return findings;
+/// Say, once per net and layer, that a pour on a declared plane layer is not
+/// reference copper to this rule: a rail the inference could not resolve
+/// would otherwise look like a measured plane. Silent when nothing is
+/// checked, because then no trace's measurement depends on that pour.
+fn note_non_reference_pours(
+    pcb: &PcbBoard,
+    refs: &BTreeSet<String>,
+    checked: &BTreeSet<String>,
+    findings: &mut Findings,
+) {
+    if checked.is_empty() {
+        return;
     }
-    let references = reference_layers(pcb, &refs);
-    let copper = copper_layers(pcb);
-    if copper.is_empty() {
-        return findings;
-    }
-    // A pour on a declared plane layer that is not ground and not an inferred
-    // rail is not reference copper to this rule. Say so, once per net and
-    // layer, rather than skipping it silently: a rail the inference could not
-    // resolve would otherwise look like a measured plane.
     let mut not_reference: BTreeSet<(String, String)> = BTreeSet::new();
     for zone in pcb.zones.iter().filter(|zone| !zone.rule_area) {
         let Some(net) = net_name(pcb, zone.net, zone.net_name.as_ref()) else {
@@ -465,7 +455,29 @@ pub fn check_plane_split(board: &Board, pcb: &PcbBoard) -> Findings {
             }
         }
     }
+}
+
+/// Reference-plane continuity for every routed signal the return-path rules
+/// treat as critical. Advisory (`W-SYNTH-DRC-029`).
+///
+/// The router's `check_plane_splits` (`synth-router/src/validate.rs`) is the
+/// pre-route midpoint test and counts every filled zone as a plane; this rule
+/// probes the whole trace's width and only ground or inferred-rail reference
+/// nets.
+#[allow(clippy::too_many_lines)]
+pub fn check_plane_split(board: &Board, pcb: &PcbBoard) -> Findings {
+    let mut findings = Findings::default();
+    let refs = reference_nets(board);
+    if refs.is_empty() {
+        return findings;
+    }
+    let references = reference_layers(pcb, &refs);
+    let copper = copper_layers(pcb);
+    if copper.is_empty() {
+        return findings;
+    }
     let checked = checked_nets(board);
+    note_non_reference_pours(pcb, &refs, &checked, &mut findings);
     let pairs = pair_of(board);
     let ground: BTreeSet<String> = ground_net_names(board).into_iter().collect();
     let is_plane = |layer: &str| pcb.plane_layers.iter().any(|plane| plane == layer);
@@ -1116,6 +1128,25 @@ mod tests {
         );
         assert!(findings.notes[0].contains("SIG"), "{findings:?}");
         assert!(findings.notes[0].contains("In1.Cu"), "{findings:?}");
+    }
+
+    #[test]
+    fn a_non_reference_pour_is_not_noted_when_no_signal_is_checked() {
+        // With every signal declared slow there is no checked trace to measure,
+        // so the unreferenced pour did not cost any trace its measurement.
+        let mut board = board();
+        board.netclasses.push(slow_class());
+        for net in &mut board.nets {
+            if net.name != "GND" {
+                net.netclass = Some("SLOW".to_string());
+            }
+        }
+        let pcb = pcb(FOUR_LAYERS, &zone("In1.Cu", 1, "SIG", true), "");
+
+        let findings = check_plane_split(&board, &pcb);
+
+        assert!(findings.violations.is_empty(), "{findings:?}");
+        assert!(findings.notes.is_empty(), "{findings:?}");
     }
 
     #[test]
