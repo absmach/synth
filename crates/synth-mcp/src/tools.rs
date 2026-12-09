@@ -280,7 +280,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_export".into(),
-            description: "Export a validated design to KiCad schematic/PCB and BOM CSV (no Gerbers/drill; `synth export-kicad --gerbers --drill` does those). Copper comes from the `router` engine (default kicad-routing-tools) and installs only on independent validation; the un-routed export is kept as <design>.synth.kicad_pcb. Release export by default; allow_incomplete=true makes explicitly draft artifacts, never release-ready. Sidecars: layout_file_path = board mm, schematic_layout_file_path = sheet mm — not interchangeable. Schematic findings return as aesthetic_violations (40-sample) with aesthetic_violation_counts, aesthetic_violations_truncated, aesthetic_violations_omitted and aesthetic_findings_path (JSON with all of them).".into(),
+            description: "Export a validated design to KiCad schematic/PCB and BOM CSV (no Gerbers/drill; `synth export-kicad --gerbers --drill` does those). Copper comes from the `router` engine (default kicad-routing-tools) and installs only on independent validation; an imported project's `<design>.copper.toml` is merged and validated the same way instead of routing (the result's `copper` object reports kept/dropped); the un-routed export is kept as <design>.synth.kicad_pcb. Release export by default; allow_incomplete=true makes explicitly draft artifacts, never release-ready. Sidecars: layout_file_path = board mm, schematic_layout_file_path = sheet mm — not interchangeable. Schematic findings return as aesthetic_violations (40-sample) with aesthetic_violation_counts, aesthetic_violations_truncated, aesthetic_violations_omitted and aesthetic_findings_path (JSON with all of them).".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -609,7 +609,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_import_project".into(),
-            description: "Import a KiCad board into Synth source. Writes source, a placement sidecar and a report. Unknown footprints become unverified parts. `out_dir` must be empty. A non-board is refused (E-SYNTH-KICAD-101).".into(),
+            description: "Import a KiCad board into Synth source. Writes source, a placement sidecar, a copper sidecar and a report. Unknown footprints become unverified parts. `out_dir` must be empty. A non-board is refused (E-SYNTH-KICAD-101).".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {

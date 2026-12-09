@@ -119,6 +119,9 @@ jobs:
         # A maintainer can point the same test at boards Synth did not write:
         # SYNTH_EXTERNAL_BOARDS=/usr/share/kicad/demos cargo test ... \
         #   external_boards_round_trip_when_configured -- --nocapture
+        # A board that carries its own footprint library also needs
+        # SYNTH_USER_REGISTRY_DIR pointed at the gate's user directory for
+        # that board (see the test's module docs).
 
   test:
     name: Test shard ${{ matrix.shard }}/3

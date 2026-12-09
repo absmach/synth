@@ -11,6 +11,15 @@
 //! The comparison is the ticket's: same reference designators, same
 //! pad-to-net map, same positions and rotations, copper kept with nothing
 //! dropped, and the same `kicad-cli pcb drc` result as the original.
+//!
+//! A board that carries its own footprint library needs the import's user
+//! registry on the footprint loader's path. The loader reads that path from
+//! the environment, so before running the external mode set
+//! `SYNTH_USER_REGISTRY_DIR` to the gate's scratch user directory for that
+//! board (`<cargo-target>/tmp/kicad-roundtrip/<stem>/user`); the import
+//! creates it before the export. Without it the export falls back to
+//! synthesized pads and the comparison fails on pad geometry, which is not
+//! the copper this gate is about.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
