@@ -38,7 +38,7 @@ rationale = "`board \"hello\" { layers 2 }` — no components, no nets. A board 
 [[board]]
 id = "env_logger"
 path = "examples/env_logger/env_logger.synth"
-fixture_sha256 = "b89025f6eb05df789c317eb875f0efb6df86a85c61d48bf708b76972ec0f50d1"
+fixture_sha256 = "ca12ebd10455eac3f67457d1a58d232aa44a411f25dac8ad58b6ffe3ed9cad94"
 class = "A"
 status = "experimental"
 expect = "fail"
@@ -49,7 +49,7 @@ rationale = "USB-C power, an AMS1117 LDO, an MCU, a BME680 on I2C and a debug he
 [[board]]
 id = "sensor_logger"
 path = "examples/sensor_logger/sensor_logger.synth"
-fixture_sha256 = "2e6669cf88afb9353f67c852976094538830b23ccc72e97a24b20160c5997b93"
+fixture_sha256 = "5a6779b2a4443087f6ab023f22268950751c420feb3fda5e0356e4e7dce68bcc"
 class = "A"
 status = "experimental"
 expect = "fail"

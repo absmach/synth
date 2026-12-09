@@ -12,6 +12,10 @@ on:
       - "fixtures/designs/**"
       - "fixtures/kicad-reference/**"
       - ".github/workflows/qualification.yml"
+      # The router glue and the engine installer decide the routed copper the
+      # DRC verdict judges, so a change there can move a board's result.
+      - "tools/**"
+      - "scripts/setup-routing-engines.sh"
       # The release output is not only the tree under crates/. A dependency
       # bump, a feature change or a toolchain move can change what the
       # compiler emits for every board while touching none of the paths

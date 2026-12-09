@@ -44,13 +44,29 @@ is an **unavailable** check, not a clean one.
 
 ## Matrix status
 
-| Board | Source | DRC | Fabrication | Evidence |
+`qualification/matrix.toml` is the source of truth; this table summarises it.
+`expect` is the release gate (source and DRC), `expect_fab` the manufacturing
+stage under `--fab`.
+
+| Row | Class | `expect` | `expect_fab` | Notes |
 |---|---|---|---|---|
-| `hello` | pass | pass (empty route, no engine needed) | unavailable without a router | `fixtures/designs/hello.synth` |
-| Class A i2c sensor node | pass | pass (source and DRC gate) | unestablished | `qualification/class-a/i2c-sensor-node` |
-| Class A protected power entry | fail (E-SYNTH-COMP-001, E-SYNTH-COMP-002) | not reached | unknown | `qualification/class-a/protected-power-entry` |
-| Class B buck | pass | routed, return-via advisories recorded | review-required | `qualification/class-b/buck` |
-| Class B USB-UART | pass | routed by KiCadRoutingTools | pass with router | `qualification/class-b/usb-uart` |
+| `hello` | A | pass | unestablished | Empty board; routes trivially (#98). |
+| `env_logger` | A | fail | unknown | Source fails with E-SYNTH-COMP-005 (obsolete `bme680_env`). |
+| `sensor_logger` | A | fail | unestablished | Source passes; routed copper fails KiCad DRC. |
+| `placement_and_diff_pair` | C | fail | unestablished | Source passes; routed copper fails KiCad DRC. |
+| `ref_ldo_sensor` | A | fail | unknown | Negative: E-SYNTH-VALUE-001. |
+| `ref_crystal_mcu` | A | fail | unknown | Negative: E-SYNTH-COMP-002, E-SYNTH-CONNECT-001, E-SYNTH-VALUE-001. |
+| `ref_usb_cdc` | B | fail | unknown | Negative: E-SYNTH-COMP-002, E-SYNTH-CONNECT-001, E-SYNTH-VALUE-001. |
+| `secure_tracker` | D | fail | unknown | Negative: E-SYNTH-COMP-002, E-SYNTH-CONNECT-001, E-SYNTH-VALUE-001. |
+| `i2c_sensor_node` | A | pass | unestablished | Source and DRC pass. |
+| `negative_broken_mcu_board` | A | fail | unknown | Negative: E-SYNTH-CONNECT-001, E-SYNTH-NAME-001, E-SYNTH-VALUE-001. |
+| `protected_power_entry` | A | pass | unestablished | Loads the row's `reproduce/user-registry`. |
+| `rtd-afe` | B | pass | not declared | Routed with FreeRouting (`router = "free-routing"`). |
+
+Skipped rows, each with its `skip_reason` in the matrix: `irrigation-controller`,
+`buck`, `usb-uart`, `multirail-compute-node`, `ice40-bga-node`,
+`ice40-hdmi-node`, `ice40-sdram-node`, `din-io`, `estop-negative` and
+`cm4-carrier`.
 
 ## What CI does
 
@@ -58,7 +74,8 @@ The `Reference Board Qualification` workflow (`.github/workflows/qualification.y
 runs the Rust harness `crates/synth-cli/tests/qualification_matrix.rs` over
 `qualification/matrix.toml`, in a KiCad 10 container, on pushes to `main` and on
 pull requests that touch the compiler, registry, qualification corpus, examples,
-fixtures or the toolchain (a workflow-level path filter). It has two jobs:
+fixtures, the router glue under `tools/`, the routing-engine installer or the
+toolchain (a workflow-level path filter). It has two jobs:
 
 - `Qualification matrix` runs `synth check <board> --json` for every row and
   compares the source/DRC gate with the row's `expect`. A negative row fails at
