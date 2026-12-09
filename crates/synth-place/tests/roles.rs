@@ -150,6 +150,26 @@ fn a_microcontroller_with_an_rf_feed_pin_is_not_an_rf_part() {
 }
 
 #[test]
+fn a_cellular_modem_is_an_rf_part_by_kind() {
+    // The BG95 has an `rf_feed` pin, but a feed pin no longer assigns Rf: the
+    // modem's kind does. Its ground pads are part of the radio's return, so
+    // dropping the by-pin rule must not lose the role.
+    let board = board_from_source(
+        r#"board "modem" { layers 2
+            component U1: modem "bg95"
+        }"#,
+    );
+    let classified = classify(&board);
+    let u1 = id(&board, "U1");
+
+    assert!(classified.has(u1, PartRole::Rf), "{classified:?}");
+    assert_eq!(
+        classified.evidence(u1, PartRole::Rf),
+        Some(RoleEvidence::ByKind)
+    );
+}
+
+#[test]
 fn an_emi_filter_is_not_an_rf_part() {
     // A part declared as a filter is not automatically an RF front end: an
     // EMI filter is a passive on a supply, not a balun or an LNA.

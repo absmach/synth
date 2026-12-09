@@ -314,7 +314,8 @@ fn has_kind(component: &Component, kinds: &[&str]) -> bool {
 /// The kind list is explicit on purpose. A plain `filter` is not enough: the
 /// registry's balun is `kind = "filter"`, but so is an EMI filter, which is a
 /// supply passive. The balun is still found by its id (`balun_2g4`), and an RF
-/// filter must say so (`rf_filter`).
+/// filter must say so (`rf_filter`). A cellular modem is included by kind: the
+/// BG95 has an RF feed, and its ground pads are part of the radio's return.
 #[must_use]
 pub fn is_rf(component: &Component) -> bool {
     let id = component
@@ -330,6 +331,7 @@ pub fn is_rf(component: &Component) -> bool {
             "rf_filter",
             "antenna",
             "antenna_matching",
+            "modem",
         ],
     ) || [
         "balun",
