@@ -861,6 +861,7 @@ fn union_touching_items(board: &PcbBoard, items: &[Item], islands: &mut UnionFin
 /// different conductor, and treating it as one would short nets together.
 /// Only zones set to fill are considered, and only on the layers each item
 /// actually occupies, so a pour on `In1.Cu` does not join a pad on `B.Cu`.
+/// A pad that keeps pours off ([`Pad::kept_off_zones`]) is not reached by one.
 fn zone_copper_items(board: &PcbBoard, net: u32, items: &[Item], pads: &[&Pad]) -> Vec<usize> {
     let zones: Vec<_> = board
         .zones
@@ -877,9 +878,10 @@ fn zone_copper_items(board: &PcbBoard, net: u32, items: &[Item], pads: &[&Pad]) 
         let touched = match item {
             Item::Pad(pad) => {
                 let pad = pads[*pad];
-                pad.layers
-                    .iter()
-                    .any(|layer| entry_is_copper(layer) && covered_by_zone(&zones, layer, &pad.at))
+                !pad.kept_off_zones
+                    && pad.layers.iter().any(|layer| {
+                        entry_is_copper(layer) && covered_by_zone(&zones, layer, &pad.at)
+                    })
             }
             Item::Segment(idx) => {
                 let segment = &board.segments[*idx];
@@ -1792,6 +1794,20 @@ mod tests {
             report.open_nets, 1,
             "the pour must not join them: {report:?}"
         );
+    }
+
+    #[test]
+    fn a_zone_does_not_join_a_pad_that_keeps_zones_off() {
+        // KiCad leaves a gap round such a pad, so the net is open without a
+        // track. A pad's own setting wins over its footprint's.
+        let on_pad = PLANE_BOARD.replacen("(net \"GND\"))", "(net \"GND\") (zone_connect 0))", 1);
+        let on_footprint = PLANE_BOARD.replace("(at 10 20)", "(at 10 20) (zone_connect 0)");
+        let overridden = on_footprint.replace("(net \"GND\"))", "(net \"GND\") (zone_connect 2))");
+        for (text, open) in [(on_pad, 1), (on_footprint, 1), (overridden, 0)] {
+            assert_ne!(text, PLANE_BOARD);
+            let report = check_connectivity(&board(&text), &FabricationPolicy::default());
+            assert_eq!(report.open_nets, open, "{report:?}");
+        }
     }
 
     #[test]

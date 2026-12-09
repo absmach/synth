@@ -4337,6 +4337,11 @@ fn format_angle(v: f64) -> String {
 
 fn inject_pad_nets(body: &str, component: ComponentId, lookup: &PadNetLookup) -> String {
     use std::fmt::Write;
+    // Some library footprints keep pours off a pad, so that whoever routes it
+    // by hand chooses how it connects. Here the pour is the connection: the
+    // routers take a pad under its own net's pour as done and would leave this
+    // one open. A pad without a net has no pour to join.
+    let body = &body.replace("(zone_connect 0)", "");
     let mut out = String::with_capacity(body.len() + 256);
     let mut pos = 0;
     while let Some(idx) = body[pos..].find("(pad ") {
@@ -4867,6 +4872,21 @@ mod tests {
         assert_eq!(pad_count, 2);
         assert!(rendered.starts_with("(footprint"));
         assert!(rendered.contains("\"synth:nofp\""));
+    }
+
+    /// The Sensirion DFN-8 footprint keeps pours off its centre pad. Exported
+    /// that way, the pad stayed open on every board that grounds it.
+    #[test]
+    fn a_pad_with_a_net_joins_its_pour_whatever_the_library_footprint_says() {
+        let body = r#"(zone_connect 0)
+    (pad "9" smd custom (at 0 0) (size 1 1) (layers "F.Cu") (zone_connect 0))
+    (pad "1" smd rect (at 2 0) (size 1 1) (layers "F.Cu") (zone_connect 1))"#;
+        let lookup: PadNetLookup =
+            HashMap::from([((ComponentId(0), "9".to_string()), (3, "GND".to_string()))]);
+        let out = inject_pad_nets(body, ComponentId(0), &lookup);
+        assert!(!out.contains("(zone_connect 0)"), "{out}");
+        assert!(out.contains("(zone_connect 1)"), "{out}");
+        assert!(out.contains("(net 3 \"GND\")"), "{out}");
     }
 
     /// Regression test for the KiCad `--save-board` determinism hole:
