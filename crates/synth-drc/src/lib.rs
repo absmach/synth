@@ -367,6 +367,16 @@ mod tests {
     use super::*;
     use synth_ir::Board;
 
+    /// A wire that carries a signal: neither ground nor a DC rail, which the
+    /// return-path check leaves alone (a USB socket's VBUS is a rail even
+    /// when it is not named).
+    fn is_signal(board: &Board, net: &synth_ir::Net) -> bool {
+        !super::signal_integrity::net_name_or_pin_is_ground(board, net)
+            && !synth_ir::infer_power_domains(board)
+                .get(net.id)
+                .is_some_and(synth_ir::PowerDomainKind::is_rail)
+    }
+
     fn board_from_source(source: &str) -> Board {
         let file = "ground.synth".to_string();
         let parse = synth_parser::parse(source, file.clone());
@@ -1092,7 +1102,7 @@ mod tests {
         let signal = board
             .nets
             .iter()
-            .find(|net| !super::signal_integrity::net_name_or_pin_is_ground(&board, net))
+            .find(|net| is_signal(&board, net))
             .expect("env_logger must have a signal net")
             .id;
 
@@ -1140,7 +1150,7 @@ mod tests {
         let signal = board
             .nets
             .iter()
-            .find(|net| !super::signal_integrity::net_name_or_pin_is_ground(&board, net))
+            .find(|net| is_signal(&board, net))
             .expect("env_logger must have a signal net")
             .id;
         let class = |edge_rate| synth_ir::NetClass {
@@ -1221,7 +1231,7 @@ mod tests {
             .nets
             .iter()
             .enumerate()
-            .filter(|(_, net)| !super::signal_integrity::net_name_or_pin_is_ground(&board, net))
+            .filter(|(_, net)| is_signal(&board, net))
             .map(|(index, _)| index)
             .take(2)
             .collect();
@@ -1376,7 +1386,7 @@ mod tests {
         let signal = board
             .nets
             .iter()
-            .find(|net| !super::signal_integrity::net_name_or_pin_is_ground(&board, net))
+            .find(|net| is_signal(&board, net))
             .expect("env_logger must have a signal net")
             .id;
         let via = |net: NetId, x: i64| synth_pcb::Via {

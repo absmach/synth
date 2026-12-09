@@ -179,6 +179,10 @@ electrical_type = "bidirectional"
 name = "vbus"
 number = "AD2"
 electrical_type = "power_input"
+# The USB supply input feeds the chip's own 5 V regulator: 4.35-5.5 V
+# (nRF52840 Product Specification, "Recommended operating conditions").
+voltage_nominal_v = 5.0
+voltage_max_v = 5.5
 
 [[pins]]
 name = "d_minus"
