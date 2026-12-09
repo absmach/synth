@@ -163,6 +163,17 @@ enum Command {
         pretty: bool,
     },
 
+    /// Read a routed `.kicad_pcb` and print its copper as the circuit it
+    /// adds, as JSON: a node for each pad, each track and via as its
+    /// resistance and inductance, each piece of a pour as one node, and the
+    /// nets whose copper leaves their pads apart. See docs/copper.md.
+    Copper {
+        /// Path to the `.kicad_pcb` file.
+        board: PathBuf,
+        #[arg(long)]
+        pretty: bool,
+    },
+
     /// Export a SynthSpec file to a KiCad 8 project directory.
     /// Writes `<name>.kicad_pro`, `<name>.kicad_sch`, `<name>.kicad_sym`,
     /// and `bom.csv` into `--out`. Optional `--gerbers` / `--drill` /
@@ -1347,6 +1358,7 @@ fn main() -> ExitCode {
             registry,
             pretty,
         } => dump_ir(&input, registry.as_deref(), pretty),
+        Command::Copper { board, pretty } => copper(&board, pretty),
         Command::ExportKicad {
             input,
             registry,
@@ -1688,11 +1700,12 @@ fn main() -> ExitCode {
     }
 }
 
-const CAPABILITY_COMMANDS: [&str; 21] = [
+const CAPABILITY_COMMANDS: [&str; 22] = [
     "validate",
     "sim",
     "dump-ast",
     "dump-ir",
+    "copper",
     "export-kicad",
     "fix",
     "schema",
@@ -4885,6 +4898,23 @@ fn with_value_ranges(board: Option<&synth_ir::Board>) -> anyhow::Result<serde_js
         }
     }
     Ok(value)
+}
+
+fn copper(board: &Path, pretty: bool) -> anyhow::Result<u8> {
+    let text = std::fs::read_to_string(board)
+        .map_err(|error| anyhow::anyhow!("reading {}: {error}", board.display()))?;
+    let board = synth_drc::pcb_read::PcbBoard::parse(&text)
+        .map_err(|error| anyhow::anyhow!("{}: {error}", board.display()))?;
+    let circuit = synth_drc::copper::extract(&board);
+    let stdout = std::io::stdout();
+    let mut out = stdout.lock();
+    if pretty {
+        serde_json::to_writer_pretty(&mut out, &circuit)?;
+    } else {
+        serde_json::to_writer(&mut out, &circuit)?;
+    }
+    writeln!(&mut out)?;
+    Ok(EXIT_SUCCESS)
 }
 
 fn dump_ir(input: &Path, registry_dir: Option<&Path>, pretty: bool) -> anyhow::Result<u8> {
