@@ -36,6 +36,13 @@ pub struct ToolPaths {
     /// Interpreter that runs Trouting (must import KiCad's `pcbnew` and
     /// Trouting's requirements). Environment: `SYNTH_TROUTING_PYTHON`.
     pub trouting_python: Option<PathBuf>,
+    /// pcb-router binary, installed into a venv by the setup script.
+    /// Environment: `SYNTH_PCB_ROUTER_BIN`.
+    pub pcb_router_bin: Option<PathBuf>,
+    /// KiCad's Python for pcb-router's board scripts (must import
+    /// `pcbnew`); handed to the engine through its config's
+    /// `kicad_python` key. Environment: `SYNTH_PCB_ROUTER_PYTHON`.
+    pub pcb_router_python: Option<PathBuf>,
     /// Interpreter that runs the FreeRouting helper script.
     /// Environment: `SYNTH_FREEROUTING_PYTHON`.
     pub freerouting_python: Option<PathBuf>,
@@ -77,6 +84,8 @@ impl ToolPaths {
             oxitrace_bin: path("SYNTH_OXITRACE_BIN"),
             trouting_repo: path("SYNTH_TROUTING_REPO"),
             trouting_python: path("SYNTH_TROUTING_PYTHON"),
+            pcb_router_bin: path("SYNTH_PCB_ROUTER_BIN"),
+            pcb_router_python: path("SYNTH_PCB_ROUTER_PYTHON"),
             freerouting_python: path("SYNTH_FREEROUTING_PYTHON"),
             krt_repo: path("KICAD_ROUTING_TOOLS_REPO"),
             krt_python: path("SYNTH_KRT_PYTHON"),
@@ -119,6 +128,8 @@ mod tests {
             ("SYNTH_OXITRACE_BIN", "/t/oxt"),
             ("SYNTH_TROUTING_REPO", "/t/trouting"),
             ("SYNTH_TROUTING_PYTHON", "/t/trouting-py"),
+            ("SYNTH_PCB_ROUTER_BIN", "/t/pcb-router"),
+            ("SYNTH_PCB_ROUTER_PYTHON", "/t/pcb-router-py"),
             ("KICAD_ROUTING_TOOLS_REPO", "/t/krt"),
             ("SYNTH_KRT_PYTHON", "/t/krt-py"),
             ("SYNTH_TOOLS_DIR", "/t/tools"),
@@ -132,6 +143,11 @@ mod tests {
         assert_eq!(tools.oxitrace_bin, Some(PathBuf::from("/t/oxt")));
         assert_eq!(tools.trouting_repo, Some(PathBuf::from("/t/trouting")));
         assert_eq!(tools.trouting_python, Some(PathBuf::from("/t/trouting-py")));
+        assert_eq!(tools.pcb_router_bin, Some(PathBuf::from("/t/pcb-router")));
+        assert_eq!(
+            tools.pcb_router_python,
+            Some(PathBuf::from("/t/pcb-router-py"))
+        );
         assert_eq!(tools.krt_repo, Some(PathBuf::from("/t/krt")));
         assert_eq!(tools.krt_python, Some(PathBuf::from("/t/krt-py")));
         assert_eq!(tools.tools_dir, Some(PathBuf::from("/t/tools")));

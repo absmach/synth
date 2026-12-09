@@ -4,13 +4,14 @@
 #
 # Synth does not generate copper itself: `synth export-kicad` / `synth route`
 # hand the un-routed board to KiCadRoutingTools (the default), FreeRouting,
-# FastRoute, Oxitrace or Trouting and then validate what comes back. No
-# engine is vendored, so a fresh checkout has to fetch them. This script does
-# that, idempotently, without root: it sets up KiCadRoutingTools and Trouting
-# checkouts with Pythons that can import KiCad's `pcbnew`, downloads the
-# pinned FreeRouting JAR, installs the pinned FastRoute binary for this
-# platform, and builds the pinned Oxitrace commit (it publishes no releases
-# yet) into its conventional install location.
+# FastRoute, Oxitrace, Trouting or pcb-router and then validate what comes
+# back. No engine is vendored, so a fresh checkout has to fetch them. This
+# script does that, idempotently, without root: it sets up
+# KiCadRoutingTools and Trouting checkouts with Pythons that can import
+# KiCad's `pcbnew`, downloads the pinned FreeRouting JAR, installs the
+# pinned FastRoute binary for this platform, builds the pinned Oxitrace
+# commit (it publishes no releases yet) into its conventional install
+# location, and installs the pinned pcb-router wheel into a venv.
 #
 # It prints the environment Synth needs at the end; nothing is written to your
 # shell profile.
@@ -18,7 +19,7 @@
 # Usage:
 #   scripts/setup-routing-engines.sh [--freerouting-only|--krt-only]
 #                                    [--fastroute-only|--oxitrace-only]
-#                                    [--trouting-only] [--check]
+#                                    [--trouting-only|--pcb-router-only] [--check]
 #                                    [--krt-dir DIR] [--krt-python PYTHON]
 #
 set -euo pipefail
@@ -59,6 +60,14 @@ OXITRACE_SRC_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/synth/oxitrace-src"
 TROUTING_REPO="https://github.com/TommyHolt/trouting.git"
 TROUTING_VERSION="v0.4.9"
 TROUTING_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/synth/trouting"
+# pcb-router is a pre-release (v0.1.0a1); install its pinned wheel into a
+# venv layered over a pcbnew-capable interpreter, like the Trouting/KRT
+# Pythons. `resolve_pcb_router` in capability.rs searches exactly
+# PCB_ROUTER_BIN below; keep the two in step.
+PCB_ROUTER_VERSION="v0.1.0a1"
+PCB_ROUTER_WHEEL="https://github.com/embeddedci-com/pcb-router/releases/download/${PCB_ROUTER_VERSION}/pcb_router-0.1.0a1-py3-none-any.whl"
+PCB_ROUTER_VENV_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/synth/pcb-router-venv"
+PCB_ROUTER_BIN="${PCB_ROUTER_VENV_DIR}/bin/pcb-router"
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 JAR_DIR="${REPO_ROOT}/tools/freerouting"
@@ -69,6 +78,7 @@ DO_KRT=1
 DO_FASTROUTE=1
 DO_OXITRACE=1
 DO_TROUTING=1
+DO_PCB_ROUTER=1
 CHECK_ONLY=0
 KRT_DIR="${KRT_DEFAULT_DIR}"
 KRT_PYTHON=""
@@ -80,11 +90,12 @@ die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --freerouting-only) DO_KRT=0; DO_FASTROUTE=0; DO_OXITRACE=0; DO_TROUTING=0 ;;
-    --krt-only) DO_FREEROUTING=0; DO_FASTROUTE=0; DO_OXITRACE=0; DO_TROUTING=0 ;;
-    --fastroute-only) DO_FREEROUTING=0; DO_KRT=0; DO_OXITRACE=0; DO_TROUTING=0 ;;
-    --oxitrace-only) DO_FREEROUTING=0; DO_KRT=0; DO_FASTROUTE=0; DO_TROUTING=0 ;;
-    --trouting-only) DO_FREEROUTING=0; DO_KRT=0; DO_FASTROUTE=0; DO_OXITRACE=0 ;;
+    --freerouting-only) DO_KRT=0; DO_FASTROUTE=0; DO_OXITRACE=0; DO_TROUTING=0; DO_PCB_ROUTER=0 ;;
+    --krt-only) DO_FREEROUTING=0; DO_FASTROUTE=0; DO_OXITRACE=0; DO_TROUTING=0; DO_PCB_ROUTER=0 ;;
+    --fastroute-only) DO_FREEROUTING=0; DO_KRT=0; DO_OXITRACE=0; DO_TROUTING=0; DO_PCB_ROUTER=0 ;;
+    --oxitrace-only) DO_FREEROUTING=0; DO_KRT=0; DO_FASTROUTE=0; DO_TROUTING=0; DO_PCB_ROUTER=0 ;;
+    --trouting-only) DO_FREEROUTING=0; DO_KRT=0; DO_FASTROUTE=0; DO_OXITRACE=0; DO_PCB_ROUTER=0 ;;
+    --pcb-router-only) DO_FREEROUTING=0; DO_KRT=0; DO_FASTROUTE=0; DO_OXITRACE=0; DO_TROUTING=0 ;;
     --check) CHECK_ONLY=1 ;;
     --krt-dir) KRT_DIR="${2:?--krt-dir needs a path}"; shift ;;
     --krt-python) KRT_PYTHON="${2:?--krt-python needs a path}"; shift ;;
@@ -461,6 +472,44 @@ install_trouting() {
   fi
 }
 
+# ── pcb-router ───────────────────────────────────────────────────────────────
+
+install_pcb_router() {
+  say "pcb-router ${PCB_ROUTER_VERSION}"
+  if [ -x "${PCB_ROUTER_BIN}" ] \
+     && "${PCB_ROUTER_BIN}" --version 2>/dev/null | grep -q "pcb-router 0.1.0a1"; then
+    info "already installed: ${PCB_ROUTER_BIN}"
+    return 0
+  fi
+  if [ "${CHECK_ONLY}" = 1 ]; then
+    if [ -x "${PCB_ROUTER_BIN}" ]; then
+      warn "installed but not the pinned ${PCB_ROUTER_VERSION}: ${PCB_ROUTER_BIN}"
+    else
+      warn "not installed: ${PCB_ROUTER_BIN}"
+    fi
+    return 0
+  fi
+  local python
+  if ! python="$(find_pcbnew_python)"; then
+    warn "no Python on PATH can import 'pcbnew'; install KiCad's Python or set SYNTH_PCB_ROUTER_PYTHON"
+    return 1
+  fi
+  info "python:   ${python} (imports pcbnew)"
+  if [ ! -x "${PCB_ROUTER_VENV_DIR}/bin/python" ]; then
+    info "creating venv ${PCB_ROUTER_VENV_DIR} (--system-site-packages)"
+    "${python}" -m venv --system-site-packages "${PCB_ROUTER_VENV_DIR}" \
+      || die "venv creation failed"
+  fi
+  info "installing pcb-router ${PCB_ROUTER_VERSION} wheel"
+  "${PCB_ROUTER_VENV_DIR}/bin/pip" install --quiet --upgrade pip || true
+  "${PCB_ROUTER_VENV_DIR}/bin/pip" install --quiet "${PCB_ROUTER_WHEEL}" \
+    || die "pip install of pcb-router failed"
+  # pcb-router is Apache-2.0 and invoked as a separate process over files,
+  # never vendored; the venv is its install, kept outside this repository.
+  [ -x "${PCB_ROUTER_BIN}" ] || die "install produced no ${PCB_ROUTER_BIN}"
+  info "version:  $("${PCB_ROUTER_BIN}" --version 2>/dev/null)"
+}
+
 # ── Report ───────────────────────────────────────────────────────────────────
 
 report() {
@@ -488,6 +537,11 @@ report() {
     say "  export SYNTH_TROUTING_REPO=${TROUTING_DIR}"
   else
     say "  # SYNTH_TROUTING_REPO: no Trouting checkout installed yet"
+  fi
+  if [ -x "${PCB_ROUTER_BIN}" ]; then
+    say "  export SYNTH_PCB_ROUTER_BIN=${PCB_ROUTER_BIN}"
+  else
+    say "  # SYNTH_PCB_ROUTER_BIN: no pcb-router binary installed yet"
   fi
   say ""
   say "Then check what Synth can see:"
@@ -518,5 +572,10 @@ if [ "${DO_TROUTING}" = 1 ]; then
   install_trouting || true
 else
   say "(skipping Trouting)"
+fi
+if [ "${DO_PCB_ROUTER}" = 1 ]; then
+  install_pcb_router || true
+else
+  say "(skipping pcb-router)"
 fi
 report

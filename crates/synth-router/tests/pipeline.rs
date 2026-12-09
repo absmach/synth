@@ -722,6 +722,127 @@ fn a_trouting_run_that_writes_no_board_is_a_failure_not_routed() {
     assert_board(&scratch.file("demo.kicad_pcb"), PARTIAL_BOARD);
 }
 
+/// A pcb-router stand-in: answers `--version`, drafts a minimal plan
+/// config, and on `run` writes `board` (or a swapped `assign.json`, or
+/// fails the plan step) into the config's output folder.
+fn pcb_router_stub(scratch: &Scratch, mode: &str) -> PathBuf {
+    let run_body = match mode {
+        "plan_fails" => "exit 3\n".to_string(),
+        "swapped" => format!(
+            "OUT=$(sed -n 's/.*\"out\": \"\\([^\"]*\\)\".*/\\1/p' \"$2\" | head -1)\n\
+             mkdir -p \"$OUT\"\n\
+             printf '{{\"U1\":{{\"1\":\"2\"}}}}' > \"$OUT/assign.json\"\n\
+             cat > \"$OUT/routed.kicad_pcb\" <<'STUB_BOARD_EOF'\n{}\nSTUB_BOARD_EOF\n",
+            ROUTED_BOARD.trim_end()
+        ),
+        _ => format!(
+            "OUT=$(sed -n 's/.*\"out\": \"\\([^\"]*\\)\".*/\\1/p' \"$2\" | head -1)\n\
+             mkdir -p \"$OUT\"\n\
+             printf '{{}}' > \"$OUT/assign.json\"\n\
+             cat > \"$OUT/routed.kicad_pcb\" <<'STUB_BOARD_EOF'\n{}\nSTUB_BOARD_EOF\n",
+            ROUTED_BOARD.trim_end()
+        ),
+    };
+    let plan_body = if mode == "plan_fails" {
+        "echo 'plan exploded' >&2; exit 3\n"
+    } else {
+        "printf '{\"board\":\"x\",\"layers\":{\"signal\":[\"F.Cu\",\"B.Cu\"]},\"via\":[0.35,0.2],\"finish\":{\"rounds\":3}}\\n' > \"$4\"\n"
+    };
+    let script = scratch.write(
+        "bin/pcb-router",
+        &format!(
+            "#!/bin/sh\n\
+             if [ \"$1\" = \"--version\" ]; then echo \"pcb-router 0.1.0a1-stub\"; exit 0; fi\n\
+             if [ \"$1\" = \"plan\" ]; then\n{plan_body}exit 0; fi\n\
+             if [ \"$1\" = \"run\" ]; then\n{run_body}exit 0; fi\n\
+             echo \"stub pcb-router: unknown command $1\" >&2; exit 9\n"
+        ),
+    );
+    make_executable(&script);
+    script
+}
+
+/// Tool locations pointing at a stub pcb-router and a stub KiCad Python.
+fn pcb_router_tools(scratch: &Scratch, mode: &str) -> ToolPaths {
+    let bin = pcb_router_stub(scratch, mode);
+    let python = scratch.write("bin/pcb-router-python", "#!/bin/sh\nexit 0\n");
+    make_executable(&python);
+    ToolPaths {
+        pcb_router_bin: Some(bin),
+        pcb_router_python: Some(python),
+        ..ToolPaths::default()
+    }
+}
+
+#[test]
+fn a_pcb_router_route_that_validates_reports_routed() {
+    let scratch = Scratch::new("pcb_router");
+    let tools = pcb_router_tools(&scratch, "routed");
+
+    let request = request_for_engine(&scratch, RouterEngine::PcbRouter, tools);
+    let report = synth_router::route(&request);
+
+    assert_eq!(report.engine, RouterEngine::PcbRouter);
+    assert_eq!(
+        report.provenance.engine_version.as_deref(),
+        Some("pcb-router 0.1.0a1-stub")
+    );
+    let command = report.provenance.command.join(" ");
+    assert!(command.contains("run"), "{command}");
+    assert!(command.contains("--jobs"), "{command}");
+    assert!(report.provenance.settings.contains_key("finish_rounds"));
+    assert_eq!(report.statistics.segments, 1);
+    assert_eq!(report.statistics.open_nets, 0);
+    assert_board(&scratch.file("demo.kicad_pcb"), ROUTED_BOARD);
+    assert_board(&scratch.file("demo.synth.kicad_pcb"), PARTIAL_BOARD);
+    assert!(
+        !scratch.file("demo.pcbrouter.kicad_pcb").exists(),
+        "the candidate is renamed into place, not left behind"
+    );
+    if kicad_cli_available() {
+        assert_eq!(report.state, RouteState::Routed, "{:?}", report.validation);
+    } else {
+        assert_eq!(report.state, RouteState::ReviewRequired);
+    }
+}
+
+#[test]
+fn a_pcb_router_pin_swap_is_refused_before_validation() {
+    // The adapter pins the config to no flexible groups, so a candidate
+    // whose assign.json still reports a swap is not the board Synth
+    // exported; it must be refused, never validated as if it were.
+    let scratch = Scratch::new("pcb_router_swapped");
+    let tools = pcb_router_tools(&scratch, "swapped");
+
+    let request = request_for_engine(&scratch, RouterEngine::PcbRouter, tools);
+    let report = synth_router::route(&request);
+
+    assert_eq!(report.engine, RouterEngine::PcbRouter);
+    assert_ne!(report.state, RouteState::Routed);
+    let failure = report.failure.expect("a swapped candidate is a failure");
+    assert_eq!(
+        failure.reason,
+        synth_router::RouterFailureReason::Unsupported
+    );
+    assert!(failure.detail.contains("pin swaps"), "{}", failure.detail);
+    assert_board(&scratch.file("demo.kicad_pcb"), PARTIAL_BOARD);
+}
+
+#[test]
+fn a_failing_pcb_router_plan_is_a_failure_not_routed() {
+    let scratch = Scratch::new("pcb_router_plan_fails");
+    let tools = pcb_router_tools(&scratch, "plan_fails");
+
+    let request = request_for_engine(&scratch, RouterEngine::PcbRouter, tools);
+    let report = synth_router::route(&request);
+
+    assert_eq!(report.engine, RouterEngine::PcbRouter);
+    assert_ne!(report.state, RouteState::Routed);
+    let failure = report.failure.expect("a failed plan is a failure");
+    assert_eq!(failure.reason, synth_router::RouterFailureReason::Crashed);
+    assert_board(&scratch.file("demo.kicad_pcb"), PARTIAL_BOARD);
+}
+
 #[test]
 fn a_partial_route_is_never_reported_as_a_success() {
     // The engine exits 0 and writes a board. The board is routable-looking
