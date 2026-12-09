@@ -932,11 +932,10 @@ pub struct Zone {
     /// Outlines of the pour, per layer, as closed polygons in board
     /// coordinates.
     ///
-    /// Read from the declared outline rather than the `filled_polygon` that
-    /// KiCad only writes after a refill. The independent check refills zones
-    /// itself, so the declared outline is what it can rely on being there —
-    /// and a ground net connected through a plane is connected through this
-    /// copper, so connectivity has to see it.
+    /// Read from the declared outline, which is there whether or not KiCad
+    /// has refilled the zone. Connectivity judges a refilled zone by its
+    /// [`fills`](Self::fills) instead, and falls back to this outline only for
+    /// a zone that carries no fill yet.
     pub outlines: Vec<(String, Vec<Point>)>,
     /// The copper KiCad actually poured, per layer, from `(filled_polygon …)`.
     ///
