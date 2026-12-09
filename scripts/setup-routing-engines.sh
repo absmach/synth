@@ -3,25 +3,28 @@
 # Install the external routing engines Synth drives.
 #
 # Synth does not generate copper itself: `synth export-kicad` / `synth route`
-# hand the un-routed board to KiCadRoutingTools (the default), FreeRouting or
-# FastRoute and then validate what comes back. No engine is vendored, so a
-# fresh checkout has to fetch them. This script does that, idempotently,
-# without root: it sets up a KiCadRoutingTools checkout with a Python that can
-# import KiCad's `pcbnew`, downloads the pinned FreeRouting JAR, and installs
-# the pinned FastRoute binary for this platform.
+# hand the un-routed board to KiCadRoutingTools (the default), FreeRouting,
+# FastRoute, Oxitrace or Trouting and then validate what comes back. No
+# engine is vendored, so a fresh checkout has to fetch them. This script does
+# that, idempotently, without root: it sets up KiCadRoutingTools and Trouting
+# checkouts with Pythons that can import KiCad's `pcbnew`, downloads the
+# pinned FreeRouting JAR, installs the pinned FastRoute binary for this
+# platform, and builds the pinned Oxitrace commit (it publishes no releases
+# yet) into its conventional install location.
 #
 # It prints the environment Synth needs at the end; nothing is written to your
 # shell profile.
 #
 # Usage:
 #   scripts/setup-routing-engines.sh [--freerouting-only|--krt-only]
-#                                    [--fastroute-only] [--check]
+#                                    [--fastroute-only|--oxitrace-only]
+#                                    [--trouting-only] [--check]
 #                                    [--krt-dir DIR] [--krt-python PYTHON]
 #
 set -euo pipefail
 
 # The JAR the adapter searches for by name; bump both together.
-FREEROUTING_VERSION="2.4.1"
+FREEROUTING_VERSION="2.6.0"
 FREEROUTING_URL="https://github.com/freerouting/freerouting/releases/download/v${FREEROUTING_VERSION}/freerouting-${FREEROUTING_VERSION}.jar"
 KRT_REPO="https://github.com/drandyhaas/KiCadRoutingTools.git"
 # Pinned, like the FreeRouting JAR. An unpinned clone of the default branch
@@ -29,16 +32,33 @@ KRT_REPO="https://github.com/drandyhaas/KiCadRoutingTools.git"
 # thing a reproducible export cannot tolerate. Bump deliberately, and re-check
 # KRT_REQUIRED_CAPABILITIES in crates/synth-router/src/capability.rs when you
 # do -- the tokens are asserted against the checkout before every route.
-KRT_VERSION="v0.24.2"
+KRT_VERSION="v0.24.5"
 KRT_DEFAULT_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/synth/kicad-routing-tools"
 # FastRoute publishes per-platform tarballs and a SHA256SUMS.txt beside them;
 # the checksum is verified before anything is extracted.
-FASTROUTE_VERSION="0.1.14"
+FASTROUTE_VERSION="0.1.16"
 FASTROUTE_BASE_URL="https://github.com/parisxmas/fastroute/releases/download/v${FASTROUTE_VERSION}"
 # `resolve_fastroute` in crates/synth-router/src/capability.rs searches exactly
 # this path before falling back to PATH; keep the two in step.
 FASTROUTE_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/synth/fastroute"
 FASTROUTE_BIN="${FASTROUTE_DIR}/fastroute"
+# Oxitrace publishes no GitHub releases or tags yet, so it is pinned by
+# commit and built from source. Bump deliberately: the binary in
+# OXITRACE_BIN must be rebuilt from the new commit, which the version probe
+# below cannot tell apart — the checkout's HEAD is the provenance.
+OXITRACE_REPO="https://github.com/pleahmacaka/oxitrace.git"
+OXITRACE_COMMIT="852b64cc985868f7eb40d274b50376ed88a11c1e"
+# `resolve_oxitrace` in crates/synth-router/src/capability.rs searches exactly
+# this path before falling back to PATH; keep the two in step.
+OXITRACE_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/synth/oxitrace"
+OXITRACE_BIN="${OXITRACE_DIR}/oxt"
+OXITRACE_SRC_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/synth/oxitrace-src"
+# Trouting is a tagged Python checkout with no prebuilt binary; like KRT it
+# is cloned at the pinned tag and its requirements installed into a venv
+# layered over a pcbnew-capable interpreter.
+TROUTING_REPO="https://github.com/TommyHolt/trouting.git"
+TROUTING_VERSION="v0.4.9"
+TROUTING_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/synth/trouting"
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 JAR_DIR="${REPO_ROOT}/tools/freerouting"
@@ -47,6 +67,8 @@ JAR_PATH="${JAR_DIR}/freerouting-${FREEROUTING_VERSION}.jar"
 DO_FREEROUTING=1
 DO_KRT=1
 DO_FASTROUTE=1
+DO_OXITRACE=1
+DO_TROUTING=1
 CHECK_ONLY=0
 KRT_DIR="${KRT_DEFAULT_DIR}"
 KRT_PYTHON=""
@@ -58,9 +80,11 @@ die() { printf 'error: %s\n' "$*" >&2; exit 1; }
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --freerouting-only) DO_KRT=0; DO_FASTROUTE=0 ;;
-    --krt-only) DO_FREEROUTING=0; DO_FASTROUTE=0 ;;
-    --fastroute-only) DO_FREEROUTING=0; DO_KRT=0 ;;
+    --freerouting-only) DO_KRT=0; DO_FASTROUTE=0; DO_OXITRACE=0; DO_TROUTING=0 ;;
+    --krt-only) DO_FREEROUTING=0; DO_FASTROUTE=0; DO_OXITRACE=0; DO_TROUTING=0 ;;
+    --fastroute-only) DO_FREEROUTING=0; DO_KRT=0; DO_OXITRACE=0; DO_TROUTING=0 ;;
+    --oxitrace-only) DO_FREEROUTING=0; DO_KRT=0; DO_FASTROUTE=0; DO_TROUTING=0 ;;
+    --trouting-only) DO_FREEROUTING=0; DO_KRT=0; DO_FASTROUTE=0; DO_OXITRACE=0 ;;
     --check) CHECK_ONLY=1 ;;
     --krt-dir) KRT_DIR="${2:?--krt-dir needs a path}"; shift ;;
     --krt-python) KRT_PYTHON="${2:?--krt-python needs a path}"; shift ;;
@@ -315,6 +339,127 @@ install_fastroute() {
   fi
 }
 
+# ── Oxitrace ─────────────────────────────────────────────────────────────────
+
+install_oxitrace() {
+  say "Oxitrace ${OXITRACE_COMMIT}"
+  # The built binary is trusted only when the source checkout it was built
+  # from still sits at the pinned commit; a moved checkout means a stale
+  # binary, which is rebuilt rather than silently routed with.
+  local at=""
+  if [ -d "${OXITRACE_SRC_DIR}/.git" ]; then
+    at="$(git -C "${OXITRACE_SRC_DIR}" rev-parse HEAD 2>/dev/null || true)"
+  fi
+  if [ "${at}" = "${OXITRACE_COMMIT}" ] && [ -x "${OXITRACE_BIN}" ] \
+     && "${OXITRACE_BIN}" --version >/dev/null 2>&1; then
+    info "already installed: ${OXITRACE_BIN}"
+    return 0
+  fi
+  if [ "${CHECK_ONLY}" = 1 ]; then
+    if [ -x "${OXITRACE_BIN}" ]; then
+      warn "installed but not built from the pinned ${OXITRACE_COMMIT}: ${OXITRACE_BIN}"
+    else
+      warn "not installed: ${OXITRACE_BIN}"
+    fi
+    return 0
+  fi
+  command -v cargo >/dev/null 2>&1 || die "need cargo to build Oxitrace from source"
+  if [ ! -d "${OXITRACE_SRC_DIR}/.git" ]; then
+    info "cloning ${OXITRACE_REPO} into ${OXITRACE_SRC_DIR}"
+    mkdir -p "$(dirname "${OXITRACE_SRC_DIR}")"
+    git clone --depth 1 "${OXITRACE_REPO}" "${OXITRACE_SRC_DIR}" \
+      || die "clone of Oxitrace failed"
+  fi
+  if [ "$(git -C "${OXITRACE_SRC_DIR}" rev-parse HEAD 2>/dev/null || true)" != "${OXITRACE_COMMIT}" ]; then
+    info "checking out ${OXITRACE_COMMIT}"
+    git -C "${OXITRACE_SRC_DIR}" fetch --depth 1 origin "${OXITRACE_COMMIT}" \
+      >/dev/null 2>&1 || git -C "${OXITRACE_SRC_DIR}" fetch --depth 1 origin \
+      || die "could not fetch ${OXITRACE_COMMIT}"
+    git -C "${OXITRACE_SRC_DIR}" checkout --quiet "${OXITRACE_COMMIT}" \
+      || die "checkout of ${OXITRACE_COMMIT} failed"
+  fi
+  info "building Oxitrace (cargo build --release -p oxitrace-cli); this takes a while"
+  (cd "${OXITRACE_SRC_DIR}" && cargo build --release -p oxitrace-cli) \
+    || die "Oxitrace build failed"
+  [ -x "${OXITRACE_SRC_DIR}/target/release/oxt" ] \
+    || die "build produced no oxt binary where expected"
+  mkdir -p "${OXITRACE_DIR}"
+  install -m 0755 "${OXITRACE_SRC_DIR}/target/release/oxt" "${OXITRACE_BIN}" \
+    || die "could not install ${OXITRACE_BIN}"
+  # Oxitrace is GPL-3.0 and is invoked as a separate process, never linked
+  # or vendored; its licence text travels with the checkout it was built
+  # from, which is kept beside the binary for provenance.
+  info "installed ${OXITRACE_BIN}"
+  local reported
+  if reported="$("${OXITRACE_BIN}" --version 2>/dev/null)"; then
+    info "version:  ${reported} (commit ${OXITRACE_COMMIT})"
+  else
+    warn "${OXITRACE_BIN} did not answer --version; Synth will treat it as unavailable"
+  fi
+}
+
+# ── Trouting ─────────────────────────────────────────────────────────────────
+
+install_trouting() {
+  say "Trouting ${TROUTING_VERSION}"
+  if [ ! -d "${TROUTING_DIR}/.git" ]; then
+    if [ "${CHECK_ONLY}" = 1 ]; then
+      warn "no checkout at ${TROUTING_DIR}"
+      return 0
+    fi
+    info "cloning ${TROUTING_VERSION} into ${TROUTING_DIR}"
+    mkdir -p "$(dirname "${TROUTING_DIR}")"
+    git clone --depth 1 --branch "${TROUTING_VERSION}" "${TROUTING_REPO}" "${TROUTING_DIR}" \
+      || die "clone of ${TROUTING_VERSION} failed"
+  else
+    info "checkout: ${TROUTING_DIR}"
+    local at
+    at="$(git -C "${TROUTING_DIR}" describe --tags --exact-match 2>/dev/null || true)"
+    if [ "${at}" = "${TROUTING_VERSION}" ]; then
+      info "at ${TROUTING_VERSION}"
+    elif [ "${CHECK_ONLY}" = 1 ]; then
+      warn "checkout is at '${at:-an untagged commit}', not the pinned ${TROUTING_VERSION}"
+    elif [ -n "$(git -C "${TROUTING_DIR}" status --porcelain 2>/dev/null)" ]; then
+      warn "checkout has local changes; leaving it at '${at:-an untagged commit}' (wanted ${TROUTING_VERSION})"
+    else
+      info "moving ${at:-untagged} -> ${TROUTING_VERSION}"
+      git -C "${TROUTING_DIR}" fetch --depth 1 origin "refs/tags/${TROUTING_VERSION}:refs/tags/${TROUTING_VERSION}" \
+        >/dev/null 2>&1 || warn "could not fetch ${TROUTING_VERSION}"
+      git -C "${TROUTING_DIR}" checkout --quiet "${TROUTING_VERSION}" 2>/dev/null \
+        || warn "could not check out ${TROUTING_VERSION}; leaving the checkout as it is"
+    fi
+  fi
+
+  local python
+  if ! python="$(find_pcbnew_python)"; then
+    warn "no Python on PATH can import 'pcbnew'; install KiCad's Python or set SYNTH_TROUTING_PYTHON"
+    return 1
+  fi
+  info "python:   ${python} (imports pcbnew)"
+
+  # find_pcbnew_python found a venv python only via KRT_PYTHON-style env in
+  # the KRT search; a Trouting venv this script made sits beside the
+  # checkout, so prefer it when it still imports pcbnew.
+  local venv_python="${TROUTING_DIR}/.venv/bin/python"
+  if [ -x "${venv_python}" ] && "${venv_python}" -c 'import pcbnew' >/dev/null 2>&1; then
+    python="${venv_python}"
+  fi
+
+  if ! has_krt_deps "${python}"; then
+    if [ "${CHECK_ONLY}" = 1 ]; then
+      warn "Trouting python dependencies missing in ${python}"
+    else
+      local venv="${TROUTING_DIR}/.venv"
+      info "creating venv ${venv} (--system-site-packages)"
+      "${python}" -m venv --system-site-packages "${venv}" || die "venv creation failed"
+      "${venv}/bin/pip" install --quiet --upgrade pip || true
+      info "installing Trouting requirements"
+      "${venv}/bin/pip" install --quiet -r "${TROUTING_DIR}/requirements.txt" \
+        || die "pip install failed"
+    fi
+  fi
+}
+
 # ── Report ───────────────────────────────────────────────────────────────────
 
 report() {
@@ -332,6 +477,16 @@ report() {
     say "  export SYNTH_FASTROUTE_BIN=${FASTROUTE_BIN}"
   else
     say "  # SYNTH_FASTROUTE_BIN: no FastRoute binary installed yet"
+  fi
+  if [ -x "${OXITRACE_BIN}" ]; then
+    say "  export SYNTH_OXITRACE_BIN=${OXITRACE_BIN}"
+  else
+    say "  # SYNTH_OXITRACE_BIN: no Oxitrace binary installed yet"
+  fi
+  if [ -d "${TROUTING_DIR}" ]; then
+    say "  export SYNTH_TROUTING_REPO=${TROUTING_DIR}"
+  else
+    say "  # SYNTH_TROUTING_REPO: no Trouting checkout installed yet"
   fi
   say ""
   say "Then check what Synth can see:"
@@ -352,5 +507,15 @@ if [ "${DO_FASTROUTE}" = 1 ]; then
   install_fastroute || true
 else
   say "(skipping FastRoute)"
+fi
+if [ "${DO_OXITRACE}" = 1 ]; then
+  install_oxitrace || true
+else
+  say "(skipping Oxitrace)"
+fi
+if [ "${DO_TROUTING}" = 1 ]; then
+  install_trouting || true
+else
+  say "(skipping Trouting)"
 fi
 report

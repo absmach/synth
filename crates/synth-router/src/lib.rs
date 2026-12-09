@@ -62,6 +62,7 @@ pub mod quality;
 pub mod result;
 pub mod search_budget;
 pub mod tools;
+pub mod trouting;
 pub mod validate;
 pub mod zone_fill;
 
@@ -72,7 +73,8 @@ use tracing::{debug, info, warn};
 pub use capability::{RouterCapability, discover};
 pub use contract::{
     DiffPairRequest, FabricationPolicy, FastrouteOptions, FreeroutingOptions,
-    KiCadRoutingToolsOptions, KrtEscalation, NetLayers, RouteRequest, RouterEngine, RouterLimits,
+    KiCadRoutingToolsOptions, KrtEscalation, NetLayers, OxitraceOptions, RouteRequest,
+    RouterEngine, RouterLimits, TroutingOptions,
 };
 pub use failure::{RouterFailure, RouterFailureReason, RouterStage};
 pub use quality::RouteQuality;
@@ -350,6 +352,8 @@ fn route_once(request: &RouteRequest) -> RouteReport {
         RouterEngine::Freerouting => freerouting::route(request),
         RouterEngine::KiCadRoutingTools => kicad_routing_tools::route(request),
         RouterEngine::Fastroute => freerouting::route_engine(request, RouterEngine::Fastroute),
+        RouterEngine::Oxitrace => freerouting::route_engine(request, RouterEngine::Oxitrace),
+        RouterEngine::Trouting => trouting::route(request),
         RouterEngine::Internal => unreachable!("handled above, before the guard"),
     };
 

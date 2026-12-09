@@ -40,6 +40,14 @@ pub enum RouterEngine {
     /// Specctra DSN→SES contract. Driven as an optional external binary.
     #[serde(rename = "fastroute", alias = "fast-route")]
     Fastroute,
+    /// Oxitrace, a Rust port of FreeRouting speaking the same Specctra
+    /// DSN→SES contract (it accepts FreeRouting's own `-de`/`-do`/`-mp`/`-mt`
+    /// flags). Driven as an optional external binary, like FastRoute.
+    Oxitrace,
+    /// Trouting, a Python autorouter that reads and writes the `.kicad_pcb`
+    /// directly through KiCad's `pcbnew` bindings — no Specctra round trip.
+    /// Driven from an external checkout, like KiCadRoutingTools.
+    Trouting,
     /// The workspace's own deterministic router (`synth-route`).
     ///
     /// Not driven through the request-only contract — it needs the compiled
@@ -57,6 +65,8 @@ impl RouterEngine {
             Self::Freerouting => "freerouting",
             Self::KiCadRoutingTools => "kicad-routing-tools",
             Self::Fastroute => "fastroute",
+            Self::Oxitrace => "oxitrace",
+            Self::Trouting => "trouting",
             Self::Internal => "internal",
         }
     }
@@ -72,6 +82,8 @@ impl RouterEngine {
             "freerouting" | "free-routing" => Some(Self::Freerouting),
             "kicad-routing-tools" | "kicadroutingtools" | "krt" => Some(Self::KiCadRoutingTools),
             "fastroute" | "fast-route" | "fast_route" => Some(Self::Fastroute),
+            "oxitrace" | "oxi-trace" | "oxt" => Some(Self::Oxitrace),
+            "trouting" => Some(Self::Trouting),
             "internal" | "synth-route" => Some(Self::Internal),
             _ => None,
         }
@@ -88,6 +100,8 @@ impl RouterEngine {
             Self::Freerouting => "freerouting",
             Self::KiCadRoutingTools => "kicadroutingtools",
             Self::Fastroute => "fastroute",
+            Self::Oxitrace => "oxitrace",
+            Self::Trouting => "trouting",
             Self::Internal => "internal",
         }
     }
@@ -97,8 +111,14 @@ impl RouterEngine {
     /// The default engine leads, so a caller reading the first entry gets the
     /// engine an unconfigured run would use.
     #[must_use]
-    pub fn all() -> [Self; 3] {
-        [Self::KiCadRoutingTools, Self::Freerouting, Self::Fastroute]
+    pub fn all() -> [Self; 5] {
+        [
+            Self::KiCadRoutingTools,
+            Self::Freerouting,
+            Self::Fastroute,
+            Self::Oxitrace,
+            Self::Trouting,
+        ]
     }
 }
 
@@ -231,6 +251,67 @@ impl Default for FastrouteOptions {
             multi_start: std::env::var("SYNTH_FASTROUTE_MULTI_START")
                 .ok()
                 .and_then(|value| value.parse().ok()),
+        }
+    }
+}
+
+/// Oxitrace-specific knobs.
+///
+/// Oxitrace shares FreeRouting's DSN→SES round trip and pass/thread limits,
+/// so only the flag that changes its search behaviour lives here. It is a
+/// GPL-3.0 program driven as a separate process over files, exactly like
+/// FreeRouting and FastRoute; nothing of it is linked or vendored.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OxitraceOptions {
+    /// Replace time limits with work limits, so the same board always
+    /// routes the same way (the engine's `--deterministic`).
+    pub deterministic: bool,
+}
+
+impl Default for OxitraceOptions {
+    fn default() -> Self {
+        Self {
+            deterministic: std::env::var("SYNTH_OXITRACE_DETERMINISTIC")
+                .is_ok_and(|value| !matches!(value.as_str(), "" | "0" | "false" | "no")),
+        }
+    }
+}
+
+/// Trouting-specific knobs.
+///
+/// Trouting routes the `.kicad_pcb` directly and reads the board's own net
+/// classes and custom rules, so the shared limits travel as its
+/// `--max-minutes`/`--jobs` flags and only its portfolio controls live here.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TroutingOptions {
+    /// What a track on a plane layer costs against 1 on a signal layer, in
+    /// every setup (`--plane-cost`). Absent, each of the engine's setups
+    /// keeps its own cost. A high value such as 1000 keeps planes whole.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plane_cost: Option<f64>,
+    /// How many of the engine's routing setups to try, best result kept
+    /// (`--tries`). Absent, the engine tries its full portfolio.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tries: Option<u32>,
+    /// Ask Trouting for part-move suggestions when a board does not route.
+    /// Off by default: a suggestion search re-routes the board repeatedly,
+    /// and Synth — which owns placement — has no use for advice it cannot
+    /// apply to the candidate it is validating.
+    pub suggest: bool,
+}
+
+impl Default for TroutingOptions {
+    fn default() -> Self {
+        Self {
+            plane_cost: std::env::var("SYNTH_TROUTING_PLANE_COST")
+                .ok()
+                .and_then(|value| value.trim().parse::<f64>().ok())
+                .filter(|cost| *cost >= 1.0),
+            tries: std::env::var("SYNTH_TROUTING_TRIES")
+                .ok()
+                .and_then(|value| value.trim().parse::<u32>().ok())
+                .filter(|tries| *tries > 0),
+            suggest: false,
         }
     }
 }
@@ -639,6 +720,10 @@ pub struct RouteRequest {
     pub freerouting: FreeroutingOptions,
     #[serde(default)]
     pub fastroute: FastrouteOptions,
+    #[serde(default)]
+    pub oxitrace: OxitraceOptions,
+    #[serde(default)]
+    pub trouting: TroutingOptions,
     pub kicad_routing_tools: KiCadRoutingToolsOptions,
     /// Fabrication policy applied during independent validation.
     pub policy: FabricationPolicy,
@@ -942,6 +1027,8 @@ impl RouteRequest {
             limits: RouterLimits::default(),
             freerouting: FreeroutingOptions::default(),
             fastroute: FastrouteOptions::default(),
+            oxitrace: OxitraceOptions::default(),
+            trouting: TroutingOptions::default(),
             kicad_routing_tools: KiCadRoutingToolsOptions::default(),
             escapes: Vec::new(),
             escapes_off: Vec::new(),
@@ -1135,7 +1222,7 @@ mod tests {
             assert!(identifiers.insert(engine.as_str()));
             assert!(tags.insert(engine.artifact_tag()));
         }
-        assert_eq!(RouterEngine::all().len(), 3);
+        assert_eq!(RouterEngine::all().len(), 5);
     }
 
     #[test]

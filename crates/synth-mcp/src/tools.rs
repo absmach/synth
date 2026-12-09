@@ -201,9 +201,13 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "file_path": { "type": "string", "description": "Optional path to .synth source file on disk" },
                     "layout_file_path": { "type": "string", "description": "Optional agent or human placement sidecar" },
                     "allow_placement_warnings": { "type": "boolean", "description": "Route despite visual-review findings; use only for deliberate manual/debug routing (default false)" },
-                    "router": { "type": "string", "description": "External engine: \"kicad-routing-tools\" (default, external checkout), \"freerouting\" (managed JAR) or \"fastroute\" (managed Java-free binary)" },
+                    "router": { "type": "string", "description": "External engine: kicad-routing-tools (default), freerouting, fastroute, oxitrace, trouting" },
                     "freerouting_jar": { "type": "string", "description": "Path to the FreeRouting JAR" },
                     "freerouting_java": { "type": "string", "description": "Java executable for FreeRouting" },
+                    "fastroute_binary": { "type": "string", "description": "FastRoute binary" },
+                    "oxitrace_binary": { "type": "string", "description": "Oxitrace binary" },
+                    "trouting_repo": { "type": "string", "description": "Trouting checkout" },
+                    "trouting_python": { "type": "string", "description": "Trouting Python (pcbnew)" },
                     "kicad_routing_tools_repo": { "type": "string", "description": "KiCadRoutingTools checkout directory" },
                     "kicad_routing_tools_python": { "type": "string", "description": "Python interpreter with KiCadRoutingTools dependencies" },
                     "router_timeout_secs": { "type": "number", "description": "Wall-clock budget for the whole external run" },
@@ -223,6 +227,10 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                 "properties": {
                     "freerouting_jar": { "type": "string", "description": "Path to the FreeRouting JAR to probe" },
                     "freerouting_java": { "type": "string", "description": "Java executable to probe" },
+                    "fastroute_binary": { "type": "string", "description": "FastRoute binary" },
+                    "oxitrace_binary": { "type": "string", "description": "Oxitrace binary" },
+                    "trouting_repo": { "type": "string", "description": "Trouting checkout" },
+                    "trouting_python": { "type": "string", "description": "Trouting Python" },
                     "kicad_routing_tools_repo": { "type": "string", "description": "KiCadRoutingTools checkout to probe" },
                     "kicad_routing_tools_python": { "type": "string", "description": "Python interpreter to probe" }
                 }
@@ -285,9 +293,13 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "allow_incomplete": { "type": "boolean", "description": "Export a clearly labelled draft even when routing is incomplete or DRC has violations. Defaults to false; never use this output for fabrication." },
                     "place_route_budget_secs": { "type": "integer", "minimum": 0, "description": "Wall-clock budget for place_route_iterate (0 or absent: 900). Each run is capped at what is left, and a share is kept for the final route. placement_search in the result reports candidates routed and whether the budget cut the search short. A router_timeout_secs under 30 starts no candidate run. A budget that is not a whole number of seconds is refused." },
                     "place_route_iterate": { "type": "boolean", "description": "Route each placement candidate and keep the best, instead of the route-free estimate. Opt-in: one extra route per candidate. Falls back to the normal choice with one candidate or no engine." },
-                    "router": { "type": "string", "description": "External engine: \"kicad-routing-tools\" (default, external checkout), \"freerouting\" (managed JAR) or \"fastroute\" (managed Java-free binary)" },
+                    "router": { "type": "string", "description": "External engine: kicad-routing-tools (default), freerouting, fastroute, oxitrace, trouting" },
                     "freerouting_jar": { "type": "string", "description": "Path to the FreeRouting JAR" },
                     "freerouting_java": { "type": "string", "description": "Java executable for FreeRouting" },
+                    "fastroute_binary": { "type": "string", "description": "FastRoute binary" },
+                    "oxitrace_binary": { "type": "string", "description": "Oxitrace binary" },
+                    "trouting_repo": { "type": "string", "description": "Trouting checkout" },
+                    "trouting_python": { "type": "string", "description": "Trouting Python (pcbnew)" },
                     "kicad_routing_tools_repo": { "type": "string", "description": "KiCadRoutingTools checkout directory" },
                     "kicad_routing_tools_python": { "type": "string", "description": "Python interpreter with KiCadRoutingTools dependencies" },
                     "router_timeout_secs": { "type": "number", "description": "Wall-clock budget for the whole external run" },
@@ -1852,7 +1864,7 @@ fn resolve_router(args: &Value) -> Result<synth_router::RouterEngine, String> {
         .unwrap_or_else(|| synth_router::RouterEngine::default().as_str());
     synth_router::RouterEngine::parse(requested).ok_or_else(|| {
         format!(
-            "unknown router `{requested}`; expected `freerouting`, `fastroute` or `kicad-routing-tools`. \
+            "unknown router `{requested}`; expected `freerouting`, `fastroute`, `oxitrace`, `trouting` or `kicad-routing-tools`. \
              Call synth_router_capabilities to see which engines are installed."
         )
     })
@@ -1901,6 +1913,18 @@ fn apply_tool_args(tools: &mut synth_router::ToolPaths, args: &Value) {
     }
     if let Some(python) = arg("kicad_routing_tools_python") {
         tools.krt_python = Some(python);
+    }
+    if let Some(binary) = arg("fastroute_binary") {
+        tools.fastroute_bin = Some(binary);
+    }
+    if let Some(binary) = arg("oxitrace_binary") {
+        tools.oxitrace_bin = Some(binary);
+    }
+    if let Some(repo) = arg("trouting_repo") {
+        tools.trouting_repo = Some(repo);
+    }
+    if let Some(python) = arg("trouting_python") {
+        tools.trouting_python = Some(python);
     }
 }
 

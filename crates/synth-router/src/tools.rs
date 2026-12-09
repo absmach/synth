@@ -28,6 +28,14 @@ pub struct ToolPaths {
     /// FastRoute binary, used instead of a JAR + Java runtime.
     /// Environment: `SYNTH_FASTROUTE_BIN`.
     pub fastroute_bin: Option<PathBuf>,
+    /// Oxitrace binary (`oxt`), used instead of a JAR + Java runtime.
+    /// Environment: `SYNTH_OXITRACE_BIN`.
+    pub oxitrace_bin: Option<PathBuf>,
+    /// Trouting checkout. Environment: `SYNTH_TROUTING_REPO`.
+    pub trouting_repo: Option<PathBuf>,
+    /// Interpreter that runs Trouting (must import KiCad's `pcbnew` and
+    /// Trouting's requirements). Environment: `SYNTH_TROUTING_PYTHON`.
+    pub trouting_python: Option<PathBuf>,
     /// Interpreter that runs the FreeRouting helper script.
     /// Environment: `SYNTH_FREEROUTING_PYTHON`.
     pub freerouting_python: Option<PathBuf>,
@@ -66,6 +74,9 @@ impl ToolPaths {
             freerouting_jar: path("SYNTH_FREEROUTING_JAR"),
             freerouting_java: path("SYNTH_FREEROUTING_JAVA"),
             fastroute_bin: path("SYNTH_FASTROUTE_BIN"),
+            oxitrace_bin: path("SYNTH_OXITRACE_BIN"),
+            trouting_repo: path("SYNTH_TROUTING_REPO"),
+            trouting_python: path("SYNTH_TROUTING_PYTHON"),
             freerouting_python: path("SYNTH_FREEROUTING_PYTHON"),
             krt_repo: path("KICAD_ROUTING_TOOLS_REPO"),
             krt_python: path("SYNTH_KRT_PYTHON"),
@@ -104,6 +115,10 @@ mod tests {
             ("SYNTH_FREEROUTING_JAR", "/t/fr.jar"),
             ("SYNTH_FREEROUTING_JAVA", "/t/java"),
             ("SYNTH_FREEROUTING_PYTHON", "/t/py"),
+            ("SYNTH_FASTROUTE_BIN", "/t/fastroute"),
+            ("SYNTH_OXITRACE_BIN", "/t/oxt"),
+            ("SYNTH_TROUTING_REPO", "/t/trouting"),
+            ("SYNTH_TROUTING_PYTHON", "/t/trouting-py"),
             ("KICAD_ROUTING_TOOLS_REPO", "/t/krt"),
             ("SYNTH_KRT_PYTHON", "/t/krt-py"),
             ("SYNTH_TOOLS_DIR", "/t/tools"),
@@ -113,6 +128,10 @@ mod tests {
         assert_eq!(tools.freerouting_jar, Some(PathBuf::from("/t/fr.jar")));
         assert_eq!(tools.freerouting_java, Some(PathBuf::from("/t/java")));
         assert_eq!(tools.freerouting_python, Some(PathBuf::from("/t/py")));
+        assert_eq!(tools.fastroute_bin, Some(PathBuf::from("/t/fastroute")));
+        assert_eq!(tools.oxitrace_bin, Some(PathBuf::from("/t/oxt")));
+        assert_eq!(tools.trouting_repo, Some(PathBuf::from("/t/trouting")));
+        assert_eq!(tools.trouting_python, Some(PathBuf::from("/t/trouting-py")));
         assert_eq!(tools.krt_repo, Some(PathBuf::from("/t/krt")));
         assert_eq!(tools.krt_python, Some(PathBuf::from("/t/krt-py")));
         assert_eq!(tools.tools_dir, Some(PathBuf::from("/t/tools")));
