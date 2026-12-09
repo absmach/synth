@@ -118,8 +118,10 @@ human record.
 
 ## Corpus coverage
 
-`qualification/` holds the versioned corpus the matrix runs. Verified on
-2026-11-13 (KiCad 10.0.8, KiCadRoutingTools 9399bfb, FreeRouting 2.4.1):
+`qualification/` holds the versioned corpus the matrix runs. Skips verified
+on 2026-11-13 (KiCad 10.0.8, KiCadRoutingTools 9399bfb, FreeRouting 2.4.1).
+CI now pins KiCadRoutingTools ebc832a (v0.24.2); the `ble-node` row was
+verified there on 2026-12-04, and the skipped rows were not re-run at it:
 
 | Row | Class | Runs as |
 |---|---|---|
@@ -129,6 +131,7 @@ human record.
 | `class-b/buck` | B | cannot run: the DRC stage is unknown and the manufacturing gate fails on this branch (see the row's `skip_reason`) |
 | `class-b/usb-uart` | B | cannot run: the source gate rejects it with E-SYNTH-POWER-010 (see the row's `skip_reason`) |
 | `class-b/rtd-afe` | B | cannot run: the route does not validate (13 blocking findings; see the row's `skip_reason`) |
+| `class-b/ble_node` | B | runs, expect `pass`: KiCadRoutingTools routes it, KiCad DRC 0 errors and 0 unconnected; loads its unreviewed parts from the row's `user_registry` |
 
 A row that cannot run is recorded by the runner and named in the job log;
 its `skip_reason` says exactly what blocked it and what would lift it. The

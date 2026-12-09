@@ -1225,7 +1225,15 @@ fn build_net_label(
         label.spot,
     )?;
     let (stub_x, elbow_y) = plan.anchor;
-    let angle = if plan.faces_right { 0.0 } else { 180.0 };
+    // KiCad's label spins: 0 runs right, 90 up, 180 left, 270 down; the
+    // ones that run toward smaller coordinates are justified right.
+    let angle = match plan.runs_vertically {
+        Some(dir) if dir < 0.0 => 90.0,
+        Some(_) => 270.0,
+        None if plan.faces_right => 0.0,
+        None => 180.0,
+    };
+    let runs_back = angle == 180.0 || angle == 270.0;
 
     let key = format!("net_label_{}_{}", component.refdes, label.pin.0);
     let wire_uuid = derive_entity_uuid(project, "net_label_wire", &key);
@@ -1281,7 +1289,7 @@ fn build_net_label(
                 // the stub and the pin. Run it away from the pin.
                 Sexp::list(
                     "justify",
-                    vec![Sexp::atom(if angle == 180.0 { "right" } else { "left" })],
+                    vec![Sexp::atom(if runs_back { "right" } else { "left" })],
                 ),
             ],
         ),

@@ -1,0 +1,48 @@
+# Murata GJM1555C1HR50WB01D: 0.5 pF +/-0.05 pF 50 V C0G (NP0) 0402 MLCC, GJM
+# high-Q RF series. The C0G dielectric is what the nRF52840 reference circuit
+# asks of its RF, crystal and DEC3/DEC5 capacitors (nRF52840 PS v1.1, Table
+# 153), which the generic X7R/X5R 0402 line does not give. The MPN, value, C0G,
+# 50 V and 0402 are as jlcpcb.com/partdetail/C76912 lists them under
+# LCSC/JLCPCB C76912; the tolerance is Murata's suffix code.
+#
+# Reviewed 2026-12-07 against Murata reference sheet GJM1555C1HR50WB01_ (LCSC
+# C76912 datasheet): 0.5 pF +/-0.05 pF (W), C0G 0+/-30 ppm/C, DC 50 V, -55 to
+# 125 C; body 1.0x0.5x0.5 mm (+/-0.05), e 0.15-0.35, g 0.3 min. Two terminals,
+# non-polar: pins 1/2 map to either electrode, so no pin permutation is
+# possible. Package 0402/1005 matches the footprint. Murata's GJM/GRM15 reflow
+# land (body +/-0.05): a 0.3-0.5 gap, b 0.35-0.45 pad length, c 0.4-0.6 wide
+# (GJM15 RF table: a 0.4, b 1.5 overall, c 0.5). KiCad C_0402_1005Metric: 0.40
+# gap, 0.56 pads (1.52 overall), 0.62 wide: gap and overall length match, pads
+# are longer and 0.02 mm wider than Murata's range. Accepted as the IPC-7351
+# nominal land; a slightly larger solder fillet, no change to pinout.
+id = "c_murata_gjm1555c1hr50wb01d"
+kind = "capacitor"
+description = "Murata GJM1555C1HR50WB01D, 0.5 pF +/-0.05 pF 50 V C0G 0402 MLCC (GJM high-Q RF); LCSC C76912"
+mpn = "GJM1555C1HR50WB01D"
+lcsc_pn = "C76912"
+kicad_symbol = "Device:C"
+kicad_footprint = "Capacitor_SMD:C_0402_1005Metric"
+
+[footprint_dimensions]
+width_mm = 1.82
+height_mm = 0.92
+courtyard_margin_mm = 0.25
+
+[operating_conditions]
+max_voltage_v = 50.0
+
+[[pins]]
+name = "p1"
+number = "1"
+electrical_type = "passive"
+
+[[pins]]
+name = "p2"
+number = "2"
+electrical_type = "passive"
+
+[provenance]
+source = "authored"
+reviewed_by = "rodneyosodo"
+reviewed_at = "2026-12-07"
+datasheet_url = "https://www.murata.com/en-us/products/productdetail?partno=GJM1555C1HR50WB01%23"

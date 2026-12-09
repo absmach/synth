@@ -1951,7 +1951,10 @@ fn build_net_settings<'a>(
         rules.insert(
             nc.name.as_str(),
             (
-                nc.trace_width.map_or(0.2, synth_ir::Length::to_mm),
+                nc.trace_width.map_or_else(
+                    || crate::pcb::class_impedance_width_mm(board, nc).unwrap_or(0.2),
+                    synth_ir::Length::to_mm,
+                ),
                 nc.clearance
                     .map_or(default_clearance, synth_ir::Length::to_mm),
             ),
@@ -2332,6 +2335,93 @@ mod tests {
         );
     }
 
+    /// A corridor lets its own nets' lanes through and nothing else, and a
+    /// plane is something else: a custom rule can flag a zone but cannot stop
+    /// it filling, so the rule area itself refuses pour. An antenna feed's
+    /// no-ground corridor otherwise kept its ground flood and DRC passed.
+    /// A corridor that allows the poured net keeps the pour.
+    #[test]
+    fn a_corridor_keepout_refuses_pour_unless_it_allows_the_poured_net() {
+        fn corridor_zone(allow: &str) -> String {
+            let board = board_from(&format!(
+                r#"board "b" {{
+                    layers 4
+                    component U1: connector "header_1x3"
+                    component U2: connector "header_1x3"
+                    component U3: connector "header_1x3"
+                    connect U1.p1 -> U2.p1 as "GND"
+                    connect U1.p1 -> U3.p1
+                    connect U1.p2 -> U2.p2 as "RF_FEED"
+                    power "GND" 0v {{
+                        U1.p1
+                    }}
+                    keepout feed_corridor {{
+                        radius 4mm
+                        anchor "U1"
+                        allow "{allow}"
+                    }}
+                }}"#
+            ));
+            let placement = synth_place::Placement {
+                board_outline: synth_geometry::Rect::from_center_half_extents(
+                    synth_geometry::Point::new(0, 0),
+                    synth_geometry::mm_to_nm(25.0),
+                    synth_geometry::mm_to_nm(25.0),
+                ),
+                components: board
+                    .components
+                    .iter()
+                    .enumerate()
+                    .map(|(index, component)| synth_place::ComponentPlacement {
+                        id: component.id,
+                        center: synth_geometry::Point::new(
+                            synth_geometry::mm_to_nm(
+                                10.0 * f64::from(u32::try_from(index).expect("three parts")),
+                            ),
+                            0,
+                        ),
+                        rotation: synth_geometry::Rotation::Zero,
+                        layer: synth_geometry::Layer::Top,
+                    })
+                    .collect(),
+            };
+            let text = pcb::build_pcb(
+                &board,
+                &placement,
+                &synth_pcb::Routing::default(),
+                &uuid::Uuid::nil(),
+                &std::collections::HashMap::new(),
+                &[],
+                &[],
+            )
+            .expect("plane fanout")
+            .to_string_pretty();
+            assert!(
+                text.contains("(net_name \"GND\")"),
+                "the board must pour ground: {text}"
+            );
+            let name = text
+                .find("(name \"feed_corridor keepout\")")
+                .expect("corridor rule area");
+            let zone = text[..name].rfind("(zone").expect("zone head");
+            let end = zone + text[zone..].find("(polygon").expect("zone polygon");
+            text[zone..end].to_string()
+        }
+
+        let feed = corridor_zone("RF_FEED");
+        assert!(feed.contains("(tracks allowed)"), "{feed}");
+        assert!(feed.contains("(vias allowed)"), "{feed}");
+        assert!(
+            feed.contains("(copperpour not_allowed)"),
+            "a signal corridor must keep the ground pour out: {feed}"
+        );
+        let ground = corridor_zone("GND");
+        assert!(
+            ground.contains("(copperpour allowed)"),
+            "a corridor that lets ground through keeps its pour: {ground}"
+        );
+    }
+
     fn board_from(src: &str) -> Board {
         use std::path::Path;
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -2596,6 +2686,41 @@ mod tests {
             edge_dead < inset_dead,
             "dead cells decide the dense shape term: {edge_dead} vs {inset_dead}"
         );
+    }
+
+    #[test]
+    fn a_class_impedance_target_sets_the_project_class_width() {
+        // A class with an `impedance` and no `trace_width` is written at the
+        // width the declared stackup gives for the target, not the default:
+        // the project file is the copy KiCad 7+ enforces. IPC-2141 over
+        // 0.1 mm er 4.3 with 0.035 mm copper gives 0.1456 mm for 50 ohm.
+        let board = board_from(
+            r#"board "b" {
+                layers 4
+                stackup {
+                    copper 0.035mm
+                    insulator 0.1mm er 4.3
+                    copper 0.035mm
+                    insulator 1.0mm er 4.4
+                    copper 0.035mm
+                    insulator 0.1mm er 4.3
+                    copper 0.035mm
+                }
+                netclass "RF50" { impedance 50ohm }
+                component U1: antenna "ant_chip_2g4"
+                component C1: capacitor "c_generic_0402" value "1pF"
+                connect U1.feed -> C1.p1 as "RF_FEED" class "RF50"
+            }"#,
+        );
+        let settings = build_net_settings(&board, std::iter::empty());
+        let rf = settings["classes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["name"] == "RF50")
+            .expect("RF50 class");
+        let width = rf["track_width"].as_f64().unwrap();
+        assert!((width - 0.1456).abs() < 0.0005, "RF50 width {width}");
     }
 
     #[test]

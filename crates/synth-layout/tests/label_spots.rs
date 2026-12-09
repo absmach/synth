@@ -197,12 +197,7 @@ fn drawn(board: &Board, layout: &Layout) -> Vec<Drawn> {
             let plan = net_label_plan(board, label.component, label.pin, &placements, label.spot)
                 .expect("plan");
             let width = label.label.chars().count() as f64 * FLAG_CHAR_MM + FLAG_PAD_MM;
-            let (x, y) = plan.anchor;
-            let (x0, x1) = if plan.faces_right {
-                (x, x + width)
-            } else {
-                (x - width, x)
-            };
+            let flag = plan.flag_rect(width, FLAG_H_MM);
             let wire = plan
                 .wire
                 .windows(2)
@@ -218,7 +213,7 @@ fn drawn(board: &Board, layout: &Layout) -> Vec<Drawn> {
             Drawn {
                 component: label.component,
                 pin: label.pin,
-                flag: (x0, y - FLAG_H_MM / 2.0, x1, y + FLAG_H_MM / 2.0),
+                flag,
                 wire,
             }
         })
@@ -300,6 +295,7 @@ fn a_negative_lift_shortens_a_vertical_label_rise() {
             LabelSpot {
                 lift,
                 flipped: false,
+                straight: false,
             },
         )
         .expect("plan")
@@ -352,6 +348,7 @@ fn no_lift_runs_a_stub_through_a_neighbouring_terminal() {
             LabelSpot {
                 lift,
                 flipped: false,
+                straight: false,
             },
         )
         .expect("plan");
@@ -427,5 +424,96 @@ fn spots_are_chosen_for_the_renamed_flags() {
                 .collect()
         };
         assert_eq!(spots(&renamed), spots(&expected), "length {len}, gap {gap}");
+    }
+}
+
+/// A part whose six pins sit in a row on its top edge at the 2.54 mm pitch,
+/// each on its own net with a resistor far away, as an MCU's decoupling pins
+/// (DEC1..DEC6, DECUSB) do.
+fn top_row_board() -> Board {
+    let mut board = board();
+    let names = ["D1", "D2", "D3", "D4", "D5", "D6"];
+    let mut ic = part("ic", &names);
+    // A reference pin sits on the top edge, as a power pin does, but leaves
+    // its net a signal drawn with labels rather than a rail with symbols.
+    for pin in &mut ic.pins {
+        pin.electrical_type = ElectricalType::GroundReference;
+    }
+    let endpoint = |component: u32, pin: u32| NetEndpoint {
+        component: ComponentId(component),
+        pin: PinId(pin),
+        source_span: synth_diagnostics::Span::new(0, 0),
+    };
+    board.components = vec![component(0, "U1", ic)];
+    board.nets = Vec::new();
+    for (i, _) in names.iter().enumerate() {
+        let id = u32::try_from(i).expect("six pins");
+        board.components.push(component(
+            id + 1,
+            &format!("R{}", id + 1),
+            part("resistor", &["p1", "p2"]),
+        ));
+        board.nets.push(Net {
+            id: NetId(id),
+            name: format!("NET_DEC{}", id + 1),
+            auto_named: false,
+            endpoints: vec![endpoint(0, id), endpoint(id + 1, 0)],
+            netclass: None,
+            voltage: None,
+        });
+    }
+    // D2 and D4 share a net, as the nRF52840's DEC4 and DEC6 do: the second
+    // label of a net comes later in the plan than its neighbours' first ones.
+    board.nets[1].endpoints.push(endpoint(0, 3));
+    board.nets[3]
+        .endpoints
+        .retain(|e| e.component != ComponentId(0));
+    board
+}
+
+/// Every label on the row turns sideways at the default spot, across the
+/// rises of the next two pins: KiCad would join all six nets. The labels must
+/// hang where no wire of one meets a wire of another.
+#[test]
+fn a_row_of_labelled_pins_on_a_parts_top_edge_keeps_its_nets_apart() {
+    let board = top_row_board();
+    let layout = layout_with_overrides(&board, &default_placer(), &|layout| {
+        move_to(layout, 0, 100.0, 100.0);
+        for i in 1..=6 {
+            move_to(layout, i, 20.0 * f64::from(i), 200.0);
+        }
+    });
+    let on_row = layout
+        .net_labels
+        .iter()
+        .filter(|l| l.component == ComponentId(0))
+        .count();
+    assert_eq!(on_row, 6, "every pin on the row carries a label");
+    let (_, _, dx, dy) = tip(&board, &layout, 0, 0);
+    assert!(
+        dx.abs() < 0.1 && dy.abs() > 0.1,
+        "the row is on a top or bottom edge"
+    );
+    let placed = drawn(&board, &layout);
+    let net_of = |d: &Drawn| {
+        layout
+            .net_labels
+            .iter()
+            .find(|l| l.component == d.component && l.pin == d.pin)
+            .map(|l| l.net)
+    };
+    for (i, a) in placed.iter().enumerate() {
+        for b in &placed[i + 1..] {
+            if net_of(a) == net_of(b) {
+                continue;
+            }
+            for (wa, wb) in a
+                .wire
+                .iter()
+                .flat_map(|wa| b.wire.iter().map(move |wb| (wa, wb)))
+            {
+                assert!(!meet(*wa, *wb), "wires {wa:?} and {wb:?} of two nets meet");
+            }
+        }
     }
 }

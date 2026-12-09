@@ -127,6 +127,26 @@ pub struct ViaInPad {
     pub locations: Vec<String>,
 }
 
+/// The fabrication tier handed to the engine.
+///
+/// `auto` lets the engine choose a fabrication tier, and an advanced tier
+/// permits a finer drill than the board's declared process. On the Class C
+/// board that produced 11 filled-and-capped vias at a 0.2 mm drill against a
+/// declared 0.3 mm floor: manufacturable somewhere, just not where this board
+/// says it is being built. An explicit operator choice still wins; `auto` now
+/// resolves against the floor the board declared instead of against the
+/// engine's judgement.
+fn fab_tier(request: &RouteRequest) -> String {
+    let options = &request.kicad_routing_tools;
+    if options.fab_tier != "auto" {
+        options.fab_tier.clone()
+    } else if request.policy.min_drill_diameter_nm <= 200_000 {
+        "advanced".to_string()
+    } else {
+        "standard".to_string()
+    }
+}
+
 /// The engine's fab-floor file, derived from the board's manufacturing profile.
 ///
 /// `--fab-tier advanced` is JLCPCB's generic capability, not this board's: it
@@ -240,23 +260,7 @@ pub fn build_command(
         "--escalation".to_string(),
         options.escalation.as_str().to_string(),
         "--fab-tier".to_string(),
-        // `auto` lets the engine choose a fabrication tier, and an advanced
-        // tier permits a finer drill than the board's declared process. On
-        // the Class C board that produced 11 filled-and-capped vias at a
-        // 0.2 mm drill against a declared 0.3 mm floor: manufacturable
-        // somewhere, just not where this board says it is being built. An
-        // explicit operator choice still wins; `auto` now resolves against
-        // the floor the board declared instead of against the engine's
-        // judgement.
-        if options.fab_tier == "auto" {
-            if request.policy.min_drill_diameter_nm <= 200_000 {
-                "advanced".to_string()
-            } else {
-                "standard".to_string()
-            }
-        } else {
-            options.fab_tier.clone()
-        },
+        fab_tier(request),
         // The general router keeps its vias off every pad, whatever the board
         // declared (#432). `requires via_in_pad` permits the declared escape;
         // passed to the router as the engine's `-1` sentinel it also let the
@@ -332,6 +336,19 @@ pub fn build_command(
             format!(
                 "{:.4}",
                 synth_ir::Length(request.policy.min_clearance_nm).to_mm()
+            ),
+        ]);
+    }
+    if escaping || !perimeter.is_empty() {
+        // And drawn at the board's track floor: left unsaid, the perimeter
+        // engine (and the inner-ring fallback of a grid-array escape) lays
+        // every stub at its own 0.1 mm default, under a 0.127 mm floor, and
+        // KiCad's DRC rejects each one as a track-width error.
+        args.extend([
+            "--escape-track-width".to_string(),
+            format!(
+                "{:.4}",
+                synth_ir::Length(request.policy.min_track_width_nm).to_mm()
             ),
         ]);
     }
@@ -1071,6 +1088,7 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
         assert!(joined.contains("--perimeter-component U1"), "{joined}");
         assert!(joined.contains("--escape-clearance"), "{joined}");
+        assert!(joined.contains("--escape-track-width"), "{joined}");
         assert!(
             !joined.contains("--fanout-component"),
             "a row is not a grid array: {joined}"
@@ -1099,6 +1117,7 @@ mod tests {
         // And the clearance, which the adapter would otherwise default to
         // 0.1 mm — under this board's own 0.127 mm floor.
         assert!(joined.contains("--escape-clearance 0.1270"), "{joined}");
+        assert!(joined.contains("--escape-track-width"), "{joined}");
     }
 
     /// The engine's own `advanced` tier is a generic JLC capability: it pins

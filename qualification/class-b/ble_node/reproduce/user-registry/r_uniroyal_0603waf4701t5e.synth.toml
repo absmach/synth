@@ -1,0 +1,38 @@
+# UNI-ROYAL 0603WAF4701T5E: 4.7 kohm +/-1 % 100 mW 0603 thick-film resistor,
+# for R_I2C_SCL, R_I2C_SDA on the BLE node. Reviewed 2026-12-07 against the
+# LCSC listing for C23162 and UNI-ROYAL's part-numbering scheme: 0603 size, W =
+# 1/10 W, F = +/-1 %, 4701 = 4.7 kohm; value, tolerance, dielectric, rating and
+# package match the listing. Two terminals, non-polar: no pin permutation is
+# possible. The land is KiCad's stock R_0603_1608Metric, the IPC-7351 nominal
+# land for this size. Rail: I2C pull-ups to +3V3: 2.3 mW at most.
+id = "r_uniroyal_0603waf4701t5e"
+kind = "resistor"
+description = "UNI-ROYAL 0603WAF4701T5E, 4.7 kohm +/-1 % 100 mW 0603 thick-film resistor; LCSC C23162"
+mpn = "0603WAF4701T5E"
+lcsc_pn = "C23162"
+kicad_symbol = "Device:R_US"
+kicad_footprint = "Resistor_SMD:R_0603_1608Metric"
+
+[footprint_dimensions]
+width_mm = 2.96
+height_mm = 1.46
+courtyard_margin_mm = 0.25
+
+[operating_conditions]
+max_voltage_v = 75.0
+
+[[pins]]
+name = "p1"
+number = "1"
+electrical_type = "passive"
+
+[[pins]]
+name = "p2"
+number = "2"
+electrical_type = "passive"
+
+[provenance]
+source = "authored"
+reviewed_by = "rodneyosodo"
+reviewed_at = "2026-12-07"
+datasheet_url = "https://www.lcsc.com/datasheet/C23162.pdf"

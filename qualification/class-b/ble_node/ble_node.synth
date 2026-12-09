@@ -1,0 +1,370 @@
+// 4-Layer BLE Environment Node Board
+//   USB-C 5V -> LP5907 3.3V LDO -> nRF52840 (QIAA aQFN-73) + BME280 sensor
+//   BLE: nRF52840 ANT (single-ended) -> Nordic pi match -> 50 ohm feed -> chip antenna
+//   32 MHz crystal, SWD debug header, I2C bus with pull-ups, USB 2.0 FS data
+//
+// Class B qualification design (#365).
+//
+// The nRF52840 supply, decoupling and RF match follow Nordic's reference
+// circuit configuration no. 3 for QIAA aQFN-73 (nRF52840 Product
+// Specification v1.1, section 7.3.3, Figure 212 and Table 153): VDD supplied
+// by an external regulator, VDDH and DCCH tied to VDD, DC/DC converters off
+// (DCC and DEC2 left open), USB enabled. Designators from that table are
+// noted beside each part.
+
+board "ble_node" {
+  layers 4
+  manufacturer "jlc-filled-via"
+  revision "B"
+  company "Synth QualiBoard"
+  // The aQFN-73 is a 0.5 mm-pitch two-row package: its inner balls and the
+  // exposed-pad ground vias use resin-filled, capped vias in the pads.
+  requires via_in_pad
+
+  // The board is a 44.5 x 49 mm main body, which ends where the ground does,
+  // and a 10 x 10 mm tab past it carrying only E1: the no-ground region
+  // Johanson's 2450AT43F0100 mounting drawing puts at the board end.
+  // ble_node.placement.layout.toml draws that outline and pins the parts
+  // that would otherwise land past the main body.
+
+  // ---- Stackup (4-layer) ------------------------------------------------
+  // JLCPCB's published 4-layer 1.6 mm stackup JLC04161H-3313 (jlcpcb.com/
+  // impedance): 1 oz outer copper, 3313 prepreg 0.0994 mm er 4.1, 0.5 oz
+  // (0.0152 mm) inner copper, 1.265 mm core er 4.6. The 50 ohm feed is an
+  // F.Cu microstrip over the 3313 prepreg to the In1.Cu ground plane. The
+  // width is not written here: the exporter derives it from this stackup and
+  // the `impedance` target below and writes it to the exported RF50 net
+  // class. QUALIFICATION.md records the calculation. Order the board with
+  // this stackup selected, or the width no longer gives 50 ohm.
+  stackup {
+    copper 0.035mm
+    insulator 0.0994mm er 4.1 material "FR4 3313 prepreg"
+    copper 0.0152mm
+    insulator 1.265mm er 4.6 material "FR4 core"
+    copper 0.0152mm
+    insulator 0.0994mm er 4.1 material "FR4 3313 prepreg"
+    copper 0.035mm
+  }
+
+  // ---- Net Classes ------------------------------------------------------
+  netclass "RF50" {
+    impedance 50ohm
+    clearance 0.2mm
+    layers "F.Cu"
+    color "#cc0000"
+  }
+
+  // P0.18/nRESET (AC13) is an inner-row aQFN ball boxed in by the outer row
+  // (0.25 mm pads at 0.5 mm pitch): it leaves through a via at the ball, so
+  // its class takes the filled-via process's smallest via instead of the
+  // 0.6 mm default.
+  netclass "NRESET" {
+    trace_width 0.127mm
+    via_diameter 0.46mm
+    via_drill 0.2mm
+  }
+
+  // ---- Power Chain (USB-C 5V to 3.3V LDO) ------------------------------
+  group "USB-C INPUT / 3V3 LDO" color "#c2410c" {
+    component J1: connector "usb_c_receptacle" { escape { off } placement_hint { edge: top priority: hard } }
+    component R_CC1: resistor "r_uniroyal_0603waf5101t5e" value "5.1k"
+    component R_CC2: resistor "r_uniroyal_0603waf5101t5e" value "5.1k"
+    component U_LDO: regulator "lp5907_3v3" value "LP5907-3.3"
+    component C_VBUS: capacitor "c_samsung_cl21a106kaynnne" value "10uF"
+    component C_LDO_IN: capacitor "c_samsung_cl10a105kb8nnnc" value "1uF" { placement_hint { near: "U_LDO.vin" priority: hard } }
+    component C_LDO_OUT: capacitor "c_samsung_cl10a105kb8nnnc" value "1uF" { placement_hint { near: "U_LDO.vout" priority: hard } }
+    // One low-capacitance array on every receptacle signal: D+/D- and both
+    // CC pins. 0.5 pF per line (TI SLVSBO7O, 6.3.4) leaves full-speed USB
+    // unloaded, and the 5.5 V stand-off covers the CC pins' signalling.
+    component D_ESD: diode "tpd4e05u06" value "TPD4E05U06"
+    component L_FB1: inductor "ferrite_bead_0603"
+    notes "" {
+      "USB-C 5V input -> LP5907-3.3 low-noise LDO -> +3V3."
+      "CC1/CC2 pulled down 5.1k each: advertises a 5V sink."
+      "Both receptacle D+/D- rows join; TPD4E05U06 on D+, D-, CC1, CC2."
+      "Ferrite bead feeds the nRF52840 VDD_NRF rail from +3V3."
+    }
+  }
+
+  // VBUS (all four receptacle pins) and ground (all four pins and the shell)
+  connect J1.vbus -> J1.vbus_a9 as "VBUS"
+  connect J1.vbus -> J1.vbus_b4
+  connect J1.vbus -> J1.vbus_b9
+  connect J1.gnd -> J1.gnd_a12
+  connect J1.gnd -> J1.gnd_b1
+  connect J1.gnd -> J1.gnd_b12
+  connect J1.gnd -> J1.shld
+
+  connect J1.vbus -> C_VBUS.p1
+  connect J1.gnd -> C_VBUS.p2
+  connect J1.vbus -> U_LDO.vin
+  connect J1.gnd -> U_LDO.gnd
+  connect U_LDO.vin -> C_LDO_IN.p1
+  connect U_LDO.gnd -> C_LDO_IN.p2
+  connect U_LDO.vout -> C_LDO_OUT.p1
+  connect U_LDO.gnd -> C_LDO_OUT.p2
+  connect J1.vbus -> U_LDO.en
+
+  // USB-C CC: 5.1k Rd on each CC pin
+  connect J1.cc1 -> R_CC1.p1 as "CC1"
+  connect R_CC1.p2 -> J1.gnd
+  connect J1.cc2 -> R_CC2.p1 as "CC2"
+  connect R_CC2.p2 -> J1.gnd
+
+  // USB 2.0 data: both receptacle rows to the nRF52840 USB device
+  connect J1.dp -> J1.dp_b6 as "USB_DP"
+  connect J1.dn -> J1.dn_b7 as "USB_DN"
+  connect J1.dp -> D_ESD.ch1
+  connect J1.dn -> D_ESD.ch2
+  connect J1.cc1 -> D_ESD.ch3
+  connect J1.cc2 -> D_ESD.ch4
+  connect J1.gnd -> D_ESD.gnd
+  connect J1.gnd -> D_ESD.gnd_2
+
+  // ---- nRF52840 MCU -----------------------------------------------------
+  group "nRF52840 MCU" color "#0072b2" {
+    component U1: mcu "nrf52840" value "nRF52840-QIAA" { escape { method underpad } }
+    // VDD decoupling (PS Table 153): C14 1.0uF on B1, C12/C8/C7 100nF on
+    // A22/AD23/AD14, C6 4.7uF on W1 + VDDH + DCCH.
+    component C_VDD_B1: capacitor "c_samsung_cl10a105kb8nnnc" value "1uF" { placement_hint { near: "U1.vdd_4" priority: hard } }
+    component C_VDD_A22: capacitor "c_samsung_cl05b104ko5nnnc" value "100nF" { placement_hint { near: "U1.vdd" priority: hard } }
+    component C_VDD_AD23: capacitor "c_samsung_cl05b104ko5nnnc" value "100nF" { placement_hint { near: "U1.vdd_3" priority: hard } }
+    component C_VDD_AD14: capacitor "c_samsung_cl05b104ko5nnnc" value "100nF" { placement_hint { near: "U1.vdd_2" priority: hard } }
+    component C_VDD_W1: capacitor "c_samsung_cl10a475ko8nnnc" value "4.7uF" { placement_hint { near: "U1.vdd_5" priority: hard } }
+    // Regulator decoupling (PS Table 153): C5 DEC1, C11 DEC3, C15 DEC4/DEC6,
+    // C9 DEC5, C20 DECUSB, C21 VBUS.
+    component C_DEC1: capacitor "c_samsung_cl05b104ko5nnnc" value "100nF" { placement_hint { near: "U1.dec1" priority: hard } }
+    component C_DEC3: capacitor "c_murata_grm1555c1h101ja01d" value "100pF" { placement_hint { near: "U1.dec3" priority: hard } }
+    component C_DEC4: capacitor "c_samsung_cl10a105kb8nnnc" value "1uF" { placement_hint { near: "U1.dec4" priority: hard } }
+    component C_DEC5: capacitor "c_murata_grm1555c1h821ja01j" value "820pF" { placement_hint { near: "U1.dec5" priority: hard } }
+    component C_DECUSB: capacitor "c_samsung_cl10a475ko8nnnc" value "4.7uF" { placement_hint { near: "U1.decusb" priority: hard } }
+    component C_NRF_VBUS: capacitor "c_samsung_cl10a475ko8nnnc" value "4.7uF" { placement_hint { near: "U1.vbus" priority: hard } }
+    component R_RESET: resistor "r_uniroyal_0603waf1002t5e" value "10k"
+    component SW_RESET: switch "spst_tactile"
+    component C_RESET: capacitor "c_samsung_cl10b104kb8nnnc" value "100nF"
+    notes "" {
+      "nRF52840-QIAA, Nordic reference circuit config no. 3 (PS v1.1 7.3.3)."
+      "VDD/VDDH/DCCH tied to VDD_NRF; DC/DC off, so DCC and DEC2 stay open."
+      "DEC4 and DEC6 tied together with 1.0uF, as in the reference circuit."
+      "Reset: P0.18/nRESET (AC13), 10k pull-up, 100nF, tactile button."
+    }
+  }
+
+  // VDD_NRF: every VDD ball, VDDH (normal voltage mode) and DCCH
+  connect U_LDO.vout -> L_FB1.p1
+  connect L_FB1.p2 -> U1.vdd
+  connect U1.vdd -> U1.vdd_2
+  connect U1.vdd -> U1.vdd_3
+  connect U1.vdd -> U1.vdd_4
+  connect U1.vdd -> U1.vdd_5
+  connect U1.vdd -> U1.vddh
+  connect U1.vdd -> U1.dcch
+
+  // Ground: VSS (B7), the exposed pad and VSS_PA (F23)
+  connect U1.vss -> U1.vss_2
+  connect U1.vss -> U1.vss_pa
+
+  connect U1.vdd_4 -> C_VDD_B1.p1
+  connect C_VDD_B1.p2 -> U1.vss
+  connect U1.vdd -> C_VDD_A22.p1
+  connect C_VDD_A22.p2 -> U1.vss
+  connect U1.vdd_3 -> C_VDD_AD23.p1
+  connect C_VDD_AD23.p2 -> U1.vss
+  connect U1.vdd_2 -> C_VDD_AD14.p1
+  connect C_VDD_AD14.p2 -> U1.vss
+  connect U1.vdd_5 -> C_VDD_W1.p1
+  connect C_VDD_W1.p2 -> U1.vss
+
+  connect U1.dec1 -> C_DEC1.p1 as "DEC1"
+  connect C_DEC1.p2 -> U1.vss
+  connect U1.dec3 -> C_DEC3.p1 as "DEC3"
+  connect C_DEC3.p2 -> U1.vss
+  connect U1.dec4 -> U1.dec6 as "DEC4_DEC6"
+  connect U1.dec4 -> C_DEC4.p1
+  connect C_DEC4.p2 -> U1.vss
+  connect U1.dec5 -> C_DEC5.p1 as "DEC5"
+  connect C_DEC5.p2 -> U1.vss
+  connect U1.decusb -> C_DECUSB.p1 as "DECUSB"
+  connect C_DECUSB.p2 -> U1.vss
+
+  // USB device: VBUS sense/supply and D+/D-
+  connect J1.vbus -> U1.vbus
+  connect U1.vbus -> C_NRF_VBUS.p1
+  connect C_NRF_VBUS.p2 -> U1.vss
+  connect J1.dp -> U1.d_plus
+  connect J1.dn -> U1.d_minus
+
+  // Reset
+  connect U1.vdd -> R_RESET.p1
+  connect R_RESET.p2 -> U1.reset as "NRESET" class "NRESET"
+  connect U1.reset -> SW_RESET.p1
+  connect SW_RESET.p2 -> U1.vss
+  connect U1.reset -> C_RESET.p1
+  connect C_RESET.p2 -> U1.vss
+
+  connect U1.vss -> U_LDO.gnd
+
+  // ---- 32 MHz Crystal ---------------------------------------------------
+  group "32 MHz CRYSTAL" color "#6a3d9a" {
+    component X1: crystal "xtal_32mhz_nrf" value "32 MHz" { placement_hint { near: "U1.xc1" priority: hard } }
+    component C_XTAL1: capacitor "c_murata_gjm1555c1h120jb01d" value "12pF" { placement_hint { near: "X1.xtal_a" priority: hard } }
+    component C_XTAL2: capacitor "c_murata_gjm1555c1h120jb01d" value "12pF" { placement_hint { near: "X1.xtal_b" priority: hard } }
+    notes "" {
+      "ABM11W 32 MHz, CL 8 pF, 2016 4-pad: HFXO on XC1 (B24) / XC2 (A23)."
+      "C1/C2 12 pF NP0 to ground (PS Table 153)."
+      "Place close to the MCU, keep the XC traces short."
+    }
+  }
+
+  connect U1.xc1 -> X1.xtal_a as "XC1"
+  connect U1.xc2 -> X1.xtal_b as "XC2"
+  connect X1.xtal_a -> C_XTAL1.p1
+  connect C_XTAL1.p2 -> U1.vss
+  connect X1.xtal_b -> C_XTAL2.p1
+  connect C_XTAL2.p2 -> U1.vss
+  connect X1.gnd_2 -> U1.vss
+  connect X1.gnd_4 -> U1.vss
+
+  // ---- BLE RF: Nordic pi match + 50 ohm feed + antenna pi + chip antenna -
+  group "BLE RF FRONT END" color "#e31a1c" {
+    // Nordic match at the ANT ball (PS v1.1 Table 153, v1.1 values: C3, L1, C4)
+    // C0G capacitors and +/-0.1 nH high-frequency inductors, as Table 153
+    // asks. These parts, the crystal caps and C_DEC3/C_DEC5 carry their MPN
+    // and LCSC number in reproduce/user-registry, unreviewed until someone
+    // checks them against the Murata datasheets; export with
+    // `--user-registry qualification/class-b/ble_node/reproduce/user-registry`.
+    component C_RF1: capacitor "c_murata_gjm1555c1hr80wb01d" value "0.8pF"
+    component L_RF1: inductor "l_murata_lqg15hs4n7b02d" value "4.7nH"
+    component C_RF2: capacitor "c_murata_gjm1555c1hr50wb01d" value "0.5pF"
+    // Antenna pi slot (Johanson 2450AT43F0100 datasheet: 0.8pF shunt, 5.6nH
+    // series on the Johanson evaluation board; the third shunt is left open
+    // until the VNA tuning picks its value)
+    component C_AM1: capacitor "c_murata_gjm1555c1hr80wb01d" value "0.8pF"
+    component L_AM1: inductor "l_murata_lqg15hs5n6b02d" value "5.6nH"
+    component C_AM2: capacitor "c_generic_0402" value "DNP" dnp
+    component E1: antenna "ant_chip_2g4" value "2450AT43F0100E"
+    notes "" {
+      "nRF52840 ANT (H23) is single-ended: no external balun (PS v1.1 7.3)."
+      "Nordic pi match v1.1: C3 0.8pF shunt, L1 4.7nH series, C4 0.5pF shunt."
+      "RF_FEED: 50 ohm F.Cu microstrip to the antenna pi network."
+      "Antenna pi values are Johanson's EVB values; retune on this PCB with a VNA."
+      "E1 pad 2 is NC per the Johanson datasheet; no copper under the antenna."
+    }
+  }
+
+  net "ANT_NRF" class "RF50" {
+    U1.ant
+    C_RF1.p1
+    L_RF1.p1
+  }
+  net "RF_FEED" class "RF50" {
+    L_RF1.p2
+    C_RF2.p1
+    C_AM1.p1
+    L_AM1.p1
+  }
+  net "ANT_FEED" class "RF50" {
+    L_AM1.p2
+    C_AM2.p1
+    E1.feed
+  }
+  connect C_RF1.p2 -> U1.vss_pa
+  connect C_RF2.p2 -> U1.vss_pa
+  connect C_AM1.p2 -> U1.vss
+  connect C_AM2.p2 -> U1.vss
+
+  // Single-ended 50 ohm targets: each diff_pair names two pins of the same
+  // net, the form E-SYNTH-RF-003 and E-SYNTH-IMPEDANCE-001 read as a
+  // single-ended controlled-impedance net.
+  diff_pair u1_ant l_rf1_p1 { impedance 50ohm }
+  diff_pair l_rf1_p2 l_am1_p1 { impedance 50ohm }
+  diff_pair l_am1_p2 e1_feed { impedance 50ohm }
+
+  // No ground past the main body (Johanson mounting drawing: a 10 mm
+  // no-ground region at the board end, ground stopping 1.0 mm short of the
+  // antenna's land). The tab runs x 44.5 to 54.5 mm, y 19 to 29 mm. Each
+  // keepout is a 13 mm circle centred at (57.3, 24): it reaches 0.2 mm into
+  // the main body at y 24, where nothing sits, and leaves at most 0.8 mm of
+  // the tab's root uncleared at its corners. KiCad fills against a polygon
+  // inscribed in the circle, so the extra 0.2 mm is what keeps the pour
+  // 1.0 mm or more from the land (which starts at x 45.5); centred at 57.5
+  // the measured gap was 0.90 mm. The inner and bottom layers refuse
+  // everything.
+  // F.Cu is a corridor: it refuses the pour and every net's copper but
+  // ANT_FEED's, so the feed still reaches pad 1 (KiCad keepouts are
+  // net-blind). E1's pinned position is in ble_node.placement.layout.toml.
+  keepout antenna {
+    radius 13mm
+    at 57.3mm 24mm
+    layers "In1.Cu", "In2.Cu", "B.Cu"
+  }
+  keepout antenna_top {
+    radius 13mm
+    at 57.3mm 24mm
+    layers "F.Cu"
+    allow "ANT_FEED"
+  }
+
+  // ---- BME280 Environmental Sensor on I2C -------------------------------
+  group "BME280 ENVIRONMENT SENSOR" color "#33a02c" {
+    component U2: sensor "bme280" value "BME280"
+    component C_SENS: capacitor "c_samsung_cl10b104kb8nnnc" value "100nF" { placement_hint { near: "U2.vdd" priority: hard } }
+    component R_I2C_SDA: resistor "r_uniroyal_0603waf4701t5e" value "4.7k" { placement_hint { near: "U2" priority: hard } }
+    component R_I2C_SCL: resistor "r_uniroyal_0603waf4701t5e" value "4.7k" { placement_hint { near: "U2" priority: hard } }
+    notes "" {
+      "BME280: temperature, humidity, pressure on I2C."
+      "I2C address 0x76 (SDO tied low, CSB high)."
+      "4.7k pull-ups for 400 kHz I2C at 3.3V."
+    }
+  }
+
+  connect U_LDO.vout -> U2.vdd
+  connect U_LDO.vout -> U2.vddio
+  connect U_LDO.gnd -> U2.gnd_1
+  connect U_LDO.gnd -> U2.gnd_7
+  connect U2.vdd -> C_SENS.p1
+  connect U2.gnd_1 -> C_SENS.p2
+
+  // I2C mode selection: CSB -> VDDIO, SDO -> GND (addr 0x76)
+  connect U2.csb -> U_LDO.vout
+  connect U2.sdo -> U_LDO.gnd
+
+  // I2C bus (nRF52840 TWIM on any GPIO: P0.06 = SDA, P0.08 = SCL)
+  connect U1.p0_06 -> U2.sda as "I2C_SDA"
+  connect U1.p0_08 -> U2.scl as "I2C_SCL"
+  connect U1.p0_06 -> R_I2C_SDA.p1
+  connect R_I2C_SDA.p2 -> U_LDO.vout
+  connect U1.p0_08 -> R_I2C_SCL.p1
+  connect R_I2C_SCL.p2 -> U_LDO.vout
+
+  // ---- SWD Debug Header -------------------------------------------------
+  group "SWD DEBUG" color "#ff7f00" {
+    component J_SWD: connector "header_1x5" value "SWD Header" { placement_hint { edge: left priority: hard } }
+    notes "" {
+      "Pin 1: VTref (VDD_NRF), 2: SWDIO (AC24), 3: SWDCLK (AA24),"
+      "4: GND, 5: nRESET (P0.18, AC13)."
+    }
+  }
+
+  connect U1.vdd -> J_SWD.p1
+  connect U1.swdio -> J_SWD.p2 as "SWDIO"
+  connect U1.swdclk -> J_SWD.p3 as "SWDCLK"
+  connect U1.vss -> J_SWD.p4
+  connect U1.reset -> J_SWD.p5
+
+  // ---- Power Rail Declaration -------------------------------------------
+  power "+3V3" 3.3v {
+    U_LDO.vout
+    U2.vdd
+  }
+
+  power "VDD_NRF" 3.3v {
+    U1.vdd
+  }
+
+  power "GND" 0v {
+    U_LDO.gnd
+    U1.vss
+    U2.gnd_1
+  }
+}
