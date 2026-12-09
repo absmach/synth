@@ -267,11 +267,13 @@ fn member_nets<'a>(
 
 /// Ampacity check. Code: `E-SYNTH-DRC-015`.
 ///
-/// For every `netclass` that declares a `current`, the routed width of each
-/// member net must reach the IPC-2221 width for that current over the layer's
-/// copper thickness (the board stackup's when one is available, else 1 oz).
-/// Only classes that declare a current are checked, so this never fires on a
-/// design that has not asked for it.
+/// Every net that carries a known current must be routed at least the
+/// IPC-2221 width for that current over the layer's copper thickness (the
+/// board stackup's when one is available, else 1 oz). The current is the one
+/// its `netclass` declares, or else the one the parts on the board draw
+/// through the rail ([`synth_ir::current::rail_currents`]): so a rail is
+/// judged by what it feeds without the design having to say. A rail flooded as
+/// a `plane` carries its current in the plane, so its tracks are not judged.
 #[must_use]
 pub fn check_ampacity(
     board: &Board,
@@ -281,45 +283,64 @@ pub fn check_ampacity(
 ) -> Vec<Violation> {
     #[allow(clippy::cast_precision_loss)] // milli-degrees → degrees
     let delta_t_c = profile.ampacity_delta_t_milli_c as f64 / 1000.0;
+    let drawn = synth_ir::current::rail_currents(board);
     let mut violations = Vec::new();
-    for class in &board.netclasses {
-        let Some(current) = class.current else {
+    for net in &board.nets {
+        let class = net
+            .netclass
+            .as_deref()
+            .and_then(|name| board.netclasses.iter().find(|class| class.name == name));
+        if class.is_some_and(|class| class.plane) {
+            continue;
+        }
+        let (current_ua, why, fix) = match class.and_then(|class| class.current) {
+            Some(current) => (current.0, String::new(), String::new()),
+            None => match drawn.get(&net.id) {
+                #[allow(clippy::cast_possible_truncation)] // mA → µA, far below i64::MAX
+                Some(rail) => (
+                    (rail.ma * 1000.0).round() as i64,
+                    format!(" for {}", rail.described()),
+                    format!(
+                        "; give it a netclass with `current {:.2}A` so it is routed that wide",
+                        rail.ma / 1000.0
+                    ),
+                ),
+                None => continue,
+            },
+        };
+        let Some((layer, width_nm)) = dominant_routing(routing, net.id) else {
             continue;
         };
-        for net in member_nets(board, class) {
-            let Some((layer, width_nm)) = dominant_routing(routing, net.id) else {
-                continue;
-            };
-            let thickness_nm = stackup
-                .and_then(|s| s.geometry(layer))
-                .map_or_else(|| mm_to_nm(0.035), |g| g.copper_thickness.0);
-            let required_nm = required_width_nm(current.0, thickness_nm, delta_t_c);
-            if width_nm >= required_nm {
-                continue;
-            }
-            violations.push(Violation {
-                code: "E-SYNTH-DRC-015".to_string(),
-                message: format!(
-                    "net `{}` is routed {:.3} mm wide on {}; carrying {:.2} A needs \
-                     about {:.3} mm at a {} C rise",
-                    net.name,
-                    nm_to_mm(width_nm),
-                    layer.name(),
-                    current.to_amps(),
-                    nm_to_mm(required_nm),
-                    delta_t_c,
-                ),
-                witness: segments_for_net(routing, net.id),
-                nets: vec![net.id],
-                components: Vec::new(),
-                pos_mm: routing
-                    .segments
-                    .iter()
-                    .find(|s| s.net == net.id)
-                    .map(|s| (nm_to_mm(s.start.x_nm), nm_to_mm(s.start.y_nm))),
-                suggested_override: None,
-            });
+        let thickness_nm = stackup
+            .and_then(|s| s.geometry(layer))
+            .map_or_else(|| mm_to_nm(0.035), |g| g.copper_thickness.0);
+        let required_nm = required_width_nm(current_ua, thickness_nm, delta_t_c);
+        if width_nm >= required_nm {
+            continue;
         }
+        #[allow(clippy::cast_precision_loss)] // µA → A
+        let amps = current_ua as f64 / 1e6;
+        violations.push(Violation {
+            code: "E-SYNTH-DRC-015".to_string(),
+            message: format!(
+                "net `{}` is routed {:.3} mm wide on {}; carrying {amps:.2} A{why} needs \
+                 about {:.3} mm at a {} C rise{fix}",
+                net.name,
+                nm_to_mm(width_nm),
+                layer.name(),
+                nm_to_mm(required_nm),
+                delta_t_c,
+            ),
+            witness: segments_for_net(routing, net.id),
+            nets: vec![net.id],
+            components: Vec::new(),
+            pos_mm: routing
+                .segments
+                .iter()
+                .find(|s| s.net == net.id)
+                .map(|s| (nm_to_mm(s.start.x_nm), nm_to_mm(s.start.y_nm))),
+            suggested_override: None,
+        });
     }
     violations
 }

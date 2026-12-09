@@ -20,6 +20,7 @@
 
 pub mod board;
 pub mod clusters;
+pub mod current;
 pub mod diff_pairs;
 pub mod imports;
 pub mod lower;

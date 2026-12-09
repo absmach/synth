@@ -918,6 +918,103 @@ mod tests {
         );
     }
 
+    /// A rail is judged by what its parts draw through it, without the design
+    /// declaring a current; a plane carries its own.
+    #[test]
+    fn a_rail_is_as_wide_as_what_its_parts_draw_needs() {
+        let source = r#"board "drawn" { layers 2
+            component J1: connector "micro_usb_b"
+            component U1: regulator "ams1117_3v3"
+            component U2: mcu "stm32f103c8"
+            component U3: mcu "stm32g030f6p6"
+            net "+5V" { J1.vbus U1.vin }
+            net "+3V3" { U1.vout U2.vdd U3.vdd }
+            net "GND" { J1.gnd U1.gnd U2.vss U3.vss }
+        }"#;
+        let board = board_from_source(source);
+        let rail = board
+            .nets
+            .iter()
+            .find(|net| net.name == "+3V3")
+            .expect("+3V3")
+            .id;
+        let routed = |width_nm: i64| Routing {
+            segments: vec![straight(rail, width_nm, 0, 5_000_000)],
+            ..Routing::default()
+        };
+        let profile = ManufacturerProfile::jlc_standard();
+        let thin = super::signal_integrity::check_ampacity(
+            &board,
+            &routed(synth_geometry::mm_to_nm(0.03)),
+            &profile,
+            None,
+        );
+        assert_eq!(thin.len(), 1, "{thin:?}");
+        assert_eq!(thin[0].code, "E-SYNTH-DRC-015");
+        assert!(
+            thin[0]
+                .message
+                .contains("carrying 0.25 A for U2 150 mA, U3 100 mA"),
+            "{}",
+            thin[0].message
+        );
+        assert!(
+            super::signal_integrity::check_ampacity(
+                &board,
+                &routed(synth_geometry::mm_to_nm(0.25)),
+                &profile,
+                None
+            )
+            .is_empty(),
+            "0.25 mm carries 250 mA"
+        );
+
+        let mut planed = board.clone();
+        planed
+            .nets
+            .iter_mut()
+            .find(|net| net.id == rail)
+            .expect("rail")
+            .netclass = Some("P".into());
+        let mut plane = planed
+            .netclasses
+            .first()
+            .cloned()
+            .unwrap_or_else(|| synth_ir::NetClass {
+                name: String::new(),
+                trace_width: None,
+                clearance: None,
+                color: None,
+                impedance: None,
+                current: None,
+                via_diameter: None,
+                via_drill: None,
+                plane: false,
+                max_length: None,
+                max_skew: None,
+                edge_rate: None,
+                layers: Vec::new(),
+                voltage: None,
+                protected: None,
+                target_length: None,
+                length_reference: None,
+                source_span: synth_diagnostics::Span::new(0, 0),
+            });
+        plane.name = "P".into();
+        plane.plane = true;
+        planed.netclasses.push(plane);
+        assert!(
+            super::signal_integrity::check_ampacity(
+                &planed,
+                &routed(synth_geometry::mm_to_nm(0.03)),
+                &profile,
+                None
+            )
+            .is_empty(),
+            "a plane carries the rail's current"
+        );
+    }
+
     #[test]
     fn a_single_ended_netclass_impedance_is_checked_against_the_route() {
         let mut board = board_with_controlled_pair();
