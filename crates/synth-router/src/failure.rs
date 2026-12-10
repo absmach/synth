@@ -247,6 +247,7 @@ impl std::error::Error for RouterFailure {}
 /// The install hints name the thing that is actually missing, because
 /// "install the router" is useless to someone whose FreeRouting install is
 /// complete but whose JAR path points at a deleted file.
+#[allow(clippy::too_many_lines)] // one arm per engine/reason pair
 fn default_remediation(engine: RouterEngine, reason: RouterFailureReason) -> String {
     match reason {
         RouterFailureReason::NotInstalled => match engine {
