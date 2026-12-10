@@ -4,7 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use synth_registry::qualify::{FootprintFacts, ModelFacts, PadFacts, PadSide, SymbolFacts};
+use synth_registry::qualify::{
+    FootprintFacts, ModelFacts, NameLookup, PadFacts, PadSide, SymbolFacts,
+};
 
 use crate::kicad_footprint_loader::{self, MODEL_DIR, PadCopperLayers};
 
@@ -158,6 +160,10 @@ impl FootprintFacts for InstalledKicad {
         }))
     }
 
+    fn footprint_lookup(&self, lib_id: &str) -> Option<NameLookup> {
+        kicad_footprint_loader::footprint_lookup(lib_id)
+    }
+
     fn pads(&self, lib_id: &str) -> Option<Vec<PadFacts>> {
         Some(
             kicad_footprint_loader::pads(lib_id)?
@@ -181,6 +187,10 @@ impl SymbolFacts for InstalledKicad {
 
     fn pin_names(&self, lib_id: &str) -> Option<BTreeMap<String, BTreeSet<String>>> {
         synth_registry::kicad_pin_names(lib_id)
+    }
+
+    fn symbol_lookup(&self, lib_id: &str) -> Option<NameLookup> {
+        synth_registry::kicad_symbol_lookup(lib_id)
     }
 }
 

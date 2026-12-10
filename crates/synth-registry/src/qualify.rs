@@ -59,8 +59,89 @@ pub enum ModelFacts {
     NoFootprint,
 }
 
+/// Whether an installed KiCad library has a name a part refers to.
+///
+/// `None` from a lookup means the source cannot tell (the library is not
+/// installed): that stays an unknown. `Absent` is a fact about the installed
+/// library, and the commonest way a part made up from memory goes wrong: a
+/// plausible `LM1117-3.3` where KiCad ships `LM1117DT-3.3`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NameLookup {
+    Found,
+    /// The library is installed and has no such name; the names it has that
+    /// come closest, best first, so the finding says what to write instead.
+    Absent {
+        nearest: Vec<String>,
+    },
+}
+
+/// Up to `count` of `candidates` closest to `wanted`, best first: the ones a
+/// person would recognise as the same name misremembered or cut short. Case
+/// and punctuation are ignored. A candidate counts when it is within half the
+/// wanted name's length of it, or holds the whole of it (`SOT-223` in
+/// `SOT-223-3_TabPin2`); anything else is no suggestion at all. A name that
+/// begins the other, the same part with or without a suffix, comes first.
+#[must_use]
+pub fn nearest_names(wanted: &str, candidates: &[String], count: usize) -> Vec<String> {
+    let squash = |text: &str| -> Vec<char> {
+        text.chars()
+            .filter(char::is_ascii_alphanumeric)
+            .map(|c| c.to_ascii_lowercase())
+            .collect()
+    };
+    let target = squash(wanted);
+    let limit = target.len().div_ceil(2).max(2);
+    let holds = |name: &[char]| {
+        target.len() >= 4
+            && name
+                .windows(target.len())
+                .any(|part| part == target.as_slice())
+    };
+    let begins = |name: &[char]| {
+        name.len().min(target.len()) >= 4 && (name.starts_with(&target) || target.starts_with(name))
+    };
+    let mut scored: Vec<(bool, usize, &String)> = candidates
+        .iter()
+        .filter_map(|name| {
+            let squashed = squash(name);
+            let distance = edit_distance(&target, &squashed);
+            (distance <= limit || holds(&squashed)).then_some((!begins(&squashed), distance, name))
+        })
+        .collect();
+    scored.sort();
+    scored
+        .into_iter()
+        .take(count)
+        .map(|(_, _, name)| name.clone())
+        .collect()
+}
+
+fn edit_distance(a: &[char], b: &[char]) -> usize {
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.iter().enumerate() {
+        let mut diagonal = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let above = row[j + 1];
+            row[j + 1] = if ca == cb {
+                diagonal
+            } else {
+                1 + diagonal.min(above).min(row[j])
+            };
+            diagonal = above;
+        }
+    }
+    row[b.len()]
+}
+
 pub trait FootprintFacts {
     fn pads(&self, lib_id: &str) -> Option<Vec<PadFacts>>;
+
+    /// Whether the footprint library has `lib_id`, or `None` when this source
+    /// cannot tell.
+    fn footprint_lookup(&self, _lib_id: &str) -> Option<NameLookup> {
+        None
+    }
 
     /// The footprint's 3D model, or `None` when this source cannot tell.
     fn model(&self, _lib_id: &str) -> Option<ModelFacts> {
@@ -70,6 +151,12 @@ pub trait FootprintFacts {
 
 pub trait SymbolFacts {
     fn pin_numbers(&self, lib_id: &str) -> Option<BTreeSet<String>>;
+
+    /// Whether the symbol library has `lib_id`, or `None` when this source
+    /// cannot tell.
+    fn symbol_lookup(&self, _lib_id: &str) -> Option<NameLookup> {
+        None
+    }
 
     /// The symbol's pin names per pad number, when the source can read them.
     fn pin_names(&self, _lib_id: &str) -> Option<BTreeMap<String, BTreeSet<String>>> {
@@ -148,13 +235,15 @@ pub struct Finding {
 ///   part is forced to connect a pin the manufacturer says must float
 /// - `012` copper pads sit on the back layer on a top-side part
 /// - `013` a pin carries no pad number at all
+/// - `018` the footprint the part names is not in the installed library, so
+///   whatever copper the board would get for it is made up
 ///
 /// [`NON_STRUCTURAL_BLOCKING`] carries the blocking codes deliberately left
 /// out, with the reason. Between them the two lists must cover every blocking
 /// code the engine emits; `every_blocking_code_is_classified` enforces that,
 /// because the omission of `013` from an earlier version of this list was
 /// invisible until a reviewer read it.
-pub const STRUCTURAL_CODES: [&str; 8] = [
+pub const STRUCTURAL_CODES: [&str; 9] = [
     "E-SYNTH-QUAL-001",
     "E-SYNTH-QUAL-002",
     "E-SYNTH-QUAL-003",
@@ -163,6 +252,7 @@ pub const STRUCTURAL_CODES: [&str; 8] = [
     "E-SYNTH-QUAL-011",
     "E-SYNTH-QUAL-012",
     "E-SYNTH-QUAL-013",
+    "E-SYNTH-QUAL-018",
 ];
 
 /// Blocking codes that are deliberately not structural, and why.
@@ -182,12 +272,17 @@ pub const STRUCTURAL_CODES: [&str; 8] = [
 /// does not know yet, so refusing a fab submission on a spelling suspicion
 /// blames the wrong thing; the registry qualifier reports it per part, and
 /// extending the table or correcting the name clears it.
-pub const NON_STRUCTURAL_BLOCKING: [&str; 5] = [
+///
+/// `019` is a symbol the installed library does not have. The exported
+/// schematic draws a plain box for it, which touches no copper; what it costs
+/// is every check against the symbol's pins, and the part is blocked for that.
+pub const NON_STRUCTURAL_BLOCKING: [&str; 6] = [
     "E-SYNTH-QUAL-006",
     "E-SYNTH-QUAL-007",
     "E-SYNTH-QUAL-008",
     "E-SYNTH-QUAL-015",
     "E-SYNTH-QUAL-017",
+    "E-SYNTH-QUAL-019",
 ];
 
 impl Finding {
@@ -430,6 +525,7 @@ pub fn qualify_part(
         .and_then(|lib_id| footprints.pads(lib_id));
 
     let checks = vec![
+        check_kicad_names(part, pads.is_some(), footprints, symbols),
         check_pin_numbering(part),
         check_pin_pad_coverage(part, pads.as_deref()),
         check_pad_pin_coverage(part, pads.as_deref()),
@@ -446,6 +542,31 @@ pub fn qualify_part(
         ),
         check_provenance(part),
     ];
+
+    // A name the library does not have leaves the checks that read it
+    // unknown; say why, rather than "install KiCad".
+    let mut checks = checks;
+    let absent: Vec<String> = checks[0]
+        .findings
+        .iter()
+        .filter(|f| matches!(f.code.as_str(), "E-SYNTH-QUAL-018" | "E-SYNTH-QUAL-019"))
+        .filter_map(|f| f.found.split('`').nth(1).map(str::to_string))
+        .collect();
+    for check in checks.iter_mut().skip(1) {
+        if check.status != CheckStatus::Unknown {
+            continue;
+        }
+        if let Some(id) = absent.iter().find(|id| {
+            check
+                .unknown_reason
+                .as_deref()
+                .is_some_and(|r| r.contains(id.as_str()))
+        }) {
+            check.unknown_reason = Some(format!(
+                "`{id}` is not in the installed KiCad library (see kicad_names)"
+            ));
+        }
+    }
 
     let status = if checks.iter().any(|c| c.status == CheckStatus::Fail) {
         CheckStatus::Fail
@@ -470,6 +591,91 @@ pub fn qualify_part(
         status,
         checks,
     }
+}
+
+/// Whether the symbol and footprint the part names exist in the installed
+/// KiCad libraries.
+///
+/// Without this a name that resolves to nothing turns every check against the
+/// libraries into `unknown`, which reads as "KiCad is not installed" when the
+/// truth is that the part refers to something KiCad does not ship.
+fn check_kicad_names(
+    part: &Part,
+    footprint_read: bool,
+    footprints: &dyn FootprintFacts,
+    symbols: &dyn SymbolFacts,
+) -> Check {
+    const NAME: &str = "kicad_names";
+    // A name the same source has just read exists, whether or not that source
+    // can also search its library.
+    let found = |read: bool| read.then_some(NameLookup::Found);
+    let named = [
+        (
+            part.kicad_footprint.as_deref(),
+            "footprint",
+            part.kicad_footprint
+                .as_deref()
+                .and_then(|id| footprints.footprint_lookup(id))
+                .or_else(|| found(footprint_read)),
+        ),
+        (
+            part.kicad_symbol.as_deref(),
+            "symbol",
+            part.kicad_symbol.as_deref().and_then(|id| {
+                symbols
+                    .symbol_lookup(id)
+                    .or_else(|| found(symbols.pin_numbers(id).is_some()))
+            }),
+        ),
+    ];
+    if named.iter().all(|(id, ..)| id.is_none()) {
+        return Check::not_applicable(NAME, "part names no KiCad symbol or footprint");
+    }
+    let mut findings = Vec::new();
+    let mut unknown = Vec::new();
+    for (lib_id, what, lookup) in named {
+        let Some(lib_id) = lib_id else { continue };
+        match lookup {
+            Some(NameLookup::Found) => {}
+            Some(NameLookup::Absent { nearest }) => {
+                let library = lib_id.split_once(':').map_or(lib_id, |(lib, _)| lib);
+                let message = format!("the KiCad {what} the part names does not exist");
+                let expected = format!("a {what} that KiCad's `{library}` library has");
+                let found = if nearest.is_empty() {
+                    format!("`{lib_id}` is not there, and nothing there is close to it")
+                } else {
+                    format!(
+                        "`{lib_id}` is not there; the closest it has: {}",
+                        nearest
+                            .iter()
+                            .map(|n| format!("`{n}`"))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    )
+                };
+                findings.push(if what == "footprint" {
+                    Finding::blocking("E-SYNTH-QUAL-018", message, expected, found)
+                } else {
+                    Finding::blocking("E-SYNTH-QUAL-019", message, expected, found)
+                });
+            }
+            None => unknown.push(format!(
+                "could not look `{lib_id}` up; install KiCad's {what} library or set {}",
+                if what == "footprint" {
+                    "KICAD_FOOTPRINT_DIR"
+                } else {
+                    "KICAD_SYMBOL_DIR"
+                }
+            )),
+        }
+    }
+    if !findings.is_empty() {
+        return Check::from_findings(NAME, findings);
+    }
+    if !unknown.is_empty() {
+        return Check::unknown(NAME, unknown.join("; "));
+    }
+    Check::pass(NAME)
 }
 
 /// Whether the part's footprint has a 3D model a render can load.
@@ -817,7 +1023,12 @@ fn check_symbol_pin_coverage(part: &Part, symbols: &dyn SymbolFacts) -> Check {
             "part declares no kicad_symbol; the exporter synthesizes the symbol, so there is no external pin map to disagree with",
         );
     };
-    let Some(symbol_pins) = symbols.pin_numbers(lib_id) else {
+    // A symbol that exists and has no pins (a fiducial, a mounting hole) is
+    // read as none at all; the lookup tells the two apart.
+    let symbol_pins = symbols
+        .pin_numbers(lib_id)
+        .or_else(|| (symbols.symbol_lookup(lib_id) == Some(NameLookup::Found)).then(BTreeSet::new));
+    let Some(symbol_pins) = symbol_pins else {
         return Check::unknown(
             NAME,
             format!("symbol `{lib_id}` could not be read; install KiCad or set KICAD_SYMBOL_DIR"),
@@ -1699,6 +1910,165 @@ mod tests {
         let q = qualify_part(&part, &two_pads(), &two_pin_symbol());
         let codes: Vec<&str> = q.structural_defects().map(|f| f.code.as_str()).collect();
         assert!(codes.contains(&"E-SYNTH-QUAL-011"), "{:#?}", q.checks);
+    }
+
+    /// A library that knows its own names, for the name checks.
+    struct Library {
+        footprints: Vec<String>,
+        symbols: Vec<String>,
+    }
+
+    impl Library {
+        fn lookup(names: &[String], lib_id: &str) -> NameLookup {
+            let (_, name) = lib_id.split_once(':').unwrap();
+            if names.iter().any(|n| n == name) {
+                NameLookup::Found
+            } else {
+                NameLookup::Absent {
+                    nearest: nearest_names(name, names, 3)
+                        .into_iter()
+                        .map(|n| format!("Lib:{n}"))
+                        .collect(),
+                }
+            }
+        }
+    }
+
+    impl FootprintFacts for Library {
+        fn pads(&self, lib_id: &str) -> Option<Vec<PadFacts>> {
+            (Self::lookup(&self.footprints, lib_id) == NameLookup::Found).then(|| two_pads().0)
+        }
+        fn footprint_lookup(&self, lib_id: &str) -> Option<NameLookup> {
+            Some(Self::lookup(&self.footprints, lib_id))
+        }
+    }
+
+    impl SymbolFacts for Library {
+        fn pin_numbers(&self, lib_id: &str) -> Option<BTreeSet<String>> {
+            (Self::lookup(&self.symbols, lib_id) == NameLookup::Found).then(|| two_pin_symbol().0)
+        }
+        fn symbol_lookup(&self, lib_id: &str) -> Option<NameLookup> {
+            Some(Self::lookup(&self.symbols, lib_id))
+        }
+    }
+
+    fn library() -> Library {
+        Library {
+            footprints: vec!["SOT-223-3_TabPin2".into(), "SUBJECT".into()],
+            symbols: vec![
+                "LM1117DT-3.3".into(),
+                "LM1117LD-3.3".into(),
+                "SUBJECT".into(),
+            ],
+        }
+    }
+
+    fn names_check(q: &PartQualification) -> &Check {
+        q.checks.iter().find(|c| c.name == "kicad_names").unwrap()
+    }
+
+    #[test]
+    fn names_the_installed_library_has_pass() {
+        let part = part_with(vec![pin("a", "1"), pin("b", "2")]);
+        let q = qualify_part(&part, &library(), &library());
+        assert_eq!(names_check(&q).status, CheckStatus::Pass);
+        assert_eq!(q.status, CheckStatus::Pass, "{:#?}", q.checks);
+    }
+
+    /// The commonest made-up part: a plausible name KiCad does not ship. It
+    /// used to leave every library check `unknown`, as if KiCad were missing.
+    #[test]
+    fn a_symbol_the_library_does_not_have_blocks_and_names_the_real_ones() {
+        let mut part = part_with(vec![pin("a", "1"), pin("b", "2")]);
+        part.kicad_symbol = Some("Lib:LM1117-3.3".into());
+        let q = qualify_part(&part, &library(), &library());
+        let check = names_check(&q);
+        assert_eq!(check.status, CheckStatus::Fail);
+        let finding = &check.findings[0];
+        assert_eq!(finding.code, "E-SYNTH-QUAL-019");
+        assert!(
+            finding.found.contains("`Lib:LM1117-3.3` is not there"),
+            "{}",
+            finding.found
+        );
+        assert!(
+            finding
+                .found
+                .contains("`Lib:LM1117DT-3.3`, `Lib:LM1117LD-3.3`"),
+            "{}",
+            finding.found
+        );
+        assert_eq!(q.status, CheckStatus::Fail);
+        // The schematic draws a box for it; the copper is not in question.
+        assert!(!q.has_structural_defect());
+    }
+
+    /// A footprint that is not in the library means the board's copper for
+    /// the part is made up, so it refuses fabrication like a wrong pin map.
+    #[test]
+    fn a_footprint_the_library_does_not_have_is_structural() {
+        let mut part = part_with(vec![pin("a", "1"), pin("b", "2")]);
+        part.kicad_footprint = Some("Lib:SOT-223".into());
+        let q = qualify_part(&part, &library(), &library());
+        let finding = &names_check(&q).findings[0];
+        assert_eq!(finding.code, "E-SYNTH-QUAL-018");
+        assert!(
+            finding.found.contains("`Lib:SOT-223-3_TabPin2`"),
+            "{}",
+            finding.found
+        );
+        assert!(q.has_structural_defect());
+    }
+
+    #[test]
+    fn checks_that_need_a_missing_name_say_so_not_install_kicad() {
+        let mut part = part_with(vec![pin("a", "1"), pin("b", "2")]);
+        part.kicad_symbol = Some("Lib:LM1117-3.3".into());
+        let q = qualify_part(&part, &library(), &library());
+        let symbol = q
+            .checks
+            .iter()
+            .find(|c| c.name == "symbol_pin_coverage")
+            .unwrap();
+        assert_eq!(
+            symbol.unknown_reason.as_deref(),
+            Some("`Lib:LM1117-3.3` is not in the installed KiCad library (see kicad_names)")
+        );
+    }
+
+    #[test]
+    fn a_name_far_from_everything_suggests_nothing() {
+        let mut part = part_with(vec![pin("a", "1"), pin("b", "2")]);
+        part.kicad_footprint = Some("Lib:Completely_Different_Package".into());
+        let q = qualify_part(&part, &library(), &library());
+        assert!(
+            names_check(&q).findings[0]
+                .found
+                .contains("nothing there is close to it")
+        );
+    }
+
+    /// Without the libraries installed nothing can be said either way.
+    #[test]
+    fn names_stay_unknown_without_the_libraries() {
+        let part = part_with(vec![pin("a", "1"), pin("b", "2")]);
+        let q = qualify_part(&part, &NoFacts, &NoFacts);
+        assert_eq!(names_check(&q).status, CheckStatus::Unknown);
+    }
+
+    #[test]
+    fn the_nearest_names_ignore_case_and_punctuation() {
+        let names: Vec<String> = ["LM1117DT-3.3", "lm1117mp_3v3", "AMS1117-3.3", "LM317"]
+            .map(String::from)
+            .to_vec();
+        assert_eq!(
+            nearest_names("LM1117-3.3", &names, 2),
+            ["AMS1117-3.3", "LM1117DT-3.3"]
+        );
+        assert!(nearest_names("XYZ", &names, 3).is_empty());
+        // The same part without its suffix comes before a closer spelling.
+        let opamps: Vec<String> = ["MCP6002-xP", "MCP6022"].map(String::from).to_vec();
+        assert_eq!(nearest_names("MCP6022-x_DIP", &opamps, 1), ["MCP6022"]);
     }
 
     #[test]
