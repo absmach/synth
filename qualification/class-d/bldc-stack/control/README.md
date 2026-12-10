@@ -1,6 +1,6 @@
 # BLDC stack: control board (Class D)
 
-Control board of the two-board BLDC set for SYN-408 (the pair does not share standoffs yet): an STM32G030K8 controller with six PWM gate-drive outputs, Hall inputs, ADC sensing and an RS-485 port, powered from the 12 V rail through an LMR38010 3.3 V buck. It has six copper layers, 64 x 36 mm on the JLCPCB process. The prompt to reproduce it is in [`PROMPT.md`](PROMPT.md); the cross-board pin mapping that ties it to its partner is `../interboard_mappings.json`.
+Control board of the two-board BLDC set for SYN-408 (the same 90 x 66 mm outline as the power board, on four shared corner standoffs): an STM32G030K8 controller with six PWM gate-drive outputs, Hall inputs, ADC sensing and an RS-485 port, powered from the 12 V rail through an LMR38010 3.3 V buck. It has six copper layers, 90 x 66 mm on the JLCPCB process. The prompt to reproduce it is in [`PROMPT.md`](PROMPT.md); the cross-board pin mapping that ties it to its partner is `../interboard_mappings.json`.
 
 The board is **not fabricated, not powered and not hardware-tested**. It is routed with `kicad-routing-tools` and the router reports connected, DRC-clean, 0 open nets, 0 blocking violations. It is not qualified: signal-integrity, thermal and EMC reviews have not been done, and the board is not fabricated.
 
@@ -10,7 +10,7 @@ The board is **not fabricated, not powered and not hardware-tested**. It is rout
 - The 12 V nets use a dedicated `RAIL12` net class (0.3 mm clearance), set from the voltage-derived rule.
 - Placement used `SYNTH_PLACE_REPLACE=1` inside the declared outline.
 
-- Known gaps: the mounting holes are one per corner of each outline, so the two boards (90 x 66 and 64 x 36 mm) have different hole spans and do not share standoffs yet; the overcurrent comparator is not latched, so firmware must latch FAULT_N; the TIM1 dead time (DTG = 45, 703 ns) exists only in the notes because the repo has no firmware; the IR2101 needs VIH 3.0 V min and the MCU drives 3.3 V; the silkscreen still reports overlap warnings.
+- Known gaps: the two boards are the same 90 x 66 mm outline and share the four corner M2.5 standoffs (11 mm); a notch at x 8-38, y 0-18 clears the power board's 12.5 mm bulk caps; J_B2B is the header on this board's bottom at 88.23,21.57; the overcurrent comparator is not latched, so firmware must latch FAULT_N; the TIM1 dead time (DTG = 45, 703 ns) exists only in the notes because the repo has no firmware; the IR2101 needs VIH 3.0 V min and the MCU drives 3.3 V; the silkscreen still reports overlap warnings.
 - Simulated with ngspice (not a full-board simulation): gate dead time, bootstrap hold-up, overcurrent trip range (11.9 to 13.8 A), and the 12 V buck ripple (open-loop switched model at 0.65 A: 1.12 A p-p inductor ripple, 8.0 mV output ripple, matching the hand calculation; no loop or transient simulation).
 
 ## Reproducing the route
