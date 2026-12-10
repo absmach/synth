@@ -1834,6 +1834,39 @@ fn design_rules(profile: &synth_drc::ManufacturerProfile, board: &Board) -> Stri
             );
         }
     }
+    // A rail whose class says nothing of its current is routed at the width
+    // the current its parts draw through it needs (`E-SYNTH-DRC-015`): the
+    // router draws a net at a matching rule's `opt` width. The floor stays the
+    // process minimum, so a track may still neck down into a fine-pitch pad.
+    // Only a rail that needs more than KiCad's 0.2 mm default gets a rule.
+    let floor = synth_geometry::nm_to_mm(profile.min_trace_width_nm);
+    for (id, rail) in synth_ir::current::rail_currents(board) {
+        let Some(net) = board.net(id) else {
+            continue;
+        };
+        let class = net
+            .netclass
+            .as_deref()
+            .and_then(|name| board.netclasses.iter().find(|class| class.name == name));
+        if class.is_some_and(|class| {
+            class.plane || class.current.is_some() || class.trace_width.is_some()
+        }) {
+            continue;
+        }
+        #[allow(clippy::cast_possible_truncation)] // mA → µA, far below i64::MAX
+        let width = synth_geometry::nm_to_mm(synth_drc::current_width_nm(
+            board,
+            (rail.ma * 1000.0).round() as i64,
+        ));
+        if width <= 0.2 + 1e-9 {
+            continue;
+        }
+        let name = net.name.replace('\'', "");
+        let _ = writeln!(
+            rules,
+            "(rule \"net {name} current\"\n  (constraint track_width (min {floor}mm) (opt {width:.3}mm))\n  (condition \"A.NetName == '{name}'\"))"
+        );
+    }
     // A corridor keepout declares nets whose copper must pass through it
     // (`keepout NAME { … allow "NET", … }`). KiCad keepout restrictions are
     // net-blind — `(tracks not_allowed)` would forbid the corridor's own
@@ -3118,6 +3151,63 @@ mod tests {
     /// from the project file: they go in as custom rules, from the profile the
     /// board's manufacturer resolves to. An NPTH hole is an edge to KiCad, so it
     /// gets its own rule at the profile's hole-to-copper figure.
+    /// A rail with no declared current is routed at the width the current its
+    /// parts draw needs: six microcontrollers on 3.3 V draw 0.9 A, which needs
+    /// more than KiCad's 0.2 mm default. A rail whose parts draw little gets no
+    /// rule, nor does one whose class states its current.
+    #[test]
+    fn a_rail_is_routed_at_the_width_its_parts_draw_needs() {
+        let source = |class: &str| {
+            format!(
+                r#"board "b" {{
+                    layers 2
+                    {class}
+                    component J1: connector "micro_usb_b"
+                    component U1: regulator "ams1117_3v3"
+                    component U2: mcu "stm32f103c8"
+                    component U3: mcu "stm32f103c8"
+                    component U4: mcu "stm32f103c8"
+                    component U5: mcu "stm32f103c8"
+                    component U6: mcu "stm32f103c8"
+                    component U7: mcu "stm32f103c8"
+                    net "+5V" {{ J1.vbus U1.vin }}
+                    net "+3V3" {{ U1.vout U2.vdd U3.vdd U4.vdd U5.vdd U6.vdd U7.vdd }}
+                    net "GND" {{ J1.gnd U1.gnd U2.vss U3.vss U4.vss U5.vss U6.vss U7.vss }}
+                }}"#
+            )
+        };
+        let board = board_from(&source(""));
+        let rules = design_rules(&manufacturer_profile(&board), &board);
+        let needed = synth_geometry::nm_to_mm(synth_drc::current_width_nm(&board, 900_000));
+        assert!(needed > 0.2, "0.9 A needs {needed} mm");
+        for rail in ["+3V3", "+5V"] {
+            assert!(
+                rules.contains(&format!(
+                    "(rule \"net {rail} current\"\n  (constraint track_width (min 0.127mm) (opt {needed:.3}mm))\n  (condition \"A.NetName == '{rail}'\"))"
+                )),
+                "{rail}: {rules}"
+            );
+        }
+        assert!(!rules.contains("net GND current"), "{rules}");
+
+        let declared = board_from(
+            &source(r#"netclass "P" { current 2A }"#)
+                .replace(r#"net "+3V3" {"#, r#"net "+3V3" class "P" {"#),
+        );
+        let rail = declared
+            .nets
+            .iter()
+            .find(|net| net.name == "+3V3")
+            .expect("+3V3");
+        assert_eq!(rail.netclass.as_deref(), Some("P"));
+        assert_eq!(rail.endpoints.len(), 7);
+        let rules = design_rules(&manufacturer_profile(&declared), &declared);
+        assert!(
+            !rules.contains("net +3V3 current"),
+            "the class says: {rules}"
+        );
+    }
+
     #[test]
     fn custom_rules_come_from_the_profile_not_from_literals() {
         let profile = synth_drc::ManufacturerProfile::from_toml_str(
