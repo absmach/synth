@@ -7,15 +7,19 @@ This directory contains developer tooling for fixtures, registry maintenance, an
 ## Routing Engine Setup (`setup-routing-engines.sh`)
 
 Installs the external routers Synth drives — the pinned FreeRouting JAR, a
-KiCadRoutingTools checkout with a Python that imports `pcbnew`, and the pinned
-FastRoute binary for this platform. No root, no `--break-system-packages`:
-KRT's Python dependencies go into a virtualenv layered over KiCad's
-interpreter. Idempotent, so it is safe to re-run.
+KiCadRoutingTools checkout with a Python that imports `pcbnew`, the pinned
+FastRoute binary for this platform, Oxitrace built from its pinned commit
+(it publishes no releases yet), and a Trouting checkout. No root, no
+`--break-system-packages`: KRT's and Trouting's Python dependencies go into
+virtualenvs layered over a KiCad-capable interpreter. Idempotent, so it is
+safe to re-run.
 
 ```bash
-scripts/setup-routing-engines.sh                 # all three engines
+scripts/setup-routing-engines.sh                 # all five engines
 scripts/setup-routing-engines.sh --check         # report only, change nothing
 scripts/setup-routing-engines.sh --fastroute-only
+scripts/setup-routing-engines.sh --oxitrace-only
+scripts/setup-routing-engines.sh --trouting-only
 scripts/setup-routing-engines.sh --krt-dir /opt/KiCadRoutingTools
 ```
 
@@ -28,9 +32,18 @@ version is replaced rather than kept, and the binary's GPLv3 `LICENSE` and
 process; it is never linked or vendored). A platform with no prebuilt binary is
 reported, not guessed at.
 
+Oxitrace is cloned at a pinned commit into
+`$XDG_DATA_HOME/synth/oxitrace-src/` and built with Cargo; the resulting
+`oxt` binary is installed to `$XDG_DATA_HOME/synth/oxitrace/oxt`, the
+location `resolve_oxitrace` searches before `PATH`. A binary whose source
+checkout has moved off the pin is rebuilt rather than kept. Trouting is
+cloned at its pinned tag into `$XDG_DATA_HOME/synth/trouting/`, the location
+`resolve_trouting_repo` searches.
+
 It prints the `SYNTH_FREEROUTING_JAR`, `SYNTH_FREEROUTING_PYTHON`,
-`KICAD_ROUTING_TOOLS_REPO` and `SYNTH_FASTROUTE_BIN` exports to set; `synth
-routers` then reports what is usable. See `docs/kicad-workflows.md`.
+`KICAD_ROUTING_TOOLS_REPO`, `SYNTH_FASTROUTE_BIN`, `SYNTH_OXITRACE_BIN` and
+`SYNTH_TROUTING_REPO` exports to set; `synth routers` then reports what is
+usable. See `docs/kicad-workflows.md` and `docs/autorouters.md`.
 
 ---
 

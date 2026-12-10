@@ -322,3 +322,73 @@ fn a_netclass_impedance_target_satisfies_the_rf_feed_check() {
         "a class without an impedance target does not: {diags:?}"
     );
 }
+
+/// A board whose `RF50` class declares a 50 ohm target and `current`, over a
+/// 0.1 mm er 4.3 prepreg that makes the 50 ohm trace 0.146 mm wide.
+fn rf_class_with_current(current: &str) -> String {
+    format!(
+        r#"board "b" {{
+  layers 4
+  stackup {{
+    copper 0.035mm
+    insulator 0.1mm er 4.3
+    copper 0.035mm
+    insulator 1.0mm er 4.4
+    copper 0.035mm
+    insulator 0.1mm er 4.3
+    copper 0.035mm
+  }}
+  netclass "RF50" {{ impedance 50ohm current {current} }}
+  component U1: antenna "ant_chip_2g4"
+  component C1: capacitor "c_generic_0402" value "1pF"
+  connect U1.feed -> C1.p1 as "RF_FEED" class "RF50"
+}}"#
+    )
+}
+
+/// absmach/synth#571 review: a class that declares both an impedance target
+/// and a current must not be routed at the impedance width when that width
+/// cannot carry the current. 1 A needs about 0.30 mm on 1 oz at a 10 C rise;
+/// the 50 ohm trace is 0.146 mm, so no single width meets both.
+#[test]
+fn an_impedance_width_too_narrow_for_the_declared_current_is_an_error() {
+    let diags = diagnostics_of(&rf_class_with_current("1A"), "rf_current.synth");
+    let found = with_code(&diags, "E-SYNTH-NETCLASS-002");
+    assert_eq!(found.len(), 1, "{diags:#?}");
+    assert_eq!(found[0].severity, Severity::Error);
+    assert!(found[0].title.contains("RF50"), "{}", found[0].title);
+}
+
+/// A current the 50 ohm width already carries is no conflict.
+#[test]
+fn an_impedance_width_that_carries_the_declared_current_is_not_reported() {
+    let diags = diagnostics_of(&rf_class_with_current("100mA"), "rf_current.synth");
+    assert!(
+        with_code(&diags, "E-SYNTH-NETCLASS-002").is_empty(),
+        "{diags:#?}"
+    );
+}
+
+/// absmach/synth#571 review: whether a netclass impedance target is reachable
+/// depends on the board's manufacturer floor. The 50 ohm trace here is
+/// 0.1456 mm: JLC's 0.127 mm floor allows it, PCBWay's 0.15 mm does not, so
+/// only the PCBWay board reports the target as unreachable.
+#[test]
+fn a_target_only_a_narrower_fab_reaches_is_unreachable_on_the_boards_own_fab() {
+    let source = |manufacturer: &str| {
+        rf_class_with_current("10mA").replace(
+            "  layers 4\n",
+            &format!("  layers 4\n  manufacturer \"{manufacturer}\"\n"),
+        )
+    };
+    let jlc = diagnostics_of(&source("jlcpcb"), "rf_jlc.synth");
+    assert!(
+        with_code(&jlc, "E-SYNTH-IMPEDANCE-002").is_empty(),
+        "{jlc:#?}"
+    );
+    let pcbway = diagnostics_of(&source("pcbway"), "rf_pcbway.synth");
+    assert!(
+        !with_code(&pcbway, "E-SYNTH-IMPEDANCE-002").is_empty(),
+        "{pcbway:#?}"
+    );
+}

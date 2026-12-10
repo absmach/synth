@@ -59,14 +59,17 @@
 #![forbid(unsafe_code)]
 #![allow(clippy::cast_possible_wrap, clippy::similar_names)]
 
+pub mod assembly;
 pub mod dfm;
 mod emc;
 mod geometry;
 pub mod kicad_cli;
 pub mod pcb_read;
+pub mod plane_split;
 mod profile;
 mod rules;
 mod signal_integrity;
+pub mod thermal_relief;
 pub mod voltage_clearance;
 /// The IPC-2221 width a `current` needs. Re-exported so the exporter can size
 /// a high-current net's trace for the router.
@@ -76,6 +79,9 @@ pub use signal_integrity::{
     return_path_medium_net_names,
 };
 pub use signal_integrity::{RETURN_VIA_CLEARANCE_NM, return_via_window_nm};
+/// The widths a netclass's `impedance` target and declared `current` need,
+/// shared by the exporter and `E-SYNTH-NETCLASS-002`.
+pub use signal_integrity::{class_ampacity_width_nm, class_impedance_width_nm, current_width_nm};
 
 use serde::{Deserialize, Serialize};
 use synth_geometry::Point;
@@ -98,6 +104,18 @@ pub struct SuggestedOverride {
     pub delta_x_mm: f64,
     pub delta_y_mm: f64,
     pub rotation_deg: u32,
+}
+
+/// The findings of a rule that reads the routed `.kicad_pcb`.
+///
+/// A DRC [`Violation`] carries no info level — an `E-` code blocks a release
+/// and a `W-` code advises — so a rule that skipped part of the board cannot
+/// say so through the violation list. The skipped cases are returned as
+/// `notes` instead: the CLI prints them, and nothing reads them as a pass.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Findings {
+    pub violations: Vec<Violation>,
+    pub notes: Vec<String>,
 }
 
 /// One DRC violation. Carries the stable diagnostic code, a
@@ -349,6 +367,16 @@ fn evaluate(
 mod tests {
     use super::*;
     use synth_ir::Board;
+
+    /// A wire that carries a signal: neither ground nor a DC rail, which the
+    /// return-path check leaves alone (a USB socket's VBUS is a rail even
+    /// when it is not named).
+    fn is_signal(board: &Board, net: &synth_ir::Net) -> bool {
+        !super::signal_integrity::net_name_or_pin_is_ground(board, net)
+            && !synth_ir::infer_power_domains(board)
+                .get(net.id)
+                .is_some_and(synth_ir::PowerDomainKind::is_rail)
+    }
 
     fn board_from_source(source: &str) -> Board {
         let file = "ground.synth".to_string();
@@ -891,6 +919,103 @@ mod tests {
         );
     }
 
+    /// A rail is judged by what its parts draw through it, without the design
+    /// declaring a current; a plane carries its own.
+    #[test]
+    fn a_rail_is_as_wide_as_what_its_parts_draw_needs() {
+        let source = r#"board "drawn" { layers 2
+            component J1: connector "micro_usb_b"
+            component U1: regulator "ams1117_3v3"
+            component U2: mcu "stm32f103c8"
+            component U3: mcu "stm32g030f6p6"
+            net "+5V" { J1.vbus U1.vin }
+            net "+3V3" { U1.vout U2.vdd U3.vdd }
+            net "GND" { J1.gnd U1.gnd U2.vss U3.vss }
+        }"#;
+        let board = board_from_source(source);
+        let rail = board
+            .nets
+            .iter()
+            .find(|net| net.name == "+3V3")
+            .expect("+3V3")
+            .id;
+        let routed = |width_nm: i64| Routing {
+            segments: vec![straight(rail, width_nm, 0, 5_000_000)],
+            ..Routing::default()
+        };
+        let profile = ManufacturerProfile::jlc_standard();
+        let thin = super::signal_integrity::check_ampacity(
+            &board,
+            &routed(synth_geometry::mm_to_nm(0.03)),
+            &profile,
+            None,
+        );
+        assert_eq!(thin.len(), 1, "{thin:?}");
+        assert_eq!(thin[0].code, "E-SYNTH-DRC-015");
+        assert!(
+            thin[0]
+                .message
+                .contains("carrying 0.25 A for U2 150 mA, U3 100 mA"),
+            "{}",
+            thin[0].message
+        );
+        assert!(
+            super::signal_integrity::check_ampacity(
+                &board,
+                &routed(synth_geometry::mm_to_nm(0.25)),
+                &profile,
+                None
+            )
+            .is_empty(),
+            "0.25 mm carries 250 mA"
+        );
+
+        let mut planed = board.clone();
+        planed
+            .nets
+            .iter_mut()
+            .find(|net| net.id == rail)
+            .expect("rail")
+            .netclass = Some("P".into());
+        let mut plane = planed
+            .netclasses
+            .first()
+            .cloned()
+            .unwrap_or_else(|| synth_ir::NetClass {
+                name: String::new(),
+                trace_width: None,
+                clearance: None,
+                color: None,
+                impedance: None,
+                current: None,
+                via_diameter: None,
+                via_drill: None,
+                plane: false,
+                max_length: None,
+                max_skew: None,
+                edge_rate: None,
+                layers: Vec::new(),
+                voltage: None,
+                protected: None,
+                target_length: None,
+                length_reference: None,
+                source_span: synth_diagnostics::Span::new(0, 0),
+            });
+        plane.name = "P".into();
+        plane.plane = true;
+        planed.netclasses.push(plane);
+        assert!(
+            super::signal_integrity::check_ampacity(
+                &planed,
+                &routed(synth_geometry::mm_to_nm(0.03)),
+                &profile,
+                None
+            )
+            .is_empty(),
+            "a plane carries the rail's current"
+        );
+    }
+
     #[test]
     fn a_single_ended_netclass_impedance_is_checked_against_the_route() {
         let mut board = board_with_controlled_pair();
@@ -1075,7 +1200,7 @@ mod tests {
         let signal = board
             .nets
             .iter()
-            .find(|net| !super::signal_integrity::net_name_or_pin_is_ground(&board, net))
+            .find(|net| is_signal(&board, net))
             .expect("env_logger must have a signal net")
             .id;
 
@@ -1123,7 +1248,7 @@ mod tests {
         let signal = board
             .nets
             .iter()
-            .find(|net| !super::signal_integrity::net_name_or_pin_is_ground(&board, net))
+            .find(|net| is_signal(&board, net))
             .expect("env_logger must have a signal net")
             .id;
         let class = |edge_rate| synth_ir::NetClass {
@@ -1204,7 +1329,7 @@ mod tests {
             .nets
             .iter()
             .enumerate()
-            .filter(|(_, net)| !super::signal_integrity::net_name_or_pin_is_ground(&board, net))
+            .filter(|(_, net)| is_signal(&board, net))
             .map(|(index, _)| index)
             .take(2)
             .collect();
@@ -1359,7 +1484,7 @@ mod tests {
         let signal = board
             .nets
             .iter()
-            .find(|net| !super::signal_integrity::net_name_or_pin_is_ground(&board, net))
+            .find(|net| is_signal(&board, net))
             .expect("env_logger must have a signal net")
             .id;
         let via = |net: NetId, x: i64| synth_pcb::Via {

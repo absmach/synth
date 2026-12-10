@@ -18,15 +18,19 @@
 
 #![forbid(unsafe_code)]
 
+pub mod basic_parts;
 pub mod board;
 pub mod clusters;
+pub mod current;
 pub mod diff_pairs;
 pub mod imports;
+mod jlc_basic_passives;
 pub mod lower;
 pub mod modules;
 pub mod multiboard;
 pub mod power_domains;
 pub mod procurement;
+pub mod tolerance;
 pub mod units;
 
 #[cfg(test)]

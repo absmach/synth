@@ -302,7 +302,7 @@ REPORT=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --report) REPORT="$2"; shift 2 ;;
-    --ses-output|--stats|--passes|--threads|--jar|--java|--repo|--python|--escalation|--fab-tier|--fab-overrides|--same-net-pad-clearance|--copper-to-edge-clearance-um|--time-limit-s)
+    --ses-output|--stats|--passes|--threads|--jar|--java|--binary|--engine-name|--repo|--python|--escalation|--fab-tier|--fab-overrides|--same-net-pad-clearance|--copper-to-edge-clearance-um|--time-limit-s)
       shift 2
       ;;
     --*) shift ;;
@@ -567,6 +567,159 @@ fn a_clean_route_that_validates_reports_routed() {
         assert_eq!(report.state, RouteState::ReviewRequired);
         assert!(!report.is_fabrication_ready());
     }
+}
+
+/// Make a scratch file executable, for stub engines.
+#[cfg(unix)]
+fn make_executable(path: &Path) {
+    use std::os::unix::fs::PermissionsExt as _;
+    let mut permissions = std::fs::metadata(path).expect("stat").permissions();
+    permissions.set_mode(0o755);
+    std::fs::set_permissions(path, permissions).expect("chmod");
+}
+
+/// A request for `engine`, shaped like [`request_for`] but engine-parameterised.
+fn request_for_engine(scratch: &Scratch, engine: RouterEngine, tools: ToolPaths) -> RouteRequest {
+    let board = scratch.write("demo.kicad_pcb", PARTIAL_BOARD);
+    let mut request = RouteRequest::new(&board, &scratch.path, engine);
+    request.tools = tools;
+    request.stem = "demo".to_string();
+    request.limits = RouterLimits::default().with_wall_clock(120);
+    request.policy = FabricationPolicy::default();
+    request.input_hash = "test-input-hash".to_string();
+    request.profile_name = "jlc-standard".to_string();
+    request.preserve_baseline().expect("baseline preserved");
+    request
+}
+
+#[test]
+fn an_oxitrace_route_that_validates_reports_routed() {
+    let scratch = Scratch::new("oxitrace");
+    let router = StubRouter::new("oxitrace_router", Behaviour::Write(ROUTED_BOARD));
+    let (jar, java) = stub_engine_files(&scratch);
+    let oxt = scratch.write("bin/oxt", "#!/bin/sh\necho 'oxt 0.1.0-stub'\n");
+    make_executable(&oxt);
+    let mut tools = router.activate(&jar, &java);
+    tools.oxitrace_bin = Some(oxt);
+
+    let request = request_for_engine(&scratch, RouterEngine::Oxitrace, tools);
+    let report = synth_router::route(&request);
+
+    assert_eq!(report.engine, RouterEngine::Oxitrace);
+    assert_eq!(
+        report.provenance.engine_version.as_deref(),
+        Some("oxt 0.1.0-stub"),
+        "the binary's own version line has to reach provenance"
+    );
+    let command = report.provenance.command.join(" ");
+    assert!(command.contains("--binary"), "{command}");
+    assert!(command.contains("--engine-name oxitrace"), "{command}");
+    assert!(
+        !command.contains("--fastroute"),
+        "no FastRoute switch may reach Oxitrace: {command}"
+    );
+    assert!(report.provenance.settings.contains_key("deterministic"));
+    assert!(
+        report
+            .provenance
+            .settings
+            .contains_key("copper_to_edge_clearance_um")
+    );
+    assert_eq!(report.statistics.segments, 1);
+    assert_eq!(report.statistics.open_nets, 0);
+    assert_board(&scratch.file("demo.kicad_pcb"), ROUTED_BOARD);
+    assert_board(&scratch.file("demo.synth.kicad_pcb"), PARTIAL_BOARD);
+    if kicad_cli_available() {
+        assert_eq!(report.state, RouteState::Routed, "{:?}", report.validation);
+    } else {
+        assert_eq!(report.state, RouteState::ReviewRequired);
+    }
+}
+
+/// A Trouting stand-in: a Python-shaped script answering `--version` and the
+/// capability import probe, and writing `board` (or nothing) to its `-o` path.
+fn trouting_stub(scratch: &Scratch, board: Option<&str>) -> PathBuf {
+    let write = board.map_or_else(
+        || "exit 0\n".to_string(),
+        |board| {
+            format!(
+                "cat > \"$OUT\" <<'STUB_BOARD_EOF'\n{}\nSTUB_BOARD_EOF\nexit 0\n",
+                board.trim_end()
+            )
+        },
+    );
+    let script = scratch.write(
+        "bin/trouting-python",
+        &format!(
+            "#!/bin/sh\n\
+             if [ \"$1\" = \"-c\" ]; then exit 0; fi\n\
+             if [ \"$1\" = \"--version\" ]; then echo \"Python 3.12.0-stub\"; exit 0; fi\n\
+             OUT=\"\"\n\
+             PREV=\"\"\n\
+             for a in \"$@\"; do if [ \"$PREV\" = \"-o\" ]; then OUT=\"$a\"; fi; PREV=\"$a\"; done\n\
+             {write}"
+        ),
+    );
+    make_executable(&script);
+    script
+}
+
+/// Tool locations pointing at a Trouting checkout holding only its entry point.
+fn trouting_tools(scratch: &Scratch, python: PathBuf) -> ToolPaths {
+    scratch.write("trouting/trouting.py", "# stub entry point\n");
+    ToolPaths {
+        trouting_repo: Some(scratch.file("trouting")),
+        trouting_python: Some(python),
+        ..ToolPaths::default()
+    }
+}
+
+#[test]
+fn a_trouting_route_that_validates_reports_routed() {
+    let scratch = Scratch::new("trouting");
+    let python = trouting_stub(&scratch, Some(ROUTED_BOARD));
+    let tools = trouting_tools(&scratch, python);
+
+    let request = request_for_engine(&scratch, RouterEngine::Trouting, tools);
+    let report = synth_router::route(&request);
+
+    assert_eq!(report.engine, RouterEngine::Trouting);
+    let command = report.provenance.command.join(" ");
+    assert!(command.contains("--no-suggest"), "{command}");
+    assert!(command.contains("--jobs"), "{command}");
+    assert!(command.contains("--max-minutes"), "{command}");
+    assert!(report.provenance.settings.contains_key("jobs"));
+    assert_eq!(report.statistics.segments, 1);
+    assert_eq!(report.statistics.open_nets, 0);
+    assert_board(&scratch.file("demo.kicad_pcb"), ROUTED_BOARD);
+    assert_board(&scratch.file("demo.synth.kicad_pcb"), PARTIAL_BOARD);
+    assert!(
+        !scratch.file("demo.trouting.kicad_pcb").exists(),
+        "the candidate is renamed into place, not left behind"
+    );
+    if kicad_cli_available() {
+        assert_eq!(report.state, RouteState::Routed, "{:?}", report.validation);
+    } else {
+        assert_eq!(report.state, RouteState::ReviewRequired);
+    }
+}
+
+#[test]
+fn a_trouting_run_that_writes_no_board_is_a_failure_not_routed() {
+    // Trouting exits 0 with its best-effort board; exiting 0 with *no* board
+    // is the silent failure the adapter must refuse.
+    let scratch = Scratch::new("trouting_silent");
+    let python = trouting_stub(&scratch, None);
+    let tools = trouting_tools(&scratch, python);
+
+    let request = request_for_engine(&scratch, RouterEngine::Trouting, tools);
+    let report = synth_router::route(&request);
+
+    assert_eq!(report.engine, RouterEngine::Trouting);
+    assert_ne!(report.state, RouteState::Routed);
+    let failure = report.failure.expect("a boardless run is a failure");
+    assert_eq!(failure.reason, synth_router::RouterFailureReason::NoOutput);
+    assert_board(&scratch.file("demo.kicad_pcb"), PARTIAL_BOARD);
 }
 
 #[test]

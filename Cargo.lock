@@ -2388,6 +2388,7 @@ dependencies = [
  "synth-registry",
  "tempfile",
  "thiserror 2.0.21",
+ "toml",
  "uuid",
 ]
 

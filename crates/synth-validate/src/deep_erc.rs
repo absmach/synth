@@ -17,6 +17,7 @@
 //! the rule declines to fire rather than guessing.
 
 use std::collections::{BTreeMap, BTreeSet};
+use synth_ir::current::{is_protection_part, max_current_is_a_rating, part_supplies_a_rail};
 
 use synth_diagnostics::{Diagnostic, DiagnosticBuilder, Location, Severity};
 use synth_ir::{Board, ComponentId, NetId, PinId};
@@ -236,61 +237,6 @@ fn divider_output_v(board: &Board, domains: &Domains, net: NetId, rail_v: f64) -
         return None;
     }
     Some(rail_v * bottom / (top + bottom))
-}
-
-/// True when `part` is a protection device — a TVS/ESD diode, a varistor, a
-/// fuse, or a reverse-polarity / ideal-diode path.
-///
-/// A protection device passes surge current rather than drawing steady
-/// current, so it is not a load (see [`PowerBudgetRule`]) and is what
-/// satisfies the connector-protection rule ([`net_has_protection`]).
-/// Whether a rail member's `max_current_ma` is a rating rather than a draw, so
-/// [`PowerBudgetRule`] must not count it as load on the rail.
-///
-/// - A protection device's figure is its clamping/surge rating: a TVS on a rail
-///   idles at microamps and only conducts during a surge. Counting it charges
-///   the regulator a full amp for a part that draws nothing, and the "fix" for
-///   a failing budget would be to drop the protection.
-/// - A connector's figure is its contact rating: a header idles at nothing, and
-///   an off-board load behind it is unknown to the compiler. Counting it charged
-///   an 800 mA LDO 3 A for an SWD header (`header_1x5`) whose VTref pin sits on
-///   the 3.3 V rail.
-/// - A zener's figure is its rating too: as a clamp on a signal or a rail it
-///   idles at leakage. Counting it charged a power hub's 3.3 V rail 150 mA for
-///   every sense-line clamp.
-fn max_current_is_a_rating(part: &synth_registry::Part) -> bool {
-    is_protection_part(part) || part.kind.eq_ignore_ascii_case("connector") || is_zener_part(part)
-}
-
-/// Whether a part is a zener diode, judged from its id and description the way
-/// [`is_protection_part`] judges protection parts.
-fn is_zener_part(part: &synth_registry::Part) -> bool {
-    part.kind.eq_ignore_ascii_case("diode")
-        && format!(
-            "{} {}",
-            part.id.as_str(),
-            part.description.as_deref().unwrap_or("")
-        )
-        .to_ascii_lowercase()
-        .contains("zener")
-}
-
-fn is_protection_part(part: &synth_registry::Part) -> bool {
-    let hay = format!(
-        "{} {} {}",
-        part.id.as_str(),
-        part.kind,
-        part.description.as_deref().unwrap_or("")
-    )
-    .to_ascii_lowercase();
-    part.kind.eq_ignore_ascii_case("protection")
-        || hay.contains("esd")
-        || hay.contains("tvs")
-        || hay.contains("varistor")
-        || hay.contains("fuse")
-        || hay.contains("reverse")
-        || hay.contains("schottky")
-        || hay.contains("ideal diode")
 }
 
 /// True when any component on `net` belongs to a protection family —
@@ -769,6 +715,176 @@ impl ErcRule for OperatingEnvelopeRule {
     }
 }
 
+/// The pin `E-SYNTH-POWER-009` judges on a part that makes a supply: the first
+/// power input that is not ground. `018` leaves its wire alone so that a chip
+/// with its own regulator is not reported twice for one wire.
+fn regulator_input(part: &Part) -> Option<(usize, &synth_registry::Pin)> {
+    if !part
+        .pins
+        .iter()
+        .any(|p| p.electrical_type == ElectricalType::PowerOutput)
+    {
+        return None;
+    }
+    part.pins.iter().enumerate().find(|(_, p)| {
+        p.electrical_type == ElectricalType::PowerInput
+            && !matches!(
+                p.name.to_ascii_lowercase().as_str(),
+                "gnd" | "vss" | "vssa" | "ground"
+            )
+    })
+}
+
+// -----------------------------------------------------------------------------
+// E-SYNTH-POWER-018 — a chip's supply outside its operating range
+// -----------------------------------------------------------------------------
+
+/// A chip powered from a rail outside the range its registry entry declares:
+/// above it, it is damaged; below it, it does not start. `009` asks this of a
+/// regulator's input and `012` of connectors, diodes and transistors; nothing
+/// asked it of the chips themselves, so a USB VBUS wired straight to a 3.3 V
+/// microcontroller passed.
+pub(crate) struct ChipSupplyRangeRule;
+
+impl ChipSupplyRangeRule {
+    /// The kinds other rules judge, and parts that have no supply of their own.
+    fn in_scope(part: &Part) -> bool {
+        !matches!(
+            part.kind.to_ascii_lowercase().as_str(),
+            "regulator"
+                | "connector"
+                | "diode"
+                | "transistor"
+                | "mosfet"
+                | "resistor"
+                | "capacitor"
+                | "inductor"
+                | "ferrite"
+                | "fuse"
+                | "crystal"
+                | "oscillator"
+                | "led"
+                | "switch"
+                | "battery"
+                | "testpoint"
+                | "mechanical"
+        )
+    }
+
+    /// What is wrong with a chip's supplies, given each power pin and its
+    /// rail: `(pin, rail, limit, too_high)`.
+    ///
+    /// Too high is judged pin by pin, against the pin's own maximum when it
+    /// has one (the nRF52840's `vbus` is made for 5 V) and the chip's
+    /// otherwise. Too low is judged on the chip's highest supply: a chip
+    /// starts when its main supply is in range, and its I/O, logic or core
+    /// pins (an MPU6050's `vlogic` at 1.8 V) may sit lower.
+    fn outside<'p>(
+        part: &Part,
+        supplies: &[(&'p synth_registry::Pin, f64)],
+    ) -> Option<(&'p synth_registry::Pin, f64, f64, bool)> {
+        let conditions = part.operating_conditions.as_ref();
+        for &(pin, rail_v) in supplies {
+            if let Some(max_v) = pin
+                .voltage_max_v
+                .or_else(|| conditions.and_then(|oc| oc.max_voltage_v))
+                && rail_v > max_v + 1e-6
+            {
+                return Some((pin, rail_v, max_v, true));
+            }
+        }
+        let min_v = conditions.and_then(|oc| oc.min_voltage_v)?;
+        let &(pin, rail_v) = supplies.iter().max_by(|a, b| a.1.total_cmp(&b.1))?;
+        (rail_v < min_v - 1e-6).then_some((pin, rail_v, min_v, false))
+    }
+}
+
+impl ErcRule for ChipSupplyRangeRule {
+    fn code(&self) -> &'static str {
+        "E-SYNTH-POWER-018"
+    }
+
+    fn category(&self) -> ErcCategory {
+        ErcCategory::Power
+    }
+
+    fn check(&self, board: &Board, file: &str) -> Vec<Diagnostic> {
+        let domains = domains(board);
+        let mut out = Vec::new();
+        for component in &board.components {
+            let Some(part) = component.part.as_ref() else {
+                continue;
+            };
+            if component.dnp || !Self::in_scope(part) {
+                continue;
+            }
+            // The wire 009 judges, through any pin on it: one report per wire.
+            let judged = regulator_input(part)
+                .and_then(|(idx, _)| pin_net(board, component.id, PinId(idx as u32)));
+            let supplies: Vec<_> = part
+                .pins
+                .iter()
+                .enumerate()
+                .filter(|(_, pin)| pin.electrical_type == ElectricalType::PowerInput)
+                .filter_map(|(idx, pin)| {
+                    let net = pin_net(board, component.id, PinId(idx as u32))?;
+                    if judged == Some(net) || !is_rail_net(&domains, net) {
+                        return None;
+                    }
+                    Some((pin, net_voltage(&domains, net)?, net))
+                })
+                .collect();
+            let rails: Vec<_> = supplies.iter().map(|&(pin, v, _)| (pin, v)).collect();
+            let Some((pin, rail_v, limit_v, too_high)) = Self::outside(part, &rails) else {
+                continue;
+            };
+            let net = supplies
+                .iter()
+                .find(|(p, _, _)| std::ptr::eq(*p, pin))
+                .map(|&(_, _, net)| net)
+                .expect("the pin judged is one of the supplies");
+            let net_name = board.net(net).map_or("?", |n| n.name.as_str());
+            let (summary, direction, effect) = if too_high {
+                (
+                    "chip supply above its maximum",
+                    "above the",
+                    "it would be damaged",
+                )
+            } else {
+                (
+                    "chip supply below its minimum",
+                    "below the",
+                    "it would not start",
+                )
+            };
+            let mut b = DiagnosticBuilder::new(self.code(), Severity::Error, summary)
+                .location(Location::from_span(file.to_string(), component.source_span))
+                .expected(format!(
+                    "{} to be supplied {} {limit_v:.2}V or {}",
+                    component.describe_pin(&pin.name),
+                    if too_high { "at" } else { "with at least" },
+                    if too_high { "less" } else { "more" },
+                ))
+                .found(format!(
+                    "net `{net_name}` gives {} {rail_v:.2}V",
+                    component.describe_pin(&pin.name)
+                ))
+                .message(format!(
+                    "{} gets {rail_v:.2}V on `{}`, {direction} {limit_v:.2}V its datasheet allows, so {effect}; \
+                     supply it from a rail inside its range, through a regulator if need be",
+                    component.describe(),
+                    pin.name
+                ))
+                .explanation_url(format!("synth.docs/diagnostics/{}", self.code()));
+            b = b.entity(synth_diagnostics::EntityRef::Component {
+                id: component.refdes.clone(),
+            });
+            out.push(b.build());
+        }
+        out
+    }
+}
+
 // -----------------------------------------------------------------------------
 // E-SYNTH-POWER-009 — regulator input outside its operating range
 // -----------------------------------------------------------------------------
@@ -796,23 +912,7 @@ impl ErcRule for RegulatorInputRangeRule {
             let Some(conditions) = part.operating_conditions.as_ref() else {
                 continue;
             };
-            // Has an output pin but no input range to check? skip.
-            let has_output = part
-                .pins
-                .iter()
-                .any(|p| p.electrical_type == ElectricalType::PowerOutput);
-            if !has_output {
-                continue;
-            }
-            // Input pin: the first non-ground power-input.
-            let input = part.pins.iter().enumerate().find(|(_, p)| {
-                p.electrical_type == ElectricalType::PowerInput
-                    && !matches!(
-                        p.name.to_ascii_lowercase().as_str(),
-                        "gnd" | "vss" | "vssa" | "ground"
-                    )
-            });
-            let Some((idx, pin)) = input else {
+            let Some((idx, pin)) = regulator_input(part) else {
                 continue;
             };
             let Some(net) = pin_net(board, component.id, PinId(idx as u32)) else {
@@ -887,38 +987,6 @@ impl PowerBudgetRule {
             headroom_pct: config.power_budget_headroom_pct,
         }
     }
-}
-
-/// Whether this part supplies a rail other components may draw from, so that
-/// `max_current_ma` is a budget to spend rather than a draw to count.
-///
-/// The field means opposite things depending on the part: on a regulator or a
-/// charger it is what the device can deliver, and on everything else it is
-/// what the device itself consumes. [`PowerBudgetRule`] read it as a budget
-/// for any part that had one and a `power_output` pin somewhere. Correcting
-/// the CH340G's `v3` to match the stock symbol therefore made it a 20 mA
-/// regulator -- that pin is its internal LDO's decoupling tap, there to be
-/// decoupled rather than loaded -- and
-/// `pass__power_004_sufficient_decoupling` reported two overruns on a board
-/// that is fine.
-fn part_supplies_a_rail(part: &synth_registry::Part) -> bool {
-    let Some(oc) = part.operating_conditions.as_ref() else {
-        return false;
-    };
-    let Some(_max_ma) = oc.max_current_ma else {
-        return false;
-    };
-    // An explicit answer wins over inference.
-    if let Some(budget) = oc.power_budget
-        && !budget
-    {
-        return false;
-    }
-    // Otherwise a part supplies a rail when it has a power_output pin,
-    // preserving the previous generic behaviour for any supply kind.
-    part.pins
-        .iter()
-        .any(|p| p.electrical_type == synth_registry::ElectricalType::PowerOutput)
 }
 
 impl ErcRule for PowerBudgetRule {

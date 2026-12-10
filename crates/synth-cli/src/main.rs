@@ -242,11 +242,13 @@ enum Command {
         autoroute: bool,
         /// External router that generates the copper. `kicad-routing-tools`
         /// (default) needs an installed checkout; `freerouting` uses the
-        /// managed JAR and `fastroute` the managed Java-free binary. A
-        /// missing engine is a capability error, never a silent fallback.
+        /// managed JAR, `fastroute` and `oxitrace` the managed Java-free
+        /// binaries, and `trouting` an installed checkout. A missing engine
+        /// is a capability error, never a silent fallback. See
+        /// docs/autorouters.md.
         #[arg(long, value_enum, default_value_t = ExternalRouter::KicadRoutingTools)]
         router: ExternalRouter,
-        /// FreeRouting JAR. Defaults to tools/freerouting/freerouting-2.4.1.jar.
+        /// FreeRouting JAR. Defaults to tools/freerouting/freerouting-2.6.0.jar.
         #[arg(long, value_name = "JAR")]
         freerouting_jar: Option<PathBuf>,
         /// Java executable used for FreeRouting. Defaults to the bundled
@@ -257,6 +259,18 @@ enum Command {
         /// SYNTH_FASTROUTE_BIN or `fastroute` on PATH.
         #[arg(long, value_name = "BIN")]
         fastroute_binary: Option<PathBuf>,
+        /// Oxitrace binary (`oxt`, the Rust FreeRouting port). Defaults to
+        /// SYNTH_OXITRACE_BIN or `oxt` on PATH.
+        #[arg(long, value_name = "BIN")]
+        oxitrace_binary: Option<PathBuf>,
+        /// Trouting checkout, required with `--router trouting`. Defaults to
+        /// SYNTH_TROUTING_REPO or the setup script's install location.
+        #[arg(long, value_name = "DIR")]
+        trouting_repo: Option<PathBuf>,
+        /// Python interpreter for Trouting (imports pcbnew plus numpy,
+        /// scipy, shapely, Pillow). Defaults to SYNTH_TROUTING_PYTHON.
+        #[arg(long, value_name = "PYTHON")]
+        trouting_python: Option<PathBuf>,
         /// KiCadRoutingTools checkout, required with `--router kicad-routing-tools`.
         #[arg(long, value_name = "DIR")]
         kicad_routing_tools_repo: Option<PathBuf>,
@@ -427,11 +441,12 @@ enum Command {
         #[arg(long, value_name = "DIR")]
         registry: Option<PathBuf>,
 
-        /// External router to use. FreeRouting is the managed default;
-        /// `kicad-routing-tools` requires an installed checkout.
+        /// External router to use. `kicad-routing-tools` (default) requires
+        /// an installed checkout; `freerouting`, `fastroute`, `oxitrace` and
+        /// `trouting` are the alternatives. See docs/autorouters.md.
         #[arg(long, value_enum, default_value_t = ExternalRouter::KicadRoutingTools)]
         router: ExternalRouter,
-        /// FreeRouting JAR. Defaults to tools/freerouting/freerouting-2.4.1.jar.
+        /// FreeRouting JAR. Defaults to tools/freerouting/freerouting-2.6.0.jar.
         #[arg(long, value_name = "JAR")]
         freerouting_jar: Option<PathBuf>,
         /// Java executable used for FreeRouting. Defaults to the bundled
@@ -442,6 +457,18 @@ enum Command {
         /// SYNTH_FASTROUTE_BIN or `fastroute` on PATH.
         #[arg(long, value_name = "BIN")]
         fastroute_binary: Option<PathBuf>,
+        /// Oxitrace binary (`oxt`, the Rust FreeRouting port). Defaults to
+        /// SYNTH_OXITRACE_BIN or `oxt` on PATH.
+        #[arg(long, value_name = "BIN")]
+        oxitrace_binary: Option<PathBuf>,
+        /// Trouting checkout, required with `--router trouting`. Defaults to
+        /// SYNTH_TROUTING_REPO or the setup script's install location.
+        #[arg(long, value_name = "DIR")]
+        trouting_repo: Option<PathBuf>,
+        /// Python interpreter for Trouting (imports pcbnew plus numpy,
+        /// scipy, shapely, Pillow). Defaults to SYNTH_TROUTING_PYTHON.
+        #[arg(long, value_name = "PYTHON")]
+        trouting_python: Option<PathBuf>,
         /// KiCadRoutingTools checkout, required with
         /// `--router kicad-routing-tools`.
         #[arg(long, value_name = "DIR")]
@@ -489,6 +516,26 @@ enum Command {
         pretty: bool,
     },
 
+    /// Read a routed `.kicad_pcb` and check it as an assembly house would:
+    /// that each part which only fits one way round shows that way on its
+    /// silkscreen, and, given the placement file, that every row puts its
+    /// part on its pads, on its side, at its angle. Prints each part and
+    /// every finding as JSON, and exits with the validation error code when
+    /// there is a finding. See docs/assembly.md.
+    Assembly {
+        /// Path to the `.kicad_pcb` file.
+        board: PathBuf,
+        /// The placement (pick-and-place, CPL) file the assembler gets.
+        #[arg(long, value_name = "FILE")]
+        placement: Option<PathBuf>,
+        /// Reviewed placement correction rules in JSON format, as given to
+        /// `export-kicad --corrections`.
+        #[arg(long, value_name = "FILE")]
+        corrections: Option<PathBuf>,
+        #[arg(long)]
+        pretty: bool,
+    },
+
     /// Route a design and report the independent physical checks: topology
     /// against the baseline the router was given, connectivity re-derived
     /// from copper, and `kicad-cli pcb drc` with zones refilled.
@@ -504,11 +551,12 @@ enum Command {
         #[arg(long, value_name = "DIR")]
         registry: Option<PathBuf>,
 
-        /// External router to use. FreeRouting is the managed default;
-        /// `kicad-routing-tools` requires an installed checkout.
+        /// External router to use. `kicad-routing-tools` (default) requires
+        /// an installed checkout; `freerouting`, `fastroute`, `oxitrace` and
+        /// `trouting` are the alternatives. See docs/autorouters.md.
         #[arg(long, value_enum, default_value_t = ExternalRouter::KicadRoutingTools)]
         router: ExternalRouter,
-        /// FreeRouting JAR. Defaults to tools/freerouting/freerouting-2.4.1.jar.
+        /// FreeRouting JAR. Defaults to tools/freerouting/freerouting-2.6.0.jar.
         #[arg(long, value_name = "JAR")]
         freerouting_jar: Option<PathBuf>,
         /// Java executable used for FreeRouting. Defaults to the bundled
@@ -519,6 +567,18 @@ enum Command {
         /// SYNTH_FASTROUTE_BIN or `fastroute` on PATH.
         #[arg(long, value_name = "BIN")]
         fastroute_binary: Option<PathBuf>,
+        /// Oxitrace binary (`oxt`, the Rust FreeRouting port). Defaults to
+        /// SYNTH_OXITRACE_BIN or `oxt` on PATH.
+        #[arg(long, value_name = "BIN")]
+        oxitrace_binary: Option<PathBuf>,
+        /// Trouting checkout, required with `--router trouting`. Defaults to
+        /// SYNTH_TROUTING_REPO or the setup script's install location.
+        #[arg(long, value_name = "DIR")]
+        trouting_repo: Option<PathBuf>,
+        /// Python interpreter for Trouting (imports pcbnew plus numpy,
+        /// scipy, shapely, Pillow). Defaults to SYNTH_TROUTING_PYTHON.
+        #[arg(long, value_name = "PYTHON")]
+        trouting_python: Option<PathBuf>,
         /// KiCadRoutingTools checkout, required with
         /// `--router kicad-routing-tools`.
         #[arg(long, value_name = "DIR")]
@@ -752,6 +812,12 @@ enum Command {
         user_registry: Option<PathBuf>,
     },
 
+    /// Import an existing KiCad project into Synth source.
+    Import {
+        #[command(subcommand)]
+        cmd: ImportCommand,
+    },
+
     /// Install Synth's design-review and design-build agents and skills.
     Init {
         /// Agent/skill directory family to write.
@@ -882,6 +948,50 @@ enum RegistryCommand {
         /// instead of generating one.
         #[arg(long, value_name = "FILE", conflicts_with = "output")]
         verify: Option<PathBuf>,
+    },
+}
+
+/// Subcommands of `synth import`.
+#[derive(Debug, Subcommand)]
+enum ImportCommand {
+    /// Import a KiCad board into a Synth project directory.
+    ///
+    /// The `.kicad_pcb` is required. Every footprint is matched to a registry
+    /// part; a part the registry does not know is generated unverified. The
+    /// output directory must be empty or absent: an existing project is never
+    /// overwritten.
+    ///
+    /// Generated parts and the board's own footprints are written outside
+    /// `--out`, into the user registry (`--user-registry`, else
+    /// `SYNTH_USER_REGISTRY_DIR`), so later imports and exports find them. A
+    /// file already there is reused only when it is identical; otherwise the
+    /// import writes a numbered one and never rewrites another board's file.
+    Kicad {
+        /// Path to the `.kicad_pcb` file.
+        board: PathBuf,
+
+        /// Optional `.kicad_sch`: adds sheet groups, symbol properties and
+        /// no-connects to the source, and is checked against the board.
+        #[arg(long, value_name = "FILE")]
+        sch: Option<PathBuf>,
+
+        /// Directory to write the Synth project into (empty or absent).
+        #[arg(long, short, value_name = "DIR")]
+        out: PathBuf,
+
+        /// Path to the Tier-1 registry `parts` directory. Defaults to the
+        /// checkout's `registry/parts`, then the embedded seed registry.
+        #[arg(long, value_name = "DIR")]
+        registry: Option<PathBuf>,
+
+        /// Path to the Tier-2 (per-user) registry directory for generated parts.
+        #[arg(long, value_name = "DIR")]
+        user_registry: Option<PathBuf>,
+
+        /// Print the import report as JSON, the same document the MCP tool
+        /// returns.
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -1035,6 +1145,8 @@ enum ExternalRouter {
     FreeRouting,
     KicadRoutingTools,
     Fastroute,
+    Oxitrace,
+    Trouting,
 }
 
 impl From<ExternalRouter> for synth_router::RouterEngine {
@@ -1043,6 +1155,8 @@ impl From<ExternalRouter> for synth_router::RouterEngine {
             ExternalRouter::FreeRouting => Self::Freerouting,
             ExternalRouter::KicadRoutingTools => Self::KiCadRoutingTools,
             ExternalRouter::Fastroute => Self::Fastroute,
+            ExternalRouter::Oxitrace => Self::Oxitrace,
+            ExternalRouter::Trouting => Self::Trouting,
         }
     }
 }
@@ -1081,10 +1195,13 @@ fn pinned_engine(selected: ExternalRouter) -> ExternalRouter {
         Some(synth_router::RouterEngine::Freerouting) => ExternalRouter::FreeRouting,
         Some(synth_router::RouterEngine::KiCadRoutingTools) => ExternalRouter::KicadRoutingTools,
         Some(synth_router::RouterEngine::Fastroute) => ExternalRouter::Fastroute,
-        Some(synth_router::RouterEngine::Internal) | None => {
+        Some(synth_router::RouterEngine::Oxitrace) => ExternalRouter::Oxitrace,
+        Some(synth_router::RouterEngine::Trouting) => ExternalRouter::Trouting,
+        Some(synth_router::RouterEngine::Internal | synth_router::RouterEngine::Imported)
+        | None => {
             warn!(
                 "SYNTH_QUALIFY_ROUTER={value} names no external router (kicad-routing-tools, \
-                 freerouting or fastroute); the pin is ignored"
+                 freerouting, fastroute, oxitrace or trouting); the pin is ignored"
             );
             selected
         }
@@ -1255,6 +1372,9 @@ fn main() -> ExitCode {
             freerouting_jar,
             freerouting_java,
             fastroute_binary,
+            oxitrace_binary,
+            trouting_repo,
+            trouting_python,
             kicad_routing_tools_repo,
             kicad_routing_tools_python,
             krt_escalation,
@@ -1295,6 +1415,9 @@ fn main() -> ExitCode {
             freerouting_jar.as_deref(),
             freerouting_java.as_deref(),
             fastroute_binary.as_deref(),
+            oxitrace_binary.as_deref(),
+            trouting_repo.as_deref(),
+            trouting_python.as_deref(),
             kicad_routing_tools_repo.as_deref(),
             kicad_routing_tools_python.as_deref(),
             krt_escalation,
@@ -1311,6 +1434,23 @@ fn main() -> ExitCode {
             place_route_budget_secs,
             dfm_gate,
         ),
+        Command::Import { cmd } => match cmd {
+            ImportCommand::Kicad {
+                board,
+                sch,
+                out,
+                registry,
+                user_registry,
+                json,
+            } => import_kicad_board(
+                &board,
+                sch.as_deref(),
+                &out,
+                registry.as_deref(),
+                user_registry.as_deref(),
+                json,
+            ),
+        },
         Command::Fix {
             input,
             registry,
@@ -1346,6 +1486,9 @@ fn main() -> ExitCode {
             freerouting_jar,
             freerouting_java,
             fastroute_binary,
+            oxitrace_binary,
+            trouting_repo,
+            trouting_python,
             kicad_routing_tools_repo,
             kicad_routing_tools_python,
             krt_escalation,
@@ -1367,6 +1510,9 @@ fn main() -> ExitCode {
                 freerouting_jar.as_deref(),
                 freerouting_java.as_deref(),
                 fastroute_binary.as_deref(),
+                oxitrace_binary.as_deref(),
+                trouting_repo.as_deref(),
+                trouting_python.as_deref(),
                 kicad_routing_tools_repo.as_deref(),
                 kicad_routing_tools_python.as_deref(),
                 krt_escalation,
@@ -1382,6 +1528,12 @@ fn main() -> ExitCode {
             best_of,
             pretty,
         ),
+        Command::Assembly {
+            board,
+            placement,
+            corrections,
+            pretty,
+        } => assembly(&board, placement.as_deref(), corrections.as_deref(), pretty),
         Command::Drc {
             input,
             registry,
@@ -1389,6 +1541,9 @@ fn main() -> ExitCode {
             freerouting_jar,
             freerouting_java,
             fastroute_binary,
+            oxitrace_binary,
+            trouting_repo,
+            trouting_python,
             kicad_routing_tools_repo,
             kicad_routing_tools_python,
             krt_escalation,
@@ -1409,6 +1564,9 @@ fn main() -> ExitCode {
                 freerouting_jar.as_deref(),
                 freerouting_java.as_deref(),
                 fastroute_binary.as_deref(),
+                oxitrace_binary.as_deref(),
+                trouting_repo.as_deref(),
+                trouting_python.as_deref(),
                 kicad_routing_tools_repo.as_deref(),
                 kicad_routing_tools_python.as_deref(),
                 krt_escalation,
@@ -3550,6 +3708,55 @@ fn infer_kind(lib_id: &str) -> &'static str {
     }
 }
 
+/// `synth import kicad <board> --out <dir>`.
+///
+/// Thin by design: registry resolution is the only thing this surface adds.
+/// The whole import is `synth_kicad::import_kicad_project`, which the MCP tool
+/// `synth_import_project` calls too.
+fn import_kicad_board(
+    board: &Path,
+    schematic: Option<&Path>,
+    out: &Path,
+    registry: Option<&Path>,
+    user_registry: Option<&Path>,
+    json: bool,
+) -> anyhow::Result<u8> {
+    let registry = load_registry_strict(registry, user_registry, false)
+        .ok_or_else(|| anyhow::anyhow!("component registry could not be loaded"))?;
+    let user = user_registry
+        .map(PathBuf::from)
+        .or_else(synth_registry::user_registry_dir);
+    let report = synth_kicad::import_kicad_project(&synth_kicad::ProjectImportRequest {
+        board,
+        schematic,
+        out_dir: out,
+        registry: &registry,
+        user_registry: user.as_deref(),
+    })?;
+
+    if json {
+        println!("{}", serde_json::to_string_pretty(&report)?);
+    } else {
+        println!(
+            "imported {} parts ({} matched, {} generated), {} nets, {} layers -> {}",
+            report.parts.len(),
+            report.parts_matched,
+            report.parts_generated,
+            report.nets,
+            report.layers,
+            report.source_path
+        );
+        println!("report: {}", report.report_path);
+        if !report.skipped.is_empty() {
+            println!(
+                "{} item(s) were not imported exactly; see the report.",
+                report.skipped.len()
+            );
+        }
+    }
+    Ok(EXIT_SUCCESS)
+}
+
 /// `synth part import kicad <lib_id>` (Phase 15, R15.5).
 fn import_kicad(
     lib_id: &str,
@@ -4099,6 +4306,9 @@ fn load_registry_strict(
     let user = user_dir
         .map(PathBuf::from)
         .or_else(synth_registry::user_registry_dir);
+    if let Some(user) = &user {
+        synth_layout::kicad_footprint_loader::register_user_footprint_dir(user.join("footprints"));
+    }
     match resolve_tier1(registry_dir) {
         Tier1Source::Dir(dir) => {
             // Agent harnesses historically passed the flat Tier-2 directory
@@ -4599,6 +4809,85 @@ fn dump_ast(input: &Path, pretty: bool) -> anyhow::Result<u8> {
     })
 }
 
+fn assembly(
+    board_path: &Path,
+    placement: Option<&Path>,
+    corrections: Option<&Path>,
+    pretty: bool,
+) -> anyhow::Result<u8> {
+    let read = |path: &Path| {
+        std::fs::read_to_string(path)
+            .map_err(|error| anyhow::anyhow!("reading {}: {error}", path.display()))
+    };
+    let board = synth_drc::pcb_read::PcbBoard::parse(&read(board_path)?)
+        .map_err(|error| anyhow::anyhow!("{}: {error}", board_path.display()))?;
+    let rows = placement
+        .map(|path| {
+            synth_drc::assembly::read_placement(&read(path)?)
+                .map_err(|error| anyhow::anyhow!("{}: {error}", path.display()))
+        })
+        .transpose()?;
+    let rules: Vec<synth_kicad::PlacementCorrection> = corrections
+        .map(|path| anyhow::Ok(serde_json::from_str(&read(path)?)?))
+        .transpose()?
+        .unwrap_or_default();
+    // The rule the placement writer would pick for each part: its LCSC part
+    // number first, its footprint otherwise.
+    let corrections = board
+        .footprints
+        .iter()
+        .filter_map(|footprint| {
+            let lcsc = footprint.properties.get("LCSC");
+            let rule = rules
+                .iter()
+                .find(|rule| lcsc.is_some() && rule.lcsc_part_number.as_ref() == lcsc)
+                .or_else(|| {
+                    rules
+                        .iter()
+                        .find(|rule| rule.footprint.as_deref() == Some(footprint.lib_id.as_str()))
+                })?;
+            Some((footprint.reference.clone(), rule.rotation_degrees))
+        })
+        .collect();
+    let report = synth_drc::assembly::check(&board, rows.as_deref(), &corrections);
+    let stdout = std::io::stdout();
+    let mut out = stdout.lock();
+    if pretty {
+        serde_json::to_writer_pretty(&mut out, &report)?;
+    } else {
+        serde_json::to_writer(&mut out, &report)?;
+    }
+    writeln!(&mut out)?;
+    Ok(if report.findings.is_empty() {
+        EXIT_SUCCESS
+    } else {
+        EXIT_VALIDATION_ERRORS
+    })
+}
+
+/// The board as JSON, with each resistor's, capacitor's and inductor's
+/// `value_range`: how far its value may be from its marked value, and where
+/// that comes from. See docs/value-tolerance.md.
+fn with_value_ranges(board: Option<&synth_ir::Board>) -> anyhow::Result<serde_json::Value> {
+    let mut value = serde_json::to_value(board)?;
+    if let (Some(board), Some(components)) = (
+        board,
+        value
+            .get_mut("components")
+            .and_then(serde_json::Value::as_array_mut),
+    ) {
+        for (json, component) in components.iter_mut().zip(&board.components) {
+            if let (Some(object), Some(range)) = (
+                json.as_object_mut(),
+                synth_ir::tolerance::value_range(component),
+            ) {
+                object.insert("value_range".to_string(), serde_json::to_value(range)?);
+            }
+        }
+    }
+    Ok(value)
+}
+
 fn dump_ir(input: &Path, registry_dir: Option<&Path>, pretty: bool) -> anyhow::Result<u8> {
     let (source, file) = read_source(input)?;
     let parse = synth_parser::parse(&source, file.clone());
@@ -4634,6 +4923,7 @@ fn dump_ir(input: &Path, registry_dir: Option<&Path>, pretty: bool) -> anyhow::R
         None
     };
 
+    let board = with_value_ranges(board.as_ref())?;
     let stdout = std::io::stdout();
     let mut out = stdout.lock();
     if pretty {
@@ -4968,7 +5258,10 @@ fn route_design(
         std::process::id()
     ));
     let _ = std::fs::remove_dir_all(&out_dir);
-    let sidecars = synth_kicad::Sidecars::resolve_for(input);
+    // Routing produces its own copper. The imported sidecar must not switch
+    // the ground planes off for a board the router is about to route from
+    // the netlist.
+    let sidecars = synth_kicad::Sidecars::resolve_baseline_for(input);
     let result = synth_kicad::export_with_sidecars(board, &out_dir, &sidecars)
         .map_err(|e| anyhow::anyhow!("kicad export failed: {e}"))?;
 
@@ -5086,7 +5379,7 @@ fn repair_unresolvable_footprints(
         let Some(wanted) = part.kicad_footprint.as_deref() else {
             continue;
         };
-        if synth_layout::kicad_footprint_loader::pads(wanted).is_some() {
+        if synth_layout::kicad_footprint_loader::footprint_available(wanted) {
             continue;
         }
         if gaps.iter().any(|g| g.part_id == part.id.as_str()) {
@@ -5264,7 +5557,7 @@ fn part_resolve_footprint(
         let Some(wanted) = part.kicad_footprint.as_deref() else {
             continue;
         };
-        if synth_layout::kicad_footprint_loader::pads(wanted).is_some() {
+        if synth_layout::kicad_footprint_loader::footprint_available(wanted) {
             continue;
         }
         unresolvable += 1;
@@ -5337,6 +5630,9 @@ fn export_kicad(
     freerouting_jar: Option<&Path>,
     freerouting_java: Option<&Path>,
     fastroute_binary: Option<&Path>,
+    oxitrace_binary: Option<&Path>,
+    trouting_repo: Option<&Path>,
+    trouting_python: Option<&Path>,
     kicad_routing_tools_repo: Option<&Path>,
     kicad_routing_tools_python: Option<&Path>,
     krt_escalation: KrtEscalation,
@@ -5558,6 +5854,9 @@ fn export_kicad(
         freerouting_jar,
         freerouting_java,
         fastroute_binary,
+        oxitrace_binary,
+        trouting_repo,
+        trouting_python,
         kicad_routing_tools_repo,
         kicad_routing_tools_python,
         krt_escalation,
@@ -5621,18 +5920,24 @@ fn export_kicad(
         options
     };
 
-    // Copper is generated by the external router, never by Synth. The
-    // export above is the un-routed baseline; this run reads it, routes it,
-    // and installs the result only if it passes independent validation.
-    let mut routing = route_externally(
-        board,
-        &result,
-        input,
-        router,
-        &options,
-        best_of,
-        &chosen_order,
-    )?;
+    // Copper is generated by the external router, never by Synth — except
+    // when the project brought its own copper in a sidecar. That copper is
+    // merged and validated without an engine; the export above is still the
+    // un-routed baseline.
+    let imported_copper = route_imported_copper(board, &result, input, router, &options)?;
+    let has_imported_copper = imported_copper.is_some();
+    let mut routing = match imported_copper {
+        Some(report) => report,
+        None => route_externally(
+            board,
+            &result,
+            input,
+            router,
+            &options,
+            best_of,
+            &chosen_order,
+        )?,
+    };
 
     // The RePlAce seam is opt-in, but a placement the router cannot finish
     // must not ship. Judge the placement by its own routed export: if that
@@ -5642,7 +5947,11 @@ fn export_kicad(
         .placement
         .as_ref()
         .is_some_and(|path| path.exists());
-    if chosen_placement.is_none() && synth_place::replace_enabled() && !sidecar_layout {
+    if chosen_placement.is_none()
+        && !has_imported_copper
+        && synth_place::replace_enabled()
+        && !sidecar_layout
+    {
         let unavailable = routing.state == synth_router::RouteState::RouterUnavailable;
         match replace_gate_action(unavailable, replace_route_is_clean(&routing)) {
             GateAction::Keep => {}
@@ -6467,6 +6776,9 @@ struct RouterOptions {
     freerouting_jar: Option<PathBuf>,
     freerouting_java: Option<PathBuf>,
     fastroute_binary: Option<PathBuf>,
+    oxitrace_binary: Option<PathBuf>,
+    trouting_repo: Option<PathBuf>,
+    trouting_python: Option<PathBuf>,
     kicad_routing_tools_repo: Option<PathBuf>,
     kicad_routing_tools_python: Option<PathBuf>,
     escalation: KrtEscalation,
@@ -6502,6 +6814,9 @@ fn router_options(
     freerouting_jar: Option<&Path>,
     freerouting_java: Option<&Path>,
     fastroute_binary: Option<&Path>,
+    oxitrace_binary: Option<&Path>,
+    trouting_repo: Option<&Path>,
+    trouting_python: Option<&Path>,
     kicad_routing_tools_repo: Option<&Path>,
     kicad_routing_tools_python: Option<&Path>,
     escalation: KrtEscalation,
@@ -6517,6 +6832,9 @@ fn router_options(
         freerouting_jar: freerouting_jar.map(Path::to_path_buf),
         freerouting_java: freerouting_java.map(Path::to_path_buf),
         fastroute_binary: fastroute_binary.map(Path::to_path_buf),
+        oxitrace_binary: oxitrace_binary.map(Path::to_path_buf),
+        trouting_repo: trouting_repo.map(Path::to_path_buf),
+        trouting_python: trouting_python.map(Path::to_path_buf),
         kicad_routing_tools_repo: kicad_routing_tools_repo.map(Path::to_path_buf),
         kicad_routing_tools_python: kicad_routing_tools_python.map(Path::to_path_buf),
         escalation,
@@ -6543,6 +6861,9 @@ fn apply_tool_flags(tools: &mut synth_router::ToolPaths, options: &RouterOptions
     overlay(&mut tools.freerouting_jar, &options.freerouting_jar);
     overlay(&mut tools.freerouting_java, &options.freerouting_java);
     overlay(&mut tools.fastroute_bin, &options.fastroute_binary);
+    overlay(&mut tools.oxitrace_bin, &options.oxitrace_binary);
+    overlay(&mut tools.trouting_repo, &options.trouting_repo);
+    overlay(&mut tools.trouting_python, &options.trouting_python);
     overlay(&mut tools.krt_repo, &options.kicad_routing_tools_repo);
     overlay(&mut tools.krt_python, &options.kicad_routing_tools_python);
 }
@@ -6971,6 +7292,18 @@ fn synth_drc_on_routed(
     violations.extend(synth_drc::voltage_clearance::check_voltage_clearance(
         board, &routed, profile,
     ));
+    // Reference-plane continuity reads the poured copper, which only the board
+    // file has; a plane layer beside each signal is what it measures.
+    let plane = synth_drc::plane_split::check_plane_split(board, &routed);
+    for note in plane.notes {
+        info!("{note}");
+    }
+    violations.extend(plane.violations);
+    let relief = synth_drc::thermal_relief::check_thermal_reliefs(board, &routed);
+    for note in relief.notes {
+        info!("{note}");
+    }
+    violations.extend(relief.violations);
     violations
 }
 
@@ -7140,6 +7473,61 @@ fn route_externally(
         info!("(design: {})", input.display());
     }
     Ok(report)
+}
+
+/// Validate copper that came with the project instead of routing it.
+///
+/// An imported project carries `<design>.copper.toml` beside its source. The
+/// sidecar's copper is merged into the export and then judged by the same
+/// independent checks a routed candidate faces; no engine runs over it. The
+/// un-routed export is preserved as the baseline either way.
+fn route_imported_copper(
+    board: &synth_ir::Board,
+    result: &synth_kicad::ExportResult,
+    input: &Path,
+    engine: ExternalRouter,
+    options: &RouterOptions,
+) -> anyhow::Result<Option<synth_router::RouteReport>> {
+    let sidecar_path = synth_kicad::copper::sidecar_path_for(input);
+    if !sidecar_path.is_file() {
+        return Ok(None);
+    }
+    let sidecar = synth_kicad::copper::CopperSidecar::load(&sidecar_path)
+        .map_err(|e| anyhow::anyhow!(e.to_string()))?;
+    let un_routed = std::fs::read_to_string(&result.pcb_path)?;
+    let exported_parts: std::collections::BTreeMap<String, String> = board
+        .components
+        .iter()
+        .filter_map(|component| {
+            component
+                .part
+                .as_ref()
+                .map(|part| (component.refdes.clone(), part.id.as_str().to_string()))
+        })
+        .collect();
+    let merged = sidecar
+        .merge(&un_routed, &exported_parts)
+        .map_err(|e| anyhow::anyhow!(e.to_string()))?;
+    let request = build_route_request(board, result, engine.into(), options, &[])?;
+    request
+        .preserve_baseline()
+        .map_err(|f| anyhow::anyhow!(f.to_string()))?;
+    std::fs::write(&result.pcb_path, &merged.text)?;
+    info!(
+        "copper sidecar: kept {} of {} item(s), dropped {}",
+        merged.report.kept,
+        merged.report.kept + merged.report.dropped,
+        merged.report.dropped
+    );
+    let report = synth_router::route_imported(&request);
+    print_route_report(&report);
+    if !report.is_fabrication_ready() {
+        error!(
+            "the imported copper failed independent validation; see {}.",
+            request.report_path().display()
+        );
+    }
+    Ok(Some(report))
 }
 
 /// Print the routing run's verdict.
@@ -7880,6 +8268,9 @@ mod tests {
             freerouting_jar: Some(PathBuf::from("/flag/fr.jar")),
             freerouting_java: None,
             fastroute_binary: None,
+            oxitrace_binary: None,
+            trouting_repo: None,
+            trouting_python: None,
             kicad_routing_tools_repo: None,
             kicad_routing_tools_python: Some(PathBuf::from("/flag/python")),
             escalation: KrtEscalation::Off,
@@ -7914,6 +8305,9 @@ mod tests {
             None,
             None,
             None,
+            None,
+            None,
+            None,
             KrtEscalation::Board,
             KrtFabTier::Auto,
             None,
@@ -7927,6 +8321,9 @@ mod tests {
         assert!(
             !router_options(
                 ExternalRouter::KicadRoutingTools,
+                None,
+                None,
+                None,
                 None,
                 None,
                 None,
@@ -7983,6 +8380,9 @@ mod tests {
             freerouting_jar: None,
             freerouting_java: None,
             fastroute_binary: None,
+            oxitrace_binary: None,
+            trouting_repo: None,
+            trouting_python: None,
             kicad_routing_tools_repo: None,
             kicad_routing_tools_python: None,
             escalation: KrtEscalation::Off,

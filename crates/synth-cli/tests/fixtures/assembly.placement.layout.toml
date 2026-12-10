@@ -1,0 +1,28 @@
+schema_version = 2
+forced_net_labels = []
+fit_sheet = false
+
+[components.U1]
+x = 12
+y = 15
+rotation = 90
+source = "agent"
+priority = "hard"
+timestamp = "2026-11-04T00:00:00+00:00"
+
+[components.R1]
+x = 28
+y = 10
+rotation = 180
+source = "agent"
+priority = "hard"
+timestamp = "2026-11-04T00:00:00+00:00"
+
+[components.D1]
+x = 30
+y = 20
+rotation = 90
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-11-04T00:00:00+00:00"

@@ -118,6 +118,36 @@ pub fn build_pcb(
     fixed_vias: &[synth_layout::sidecar::SidecarVia],
     outline: &[synth_layout::sidecar::SidecarPoint],
 ) -> Result<Sexp, PcbBuildError> {
+    build_pcb_with(
+        board,
+        placement,
+        routing,
+        project,
+        label_overrides,
+        fixed_vias,
+        outline,
+        true,
+    )
+}
+
+/// [`build_pcb`] with the automatic ground planes and their fence vias on or
+/// off.
+///
+/// They are on for a board Synth builds from a netlist: the planes are the
+/// connection the netlist describes. They are off for an imported board,
+/// which brought the copper it was actually made with; a pour Synth invents
+/// on top of that is new copper the import never saw.
+#[allow(clippy::implicit_hasher, clippy::too_many_arguments)]
+pub fn build_pcb_with(
+    board: &Board,
+    placement: &Placement,
+    routing: &Routing,
+    project: &Uuid,
+    label_overrides: &HashMap<String, synth_layout::sidecar::SidecarLabel>,
+    fixed_vias: &[synth_layout::sidecar::SidecarVia],
+    outline: &[synth_layout::sidecar::SidecarPoint],
+    auto_planes: bool,
+) -> Result<Sexp, PcbBuildError> {
     let placements_by_id: HashMap<ComponentId, &ComponentPlacement> =
         placement.components.iter().map(|p| (p.id, p)).collect();
 
@@ -335,6 +365,9 @@ pub fn build_pcb(
         };
 
     for (plane_index, (pcb_net, net_name, net_id)) in plane_nets.iter().enumerate() {
+        if !auto_planes {
+            break;
+        }
         let region = ground_zone_region(board, placement, *net_id, &plane_nets);
         for layer in &gnd_layers {
             // The first plane keeps the layer-only key so single-ground uuids stay unchanged.
@@ -528,11 +561,21 @@ pub fn build_pcb(
             // A corridor: the keepout exists to let its own lanes pass and
             // to exclude everything else, which a keepout zone cannot say
             // (KiCad keepout restrictions are net-blind). So the zone is
-            // emitted as a pure named rule area — no keepout restrictions
-            // of its own — and the export's custom rules carry the
-            // exclusion, one `disallow track` and one `disallow via` per
-            // corridor for every net not in `allow`. See `design_rules` in
-            // `export.rs`.
+            // emitted as a named rule area that refuses only pour, and the
+            // export's custom rules carry the rest of the exclusion, one
+            // `disallow track` and one `disallow via` per corridor for every
+            // net not in `allow`. See `design_rules` in `export.rs`.
+            //
+            // Pour is refused unless the corridor lets a poured net through:
+            // a custom rule cannot stop a plane filling, so without this the
+            // ground flood covers the corridor (an antenna feed's no-ground
+            // region kept its ground) while DRC reports it clean.
+            let pours_allowed = keepout.allowed_nets.iter().any(|allowed| {
+                plane_nets.iter().any(|(_, name, _)| name == allowed)
+                    || plane_rails(board, &net_id_lookup)
+                        .iter()
+                        .any(|(_, net)| &net.name == allowed)
+            });
             children.push(build_named_rule_area(
                 centre,
                 radius.0,
@@ -540,6 +583,7 @@ pub fn build_pcb(
                 project,
                 &zone_name,
                 &format!("keepout {index} {}", keepout.name),
+                pours_allowed,
             ));
         }
     }
@@ -1976,15 +2020,16 @@ fn build_round_keepout(
     )
 }
 
-/// A corridor keepout as a pure named rule area: the same round zone as
-/// [`build_round_keepout`], but with every keepout restriction left
-/// `allowed`, so the area itself excludes nothing. KiCad's keepout
-/// restrictions are net-blind — `(tracks not_allowed)` would forbid the
-/// corridor's own lanes — so the exclusion the corridor declares lives in
-/// the export's custom rules instead: one `disallow track` and one
-/// `disallow via` for every net the keepout does not `allow`, keyed on
-/// `A.insideArea('<name>')`. The name is what the rules match on, so it
-/// must stay stable.
+/// A corridor keepout as a named rule area: the same round zone as
+/// [`build_round_keepout`], but with tracks, vias, pads and footprints left
+/// `allowed`. KiCad's keepout restrictions are net-blind — `(tracks
+/// not_allowed)` would forbid the corridor's own lanes — so the track and via
+/// exclusion the corridor declares lives in the export's custom rules
+/// instead: one `disallow track` and one `disallow via` for every net the
+/// keepout does not `allow`, keyed on `A.insideArea('<name>')`. The name is
+/// what the rules match on, so it must stay stable. Pour is the one
+/// restriction the zone keeps itself, refused unless `pours_allowed`: a rule
+/// can flag a zone but cannot stop it filling.
 fn build_named_rule_area(
     centre: Point,
     reach_nm: i64,
@@ -1992,7 +2037,13 @@ fn build_named_rule_area(
     project: &Uuid,
     name: &str,
     uuid_key: &str,
+    pours_allowed: bool,
 ) -> Sexp {
+    let copperpour = if pours_allowed {
+        "allowed"
+    } else {
+        "not_allowed"
+    };
     let points = round_zone_points(centre, reach_nm);
     let zone_uuid = derive_entity_uuid(project, "keepout-zone", uuid_key);
     Sexp::list(
@@ -2013,7 +2064,7 @@ fn build_named_rule_area(
                     Sexp::list("tracks", vec![Sexp::atom("allowed")]),
                     Sexp::list("vias", vec![Sexp::atom("allowed")]),
                     Sexp::list("pads", vec![Sexp::atom("allowed")]),
-                    Sexp::list("copperpour", vec![Sexp::atom("allowed")]),
+                    Sexp::list("copperpour", vec![Sexp::atom(copperpour)]),
                     Sexp::list("footprints", vec![Sexp::atom("allowed")]),
                 ],
             ),
@@ -2553,6 +2604,17 @@ fn build_net_assignments(board: &Board) -> (Vec<(u32, String)>, PadNetLookup) {
     // to every physical pad in the connector group. Without this, a valid
     // `connect J1.vbus -> ...` leaves A9/B4/B9 as no-connect pads and external
     // routers see a boxed-in VBUS terminal (often the last unrouted net).
+    //
+    // Only a USB-C receptacle has these groups. The pad names are a ball
+    // grid's too: on the nRF52840 aQFN, B1 is VDD and A12 is P0.02, and
+    // mirroring every part's B1 onto its A12 put an unused GPIO on the
+    // supply rail in copper while the schematic left it open.
+    let usb_c: std::collections::HashSet<ComponentId> = board
+        .components
+        .iter()
+        .filter(|component| component.part.as_ref().is_some_and(is_usb_c_receptacle))
+        .map(|component| component.id)
+        .collect();
     let mut mirror_additions = Vec::new();
     let usb_pin_groups: &[&[&str]] = &[
         &["A4", "B4", "A9", "B9"],   // VBUS
@@ -2562,6 +2624,9 @@ fn build_net_assignments(board: &Board) -> (Vec<(u32, String)>, PadNetLookup) {
     ];
 
     for ((comp, pin), net_info) in &lookup {
+        if !usb_c.contains(comp) {
+            continue;
+        }
         for group in usb_pin_groups {
             if group.iter().any(|alias| *alias == pin) {
                 for alias in *group {
@@ -2581,6 +2646,16 @@ fn build_net_assignments(board: &Board) -> (Vec<(u32, String)>, PadNetLookup) {
     }
 
     (table, lookup)
+}
+
+/// Whether `part` is a USB-C receptacle, whose duplicated VBUS, GND and USB2
+/// pads [`build_net_assignments`] fans one logical pin out to. Every KiCad
+/// USB-C receptacle footprint is named `USB_C_Receptacle_*`.
+fn is_usb_c_receptacle(part: &synth_registry::Part) -> bool {
+    part.kicad_footprint
+        .as_deref()
+        .is_some_and(|footprint| footprint.to_ascii_lowercase().contains("usb_c_receptacle"))
+        || part.id.0.to_ascii_lowercase().contains("usb_c")
 }
 
 /// Pick the smallest KiCad-standard paper size that comfortably
@@ -2829,39 +2904,43 @@ struct DerivedGeometry {
     gap_mm: Option<f64>,
 }
 
-/// A declared class's trace width for the router.
+/// A declared class's trace width for the router: [`class_width_mm`], else
+/// 0.127 mm, raised to the board's manufacturer minimum where that is wider
+/// (PCBWay's 0.15 mm). A class whose impedance target no legal width reaches
+/// lands here too, and `E-SYNTH-IMPEDANCE-002` reports that target.
+pub(crate) fn declared_trace_width_mm(class: &synth_ir::NetClass, board: &Board) -> f64 {
+    class_width_mm(board, class).unwrap_or_else(|| {
+        nm_to_mm(synth_drc::ManufacturerProfile::for_board(board).min_trace_width_nm).max(0.127)
+    })
+}
+
+/// What the author wrote, or the width the class's own constraints derive.
 ///
-/// What the author wrote, or — when the class declares a `current` but no width
-/// — the IPC-2221 width that current needs, so the engine widens a
-/// high-current rail instead of routing it at the default and failing the
-/// ampacity check afterwards. Falls back to the profile default.
+/// With no `trace_width`, an `impedance` target gives the outer-layer
+/// microstrip width over the declared stackup (the derivation the
+/// `diff_pair` legs use), and a `current` gives the IPC-2221 width on the
+/// thinnest copper at the profile's temperature rise. A class that declares
+/// both gets the wider of the two: a trace is never routed narrower than its
+/// current needs. When the current needs more than the impedance width,
+/// `E-SYNTH-NETCLASS-002` rejects the class at validate, so that conflict
+/// never reaches an export silently.
 ///
-/// The width is sized against the board's own manufacturer profile and declared
-/// stackup — the same inputs the ampacity DRC uses — so a custom profile (a
-/// different allowed temperature rise) or a thinner stackup is not under-sized
-/// and then failed after routing. The thinnest copper in the stackup is the
-/// worst case the router can pick, so a rail stays wide enough on every layer.
-fn declared_trace_width_mm(class: &synth_ir::NetClass, board: &Board) -> f64 {
+/// Without the impedance derivation a `netclass "RF" { impedance 50ohm }` was
+/// written to both the project file and the board at the generic default
+/// width, so the copy KiCad enforces disagreed with the stackup the target was
+/// declared against.
+pub(crate) fn class_width_mm(board: &Board, class: &synth_ir::NetClass) -> Option<f64> {
     if let Some(width) = class.trace_width {
-        return width.to_mm();
+        return Some(width.to_mm());
     }
-    if let Some(current) = class.current {
-        let profile = synth_drc::ManufacturerProfile::for_layers(
-            board.manufacturer.as_deref().unwrap_or("jlc-standard"),
-            board.layers,
-        );
-        let delta_t_c =
-            f64::from(i32::try_from(profile.ampacity_delta_t_milli_c).unwrap_or(10_000)) / 1000.0;
-        let thickness_nm = synth_geometry::StackupProfile::for_board(board)
-            .layers
-            .iter()
-            .map(|layer| layer.copper_thickness.0)
-            .min()
-            .unwrap_or_else(|| mm_to_nm(0.035));
-        let width_nm = synth_drc::required_width_nm(current.0, thickness_nm, delta_t_c);
-        return nm_to_mm(width_nm);
-    }
-    0.127
+    [
+        synth_drc::class_impedance_width_nm(board, class),
+        synth_drc::class_ampacity_width_nm(board, class),
+    ]
+    .into_iter()
+    .flatten()
+    .max()
+    .map(nm_to_mm)
 }
 
 fn derived_controlled_geometry(board: &Board) -> Vec<(synth_ir::NetId, DerivedGeometry)> {
@@ -2873,9 +2952,11 @@ fn derived_controlled_geometry(board: &Board) -> Vec<(synth_ir::NetId, DerivedGe
     else {
         return Vec::new();
     };
-    let profile = synth_drc::ManufacturerProfile::jlc_standard();
-    let min_width_mm = synth_ir::Length(profile.min_trace_width_nm).to_mm();
-    let min_gap_mm = synth_ir::Length(profile.min_copper_clearance_nm).to_mm();
+    // Never below the board's own fab floors: a pair derived under JLC's
+    // 0.127 mm would be narrower than a PCBWay board may build.
+    let floors = synth_drc::ManufacturerProfile::impedance_derivation_floors_nm(board);
+    let min_width_mm = synth_ir::Length(floors.0).to_mm();
+    let min_gap_mm = synth_ir::Length(floors.1).to_mm();
     board
         .impedance_legs()
         .filter(|(pos, neg, ..)| {
@@ -3545,6 +3626,11 @@ fn build_footprint_instance(
         };
         let body = add_footprint_angle_to_pads(&body, pad_angle);
         let body_with_nets = inject_pad_nets(&body, component.id, pad_net_lookup);
+        let body_with_nets = if component.dnp {
+            mark_footprint_dnp(&body_with_nets)
+        } else {
+            body_with_nets
+        };
         // `lib_id` alone is shared by every instance of the same footprint,
         // so two mounting holes would mint the same pad UUIDs and confuse
         // KiCad's DRC item identity. Scope the derivation to the instance.
@@ -3558,6 +3644,15 @@ fn build_footprint_instance(
         children.push(Sexp::Raw(body_with_nets));
         has_model
     } else {
+        if component.dnp {
+            let attr = fallback_footprint_mount(part, lib_id)
+                .kicad_attr()
+                .into_iter()
+                .chain(["dnp"])
+                .map(Sexp::atom)
+                .collect();
+            children.push(Sexp::list("attr", attr));
+        }
         // No inline body (no bundled KiCad footprint): synthesize a
         // fallback footprint from the part's `footprint_dimensions` +
         // pin list. Pad positions come from the shared
@@ -3985,7 +4080,7 @@ fn first_quoted_after<'a>(block: &'a str, head: &str) -> Option<&'a str> {
     Some(&rest[..q2])
 }
 
-fn strip_footprint_head(body: &str) -> String {
+pub(crate) fn strip_footprint_head(body: &str) -> String {
     let s = body.trim();
     if !s.starts_with('(') {
         return body.to_string();
@@ -4087,7 +4182,7 @@ fn mirror_number(value: f64) -> String {
 /// those values in the file on a top-bottom flip and applies the flip at
 /// render time from the footprint's B.Cu side. Mirroring them here would
 /// double-transform the STEP body.
-fn flip_footprint_body(body: &str) -> String {
+pub(crate) fn flip_footprint_body(body: &str) -> String {
     // An `(at …)` can belong to a pad or to a text item; they use different
     // angle transforms, so record which byte ranges are pads first.
     let mut pad_ranges = Vec::new();
@@ -4295,7 +4390,7 @@ fn mirror_text_item(item: &str) -> String {
 /// footprint turned by `angle_deg` needs the same turn on each pad. A pad
 /// with no angle gets one; the result stays in `0..360`. The pad's own `at`
 /// is the first one after its head, before any primitive.
-fn add_footprint_angle_to_pads(body: &str, angle_deg: f64) -> String {
+pub(crate) fn add_footprint_angle_to_pads(body: &str, angle_deg: f64) -> String {
     if angle_deg == 0.0 {
         return body.to_string();
     }
@@ -4333,6 +4428,72 @@ fn format_angle(v: f64) -> String {
         Sexp::Atom(s) => s,
         _ => unreachable!("num returns an atom"),
     }
+}
+
+/// The KiCad footprint type of a part exported with a synthesized fallback
+/// body. The fallback has no library body to read the type from, so the part's
+/// declared `footprint_dimensions.mount` is used. A part that does not declare
+/// one falls back to the footprint it names: KiCad's libraries put
+/// through-hole parts in `*_THT` libraries (`Resistor_THT`,
+/// `Package_TO_SOT_THT`, ...) or in libraries that hold nothing else
+/// (`Package_DIP`, pin headers and sockets, terminal blocks), and tag the
+/// footprint name `THT` in some libraries that mix the two. Others, such as
+/// `Connector_JST`, do not, which is why a part can declare its type.
+fn fallback_footprint_mount(
+    part: &synth_registry::Part,
+    lib_id: &str,
+) -> synth_registry::FootprintMount {
+    use synth_registry::FootprintMount;
+    if let Some(mount) = part.footprint_dimensions.as_ref().and_then(|d| d.mount) {
+        return mount;
+    }
+    let footprint = part.kicad_footprint.as_deref().unwrap_or(lib_id);
+    let (library, name) = footprint.split_once(':').unwrap_or(("", footprint));
+    let through_hole_library = library.ends_with("_THT")
+        || library.contains("_THT_")
+        || [
+            "Package_DIP",
+            "Connector_PinHeader",
+            "Connector_PinSocket",
+            "TerminalBlock",
+        ]
+        .iter()
+        .any(|prefix| library.starts_with(prefix));
+    let through_hole_name = name
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|word| word == "THT");
+    if through_hole_library || through_hole_name {
+        FootprintMount::ThroughHole
+    } else {
+        FootprintMount::Smd
+    }
+}
+
+/// Mark a library footprint's body do-not-populate, as a `dnp` component is in
+/// the schematic. KiCad keeps the flag in the footprint's `(attr ...)`; without
+/// it the board and schematic disagree (DRC schematic parity reports the part)
+/// and the board alone does not say the part is left off.
+fn mark_footprint_dnp(body: &str) -> String {
+    let Some(start) = body.find("(attr") else {
+        // No type to keep: take it from the pads, as KiCad's own footprint
+        // wizard does, so a through-hole body is not exported as SMD.
+        let mount = if body.contains(" thru_hole ") {
+            "through_hole"
+        } else {
+            "smd"
+        };
+        return format!("(attr {mount} dnp)\n{body}");
+    };
+    let Some(close) = body[start..].find(')').map(|offset| start + offset) else {
+        return body.to_string();
+    };
+    if body[start..close]
+        .split_whitespace()
+        .any(|word| word == "dnp")
+    {
+        return body.to_string();
+    }
+    format!("{} dnp{}", &body[..close], &body[close..])
 }
 
 fn inject_pad_nets(body: &str, component: ComponentId, lookup: &PadNetLookup) -> String {
@@ -5922,6 +6083,289 @@ mod tests {
         }
     }
 
+    /// A `dnp` part is marked do-not-populate on the board as well as in the
+    /// schematic, so KiCad's parity check and the board itself agree with the
+    /// BOM and placement files that already leave it off.
+    #[test]
+    fn a_dnp_footprint_carries_the_dnp_attribute() {
+        assert_eq!(
+            mark_footprint_dnp("(layer \"F.Cu\") (attr smd) (pad \"1\")"),
+            "(layer \"F.Cu\") (attr smd dnp) (pad \"1\")"
+        );
+        assert_eq!(
+            mark_footprint_dnp("(attr through_hole exclude_from_bom)"),
+            "(attr through_hole exclude_from_bom dnp)"
+        );
+        assert_eq!(mark_footprint_dnp("(attr smd dnp)"), "(attr smd dnp)");
+        assert!(mark_footprint_dnp("(pad \"1\" smd rect)").starts_with("(attr smd dnp)"));
+        // A body without an `(attr ...)` takes its type from its pads.
+        assert!(
+            mark_footprint_dnp("(pad \"1\" thru_hole circle)")
+                .starts_with("(attr through_hole dnp)")
+        );
+        assert!(mark_footprint_dnp("(pad \"\" np_thru_hole circle)").starts_with("(attr smd dnp)"));
+    }
+
+    /// A `dnp` part with no bundled KiCad footprint is exported through the
+    /// synthesized fallback body. Its `(attr ...)` keeps the type of the
+    /// footprint the part names, so a through-hole part is not exported SMD.
+    #[test]
+    fn a_dnp_fallback_footprint_keeps_the_parts_footprint_type() {
+        use synth_registry::FootprintMount;
+
+        fn dnp_fallback_attr(kicad_footprint: Option<&str>) -> String {
+            dnp_fallback_attr_declared(kicad_footprint, None)
+        }
+        fn dnp_fallback_attr_declared(
+            kicad_footprint: Option<&str>,
+            mount: Option<synth_registry::FootprintMount>,
+        ) -> String {
+            let mut part = no_footprint_part();
+            part.kicad_footprint = kicad_footprint.map(str::to_string);
+            if mount.is_some() {
+                part.footprint_dimensions = Some(synth_registry::FootprintDimensions {
+                    width_mm: 4.0,
+                    height_mm: 4.0,
+                    courtyard_margin_mm: None,
+                    mating_face: None,
+                    mating_plane_offset_mm: None,
+                    mating_overhang_mm: None,
+                    mating_seat_mm: None,
+                    label_side: None,
+                    label_hidden: None,
+                    mount,
+                });
+            }
+            let lib_id = kicad_footprint.unwrap_or("synth:nofp");
+            assert!(
+                synth_layout::kicad_footprint_loader::inline_body(lib_id).is_none(),
+                "{lib_id} has a bundled body, so it does not test the fallback"
+            );
+            let component = synth_ir::Component {
+                id: ComponentId(0),
+                refdes: "J1".to_string(),
+                kind: part.kind.clone(),
+                part: Some(part.clone()),
+                value: None,
+                dnp: true,
+                properties: std::collections::BTreeMap::new(),
+                placement_hint: None,
+                escape: None,
+                group: None,
+                sheet: None,
+                source_span: Span::new(0, 0),
+            };
+            let placement = ComponentPlacement {
+                id: ComponentId(0),
+                center: Point { x_nm: 0, y_nm: 0 },
+                rotation: Rotation::Zero,
+                layer: Layer::Top,
+            };
+            let instance = build_footprint_instance(
+                &component,
+                &part,
+                &placement,
+                lib_id,
+                &Uuid::nil(),
+                &HashMap::new(),
+                silk_labels::LabelPos {
+                    local_x_mm: 0.0,
+                    local_y_mm: -4.5,
+                    angle_deg: 0.0,
+                    hidden: false,
+                },
+                true,
+            )
+            .to_string_pretty();
+            assert_eq!(
+                instance.matches("(attr").count(),
+                1,
+                "one attr per footprint:\n{instance}"
+            );
+            let start = instance.find("(attr").expect("attr");
+            let end = start + instance[start..].find(')').expect("attr closes");
+            instance[start..=end].to_string()
+        }
+
+        for smd in [
+            None,
+            Some("Resistor_SMD:R_2816_7142Metric_NotInLibrary"),
+            Some("Package_SO:SOIC-28W_7.5x17.9mm_P1.27mm_NotInLibrary"),
+            Some("Package_TO_SOT_SMD:SOT-669_LFPAK_NotInLibrary"),
+        ] {
+            assert_eq!(dnp_fallback_attr(smd), "(attr smd dnp)", "{smd:?}");
+        }
+        for tht in [
+            Some("Resistor_THT:R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal_NotInLibrary"),
+            Some("Package_TO_SOT_THT:TO-247-3_Vertical_NotInLibrary"),
+            Some("Package_DIP:DIP-40_W15.24mm_NotInLibrary"),
+            Some("Connector_PinHeader_2.54mm:PinHeader_2x17_P2.54mm_Horizontal_NotInLibrary"),
+            Some("Button_Switch_THT:SW_PUSH_12mm_H8.5mm_NotInLibrary"),
+            Some("Connector_Molex:Molex_KK-254_THT_1x02_NotInLibrary"),
+        ] {
+            assert_eq!(dnp_fallback_attr(tht), "(attr through_hole dnp)", "{tht:?}");
+        }
+
+        // KiCad's JST library mixes through-hole and SMD with no `THT` in
+        // either name, so the name alone reads this through-hole header as
+        // SMD. The part's declared mount wins over the name.
+        let jst = Some("Connector_JST:JST_XH_S4B-XH-A-1_1x04_P2.50mm_Horizontal_NotInLibrary");
+        assert_eq!(
+            dnp_fallback_attr_declared(jst, Some(FootprintMount::ThroughHole)),
+            "(attr through_hole dnp)"
+        );
+        assert_eq!(
+            dnp_fallback_attr_declared(
+                Some("Resistor_THT:R_Axial_NotInLibrary"),
+                Some(FootprintMount::Smd)
+            ),
+            "(attr smd dnp)"
+        );
+        // A mounting hole has no type, only flags.
+        assert_eq!(
+            dnp_fallback_attr_declared(
+                Some("MountingHole:MountingHole_2.5mm_NotInLibrary"),
+                Some(FootprintMount::Unspecified)
+            ),
+            "(attr dnp)"
+        );
+    }
+
+    /// Every shipped part whose footprint KiCad installs here gets the type
+    /// KiCad's own file gives it if that file goes missing and the exporter
+    /// falls back to a synthesized body: from its declared `mount`, or else
+    /// from its footprint name. A part the name misreads must declare it.
+    #[test]
+    fn every_shipped_parts_fallback_mount_matches_its_kicad_footprint() {
+        let mut checked = 0;
+        let mut wrong = Vec::new();
+        for (id, part) in synth_registry::embedded_registry().iter() {
+            let Some(footprint) = part.kicad_footprint.as_deref() else {
+                continue;
+            };
+            let Some(body) = synth_layout::kicad_footprint_loader::inline_body(footprint) else {
+                continue;
+            };
+            let kicad = match body.find("(attr") {
+                Some(start) => {
+                    let attr = &body[start..start + body[start..].find(')').expect("attr closes")];
+                    if attr.split_whitespace().any(|t| t == "through_hole") {
+                        Some("through_hole")
+                    } else if attr.split_whitespace().any(|t| t == "smd") {
+                        Some("smd")
+                    } else {
+                        None
+                    }
+                }
+                None if body.contains(" thru_hole ") => Some("through_hole"),
+                None => Some("smd"),
+            };
+            checked += 1;
+            let fallback = fallback_footprint_mount(part, footprint).kicad_attr();
+            if fallback != kicad {
+                wrong.push(format!(
+                    "{id}: {footprint} is {kicad:?}, fallback {fallback:?}"
+                ));
+            }
+        }
+        if checked == 0 {
+            eprintln!("KiCad footprint libraries not installed; nothing to compare");
+        }
+        assert!(
+            wrong.is_empty(),
+            "declare `mount` in [footprint_dimensions]:\n{}",
+            wrong.join("\n")
+        );
+    }
+
+    /// The USB-C pad groups (VBUS on A4/B4/A9/B9, GND on A1/B1/A12/B12) are
+    /// fanned out on the receptacle alone. A ball grid names its balls the
+    /// same way: the nRF52840's B1 is VDD and its A12 an unused GPIO, which
+    /// the fan-out once tied to VDD in copper.
+    #[test]
+    fn usb_c_pad_groups_are_fanned_out_on_the_receptacle_only() {
+        let registry = synth_registry::load_dir(std::path::Path::new("../../registry/parts"))
+            .expect("registry");
+        let part = |id: &str| registry.lookup(id).expect(id).clone();
+        let pin_index = |part: &synth_registry::Part, name: &str| {
+            part.pins
+                .iter()
+                .position(|pin| pin.name == name)
+                .and_then(|index| u32::try_from(index).ok())
+                .expect(name)
+        };
+        let mcu = part("nrf52840");
+        let usb = part("usb_c_receptacle");
+        let component = |id: u32, refdes: &str, part: synth_registry::Part| synth_ir::Component {
+            id: ComponentId(id),
+            refdes: refdes.to_string(),
+            kind: part.kind.clone(),
+            part: Some(part),
+            value: None,
+            dnp: false,
+            properties: std::collections::BTreeMap::new(),
+            placement_hint: None,
+            escape: None,
+            group: None,
+            sheet: None,
+            source_span: Span::new(0, 0),
+        };
+        let endpoint = |component: u32, pin: u32| synth_ir::NetEndpoint {
+            component: ComponentId(component),
+            pin: synth_ir::PinId(pin),
+            source_span: Span::new(0, 0),
+        };
+        let vdd_b1 = pin_index(&mcu, "vdd_4");
+        assert_eq!(mcu.pins[vdd_b1 as usize].number.0, "B1");
+        let usb_gnd = usb
+            .pins
+            .iter()
+            .position(|pin| pin.number.0 == "A1" || pin.number.0 == "B12")
+            .and_then(|index| u32::try_from(index).ok())
+            .expect("a USB-C ground pin");
+        let mut board = plain_test_board();
+        board.components = vec![component(0, "U1", mcu), component(1, "J1", usb)];
+        board.nets = vec![
+            synth_ir::Net {
+                id: synth_ir::NetId(0),
+                name: "VDD_NRF".to_string(),
+                auto_named: false,
+                endpoints: vec![endpoint(0, vdd_b1)],
+                netclass: None,
+                voltage: None,
+            },
+            synth_ir::Net {
+                id: synth_ir::NetId(1),
+                name: "GND".to_string(),
+                auto_named: false,
+                endpoints: vec![endpoint(1, usb_gnd)],
+                netclass: None,
+                voltage: None,
+            },
+        ];
+        let (_, lookup) = build_net_assignments(&board);
+        assert_eq!(
+            lookup
+                .get(&(ComponentId(0), "B1".to_string()))
+                .map(|n| n.1.as_str()),
+            Some("VDD_NRF")
+        );
+        assert_eq!(
+            lookup.get(&(ComponentId(0), "A12".to_string())),
+            None,
+            "U1's P0.02 ball took a net from the USB-C ground group"
+        );
+        for pad in ["A1", "B1", "A12", "B12"] {
+            assert_eq!(
+                lookup
+                    .get(&(ComponentId(1), pad.to_string()))
+                    .map(|n| n.1.as_str()),
+                Some("GND"),
+                "J1 pad {pad}"
+            );
+        }
+    }
+
     /// Escape geometry reaches the exported net class, which is where a
     /// router that reads net classes picks it up. Before this the exporter
     /// wrote one constant for every class on every board, so a fine-pitch
@@ -6210,6 +6654,7 @@ mod tests {
             mating_seat_mm: None,
             label_side: None,
             label_hidden: None,
+            mount: None,
         });
         let component = synth_ir::Component {
             id: ComponentId(0),

@@ -177,9 +177,8 @@ path = "qualification/class-b/rtd-afe/rtd_afe.synth"
 fixture_sha256 = "770fd57c82a7a9f7ec1468c69e4c469dde998be677603948c3427ee1b1d315f9"
 class = "B"
 status = "experimental"
-router = "free-routing"
-expect = "pass"
-rationale = "PT100 four-wire RTD front end (ADS124S08, REF5025, RP2350 as the host side). Re-routed on main with FreeRouting 2.4.1: KiCad DRC 0 errors, 0 warnings, 0 unconnected; schematic and board connectivity identical; one GND plane, signed off against #363. Its QUALIFICATION.md records what is still open (SI/PI review, metrology, USB protection, fabrication)."
+skip_reason = "the route does not validate at the pinned FreeRouting 2.6.0: the re-route connects every net (0 unconnected) but is rejected with 2 clearance findings — a 0.0365 mm VREG_LX exit stub on F.Cu passes 0.1137 mm from the +3V3 pad of U2 against the 0.1270 mm rule, and the engine's own log records the same 2 faults after its wider-track re-route ('not taken'). The committed evidence passed with FreeRouting 2.4.1 (0 errors, 0 warnings, 0 unconnected; signed off against #363). The row stays here, unrun, until the route validates again at the pinned revision. Verified 2026-12-09 (KiCad 10.0.8): 2.4.1 still passes this row locally, 2.6.0 does not."
+rationale = "PT100 four-wire RTD front end (ADS124S08, REF5025, RP2350 as the host side). Re-routed on main with FreeRouting 2.4.1: KiCad DRC 0 errors, 0 warnings, 0 unconnected; schematic and board connectivity identical; one GND plane, signed off against #363. Its QUALIFICATION.md records what is still open (SI/PI review, metrology, USB protection, fabrication). At the FreeRouting 2.6.0 pin the same board no longer validates (see skip_reason), so the pass this rationale records is the 2.4.1 evidence, not a current assertion."
 
 [[board]]
 id = "multirail-compute-node"
@@ -236,3 +235,17 @@ class = "D"
 status = "experimental"
 skip_reason = "not run by this job: the route cannot be reproduced on `main`, so no verdict is asserted here. The routed 6-layer HDI PCB is DRC-clean under `kicad-cli pcb drc` (0 violations, 0 unconnected) from the author's own export."
 rationale = "Class D board 1: Raspberry Pi CM4 carrier on a 6-layer HDI stackup with two 100-pin DF40 connectors, 12 V in, a 5 V/3 A buck and a 3V3 buck with PG sequencing (no 1V8 regulator: `GPIO_VREF` comes from the module's own rails), a 4-port USB2514B hub, GbE magjack, HDMI0, microSD, two 22-pin FFCs, a 40-pin GPIO header and a PCF85063A RTC. The source lowers with no netlist errors and Synth ERC reports 0 blocking diagnostics. The PCB is routed with KiCadRoutingTools and `kicad-cli pcb drc` reports 0 violations and 0 unconnected items, but the board is not releasable: `synth check --fab` was not run, the route cannot be reproduced on `main`, and every human gate is open. Every authored part is unreviewed."
+
+[[board]]
+id = "ble-node"
+path = "qualification/class-b/ble_node/ble_node.synth"
+class = "B"
+status = "experimental"
+expect = "pass"
+user_registry = "reproduce/user-registry"
+# Verified 2026-12-04 at KiCadRoutingTools ebc832a, KiCad 10.0.8: pass, KiCad
+# DRC 0 errors, 0 unconnected, 3 warnings. Every populated part's MPN is
+# reviewed (component review signed off 2026-12-07, QUALIFICATION.md Parts);
+# the RF, USB and fabrication gates stay open, so qualification.json stays
+# false.
+rationale = "4-layer nRF52840 (aQFN-73) BLE environment node on Nordic's reference configuration 3, with a 50 ohm feed whose width is derived from JLC's JLC04161H-3313 stackup to a Johanson chip antenna on a board-edge tab, USB-C with a TPD4E05U06 ESD array and LP5907 supply, BME280 on I2C and SWD. KiCad DRC 0 errors, 0 unconnected; schematic and board connectivity identical. Component review passed and signed off (all populated parts sourced and checked); not fabricated or RF-tuned, and the RF, USB and fabrication gates remain open, so qualification.json stays false."

@@ -24,6 +24,7 @@ capabilities = []
 required = false
 
 [operating_conditions]
+value_tolerance_pct = 20.0
 max_current_ma = 3200.0
 
 [footprint_dimensions]

@@ -21,7 +21,7 @@ use crate::failure::{RouterFailure, RouterFailureReason, RouterStage};
 use crate::tools::ToolPaths;
 
 /// FreeRouting JAR filename the project pins by default.
-pub const PINNED_FREEROUTING_JAR: &str = "freerouting-2.4.1.jar";
+pub const PINNED_FREEROUTING_JAR: &str = "freerouting-2.6.0.jar";
 
 /// Directory name of the bundled JRE, tried before falling back to `java`.
 pub const BUNDLED_JRE_DIR: &str = "tools/jre25";
@@ -108,6 +108,8 @@ pub fn discover(request: &RouteRequest) -> RouterCapability {
         RouterEngine::Freerouting => freerouting_capability(request),
         RouterEngine::KiCadRoutingTools => krt_capability(request),
         RouterEngine::Fastroute => fastroute_capability(request),
+        RouterEngine::Oxitrace => oxitrace_capability(request),
+        RouterEngine::Trouting => trouting_capability(request),
         // The internal router is compiled in, so there is nothing to
         // discover: it is always runnable, and the version it routes with is
         // this crate's own.
@@ -115,6 +117,14 @@ pub fn discover(request: &RouteRequest) -> RouterCapability {
             RouterEngine::Internal,
             Some(env!("CARGO_PKG_VERSION").to_string()),
             None,
+        ),
+        // Imported copper is not an engine and is never discovered; a
+        // capability query that reaches this is a programming error, but it
+        // must not be reported as an installed engine.
+        RouterEngine::Imported => RouterCapability::unavailable(
+            RouterEngine::Imported,
+            crate::failure::RouterFailureReason::Unsupported,
+            "imported copper is read from the project's copper sidecar, not from an engine",
         ),
     }
 }
@@ -314,6 +324,173 @@ fn fastroute_capability(request: &RouteRequest) -> RouterCapability {
     RouterCapability::available(RouterEngine::Fastroute, Some(version), None)
 }
 
+// ── Oxitrace ─────────────────────────────────────────────────────────────────
+
+/// Resolve an Oxitrace binary: explicit flag/env, the conventional install
+/// location, a bundled tool, then `PATH` (`oxt`, then `oxitrace`).
+///
+/// Mirrors [`resolve_fastroute`]: the setup script installs to exactly the
+/// conventional location searched here, so the two stay in step.
+#[must_use]
+pub(crate) fn resolve_oxitrace(tools: &ToolPaths) -> Option<PathBuf> {
+    if let Some(configured) = &tools.oxitrace_bin {
+        return configured.is_file().then(|| configured.clone());
+    }
+    if let Some(data_dir) = &tools.data_dir {
+        let conventional = data_dir.join("synth").join("oxitrace").join("oxt");
+        if conventional.is_file() {
+            return Some(conventional);
+        }
+    }
+    if let Some(bundled) = crate::repo_root()
+        && let candidate = bundled.join("tools").join("oxitrace").join("oxt")
+        && candidate.is_file()
+    {
+        return Some(candidate);
+    }
+    which("oxt").or_else(|| which("oxitrace"))
+}
+
+fn oxitrace_capability(request: &RouteRequest) -> RouterCapability {
+    let Some(binary) = resolve_oxitrace(&request.tools) else {
+        return RouterCapability::unavailable(
+            RouterEngine::Oxitrace,
+            RouterFailureReason::NotInstalled,
+            "no Oxitrace binary found; set SYNTH_OXITRACE_BIN or pass --oxitrace-binary \
+             (scripts/setup-routing-engines.sh builds one)",
+        );
+    };
+    // A binary that cannot answer `--version` is not a usable Oxitrace: its
+    // provenance would be unknown and its DSN/SES contract unverified. Oxitrace
+    // has no release tags yet, so the version line is whatever the pinned
+    // commit's crate version is; the commit itself is in the run record via
+    // the setup script's pin.
+    let Some(version) = probe_version(&binary, &["--version"]) else {
+        return RouterCapability::unavailable(
+            RouterEngine::Oxitrace,
+            RouterFailureReason::NotInstalled,
+            format!(
+                "{} did not answer `--version`; not a usable Oxitrace",
+                binary.display()
+            ),
+        );
+    };
+    RouterCapability::available(RouterEngine::Oxitrace, Some(version), None)
+}
+
+// ── Trouting ─────────────────────────────────────────────────────────────────
+
+/// The file that must exist for a Trouting checkout to be usable.
+pub const TROUTING_ENTRYPOINT: &str = "trouting.py";
+
+/// Resolve the Trouting checkout: the configured one, else the conventional
+/// location `scripts/setup-routing-engines.sh` installs to.
+pub(crate) fn resolve_trouting_repo(tools: &ToolPaths) -> Option<PathBuf> {
+    if let Some(configured) = &tools.trouting_repo {
+        return configured.is_dir().then(|| configured.clone());
+    }
+    let conventional = tools.data_dir.as_ref()?.join("synth").join("trouting");
+    conventional.is_dir().then_some(conventional)
+}
+
+/// Resolve a Python interpreter Trouting can run under: the configured one,
+/// else a well-known interpreter that actually imports KiCad's `pcbnew`,
+/// else `python3` on `PATH` (unprobed, as in [`resolve_python`]).
+pub(crate) fn resolve_trouting_python(tools: &ToolPaths) -> Option<PathBuf> {
+    if let Some(configured) = &tools.trouting_python {
+        return configured.is_file().then(|| configured.clone());
+    }
+    if let Some(repo) = resolve_trouting_repo(tools) {
+        let venv = repo.join(".venv").join("bin").join("python");
+        if venv.is_file() && imports_pcbnew(&venv) {
+            return Some(venv);
+        }
+    }
+    for candidate in [
+        PathBuf::from("/usr/bin/python3"),
+        PathBuf::from("/usr/local/bin/python3"),
+    ] {
+        if candidate.is_file() && imports_pcbnew(&candidate) {
+            return Some(candidate);
+        }
+    }
+    which("python3").or_else(|| which("python"))
+}
+
+fn trouting_capability(request: &RouteRequest) -> RouterCapability {
+    let tools = &request.tools;
+    let Some(repo) = resolve_trouting_repo(tools) else {
+        return RouterCapability::unavailable(
+            RouterEngine::Trouting,
+            RouterFailureReason::CheckoutMissing,
+            "no Trouting checkout configured; pass --trouting-repo or set \
+             SYNTH_TROUTING_REPO (scripts/setup-routing-engines.sh installs one)",
+        );
+    };
+    let entrypoint = repo.join(TROUTING_ENTRYPOINT);
+    if !entrypoint.is_file() {
+        return RouterCapability::unavailable(
+            RouterEngine::Trouting,
+            RouterFailureReason::CheckoutMissing,
+            format!(
+                "{} is not a Trouting checkout: {} is missing",
+                repo.display(),
+                TROUTING_ENTRYPOINT
+            ),
+        );
+    }
+    let Some(python) = resolve_trouting_python(tools) else {
+        return RouterCapability::unavailable(
+            RouterEngine::Trouting,
+            RouterFailureReason::PythonMissing,
+            "no Python interpreter found; pass --trouting-python pointing at a Python \
+             that can import KiCad's `pcbnew`",
+        );
+    };
+    // Trouting routes every net at once through numpy/scipy/shapely and
+    // reads the board through `pcbnew`; a checkout whose interpreter lacks
+    // any of them fails mid-route with a traceback instead of a diagnosis.
+    // Probe the whole import set here, where the fix can be named.
+    let script = "import pcbnew, numpy, scipy, shapely, PIL";
+    let invocation = crate::process::run(
+        &python,
+        &["-c".to_string(), script.to_string()],
+        PROBE_BUDGET,
+        4096,
+    );
+    let usable = invocation
+        .as_ref()
+        .is_ok_and(crate::process::Invocation::succeeded);
+    if !usable {
+        let detail = invocation.map_or_else(
+            |error| error.detail,
+            |inv| inv.combined_output().trim().to_string(),
+        );
+        return RouterCapability::unavailable(
+            RouterEngine::Trouting,
+            RouterFailureReason::NotInstalled,
+            format!(
+                "{} cannot import pcbnew and Trouting's requirements (numpy, scipy, \
+                 shapely, Pillow){}; install them with `{} -m pip install -r {}/requirements.txt` \
+                 or point --trouting-python / SYNTH_TROUTING_PYTHON at KiCad's Python",
+                python.display(),
+                if detail.is_empty() {
+                    String::new()
+                } else {
+                    format!(": {detail}")
+                },
+                python.display(),
+                repo.display()
+            ),
+        );
+    }
+    RouterCapability::available(
+        RouterEngine::Trouting,
+        Some(krt_commit(&repo)),
+        probe_version(&python, &["--version"]),
+    )
+}
+
 // ── KiCadRoutingTools ────────────────────────────────────────────────────────
 
 /// The file that must exist for a checkout to be usable.
@@ -365,6 +542,7 @@ pub const KRT_REQUIRED_CAPABILITIES: &[&str] = &[
     "qfn_fanout.py:--output",
     "qfn_fanout.py:--clearance",
     "qfn_fanout.py:--no-fix-drc-settings",
+    "qfn_fanout.py:--width",
     "check_connected.py",
 ];
 
@@ -966,6 +1144,79 @@ mod tests {
         let all = discover_all_in_out_dir(Path::new("/tmp"));
         assert_eq!(all.len(), RouterEngine::all().len());
         assert_eq!(all[0].engine, RouterEngine::default());
+    }
+
+    #[test]
+    fn a_missing_oxitrace_binary_is_reported_as_unavailable() {
+        let tools = ToolPaths {
+            oxitrace_bin: Some(PathBuf::from("/nonexistent/oxt")),
+            data_dir: Some(PathBuf::from("/nonexistent/data")),
+            ..ToolPaths::default()
+        };
+        let capability = discover(&isolated_request(RouterEngine::Oxitrace, tools));
+        assert!(!capability.available);
+        assert_eq!(
+            capability.failure().expect("failure").reason,
+            RouterFailureReason::NotInstalled
+        );
+        assert!(
+            capability
+                .failure()
+                .expect("failure")
+                .detail
+                .contains("Oxitrace"),
+            "{}",
+            capability.failure().expect("failure").detail
+        );
+    }
+
+    #[test]
+    fn a_configured_oxitrace_binary_wins_over_path_discovery() {
+        let dir = std::env::temp_dir().join(format!("synth-oxi-bin-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("scratch");
+        let binary = dir.join("oxt");
+        std::fs::write(&binary, b"binary").expect("write binary");
+        let tools = ToolPaths {
+            oxitrace_bin: Some(binary.clone()),
+            data_dir: Some(dir.clone()),
+            ..ToolPaths::default()
+        };
+        assert_eq!(resolve_oxitrace(&tools), Some(binary));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn an_unconfigured_trouting_checkout_reports_checkout_missing() {
+        let request = isolated_request(RouterEngine::Trouting, ToolPaths::default());
+        let capability = discover(&request);
+        assert!(!capability.available);
+        assert_eq!(
+            capability.failure().expect("failure").reason,
+            RouterFailureReason::CheckoutMissing
+        );
+    }
+
+    #[test]
+    fn a_directory_without_the_trouting_entrypoint_is_not_a_checkout() {
+        let dir = std::env::temp_dir().join(format!("synth_trouting_probe_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("scratch");
+        let request = isolated_request(
+            RouterEngine::Trouting,
+            ToolPaths {
+                trouting_repo: Some(dir.clone()),
+                ..ToolPaths::default()
+            },
+        );
+        let capability = discover(&request);
+        assert!(!capability.available);
+        let failure = capability.failure().expect("failure");
+        assert_eq!(failure.reason, RouterFailureReason::CheckoutMissing);
+        assert!(
+            failure.detail.contains(TROUTING_ENTRYPOINT),
+            "{}",
+            failure.detail
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

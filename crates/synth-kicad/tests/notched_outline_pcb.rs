@@ -67,6 +67,8 @@ fn export_pcb() -> String {
         &synth_kicad::Sidecars {
             schematic: None,
             placement: Some(sidecar_path),
+
+            copper: None,
         },
     )
     .expect("export");

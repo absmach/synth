@@ -1,0 +1,258 @@
+(kicad_pcb
+	(version 20240108)
+	(generator "pcbnew")
+	(generator_version "8.0")
+	(general
+		(thickness 1.6)
+	)
+	(paper "A4")
+	(layers
+		(0 "F.Cu" signal)
+		(2 "B.Cu" signal)
+		(44 "Edge.Cuts" user)
+	)
+	(setup
+		(pad_to_mask_clearance 0)
+	)
+	(net 0 "")
+	(net 1 "GND")
+	(net 2 "VCC")
+	(net 3 "SIG")
+	(gr_rect
+		(start 0 0)
+		(end 40 30)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "Edge.Cuts")
+	)
+	(footprint "acme_socket:tex_socket_3"
+		(layer "F.Cu")
+		(at 10 10)
+		(property "Reference" "J1"
+			(at 0 -4 0)
+			(layer "F.SilkS")
+			(effects
+				(font
+					(size 1 1)
+				)
+			)
+		)
+		(property "Value" "TEX3"
+			(at 0 6 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+				)
+			)
+		)
+		(fp_rect
+			(start -2 -2)
+			(end 9 7)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+		)
+		(pad "1" thru_hole oval
+			(at 0 0 90)
+			(size 1.6 2.8)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(net 1 "GND")
+		)
+		(pad "2" thru_hole rect
+			(at 2.54 0 90)
+			(size 1.6 2.8)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(net 2 "VCC")
+		)
+		(pad "3" thru_hole circle
+			(at 5.08 0)
+			(size 2 2)
+			(drill 1.2)
+			(layers "*.Cu" "*.Mask")
+			(net 3 "SIG")
+		)
+	)
+	(footprint "acme_socket:tex_socket_3"
+		(layer "F.Cu")
+		(at 25 10 90)
+		(property "Reference" "J2"
+			(at 0 -4 0)
+			(layer "F.SilkS")
+			(effects
+				(font
+					(size 1 1)
+				)
+			)
+		)
+		(property "Value" "TEX3"
+			(at 0 6 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+				)
+			)
+		)
+		(fp_rect
+			(start -2 -2)
+			(end 9 7)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+		)
+		(pad "1" thru_hole oval
+			(at 0 0 180)
+			(size 1.6 2.8)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(net 1 "GND")
+		)
+		(pad "2" thru_hole rect
+			(at 2.54 0 180)
+			(size 1.6 2.8)
+			(drill 1)
+			(layers "*.Cu" "*.Mask")
+			(net 2 "VCC")
+		)
+		(pad "3" thru_hole circle
+			(at 5.08 0 90)
+			(size 2 2)
+			(drill 1.2)
+			(layers "*.Cu" "*.Mask")
+			(net 3 "SIG")
+		)
+	)
+	(footprint "acme_socket:edge_pad_3"
+		(layer "B.Cu")
+		(at 20 22 90)
+		(property "Reference" "J3"
+			(at 0 -3 90)
+			(layer "B.SilkS")
+			(effects
+				(font
+					(size 1 1)
+				)
+				(justify mirror)
+			)
+		)
+		(property "Value" "EDGE3"
+			(at 0 3 90)
+			(layer "B.Fab")
+			(effects
+				(font
+					(size 1 1)
+				)
+				(justify mirror)
+			)
+		)
+		(fp_rect
+			(start -2 -4)
+			(end 2 2)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "B.CrtYd")
+		)
+		(pad "1" smd roundrect
+			(at -1.27 0 90)
+			(size 1 1.5)
+			(roundrect_rratio 0.25)
+			(layers "B.Cu" "B.Paste" "B.Mask")
+			(net 1 "GND")
+		)
+		(pad "2" smd roundrect
+			(at 1.27 0 90)
+			(size 1 1.5)
+			(roundrect_rratio 0.25)
+			(layers "B.Cu" "B.Paste" "B.Mask")
+			(net 2 "VCC")
+		)
+		(pad "3" smd oval
+			(at 0 -2.54 90)
+			(size 1 2.5)
+			(layers "B.Cu" "B.Mask")
+			(net 3 "SIG")
+		)
+	)
+	(footprint "acme_socket:logo"
+		(layer "F.Cu")
+		(at 35 26)
+		(property "Reference" "LOGO1"
+			(at 0 -3 0)
+			(layer "F.SilkS")
+			(effects
+				(font
+					(size 1 1)
+				)
+			)
+		)
+		(property "Value" "LOGO"
+			(at 0 3 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+				)
+			)
+		)
+		(fp_rect
+			(start -2 -2)
+			(end 2 2)
+			(stroke
+				(width 0.05)
+				(type solid)
+			)
+			(fill no)
+			(layer "F.CrtYd")
+		)
+	)
+	(footprint "Resistor_SMD:R_0603_1608Metric"
+		(layer "F.Cu")
+		(at 30 22)
+		(property "Reference" "R1"
+			(at 0 -1.5 0)
+			(layer "F.SilkS")
+			(effects
+				(font
+					(size 1 1)
+				)
+			)
+		)
+		(property "Value" "r_generic_0603"
+			(at 0 1.5 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+				)
+			)
+		)
+		(pad "1" smd roundrect
+			(at -0.7875 0)
+			(size 0.8 0.95)
+			(roundrect_rratio 0.243902439)
+			(layers "F.Cu" "F.Paste" "F.Mask")
+			(net 1 "GND")
+		)
+		(pad "2" smd roundrect
+			(at 0.7875 0)
+			(size 0.8 0.95)
+			(roundrect_rratio 0.243902439)
+			(layers "F.Cu" "F.Paste" "F.Mask")
+			(net 2 "VCC")
+		)
+	)
+)

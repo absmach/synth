@@ -91,52 +91,141 @@ fn bundled_dir() -> Option<PathBuf> {
     .clone()
 }
 
+/// Pin facts for one KiCad stock symbol, computed in a single pass
+/// over its library file: numbers, electrical types and printed names.
+///
+/// Cached per `lib_id` for the life of the process. Registry loading
+/// validates every part against its symbol, and each part asks for all
+/// three views; without the cache that re-read and re-scanned whole
+/// multi-megabyte `.kicad_sym` files (Device alone is 2.4 MB) three
+/// times per part — hundreds of redundant reads per `validate`. The
+/// retained facts are a few small maps per distinct symbol actually
+/// referenced, far smaller than the library texts they replace.
+pub(crate) struct PinFacts {
+    pub(crate) numbers: Option<BTreeSet<String>>,
+    pub(crate) types: Option<BTreeMap<String, BTreeSet<String>>>,
+    pub(crate) names: Option<BTreeMap<String, BTreeSet<String>>>,
+}
+
+fn pin_facts_uncached(lib_id: &str) -> Option<std::sync::Arc<PinFacts>> {
+    let (lib_name, sym_name) = lib_id.split_once(':')?;
+    let dir = bundled_dir()?;
+    let lib_path = dir.join(format!("{lib_name}.kicad_sym"));
+    let text = std::fs::read_to_string(&lib_path).ok()?;
+    // Extract the symbol (and its `extends` chain) once and collect all
+    // three views from the same blocks: each collector used to re-find
+    // and re-extract the block from the multi-megabyte library text.
+    let blocks = chain_blocks(&text, sym_name, 0);
+    let found = !blocks.is_empty();
+    let mut numbers = BTreeSet::new();
+    collect_pin_numbers_from_blocks(&blocks, &mut numbers);
+    let numbers = (found && !numbers.is_empty()).then_some(numbers);
+    let mut types = BTreeMap::new();
+    collect_pin_types_from_blocks(&blocks, &mut types);
+    let types = (found && !types.is_empty()).then_some(types);
+    let mut names = BTreeMap::new();
+    collect_pin_names_from_blocks(&blocks, &mut names);
+    let names = (found && !names.is_empty()).then_some(names);
+    if numbers.is_none() && types.is_none() && names.is_none() {
+        return None;
+    }
+    Some(std::sync::Arc::new(PinFacts {
+        numbers,
+        types,
+        names,
+    }))
+}
+
+/// Cached [`PinFacts`] for `lib_id`, or `None` when the library or
+/// symbol cannot be located.
+pub(crate) fn pin_facts(lib_id: &str) -> Option<std::sync::Arc<PinFacts>> {
+    static CACHE: OnceLock<
+        std::sync::Mutex<std::collections::HashMap<String, Option<std::sync::Arc<PinFacts>>>>,
+    > = OnceLock::new();
+    let cache = CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    {
+        let guard = cache
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(hit) = guard.get(lib_id) {
+            return hit.clone();
+        }
+    }
+    // Compute outside the lock: concurrent callers may duplicate the
+    // work for one symbol, but never block each other on file IO.
+    let computed = pin_facts_uncached(lib_id);
+    let mut guard = cache
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    guard
+        .entry(lib_id.to_string())
+        .or_insert_with(|| computed.clone());
+    guard.get(lib_id).cloned().unwrap_or(computed)
+}
+
 /// Return the set of pin numbers declared by the named KiCad stock
 /// symbol, following `(extends ...)` chains. `None` means the
 /// library can't be located or the symbol doesn't exist — caller
 /// treats either as "skip the check".
 pub fn kicad_pin_numbers(lib_id: &str) -> Option<BTreeSet<String>> {
-    let (lib_name, sym_name) = lib_id.split_once(':')?;
-    let dir = bundled_dir()?;
-    let lib_path = dir.join(format!("{lib_name}.kicad_sym"));
-    let text = std::fs::read_to_string(&lib_path).ok()?;
-    let mut out = BTreeSet::new();
-    if collect_pin_numbers(&text, sym_name, &mut out, 0) && !out.is_empty() {
-        Some(out)
-    } else {
-        None
+    pin_facts(lib_id)?.numbers.clone()
+}
+
+/// The symbol block for `sym_name` plus the blocks it transitively
+/// `extends`, in subclass-first order. Chains are capped the way the
+/// collectors always were: `extends` hops in KiCad practice are 1–2,
+/// and a longer chain is a cycle or a parsing mishap, so blocks past
+/// depth 4 are not followed.
+fn chain_blocks(text: &str, sym_name: &str, depth: u32) -> Vec<String> {
+    let mut blocks = Vec::new();
+    let mut curr = sym_name.to_string();
+    let mut depth = depth;
+    while depth <= 4 {
+        let Some(block) = extract_symbol(text, &curr) else {
+            break;
+        };
+        let parent = extends_target(&block);
+        blocks.push(block);
+        match parent {
+            Some(target) => {
+                curr = target;
+                depth += 1;
+            }
+            None => break,
+        }
+    }
+    blocks
+}
+
+/// Walk the symbol blocks accumulating pin numbers.
+fn collect_pin_numbers_from_blocks(blocks: &[String], out: &mut BTreeSet<String>) {
+    for block in blocks {
+        let mut pos = 0;
+        while let Some(idx) = block[pos..].find("(number ") {
+            let absolute = pos + idx + "(number ".len();
+            if let Some(quote_start) = block[absolute..].find('"') {
+                let abs_quote = absolute + quote_start + 1;
+                if let Some(quote_end) = block[abs_quote..].find('"') {
+                    out.insert(block[abs_quote..abs_quote + quote_end].to_string());
+                }
+            }
+            pos = absolute;
+        }
     }
 }
 
 /// Walk the symbol block accumulating pin numbers. Returns `true`
 /// when the symbol was located (even if it has no pins of its own
 /// and only `extends` another).
+#[cfg(test)]
 fn collect_pin_numbers(text: &str, sym_name: &str, out: &mut BTreeSet<String>, depth: u32) -> bool {
     if depth > 4 {
-        // `extends` chains in KiCad practice are 1 or 2 hops max;
-        // a longer chain is almost certainly a cycle or a parsing
-        // mishap. Bail rather than recurse unbounded.
         return false;
     }
-    let Some(block) = extract_symbol(text, sym_name) else {
-        return false;
-    };
-    let mut pos = 0;
-    while let Some(idx) = block[pos..].find("(number ") {
-        let absolute = pos + idx + "(number ".len();
-        if let Some(quote_start) = block[absolute..].find('"') {
-            let abs_quote = absolute + quote_start + 1;
-            if let Some(quote_end) = block[abs_quote..].find('"') {
-                out.insert(block[abs_quote..abs_quote + quote_end].to_string());
-            }
-        }
-        pos = absolute;
-    }
-    // Follow `(extends "parent")` if present.
-    if let Some(parent) = extends_target(&block) {
-        collect_pin_numbers(text, &parent, out, depth + 1);
-    }
-    true
+    let blocks = chain_blocks(text, sym_name, depth);
+    let found = !blocks.is_empty();
+    collect_pin_numbers_from_blocks(&blocks, out);
+    found
 }
 
 fn extract_symbol(text: &str, name: &str) -> Option<String> {
@@ -172,26 +261,30 @@ fn extends_target(block: &str) -> Option<String> {
     Some(after[..end].to_string())
 }
 
-/// Return each pin number in the named symbol together with the KiCad
+/// Accumulate each pin number in the named symbol together with the KiCad
 /// electrical types carried by the pin(s) bearing that number, following
-/// `(extends ...)` chains. `None` means the library or symbol could not be
-/// located — the caller skips the check, exactly as for pin numbers.
-///
-/// A number can map to several types: KiCad stacks repeated grounds and
-/// thermal pads under one number, marking one `power_in` and the rest
-/// `passive`.
-pub fn kicad_pin_types(lib_id: &str) -> Option<BTreeMap<String, BTreeSet<String>>> {
-    let (lib_name, sym_name) = lib_id.split_once(':')?;
-    let dir = bundled_dir()?;
-    let text = std::fs::read_to_string(dir.join(format!("{lib_name}.kicad_sym"))).ok()?;
-    let mut out = BTreeMap::new();
-    if collect_pin_types(&text, sym_name, &mut out, 0) && !out.is_empty() {
-        Some(out)
-    } else {
-        None
+/// `(extends ...)` chains. A number can map to several types: KiCad stacks
+/// repeated grounds and thermal pads under one number, marking one
+/// `power_in` and the rest `passive`.
+fn collect_pin_types_from_blocks(blocks: &[String], out: &mut BTreeMap<String, BTreeSet<String>>) {
+    for block in blocks {
+        // `(pin <electrical_type> <graphic_style> ... (number "N" ...))`. Taking
+        // the whole pin by paren balance keeps the number with its own type.
+        for pin in pin_blocks(block) {
+            let after = &pin["(pin ".len()..];
+            let Some(kind_end) = after.find(char::is_whitespace) else {
+                continue;
+            };
+            if let Some(number) = first_quoted_after(pin, "(number ") {
+                out.entry(number)
+                    .or_default()
+                    .insert(after[..kind_end].to_string());
+            }
+        }
     }
 }
 
+#[cfg(test)]
 fn collect_pin_types(
     text: &str,
     sym_name: &str,
@@ -201,26 +294,10 @@ fn collect_pin_types(
     if depth > 4 {
         return false;
     }
-    let Some(block) = extract_symbol(text, sym_name) else {
-        return false;
-    };
-    // `(pin <electrical_type> <graphic_style> ... (number "N" ...))`. Taking
-    // the whole pin by paren balance keeps the number with its own type.
-    for pin in pin_blocks(&block) {
-        let after = &pin["(pin ".len()..];
-        let Some(kind_end) = after.find(char::is_whitespace) else {
-            continue;
-        };
-        if let Some(number) = first_quoted_after(&pin, "(number ") {
-            out.entry(number)
-                .or_default()
-                .insert(after[..kind_end].to_string());
-        }
-    }
-    if let Some(parent) = extends_target(&block) {
-        collect_pin_types(text, &parent, out, depth + 1);
-    }
-    true
+    let blocks = chain_blocks(text, sym_name, depth);
+    let found = !blocks.is_empty();
+    collect_pin_types_from_blocks(&blocks, out);
+    found
 }
 
 fn first_quoted_after(block: &str, key: &str) -> Option<String> {
@@ -277,41 +354,20 @@ pub fn roles_agree(declared: ElectricalType, symbol_types: &BTreeSet<String>) ->
 /// there. Used to say *which* signal a mis-numbered pad actually carries,
 /// which is the one fact that makes the diagnostic actionable.
 pub fn kicad_pin_names(lib_id: &str) -> Option<BTreeMap<String, BTreeSet<String>>> {
-    let (lib_name, sym_name) = lib_id.split_once(':')?;
-    let dir = bundled_dir()?;
-    let text = std::fs::read_to_string(dir.join(format!("{lib_name}.kicad_sym"))).ok()?;
-    let mut out = BTreeMap::new();
-    if collect_pin_names(&text, sym_name, &mut out, 0) && !out.is_empty() {
-        Some(out)
-    } else {
-        None
-    }
+    pin_facts(lib_id)?.names.clone()
 }
 
-fn collect_pin_names(
-    text: &str,
-    sym_name: &str,
-    out: &mut BTreeMap<String, BTreeSet<String>>,
-    depth: u32,
-) -> bool {
-    if depth > 4 {
-        return false;
-    }
-    let Some(block) = extract_symbol(text, sym_name) else {
-        return false;
-    };
-    for pin in pin_blocks(&block) {
-        if let (Some(number), Some(name)) = (
-            first_quoted_after(&pin, "(number "),
-            first_quoted_after(&pin, "(name "),
-        ) {
-            out.entry(number).or_default().insert(name);
+fn collect_pin_names_from_blocks(blocks: &[String], out: &mut BTreeMap<String, BTreeSet<String>>) {
+    for block in blocks {
+        for pin in pin_blocks(block) {
+            if let (Some(number), Some(name)) = (
+                first_quoted_after(pin, "(number "),
+                first_quoted_after(pin, "(name "),
+            ) {
+                out.entry(number).or_default().insert(name);
+            }
         }
     }
-    if let Some(parent) = extends_target(&block) {
-        collect_pin_names(text, &parent, out, depth + 1);
-    }
-    true
 }
 
 /// Lowercase a pin name to its letters, digits and polarity signs: case,
@@ -431,7 +487,8 @@ pub fn pin_names_match(declared: &str, symbol: &str) -> bool {
 }
 
 /// Split a symbol block into its `(pin ...)` sub-blocks by paren balance.
-fn pin_blocks(block: &str) -> Vec<String> {
+/// Slices of `block`, not copies: the collectors only read them.
+fn pin_blocks(block: &str) -> Vec<&str> {
     let mut out = Vec::new();
     let mut search = 0;
     while let Some(idx) = block[search..].find("(pin ") {
@@ -454,7 +511,7 @@ fn pin_blocks(block: &str) -> Vec<String> {
         if end <= start {
             break;
         }
-        out.push(block[start..end].to_string());
+        out.push(&block[start..end]);
         search = start + "(pin ".len();
     }
     out

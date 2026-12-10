@@ -493,7 +493,7 @@ expression: schematic
 		)
 		(property
 			"MPN"
-			""
+			"0603WAF1002T5E"
 			(at 88.9 30.48 0)
 			(effects
 				(font
@@ -504,7 +504,7 @@ expression: schematic
 		)
 		(property
 			"LCSC"
-			""
+			"C25804"
 			(at 88.9 30.48 0)
 			(effects
 				(font
@@ -565,7 +565,7 @@ expression: schematic
 		)
 		(property
 			"MPN"
-			""
+			"0603WAF4701T5E"
 			(at 88.9 101.6 0)
 			(effects
 				(font
@@ -576,7 +576,7 @@ expression: schematic
 		)
 		(property
 			"LCSC"
-			""
+			"C23162"
 			(at 88.9 101.6 0)
 			(effects
 				(font
@@ -637,7 +637,7 @@ expression: schematic
 		)
 		(property
 			"MPN"
-			""
+			"0603WAF2202T5E"
 			(at 149.86 30.48 0)
 			(effects
 				(font
@@ -648,7 +648,7 @@ expression: schematic
 		)
 		(property
 			"LCSC"
-			""
+			"C31850"
 			(at 149.86 30.48 0)
 			(effects
 				(font
@@ -710,7 +710,7 @@ expression: schematic
 		)
 		(property
 			"MPN"
-			""
+			"0603WAF4701T5E"
 			(at 149.86 101.6 0)
 			(effects
 				(font
@@ -721,7 +721,7 @@ expression: schematic
 		)
 		(property
 			"LCSC"
-			""
+			"C23162"
 			(at 149.86 101.6 0)
 			(effects
 				(font

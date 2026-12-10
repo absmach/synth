@@ -19,6 +19,8 @@ mating_face = "bottom"
 # allows that recess and up to 0.5 mm overhang; deeper recesses fail.
 mating_plane_offset_mm = 17.26
 mating_overhang_mm = [-0.5, 0.5]
+# KiCad type of the footprint, which its name does not say.
+mount = "through_hole"
 
 [operating_conditions]
 min_voltage_v = 0.0

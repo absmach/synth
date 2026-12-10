@@ -41,13 +41,13 @@ required = true
 name = "p0_06"
 number = "L1"
 electrical_type = "bidirectional"
-capabilities = ["gpio", "uart_tx"]
+capabilities = ["gpio", "uart_tx", "i2c_sda"]
 
 [[pins]]
 name = "p0_08"
 number = "N1"
 electrical_type = "bidirectional"
-capabilities = ["gpio", "uart_rx"]
+capabilities = ["gpio", "uart_rx", "i2c_scl"]
 
 [[pins]]
 name = "p0_26"
@@ -129,6 +129,7 @@ electrical_type = "input"
 name = "swdclk"
 number = "AA24"
 electrical_type = "input"
+capabilities = ["swclk"]
 
 [[pins]]
 name = "dcch"
@@ -174,21 +175,28 @@ electrical_type = "bidirectional"
 name = "swdio"
 number = "AC24"
 electrical_type = "bidirectional"
+capabilities = ["swdio"]
 
 [[pins]]
 name = "vbus"
 number = "AD2"
 electrical_type = "power_input"
+# The USB supply input feeds the chip's own 5 V regulator: 4.35-5.5 V
+# (nRF52840 Product Specification, "Recommended operating conditions").
+voltage_nominal_v = 5.0
+voltage_max_v = 5.5
 
 [[pins]]
 name = "d_minus"
 number = "AD4"
-electrical_type = "bidirectional"
+electrical_type = "differential_negative"
+capabilities = ["usb_dn"]
 
 [[pins]]
 name = "d_plus"
 number = "AD6"
-electrical_type = "bidirectional"
+electrical_type = "differential_positive"
+capabilities = ["usb_dp"]
 
 [[pins]]
 name = "p0_13"

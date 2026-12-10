@@ -1,8 +1,72 @@
-# Working with the KiCad projects Synth exports
+# Working with the KiCad projects Synth imports and exports
 
-Synth hands you a complete KiCad project. This guide covers what to do with it: the validation gates to run, how parts and BOM data stay trustworthy, reviewing the PCB, generating fabrication outputs, inspecting Gerbers, panelizing, and producing product renders.
+Synth hands you a complete KiCad project, and it accepts one too. This guide covers both directions: bringing an existing board into reviewable source, and what to do with the project Synth exports — the validation gates to run, how parts and BOM data stay trustworthy, reviewing the PCB, generating fabrication outputs, inspecting Gerbers, panelizing, and producing product renders.
 
-It is written for engineers and for coding agents, whether you drive Synth through the CLI (`synth validate`, `synth export-kicad`, …) or the MCP server (`synth_validate`, `synth_apply_patch`, `synth_export`, …).
+It is written for engineers and for coding agents, whether you drive Synth through the CLI (`synth validate`, `synth import kicad`, `synth export-kicad`, …) or the MCP server (`synth_validate`, `synth_import_project`, `synth_export`, …).
+
+## Bringing an existing KiCad project in
+
+The import is the reverse of the export: a `.kicad_pcb` becomes reviewable `.synth` source, and a normal export turns it back into a board.
+
+```console
+$ synth import kicad old-board.kicad_pcb --out imported/ --sch old-board.kicad_sch
+imported 24 parts (22 matched, 2 generated), 17 nets, 4 layers -> imported/old-board.synth
+report: imported/old-board.import-report.json
+```
+
+The same import is the MCP tool `synth_import_project` (`board_path`, optional `sch_path`, `out_dir`, optional `registry_path` / `user_registry`). Both surfaces call one function and return the same report.
+
+### Inputs
+
+| File | Required | What it adds |
+| --- | --- | --- |
+| `<board>.kicad_pcb` | yes | Parts, nets, footprint positions/rotations/sides, outline, layer count, keepouts | 
+| `<board>.kicad_sch` | no | Sheet groups, symbol MPN/LCSC properties, no-connects, power nets |
+| `<board>.kicad_pro` | read when present | Net classes: width, clearance, via geometry, membership |
+| `<board>.kicad_dru` | read when present | Custom DRC rules; see `W-SYNTH-KICAD-103` for what could not be mapped |
+
+Without a schematic the import still succeeds and the report says the source has no groups. A malformed or non-PCB file is refused with `E-SYNTH-KICAD-101`; it is never imported as an empty board.
+
+### Output
+
+```
+imported/
+  old-board.synth                    ← the source you edit from now on
+  old-board.placement.layout.toml    ← imported footprint positions, rotations and sides
+  old-board.copper.toml              ← imported tracks, arcs, vias and zones (versioned)
+  old-board.import-report.json       ← every part, match, skipped object and diagnostic
+  parts/                             ← only when a part was generated and no user registry is configured
+```
+
+The import refuses to write into a non-empty directory (`E-SYNTH-KICAD-102`). Nothing is overwritten and no existing project is merged into.
+
+Only the KiCad 6+ `(footprint …)` board format is read. A KiCad 5 board (`(module …)`), a truncated file or a board with no footprints is refused with `E-SYNTH-KICAD-101` rather than imported as an empty project. Outlines drawn with lines, rectangles, arcs, polygons and circles on `Edge.Cuts` are read; a non-rectangular outline is carried in the placement sidecar, and a missing or unclosed outline is reported.
+
+### Parts
+
+Each footprint is matched to a registry part by LCSC number, then MPN, then footprint plus value, then footprint alone. A footprint the registry does not know becomes a generated, unverified Tier-2 part whose pins are named after its pads (`p1` is pad 1). Generated parts are listed in the report and report `W-SYNTH-PART-UNVERIFIED` until a person reviews them, exactly like parts from `synth part import kicad`. They are written to `--user-registry` (CLI) or `user_registry` (MCP), or to `SYNTH_USER_REGISTRY_DIR`; only when neither is configured do they land in `<out>/parts`, and the report gives the path so the next command can be told where to look.
+
+A board made outside Synth keeps its own footprints, and KiCad's library does not carry them. The board embeds a full copy of each, so the import writes that copy as a real `.kicad_mod` under `<user registry>/footprints/`, where the export resolves it like any other footprint; a stock footprint still comes from KiCad's own library. The report lists every copy under `written_footprints`, two parts that share a footprint share one copy, and re-importing reuses it instead of adding a numbered one. The user registry is shared by every import, so the import writes outside `--out` and never rewrites a file another board wrote: a copy (or generated part) already there is reused only when it is byte-identical, and otherwise this board's goes under the next numbered name (`tex_socket_3_2`), which its generated part names. For the same reason, a part matched by footprint alone is not reused when its footprint copy holds other pads than this board's. Only a copy that could not be written raises `W-SYNTH-KICAD-106`, and the export then refuses that part rather than guessing its pads.
+
+A class-scoped custom DRC rule is mapped onto the net class it names. If no net belongs to that class, the rule cannot fire and the report says so; a rule whose condition is anything other than `A.NetClass == 'NAME'`, or whose constraint is not clearance or track width, is reported rather than guessed.
+
+### Copper: kept, dropped, and validated
+
+Tracks, arcs, vias and zones (with their fills) are read into `<board>.copper.toml`, a versioned sidecar keyed by net name, with a snapshot of every part and pad the copper was taken against. Each item is kept as the KiCad block it came from, so a re-export writes the board's own geometry — arc tracks stay arcs, a via that spans the top copper to an inner layer still spans it, and a pour keeps its filled polygons.
+
+A normal export (`synth export-kicad`, `synth_export`) finds the sidecar beside the source, merges it into the exported `.kicad_pcb`, and reports `copper.kept` / `copper.dropped` with per-kind counts. An unchanged import keeps everything and drops nothing. Copper on a net is kept only while that net still has the same pads and every part on it is in the same place, on the same side, at the same rotation; copper on a moved, removed or re-netted part is dropped, so the board never carries stale copper. The un-routed export is preserved as `<board>.synth.kicad_pcb`.
+
+Imported copper is not trusted because it came from the board: it passes the same independent validation as an engine-routed board — topology against the un-routed export, connectivity re-derived from the copper, and `kicad-cli pcb drc` with zones refilled. A short, an open net or a DRC error blocks a release export exactly as it would after routing; the routing run record names the engine as `imported`. A sidecar whose `version` this Synth does not know is refused with `E-SYNTH-KICAD-107` rather than read as though its fields meant the current version.
+
+The round-trip gate is `crates/synth-cli/tests/kicad_roundtrip_gate.rs`, and CI runs it on every checked-in qualification board: import, export unchanged, and compare the reference designators, the pad-to-net map, the positions and rotations, the copper geometry, and the `kicad-cli pcb drc` verdict with the original. To run it against boards Synth did not write, point `SYNTH_EXTERNAL_BOARDS` at a directory (`/usr/share/kicad/demos`, a checkout of your own boards) and run the external test; a failure there names the board and what differed, and is not part of the release gate.
+
+### What is not imported yet
+
+3D models are not imported. Symbol-level schematic content is only used for groups and properties; the schematic is not rewritten. Everything else in the board — netlist, parts, settings, stackup, DRC rules, keepouts and copper — now comes across.
+
+### The import report is the handover
+
+Read `<board>.import-report.json`. It lists the part-to-registry mapping (`lcsc`, `mpn`, `footprint_value`, `footprint`, `generated`), the files written, and one entry per skipped or approximated object: an unmatched pad, a net with no pad, a rule area approximated by a circle, an unmapped netclass pattern, a footprint rotation snapped to a quarter turn. Each entry carries a `W-SYNTH-KICAD-*` code with a page under `docs/diagnostics/`. An entry that matters is a review item; the rest is Synth being explicit about what it can and cannot express.
 
 ## Before you touch anything: what you own and what Synth owns
 
@@ -208,7 +272,7 @@ The delivered board has those same fills saved into it (the router's board, plus
 To compare two engines by hand, route each and run the same check over both:
 
 ```text
-synth route board.synth --out-dir /tmp/fr --freerouting-jar tools/freerouting/freerouting-2.4.1.jar
+synth route board.synth --out-dir /tmp/fr --freerouting-jar tools/freerouting/freerouting-2.6.0.jar
 synth route board.synth --out-dir /tmp/krt --router kicad-routing-tools \
   --kicad-routing-tools-repo /tmp/KiCadRoutingTools
 kicad-cli pcb drc --output /tmp/fr-drc.rpt /tmp/fr/fr/board.kicad_pcb
@@ -286,7 +350,32 @@ synth route board.synth --router fastroute \
   --freerouting-python /usr/bin/python3   # the interpreter that can import pcbnew
 ```
 
-`SYNTH_FASTROUTE_BIN` replaces the flag. Without either, Synth looks in `$XDG_DATA_HOME/synth/fastroute/`, then a bundled `tools/fastroute/`, then `PATH`. The pass/thread limits are shared with FreeRouting; FastRoute-specific switches come from `SYNTH_FASTROUTE_PARITY`, `SYNTH_FASTROUTE_ENHANCEMENTS=0`, and `SYNTH_FASTROUTE_MULTI_START=N`. Capability discovery checks `fastroute --version`, and both the quality report and the run record name the exact binary revision. `--best-of` considers KiCadRoutingTools, FreeRouting, and FastRoute and keeps the attempt that passes independent validation with the best cost — never the engine's own claim.
+`SYNTH_FASTROUTE_BIN` replaces the flag. Without either, Synth looks in `$XDG_DATA_HOME/synth/fastroute/`, then a bundled `tools/fastroute/`, then `PATH`. The pass/thread limits are shared with FreeRouting; FastRoute-specific switches come from `SYNTH_FASTROUTE_PARITY`, `SYNTH_FASTROUTE_ENHANCEMENTS=0`, and `SYNTH_FASTROUTE_MULTI_START=N`. Capability discovery checks `fastroute --version`, and both the quality report and the run record name the exact binary revision. `--best-of` considers every installed engine (KiCadRoutingTools, FreeRouting, FastRoute, Oxitrace and Trouting) and keeps the attempt that passes independent validation with the best cost — never the engine's own claim.
+
+#### Oxitrace (Rust FreeRouting port)
+
+[Oxitrace](https://github.com/pleahmacaka/oxitrace) is another Rust port of FreeRouting speaking the same Specctra DSN→SES contract — it accepts FreeRouting's own `-de`/`-do`/`-mp`/`-mt` flags — so Synth reuses the same round trip as FastRoute, with no FastRoute switch ever reaching it. Like FastRoute it is a separate optional GPL-3.0 binary, invoked over files only. It takes the board-edge floor as its `copper_to_edge_clearance_um` setting (Synth forwards its profile floor instead of leaving Oxitrace's 250 µm default), and `SYNTH_OXITRACE_DETERMINISTIC=1` adds its `--deterministic` work-limit routing. Oxitrace publishes no releases yet, so the setup script builds a pinned commit:
+
+```text
+synth route board.synth --router oxitrace
+synth route board.synth --router oxitrace --oxitrace-binary /path/to/oxt
+```
+
+`SYNTH_OXITRACE_BIN` replaces the flag; without either, Synth looks in `$XDG_DATA_HOME/synth/oxitrace/oxt`, then a bundled `tools/oxitrace/oxt`, then `oxt` on `PATH`.
+
+#### Trouting (direct .kicad_pcb, negotiated congestion)
+
+[Trouting](https://github.com/TommyHolt/trouting) (MIT) is a Python autorouter that reads the placed board through KiCad's `pcbnew`, routes all nets at once with a negotiated-congestion portfolio, stitches ground pours, and writes the `.kicad_pcb` back — no Specctra round trip. Synth drives it from an external checkout, like KiCadRoutingTools, handing it the preserved baseline and an `-o` candidate path; the shared wall clock becomes its `--max-minutes` and the thread limit its `--jobs`. Its part-move suggestion search is off by default (`--no-suggest`): Synth owns placement, so the advice has no consumer. `SYNTH_TROUTING_PLANE_COST` and `SYNTH_TROUTING_TRIES` set its portfolio knobs.
+
+```text
+synth route board.synth --router trouting
+synth route board.synth --router trouting --trouting-repo /path/to/trouting \
+  --trouting-python /usr/bin/python3   # must import pcbnew, numpy, scipy, shapely, Pillow
+```
+
+`SYNTH_TROUTING_REPO` / `SYNTH_TROUTING_PYTHON` replace the flags; without them Synth looks in `$XDG_DATA_HOME/synth/trouting`. Capability discovery imports `pcbnew` plus Trouting's requirements under the resolved interpreter before reporting the engine available. Trouting cannot pin nets to layers, so a board whose netclasses declare `layers` is refused for it (and for the Specctra engines) rather than routed without the guarantee.
+
+For the engine comparison — contracts, licences, pinned versions, and measured routing numbers — see [docs/autorouters.md](autorouters.md).
 
 KRT may adapt to fabrication floors and may write project DRC settings; review those changes explicitly rather than treating a zero-unconnected result as automatic production approval.
 
@@ -331,6 +420,7 @@ JLCPCB / PCBWay / NextPCB expect their own column mappings (Comment, Designator,
 Design documentation lives in the `.synth` source, not in KiCad:
 
 - `component R7: resistor "r_generic_0603" dnp` marks do-not-populate: the symbol exports `(dnp yes)`, the part is left out of `bom.csv` and `pnp.csv`, and ERC still checks it like any other part.
+  The board marks its footprint `dnp` too. When the part's KiCad footprint is not installed and the export synthesizes a body, the footprint type in `(attr ...)` comes from the part file's `[footprint_dimensions] mount` (`smd`, `through_hole` or `unspecified`), or else from the footprint name (`*_THT` libraries, `THT` in the name). Declare `mount` on a part whose name does not say, such as a JST through-hole header.
 - `notes "Title" { "line one" … }` renders a titled text block — under the group's outline box when written inside a `group`, else stacked at the sheet's bottom-left.
 - Every `group` gets a caption plus an outline box, and every connector gets a `pin: net` legend generated from the netlist.
 

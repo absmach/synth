@@ -251,6 +251,37 @@ pub struct FootprintDimensions {
     /// this per part in its placement sidecar.
     #[serde(default)]
     pub label_hidden: Option<bool>,
+    /// The footprint's KiCad type, as its library file's `(attr ...)` gives
+    /// it. Read only when that file is not installed and the exporter
+    /// synthesizes a body: the footprint name alone cannot always say, since
+    /// KiCad's `Connector_JST` library holds through-hole and SMD parts with
+    /// no `THT` in either name. Leave it out to fall back to the name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mount: Option<FootprintMount>,
+}
+
+/// A KiCad footprint type, the first token of the footprint's `(attr ...)`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FootprintMount {
+    /// `(attr smd)`.
+    Smd,
+    /// `(attr through_hole)`.
+    ThroughHole,
+    /// No type in the `(attr ...)`, as on KiCad's mounting holes and test
+    /// pads, which carry only `exclude_from_pos_files` and similar flags.
+    Unspecified,
+}
+
+impl FootprintMount {
+    /// The KiCad `(attr ...)` token, or `None` for [`Self::Unspecified`].
+    pub fn kicad_attr(self) -> Option<&'static str> {
+        match self {
+            Self::Smd => Some("smd"),
+            Self::ThroughHole => Some("through_hole"),
+            Self::Unspecified => None,
+        }
+    }
 }
 
 /// A side of a part, in board axes, for its silkscreen label.
@@ -334,6 +365,13 @@ pub struct OperatingConditions {
     /// and shifts the output by up to `IFB * Rtop` either way.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feedback_leakage_max_a: Option<f64>,
+    /// How far a resistor's, capacitor's or inductor's value may be from
+    /// its marked value, in percent either way, as the datasheet or the
+    /// tolerance letter of the part number states it: 10 for a `K`
+    /// capacitor. Left out of a generic part, whose tolerance depends on
+    /// what is bought.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value_tolerance_pct: Option<f64>,
     /// Output change over the load range, as a percent of the output.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub load_regulation_pct: Option<f64>,
@@ -531,6 +569,26 @@ pub struct RequiredDecoupling {
 }
 
 impl Part {
+    /// Whether this part supplies a rail other components may draw from, so
+    /// that `max_current_ma` is a budget to spend rather than a draw to count.
+    /// An explicit `power_budget` wins; otherwise a `power_output` pin decides.
+    #[must_use]
+    pub fn supplies_a_rail(&self) -> bool {
+        let Some(oc) = self.operating_conditions.as_ref() else {
+            return false;
+        };
+        if oc.max_current_ma.is_none() {
+            return false;
+        }
+        match oc.power_budget {
+            Some(budget) => budget,
+            None => self
+                .pins
+                .iter()
+                .any(|p| p.electrical_type == ElectricalType::PowerOutput),
+        }
+    }
+
     pub fn find_pin(&self, name: &str) -> Option<&Pin> {
         self.pins.iter().find(|p| p.name == name)
     }

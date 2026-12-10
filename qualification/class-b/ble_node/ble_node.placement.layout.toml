@@ -1,0 +1,305 @@
+# Board millimetres at each footprint's origin. U1 is pinned and the RF chain
+# follows it: the nRF52840 ANT ball (H23) sits at (+2.75, -1.0) from U1's
+# origin, so the Nordic match, the 50 ohm feed, the antenna pi slot and the
+# chip antenna run in a straight line along y = U1 - 1.0 towards the right
+# board edge. Shunt parts stand vertically with pad 1 on that line.
+#
+# The main body is 44.5 x 49 mm and ends where the ground does. E1 sits alone on a 10 x 10 mm tab past it, x 44.5 to 54.5,
+# y 19 to 29, the no-ground region at the board end that Johanson's
+# 2450AT43F0100 mounting drawing shows: ground stops 1.0 mm short of the
+# antenna's 7.0 mm land. E1 lands at (49.0, 24.0), so its land runs x 45.5
+# to 52.5 and its far end is 2.0 mm from the tab's end. The `antenna` and
+# `antenna_top` keepouts in ble_node.synth are centred on (57.5, 24.0) to
+# clear the tab; move them with E1 and the tab.
+#
+# The nRF52840's decoupling and crystal sit at the balls they serve, 1.5 to
+# 2.5 mm outside the package edge on that ball's side (offsets from U1's
+# origin, ball positions from the Nordic aQFN-73 footprint). Left to the
+# placer's `near` hints they landed 8 to 21 mm away. The bottom-left corner
+# is left open for USB D+/D- (AD4/AD6) and VBUS's cap moves to the left edge
+# instead; the right side below the RF line carries DEC5 and the SWD exits.
+schema_version = 2
+forced_net_labels = []
+fit_sheet = false
+
+# The main body plus the antenna tab, clockwise from the origin.
+[[outline]]
+x = 0.0
+y = 0.0
+
+[[outline]]
+x = 44.5
+y = 0.0
+
+[[outline]]
+x = 44.5
+y = 19.0
+
+[[outline]]
+x = 54.5
+y = 19.0
+
+[[outline]]
+x = 54.5
+y = 29.0
+
+[[outline]]
+x = 44.5
+y = 29.0
+
+[[outline]]
+x = 44.5
+y = 49.0
+
+[[outline]]
+x = 0.0
+y = 49.0
+
+[components.U1]
+x = 30.0
+y = 25.0
+rotation = 0
+priority = "hard"
+
+[components.C_RF1]
+relative_to = "U1"
+dx = 5.0
+dy = -1.48
+rotation = 90
+priority = "hard"
+
+[components.L_RF1]
+relative_to = "U1"
+dx = 6.5
+dy = -1.0
+rotation = 0
+priority = "hard"
+
+[components.C_RF2]
+relative_to = "U1"
+dx = 8.0
+dy = -1.48
+rotation = 90
+priority = "hard"
+
+[components.C_AM1]
+relative_to = "U1"
+dx = 10.0
+dy = -1.48
+rotation = 90
+priority = "hard"
+
+[components.L_AM1]
+relative_to = "U1"
+dx = 11.5
+dy = -1.0
+rotation = 0
+priority = "hard"
+
+[components.C_AM2]
+relative_to = "U1"
+dx = 13.0
+dy = -1.48
+rotation = 90
+priority = "hard"
+
+[components.E1]
+relative_to = "U1"
+dx = 19.0
+dy = -1.0
+rotation = 0
+priority = "hard"
+
+[components.C_VDD_A22]
+relative_to = "U1"
+dx = 1.8
+dy = -5.0
+rotation = 90
+priority = "hard"
+
+[components.C_DEC3]
+relative_to = "U1"
+dx = 3.2
+dy = -5.0
+rotation = 90
+priority = "hard"
+
+[components.C_DEC4]
+relative_to = "U1"
+dx = -2.0
+dy = -5.3
+rotation = 90
+priority = "hard"
+
+[components.X1]
+relative_to = "U1"
+dx = 5.8
+dy = -5.6
+rotation = 0
+priority = "hard"
+
+[components.C_XTAL1]
+relative_to = "U1"
+dx = 8.6
+dy = -5.0
+rotation = 0
+priority = "hard"
+
+[components.C_XTAL2]
+relative_to = "U1"
+dx = 8.6
+dy = -6.2
+rotation = 0
+priority = "hard"
+
+[components.C_DEC1]
+relative_to = "U1"
+dx = -5.0
+dy = -2.0
+rotation = 0
+priority = "hard"
+
+[components.C_VDD_B1]
+relative_to = "U1"
+dx = -5.3
+dy = -3.8
+rotation = 0
+priority = "hard"
+
+[components.C_VDD_W1]
+relative_to = "U1"
+dx = -5.3
+dy = 2.2
+rotation = 0
+priority = "hard"
+
+[components.C_NRF_VBUS]
+relative_to = "U1"
+dx = -5.3
+dy = 4.0
+rotation = 0
+priority = "hard"
+
+[components.C_DECUSB]
+relative_to = "U1"
+dx = -1.0
+dy = 5.3
+rotation = 90
+priority = "hard"
+
+[components.C_VDD_AD14]
+relative_to = "U1"
+dx = 1.0
+dy = 5.0
+rotation = 90
+priority = "hard"
+
+[components.C_VDD_AD23]
+relative_to = "U1"
+dx = 2.75
+dy = 5.0
+rotation = 90
+priority = "hard"
+
+[components.C_DEC5]
+relative_to = "U1"
+dx = 5.0
+dy = 0.6
+rotation = 0
+priority = "hard"
+
+# Parts pinned inside the main body. The placer fits its own canvas, not the
+# outline above, and left free it put the receptacle's corner, the ESD array
+# and the CC resistors past x 44.5, the reset button past y 49, and the BME280
+# beside the RF feed. The receptacle keeps its top-edge position, moved left;
+# the ESD array sits under it midway between its through-hole shell pads and
+# the CC resistors to one side, all 2.1 mm clear of those pads (JLC's
+# through-hole-to-SMD floor); the sensor group goes to the
+# lower right, away from the feed and the antenna.
+[components.J1]
+x = 34.0
+y = 4.71
+rotation = 180
+priority = "hard"
+
+[components.D_ESD]
+x = 33.5
+y = 11.0
+rotation = 0
+priority = "hard"
+
+[components.R_CC1]
+x = 38.0
+y = 12.5
+rotation = 0
+priority = "hard"
+
+[components.R_CC2]
+x = 38.0
+y = 14.2
+rotation = 0
+priority = "hard"
+
+[components.SW_RESET]
+x = 10.0
+y = 44.0
+rotation = 0
+priority = "hard"
+
+[components.U2]
+x = 38.0
+y = 41.0
+rotation = 0
+priority = "hard"
+
+[components.C_SENS]
+x = 38.0
+y = 38.0
+rotation = 0
+priority = "hard"
+
+[components.R_I2C_SDA]
+x = 41.5
+y = 40.0
+rotation = 90
+priority = "hard"
+
+[components.R_I2C_SCL]
+x = 41.5
+y = 43.0
+rotation = 90
+priority = "hard"
+
+# The ferrite bead between the LDO and U1's supply. Left free it landed past
+# the bottom edge, where the router could not reach it.
+[components.L_FB1]
+x = 23.0
+y = 34.0
+rotation = 0
+priority = "hard"
+
+# Reference labels kept off the edges they would otherwise sit against. The
+# I2C pull-ups' labels go on their inboard side. C_XTAL2's, C_DEC5's and
+# C_AM1's are hidden: in the ring round U1 the labeller put them up to 9 mm
+# from their parts or against the antenna tab's root, which marks nothing;
+# the CPL carries every designator.
+[labels.R_I2C_SDA]
+dx = -1.3
+dy = 0.0
+angle = 90.0
+priority = "hard"
+
+[labels.R_I2C_SCL]
+dx = -1.3
+dy = 0.0
+angle = 90.0
+priority = "hard"
+
+[labels.C_XTAL2]
+hide = true
+
+[labels.C_DEC5]
+hide = true
+
+[labels.C_AM1]
+hide = true

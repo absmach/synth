@@ -287,7 +287,7 @@ pub fn stock_pin_terminal_xy(
     number: &str,
 ) -> Option<(f64, f64, f64, f64)> {
     let lib_id = part.kicad_symbol.as_deref()?;
-    let pin_map = crate::kicad_lib_loader::pin_positions(lib_id)?;
+    let pin_map = crate::kicad_lib_loader::pin_positions_shared(lib_id)?;
     let &(px, py, pin_angle) = pin_map.get(number)?;
     let (cx, cy) = (
         snap_grid_127(placement.center_mm.0),
@@ -531,6 +531,60 @@ fn point_on_ortho_segment(point: (f64, f64), s1: (f64, f64), s2: (f64, f64)) -> 
 /// Whether the pin terminal of `(component_id, pin_id)` is an endpoint
 /// of `net_id` — i.e. the net is *connected to* that pin, so a wire of
 /// that net is allowed to land on it.
+/// Every pin terminal on the sheet, resolved once per [`route_board`]
+/// run. Pin terminals depend only on the board and placements, which
+/// do not move mid-route, so the unrelated-pin gates and the A*
+/// avoid-set can share this list instead of re-resolving every pin of
+/// every component for every net, candidate path and segment — the
+/// old shape was O(nets × candidates × segments × pins) terminal
+/// lookups, each cloning the stock symbol's pin map from cache.
+struct PinTerminals {
+    entries: Vec<(ComponentId, PinId, (f64, f64))>,
+}
+
+impl PinTerminals {
+    fn build(
+        board: &Board,
+        placements: &HashMap<ComponentId, &ComponentPlacement>,
+    ) -> PinTerminals {
+        let mut entries = Vec::new();
+        for component in &board.components {
+            let Some(part) = component.part.as_ref() else {
+                continue;
+            };
+            for (idx, _pin) in part.pins.iter().enumerate() {
+                let pin_id = PinId(idx as u32);
+                if let Some((x, y, _dx, _dy)) =
+                    pin_terminal_xy(board, component.id, pin_id, placements)
+                {
+                    entries.push((component.id, pin_id, (x, y)));
+                }
+            }
+        }
+        PinTerminals { entries }
+    }
+
+    fn own_pins(board: &Board, net_id: NetId) -> HashSet<(ComponentId, PinId)> {
+        board.net(net_id).map_or_else(HashSet::new, |net| {
+            net.endpoints.iter().map(|e| (e.component, e.pin)).collect()
+        })
+    }
+
+    fn path_passes_over_unrelated_pin(
+        &self,
+        pts: &[(f64, f64)],
+        net_id: NetId,
+        board: &Board,
+    ) -> bool {
+        let own = Self::own_pins(board, net_id);
+        pts.windows(2).any(|w| {
+            self.entries.iter().any(|(cid, pid, terminal)| {
+                !own.contains(&(*cid, *pid)) && point_on_ortho_segment(*terminal, w[0], w[1])
+            })
+        })
+    }
+}
+
 fn net_connects_to_pin(
     board: &Board,
     net_id: NetId,
@@ -542,56 +596,6 @@ fn net_connects_to_pin(
             .iter()
             .any(|e| e.component == component_id && e.pin == pin_id)
     })
-}
-
-/// Whether the single orthogonal segment `(p1, p2)` passes through the
-/// pin terminal of a component/pin that `net_id` is **not** connected
-/// to (§7.7 gate — wire-through-unrelated-pin DRC). A wire may land on
-/// its own net's terminals (that's where it starts and ends) but must
-/// never pass over an unrelated component's pin tip.
-fn segment_passes_over_unrelated_pin(
-    p1: (f64, f64),
-    p2: (f64, f64),
-    net_id: NetId,
-    board: &Board,
-    placements: &HashMap<ComponentId, &ComponentPlacement>,
-) -> bool {
-    for component in &board.components {
-        let Some(part) = component.part.as_ref() else {
-            continue;
-        };
-        for (idx, _pin) in part.pins.iter().enumerate() {
-            let pin_id = PinId(idx as u32);
-            if net_connects_to_pin(board, net_id, component.id, pin_id) {
-                continue; // this wire may touch its own net's pins
-            }
-            let Some((tx, ty, _dx, _dy)) = pin_terminal_xy(board, component.id, pin_id, placements)
-            else {
-                continue;
-            };
-            if point_on_ortho_segment((tx, ty), p1, p2) {
-                return true;
-            }
-        }
-    }
-    false
-}
-
-/// Whether any segment of `pts` passes through an unrelated pin
-/// terminal — the path-level wrapper for
-/// [`segment_passes_over_unrelated_pin`].
-fn path_passes_over_unrelated_pin(
-    pts: &[(f64, f64)],
-    net_id: NetId,
-    board: &Board,
-    placements: &HashMap<ComponentId, &ComponentPlacement>,
-) -> bool {
-    for i in 0..pts.len().saturating_sub(1) {
-        if segment_passes_over_unrelated_pin(pts[i], pts[i + 1], net_id, board, placements) {
-            return true;
-        }
-    }
-    false
 }
 
 /// A wire-through-unrelated-pin DRC violation (§7.7 gate): a routed
@@ -687,7 +691,7 @@ pub fn drc_wire_crosses_unrelated_pin_terminal(
 /// at least avoids crossing a component body and any unrelated pin
 /// terminal; if every candidate crosses a component body, returns the
 /// last candidate (caller decides whether that's acceptable).
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 fn l_route_points(
     a: (f64, f64, f64, f64),
     b: (f64, f64, f64, f64),
@@ -696,6 +700,7 @@ fn l_route_points(
     placements: &HashMap<ComponentId, &ComponentPlacement>,
     grid: &SchematicGrid,
     net_id: NetId,
+    terminals: &PinTerminals,
 ) -> Vec<(f64, f64)> {
     let (ax, ay, adx, ady) = a;
     let (bx, by, bdx, bdy) = b;
@@ -867,7 +872,7 @@ fn l_route_points(
         .find(|clean_path| {
             !path_crosses_component(clean_path, board, placements)
                 && !grid.path_overlaps_other_net_wire(clean_path, net_id)
-                && !path_passes_over_unrelated_pin(clean_path, net_id, board, placements)
+                && !terminals.path_passes_over_unrelated_pin(clean_path, net_id, board)
         })
         .cloned();
 
@@ -881,7 +886,7 @@ fn l_route_points(
             .iter()
             .find(|clean_path| {
                 !path_crosses_component(clean_path, board, placements)
-                    && !path_passes_over_unrelated_pin(clean_path, net_id, board, placements)
+                    && !terminals.path_passes_over_unrelated_pin(clean_path, net_id, board)
             })
             .cloned();
     }
@@ -1207,6 +1212,7 @@ fn build_wires_for_net(
     placements: &HashMap<ComponentId, &ComponentPlacement>,
     grid: &mut SchematicGrid,
     channel_assignment: &HashMap<NetId, (Channel, usize)>,
+    pin_terminals: &PinTerminals,
 ) -> Option<Vec<WirePath>> {
     let mut out = Vec::new();
     if net.endpoints.len() < 2 {
@@ -1228,21 +1234,23 @@ fn build_wires_for_net(
     let root_xy = (root_xy_data.0, root_xy_data.1);
 
     // The cells of every pin this net does not use: a wire must not run over
-    // them.
+    // them. Sourced from the board-wide terminal list resolved once in
+    // `route_board`, not re-resolved per net.
     let own_pins: HashSet<(ComponentId, PinId)> =
         net.endpoints.iter().map(|e| (e.component, e.pin)).collect();
-    let avoid: HashSet<(i32, i32)> = board
-        .components
+    let avoid: HashSet<(i32, i32)> = pin_terminals
+        .entries
         .iter()
-        .flat_map(|c| {
-            let pins = c.part.as_ref().map_or(0, |p| p.pins.len());
-            (0..pins).map(move |i| (c.id, PinId(i as u32)))
-        })
-        .filter(|key| !own_pins.contains(key))
-        .filter_map(|(c, p)| pin_terminal_xy(board, c, p, placements))
-        .map(|(x, y, _, _)| grid.to_grid_pos(x, y))
+        .filter(|(cid, pid, _)| !own_pins.contains(&(*cid, *pid)))
+        .map(|(_, _, (x, y))| grid.to_grid_pos(*x, *y))
         .collect();
     let own_parts: Vec<ComponentId> = net.endpoints.iter().map(|e| e.component).collect();
+    // Per-section accumulators for SYNTH_PROFILE runs (see lib.rs).
+    let mut t_channel = std::time::Duration::ZERO;
+    let mut t_astar = std::time::Duration::ZERO;
+    let mut t_fallback = std::time::Duration::ZERO;
+    let mut t_straighten = std::time::Duration::ZERO;
+    let mut n_fallback = 0_u32;
 
     for (_endpoint, &(ox, oy, odx, ody)) in net.endpoints.iter().skip(1).zip(&terminals[1..]) {
         let other_xy_data = (ox, oy, odx, ody);
@@ -1262,11 +1270,12 @@ fn build_wires_for_net(
                 placements,
                 grid,
                 net.id,
+                pin_terminals,
             );
             if reads_worse_than_a_flag(&fallback, root_xy, other_xy)
                 || path_crosses_component_except(&fallback, board, placements, &own_parts)
                 || grid.path_overlaps_other_net_wire(&fallback, net.id)
-                || path_passes_over_unrelated_pin(&fallback, net.id, board, placements)
+                || pin_terminals.path_passes_over_unrelated_pin(&fallback, net.id, board)
             {
                 None
             } else {
@@ -1287,39 +1296,53 @@ fn build_wires_for_net(
             .map(|(channel, level)| {
                 channel_route_points(root_xy_data, other_xy_data, channel, level, 2.54)
             });
+        let t0 = std::time::Instant::now();
         let channel_ok = channel_candidate.as_deref().is_some_and(|pts| {
             !reads_worse_than_a_flag(pts, root_xy, other_xy)
                 && !path_crosses_component(pts, board, placements)
                 && !grid.path_overlaps_other_net_wire(pts, net.id)
-                && !path_passes_over_unrelated_pin(pts, net.id, board, placements)
+                && !pin_terminals.path_passes_over_unrelated_pin(pts, net.id, board)
         });
+        t_channel += t0.elapsed();
 
         let pts = if channel_ok {
             channel_candidate.expect("channel_ok implies a candidate")
-        } else if let Some(pts) = grid
-            .find_path(root_xy, other_xy, net.id, false, &avoid)
-            .filter(|pts| !reads_worse_than_a_flag(pts, root_xy, other_xy))
-            // Room reserved for a part's text can wall a pin in; the text
-            // moves clear of the wire afterwards, a body could not.
-            .or_else(|| {
-                grid.find_path(root_xy, other_xy, net.id, true, &avoid)
-                    .filter(|pts| !path_crosses_component_except(pts, board, placements, &own_parts))
-                    .filter(|pts| !reads_worse_than_a_flag(pts, root_xy, other_xy))
-            })
-        {
-            if path_passes_over_unrelated_pin(&pts, net.id, board, placements) {
-                // The A* path crossed an unrelated pin terminal (it is
-                // not pin-aware). Re-route via the pin-aware L-route
-                // fallback; if that also can't clear the terminal,
-                // truncate this net to labels.
-                try_fallback(grid)?
-            } else {
-                pts
-            }
         } else {
-            try_fallback(grid)?
+            let t0 = std::time::Instant::now();
+            let astar = grid
+                .find_path(root_xy, other_xy, net.id, false, &avoid)
+                .filter(|pts| !reads_worse_than_a_flag(pts, root_xy, other_xy))
+                // Room reserved for a part's text can wall a pin in; the text
+                // moves clear of the wire afterwards, a body could not.
+                .or_else(|| {
+                    grid.find_path(root_xy, other_xy, net.id, true, &avoid)
+                        .filter(|pts| {
+                            !path_crosses_component_except(pts, board, placements, &own_parts)
+                        })
+                        .filter(|pts| !reads_worse_than_a_flag(pts, root_xy, other_xy))
+                });
+            t_astar += t0.elapsed();
+            match astar {
+                Some(pts) if !pin_terminals.path_passes_over_unrelated_pin(&pts, net.id, board) => {
+                    pts
+                }
+                _ => {
+                    // The A* path crossed an unrelated pin terminal (it is
+                    // not pin-aware), or A* found nothing. Re-route via
+                    // the pin-aware L-route fallback; if that also can't
+                    // clear the terminal, truncate to labels.
+                    let t0 = std::time::Instant::now();
+                    let fallback = try_fallback(grid)?;
+                    t_fallback += t0.elapsed();
+                    n_fallback += 1;
+                    fallback
+                }
+            }
         };
-        let pts = straighten_path(pts, board, placements, grid, net.id);
+        let t0 = std::time::Instant::now();
+        let pts =
+            straighten_path_with_terminals(pts, board, placements, grid, net.id, pin_terminals);
+        t_straighten += t0.elapsed();
 
         for j in 0..pts.len().saturating_sub(1) {
             let p1 = pts[j];
@@ -1333,6 +1356,17 @@ fn build_wires_for_net(
             points: simplify_path(pts),
             junctions: Vec::new(),
         });
+    }
+    if crate::profile_enabled() {
+        eprintln!(
+            "[profile]   net {} legs={} channel={:.1}ms astar={:.1}ms fallback={:.1}ms (n={n_fallback}) straighten={:.1}ms",
+            net.id.0,
+            net.endpoints.len().saturating_sub(1),
+            t_channel.as_secs_f64() * 1000.0,
+            t_astar.as_secs_f64() * 1000.0,
+            t_fallback.as_secs_f64() * 1000.0,
+            t_straighten.as_secs_f64() * 1000.0,
+        );
     }
     Some(out)
 }
@@ -1410,6 +1444,7 @@ fn simplify_path(points: Vec<(f64, f64)>) -> Vec<(f64, f64)> {
 ///
 /// Deterministic: pure function of (`pts`, `board`, grid state);
 /// ties are resolved by taking the farthest valid target first.
+#[cfg(test)]
 fn straighten_path(
     pts: Vec<(f64, f64)>,
     board: &Board,
@@ -1417,13 +1452,25 @@ fn straighten_path(
     grid: &SchematicGrid,
     net_id: NetId,
 ) -> Vec<(f64, f64)> {
+    let pin_terminals = PinTerminals::build(board, placements);
+    straighten_path_with_terminals(pts, board, placements, grid, net_id, &pin_terminals)
+}
+
+fn straighten_path_with_terminals(
+    pts: Vec<(f64, f64)>,
+    board: &Board,
+    placements: &HashMap<ComponentId, &ComponentPlacement>,
+    grid: &SchematicGrid,
+    net_id: NetId,
+    pin_terminals: &PinTerminals,
+) -> Vec<(f64, f64)> {
     if pts.len() < 3 {
         return pts;
     }
     let clean = |path: &[(f64, f64)]| -> bool {
         !path_crosses_component(path, board, placements)
             && !grid.path_overlaps_other_net_wire(path, net_id)
-            && !path_passes_over_unrelated_pin(path, net_id, board, placements)
+            && !pin_terminals.path_passes_over_unrelated_pin(path, net_id, board)
     };
 
     let last = pts.len() - 1;
@@ -1507,6 +1554,25 @@ pub struct LabelPlan {
     pub wire: Vec<(f64, f64)>,
     pub anchor: (f64, f64),
     pub faces_right: bool,
+    /// For a [`LabelSpot::straight`] flag, which way down the sheet it runs
+    /// from the anchor (`-1.0` up, `1.0` down); `None` for a flag that runs
+    /// across the sheet, `faces_right` saying which way.
+    pub runs_vertically: Option<f64>,
+}
+
+impl LabelPlan {
+    /// The rectangle `(x_min, y_min, x_max, y_max)` a flag `length` long and
+    /// `height` across covers, running from the anchor away from the pin.
+    #[must_use]
+    pub fn flag_rect(&self, length: f64, height: f64) -> (f64, f64, f64, f64) {
+        let (x, y) = self.anchor;
+        match self.runs_vertically {
+            Some(dir) if dir < 0.0 => (x - height / 2.0, y - length, x + height / 2.0, y),
+            Some(_) => (x - height / 2.0, y, x + height / 2.0, y + length),
+            None if self.faces_right => (x, y - height / 2.0, x + length, y + height / 2.0),
+            None => (x - length, y - height / 2.0, x, y + height / 2.0),
+        }
+    }
 }
 
 /// Where the net label on `pin` hangs, moved off the default spot by `spot`.
@@ -1541,6 +1607,16 @@ pub fn net_label_plan(
         x - LABEL_STUB_MM
     };
     let mut wire = vec![(x, y)];
+    if above_or_below && spot.straight {
+        let rise_y = y + dy.signum() * VERTICAL_LABEL_RISE;
+        wire.push((x, rise_y));
+        return Some(LabelPlan {
+            wire,
+            anchor: (x, rise_y),
+            faces_right,
+            runs_vertically: Some(dy.signum()),
+        });
+    }
     let anchor = if above_or_below {
         // A vertical pin's label rises one grid step, then turns. `lift`
         // shortens that rise (a negative lift) as well as extending it, so a
@@ -1564,6 +1640,7 @@ pub fn net_label_plan(
         wire,
         anchor,
         faces_right,
+        runs_vertically: None,
     })
 }
 
@@ -1582,7 +1659,11 @@ pub fn net_label_rect(
     spot: LabelSpot,
 ) -> Option<(f64, f64, f64, f64)> {
     let plan = net_label_plan(board, component, pin, placements, spot)?;
-    let (x0, y0, x1, y1) = net_label_obstacle(text, plan.anchor.0, plan.anchor.1, plan.faces_right);
+    let (x0, y0, x1, y1) = if plan.runs_vertically.is_some() {
+        plan.flag_rect(label_text_width(text), 3.81)
+    } else {
+        net_label_obstacle(text, plan.anchor.0, plan.anchor.1, plan.faces_right)
+    };
     let (low, high) = plan
         .wire
         .iter()
@@ -1651,6 +1732,7 @@ pub(crate) const LABEL_STUB_MM: f64 = 5.08;
 ///
 /// Output is deterministic.
 pub fn route_board(board: &Board, layout: &Layout) -> RouteResult {
+    let mut lap = std::time::Instant::now();
     let placements: HashMap<ComponentId, &ComponentPlacement> =
         layout.components.iter().map(|p| (p.id, p)).collect();
 
@@ -1674,6 +1756,7 @@ pub fn route_board(board: &Board, layout: &Layout) -> RouteResult {
     }
 
     let mut grid = SchematicGrid::new(min_x, min_y, max_x, max_y);
+    let pin_terminals = PinTerminals::build(board, &placements);
 
     // 1. Mark component body and text label (Reference/Value) obstacles.
     let mut bodies: Vec<(ComponentId, (f64, f64, f64, f64))> = Vec::new();
@@ -1781,6 +1864,7 @@ pub fn route_board(board: &Board, layout: &Layout) -> RouteResult {
         }
     }
 
+    lap = crate::profile_lap("  route:grid+corridors", lap);
     // 4b. Re-mark the net label obstacles the pin corridors punched
     // through. A corridor is carved outward from one pin so that pin's wire
     // can reach it, but the same cells pass every other pin's label stub.
@@ -1864,6 +1948,7 @@ pub fn route_board(board: &Board, layout: &Layout) -> RouteResult {
         }
     }
 
+    lap = crate::profile_lap("  route:channels", lap);
     let mut wires = Vec::new();
     let mut nets_truncated_to_labels: Vec<NetId> = Vec::new();
     for net in &board.nets {
@@ -1873,7 +1958,14 @@ pub fn route_board(board: &Board, layout: &Layout) -> RouteResult {
         if power_nets.contains(&net.id) || labeled_nets.contains(&net.id) {
             continue;
         }
-        match build_wires_for_net(board, net, &placements, &mut grid, &channel_assignment) {
+        match build_wires_for_net(
+            board,
+            net,
+            &placements,
+            &mut grid,
+            &channel_assignment,
+            &pin_terminals,
+        ) {
             Some(mut net_wires) => wires.append(&mut net_wires),
             None => nets_truncated_to_labels.push(net.id),
         }
@@ -1883,7 +1975,14 @@ pub fn route_board(board: &Board, layout: &Layout) -> RouteResult {
     // piece cannot be routed the whole net falls back to a flag on every pin.
     let mut unrouted_subnets: Vec<NetId> = Vec::new();
     for subnet in crate::wired_subnets(board, layout) {
-        match build_wires_for_net(board, &subnet, &placements, &mut grid, &channel_assignment) {
+        match build_wires_for_net(
+            board,
+            &subnet,
+            &placements,
+            &mut grid,
+            &channel_assignment,
+            &pin_terminals,
+        ) {
             Some(mut net_wires) => wires.append(&mut net_wires),
             None if !unrouted_subnets.contains(&subnet.id) => unrouted_subnets.push(subnet.id),
             None => {}
@@ -1899,7 +1998,9 @@ pub fn route_board(board: &Board, layout: &Layout) -> RouteResult {
     // most crossings goes first and the rest are counted again, so a net is
     // not lost for crossing one that is already gone; ties go to the lower
     // id, which keeps the result deterministic.
+    lap = crate::profile_lap("  route:per-net-wires", lap);
     nets_truncated_to_labels.extend(shed_crossing_nets(&mut wires));
+    lap = crate::profile_lap("  route:shed-crossings", lap);
 
     // Every-net-terminates invariant (see `build_wires_for_net`): each
     // signal net must carry at least one wire or be truncated to
@@ -1941,7 +2042,15 @@ pub fn route_board(board: &Board, layout: &Layout) -> RouteResult {
             .map(|rect| (label.net, rect))
         })
         .collect();
-    align_bus_rails(board, &placements, &grid, &label_rects, &mut wires);
+    align_bus_rails_with_terminals(
+        board,
+        &placements,
+        &grid,
+        &label_rects,
+        &mut wires,
+        &pin_terminals,
+    );
+    let _ = crate::profile_lap("  route:align-bus", lap);
 
     // Junction dots from the final wire set: every grid point where
     // three or more segment endpoints meet. Derived *after* all
@@ -2133,12 +2242,25 @@ fn path_crosses_rect(points: &[(f64, f64)], rect: (f64, f64, f64, f64)) -> bool 
 
 type LabelRect = (NetId, (f64, f64, f64, f64));
 
+#[cfg(test)]
 fn align_bus_rails(
     board: &Board,
     placements: &HashMap<ComponentId, &ComponentPlacement>,
     grid: &SchematicGrid,
     labels: &[LabelRect],
     wires: &mut [WirePath],
+) {
+    let pin_terminals = PinTerminals::build(board, placements);
+    align_bus_rails_with_terminals(board, placements, grid, labels, wires, &pin_terminals);
+}
+
+fn align_bus_rails_with_terminals(
+    board: &Board,
+    placements: &HashMap<ComponentId, &ComponentPlacement>,
+    grid: &SchematicGrid,
+    labels: &[LabelRect],
+    wires: &mut [WirePath],
+    pin_terminals: &PinTerminals,
 ) {
     // Group wire indices by unordered endpoint component pair; only
     // 2-endpoint nets produce single-Z runs worth realigning.
@@ -2239,7 +2361,7 @@ fn align_bus_rails(
             && adjusted.iter().all(|(idx, pts)| {
                 !path_crosses_component(pts, board, placements)
                     && !grid.path_overlaps_other_net_wire(pts, wires[*idx].net)
-                    && !path_passes_over_unrelated_pin(pts, wires[*idx].net, board, placements)
+                    && !pin_terminals.path_passes_over_unrelated_pin(pts, wires[*idx].net, board)
             });
         if !valid {
             continue;

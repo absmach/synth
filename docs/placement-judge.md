@@ -38,6 +38,12 @@ Rows in report order:
 | `overlaps` | overlapping or touching courtyard pairs | 0 | reading |
 | `outside_outline` | courtyards not wholly inside the outline | 0 | reading |
 | `hole_corner` | worst mounting-hole centre distance to a board corner, mm | 5.5 mm | reading |
+| `noise_separation` | closest Noisy/Sensitive centre distance across groups or clusters, mm | none | reading |
+| `thermal_separation` | closest Hot/TempSensitive centre distance across groups or clusters, mm | none | reading |
+| `stress_clearance` | closest StressSensitive part to a mounting-hole centre, mm | none | reading |
+| `link_crossings` | inter-group link segments that properly cross | none | reading |
+| `hs_connector_reach` | worst connector-to-IC distance on a declared diff pair, mm | none | reading |
+| `orientation_spread` | same part id in one group off the majority rotation, count | none | reading |
 
 The composite is the equal-weight mean of the rows that carry a score,
 renormalized over the rows that could be measured, as in `fitness`. A row that
@@ -84,7 +90,10 @@ the composite renormalizes.
 - the round-19 known-good values on `rtd_afe` and `fpv_fc`;
 - an overlap, an off-centre USB, a lost group gap, an undocked connector and
   a turned header all failing their gates;
-- moving every group capacitor away emptying the ring.
+- moving every group capacitor away emptying the ring;
+- the guide readings: a buck 2 mm from an opamp across groups, a swapped pair
+  of linked groups crossing once, a connector 20 mm from its IC, and three
+  identical LEDs with one turned 90°.
 
 The ignored `round_report` test prints the JSON for the two boards:
 

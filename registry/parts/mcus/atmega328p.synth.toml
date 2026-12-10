@@ -59,7 +59,7 @@ required = true
 name = "reset"
 number = "1"
 electrical_type = "input"
-capabilities = ["reset"]
+capabilities = ["reset", "isp_reset"]
 required = true
 
 # --- Port B --------------------------------------------------------------
@@ -86,19 +86,19 @@ capabilities = ["gpio", "spi_cs"]
 name = "pb3_mosi"
 number = "17"
 electrical_type = "bidirectional"
-capabilities = ["gpio", "spi_mosi"]
+capabilities = ["gpio", "spi_mosi", "isp_mosi"]
 
 [[pins]]
 name = "pb4_miso"
 number = "18"
 electrical_type = "bidirectional"
-capabilities = ["gpio", "spi_miso"]
+capabilities = ["gpio", "spi_miso", "isp_miso"]
 
 [[pins]]
 name = "pb5_sck"
 number = "19"
 electrical_type = "bidirectional"
-capabilities = ["gpio", "spi_sck"]
+capabilities = ["gpio", "spi_sck", "isp_sck"]
 
 [[pins]]
 name = "xtal1"

@@ -12,6 +12,7 @@ height_mm = 8.8
 courtyard_margin_mm = 0.25
 
 [operating_conditions]
+value_tolerance_pct = 20.0
 max_voltage_v = 35.0
 
 [[pins]]

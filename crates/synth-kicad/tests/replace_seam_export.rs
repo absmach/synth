@@ -79,6 +79,8 @@ fn export_pcb(dir: &Path, sidecar: Option<&Path>) -> Vec<u8> {
     let sidecars = synth_kicad::Sidecars {
         schematic: None,
         placement: sidecar.map(Path::to_path_buf),
+
+        copper: None,
     };
     let board = if std::env::var_os("SYNTH_REPLACE_EXPORT_FALLBACK").is_some() {
         fallback_board()
@@ -94,6 +96,8 @@ fn export_default_pcb(board: &synth_ir::Board, dir: &Path, sidecar: Option<&Path
     let sidecars = synth_kicad::Sidecars {
         schematic: None,
         placement: sidecar.map(Path::to_path_buf),
+
+        copper: None,
     };
     let result =
         synth_kicad::export_with_sidecars_default(board, dir, &sidecars).expect("default export");

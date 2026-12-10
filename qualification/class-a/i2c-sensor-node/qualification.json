@@ -1,0 +1,63 @@
+{
+  "qualified": true,
+  "meaning": "Class A design qualification for this board: every design gate below passed, including the mechanical design review from the PCB/3D CAD. bench_bring_up is hardware validation on a built board; it has not been run and is outside the design-qualification gate, so it stays listed false without holding qualified back.",
+  "board": {
+    "gerber_content_hash": "daa736de85",
+    "outline_mm": [84.0, 50.0],
+    "layers": 2,
+    "parts": 57
+  },
+  "gates": {
+    "routing_and_drc": {
+      "passed": true,
+      "evidence": "export/i2c_sensor_node.routing.json: routed, fabrication_ready, 0 blocking findings, 0 open nets. reports/kicad_drc.json (KiCad 10.0.6) and reports/kicad_drc_10.0.8.json (KiCad 10.0.8, re-run 2026-12-08 with agent-run/tools/library_check.sh): 0 errors, 0 unconnected; 55 lib_footprint_mismatch (silkscreen only, reports/footprint_diff.txt) and 2 track_dangling warnings, dispositioned in the README and signed off by JeffMboya on 2026-11-04."
+    },
+    "erc_dispositioned": {
+      "passed": true,
+      "evidence": "reports/kicad_erc.json (KiCad 10.0.6) and reports/kicad_erc_10.0.8.json (KiCad 10.0.8, re-run 2026-12-08) give the same single finding. This board has one ERC warning, not two; the second warning of the review comment belongs to the four-layer USB-C board of #386, which was not merged.",
+      "findings": [
+        {
+          "count": 1,
+          "severity": "warning",
+          "type": "pin_to_pin",
+          "item": "U3 pin 5 (SDO, bidirectional) on GND with #FLG8824 (power output)",
+          "disposition": "Intentional. SDO tied low selects BME680 I2C address 0x76. KiCad's Sensor:BME680 symbol types the pin bidirectional because it is the SPI data output; in I2C mode it is a static input and nothing drives it. Signed off by JeffMboya on 2026-11-04 (README, PCB review sign-off)."
+        }
+      ]
+    },
+    "fabrication_dfm": {
+      "passed": true,
+      "evidence": "dfm/README.md: JLCDFM on 2026-12-08 (and reports/jlcdfm_pcb_dfm_2026-11-04_11-54_daa736de85.pdf): 0 danger findings. The 20 warnings (8 trace width at the 0.127 mm U2 stubs, 2 unconnected ends, 4 annular ring on the three 0.46/0.2 mm vias, 1 mask opening at 0.10 mm, 1 sharp corner, 4 NPTH mounting-hole entries) are each dispositioned against JLCPCB's 2-layer capabilities. The USB-C mask slivers and J2 via-to-pad clearances of the review comment are on the #386 board; this board has no USB-C connector and no soldermask-bridge finding."
+    },
+    "jlcpcb_dfm_and_assembly": {
+      "passed": true,
+      "date": "2026-12-08",
+      "evidence": "dfm/README.md. No order placed. BOM match: 54 of 55 placed parts matched by MPN and confirmed; J4 is hand-fitted. Placement preview: the CPL as committed before put J5, U1, U2, U5, J1 and J3 off their pads; agent-run/tools/jlc_cpl.py now corrects rotation and connector origin, and with the corrected fab/i2c_sensor_node_cpl.csv every placed part sits on its pads with pin 1 at the board's pad 1.",
+      "screenshots": [
+        "dfm/jlcdfm-pcb-dfm.png",
+        "dfm/jlcdfm-bom-match.png",
+        "dfm/jlcdfm-placement-before.png",
+        "dfm/jlcdfm-placement-after.png",
+        "dfm/jlcdfm-parts-after.png"
+      ]
+    },
+    "component_sourcing_and_lifecycle": {
+      "passed": true,
+      "evidence": "Every part is reviewed in reproduce/user-registry/ (reviewed_by, reviewed_at, datasheet_url) and fab/i2c_sensor_node_bom_orderable.csv gives manufacturer, MPN and order number for every line. SammyOina accepted the author's component sourcing and lifecycle review for this gate on 2026-12-08 (absmach/synth#386, issuecomment-7518253258). Stock and lifecycle status were not re-checked beyond the listings."
+    },
+    "pcb_review": {
+      "passed": true,
+      "evidence": "PCB review sign-off by JeffMboya on 2026-11-04 on Gerber content hash daa736de85 (README). The Gerbers are unchanged. The CPL correction of 2026-12-08 changes only rotation and origin in the placement file, checked in JLCPCB's preview (dfm/README.md); it is not covered by that sign-off."
+    },
+    "mechanical_fit": {
+      "passed": true,
+      "date": "2026-12-09",
+      "signed_off_by": "rodneyosodo",
+      "evidence": "Design review from the PCB/3D CAD (reports/bring_up.md M1-M6; agent-run/tools/mechanical_measure.py on export/i2c_sensor_node.kicad_pcb, pad positions cross-checked with KiCad 10.0.8 pcbnew, STEP renders inspected): outline 83.99 x 49.97 mm; H2/H3 2.5 mm NPTH at (6.78, 6.77) and (79.78, 41.27) mm from the top-left corner, M2.5 screw-head (dia 4.5 mm assumed) gaps 13.00 mm (H2) and 3.05 mm (H3), no B.Cu parts; J1/J3 insertion corridors to the left edge empty (nearest neighbours 4.13 and 4.70 mm), housing mouths flush in the render; J5 pad span 27.94 mm with the socket strip 0.50 mm inside the top edge; J4-SW1 gap 6.52 mm and SW1 actuator clear of neighbouring parts (nearest edge 4.02 mm from centre). No board has been built: a caliper fit check on hardware remains part of bench validation."
+    },
+    "bench_bring_up": {
+      "passed": false,
+      "evidence": "Not run: no board has been built. Hardware validation only (reports/bring_up.md, checks P1 to L1: power, SWD, UART, I2C, EEPROM, BME680, load), outside the Class A design-qualification gate."
+    }
+  }
+}

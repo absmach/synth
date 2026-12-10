@@ -8,6 +8,8 @@ kicad_footprint = "Buzzer_Beeper:Buzzer_15x7.5RM7.6"
 width_mm = 15.5
 height_mm = 15.5
 courtyard_margin_mm = 0.25
+# KiCad type of the footprint, which its name does not say.
+mount = "through_hole"
 
 [operating_conditions]
 min_voltage_v = 1.8

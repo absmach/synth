@@ -405,6 +405,24 @@ const MAX_OUTLINE_STEPS: i64 = 4096;
 /// KiCad's corner radius for a `roundrect` pad that gives no `roundrect_rratio`.
 const KICAD_DEFAULT_ROUNDRECT_RATIO: f64 = 0.25;
 
+/// How a zone or a pad connects to a pour.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PadConnect {
+    /// `(connect_pads no …)` or `(zone_connect 0)`: no connection.
+    None,
+    /// `(connect_pads (clearance …))` or `(zone_connect 1)`: thermal relief
+    /// spokes.
+    Relief,
+    /// `(connect_pads yes …)`, `(connect_pads full …)` or `(zone_connect 2)`:
+    /// solid copper.
+    Solid,
+    /// `(connect_pads thru_hole_only …)` (and `zone_connect 3`): a plated
+    /// hole gets a relief, a surface-mount pad gets solid copper. A zone
+    /// default only; a pad's own override is resolved by
+    /// [`Pad::zone_connection`].
+    ThtOnly,
+}
+
 /// A pad as it appears on the board, with its net resolved.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Pad {
@@ -445,6 +463,9 @@ pub struct Pad {
     /// it; [`Pad::signed_distance_nm`] measures `size_nm` alone.
     pub bbox: Option<((i64, i64), (i64, i64))>,
     pub layers: Vec<String>,
+    /// The pad's `(zone_connect N)` override, as written: 0 none, 1 relief,
+    /// 2 solid, 3 relief for a through-hole pad and solid for an SMD one.
+    pub zone_connect: Option<u8>,
     /// Net code as written in the file, if the pad carries one.
     pub net: Option<u32>,
     /// Net name as written in the file, if the pad carries one.
@@ -623,6 +644,24 @@ impl Pad {
         self.kind != "np_thru_hole" && self.layers.iter().any(|l| layer_covers(l, layer))
     }
 
+    /// The connection this pad asks for, or `None` when it has no
+    /// `(zone_connect …)` override and takes the zone's default.
+    ///
+    /// `3` is KiCad's "relief for through-hole, solid for SMD": a plated hole
+    /// is soldered by hand and wants the relief, a surface-mount pad is
+    /// reflowed and wants the copper.
+    #[must_use]
+    pub fn zone_connection(&self) -> Option<PadConnect> {
+        let tht = self.kind == "thru_hole" || self.kind == "np_thru_hole";
+        match self.zone_connect? {
+            0 => Some(PadConnect::None),
+            1 => Some(PadConnect::Relief),
+            3 if tht => Some(PadConnect::Relief),
+            2 | 3 => Some(PadConnect::Solid),
+            _ => None,
+        }
+    }
+
     /// The pad's drilled hole as a stadium (a circle when `a == b`), in board
     /// coordinates, or `None` for a pad with no hole.
     #[must_use]
@@ -789,6 +828,15 @@ impl SilkShape {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Footprint {
     pub reference: String,
+    /// The footprint's `Value` property: the symbol value the schematic
+    /// carries (`10k`, an IC's part name). Empty when it declares none.
+    pub value: String,
+    /// Every `(property "Name" "Value")` on the footprint, by name. Import
+    /// reads LCSC and MPN from here; DRC ignores the rest.
+    pub properties: BTreeMap<String, String>,
+    /// Whether the footprint's `(attr …)` marks it do-not-populate. Import
+    /// reports it; DRC ignores it.
+    pub dnp: bool,
     pub lib_id: String,
     pub at: Point,
     pub layer: String,
@@ -802,6 +850,15 @@ pub struct Footprint {
     /// Silkscreen graphics the reader does not understand (curves, legacy
     /// arcs): neither measured nor part of any finding.
     pub silk_unread: usize,
+    /// The footprint's own text, exactly as the board embeds it. A board made
+    /// outside Synth keeps the whole footprint definition here, and import
+    /// writes it back out as a `.kicad_mod`; DRC ignores it.
+    pub source: String,
+    /// Paste apertures that split a pad: graphics drawn on a paste layer, and
+    /// pads that are paste only. A large exposed pad whose paste is windowed
+    /// has at least one; a pad covered by a single aperture of its own size
+    /// has none.
+    pub paste_shapes: usize,
 }
 
 /// A track segment.
@@ -815,6 +872,28 @@ pub struct Segment {
     pub start: Point,
     pub end: Point,
     pub width_nm: i64,
+    /// The block exactly as written. Import carries it into the copper
+    /// sidecar, so the export can put the same copper back without
+    /// reconstructing fields this reader does not model.
+    pub source: String,
+}
+
+/// An `(arc …)` track, with its three points kept as written.
+///
+/// `PcbBoard::arc_chords` holds the same arc sampled into straight pieces for
+/// connectivity and length; this is the shape a re-export must write back.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TrackArc {
+    pub net: Option<u32>,
+    pub net_name: Option<String>,
+    /// The layers the arc names — KiCad writes exactly one.
+    pub layers: Vec<String>,
+    pub start: Point,
+    pub mid: Point,
+    pub end: Point,
+    pub width_nm: i64,
+    /// The block exactly as written; see [`Segment::source`].
+    pub source: String,
 }
 
 /// A via.
@@ -827,6 +906,8 @@ pub struct Via {
     pub size_nm: i64,
     pub drill_nm: i64,
     pub layers: Vec<String>,
+    /// The block exactly as written; see [`Segment::source`].
+    pub source: String,
 }
 
 impl std::fmt::Display for Via {
@@ -843,17 +924,18 @@ impl std::fmt::Display for Via {
 /// A copper zone.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Zone {
+    /// The zone's `(name "…")`, when it declares one. Rule areas often do not.
+    pub name: Option<String>,
     pub net: Option<u32>,
     pub net_name: Option<String>,
     pub layers: Vec<String>,
     /// Outlines of the pour, per layer, as closed polygons in board
     /// coordinates.
     ///
-    /// Read from the declared outline rather than the `filled_polygon` that
-    /// KiCad only writes after a refill. The independent check refills zones
-    /// itself, so the declared outline is what it can rely on being there —
-    /// and a ground net connected through a plane is connected through this
-    /// copper, so connectivity has to see it.
+    /// Read from the declared outline, which is there whether or not KiCad
+    /// has refilled the zone. Connectivity judges a refilled zone by its
+    /// [`fills`](Self::fills) instead, and falls back to this outline only for
+    /// a zone that carries no fill yet.
     pub outlines: Vec<(String, Vec<Point>)>,
     /// The copper KiCad actually poured, per layer, from `(filled_polygon …)`.
     ///
@@ -863,11 +945,120 @@ pub struct Zone {
     pub fills: Vec<(String, Vec<Vec<Point>>)>,
     /// Whether the zone is set to fill at all.
     pub filled: bool,
+    /// How pads on the zone's net connect by default: `(connect_pads yes …)`
+    /// (or `full`) is solid, `(connect_pads (clearance …))` is a thermal
+    /// relief, `(connect_pads thru_hole_only …)` is a relief for a plated
+    /// hole and solid for an SMD pad, `(connect_pads no …)` is no connection,
+    /// and a zone with no `connect_pads` block takes KiCad's default, a
+    /// relief.
+    pub connect_pads: PadConnect,
     /// Whether the zone is a rule area that keeps vias out, `(keepout (vias
     /// not_allowed))`, such as the one under a mounting hole's screw head.
     pub keeps_vias_out: bool,
+    /// A rule area's restrictions, by object (`tracks`, `vias`, `pads`,
+    /// `copperpour`, `footprints`), each `allowed` or `not_allowed`. Empty for
+    /// a copper zone. An importer needs the whole set to know whether the
+    /// area means what a Synth keepout means.
+    pub keepout: BTreeMap<String, String>,
     /// Whether the zone is a rule area (`(keepout …)`), which never pours.
     pub rule_area: bool,
+    /// The block exactly as written; see [`Segment::source`].
+    pub source: String,
+}
+
+/// The board's `(setup (stackup …))`, copper and dielectric layers only.
+///
+/// KiCad's stackup interleaves technical layers (silk, paste, mask) with the
+/// copper and dielectric ones. The technical layers are not part of a Synth
+/// stackup, so they are skipped here rather than reported: the board's layer
+/// count says all that matters about them.
+fn parse_stackup(root: &Node) -> Option<Vec<StackupEntry>> {
+    let stackup = root.find("setup")?.find("stackup")?;
+    let mut entries = Vec::new();
+    for layer in stackup.find_all("layer") {
+        let Some(name) = layer.body().first().and_then(Node::as_str) else {
+            continue;
+        };
+        let kind = layer
+            .find("type")
+            .and_then(|kind| kind.body().first())
+            .and_then(Node::as_str)
+            .unwrap_or_default();
+        let thickness_nm = layer.child_f64("thickness").map_or(0, mm_to_nm);
+        if kind == "copper" {
+            entries.push(StackupEntry::Copper { thickness_nm });
+        } else if name.starts_with("dielectric") {
+            entries.push(StackupEntry::Insulator {
+                thickness_nm,
+                er: layer.child_f64("epsilon_r"),
+                material: layer.child_atom("material").map(ToString::to_string),
+                loss_tangent: layer.child_f64("loss_tangent"),
+            });
+        }
+    }
+    (!entries.is_empty()).then_some(entries)
+}
+
+/// One `(zone …)`, its net resolved, its outlines and keepout read.
+fn parse_zone(zone: &Node, source: String) -> Zone {
+    // A zone's net is written `(net <code>)`, `(net <code> "<name>")`,
+    // or — on a board with no net table, as KiCadRoutingTools writes
+    // — `(net "<name>")`. `net_name` is a separate optional child.
+    // Reading only the numeric form left the pour's net unset, so it
+    // never matched its own net and a ground plane read as no copper:
+    // every pad on that net was then reported stranded.
+    let (code, bound_name) = match zone.net_binding("net") {
+        Some((code, name)) => (code, name),
+        None => (None, None),
+    };
+    let keepout = zone.find("keepout");
+    let restrictions: BTreeMap<String, String> =
+        keepout.map_or_else(BTreeMap::default, |keepout| {
+            keepout
+                .body()
+                .iter()
+                .filter_map(|entry| {
+                    let key = entry.head()?.to_string();
+                    let value = entry.body().first().and_then(Node::as_str)?;
+                    Some((key, value.to_string()))
+                })
+                .collect()
+        });
+    Zone {
+        name: zone.child_atom("name").map(ToString::to_string),
+        net: code.and_then(|c| u32::try_from(c).ok()),
+        net_name: bound_name.or_else(|| zone.child_atom("net_name").map(ToString::to_string)),
+        layers: zone.layer_names(),
+        outlines: zone_outlines(zone),
+        fills: zone_fills(zone),
+        filled: zone_fill_enabled(zone),
+        rule_area: keepout.is_some(),
+        keeps_vias_out: keepout.and_then(|keepout| keepout.child_atom("vias"))
+            == Some("not_allowed"),
+        keepout: restrictions,
+        connect_pads: zone_connect_pads(zone),
+        source,
+    }
+}
+
+/// How a zone connects the pads on its net, from `(connect_pads …)`.
+///
+/// KiCad writes `(connect_pads yes (clearance …))` for a solid connection and
+/// `(connect_pads (clearance …))` for thermal reliefs. The file format also
+/// names `full` for solid and `thru_hole_only` for a relief on plated holes
+/// and solid copper on SMD pads; a zone with no `connect_pads` block takes the
+/// default, reliefs. See the KiCad s-expression file format, Zone section:
+/// <https://dev-docs.kicad.org/en/file-formats/sexpr-intro/#_zone>.
+fn zone_connect_pads(zone: &Node) -> PadConnect {
+    let Some(connect) = zone.find("connect_pads") else {
+        return PadConnect::Relief;
+    };
+    match connect.body().first().and_then(Node::as_str) {
+        Some("yes" | "full") => PadConnect::Solid,
+        Some("no") => PadConnect::None,
+        Some("thru_hole_only") => PadConnect::ThtOnly,
+        _ => PadConnect::Relief,
+    }
 }
 
 /// Read a zone's pour outlines, keyed by layer.
@@ -920,6 +1111,30 @@ fn zone_fill_enabled(zone: &Node) -> bool {
     }
 }
 
+/// Read the copper layers the board declares as planes.
+///
+/// KiCad writes each copper layer as `(id "name" type)`; a plane is `power`.
+/// `pcbnew` offers `power` and `mixed` for a plane, and the exporter writes
+/// `power` for the inner layers it pours. A `mixed` layer is a signal layer
+/// with a pour, not a reference plane.
+fn plane_layers(root: &Node) -> Vec<String> {
+    let Some(layers) = root.find("layers") else {
+        return Vec::new();
+    };
+    layers
+        .body()
+        .iter()
+        .filter_map(|entry| {
+            let Node::List(_) = entry else {
+                return None;
+            };
+            let name = entry.body().first().and_then(Node::as_str)?;
+            let kind = entry.body().get(1).and_then(Node::as_str)?;
+            (kind == "power" && name.ends_with(".Cu")).then(|| name.to_string())
+        })
+        .collect()
+}
+
 /// Read a zone's poured copper, keyed by layer.
 ///
 /// KiCad writes one `(filled_polygon (layer "…") (pts …))` per disjoint poured
@@ -967,6 +1182,20 @@ fn zone_fills(zone: &Node) -> Vec<(String, Vec<Vec<Point>>)> {
     out
 }
 
+/// One layer of the board's declared stackup, in file order.
+#[derive(Debug, Clone, PartialEq)]
+pub enum StackupEntry {
+    Copper {
+        thickness_nm: i64,
+    },
+    Insulator {
+        thickness_nm: i64,
+        er: Option<f64>,
+        material: Option<String>,
+        loss_tangent: Option<f64>,
+    },
+}
+
 /// A routed board as read back from disk.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PcbBoard {
@@ -974,10 +1203,19 @@ pub struct PcbBoard {
     pub generator: Option<String>,
     /// Declared layer names in file order.
     pub layers: Vec<String>,
+    /// Copper layers the board declares as planes, from
+    /// `(layers (4 "In1.Cu" power) ...)`, in file order. The declaration is
+    /// what the exporter and pcbnew both write for an inner plane; a signal
+    /// layer that happens to carry a pour is not one.
+    pub plane_layers: Vec<String>,
     /// Net code to net name.
     pub nets: BTreeMap<u32, String>,
     pub footprints: Vec<Footprint>,
     pub segments: Vec<Segment>,
+    /// Every `(arc …)` track with its exact three-point geometry. Kept apart
+    /// from the sampled chords so a re-export writes the arc, not its
+    /// approximation.
+    pub arcs: Vec<TrackArc>,
     /// Each `(arc ...)` track sampled into short chords. Kept apart from
     /// `segments` so connectivity and length keep reading straight tracks only.
     pub arc_chords: Vec<Segment>,
@@ -996,6 +1234,9 @@ pub struct PcbBoard {
     /// The board's `(setup (pad_to_mask_clearance X))`, in nanometres: how
     /// far every solder-mask opening extends past its pad's copper.
     pub pad_to_mask_clearance_nm: i64,
+    /// The declared stackup, copper and dielectric only, in file order.
+    /// `None` when the board has no `(stackup …)` block.
+    pub stackup: Option<Vec<StackupEntry>>,
 }
 
 impl PcbBoard {
@@ -1005,6 +1246,7 @@ impl PcbBoard {
     /// Returns [`PcbParseError`] when the file is not a readable
     /// `kicad_pcb` tree. A malformed candidate is never treated as an
     /// empty one: an empty board passes every "is anything missing?" check.
+    #[allow(clippy::too_many_lines)]
     pub fn parse(text: &str) -> Result<Self, PcbParseError> {
         let root = parse_sexpr(text)?;
         if root.head() != Some("kicad_pcb") {
@@ -1021,9 +1263,11 @@ impl PcbBoard {
             version: root.child_atom("version").map(ToString::to_string),
             generator: root.child_atom("generator").map(ToString::to_string),
             layers: Vec::new(),
+            plane_layers: Vec::new(),
             nets: BTreeMap::new(),
             footprints: Vec::new(),
             segments: Vec::new(),
+            arcs: Vec::new(),
             arc_chords: Vec::new(),
             vias: Vec::new(),
             zones: Vec::new(),
@@ -1033,9 +1277,11 @@ impl PcbBoard {
             silk_unread: 0,
             track_unread: 0,
             pad_to_mask_clearance_nm: pad_to_mask_clearance_nm(&root),
+            stackup: parse_stackup(&root),
         };
 
         board.layers = root.layer_names();
+        board.plane_layers = plane_layers(&root);
 
         // Net codes come from the net table, which is written
         // `(net <code> "<name>")`. Only that shape declares a net; a
@@ -1068,54 +1314,45 @@ impl PcbBoard {
         for footprint in root.find_all("footprint") {
             board.footprints.push(parse_footprint(footprint));
         }
-        for segment in root.find_all("segment") {
-            match parse_segment(segment) {
+        for (footprint, source) in board
+            .footprints
+            .iter_mut()
+            .zip(top_level_blocks(text, "footprint"))
+        {
+            footprint.source = source;
+        }
+        for (segment, source) in root
+            .find_all("segment")
+            .zip(top_level_blocks(text, "segment"))
+        {
+            match parse_segment(segment, source) {
                 Some(parsed) => board.segments.push(parsed),
                 None => board.track_unread += 1,
             }
         }
-        for arc in root.find_all("arc") {
-            match parse_arc_track(arc) {
-                Some(chords) => board.arc_chords.extend(chords),
+        for (arc, source) in root.find_all("arc").zip(top_level_blocks(text, "arc")) {
+            match parse_arc_track(arc, source) {
+                Some((track, chords)) => {
+                    board.arcs.push(track);
+                    board.arc_chords.extend(chords);
+                }
                 None => board.track_unread += 1,
             }
         }
-        for via in root.find_all("via") {
-            if let Some(parsed) = parse_via(via) {
+        for (via, source) in root.find_all("via").zip(top_level_blocks(text, "via")) {
+            if let Some(parsed) = parse_via(via, source) {
                 board.vias.push(parsed);
             }
         }
-        for zone in root.find_all("zone") {
-            // A zone's net is written `(net <code>)`, `(net <code> "<name>")`,
-            // or — on a board with no net table, as KiCadRoutingTools writes
-            // — `(net "<name>")`. `net_name` is a separate optional child.
-            // Reading only the numeric form left the pour's net unset, so it
-            // never matched its own net and a ground plane read as no copper:
-            // every pad on that net was then reported stranded.
-            let (code, bound_name) = match zone.net_binding("net") {
-                Some((code, name)) => (code, name),
-                None => (None, None),
-            };
-            board.zones.push(Zone {
-                net: code.and_then(|c| u32::try_from(c).ok()),
-                net_name: bound_name
-                    .or_else(|| zone.child_atom("net_name").map(ToString::to_string)),
-                layers: zone.layer_names(),
-                outlines: zone_outlines(zone),
-                fills: zone_fills(zone),
-                filled: zone_fill_enabled(zone),
-                rule_area: zone.find("keepout").is_some(),
-                keeps_vias_out: zone
-                    .find("keepout")
-                    .and_then(|keepout| keepout.child_atom("vias"))
-                    == Some("not_allowed"),
-            });
+        for (zone, source) in root.find_all("zone").zip(top_level_blocks(text, "zone")) {
+            board.zones.push(parse_zone(zone, source));
         }
-        for graphic in root
-            .body()
-            .iter()
-            .filter(|n| matches!(n.head(), Some("gr_line" | "gr_rect" | "gr_arc")))
-        {
+        for graphic in root.body().iter().filter(|n| {
+            matches!(
+                n.head(),
+                Some("gr_line" | "gr_rect" | "gr_arc" | "gr_poly" | "gr_circle")
+            )
+        }) {
             collect_edge_cuts(graphic, &mut board.edge_cuts);
         }
         board.silk = root
@@ -1242,6 +1479,11 @@ impl PcbBoard {
         for segment in self.segments.iter_mut().chain(&mut self.arc_chords) {
             if let Some(name) = &segment.net_name {
                 segment.net = codes.get(name).copied();
+            }
+        }
+        for arc in &mut self.arcs {
+            if let Some(name) = &arc.net_name {
+                arc.net = codes.get(name).copied();
             }
         }
         for via in &mut self.vias {
@@ -1667,12 +1909,60 @@ fn footprint_silk(node: &Node, to_board: impl Fn(Point) -> Point + Copy) -> Vec<
         .collect()
 }
 
+/// The raw text of every top-level `(footprint …)` block, in file order.
+///
+/// A board carries the whole definition of each footprint it uses, which is
+/// what an import copies into the user registry. The node tree keeps no
+/// quoting or spacing, so the copy is taken from the file's own text.
+/// The top-level `(<head> …)` blocks of `text`, in file order.
+///
+/// A s-expression node has no span, so a block's exact text is found by
+/// walking the parentheses at depth 1. Only a block at depth 2 (the board's
+/// own children) counts: a `(arc …)` inside a `(pts …)` polygon is not a
+/// track, and a `(segment …)` is only ever a board child.
+fn top_level_blocks(text: &str, head: &str) -> Vec<String> {
+    let bytes = text.as_bytes();
+    let mut blocks = Vec::new();
+    let mut depth = 0_usize;
+    let mut quoted = false;
+    let mut start: Option<usize> = None;
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' if quoted => i += 1,
+            b'"' => quoted = !quoted,
+            b'(' if !quoted => {
+                depth += 1;
+                if depth == 2
+                    && start.is_none()
+                    && let Some(rest) = text[i + 1..].strip_prefix(head)
+                    && rest.starts_with(|c: char| c.is_whitespace())
+                {
+                    start = Some(i);
+                }
+            }
+            b')' if !quoted => {
+                if depth == 2
+                    && let Some(begin) = start.take()
+                {
+                    blocks.push(text[begin..=i].to_string());
+                }
+                depth = depth.saturating_sub(1);
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    blocks
+}
+
 fn kept_off_zones(footprint: &Node, pad: &Node) -> bool {
     pad.child_atom("zone_connect")
         .or_else(|| footprint.child_atom("zone_connect"))
         .is_some_and(|mode| mode == "0")
 }
 
+#[allow(clippy::too_many_lines)]
 fn parse_footprint(node: &Node) -> Footprint {
     let lib_id = node
         .body()
@@ -1703,78 +1993,22 @@ fn parse_footprint(node: &Node) -> Footprint {
 
     let pads = node
         .find_all("pad")
-        .filter_map(|pad| {
-            let number = pad.body().first().and_then(Node::as_str)?.to_string();
-            let kind = pad
-                .body()
-                .get(1)
-                .and_then(Node::as_str)
-                .unwrap_or("")
-                .to_string();
-            let shape = pad
-                .body()
-                .get(2)
-                .and_then(Node::as_str)
-                .unwrap_or("")
-                .to_string();
-            let local = parse_point(pad, "at").unwrap_or_default();
-            let angle_deg = pad
-                .find("at")
-                .and_then(|n| n.body().get(2).and_then(Node::as_str))
-                .and_then(|s| s.parse::<f64>().ok())
-                .unwrap_or(0.0);
-            let corner_ratio = pad
-                .find("roundrect_rratio")
-                .and_then(|n| n.body().first().and_then(Node::as_str))
-                .and_then(|s| s.parse::<f64>().ok())
-                .unwrap_or(if shape == "roundrect" {
-                    KICAD_DEFAULT_ROUNDRECT_RATIO
-                } else {
-                    0.0
-                });
-            let size_nm = pad_size_nm(pad);
-            let bbox = match shape.as_str() {
-                "custom" => custom_pad_bbox(pad, size_nm),
-                // The wide end's corners reach `rect_delta / 2` past `size / 2`;
-                // KiCad's rect_delta.y widens the pad in X and .x heightens it in Y.
-                "trapezoid" => {
-                    let d = parse_point(pad, "rect_delta").unwrap_or_default();
-                    Some(((0, 0), widened_nm(size_nm, d)))
-                }
-                _ => None,
-            };
-            let layers = pad.layer_names();
-            let (net, net_name) = match pad.net_binding("net") {
-                Some((code, name)) => (code.and_then(|c| u32::try_from(c).ok()), name),
-                None => (None, None),
-            };
-            Some(Pad {
-                footprint: String::new(),
-                number,
-                kind,
-                shape,
-                at: to_board(local),
-                size_nm,
-                angle_deg,
-                corner_ratio,
-                drill_nm: pad_drill_nm(pad),
-                drill_offset_nm: pad_drill_offset_nm(pad),
-                solder_mask_margin_nm: solder_mask_margin_nm(node, pad),
-                kept_off_zones: kept_off_zones(node, pad),
-                bbox,
-                layers,
-                net,
-                net_name,
-            })
-        })
+        .filter_map(|pad| parse_pad(pad, node, to_board))
         .collect();
 
     let silk = footprint_silk(node, to_board);
 
     let reference = node.property("Reference").unwrap_or_default().to_string();
+    let value = node.property("Value").unwrap_or_default().to_string();
+    let properties = Footprint::properties_of(node);
 
     Footprint {
         reference,
+        value,
+        properties,
+        dnp: node
+            .find("attr")
+            .is_some_and(|attr| attr.body().iter().any(|flag| flag.as_str() == Some("dnp"))),
         lib_id,
         at,
         layer,
@@ -1783,11 +2017,132 @@ fn parse_footprint(node: &Node) -> Footprint {
         silk,
         silk_text: count_silk_text(node.body()),
         silk_unread: count_unread_silk(node.body()),
+        // Filled in by `PcbBoard::parse`, which still has the file's text.
+        source: String::new(),
+        paste_shapes: paste_shapes(node),
     }
     .with_pad_references()
 }
 
+/// One `(pad …)` of `footprint`, in board coordinates.
+fn parse_pad(pad: &Node, footprint: &Node, to_board: impl Fn(Point) -> Point) -> Option<Pad> {
+    let number = pad.body().first().and_then(Node::as_str)?.to_string();
+    let kind = pad
+        .body()
+        .get(1)
+        .and_then(Node::as_str)
+        .unwrap_or("")
+        .to_string();
+    let shape = pad
+        .body()
+        .get(2)
+        .and_then(Node::as_str)
+        .unwrap_or("")
+        .to_string();
+    let local = parse_point(pad, "at").unwrap_or_default();
+    let angle_deg = pad
+        .find("at")
+        .and_then(|n| n.body().get(2).and_then(Node::as_str))
+        .and_then(|s| s.parse::<f64>().ok())
+        .unwrap_or(0.0);
+    let corner_ratio = pad
+        .find("roundrect_rratio")
+        .and_then(|n| n.body().first().and_then(Node::as_str))
+        .and_then(|s| s.parse::<f64>().ok())
+        .unwrap_or(if shape == "roundrect" {
+            KICAD_DEFAULT_ROUNDRECT_RATIO
+        } else {
+            0.0
+        });
+    let size_nm = pad_size_nm(pad);
+    let bbox = match shape.as_str() {
+        "custom" => custom_pad_bbox(pad, size_nm),
+        // The wide end's corners reach `rect_delta / 2` past `size / 2`;
+        // KiCad's rect_delta.y widens the pad in X and .x heightens it in Y.
+        "trapezoid" => {
+            let d = parse_point(pad, "rect_delta").unwrap_or_default();
+            Some(((0, 0), widened_nm(size_nm, d)))
+        }
+        _ => None,
+    };
+    let layers = pad.layer_names();
+    let (net, net_name) = match pad.net_binding("net") {
+        Some((code, name)) => (code.and_then(|c| u32::try_from(c).ok()), name),
+        None => (None, None),
+    };
+    Some(Pad {
+        footprint: String::new(),
+        number,
+        kind,
+        shape,
+        at: to_board(local),
+        size_nm,
+        angle_deg,
+        corner_ratio,
+        drill_nm: pad_drill_nm(pad),
+        drill_offset_nm: pad_drill_offset_nm(pad),
+        solder_mask_margin_nm: solder_mask_margin_nm(footprint, pad),
+        kept_off_zones: kept_off_zones(footprint, pad),
+        zone_connect: pad
+            .child_i64("zone_connect")
+            .and_then(|value| u8::try_from(value).ok()),
+        bbox,
+        layers,
+        net,
+        net_name,
+    })
+}
+
+/// Count the paste apertures that split a pad: footprint graphics on a paste
+/// layer, paste-only pads, and the same shapes inside a custom pad's
+/// `(primitives …)`.
+fn paste_shapes(footprint: &Node) -> usize {
+    let on_paste = |shape: &Node| {
+        shape
+            .child_atom("layer")
+            .is_some_and(|layer| layer.ends_with(".Paste"))
+    };
+    let mut count = footprint
+        .body()
+        .iter()
+        .filter(|shape| {
+            matches!(shape.head(), Some(head) if head.starts_with("fp_") || head.starts_with("gr_"))
+                && on_paste(shape)
+        })
+        .count();
+    for pad in footprint.find_all("pad") {
+        let layers = pad.layer_names();
+        let copper = layers.iter().any(|layer| layer.ends_with(".Cu"));
+        if !copper && layers.iter().any(|layer| layer.ends_with(".Paste")) {
+            count += 1;
+        }
+        if let Some(primitives) = pad.find("primitives") {
+            count += primitives
+                .body()
+                .iter()
+                .filter(|shape| on_paste(shape))
+                .count();
+        }
+    }
+    count
+}
+
 impl Footprint {
+    /// Every `(property "Name" "Value")` on the footprint, by name.
+    fn properties_of(node: &Node) -> BTreeMap<String, String> {
+        node.find_all("property")
+            .filter_map(|property| {
+                let name = property.body().first().and_then(Node::as_str)?;
+                let value = property
+                    .body()
+                    .get(1)
+                    .and_then(Node::as_str)
+                    .unwrap_or_default();
+                Some((name.to_string(), value.to_string()))
+            })
+            .collect()
+    }
+
     /// Stamp the owning reference onto each pad.
     #[must_use]
     fn with_pad_references(mut self) -> Self {
@@ -1805,16 +2160,16 @@ impl From<Point> for (i64, i64) {
     }
 }
 
-fn parse_segment(node: &Node) -> Option<Segment> {
+fn parse_segment(node: &Node, source: String) -> Option<Segment> {
     Some(Segment {
         start: parse_point(node, "start")?,
         end: parse_point(node, "end")?,
-        ..parse_segment_attrs(node)
+        ..parse_segment_attrs(node, source)
     })
 }
 
 /// A track's net, layer and width; the caller supplies the geometry.
-fn parse_segment_attrs(node: &Node) -> Segment {
+fn parse_segment_attrs(node: &Node, source: String) -> Segment {
     Segment {
         net: node.child_i64("net").and_then(|n| u32::try_from(n).ok()),
         net_name: node
@@ -1828,26 +2183,43 @@ fn parse_segment_attrs(node: &Node) -> Segment {
         start: Point::default(),
         end: Point::default(),
         width_nm: node.child_f64("width").map_or(0, mm_to_nm),
+        source,
     }
 }
 
-/// An `(arc (start) (mid) (end) (width) (layer) (net))` track as chords.
-fn parse_arc_track(node: &Node) -> Option<Vec<Segment>> {
-    let template = parse_segment_attrs(node);
-    let points = arc_vertices(node)?;
-    Some(
-        points
-            .windows(2)
-            .map(|w| Segment {
-                start: w[0],
-                end: w[1],
-                ..template.clone()
-            })
-            .collect(),
-    )
+/// An `(arc (start) (mid) (end) (width) (layer) (net))` track: the track
+/// itself and its sampled chords.
+fn parse_arc_track(node: &Node, source: String) -> Option<(TrackArc, Vec<Segment>)> {
+    let template = parse_segment_attrs(node, source.clone());
+    let (start, mid, end) = (
+        parse_point(node, "start")?,
+        parse_point(node, "mid")?,
+        parse_point(node, "end")?,
+    );
+    let chords = arc_vertices(node)?
+        .windows(2)
+        .map(|w| Segment {
+            start: w[0],
+            end: w[1],
+            ..template.clone()
+        })
+        .collect();
+    Some((
+        TrackArc {
+            net: template.net,
+            net_name: template.net_name,
+            layers: node.layer_names(),
+            start,
+            mid,
+            end,
+            width_nm: template.width_nm,
+            source,
+        },
+        chords,
+    ))
 }
 
-fn parse_via(node: &Node) -> Option<Via> {
+fn parse_via(node: &Node, source: String) -> Option<Via> {
     Some(Via {
         net: node.child_i64("net").and_then(|n| u32::try_from(n).ok()),
         net_name: node
@@ -1859,6 +2231,7 @@ fn parse_via(node: &Node) -> Option<Via> {
         size_nm: node.child_f64("size").map_or(0, mm_to_nm),
         drill_nm: node.child_f64("drill").map_or(0, mm_to_nm),
         layers: node.layer_names(),
+        source,
     })
 }
 
@@ -1867,17 +2240,46 @@ fn collect_edge_cuts(node: &Node, out: &mut Vec<(Point, Point)>) {
     if !matches!(layer, Some("Edge.Cuts")) {
         return;
     }
-    let (start, end) = match node.head() {
-        Some("gr_line") => (parse_point(node, "start"), parse_point(node, "end")),
-        Some("gr_rect") => {
-            let start = parse_point(node, "start");
-            let end = parse_point(node, "end");
-            (start, end)
+    match node.head() {
+        Some("gr_line") => {
+            if let (Some(start), Some(end)) = (parse_point(node, "start"), parse_point(node, "end"))
+            {
+                out.push((start, end));
+            }
         }
-        _ => (None, None),
-    };
-    if let (Some(start), Some(end)) = (start, end) {
-        out.push((start, end));
+        Some("gr_rect") => {
+            if let Some(corners) = rect_corners(node) {
+                // Four sides, not the diagonal. A rectangle's `start`/`end` are
+                // opposite corners, so reading it as one segment turns the
+                // board edge into a slash across the board.
+                for index in 0..corners.len() {
+                    out.push((corners[index], corners[(index + 1) % corners.len()]));
+                }
+            }
+        }
+        Some("gr_arc") => {
+            if let Some(points) = arc_vertices(node) {
+                for pair in points.windows(2) {
+                    out.push((pair[0], pair[1]));
+                }
+            }
+        }
+        Some("gr_circle") => {
+            if let Some(points) = circle_vertices(node) {
+                for pair in points.windows(2) {
+                    out.push((pair[0], pair[1]));
+                }
+            }
+        }
+        Some("gr_poly") => {
+            // `polygon_vertices` samples a rounded corner's `(arc …)` too.
+            if let Some(vertices) = polygon_vertices(node) {
+                for index in 0..vertices.len() {
+                    out.push((vertices[index], vertices[(index + 1) % vertices.len()]));
+                }
+            }
+        }
+        _ => {}
     }
 }
 
@@ -1949,6 +2351,7 @@ mod tests {
             kept_off_zones: false,
             bbox: None,
             layers: vec!["F.Cu".to_string()],
+            zone_connect: None,
             net: None,
             net_name: None,
         }
@@ -1970,6 +2373,46 @@ mod tests {
         // 1.6 x 0.8 mm roundrect, 20 um step: pinned from before the cap rose.
         let pad = pad_at_origin("roundrect", 1.6, 0.8, 0.0, 0.25);
         assert_eq!(pad.outline_points_nm(20_000.0).len(), 225);
+    }
+
+    #[test]
+    fn edge_cuts_reads_polygons_and_circles() {
+        let text = r#"(kicad_pcb (version 20240108)
+            (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+            (gr_poly (pts (xy 0 0) (xy 4 0) (xy 4 2) (xy 0 2)) (layer "Edge.Cuts"))
+            (gr_poly (pts (xy 20 0) (xy 24 0) (arc (start 24 0) (mid 25 1) (end 24 2)) (xy 20 2)) (layer "Edge.Cuts"))
+            (gr_circle (center 10 10) (end 12 10) (layer "Edge.Cuts"))
+        )"#;
+        let board = super::PcbBoard::parse(text).expect("the board parses");
+        // Four polygon sides plus the sampled circle.
+        assert!(board.edge_cuts.len() > 16, "{}", board.edge_cuts.len());
+        assert!(
+            board.edge_cuts.iter().any(|(a, b)| {
+                (a.x_mm(), a.y_mm()) == (0.0, 0.0) && (b.x_mm(), b.y_mm()) == (4.0, 0.0)
+            }),
+            "the polygon's first side is an edge"
+        );
+        assert!(
+            board.edge_cuts.iter().any(|(a, b)| {
+                (a.x_mm(), a.y_mm()) == (0.0, 2.0) && (b.x_mm(), b.y_mm()) == (0.0, 0.0)
+            }),
+            "the polygon closes back to its first corner"
+        );
+        assert!(
+            board
+                .edge_cuts
+                .iter()
+                .any(|(a, _)| a.x_mm() > 24.9 && a.y_mm() > 0.2),
+            "a rounded corner's arc is sampled, not cut as a chord: {:?}",
+            board.edge_cuts.len()
+        );
+        assert!(
+            board
+                .edge_cuts
+                .iter()
+                .any(|(a, _)| (a.x_mm() - 12.0).abs() < 0.05),
+            "the circle's far side is at 12 mm"
+        );
     }
 
     #[test]

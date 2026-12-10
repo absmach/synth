@@ -1,0 +1,39 @@
+# Samsung Electro-Mechanics CL10A105KB8NNNC: 1 uF +/-10 % 50 V X5R 0603 MLCC,
+# for C_LDO_IN, C_LDO_OUT, C_VDD_B1, C_DEC4 on the BLE node. Reviewed
+# 2026-12-07 against the LCSC listing for C15849 and Samsung Electro-
+# Mechanics's part-numbering scheme: CL10 = 0603, A = X5R, 105 = 1 uF, K =
+# +/-10 %, B = 50 V; value, tolerance, dielectric, rating and package match the
+# listing. Two terminals, non-polar: no pin permutation is possible. The land
+# is KiCad's stock C_0603_1608Metric, the IPC-7351 nominal land for this size.
+# Rail: VBUS (5 V), +3V3, VDD_NRF and DEC4 (1.3 V): 10x margin on VBUS.
+id = "c_samsung_cl10a105kb8nnnc"
+kind = "capacitor"
+description = "Samsung Electro-Mechanics CL10A105KB8NNNC, 1 uF +/-10 % 50 V X5R 0603 MLCC; LCSC C15849"
+mpn = "CL10A105KB8NNNC"
+lcsc_pn = "C15849"
+kicad_symbol = "Device:C"
+kicad_footprint = "Capacitor_SMD:C_0603_1608Metric"
+
+[footprint_dimensions]
+width_mm = 2.96
+height_mm = 1.46
+courtyard_margin_mm = 0.25
+
+[operating_conditions]
+max_voltage_v = 50.0
+
+[[pins]]
+name = "p1"
+number = "1"
+electrical_type = "passive"
+
+[[pins]]
+name = "p2"
+number = "2"
+electrical_type = "passive"
+
+[provenance]
+source = "authored"
+reviewed_by = "rodneyosodo"
+reviewed_at = "2026-12-07"
+datasheet_url = "https://www.lcsc.com/datasheet/C15849.pdf"

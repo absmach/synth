@@ -98,6 +98,12 @@ pub struct Sidecars {
     pub schematic: Option<PathBuf>,
     /// `<design>.placement.layout.toml` — board millimetres.
     pub placement: Option<PathBuf>,
+    /// `<design>.copper.toml` — an imported board's own copper.
+    ///
+    /// When set, the export does not synthesize ground planes or plane-fence
+    /// vias: the project brought its copper, and adding a pour of Synth's own
+    /// would put new copper on the board the import did not describe.
+    pub copper: Option<PathBuf>,
 }
 
 impl Sidecars {
@@ -107,10 +113,26 @@ impl Sidecars {
     /// The preferred entry point: it is the only place that decides which
     /// file belongs to which coordinate space.
     pub fn resolve_for(design: &Path) -> Self {
+        let copper = crate::copper::sidecar_path_for(design);
         Self {
             schematic: synth_layout::schematic_sidecar_path(design),
             placement: synth_layout::placement_sidecar_path(design),
+            copper: copper.is_file().then_some(copper),
         }
+    }
+
+    /// Both namespaces resolved, but never the copper sidecar.
+    ///
+    /// The copper sidecar suppresses the automatic planes because a normal
+    /// export merges the sidecar's own copper in their place. A caller that
+    /// writes the un-routed baseline — a router that routes from the netlist,
+    /// or the library export a caller merges afterwards — must not lose the
+    /// planes to a sidecar it is not going to use.
+    #[must_use]
+    pub fn resolve_baseline_for(design: &Path) -> Self {
+        let mut sidecars = Self::resolve_for(design);
+        sidecars.copper = None;
+        sidecars
     }
 
     fn schematic_path(&self) -> Option<&Path> {
@@ -146,6 +168,8 @@ pub fn export_with_sidecar(
         &Sidecars {
             schematic: sidecar.map(Path::to_path_buf),
             placement: None,
+
+            copper: None,
         },
     )
 }
@@ -198,6 +222,8 @@ pub fn export_with_sidecar_and_routing_order(
         &Sidecars {
             schematic: sidecar.map(Path::to_path_buf),
             placement: None,
+
+            copper: None,
         },
         routing_order,
     )
@@ -214,7 +240,7 @@ pub fn export_for_design(
     design: &Path,
     routing_order: Option<&[String]>,
 ) -> Result<ExportResult, ExportError> {
-    let sidecars = Sidecars::resolve_for(design);
+    let sidecars = Sidecars::resolve_baseline_for(design);
     export_with_sidecars_and_routing_order(board, out_dir, &sidecars, routing_order)
 }
 
@@ -509,7 +535,7 @@ pub fn export_pcb_only(
     let outline: &[synth_layout::sidecar::SidecarPoint] = placement_sidecar
         .as_ref()
         .map_or(&[], |sidecar| sidecar.outline.as_slice());
-    let pcb_text = pcb::build_pcb(
+    let pcb_text = pcb::build_pcb_with(
         board,
         &placement,
         &synth_pcb::Routing::default(),
@@ -517,6 +543,7 @@ pub fn export_pcb_only(
         &label_overrides,
         &fixed_vias,
         outline,
+        sidecars.copper.is_none(),
     )
     .map_err(|error| match error {
         pcb::PcbBuildError::PlaneFanout(e) => ExportError::PlaneFanout {
@@ -815,7 +842,7 @@ fn export_inner(
     let outline: &[synth_layout::sidecar::SidecarPoint] = placement_sidecar
         .as_ref()
         .map_or(&[], |sidecar| sidecar.outline.as_slice());
-    let pcb_text = pcb::build_pcb(
+    let pcb_text = pcb::build_pcb_with(
         board,
         &placement,
         &synth_pcb::Routing::default(),
@@ -823,6 +850,7 @@ fn export_inner(
         &label_overrides,
         &fixed_vias,
         outline,
+        sidecars.copper.is_none(),
     )
     .map_err(|error| match error {
         pcb::PcbBuildError::PlaneFanout(e) => ExportError::PlaneFanout {
@@ -1098,16 +1126,19 @@ fn place_unseated(
     // it. The route-free export still validates and fits the outline below.
     if allow_replace && synth_place::replace_enabled() && sidecar.is_none_or(|path| !path.exists())
     {
-        match synth_place::place_with_replace(board) {
-            Ok((mut placement, false)) => {
+        match synth_place::place_with_replace_warned(board) {
+            Ok((mut placement, false, warnings)) => {
                 // Match the export candidate set: fit the tight rim before the
                 // PCB is serialized, or the score compares different outlines.
-                synth_place::finish_outline(board, &mut placement);
-                return Ok((placement, Vec::new()));
+                // A declared outline is the author's board and is never refit.
+                if board.outline.is_none() {
+                    synth_place::finish_outline(board, &mut placement);
+                }
+                return Ok((placement, warnings));
             }
             // The solver already named its reason; its sweep is not the
             // export's default placement, so take that path below.
-            Ok((_, true)) => {}
+            Ok((_, true, _)) => {}
             Err(error) => {
                 eprintln!("REPLACE fallback: {error}; using the default export placement");
             }
@@ -1176,9 +1207,21 @@ fn place_for_export_default_warned(
     let mut best = finish_best_candidate(candidates, finish_after, has_sidecar);
     // A sidecar is the author's own floorplan.
     if !has_sidecar {
+        let unseated = best.components.clone();
         synth_place::seat_support_parts(board, &mut best, |before, after| {
             no_less_sound(board, before, after)
         });
+        // Seating takes parts away from where the outline was fitted round
+        // them: fit an auto-sized outline again round where they are now, so
+        // an edge they left is not exported as an empty band. A refit that
+        // would leave a plane pad no rim for its stitching via is not kept.
+        if board.outline.is_none() && best.components != unseated {
+            let mut refit = best.clone();
+            synth_place::refit_outline(board, &mut refit);
+            if pcb::plane_pad_rim_kept(board, &refit) {
+                best = refit;
+            }
+        }
     }
     // A hard sidecar entry legalisation had to move is a conflict in the
     // author's floorplan; say so rather than export it somewhere else.
@@ -1711,10 +1754,7 @@ fn placement_score(board: &Board, placement: &synth_place::Placement) -> usize {
 /// The profile of the manufacturer the board declares, resolved as the router
 /// resolves it, so the exported rules and the router work to the same numbers.
 pub(crate) fn manufacturer_profile(board: &Board) -> synth_drc::ManufacturerProfile {
-    synth_drc::ManufacturerProfile::for_layers(
-        board.manufacturer.as_deref().unwrap_or_default(),
-        board.layers,
-    )
+    synth_drc::ManufacturerProfile::for_board(board)
 }
 
 /// The project's custom DRC rules (`<board>.kicad_dru`), from the board's
@@ -1793,6 +1833,39 @@ fn design_rules(profile: &synth_drc::ManufacturerProfile, board: &Board) -> Stri
                 max.to_mm()
             );
         }
+    }
+    // A rail whose class says nothing of its current is routed at the width
+    // the current its parts draw through it needs (`E-SYNTH-DRC-015`): the
+    // router draws a net at a matching rule's `opt` width. The floor stays the
+    // process minimum, so a track may still neck down into a fine-pitch pad.
+    // Only a rail that needs more than KiCad's 0.2 mm default gets a rule.
+    let floor = synth_geometry::nm_to_mm(profile.min_trace_width_nm);
+    for (id, rail) in synth_ir::current::rail_currents(board) {
+        let Some(net) = board.net(id) else {
+            continue;
+        };
+        let class = net
+            .netclass
+            .as_deref()
+            .and_then(|name| board.netclasses.iter().find(|class| class.name == name));
+        if class.is_some_and(|class| {
+            class.plane || class.current.is_some() || class.trace_width.is_some()
+        }) {
+            continue;
+        }
+        #[allow(clippy::cast_possible_truncation)] // mA → µA, far below i64::MAX
+        let width = synth_geometry::nm_to_mm(synth_drc::current_width_nm(
+            board,
+            (rail.ma * 1000.0).round() as i64,
+        ));
+        if width <= 0.2 + 1e-9 {
+            continue;
+        }
+        let name = net.name.replace('\'', "");
+        let _ = writeln!(
+            rules,
+            "(rule \"net {name} current\"\n  (constraint track_width (min {floor}mm) (opt {width:.3}mm))\n  (condition \"A.NetName == '{name}'\"))"
+        );
     }
     // A corridor keepout declares nets whose copper must pass through it
     // (`keepout NAME { … allow "NET", … }`). KiCad keepout restrictions are
@@ -1951,7 +2024,18 @@ fn build_net_settings<'a>(
         rules.insert(
             nc.name.as_str(),
             (
-                nc.trace_width.map_or(0.2, synth_ir::Length::to_mm),
+                // A class with an impedance target or a current gets its
+                // derived width (the wider of the two); any other class
+                // without a width keeps KiCad's 0.2 mm default here. This is
+                // the width the router draws the class's nets at: a class
+                // that declared only a current was written at 0.2 mm, so
+                // its nets were routed too thin for it and failed
+                // E-SYNTH-DRC-015 after routing.
+                if nc.trace_width.is_some() || nc.impedance.is_some() || nc.current.is_some() {
+                    crate::pcb::class_width_mm(board, nc).unwrap_or(0.2)
+                } else {
+                    0.2
+                },
                 nc.clearance
                     .map_or(default_clearance, synth_ir::Length::to_mm),
             ),
@@ -2332,6 +2416,117 @@ mod tests {
         );
     }
 
+    /// A corridor lets its own nets' lanes through and nothing else, and a
+    /// plane is something else: a custom rule can flag a zone but cannot stop
+    /// it filling, so the rule area itself refuses pour. An antenna feed's
+    /// no-ground corridor otherwise kept its ground flood and DRC passed.
+    /// A corridor that allows the poured net keeps the pour.
+    #[test]
+    fn a_corridor_keepout_refuses_pour_unless_it_allows_the_poured_net() {
+        fn corridor_zone(allow: &str) -> String {
+            let board = board_from(&format!(
+                r#"board "b" {{
+                    layers 4
+                    component U1: connector "header_1x3"
+                    component U2: connector "header_1x3"
+                    component U3: connector "header_1x3"
+                    connect U1.p1 -> U2.p1 as "GND"
+                    connect U1.p1 -> U3.p1
+                    connect U1.p2 -> U2.p2 as "RF_FEED"
+                    power "GND" 0v {{
+                        U1.p1
+                    }}
+                    keepout feed_corridor {{
+                        radius 4mm
+                        anchor "U1"
+                        allow "{allow}"
+                    }}
+                }}"#
+            ));
+            let placement = synth_place::Placement {
+                board_outline: synth_geometry::Rect::from_center_half_extents(
+                    synth_geometry::Point::new(0, 0),
+                    synth_geometry::mm_to_nm(25.0),
+                    synth_geometry::mm_to_nm(25.0),
+                ),
+                components: board
+                    .components
+                    .iter()
+                    .enumerate()
+                    .map(|(index, component)| synth_place::ComponentPlacement {
+                        id: component.id,
+                        center: synth_geometry::Point::new(
+                            synth_geometry::mm_to_nm(
+                                10.0 * f64::from(u32::try_from(index).expect("three parts")),
+                            ),
+                            0,
+                        ),
+                        rotation: synth_geometry::Rotation::Zero,
+                        layer: synth_geometry::Layer::Top,
+                    })
+                    .collect(),
+            };
+            let text = pcb::build_pcb(
+                &board,
+                &placement,
+                &synth_pcb::Routing::default(),
+                &uuid::Uuid::nil(),
+                &std::collections::HashMap::new(),
+                &[],
+                &[],
+            )
+            .expect("plane fanout")
+            .to_string_pretty();
+            assert!(
+                text.contains("(net_name \"GND\")"),
+                "the board must pour ground: {text}"
+            );
+            let name = text
+                .find("(name \"feed_corridor keepout\")")
+                .expect("corridor rule area");
+            let zone = text[..name].rfind("(zone").expect("zone head");
+            let end = zone + text[zone..].find("(polygon").expect("zone polygon");
+            text[zone..end].to_string()
+        }
+
+        let feed = corridor_zone("RF_FEED");
+        assert!(feed.contains("(tracks allowed)"), "{feed}");
+        assert!(feed.contains("(vias allowed)"), "{feed}");
+        assert!(
+            feed.contains("(copperpour not_allowed)"),
+            "a signal corridor must keep the ground pour out: {feed}"
+        );
+        let ground = corridor_zone("GND");
+        assert!(
+            ground.contains("(copperpour allowed)"),
+            "a corridor that lets ground through keeps its pour: {ground}"
+        );
+    }
+
+    /// Seating support parts beside their pins runs after the outline is
+    /// fitted. On this board it takes a capacitor and a pull-up from the top
+    /// edge to the chips they serve, which left a 5 mm empty band along the
+    /// top while the chip at the bottom sat on its edge. The exported outline
+    /// now has no slack: fitting it again round the same parts does not
+    /// shrink it.
+    #[test]
+    fn the_outline_follows_the_parts_seating_moves() {
+        let board = board_from(include_str!("../tests/fixtures/seated_outline.synth"));
+        let placed = place_for_export_default(&board, None).expect("places");
+        let mut refit = placed.clone();
+        synth_place::refit_outline(&board, &mut refit);
+        let area = |placement: &synth_place::Placement| {
+            synth_geometry::nm_to_mm(placement.board_outline.width_nm())
+                * synth_geometry::nm_to_mm(placement.board_outline.height_nm())
+        };
+        assert!(
+            area(&refit) >= area(&placed) * 0.999,
+            "the exported outline {:?} has slack: refit is {:?}",
+            placed.board_outline,
+            refit.board_outline
+        );
+    }
+
     fn board_from(src: &str) -> Board {
         use std::path::Path;
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -2599,6 +2794,216 @@ mod tests {
     }
 
     #[test]
+    fn a_class_impedance_target_sets_the_project_class_width() {
+        // A class with an `impedance` and no `trace_width` is written at the
+        // width the declared stackup gives for the target, not the default:
+        // the project file is the copy KiCad 7+ enforces. IPC-2141 over
+        // 0.1 mm er 4.3 with 0.035 mm copper gives 0.1456 mm for 50 ohm.
+        let board = board_from(
+            r#"board "b" {
+                layers 4
+                stackup {
+                    copper 0.035mm
+                    insulator 0.1mm er 4.3
+                    copper 0.035mm
+                    insulator 1.0mm er 4.4
+                    copper 0.035mm
+                    insulator 0.1mm er 4.3
+                    copper 0.035mm
+                }
+                netclass "RF50" { impedance 50ohm }
+                component U1: antenna "ant_chip_2g4"
+                component C1: capacitor "c_generic_0402" value "1pF"
+                connect U1.feed -> C1.p1 as "RF_FEED" class "RF50"
+            }"#,
+        );
+        let settings = build_net_settings(&board, std::iter::empty());
+        let rf = settings["classes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["name"] == "RF50")
+            .expect("RF50 class");
+        let width = rf["track_width"].as_f64().unwrap();
+        assert!((width - 0.1456).abs() < 0.0005, "RF50 width {width}");
+    }
+
+    /// absmach/synth#571 review: a class that declares an impedance target and
+    /// a current is never written narrower than the current needs. 1 A on 1 oz
+    /// needs about 0.30 mm, wider than the 0.1456 mm 50 ohm trace, so the
+    /// class takes the current's width (and `E-SYNTH-NETCLASS-002` reports the
+    /// conflict at validate); 100 mA fits inside the 50 ohm width, which stays.
+    #[test]
+    fn a_class_with_impedance_and_current_is_never_narrower_than_its_current_needs() {
+        let width_for = |current: &str| {
+            let board = board_from(&format!(
+                r#"board "b" {{
+                    layers 4
+                    stackup {{
+                        copper 0.035mm
+                        insulator 0.1mm er 4.3
+                        copper 0.035mm
+                        insulator 1.0mm er 4.4
+                        copper 0.035mm
+                        insulator 0.1mm er 4.3
+                        copper 0.035mm
+                    }}
+                    netclass "RF50" {{ impedance 50ohm current {current} }}
+                    component U1: antenna "ant_chip_2g4"
+                    component C1: capacitor "c_generic_0402" value "1pF"
+                    connect U1.feed -> C1.p1 as "RF_FEED" class "RF50"
+                }}"#
+            ));
+            let settings = build_net_settings(&board, std::iter::empty());
+            settings["classes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|c| c["name"] == "RF50")
+                .expect("RF50 class")["track_width"]
+                .as_f64()
+                .unwrap()
+        };
+        let carried = width_for("100mA");
+        assert!(
+            (carried - 0.1456).abs() < 0.0005,
+            "RF50 at 100 mA: {carried}"
+        );
+        let widened = width_for("1A");
+        assert!(
+            widened > 0.25,
+            "RF50 at 1 A kept {widened} mm, below its current's need"
+        );
+    }
+
+    /// A class that declares only a current is written at the IPC-2221 width
+    /// that current needs, which is the width the router draws its nets at:
+    /// 1.5 A on 1 oz copper needs about 0.55 mm, not KiCad's 0.2 mm default.
+    #[test]
+    fn a_class_with_only_a_current_is_written_at_the_width_it_needs() {
+        let board = board_from(
+            r#"board "b" {
+                layers 2
+                netclass "PWR" { current 1.5A }
+                component U1: regulator "ams1117_3v3"
+                component C1: capacitor "c_generic_0805" value "10uF"
+                connect U1.vout -> C1.p1 as "VOUT" class "PWR"
+            }"#,
+        );
+        let class = board
+            .netclasses
+            .iter()
+            .find(|class| class.name == "PWR")
+            .expect("PWR class");
+        let needed = synth_geometry::nm_to_mm(
+            synth_drc::class_ampacity_width_nm(&board, class).expect("a width for 1.5 A"),
+        );
+        let settings = build_net_settings(&board, std::iter::empty());
+        let written = settings["classes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["name"] == "PWR")
+            .expect("PWR class")["track_width"]
+            .as_f64()
+            .unwrap();
+        assert!(needed > 0.5, "1.5 A needs {needed} mm");
+        assert!(
+            (written - needed).abs() < 1e-6,
+            "written {written} mm, needs {needed} mm"
+        );
+    }
+
+    /// absmach/synth#571 review: the impedance width is derived against the
+    /// board's own manufacturer floor, not JLC's. The 50 ohm trace over this
+    /// stackup is 0.1456 mm: legal on JLC (0.127 mm floor), below PCBWay's
+    /// 0.15 mm. On PCBWay the target is unreachable, so no width is derived
+    /// and both the router and the project file stay at or above 0.15 mm.
+    #[test]
+    fn an_impedance_width_is_never_derived_below_the_boards_manufacturer_floor() {
+        let board_for = |manufacturer: &str| {
+            board_from(&format!(
+                r#"board "b" {{
+                    layers 4
+                    manufacturer "{manufacturer}"
+                    stackup {{
+                        copper 0.035mm
+                        insulator 0.1mm er 4.3
+                        copper 0.035mm
+                        insulator 1.0mm er 4.4
+                        copper 0.035mm
+                        insulator 0.1mm er 4.3
+                        copper 0.035mm
+                    }}
+                    netclass "RF50" {{ impedance 50ohm }}
+                    component U1: antenna "ant_chip_2g4"
+                    component C1: capacitor "c_generic_0402" value "1pF"
+                    connect U1.feed -> C1.p1 as "RF_FEED" class "RF50"
+                }}"#
+            ))
+        };
+        let rf50 = |board: &Board| {
+            board
+                .netclasses
+                .iter()
+                .find(|c| c.name == "RF50")
+                .expect("RF50 class")
+                .clone()
+        };
+        let project_width = |board: &Board| {
+            build_net_settings(board, std::iter::empty())["classes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|c| c["name"] == "RF50")
+                .expect("RF50 class")["track_width"]
+                .as_f64()
+                .unwrap()
+        };
+
+        let jlc = board_for("jlcpcb");
+        let derived = crate::pcb::class_width_mm(&jlc, &rf50(&jlc)).expect("JLC reaches 50 ohm");
+        assert!((derived - 0.1456).abs() < 0.0005, "JLC width {derived}");
+
+        let pcbway = board_for("pcbway");
+        assert_eq!(
+            crate::pcb::class_width_mm(&pcbway, &rf50(&pcbway)),
+            None,
+            "a width below PCBWay's 0.15 mm floor must not be derived"
+        );
+        let router = crate::pcb::declared_trace_width_mm(&rf50(&pcbway), &pcbway);
+        assert!(router >= 0.15 - 1e-9, "PCBWay router width {router}");
+        let project = project_width(&pcbway);
+        assert!(project >= 0.15 - 1e-9, "PCBWay project width {project}");
+    }
+
+    /// The derivation floors honour a coarser fab and keep a finer one at
+    /// `jlc-standard`'s, so the HDI boards already routed keep their derived
+    /// pair geometry (`ice40-hdmi-node`'s 100 ohm pairs stay 0.127 mm).
+    #[test]
+    fn impedance_derivation_floors_take_the_stricter_of_jlc_and_the_boards_fab() {
+        let floors = |manufacturer: &str, layers: u32| {
+            let board = board_from(&format!(
+                r#"board "b" {{
+                    layers {layers}
+                    manufacturer "{manufacturer}"
+                    component R1: resistor "r_generic_0603"
+                }}"#
+            ));
+            let (width, gap) =
+                synth_drc::ManufacturerProfile::impedance_derivation_floors_nm(&board);
+            (
+                synth_geometry::nm_to_mm(width),
+                synth_geometry::nm_to_mm(gap),
+            )
+        };
+        assert_eq!(floors("jlcpcb", 4), (0.127, 0.127));
+        assert_eq!(floors("pcbway", 4), (0.15, 0.15));
+        assert_eq!(floors("jlc-advanced", 6), (0.127, 0.127));
+        assert_eq!(floors("jlc-hdi", 6), (0.127, 0.127));
+    }
+
+    #[test]
     fn net_settings_colours_i2c_and_power_classes() {
         let board = board_from(
             r#"board "b" {
@@ -2746,6 +3151,63 @@ mod tests {
     /// from the project file: they go in as custom rules, from the profile the
     /// board's manufacturer resolves to. An NPTH hole is an edge to KiCad, so it
     /// gets its own rule at the profile's hole-to-copper figure.
+    /// A rail with no declared current is routed at the width the current its
+    /// parts draw needs: six microcontrollers on 3.3 V draw 0.9 A, which needs
+    /// more than KiCad's 0.2 mm default. A rail whose parts draw little gets no
+    /// rule, nor does one whose class states its current.
+    #[test]
+    fn a_rail_is_routed_at_the_width_its_parts_draw_needs() {
+        let source = |class: &str| {
+            format!(
+                r#"board "b" {{
+                    layers 2
+                    {class}
+                    component J1: connector "micro_usb_b"
+                    component U1: regulator "ams1117_3v3"
+                    component U2: mcu "stm32f103c8"
+                    component U3: mcu "stm32f103c8"
+                    component U4: mcu "stm32f103c8"
+                    component U5: mcu "stm32f103c8"
+                    component U6: mcu "stm32f103c8"
+                    component U7: mcu "stm32f103c8"
+                    net "+5V" {{ J1.vbus U1.vin }}
+                    net "+3V3" {{ U1.vout U2.vdd U3.vdd U4.vdd U5.vdd U6.vdd U7.vdd }}
+                    net "GND" {{ J1.gnd U1.gnd U2.vss U3.vss U4.vss U5.vss U6.vss U7.vss }}
+                }}"#
+            )
+        };
+        let board = board_from(&source(""));
+        let rules = design_rules(&manufacturer_profile(&board), &board);
+        let needed = synth_geometry::nm_to_mm(synth_drc::current_width_nm(&board, 900_000));
+        assert!(needed > 0.2, "0.9 A needs {needed} mm");
+        for rail in ["+3V3", "+5V"] {
+            assert!(
+                rules.contains(&format!(
+                    "(rule \"net {rail} current\"\n  (constraint track_width (min 0.127mm) (opt {needed:.3}mm))\n  (condition \"A.NetName == '{rail}'\"))"
+                )),
+                "{rail}: {rules}"
+            );
+        }
+        assert!(!rules.contains("net GND current"), "{rules}");
+
+        let declared = board_from(
+            &source(r#"netclass "P" { current 2A }"#)
+                .replace(r#"net "+3V3" {"#, r#"net "+3V3" class "P" {"#),
+        );
+        let rail = declared
+            .nets
+            .iter()
+            .find(|net| net.name == "+3V3")
+            .expect("+3V3");
+        assert_eq!(rail.netclass.as_deref(), Some("P"));
+        assert_eq!(rail.endpoints.len(), 7);
+        let rules = design_rules(&manufacturer_profile(&declared), &declared);
+        assert!(
+            !rules.contains("net +3V3 current"),
+            "the class says: {rules}"
+        );
+    }
+
     #[test]
     fn custom_rules_come_from_the_profile_not_from_literals() {
         let profile = synth_drc::ManufacturerProfile::from_toml_str(

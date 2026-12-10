@@ -90,6 +90,9 @@ pub enum LoadError {
     )]
     InvalidOperatingConditions { path: PathBuf, min: f64, max: f64 },
 
+    #[error("part {path}: value_tolerance_pct {pct} is not a percent above 0 and below 100")]
+    InvalidValueTolerance { path: PathBuf, pct: f64 },
+
     #[error("part {path}: invalid footprint dimensions ({message})")]
     InvalidFootprintDimensions { path: PathBuf, message: String },
 
@@ -131,26 +134,27 @@ pub enum LoadError {
 /// stem) at load time. Logical conflicts across parts (e.g. duplicate
 /// `PartId`) are caught at insert time.
 pub fn load_dir(root: &Path) -> Result<Registry, LoadError> {
-    let sources = collect_sources(root)?;
-    load_from_sources(&sources)
+    load_from_source_iter(collect_paths(root)?.into_iter().map(|p| read_source(&p)))
 }
 
-/// Gather every `*.synth.toml` file (recursively) under `root` as
-/// `(path, contents)` pairs, sorted for deterministic ordering.
-fn collect_sources(root: &Path) -> Result<Vec<(PathBuf, String)>, LoadError> {
+/// Gather every `*.synth.toml` file (recursively) under `root`,
+/// sorted for deterministic ordering. Contents are read one file at
+/// a time by the loaders (`read_source`): retaining every part text
+/// for the whole load kept ~1 MB of strings alive alongside the
+/// parsed registry for no benefit.
+fn collect_paths(root: &Path) -> Result<Vec<PathBuf>, LoadError> {
     let mut paths = Vec::new();
     walk(root, &mut paths)?;
     paths.sort();
+    Ok(paths)
+}
 
-    let mut sources = Vec::with_capacity(paths.len());
-    for path in paths {
-        let bytes = std::fs::read_to_string(&path).map_err(|source| LoadError::ReadFile {
-            path: path.clone(),
-            source,
-        })?;
-        sources.push((path, bytes));
-    }
-    Ok(sources)
+fn read_source(path: &Path) -> Result<(PathBuf, String), LoadError> {
+    let bytes = std::fs::read_to_string(path).map_err(|source| LoadError::ReadFile {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    Ok((path.to_path_buf(), bytes))
 }
 
 /// Load a registry from in-memory `(filename, toml_contents)` pairs
@@ -164,11 +168,11 @@ fn collect_sources(root: &Path) -> Result<Vec<(PathBuf, String)>, LoadError> {
 /// (`"rp2350.synth.toml"`), but any string with `.synth.toml`
 /// suffix works.
 pub fn load_from_strs(sources: &[(&str, &str)]) -> Result<Registry, LoadError> {
-    let owned: Vec<(PathBuf, String)> = sources
-        .iter()
-        .map(|(name, body)| (PathBuf::from(name), (*body).to_string()))
-        .collect();
-    load_from_sources(&owned)
+    load_from_source_iter(
+        sources
+            .iter()
+            .map(|(name, body)| Ok((PathBuf::from(name), (*body).to_string()))),
+    )
 }
 
 /// Every seed `*.synth.toml`, generated at build time as
@@ -195,19 +199,23 @@ pub fn embedded_registry() -> &'static Registry {
     })
 }
 
-fn load_from_sources(sources: &[(PathBuf, String)]) -> Result<Registry, LoadError> {
+fn load_from_source_iter<I>(sources: I) -> Result<Registry, LoadError>
+where
+    I: Iterator<Item = Result<(PathBuf, String), LoadError>>,
+{
     let mut registry = Registry::new();
-    for (path, bytes) in sources {
-        let part: Part = toml::from_str(bytes).map_err(|source| LoadError::Parse {
+    for source in sources {
+        let (path, bytes) = source?;
+        let part: Part = toml::from_str(&bytes).map_err(|source| LoadError::Parse {
             path: path.clone(),
             source,
         })?;
-        validate_part(path, &part)?;
+        validate_part(&path, &part)?;
 
         if registry.lookup(part.id.as_str()).is_some() {
             return Err(LoadError::DuplicatePartId {
                 id: part.id.as_str().to_string(),
-                path: path.clone(),
+                path,
             });
         }
         registry.insert(part);
@@ -332,23 +340,22 @@ pub fn load_tiered(
     strict: bool,
 ) -> Result<LoadResult, LoadError> {
     let mut warnings = Vec::new();
-    let global_sources = collect_sources(global_dir)?;
-    let mut registry = load_from_sources(&global_sources)?;
+    let mut registry = load_dir(global_dir)?;
 
     // Remember shipped `id`s so we can flag user shadowing.
     let shipped_ids: std::collections::HashSet<String> =
         registry.ids().map(|id| id.as_str().to_string()).collect();
 
     if user_dir.exists() {
-        let user_sources = collect_sources(user_dir)?;
         // Track user-internal `id`s to surface intra-tier collisions.
         let mut seen_user: std::collections::HashSet<String> = std::collections::HashSet::new();
-        for (path, bytes) in &user_sources {
-            let part: Part = toml::from_str(bytes).map_err(|source| LoadError::Parse {
+        for user_path in collect_paths(user_dir)? {
+            let (path, bytes) = read_source(&user_path)?;
+            let part: Part = toml::from_str(&bytes).map_err(|source| LoadError::Parse {
                 path: path.clone(),
                 source,
             })?;
-            validate_part(path, &part)?;
+            validate_part(&path, &part)?;
 
             let is_shadow = shipped_ids.contains(part.id.as_str());
             let dupe_user = !seen_user.insert(part.id.as_str().to_string());
@@ -394,13 +401,13 @@ pub fn load_user_overlay(
     let mut seen_user: std::collections::HashSet<String> = std::collections::HashSet::new();
 
     if user_dir.exists() {
-        let user_sources = collect_sources(user_dir)?;
-        for (path, bytes) in &user_sources {
-            let part: Part = toml::from_str(bytes).map_err(|source| LoadError::Parse {
+        for user_path in collect_paths(user_dir)? {
+            let (path, bytes) = read_source(&user_path)?;
+            let part: Part = toml::from_str(&bytes).map_err(|source| LoadError::Parse {
                 path: path.clone(),
                 source,
             })?;
-            validate_part(path, &part)?;
+            validate_part(&path, &part)?;
 
             let is_shadow = shipped_ids.contains(part.id.as_str());
             let dupe_user = !seen_user.insert(part.id.as_str().to_string());
@@ -551,7 +558,8 @@ fn validate_part(path: &Path, part: &Part) -> Result<(), LoadError> {
     // the schematic exporter then falls back to a synthesized
     // rectangle and there's no real symbol to disagree with.
     if let Some(lib_id) = part.kicad_symbol.as_deref()
-        && let Some(kicad_numbers) = crate::kicad_pin_check::kicad_pin_numbers(lib_id)
+        && let Some(facts) = crate::kicad_pin_check::pin_facts(lib_id)
+        && let Some(kicad_numbers) = facts.numbers.as_ref()
     {
         for pin in &part.pins {
             if pin.footprint_only {
@@ -660,6 +668,18 @@ fn validate_part(path: &Path, part: &Part) -> Result<(), LoadError> {
         });
     }
 
+    if let Some(pct) = part
+        .operating_conditions
+        .as_ref()
+        .and_then(|op| op.value_tolerance_pct)
+        && !(pct > 0.0 && pct < 100.0)
+    {
+        return Err(LoadError::InvalidValueTolerance {
+            path: path.to_path_buf(),
+            pct,
+        });
+    }
+
     if let Some(ref spice) = part.spice {
         validate_spice_model(path, spice)?;
     }
@@ -683,10 +703,13 @@ fn check_kicad_pin_roles(part: &Part, path: &Path) -> Result<(), LoadError> {
     let Some(lib_id) = part.kicad_symbol.as_deref() else {
         return Ok(());
     };
-    let Some(kicad_types) = crate::kicad_pin_check::kicad_pin_types(lib_id) else {
+    let Some(facts) = crate::kicad_pin_check::pin_facts(lib_id) else {
         return Ok(());
     };
-    let names = crate::kicad_pin_check::kicad_pin_names(lib_id).unwrap_or_default();
+    let Some(kicad_types) = facts.types.as_ref() else {
+        return Ok(());
+    };
+    let names = facts.names.as_ref();
     for pin in &part.pins {
         let Some(symbol_types) = kicad_types.get(&pin.number.0) else {
             continue;
@@ -694,7 +717,7 @@ fn check_kicad_pin_roles(part: &Part, path: &Path) -> Result<(), LoadError> {
         if crate::kicad_pin_check::roles_agree(pin.electrical_type, symbol_types) {
             continue;
         }
-        let carries = names.get(&pin.number.0).map_or_else(
+        let carries = names.and_then(|n| n.get(&pin.number.0)).map_or_else(
             || "an unnamed pin".to_string(),
             |n| n.iter().cloned().collect::<Vec<_>>().join("/"),
         );

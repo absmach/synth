@@ -1,0 +1,45 @@
+# Murata LQG15HS5N6B02D: 5.6 nH +/-0.1 nH 0402 multilayer chip inductor,
+# LQG15HS high-frequency series, 650 mA, 180 mOhm max. The nRF52840 reference
+# circuit asks for a high-frequency chip inductor within +/-5 % in its RF match
+# (nRF52840 PS v1.1, Table 153); +/-0.1 nH is +/-1.8 % here. Murata's LQP15MN
+# thin-film part is listed obsolete at DigiKey. The MPN, value, rating and 0402
+# are as lcsc.com lists them under C162545; the tolerance is Murata's B suffix
+# code.
+#
+# Reviewed 2026-12-07 against Murata O05E catalog (LCSC C162545 datasheet),
+# LQG15HS_02 list and LQG15H land table: 5.6 nH +/-0.1 nH (B), Q 8 min at 100
+# MHz, 650 mA, 0.18 ohm max, SRF 4500 MHz min; body 1.0x0.5x0.5 mm (+/-0.05),
+# electrode 0.25+/-0.1. Two terminals, non-polar: pins 1/2 map to either
+# electrode, so no pin permutation is possible. Package 0402/1005 matches the
+# footprint. Murata's LQG15H land: a 0.4 gap, b 1.4-1.5 overall, c 0.5-0.6
+# wide. KiCad L_0402_1005Metric: 0.38 gap, 1.56 overall, 0.64 wide, slightly
+# past the electrode; Murata notes Q is highest when the land does not project
+# beyond it. Accepted: the match is tuned on this PCB (VNA gate open).
+id = "l_murata_lqg15hs5n6b02d"
+kind = "inductor"
+description = "Murata LQG15HS5N6B02D, 5.6 nH +/-0.1 nH 0402 multilayer RF inductor, 650 mA, 180 mOhm max; LCSC C162545"
+mpn = "LQG15HS5N6B02D"
+lcsc_pn = "C162545"
+kicad_symbol = "Device:L"
+kicad_footprint = "Inductor_SMD:L_0402_1005Metric"
+
+[footprint_dimensions]
+width_mm = 1.86
+height_mm = 0.94
+courtyard_margin_mm = 0.25
+
+[[pins]]
+name = "p1"
+number = "1"
+electrical_type = "passive"
+
+[[pins]]
+name = "p2"
+number = "2"
+electrical_type = "passive"
+
+[provenance]
+source = "authored"
+reviewed_by = "rodneyosodo"
+reviewed_at = "2026-12-07"
+datasheet_url = "https://www.murata.com/en-us/products/productdetail?partno=LQG15HS5N6B02%23"

@@ -146,7 +146,7 @@ pub fn build_command(
     // custom `.kicad_dru` rule, which Specctra DSN export drops, so without
     // this the engine routes up to the outline and the independent gate
     // rejects copper the engine had no way to know was too close.
-    // FreeRouting 2.5.0+ honours it; 2.4.1 accepts and ignores the flag, so it
+    // FreeRouting 2.5.0+ honours it; older releases accept and ignore it, so it
     // needs no version gate. Not added to `command_tail`: FastRoute is a port
     // of the 2.4.x line and has no equivalent setting.
     args.extend([
@@ -192,6 +192,33 @@ pub fn build_command_fastroute(
     }
     if let Some(starts) = options.multi_start {
         args.extend(["--fastroute-multi-start".to_string(), starts.to_string()]);
+    }
+    args
+}
+
+/// The same Specctra round trip, driven by an Oxitrace binary.
+///
+/// Oxitrace accepts FreeRouting's own `-de`/`-do`/`-mp`/`-mt` flags (its CLI
+/// translates them), so the helper's `--binary` mode drives it unchanged; no
+/// FastRoute switch ever reaches it. The board-edge floor does travel: the
+/// helper forwards it as Oxitrace's `copper_to_edge_clearance_um` setting
+/// rather than leaving the engine's 250 µm default under a stricter floor.
+#[must_use]
+pub fn build_command_oxitrace(request: &RouteRequest, helper: &Path, binary: &Path) -> Vec<String> {
+    let mut args = vec![
+        helper.display().to_string(),
+        request.router_input_path().display().to_string(),
+        request.candidate_path().display().to_string(),
+        "--binary".to_string(),
+        binary.display().to_string(),
+        "--engine-name".to_string(),
+        "oxitrace".to_string(),
+        "--copper-to-edge-clearance-um".to_string(),
+        nm_to_um_ceil(request.policy.min_copper_to_edge_nm).to_string(),
+    ];
+    args.extend(command_tail(request));
+    if request.oxitrace.deterministic {
+        args.push("--deterministic".to_string());
     }
     args
 }
@@ -264,14 +291,26 @@ struct Prerequisite {
 impl Prerequisite {
     fn resolve(request: &RouteRequest, engine: RouterEngine) -> Result<Self, RouterFailure> {
         let tools = &request.tools;
-        let invocation = if engine == RouterEngine::Fastroute {
-            let binary = crate::capability::resolve_fastroute(tools).ok_or_else(|| {
+        let invocation = if engine == RouterEngine::Fastroute || engine == RouterEngine::Oxitrace {
+            let (binary, missing) = if engine == RouterEngine::Fastroute {
+                (
+                    crate::capability::resolve_fastroute(tools),
+                    "no FastRoute binary found; set SYNTH_FASTROUTE_BIN or pass \
+                     --fastroute-binary",
+                )
+            } else {
+                (
+                    crate::capability::resolve_oxitrace(tools),
+                    "no Oxitrace binary found; set SYNTH_OXITRACE_BIN or pass \
+                     --oxitrace-binary",
+                )
+            };
+            let binary = binary.ok_or_else(|| {
                 RouterFailure::for_stage(
                     engine,
                     RouterStage::Capability,
                     RouterFailureReason::NotInstalled,
-                    "no FastRoute binary found; set SYNTH_FASTROUTE_BIN or pass \
-                     --fastroute-binary",
+                    missing,
                 )
             })?;
             EngineInvocation::Binary { binary }
@@ -349,7 +388,13 @@ fn run_with(
 
     let argv = match &engine_invocation {
         EngineInvocation::Jar { jar, java } => build_command(request, &helper, jar, java),
-        EngineInvocation::Binary { binary } => build_command_fastroute(request, &helper, binary),
+        EngineInvocation::Binary { binary } => {
+            if engine == RouterEngine::Oxitrace {
+                build_command_oxitrace(request, &helper, binary)
+            } else {
+                build_command_fastroute(request, &helper, binary)
+            }
+        }
     };
     let start = std::time::Instant::now();
     let invocation = crate::process::run(
@@ -408,6 +453,16 @@ fn run_with(
         if let Some(starts) = request.fastroute.multi_start {
             settings.insert("multi_start".to_string(), starts.to_string());
         }
+    }
+    if engine == RouterEngine::Oxitrace {
+        settings.insert(
+            "deterministic".to_string(),
+            request.oxitrace.deterministic.to_string(),
+        );
+        settings.insert(
+            "copper_to_edge_clearance_um".to_string(),
+            nm_to_um_ceil(request.policy.min_copper_to_edge_nm).to_string(),
+        );
     }
 
     let (engine_version, runtime_version) = match &engine_invocation {
@@ -712,7 +767,7 @@ mod tests {
         build_command(
             request,
             Path::new("/repo/tools/freeroute_autoroute.py"),
-            Path::new("/repo/tools/freerouting/freerouting-2.4.1.jar"),
+            Path::new("/repo/tools/freerouting/freerouting-2.6.0.jar"),
             Path::new("/opt/java/bin/java"),
         )
         .join(" ")
@@ -750,6 +805,51 @@ mod tests {
             argv(&request).contains("--time-limit-s 300"),
             "{}",
             argv(&request)
+        );
+    }
+
+    #[test]
+    fn oxitrace_uses_the_binary_without_leaking_fastroute_flags() {
+        let mut request = request();
+        request.oxitrace.deterministic = true;
+        // FastRoute knobs set on the same request must not reach Oxitrace:
+        // a flag an engine silently ignores reads as a setting applied.
+        request.fastroute.parity = true;
+        request.fastroute.enhancements = false;
+        request.fastroute.multi_start = Some(4);
+        let args = build_command_oxitrace(
+            &request,
+            Path::new("/repo/tools/freeroute_autoroute.py"),
+            Path::new("/opt/oxt"),
+        );
+        let joined = args.join(" ");
+        assert!(joined.contains("--binary /opt/oxt"), "{joined}");
+        assert!(joined.contains("--engine-name oxitrace"), "{joined}");
+        assert!(joined.contains("--deterministic"), "{joined}");
+        assert!(
+            joined.contains("--copper-to-edge-clearance-um 300"),
+            "the board-edge floor reaches Oxitrace: {joined}"
+        );
+        assert!(!joined.contains("--fastroute"), "{joined}");
+        assert!(!joined.contains("--parity"), "{joined}");
+        assert!(!joined.contains("--jar"), "{joined}");
+    }
+
+    #[test]
+    fn fastroute_carries_no_oxitrace_or_edge_flags() {
+        let mut request = request();
+        request.oxitrace.deterministic = true;
+        let joined = build_command_fastroute(
+            &request,
+            Path::new("/repo/tools/freeroute_autoroute.py"),
+            Path::new("/opt/fastroute"),
+        )
+        .join(" ");
+        assert!(!joined.contains("--engine-name"), "{joined}");
+        assert!(!joined.contains("--deterministic"), "{joined}");
+        assert!(
+            !joined.contains("--copper-to-edge-clearance-um"),
+            "{joined}"
         );
     }
 

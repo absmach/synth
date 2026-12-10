@@ -8,6 +8,8 @@ kicad_footprint = "Fuse:Fuse_Bourns_MF-RG300"
 width_mm = 7.6
 height_mm = 3.5
 courtyard_margin_mm = 0.25
+# KiCad type of the footprint, which its name does not say.
+mount = "through_hole"
 
 [operating_conditions]
 min_voltage_v = 0.0

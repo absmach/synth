@@ -696,6 +696,38 @@ impl ManufacturerProfile {
         }
     }
 
+    /// The profile a board fabricates on: its declared `manufacturer`, on
+    /// its layer count, the way the router, the exporter and the DRC resolve
+    /// it. An undeclared manufacturer is `jlc-standard`.
+    #[must_use]
+    pub fn for_board(board: &synth_ir::Board) -> Self {
+        Self::for_layers(
+            board.manufacturer.as_deref().unwrap_or_default(),
+            board.layers,
+        )
+    }
+
+    /// The narrowest trace and the smallest gap, in nm, that an impedance
+    /// target's derived geometry may use on `board`: the stricter of
+    /// `jlc-standard`'s floors and the board's own profile's.
+    ///
+    /// The board's profile is what keeps a derived width buildable: a
+    /// PCBWay board (0.15 mm) must never be handed JLC's 0.127 mm. The
+    /// `jlc-standard` term keeps the finer HDI tiers from re-deriving the
+    /// impedance geometry of boards already routed against it, which would
+    /// move their copper. Letting a finer tier derive finer geometry is a
+    /// separate, deliberate change.
+    #[must_use]
+    pub fn impedance_derivation_floors_nm(board: &synth_ir::Board) -> (i64, i64) {
+        let (board, standard) = (Self::for_board(board), Self::jlc_standard());
+        (
+            board.min_trace_width_nm.max(standard.min_trace_width_nm),
+            board
+                .min_copper_clearance_nm
+                .max(standard.min_copper_clearance_nm),
+        )
+    }
+
     /// Load a profile from a TOML file at `path`. The TOML's
     /// numeric fields use millimetres (`min_trace_width_mm`
     /// rather than `_nm`) — match KiCad's convention so

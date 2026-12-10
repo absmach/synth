@@ -33,50 +33,139 @@
 //! [`super::body_size_for_part`].
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::SystemTime;
 
-/// Resolve the bundled-footprint directory.
-fn bundled_dir() -> Option<PathBuf> {
-    static DIR: OnceLock<Option<PathBuf>> = OnceLock::new();
-    DIR.get_or_init(|| {
-        // Tier-2 user footprints (Phase 15, R15.4): generated `.kicad_mod`
-        // files written by `synth part import lcsc` land here and take
-        // precedence over system/bundled KiCad libraries.
-        if let Ok(env) = std::env::var("SYNTH_USER_FOOTPRINT_DIR") {
-            let p = PathBuf::from(env);
-            if p.is_dir() {
-                return Some(p);
-            }
+/// Resolve the directories searched for a `<lib>.pretty/<name>.kicad_mod`,
+/// most specific first.
+///
+/// The user's own footprints come first: `SYNTH_USER_FOOTPRINT_DIR` (imported
+/// parts write here), the `footprints` directory beside the user registry's
+/// parts, and any directory a surface registered from its `user_registry`
+/// argument. The parts-beside path is where a board import writes each of the
+/// board's own footprints next to the generated part that names it. A name in
+/// any one of them shadows the stock library, which is what lets an imported
+/// board export with the pads it actually has.
+fn user_footprint_roots() -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    if let Some(dir) = std::env::var_os("SYNTH_USER_FOOTPRINT_DIR")
+        .map(PathBuf::from)
+        .filter(|dir| dir.is_dir())
+    {
+        roots.push(dir);
+    }
+    if let Some(dir) = synth_registry::user_registry_dir()
+        .map(|dir| dir.join("footprints"))
+        .filter(|dir| dir.is_dir())
+    {
+        roots.push(dir);
+    }
+    // A surface given a user registry as an argument (the MCP tools,
+    // `--user-registry`) registers its footprint directory here, so the
+    // boards that surface imports resolve their own footprints without the
+    // caller also having to set the environment.
+    for dir in registered_roots()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .iter()
+        .filter(|dir| dir.is_dir())
+    {
+        if !roots.contains(dir) {
+            roots.push(dir.clone());
         }
-        if let Ok(env) = std::env::var("KICAD_FOOTPRINT_DIR") {
-            let p = PathBuf::from(env);
-            if p.is_dir() {
-                return Some(p);
-            }
+    }
+    roots
+}
+
+/// User footprint directories a surface resolved from an argument.
+///
+/// Additive and process-lifetime, like the environment roots: a board
+/// imported through one registry can be exported through another in the same
+/// process without the first one's footprints vanishing.
+fn registered_roots() -> &'static Mutex<Vec<PathBuf>> {
+    static ROOTS: OnceLock<Mutex<Vec<PathBuf>>> = OnceLock::new();
+    ROOTS.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+/// Register `<user registry>/footprints` for footprint resolution.
+///
+/// The caller has already chosen the registry for this import or export; this
+/// is what makes the board's own `.kicad_mod` copies resolvable when the user
+/// registry came from an argument rather than `SYNTH_USER_REGISTRY_DIR`.
+pub fn register_user_footprint_dir(dir: PathBuf) {
+    let mut roots = registered_roots()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if !roots.contains(&dir) {
+        roots.push(dir);
+    }
+}
+
+/// KiCad's own footprint directories: the explicit override, then a stock
+/// install.
+fn stock_footprint_roots() -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    if let Some(dir) = std::env::var_os("KICAD_FOOTPRINT_DIR")
+        .map(PathBuf::from)
+        .filter(|dir| dir.is_dir())
+    {
+        roots.push(dir);
+    }
+    for candidate in [
+        "/usr/share/kicad/footprints",
+        "/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints",
+    ] {
+        let dir = PathBuf::from(candidate);
+        if dir.is_dir() {
+            roots.push(dir);
         }
-        for candidate in [
-            "/usr/share/kicad/footprints",
-            "/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints",
-        ] {
-            let p = PathBuf::from(candidate);
-            if p.is_dir() {
-                return Some(p);
-            }
-        }
-        None
-    })
-    .clone()
+    }
+    roots
+}
+
+fn footprint_file(root: &Path, lib: &str, name: &str) -> PathBuf {
+    root.join(format!("{lib}.pretty"))
+        .join(format!("{name}.kicad_mod"))
 }
 
 fn footprint_path(lib_id: &str) -> Option<PathBuf> {
     let (lib, name) = lib_id.split_once(':')?;
-    let dir = bundled_dir()?;
-    Some(
-        dir.join(format!("{lib}.pretty"))
-            .join(format!("{name}.kicad_mod")),
-    )
+    // A user copy shadows the stock library, but only when it exists: a name
+    // the user does not have must still resolve to the path a stock read
+    // would use, so the cache key for that name does not move.
+    for root in user_footprint_roots() {
+        let path = footprint_file(&root, lib, name);
+        if path.is_file() {
+            return Some(path);
+        }
+    }
+    stock_footprint_roots()
+        .first()
+        .map(|root| footprint_file(root, lib, name))
+}
+
+/// Whether KiCad's own library carries `lib_id`, ignoring the user's
+/// directories. Import uses this to decide whether a board's embedded copy has
+/// to be written: a stock footprint still comes from KiCad.
+#[must_use]
+pub fn bundled_footprint_exists(lib_id: &str) -> bool {
+    let Some((lib, name)) = lib_id.split_once(':') else {
+        return false;
+    };
+    stock_footprint_roots()
+        .iter()
+        .any(|root| footprint_file(root, lib, name).is_file())
+}
+
+/// Whether a `.kicad_mod` for `lib_id` exists.
+///
+/// Resolution is about the file, not its pads: a logo, a fiducial or a
+/// mounting hole can legitimately carry none, and the exporter inlines the
+/// file as it is, so there is nothing to guess.
+#[must_use]
+pub fn footprint_available(lib_id: &str) -> bool {
+    footprint_path(lib_id).is_some_and(|path| path.is_file())
 }
 
 fn read_footprint(lib_id: &str) -> Option<String> {
@@ -124,9 +213,11 @@ fn cached<T: Clone>(
     parse: fn(&str) -> Option<T>,
 ) -> Option<T> {
     let path = footprint_path(lib_id)?;
-    // Tier-2 user footprints are written while the process runs; their mtime
-    // is the invalidation key. Bundled KiCad files are immutable in-process.
-    let watch_mtime = std::env::var_os("SYNTH_USER_FOOTPRINT_DIR").is_some();
+    // User footprints are written while the process runs; their mtime is the
+    // invalidation key. Bundled KiCad files are immutable in-process.
+    let watch_mtime = user_footprint_roots()
+        .iter()
+        .any(|root| path.starts_with(root));
     let mut entries = cache()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -178,22 +269,24 @@ pub fn user_footprint_dir() -> Option<PathBuf> {
     p.is_dir().then_some(p)
 }
 
-/// Enumerate every `<lib>.pretty` directory under the user footprint dir
-/// (Tier-2 imports from `synth part import-lcsc`), paired with its library
+/// Enumerate every `<lib>.pretty` directory under the user footprint
+/// directories (Tier-2 imports from `synth part import-lcsc`, and the copies a
+/// board import writes beside its generated parts), paired with the library
 /// nickname. The exporter registers these in the project's `fp-lib-table` so
 /// inlined footprint references resolve without a "library not found" warning.
 pub fn user_footprint_libs() -> Vec<(String, PathBuf)> {
-    let Some(dir) = user_footprint_dir() else {
-        return Vec::new();
-    };
     let mut out = Vec::new();
-    if let Ok(entries) = std::fs::read_dir(&dir) {
+    for dir in user_footprint_roots() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
         for entry in entries.flatten() {
             let path = entry.path();
             if path.is_dir()
                 && let Some(ext) = path.extension().and_then(|e| e.to_str())
                 && ext.eq_ignore_ascii_case("pretty")
                 && let Some(name) = path.file_stem().and_then(|s| s.to_str())
+                && !out.iter().any(|(existing, _)| existing == name)
             {
                 out.push((name.to_string(), path));
             }
@@ -742,7 +835,10 @@ pub fn parts_without_real_footprint(board: &synth_ir::Board) -> Vec<String> {
         if !seen.insert(part.id.as_str().to_string()) {
             continue;
         }
-        let resolves = part.kicad_footprint.as_deref().and_then(pads).is_some();
+        let resolves = part
+            .kicad_footprint
+            .as_deref()
+            .is_some_and(footprint_available);
         if !resolves {
             missing.push(part.id.as_str().to_string());
         }

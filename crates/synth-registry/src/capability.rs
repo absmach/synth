@@ -172,6 +172,16 @@ pub enum PinCapability {
     UartTx,
     UartRx,
 
+    // Programming / debug access
+    Swdio,
+    Swclk,
+    IspMosi,
+    IspMiso,
+    IspSck,
+    IspReset,
+    BootUartTx,
+    BootUartRx,
+
     // Analog
     AnalogInput,
     AnalogOutput,
@@ -181,6 +191,17 @@ pub enum PinCapability {
     ClockOutput,
     Reset,
     BootMode,
+    /// A boot strap pin that must be low at reset for the UART bootloader
+    /// path (e.g. ESP32-C3 GPIO9). Part of the strap combination: every
+    /// strap pin must be selectable for the path to count as usable.
+    BootStrapLow,
+    /// A boot strap pin that must be high at reset for the UART bootloader
+    /// path (e.g. ESP32-C3 GPIO8).
+    BootStrapHigh,
+    /// A boot strap pin that must not be high at reset for the UART
+    /// bootloader path: low or floating is required, pulled high blocks
+    /// download (e.g. classic ESP32 GPIO2).
+    BootStrapLowOrFloating,
 
     // RF
     RfFeed,
@@ -248,12 +269,23 @@ impl PinCapability {
             PinCapability::I2cScl => "I2C_SCL",
             PinCapability::UartTx => "UART_TX",
             PinCapability::UartRx => "UART_RX",
+            PinCapability::Swdio => "SWDIO",
+            PinCapability::Swclk => "SWCLK",
+            PinCapability::IspMosi => "ISP_MOSI",
+            PinCapability::IspMiso => "ISP_MISO",
+            PinCapability::IspSck => "ISP_SCK",
+            PinCapability::IspReset => "ISP_RESET",
+            PinCapability::BootUartTx => "BOOT_UART_TX",
+            PinCapability::BootUartRx => "BOOT_UART_RX",
             PinCapability::AnalogInput => "ANALOG_IN",
             PinCapability::AnalogOutput => "ANALOG_OUT",
             PinCapability::ClockInput => "CLK_IN",
             PinCapability::ClockOutput => "CLK_OUT",
             PinCapability::Reset => "RESET",
             PinCapability::BootMode => "BOOT",
+            PinCapability::BootStrapLow => "BOOT_STRAP_LOW",
+            PinCapability::BootStrapHigh => "BOOT_STRAP_HIGH",
+            PinCapability::BootStrapLowOrFloating => "BOOT_STRAP_LOW_OR_FLOATING",
             PinCapability::RfFeed => "RF",
             PinCapability::DiffPairPositive => "DIFF_P",
             PinCapability::DiffPairNegative => "DIFF_N",
@@ -375,6 +407,10 @@ mod tests {
         assert_eq!(PinCapability::SpiMosi.canonical_name(), "SPI_MOSI");
         assert_eq!(PinCapability::UsbDp.canonical_name(), "USB_DP");
         assert_eq!(PinCapability::UartTx.canonical_name(), "UART_TX");
+        assert_eq!(PinCapability::Swdio.canonical_name(), "SWDIO");
+        assert_eq!(PinCapability::Swclk.canonical_name(), "SWCLK");
+        assert_eq!(PinCapability::IspMosi.canonical_name(), "ISP_MOSI");
+        assert_eq!(PinCapability::BootUartTx.canonical_name(), "BOOT_UART_TX");
     }
 
     #[test]

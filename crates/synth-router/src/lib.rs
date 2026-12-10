@@ -62,6 +62,7 @@ pub mod quality;
 pub mod result;
 pub mod search_budget;
 pub mod tools;
+pub mod trouting;
 pub mod validate;
 pub mod zone_fill;
 
@@ -72,7 +73,8 @@ use tracing::{debug, info, warn};
 pub use capability::{RouterCapability, discover};
 pub use contract::{
     DiffPairRequest, FabricationPolicy, FastrouteOptions, FreeroutingOptions,
-    KiCadRoutingToolsOptions, KrtEscalation, NetLayers, RouteRequest, RouterEngine, RouterLimits,
+    KiCadRoutingToolsOptions, KrtEscalation, NetLayers, OxitraceOptions, RouteRequest,
+    RouterEngine, RouterLimits, TroutingOptions,
 };
 pub use failure::{RouterFailure, RouterFailureReason, RouterStage};
 pub use quality::RouteQuality;
@@ -106,6 +108,67 @@ pub const ROUTE_REPORT_SCHEMA: &str = "synth.routing.v1";
 /// that fails is as auditable as one that succeeds.
 pub fn route(request: &RouteRequest) -> RouteReport {
     route_with(request, route_once)
+}
+
+/// Validate copper a project already holds, without running an engine.
+///
+/// The board at [`RouteRequest::board_path`] is the export with its copper
+/// sidecar merged in; the un-routed export is preserved at
+/// [`RouteRequest::baseline_path`]. The verdict is the same independent one a
+/// routed candidate faces — topology against the baseline, connectivity
+/// re-derived from copper, and `kicad-cli pcb drc` — so imported copper is
+/// vouched for by the same checks as copper an engine produced.
+#[must_use]
+pub fn route_imported(request: &RouteRequest) -> RouteReport {
+    let verdict = validate::validate_paths(request, &request.baseline_path(), &request.board_path);
+    let state = RouteReport::state_for_verdict(&verdict);
+    let board = std::fs::read_to_string(&request.board_path)
+        .ok()
+        .and_then(|text| pcb_read::PcbBoard::parse(&text).ok());
+    let statistics = RouteStatistics {
+        segments: board
+            .as_ref()
+            .map_or(0, |b| b.segments.len() + b.arc_chords.len()),
+        vias: board.as_ref().map_or(0, |b| b.vias.len()),
+        wire_length_mm: board
+            .as_ref()
+            .map_or(0.0, pcb_read::PcbBoard::wire_length_mm),
+        ..RouteStatistics::default()
+    };
+    let mut report = RouteReport {
+        schema_version: ROUTE_REPORT_SCHEMA.to_string(),
+        state,
+        engine: RouterEngine::Imported,
+        capability: None,
+        provenance: RouterProvenance {
+            engine: RouterEngine::Imported.as_str().to_string(),
+            profile: request.profile_name.clone(),
+            input_hash: request.input_hash.clone(),
+            source_revision: request.source_revision.clone(),
+            ..RouterProvenance::default()
+        },
+        statistics,
+        artifacts: result::RouteArtifacts {
+            baseline: request.baseline_path(),
+            delivered: Some(request.board_path.clone()),
+            ..result::RouteArtifacts::default()
+        },
+        validation: Some(ValidationSummary {
+            fabrication_ready: verdict.fabrication_ready,
+            topology: verdict.topology.clone(),
+            connectivity: verdict.connectivity.clone(),
+            kicad_drc: verdict.kicad_drc,
+            blocking_reasons: verdict.blocking_reasons.clone(),
+            unavailable_checks: verdict.unavailable_checks.clone(),
+            advisories: verdict.advisories.clone(),
+        }),
+        failure: None,
+        escape: Vec::new(),
+        recommended_routing_order: Vec::new(),
+        length_tuning: None,
+    };
+    write_report(&mut report, request);
+    report
 }
 
 /// [`route`] with the single-attempt runner supplied, so the retry policy can
@@ -293,6 +356,24 @@ fn route_once(request: &RouteRequest) -> RouteReport {
         write_report(&mut report, request);
         return report;
     }
+    if request.engine == RouterEngine::Imported {
+        let mut report = RouteReport::failed(
+            request,
+            &None,
+            failure::RouterFailure::for_stage(
+                request.engine,
+                RouterStage::Route,
+                RouterFailureReason::Unsupported,
+                "imported copper comes from the project's copper sidecar, not from an engine",
+            )
+            .with_remediation(
+                "export the imported project; its copper sidecar is merged and validated \
+                 without running a router",
+            ),
+        );
+        write_report(&mut report, request);
+        return report;
+    }
 
     // The duplicate-run guard is taken first. Reporting "router
     // unavailable" while a run is already writing this candidate would name
@@ -350,7 +431,11 @@ fn route_once(request: &RouteRequest) -> RouteReport {
         RouterEngine::Freerouting => freerouting::route(request),
         RouterEngine::KiCadRoutingTools => kicad_routing_tools::route(request),
         RouterEngine::Fastroute => freerouting::route_engine(request, RouterEngine::Fastroute),
-        RouterEngine::Internal => unreachable!("handled above, before the guard"),
+        RouterEngine::Oxitrace => freerouting::route_engine(request, RouterEngine::Oxitrace),
+        RouterEngine::Trouting => trouting::route(request),
+        RouterEngine::Internal | RouterEngine::Imported => {
+            unreachable!("handled above, before the guard")
+        }
     };
 
     let mut report = match run {

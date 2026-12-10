@@ -553,6 +553,8 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
         required_processes,
         source_span: ast.board.span,
     };
+    let mut board = board;
+    crate::basic_parts::assign(&mut board);
 
     LowerResult {
         board: Some(board),
@@ -2587,6 +2589,41 @@ mod tests {
     fn seed_registry() -> Registry {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../registry/parts");
         synth_registry::load_dir(&dir).expect("seed registry must load")
+    }
+
+    /// A generic MLCC gets a JLCPCB basic part rated at least twice the rail it
+    /// sits on; one on a net whose voltage nothing tells the compiler gets no
+    /// number at all, rather than a guessed rating.
+    #[test]
+    fn a_generic_capacitor_gets_a_basic_part_rated_for_its_rail() {
+        let board = lower_ok(
+            r#"board "caps" { layers 2
+                component U1: regulator "ams1117_3v3"
+                component C1: capacitor "c_generic_0603" value "100nF"
+                component C2: capacitor "c_generic_0603" value "100nF"
+                component R1: resistor "r_generic_0603" value "4.7k"
+                net "V3V3" { U1.vout C1.p1 R1.p1 }
+                net "GND" { U1.gnd C1.p2 C2.p2 }
+                net "MYSTERY" { C2.p1 R1.p2 }
+            }"#,
+        );
+        let part = |refdes: &str| {
+            board
+                .components
+                .iter()
+                .find(|c| c.refdes == refdes)
+                .and_then(|c| c.part.as_ref())
+                .expect("part resolved")
+                .clone()
+        };
+        let c1 = part("C1");
+        assert_eq!(c1.lcsc_pn.as_deref(), Some("C14663"), "{c1:?}");
+        assert_eq!(part("R1").lcsc_pn.as_deref(), Some("C23162"));
+        assert_eq!(
+            part("C2").lcsc_pn,
+            None,
+            "no known voltage on MYSTERY, so no rating can be checked"
+        );
     }
 
     fn lower_ok(src: &str) -> Board {

@@ -269,8 +269,8 @@ pub fn undriven_power_nets<S: ::std::hash::BuildHasher>(
             // Symbol-level driver check (only supplements; registry is
             // authoritative for whether power inputs exist).
             if let Some(lib_id) = part.kicad_symbol.as_deref()
-                && let Some(physical) = crate::kicad_lib_loader::physical_pins(lib_id)
-                    .and_then(|pins| pins.into_iter().find(|p| p.number == pin.number.0))
+                && let Some(physical) = crate::kicad_lib_loader::physical_pins_shared(lib_id)
+                    .and_then(|pins| pins.iter().find(|p| p.number == pin.number.0).cloned())
                 && (physical.electrical_type == "power_out"
                     || physical.electrical_type == "power_output")
             {
@@ -530,7 +530,7 @@ pub fn physical_terminal(
     center: (f64, f64),
     total_deg: f64,
 ) -> Option<(f64, f64, f64, f64)> {
-    let pos = crate::kicad_lib_loader::pin_positions(lib_id)?;
+    let pos = crate::kicad_lib_loader::pin_positions_shared(lib_id)?;
     let (px, py, pin_angle) = pos.get(pin_number)?;
     let rad = total_deg.to_radians();
     let rot_x = px * rad.cos() - py * rad.sin();

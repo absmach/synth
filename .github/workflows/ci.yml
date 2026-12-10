@@ -72,6 +72,9 @@ jobs:
       - name: Test the KiCadRoutingTools adapter
         run: python3 tools/test_kicad_routing_tools_route.py
 
+      - name: Test routing-engine setup interpreter discovery
+        run: bash scripts/test_setup_routing_engines.sh
+
       - name: Run linter
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
@@ -89,6 +92,45 @@ jobs:
         with:
           command: check
           arguments: --locked
+
+  round-trip-gate:
+    name: KiCad round-trip gate
+    # Import, export unchanged and compare every checked-in qualification
+    # board. It runs the production import and export paths through the MCP
+    # tools and `kicad-cli pcb drc`, so it needs KiCad installed and takes
+    # minutes; it is a named step rather than part of the sharded test run.
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@1.100.0
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+
+      - name: Cache KiCad apt packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/synth-apt
+          key: ${{ runner.os }}-kicad-apt-${{ hashFiles('.github/scripts/install-kicad.sh') }}
+          restore-keys: |
+            ${{ runner.os }}-kicad-apt-
+
+      - name: Install kicad-cli and the stock symbol/footprint libraries
+        run: .github/scripts/install-kicad.sh
+
+      - name: Import, export and compare every qualification board
+        run: |
+          cargo test -p synth-cli --locked --test kicad_roundtrip_gate \
+            the_checked_in_qualification_boards_round_trip -- --nocapture
+        # A maintainer can point the same test at boards Synth did not write:
+        # SYNTH_EXTERNAL_BOARDS=/usr/share/kicad/demos cargo test ... \
+        #   external_boards_round_trip_when_configured -- --nocapture
 
   test:
     name: Test shard ${{ matrix.shard }}/3

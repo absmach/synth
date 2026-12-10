@@ -54,6 +54,8 @@ fn q1_pad_angles(rotation: i32) -> Vec<(String, f64)> {
         &synth_kicad::Sidecars {
             schematic: None,
             placement: Some(sidecar),
+
+            copper: None,
         },
     )
     .expect("export");
