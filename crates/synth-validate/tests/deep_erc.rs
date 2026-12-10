@@ -1969,3 +1969,96 @@ fn a_rail_budget_above_the_part_maximum_is_an_error() {
         "the finding quotes the budget the rail carries: {found}"
     );
 }
+
+// ---------------------------------------------------------------------------
+// E-SYNTH-POWER-018 — a chip's supply outside its operating range
+// ---------------------------------------------------------------------------
+
+#[test]
+fn usb_vbus_straight_to_a_3v3_chip_is_an_error() {
+    // The wire is not named: the USB socket's VBUS pin alone says it is 5 V.
+    let src = r#"board "t" {
+      layers 2
+      component J1: connector "usb_c_receptacle"
+      component U1: mcu "stm32f103c8"
+      connect J1.vbus -> U1.vdd
+      connect J1.gnd -> U1.vss
+    }"#;
+    let diags = validate(src);
+    let hits = codes(&diags, "E-SYNTH-POWER-018");
+    assert_eq!(hits.len(), 1, "{hits:?}");
+    let found = hits[0].found.clone().unwrap_or_default();
+    assert!(found.contains("5.00V"), "must quote the rail: {found}");
+    let message = hits[0].message.clone().unwrap_or_default();
+    assert!(message.contains("damaged"), "{message}");
+}
+
+#[test]
+fn a_chip_on_a_rail_inside_its_range_is_clean() {
+    let src = r#"board "t" {
+      layers 2
+      component J1: connector "header_1x4"
+      component U1: mcu "stm32f103c8"
+      power "V3V3" 3.3v
+      connect J1.p1 -> U1.vdd as "V3V3"
+      connect J1.p2 -> U1.vss
+    }"#;
+    assert!(codes(&validate(src), "E-SYNTH-POWER-018").is_empty());
+}
+
+#[test]
+fn a_chip_below_its_minimum_supply_is_an_error() {
+    let src = r#"board "t" {
+      layers 2
+      component J1: connector "header_1x4"
+      component U1: ic "sht30_dis"
+      power "V1V8" 1.8v
+      connect J1.p1 -> U1.VDD as "V1V8"
+      connect J1.p2 -> U1.VSS
+    }"#;
+    let diags = validate(src);
+    let hits = codes(&diags, "E-SYNTH-POWER-018");
+    assert_eq!(hits.len(), 1, "{hits:?}");
+    let message = hits[0].message.clone().unwrap_or_default();
+    assert!(message.contains("would not start"), "{message}");
+}
+
+#[test]
+fn a_chips_own_usb_supply_pin_takes_vbus() {
+    // The nRF52840's VBUS pin feeds its own 5 V regulator, whatever the
+    // rest of the chip allows.
+    let src = r#"board "t" {
+      layers 2
+      component J1: connector "usb_c_receptacle"
+      component U1: mcu "nrf52840"
+      connect J1.vbus -> U1.vbus
+    }"#;
+    let diags = validate(src);
+    assert!(
+        codes(&diags, "E-SYNTH-POWER-018").is_empty(),
+        "{:?}",
+        codes(&diags, "E-SYNTH-POWER-018")
+    );
+}
+
+#[test]
+fn a_logic_supply_below_the_main_one_is_clean() {
+    // VLOGIC at 1.8 V is how an MPU6050 talks to a 1.8 V host; the chip
+    // starts on its 3.3 V VDD.
+    let src = r#"board "t" {
+      layers 2
+      component J1: connector "header_1x4"
+      component U1: sensor "mpu6050_imu"
+      power "V3V3" 3.3v
+      power "V1V8" 1.8v
+      connect J1.p1 -> U1.vdd as "V3V3"
+      connect J1.p3 -> U1.vlogic as "V1V8"
+      connect J1.p2 -> U1.gnd
+    }"#;
+    let diags = validate(src);
+    assert!(
+        codes(&diags, "E-SYNTH-POWER-018").is_empty(),
+        "{:?}",
+        codes(&diags, "E-SYNTH-POWER-018")
+    );
+}

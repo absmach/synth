@@ -10,7 +10,11 @@ use crate::board::{Board, NetId, PinId};
 use crate::units::Voltage;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use synth_registry::ElectricalType;
+use synth_registry::{ElectricalType, PinCapability};
+
+/// What a USB connector's VBUS carries until something negotiates more:
+/// 5 V, as USB 2.0 and the USB-C default both give it.
+const USB_VBUS_V: f64 = 5.0;
 
 /// Inferred power domain for a net.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -100,6 +104,13 @@ pub fn infer_power_domains(board: &Board) -> PowerDomainMap {
                     && let Some(v) = pin.nominal_voltage_v()
                 {
                     inferred_rail = Some(v);
+                } else if inferred_rail.is_none()
+                    && is_usb_vbus_entry(board, endpoint.component, pin)
+                {
+                    // The wire from a USB socket's VBUS is 5 V whatever it is
+                    // called: an auto-named `net_0` must not hide it from the
+                    // rules that compare a rail with what its parts allow.
+                    inferred_rail = Some(USB_VBUS_V);
                 }
             }
         }
@@ -163,6 +174,20 @@ pub fn infer_power_domains(board: &Board) -> PowerDomainMap {
     }
 
     map
+}
+
+/// Whether `pin` is the VBUS pin of a USB connector. Only a connector's pin
+/// counts: a chip pin that *can* sense VBUS (an STM32's PA9) is often wired
+/// as an ordinary signal, and must not make its wire a 5 V rail.
+fn is_usb_vbus_entry(
+    board: &Board,
+    component: crate::board::ComponentId,
+    pin: &synth_registry::Pin,
+) -> bool {
+    pin.capabilities.contains(&PinCapability::UsbVbus)
+        && board
+            .component(component)
+            .is_some_and(|c| c.kind.eq_ignore_ascii_case("connector"))
 }
 
 /// Helper to parse nominal voltage from canonical rail names like `v33`, `3v3`, `v5`, `5v`, `1v8`, `vbus`.
