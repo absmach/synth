@@ -5,7 +5,7 @@
 //! A generic resistor or MLCC (`r_generic_0603`, `c_generic_0805`, ...) is a
 //! value and a package, not an orderable part, so its BOM line had no LCSC
 //! number and a JLCPCB assembly order needed one typed in by hand. This module
-//! fills that in from [`crate::jlc_basic_passives`], a table generated from
+//! fills that in from `jlc_basic_passives.rs`, a table generated from
 //! JLCPCB's own parts API: a line gets a number only when JLCPCB lists a basic
 //! part with exactly that package and value (and, for a capacitor, a rating at
 //! least the declared `Voltage` and the declared `Dielectric`). Anything else
