@@ -355,6 +355,7 @@ fn set_router_budget(command: &mut std::process::Command) {
     );
 }
 
+#[allow(clippy::too_many_lines)]
 fn run_board(spec: &BoardSpec, fab: bool) -> BoardResult {
     let root = workspace_root();
     let board = root.join(&spec.path);
