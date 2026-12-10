@@ -14,10 +14,12 @@
 //! crucial adapter work is pinning the drafted config down so the engine
 //! cannot change the design Synth exported:
 //!
-//! - **No flexible pin groups, no buses** — pin swaps only happen for
-//!   pins a config marks flexible, and the adapter strips `parts` and
-//!   `buses` from the plan, then refuses a candidate whose `assign.json`
-//!   reports any swap anyway;
+//! - **No pin swaps** — pin swaps only happen for pins a config marks
+//!   flexible, so the adapter removes every `flexible` group from the
+//!   plan's parts and every `flexible` name from its buses (keeping the
+//!   BGA escapes and bus routing those stages exist for), forces escapes
+//!   off via-in-pad unless the policy approves it, then refuses a
+//!   candidate whose `assign.json` reports any swap anyway;
 //! - **No part moves** — `movable_refs` is set to a regex that matches
 //!   nothing and the unblock/hotspot steps that move parts are off;
 //! - **The fabrication via floor travels** — the plan's upstream-default
@@ -77,6 +79,12 @@ pub fn run_args(request: &RouteRequest, config: &Path) -> Vec<String> {
 ///
 /// Pure over the parsed JSON so the pinning — the part that decides whether
 /// this engine may touch the design at all — is assertable without a venv.
+///
+/// The planner's BGA escapes and buses are this engine's purpose, so they
+/// are kept; only the swap machinery is removed: every part loses its
+/// `flexible` pin groups, every bus loses its `flexible` group names, and
+/// (unless the fabrication policy approves via-in-pad) escapes lose
+/// via-in-pad at both the per-part and the top-level `fab` switch.
 #[must_use]
 #[allow(clippy::too_many_arguments)]
 pub fn build_config(
@@ -89,6 +97,7 @@ pub fn build_config(
     kicad_python: &Path,
     kicad_cli: &str,
     finish_rounds: u32,
+    allow_via_in_pad: bool,
 ) -> serde_json::Value {
     let Some(config) = plan.as_object_mut() else {
         return plan;
@@ -133,12 +142,50 @@ pub fn build_config(
         "kicad_cli",
         serde_json::Value::String(kicad_cli.to_string()),
     );
-    // No pin may trade nets and no part may move: empty parts/buses remove
-    // every flexible group `plan` may have drafted, and a regex that
-    // matches nothing removes the unblock step's movable set.
+    // No pin may trade nets and no part may move, but the BGA escapes and
+    // buses `plan` drafted are the engine's purpose and stay: strip only
+    // the swap machinery (per-part flexible groups, per-bus flexible
+    // names), force escapes off via-in-pad unless the policy approves it,
+    // and give the unblock step an empty movable set.
     put(config, "movable_refs", serde_json::json!("$^"));
-    put(config, "parts", serde_json::json!({}));
-    put(config, "buses", serde_json::json!([]));
+    if let Some(parts) = config
+        .get_mut("parts")
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        for part in parts.values_mut() {
+            let Some(part) = part.as_object_mut() else {
+                continue;
+            };
+            part.remove("flexible");
+            if !allow_via_in_pad
+                && let Some(escape) = part
+                    .get_mut("escape")
+                    .and_then(serde_json::Value::as_object_mut)
+            {
+                escape.insert("via_in_pad".to_string(), serde_json::Value::Bool(false));
+            }
+        }
+    }
+    if let Some(buses) = config
+        .get_mut("buses")
+        .and_then(serde_json::Value::as_array_mut)
+    {
+        for bus in buses
+            .iter_mut()
+            .filter_map(serde_json::Value::as_object_mut)
+        {
+            bus.remove("flexible");
+        }
+    }
+    if !allow_via_in_pad {
+        let mut fab = config
+            .get("fab")
+            .and_then(serde_json::Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        fab.insert("via_in_pad".to_string(), serde_json::Value::Bool(false));
+        put(config, "fab", serde_json::Value::Object(fab));
+    }
     put(
         config,
         "cleanup",
@@ -236,6 +283,11 @@ pub fn route(request: &RouteRequest) -> Result<Candidate, RouterFailure> {
     let out_dir = work.join("route-out");
     let (via_diameter_mm, via_drill_mm) = via_mm(request);
     let mut log = String::new();
+    // One deadline across both subprocesses: planning time comes out of
+    // the same wall clock the run gets, and the recorded duration is the
+    // whole invocation's, plan included.
+    let started = std::time::Instant::now();
+    let plan_budget = request.limits.wall_clock.min(PLAN_BUDGET);
     draft_and_pin_config(
         request,
         engine,
@@ -245,19 +297,33 @@ pub fn route(request: &RouteRequest) -> Result<Candidate, RouterFailure> {
         &out_dir,
         via_diameter_mm,
         via_drill_mm,
+        plan_budget,
         &mut log,
     )?;
 
-    let start = std::time::Instant::now();
+    let remaining = request.limits.wall_clock.saturating_sub(started.elapsed());
+    if remaining.is_zero() {
+        return Err(RouterFailure::for_stage(
+            engine,
+            RouterStage::Route,
+            RouterFailureReason::Timeout,
+            format!(
+                "{engine} spent its {}s wall-clock budget planning and did not start \
+                 routing; the baseline export at {} is preserved",
+                request.limits.wall_clock.as_secs(),
+                request.baseline_path().display()
+            ),
+        ));
+    }
     let invocation = run_step(
         engine,
         &bin,
         &run_args(request, &config_path),
-        request.limits.wall_clock,
+        remaining,
         request,
         &mut log,
     )?;
-    let duration_ms = start.elapsed().as_millis() as u64;
+    let duration_ms = started.elapsed().as_millis() as u64;
 
     let log_path = request.session_log_path();
     if let Some(parent) = log_path.parent() {
@@ -382,9 +448,9 @@ fn draft_and_pin_config(
     out_dir: &Path,
     via_diameter_mm: f64,
     via_drill_mm: f64,
+    plan_budget: Duration,
     log: &mut String,
 ) -> Result<(), RouterFailure> {
-    let plan_budget = request.limits.wall_clock.min(PLAN_BUDGET);
     run_step(
         engine,
         bin,
@@ -431,6 +497,7 @@ fn draft_and_pin_config(
         kicad_python,
         &request.tools.kicad_cli_binary(),
         request.pcb_router.finish_rounds,
+        request.policy.allow_via_in_pad,
     );
     let pinned_text = serde_json::to_string_pretty(&pinned).map_err(|error| {
         RouterFailure::io(
@@ -575,14 +642,22 @@ mod tests {
 
     #[test]
     fn the_pinned_config_cannot_swap_pins_or_move_parts() {
-        // A plan that drafted flexible groups and buses must not survive
-        // pinning: both are design changes Synth's topology gate forbids.
+        // A plan that drafted flexible groups keeps its BGA escapes and
+        // bus routing — those stages are the engine's purpose — but every
+        // swap mechanism is removed, and escapes lose via-in-pad when the
+        // policy does not approve it.
         let plan = serde_json::json!({
             "board": "relative.kicad_pcb",
             "layers": {"signal": ["F.Cu", "B.Cu"], "bus": []},
             "via": [0.35, 0.2],
-            "parts": {"U1": {"flexible": [{"name": "bank0", "pins": "^IO_.*$"}]}},
-            "buses": [{"name": "adc", "between": ["U1", "U2"]}],
+            "parts": {
+                "U1": {
+                    "escape": {"via_in_pad": true, "dogbone": "diag"},
+                    "flexible": [{"name": "bank0", "pins": "^IO_.*$"}]
+                },
+                "U2": {"escape": {"via_in_pad": false, "dogbone": "diag"}}
+            },
+            "buses": [{"name": "adc", "between": ["U1", "U2"], "flexible": ["bank0"]}],
             "fanout": "auto",
             "finish": {"rounds": 3}
         });
@@ -596,13 +671,23 @@ mod tests {
             Path::new("/usr/bin/python3"),
             "kicad-cli",
             3,
+            false,
         );
         assert_eq!(pinned["board"], "/tmp/out/demo.synth.kicad_pcb");
         assert_eq!(pinned["project"], "/tmp/out/demo.synth.kicad_pro");
         assert_eq!(pinned["via"], serde_json::json!([0.56, 0.3]));
         assert_eq!(pinned["movable_refs"], "$^");
-        assert_eq!(pinned["parts"], serde_json::json!({}));
-        assert_eq!(pinned["buses"], serde_json::json!([]));
+        // Escapes and the bus survive pinning; the swap machinery does not.
+        assert_eq!(pinned["parts"]["U1"]["escape"]["dogbone"], "diag");
+        assert_eq!(pinned["parts"]["U1"]["escape"]["via_in_pad"], false);
+        assert!(pinned["parts"]["U1"].get("flexible").is_none(), "{pinned}");
+        assert_eq!(pinned["parts"]["U2"]["escape"]["dogbone"], "diag");
+        assert_eq!(
+            pinned["buses"][0]["between"],
+            serde_json::json!(["U1", "U2"])
+        );
+        assert!(pinned["buses"][0].get("flexible").is_none(), "{pinned}");
+        assert_eq!(pinned["fab"]["via_in_pad"], false);
         assert_eq!(pinned["cleanup"]["duplicate_vias"], false);
         assert_eq!(pinned["finish"]["rounds"], 3);
         assert_eq!(pinned["finish"]["unblock"], false);
@@ -628,9 +713,12 @@ mod tests {
             Path::new("/usr/bin/python3"),
             "kicad-cli",
             2,
+            true,
         );
         assert!(pinned.get("project").is_none(), "{pinned}");
         assert_eq!(pinned["finish"]["rounds"], 2);
+        // An approved via-in-pad policy leaves the fab switch untouched.
+        assert!(pinned.get("fab").is_none(), "{pinned}");
     }
 
     #[test]

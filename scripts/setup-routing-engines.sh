@@ -151,6 +151,7 @@ find_pcbnew_python() {
   for candidate in ${KRT_PYTHON:+$KRT_PYTHON} \
                    "${SYNTH_FREEROUTING_PYTHON:-}" \
                    "${SYNTH_TROUTING_PYTHON:-}" \
+                   "${SYNTH_PCB_ROUTER_PYTHON:-}" \
                    python3 python3.14 python3.13 python3.12 python \
                    /usr/bin/python3.14 /usr/bin/python3; do
     [ -n "${candidate}" ] || continue

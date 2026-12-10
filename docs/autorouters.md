@@ -128,13 +128,16 @@ Synth uses only that CLI contract — `plan` to draft, then a pinned config
 and `run` — not its MCP server or agent loop.
 
 Two of its headline behaviours are design changes Synth cannot accept, so
-the adapter pins both off and then verifies: flexible pin groups and
-buses are stripped from the drafted config (pin swaps need schematic/XDC
-sync, which is outside a routing run), a non-matching `movable_refs`
-regex plus `unblock`/`hotspots: false` stop parts being nudged, and a
-candidate whose `assign.json` reports any swap is refused before
-validation. The upstream-default via is replaced with the board profile's
-drill/annular floor. What remains is a conservative router whose every
+the adapter pins both off and then verifies: every flexible pin group is
+removed from the drafted config's parts and buses — pin swaps need
+schematic/XDC sync, which is outside a routing run — while the BGA
+escapes and bus routing those stages exist for are kept, with escapes
+forced off via-in-pad unless the fabrication policy approves it. A
+non-matching `movable_refs` regex plus `unblock`/`hotspots: false` stop
+parts being nudged, and a candidate whose `assign.json` reports any swap
+is refused before validation. The upstream-default via is replaced with
+the board profile's drill/annular floor. What remains is a conservative
+router whose every
 round is kept only when KiCad's real unconnected count drops — at the
 cost of minutes per board even when small (see the measured table), and
 with the engine's own "treat the result as a draft" warning applying in
