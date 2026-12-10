@@ -516,6 +516,26 @@ enum Command {
         pretty: bool,
     },
 
+    /// Read a routed `.kicad_pcb` and check it as an assembly house would:
+    /// that each part which only fits one way round shows that way on its
+    /// silkscreen, and, given the placement file, that every row puts its
+    /// part on its pads, on its side, at its angle. Prints each part and
+    /// every finding as JSON, and exits with the validation error code when
+    /// there is a finding. See docs/assembly.md.
+    Assembly {
+        /// Path to the `.kicad_pcb` file.
+        board: PathBuf,
+        /// The placement (pick-and-place, CPL) file the assembler gets.
+        #[arg(long, value_name = "FILE")]
+        placement: Option<PathBuf>,
+        /// Reviewed placement correction rules in JSON format, as given to
+        /// `export-kicad --corrections`.
+        #[arg(long, value_name = "FILE")]
+        corrections: Option<PathBuf>,
+        #[arg(long)]
+        pretty: bool,
+    },
+
     /// Route a design and report the independent physical checks: topology
     /// against the baseline the router was given, connectivity re-derived
     /// from copper, and `kicad-cli pcb drc` with zones refilled.
@@ -1508,6 +1528,12 @@ fn main() -> ExitCode {
             best_of,
             pretty,
         ),
+        Command::Assembly {
+            board,
+            placement,
+            corrections,
+            pretty,
+        } => assembly(&board, placement.as_deref(), corrections.as_deref(), pretty),
         Command::Drc {
             input,
             registry,
@@ -4779,6 +4805,62 @@ fn dump_ast(input: &Path, pretty: bool) -> anyhow::Result<u8> {
         EXIT_VALIDATION_ERRORS
     } else {
         EXIT_SUCCESS
+    })
+}
+
+fn assembly(
+    board_path: &Path,
+    placement: Option<&Path>,
+    corrections: Option<&Path>,
+    pretty: bool,
+) -> anyhow::Result<u8> {
+    let read = |path: &Path| {
+        std::fs::read_to_string(path)
+            .map_err(|error| anyhow::anyhow!("reading {}: {error}", path.display()))
+    };
+    let board = synth_drc::pcb_read::PcbBoard::parse(&read(board_path)?)
+        .map_err(|error| anyhow::anyhow!("{}: {error}", board_path.display()))?;
+    let rows = placement
+        .map(|path| {
+            synth_drc::assembly::read_placement(&read(path)?)
+                .map_err(|error| anyhow::anyhow!("{}: {error}", path.display()))
+        })
+        .transpose()?;
+    let rules: Vec<synth_kicad::PlacementCorrection> = corrections
+        .map(|path| anyhow::Ok(serde_json::from_str(&read(path)?)?))
+        .transpose()?
+        .unwrap_or_default();
+    // The rule the placement writer would pick for each part: its LCSC part
+    // number first, its footprint otherwise.
+    let corrections = board
+        .footprints
+        .iter()
+        .filter_map(|footprint| {
+            let lcsc = footprint.properties.get("LCSC");
+            let rule = rules
+                .iter()
+                .find(|rule| lcsc.is_some() && rule.lcsc_part_number.as_ref() == lcsc)
+                .or_else(|| {
+                    rules
+                        .iter()
+                        .find(|rule| rule.footprint.as_deref() == Some(footprint.lib_id.as_str()))
+                })?;
+            Some((footprint.reference.clone(), rule.rotation_degrees))
+        })
+        .collect();
+    let report = synth_drc::assembly::check(&board, rows.as_deref(), &corrections);
+    let stdout = std::io::stdout();
+    let mut out = stdout.lock();
+    if pretty {
+        serde_json::to_writer_pretty(&mut out, &report)?;
+    } else {
+        serde_json::to_writer(&mut out, &report)?;
+    }
+    writeln!(&mut out)?;
+    Ok(if report.findings.is_empty() {
+        EXIT_SUCCESS
+    } else {
+        EXIT_VALIDATION_ERRORS
     })
 }
 
