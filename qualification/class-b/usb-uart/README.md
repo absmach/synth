@@ -20,11 +20,11 @@ Intended use: bench or lab adapter, short cables, point-to-point or last node on
 VIO is the I/O rail of both UARTs, the reset pin and the RS-485 chip. It is always 3.3 V or 5 V.
 The THVD1450 needs 3 V or more, so 1.8 V and target-powered VIO were dropped.
 
-| Jumper | VIO | Notes |
-| --- | --- | --- |
-| pins 1-2 | 3.3 V (LP5907) | default choice |
-| pins 2-3 | 5 V (VBUS) | |
-| none | off | CH342F stays in reset (VIO under 0.8 to 1.15 V), no enumeration. VIO LED is off. |
+| Jumper   | VIO            | Notes                                                                            |
+| -------- | -------------- | -------------------------------------------------------------------------------- |
+| pins 1-2 | 3.3 V (LP5907) | default choice                                                                   |
+| pins 2-3 | 5 V (VBUS)     |                                                                                  |
+| none     | off            | CH342F stays in reset (VIO under 0.8 to 1.15 V), no enumeration. VIO LED is off. |
 
 - VIO is not on J2 or J3, so a target cannot back-feed it. Do not wire anything to J_VIO pin 2.
 - Forgotten jumper: the board only looks dead, and the VIO LED shows it.
@@ -41,25 +41,25 @@ The THVD1450 needs 3 V or more, so 1.8 V and target-powered VIO were dropped.
 
 ## BOM
 
-| Ref | Part | MPN | Datasheet (revision seen) |
-| --- | --- | --- | --- |
-| U1 | WCH USB dual UART | CH342F | https://www.wch-ic.com/downloads/CH342DS1_PDF.html, V1E (file id 295, dated 2022-01-27) |
-| U3 | TI RS-485 transceiver | THVD1450D | https://www.ti.com/lit/ds/symlink/thvd1450.pdf, SLLSEY3E (May 2018, rev May 2019) |
-| U2 | TI 3.3 V LDO | LP5907MFX-3.3 | https://www.ti.com/lit/ds/symlink/lp5907.pdf, SNVS798Q (rev Jul 2025) |
-| D1 | Nexperia USB ESD | PRTR5V0U2X | https://assets.nexperia.com/documents/data-sheet/PRTR5V0U2X.pdf, dated 1 Apr 2023 |
-| D2, D5, D6 | Nexperia TVS 6 V | PTVS6V0S1UR | https://assets.nexperia.com/documents/data-sheet/PTVSXS1UR_SER.pdf, dated 1 Dec 2025 |
-| D3 | Lite-On green LED | LTST-C190KGKT | https://optoelectronics.liteon.com/upload/download/DS22-2000-074/LTST-C190KGKT.PDF, revision not checked (site not reachable) |
-| D4, D7 | Lite-On red LED | LTST-C190KRKT | https://optoelectronics.liteon.com/upload/download/DS-22-99-0151/LTST-C190KRKT.PDF, revision not checked (site not reachable) |
-| J1 | USB-C receptacle | TYPE-C-31-M-12 | none in the registry, not checked |
-| J2, J3, J4, J_VIO | 2.54 mm headers | generic 1x3 | none |
-| C2, C3 | 2.2 uF X7R 0603 | generic | none |
-| C4, C5, C6, C7 | 100 nF X7R 0603 | generic | none |
-| R1, R2 | 5.1k | generic | none |
-| R3, R4, R7 | 470 | generic | none |
-| R5, R6 | 1k | generic | none |
-| R8, R9 | 10k | generic | none |
-| R_TNOW | 4.7k 1% | generic | none |
-| R_TERM | 120 ohm 1% | generic | none |
+| Ref               | Part                  | MPN            | Datasheet (revision seen)                                                                                                     |
+| ----------------- | --------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| U1                | WCH USB dual UART     | CH342F         | https://www.wch-ic.com/downloads/CH342DS1_PDF.html, V1E (file id 295, dated 2022-01-27)                                       |
+| U3                | TI RS-485 transceiver | THVD1450D      | https://www.ti.com/lit/ds/symlink/thvd1450.pdf, SLLSEY3E (May 2018, rev May 2019)                                             |
+| U2                | TI 3.3 V LDO          | LP5907MFX-3.3  | https://www.ti.com/lit/ds/symlink/lp5907.pdf, SNVS798Q (rev Jul 2025)                                                         |
+| D1                | Nexperia USB ESD      | PRTR5V0U2X     | https://assets.nexperia.com/documents/data-sheet/PRTR5V0U2X.pdf, dated 1 Apr 2023                                             |
+| D2, D5, D6        | Nexperia TVS 6 V      | PTVS6V0S1UR    | https://assets.nexperia.com/documents/data-sheet/PTVSXS1UR_SER.pdf, dated 1 Dec 2025                                          |
+| D3                | Lite-On green LED     | LTST-C190KGKT  | https://optoelectronics.liteon.com/upload/download/DS22-2000-074/LTST-C190KGKT.PDF, revision not checked (site not reachable) |
+| D4, D7            | Lite-On red LED       | LTST-C190KRKT  | https://optoelectronics.liteon.com/upload/download/DS-22-99-0151/LTST-C190KRKT.PDF, revision not checked (site not reachable) |
+| J1                | USB-C receptacle      | TYPE-C-31-M-12 | none in the registry, not checked                                                                                             |
+| J2, J3, J4, J_VIO | 2.54 mm headers       | generic 1x3    | none                                                                                                                          |
+| C2, C3            | 2.2 uF X7R 0603       | generic        | none                                                                                                                          |
+| C4, C5, C6, C7    | 100 nF X7R 0603       | generic        | none                                                                                                                          |
+| R1, R2            | 5.1k                  | generic        | none                                                                                                                          |
+| R3, R4, R7        | 470                   | generic        | none                                                                                                                          |
+| R5, R6            | 1k                    | generic        | none                                                                                                                          |
+| R8, R9            | 10k                   | generic        | none                                                                                                                          |
+| R_TNOW            | 4.7k 1%               | generic        | none                                                                                                                          |
+| R_TERM            | 120 ohm 1%            | generic        | none                                                                                                                          |
 
 Checked by me against the manufacturer file in this work: CH342F, THVD1450D, LP5907 (revision line only), the two Nexperia parts (revision line only).
 The Nexperia and LP5907 electrical numbers were not re-read.
@@ -75,47 +75,47 @@ Status: compact placement done and routed with FreeRouting. The route passes Syn
 - No courtyard overlaps. J1 courtyard to top edge: 0.01 mm. That is the 0.5 mm courtyard margin reaching the edge: the shell front face sits 0.50 mm inside Edge.Cuts. The HRO drawing states no overhang limit, so only the enclosure cutout fit is left to check.
 - Pad-edge gap to the target pad on the same net:
 
-| Part | Target | Gap mm |
-| --- | --- | --- |
-| C4 (VDD5) | U1 pin 7 | 0.97 |
-| C5 (V3) | U1 pin 6 | 1.14 |
-| C6 (VIO) | U1 pin 5 | 0.99 |
-| C7 (VCC) | U3 pin 8 | 0.99 |
-| C2 (LDO in) | U2 VBUS pins | 0.99 |
-| C3 (LDO out) | U2 pin 5 | 0.99 |
-| D1 D+ / D- | J1 D+ / D- pads | 1.76 / 1.69 |
-| D2 (VBUS TVS) | J1 VBUS pad | 2.34 |
-| D5 (CC1 TVS) | J1 CC1 pad | 1.95 |
-| D6 (CC2 TVS) | J1 CC2 pad | 1.60 |
+| Part          | Target          | Gap mm      |
+| ------------- | --------------- | ----------- |
+| C4 (VDD5)     | U1 pin 7        | 0.97        |
+| C5 (V3)       | U1 pin 6        | 1.14        |
+| C6 (VIO)      | U1 pin 5        | 0.99        |
+| C7 (VCC)      | U3 pin 8        | 0.99        |
+| C2 (LDO in)   | U2 VBUS pins    | 0.99        |
+| C3 (LDO out)  | U2 pin 5        | 0.99        |
+| D1 D+ / D-    | J1 D+ / D- pads | 1.76 / 1.69 |
+| D2 (VBUS TVS) | J1 VBUS pad     | 2.34        |
+| D5 (CC1 TVS)  | J1 CC1 pad      | 1.95        |
+| D6 (CC2 TVS)  | J1 CC2 pad      | 1.60        |
 
 - D2 is over 2 mm: four protection parts do not fit side by side under the 7 mm of J1 pads any closer.
 - R1 and R2 are in the top corners; the remaining passives are placed by hand. The DRC checks their courtyards, not placement quality.
 
-Routing (FreeRouting 2.4.1, `router: "freerouting"`, `allow_via_in_pad: true`), with the Synth sources at `e6455e13` (`source_revision` in `reports/release.json`):
-- Result: routed. `release.json` has `release_ready` true and `routing.state` "routed", with no open net. `kicad-cli pcb drc --severity-all --refill-zones`: 0 errors, 0 warnings and no `unconnected_items`. Synth's gate no longer accepts a GND zone that KiCad lists against itself, and the delivered board has none. pcbnew's connectivity puts every GND pad and via in one cluster, so the pour is connected. (The earlier revision's 36 library-link warnings came from a run without the KiCad libraries.)
+Routing (FreeRouting 2.4.1, `router: "freerouting"`, `allow_via_in_pad: true`), with the Synth sources at `e6455e13`:
+
+- Result: routed, with no open net. `kicad-cli pcb drc --severity-all --refill-zones`: 0 errors, 0 warnings and no `unconnected_items`. Synth's gate no longer accepts a GND zone that KiCad lists against itself, and the delivered board has none. pcbnew's connectivity puts every GND pad and via in one cluster, so the pour is connected. (The earlier revision's 36 library-link warnings came from a run without the KiCad libraries.)
 - 273 track segments, 43 vias, 515.4 mm of copper.
 - The routed board is 40.99 x 32.23 mm.
 - FreeRouting's escape analysis flags J1 and U1 (0.5 mm pitch) as the packages where neither a fabrication-floor via nor a minimum track fits between adjacent pads, and suggests 4 layers. The route still completes, with its only via-in-pad at U1 pin 25.
 - J3 is at x 26.0 mm and J4 at x 35.1 mm in the sidecar. Small placement changes change FreeRouting's result: shifts of 0.5 mm in J3 and J4 left DTR1, TNOW0 or +3V3 unrouted, and a 0.5 mm shift of C4 left USB_DN open. The same inputs gave the same board on three runs.
 - Via-in-pad at the U1 exposed pad (pin 25), at (23.900, 17.300) mm. The fab must fill and cap it. JLCPCB has not been asked.
 - Signal-integrity pass: 23 warnings, none blocking. All 23 are layer changes with no ground return via within 1.53 mm, so the return current has to jump between the F.Cu and B.Cu pours.
-- The USB pair is not coupled. Measured on the committed board: full-speed part, pair on F.Cu only with no via (the 23 layer-change warnings are on other nets), DP 38.63 mm and DN 13.52 mm so 25.11 mm of skew (about 0.2 percent of a full-speed bit), and 91.4 percent of the length over solid B.Cu GND fill. These are my measurements, not an independent review; see `qualification.json`. FreeRouting does not couple the pair. On two layers at 1.6 mm, a 90 ohm differential pair needs about 1.18 mm traces, so the pair has no impedance target and no controlled-impedance geometry (the previous four-layer revision declared 90 ohm but never verified it).
-- No part has been reviewed (`reviewer_state` is false for every part in `release.json`).
+- The USB pair is not coupled. Measured on the committed board: full-speed part, pair on F.Cu only with no via (the 23 layer-change warnings are on other nets), DP 38.63 mm and DN 13.52 mm so 25.11 mm of skew (about 0.2 percent of a full-speed bit), and 91.4 percent of the length over solid B.Cu GND fill. These are my measurements, not an independent review. FreeRouting does not couple the pair. On two layers at 1.6 mm, a 90 ohm differential pair needs about 1.18 mm traces, so the pair has no impedance target and no controlled-impedance geometry (the previous four-layer revision declared 90 ohm but never verified it).
+- No part has been reviewed (`reviewer_state` was false for every part in the release record).
 - Silkscreen: the D7, J4, J_VIO and U1 reference labels are placed by hand in the sidecar. `kicad-cli pcb drc` reports no silkscreen warning.
 - TX LEDs: D4 and D7 take their current from VIO through R4 and R7 and sink it into TXD0 and TXD1, so they are dark while a line idles and lit on the low bits. Each draws about 3 mA at 3.3 V and 6.6 mA at 5 V from the CH342 TXD pin (an estimate from a 1.9 V forward drop; the CH342 output drive was not checked at 5 V).
 
 ## Committed artifacts
 
-- `kicad/`: the routed PCB, schematic, symbol library, project, DRC rules and BOM.
-- `reports/`: `release.json`, the delivered DRC, ERC and the routing record. Its `production_status` and `release_ready` fields only mean the route passed Synth's router and DRC gates, and its `gate_scope` field says so. Neither is a fabrication approval.
-- `qualification.json`: the qualification gate. `qualified` stays false until every review gate in it is true.
-- `dfm/`: the gerber zip, CPL and screenshots from the JLCPCB quote and DFM flow on 2026-10-27 (no order placed). It is partial: see `jlcpcb_dfm` in `qualification.json`.
-- `images/`: 3D top, bottom and angled, top and bottom copper, and the schematic. The 3D and copper pictures were rendered with `kicad-cli pcb render` and `pcb export pdf` from the committed board.
-- `kicad/usb_uart.step`: board STEP with 3D models (`kicad-cli pcb export step --no-dnp`); the 3D views use the same models. All are stock KiCad models except the USB-C receptacle (J1, TYPE-C-31-M-12): KiCad has no model for it, so the STEP and the 3D images use the GrabCAD model in `qualification/class-b/models/` (source and offset in its README), rendered from a scratch copy of the board; the committed `kicad_pcb` still names KiCad's library path for that file. The mounting holes have no model (the KiCad MountingHole step files are not installed).
-- `dfm/`: regenerated Gerbers, drill and CPL for this board. The JLCPCB screenshots there are from the previous revision and were not redone; see `qualification.json`.
+- `kicad/`: the routed PCB, schematic, symbol library, project and DRC rules.
+- `fab/`: the manufacturing package -- `bom.csv`, `cpl.csv` (pick-and-place)
+  and `gerbers.zip` (the Gerbers and the Excellon drill file).
+- `images/`: 3D top, bottom and angled views and the schematic. The 3D views were rendered with `kicad-cli pcb render`, the schematic plotted with `kicad-cli sch export pdf`, from the committed board.
+- `models/usb_uart.step`: board STEP with 3D models (`kicad-cli pcb export step --no-dnp`); the 3D views use the same models. All are stock KiCad models except the USB-C receptacle (J1, TYPE-C-31-M-12): KiCad has no model for it, so the STEP and the 3D images use the GrabCAD model in `qualification/class-b/models/` (source and offset in its README), rendered from a scratch copy of the board; the committed `kicad_pcb` still names KiCad's library path for that file. The mounting holes have no model (the KiCad MountingHole step files are not installed).
+- The Gerbers, drill and CPL in `fab/` are regenerated for this board. The screenshots from the 2026-10-27 JLCPCB quote and DFM flow (no order placed) are not committed with the package.
 - `SHA256SUMS`: hashes of the artifacts above.
 
-The reports are as the commands produce them, except that the absolute paths of the machine that produced them were cut to repo-relative ones (`out/...` is the export directory) and `source_revision` in `reports/release.json` was added by hand. The release report is the CLI's own format (`synth.release.v1`), which differs from the MCP report in the earlier revision.
+The reported numbers are as the commands above produce them; the release, DRC, ERC and routing reports, and the qualification gate record, are not committed with the package (the git history holds them). The release report is Synth's own format (`synth.release.v1`): its `production_status` and `release_ready` fields only mean the route passed Synth's router and DRC gates, and its `gate_scope` field says so. Neither is a fabrication approval.
 
 The committed board came from the CLI commands below (FreeRouting engine, via-in-pad allowed).
 
@@ -137,7 +137,7 @@ Current Synth main defaults the MCP export to KiCadRoutingTools; this board was 
 ## Known limits and gaps
 
 - Schematic: an earlier exporter bug drew the CH342F wires 1.27 mm short of its pins. With commit 9592ad5 (PR #104) applied, the netlist shows U1 connected (only RST and RTS0 left open). Without that fix, KiCad sees every U1 pin as unconnected.
-- Schematic look: the compiler's own layout, not tuned by hand. See `images/schematic.png`.
+- Schematic look: the compiler's own layout, not tuned by hand; see `images/schematic.pdf`.
 - KiCad schematic ERC: 0 errors and 1 warning (label_multiple_wires); a run without the KiCad libraries also reports 80 lib_symbol_issues and 36 footprint_link_issues. VIO arrives only through J_VIO, so the exporter puts a PWR_FLAG on it.
 - Validate still warns: E-SYNTH-POWER-004 x2 (VBUS and GND load-to-capacitor ratio, a count heuristic), E-SYNTH-SCHEM-005 x2 (CH342F bridge junction fan-out), W-SYNTH-ANOMALY-001, W-SYNTH-SUPPLY-002 x8, W-SYNTH-PART-UNVERIFIED x9.
 - No VBUS bulk capacitor, no fuse, no reverse or inrush protection.
@@ -155,6 +155,6 @@ Current Synth main defaults the MCP export to KiCadRoutingTools; this board was 
 - Parts availability, JLCPCB assembly, and the registry LCSC numbers were not checked.
 - Nothing was powered or tested.
 
-Reproducibility: on 2026-10-27 three runs of the commands above (FreeRouting 2.4.1 on Java 25, KiCad 10.0.7, Synth at the commit in `reports/release.json` `source_revision`, two of them with an empty `XDG_DATA_HOME`) gave a byte-identical `kicad_pcb`; the schematic is unchanged. The FreeRouting jar and JRE are untracked and come from `tools/` after `scripts/setup-routing-engines.sh --freerouting-only`. The router is sensitive: the previous placement did not route on this setup, so a different FreeRouting or KiCad version may need a different placement. I did not try another machine. `qualification.json` lists the input and output hashes.
+Reproducibility: on 2026-10-27 three runs of the commands above (FreeRouting 2.4.1 on Java 25, KiCad 10.0.7, Synth at `e6455e13`, two of them with an empty `XDG_DATA_HOME`) gave a byte-identical `kicad_pcb`; the schematic is unchanged. The FreeRouting jar and JRE are untracked and come from `tools/` after `scripts/setup-routing-engines.sh --freerouting-only`. The router is sensitive: the previous placement did not route on this setup, so a different FreeRouting or KiCad version may need a different placement. I did not try another machine.
 
-The ERC findings and the silkscreen and edge-clearance items are dispositioned one by one in `qualification.json`. The 0.01 mm J1 courtyard clearance is the courtyard margin only (shell face 0.50 mm inside the edge, per the HRO drawing); independent mechanical approval of the cutout fit is still open; the silkscreen warnings are fixed with label overrides in the sidecar. The exported schematic used to tie RXD1_MCU to MODEM_IDLE through a name label that sat on a crossing wire; the exporter now keeps that label off other nets' wires, and the schematic and ERC report were regenerated.
+The ERC findings and the silkscreen and edge-clearance items are dispositioned one by one in the sections above. The 0.01 mm J1 courtyard clearance is the courtyard margin only (shell face 0.50 mm inside the edge, per the HRO drawing); independent mechanical approval of the cutout fit is still open; the silkscreen warnings are fixed with label overrides in the sidecar. The exported schematic used to tie RXD1_MCU to MODEM_IDLE through a name label that sat on a crossing wire; the exporter now keeps that label off other nets' wires, and the schematic and ERC report were regenerated.

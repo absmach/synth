@@ -246,8 +246,8 @@ kind = "average"
 node = "EN_5V"
 window_start = "1ms"
 window_end = "4ms"
-min = 1.2   # enable_rising_v_min (SNVSB99C 7.5, page 6)
-max = 1.26  # enable_rising_v_max (SNVSB99C 7.5, page 6)
+min = 1.2 # enable_rising_v_min (SNVSB99C 7.5, page 6)
+max = 1.26 # enable_rising_v_max (SNVSB99C 7.5, page 6)
 
 # VIN_PROT = 8.3 V, midpoint = 8.3 V * 10k / 73.4k = 1.1308 V, inside the
 # 1.1..1.16 V falling window. A part at the 1.1 V minimum is still on, so this
@@ -260,8 +260,8 @@ kind = "average"
 node = "EN_5V"
 window_start = "6ms"
 window_end = "9ms"
-min = 1.1   # enable_rising_v_min - enable_hysteresis_v_typ
-max = 1.16  # enable_rising_v_max - enable_hysteresis_v_typ
+min = 1.1 # enable_rising_v_min - enable_hysteresis_v_typ
+max = 1.16 # enable_rising_v_max - enable_hysteresis_v_typ
 
 # U1 feedback: 5.0 V * 24.9k / (100k + 24.9k) = 0.9968 V against the LMR33640
 # VFB window of 0.985 to 1.015 V (SNVSB99C 7.5 Electrical Characteristics).
@@ -271,8 +271,8 @@ kind = "average"
 node = "FB_5V"
 window_start = "1ms"
 window_end = "4ms"
-min = 0.985  # feedback_vref_min_v
-max = 1.015  # feedback_vref_max_v
+min = 0.985 # feedback_vref_min_v
+max = 1.015 # feedback_vref_max_v
 
 # U2 feedback: 3.3 V * 43.2k / (100k + 43.2k) = 0.9955 V against the LMR38010
 # VREF window of 0.985 to 1.015 V (SNVSC73B Electrical Characteristics).
@@ -282,8 +282,8 @@ kind = "average"
 node = "FB_3V3"
 window_start = "1ms"
 window_end = "4ms"
-min = 0.985  # feedback_vref_min_v
-max = 1.015  # feedback_vref_max_v
+min = 0.985 # feedback_vref_min_v
+max = 1.015 # feedback_vref_max_v
 
 # PG_5V with U1.pg low: 5.0 V * 4k / (100k + 4k) = 0.192 V, below the LMR38010
 # EN falling threshold minimum of 0.95 V (`enable_falling_v_min`), so U2 is
@@ -297,4 +297,4 @@ node = "PG_5V"
 window_start = "1ms"
 window_end = "4ms"
 min = 0.0
-max = 0.95  # lmr38010 enable_falling_v_min
+max = 0.95 # lmr38010 enable_falling_v_min

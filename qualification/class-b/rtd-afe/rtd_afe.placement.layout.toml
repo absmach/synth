@@ -2,7 +2,6 @@ schema_version = 2
 forced_net_labels = []
 fit_sheet = false
 
-
 # Plain rectangle: no notch, no post-export cut.
 [[outline]]
 x = 2.5
@@ -37,7 +36,6 @@ net = "GND"
 x = 13.54
 y = 23.65
 net = "GND"
-
 
 [components.H1]
 x = 6.0
@@ -408,7 +406,6 @@ hide = true
 
 [labels.C_DV1]
 hide = true
-
 
 [labels.C_IO]
 hide = true

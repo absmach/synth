@@ -17,8 +17,8 @@ feedback, power-good and thermal copper, plus a negative variant that the feedba
 
 ## What
 
-- `buck.synth`, negative `buck_neg_fb_sw.synth`, the placement sidecar `buck.placement.layout.toml`, hashes in `SHA256SUMS`, matrix and `#38` traceability in `QUALIFICATION.md`, evidence in `kicad/`, `reports/`, `images/`. `kicad/buck.step` is the board STEP with 3D models (`kicad-cli pcb export step --no-dnp`); the 3D views use the same models, with the Fuse model from `step-models/` (written by `step_models.py`, exported by `step_export.sh`) because KiCad's stock library lacks it. The mounting holes have no model (the KiCad MountingHole step files are not installed).
-- `kicad/`: the KiCad project, BOM, pick-and-place, `gerbers/` (22 Gerbers plus the job file, 4 copper layers) and `drill/` (PTH and NPTH). `reports/`: `release.json` (source/DRC gate) and `release-fab.json` (fab package), DRC, ERC, routing and connectivity.
+- `buck.synth`, negative `buck_neg_fb_sw.synth`, the placement sidecar `buck.placement.layout.toml`, hashes in `SHA256SUMS`, the corpus row in `qualification/matrix.toml`, evidence in `kicad/` and `images/`. `models/buck.step` is the board STEP with 3D models (`kicad-cli pcb export step --no-dnp`); the 3D views use the same models, with the Fuse model from `models/` because KiCad's stock library lacks it. The mounting holes have no model (the KiCad MountingHole step files are not installed).
+- `kicad/`: the KiCad project. `fab/`: `bom.csv`, `cpl.csv` (pick-and-place) and `gerbers.zip` (22 Gerbers plus the job file, 4 copper layers, and the PTH and NPTH drills). `models/`: the board STEP.
 - Chain: J1 (JST XH) -> F1 PTC -> D1 SS36 Schottky (reverse block) -> VIN node.
   VIN node: D2 SMBJ30A TVS, C1 47 uF bulk, C2, C10 and C11 (3 x 10 uF, 50 V X7R, in parallel), C3 220 nF (on the U1 VIN pin), U1 LMR38010, UVLO divider.
 - U1 -> L1 6.8 uH -> C5, C6, C9 (3x 22 uF, 25 V X5R) -> J2. C4 100 nF boot. R_RT 33k from RT/SYNC to GND sets 800 kHz. U1 has no VCC pin, so there is no VCC capacitor.
@@ -27,7 +27,7 @@ feedback, power-good and thermal copper, plus a negative variant that the feedba
   Vout = 1.0 x (1 + 100k/43.2k) = 3.315 V typical, 3.26 to 3.36 V over Vref 0.985 to 1.015 V (ideal resistors).
 - Power-good: U1 pin 6 is open drain, pulled up to +3V3 through R_PG 100k and brought out on J2 pin 3. D4 (green, "PG FAULT") and R_PGLED 470 R run from +3V3 to PG, so the LED lights while PG is low and stays dark while power is good.
 - Thermal: U1 pin 9 is a 2.41 x 3.1 mm exposed pad soldered to the F.Cu GND pour, with a 2 x 3 array of six GND vias in the pad (see Thermal). U1 declares `escape { method underpad }` in `buck.synth`, which is what keeps the router from moving those vias off the pad. The board is `manufacturer "jlc-filled-via"` with `requires via_in_pad` (resin-filled and capped vias).
-- Negative file: identical except R_FB_T and C7 hang from SW. It emits E-SYNTH-POWER-011 and the same 11 warnings as the good board.
+- Negative file: identical except R_FB_T and C7 hang from SW. It emits E-SYNTH-POWER-011 and two more `E-SYNTH-SCHEM-005` junction fan-out warnings than the good board.
 - Board: 64.99 x 24.99 mm (1624 mm2, Edge.Cuts line centres), 4 layers, GND pours on all layers. Power tracks 0.5 mm, signal 0.127 mm.
 - Two M2.5 non-plated mounting holes (H1, H2): H1 in the top middle, H2 below J2 at the right edge.
 
@@ -67,7 +67,7 @@ R_UV_B = 100k, R_UV_T = 1.37M, ratio 1 + 13.7 = 14.7.
 | Glitch filter | 40 us typ | 7.5 |
 | Presented on | J2 pin 3 (3.3 V logic) | this board |
 
-The netlist proves the connection (A15 in `QUALIFICATION.md`). Nothing proves the thresholds, the delay or
+The netlist proves the connection. Nothing proves the thresholds, the delay or
 the behaviour on a fault: Synth has no power-good rule (`synth capability list` marks
 `power_sequencing_and_power_good` unsupported), and this board was not powered.
 
@@ -79,7 +79,7 @@ the behaviour on a fault: Synth has no power-good rule (`synth capability list` 
   treats them as GND copper. TI asks for at least a 4 x 3 array of 10 mil vias (9.5.1.1); six vias is fewer.
 - Via-in-pad needs resin-filled and capped vias, so the board declares `manufacturer "jlc-filled-via"` and
   `requires via_in_pad`; `release.json` lists the six vias as fabrication notes.
-- Counts from `kicad/buck.kicad_pcb` (`vias.py`, GND vias, distance from the pad centre): inside the pad 6;
+- Counts from `kicad/buck.kicad_pcb` (GND vias, distance from the pad centre): inside the pad 6;
   within 1 mm 2, within 2 mm 6, within 3 mm 6, within 4 mm 7. The board has 25 vias in total, 24 GND and one on `PG`, all
   0.3 mm drill and 0.6 mm pad. The other 18 GND vias were placed by the router and the return-via pass (the report does not split them).
 - Not estimated: TI's `RthetaJA` of 42.9 C/W is not valid for design (datasheet text near Eq 15), the LMR38010
@@ -98,7 +98,7 @@ the behaviour on a fault: Synth has no power-good rule (`synth capability list` 
 | J1, J2 JST B2B-XH-A / B4B-XH-A | https://www.jst-mfg.com/product/pdf/eng/eXH.pdf | none printed | 2.5 mm pitch, 3 A, 250 V | Existing registry `jst_xh_2pin`/`jst_xh_4pin` say 5 V / 100 mA; that conflicts with this sheet, so new parts were added |
 | D3, D4 Lite-On LTST-C190KGKT | https://optoelectronics.liteon.com/upload/download/DS22-2000-074/LTST-C190KGKT.PDF | Spec No. DS22-2000-074, Revision O, effective 09/04/2021 (read 2026-10-29) | see the review record below | none against the registry file; one footprint difference, below |
 | C1 47 uF | Honor Elec RVT1H470M0810 (JLCPCB C2895739) | [LCSC datasheet](https://wmsc.lcsc.com/wmsc/upload/file/pdf/v2/lcsc/2109290630_Honor-Elec-RVT1H470M0810_C2895739.pdf) | 47 uF, 50 V, +/-20 %, 105 C, 8 x 10.2 mm SMD; ripple 120 mA at 120 Hz | ESR not given |
-| C2, C10, C11 Samsung CL31B106KBHNNNE (JLCPCB C89632) | [LCSC datasheet](https://www.lcsc.com/datasheet/lcsc_datasheet_1810221111_Samsung-Electro-Mechanics-CL31B106KBHNNNE_C89632.pdf) (not readable here); Samsung [library page](https://weblib.samsungsem.com/mlcc/mlcc-ec-data-sheet.do?partNumber=CL31B106KBHNNN) (read 2026-11-06) | none printed | 10 uF +/-10 %, 50 Vdc, X7R, 1206, T 1.60 +/-0.20 mm (Samsung library page; a distributor listing says 1.80 mm max); -55 to 125 C per a distributor listing (Zouser), manufacturer PDF could not be read, consistent with the X7R code | DC bias and ESR read off the plots of the Samsung library data-sheet PDF (approximate); see the review record in `QUALIFICATION.md` |
+| C2, C10, C11 Samsung CL31B106KBHNNNE (JLCPCB C89632) | [LCSC datasheet](https://www.lcsc.com/datasheet/lcsc_datasheet_1810221111_Samsung-Electro-Mechanics-CL31B106KBHNNNE_C89632.pdf) (not readable here); Samsung [library page](https://weblib.samsungsem.com/mlcc/mlcc-ec-data-sheet.do?partNumber=CL31B106KBHNNN) (read 2026-11-06) | none printed | 10 uF +/-10 %, 50 Vdc, X7R, 1206, T 1.60 +/-0.20 mm (Samsung library page; a distributor listing says 1.80 mm max); -55 to 125 C per a distributor listing (Zouser), manufacturer PDF could not be read, consistent with the X7R code | DC bias and ESR read off the plots of the Samsung library data-sheet PDF (approximate plot readings) |
 | C5, C6, C9 Samsung CL31A226KAHNNNE (JLCPCB C12891) | [LCSC datasheet](https://www.lcsc.com/datasheet/lcsc_datasheet_2304140030_Samsung-Electro-Mechanics-CL31A226KAHNNNE_C12891.pdf) (read 2026-11-06) | none printed | 22 uF +/-10 %, 25 V, X5R, -55 to 85 C, +/-15 % over temperature, 1206, T 1.60 max | DC bias and ESR read off the plots of the Samsung library data-sheet PDF (approximate): [part page](https://weblib.samsungsem.com/mlcc/mlcc-ec-data-sheet.do?partNumber=CL31A226KAHNNN) |
 | C3, C4, C7, R_RT and the other resistors (0603) | none | | generic registry parts; voltage and dielectric are set per instance in `buck.synth` | no MPN. Murata and TDK pages returned 404/403/500: no DC-bias data |
 
@@ -156,41 +156,40 @@ scripts/setup-routing-engines.sh --freerouting-only          # FreeRouting jar +
 B=qualification/class-b/buck                                 # relative to the repo root
 synth validate $B/buck.synth
 SYNTH_SOURCE_REVISION=$(git rev-parse HEAD) synth export-kicad $B/buck.synth --out out/buck \
-  --allow-unverified-parts --validate-erc --router free-routing --pnp --gerbers --drill   # fab package: reports/release-fab.json
+  --allow-unverified-parts --validate-erc --router free-routing --pnp --gerbers --drill   # fab package (release record in out/buck)
 SYNTH_SOURCE_REVISION=$(git rev-parse HEAD) synth export-kicad $B/buck.synth --out out/buck-nofab \
-  --allow-unverified-parts --validate-erc --router free-routing                           # source/DRC gate: reports/release.json
-kicad-cli pcb drc --severity-all --refill-zones --format json -o $B/reports/buck.kicad-drc.json $B/kicad/buck.kicad_pcb
-kicad-cli sch erc --severity-all --format json -o $B/reports/buck.kicad-erc.json $B/kicad/buck.kicad_sch
+  --allow-unverified-parts --validate-erc --router free-routing                           # source/DRC gate (release record in out/buck-nofab)
+kicad-cli pcb drc --severity-all --refill-zones --format json -o out/buck-drc.json $B/kicad/buck.kicad_pcb
+kicad-cli sch erc --severity-all --format json -o out/buck-erc.json $B/kicad/buck.kicad_sch
 synth validate $B/buck_neg_fb_sw.synth
-python3 -I $B/pad_gaps.py $B/kicad/buck.kicad_pcb
 ```
 
 `out/` is gitignored scratch. The sidecar `buck.placement.layout.toml` decides placement; there is no
 `--place-route-iterate`. The two `export-kicad` runs differ only in whether the fab gate is asked, which is why
-there are two release reports. The repository root prefix was stripped from the JSON reports with `sed`.
+the run produced two release records; they are not committed with the package (the git history holds them).
 Registry parts were authored or imported with `synth part import-kicad` and then edited by hand (names, MPN,
 dimensions, datasheet URL, `switch_node` on SW and `feedback` on FB); `lmr38010` is hand-written from the
 datasheet.
 
 ## Measured results
 
-The export routes with FreeRouting 2.4.1 on OpenJDK 25.0.4.1; the routed board is written as `out/buck/buck.kicad_pcb` when Synth's gate passes (state `routed`). Numbers below are from the committed files, regenerated 2026-11-10 (measured 2026-10-29 for the parts review). `reports/buck.routing.json` records `source_revision` 7ec692c396fab2f157d5af3354199e4b0ff68a76, the head the reports were regenerated on; the evidence commit is its child. `release.json` and `release-fab.json` carry no revision field; they come from the same two runs on that revision.
+The export routes with FreeRouting 2.4.1 on OpenJDK 25.0.4.1; the routed board is written as `out/buck/buck.kicad_pcb` when Synth's gate passes (state `routed`). Numbers below are from the committed files, regenerated 2026-11-10 (measured 2026-10-29 for the parts review); the two `validate` rows were re-checked on current main on 2026-12-10. The routing record names `source_revision` 7ec692c396fab2f157d5af3354199e4b0ff68a76, the head the reports were regenerated on; the evidence commit is its child. The release records carry no revision field; they come from the same two runs on that revision.
 
 | Number | Value | Command |
 | --- | --- | --- |
-| validate, good board | exit 0, 0 errors, 13 warnings (5 E-SYNTH-SCHEM-003, 1 E-SYNTH-SCHEM-004, 4 E-SYNTH-SCHEM-005, 1 W-SYNTH-ANOMALY-001, 2 W-SYNTH-SUPPLY-002) | `synth validate $B/buck.synth 2>&1 \| grep -o '^warning: \[[A-Z0-9-]*\]' \| sort \| uniq -c` |
-| validate, negative | exit 1, 1 error (E-SYNTH-POWER-011), the same 13 warnings | same on `buck_neg_fb_sw.synth` |
-| routing | `routed`, 13 nets connected, 0 open, 95 segments (92 F.Cu, 3 B.Cu on `PG`), 25 vias in the router statistics, 192.60 mm | `reports/buck.routing.json` `statistics`; the PCB file also holds 95 segments and 25 vias (the engine claimed 24 imported vias) |
-| Synth routing check | kicad_drc 0 errors, 0 unconnected, 0 warnings | `reports/buck.routing.json` `validation` |
-| Release gate | `release_ready` true, `production_status` production, 0 signal-integrity findings (0 `W-SYNTH-DRC-016`); with `--gerbers --drill` the same board also reports `release_ready` true and `production`, and its `reviewer_state` lists `lmr38010` and `ltst_c190kgkt` as reviewed (Steve Munene, 2026-10-29) | `reports/release.json`, `reports/release-fab.json` |
-| DRC | 0 errors, 0 unconnected, 25 `lib_footprint_mismatch` warnings (`footprint_compare.py`, output in `reports/footprint-compare.txt`: all 29 footprints diffed against the library; pads, courtyards, Fab, Mask and Paste are identical, only silkscreen differs on 27 footprints) | `kicad-cli pcb drc ... -o reports/buck.kicad-drc.json` |
-| ERC | 0 violations | `kicad-cli sch erc ... -o reports/buck.kicad-erc.json` |
+| validate, good board | exit 0, 0 errors, 12 warnings (5 E-SYNTH-SCHEM-003, 1 E-SYNTH-SCHEM-004, 2 E-SYNTH-SCHEM-005, 1 E-SYNTH-POWER-015, 1 W-SYNTH-ANOMALY-001, 2 W-SYNTH-SUPPLY-002) | `synth validate $B/buck.synth 2>&1 \| grep -o '^warning: \[[A-Z0-9-]*\]' \| sort \| uniq -c` |
+| validate, negative | exit 1, 1 error (E-SYNTH-POWER-011), 14 warnings (the 12 above plus 2 more `E-SYNTH-SCHEM-005` junction fan-out findings) | same on `buck_neg_fb_sw.synth` |
+| routing | `routed`, 13 nets connected, 0 open, 95 segments (92 F.Cu, 3 B.Cu on `PG`), 25 vias in the router statistics, 192.60 mm | the `statistics` of the routing record; the PCB file also holds 95 segments and 25 vias (the engine claimed 24 imported vias) |
+| Synth routing check | kicad_drc 0 errors, 0 unconnected, 0 warnings | the `validation` field of the routing record |
+| Release gate | `release_ready` true, `production_status` production, 0 signal-integrity findings (0 `W-SYNTH-DRC-016`); with `--gerbers --drill` the same board also reports `release_ready` true and `production`, and its `reviewer_state` lists `lmr38010` and `ltst_c190kgkt` as reviewed (Steve Munene, 2026-10-29) | the release records of the two export runs |
+| DRC | 0 errors, 0 unconnected, 25 `lib_footprint_mismatch` warnings (all 29 footprints diffed against the stock library: pads, courtyards, Fab, Mask and Paste are identical, only silkscreen differs on 27 footprints) | `kicad-cli pcb drc --severity-all --refill-zones $B/kicad/buck.kicad_pcb -o out/buck-drc.json` |
+| ERC | 0 violations | `kicad-cli sch erc --severity-all $B/kicad/buck.kicad_sch -o out/buck-erc.json` |
 | Schematic netlist | 13 nets: the source's 7 `net` blocks plus the 6 further names its 10 `connect` statements create (`+3V3` joins an existing net), node for node | `kicad-cli sch export netlist --format kicadsexpr -o /tmp/buck.net $B/kicad/buck.kicad_sch` |
 | Outline | 64.99 x 24.99 mm (x 1.30 to 66.29, y 0.55 to 25.54), 1624 mm2 | `grep -A3 gr_line $B/kicad/buck.kicad_pcb \| grep -E 'start\|end'` |
-| Manufacturing exports | 22 Gerbers plus the job file (4 copper layers), PTH 31 holes (25 x 0.3 mm vias, 4 x 0.95 mm and 2 x 1.0 mm connector pins), NPTH 2 x 2.5 mm mounting holes | `ls $B/kicad/gerbers $B/kicad/drill`; `grep -c '^X' $B/kicad/drill/buck-PTH.drl` |
-| Hashes | full values in `SHA256SUMS` and `QUALIFICATION.md` | `cd $B && grep -v '^#' SHA256SUMS \| sha256sum -c -` |
+| Manufacturing exports | 22 Gerbers plus the job file (4 copper layers), PTH 31 holes (25 x 0.3 mm vias, 4 x 0.95 mm and 2 x 1.0 mm connector pins), NPTH 2 x 2.5 mm mounting holes | `unzip -l $B/fab/gerbers.zip`; `unzip -p $B/fab/gerbers.zip buck-PTH.drl | grep -c '^X'` |
+| Hashes | full values in `SHA256SUMS` | `cd $B && grep -v '^#' SHA256SUMS \| sha256sum -c -` |
 
-Pad-edge gaps in the placed, routed board, from `pad_gaps.py` (pcbnew pad bounding boxes, edge to edge):
+Pad-edge gaps in the placed, routed board, from pcbnew pad bounding boxes, edge to edge:
 
 | Pair | Gap mm |
 | --- | --- |
@@ -223,7 +222,7 @@ return-path warnings (a reviewer's finding). Choices:
 - J2 is rotated 270 degrees so PG (pin 3) and +3V3 (pin 1) do not cross; R_PG and the PG LED chain sit beside J2.
 - R_PG is 16.65 mm from the PG pin: the pull-up serves J2, and the PG track is a signal.
 
-`pad_gaps.py` on the final routed file is the reference for gaps. The outline follows the pinned part
+The gaps above are measured on the final routed file. The outline follows the pinned part
 positions and the two corner holes. The holes are not in the top corners, where a hole pushes the outline out by its
 keepout and left a band of about 6 mm over the parts. H1 sits in the empty top middle, above U1, and H2 sits
 below J2 at the right edge. C1 moved to the top left, the J1 / F1 / D1 input chain became one row, and the
@@ -251,9 +250,9 @@ error: [E-SYNTH-POWER-011] regulator feedback is taken from the switching node
 
 ## Qualification matrix
 
-The matrix (A: checked by tools, B: needs an expert) is in [`QUALIFICATION.md`](QUALIFICATION.md),
-together with the `#38` checklist traceability for this board. Its row for the corpus is in
-`qualification/matrix.toml` (section D there). Evidence files: `kicad/`, `reports/`, `images/`.
+The corpus row for this board is in `qualification/matrix.toml`; its rationale records what has
+been checked by tools and what still needs an expert. Evidence files: `kicad/`, `fab/`,
+`images/`, `models/`.
 
 ## Not true yet
 
@@ -269,7 +268,7 @@ together with the `#38` checklist traceability for this board. Its row for the c
 ## Not verified
 
 - Nothing powered, measured or thermally tested. Efficiency (85%) and the 0.58 W loss are assumptions.
-- The pictures in `images/` and the schematic figures above (`tools/schematic_quality.py`) were regenerated from the committed `kicad/buck.kicad_pcb` and `kicad/buck.kicad_sch` (head 7ec692c3, with C10 and C11; the 3D views use the Fuse model in `step-models/` through a scratch copy, as in `step_export.sh`) with kicad-cli 10.0.7: `pcb render` for the three 3D views, `pcb export pdf --black-and-white` plus pdftoppm for the copper views, `sch export pdf` plus pdftoppm at 150 dpi for the schematic.
+- The pictures in `images/` and the schematic figures above (`tools/schematic_quality.py`) were regenerated from the committed `kicad/buck.kicad_pcb` and `kicad/buck.kicad_sch` (head 7ec692c3, with C10 and C11; the 3D views use the Fuse model in `models/` through a scratch copy) with kicad-cli 10.0.7: `pcb render` for the three 3D views, `sch export pdf` plus pdftoppm at 150 dpi for the schematic.
 - The MCP placement review (`synth_describe_placement`) was not rerun on the hand-pinned placement.
 - Availability, LCSC numbers and assembly not checked. The 0603 passives have no MPN or manufacturer sheet; the C2 manufacturer sheet could not be read (temperature range from a distributor listing only).
 - PTC behaviour with the TVS in a surge, and inrush into C1 and the output caps, are not analysed.
