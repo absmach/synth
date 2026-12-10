@@ -187,7 +187,18 @@ pub(crate) fn find_repeated_circuits(board: &Board) -> Vec<Vec<Island>> {
         parts.sort_by_key(|id| id.0);
     }
     islands.sort_by_key(|parts| parts[0].0);
+    group_by_fingerprint(board, &domains, islands)
+}
 
+/// Group part sets that are copies of one circuit: equal fingerprints, from
+/// part types, internal wiring and the roles of the pins wired from outside.
+/// Each group is in the order of its first part, so the first copy is the
+/// reference.
+pub(crate) fn group_by_fingerprint(
+    board: &Board,
+    domains: &synth_ir::PowerDomainMap,
+    islands: Vec<Vec<ComponentId>>,
+) -> Vec<Vec<Island>> {
     let mut by_fingerprint: HashMap<u64, Vec<Island>> = HashMap::new();
     let mut order: Vec<u64> = Vec::new();
     for parts in islands {
@@ -225,7 +236,7 @@ pub(crate) fn find_repeated_circuits(board: &Board) -> Vec<Vec<Island>> {
                     inside.sort();
                     // Leaving the island by a rail is one thing, by a signal
                     // another; which rail is not part of the circuit.
-                    let leaves = u8::from(is_rail(board, &domains, net));
+                    let leaves = u8::from(is_rail(board, domains, net));
                     // Where it leaves a signal net is part of the circuit: the
                     // kind of hub and the role of its pin, not which pin.
                     let mut outside: Vec<(String, String)> = net
@@ -299,6 +310,163 @@ impl Island {
             .map(|(id, _)| *id)
             .collect()
     }
+}
+
+/// A slice smaller than this is a leftover, not a repeated circuit.
+const MIN_SLICE_PARTS: usize = 4;
+
+/// Repeated circuits that include their large parts, such as the three phase
+/// legs of a motor drive: two FETs, a gate driver, a bootstrap stage and a
+/// shunt, each leg wired like the others.
+///
+/// [`find_repeated_circuits`] cuts the board at every hub, so a leg's FETs and
+/// driver never join its passives. Here only the parts that are shared across
+/// copies are cut: connectors, a large part that occurs once, a large part that
+/// ties two or more copies together (a dual op-amp reading two shunts), and
+/// any net that reaches the same pin of the same part type on several parts
+/// (an enable line wired to every driver). What is left splits into one
+/// connected set per copy, and equal fingerprints make them copies.
+pub(crate) fn find_repeated_slices(board: &Board) -> Vec<Vec<Island>> {
+    let domains = synth_ir::infer_power_domains(board);
+    let part_id = |id: ComponentId| -> String {
+        board
+            .component(id)
+            .and_then(|c| c.part.as_ref())
+            .map_or(String::new(), |p| p.id.0.clone())
+    };
+    let mut copies_of: HashMap<String, usize> = HashMap::new();
+    for c in board.components.iter().filter(|c| c.part.is_some()) {
+        *copies_of.entry(part_id(c.id)).or_default() += 1;
+    }
+    let candidates: Vec<ComponentId> = board
+        .components
+        .iter()
+        .filter(|c| c.part.is_some())
+        .filter(|c| !matches!(c.kind.as_str(), "connector" | "jack"))
+        .filter(|c| !is_hub(board, c.id) || copies_of[&part_id(c.id)] >= 2)
+        .map(|c| c.id)
+        .collect();
+    // Nets that link candidates: not a rail, and not one reaching the same pin
+    // of one part type on several parts.
+    let links: Vec<Vec<ComponentId>> = board
+        .nets
+        .iter()
+        .filter(|net| !is_rail(board, &domains, net))
+        .filter(|net| {
+            let mut seen: HashMap<(String, u32), ComponentId> = HashMap::new();
+            net.endpoints.iter().all(|ep| {
+                *seen
+                    .entry((part_id(ep.component), ep.pin.0))
+                    .or_insert(ep.component)
+                    == ep.component
+            })
+        })
+        .map(|net| {
+            let mut members: Vec<ComponentId> = net
+                .endpoints
+                .iter()
+                .map(|ep| ep.component)
+                .filter(|id| candidates.contains(id))
+                .collect();
+            members.sort_by_key(|id| id.0);
+            members.dedup();
+            members
+        })
+        .filter(|members| members.len() >= 2)
+        .collect();
+    let split = |skip: Option<ComponentId>| -> Vec<Vec<ComponentId>> {
+        let nodes: Vec<ComponentId> = candidates
+            .iter()
+            .copied()
+            .filter(|id| Some(*id) != skip)
+            .collect();
+        let index: HashMap<ComponentId, usize> =
+            nodes.iter().enumerate().map(|(i, id)| (*id, i)).collect();
+        let mut parent: Vec<usize> = (0..nodes.len()).collect();
+        for members in &links {
+            let ids: Vec<usize> = members
+                .iter()
+                .filter_map(|id| index.get(id).copied())
+                .collect();
+            for pair in ids.windows(2) {
+                let (a, b) = (find(&mut parent, pair[0]), find(&mut parent, pair[1]));
+                if a != b {
+                    parent[a] = b;
+                }
+            }
+        }
+        let mut sets: HashMap<usize, Vec<ComponentId>> = HashMap::new();
+        for (i, id) in nodes.iter().enumerate() {
+            let root = find(&mut parent, i);
+            sets.entry(root).or_default().push(*id);
+        }
+        sets.into_values().collect()
+    };
+    // A large part whose removal leaves two or more sizeable sets ties copies
+    // together, so it belongs to none of them.
+    let tying: HashSet<ComponentId> = candidates
+        .iter()
+        .copied()
+        .filter(|id| is_hub(board, *id))
+        .filter(|id| {
+            let touching: Vec<ComponentId> = links
+                .iter()
+                .filter(|members| members.contains(id))
+                .flatten()
+                .copied()
+                .filter(|other| other != id)
+                .collect();
+            let sets = split(Some(*id));
+            sets.iter()
+                .filter(|set| set.len() >= MIN_SLICE_PARTS)
+                .filter(|set| set.iter().any(|m| touching.contains(m)))
+                .count()
+                >= 2
+        })
+        .collect();
+    // A part type that ties copies together once ties them wherever it sits: a
+    // second copy of the dual op-amp reads only one shunt, but is the same part.
+    let tying_types: HashSet<String> = tying.iter().map(|id| part_id(*id)).collect();
+    let mut slices: Vec<Vec<ComponentId>> = {
+        let kept: HashSet<ComponentId> = candidates
+            .iter()
+            .copied()
+            .filter(|id| !tying_types.contains(&part_id(*id)))
+            .collect();
+        let nodes: Vec<ComponentId> = candidates
+            .iter()
+            .copied()
+            .filter(|id| kept.contains(id))
+            .collect();
+        let index: HashMap<ComponentId, usize> =
+            nodes.iter().enumerate().map(|(i, id)| (*id, i)).collect();
+        let mut parent: Vec<usize> = (0..nodes.len()).collect();
+        for members in &links {
+            let ids: Vec<usize> = members
+                .iter()
+                .filter_map(|id| index.get(id).copied())
+                .collect();
+            for pair in ids.windows(2) {
+                let (a, b) = (find(&mut parent, pair[0]), find(&mut parent, pair[1]));
+                if a != b {
+                    parent[a] = b;
+                }
+            }
+        }
+        let mut sets: HashMap<usize, Vec<ComponentId>> = HashMap::new();
+        for (i, id) in nodes.iter().enumerate() {
+            let root = find(&mut parent, i);
+            sets.entry(root).or_default().push(*id);
+        }
+        sets.into_values()
+            .filter(|s| s.len() >= MIN_SLICE_PARTS)
+            .collect()
+    };
+    for parts in &mut slices {
+        parts.sort_by_key(|id| id.0);
+    }
+    slices.sort_by_key(|parts| parts[0].0);
+    group_by_fingerprint(board, &domains, slices)
 }
 
 #[cfg(test)]
