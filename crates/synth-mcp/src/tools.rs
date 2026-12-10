@@ -280,7 +280,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_export".into(),
-            description: "Export a validated design to KiCad schematic/PCB and BOM CSV (no Gerbers/drill; `synth export-kicad --gerbers --drill` does those). Copper comes from the `router` engine (default kicad-routing-tools) and installs only on independent validation; an imported project's `<design>.copper.toml` is merged and validated the same way instead of routing (the result's `copper` object reports kept/dropped); the un-routed export is kept as <design>.synth.kicad_pcb. Release export by default; allow_incomplete=true makes explicitly draft artifacts, never release-ready. Sidecars: layout_file_path = board mm, schematic_layout_file_path = sheet mm — not interchangeable. Schematic findings return as aesthetic_violations (40-sample) with aesthetic_violation_counts, aesthetic_violations_truncated, aesthetic_violations_omitted and aesthetic_findings_path (JSON with all of them).".into(),
+            description: "Export a validated design to KiCad schematic/PCB and BOM CSV (fab_outputs=true also writes Gerbers and drill files for a release-ready export). Copper comes from the `router` engine (default kicad-routing-tools) and installs only on independent validation; an imported project's `<design>.copper.toml` is merged and validated the same way instead of routing (the result's `copper` object reports kept/dropped); the un-routed export is kept as <design>.synth.kicad_pcb. Release export by default; allow_incomplete=true makes explicitly draft artifacts, never release-ready. Sidecars: layout_file_path = board mm, schematic_layout_file_path = sheet mm — not interchangeable. Schematic findings return as aesthetic_violations (40-sample) with aesthetic_violation_counts, aesthetic_violations_truncated, aesthetic_violations_omitted and aesthetic_findings_path (JSON with all of them).".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -291,6 +291,8 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "layout_file_path": { "type": "string", "description": "Optional agent or human PCB placement sidecar (<design>.placement.layout.toml; board millimetres); exact component positions and rotations are applied to placement and routing. Omit for auto-placement." },
                     "schematic_layout_file_path": { "type": "string", "description": "Optional schematic layout sidecar (<design>.schematic.layout.toml; sheet mm). Omit for auto-layout. Not interchangeable with layout_file_path: the wrong file silently misplaces parts." },
                     "allow_incomplete": { "type": "boolean", "description": "Export a clearly labelled draft even when routing is incomplete or DRC has violations. Defaults to false; never use this output for fabrication." },
+                    "fab_outputs": { "type": "boolean", "description": "Also write Gerbers and drill files beside a release-ready export (not a draft). Defaults to false." },
+                    "allow_unverified_parts": { "type": "boolean", "description": "With fab_outputs, write fabrication files even when a part has no reviewer (W-SYNTH-PART-UNVERIFIED). Defaults to false." },
                     "place_route_budget_secs": { "type": "integer", "minimum": 0, "description": "Wall-clock budget for place_route_iterate (0 or absent: 900). Each run is capped at what is left, and a share is kept for the final route. placement_search in the result reports candidates routed and whether the budget cut the search short. A router_timeout_secs under 30 starts no candidate run. A budget that is not a whole number of seconds is refused." },
                     "place_route_iterate": { "type": "boolean", "description": "Route each placement candidate and keep the best, instead of the route-free estimate. Opt-in: one extra route per candidate. Falls back to the normal choice with one candidate or no engine." },
                     "router": { "type": "string", "description": "External engine: kicad-routing-tools (default), freerouting, fastroute, oxitrace, trouting" },
@@ -4621,8 +4623,73 @@ fn execute_export(args: &Value, default_registry: Option<&Path>) -> Result<Value
     if let Some(notice) = sidecar_migration_notice(file_name) {
         result["sidecar_migration"] = serde_json::json!(notice);
     }
+    if args["fab_outputs"].as_bool().unwrap_or(false) {
+        let release_ready = result["release_ready"].as_bool().unwrap_or(false);
+        let allow_unverified = args["allow_unverified_parts"].as_bool().unwrap_or(false);
+        result["fab_outputs"] = export_fab_outputs(
+            &board,
+            &delivered,
+            &out_dir,
+            release_ready,
+            allow_unverified,
+        );
+    }
     finish_export_payload(&mut result, gates, &design_hash, &out_dir, outcome);
     Ok(with_process_warnings(result, &process_warnings))
+}
+
+/// Gerbers and drill files for a release-ready export, written beside it, so
+/// one session can end with files a fab accepts. The same two rules as
+/// `synth export-kicad --gerbers --drill`: only a board that passed the release
+/// gates gets them, and a part nobody has reviewed (`W-SYNTH-PART-UNVERIFIED`)
+/// refuses them unless `allow_unverified_parts` is set.
+fn export_fab_outputs(
+    board: &synth_ir::Board,
+    pcb: &Path,
+    out_dir: &Path,
+    release_ready: bool,
+    allow_unverified: bool,
+) -> Value {
+    if !release_ready {
+        return serde_json::json!({
+            "written": false,
+            "reason": "the export is not release ready; a draft never gets fabrication files",
+        });
+    }
+    let mut unverified: Vec<String> = board
+        .components
+        .iter()
+        .filter_map(|c| c.part.as_ref())
+        .filter(|part| part.is_unverified())
+        .map(|part| part.id.as_str().to_string())
+        .collect();
+    unverified.sort();
+    unverified.dedup();
+    if !unverified.is_empty() && !allow_unverified {
+        return serde_json::json!({
+            "written": false,
+            "reason": "W-SYNTH-PART-UNVERIFIED: these parts have no reviewer; review them or set allow_unverified_parts=true",
+            "unverified_parts": unverified,
+        });
+    }
+    let request = synth_kicad::FabRequest {
+        gerbers: true,
+        drill: true,
+        step: false,
+    };
+    match synth_kicad::run_fab(pcb, out_dir, &request) {
+        Ok(artifacts) => serde_json::json!({
+            "written": true,
+            "gerbers_dir": artifacts.gerbers_dir,
+            "drill_dir": artifacts.drill_dir,
+            "pnp_path": out_dir.join("pnp.csv").exists().then(|| out_dir.join("pnp.csv")),
+            "unverified_parts_allowed": unverified,
+        }),
+        Err(err) => serde_json::json!({
+            "written": false,
+            "reason": err.to_string(),
+        }),
+    }
 }
 
 /// Hash the four export artefacts by reading them back.
