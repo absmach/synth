@@ -1148,6 +1148,9 @@ fn load_registry_tiered(
     let tier1 = resolve_registry(args, default_registry);
     match resolve_user_registry_opt(args) {
         Some(tier2) if tier2.exists() => {
+            synth_layout::kicad_footprint_loader::register_user_footprint_dir(
+                tier2.join("footprints"),
+            );
             synth_registry::load_tiered(&tier1, &tier2, false).map(|r| r.registry)
         }
         _ => synth_registry::load_dir(&tier1),
@@ -8529,37 +8532,11 @@ mod import_project_tests {
     /// A board made outside Synth carries its own footprints, which the
     /// bundled KiCad library does not have. The import must write each
     /// embedded copy beside its generated part, and the export must then use
-    /// that copy instead of refusing the board.
-    ///
-    /// The loader finds the user registry through the environment, so the
-    /// body runs in a child process: setting it here would leak into every
-    /// other test in this binary.
+    /// that copy instead of the synthesized fallback.
     #[test]
     #[allow(clippy::too_many_lines)] // one import, one export, the assertions share the files
     fn board_local_footprints_import_and_export_from_the_user_registry() {
-        if std::env::var_os("IMPORT_FOOTPRINT_CHILD").is_none() {
-            let user = scratch("board_local_user");
-            let output = std::process::Command::new(std::env::current_exe().expect("test binary"))
-                .args([
-                    "--nocapture",
-                    "board_local_footprints_import_and_export_from_the_user_registry",
-                ])
-                .env("IMPORT_FOOTPRINT_CHILD", "1")
-                .env("SYNTH_USER_REGISTRY_DIR", user.to_str().unwrap())
-                .env_remove("SYNTH_USER_FOOTPRINT_DIR")
-                .output()
-                .expect("child test");
-            assert!(
-                output.status.success(),
-                "{}{}",
-                String::from_utf8_lossy(&output.stdout),
-                String::from_utf8_lossy(&output.stderr)
-            );
-            return;
-        }
-
-        let user =
-            PathBuf::from(std::env::var("SYNTH_USER_REGISTRY_DIR").expect("the child's registry"));
+        let user = scratch("board_local_user");
         let board = fixture("board_local.kicad_pcb");
         let out = user.join("import");
         let registry = repo().join("registry/parts");
@@ -8569,6 +8546,7 @@ mod import_project_tests {
                 "board_path": board.to_str().unwrap(),
                 "out_dir": out.to_str().unwrap(),
                 "registry_path": registry.to_str().unwrap(),
+                "user_registry": user.to_str().unwrap(),
             }),
             None,
         )
@@ -8623,6 +8601,7 @@ mod import_project_tests {
                 "file_path": out.join("board_local.synth").to_str().unwrap(),
                 "out_dir": user.join("exp").to_str().unwrap(),
                 "registry_path": registry.to_str().unwrap(),
+                "user_registry": user.to_str().unwrap(),
             }),
             None,
         )
@@ -8658,6 +8637,7 @@ mod import_project_tests {
                 "board_path": board.to_str().unwrap(),
                 "out_dir": again_dir.to_str().unwrap(),
                 "registry_path": registry.to_str().unwrap(),
+                "user_registry": user.to_str().unwrap(),
             }),
             None,
         )

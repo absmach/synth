@@ -41,11 +41,12 @@ use std::time::SystemTime;
 /// most specific first.
 ///
 /// The user's own footprints come first: `SYNTH_USER_FOOTPRINT_DIR` (imported
-/// parts write here) and the `footprints` directory beside the user
-/// registry's parts, where a board import writes each of the board's own
-/// footprints next to the generated part that names it. A name in either one
-/// shadows the stock library, which is what lets an imported board export with
-/// the pads it actually has.
+/// parts write here), the `footprints` directory beside the user registry's
+/// parts, and any directory a surface registered from its `user_registry`
+/// argument. The parts-beside path is where a board import writes each of the
+/// board's own footprints next to the generated part that names it. A name in
+/// any one of them shadows the stock library, which is what lets an imported
+/// board export with the pads it actually has.
 fn user_footprint_roots() -> Vec<PathBuf> {
     let mut roots = Vec::new();
     if let Some(dir) = std::env::var_os("SYNTH_USER_FOOTPRINT_DIR")
@@ -60,7 +61,45 @@ fn user_footprint_roots() -> Vec<PathBuf> {
     {
         roots.push(dir);
     }
+    // A surface given a user registry as an argument (the MCP tools,
+    // `--user-registry`) registers its footprint directory here, so the
+    // boards that surface imports resolve their own footprints without the
+    // caller also having to set the environment.
+    for dir in registered_roots()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .iter()
+        .filter(|dir| dir.is_dir())
+    {
+        if !roots.contains(dir) {
+            roots.push(dir.clone());
+        }
+    }
     roots
+}
+
+/// User footprint directories a surface resolved from an argument.
+///
+/// Additive and process-lifetime, like the environment roots: a board
+/// imported through one registry can be exported through another in the same
+/// process without the first one's footprints vanishing.
+fn registered_roots() -> &'static Mutex<Vec<PathBuf>> {
+    static ROOTS: OnceLock<Mutex<Vec<PathBuf>>> = OnceLock::new();
+    ROOTS.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+/// Register `<user registry>/footprints` for footprint resolution.
+///
+/// The caller has already chosen the registry for this import or export; this
+/// is what makes the board's own `.kicad_mod` copies resolvable when the user
+/// registry came from an argument rather than `SYNTH_USER_REGISTRY_DIR`.
+pub fn register_user_footprint_dir(dir: PathBuf) {
+    let mut roots = registered_roots()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if !roots.contains(&dir) {
+        roots.push(dir);
+    }
 }
 
 /// KiCad's own footprint directories: the explicit override, then a stock

@@ -4279,6 +4279,9 @@ fn load_registry_strict(
     let user = user_dir
         .map(PathBuf::from)
         .or_else(synth_registry::user_registry_dir);
+    if let Some(user) = &user {
+        synth_layout::kicad_footprint_loader::register_user_footprint_dir(user.join("footprints"));
+    }
     match resolve_tier1(registry_dir) {
         Tier1Source::Dir(dir) => {
             // Agent harnesses historically passed the flat Tier-2 directory
