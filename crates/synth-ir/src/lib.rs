@@ -18,10 +18,12 @@
 
 #![forbid(unsafe_code)]
 
+pub mod basic_parts;
 pub mod board;
 pub mod clusters;
 pub mod diff_pairs;
 pub mod imports;
+mod jlc_basic_passives;
 pub mod lower;
 pub mod modules;
 pub mod multiboard;

@@ -6,6 +6,8 @@ lifecycle = "active"
 signed_by = []
 substitutes = []
 mpn = "STM32G030F6P6"
+# JLCPCB C724040 is STMicroelectronics STM32G030F6P6, TSSOP-20 (checked against JLCPCB 2026-12-10).
+lcsc_pn = "C724040"
 kicad_symbol = "MCU_ST_STM32G0:STM32G030F6Px"
 kicad_footprint = "Package_SO:TSSOP-20_4.4x6.5mm_P0.65mm"
 
