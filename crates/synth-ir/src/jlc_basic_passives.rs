@@ -6,6 +6,8 @@
 //! JLCPCB's parts API: every row's package, value and type were read back
 //! from JLCPCB. Do not edit by hand; re-run the script.
 
+#![allow(clippy::unreadable_literal)]
+
 use crate::basic_parts::BasicPart;
 
 pub const CHECKED_ON: &str = "2026-12-10";

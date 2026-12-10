@@ -129,26 +129,25 @@ pub fn assign(board: &mut crate::board::Board) {
                 .properties
                 .get("Voltage")
                 .and_then(|v| parse_volts(v));
-            match declared {
-                Some(volts) => Some(volts),
-                None => {
-                    let nets = nets_of.get(&component.id).cloned().unwrap_or_default();
-                    if nets.is_empty() {
-                        continue;
-                    }
-                    let mut highest = 0.0_f64;
-                    let mut known = true;
-                    for net in nets {
-                        match net_volts(net) {
-                            Some(volts) => highest = highest.max(volts),
-                            None => known = false,
-                        }
-                    }
-                    if !known {
-                        continue;
-                    }
-                    Some(2.0 * highest)
+            if let Some(volts) = declared {
+                Some(volts)
+            } else {
+                let nets = nets_of.get(&component.id).cloned().unwrap_or_default();
+                if nets.is_empty() {
+                    continue;
                 }
+                let mut highest = 0.0_f64;
+                let mut known = true;
+                for net in nets {
+                    match net_volts(net) {
+                        Some(volts) => highest = highest.max(volts),
+                        None => known = false,
+                    }
+                }
+                if !known {
+                    continue;
+                }
+                Some(2.0 * highest)
             }
         } else {
             None
