@@ -158,6 +158,61 @@ pub fn bundled_footprint_exists(lib_id: &str) -> bool {
         .any(|root| footprint_file(root, lib, name).is_file())
 }
 
+/// Whether `lib_id` resolves to a footprint, from the user's directories or
+/// KiCad's; when it does not, the stock library's names closest to it. `None`
+/// when KiCad's footprint library is not installed here, so absence proves
+/// nothing, or when `lib_id` is not of the form `Library:Name`.
+#[must_use]
+pub fn footprint_lookup(lib_id: &str) -> Option<synth_registry::NameLookup> {
+    use synth_registry::{NameLookup, nearest_names};
+    let (lib, name) = lib_id.split_once(':')?;
+    if footprint_available(lib_id) {
+        return Some(NameLookup::Found);
+    }
+    let roots = stock_footprint_roots();
+    if roots.is_empty() {
+        return None;
+    }
+    // The same name in another library first: a footprint filed under the
+    // library it seems to belong in rather than the one KiCad uses.
+    let mut nearest: Vec<String> = roots
+        .iter()
+        .filter_map(|root| std::fs::read_dir(root).ok())
+        .flat_map(Iterator::flatten)
+        .filter_map(|entry| {
+            let library = entry
+                .file_name()
+                .to_str()?
+                .strip_suffix(".pretty")?
+                .to_string();
+            entry
+                .path()
+                .join(format!("{name}.kicad_mod"))
+                .is_file()
+                .then(|| format!("{library}:{name}"))
+        })
+        .collect();
+    nearest.sort();
+    let names: Vec<String> = roots
+        .iter()
+        .filter_map(|root| std::fs::read_dir(root.join(format!("{lib}.pretty"))).ok())
+        .flat_map(Iterator::flatten)
+        .filter_map(|e| {
+            e.file_name()
+                .to_str()?
+                .strip_suffix(".kicad_mod")
+                .map(str::to_string)
+        })
+        .collect();
+    nearest.extend(
+        nearest_names(name, &names, 3)
+            .into_iter()
+            .map(|name| format!("{lib}:{name}")),
+    );
+    nearest.truncate(3);
+    Some(NameLookup::Absent { nearest })
+}
+
 /// Whether a `.kicad_mod` for `lib_id` exists.
 ///
 /// Resolution is about the file, not its pads: a logo, a fiducial or a

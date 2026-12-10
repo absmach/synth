@@ -350,6 +350,111 @@ pub fn roles_agree(declared: ElectricalType, symbol_types: &BTreeSet<String>) ->
     }
 }
 
+/// Whether the installed KiCad symbol library has `lib_id`, and if not, the
+/// names closest to it. `None` when no symbol library is installed here, or
+/// when `lib_id` is not of the form `Library:Name`.
+pub fn kicad_symbol_lookup(lib_id: &str) -> Option<crate::qualify::NameLookup> {
+    use crate::qualify::{NameLookup, nearest_names};
+    let (lib_name, sym_name) = lib_id.split_once(':')?;
+    let dir = bundled_dir()?;
+    let own = library_symbols(&dir.join(format!("{lib_name}.kicad_sym")));
+    if own
+        .as_ref()
+        .is_some_and(|names| names.iter().any(|name| name == sym_name))
+    {
+        return Some(NameLookup::Found);
+    }
+    // The same name in another library is the likeliest fix: a part filed
+    // under the library it seems to belong in rather than the one KiCad uses.
+    let mut nearest: Vec<String> = std::fs::read_dir(&dir)
+        .ok()?
+        .flatten()
+        .filter_map(|entry| {
+            let library = entry
+                .file_name()
+                .to_str()?
+                .strip_suffix(".kicad_sym")?
+                .to_string();
+            library_symbols(&entry.path())?
+                .iter()
+                .any(|name| name == sym_name)
+                .then(|| format!("{library}:{sym_name}"))
+        })
+        .collect();
+    nearest.sort();
+    if let Some(names) = own {
+        nearest.extend(
+            nearest_names(sym_name, &names, 3)
+                .into_iter()
+                .map(|name| format!("{lib_name}:{name}")),
+        );
+    }
+    nearest.truncate(3);
+    Some(NameLookup::Absent { nearest })
+}
+
+/// Each library file read, and the names it defines.
+type SymbolNames = std::collections::HashMap<PathBuf, Option<std::sync::Arc<Vec<String>>>>;
+
+/// The names of the symbols a library file defines (not their units), read
+/// once per file. `None` when the file cannot be read.
+fn library_symbols(path: &std::path::Path) -> Option<std::sync::Arc<Vec<String>>> {
+    static CACHE: OnceLock<std::sync::Mutex<SymbolNames>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    if let Some(hit) = cache
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(path)
+    {
+        return hit.clone();
+    }
+    let names = std::fs::read_to_string(path)
+        .ok()
+        .map(|text| std::sync::Arc::new(top_level_symbols(&text)));
+    cache
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(path.to_path_buf(), names.clone());
+    names
+}
+
+/// The names of the `(symbol "...")` blocks directly inside a library's
+/// `(kicad_symbol_lib ...)`. A unit such as `LM358_1_1` sits one level deeper
+/// and is not a name a part can refer to. Quoted text is skipped, since a
+/// description may hold parentheses.
+fn top_level_symbols(text: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    let mut depth = 0_u32;
+    let mut in_string = false;
+    let mut escaped = false;
+    for (i, c) in text.char_indices() {
+        if in_string {
+            match c {
+                _ if escaped => escaped = false,
+                '\\' => escaped = true,
+                '"' => in_string = false,
+                _ => {}
+            }
+            continue;
+        }
+        match c {
+            '"' => in_string = true,
+            '(' => {
+                depth += 1;
+                if depth == 2
+                    && let Some(rest) = text[i + 1..].strip_prefix("symbol \"")
+                    && let Some(end) = rest.find('"')
+                {
+                    names.push(rest[..end].to_string());
+                }
+            }
+            ')' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    names
+}
+
 /// Return each pin number together with the pin name(s) the symbol prints
 /// there. Used to say *which* signal a mis-numbered pad actually carries,
 /// which is the one fact that makes the diagnostic actionable.
@@ -520,6 +625,18 @@ fn pin_blocks(block: &str) -> Vec<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_library_s_own_symbols_are_names() {
+        let library = r#"(kicad_symbol_lib (version 20241209)
+	(symbol "LM1117DT-3.3" (extends "LM1117DT-ADJ")
+		(property "Description" "800mA (SOT-223) \"low\" dropout" (at 0 0 0)))
+	(symbol "LM358"
+		(symbol "LM358_1_1" (pin power_in line (at 0 0 0) (length 2.54) (name "V+") (number "8")))
+		(symbol "LM358_2_1"))
+)"#;
+        assert_eq!(top_level_symbols(library), ["LM1117DT-3.3", "LM358"]);
+    }
 
     #[test]
     fn polarity_signs_distinguish_two_pads() {

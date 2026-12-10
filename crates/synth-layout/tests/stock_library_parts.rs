@@ -80,6 +80,19 @@ fn parts_that_named_missing_libraries_qualify_against_the_stock_ones() {
         // some stock libraries do not ship; it now names the generic
         // `Q_NMOS_GSD` and must still qualify against them.
         "ao3400a_nmos",
+        // These named symbols or footprints KiCad does not ship, which left
+        // every check against the libraries `unknown` until the name check
+        // (E-SYNTH-QUAL-018/019) said so. Fixed from KiCad's own symbols.
+        "23lc1024_sram",
+        "apds9960_color",
+        "atecc608",
+        "darlington_uln2803",
+        "hdc1080_humidity",
+        "lm1117_3v3",
+        "max30102_pulse",
+        "mcp6022_dual",
+        "p_mosfet_dmp3098l",
+        "p_mosfet_si2301",
     ] {
         let part = registry
             .lookup(id)
@@ -111,4 +124,65 @@ fn parts_that_named_missing_libraries_qualify_against_the_stock_ones() {
             q.structural_defects().collect::<Vec<_>>()
         );
     }
+}
+
+/// Shipped parts whose KiCad names are known not to exist, each waiting on a
+/// fix that needs the manufacturer's datasheet, not a name. The list may only
+/// shrink: a part added to the registry with a made-up name fails below.
+const AWAITING_A_DATASHEET: [(&str, &str); 2] = [
+    (
+        "bh1750_lux",
+        "KiCad has no WSOF6I footprint, and the declared pins (GND on 2, SDA on 3) \
+         do not look like the BH1750FVI's (VCC, ADDR, GND, SDA, DVI, SCL)",
+    ),
+    (
+        "d_bridge_rectifier",
+        "the footprint name is cut short (KiCad has Diode_Bridge_DIP-4_W7.62mm_P5.08mm), \
+         and the pins put AC on 1 where KiCad's D_Bridge_+AA- has +",
+    ),
+];
+
+/// Every shipped part names a symbol and a footprint that KiCad ships.
+#[test]
+fn every_shipped_part_names_what_kicad_ships() {
+    if !stock_libraries_installed() {
+        return;
+    }
+    let registry = synth_registry::load_dir(&workspace_root().join("registry").join("parts"))
+        .expect("shipped registry loads");
+    let facts = InstalledKicad;
+    let mut wrong = Vec::new();
+    for (id, part) in registry.iter() {
+        let q = qualify_part(part, &facts, &facts);
+        let names = q
+            .checks
+            .iter()
+            .find(|c| c.name == "kicad_names")
+            .expect("every part has the name check");
+        let waiting = AWAITING_A_DATASHEET.iter().any(|(known, _)| *known == id.0);
+        match (names.status, waiting) {
+            (CheckStatus::Fail, false) => wrong.push(format!(
+                "{}: {}",
+                id.0,
+                names
+                    .findings
+                    .iter()
+                    .map(|f| f.found.as_str())
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            )),
+            (CheckStatus::Fail, true) | (CheckStatus::Pass | CheckStatus::NotApplicable, false) => {
+            }
+            (status, true) => wrong.push(format!(
+                "{}: its names now {status:?}; take it off AWAITING_A_DATASHEET",
+                id.0
+            )),
+            (CheckStatus::Unknown, false) => wrong.push(format!(
+                "{}: {}",
+                id.0,
+                names.unknown_reason.as_deref().unwrap_or("unknown")
+            )),
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
