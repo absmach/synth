@@ -8,7 +8,7 @@
 // the bus and 12 V sense lines, GATE_EN, FAULT_N, 3.3 V, 12 V and ground.
 board "bldc_control" {
   layers 6
-  outline 64mm x 36mm
+  outline 90mm x 66mm
   placement { spacing = 1.0mm }
   manufacturer "jlcpcb"
   revision "A"
@@ -46,15 +46,15 @@ board "bldc_control" {
   power "+3V3" 3.3v
   power "+3V3_B2B" 3.3v
 
-  component H1: mounting_hole "mounting_hole_m2_5" { placement_hint { region: top_left priority: hard } }
-  component H2: mounting_hole "mounting_hole_m2_5" { placement_hint { region: top_right priority: hard } }
-  component H3: mounting_hole "mounting_hole_m2_5" { placement_hint { region: bottom_left priority: hard } }
-  component H4: mounting_hole "mounting_hole_m2_5" { placement_hint { region: bottom_right priority: hard } }
+  component H1: mounting_hole "mounting_hole_m2_5"
+  component H2: mounting_hole "mounting_hole_m2_5"
+  component H3: mounting_hole "mounting_hole_m2_5"
+  component H4: mounting_hole "mounting_hole_m2_5"
 
   group "BOARD-TO-BOARD" color "#c2410c" {
-    component J_B2B: connector "header_2x10" value "CTRL" { placement_hint { edge: right priority: hard } }
+    component J_B2B: connector "header_2x10" value "CTRL"
     notes "" {
-      "J_B2B pinout (control plug, mates with the power-board socket):"
+      "J_B2B pinout (header on the bottom; mates the power-board socket pin for pin):"
       "1 PWM_UH, 2 PWM_UL, 3 PWM_VH, 4 PWM_VL, 5 PWM_WH, 6 PWM_WL,"
       "7 ISENSE_U, 8 ISENSE_V, 9 ISENSE_W, 10 VBUS_SENSE, 11 GATE_EN,"
       "12 FAULT_N, 13 +3V3, 14 +12V_LOGIC, 15-20 GND."
@@ -230,10 +230,10 @@ board "bldc_control" {
 
   group "MECHANICAL" color "#64748b" {
     notes "" {
-      "Four M2.5 non-plated holes, one per corner (placement_hint hard). The two"
-      "boards have different outlines (64 x 36 and 90 x 66 mm), so the hole"
-      "spans differ and the boards do not stack on common standoffs yet; the"
-      "language has no fixed hole coordinates, only a placement sidecar."
+      "Four corner M2.5 holes at 4,4 / 86,4 / 4,62 / 86,62 share 11 mm standoffs with"
+      "the power board, which uses the same 90 x 66 mm outline. J_B2B is a header on"
+      "this board's bottom at 88.23,21.57; the power's top socket mates it pin for"
+      "pin. A notch at x 8-38, y 0-18 clears the power board's 12.5 mm bulk caps."
     }
   }
 

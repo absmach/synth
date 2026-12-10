@@ -313,7 +313,7 @@ board "bldc_power" {
     component D_GE_FAULT: diode "d_schottky" value "1N5819HW"
 
     notes "" {
-      "J_B2B socket pinout (mates with the control-board plug):"
+      "J_B2B socket pinout (mates the control-board bottom plug pin for pin):"
       "1 PWM_UH, 2 PWM_UL, 3 PWM_VH, 4 PWM_VL, 5 PWM_WH, 6 PWM_WL,"
       "7 ISENSE_U, 8 ISENSE_V, 9 ISENSE_W, 10 VBUS_SENSE, 11 GATE_EN,"
       "12 FAULT_N, 13 +3V3, 14 +12V_LOGIC, 15-20 GND."
@@ -323,10 +323,12 @@ board "bldc_power" {
 
   group "MECHANICAL" color "#64748b" {
     notes "" {
-      "Four M2.5 non-plated holes, one per corner (placement_hint hard). The two"
-      "boards have different outlines (90 x 66 and 64 x 36 mm), so the hole"
-      "spans differ and the boards do not stack on common standoffs yet; the"
-      "language has no fixed hole coordinates, only a placement sidecar."
+      "Four corner M2.5 holes at 4,4 / 86,4 / 4,62 / 86,62. The same four"
+      "standoffs carry the control board (11 mm) and, between the boards, a"
+      "low-profile heatsink plate over the six FETs: the plate has the four corner"
+      "holes, a thermal pad on the FET tops, and its top clears the control. No"
+      "extra board holes. Via-in-pad drains feed the inner copper; the plate is a"
+      "provision, not a thermal simulation."
     }
   }
 
