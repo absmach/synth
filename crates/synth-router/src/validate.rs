@@ -606,11 +606,13 @@ pub fn check_connectivity(board: &PcbBoard, policy: &FabricationPolicy) -> Conne
 
         union_touching_items(board, &items, &mut islands, &pads);
 
-        // Anything this net's own pour touches is one electrical island.
-        let pour_items = zone_copper_items(board, net, &items, &pads);
-        if let Some((&anchor, rest)) = pour_items.split_first() {
-            for &other in rest {
-                islands.union(anchor, other);
+        // Whatever one piece of this net's pour touches is one electrical
+        // island. Two pieces of the pour are not joined by being one zone.
+        for reached in pour_islands(board, net, &items, &pads) {
+            if let Some((&anchor, rest)) = reached.split_first() {
+                for &other in rest {
+                    islands.union(anchor, other);
+                }
             }
         }
 
@@ -943,64 +945,92 @@ fn union_touching_items(board: &PcbBoard, items: &[Item], islands: &mut UnionFin
     }
 }
 
-/// Items of `items` that this net's own filled zone copper reaches.
+/// The pieces of this net's pour, each as the items of `items` its copper reaches.
+///
+/// A refilled zone is the copper KiCad poured (`filled_polygon`), one piece per
+/// polygon: a pour that clearances cut in two is two conductors, and a pad
+/// that only the cut-off piece reaches is not connected through the other. A
+/// zone with no fill in the file yet is judged by its outline, one piece per
+/// layer, as the router's candidate is before its refill.
 ///
 /// Only zones carrying the same net count: a pour of a different net is a
 /// different conductor, and treating it as one would short nets together.
 /// Only zones set to fill are considered, and only on the layers each item
 /// actually occupies, so a pour on `In1.Cu` does not join a pad on `B.Cu`.
 /// A pad that keeps pours off ([`Pad::kept_off_zones`]) is not reached by one.
-fn zone_copper_items(board: &PcbBoard, net: u32, items: &[Item], pads: &[&Pad]) -> Vec<usize> {
-    let zones: Vec<_> = board
+fn pour_islands(board: &PcbBoard, net: u32, items: &[Item], pads: &[&Pad]) -> Vec<Vec<usize>> {
+    let mut pieces: Vec<(&str, &[Point])> = Vec::new();
+    for zone in board
         .zones
         .iter()
         .filter(|zone| zone.filled && zone.net == Some(net))
-        .flat_map(|zone| zone.outlines.iter().map(move |outline| (zone, outline)))
-        .collect();
-    if zones.is_empty() {
-        return Vec::new();
-    }
-
-    let mut reached = Vec::new();
-    for (index, item) in items.iter().enumerate() {
-        let touched = match item {
-            Item::Pad(pad) => {
-                let pad = pads[*pad];
-                !pad.kept_off_zones
-                    && pad.layers.iter().any(|layer| {
-                        entry_is_copper(layer) && covered_by_zone(&zones, layer, &pad.at)
-                    })
-            }
-            Item::Segment(_) | Item::ArcChord(_) => {
-                let segment =
-                    track_at(board, item).expect("a track item indexes the board it came from");
-                covered_by_zone(&zones, &segment.layer, &segment.start)
-                    || covered_by_zone(&zones, &segment.layer, &segment.end)
-            }
-            Item::Via(idx) => {
-                let via = &board.vias[*idx];
-                via.layers
+    {
+        if zone.fills.is_empty() {
+            pieces.extend(
+                zone.outlines
                     .iter()
-                    .any(|layer| covered_by_zone(&zones, layer, &via.at))
+                    .map(|(layer, outline)| (layer.as_str(), outline.as_slice())),
+            );
+        } else {
+            for (layer, polygons) in &zone.fills {
+                pieces.extend(
+                    polygons
+                        .iter()
+                        .map(|polygon| (layer.as_str(), polygon.as_slice())),
+                );
             }
-        };
-        if touched {
-            reached.push(index);
         }
     }
-    reached
+    pieces
+        .into_iter()
+        .map(|(layer, polygon)| {
+            items
+                .iter()
+                .enumerate()
+                .filter(|(_, item)| reaches(board, pads, item, layer, polygon))
+                .map(|(index, _)| index)
+                .collect()
+        })
+        .collect()
 }
 
-/// Whether a pour of this net covers `(at, layer)`.
-fn covered_by_zone(
-    zones: &[(&crate::pcb_read::Zone, &(String, Vec<Point>))],
-    layer: &str,
-    at: &Point,
-) -> bool {
-    zones.iter().any(|(_, (zone_layer, polygon))| {
-        layer_entries_match(zone_layer, layer) && point_in_polygon(at, polygon)
-    })
+/// Whether a piece of pour on `layer` touches an item's copper.
+fn reaches(board: &PcbBoard, pads: &[&Pad], item: &Item, layer: &str, polygon: &[Point]) -> bool {
+    match item {
+        Item::Pad(pad) => {
+            let pad = pads[*pad];
+            !pad.kept_off_zones
+                && pad
+                    .layers
+                    .iter()
+                    .any(|entry| entry_is_copper(entry) && layer_entries_match(entry, layer))
+                && (point_in_polygon(&pad.at, polygon)
+                    || pad
+                        .outline_points_nm(PAD_OUTLINE_STEP_NM)
+                        .iter()
+                        .any(|point| point_in_polygon(point, polygon)))
+        }
+        Item::Segment(_) | Item::ArcChord(_) => {
+            let segment =
+                track_at(board, item).expect("a track item indexes the board it came from");
+            layer_entries_match(&segment.layer, layer)
+                && (point_in_polygon(&segment.start, polygon)
+                    || point_in_polygon(&segment.end, polygon))
+        }
+        Item::Via(idx) => {
+            let via = &board.vias[*idx];
+            via.layers
+                .iter()
+                .any(|entry| layer_entries_match(entry, layer))
+                && point_in_polygon(&via.at, polygon)
+        }
+    }
 }
+
+/// How far apart the points tried around a pad's outline are: a pour that
+/// meets the pad only at its edge (an offset pad, a thermal spoke) still
+/// reaches it.
+const PAD_OUTLINE_STEP_NM: f64 = 100_000.0;
 
 /// Ray-casting point-in-polygon test.
 ///
@@ -1440,6 +1470,76 @@ mod tests {
         let report = check_connectivity(&board(text), &FabricationPolicy::default());
         assert_eq!(report.open_nets, 0, "{:?}", report.open);
         assert_eq!(report.connected_nets, 1);
+    }
+
+    /// Two capacitors on one ground pour, with nothing else joining them.
+    fn split_pour(fills: &str) -> String {
+        format!(
+            r#"(kicad_pcb
+  (version 20260206)
+  (generator "synth-eda")
+  (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+  (net 0 "")
+  (net 1 "GND")
+  (footprint "Capacitor_SMD:C_0603"
+    (layer "F.Cu")
+    (at 10 10)
+    (property "Reference" "C1" (at 0 0) (layer "F.SilkS"))
+    (pad "1" smd rect (at 0 0) (size 0.9 0.95) (layers "F.Cu") (net 1 "GND"))
+  )
+  (footprint "Capacitor_SMD:C_0603"
+    (layer "F.Cu")
+    (at 30 10)
+    (property "Reference" "C2" (at 0 0) (layer "F.SilkS"))
+    (pad "1" smd rect (at 0 0) (size 0.9 0.95) (layers "F.Cu") (net 1 "GND"))
+  )
+  (zone
+    (net 1)
+    (layer "F.Cu")
+    (fill yes)
+    (polygon (pts (xy 0 0) (xy 40 0) (xy 40 20) (xy 0 20)))
+    {fills}
+  )
+)"#
+        )
+    }
+
+    #[test]
+    /// The outline says where a pour may go; the fill says where it went. A
+    /// track of another net across the board cuts the fill in two, and a pad on
+    /// each piece is not connected, however much the outline covers both.
+    fn a_pour_cut_in_two_does_not_join_the_pads_on_its_pieces() {
+        let cut = split_pour(
+            r#"(filled_polygon (layer "F.Cu") (pts (xy 0 0) (xy 19 0) (xy 19 20) (xy 0 20)))
+    (filled_polygon (layer "F.Cu") (pts (xy 21 0) (xy 40 0) (xy 40 20) (xy 21 20)))"#,
+        );
+        let report = check_connectivity(&board(&cut), &FabricationPolicy::default());
+        assert_eq!(report.open_nets, 1, "{:?}", report.open);
+
+        let whole = split_pour(
+            r#"(filled_polygon (layer "F.Cu") (pts (xy 0 0) (xy 40 0) (xy 40 20) (xy 0 20)))"#,
+        );
+        let report = check_connectivity(&board(&whole), &FabricationPolicy::default());
+        assert_eq!(report.open_nets, 0, "{:?}", report.open);
+    }
+
+    #[test]
+    /// A board the router has just written carries no fill yet: its pour is
+    /// judged by the outline, as KiCad's refill will pour it.
+    fn an_unfilled_pour_is_judged_by_its_outline() {
+        let report = check_connectivity(&board(&split_pour("")), &FabricationPolicy::default());
+        assert_eq!(report.open_nets, 0, "{:?}", report.open);
+    }
+
+    #[test]
+    /// A pour that keeps a clearance round a pad reaches it by its spokes, at
+    /// the pad's edge, not at its centre.
+    fn a_pour_reaching_only_the_edge_of_a_pad_reaches_the_pad() {
+        let edge = split_pour(
+            r#"(filled_polygon (layer "F.Cu") (pts (xy 0 0) (xy 40 0) (xy 40 20) (xy 0 20) (xy 0 10.4) (xy 10.3 10.4) (xy 10.3 9.6) (xy 0 9.6)))"#,
+        );
+        let report = check_connectivity(&board(&edge), &FabricationPolicy::default());
+        assert_eq!(report.open_nets, 0, "{:?}", report.open);
     }
 
     #[test]
