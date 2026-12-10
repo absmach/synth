@@ -129,6 +129,7 @@ electrical_type = "input"
 name = "swdclk"
 number = "AA24"
 electrical_type = "input"
+capabilities = ["swclk"]
 
 [[pins]]
 name = "dcch"
@@ -174,6 +175,7 @@ electrical_type = "bidirectional"
 name = "swdio"
 number = "AC24"
 electrical_type = "bidirectional"
+capabilities = ["swdio"]
 
 [[pins]]
 name = "vbus"

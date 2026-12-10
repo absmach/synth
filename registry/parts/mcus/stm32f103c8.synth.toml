@@ -92,6 +92,7 @@ required = true
 name = "boot0"
 number = "44"
 electrical_type = "input"
+capabilities = ["boot_mode"]
 required = true
 
 # --- Port A --------------------------------------------------------------
@@ -154,13 +155,13 @@ capabilities = ["gpio"]
 name = "pa9"
 number = "30"
 electrical_type = "bidirectional"
-capabilities = ["gpio", "uart_tx"]
+capabilities = ["gpio", "uart_tx", "boot_uart_tx"]
 
 [[pins]]
 name = "pa10"
 number = "31"
 electrical_type = "bidirectional"
-capabilities = ["gpio", "uart_rx"]
+capabilities = ["gpio", "uart_rx", "boot_uart_rx"]
 
 [[pins]]
 name = "pa11"
@@ -178,13 +179,13 @@ capabilities = ["gpio", "usb_dp"]
 name = "pa13"
 number = "34"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+capabilities = ["gpio", "swdio"]
 
 [[pins]]
 name = "pa14"
 number = "37"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+capabilities = ["gpio", "swclk"]
 
 [[pins]]
 name = "pa15"

@@ -130,7 +130,7 @@ capabilities = ["gpio", "spi_cs"]
 name = "PA9"
 number = "19"
 electrical_type = "bidirectional"
-capabilities = ["gpio", "uart_tx", "spi_miso", "i2c_scl"]
+capabilities = ["gpio", "uart_tx", "boot_uart_tx", "spi_miso", "i2c_scl"]
 
 [[pins]]
 name = "PC6"
@@ -142,7 +142,7 @@ capabilities = ["gpio"]
 name = "PA10"
 number = "21"
 electrical_type = "bidirectional"
-capabilities = ["gpio", "spi_mosi", "uart_rx", "i2c_sda"]
+capabilities = ["gpio", "spi_mosi", "uart_rx", "boot_uart_rx", "i2c_sda"]
 
 # DS12991 table 12 names pins 22 and 23 PA11 [PA9] and PA12 [PA10]: PA11 and
 # PA12 by default, PA9 and PA10 only after a SYSCFG_CFGR1 remap. The capabilities
@@ -163,13 +163,13 @@ capabilities = ["gpio", "spi_mosi", "i2c_sda"]
 name = "PA13"
 number = "24"
 electrical_type = "bidirectional"
-capabilities = ["gpio"]
+capabilities = ["gpio", "swdio"]
 
 [[pins]]
 name = "PA14"
 number = "25"
 electrical_type = "bidirectional"
-capabilities = ["gpio", "uart_tx"]
+capabilities = ["gpio", "uart_tx", "swclk", "boot_mode"]
 
 [[pins]]
 name = "PA15"

@@ -70,6 +70,31 @@ The `capabilities` list is the _semantic_ layer. A capability like
 [`PinCapability::required_electrical_type`](../crates/synth-registry/src/capability.rs));
 the loader rejects parts that violate this.
 
+Programming-access capabilities tell ERC how the part can be programmed:
+`swdio` / `swclk`, `isp_mosi` / `isp_miso` / `isp_sck` / `isp_reset`, and
+`boot_uart_tx` / `boot_uart_rx`. Boot straps come in three kinds, and
+`E-SYNTH-PROG-002` checks each the way its kind demands:
+
+- `boot_mode` — a mode-select strap the user must drive to the download
+  level at reset (ESP32-C3 GPIO9, classic ESP32 GPIO0, STM32 BOOT0). It
+  must reach a jumper, switch, header or test pad.
+- `boot_strap_low` / `boot_strap_high` — a level strap that must sit at
+  that level at reset but need not be selectable: a pull-up, pull-down or
+  tie defines it (ESP32-C3 GPIO8 high). Floating fails.
+- `boot_strap_low_or_floating` — a strap that must not be pulled high:
+  low or floating passes, a pull-up fails (classic ESP32 GPIO2).
+
+Some parts need a strap *combination* (ESP32-C3: GPIO9 selectable-low plus
+GPIO8 high; classic ESP32: GPIO0 selectable-low plus GPIO2 not-high).
+Checking only the first `boot_mode` pin, or requiring every strap to be
+selectable, both misjudge real boards.
+When an MCU declares one of those interfaces,
+`E-SYNTH-PROG-001` / `E-SYNTH-PROG-002` require a complete path to a connector
+or test pads, or an explicit waiver on the MCU's refdes for a pre-programmed
+MCU. Declare `boot_uart_*` only on a part that also has a boot strap pin:
+without one the UART path can never pass. The ATmega328P has no boot strap
+(its UART bootloader is firmware, not ROM) and declares ISP only.
+
 ### Pin drive data
 
 An output-capable pin (output, three-statable, open-drain, bidirectional) may

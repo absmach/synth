@@ -11,6 +11,7 @@
 //   2. U1.nrst never connected         -> E-SYNTH-CONNECT-001
 //   3. C1 declared twice               -> E-SYNTH-NAME-001
 //   4. R1 generic passive with no value -> E-SYNTH-VALUE-001
+//   5. U1 has no programming interface -> E-SYNTH-PROG-001
 board "negative_broken_mcu_board" {
     layers 2
     manufacturer "jlcpcb"

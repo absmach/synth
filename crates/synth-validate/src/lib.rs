@@ -344,6 +344,7 @@ fn all_rules(config: &ErcConfig) -> Vec<Box<dyn ErcRule>> {
         Box::new(ClockInputNoSourceRule),
         Box::new(ResetCapabilityFloatingRule),
         Box::new(BootModeFloatingRule),
+        Box::new(ProgrammingAccessRule),
         Box::new(AnalogDigitalMixingRule),
         Box::new(PlacementSpacingRangeRule),
         Box::new(KeepoutMissingRadiusRule),
@@ -2256,6 +2257,481 @@ impl ErcRule for BootModeFloatingRule {
 }
 
 // -----------------------------------------------------------------------------
+// E-SYNTH-PROG-001 / E-SYNTH-PROG-002 — no reachable programming interface
+// -----------------------------------------------------------------------------
+
+/// Component kinds that put a signal where a person, probe or cable can reach
+/// it. A programming interface on any of these is usable; one that stops at a
+/// resistor, capacitor or the MCU itself is not.
+const PROGRAMMING_ACCESS_KINDS: &[&str] = &[
+    "connector",
+    "jack",
+    "receptacle",
+    "testpoint",
+    "test_point",
+    "header",
+];
+
+/// Access kinds plus parts a person can operate to select a boot level. A
+/// switch or jumper on the boot pin is a valid boot-mode select, even though
+/// it is not a connector.
+const PROGRAMMING_SELECTABLE_KINDS: &[&str] = &[
+    "connector",
+    "jack",
+    "receptacle",
+    "testpoint",
+    "test_point",
+    "header",
+    "switch",
+    "jumper",
+];
+
+fn component_kind(component: &Component) -> &str {
+    component
+        .part
+        .as_ref()
+        .map_or(component.kind.as_str(), |part| part.kind.as_str())
+}
+
+fn programming_access_kind(component: &Component) -> bool {
+    PROGRAMMING_ACCESS_KINDS.contains(&component_kind(component))
+}
+
+fn programming_selectable_kind(component: &Component) -> bool {
+    PROGRAMMING_SELECTABLE_KINDS.contains(&component_kind(component))
+}
+
+fn is_series_resistor(component: &Component) -> bool {
+    component_kind(component) == "resistor"
+        && component
+            .part
+            .as_ref()
+            .is_some_and(|part| part.pins.len() == 2)
+}
+
+/// A supply or ground net: one declared as a rail (`power "NAME" <voltage>`)
+/// or one a power or ground pin sits on. Decided from pin electrical types,
+/// not the net's name, so a signal net whose name happens to contain `vdd`
+/// or `vbus` is still followed.
+fn net_is_supply(board: &Board, net: &synth_ir::Net) -> bool {
+    net.voltage.is_some()
+        || net.endpoints.iter().any(|endpoint| {
+            board
+                .pin(endpoint.component, endpoint.pin)
+                .is_some_and(|pin| pin.electrical_type.is_power())
+        })
+}
+
+/// Whether `net` reaches a programming access point, optionally following a
+/// series resistor. A pull-up or pull-down to a rail is not a programming
+/// path: the traversal refuses to cross into a supply net.
+fn net_reaches_programming(
+    board: &Board,
+    net_id: NetId,
+    selectable: bool,
+    visited: &mut std::collections::BTreeSet<NetId>,
+    depth: u8,
+) -> bool {
+    if depth > 8 || !visited.insert(net_id) {
+        return false;
+    }
+    let Some(net) = board.net(net_id) else {
+        return false;
+    };
+
+    for endpoint in &net.endpoints {
+        let Some(component) = board.component(endpoint.component) else {
+            continue;
+        };
+        if programming_access_kind(component)
+            || (selectable && programming_selectable_kind(component))
+        {
+            return true;
+        }
+    }
+
+    for endpoint in &net.endpoints {
+        let Some(component) = board.component(endpoint.component) else {
+            continue;
+        };
+        if !is_series_resistor(component) {
+            continue;
+        }
+        let other_pin = if endpoint.pin.0 == 0 {
+            PinId(1)
+        } else {
+            PinId(0)
+        };
+        let Some((linked_id, linked_net)) = board.nets_containing(component.id, other_pin).next()
+        else {
+            continue;
+        };
+        if net_is_supply(board, linked_net) {
+            continue;
+        }
+        if net_reaches_programming(board, linked_id, selectable, visited, depth + 1) {
+            return true;
+        }
+    }
+
+    false
+}
+
+fn pin_reaches_programming(
+    board: &Board,
+    component: ComponentId,
+    pin: PinId,
+    selectable: bool,
+) -> bool {
+    for (net_id, _) in board.nets_containing(component, pin) {
+        let mut visited = std::collections::BTreeSet::new();
+        if net_reaches_programming(board, net_id, selectable, &mut visited, 0) {
+            return true;
+        }
+    }
+    false
+}
+
+/// A ground net: a `GroundReference` pin sits on it, it is the net the
+/// board names `GND` (the name `power "GND" 0v` and bare `"GND"` strings in
+/// `connect` both produce it, often with no ground pin on the segment a
+/// pull resistor lands on), or it is a rail declared at 0 V under any name
+/// (`power "VSS" 0v`). The 0 V case must win over `net_is_supply`, which
+/// treats every declared-voltage net as a supply.
+fn net_is_ground(board: &Board, net: &synth_ir::Net) -> bool {
+    net.name == "GND"
+        || net.voltage.is_some_and(|v| v.to_v() == 0.0)
+        || net.endpoints.iter().any(|endpoint| {
+            board
+                .pin(endpoint.component, endpoint.pin)
+                .is_some_and(|pin| pin.electrical_type == ElectricalType::GroundReference)
+        })
+}
+
+/// How a boot strap pin's net is biased at reset, following series
+/// resistors (a pull-up/pull-down is the normal way a strap gets its
+/// level). `Conflict` means the net reaches both rails (e.g. a divider),
+/// so its level is not defined by the topology alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum StrapBias {
+    Low,
+    High,
+    Floating,
+    Conflict,
+}
+
+fn pin_strap_bias(board: &Board, component: ComponentId, pin: PinId) -> StrapBias {
+    use std::collections::BTreeSet;
+    let mut low = false;
+    let mut high = false;
+    let mut visited = BTreeSet::new();
+    let mut stack: Vec<(NetId, u8)> = board
+        .nets_containing(component, pin)
+        .map(|(net_id, _net)| (net_id, 0))
+        .collect();
+    while let Some((net_id, depth)) = stack.pop() {
+        if !visited.insert(net_id) {
+            continue;
+        }
+        let Some(net) = board.net(net_id) else {
+            continue;
+        };
+        if net_is_ground(board, net) {
+            low = true;
+        } else if net_is_supply(board, net) {
+            high = true;
+        }
+        if depth >= 4 {
+            continue;
+        }
+        for endpoint in &net.endpoints {
+            let Some(resistor) = board.component(endpoint.component) else {
+                continue;
+            };
+            if !is_series_resistor(resistor) {
+                continue;
+            }
+            let other_pin = if endpoint.pin.0 == 0 {
+                PinId(1)
+            } else {
+                PinId(0)
+            };
+            if let Some((linked_id, _linked)) = board.nets_containing(resistor.id, other_pin).next()
+            {
+                stack.push((linked_id, depth + 1));
+            }
+        }
+    }
+    match (low, high) {
+        (true, true) => StrapBias::Conflict,
+        (true, false) => StrapBias::Low,
+        (false, true) => StrapBias::High,
+        (false, false) => StrapBias::Floating,
+    }
+}
+
+/// One requirement a boot strap pin imposes on the UART-bootloader path:
+/// a mode-select pin must be externally selectable, a level strap must be
+/// biased to its reset level, and a low-or-floating strap must not be
+/// pulled high.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum StrapRequirement {
+    Selectable,
+    DefinedLow,
+    DefinedHigh,
+    NotHigh,
+}
+
+fn capability_pin(part: &synth_registry::Part, capability: PinCapability) -> Option<PinId> {
+    part.pins
+        .iter()
+        .position(|pin| pin.capabilities.contains(&capability))
+        .map(|index| PinId(index as u32))
+}
+
+fn part_label(part: &synth_registry::Part) -> String {
+    part.mpn.clone().unwrap_or_else(|| part.id.to_string())
+}
+
+/// A board can be programmed before assembly, socketed, or programmed on a
+/// fixture. That is a legitimate choice, but it has to be explicit: the board
+/// records a waiver on the MCU's refdes for the code the rule would emit, so
+/// one waiver covers one MCU and not every MCU on the board. The finding stays
+/// visible as information and carries the author's reason.
+struct ProgrammingAccessRule;
+
+impl ErcRule for ProgrammingAccessRule {
+    fn code(&self) -> &'static str {
+        "E-SYNTH-PROG-001"
+    }
+
+    fn category(&self) -> ErcCategory {
+        ErcCategory::Boot
+    }
+
+    #[allow(clippy::too_many_lines)]
+    fn check(&self, board: &Board, file: &str) -> Vec<Diagnostic> {
+        let mut out = Vec::new();
+
+        for component in &board.components {
+            let Some(part) = component.part.as_ref() else {
+                continue;
+            };
+
+            let swdio = capability_pin(part, PinCapability::Swdio);
+            let swclk = capability_pin(part, PinCapability::Swclk);
+            let isp_mosi = capability_pin(part, PinCapability::IspMosi);
+            let isp_miso = capability_pin(part, PinCapability::IspMiso);
+            let isp_sck = capability_pin(part, PinCapability::IspSck);
+            let isp_reset = capability_pin(part, PinCapability::IspReset);
+            let boot_uart_tx = capability_pin(part, PinCapability::BootUartTx);
+            let boot_uart_rx = capability_pin(part, PinCapability::BootUartRx);
+            // Every requirement the UART path's boot straps impose. A
+            // `boot_mode` pin must be externally selectable (the user
+            // asserts the download level, e.g. ESP32-C3 GPIO9); a
+            // `boot_strap_low`/`boot_strap_high` pin must be biased to that
+            // level at reset (pull-up/pull-down or a tie) but need not be
+            // selectable (ESP32-C3 GPIO8 high); a
+            // `boot_strap_low_or_floating` pin must not be pulled high
+            // (classic ESP32 GPIO2). Checking only the first `boot_mode`
+            // pin, or requiring every strap to be selectable, both reject
+            // or pass the wrong boards.
+            let boot_requirements: Vec<(PinId, StrapRequirement)> = part
+                .pins
+                .iter()
+                .enumerate()
+                .flat_map(|(index, pin)| {
+                    let pin_id = PinId(index as u32);
+                    let mut reqs = Vec::new();
+                    if pin.capabilities.contains(&PinCapability::BootMode) {
+                        reqs.push((pin_id, StrapRequirement::Selectable));
+                    }
+                    if pin.capabilities.contains(&PinCapability::BootStrapLow) {
+                        reqs.push((pin_id, StrapRequirement::DefinedLow));
+                    }
+                    if pin.capabilities.contains(&PinCapability::BootStrapHigh) {
+                        reqs.push((pin_id, StrapRequirement::DefinedHigh));
+                    }
+                    if pin
+                        .capabilities
+                        .contains(&PinCapability::BootStrapLowOrFloating)
+                    {
+                        reqs.push((pin_id, StrapRequirement::NotHigh));
+                    }
+                    reqs
+                })
+                .collect();
+
+            let has_swd = swdio.is_some() && swclk.is_some();
+            let has_isp = isp_mosi.is_some()
+                && isp_miso.is_some()
+                && isp_sck.is_some()
+                && isp_reset.is_some();
+            let has_uart = boot_uart_tx.is_some() && boot_uart_rx.is_some();
+            if !has_swd && !has_isp && !has_uart {
+                continue;
+            }
+
+            let swd_ok = match (swdio, swclk) {
+                (Some(swdio), Some(swclk)) => {
+                    pin_reaches_programming(board, component.id, swdio, false)
+                        && pin_reaches_programming(board, component.id, swclk, false)
+                }
+                _ => false,
+            };
+            let isp_ok = match (isp_mosi, isp_miso, isp_sck, isp_reset) {
+                (Some(mosi), Some(miso), Some(sck), Some(reset)) => {
+                    pin_reaches_programming(board, component.id, mosi, false)
+                        && pin_reaches_programming(board, component.id, miso, false)
+                        && pin_reaches_programming(board, component.id, sck, false)
+                        && pin_reaches_programming(board, component.id, reset, false)
+                }
+                _ => false,
+            };
+            let mut strap_failures: Vec<String> = Vec::new();
+            if has_uart {
+                for (pin, requirement) in &boot_requirements {
+                    let name = &part.pins[pin.0 as usize].name;
+                    let net_name = board
+                        .nets_containing(component.id, *pin)
+                        .next()
+                        .map_or_else(|| "unconnected".to_string(), |(_, net)| net.name.clone());
+                    let failure = match requirement {
+                        StrapRequirement::Selectable
+                            if !pin_reaches_programming(board, component.id, *pin, true) =>
+                        {
+                            Some(format!(
+                                "boot strap `{name}` on net `{net_name}` is not selectable: no jumper, switch, header or test pad can drive it"
+                            ))
+                        }
+                        StrapRequirement::DefinedLow
+                            if pin_strap_bias(board, component.id, *pin) != StrapBias::Low =>
+                        {
+                            Some(format!(
+                                "boot strap `{name}` on net `{net_name}` must be low at reset but is not pulled down"
+                            ))
+                        }
+                        StrapRequirement::DefinedHigh
+                            if pin_strap_bias(board, component.id, *pin) != StrapBias::High =>
+                        {
+                            Some(format!(
+                                "boot strap `{name}` on net `{net_name}` must be high at reset but is not pulled up"
+                            ))
+                        }
+                        StrapRequirement::NotHigh
+                            if matches!(
+                                pin_strap_bias(board, component.id, *pin),
+                                StrapBias::High | StrapBias::Conflict
+                            ) =>
+                        {
+                            Some(format!(
+                                "boot strap `{name}` on net `{net_name}` must not be high at reset but is pulled up"
+                            ))
+                        }
+                        _ => None,
+                    };
+                    if let Some(failure) = failure {
+                        strap_failures.push(failure);
+                    }
+                }
+            }
+            let boot_selectable = !boot_requirements.is_empty() && strap_failures.is_empty();
+            let uart_pins_reachable = match (boot_uart_tx, boot_uart_rx) {
+                (Some(tx), Some(rx)) => {
+                    pin_reaches_programming(board, component.id, tx, false)
+                        && pin_reaches_programming(board, component.id, rx, false)
+                }
+                _ => false,
+            };
+            let uart_ok = uart_pins_reachable && boot_selectable;
+
+            if swd_ok || isp_ok || uart_ok {
+                continue;
+            }
+
+            let mut declared = Vec::new();
+            if has_swd {
+                declared.push("SWD");
+            }
+            if has_isp {
+                declared.push("ISP");
+            }
+            if has_uart {
+                declared.push("UART bootloader");
+            }
+            let declared = declared.join(", ");
+            let label = part_label(part);
+
+            let (code, title, expected, found) = if uart_pins_reachable {
+                let detail = if boot_requirements.is_empty() {
+                    "no boot strap pin is declared".to_string()
+                } else {
+                    strap_failures.join("; ")
+                };
+                (
+                    "E-SYNTH-PROG-002",
+                    "programming interface cannot select boot mode",
+                    "mode-select boot straps on a jumper, switch, header or test pad and level straps biased to their reset level with a pull-up or pull-down, not floating and not pulled the wrong way",
+                    format!(
+                        "{} ({}) exposes UART bootloader TX/RX on an external connector, but {}",
+                        component.refdes, label, detail
+                    ),
+                )
+            } else {
+                (
+                    "E-SYNTH-PROG-001",
+                    "MCU has no reachable programming interface",
+                    "SWDIO/SWCLK, ISP MOSI/MISO/SCK/RESET, or UART bootloader TX/RX on a connector or test pads",
+                    format!(
+                        "{} ({}) declares {} but no complete path reaches an external connector or test pad",
+                        component.refdes, label, declared
+                    ),
+                )
+            };
+
+            let exemption = board.waivers.iter().find(|waiver| {
+                waiver.code == code
+                    && waiver.target == component.refdes
+                    && !waiver.reason.trim().is_empty()
+            });
+            if let Some(waiver) = exemption {
+                out.push(
+                    DiagnosticBuilder::new(
+                        code,
+                        Severity::Info,
+                        "programming access exemption recorded",
+                    )
+                    .location(Location::from_span(file.to_string(), component.source_span))
+                    .primary_entity(EntityRef::Component {
+                        id: component.refdes.clone(),
+                    })
+                    .expected(
+                        "a programming exemption naming the MCU's refdes and stating why no onboard access is needed",
+                    )
+                    .found(format!("{}; exemption: {}", found, waiver.reason))
+                    .explanation_url(format!("synth.docs/diagnostics/{code}"))
+                    .build(),
+                );
+            } else {
+                out.push(
+                    DiagnosticBuilder::new(code, Severity::Error, title)
+                        .location(Location::from_span(file.to_string(), component.source_span))
+                        .primary_entity(EntityRef::Component {
+                            id: component.refdes.clone(),
+                        })
+                        .expected(expected)
+                        .found(found)
+                        .explanation_url(format!("synth.docs/diagnostics/{code}"))
+                        .build(),
+                );
+            }
+        }
+
+        out
+    }
+}
+
+// -----------------------------------------------------------------------------
 // E-SYNTH-ANALOG-001 — analog pin sharing a net with a digital output
 // -----------------------------------------------------------------------------
 
@@ -3226,12 +3702,23 @@ fn cap_name(cap: PinCapability) -> &'static str {
         PinCapability::I2cScl => "i2c_scl",
         PinCapability::UartTx => "uart_tx",
         PinCapability::UartRx => "uart_rx",
+        PinCapability::Swdio => "swdio",
+        PinCapability::Swclk => "swclk",
+        PinCapability::IspMosi => "isp_mosi",
+        PinCapability::IspMiso => "isp_miso",
+        PinCapability::IspSck => "isp_sck",
+        PinCapability::IspReset => "isp_reset",
+        PinCapability::BootUartTx => "boot_uart_tx",
+        PinCapability::BootUartRx => "boot_uart_rx",
         PinCapability::AnalogInput => "analog_input",
         PinCapability::AnalogOutput => "analog_output",
         PinCapability::ClockInput => "clock_input",
         PinCapability::ClockOutput => "clock_output",
         PinCapability::Reset => "reset",
         PinCapability::BootMode => "boot_mode",
+        PinCapability::BootStrapLow => "boot_strap_low",
+        PinCapability::BootStrapHigh => "boot_strap_high",
+        PinCapability::BootStrapLowOrFloating => "boot_strap_low_or_floating",
         PinCapability::UsbCc => "usb_cc",
         PinCapability::RfFeed => "rf_feed",
         _ => "?",
