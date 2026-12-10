@@ -53,7 +53,7 @@ fixture_sha256 = "5a6779b2a4443087f6ab023f22268950751c420feb3fda5e0356e4e7dce68b
 class = "A"
 status = "experimental"
 expect = "fail"
-expect_fab = "unestablished"
+expect_fab = "unknown"
 expect_source_codes = ["E-SYNTH-PROG-001"]
 rationale = "Dual I2C sensors, SPI flash and status LEDs: a larger Class-A digital board. The source gate fails with E-SYNTH-PROG-001 (the MCU has no programming interface that reaches a connector or test pad), a check added to main after this row was first measured. Routing and DRC are not reached."
 
@@ -64,7 +64,7 @@ fixture_sha256 = "1cf73c99d55ba9677aef7f363f15e2ce5aef33d037b3a2551ac356a2cecb1c
 class = "C"
 status = "experimental"
 expect = "fail"
-expect_fab = "unestablished"
+expect_fab = "unknown"
 expect_source_codes = ["E-SYNTH-POWER-009"]
 rationale = "Differential-pair constraints, placement hints and keepouts: the Class-C constraint surface. The source gate fails with E-SYNTH-POWER-009 (a regulator input outside its declared operating range), a check added to main after this row was first measured. Routing and DRC are not reached, so the earlier copper-DRC result is no longer what the gate reports."
 

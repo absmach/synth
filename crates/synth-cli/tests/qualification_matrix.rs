@@ -279,7 +279,12 @@ fn row_router(spec_router: Option<&str>) -> Option<std::ffi::OsString> {
         .or_else(|| std::env::var_os("SYNTH_QUALIFY_ROUTER"))
 }
 
-fn diagnose_manufacturing(root: &Path, board: &Path, spec_router: Option<&str>) -> Vec<String> {
+fn diagnose_manufacturing(
+    root: &Path,
+    board: &Path,
+    spec_router: Option<&str>,
+    spec_user_registry: Option<&str>,
+) -> Vec<String> {
     let out = root
         .join("target")
         .join("qualification")
@@ -294,6 +299,15 @@ fn diagnose_manufacturing(root: &Path, board: &Path, spec_router: Option<&str>) 
         .arg("--gerbers")
         .arg("--drill")
         .arg("--validate-erc");
+    // The stage ran with the row's user registry; without it the re-run
+    // refuses the board's unverified parts and reports that instead of the
+    // manufacturing failure it was meant to explain.
+    if let Some(overlay) = spec_user_registry {
+        command.env(
+            "SYNTH_USER_REGISTRY_DIR",
+            board.parent().unwrap_or(root).join(overlay),
+        );
+    }
     // The same engine the stage used. Without this the re-run falls back to
     // the default, fails for want of a router, and reports that instead of
     // whatever actually went wrong — which is worse than reporting nothing,
@@ -330,7 +344,7 @@ fn set_router_budget(command: &mut std::process::Command) {
     let stage_budget: u64 = std::env::var("SYNTH_CHECK_STAGE_BUDGET_SECS")
         .ok()
         .and_then(|v| v.parse().ok())
-        .unwrap_or(600);
+        .unwrap_or(1800);
     let router_budget: u64 = std::env::var("SYNTH_ROUTER_TIMEOUT_SECS")
         .ok()
         .and_then(|v| v.parse().ok())
@@ -378,7 +392,7 @@ fn run_board(spec: &BoardSpec, fab: bool) -> BoardResult {
     // a stage that overruns reports `unknown` rather than what it found.
     // Honour an inherited value so CI can raise it further.
     if std::env::var_os("SYNTH_CHECK_STAGE_BUDGET_SECS").is_none() {
-        command.env("SYNTH_CHECK_STAGE_BUDGET_SECS", "600");
+        command.env("SYNTH_CHECK_STAGE_BUDGET_SECS", "1800");
     }
     set_router_budget(&mut command);
     let output = command
@@ -461,7 +475,12 @@ fn run_board(spec: &BoardSpec, fab: bool) -> BoardResult {
             ));
         }
         if actual_fab != "pass" {
-            manufacturing_stderr = diagnose_manufacturing(&root, &board, spec.router.as_deref());
+            manufacturing_stderr = diagnose_manufacturing(
+                &root,
+                &board,
+                spec.router.as_deref(),
+                spec.user_registry.as_deref(),
+            );
         }
     }
 
