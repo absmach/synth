@@ -1207,9 +1207,21 @@ fn place_for_export_default_warned(
     let mut best = finish_best_candidate(candidates, finish_after, has_sidecar);
     // A sidecar is the author's own floorplan.
     if !has_sidecar {
+        let unseated = best.components.clone();
         synth_place::seat_support_parts(board, &mut best, |before, after| {
             no_less_sound(board, before, after)
         });
+        // Seating takes parts away from where the outline was fitted round
+        // them: fit an auto-sized outline again round where they are now, so
+        // an edge they left is not exported as an empty band. A refit that
+        // would leave a plane pad no rim for its stitching via is not kept.
+        if board.outline.is_none() && best.components != unseated {
+            let mut refit = best.clone();
+            synth_place::refit_outline(board, &mut refit);
+            if pcb::plane_pad_rim_kept(board, &refit) {
+                best = refit;
+            }
+        }
     }
     // A hard sidecar entry legalisation had to move is a conflict in the
     // author's floorplan; say so rather than export it somewhere else.
@@ -2451,6 +2463,30 @@ mod tests {
         assert!(
             ground.contains("(copperpour allowed)"),
             "a corridor that lets ground through keeps its pour: {ground}"
+        );
+    }
+
+    /// Seating support parts beside their pins runs after the outline is
+    /// fitted. On this board it takes a capacitor and a pull-up from the top
+    /// edge to the chips they serve, which left a 5 mm empty band along the
+    /// top while the chip at the bottom sat on its edge. The exported outline
+    /// now has no slack: fitting it again round the same parts does not
+    /// shrink it.
+    #[test]
+    fn the_outline_follows_the_parts_seating_moves() {
+        let board = board_from(include_str!("../tests/fixtures/seated_outline.synth"));
+        let placed = place_for_export_default(&board, None).expect("places");
+        let mut refit = placed.clone();
+        synth_place::refit_outline(&board, &mut refit);
+        let area = |placement: &synth_place::Placement| {
+            synth_geometry::nm_to_mm(placement.board_outline.width_nm())
+                * synth_geometry::nm_to_mm(placement.board_outline.height_nm())
+        };
+        assert!(
+            area(&refit) >= area(&placed) * 0.999,
+            "the exported outline {:?} has slack: refit is {:?}",
+            placed.board_outline,
+            refit.board_outline
         );
     }
 
