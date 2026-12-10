@@ -21,7 +21,6 @@ filled from the diagnostics index, not from reading the rule's code; confirm bef
 
 | Tag | Source |
 | --- | ------ |
-| REV | A public design review (a person critiquing a board). Link and date in the row. |
 | DS | A manufacturer datasheet or application note layout section. |
 | STD | A standard (IPC-2221, IPC-2152, IPC-7351, IPC-A-610, ...). |
 | FAB | A fabricator's published DFM limits. |
@@ -32,17 +31,17 @@ filled from the diagnostics index, not from reading the rule's code; confirm bef
 
 | # | Practice | Source | Status | Rule / ticket | Notes |
 | - | -------- | ------ | ------ | ------------- | ----- |
-| SI-1 | Decoupling caps close to the IC power pin | REV (Lukas H., 2026-12), DS | In PR | W-SYNTH-PLACE-003 (PR 577); [E-SYNTH-SCHEM-003](diagnostics/E-SYNTH-SCHEM-003.md), [E-SYNTH-POWER-001](diagnostics/E-SYNTH-POWER-001.md), [E-SYNTH-POWER-006](diagnostics/E-SYNTH-POWER-006.md) | Schematic rules (presence, value) are Covered. Placement distance moves to 3 mm pad-to-pad in PR 577; noisy on dense boards. |
-| SI-2 | Keep digital signals out of the analog area | REV (Lukas H.) | In PR | W-SYNTH-DRC-026 and inter-group link crossings (PR 577) | Placement only; says nothing about routed copper. [E-SYNTH-ANALOG-001](diagnostics/E-SYNTH-ANALOG-001.md) is the schematic pin-level check. |
-| SI-3 | Isolation between RF channels | REV (Lukas H.) | Missing | none | PR 577 separation applies only if both channels are classified Noisy/Sensitive. No channel-to-channel rule or shield/keepout check. |
-| SI-4 | Signal must not cross a gap or split in its reference plane | REV (Lukas H.), BOOK | Covered | [W-SYNTH-DRC-029](diagnostics/W-SYNTH-DRC-029.md) | [E-SYNTH-POWER-017](diagnostics/E-SYNTH-POWER-017.md) is the schematic-level ground-domain version. The routed check reads zone fills on declared plane layers and reports runs of 0.30 mm or more; a shorter run is treated as the pour's clearance around a via or pad. A pour whose net is not ground or an inferred rail is not a reference plane (noted, not measured). |
+| SI-1 | Decoupling caps close to the IC power pin | DS | In PR | W-SYNTH-PLACE-003 (PR 577); [E-SYNTH-SCHEM-003](diagnostics/E-SYNTH-SCHEM-003.md), [E-SYNTH-POWER-001](diagnostics/E-SYNTH-POWER-001.md), [E-SYNTH-POWER-006](diagnostics/E-SYNTH-POWER-006.md) | Schematic rules (presence, value) are Covered. Placement distance moves to 3 mm pad-to-pad in PR 577, judged only on the capacitors the cluster recogniser binds to an IC. |
+| SI-2 | Keep digital signals out of the analog area | BOOK | In PR | W-SYNTH-DRC-026 and inter-group link crossings (PR 577) | Placement only; says nothing about routed copper. [E-SYNTH-ANALOG-001](diagnostics/E-SYNTH-ANALOG-001.md) is the schematic pin-level check. |
+| SI-3 | Isolation between RF channels | BOOK | Missing | none | PR 577 separation applies only if both channels are classified Noisy/Sensitive. No channel-to-channel rule or shield/keepout check. |
+| SI-4 | Signal must not cross a gap or split in its reference plane | BOOK | Covered | [W-SYNTH-DRC-029](diagnostics/W-SYNTH-DRC-029.md) | [E-SYNTH-POWER-017](diagnostics/E-SYNTH-POWER-017.md) is the schematic-level ground-domain version. The routed check reads zone fills on declared plane layers and reports runs of 0.30 mm or more; a shorter run is treated as the pour's clearance around a via or pad. A pour whose net is not ground or an inferred rail is not a reference plane (noted, not measured). |
 | SI-5 | Return via next to a layer-changing signal via | BOOK | Covered | [W-SYNTH-DRC-016](diagnostics/W-SYNTH-DRC-016.md) | |
-| SI-6 | Prefer differential signalling on fast links; single-ended is more crosstalk-prone | REV (Lukas H.) | Missing | none | A rule would need an interface-speed notion (from the part or the net class). Open question. |
+| SI-6 | Prefer differential signalling on fast links; single-ended is more crosstalk-prone | BOOK | Missing | none | A rule would need an interface-speed notion (from the part or the net class). Open question. |
 | SI-7 | Controlled impedance, with a reference plane | STD, DS | Covered | [E-SYNTH-IMPEDANCE-001](diagnostics/E-SYNTH-IMPEDANCE-001.md), [E-SYNTH-DRC-012](diagnostics/E-SYNTH-DRC-012.md), [E-SYNTH-STACKUP-004](diagnostics/E-SYNTH-STACKUP-004.md) | |
 | SI-8 | Diff-pair skew and matched-bus skew within budget | STD, DS | Covered | [E-SYNTH-DRC-014](diagnostics/E-SYNTH-DRC-014.md), [E-SYNTH-DRC-019](diagnostics/E-SYNTH-DRC-019.md) | |
 | SI-9 | Parallel traces spaced to limit crosstalk | BOOK | Covered | [W-SYNTH-DRC-013](diagnostics/W-SYNTH-DRC-013.md) | |
 | SI-10 | Net length limits per class | DS | Covered | [E-SYNTH-DRC-018](diagnostics/E-SYNTH-DRC-018.md) | |
-| SI-11 | Thermal reliefs off RF ground pads (solid connection) | REV (Lukas H.) | Covered | [W-SYNTH-DRC-030](diagnostics/W-SYNTH-DRC-030.md) | RF role by kind/id (balun, LNA, RF switch, RF filter, antenna, antenna matching); an `rf_feed` pin makes a part sensitive, not RF. Reads zone `connect_pads` (including `thru_hole_only`) and pad `zone_connect`. Known gap: a footprint-level `zone_connect` is not read. |
+| SI-11 | Thermal reliefs off RF ground pads (solid connection) | DS | Covered | [W-SYNTH-DRC-030](diagnostics/W-SYNTH-DRC-030.md) | RF role by kind/id (balun, LNA, RF switch, RF filter, antenna, antenna matching); an `rf_feed` pin makes a part sensitive, not RF. Reads zone `connect_pads` (including `thru_hole_only`) and pad `zone_connect`. Known gap: a footprint-level `zone_connect` is not read. |
 | SI-12 | RF feed has a keepout and a controlled impedance | DS | Covered | [E-SYNTH-RF-001](diagnostics/E-SYNTH-RF-001.md), [E-SYNTH-RF-003](diagnostics/E-SYNTH-RF-003.md) | |
 | SI-13 | Noisy parts away from sensitive parts | BOOK | In PR | W-SYNTH-DRC-026 (PR 577) | Centre-to-centre distance, not courtyard clearance (known gap in the PR). |
 
@@ -73,7 +72,7 @@ filled from the diagnostics index, not from reading the rule's code; confirm bef
 | IF-6 | RS-485 termination switchable, A/B protection | DS, OWN | Partial | [E-SYNTH-RS485-001](diagnostics/E-SYNTH-RS485-001.md) | Jumper and A/B TVS parts deferred (USB-UART board). |
 | IF-7 | Clock inputs have a source; no two sources on one net | DS | Covered | [E-SYNTH-CLOCK-001](diagnostics/E-SYNTH-CLOCK-001.md), [E-SYNTH-CLOCK-002](diagnostics/E-SYNTH-CLOCK-002.md) | |
 | IF-8 | Crystal load caps and trace length | DS | Missing | none | Datasheet-driven; candidate for the datasheet-rules stage. |
-| IF-9 | Board can be programmed / debugged (header or pads reachable) | OWN | Missing | none | Rodney is adding it; build only if he does not. |
+| IF-9 | Board can be programmed / debugged (header or pads reachable) | OWN | Missing | none | |
 
 ## Manufacturing and testing
 
@@ -85,15 +84,15 @@ filled from the diagnostics index, not from reading the rule's code; confirm bef
 | MF-4 | Via geometry above the process floor | FAB | Covered | [E-SYNTH-PROCESS-003](diagnostics/E-SYNTH-PROCESS-003.md) | |
 | MF-5 | Fab offers the required process / stackup | FAB | Covered | [E-SYNTH-PROCESS-002](diagnostics/E-SYNTH-PROCESS-002.md), [E-SYNTH-PROCESS-006](diagnostics/E-SYNTH-PROCESS-006.md) | |
 | MF-6 | Parts in stock and not obsolete | OWN | Partial | [E-SYNTH-COMP-005](diagnostics/E-SYNTH-COMP-005.md), [W-SYNTH-SUPPLY-002](diagnostics/W-SYNTH-SUPPLY-002.md) | Obsolete flag and distributor identity are checked. Live stock and lifecycle at order time: unverified. |
-| MF-7 | Test points reachable (back side, one per key net) | OWN (Rodney, qualification rule) | Missing | none | Today a qualification-review convention, not a rule. |
+| MF-7 | Test points reachable (back side, one per key net) | OWN | Missing | none | Today a qualification-review convention, not a rule. |
 | MF-8 | Fiducials, panelisation, tooling holes | FAB | Missing | none | |
-| MF-9 | Assembly yield feedback from the assembler into rules | REV (Cliff H.) | Missing | none | Long term: each assembly review adds a rule. Needs a partner feed. |
+| MF-9 | Assembly yield feedback from the assembler into rules | OWN | Missing | none | Long term: each assembly review adds a rule. Needs a partner feed. |
 | MF-10 | Thermal reliefs on power pads for hand and reflow soldering | STD | Partial | [W-SYNTH-DRC-030](diagnostics/W-SYNTH-DRC-030.md) | Info note only: a large exposed or power pad solid to a pour with one paste aperture is noted. No rule requires a relief on a power pad. |
 
 ## Adding a row
 
 1. Pick the next number in the section.
-2. Fill Source with the tag and who or what (date for reviews).
+2. Fill Source with the tag and the document or practice it came from.
 3. Status starts at Missing. Search `docs/diagnostics/` and `crates/synth-drc/src` before choosing otherwise.
 4. If you build a rule, change Status in the same PR and link the diagnostic page.
 5. Keep Notes to the gap, not the rationale.
