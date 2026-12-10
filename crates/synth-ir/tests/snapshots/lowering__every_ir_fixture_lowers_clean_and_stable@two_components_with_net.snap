@@ -720,7 +720,7 @@ expression: board
       "part": {
         "id": "atecc608",
         "kind": "secure_element",
-        "description": "Microchip ATECC608 crypto authentication IC, UDFN-8",
+        "description": "Microchip ATECC608 crypto authentication IC, SOIC-8",
         "version": 0,
         "lifecycle": "active",
         "signed_by": [],
@@ -813,7 +813,7 @@ expression: board
             "max_distance_mm": null
           }
         ],
-        "kicad_symbol": "Security:ATECC608A-SSH",
+        "kicad_symbol": "Security:ATECC608A-SSHDA",
         "kicad_footprint": "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
         "footprint_dimensions": {
           "width_mm": 6.9,

@@ -661,7 +661,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_author_part".into(),
-            description: "Write a human/agent-authored `.synth.toml` part into the Tier-2 (per-user) registry after validating it. Accepts a TOML string in `part_toml` (the same format as shipped registry parts) and persists it as `<id>.synth.toml`. Marks `provenance.source = authored`; the part stays unverified until `reviewed_by` is set.".into(),
+            description: "Write a human/agent-authored `.synth.toml` part into the Tier-2 (per-user) registry after validating it. Accepts a TOML string in `part_toml` (the same format as shipped registry parts) and persists it as `<id>.synth.toml`. The part is first qualified against the installed KiCad libraries and refused, with the closest real names, when its kicad_symbol or kicad_footprint does not exist or its pins disagree with them; `qualification` in the result lists what could not be checked. Marks `provenance.source = authored`; the part stays unverified until `reviewed_by` is set.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -6854,6 +6854,7 @@ fn execute_author_part(args: &Value, _default_registry: Option<&Path>) -> Result
         .map_err(|e| refusal(Some("part_toml"), format!("invalid part TOML: {e}")))?;
 
     let user_dir = resolve_user_registry(args).map_err(|e| refusal(Some("user_registry"), e))?;
+    let qualification = qualify_authored(&part, &user_dir)?;
     let path = user_dir.join(&filename);
 
     let mut outcome = Outcome::new();
@@ -6878,7 +6879,56 @@ fn execute_author_part(args: &Value, _default_registry: Option<&Path>) -> Result
         "part_id": part.id.as_str(),
         "path": path.display().to_string(),
         "pin_count": part.pins.len(),
+        "qualification": qualification,
         "outcome": outcome.finish().to_value()
+    }))
+}
+
+/// Qualify a part about to be authored against the installed KiCad libraries,
+/// the user's own footprints included, and refuse it when it disagrees with
+/// them: a symbol or footprint KiCad does not have, a pin on no pad, a pin
+/// name on the wrong symbol pad. A part written from memory goes wrong in
+/// exactly these ways, and every later board that used it would carry the
+/// mistake to the fab.
+///
+/// Who reviewed the part (`008`, `015`) is not judged here: an authored part
+/// is unreviewed by design, and `--allow-unverified-parts` is that gate.
+/// What could not be checked, because a library is not installed, is
+/// returned rather than refused, so the caller knows the part is unproven.
+fn qualify_authored(part: &synth_registry::Part, user_dir: &Path) -> Result<Value, String> {
+    synth_layout::kicad_footprint_loader::register_user_footprint_dir(user_dir.join("footprints"));
+    let facts = synth_layout::qualify_facts::InstalledKicad;
+    let q = synth_registry::qualify_part(part, &facts, &facts);
+    let wrong: Vec<String> = q
+        .blocking_findings()
+        .filter(|f| !matches!(f.code.as_str(), "E-SYNTH-QUAL-008" | "E-SYNTH-QUAL-015"))
+        .map(|f| {
+            format!(
+                "{}: {}; expected {}; found {}",
+                f.code, f.message, f.expected, f.found
+            )
+        })
+        .collect();
+    if !wrong.is_empty() {
+        return Err(refusal(
+            Some("part_toml"),
+            format!(
+                "the part disagrees with the KiCad libraries, so it was not written. {}. \
+                 Correct the part from its datasheet and the names the library has, then author it again.",
+                wrong.join(". ")
+            ),
+        ));
+    }
+    Ok(serde_json::json!({
+        "status": if q.unknown_checks().next().is_some() { "unproven" } else { "checked" },
+        "unknown": q
+            .unknown_checks()
+            .map(|c| serde_json::json!({ "check": c.name, "reason": c.unknown_reason }))
+            .collect::<Vec<_>>(),
+        "review": q
+            .review_findings()
+            .map(|f| serde_json::json!({ "code": f.code, "message": f.message, "found": f.found }))
+            .collect::<Vec<_>>(),
     }))
 }
 
@@ -7140,12 +7190,9 @@ name = "2"
 number = "2"
 electrical_type = "passive"
 "#;
-        call_tool(
-            "synth_author_part",
-            &json!({ "part_toml": toml_src, "user_registry": reg.to_str().unwrap() }),
-            None,
-        )
-        .expect("author_part");
+        // Written straight into the registry: `synth_author_part` refuses a
+        // part like this one wherever the library is installed.
+        std::fs::write(reg.join("no_such_footprint_res.synth.toml"), toml_src).unwrap();
         let source = r#"board "nofp_export" {
   layers 2
   component R1: resistor "no_such_footprint_res" value "10k"
@@ -7236,7 +7283,7 @@ electrical_type = "input"
     fn author_part_keeps_the_dimensions_the_author_gave() {
         let dir = scratch("author_dims_kept");
         let src = format!(
-            "id = \"dims_kept\"\nkind = \"transistor\"\nkicad_footprint = \"No_Such_Library:Nothing\"\n\n[footprint_dimensions]\nwidth_mm = 2.0\nheight_mm = 1.5\n{ONE_PIN}"
+            "id = \"dims_kept\"\nkind = \"transistor\"\n\n[footprint_dimensions]\nwidth_mm = 2.0\nheight_mm = 1.5\n{ONE_PIN}"
         );
         let res = authored(&dir, &src).expect("the author's table is enough");
         assert_eq!(res["status"], "authored");
@@ -7270,6 +7317,69 @@ electrical_type = "input"
         let why = authored(&dir, &src).expect_err("nothing to measure");
         assert!(why.contains("[footprint_dimensions]"), "{why}");
         assert!(!dir.join("dims_none.synth.toml").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Whether this process can see KiCad's footprint library; the tests
+    /// that need it say so and pass without it, as the qualifier reports
+    /// `unknown` then.
+    fn kicad_footprints_installed() -> bool {
+        synth_layout::kicad_footprint_loader::footprint_lookup("Resistor_SMD:R_0603_1608Metric")
+            .is_some()
+    }
+
+    /// A footprint name KiCad does not have is the commonest part made up
+    /// from memory; it is refused with the real names, and nothing is written.
+    #[test]
+    fn author_part_refuses_a_footprint_kicad_does_not_have_and_names_the_real_one() {
+        if !kicad_footprints_installed() {
+            eprintln!("skipped: KiCad's footprint library is not installed");
+            return;
+        }
+        let dir = scratch("author_missing_footprint");
+        let src = "id = \"made_up_res\"\nkind = \"resistor\"\nkicad_footprint = \"Resistor_SMD:R_0603\"\n\n[footprint_dimensions]\nwidth_mm = 1.6\nheight_mm = 0.8\n\n[[pins]]\nname = \"1\"\nnumber = \"1\"\nelectrical_type = \"passive\"\n\n[[pins]]\nname = \"2\"\nnumber = \"2\"\nelectrical_type = \"passive\"\n";
+        let why = authored(&dir, src).expect_err("a footprint KiCad does not ship");
+        assert!(why.contains("E-SYNTH-QUAL-018"), "{why}");
+        assert!(why.contains("Resistor_SMD:R_0603_1608Metric"), "{why}");
+        assert!(!dir.join("made_up_res.synth.toml").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A pin on a pad the footprint does not have is refused the same way.
+    #[test]
+    fn author_part_refuses_a_pin_the_footprint_does_not_have() {
+        if !kicad_footprints_installed() {
+            eprintln!("skipped: KiCad's footprint library is not installed");
+            return;
+        }
+        let dir = scratch("author_missing_pad");
+        let src = "id = \"three_pin_res\"\nkind = \"resistor\"\nkicad_footprint = \"Resistor_SMD:R_0603_1608Metric\"\n\n[[pins]]\nname = \"1\"\nnumber = \"1\"\nelectrical_type = \"passive\"\n\n[[pins]]\nname = \"2\"\nnumber = \"2\"\nelectrical_type = \"passive\"\n\n[[pins]]\nname = \"3\"\nnumber = \"3\"\nelectrical_type = \"passive\"\n";
+        let why = authored(&dir, src).expect_err("pad 3 is not there");
+        assert!(why.contains("E-SYNTH-QUAL-001"), "{why}");
+        assert!(!dir.join("three_pin_res.synth.toml").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A part that agrees with the library is written, and the result says it
+    /// was checked; no reviewer is needed to author it.
+    #[test]
+    fn author_part_writes_a_part_that_agrees_with_the_library() {
+        if !kicad_footprints_installed() {
+            eprintln!("skipped: KiCad's footprint library is not installed");
+            return;
+        }
+        let dir = scratch("author_agrees");
+        let src = "id = \"good_res\"\nkind = \"resistor\"\nkicad_footprint = \"Resistor_SMD:R_0603_1608Metric\"\n\n[[pins]]\nname = \"1\"\nnumber = \"1\"\nelectrical_type = \"passive\"\n\n[[pins]]\nname = \"2\"\nnumber = \"2\"\nelectrical_type = \"passive\"\n";
+        let res = authored(&dir, src).expect("it agrees with the footprint");
+        assert_eq!(res["status"], "authored");
+        assert!(
+            res["qualification"]["unknown"]
+                .as_array()
+                .unwrap()
+                .is_empty(),
+            "{res}"
+        );
+        assert!(dir.join("good_res.synth.toml").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

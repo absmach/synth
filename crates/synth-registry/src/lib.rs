@@ -24,7 +24,7 @@
 
 mod capability;
 mod kicad_pin_check;
-pub use kicad_pin_check::{kicad_pin_names, kicad_pin_numbers};
+pub use kicad_pin_check::{kicad_pin_names, kicad_pin_numbers, kicad_symbol_lookup};
 mod loader;
 mod part;
 pub mod qualify;
@@ -56,8 +56,9 @@ pub use footprint_svg::{
 };
 pub use overlay::{part_to_toml, quoted};
 pub use qualify::{
-    Check, CheckStatus, Finding, FindingLevel, FootprintFacts, PadFacts, PadSide,
-    PartQualification, QualificationReport, SymbolFacts, qualify_part, qualify_registry,
+    Check, CheckStatus, Finding, FindingLevel, FootprintFacts, NameLookup, PadFacts, PadSide,
+    PartQualification, QualificationReport, SymbolFacts, nearest_names, qualify_part,
+    qualify_registry,
 };
 pub use registry::Registry;
 pub use vector_search::{VectorSearchIndex, VectorSearchResult};
