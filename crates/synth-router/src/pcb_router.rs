@@ -281,6 +281,31 @@ pub fn route(request: &RouteRequest) -> Result<Candidate, RouterFailure> {
 
     let config_path = work.join(CONFIG_NAME);
     let out_dir = work.join("route-out");
+    // The work directory persists across runs on this board, and the
+    // routed board's existence below is treated as proof this invocation
+    // produced it: clear the engine's output folder first so a stale
+    // `routed.kicad_pcb` (or stale `assign.json`) from an earlier run can
+    // never be copied and validated as this run's result.
+    if out_dir.exists() {
+        std::fs::remove_dir_all(&out_dir).map_err(|error| {
+            RouterFailure::io(
+                engine,
+                format!(
+                    "could not clear the previous pcb-router output at {}: {error}",
+                    out_dir.display()
+                ),
+            )
+        })?;
+    }
+    std::fs::create_dir_all(&out_dir).map_err(|error| {
+        RouterFailure::io(
+            engine,
+            format!(
+                "could not create the pcb-router output directory {}: {error}",
+                out_dir.display()
+            ),
+        )
+    })?;
     let (via_diameter_mm, via_drill_mm) = via_mm(request);
     let mut log = String::new();
     // One deadline across both subprocesses: planning time comes out of

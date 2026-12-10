@@ -728,6 +728,13 @@ fn a_trouting_run_that_writes_no_board_is_a_failure_not_routed() {
 fn pcb_router_stub(scratch: &Scratch, mode: &str) -> PathBuf {
     let run_body = match mode {
         "plan_fails" => "exit 3\n".to_string(),
+        "silent" => String::new(),
+        "routed_no_assign" => format!(
+            "OUT=$(sed -n 's/.*\"out\": \"\\([^\"]*\\)\".*/\\1/p' \"$2\" | head -1)\n\
+             mkdir -p \"$OUT\"\n\
+             cat > \"$OUT/routed.kicad_pcb\" <<'STUB_BOARD_EOF'\n{}\nSTUB_BOARD_EOF\n",
+            ROUTED_BOARD.trim_end()
+        ),
         "swapped" => format!(
             "OUT=$(sed -n 's/.*\"out\": \"\\([^\"]*\\)\".*/\\1/p' \"$2\" | head -1)\n\
              mkdir -p \"$OUT\"\n\
@@ -841,6 +848,65 @@ fn a_failing_pcb_router_plan_is_a_failure_not_routed() {
     let failure = report.failure.expect("a failed plan is a failure");
     assert_eq!(failure.reason, synth_router::RouterFailureReason::Crashed);
     assert_board(&scratch.file("demo.kicad_pcb"), PARTIAL_BOARD);
+}
+
+/// Seed a previous run's pcb-router output (routed board + a swapped
+/// assign map) into the persistent work directory, as a re-run on the
+/// same board would find it.
+fn seed_stale_pcb_router_output(request: &RouteRequest) {
+    let out = request.work_dir().join("route-out");
+    std::fs::create_dir_all(&out).expect("seed dir");
+    std::fs::write(out.join("routed.kicad_pcb"), ROUTED_BOARD).expect("seed board");
+    std::fs::write(out.join("assign.json"), r#"{"U1":{"1":"2"}}"#).expect("seed assign");
+}
+
+#[test]
+fn a_silent_pcb_router_run_never_accepts_the_previous_runs_board() {
+    // The work directory persists across runs. Without clearing
+    // route-out first, a run that writes nothing would copy and
+    // validate the previous run's routed board as its own result.
+    let scratch = Scratch::new("pcb_router_silent");
+    let tools = pcb_router_tools(&scratch, "silent");
+    let request = request_for_engine(&scratch, RouterEngine::PcbRouter, tools);
+    seed_stale_pcb_router_output(&request);
+
+    let report = synth_router::route(&request);
+
+    assert_eq!(report.engine, RouterEngine::PcbRouter);
+    assert_ne!(report.state, RouteState::Routed);
+    let failure = report.failure.expect("a silent run with only stale output");
+    assert_eq!(failure.reason, synth_router::RouterFailureReason::NoOutput);
+    assert_board(&scratch.file("demo.kicad_pcb"), PARTIAL_BOARD);
+    assert!(
+        !scratch.file("demo.pcbrouter.kicad_pcb").exists(),
+        "the stale candidate must not be installed or left as this run's output"
+    );
+}
+
+#[test]
+fn a_stale_swapped_assign_does_not_block_a_clean_pcb_router_run() {
+    // The stale assign.json is cleared with the rest of route-out, so a
+    // run that writes a board (and no assign map) is judged on its own
+    // output, not refused for the previous run's swaps.
+    let scratch = Scratch::new("pcb_router_stale_assign");
+    let tools = pcb_router_tools(&scratch, "routed_no_assign");
+    let request = request_for_engine(&scratch, RouterEngine::PcbRouter, tools);
+    seed_stale_pcb_router_output(&request);
+
+    let report = synth_router::route(&request);
+
+    assert_eq!(report.engine, RouterEngine::PcbRouter);
+    assert!(
+        report.failure.is_none(),
+        "stale assign.json must not fail this run: {:?}",
+        report.failure
+    );
+    assert_board(&scratch.file("demo.kicad_pcb"), ROUTED_BOARD);
+    if kicad_cli_available() {
+        assert_eq!(report.state, RouteState::Routed, "{:?}", report.validation);
+    } else {
+        assert_eq!(report.state, RouteState::ReviewRequired);
+    }
 }
 
 #[test]
