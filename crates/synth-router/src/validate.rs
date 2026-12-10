@@ -144,6 +144,22 @@ pub struct ConnectivityReport {
     /// Advisory: geometry alone cannot say whether the split matters.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub plane_splits: Vec<String>,
+    /// The poured plane copper itself, per net and layer, so a reader of
+    /// [`Self::plane_splits`] can see the pour exists and how much of it there
+    /// is. Without it, a list of tracks over gaps reads as "there is no pour".
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reference_planes: Vec<PlaneCoverage>,
+}
+
+/// How much copper one plane net poured on one layer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PlaneCoverage {
+    /// The plane's net, e.g. `GND`.
+    pub net: String,
+    /// The copper layer, e.g. `B.Cu`.
+    pub layer: String,
+    /// Filled copper area, in square millimetres, from the zone fill.
+    pub filled_mm2: f64,
 }
 
 impl ConnectivityReport {
@@ -632,7 +648,51 @@ pub fn check_connectivity(board: &PcbBoard, policy: &FabricationPolicy) -> Conne
     report.open.sort_by(|a, b| a.net.cmp(&b.net));
     apply_policy_findings(board, policy, &mut report);
     report.plane_splits = check_plane_splits(board);
+    report.reference_planes = plane_coverage(board);
     report
+}
+
+/// The filled area of every plane pour, per net and layer, largest first
+/// within a net. Empty on a board whose zones have not been filled.
+#[must_use]
+pub fn plane_coverage(board: &PcbBoard) -> Vec<PlaneCoverage> {
+    let mut area: BTreeMap<(String, String), f64> = BTreeMap::new();
+    for zone in &board.zones {
+        let Some(net) = zone
+            .net_name
+            .clone()
+            .filter(|name| !name.is_empty())
+            .or_else(|| zone.net.and_then(|code| board.nets.get(&code).cloned()))
+        else {
+            continue;
+        };
+        for (layer, polygons) in &zone.fills {
+            let filled: f64 = polygons.iter().map(|p| polygon_area_mm2(p)).sum();
+            *area.entry((net.clone(), layer.clone())).or_default() += filled;
+        }
+    }
+    area.into_iter()
+        .filter(|(_, mm2)| *mm2 > 0.0)
+        .map(|((net, layer), filled_mm2)| PlaneCoverage {
+            net,
+            layer,
+            filled_mm2: (filled_mm2 * 10.0).round() / 10.0,
+        })
+        .collect()
+}
+
+/// Area of a simple polygon in square millimetres (shoelace). KiCad writes a
+/// fill with holes as one fractured outline, so this is the poured area.
+fn polygon_area_mm2(points: &[Point]) -> f64 {
+    if points.len() < 3 {
+        return 0.0;
+    }
+    let twice: f64 = points
+        .iter()
+        .zip(points.iter().cycle().skip(1))
+        .map(|(a, b)| a.x_mm() * b.y_mm() - b.x_mm() * a.y_mm())
+        .sum();
+    (twice / 2.0).abs()
 }
 
 /// Record the per-feature policy findings: via-in-pad, drill, annular ring
@@ -796,12 +856,16 @@ pub fn check_plane_splits(board: &PcbBoard) -> Vec<String> {
             })
         });
         if let Some(uncovered) = uncovered {
+            // Say the pour is there and the track crosses a gap in it: "no
+            // plane copper under it" reads as "the board has no pour" to an
+            // agent summarising the report, which is not what this found.
             out.push(format!(
-                "net {} track on {} at ({:.2}, {:.2}) mm has no reference plane copper under it",
+                "net {} track on {} at ({:.2}, {:.2}) mm crosses a gap in the plane pour on {}",
                 net_name.unwrap_or("<unnamed>"),
                 segment.layer,
                 uncovered.x_mm(),
                 uncovered.y_mm(),
+                adjacent.join(" and "),
             ));
         }
     }
@@ -2174,6 +2238,24 @@ mod tests {
         );
         let splits = check_plane_splits(&board);
         assert_eq!(splits.len(), 1, "{splits:?}");
+        assert!(
+            splits[0].contains("crosses a gap in the plane pour on In1.Cu"),
+            "the finding names the pour it crosses, so it is not read as no pour: {splits:?}"
+        );
+    }
+
+    /// The report lists the pour itself, so a reader of the gap findings can
+    /// see the board has one and how large it is.
+    #[test]
+    fn the_report_lists_each_plane_pour_and_its_area() {
+        let board = board_with_track(
+            r#"(segment (start 20 5) (end 21 5) (width 0.25) (layer "F.Cu") (net 1))"#,
+        );
+        let planes = plane_coverage(&board);
+        assert_eq!(planes.len(), 1, "{planes:?}");
+        assert_eq!(planes[0].net, "GND");
+        assert_eq!(planes[0].layer, "In1.Cu");
+        assert!((planes[0].filled_mm2 - 100.0).abs() < 1e-6, "{planes:?}");
     }
 
     #[test]

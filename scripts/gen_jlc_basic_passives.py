@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Generate crates/synth-ir/src/jlc_basic_passives.rs from JLCPCB's parts API.
+
+Every row is a JLCPCB *basic* part ("base" library) whose package, value and
+part type were read back from JLCPCB itself; nothing is typed in by hand. A
+value JLCPCB has no basic part for is left out, so the compiler leaves that
+line without an LCSC number rather than guess one.
+
+Run from the repository root:  python3 scripts/gen_jlc_basic_passives.py
+"""
+
+import datetime
+import json
+import re
+import sys
+import time
+import urllib.request
+
+ENDPOINT = (
+    "https://jlcpcb.com/api/overseas-pcb-order/v1/shoppingCart/smtGood/"
+    "selectSmtComponentList/v2"
+)
+OUT = "crates/synth-ir/src/jlc_basic_passives.rs"
+PACKAGES = ["0402", "0603", "0805", "1206"]
+RESISTORS = [
+    "0Ω", "10Ω", "22Ω", "33Ω", "47Ω", "49.9Ω", "51Ω", "68Ω", "100Ω", "120Ω",
+    "150Ω", "200Ω", "220Ω", "270Ω", "330Ω", "390Ω", "470Ω", "510Ω", "680Ω",
+    "1kΩ", "1.5kΩ", "2kΩ", "2.2kΩ", "2.7kΩ", "3.3kΩ", "4.7kΩ", "5.1kΩ",
+    "6.8kΩ", "10kΩ", "15kΩ", "20kΩ", "22kΩ", "33kΩ", "47kΩ", "49.9kΩ",
+    "51kΩ", "68kΩ", "100kΩ", "220kΩ", "470kΩ", "1MΩ",
+]
+CAPACITORS = [
+    "10pF", "15pF", "18pF", "20pF", "22pF", "33pF", "47pF", "100pF", "220pF",
+    "470pF", "1nF", "2.2nF", "4.7nF", "10nF", "22nF", "47nF", "100nF",
+    "220nF", "470nF", "1uF", "2.2uF", "4.7uF", "10uF", "22uF", "47uF",
+]
+SI = {"p": 1e-12, "n": 1e-9, "u": 1e-6, "µ": 1e-6, "m": 1e-3, "k": 1e3, "M": 1e6, "": 1.0}
+
+
+def query(keyword):
+    body = json.dumps({
+        "currentPage": 1, "pageSize": 25, "keyword": keyword,
+        "componentLibraryType": "base", "preferredComponentFlag": False,
+        "stockFlag": None, "stockSort": None, "firstSortName": None,
+        "secondSortName": None, "componentBrandList": [],
+        "componentSpecificationList": [], "componentAttributeList": [],
+        "searchSource": "search",
+    }).encode()
+    req = urllib.request.Request(ENDPOINT, data=body, headers={
+        "Content-Type": "application/json",
+        "Referer": "https://jlcpcb.com/parts/basic_parts",
+        "User-Agent": "Synth-EDA/0.0.1 (supply-chain-query)",
+    })
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                data = json.load(resp).get("data") or {}
+            return (data.get("componentPageInfo") or {}).get("list") or []
+        except Exception as err:  # network hiccup: back off and retry
+            if attempt == 3:
+                raise
+            print(f"  retry {keyword!r}: {err}", file=sys.stderr)
+            time.sleep(2 * (attempt + 1))
+    return []
+
+
+def parse(text, unit):
+    """'4.7kΩ' -> 4700.0, '100nF' -> 1e-7, from a value with its unit."""
+    m = re.fullmatch(r"([0-9.]+)([pnuµmkM]?)" + unit, text)
+    return float(m.group(1)) * SI[m.group(2)] if m else None
+
+
+def describe_value(describe, unit):
+    for token in describe.replace(",", " ").split():
+        value = parse(token, unit)
+        if value is not None:
+            return value
+    return None
+
+
+def same(a, b):
+    return a == b == 0 or (a and b and abs(a - b) / max(a, b) < 1e-9)
+
+
+def collect(kind, values, unit, type_word):
+    rows = []
+    for package in PACKAGES:
+        for value in values:
+            want = parse(value, unit)
+            seen = set()
+            for c in query(f"{package} {value}"):
+                describe = c.get("describe") or ""
+                code = c.get("componentCode")
+                if (
+                    c.get("componentLibraryType") != "base"
+                    or c.get("componentSpecificationEn") != package
+                    or type_word not in describe
+                    or code in seen
+                ):
+                    continue
+                got = describe_value(describe, unit)
+                if got is None or not same(got, want):
+                    continue
+                seen.add(code)
+                volts = re.search(r"(\d+(?:\.\d+)?)V\b", describe)
+                dielectric = re.search(r"\b(C0G|NP0|X7R|X5R|X6S|X7S|Y5V)\b", describe)
+                rows.append({
+                    "kind": kind, "package": package, "value": want,
+                    "lcsc": code, "mpn": c.get("componentModelEn") or "",
+                    "volts": float(volts.group(1)) if volts else 0.0,
+                    "dielectric": dielectric.group(1) if dielectric else "",
+                    "label": value,
+                })
+            time.sleep(0.3)
+        print(f"{kind} {package}: {sum(r['package'] == package for r in rows)} rows", file=sys.stderr)
+    return rows
+
+
+def main():
+    rows = collect("resistor", RESISTORS, "Ω", "Chip Resistor")
+    rows += collect("capacitor", CAPACITORS, "F", "Multilayer Ceramic Capacitors")
+    today = datetime.date.today().isoformat()
+    lines = [
+        "// SPDX-License-Identifier: Apache-2.0",
+        "",
+        "//! JLCPCB basic parts for generic resistors and MLCCs.",
+        "//!",
+        f"//! Generated by `scripts/gen_jlc_basic_passives.py` on {today} from",
+        "//! JLCPCB's parts API: every row's package, value and type were read back",
+        "//! from JLCPCB. Do not edit by hand; re-run the script.",
+        "",
+        "#![allow(clippy::unreadable_literal)]",
+        "",
+        "use crate::basic_parts::BasicPart;",
+        "",
+        "pub const CHECKED_ON: &str = " + json.dumps(today) + ";",
+        "",
+        "pub(crate) const BASIC_PASSIVES: &[BasicPart] = &[",
+    ]
+    for r in rows:
+        lines.append(
+            "    BasicPart {{ kind: {kind}, package: {package}, value: {value:e}, lcsc: {lcsc}, "
+            "mpn: {mpn}, volts: {volts!r}, dielectric: {dielectric} }}, // {label}".format(
+                kind=json.dumps(r["kind"]), package=json.dumps(r["package"]),
+                value=r["value"], lcsc=json.dumps(r["lcsc"]), mpn=json.dumps(r["mpn"]),
+                volts=r["volts"], dielectric=json.dumps(r["dielectric"]), label=r["label"],
+            )
+        )
+    lines.append("];")
+    with open(OUT, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    print(f"wrote {len(rows)} rows to {OUT}", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    main()

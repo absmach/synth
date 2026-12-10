@@ -89,8 +89,8 @@ expression: board
         "lifecycle": "active",
         "signed_by": [],
         "substitutes": [],
-        "mpn": null,
-        "lcsc_pn": null,
+        "mpn": "0603WAF1002T5E",
+        "lcsc_pn": "C25804",
         "pins": [
           {
             "name": "p1",
@@ -155,8 +155,8 @@ expression: board
         "lifecycle": "active",
         "signed_by": [],
         "substitutes": [],
-        "mpn": null,
-        "lcsc_pn": null,
+        "mpn": "0603WAF4701T5E",
+        "lcsc_pn": "C23162",
         "pins": [
           {
             "name": "p1",
@@ -221,8 +221,8 @@ expression: board
         "lifecycle": "active",
         "signed_by": [],
         "substitutes": [],
-        "mpn": null,
-        "lcsc_pn": null,
+        "mpn": "0603WAF2202T5E",
+        "lcsc_pn": "C31850",
         "pins": [
           {
             "name": "p1",
@@ -287,8 +287,8 @@ expression: board
         "lifecycle": "active",
         "signed_by": [],
         "substitutes": [],
-        "mpn": null,
-        "lcsc_pn": null,
+        "mpn": "0603WAF4701T5E",
+        "lcsc_pn": "C23162",
         "pins": [
           {
             "name": "p1",
