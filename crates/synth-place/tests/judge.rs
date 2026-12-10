@@ -8,9 +8,9 @@
 
 use std::path::{Path, PathBuf};
 
-use synth_geometry::Rect;
+use synth_geometry::{Layer, Point, Rect, Rotation, mm_to_nm};
 use synth_ir::Board;
-use synth_place::{PlacementJudgement, judge};
+use synth_place::{ComponentPlacement, Placement, PlacementJudgement, judge};
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -23,8 +23,12 @@ fn workspace_root() -> PathBuf {
 fn load_board(relative: &str) -> Board {
     let path = workspace_root().join(relative);
     let source = std::fs::read_to_string(&path).expect("read fixture");
-    let file = path.display().to_string();
-    let parse = synth_parser::parse(&source, file.clone());
+    board_from_source(&source, &path.display().to_string())
+}
+
+fn board_from_source(source: &str, file: &str) -> Board {
+    let file = file.to_string();
+    let parse = synth_parser::parse(source, file.clone());
     let ast = parse.ast.as_ref().expect("parse ok");
     let registry_dir = workspace_root().join("registry").join("parts");
     let registry = synth_registry::load_dir(&registry_dir).expect("registry loads");
@@ -136,6 +140,12 @@ fn judge_reports_the_round_numbers_without_moving_the_placement() {
             "overlaps",
             "outside_outline",
             "hole_corner",
+            "noise_separation",
+            "thermal_separation",
+            "stress_clearance",
+            "link_crossings",
+            "hs_connector_reach",
+            "orientation_spread",
         ]
     );
     for row in &first.metrics {
@@ -396,4 +406,47 @@ fn a_usb_connector_off_the_edge_midpoint_fails() {
     assert!(row.measured >= 5.0, "usb offset {}", row.measured);
     assert!(row.failures >= 1);
     assert!(!report.passed);
+}
+
+#[test]
+fn noise_separation_measures_a_buck_two_mm_from_an_opamp_in_another_group() {
+    let board = board_from_source(
+        r#"board "separation" { layers 2
+            group "POWER" {
+                component U1: regulator "lmr38010"
+            }
+            group "AFE" {
+                component U2: opamp "tl072_dual"
+            }
+        }"#,
+        "separation.synth",
+    );
+    let id = |refdes: &str| {
+        board
+            .components
+            .iter()
+            .find(|component| component.refdes == refdes)
+            .expect("component")
+            .id
+    };
+    let placed = |id, x_mm: f64| ComponentPlacement {
+        id,
+        center: Point::new(mm_to_nm(x_mm), mm_to_nm(10.0)),
+        rotation: Rotation::Zero,
+        layer: Layer::Top,
+    };
+    let placement = Placement {
+        board_outline: Rect::new(Point::new(0, 0), Point::new(mm_to_nm(40.0), mm_to_nm(40.0))),
+        components: vec![placed(id("U1"), 10.0), placed(id("U2"), 12.0)],
+    };
+    let before = placement.clone();
+
+    let report = judge(&board, &placement);
+    let row = metric(&report, "noise_separation");
+
+    assert_eq!(row.measured, 2.0, "{report:?}");
+    assert_eq!(row.failures, 0);
+    assert_eq!(row.limit, None);
+    assert_eq!(row.score, None);
+    assert_eq!(placement, before, "the judge must not move the placement");
 }

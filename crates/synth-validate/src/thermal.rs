@@ -122,25 +122,12 @@ impl ErcRule for ComponentThermalRule {
 }
 
 /// Whether `max_current_ma` is a budget this part spends on a rail rather
-/// than a draw it consumes. Mirrors `PowerBudgetRule`'s classification.
+/// than a draw it consumes.
 fn supplies_a_rail(component: &synth_ir::Component) -> bool {
-    let Some(part) = component.part.as_ref() else {
-        return false;
-    };
-    let Some(operating) = part.operating_conditions.as_ref() else {
-        return false;
-    };
-    if operating.max_current_ma.is_none() {
-        return false;
-    }
-    if let Some(budget) = operating.power_budget
-        && !budget
-    {
-        return false;
-    }
-    part.pins
-        .iter()
-        .any(|p| p.electrical_type == synth_registry::ElectricalType::PowerOutput)
+    component
+        .part
+        .as_ref()
+        .is_some_and(synth_registry::Part::supplies_a_rail)
 }
 
 /// The net carrying a pin of `component` with the given electrical role.

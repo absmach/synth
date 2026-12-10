@@ -104,6 +104,8 @@ use synth_geometry::{Layer, Point, Rect, Rotation, mm_to_nm};
 use synth_ir::{Board, ComponentId, PinId};
 use thiserror::Error;
 
+pub mod flow;
+pub mod roles;
 mod routability;
 mod stage_trace;
 pub use board_estimate::{BoardEstimate, estimate_board_size};
@@ -10078,6 +10080,20 @@ pub fn describe_placement(board: &Board, placement: &Placement) -> PlacementDesc
         findings: visual_findings,
         recommended_actions,
     };
+
+    functional_warnings.extend(
+        crate::roles::role_warnings(board, placement)
+            .into_iter()
+            .map(|warning| format!("{}: {}", warning.code, warning.message)),
+    );
+    functional_warnings.extend(crate::flow::measure(board, placement).warnings);
+    let orientation_outliers = crate::judge::orientation_outliers(board, placement);
+    if orientation_outliers > 0 {
+        functional_warnings.push(format!(
+            "{orientation_outliers} part(s) are rotated away from their group's \
+             majority orientation"
+        ));
+    }
 
     let courtyard_area_mm2: f64 = placement
         .components
