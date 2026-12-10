@@ -15,7 +15,7 @@ virtualenvs layered over a KiCad-capable interpreter. Idempotent, so it is
 safe to re-run.
 
 ```bash
-scripts/setup-routing-engines.sh                 # all five engines
+scripts/setup-routing-engines.sh                 # all six engines
 scripts/setup-routing-engines.sh --check         # report only, change nothing
 scripts/setup-routing-engines.sh --fastroute-only
 scripts/setup-routing-engines.sh --oxitrace-only
@@ -40,9 +40,13 @@ checkout has moved off the pin is rebuilt rather than kept. Trouting is
 cloned at its pinned tag into `$XDG_DATA_HOME/synth/trouting/`, the location
 `resolve_trouting_repo` searches.
 
+pcb-router's pinned wheel is installed into
+`$XDG_DATA_HOME/synth/pcb-router-venv/`, the location `resolve_pcb_router`
+searches before `PATH`.
+
 It prints the `SYNTH_FREEROUTING_JAR`, `SYNTH_FREEROUTING_PYTHON`,
-`KICAD_ROUTING_TOOLS_REPO`, `SYNTH_FASTROUTE_BIN`, `SYNTH_OXITRACE_BIN` and
-`SYNTH_TROUTING_REPO` exports to set; `synth routers` then reports what is
+`KICAD_ROUTING_TOOLS_REPO`, `SYNTH_FASTROUTE_BIN`, `SYNTH_OXITRACE_BIN`,
+`SYNTH_TROUTING_REPO` and `SYNTH_PCB_ROUTER_BIN` exports to set; `synth routers` then reports what is
 usable. See `docs/kicad-workflows.md` and `docs/autorouters.md`.
 
 ---
