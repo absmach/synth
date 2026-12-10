@@ -135,7 +135,20 @@ fn the_cli_and_the_mcp_tool_report_the_same_import() {
         assert_eq!(cli[key], mcp[key], "`{key}` differs between the surfaces");
     }
     assert_eq!(file_names(&cli), file_names(&mcp));
-    assert_eq!(file_names(&cli).len(), 3, "{cli}");
+    // The source, the placement sidecar, the report, and the copper sidecar
+    // (the LED board carries a track).
+    let mut written = file_names(&cli);
+    written.sort();
+    assert_eq!(
+        written,
+        [
+            "led.copper.toml",
+            "led.import-report.json",
+            "led.placement.layout.toml",
+            "led.synth",
+        ],
+        "{cli}"
+    );
     assert!(
         std::fs::read_to_string(cli_out.join("led.synth")).is_ok(),
         "the CLI wrote the source"

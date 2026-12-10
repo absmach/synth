@@ -1921,6 +1921,26 @@ fn legalize_sidecar_overrides(
     placement: &mut Placement,
     sidecar: &synth_layout::sidecar::SidecarLayout,
 ) {
+    // A sidecar the import wrote pins every part to the board it came from.
+    // Its coordinates are the imported board's own — a layout that was
+    // already made and checked — so the parts stay exactly where it says.
+    // Re-slotting one because the current courtyard model dislikes the fit is
+    // how an import silently moves a connector; the export's own DRC and gate
+    // are the verdict on the layout.
+    let transcribed = board.components.iter().all(|component| {
+        sidecar
+            .components
+            .get(&component.refdes)
+            .is_some_and(|entry| {
+                entry.priority == synth_layout::sidecar::OverridePriority::Hard
+                    && entry.relative_to.is_none()
+                    && entry.source == synth_layout::sidecar::OverrideSource::Imported
+            })
+    });
+    if transcribed && !board.components.is_empty() {
+        return;
+    }
+
     let overridden: std::collections::HashSet<ComponentId> = board
         .components
         .iter()

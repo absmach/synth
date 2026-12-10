@@ -281,6 +281,12 @@ impl StagedProject {
         };
         for (extension, source) in extensions.iter().zip(&sources) {
             let dest = board_path.with_extension(extension);
+            // The board being checked is the exported board itself: its
+            // project and rules are already in place, and staging would move
+            // the source out from under the copy.
+            if dest == *source {
+                continue;
+            }
             if exists_or_err(&dest)? {
                 let mut aside = dest.clone().into_os_string();
                 aside.push(".synth-aside");

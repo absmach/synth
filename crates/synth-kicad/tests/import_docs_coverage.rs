@@ -37,7 +37,7 @@ fn every_import_diagnostic_code_has_a_page_and_every_page_has_a_code() {
     let docs_dir = root.join("docs/diagnostics");
 
     let mut emitted = BTreeSet::new();
-    let mut sources = vec![source];
+    let mut sources = vec![source, root.join("crates/synth-kicad/src/copper.rs")];
     sources.extend(
         fs::read_dir(&module_dir)
             .expect("the importer module directory")

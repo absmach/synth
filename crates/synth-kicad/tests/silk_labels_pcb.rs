@@ -172,6 +172,8 @@ fn export_with_placement(source: &str, sidecar_toml: &str, tag: &str) -> String 
         &synth_kicad::Sidecars {
             schematic: None,
             placement: Some(sidecar),
+
+            copper: None,
         },
     )
     .expect("export");
@@ -218,6 +220,8 @@ fn export_with_sidecar(sidecar_toml: &str, tag: &str) -> String {
         &synth_kicad::Sidecars {
             schematic: None,
             placement: Some(sidecar),
+
+            copper: None,
         },
     )
     .expect("export");

@@ -118,6 +118,14 @@ pub fn discover(request: &RouteRequest) -> RouterCapability {
             Some(env!("CARGO_PKG_VERSION").to_string()),
             None,
         ),
+        // Imported copper is not an engine and is never discovered; a
+        // capability query that reaches this is a programming error, but it
+        // must not be reported as an installed engine.
+        RouterEngine::Imported => RouterCapability::unavailable(
+            RouterEngine::Imported,
+            crate::failure::RouterFailureReason::Unsupported,
+            "imported copper is read from the project's copper sidecar, not from an engine",
+        ),
     }
 }
 

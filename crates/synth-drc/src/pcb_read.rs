@@ -872,6 +872,28 @@ pub struct Segment {
     pub start: Point,
     pub end: Point,
     pub width_nm: i64,
+    /// The block exactly as written. Import carries it into the copper
+    /// sidecar, so the export can put the same copper back without
+    /// reconstructing fields this reader does not model.
+    pub source: String,
+}
+
+/// An `(arc …)` track, with its three points kept as written.
+///
+/// `PcbBoard::arc_chords` holds the same arc sampled into straight pieces for
+/// connectivity and length; this is the shape a re-export must write back.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TrackArc {
+    pub net: Option<u32>,
+    pub net_name: Option<String>,
+    /// The layers the arc names — KiCad writes exactly one.
+    pub layers: Vec<String>,
+    pub start: Point,
+    pub mid: Point,
+    pub end: Point,
+    pub width_nm: i64,
+    /// The block exactly as written; see [`Segment::source`].
+    pub source: String,
 }
 
 /// A via.
@@ -884,6 +906,8 @@ pub struct Via {
     pub size_nm: i64,
     pub drill_nm: i64,
     pub layers: Vec<String>,
+    /// The block exactly as written; see [`Segment::source`].
+    pub source: String,
 }
 
 impl std::fmt::Display for Via {
@@ -939,6 +963,8 @@ pub struct Zone {
     pub keepout: BTreeMap<String, String>,
     /// Whether the zone is a rule area (`(keepout …)`), which never pours.
     pub rule_area: bool,
+    /// The block exactly as written; see [`Segment::source`].
+    pub source: String,
 }
 
 /// The board's `(setup (stackup …))`, copper and dielectric layers only.
@@ -975,7 +1001,7 @@ fn parse_stackup(root: &Node) -> Option<Vec<StackupEntry>> {
 }
 
 /// One `(zone …)`, its net resolved, its outlines and keepout read.
-fn parse_zone(zone: &Node) -> Zone {
+fn parse_zone(zone: &Node, source: String) -> Zone {
     // A zone's net is written `(net <code>)`, `(net <code> "<name>")`,
     // or — on a board with no net table, as KiCadRoutingTools writes
     // — `(net "<name>")`. `net_name` is a separate optional child.
@@ -1012,6 +1038,7 @@ fn parse_zone(zone: &Node) -> Zone {
             == Some("not_allowed"),
         keepout: restrictions,
         connect_pads: zone_connect_pads(zone),
+        source,
     }
 }
 
@@ -1186,6 +1213,10 @@ pub struct PcbBoard {
     pub nets: BTreeMap<u32, String>,
     pub footprints: Vec<Footprint>,
     pub segments: Vec<Segment>,
+    /// Every `(arc …)` track with its exact three-point geometry. Kept apart
+    /// from the sampled chords so a re-export writes the arc, not its
+    /// approximation.
+    pub arcs: Vec<TrackArc>,
     /// Each `(arc ...)` track sampled into short chords. Kept apart from
     /// `segments` so connectivity and length keep reading straight tracks only.
     pub arc_chords: Vec<Segment>,
@@ -1237,6 +1268,7 @@ impl PcbBoard {
             nets: BTreeMap::new(),
             footprints: Vec::new(),
             segments: Vec::new(),
+            arcs: Vec::new(),
             arc_chords: Vec::new(),
             vias: Vec::new(),
             zones: Vec::new(),
@@ -1283,28 +1315,38 @@ impl PcbBoard {
         for footprint in root.find_all("footprint") {
             board.footprints.push(parse_footprint(footprint));
         }
-        for (footprint, source) in board.footprints.iter_mut().zip(footprint_blocks(text)) {
+        for (footprint, source) in board
+            .footprints
+            .iter_mut()
+            .zip(top_level_blocks(text, "footprint"))
+        {
             footprint.source = source;
         }
-        for segment in root.find_all("segment") {
-            match parse_segment(segment) {
+        for (segment, source) in root
+            .find_all("segment")
+            .zip(top_level_blocks(text, "segment"))
+        {
+            match parse_segment(segment, source) {
                 Some(parsed) => board.segments.push(parsed),
                 None => board.track_unread += 1,
             }
         }
-        for arc in root.find_all("arc") {
-            match parse_arc_track(arc) {
-                Some(chords) => board.arc_chords.extend(chords),
+        for (arc, source) in root.find_all("arc").zip(top_level_blocks(text, "arc")) {
+            match parse_arc_track(arc, source) {
+                Some((track, chords)) => {
+                    board.arcs.push(track);
+                    board.arc_chords.extend(chords);
+                }
                 None => board.track_unread += 1,
             }
         }
-        for via in root.find_all("via") {
-            if let Some(parsed) = parse_via(via) {
+        for (via, source) in root.find_all("via").zip(top_level_blocks(text, "via")) {
+            if let Some(parsed) = parse_via(via, source) {
                 board.vias.push(parsed);
             }
         }
-        for zone in root.find_all("zone") {
-            board.zones.push(parse_zone(zone));
+        for (zone, source) in root.find_all("zone").zip(top_level_blocks(text, "zone")) {
+            board.zones.push(parse_zone(zone, source));
         }
         for graphic in root.body().iter().filter(|n| {
             matches!(
@@ -1438,6 +1480,11 @@ impl PcbBoard {
         for segment in self.segments.iter_mut().chain(&mut self.arc_chords) {
             if let Some(name) = &segment.net_name {
                 segment.net = codes.get(name).copied();
+            }
+        }
+        for arc in &mut self.arcs {
+            if let Some(name) = &arc.net_name {
+                arc.net = codes.get(name).copied();
             }
         }
         for via in &mut self.vias {
@@ -1868,7 +1915,13 @@ fn footprint_silk(node: &Node, to_board: impl Fn(Point) -> Point + Copy) -> Vec<
 /// A board carries the whole definition of each footprint it uses, which is
 /// what an import copies into the user registry. The node tree keeps no
 /// quoting or spacing, so the copy is taken from the file's own text.
-fn footprint_blocks(text: &str) -> Vec<String> {
+/// The top-level `(<head> …)` blocks of `text`, in file order.
+///
+/// A s-expression node has no span, so a block's exact text is found by
+/// walking the parentheses at depth 1. Only a block at depth 2 (the board's
+/// own children) counts: a `(arc …)` inside a `(pts …)` polygon is not a
+/// track, and a `(segment …)` is only ever a board child.
+fn top_level_blocks(text: &str, head: &str) -> Vec<String> {
     let bytes = text.as_bytes();
     let mut blocks = Vec::new();
     let mut depth = 0_usize;
@@ -1883,7 +1936,7 @@ fn footprint_blocks(text: &str) -> Vec<String> {
                 depth += 1;
                 if depth == 2
                     && start.is_none()
-                    && let Some(rest) = text[i + 1..].strip_prefix("footprint")
+                    && let Some(rest) = text[i + 1..].strip_prefix(head)
                     && rest.starts_with(|c: char| c.is_whitespace())
                 {
                     start = Some(i);
@@ -2108,16 +2161,16 @@ impl From<Point> for (i64, i64) {
     }
 }
 
-fn parse_segment(node: &Node) -> Option<Segment> {
+fn parse_segment(node: &Node, source: String) -> Option<Segment> {
     Some(Segment {
         start: parse_point(node, "start")?,
         end: parse_point(node, "end")?,
-        ..parse_segment_attrs(node)
+        ..parse_segment_attrs(node, source)
     })
 }
 
 /// A track's net, layer and width; the caller supplies the geometry.
-fn parse_segment_attrs(node: &Node) -> Segment {
+fn parse_segment_attrs(node: &Node, source: String) -> Segment {
     Segment {
         net: node.child_i64("net").and_then(|n| u32::try_from(n).ok()),
         net_name: node
@@ -2131,26 +2184,43 @@ fn parse_segment_attrs(node: &Node) -> Segment {
         start: Point::default(),
         end: Point::default(),
         width_nm: node.child_f64("width").map_or(0, mm_to_nm),
+        source,
     }
 }
 
-/// An `(arc (start) (mid) (end) (width) (layer) (net))` track as chords.
-fn parse_arc_track(node: &Node) -> Option<Vec<Segment>> {
-    let template = parse_segment_attrs(node);
-    let points = arc_vertices(node)?;
-    Some(
-        points
-            .windows(2)
-            .map(|w| Segment {
-                start: w[0],
-                end: w[1],
-                ..template.clone()
-            })
-            .collect(),
-    )
+/// An `(arc (start) (mid) (end) (width) (layer) (net))` track: the track
+/// itself and its sampled chords.
+fn parse_arc_track(node: &Node, source: String) -> Option<(TrackArc, Vec<Segment>)> {
+    let template = parse_segment_attrs(node, source.clone());
+    let (start, mid, end) = (
+        parse_point(node, "start")?,
+        parse_point(node, "mid")?,
+        parse_point(node, "end")?,
+    );
+    let chords = arc_vertices(node)?
+        .windows(2)
+        .map(|w| Segment {
+            start: w[0],
+            end: w[1],
+            ..template.clone()
+        })
+        .collect();
+    Some((
+        TrackArc {
+            net: template.net,
+            net_name: template.net_name,
+            layers: node.layer_names(),
+            start,
+            mid,
+            end,
+            width_nm: template.width_nm,
+            source,
+        },
+        chords,
+    ))
 }
 
-fn parse_via(node: &Node) -> Option<Via> {
+fn parse_via(node: &Node, source: String) -> Option<Via> {
     Some(Via {
         net: node.child_i64("net").and_then(|n| u32::try_from(n).ok()),
         net_name: node
@@ -2162,6 +2232,7 @@ fn parse_via(node: &Node) -> Option<Via> {
         size_nm: node.child_f64("size").map_or(0, mm_to_nm),
         drill_nm: node.child_f64("drill").map_or(0, mm_to_nm),
         layers: node.layer_names(),
+        source,
     })
 }
 

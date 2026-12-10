@@ -55,6 +55,10 @@ pub enum RouterEngine {
     /// `route()` for it gets a structured refusal rather than copper from a
     /// surprise engine.
     Internal,
+    /// Copper imported from the board's own `.kicad_pcb` and merged back by
+    /// the copper sidecar. No engine ran; the imported copper is validated by
+    /// the same independent checks a routed candidate faces.
+    Imported,
 }
 
 impl RouterEngine {
@@ -68,6 +72,7 @@ impl RouterEngine {
             Self::Oxitrace => "oxitrace",
             Self::Trouting => "trouting",
             Self::Internal => "internal",
+            Self::Imported => "imported",
         }
     }
 
@@ -85,6 +90,7 @@ impl RouterEngine {
             "oxitrace" | "oxi-trace" | "oxt" => Some(Self::Oxitrace),
             "trouting" => Some(Self::Trouting),
             "internal" | "synth-route" => Some(Self::Internal),
+            "imported" => Some(Self::Imported),
             _ => None,
         }
     }
@@ -103,6 +109,7 @@ impl RouterEngine {
             Self::Oxitrace => "oxitrace",
             Self::Trouting => "trouting",
             Self::Internal => "internal",
+            Self::Imported => "imported",
         }
     }
 

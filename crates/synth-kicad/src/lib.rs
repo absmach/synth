@@ -46,6 +46,7 @@
 
 mod alternates;
 mod bom;
+pub mod copper;
 mod erc_validate;
 mod export;
 mod fab;
