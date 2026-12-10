@@ -34,5 +34,5 @@ Design a 4-layer BLE environment node for JLCPCB, Class B qualification (#365).
 Route with KiCadRoutingTools. Record routing, KiCad DRC (all severities,
 including unconnected items and schematic parity), ERC, the 50 ohm
 calculation, a per-part datasheet review and fabrication evidence honestly in
-`QUALIFICATION.md`; do not claim qualification. File any Synth defect that
+the board's `README.md`; do not claim qualification. File any Synth defect that
 blocks the board as its own fix.

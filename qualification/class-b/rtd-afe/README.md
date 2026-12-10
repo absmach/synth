@@ -5,14 +5,14 @@ Status: design, placement and a FreeRouting route that **re-routes clean on
 settings, regenerated on 2026-12-04, and re-routed in CI by the qualification
 matrix. The board is **not fabricated and not tested on hardware**. The
 SI/PI/RF review is being carried out by the designated reviewer; the automated
-evidence and the open items are in [QUALIFICATION.md](QUALIFICATION.md). The
-analog accuracy has not been measured, and several sourcing and decoupling items
-are open (see Known limits and gaps).
+evidence is in this README and the open items are under Known limits and gaps.
+The analog accuracy has not been measured, and several sourcing and decoupling
+items are open.
 
 Intended use: a bench or lab 4-wire PT100 front end with a USB readout. It is a
 compact mixed-signal board on a single ground plane, not an instrument. Do not
-use it for a product or a safety function until the review items in
-QUALIFICATION.md are closed.
+use it for a product or a safety function until the review items under Known
+limits and gaps are closed.
 
 ## What it is
 
@@ -44,15 +44,15 @@ J2 -> R_S1/R_S2 and the C_D/C_CM/C_F network -> U1 AIN1/AIN2. The reference is
 absolute: VREF = 2.5 V from U3. The current is not used as the reference, so the
 IDAC's absolute accuracy and drift limit the measurement unless the firmware
 calibrates them. That trade is deliberate and is called out as an open accuracy
-item in QUALIFICATION.md.
+item under Known limits and gaps.
 
 Nominal filter corners (this work, assuming the 2 k filter resistance dominates
 the 100 to 250 ohm PT100):
 
-| Path | Elements | Corner |
-| --- | --- | --- |
-| Differential | R_S1 + R_S2 = 2 k, C_D 100 nF + C_CM1/C_CM2 in series (5 nF) = 105 nF | about 758 Hz |
-| Common mode | R_S 1 k, C_CM 10 nF | about 15.9 kHz |
+| Path         | Elements                                                              | Corner         |
+| ------------ | --------------------------------------------------------------------- | -------------- |
+| Differential | R_S1 + R_S2 = 2 k, C_D 100 nF + C_CM1/C_CM2 in series (5 nF) = 105 nF | about 758 Hz   |
+| Common mode  | R_S 1 k, C_CM 10 nF                                                   | about 15.9 kHz |
 
 C_D is ten times each C_CM, so capacitor mismatch turns into little differential
 error. C_CM and C_F are C0G; C_D is X7R because no 0603 C0G 100 nF is stocked. The `.synth` notes say "about 720 Hz"; the
@@ -64,22 +64,23 @@ Excitation and common mode: IDAC1 sources 1 mA into AIN0/F+, through the PT100,
 out of F- and through R_BIAS 1k to GND. R_BIAS lifts the RTD common mode to
 about 1.0 V plus the RTD drop (about 1.1 V at 100 ohm, 1.25 V at 250 ohm). The
 gain-dependent PGA common-mode limit was not re-checked against SBAS660C in this
-work; see QUALIFICATION.md.
+work; see Known limits and gaps.
 
 ## Ground
 
 One GND plane on all four copper layers. There is no AGND/DGND split and no tie
 resistor. The ADC's AVSS, AVSS_SW, REFN0, REFCOM, exposed pad, DGND pin (14) and
-CLK pin (17) return to the same plane as the MCU, flash, USB and LDO. `check.sh`
-asserts with pcbnew that the board has `GND` and no `AGND` or `DGND` net. Issue
+CLK pin (17) return to the same plane as the MCU, flash, USB and LDO. The board
+was reopened with `pcbnew.LoadBoard` and asserted to have `GND` and no `AGND` or
+`DGND` net. Issue
 #363 asked for an AGND/DGND split; the issue owner signed off on the single
-plane instead (2026-12-04). The return-via advisories on the digital nets are listed in
-QUALIFICATION.md for the SI review.
+plane instead (2026-12-04). The return-via advisories on the digital nets are listed under Known limits and
+gaps for the SI review.
 
 ## Placement and routing
 
 Status: routed with FreeRouting 2.4.1 (the version CI pins) on OpenJDK 27,
-KiCad 10.0.8, Synth from `main` with this board's sources; `release.json` names
+KiCad 10.0.8, Synth from `main` with this board's sources; the export record named
 the source commit. Default settings, no return-via relaxation. FreeRouting is
 deterministic here: the same sources gave the same board on repeated runs. The
 route is under review by the designated reviewer.
@@ -116,80 +117,77 @@ route is under review by the designated reviewer.
   0 open. No via sits inside a pad.
 - `kicad-cli pcb drc --severity-all --refill-zones`: 0 errors, 0 warnings, 0
   unconnected items. The schematic and board carry identical connectivity, pad
-  by pad. `pcbnew.LoadBoard` reopens the board and `check.sh` confirms one GND
-  plane with no AGND or DGND net.
+  by pad. `pcbnew.LoadBoard` reopens the board and confirms one GND plane with
+  no AGND or DGND net.
 - Synth's signal-integrity pass, on default settings: 5 non-blocking findings,
   3 `W-SYNTH-DRC-016` layer changes with no ground-return via within 0.80 mm
   (SPI_SCK, SPI_MISO, ADC_DRDY) and 2 parallel runs (SPI_SCK/ADC_RESET_N 5.4 mm
   on B.Cu; XOUT_R/+3V3 2.3 mm on F.Cu). No RTD, AIN or VREF net is flagged.
 - Silkscreen: no DRC warning (the C_DVB label is placed inboard by the sidecar). U1 has a hard label override at (16, 30.6) mm;
   29 passives/TVS and H1/H2/H3/J1/J3 have their reference label hidden because
-  the compact refdes field has no clear spot. Their refdes remain in the BOM, PnP and
-  schematic; the full list is in QUALIFICATION.md.
+  the compact refdes field has no clear spot. Their refdes remain in the BOM, PnP
+  and schematic.
 
 ## Checks
 
-From the repository root:
+From the repository root, with the routing engines installed
+(`scripts/setup-routing-engines.sh`):
 
 ```
 cargo build -p synth-cli
-qualification/class-b/rtd-afe/check.sh
+target/debug/synth export-kicad qualification/class-b/rtd-afe/rtd_afe.synth \
+  --out /tmp/rtd-afe/kicad --gerbers --drill --step --pnp
+kicad-cli pcb drc --severity-all --refill-zones /tmp/rtd-afe/kicad/rtd_afe.kicad_pcb
+kicad-cli sch erc /tmp/rtd-afe/kicad/rtd_afe.kicad_sch
 ```
 
-`check.sh` exports and autoroutes the board into `kicad/`, then runs
-`kicad-cli pcb drc --severity-all --refill-zones` and `kicad-cli sch erc` on the
-result, renders the 3D views, and loads the board in pcbnew to check that it has
-one GND plane. The relaxation is opt-in: `check.sh` passes
-`--fine-pitch-return-via-advisory` only when run with
-`FINE_PITCH_RETURN_VIA_ADVISORY=1`; the committed evidence was produced with it
-off. If any check fails, the script reports it and does not replace the
-evidence. It needs `tools/freerouting/freerouting-2.4.1.jar` and
-`tools/jre25/` (both git-excluded; symlink them from a configured Synth
-worktree).
+That exports and autoroutes the board, runs DRC and ERC on the result, and the
+board is reopened in pcbnew to check that it has one GND plane. The fine-pitch
+return-via relaxation is opt-in (`--fine-pitch-return-via-advisory`); the
+committed evidence was produced without it. The export writes the KiCad project
+into `kicad/`, the manufacturing package into `fab/` and the STEP model into
+`models/`, and the committed files are those outputs. The staging harness that
+drove the run, and the router JAR and its JRE (git-excluded, under `tools/`),
+are not committed with the package.
 
 Current result:
 
-| Check | Result |
-| --- | --- |
-| KiCad DRC (errors / warnings / unconnected) | 0 / 0 / 0 |
-| Schematic/board connectivity | identical, 181 pads in 40 nets |
-| pcbnew reopen | OK |
-| Ground | one GND plane; no AGND or DGND net |
-| KiCad ERC (errors / warnings) | 0 / 1 |
-| Synth routing state | routed, 0 open nets |
-| Synth release | `production_status: production`, `release_ready: true` (router/export gates only; not a fab approval, see `gate_scope`) |
-| Synth SI findings | 5, none blocking (3 `W-SYNTH-DRC-016`, 2 `W-SYNTH-DRC-013`) |
-| Qualification matrix | `rtd-afe` row runs and passes |
+| Check                                       | Result                                                                                                                  |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| KiCad DRC (errors / warnings / unconnected) | 0 / 0 / 0                                                                                                               |
+| Schematic/board connectivity                | identical, 181 pads in 40 nets                                                                                          |
+| pcbnew reopen                               | OK                                                                                                                      |
+| Ground                                      | one GND plane; no AGND or DGND net                                                                                      |
+| KiCad ERC (errors / warnings)               | 0 / 1                                                                                                                   |
+| Synth routing state                         | routed, 0 open nets                                                                                                     |
+| Synth release                               | `production_status: production`, `release_ready: true` (router/export gates only; not a fab approval, see `gate_scope`) |
+| Synth SI findings                           | 5, none blocking (3 `W-SYNTH-DRC-016`, 2 `W-SYNTH-DRC-013`)                                                             |
+| Qualification matrix                        | `rtd-afe` row runs and passes                                                                                           |
 
 The ERC warning is a library-comparison warning, not a connectivity error: the
 embedded REF5025ID symbol differs from the installed library copy. KiCad's
 schematic-parity check lists 78 naming and field items, none of them a
-connection; they are dispositioned in QUALIFICATION.md.
+connection.
 
 ## Committed artifacts
 
-- `kicad/`: routed PCB, schematic, symbol library, project, DRC rules, BOM, PnP,
-  Gerbers and drill files.
-- `reports/`: `release.json`, the delivered DRC and ERC reports, the KiCad
-  netlist, the FreeRouting routing record and the connectivity report.
+- `kicad/`: routed PCB, schematic, symbol library, project and DRC rules.
+- `fab/`: the manufacturing package -- `bom.csv`, `cpl.csv` (pick-and-place)
+  and `gerbers.zip` (the Gerbers and the Excellon drill files).
 - `images/`: 3D top, bottom and angled views and the schematic. The 3D views
   are rendered with `kicad-cli pcb render`, the schematic with
   `kicad-cli sch export pdf` and `pdftoppm`.
-- `kicad/rtd_afe.step`: board STEP with 3D models, exported by `kicad-cli pcb export step --no-dnp`; the 3D views use the same models. Stock KiCad models, except the ADS124S08 and RP2350, which use the simplified models in `agent-run/step-models/` (from datasheet dimensions, not vendor CAD), and the USB-C receptacle, which uses the GrabCAD model in `../models/` (see its README for source and offset). The STEP and the 3D images are made from a scratch copy of the board that names these models; the committed `kicad_pcb` still names KiCad's library path for the USB-C file, because the exporter has no custom-model path yet. The mounting holes have no model (the KiCad MountingHole step files are not installed).
+- `models/`: `rtd_afe.step`, the board STEP with 3D models, exported by `kicad-cli pcb export step --no-dnp`; the 3D views use the same models. Stock KiCad models, except the ADS124S08 and RP2350, which use the simplified models in `models/` (from datasheet dimensions, not vendor CAD), and the USB-C receptacle, which uses the GrabCAD model in `../models/` (see its README for source and offset). The STEP and the 3D images are made from a scratch copy of the board that names these models; the committed `kicad_pcb` still names KiCad's library path for the USB-C file, because the exporter has no custom-model path yet. The mounting holes have no model (the KiCad MountingHole step files are not installed).
 - `rtd_afe.synth`, `rtd_afe.placement.layout.toml`: the design sources.
-- `check.sh`: the acceptance check above.
 - `SHA256SUMS`: hashes of the artifacts.
 
-The committed `kicad/`, `reports/` and `images/` were regenerated by `check.sh`
-from this tree; `reports/release.json` names the source commit, and
-`kicad/bom.csv` carries the source pins (C_D, L1, Y1 included).
+The committed `kicad/`, `fab/`, `images/` and `models/` were regenerated from
+this tree; `fab/bom.csv` carries the source pins (C_D, L1, Y1 included).
 
-The reports are as the commands produce them, except that `check.sh` rewrites
-the checkout path, its scratch export directory and the FreeRouting JAR path in
-`release.json`, `rtd_afe.routing.json` and `rtd_afe.net` to repository-relative
-ones and stamps `source_revision` from the checked-out commit. `release.json` is Synth's own format (`synth.release.v1`); its
-`gate_scope` says it is a router/DRC gate, not a fabrication approval or a
-component review.
+The numbers above are as those commands produce them. The qualification review
+record, the raw release/DRC/ERC reports and the regeneration harness are not
+committed with the package; the git history holds them. Synth's own release
+record is a router/DRC gate, not a fabrication approval or a component review.
 
 ## Known limits and gaps
 
@@ -223,12 +221,12 @@ component review.
   and reference at the left and the MCU/flash/crystal and USB at the right, with
   the groups interlocking vertically instead of sitting in two sparse columns.
   It is not a proven densest layout, and the route is sensitive to small
-  placement changes (see QUALIFICATION.md, Re-route on main).
+  placement changes.
 - The sidecar carries a plain rectangular `[[outline]]`, not a notch; the
   exporter reproduces it without a post-export cut.
 - 29 passives/TVS and H1/H2/H3/J1/J3 have their reference label hidden because
   the refdes field has no clear spot in the compact layout. The refdes are still in
-  the BOM, PnP and schematic; the full list is in QUALIFICATION.md.
+  the BOM, PnP and schematic.
 - RP2350 decoupling is below the recommendation. The board has four IOVDD 100 nF
   caps (C_IO1..C_IO4) for six IOVDD pins, and two DVDD caps (C_DV1, C_DV2) plus
   C_DVB bulk for three DVDD pins. Raspberry Pi's hardware design guide (section
@@ -240,12 +238,10 @@ component review.
 - Y1 is pinned to C2449814 (exact MPN).
 - Issue #363 asked for an AGND/DGND split; this board uses one GND plane, which
   the issue owner signed off on (2026-12-04).
-- No GitHub issue numbers are linked for the Synth defects listed in
-  QUALIFICATION.md.
+- No GitHub issue numbers are linked for the Synth defects listed above.
 - The mounting holes leave 2.15 to 2.24 mm of material around a 2.7 mm hole, the ISO 273 fine clearance for M2.5.
   J2/J3 are about 0.71 mm from the bottom edge and J1 1.27 mm from the top.
-  The enclosure and screw-head clearance are mechanical check items; the
-  measured table is in QUALIFICATION.md.
+  The enclosure and screw-head clearance are mechanical check items.
 - The KiCad ERC library-name warnings remain (see above). They do not affect
   the netlist.
 
@@ -260,5 +256,5 @@ component review.
 - ESD, surge, reverse polarity and USB-C compliance.
 - Mechanical fit, connector and header orientation, mounting-hole clearance.
 - Any fabrication or assembly check. Nothing was sent to a fab house.
-- Any part was bought or measured. Part-level registry reviews exist (see
-  QUALIFICATION.md); the HRO and Tech Public datasheets were read as scans.
+- Any part was bought or measured. Part-level registry reviews exist; the HRO
+  and Tech Public datasheets were read as scans.

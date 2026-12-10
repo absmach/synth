@@ -116,7 +116,7 @@ board "rtd_afe" {
     component C_L2: capacitor "c_generic_0603" value "2.2uF" dielectric "X7R" voltage "16V" lcsc_pn "C43922" mpn "0603B225K160NT"
     notes "" {
       "USB 2.0 device port, VBUS 5 V in. CC1/CC2 5.1k so a host sources 5 V. 27R series on D+/D-, ESD diodes at the connector."
-      "VBUS feeds U5 LP5907-3.3 (250 mA) which makes the +3V3 digital rail. No VBUS fuse or TVS: see QUALIFICATION.md."
+      "VBUS feeds U5 LP5907-3.3 (250 mA) which makes the +3V3 digital rail. No VBUS fuse or TVS: see README.md."
       "The RTD board is a bus-powered USB device: it draws a few tens of mA. No USB-C PD."
     }
   }

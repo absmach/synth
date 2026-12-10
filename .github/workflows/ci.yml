@@ -33,6 +33,12 @@ jobs:
       - name: Checkout Code
         uses: actions/checkout@v7
 
+      # Cheap and dependency-free (hashing files), so it runs before the
+      # toolchain setup: a board package that lost a file or drifted from its
+      # SHA256SUMS is reported in seconds rather than after a Rust build.
+      - name: Check the qualification board packages
+        run: python3 scripts/check_qualification_packages.py
+
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@1.100.0
         with:
