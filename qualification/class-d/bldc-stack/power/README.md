@@ -1,8 +1,8 @@
 # BLDC stack: power stage (Class D)
 
-Power stage of the two-board BLDC stack for SYN-408: a 24 V / 10 A three-phase half-bridge stage with P-FET reverse protection, shunt current sensing, an overcurrent FAULT_N comparator and a 12 V buck. It has four copper layers, 76 x 56 mm on the JLCPCB process. The prompt to reproduce it is in [`PROMPT.md`](PROMPT.md); the cross-board pin mapping that ties it to its partner is `../interboard_mappings.json`.
+Power stage of the two-board BLDC set for SYN-408 (the pair does not share standoffs yet): a 24 V / 10 A three-phase half-bridge stage with P-FET reverse protection, shunt current sensing, an overcurrent FAULT_N comparator and a 12 V buck. It has four copper layers, 90 x 66 mm on the JLCPCB process. The prompt to reproduce it is in [`PROMPT.md`](PROMPT.md); the cross-board pin mapping that ties it to its partner is `../interboard_mappings.json`.
 
-The board is **not fabricated, not powered and not hardware-tested**. It is routed with `kicad-routing-tools` and the router reports connected, DRC-clean, 0 open nets, 0 blocking violations. It is not qualified: simulation, signal-integrity, thermal, current-capacity and fabrication reviews have not been done.
+The board is **not fabricated, not powered and not hardware-tested**. It is routed with `kicad-routing-tools` and the router reports connected, DRC-clean, 0 open nets, 0 blocking violations. It is not qualified: signal-integrity, thermal and EMC reviews have not been done, and the board is not fabricated.
 
 ## Not verified by Synth
 

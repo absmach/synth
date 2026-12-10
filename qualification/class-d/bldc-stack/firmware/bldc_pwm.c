@@ -51,7 +51,7 @@ bool bldc_pwm_enable(bldc_tim1_t *tim, bool fault_n_high)
     if (!fault_n_high) {
         return false;
     }
-    tim->SR &= ~SR_BIF;
+    tim->SR = ~SR_BIF;
     tim->BDTR |= BDTR_MOE;
     return true;
 }
@@ -61,6 +61,6 @@ bool bldc_pwm_break_isr(bldc_tim1_t *tim)
     if ((tim->SR & SR_BIF) == 0u) {
         return false;
     }
-    tim->SR &= ~SR_BIF;
+    tim->SR = ~SR_BIF;
     return true;
 }

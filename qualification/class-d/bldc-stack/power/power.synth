@@ -135,6 +135,7 @@ board "bldc_power" {
     component Q_GE: transistor "irf4905" value "IRF4905"
     component Q_GE_CTRL: transistor "npn_bjt_2n3904" value "2N3904"
     component R_GE_PU: resistor "r_generic_0603" value "10k"
+    component R_GE_SER: resistor "r_generic_0603" value "4.7k"
     component R_GE_B: resistor "r_generic_0603" value "10k"
     component R_GE_BD: resistor "r_generic_0603" value "10k"
     notes "" {
@@ -173,10 +174,15 @@ board "bldc_power" {
       "1 kHz (1 ms period); six-step at 1 kHz holds a high side under 1 ms."
       "HIN and LIN have 10k pulldowns so a floating MCU keeps both outputs low."
       "Q_GE is a 12 V load switch for the drivers. GATE_EN turns it on through"
-      "Q_GE_CTRL; D_GE_FAULT (1N5819HW, Vf about 0.2 V at the 0.26 mA drive)"
-      "clamps GATE_EN below Q_GE_CTRL's 0.6 V VBE when FAULT_N goes low, so the"
-      "hardware fault removes the driver supply even with PB9 still driving"
-      "GATE_EN high. R_GE_PU holds Q_GE off when Q_GE_CTRL is off."
+      "R_GE_SER (4.7k) and Q_GE_CTRL; D_GE_FAULT (1N5819HW) clamps the node"
+      "after R_GE_SER when FAULT_N goes low. PB9 is a push-pull output, so"
+      "R_GE_SER limits the contention current to about (3.3 V - 0.3 V) / 4.7k"
+      "= 0.64 mA; Q_FAULT stays saturated, the clamp node sits near 0.3 V and"
+      "Q_GE_CTRL's base sees under its 0.6 V VBE, so the hardware fault"
+      "removes the driver supply even with PB9 still driving GATE_EN high."
+      "With GATE_EN high and no fault the base gets about 0.11 mA, enough to"
+      "saturate Q_GE_CTRL against R_GE_PU (1.2 mA). R_GE_PU holds Q_GE off"
+      "when Q_GE_CTRL is off."
     }
   }
 
@@ -289,8 +295,9 @@ board "bldc_power" {
       "comparator trips at the reference over temperature."
       "U_CS2 channel B output high on overcurrent -> Q_FAULT pulls FAULT_N low."
       "FAULT_N is active low. It goes to J_B2B pin 12 (TIM1 BKIN on the"
-      "control board) and to Q_GE_FAULT's base, so it also removes the driver"
-      "supply. R_FAULT_PU 10k to +3V3 and R_FAULT_PD 100k to GND: with the"
+      "control board) and to D_GE_FAULT's cathode, which clamps the node"
+      "after R_GE_SER low, so it also removes the driver supply."
+      "R_FAULT_PU 10k to +3V3 and R_FAULT_PD 100k to GND: with the"
       "control board absent +3V3 is 0 V, so FAULT_N is held low, the asserted"
       "state, not released. The comparator is not latched; FAULT_N follows"
       "the current, and firmware is expected to latch the fault and drop"
@@ -459,7 +466,9 @@ board "bldc_power" {
   connect D_REF.cathode -> U_CS2.in_b_neg as "VREF_CMP"
   connect R_REF_CMP.p1 -> U_CS2.in_b_neg as "VREF_CMP"
 
-  net "GATE_EN" { J_B2B.p11, R_GE_B.p1, D_GE_FAULT.anode }
+  net "GATE_EN" { J_B2B.p11, R_GE_SER.p1 }
+  connect R_GE_SER.p2 -> R_GE_B.p1 as "GE_IN"
+  connect R_GE_SER.p2 -> D_GE_FAULT.anode as "GE_IN"
   connect R_GE_B.p2 -> Q_GE_CTRL.base as "GE_DRIVE"
   connect R_GE_BD.p1 -> Q_GE_CTRL.base as "GE_DRIVE"
   connect Q_GE_CTRL.collector -> Q_GE.gate as "GE_GATE"
