@@ -90,6 +90,9 @@ pub enum LoadError {
     )]
     InvalidOperatingConditions { path: PathBuf, min: f64, max: f64 },
 
+    #[error("part {path}: value_tolerance_pct {pct} is not a percent above 0 and below 100")]
+    InvalidValueTolerance { path: PathBuf, pct: f64 },
+
     #[error("part {path}: invalid footprint dimensions ({message})")]
     InvalidFootprintDimensions { path: PathBuf, message: String },
 
@@ -662,6 +665,18 @@ fn validate_part(path: &Path, part: &Part) -> Result<(), LoadError> {
             path: path.to_path_buf(),
             min,
             max,
+        });
+    }
+
+    if let Some(pct) = part
+        .operating_conditions
+        .as_ref()
+        .and_then(|op| op.value_tolerance_pct)
+        && !(pct > 0.0 && pct < 100.0)
+    {
+        return Err(LoadError::InvalidValueTolerance {
+            path: path.to_path_buf(),
+            pct,
         });
     }
 

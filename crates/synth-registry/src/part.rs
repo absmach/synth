@@ -365,6 +365,13 @@ pub struct OperatingConditions {
     /// and shifts the output by up to `IFB * Rtop` either way.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feedback_leakage_max_a: Option<f64>,
+    /// How far a resistor's, capacitor's or inductor's value may be from
+    /// its marked value, in percent either way, as the datasheet or the
+    /// tolerance letter of the part number states it: 10 for a `K`
+    /// capacitor. Left out of a generic part, whose tolerance depends on
+    /// what is bought.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value_tolerance_pct: Option<f64>,
     /// Output change over the load range, as a percent of the output.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub load_regulation_pct: Option<f64>,
