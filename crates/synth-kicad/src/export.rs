@@ -1991,10 +1991,14 @@ fn build_net_settings<'a>(
         rules.insert(
             nc.name.as_str(),
             (
-                // A class with an impedance target gets its derived width,
-                // widened to its declared current's; any other class without
-                // a width keeps KiCad's 0.2 mm default here.
-                if nc.trace_width.is_some() || nc.impedance.is_some() {
+                // A class with an impedance target or a current gets its
+                // derived width (the wider of the two); any other class
+                // without a width keeps KiCad's 0.2 mm default here. This is
+                // the width the router draws the class's nets at: a class
+                // that declared only a current was written at 0.2 mm, so
+                // its nets were routed too thin for it and failed
+                // E-SYNTH-DRC-015 after routing.
+                if nc.trace_width.is_some() || nc.impedance.is_some() || nc.current.is_some() {
                     crate::pcb::class_width_mm(board, nc).unwrap_or(0.2)
                 } else {
                     0.2
@@ -2836,6 +2840,44 @@ mod tests {
         assert!(
             widened > 0.25,
             "RF50 at 1 A kept {widened} mm, below its current's need"
+        );
+    }
+
+    /// A class that declares only a current is written at the IPC-2221 width
+    /// that current needs, which is the width the router draws its nets at:
+    /// 1.5 A on 1 oz copper needs about 0.55 mm, not KiCad's 0.2 mm default.
+    #[test]
+    fn a_class_with_only_a_current_is_written_at_the_width_it_needs() {
+        let board = board_from(
+            r#"board "b" {
+                layers 2
+                netclass "PWR" { current 1.5A }
+                component U1: regulator "ams1117_3v3"
+                component C1: capacitor "c_generic_0805" value "10uF"
+                connect U1.vout -> C1.p1 as "VOUT" class "PWR"
+            }"#,
+        );
+        let class = board
+            .netclasses
+            .iter()
+            .find(|class| class.name == "PWR")
+            .expect("PWR class");
+        let needed = synth_geometry::nm_to_mm(
+            synth_drc::class_ampacity_width_nm(&board, class).expect("a width for 1.5 A"),
+        );
+        let settings = build_net_settings(&board, std::iter::empty());
+        let written = settings["classes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["name"] == "PWR")
+            .expect("PWR class")["track_width"]
+            .as_f64()
+            .unwrap();
+        assert!(needed > 0.5, "1.5 A needs {needed} mm");
+        assert!(
+            (written - needed).abs() < 1e-6,
+            "written {written} mm, needs {needed} mm"
         );
     }
 
