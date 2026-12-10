@@ -389,6 +389,7 @@ fn via_as_pad(via: &Via) -> Pad {
         kept_off_zones: false,
         bbox: None,
         layers: via.layers.clone(),
+        zone_connect: None,
         net: via.net,
         net_name: via.net_name.clone(),
     }

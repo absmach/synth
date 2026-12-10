@@ -1,0 +1,6 @@
+board "rf_relief_fixture" { layers 4
+    component BAL1: balun "balun_2g4"
+    component U1: mcu "stm32g030f6p6"
+    power "+3V3" 3.3v { U1.vdd }
+    net "GND" { BAL1.gnd BAL1.gnd_2 BAL1.gnd_3 U1.vss }
+}

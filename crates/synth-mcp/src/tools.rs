@@ -2279,7 +2279,7 @@ fn after_compile_gates(compile: &Gate, names: &[&str], why: &str) -> Vec<Gate> {
 struct ExternalRoute {
     report: synth_router::RouteReport,
     out_dir: PathBuf,
-    signal_integrity: Vec<synth_drc::Violation>,
+    signal_integrity: synth_drc::Findings,
     process_warnings: Vec<String>,
     /// The gates established before routing: the design and placement review.
     pre_gates: Vec<Gate>,
@@ -2293,7 +2293,10 @@ impl ExternalRoute {
             with_process_warnings(route_report_payload(&self.report), &self.process_warnings);
         attach_signal_integrity(&mut payload, &self.signal_integrity);
         let mut gates = self.pre_gates.clone();
-        gates.extend(route_gates(&self.report, Some(&self.signal_integrity)));
+        gates.extend(route_gates(
+            &self.report,
+            Some(&self.signal_integrity.violations),
+        ));
         attach_gates(&mut payload, gates, &self.design_hash);
         payload
     }
@@ -2506,10 +2509,18 @@ fn route_report_payload(report: &synth_router::RouteReport) -> Value {
 ///
 /// A blocking finding clears `drc_clean`, so a consumer reading only that flag
 /// cannot be told the board is clean when a rail is over its IR budget or a
-/// net exceeds its length.
-fn attach_signal_integrity(payload: &mut Value, findings: &[synth_drc::Violation]) {
-    let blocking = findings.iter().filter(|v| v.is_blocking()).count();
-    payload["signal_integrity"] = serde_json::json!(findings);
+/// net exceeds its length. The rules' notes (a 2-layer skip, an unfilled pour,
+/// a pour that is not a reference plane, an exposed-pad stencil note) travel
+/// beside the findings: they are the difference between "checked and clean"
+/// and "not measured".
+fn attach_signal_integrity(payload: &mut Value, findings: &synth_drc::Findings) {
+    let blocking = findings
+        .violations
+        .iter()
+        .filter(|violation| violation.is_blocking())
+        .count();
+    payload["signal_integrity"] = serde_json::json!(findings.violations);
+    payload["signal_integrity_notes"] = serde_json::json!(findings.notes);
     payload["signal_integrity_blocking"] = serde_json::json!(blocking);
     if blocking > 0 {
         payload["drc_clean"] = serde_json::json!(false);
@@ -4096,7 +4107,7 @@ fn evaluate_candidate_mcp(
 }
 
 /// Signal/power-integrity rules run on the routed board, read back from disk.
-fn routed_signal_integrity(board: &synth_ir::Board, pcb_path: &Path) -> Vec<synth_drc::Violation> {
+fn routed_signal_integrity(board: &synth_ir::Board, pcb_path: &Path) -> synth_drc::Findings {
     // A delivered board that cannot be read must not look clean: a consumer
     // reading `signal_integrity_blocking`/`drc_clean` cannot tell "checked,
     // nothing found" from "never checked" if the failure is swallowed. Report
@@ -4104,19 +4115,25 @@ fn routed_signal_integrity(board: &synth_ir::Board, pcb_path: &Path) -> Vec<synt
     let text = match std::fs::read_to_string(pcb_path) {
         Ok(text) => text,
         Err(error) => {
-            return vec![synth_drc::unreadable_routed_board(
-                pcb_path,
-                &error.to_string(),
-            )];
+            return synth_drc::Findings {
+                violations: vec![synth_drc::unreadable_routed_board(
+                    pcb_path,
+                    &error.to_string(),
+                )],
+                notes: Vec::new(),
+            };
         }
     };
     let routed = match synth_router::pcb_read::PcbBoard::parse(&text) {
         Ok(routed) => routed,
         Err(error) => {
-            return vec![synth_drc::unreadable_routed_board(
-                pcb_path,
-                &error.to_string(),
-            )];
+            return synth_drc::Findings {
+                violations: vec![synth_drc::unreadable_routed_board(
+                    pcb_path,
+                    &error.to_string(),
+                )],
+                notes: Vec::new(),
+            };
         }
     };
     let net_of = |code: Option<u32>| -> Option<synth_ir::NetId> {
@@ -4166,12 +4183,22 @@ fn routed_signal_integrity(board: &synth_ir::Board, pcb_path: &Path) -> Vec<synt
         board.layers,
     );
     let stackup = synth_geometry::StackupProfile::for_board(board);
-    let mut violations =
-        synth_drc::check_signal_integrity(board, &routing, &profile, Some(&stackup));
-    violations.extend(synth_drc::voltage_clearance::check_voltage_clearance(
-        board, &routed, &profile,
-    ));
-    violations
+    let mut findings = synth_drc::Findings {
+        violations: synth_drc::check_signal_integrity(board, &routing, &profile, Some(&stackup)),
+        notes: Vec::new(),
+    };
+    findings
+        .violations
+        .extend(synth_drc::voltage_clearance::check_voltage_clearance(
+            board, &routed, &profile,
+        ));
+    let plane = synth_drc::plane_split::check_plane_split(board, &routed);
+    findings.violations.extend(plane.violations);
+    findings.notes.extend(plane.notes);
+    let relief = synth_drc::thermal_relief::check_thermal_reliefs(board, &routed);
+    findings.violations.extend(relief.violations);
+    findings.notes.extend(relief.notes);
+    findings
 }
 
 /// Whether an export is a release: routed, no blocking signal-integrity
@@ -4436,17 +4463,19 @@ fn execute_export(args: &Value, default_registry: Option<&Path>) -> Result<Value
         .unwrap_or_else(|| res.pcb_path.clone());
     let signal_integrity = routed_signal_integrity(&board, &delivered);
     let si_blocking = signal_integrity
+        .violations
         .iter()
         .filter(|violation| violation.is_blocking())
         .count();
     if si_blocking > 0 && !allow_incomplete {
         let mut payload = route_report_payload(&routing);
-        payload["signal_integrity"] = serde_json::json!(signal_integrity);
+        payload["signal_integrity"] = serde_json::json!(&signal_integrity.violations);
+        payload["signal_integrity_notes"] = serde_json::json!(&signal_integrity.notes);
         payload["hint"] = serde_json::Value::String(format!(
             "The routed board has {si_blocking} blocking signal/power-integrity finding(s). \
              Fix the routing, or set allow_incomplete=true for an explicitly labelled draft."
         ));
-        gates.extend(route_gates(&routing, Some(&signal_integrity)));
+        gates.extend(route_gates(&routing, Some(&signal_integrity.violations)));
         outcome.fail(
             serde_json::json!({ "item": "signal_integrity" }),
             format!("{si_blocking} blocking finding(s)"),
@@ -4500,7 +4529,7 @@ fn execute_export(args: &Value, default_registry: Option<&Path>) -> Result<Value
     if findings_path.is_some() {
         outcome.apply(serde_json::json!({ "item": "aesthetic_findings" }));
     }
-    gates.extend(route_gates(&routing, Some(&signal_integrity)));
+    gates.extend(route_gates(&routing, Some(&signal_integrity.violations)));
     gates.push(
         diagnostics_gate("schematic_readability", &aesthetic)
             .with_evidence("aesthetic_findings_path"),
@@ -4511,7 +4540,8 @@ fn execute_export(args: &Value, default_registry: Option<&Path>) -> Result<Value
         "release_ready": export_release_ready(route_complete, si_blocking, &unfootprinted),
         "parts_without_real_footprint": unfootprinted,
         "route_complete": route_complete,
-        "signal_integrity": signal_integrity,
+        "signal_integrity": signal_integrity.violations,
+        "signal_integrity_notes": signal_integrity.notes,
         "signal_integrity_blocking": si_blocking,
         "routing": routing,
         "warning": if route_complete && unfootprinted.is_empty() { serde_json::Value::Null } else if unfootprinted.is_empty() { serde_json::json!("DRAFT ONLY: the board is not fabrication-ready. Review the routing run record and manually complete the PCB before any fabrication use.") } else { serde_json::json!(format!("DRAFT ONLY: these parts have no real KiCad footprint, so their pads are a guess: {}. A release export would have been refused (E-SYNTH-EXPORT-001).", unfootprinted.join(", "))) },
@@ -10149,10 +10179,10 @@ mod routed_integrity_tests {
             &check_board(),
             Path::new("/nonexistent/synth-routed-board.kicad_pcb"),
         );
-        assert_eq!(findings.len(), 1, "{findings:?}");
-        assert_eq!(findings[0].code, "E-SYNTH-DRC-022");
+        assert_eq!(findings.violations.len(), 1, "{findings:?}");
+        assert_eq!(findings.violations[0].code, "E-SYNTH-DRC-022");
         assert!(
-            findings[0].is_blocking(),
+            findings.violations[0].is_blocking(),
             "an unreadable routed board must block, not read as clean"
         );
     }
@@ -10166,9 +10196,69 @@ mod routed_integrity_tests {
         std::fs::write(&path, "(kicad_pcb (unbalanced").expect("write scratch board");
         let findings = routed_signal_integrity(&check_board(), &path);
         let _ = std::fs::remove_file(&path);
-        assert_eq!(findings.len(), 1, "{findings:?}");
-        assert_eq!(findings[0].code, "E-SYNTH-DRC-022");
-        assert!(findings[0].is_blocking());
+        assert_eq!(findings.violations.len(), 1, "{findings:?}");
+        assert_eq!(findings.violations[0].code, "E-SYNTH-DRC-022");
+        assert!(findings.violations[0].is_blocking());
+    }
+
+    /// A board with a checked signal and a ground net, so the plane-split rule
+    /// runs; the routed copper lives on a 2-layer board with no plane.
+    fn two_layer_plane_board() -> synth_ir::Board {
+        let parse = synth_parser::parse(
+            r#"board "t" { layers 2
+                component R1: resistor "r_generic_0603" value "10k"
+                component R2: resistor "r_generic_0603" value "10k"
+                net "SIG" { R1.p1 R2.p1 }
+                net "GND" { R1.p2 R2.p2 }
+            }"#,
+            "t.synth".to_string(),
+        );
+        let registry = synth_registry::load_dir(
+            &Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../..")
+                .join("registry")
+                .join("parts"),
+        )
+        .expect("registry loads");
+        synth_ir::lower(parse.ast.as_ref().expect("parse"), &registry, "t.synth")
+            .board
+            .expect("board")
+    }
+
+    #[test]
+    fn rule_notes_reach_the_tool_payload() {
+        let path = std::env::temp_dir().join(format!(
+            "synth-mcp-two-layer-{}.kicad_pcb",
+            std::process::id()
+        ));
+        std::fs::write(
+            &path,
+            r#"(kicad_pcb
+  (version 20260206) (generator "test")
+  (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user))
+  (net 0 "") (net 1 "SIG") (net 2 "GND")
+  (segment (start 5 10) (end 15 10) (width 0.2) (layer "F.Cu") (net 1))
+)"#,
+        )
+        .expect("write scratch board");
+        let findings = routed_signal_integrity(&two_layer_plane_board(), &path);
+        let _ = std::fs::remove_file(&path);
+
+        assert!(
+            findings
+                .notes
+                .iter()
+                .any(|note| note.contains("no plane layer")),
+            "the 2-layer skip must be in the notes: {findings:?}"
+        );
+
+        let mut payload = serde_json::json!({});
+        attach_signal_integrity(&mut payload, &findings);
+        assert_eq!(
+            payload["signal_integrity_notes"],
+            serde_json::json!(findings.notes),
+            "the notes must travel beside the violations"
+        );
     }
 
     #[test]

@@ -25,6 +25,10 @@ pub enum PartRole {
     Noisy,
     /// Disturbed by nearby switching: an analog, RF or feedback pin.
     Sensitive,
+    /// An RF front-end part: a balun, LNA, RF switch, filter or antenna
+    /// matching network. Its ground pads are part of the RF return, so they
+    /// want solid copper rather than a thermal relief.
+    Rf,
     /// Dissipates enough power to warm its neighbourhood.
     Hot,
     /// Its reading drifts with temperature.
@@ -125,8 +129,8 @@ pub fn classify(board: &Board) -> RoleClassification {
 }
 
 /// Roles of one component that its part data alone decides, in a fixed order:
-/// Noisy, Sensitive, TempSensitive, StressSensitive. `Hot` needs the board's
-/// rail load, so only [`classify`] assigns it.
+/// Noisy, Sensitive, Rf, TempSensitive, StressSensitive. `Hot` needs the
+/// board's rail load, so only [`classify`] assigns it.
 #[must_use]
 pub fn roles_of(component: &Component) -> Vec<RoleAssignment> {
     let mut roles = Vec::new();
@@ -164,6 +168,9 @@ pub fn roles_of(component: &Component) -> Vec<RoleAssignment> {
         }
     }
 
+    if is_rf(component) {
+        assign(PartRole::Rf, RoleEvidence::ByKind);
+    }
     if is_crystal(component) {
         assign(PartRole::Sensitive, RoleEvidence::ByKind);
         assign(PartRole::StressSensitive, RoleEvidence::ByKind);
@@ -298,6 +305,46 @@ fn has_kind(component: &Component, kinds: &[&str]) -> bool {
             .part
             .as_ref()
             .is_some_and(|part| kinds.contains(&part.kind.as_str()))
+}
+
+/// Whether a component is an RF front-end part: a balun, LNA, RF switch, RF
+/// filter, antenna or antenna matching network, by source or registry kind or
+/// by an id that names one.
+///
+/// The kind list is explicit on purpose. A plain `filter` is not enough: the
+/// registry's balun is `kind = "filter"`, but so is an EMI filter, which is a
+/// supply passive. The balun is still found by its id (`balun_2g4`), and an RF
+/// filter must say so (`rf_filter`). A cellular modem is included by kind: the
+/// BG95 has an RF feed, and its ground pads are part of the radio's return.
+#[must_use]
+pub fn is_rf(component: &Component) -> bool {
+    let id = component
+        .part
+        .as_ref()
+        .map_or_default(|part| part.id.0.to_ascii_lowercase());
+    has_kind(
+        component,
+        &[
+            "balun",
+            "lna",
+            "rf_switch",
+            "rf_filter",
+            "antenna",
+            "antenna_matching",
+            "modem",
+        ],
+    ) || [
+        "balun",
+        "lna",
+        "rf_switch",
+        "rf_sw",
+        "rf_filter",
+        "fbar",
+        "saw_filter",
+        "antenna",
+    ]
+    .iter()
+    .any(|token| id.contains(token))
 }
 
 /// Whether a component is a crystal or oscillator.
@@ -612,6 +659,7 @@ fn role_name(role: PartRole) -> &'static str {
     match role {
         PartRole::Noisy => "noisy",
         PartRole::Sensitive => "sensitive",
+        PartRole::Rf => "RF",
         PartRole::Hot => "hot",
         PartRole::TempSensitive => "temperature-sensitive",
         PartRole::StressSensitive => "stress-sensitive",

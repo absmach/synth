@@ -64,9 +64,11 @@ mod emc;
 mod geometry;
 pub mod kicad_cli;
 pub mod pcb_read;
+pub mod plane_split;
 mod profile;
 mod rules;
 mod signal_integrity;
+pub mod thermal_relief;
 pub mod voltage_clearance;
 /// The IPC-2221 width a `current` needs. Re-exported so the exporter can size
 /// a high-current net's trace for the router.
@@ -101,6 +103,18 @@ pub struct SuggestedOverride {
     pub delta_x_mm: f64,
     pub delta_y_mm: f64,
     pub rotation_deg: u32,
+}
+
+/// The findings of a rule that reads the routed `.kicad_pcb`.
+///
+/// A DRC [`Violation`] carries no info level — an `E-` code blocks a release
+/// and a `W-` code advises — so a rule that skipped part of the board cannot
+/// say so through the violation list. The skipped cases are returned as
+/// `notes` instead: the CLI prints them, and nothing reads them as a pass.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Findings {
+    pub violations: Vec<Violation>,
+    pub notes: Vec<String>,
 }
 
 /// One DRC violation. Carries the stable diagnostic code, a
