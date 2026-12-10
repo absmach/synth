@@ -1,8 +1,8 @@
 # BLDC stack: control board (Class D)
 
-Control board of the two-board BLDC stack for SYN-408: an STM32G030K8 controller with six PWM gate-drive outputs, Hall inputs, ADC sensing and an RS-485 port, powered from the 12 V rail through an LMR38010 3.3 V buck. It has six copper layers, 64 x 36 mm on the JLCPCB process. The prompt to reproduce it is in [`PROMPT.md`](PROMPT.md); the cross-board pin mapping that ties it to its partner is `../interboard_mappings.json`.
+Control board of the two-board BLDC set for SYN-408 (the pair does not share standoffs yet): an STM32G030K8 controller with six PWM gate-drive outputs, Hall inputs, ADC sensing and an RS-485 port, powered from the 12 V rail through an LMR38010 3.3 V buck. It has six copper layers, 64 x 36 mm on the JLCPCB process. The prompt to reproduce it is in [`PROMPT.md`](PROMPT.md); the cross-board pin mapping that ties it to its partner is `../interboard_mappings.json`.
 
-The board is **not fabricated, not powered and not hardware-tested**. It is routed with `kicad-routing-tools` and the router reports connected, DRC-clean, 0 open nets, 0 blocking violations. It is not qualified: simulation, signal-integrity, thermal, current-capacity and fabrication reviews have not been done.
+The board is **not fabricated, not powered and not hardware-tested**. It is routed with `kicad-routing-tools` and the router reports connected, DRC-clean, 0 open nets, 0 blocking violations. It is not qualified: signal-integrity, thermal and EMC reviews have not been done, and the board is not fabricated.
 
 ## Not verified by Synth
 

@@ -63,7 +63,7 @@
     "ssh_key": ""
   },
   "meta": {
-    "filename": "bldc_power.kicad_prl",
+    "filename": "bldc_power.kicadroutingtools.kicad_prl",
     "version": 5
   },
   "net_inspector_panel": {
