@@ -293,11 +293,9 @@ pub(crate) fn resolve_fastroute(tools: &ToolPaths) -> Option<PathBuf> {
     if conventional.is_file() {
         return Some(conventional);
     }
-    if let Some(bundled) = crate::repo_root()
-        && let candidate = bundled.join("tools").join("fastroute").join("fastroute")
-        && candidate.is_file()
+    if let Some(bundled) = crate::repo_file(Path::new("tools").join("fastroute").join("fastroute"))
     {
-        return Some(candidate);
+        return Some(bundled);
     }
     which("fastroute")
 }
@@ -343,11 +341,8 @@ pub(crate) fn resolve_oxitrace(tools: &ToolPaths) -> Option<PathBuf> {
             return Some(conventional);
         }
     }
-    if let Some(bundled) = crate::repo_root()
-        && let candidate = bundled.join("tools").join("oxitrace").join("oxt")
-        && candidate.is_file()
-    {
-        return Some(candidate);
+    if let Some(bundled) = crate::repo_file(Path::new("tools").join("oxitrace").join("oxt")) {
+        return Some(bundled);
     }
     which("oxt").or_else(|| which("oxitrace"))
 }
