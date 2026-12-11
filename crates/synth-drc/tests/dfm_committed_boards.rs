@@ -62,8 +62,7 @@ fn rp2350_example_findings_are_pinned() {
 /// reviewed.
 #[test]
 fn buck_example_dfm_findings_are_pinned() {
-    let (counts, unmeasured_text) =
-        counts_for("qualification/class-b/buck/kicad/buck.kicad_pcb");
+    let (counts, unmeasured_text) = counts_for("qualification/class-b/buck/kicad/buck.kicad_pcb");
     assert_eq!(
         counts,
         BTreeMap::from([
