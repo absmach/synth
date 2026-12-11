@@ -1,11 +1,9 @@
-# sha256 of the design artifacts. Check: grep -v "^#" SHA256SUMS | sha256sum -c -   (from this folder)
-# Regenerated 2026-12-11: re-exported on current main at KRT ebc832a; 3D models mapped (see README)
 22cbd1b423a3ae56bf8d16579a5c4662846c75889f47341bfd631d6c3c74f162  PROMPT.md
 4d36214ed516653b16908a7a2d7751085e42c3224830d82cb0499c289609721a  README.md
 5492b9b227bb3caf25a17be235daf9546b574d6c98d568efa8da231d6fef6f85  estop_baseline.placement.layout.toml
-ae2cb5d7dbd9956228c8d1ba843555d4289363859446287cc144b619fc63dbe0  estop_baseline.synth
-354ea9f5891e7620978df5463e16d360f1bdf5c700c5908f8c7f1945486f6665  estop_experimental.synth
-1039358a89b721c7cd5720471690ad418fd588d33567a26a746f34ac6493f522  estop_negative.synth
+cffbc52bd103971f2be5863eb7e290a55fd68a30cbd7605cb63a235d8b5231a3  estop_baseline.synth
+20deae5e69aee553c37d0d8dd5468acbae9ff3b298df5f4d48a333fb8e29aecf  estop_experimental.synth
+b8d2a45027e8886756f8cbdf641cd6e7931a98bff7c2de8077d7329b08ef4b47  estop_negative.synth
 8cf08b12bbd0e6330ea41df76a5908513df6742a48616181d8e1fedad66e0465  fab/bom.csv
 abdf13be3cd9d41cc9362f2c5d0059c9399ffdcd815acecef54c4f38b13ecba1  fab/cpl.csv
 377f3077727b0d33711b49c6da1c1af6277854d017e91ff2edde22356ecf8729  fab/gerbers.zip

@@ -11,16 +11,16 @@ board "estop_baseline" {
 
   power "V3V3" 3.3v
 
-  component J1: connector "header_1x2" value "3V3_IN" { escape { off } placement_hint { edge: left priority: hard } }
+  component J1: connector "header_1x2" value "3V3_IN" { escape { off } }
   component U1: mcu "stm32g030k8_lqfp32" { escape { off } }
   component U2: mcu "stm32g030k8_lqfp32" { escape { off } }
-  component C1: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V" { placement_hint { near: "U1" priority: hard } }
-  component C2: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V" { placement_hint { near: "U2" priority: hard } }
-  component C3: capacitor "c_generic_0603" value "1uF" dielectric "X7R" voltage "16V" { placement_hint { near: "U1" priority: hard } }
-  component C4: capacitor "c_generic_0603" value "1uF" dielectric "X7R" voltage "16V" { placement_hint { near: "U2" priority: hard } }
+  component C1: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
+  component C2: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
+  component C3: capacitor "c_generic_0603" value "1uF" dielectric "X7R" voltage "16V"
+  component C4: capacitor "c_generic_0603" value "1uF" dielectric "X7R" voltage "16V"
   component R1: resistor "r_generic_0603" value "10k" tolerance "5%"
   component R2: resistor "r_generic_0603" value "10k" tolerance "5%"
-  component J2: connector "header_1x2" value "SAFE_OUT" { escape { off } placement_hint { edge: right priority: hard } }
+  component J2: connector "header_1x2" value "SAFE_OUT" { escape { off } }
   component K1: relay "relay_g5v1"
   component K2: relay "relay_g5v1"
   component Q1: transistor "mmbt3904" value "MMBT3904"
