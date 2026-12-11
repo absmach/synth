@@ -1,0 +1,35 @@
+id = "es1dfl"
+kind = "diode"
+description = "Taiwan Semiconductor ES1DFL 200 V 1 A super fast rectifier, SOD-123FL, trr 35 ns max, Vf 1.0 V max at 1 A, reverse current 5 uA at 25 C / 100 uA at 125 C at rated VR"
+mpn = "ES1DFL"
+kicad_symbol = "Device:D"
+kicad_footprint = "Diode_SMD:D_SOD-123F"
+
+[footprint_dimensions]
+width_mm = 4.4
+height_mm = 2.3
+courtyard_margin_mm = 0.25
+
+[operating_conditions]
+max_voltage_v = 200.0
+max_current_ma = 1000.0
+forward_voltage_v = 1.0
+forward_current_ma = 1000.0
+
+[provenance]
+source = "authored"
+generator = "hand-written from the Taiwan Semiconductor ES1DFL-ES1JFL datasheet, version D2103"
+datasheet_url = "https://www.mouser.com/datasheet/2/395/ES1DFL_SERIES_D2103-2821440.pdf"
+revision = "D2103"
+reviewed_by = "SYN-408"
+reviewed_at = "2026-12-07"
+
+[[pins]]
+name = "cathode"
+number = "1"
+electrical_type = "passive"
+
+[[pins]]
+name = "anode"
+number = "2"
+electrical_type = "passive"

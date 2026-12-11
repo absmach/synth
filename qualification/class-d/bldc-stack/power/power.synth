@@ -1,0 +1,504 @@
+// SYN-408: BLDC stack, power stage (bldc_power).
+//
+// 24 V / 10 A input -> P-FET reverse protection -> TVS + bulk -> three
+// half bridges (BSC030N08NS5) driven by three IR2101 high/low drivers.
+// Low-side 5 mOhm shunts -> MCP6022 gain-40 amplifiers -> J_B2B.
+// A 12 V LMR38010 buck derived from VBUS feeds the gate drivers and the
+// control board's LDO. FAULT_N is a three-phase overcurrent comparator and
+// also removes the gate-driver supply through Q_GE.
+board "bldc_power" {
+  layers 4
+  outline 90mm x 66mm
+  placement { spacing = 1.0mm }
+  manufacturer "jlc-filled-via"
+  revision "A"
+  requires via_in_pad
+
+  stackup {
+    copper 0.07mm
+    insulator 0.2mm er 4.4 material "FR4"
+    copper 0.035mm
+    insulator 0.9mm er 4.4 material "FR4"
+    copper 0.035mm
+    insulator 0.2mm er 4.4 material "FR4"
+    copper 0.07mm
+  }
+
+  netclass "PWR" {
+    trace_width 2mm
+    clearance 0.2mm
+  }
+
+  netclass "RAIL12" {
+    trace_width 2mm
+    clearance 0.3mm
+  }
+
+  netclass "PHASE" {
+    trace_width 2mm
+    clearance 0.3mm
+  }
+
+  netclass "GATE" {
+    trace_width 0.3mm
+    clearance 0.2mm
+  }
+
+  netclass "SENSE" {
+    trace_width 0.25mm
+    clearance 0.2mm
+  }
+
+  power "VBUS" 24v
+  power "+12V" 12v
+  power "+12V_GD" 12v
+  power "+12V_B2B" 12v
+  power "+3V3" 3.3v
+
+  component H1: mounting_hole "mounting_hole_m2_5" { placement_hint { region: top_left priority: hard } }
+  component H2: mounting_hole "mounting_hole_m2_5" { placement_hint { region: top_right priority: hard } }
+  component H3: mounting_hole "mounting_hole_m2_5" { placement_hint { region: bottom_left priority: hard } }
+  component H4: mounting_hole "mounting_hole_m2_5" { placement_hint { region: bottom_right priority: hard } }
+
+  group "24V INPUT" color "#c2410c" {
+    component J_PWR: connector "terminal_block_mkds_2pin" value "24V_IN" { placement_hint { edge: left priority: hard } }
+    component Q_REV: transistor "irf4905" value "IRF4905"
+    component R_REV_G1: resistor "r_generic_0603" value "22k"
+    component R_REV_G2: resistor "r_generic_0603" value "10k"
+    component D_REV_Z: diode "bzt52c15" value "15V"
+    component D_TVS: diode "smbj30a" value "SMBJ30A"
+    component C_BULK1: capacitor "c_electrolytic_470uf_50v" value "470uF" voltage "50V"
+    component C_BULK2: capacitor "c_electrolytic_470uf_50v" value "470uF" voltage "50V"
+    component C_IN1: capacitor "c_generic_1206" value "10uF" dielectric "X7R" voltage "50V"
+    component C_IN2: capacitor "c_generic_1206" value "10uF" dielectric "X7R" voltage "50V"
+    component C_IN3: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "50V"
+    notes "" {
+      "J_PWR 1 = +24 V, 2 = GND. Q_REV is a P-FET reverse-polarity block:"
+      "drain to input, source to VBUS. R_REV_G1/G2 22k/10k hold VGS near -16.5 V"
+      "at 24 V; D_REV_Z clamps VGS at 15 V during a TVS clamp."
+      "D_TVS SMBJ30A: VWM 30 V, VBR 33.3-36.8 V, clamp 48.4 V at 12.4 A."
+      "C_BULK1/2 are 470 uF 50 V (24 V x 1.5 = 36 V minimum rating)."
+      "No fuse is fitted; the 24 V feed must be externally limited to 10 A."
+    }
+  }
+
+  group "3-PHASE BRIDGE" color "#0072b2" {
+    component Q_UH: transistor "bsc030n08ns5" value "80V 100A"
+    component Q_UL: transistor "bsc030n08ns5" value "80V 100A"
+    component Q_VH: transistor "bsc030n08ns5" value "80V 100A"
+    component Q_VL: transistor "bsc030n08ns5" value "80V 100A"
+    component Q_WH: transistor "bsc030n08ns5" value "80V 100A"
+    component Q_WL: transistor "bsc030n08ns5" value "80V 100A"
+    component R_SH_U: resistor "r_generic_2512" value "5mR" tolerance "1%"
+    component R_SH_V: resistor "r_generic_2512" value "5mR" tolerance "1%"
+    component R_SH_W: resistor "r_generic_2512" value "5mR" tolerance "1%"
+    notes "" {
+      "BSC030N08NS5: 80 V, 100 A, 3.0 mOhm max at VGS 10 V, PG-TDSON-8."
+      "Each half bridge has three source pins in parallel; the drain pad is pin 5."
+      "Low-side shunt 5 mOhm: 50 mV at 10 A, 0.5 W in a 2512 (1 W part)."
+      "Phase copper is 2 mm wide on 2 oz outer layers; see NETLIST.md."
+    }
+  }
+
+  group "GATE DRIVE" color "#0a7d4a" {
+    component U_GD_U: ic "ir2101" value "IR2101"
+    component U_GD_V: ic "ir2101" value "IR2101"
+    component U_GD_W: ic "ir2101" value "IR2101"
+    component D_BOOT_U: diode "es1dfl" value "ES1DFL"
+    component D_BOOT_V: diode "es1dfl" value "ES1DFL"
+    component D_BOOT_W: diode "es1dfl" value "ES1DFL"
+    component C_BOOT_U: capacitor "c_generic_0805" value "2.2uF" dielectric "X7R" voltage "25V"
+    component C_BOOT_V: capacitor "c_generic_0805" value "2.2uF" dielectric "X7R" voltage "25V"
+    component C_BOOT_W: capacitor "c_generic_0805" value "2.2uF" dielectric "X7R" voltage "25V"
+    component C_GD_U: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "25V"
+    component C_GD_V: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "25V"
+    component C_GD_W: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "25V"
+    component C_GD_BULK: capacitor "c_generic_1206" value "10uF" dielectric "X7R" voltage "25V"
+    component R_GH_U: resistor "r_generic_0603" value "10R"
+    component R_GH_V: resistor "r_generic_0603" value "10R"
+    component R_GH_W: resistor "r_generic_0603" value "10R"
+    component R_GL_U: resistor "r_generic_0603" value "10R"
+    component R_GL_V: resistor "r_generic_0603" value "10R"
+    component R_GL_W: resistor "r_generic_0603" value "10R"
+    component R_GS_UH: resistor "r_generic_0603" value "68k"
+    component R_GS_VH: resistor "r_generic_0603" value "68k"
+    component R_GS_WH: resistor "r_generic_0603" value "68k"
+    component R_GS_UL: resistor "r_generic_0603" value "10k"
+    component R_GS_VL: resistor "r_generic_0603" value "10k"
+    component R_GS_WL: resistor "r_generic_0603" value "10k"
+    component R_HIN_U: resistor "r_generic_0603" value "10k"
+    component R_HIN_V: resistor "r_generic_0603" value "10k"
+    component R_HIN_W: resistor "r_generic_0603" value "10k"
+    component R_LIN_U: resistor "r_generic_0603" value "10k"
+    component R_LIN_V: resistor "r_generic_0603" value "10k"
+    component R_LIN_W: resistor "r_generic_0603" value "10k"
+    component Q_GE: transistor "irf4905" value "IRF4905"
+    component Q_GE_CTRL: transistor "npn_bjt_2n3904" value "2N3904"
+    component R_GE_PU: resistor "r_generic_0603" value "10k"
+    component R_GE_SER: resistor "r_generic_0603" value "4.7k"
+    component R_GE_B: resistor "r_generic_0603" value "10k"
+    component R_GE_BD: resistor "r_generic_0603" value "10k"
+    notes "" {
+      "IR2101S (Infineon datasheet, feature list p.1: 'Outputs in phase with"
+      "inputs (IR2101)'; functional block diagram p.4): HIN drives HO and LIN"
+      "drives LO independently, both non-inverting. There is no interlock and"
+      "no internal dead time; HIN=LIN=1 gives HO=LO=1, a shoot-through. The"
+      "datasheet prints no truth table, so the block diagram and that feature"
+      "line are the cited evidence."
+      "Dead time is generated by TIM1: CH1/2/3 high sides and CH1N/CH2N/CH3N"
+      "low sides from one timer, BDTR DTG = 45 at 64 MHz (tDTS = 15.625 ns) ="
+      "703 ns. The gate, not the FET switching time, sets it: BSC030N08NS5"
+      "Ciss 4.3 nF typ (datasheet Table 5) discharges through the 10 R gate"
+      "resistor plus the IR2101 sink resistance (12 V / IO- 270 mA min = 44 R),"
+      "and the Miller plateau at 4.6 V holds Qgd 13 nC. ngspice transient"
+      "(gate RC with the plateau charge): the slow turn-off corner (toff 220 ns"
+      "max, Ron 44 R) reaches 2.2 V (Vgs(th) min) at 718 ns; the fast turn-on"
+      "corner (ton 160 - 50 ns delay matching, Ron 57 R) after a 500 ns dead"
+      "time reaches 2.2 V at 674 ns, a 44 ns overlap, so 500 ns is not enough"
+      "at the worst corner (typical corner: 193 ns margin). At 703 ns the"
+      "worst-case margin is 156 ns, typical 395 ns."
+      "Bootstrap: ES1DFL 200 V 1 A super fast (Taiwan Semiconductor ES1DFL-"
+      "ES1JFL datasheet D2103, absolute maximum ratings p.1: VRRM 200 V, IF"
+      "1 A; trr 35 ns max p.2), above the 48.4 V SMBJ30A clamp. C_BOOT is"
+      "2.2 uF 25 V X7R 0805, about 1.1 uF at the 12 V bias, from VB to VS."
+      "R_GS_UH/VH/WH are 68k gate-source."
+      "Bootstrap hold-up: I_QBS max 55 uA (IR2101 static table p.3), the 68k"
+      "pull-down draws 11.0 V / 68k = 162 uA, and the ES1DFL leaks at most"
+      "100 uA at 125 C (D2103 electrical table p.2), 317 uA total. From the"
+      "11.0 V charge (12 V less the 1.0 V Vf at 1 A) to the 10 V minimum VB-VS"
+      "(recommended operating table p.2; the IR2101 has a VCC undervoltage"
+      "lockout only, no VBS one) is 1.0 V, so 1.1 uF x 1.0 V / 317 uA = 3.5 ms"
+      "(ngspice: 3.47 ms). Gate charge costs"
+      "76 nC / 1.1 uF = 69 mV per turn-on. Maximum high-side on-time 2.5 ms,"
+      "low-side on-time at least 20 us per cycle to recharge, so f_PWM >="
+      "1 kHz (1 ms period); six-step at 1 kHz holds a high side under 1 ms."
+      "HIN and LIN have 10k pulldowns so a floating MCU keeps both outputs low."
+      "Q_GE is a 12 V load switch for the drivers. GATE_EN turns it on through"
+      "R_GE_SER (4.7k) and Q_GE_CTRL; D_GE_FAULT (1N5819HW) clamps the node"
+      "after R_GE_SER when FAULT_N goes low. PB9 is a push-pull output, so"
+      "R_GE_SER limits the contention current to about (3.3 V - 0.3 V) / 4.7k"
+      "= 0.64 mA; Q_FAULT stays saturated, the clamp node sits near 0.3 V and"
+      "Q_GE_CTRL's base sees under its 0.6 V VBE, so the hardware fault"
+      "removes the driver supply even with PB9 still driving GATE_EN high."
+      "With GATE_EN high and no fault the base gets about 0.11 mA, enough to"
+      "saturate Q_GE_CTRL against R_GE_PU (1.2 mA). R_GE_PU holds Q_GE off"
+      "when Q_GE_CTRL is off."
+    }
+  }
+
+  group "CURRENT SENSE" color "#b45309" {
+    component U_CS1: opamp "mcp6022_sn" value "MCP6022"
+    component U_CS2: opamp "mcp6022_sn" value "MCP6022"
+    component R_CS_U_IN: resistor "r_generic_0603" value "1k" tolerance "1%"
+    component R_CS_V_IN: resistor "r_generic_0603" value "1k" tolerance "1%"
+    component R_CS_W_IN: resistor "r_generic_0603" value "1k" tolerance "1%"
+    component R_CS_U_G: resistor "r_generic_0603" value "1k" tolerance "1%"
+    component R_CS_V_G: resistor "r_generic_0603" value "1k" tolerance "1%"
+    component R_CS_W_G: resistor "r_generic_0603" value "1k" tolerance "1%"
+    component R_CS_U_F: resistor "r_generic_0603" value "39k" tolerance "1%"
+    component R_CS_V_F: resistor "r_generic_0603" value "39k" tolerance "1%"
+    component R_CS_W_F: resistor "r_generic_0603" value "39k" tolerance "1%"
+    component C_CS_U_IN: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
+    component C_CS_V_IN: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
+    component C_CS_W_IN: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
+    component C_CS_U_F: capacitor "c_generic_0603" value "100pF" dielectric "C0G" voltage "16V"
+    component C_CS_V_F: capacitor "c_generic_0603" value "100pF" dielectric "C0G" voltage "16V"
+    component C_CS_W_F: capacitor "c_generic_0603" value "100pF" dielectric "C0G" voltage "16V"
+    component R_IS_OUT_U: resistor "r_generic_0603" value "1k"
+    component R_IS_OUT_V: resistor "r_generic_0603" value "1k"
+    component R_IS_OUT_W: resistor "r_generic_0603" value "1k"
+    component C_IS_OUT_U: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
+    component C_IS_OUT_V: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
+    component C_IS_OUT_W: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
+    component D_OC_U: diode "d_generic" value "1N4148"
+    component D_OC_V: diode "d_generic" value "1N4148"
+    component D_OC_W: diode "d_generic" value "1N4148"
+    component R_FAULT_SENSE: resistor "r_generic_0603" value "100k"
+    component C_OC: capacitor "c_generic_0603" value "100pF" dielectric "C0G" voltage "16V"
+    notes "" {
+      "Non-inverting gain: 1 + 39k/1k = 40. 10 A x 5 mOhm = 50 mV -> 2.0 V."
+      "MCP6022 GBW 10 MHz, so the closed-loop band is about 250 kHz."
+      "1k + 100 nF at the + input gives fc = 1.6 kHz; the 100 pF across"
+      "39k adds a 41 kHz pole, above the current-loop bandwidth."
+      "D_OC_U/V/W diode-OR the three amplifier outputs, so the comparator"
+      "sees the largest phase current, not phase W alone. R_FAULT_SENSE 100k"
+      "sets the diode current (about 21 uA at the 2.58 V trip); C_OC filters"
+      "the OR node. D_REF in the reference path has the same part and current,"
+      "so the two forward drops cancel and the trip is 2.58 V = 12.9 A on any"
+      "phase regardless of temperature."
+    }
+  }
+
+  group "12V BUCK" color "#7c3aed" {
+    component U_BUCK: regulator "lmr38010" value "LMR38010"
+    component L_BUCK: inductor "l_bourns_srn6045ta_6r8m" value "6.8uH"
+    component C_BUCK_IN: capacitor "c_generic_1206" value "10uF" dielectric "X7R" voltage "50V"
+    component C_BUCK_IN2: capacitor "c_generic_0603" value "220nF" dielectric "X7R" voltage "50V"
+    component C_BUCK_OUT1: capacitor "c_generic_1206" value "22uF" dielectric "X7R" voltage "25V"
+    component C_BUCK_OUT2: capacitor "c_generic_1206" value "22uF" dielectric "X7R" voltage "25V"
+    component C_BUCK_OUT3: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "25V"
+    component C_BUCK_BOOT: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
+    component C_BUCK_FF: capacitor "c_generic_0603" value "100pF" dielectric "C0G" voltage "16V"
+    component R_BUCK_RT: resistor "r_generic_0603" value "33k" tolerance "1%"
+    component R_BUCK_FB_T: resistor "r_generic_0603" value "110k" tolerance "1%"
+    component R_BUCK_FB_B: resistor "r_generic_0603" value "10k" tolerance "1%"
+    component L_12B2B: inductor "ferrite_bead_0603" value "600ohm@100MHz"
+    component C_12B2B: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "25V"
+    notes "" {
+      "LMR38010 (85 V absolute maximum, above the 48.4 V TVS clamp), 1 A."
+      "Vout = 1.0 V x (1 + 110k/10k) = 12.0 V."
+      "R_RT 33k sets about 800 kHz (RT 49.9k gives 525 kHz typ, datasheet"
+      "SNVSC73B electrical table). Inductor ripple dI = Vout (1 - D) / (L x f): 1.10 A p-p"
+      "at 24 V in (D 0.5), 1.29 A at 28.8 V. The high-side limit is 1.3 A min"
+      "and the minimum peak 0.25 A, so full-load operation is limited to about"
+      "0.65 A at 28.8 V (Iout + dI/2 <= 1.3 A). The 12 V load is about 50 mA"
+      "(control board 92 mA at 3.3 V through its buck is 30 mA at 12 V; three"
+      "IR2101 IQCC 0.8 mA; gate charge 6 x 76 nC x 20 kHz = 9 mA), so the buck"
+      "sits in PFM and the peak stays near 0.6 A. Output ripple 1.1 A /"
+      "(8 x 800 kHz x 22 uF derated) = 7.8 mV. tON at 28.8 V in is 521 ns,"
+      "above the 131 ns maximum minimum on-time."
+      "L_12B2B isolates the board-to-board 12 V pin from the buck output."
+    }
+  }
+
+  group "BUS SENSE" color "#0d9488" {
+    component R_VBUS_S1: resistor "r_generic_0603" value "100k" tolerance "1%"
+    component R_VBUS_S2: resistor "r_generic_0603" value "13k" tolerance "1%"
+    component C_VBUS_S: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
+    notes "" {
+      "VBUS divider: 24 x 13/113 = 2.76 V; 26.4 V gives 3.04 V."
+      "This is the only 24 V signal leaving the power board."
+    }
+  }
+
+  group "OVER-CURRENT FLAG" color "#be123c" {
+    component R_REF_T: resistor "r_generic_0603" value "1k" tolerance "1%"
+    component R_REF_B: resistor "r_generic_0603" value "3.6k" tolerance "1%"
+    component C_REF: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
+    component D_REF: diode "d_generic" value "1N4148"
+    component R_REF_CMP: resistor "r_generic_0603" value "100k"
+    component R_FAULT_B: resistor "r_generic_0603" value "10k"
+    component R_FAULT_PU: resistor "r_generic_0603" value "10k"
+    component R_FAULT_PD: resistor "r_generic_0603" value "100k"
+    component Q_FAULT: transistor "npn_bjt_2n3904" value "2N3904"
+    notes "" {
+      "Reference: 3.3 V x 3.6k/(1k+3.6k) = 2.58 V, about 12.9 A on the 5 mOhm"
+      "shunt (2.58 V / (40 x 5 mOhm)). The trip sits above the 10 A rating so"
+      "normal PWM ripple on a 10 A bus does not trip it. ngspice (1N4148 model,"
+      "OR + reference chain): 12.84 A at -40, 27 and 105 C; with 1% shunt and"
+      "resistors, +-0.5 mV MCP6022 offset (datasheet Rev E, VOS industrial) and"
+      "3V3 +-3%, the trip lies between 11.9 and 13.8 A. Amplifier output at the"
+      "trip is 2.58 V, inside the MCP6022 rail-to-rail swing on 3.3 V."
+      "D_REF drops one diode from the 2.58 V reference into R_REF_CMP, and"
+      "D_OC_U/V/W drop one diode from the largest current-sense output into"
+      "R_FAULT_SENSE. Same part, same 21 uA current: the drops cancel, so the"
+      "comparator trips at the reference over temperature."
+      "U_CS2 channel B output high on overcurrent -> Q_FAULT pulls FAULT_N low."
+      "FAULT_N is active low. It goes to J_B2B pin 12 (TIM1 BKIN on the"
+      "control board) and to D_GE_FAULT's cathode, which clamps the node"
+      "after R_GE_SER low, so it also removes the driver supply."
+      "R_FAULT_PU 10k to +3V3 and R_FAULT_PD 100k to GND: with the"
+      "control board absent +3V3 is 0 V, so FAULT_N is held low, the asserted"
+      "state, not released. The comparator is not latched; FAULT_N follows"
+      "the current, and firmware is expected to latch the fault and drop"
+      "GATE_EN."
+    }
+  }
+
+  group "BOARD-TO-BOARD" color "#475569" {
+    component J_B2B: connector "header_2x10_socket" value "PWR" { placement_hint { edge: right priority: hard } }
+    component J_MOTOR: connector "terminal_block_mkds_3pin" value "MOTOR" { placement_hint { edge: left priority: hard } }
+    component C_3V3: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
+    component C_3V3_2: capacitor "c_generic_1206" value "10uF" dielectric "X7R" voltage "16V"
+    component D_GE_FAULT: diode "d_schottky" value "1N5819HW"
+
+    notes "" {
+      "J_B2B socket pinout (mates the control-board bottom plug pin for pin):"
+      "1 PWM_UH, 2 PWM_UL, 3 PWM_VH, 4 PWM_VL, 5 PWM_WH, 6 PWM_WL,"
+      "7 ISENSE_U, 8 ISENSE_V, 9 ISENSE_W, 10 VBUS_SENSE, 11 GATE_EN,"
+      "12 FAULT_N, 13 +3V3, 14 +12V_LOGIC, 15-20 GND."
+      "J_MOTOR: 1 U, 2 V, 3 W."
+    }
+  }
+
+  group "MECHANICAL" color "#64748b" {
+    notes "" {
+      "Four corner M2.5 holes at 4,4 / 86,4 / 4,62 / 86,62 mount the assembly and"
+      "carry the control board on its 20-pin connector. The two IRF4905 TO-220s,"
+      "Q_REV and Q_GE, are on this board's top at the bottom edge (19,62 and 70,62),"
+      "each under a C4693 heatsink (23.5 x 16 x 20 mm, 2 x 1.4 mm pins at 16.5 mm,"
+      "M3 tab screw). The bases clear the control (which ends at y 54) and overhang"
+      "the board's edge by 4.5 mm; the 1.4 mm pin holes are a provision, not a footprint."
+    }
+  }
+
+  net "+24V_IN" class "PWR" { J_PWR.p1, Q_REV.drain }
+  net "GATE_REV" { Q_REV.gate, R_REV_G1.p2, R_REV_G2.p1, D_REV_Z.anode }
+
+  net "VBUS" class "PWR" {
+    Q_REV.source, R_REV_G1.p1, D_REV_Z.cathode, D_TVS.cathode,
+    C_BULK1.p1, C_BULK2.p1, C_IN1.p1, C_IN2.p1, C_IN3.p1,
+    Q_UH.drain, Q_VH.drain, Q_WH.drain,
+    U_BUCK.vin, U_BUCK.en, C_BUCK_IN.p1, C_BUCK_IN2.p1,
+    R_VBUS_S1.p1
+  }
+
+  net "GND" class "PWR" {
+    J_PWR.p2, R_REV_G2.p2, D_TVS.anode,
+    C_BULK1.p2, C_BULK2.p2, C_IN1.p2, C_IN2.p2, C_IN3.p2,
+    R_SH_U.p2, R_SH_V.p2, R_SH_W.p2,
+    U_GD_U.com, U_GD_V.com, U_GD_W.com,
+    C_GD_U.p2, C_GD_V.p2, C_GD_W.p2, C_GD_BULK.p2,
+    R_HIN_U.p2, R_HIN_V.p2, R_HIN_W.p2,
+    R_LIN_U.p2, R_LIN_V.p2, R_LIN_W.p2,
+    Q_GE_CTRL.emitter, R_GE_BD.p2,
+    U_CS1.vss, U_CS2.vss,
+    R_CS_U_G.p2, R_CS_V_G.p2, R_CS_W_G.p2,
+    C_CS_U_IN.p2, C_CS_V_IN.p2, C_CS_W_IN.p2,
+    C_IS_OUT_U.p2, C_IS_OUT_V.p2, C_IS_OUT_W.p2,
+    R_FAULT_SENSE.p2, C_OC.p2,
+    R_REF_B.p2, C_REF.p2, R_REF_CMP.p2, R_FAULT_PD.p2, Q_FAULT.emitter,
+    U_BUCK.gnd, U_BUCK.pad, C_BUCK_IN.p2, C_BUCK_IN2.p2,
+    C_BUCK_OUT1.p2, C_BUCK_OUT2.p2, C_BUCK_OUT3.p2,
+    R_BUCK_RT.p2, R_BUCK_FB_B.p2, C_12B2B.p2,
+    R_VBUS_S2.p2, C_VBUS_S.p2,
+    C_3V3.p2, C_3V3_2.p2,
+    J_B2B.p15, J_B2B.p16, J_B2B.p17, J_B2B.p18, J_B2B.p19, J_B2B.p20
+  }
+
+  net "PHASE_U" class "PHASE" {
+    Q_UH.source, Q_UH.source_2, Q_UH.source_3,
+    Q_UL.drain, U_GD_U.vs, C_BOOT_U.p2, R_GS_UH.p2, J_MOTOR.p1
+  }
+  net "PHASE_V" class "PHASE" {
+    Q_VH.source, Q_VH.source_2, Q_VH.source_3,
+    Q_VL.drain, U_GD_V.vs, C_BOOT_V.p2, R_GS_VH.p2, J_MOTOR.p2
+  }
+  net "PHASE_W" class "PHASE" {
+    Q_WH.source, Q_WH.source_2, Q_WH.source_3,
+    Q_WL.drain, U_GD_W.vs, C_BOOT_W.p2, R_GS_WH.p2, J_MOTOR.p3
+  }
+
+  net "SHUNT_U" class "PWR" {
+    Q_UL.source, Q_UL.source_2, Q_UL.source_3,
+    R_GS_UL.p2, R_SH_U.p1, R_CS_U_IN.p1
+  }
+  net "SHUNT_V" class "PWR" {
+    Q_VL.source, Q_VL.source_2, Q_VL.source_3,
+    R_GS_VL.p2, R_SH_V.p1, R_CS_V_IN.p1
+  }
+  net "SHUNT_W" class "PWR" {
+    Q_WL.source, Q_WL.source_2, Q_WL.source_3,
+    R_GS_WL.p2, R_SH_W.p1, R_CS_W_IN.p1
+  }
+
+  connect U_GD_U.ho -> R_GH_U.p1 as "HO_U"
+  connect R_GH_U.p2 -> Q_UH.gate as "GH_U"
+  connect R_GS_UH.p1 -> Q_UH.gate as "GH_U"
+  connect U_GD_U.lo -> R_GL_U.p1 as "LO_U"
+  connect R_GL_U.p2 -> Q_UL.gate as "GL_U"
+  connect R_GS_UL.p1 -> Q_UL.gate as "GL_U"
+  connect U_GD_V.ho -> R_GH_V.p1 as "HO_V"
+  connect R_GH_V.p2 -> Q_VH.gate as "GH_V"
+  connect R_GS_VH.p1 -> Q_VH.gate as "GH_V"
+  connect U_GD_V.lo -> R_GL_V.p1 as "LO_V"
+  connect R_GL_V.p2 -> Q_VL.gate as "GL_V"
+  connect R_GS_VL.p1 -> Q_VL.gate as "GL_V"
+  connect U_GD_W.ho -> R_GH_W.p1 as "HO_W"
+  connect R_GH_W.p2 -> Q_WH.gate as "GH_W"
+  connect R_GS_WH.p1 -> Q_WH.gate as "GH_W"
+  connect U_GD_W.lo -> R_GL_W.p1 as "LO_W"
+  connect R_GL_W.p2 -> Q_WL.gate as "GL_W"
+  connect R_GS_WL.p1 -> Q_WL.gate as "GL_W"
+
+  connect D_BOOT_U.cathode -> U_GD_U.vb as "BOOT_U"
+  connect C_BOOT_U.p1 -> U_GD_U.vb as "BOOT_U"
+  connect D_BOOT_V.cathode -> U_GD_V.vb as "BOOT_V"
+  connect C_BOOT_V.p1 -> U_GD_V.vb as "BOOT_V"
+  connect D_BOOT_W.cathode -> U_GD_W.vb as "BOOT_W"
+  connect C_BOOT_W.p1 -> U_GD_W.vb as "BOOT_W"
+
+  net "PWM_UH" { J_B2B.p1, U_GD_U.hin, R_HIN_U.p1 }
+  net "PWM_UL" { J_B2B.p2, U_GD_U.lin, R_LIN_U.p1 }
+  net "PWM_VH" { J_B2B.p3, U_GD_V.hin, R_HIN_V.p1 }
+  net "PWM_VL" { J_B2B.p4, U_GD_V.lin, R_LIN_V.p1 }
+  net "PWM_WH" { J_B2B.p5, U_GD_W.hin, R_HIN_W.p1 }
+  net "PWM_WL" { J_B2B.p6, U_GD_W.lin, R_LIN_W.p1 }
+
+  net "CS_U_IN" { R_CS_U_IN.p2, C_CS_U_IN.p1, U_CS1.in_a_pos }
+  net "CS_V_IN" { R_CS_V_IN.p2, C_CS_V_IN.p1, U_CS1.in_b_pos }
+  net "CS_W_IN" { R_CS_W_IN.p2, C_CS_W_IN.p1, U_CS2.in_a_pos }
+  net "CS_U_FB" { R_CS_U_G.p1, R_CS_U_F.p2, C_CS_U_F.p2, U_CS1.in_a_neg }
+  net "CS_V_FB" { R_CS_V_G.p1, R_CS_V_F.p2, C_CS_V_F.p2, U_CS1.in_b_neg }
+  net "CS_W_FB" { R_CS_W_G.p1, R_CS_W_F.p2, C_CS_W_F.p2, U_CS2.in_a_neg }
+
+  connect U_CS1.out_a -> R_CS_U_F.p1 as "CS_U_OUT"
+  connect U_CS1.out_a -> C_CS_U_F.p1 as "CS_U_OUT"
+  connect U_CS1.out_a -> R_IS_OUT_U.p1 as "CS_U_OUT"
+  connect U_CS1.out_b -> R_CS_V_F.p1 as "CS_V_OUT"
+  connect U_CS1.out_b -> C_CS_V_F.p1 as "CS_V_OUT"
+  connect U_CS1.out_b -> R_IS_OUT_V.p1 as "CS_V_OUT"
+  connect U_CS2.out_a -> R_CS_W_F.p1 as "CS_W_OUT"
+  connect U_CS2.out_a -> C_CS_W_F.p1 as "CS_W_OUT"
+  connect U_CS2.out_a -> R_IS_OUT_W.p1 as "CS_W_OUT"
+
+  connect R_IS_OUT_U.p2 -> J_B2B.p7 as "ISENSE_U"
+  connect R_IS_OUT_U.p2 -> C_IS_OUT_U.p1 as "ISENSE_U"
+  connect R_IS_OUT_V.p2 -> J_B2B.p8 as "ISENSE_V"
+  connect R_IS_OUT_V.p2 -> C_IS_OUT_V.p1 as "ISENSE_V"
+  connect R_IS_OUT_W.p2 -> J_B2B.p9 as "ISENSE_W"
+  connect R_IS_OUT_W.p2 -> C_IS_OUT_W.p1 as "ISENSE_W"
+
+  connect D_OC_U.anode -> U_CS1.out_a as "CS_U_OUT"
+  connect D_OC_V.anode -> U_CS1.out_b as "CS_V_OUT"
+  connect D_OC_W.anode -> U_CS2.out_a as "CS_W_OUT"
+  connect D_OC_U.cathode -> U_CS2.in_b_pos as "FAULT_SENSE"
+  connect D_OC_V.cathode -> U_CS2.in_b_pos as "FAULT_SENSE"
+  connect D_OC_W.cathode -> U_CS2.in_b_pos as "FAULT_SENSE"
+  connect R_FAULT_SENSE.p1 -> U_CS2.in_b_pos as "FAULT_SENSE"
+  connect C_OC.p1 -> U_CS2.in_b_pos as "FAULT_SENSE"
+  connect U_CS2.out_b -> R_FAULT_B.p1 as "FAULT_DRIVE"
+  connect R_FAULT_B.p2 -> Q_FAULT.base as "FAULT_DRIVE"
+  connect Q_FAULT.collector -> R_FAULT_PU.p2 as "FAULT_N"
+  connect Q_FAULT.collector -> J_B2B.p12 as "FAULT_N"
+  connect Q_FAULT.collector -> R_FAULT_PD.p1 as "FAULT_N"
+  connect Q_FAULT.collector -> D_GE_FAULT.cathode as "FAULT_N"
+
+  net "VREF" { R_REF_T.p2, R_REF_B.p1, C_REF.p1, D_REF.anode }
+  connect D_REF.cathode -> U_CS2.in_b_neg as "VREF_CMP"
+  connect R_REF_CMP.p1 -> U_CS2.in_b_neg as "VREF_CMP"
+
+  net "GATE_EN" { J_B2B.p11, R_GE_SER.p1 }
+  connect R_GE_SER.p2 -> R_GE_B.p1 as "GE_IN"
+  connect R_GE_SER.p2 -> D_GE_FAULT.anode as "GE_IN"
+  connect R_GE_B.p2 -> Q_GE_CTRL.base as "GE_DRIVE"
+  connect R_GE_BD.p1 -> Q_GE_CTRL.base as "GE_DRIVE"
+  connect Q_GE_CTRL.collector -> Q_GE.gate as "GE_GATE"
+  connect R_GE_PU.p2 -> Q_GE.gate as "GE_GATE"
+
+  net "+12V" class "RAIL12" {
+    L_BUCK.p2, C_BUCK_OUT1.p1, C_BUCK_OUT2.p1, C_BUCK_OUT3.p1,
+    R_BUCK_FB_T.p1, C_BUCK_FF.p1, Q_GE.source, R_GE_PU.p1, L_12B2B.p1
+  }
+  net "+12V_GD" class "RAIL12" {
+    Q_GE.drain, C_GD_BULK.p1, C_GD_U.p1, C_GD_V.p1, C_GD_W.p1,
+    U_GD_U.vcc, U_GD_V.vcc, U_GD_W.vcc,
+    D_BOOT_U.anode, D_BOOT_V.anode, D_BOOT_W.anode
+  }
+  net "+12V_B2B" class "RAIL12" { L_12B2B.p2, C_12B2B.p1, J_B2B.p14 }
+
+  connect U_BUCK.sw -> L_BUCK.p1 as "SW_BUCK"
+  connect U_BUCK.sw -> C_BUCK_BOOT.p2 as "SW_BUCK"
+  connect U_BUCK.boot -> C_BUCK_BOOT.p1 as "BOOT_BUCK"
+  connect U_BUCK.rt_sync -> R_BUCK_RT.p1 as "RT_BUCK"
+  connect U_BUCK.fb -> R_BUCK_FB_T.p2 as "FB_BUCK"
+  connect U_BUCK.fb -> R_BUCK_FB_B.p1 as "FB_BUCK"
+  connect U_BUCK.fb -> C_BUCK_FF.p2 as "FB_BUCK"
+
+  net "VBUS_SENSE" { R_VBUS_S1.p2, R_VBUS_S2.p1, C_VBUS_S.p1, J_B2B.p10 }
+
+  net "+3V3" class "PWR" {
+    J_B2B.p13, C_3V3.p1, C_3V3_2.p1,
+    U_CS1.vdd, U_CS2.vdd, R_REF_T.p1, R_FAULT_PU.p1
+  }
+}

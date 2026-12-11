@@ -1123,18 +1123,61 @@ fn place_unseated(
     sidecar: Option<&Path>,
     allow_replace: bool,
 ) -> Result<(synth_place::Placement, Vec<synth_diagnostics::Diagnostic>), synth_place::PlaceError> {
+    let has_sidecar = sidecar.is_some_and(Path::exists);
+    let sidecar_layout = sidecar
+        .filter(|path| path.exists())
+        .and_then(synth_layout::sidecar::SidecarLayout::load_from_file);
+    // A complete imported layout is a transcription: the tuned pass packs the
+    // board, then every position is replaced by the sidecar's own. A partial
+    // sidecar still goes through the sidecar-aware solver, so its unpinned
+    // parts keep the solver's arrangement.
+    let complete_imported = sidecar_layout.as_ref().is_some_and(|layout| {
+        !board.components.is_empty()
+            && board.components.iter().all(|component| {
+                layout
+                    .components
+                    .get(&component.refdes)
+                    .is_some_and(|entry| {
+                        entry.priority == synth_layout::sidecar::OverridePriority::Hard
+                            && entry.relative_to.is_none()
+                            && entry.source == synth_layout::sidecar::OverrideSource::Imported
+                    })
+            })
+    });
+    // A complete imported layout is a transcription: every position is in the
+    // sidecar, so no placer runs. This is deterministic, needs no route budget,
+    // and skips the seeded solver that cannot pack some dense boards.
+    if complete_imported
+        && let (Some(outline), Some(layout)) = (board.outline.as_ref(), sidecar_layout.as_ref())
+    {
+        let mut placement = synth_place::Placement {
+            board_outline: Rect::new(
+                Point::new(0, 0),
+                Point::new(outline.width.0, outline.height.0),
+            ),
+            components: board
+                .components
+                .iter()
+                .map(|component| synth_place::ComponentPlacement {
+                    id: component.id,
+                    center: Point::new(0, 0),
+                    rotation: Rotation::Zero,
+                    layer: synth_geometry::Layer::Top,
+                })
+                .collect(),
+        };
+        synth_place::apply_sidecar_overrides(board, &mut placement, layout);
+        return Ok((placement, Vec::new()));
+    }
     // Local experiment seam for the RePlAce params loop; production never sets
     // it. The route-free export still validates and fits the outline below.
-    if allow_replace && synth_place::replace_enabled() && sidecar.is_none_or(|path| !path.exists())
-    {
+    if allow_replace && synth_place::replace_enabled() && !has_sidecar {
         match synth_place::place_with_replace_warned(board) {
             Ok((mut placement, false, warnings)) => {
                 // Match the export candidate set: fit the tight rim before the
                 // PCB is serialized, or the score compares different outlines.
                 // A declared outline is the author's board and is never refit.
-                if board.outline.is_none() {
-                    synth_place::finish_outline(board, &mut placement);
-                }
+                synth_place::finish_outline(board, &mut placement);
                 synth_place::finish_layout(board, &mut placement);
                 return Ok((placement, warnings));
             }
@@ -1146,7 +1189,41 @@ fn place_unseated(
             }
         }
     }
-    place_for_export_default_warned(board, sidecar)
+    match place_for_export_default_warned(board, sidecar) {
+        Ok(result) => Ok(result),
+        // The sidecar-aware placer seeds the solver with the pinned parts. On
+        // a dense board that seed can be unplaceable even though the tuned
+        // placement packs the same source. Run the tuned pass and move the
+        // sidecar's parts onto its result, so a sidecar pins parts instead of
+        // disabling the only placer that can place the board.
+        Err(error) if allow_replace && synth_place::replace_enabled() && has_sidecar => {
+            match synth_place::place_with_replace_warned(board) {
+                Ok((mut placement, false, warnings)) => {
+                    synth_place::finish_outline(board, &mut placement);
+                    synth_place::finish_layout(board, &mut placement);
+                    if let Some(layout) = sidecar
+                        .filter(|path| path.exists())
+                        .and_then(synth_layout::sidecar::SidecarLayout::load_from_file)
+                    {
+                        synth_place::apply_sidecar_overrides(board, &mut placement, &layout);
+                    }
+                    eprintln!(
+                        "REPLACE fallback: the sidecar placement failed ({error}); \
+                         used the tuned placement with the sidecar applied after it"
+                    );
+                    Ok((placement, warnings))
+                }
+                Ok((_, true, _)) => Err(error),
+                Err(replace_error) => {
+                    eprintln!(
+                        "REPLACE fallback: {replace_error}; the sidecar placement failed ({error})"
+                    );
+                    Err(error)
+                }
+            }
+        }
+        Err(error) => Err(error),
+    }
 }
 
 /// The export's own route-free winner, ignoring the RePlAce seam.

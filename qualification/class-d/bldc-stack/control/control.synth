@@ -1,0 +1,343 @@
+// SYN-408: BLDC stack, control board (bldc_control).
+//
+// 12 V logic rail from the power board -> LMR38010 buck -> 3.3 V.
+// STM32G030K8 LQFP32: six complementary gate outputs on TIM1 (CH1-3 and
+// CH1N-3N) with BDTR dead time, TIM1_BKIN on FAULT_N, three Hall inputs,
+// four ADC channels, TIM3 CH1/CH2 for the encoder, USART1 on PB6/PB7.
+// J_B2B carries the six gate-drive lines, three current-sense inputs,
+// the bus and 12 V sense lines, GATE_EN, FAULT_N, 3.3 V, 12 V and ground.
+board "bldc_control" {
+  layers 6
+  outline 64mm x 36mm
+  placement { spacing = 1.0mm }
+  manufacturer "jlcpcb"
+  revision "A"
+
+  stackup {
+    copper 0.035mm
+    insulator 0.2mm er 4.4 material "FR4"
+    copper 0.035mm
+    insulator 0.33mm er 4.4 material "FR4"
+    copper 0.035mm
+    insulator 0.33mm er 4.4 material "FR4"
+    copper 0.035mm
+    insulator 0.33mm er 4.4 material "FR4"
+    copper 0.035mm
+    insulator 0.2mm er 4.4 material "FR4"
+    copper 0.035mm
+  }
+
+  netclass "PWR" {
+    trace_width 0.3mm
+    clearance 0.2mm
+  }
+
+  netclass "RAIL12" {
+    trace_width 0.3mm
+    clearance 0.3mm
+  }
+
+  netclass "SENSE" {
+    trace_width 0.2mm
+    clearance 0.2mm
+  }
+
+  power "+12V_LOGIC" 12v
+  power "+3V3" 3.3v
+  power "+3V3_B2B" 3.3v
+
+
+  group "BOARD-TO-BOARD" color "#c2410c" {
+    component J_B2B: connector "header_2x10" value "CTRL"
+    notes "" {
+      "J_B2B pinout (header on the bottom; mates the power-board socket pin for pin):"
+      "1 PWM_UH, 2 PWM_UL, 3 PWM_VH, 4 PWM_VL, 5 PWM_WH, 6 PWM_WL,"
+      "7 ISENSE_U, 8 ISENSE_V, 9 ISENSE_W, 10 VBUS_SENSE, 11 GATE_EN,"
+      "12 FAULT_N, 13 +3V3, 14 +12V_LOGIC, 15-20 GND."
+      "2.54 mm 2x10, 2.5 A per contact; every signal is far below that."
+    }
+  }
+
+  group "3V3 BUCK" color "#0072b2" {
+    component U_BUCK: regulator "lmr38010" value "LMR38010"
+    component L_BUCK: inductor "l_bourns_srn6045ta_6r8m" value "6.8uH"
+    component C_BUCK_IN: capacitor "c_generic_1206" value "10uF" dielectric "X7R" voltage "50V"
+    component C_BUCK_IN2: capacitor "c_generic_0603" value "220nF" dielectric "X7R" voltage "50V"
+    component C_BUCK_OUT1: capacitor "c_generic_1206" value "22uF" dielectric "X7R" voltage "16V"
+    component C_BUCK_OUT2: capacitor "c_generic_1206" value "22uF" dielectric "X7R" voltage "16V"
+    component C_BUCK_OUT3: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
+    component C_BUCK_BOOT: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
+    component C_BUCK_FF: capacitor "c_generic_0603" value "100pF" dielectric "C0G" voltage "16V"
+    component R_BUCK_RT: resistor "r_generic_0603" value "33k" tolerance "1%"
+    component R_BUCK_FB_T: resistor "r_generic_0603" value "23.2k" tolerance "1%"
+    component R_BUCK_FB_B: resistor "r_generic_0603" value "10k" tolerance "1%"
+    component L_B3V3: inductor "ferrite_bead_0603" value "600ohm@100MHz"
+    component C_B2B: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
+    notes "" {
+      "+3V3 load: STM32G030K8 at 64 MHz 7.5 mA (DS12991 Table 25 max at"
+      "85 C); THVD1450 3.0 mA (datasheet ICC max, driver and receiver on)"
+      "plus 33.3 mA driving 2 V into two 120 R terminators (60 R); three"
+      "Hall sensors 15 mA (5 mA each, assumed); encoder 20 mA (assumed);"
+      "four MCP6022 amplifiers 5.4 mA (1.35 mA each, DS20001685E); VREF"
+      "divider 1.65 mA; two LEDs 5.2 mA; LMR38010 quiescent 1 mA. Total"
+      "92 mA worst case."
+      "The AMS1117 would drop (12 - 3.3) x 0.092 = 0.80 W, and at its"
+      "SOT-223 90 C/W (AMS1117 datasheet p.1) that is a 72 C rise, above"
+      "the 60 C limit; its tab is VOUT so the copper cannot spread into a"
+      "ground pour. The LMR38010 buck loses about 0.05 W at 85 % efficiency."
+      "RT 33k sets 800 kHz (LMR38010 datasheet SNVSC73B 8.3.4); 6.8 uH keeps"
+      "the ripple at 0.44 A p-p. FB: 1.0 V x (1 + 23.2k/10k) = 3.32 V."
+      "The output feeds the board-to-board 3.3 V pin through L_B3V3, which"
+      "isolates it from the power-board op-amps and reference."
+    }
+  }
+
+  group "MCU" color "#0a7d4a" {
+    component U1: mcu "stm32g030k8_lqfp32" value "STM32G030K8T6" { escape { off } }
+    component C_VDD1: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
+    component C_VDD2: capacitor "c_generic_0603" value "4.7uF" dielectric "X7R" voltage "16V"
+    component R_NRST: resistor "r_generic_0603" value "10k"
+    component C_NRST: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
+    component SW_BOOT: switch "spst_tactile" value "BOOT"
+    component R_BOOT: resistor "r_generic_0603" value "1k"
+    component R_FAULT: resistor "r_generic_0603" value "10k"
+    component C_FAULT: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
+    component R_GATE_EN: resistor "r_generic_0603" value "10k"
+    notes "" {
+      "STM32G030K8T6, LQFP-32. VDD 3.3 V with 100 nF + 4.7 uF."
+      "PA14 is SWCLK on this package and also BOOT0; the boot button pulls it"
+      "high through 1k, so a debugger driving SWCLK low is not shorted."
+      "Gate drive per DS12991 Rev 6 Table 12 p.31-34 and Table 13 p.35:"
+      "PA8/PA9/PA10 = TIM1 CH1/CH2/CH3 (high sides), PA7/PB0/PB1 = TIM1"
+      "CH1N/CH2N/CH3N (low sides), PA6 = TIM1_BKIN. The six outputs are one"
+      "timer, so BDTR generates the 703 ns dead time (DTG = 45) and BKIN forces them"
+      "low without firmware; BKP = 0 (break input active low, TIM1_BDTR), AOE = 0"
+      "so the break latches until firmware sets MOE, OSSI/OSSR = 1."
+      "PB12 also has TIM1_BKIN but is not bonded on LQFP-32 (Table 12 lists"
+      "it on LQFP-48 only), so PA6 is the only break pin on this package."
+      "USART1: PB6 TX, PB7 RX, PB8 DE/RE."
+      "ADC: PA0/PA1/PA2/PA3 = ADC_IN0/1/2/3 (ISENSE_U/V/W, VBUS), PB2 ="
+      "ADC_IN10 (12 V sense). PA7 and PB1 were the VBUS and 12 V ADC inputs"
+      "before the TIM1 remap; see the SENSE notes."
+      "Encoder: PB4/PB5 = TIM3 CH1/CH2, hardware quadrature with IC1F/IC2F."
+      "PA11 is Hall W, PA15 the status LED. PB3/PB4/PA15 are the JTAG"
+      "JTDO/NJTRST/JTDI pins; with SWD-only debug (PA13/PA14) firmware must"
+      "release them to GPIO. PB3 already drove the fault LED before this"
+      "rework."
+    }
+  }
+
+  group "HALL INPUTS" color "#7c3aed" {
+    component J_HALL_U: connector "header_1x3" value "HALL_U" { placement_hint { edge: left priority: hard } }
+    component J_HALL_V: connector "header_1x3" value "HALL_V" { placement_hint { edge: left priority: hard } }
+    component J_HALL_W: connector "header_1x3" value "HALL_W" { placement_hint { edge: left priority: hard } }
+    component R_HALL_U: resistor "r_generic_0603" value "10k"
+    component R_HALL_V: resistor "r_generic_0603" value "10k"
+    component R_HALL_W: resistor "r_generic_0603" value "10k"
+    component R_HALL_SU: resistor "r_generic_0603" value "1k"
+    component R_HALL_SV: resistor "r_generic_0603" value "1k"
+    component R_HALL_SW: resistor "r_generic_0603" value "1k"
+    component C_HALL_U: capacitor "c_generic_0603" value "1nF" dielectric "X7R" voltage "16V"
+    component C_HALL_V: capacitor "c_generic_0603" value "1nF" dielectric "X7R" voltage "16V"
+    component C_HALL_W: capacitor "c_generic_0603" value "1nF" dielectric "X7R" voltage "16V"
+    notes "" {
+      "Each Hall connector: pin 1 +3V3, pin 2 output, pin 3 GND."
+      "Open-collector output: 10k pull-up and 1k series into 1 nF at the MCU"
+      "pin. Rising edge tau = (10k + 1k) x 1 nF = 11 us, and V_IH (0.7 VDD)"
+      "is reached in 11 us x ln(3.3/0.99) = 13 us; falling edge, the sensor"
+      "sinks through 1k, tau = 1 us and V_IL in 1.2 us. The old 100 nF gave"
+      "tau = 1.1 ms rising, slower than a Hall edge at 3000 rpm (2.5 ms)."
+      "Outputs go to PA4, PA5 and PA11."
+    }
+  }
+
+  group "ENCODER" color "#9333ea" {
+    component J_ENC: connector "header_1x4" value "ENC" { placement_hint { edge: bottom priority: hard } }
+    component R_ENC_A: resistor "r_generic_0603" value "10k"
+    component R_ENC_B: resistor "r_generic_0603" value "10k"
+    component C_ENC_A: capacitor "c_generic_0603" value "1nF" dielectric "X7R" voltage "16V"
+    component C_ENC_B: capacitor "c_generic_0603" value "1nF" dielectric "X7R" voltage "16V"
+    notes "" {
+      "J_ENC: 1 +3V3, 2 A, 3 B, 4 GND. Open-collector encoder assumed, so A"
+      "and B have 10k pull-ups and 1 nF to ground: rising tau = 10 us, and"
+      "the 1 nF still filters ringing without the 1 ms delay of the old"
+      "100 nF. A and B go to PB4/PB5 = TIM3 CH1/CH2, hardware quadrature."
+      "Debounce is TIM3 IC1F/IC2F = 0b1111: 8 samples at f_DTS/32, which is"
+      "4 us at 64 MHz. A 100-line encoder at 3000 rpm has 5 kHz edges, 200 us"
+      "apart, so the filter eats 2 % of the period."
+    }
+  }
+
+  group "RS-485" color "#0d9488" {
+    component U_RS485: ic "thvd1450d" value "THVD1450D"
+    component C_RS485: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
+    component R_TERM: resistor "r_generic_0603" value "120ohm" tolerance "1%"
+    component R_RS485_RX: resistor "r_generic_0603" value "1k"
+    component D_RS485_A: diode "ptvs6v0s1ur" value "ESD_A"
+    component D_RS485_B: diode "ptvs6v0s1ur" value "ESD_B"
+    component J_RS485: connector "header_1x3" value "RS485" { placement_hint { edge: bottom priority: hard } }
+    notes "" {
+      "USART1 PB6/PB7, DE and /RE tied to PB8. 120 ohm termination across A/B."
+      "PTVS6V0S1UR clamps A and B to ground; the THVD1450 already has 18 kV"
+      "IEC contact ESD, so these are a second stage, not the primary clamp."
+    }
+  }
+
+  group "DEBUG" color "#475569" {
+    component J_SWD: connector "header_1x4" value "SWD" { placement_hint { edge: bottom priority: hard } }
+    notes "" {
+      "J_SWD: 1 +3V3, 2 SWDIO (PA13), 3 SWCLK (PA14), 4 GND."
+      "No NRST on the header; the boot button shares PA14."
+    }
+  }
+
+  group "STATUS LEDS" color "#be123c" {
+    component D_LED_STATUS: led "ltst_c190kgkt" value "STATUS"
+    component R_LED_STATUS: resistor "r_generic_0603" value "470"
+    component D_LED_FAULT: led "ltst_c190krkt" value "FAULT"
+    component R_LED_FAULT: resistor "r_generic_0603" value "470"
+    notes "" {
+      "PA15 drives the green status LED, PB3 the red fault LED, both active"
+      "high. (3.3 - 2.1) / 470 = 2.6 mA."
+    }
+  }
+
+  group "SENSE" color "#b45309" {
+    component R_ISENSE_U: resistor "r_generic_0603" value "1k"
+    component R_ISENSE_V: resistor "r_generic_0603" value "1k"
+    component R_ISENSE_W: resistor "r_generic_0603" value "1k"
+    component C_ISENSE_U: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
+    component C_ISENSE_V: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
+    component C_ISENSE_W: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
+    component R_VBUS_S: resistor "r_generic_0603" value "1k"
+    component C_VBUS_S: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
+    component R_12V_T: resistor "r_generic_0603" value "100k" tolerance "1%"
+    component R_12V_B: resistor "r_generic_0603" value "22k" tolerance "1%"
+    component C_12V_S: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
+    notes "" {
+      "ISENSE_U/V/W arrive as 0-2 V from the power-board amplifiers; 1k + 100 nF"
+      "at PA0/PA1/PA2 (fc = 1.6 kHz)."
+      "VBUS_SENSE is divided on the power board; 1k + 100 nF at PA3"
+      "(ADC_IN3). PA7 is now TIM1_CH1N."
+      "12 V rail sense: 100k/22k gives 12 x 22/122 = 2.16 V at PB2"
+      "(ADC_IN10). PB1 is now TIM1_CH3N."
+    }
+  }
+
+  group "MECHANICAL" color "#64748b" {
+    notes "" {
+      "No mounting holes: the 20-pin J_B2B header on this board's bottom at"
+      "59.68,3.57 plugs into the power board's top socket and carries the board."
+      "The control sits at (28.55, 18.0) over the power's right half; its bottom"
+      "edge is 3.6 mm above the 12.5 mm bulk caps. The power board's four corner"
+      "holes mount the assembly and carry the two C4693 heatsinks on its bottom."
+    }
+  }
+
+  net "+12V_LOGIC" class "RAIL12" {
+    J_B2B.p14, U_BUCK.vin, U_BUCK.en, C_BUCK_IN.p1, C_BUCK_IN2.p1,
+    R_12V_T.p1
+  }
+
+  net "+3V3" class "PWR" {
+    L_BUCK.p2, C_BUCK_OUT1.p1, C_BUCK_OUT2.p1, C_BUCK_OUT3.p1,
+    R_BUCK_FB_T.p1, C_BUCK_FF.p1, L_B3V3.p1,
+    U1.VDD, C_VDD1.p1, C_VDD2.p1, R_NRST.p1,
+    R_HALL_U.p2, R_HALL_V.p2, R_HALL_W.p2,
+    J_HALL_U.p1, J_HALL_V.p1, J_HALL_W.p1,
+    J_ENC.p1, R_ENC_A.p2, R_ENC_B.p2,
+    J_SWD.p1, SW_BOOT.p1,
+    U_RS485.vcc, C_RS485.p1,
+    R_LED_STATUS.p1, R_LED_FAULT.p1,
+    R_BOOT.p1, R_FAULT.p1
+  }
+
+  net "+3V3_B2B" class "PWR" {
+    L_B3V3.p2, C_B2B.p1, J_B2B.p13
+  }
+
+  net "GND" class "PWR" {
+    J_B2B.p15, J_B2B.p16, J_B2B.p17, J_B2B.p18, J_B2B.p19, J_B2B.p20,
+    U_BUCK.gnd, U_BUCK.pad, C_BUCK_IN.p2, C_BUCK_IN2.p2,
+    C_BUCK_OUT1.p2, C_BUCK_OUT2.p2, C_BUCK_OUT3.p2,
+    R_BUCK_RT.p2, R_BUCK_FB_B.p2, C_B2B.p2,
+    U1.VSS, C_VDD1.p2, C_VDD2.p2, C_NRST.p2,
+    J_HALL_U.p3, J_HALL_V.p3, J_HALL_W.p3,
+    C_HALL_U.p2, C_HALL_V.p2, C_HALL_W.p2,
+    J_ENC.p4, C_ENC_A.p2, C_ENC_B.p2,
+    U_RS485.gnd, C_RS485.p2, D_RS485_A.anode, D_RS485_B.anode,
+    J_RS485.p3, J_SWD.p4,
+    D_LED_STATUS.cathode, D_LED_FAULT.cathode,
+    C_ISENSE_U.p2, C_ISENSE_V.p2, C_ISENSE_W.p2,
+    C_VBUS_S.p2, R_12V_B.p2, C_12V_S.p2,
+    R_GATE_EN.p2, C_FAULT.p2
+  }
+
+  connect U_BUCK.sw -> L_BUCK.p1 as "SW_BUCK"
+  connect U_BUCK.sw -> C_BUCK_BOOT.p2 as "SW_BUCK"
+  connect U_BUCK.boot -> C_BUCK_BOOT.p1 as "BOOT_BUCK"
+  connect U_BUCK.rt_sync -> R_BUCK_RT.p1 as "RT_BUCK"
+  connect U_BUCK.fb -> R_BUCK_FB_T.p2 as "FB_BUCK"
+  connect U_BUCK.fb -> R_BUCK_FB_B.p1 as "FB_BUCK"
+  connect U_BUCK.fb -> C_BUCK_FF.p2 as "FB_BUCK"
+
+  net "PWM_UH" { U1.PA8, J_B2B.p1 }
+  net "PWM_UL" { U1.PA7, J_B2B.p2 }
+  net "PWM_VH" { U1.PA9, J_B2B.p3 }
+  net "PWM_VL" { U1.PB0, J_B2B.p4 }
+  net "PWM_WH" { U1.PA10, J_B2B.p5 }
+  net "PWM_WL" { U1.PB1, J_B2B.p6 }
+
+  net "ISENSE_U" class "SENSE" { R_ISENSE_U.p1, J_B2B.p7 }
+  net "ISENSE_V" class "SENSE" { R_ISENSE_V.p1, J_B2B.p8 }
+  net "ISENSE_W" class "SENSE" { R_ISENSE_W.p1, J_B2B.p9 }
+  net "VBUS_SENSE" class "SENSE" { R_VBUS_S.p1, J_B2B.p10 }
+
+  connect R_ISENSE_U.p2 -> U1.PA0 as "ISENSE_U_ADC"
+  connect R_ISENSE_V.p2 -> U1.PA1 as "ISENSE_V_ADC"
+  connect R_ISENSE_W.p2 -> U1.PA2 as "ISENSE_W_ADC"
+  connect R_VBUS_S.p2 -> U1.PA3 as "VBUS_SENSE_ADC"
+  connect R_ISENSE_U.p2 -> C_ISENSE_U.p1 as "ISENSE_U_ADC"
+  connect R_ISENSE_V.p2 -> C_ISENSE_V.p1 as "ISENSE_V_ADC"
+  connect R_ISENSE_W.p2 -> C_ISENSE_W.p1 as "ISENSE_W_ADC"
+  connect R_VBUS_S.p2 -> C_VBUS_S.p1 as "VBUS_SENSE_ADC"
+
+  connect R_12V_T.p2 -> R_12V_B.p1 as "SENSE_12V"
+  connect R_12V_T.p2 -> C_12V_S.p1 as "SENSE_12V"
+  connect R_12V_B.p1 -> U1.PB2 as "SENSE_12V"
+
+  net "GATE_EN" { U1.PB9, J_B2B.p11, R_GATE_EN.p1 }
+  net "FAULT_N" { U1.PA6, J_B2B.p12, R_FAULT.p2, C_FAULT.p1 }
+
+  net "HALL_U" { J_HALL_U.p2, R_HALL_U.p1, R_HALL_SU.p1 }
+  net "HALL_V" { J_HALL_V.p2, R_HALL_V.p1, R_HALL_SV.p1 }
+  net "HALL_W" { J_HALL_W.p2, R_HALL_W.p1, R_HALL_SW.p1 }
+  connect R_HALL_SU.p2 -> U1.PA4 as "HALL_U_MCU"
+  connect R_HALL_SV.p2 -> U1.PA5 as "HALL_V_MCU"
+  connect R_HALL_SW.p2 -> U1.PA11 as "HALL_W_MCU"
+  connect R_HALL_SU.p2 -> C_HALL_U.p1 as "HALL_U_MCU"
+  connect R_HALL_SV.p2 -> C_HALL_V.p1 as "HALL_V_MCU"
+  connect R_HALL_SW.p2 -> C_HALL_W.p1 as "HALL_W_MCU"
+
+  net "ENC_A" { J_ENC.p2, R_ENC_A.p1, C_ENC_A.p1, U1.PB4 }
+  net "ENC_B" { J_ENC.p3, R_ENC_B.p1, C_ENC_B.p1, U1.PB5 }
+
+  net "RS485_TX" { U1.PB6, U_RS485.di }
+  net "RS485_RX" { U_RS485.ro, R_RS485_RX.p1 }
+  connect R_RS485_RX.p2 -> U1.PB7 as "RS485_RX_MCU"
+  net "RS485_DE" { U1.PB8, U_RS485.de, U_RS485.re_n }
+  net "RS485_A" { U_RS485.a, R_TERM.p1, D_RS485_A.cathode, J_RS485.p1 }
+  net "RS485_B" { U_RS485.b, R_TERM.p2, D_RS485_B.cathode, J_RS485.p2 }
+
+  connect U1.NRST -> R_NRST.p2 as "NRST"
+  connect U1.NRST -> C_NRST.p1 as "NRST"
+  connect SW_BOOT.p2 -> R_BOOT.p2 as "BOOT"
+  connect R_BOOT.p2 -> U1.PA14 as "BOOT"
+  connect U1.PA13 -> J_SWD.p2 as "SWDIO"
+  connect U1.PA14 -> J_SWD.p3 as "BOOT"
+
+  connect U1.PA15 -> R_LED_STATUS.p2 as "LED_STATUS"
+  connect R_LED_STATUS.p2 -> D_LED_STATUS.anode as "LED_STATUS"
+  connect U1.PB3 -> R_LED_FAULT.p2 as "LED_FAULT"
+  connect R_LED_FAULT.p2 -> D_LED_FAULT.anode as "LED_FAULT"
+}
