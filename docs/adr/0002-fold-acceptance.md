@@ -34,3 +34,23 @@ direction, so the exemption is written for that row.
   edge-header tests).
 - If another gated row with a lower-is-better limit is added, it needs the same
   decision, not a copy of this branch.
+
+## Amendment (2026-12-11): rows judged as rules, and what the fold must keep
+
+The correct W25Q128 footprint (SOIC-8 208 mil, 1.9 mm wider) exposed fold
+rejections that were not about quality:
+
+- **Group gap is a rule, not a score.** A fold that closes two groups up to
+  exactly the gap the board keeps (the judge's 2 mm, or more under a declared
+  spacing) is not worse than one that left 2.027 mm. The comparison now
+  accepts a `group_gap` that still meets the board's floor with no failures,
+  on every path; below the floor the strict comparison still applies.
+- **Header rows are compared.** A fold may not spread the header row or turn a
+  header across it (`header_alignment`, `header_parallel`); the comparison did
+  not read those rows before.
+- **The ring counts what a capacitor serves.** A crystal's load capacitor is
+  measured against its crystal, not the chip the crystal feeds, in the judge and
+  in the fold's own block scoring. The folded candidate is hugged (capacitors
+  back beside their pins) before the judge compares it.
+
+The USB exemption above is unchanged.

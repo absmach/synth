@@ -1011,14 +1011,14 @@ fn replace_path_keeps_the_outline_with_edge_connectors_flush() {
 // two-sided frame needs ~2817 mm2 and pushes 17 mm empty bands, so the replace
 // layout keeps the compact one-sided shelf instead.
 const USB_FRAME_MM: [(&str, f64, f64); 8] = [
-    ("R_CC1", 12.10, 5.48),
-    ("R_CC2", 16.36, 7.96),
-    ("R_DP", 7.84, 5.48),
-    ("R_DN", 12.10, 7.96),
-    ("D1", 16.24, 1.75),
-    ("D2", 7.72, 7.96),
-    ("C_L1", 16.86, 4.98),
-    ("C_L2", 16.86, -2.48),
+    ("R_CC1", 14.24, 9.44),
+    ("R_CC2", 9.98, 6.74),
+    ("R_DP", 9.74, 3.98),
+    ("R_DN", 14.24, 7.18),
+    ("D1", 14.12, 3.76),
+    ("D2", 9.86, 9.22),
+    ("C_L1", 13.74, -2.48),
+    ("C_L2", 13.74, 0.28),
 ];
 
 fn centre_mm(r: &Rect) -> (f64, f64) {
@@ -1089,7 +1089,7 @@ fn usb_centring_keeps_the_passives_frame() {
 }
 
 /// A docked connector keeps a cap that hugs it at the same offset: J2 is flush
-/// on its edge and C_CM2 is 0.98 mm from its courtyard before and after.
+/// on its edge and C_CM2 is 0.75 mm from its courtyard before and after.
 #[test]
 fn docked_connector_keeps_a_hugging_cap_offset() {
     let board = rtd_afe_with_parts();
@@ -1105,8 +1105,8 @@ fn docked_connector_keeps_a_hugging_cap_offset() {
     let cap = rect_of(&parts, "C_CM2");
     let (cx, cy) = centre_mm(cap);
     assert!(
-        (cx - jx - 0.90).abs() <= 0.01 && (cy - jy - -3.25).abs() <= 0.01,
-        "C_CM2 offset ({:.2},{:.2}) is not the hugging frame (0.90,-3.25)",
+        (cx - jx - -4.10).abs() <= 0.01 && (cy - jy - -3.25).abs() <= 0.01,
+        "C_CM2 offset ({:.2},{:.2}) is not the hugging frame (-4.10,-3.25)",
         cx - jx,
         cy - jy
     );
