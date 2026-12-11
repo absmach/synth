@@ -659,13 +659,18 @@ pub fn resolve_java(tools: &ToolPaths) -> Option<PathBuf> {
 #[must_use]
 pub fn tool_roots(tools: &ToolPaths) -> Vec<PathBuf> {
     let mut roots = Vec::new();
+    let mut push = |dir: PathBuf| {
+        if !roots.contains(&dir) {
+            roots.push(dir);
+        }
+    };
     if let Some(configured) = &tools.tools_dir {
-        roots.push(configured.clone());
+        push(configured.clone());
     }
-    if let Some(root) = crate::repo_root() {
-        roots.push(root.join("tools"));
+    for root in crate::repo_roots() {
+        push(root.join("tools"));
         if let Some(parent) = root.parent() {
-            roots.push(parent.join("tools"));
+            push(parent.join("tools"));
         }
     }
     roots

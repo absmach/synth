@@ -1115,30 +1115,32 @@ pub(crate) fn write_json<T: serde::Serialize>(path: &Path, value: &T) -> std::io
 /// checkout without `tools/` reports "unavailable", which is actionable,
 /// instead of an opaque I/O failure.
 pub(crate) fn repo_tool(name: &str) -> Option<PathBuf> {
+    repo_file(Path::new("tools").join(name))
+}
+
+/// Resolve a file relative to the repository, preferring the first candidate
+/// root that actually holds it.
+pub(crate) fn repo_file(relative: impl AsRef<Path>) -> Option<PathBuf> {
+    let relative = relative.as_ref();
     repo_roots()
         .into_iter()
-        .map(|root| root.join("tools").join(name))
+        .map(|root| root.join(relative))
         .find(|candidate| candidate.is_file())
 }
 
-/// Best-effort repository root.
+/// Candidate repository roots, most specific first.
 ///
 /// Prefers `CARGO_MANIFEST_DIR` (correct for a binary run out of a build
 /// tree), then walks up from the current directory (correct for a binary run
 /// inside a checkout), then from the binary's own location (correct for a
 /// binary built in a checkout and run from anywhere, such as an MCP server
 /// started in an empty workspace).
-pub(crate) fn repo_root() -> Option<PathBuf> {
-    repo_roots().into_iter().next()
-}
-
-/// Candidate repository roots, most specific first.
 ///
 /// A root is a directory with `tools/`; the manifest root's grandparent is
 /// included because `CARGO_MANIFEST_DIR` under `cargo run` names a crate, not
 /// the checkout. Callers looking for a specific file must try every root:
 /// `CARGO_MANIFEST_DIR` can name a separate workspace whose own `tools/`
-/// directory does not hold the core helper.
+/// directory does not hold the core file.
 fn repo_roots() -> Vec<PathBuf> {
     let mut roots = Vec::new();
     let mut push = |root: PathBuf| {
@@ -1243,39 +1245,107 @@ mod checkout_tests {
         std::fs::create_dir_all(enterprise.join("tools")).expect("enterprise tools");
 
         // An unrelated `tools/` under the manifest root loses to the checkout.
-        run_helper_child(
-            &enterprise,
+        run_exact_child(
+            "checkout_tests::a_manifest_tools_directory_without_the_helper_does_not_hide_the_checkout",
             &core,
-            &core,
+            &[
+                ("CARGO_MANIFEST_DIR", enterprise.as_path()),
+                ("SYNTH_ROUTER_HELPER_EXPECT", core.as_path()),
+            ],
             "checkout after an unrelated manifest root",
         );
         // A manifest inside the core checkout still wins (the `cargo run` case).
-        run_helper_child(
-            &core.join("crates").join("synth-router"),
+        run_exact_child(
+            "checkout_tests::a_manifest_tools_directory_without_the_helper_does_not_hide_the_checkout",
             &enterprise,
-            &core,
+            &[
+                (
+                    "CARGO_MANIFEST_DIR",
+                    core.join("crates").join("synth-router").as_path(),
+                ),
+                ("SYNTH_ROUTER_HELPER_EXPECT", core.as_path()),
+            ],
             "manifest grandparent",
         );
 
         let _ = std::fs::remove_dir_all(&scratch);
     }
 
-    fn run_helper_child(manifest: &Path, cwd: &Path, expected_root: &Path, what: &str) {
-        let out = std::process::Command::new(std::env::current_exe().expect("test binary"))
-            .args([
-                "--exact",
-                "checkout_tests::a_manifest_tools_directory_without_the_helper_does_not_hide_the_checkout",
-                "--nocapture",
-            ])
-            .env("SYNTH_ROUTER_HELPER_EXPECT", expected_root)
-            .env("CARGO_MANIFEST_DIR", manifest)
-            .current_dir(cwd)
-            .output()
-            .expect("child test");
+    /// The FreeRouting JAR and bundled JRE use the same root search as the
+    /// helper: a manifest root with its own `tools/` must not hide the core
+    /// install under the checkout the process runs in.
+    #[test]
+    fn a_manifest_tools_directory_without_the_jar_does_not_hide_the_checkout() {
+        // Edition 2024 makes `set_var` unsafe and the workspace forbids unsafe,
+        // so both variables are set on a child that re-runs this test.
+        if let Some(expected) = std::env::var_os("SYNTH_ROUTER_JAR_EXPECT") {
+            let root = PathBuf::from(expected);
+            let tools = crate::tools::ToolPaths::default();
+            let jar = crate::freerouting::resolve_jar(&tools)
+                .expect("the pinned JAR resolves from a candidate root");
+            let java = crate::freerouting::resolve_java(&tools)
+                .expect("the bundled JRE resolves from a candidate root");
+            assert_eq!(
+                jar,
+                root.join("tools")
+                    .join("freerouting")
+                    .join(crate::capability::PINNED_FREEROUTING_JAR)
+            );
+            assert_eq!(
+                java,
+                root.join("tools").join("jre25").join("bin").join("java")
+            );
+            return;
+        }
+
+        let scratch = std::env::temp_dir().join(format!("synth_jar_roots_{}", std::process::id()));
+        let core = scratch.join("synth");
+        let enterprise = scratch.join("synth-ee");
+        std::fs::create_dir_all(core.join("tools").join("freerouting")).expect("core jar dir");
+        std::fs::create_dir_all(core.join("tools").join("jre25").join("bin")).expect("core jre");
+        std::fs::create_dir_all(core.join("registry")).expect("core registry");
+        std::fs::write(
+            core.join("tools")
+                .join("freerouting")
+                .join(crate::capability::PINNED_FREEROUTING_JAR),
+            "jar\n",
+        )
+        .expect("core jar");
+        std::fs::write(
+            core.join("tools").join("jre25").join("bin").join("java"),
+            "java\n",
+        )
+        .expect("core java");
+        std::fs::create_dir_all(enterprise.join("tools")).expect("enterprise tools");
+
+        run_exact_child(
+            "checkout_tests::a_manifest_tools_directory_without_the_jar_does_not_hide_the_checkout",
+            &core,
+            &[
+                ("CARGO_MANIFEST_DIR", enterprise.as_path()),
+                ("SYNTH_ROUTER_JAR_EXPECT", core.as_path()),
+            ],
+            "JAR/JRE after an unrelated manifest root",
+        );
+
+        let _ = std::fs::remove_dir_all(&scratch);
+    }
+
+    fn run_exact_child(test: &str, cwd: &Path, envs: &[(&str, &Path)], what: &str) {
+        let mut command = std::process::Command::new(std::env::current_exe().expect("test binary"));
+        command
+            .args(["--exact", test, "--nocapture"])
+            .current_dir(cwd);
+        for (key, value) in envs {
+            command.env(key, value);
+        }
+        let out = command.output().expect("child test");
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        // A missing test name makes libtest print `0 passed` and exit 0, which
+        // would let the assertion go vacuous.
         assert!(
-            out.status.success(),
-            "{what}: {}{}",
-            String::from_utf8_lossy(&out.stdout),
+            out.status.success() && stdout.contains("1 passed"),
+            "{what}: {stdout}{}",
             String::from_utf8_lossy(&out.stderr)
         );
     }
