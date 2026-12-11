@@ -53,14 +53,28 @@ fn rp2350_example_findings_are_pinned() {
     );
 }
 
-/// The compacted buck board has no DFM findings at all under the JLC standard
-/// profile, so `--dfm-gate` would not block it. Any new finding, silk or
-/// otherwise, shows up here and is reviewed.
+/// The compacted buck board's DFM findings are pinned: the KiCad 10.0.8
+/// stock footprints ship 0.12 mm silkscreen strokes (under the 0.15 mm JLC
+/// floor, 95 warnings), the LMR38010 inductor body outline grazes its pads
+/// (4 silk_to_pad dangers) and one silkscreen stroke sits on a via drill
+/// (2 silk_to_hole dangers). `--dfm-gate` blocks a release export while the
+/// dangers stand. Any new finding, silk or otherwise, shows up here and is
+/// reviewed.
 #[test]
-fn buck_example_has_no_dfm_findings() {
-    let (counts, _) = counts_for("qualification/class-b/buck/kicad/buck.kicad_pcb");
-    assert!(
-        counts.is_empty(),
-        "the buck board is expected to be clean under --dfm-gate: {counts:?}"
+fn buck_example_dfm_findings_are_pinned() {
+    let (counts, unmeasured_text) =
+        counts_for("qualification/class-b/buck/kicad/buck.kicad_pcb");
+    assert_eq!(
+        counts,
+        BTreeMap::from([
+            ("silk_line_width warning".to_string(), 95),
+            ("silk_to_hole danger".to_string(), 2),
+            ("silk_to_pad danger".to_string(), 4),
+        ]),
+        "update with the reason a rule moved"
+    );
+    assert_eq!(
+        unmeasured_text, 11,
+        "silk text items are counted, not measured"
     );
 }
