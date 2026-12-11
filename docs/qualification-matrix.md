@@ -51,22 +51,20 @@ stage under `--fab`.
 | Row | Class | `expect` | `expect_fab` | Notes |
 |---|---|---|---|---|
 | `hello` | A | pass | unestablished | Empty board; routes trivially (#98). |
-| `env_logger` | A | fail | unknown | Source fails with E-SYNTH-COMP-005 (obsolete `bme680_env`). |
-| `sensor_logger` | A | fail | unestablished | Source passes; routed copper fails KiCad DRC. |
-| `placement_and_diff_pair` | C | fail | unestablished | Source passes; routed copper fails KiCad DRC. |
+| `env_logger` | A | fail | unknown | Source fails with E-SYNTH-COMP-005 (obsolete `bme680_env`) and E-SYNTH-PROG-002. |
+| `sensor_logger` | A | fail | unknown | Source fails with E-SYNTH-PROG-001 (no reachable programming interface). |
+| `placement_and_diff_pair` | C | fail | unknown | Source fails with E-SYNTH-POWER-009 (regulator input outside its operating range). |
 | `ref_ldo_sensor` | A | fail | unknown | Negative: E-SYNTH-VALUE-001. |
 | `ref_crystal_mcu` | A | fail | unknown | Negative: E-SYNTH-COMP-002, E-SYNTH-CONNECT-001, E-SYNTH-VALUE-001. |
 | `ref_usb_cdc` | B | fail | unknown | Negative: E-SYNTH-COMP-002, E-SYNTH-CONNECT-001, E-SYNTH-VALUE-001. |
 | `secure_tracker` | D | fail | unknown | Negative: E-SYNTH-COMP-002, E-SYNTH-CONNECT-001, E-SYNTH-VALUE-001. |
-| `i2c_sensor_node` | A | pass | unestablished | Source and DRC pass. |
-| `negative_broken_mcu_board` | A | fail | unknown | Negative: E-SYNTH-CONNECT-001, E-SYNTH-NAME-001, E-SYNTH-VALUE-001. |
-| `protected_power_entry` | A | pass | unestablished | Loads the row's `reproduce/user-registry`. |
-| `rtd-afe` | B | pass | not declared | Routed with FreeRouting (`router = "free-routing"`). |
+| `negative-broken-mcu-board` | A | fail | unknown | Negative: E-SYNTH-CONNECT-001, E-SYNTH-NAME-001, E-SYNTH-PROG-001, E-SYNTH-VALUE-001. |
+| `ble-node` | B | pass | not declared | Loads the row's `reproduce/user-registry`; routed with KiCadRoutingTools. |
 
-Skipped rows, each with its `skip_reason` in the matrix: `irrigation-controller`,
-`buck`, `usb-uart`, `multirail-compute-node`, `ice40-bga-node`,
-`ice40-hdmi-node`, `ice40-sdram-node`, `din-io`, `estop-negative` and
-`cm4-carrier`.
+Skipped rows, each with its `skip_reason` in the matrix: `i2c-sensor-node`,
+`protected-power-entry`, `irrigation-controller`, `buck`, `usb-uart`,
+`rtd-afe`, `multirail-compute-node`, `ice40-bga-node`, `ice40-hdmi-node`,
+`ice40-sdram-node`, `din-io`, `estop-negative` and `cm4-carrier`.
 
 ## What CI does
 

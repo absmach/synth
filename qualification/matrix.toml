@@ -237,7 +237,7 @@ rationale = "Class D board 1: Raspberry Pi CM4 carrier on a 6-layer HDI stackup 
 [[board]]
 id = "ble-node"
 path = "qualification/class-b/ble_node/ble_node.synth"
-fixture_sha256 = "8e475dd2f9a61647bc39b38c69817474206ae21f9c5f81973a923b83ac38bf6e"
+fixture_sha256 = "cb2666ed59e467f3a48fa010ef3f789142ea6371d9f439306abcf910c864e014"
 class = "B"
 status = "experimental"
 expect = "pass"
