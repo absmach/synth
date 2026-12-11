@@ -1,46 +1,120 @@
 schema_version = "synth.qualification.v1"
 
-# The versioned reference-board corpus (#45). Each row is a board under
-# `qualification/` with the status its release command must produce; the
-# runner is `scripts/run_qualification_matrix.py` and CI runs it from
-# `.github/workflows/ci.yml` (the Qualification Matrix job). The schema is
-# #247's, so a row moves over unchanged when the full harness lands.
-#
-# `expect` is the release command's verdict: "pass" means source and DRC both
-# pass (a real DRC verdict with counts — a row that only reported an
-# unavailable router would fail this matrix, not pass it); "fail" means the
-# source gate must fail, because a negative board is a negative test, not an
-# accident. `expect_fab`, when a row declares it, is the manufacturing
-# stage's status under `synth check --fab`. `router` pins the engine the run
-# records (see #95: a pin outranks the flag and never falls back), and
-# `fab_router` names the engine whose copper the fab verdict judges.
-#
-# A row the corpus cannot run on this code declares `skip_reason`: the runner
-# records it and names it in the log, never silently dropping it, because
-# what cannot run is part of what the matrix reports. Every skip below was
-# verified on this branch on 2026-11-13 (KiCad 10.0.8, KiCadRoutingTools
-# 9399bfb, FreeRouting 2.4.1) and says exactly what blocked it. The CI pin
-# moved to KiCadRoutingTools ebc832a (v0.24.2) on 2026-12-04 so the ble-node
-# row can run; the skipped rows were not re-verified at that revision, and a
-# skip that names 9399bfb records what was seen there. The rtd-afe skip was
-# verified on 2026-12-09 at FreeRouting 2.6.0 (the pin since the autorouter
-# update), KiCad 10.0.8: 2.4.1 still passes that row locally (0/0/0), 2.6.0
-# does not (2 clearance errors, 0 unconnected).
-#
-# Class C and D rows have no boards in the corpus yet; the matrix runs the
-# rows that exist and reports which cannot.
-
 [matrix]
 release_command = "synth check <board> --json"
 fab_command = "synth check <board> --fab --json"
 
+# Every `expect` and `expect_fab` that names a gate result below was measured,
+# not assumed. The run: KiCad 10.0 (installed by
+# `.github/scripts/install-kicad.sh`), KiCadRoutingTools v0.23.0 (grid_router
+# 9399bfb), release build,
+# `synth check <board> --json [--fab] --router kicad-routing-tools`.
+#
+# `unestablished` is not a measurement and not a claim: it marks a board the
+# reference environment cannot yet give an honest verdict for. The gate records
+# what it observes for those and compares nothing, so a row can never pass for
+# a reason nobody checked.
+#
+# The rows below record the current KRT/main measurement. An earlier run on
+# `ubuntu-latest` silently installed KiCad 9 from the Ubuntu archive, and every
+# board's DRC reported `unknown` there; the workflow now pins `ubuntu-24.04`
+# and installs KiCad 10 through the checked script, so `unknown` here means the
+# stage could not run rather than the runner carried the wrong KiCad.
+#
+# `status` is unmoved by any of that. Clearing the gate is a measurement;
+# promotion to `qualified` takes a human review, so every positive board
+# here stays `experimental`.
+
 [[board]]
-id = "negative-broken-mcu-board"
-path = "qualification/class-a/negative-broken-mcu-board/negative_broken_mcu_board.synth"
+id = "hello"
+path = "fixtures/designs/hello.synth"
+fixture_sha256 = "a1047d5b79020d3b100c389ff4e97ebce5d15cf9badad9b15b41ab6d2b474706"
+class = "A"
+status = "experimental"
+expect = "pass"
+expect_fab = "unestablished"
+rationale = "`board \"hello\" { layers 2 }` — no components, no nets. A board with nothing to route now routes trivially (#98): the empty route goes through the same repair and independent validation, and kicad-cli DRC runs on it, so source and DRC pass and the gate is `pass`."
+
+[[board]]
+id = "env_logger"
+path = "examples/env_logger/env_logger.synth"
+fixture_sha256 = "ca12ebd10455eac3f67457d1a58d232aa44a411f25dac8ad58b6ffe3ed9cad94"
+class = "A"
+status = "experimental"
+expect = "fail"
+expect_source_codes = ["E-SYNTH-COMP-005", "E-SYNTH-PROG-002"]
+expect_fab = "unknown"
+rationale = "The source gate also reports E-SYNTH-PROG-002 (the UART bootloader pins reach a connector but the boot pin is hard-strapped), a check added to main after this row was first measured. USB-C power, an AMS1117 LDO, an MCU, a BME680 on I2C and a debug header: the Class-A envelope. The example still names the obsolete `bme680_env` part, so the source gate fails with E-SYNTH-COMP-005, declared here on purpose. Swapping to `bme680_lga8` (3.0 mm LGA) moves placement into pad-clearance DRC failures (J1/J2, C4/R1) that the shipped example does not yet absorb, so the swap is left to a follow-up. Routing and DRC are not reached."
+
+[[board]]
+id = "sensor_logger"
+path = "examples/sensor_logger/sensor_logger.synth"
+fixture_sha256 = "5a6779b2a4443087f6ab023f22268950751c420feb3fda5e0356e4e7dce68bcc"
+class = "A"
+status = "experimental"
+expect = "fail"
+expect_fab = "unknown"
+expect_source_codes = ["E-SYNTH-PROG-001"]
+rationale = "Dual I2C sensors, SPI flash and status LEDs: a larger Class-A digital board. The source gate fails with E-SYNTH-PROG-001 (the MCU has no programming interface that reaches a connector or test pad), a check added to main after this row was first measured. Routing and DRC are not reached."
+
+[[board]]
+id = "placement_and_diff_pair"
+path = "examples/placement_and_diff_pair/placement_and_diff_pair.synth"
+fixture_sha256 = "1cf73c99d55ba9677aef7f363f15e2ce5aef33d037b3a2551ac356a2cecb1ccd"
+class = "C"
+status = "experimental"
+expect = "fail"
+expect_fab = "unknown"
+expect_source_codes = ["E-SYNTH-POWER-009"]
+rationale = "Differential-pair constraints, placement hints and keepouts: the Class-C constraint surface. The source gate fails with E-SYNTH-POWER-009 (a regulator input outside its declared operating range), a check added to main after this row was first measured. Routing and DRC are not reached, so the earlier copper-DRC result is no longer what the gate reports."
+
+[[board]]
+id = "ref_ldo_sensor"
+path = "fixtures/kicad-reference/ref_ldo_sensor.synth"
+fixture_sha256 = "b437a5bc4946514aebf9934d3e4bc50d1b91845270613d184c0ee4fa38b68ba7"
 class = "A"
 status = "unsupported"
 expect = "fail"
-rationale = "A negative test: missing power pins, unconnected required pins, a duplicate designator, a value-less passive and an MCU with no reachable programming interface. It must fail at the source gate with E-SYNTH-CONNECT-001, E-SYNTH-NAME-001, E-SYNTH-VALUE-001 and E-SYNTH-PROG-001, so a compiler change cannot silently widen what a board may declare."
+expect_fab = "unknown"
+expect_source_codes = ["E-SYNTH-VALUE-001"]
+rationale = "Negative test, imported from a KiCad reference project. Four generic passives carry no `value`, so the BOM would not be orderable. The source stage fails, so manufacturing is never reached and reports `unknown`."
+
+[[board]]
+id = "ref_crystal_mcu"
+path = "fixtures/kicad-reference/ref_crystal_mcu.synth"
+fixture_sha256 = "58a4c49a16c15d0df9f07329bfdad81ecab9fccd6070db7be27ccd3d77b07f6c"
+class = "A"
+status = "unsupported"
+expect = "fail"
+expect_fab = "unknown"
+expect_source_codes = ["E-SYNTH-COMP-002", "E-SYNTH-CONNECT-001", "E-SYNTH-VALUE-001"]
+rationale = "Negative test. Two connections name pins their part does not declare, two required pins are left unconnected, and four passives carry no `value`. An imported design is held to the same rules as a written one."
+
+[[board]]
+id = "ref_usb_cdc"
+path = "fixtures/kicad-reference/ref_usb_cdc.synth"
+fixture_sha256 = "e8d47b6b67991eee715919ac18bd7c94757958c754c33f1eb9c697a3888f07b0"
+class = "B"
+status = "unsupported"
+expect = "fail"
+expect_fab = "unknown"
+expect_source_codes = ["E-SYNTH-COMP-002", "E-SYNTH-CONNECT-001", "E-SYNTH-VALUE-001"]
+rationale = "Negative test at the Class-B interface envelope: a USB CDC bridge. Six undefined pins, two required pins unconnected and nine valueless passives. It is the corpus's evidence that an unsupported board at this class fails loudly rather than exporting something unbuildable."
+
+[[board]]
+id = "secure_tracker"
+path = "fixtures/kicad-reference/secure_tracker.synth"
+fixture_sha256 = "1f7e2153d26790713cf073ab6bcc953ef8f18e8c0ed013fd60533168ec393935"
+class = "D"
+status = "unsupported"
+expect = "fail"
+expect_fab = "unknown"
+expect_source_codes = ["E-SYNTH-COMP-002", "E-SYNTH-CONNECT-001", "E-SYNTH-VALUE-001"]
+rationale = "Negative test and the corpus's only Class-D entry: the largest imported design, with eight undefined pins, two required pins unconnected and seventeen valueless passives. Class D's obligation is an auditable result and a stated limitation, and this is the stated limitation."
+
+# The nine boards below were measured in the reference environment by the run
+# recorded in this file's header. `sdram_memory` is the exception and says why
+# in its own rationale.
 
 [[board]]
 id = "i2c-sensor-node"
@@ -49,6 +123,17 @@ class = "A"
 status = "experimental"
 skip_reason = "the route does not validate on this branch: with KiCadRoutingTools 9399bfb (the corpus's pinned revision), the routed board is rejected with 99 blocking findings — one copper-to-edge DRC error (0.270 mm against the 0.300 mm rule), signal vias without a ground return via, and an untied GND island. The committed evidence passed at synth 0ceb7b80, KiCad 10.0.6. The row stays here, unrun, until the route validates again."
 rationale = "STM32G030 reading a BME680 and an EEPROM over I2C, from a protected 5 V rail. Two copper layers, 57 parts. The parts the shipped registry does not carry are not committed with the package, so this row cannot be rebuilt from the repository as it stands."
+
+[[board]]
+id = "negative-broken-mcu-board"
+path = "qualification/class-a/negative-broken-mcu-board/negative_broken_mcu_board.synth"
+fixture_sha256 = "288839cd5829c3da2010451c406692894a30245c2e25886d2626fdd1a2cd2648"
+class = "A"
+status = "unsupported"
+expect = "fail"
+expect_fab = "unknown"
+expect_source_codes = ["E-SYNTH-CONNECT-001", "E-SYNTH-NAME-001", "E-SYNTH-PROG-001", "E-SYNTH-VALUE-001"]
+rationale = "Negative test, written to be wrong on purpose so the diagnostics can be read. The source stage fails with exactly four codes: a pin left floating, a refdes that does not match its part kind, a generic passive with no value, and an MCU with no programming interface that reaches a connector (E-SYNTH-PROG-001, a check added to main after this row was first measured). Manufacturing is never reached, so its verdict can only be `unknown`. These are compiler diagnostics over declared source, so they do not depend on the installed KiCad libraries."
 
 [[board]]
 id = "protected-power-entry"
@@ -73,11 +158,12 @@ path = "qualification/class-b/buck/buck.synth"
 class = "B"
 status = "experimental"
 skip_reason = "the route/DRC verdict is not established on this branch: with the matrix's pinned router the DRC stage is unknown and the manufacturing stage fails, so the row cannot assert the committed pass. The row stays here, unrun, until the route and release verdict are re-established."
-rationale = "24 V in, 3.3 V out buck (LMR38010) with a PTC, reverse-block Schottky and TVS on the input, an EN divider, feedback, power-good and a thermal via array under the exposed pad. The FreeRouting copper routes with 0 DRC errors and 0 unconnected items, so source and DRC pass (verified 2026-11-13). The manufacturing package also passes the gate on this branch with KiCadRoutingTools 9399bfb — the 11 return-via findings the committed record describes no longer reproduce at that revision. The board stays `experimental`: no human has signed off its artifacts, and docs/qualification-followups.md keeps the review gates open."
+rationale = "24 V in, 3.3 V out buck (LMR38010) with a PTC, reverse-block Schottky and TVS on the input, an EN divider, feedback, power-good and a thermal via array. The board stays `experimental`: no human has signed off its artifacts."
 
 [[board]]
 id = "usb-uart"
 path = "qualification/class-b/usb-uart/usb_uart.synth"
+fixture_sha256 = "17636ac956014fd7022e12c5f9885b2e00558244877edf011c9137a2d6badeae"
 class = "B"
 status = "experimental"
 skip_reason = "cannot run on this branch: the source gate rejects the board with E-SYNTH-POWER-010 (rail load exceeds the regulator's current limit — the LP5907 LDO feeding VIO). The committed evidence predates that rule; the row stays here, unrun, until the board or the rule decides the mismatch."
@@ -86,6 +172,7 @@ rationale = "USB-C dual CH342F UART plus a THVD1450 RS-485 transceiver, with the
 [[board]]
 id = "rtd-afe"
 path = "qualification/class-b/rtd-afe/rtd_afe.synth"
+fixture_sha256 = "770fd57c82a7a9f7ec1468c69e4c469dde998be677603948c3427ee1b1d315f9"
 class = "B"
 status = "experimental"
 skip_reason = "the route does not validate at the pinned FreeRouting 2.6.0: the re-route connects every net (0 unconnected) but is rejected with 2 clearance findings — a 0.0365 mm VREG_LX exit stub on F.Cu passes 0.1137 mm from the +3V3 pad of U2 against the 0.1270 mm rule, and the engine's own log records the same 2 faults after its wider-track re-route ('not taken'). The committed evidence passed with FreeRouting 2.4.1 (0 errors, 0 warnings, 0 unconnected; signed off against #363). The row stays here, unrun, until the route validates again at the pinned revision. Verified 2026-12-09 (KiCad 10.0.8): 2.4.1 still passes this row locally, 2.6.0 does not."
@@ -150,6 +237,7 @@ rationale = "Class D board 1: Raspberry Pi CM4 carrier on a 6-layer HDI stackup 
 [[board]]
 id = "ble-node"
 path = "qualification/class-b/ble_node/ble_node.synth"
+fixture_sha256 = "cb2666ed59e467f3a48fa010ef3f789142ea6371d9f439306abcf910c864e014"
 class = "B"
 status = "experimental"
 expect = "pass"

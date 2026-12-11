@@ -2483,7 +2483,8 @@ fn check(
         });
         if export_timed_out {
             stage["reason"] = serde_json::json!("timeout");
-            stage["detail"] = serde_json::json!("`export-kicad` exceeded its 120s budget");
+            stage["detail"] =
+                serde_json::json!(format!("`export-kicad` exceeded its {budget}s budget"));
         }
         if let Some(native) = native {
             stage["native"] = native;
