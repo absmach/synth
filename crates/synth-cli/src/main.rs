@@ -698,6 +698,22 @@ enum Command {
         evidence: Option<PathBuf>,
     },
 
+    /// Report how a design meets its `requirements` block (ADR 0003): every
+    /// line met, violated or unverified, and whether the brief is complete.
+    /// Exits 1 when a requirement is violated or the design does not lower.
+    Requirements {
+        /// Path to a `.synth` source file.
+        input: PathBuf,
+        #[arg(long, value_name = "DIR")]
+        registry: Option<PathBuf>,
+        /// The exported `.kicad_pcb`: the size line is held to its outline.
+        #[arg(long, value_name = "FILE")]
+        board: Option<PathBuf>,
+        /// Emit the report as JSON.
+        #[arg(long)]
+        json: bool,
+    },
+
     /// Start the Synth Model Context Protocol (MCP) Server for native AI tool integration.
     Mcp {
         /// Run over stdio (stdin/stdout). Default mode for AI extensions.
@@ -1668,6 +1684,12 @@ fn main() -> ExitCode {
                 evidence.as_deref(),
             ),
         },
+        Command::Requirements {
+            input,
+            registry,
+            board,
+            json,
+        } => requirements(&input, registry.as_deref(), board.as_deref(), json),
         Command::Mcp {
             stdio,
             sse,
@@ -2511,7 +2533,25 @@ fn check(
         );
     }
 
-    let pass = validate_pass && sim_pass && drc_pass && (!fab || fab_pass);
+    // The requirements stage runs last, so a fab run can hold the size line
+    // to the board it just exported.
+    let exported_pcb = if fab {
+        find_file_with_extension(&work.join("release"), "kicad_pcb")
+    } else {
+        None
+    };
+    let requirements_stage = requirements_stage(
+        &exe,
+        &base,
+        input,
+        registry,
+        exported_pcb.as_deref(),
+        budget,
+    )?;
+    let requirements_pass = requirements_stage["status"] != "fail";
+    stages.insert("requirements".into(), requirements_stage);
+
+    let pass = validate_pass && sim_pass && drc_pass && (!fab || fab_pass) && requirements_pass;
     let unverified = unverified_claims(&source, input, registry);
     let gates = check_gates(design_empty, &stages, &drc_json);
     let gate_report = synth_diagnostics::GateReport::new(gates);
@@ -2549,7 +2589,13 @@ fn check(
             println!("  {}", gate_report.summary);
         }
         let manufacturing = &report["stages"]["manufacturing"];
-        for name in ["source", "simulation", "drc", "manufacturing"] {
+        for name in [
+            "source",
+            "simulation",
+            "drc",
+            "manufacturing",
+            "requirements",
+        ] {
             let Some(stage) = report["stages"].get(name) else {
                 continue;
             };
@@ -2660,6 +2706,7 @@ fn check_gates(
         gates.push(
             match status {
                 "pass" => Gate::pass(name.as_str()),
+                "warn" => Gate::warn(name.as_str(), reason()),
                 "fail" => Gate::fail(name.as_str(), format!("the {name} stage failed")),
                 _ => Gate::blocked(name.as_str(), reason()),
             }
@@ -3095,6 +3142,85 @@ fn source_stage_status(timed_out: bool, passed: bool) -> &'static str {
     } else {
         "fail"
     }
+}
+
+/// The `requirements` stage of `synth check`: the report, as a gate status.
+///
+/// Unverified lines are a warning, not a blocked gate: a requirement no check
+/// can prove yet must stay visible, but stating it must not make a board
+/// harder to release than leaving it out.
+fn requirements_stage(
+    exe: &Path,
+    base: &[String],
+    input: &Path,
+    registry: Option<&Path>,
+    exported_pcb: Option<&Path>,
+    budget: u64,
+) -> anyhow::Result<serde_json::Value> {
+    let mut args = base.to_vec();
+    args.extend([
+        "requirements".into(),
+        "--json".into(),
+        input.display().to_string(),
+    ]);
+    if let Some(dir) = registry {
+        args.extend(["--registry".into(), dir.display().to_string()]);
+    }
+    if let Some(pcb) = exported_pcb {
+        args.extend(["--board".into(), pcb.display().to_string()]);
+    }
+    let (output, timed_out) = run_check_child(exe, &args, budget)?;
+    let report = serde_json::from_slice::<serde_json::Value>(&output.stdout).ok();
+    let Some(report) = report.filter(|_| !timed_out) else {
+        return Ok(serde_json::json!({
+            "status": "unknown",
+            "reason": "the requirements report could not be produced",
+        }));
+    };
+    if report["status"] == "does_not_lower" {
+        return Ok(serde_json::json!({
+            "status": "unknown",
+            "reason": "the design does not lower",
+        }));
+    }
+    if report["stated"] == false {
+        return Ok(serde_json::json!({"status": "skipped"}));
+    }
+    let violated = report["violated"].as_u64().unwrap_or(0);
+    let unverified = report["unverified"].as_u64().unwrap_or(0);
+    let status = if violated > 0 {
+        "fail"
+    } else if unverified > 0 {
+        "warn"
+    } else {
+        "pass"
+    };
+    let mut stage = serde_json::json!({"status": status, "result": report});
+    if status == "warn" {
+        stage["reason"] =
+            serde_json::json!(format!("{unverified} requirement(s) are not proven yet"));
+    }
+    Ok(stage)
+}
+
+/// The first file under `dir` with `extension`, or `None`.
+fn find_file_with_extension(dir: &Path, extension: &str) -> Option<PathBuf> {
+    let mut pending = vec![dir.to_path_buf()];
+    let mut found: Vec<PathBuf> = Vec::new();
+    while let Some(dir) = pending.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for path in entries.filter_map(|e| e.ok().map(|e| e.path())) {
+            if path.is_dir() {
+                pending.push(path);
+            } else if path.extension().is_some_and(|e| e == extension) {
+                found.push(path);
+            }
+        }
+    }
+    found.sort();
+    found.into_iter().next()
 }
 
 fn run_check_child(
@@ -4223,6 +4349,104 @@ fn fetch_lcsc_footprint_svg(code: &str) -> anyhow::Result<String> {
             .await
             .map_err(|e| anyhow::anyhow!("reading {url} failed: {e}"))
     })
+}
+
+/// `synth requirements`: judge a design against its `requirements` block.
+fn requirements(
+    input: &Path,
+    registry_dir: Option<&Path>,
+    exported: Option<&Path>,
+    json: bool,
+) -> anyhow::Result<u8> {
+    let (source, file) = read_source(input)?;
+    let parse = synth_parser::parse(&source, file.clone());
+    let mut diagnostics = parse.diagnostics;
+    let mut board = None;
+    if let Some(ast) = parse.ast.as_ref() {
+        let import_root = input
+            .parent()
+            .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
+        let loader = synth_ir::FsImportLoader { root: import_root };
+        let resolved = synth_ir::resolve_imports(ast, &loader, &file);
+        diagnostics.extend(resolved.diagnostics);
+        let registry = load_registry(registry_dir)
+            .ok_or_else(|| anyhow::anyhow!("could not load the component registry"))?;
+        let lowered = synth_ir::lower(&resolved.program, &registry, &file);
+        diagnostics.extend(lowered.diagnostics);
+        board = lowered.board;
+    }
+    let exported = match exported {
+        Some(path) => {
+            let text = std::fs::read_to_string(path)
+                .map_err(|e| anyhow::anyhow!("could not read {}: {e}", path.display()))?;
+            let (w, h) = synth_kicad::board_extent_mm(&text).ok_or_else(|| {
+                anyhow::anyhow!("{} has no closed Edge.Cuts outline", path.display())
+            })?;
+            Some((
+                synth_ir::Length(synth_geometry::mm_to_nm(w)),
+                synth_ir::Length(synth_geometry::mm_to_nm(h)),
+            ))
+        }
+        None => None,
+    };
+    // Other errors do not hide the report: a brief is judged on any board
+    // that lowers, and those errors travel with it.
+    let Some(board) = board else {
+        if json {
+            let out = serde_json::json!({
+                "schema_version": synth_validate::requirements::REPORT_SCHEMA,
+                "status": "does_not_lower",
+                "diagnostics": diagnostics,
+            });
+            println!("{}", serde_json::to_string_pretty(&out)?);
+        } else {
+            eprintln!("{} does not lower; fix these first:", input.display());
+            for d in diagnostics.iter().filter(|d| d.severity.is_blocking()) {
+                eprintln!("  {} {}", d.code, d.title);
+            }
+        }
+        return Ok(1);
+    };
+    let (report, findings) = synth_validate::requirements::assess(&board, &file, exported);
+    if json {
+        let mut out = serde_json::to_value(&report)?;
+        out["status"] = serde_json::json!("ok");
+        diagnostics.extend(findings);
+        out["diagnostics"] = serde_json::to_value(&diagnostics)?;
+        println!("{}", serde_json::to_string_pretty(&out)?);
+    } else if !report.stated {
+        println!("no requirements block: the board states nothing to be held to");
+    } else {
+        println!(
+            "requirements: {} met, {} violated, {} unverified",
+            report.met, report.violated, report.unverified
+        );
+        for line in &report.lines {
+            let status = match line.status {
+                synth_validate::requirements::Status::Met => "MET",
+                synth_validate::requirements::Status::Violated => "VIOLATED",
+                synth_validate::requirements::Status::Unverified => "UNVERIFIED",
+            };
+            let assumed = if line.assumed { " (assumed)" } else { "" };
+            println!("  {status:<10} {}{assumed}", line.requirement);
+            for evidence in &line.evidence {
+                println!("             {evidence}");
+            }
+        }
+        if report.complete {
+            println!("brief: complete");
+        } else {
+            let mut gaps = Vec::new();
+            if !report.missing.is_empty() {
+                gaps.push(format!("missing {}", report.missing.join(", ")));
+            }
+            if !report.assumed.is_empty() {
+                gaps.push(format!("to confirm: {}", report.assumed.join(", ")));
+            }
+            println!("brief: incomplete ({})", gaps.join("; "));
+        }
+    }
+    Ok(u8::from(report.violated > 0))
 }
 
 fn read_source(input: &Path) -> anyhow::Result<(String, String)> {

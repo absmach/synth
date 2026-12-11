@@ -30,6 +30,7 @@ pub mod modules;
 pub mod multiboard;
 pub mod power_domains;
 pub mod procurement;
+pub mod requirements;
 pub mod tolerance;
 pub mod units;
 
@@ -63,7 +64,12 @@ pub use procurement::{
 };
 /// Re-export of the registry's `Pin` type so consumers of the IR
 /// don't need to depend on `synth-registry` directly.
+pub use requirements::{
+    AmbientRequirement, LayersRequirement, MustRequirement, Requirements, SizeRequirement,
+    SupplyRequirement,
+};
 pub use synth_registry::Pin;
 pub use units::{
-    Capacitance, Current, DielectricConstant, Frequency, Impedance, Length, Resistance, Voltage,
+    Capacitance, Current, DielectricConstant, Frequency, Impedance, Length, Resistance,
+    Temperature, Voltage,
 };

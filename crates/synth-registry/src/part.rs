@@ -338,6 +338,13 @@ pub struct OperatingConditions {
     /// Junction-to-ambient thermal resistance, in degrees C per watt.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thermal_resistance_c_per_w: Option<f64>,
+    /// The datasheet's operating ambient temperature range, in degrees C
+    /// (e.g. `-40.0` and `85.0`). A board's `ambient` requirement is held to
+    /// it (ADR 0003); a part without it leaves that requirement unverified.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ambient_min_c: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ambient_max_c: Option<f64>,
     /// Reverse breakdown (zener) voltage in volts, where the voltage is the
     /// part's function: nominal, and the datasheet's minimum and maximum,
     /// all at [`Self::breakdown_test_current_ma`].
