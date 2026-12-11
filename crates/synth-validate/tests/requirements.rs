@@ -235,3 +235,27 @@ fn a_malformed_line_does_not_hide_the_rest() {
     assert!(requirements.ambient.is_none());
     assert!(requirements.size.is_some());
 }
+
+#[test]
+fn a_board_with_no_parts_is_not_rated_for_any_ambient() {
+    // A brief judged before the board has parts, as the intake does: no
+    // rating was compared, so the line cannot be met.
+    let source = r#"board "brief" {
+  requirements {
+    ambient 0C to 40C
+  }
+}
+"#;
+    let parse = synth_parser::parse(source, "brief.synth".to_string());
+    let ast = parse.ast.expect("source must parse");
+    let lowered = synth_ir::lower(&ast, &registry(), "brief.synth");
+    let board = lowered.board.expect("board must lower");
+    let (report, diagnostics) = assess(&board, "brief.synth", None);
+    let ambient = line(&report, "ambient");
+    assert_eq!(ambient.status, Status::Unverified);
+    assert_eq!(
+        ambient.evidence,
+        vec!["the board has no fitted parts to compare yet".to_string()]
+    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}

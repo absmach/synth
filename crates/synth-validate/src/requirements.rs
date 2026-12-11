@@ -242,6 +242,13 @@ fn ambient_line(
     let unrated_count: usize = unrated.values().map(Vec::len).sum();
     let (status, mut evidence) = if !short.is_empty() {
         (Status::Violated, short)
+    } else if rated == 0 && unrated.is_empty() {
+        // No fitted part, so no rating was compared: "all 0 parts are rated"
+        // would be a pass with no check behind it.
+        (
+            Status::Unverified,
+            vec!["the board has no fitted parts to compare yet".to_string()],
+        )
     } else if unrated.is_empty() {
         (
             Status::Met,
