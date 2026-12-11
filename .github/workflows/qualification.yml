@@ -123,10 +123,12 @@ jobs:
       # which reports `unknown` and blocks for no real reason.
       - name: Run the qualification matrix
         env:
-          # Large boards crossed the old 600 s cap under runner load and
-          # reported `unknown` even though the DRC completes when given the
-          # time. Keep 900 s in both jobs so the two budgets cannot disagree.
-          SYNTH_CHECK_STAGE_BUDGET_SECS: "900"
+          # Large boards crossed the old 600 s cap, then 900 s, under runner
+          # load and reported `unknown` even though the DRC completes when
+          # given the time (the ble-node row at KiCadRoutingTools v0.24.2).
+          # 1800 s matches the budget main's matrix has used. Keep it the same
+          # in both jobs so the two budgets cannot disagree.
+          SYNTH_CHECK_STAGE_BUDGET_SECS: "1800"
         run: cargo test --release -p synth-cli --test qualification_matrix -- --ignored --nocapture
 
       # The matrix says which boards drifted; this says why, when the cause is
@@ -237,7 +239,7 @@ jobs:
           SYNTH_QUALIFY_FAB: "1"
           # The same stage budget as the source job: a board that passed there
           # must not time out to `unknown` here.
-          SYNTH_CHECK_STAGE_BUDGET_SECS: "900"
+          SYNTH_CHECK_STAGE_BUDGET_SECS: "1800"
         run: cargo test --release -p synth-cli --test qualification_matrix -- --ignored --nocapture
 
       - name: Upload manufacturing baseline
