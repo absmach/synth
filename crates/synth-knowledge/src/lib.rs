@@ -1089,6 +1089,7 @@ mod tests {
             modules: vec![],
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: synth_diagnostics::Span::new(0, 100),
         }
     }

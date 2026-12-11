@@ -7378,6 +7378,7 @@ mod barycenter_tests {
             modules: vec![],
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: Span::new(0, 0),
         }
     }
@@ -7623,6 +7624,7 @@ mod semantic_weights_tests {
             modules: vec![],
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: Span::new(0, 0),
         }
     }
@@ -7970,6 +7972,7 @@ mod soft_pin_swap_tests {
             modules: vec![],
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: Span::new(0, 0),
         }
     }
@@ -8231,6 +8234,7 @@ mod patterns_tests {
             modules: vec![],
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: Span::new(0, 0),
         }
     }
@@ -9243,6 +9247,7 @@ mod text_overlap_tests {
             modules: Vec::new(),
             variants: Vec::new(),
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: Span::new(0, 0),
         }
     }
@@ -9860,6 +9865,7 @@ mod naming_tests {
             modules: vec![],
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: Span::new(0, 0),
         }
     }
@@ -10176,6 +10182,7 @@ mod documentation_tests {
             modules: vec![],
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: Span::new(0, 0),
         }
     }

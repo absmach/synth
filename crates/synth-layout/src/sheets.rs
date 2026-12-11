@@ -742,6 +742,7 @@ fn place_sheet_notes(
         modules: vec![],
         variants: vec![],
         required_processes: std::collections::BTreeSet::new(),
+        requirements: None,
         source_span: board.source_span,
     };
     // Group boxes were recomputed for this subset already, so group
@@ -882,6 +883,7 @@ mod tests {
             modules: vec![],
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: Span::new(0, 0),
         }
     }

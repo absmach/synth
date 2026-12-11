@@ -8,6 +8,12 @@ A design with a `<design>.sim.toml` sidecar gets a `simulation` stage alongside 
 
 `synth check --fab` uses the same stage. `synth sim` and `synth sim --json` remain available on their own; `validate`, `export` and `place` never run ngspice.
 
+## Requirements stage
+
+A design with a `requirements` block ([ADR 0003](adr/0003-design-requirements.md)) gets a `requirements` stage carrying the report `synth requirements DESIGN.synth --json` prints: each line `met`, `violated` or `unverified`, with the evidence, and whether the brief is `complete`. Under `--fab` the size line is held to the board the export produced.
+
+A violated line makes the stage `fail` (and is an `E-SYNTH-REQ-*` error, so it also fails `source`). An unverified line makes it `warn`: it stays in the report, but stating a requirement never makes a board harder to release than leaving it out. A design without the block is `skipped`.
+
 The report carries a `verdict` folded from its `gates` (precedence `empty > blocked > fail > warn > pass`), and the exit code follows it:
 
 | Exit | Verdict | Meaning |
