@@ -24,10 +24,10 @@
     "distinct_texts": 94
   },
   "ref_led_driver": {
-    "sha256": "487922dae1cb064a0469160871ef80de2481cbd25c120782c2f8488099bdc5fb",
+    "sha256": "0b2ae14d1798e8ccb31ab911177d1167d12e128d2ae61b12c5ace8e66eab84ec",
     "width": "297.0022mm",
     "height": "210.0072mm",
-    "paths": 8792,
+    "paths": 8781,
     "texts": 214,
     "distinct_texts": 191
   },
@@ -72,10 +72,10 @@
     "distinct_texts": 474
   },
   "sensor_logger": {
-    "sha256": "e28f9275d624b70e587bb1ddda06a83a2022d7473083bd10cec3856c20406278",
+    "sha256": "440661b36e502e539c7b7bd1f93433935cb2a1931c5479165fc521aae2893cdd",
     "width": "297.0022mm",
     "height": "210.0072mm",
-    "paths": 13260,
+    "paths": 13286,
     "texts": 390,
     "distinct_texts": 224
   }

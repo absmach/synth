@@ -1,8 +1,8 @@
 id = "sn74hc165_pload"
 kind = "ic"
 description = "TI SN74HC165 8-bit parallel-load shift register"
-mpn = "SN74HC165DR"
-lcsc_pn = "C5946"
+mpn = "SN74HC165N"
+lcsc_pn = "C2909"
 kicad_symbol = "74xx:74HC165"
 kicad_footprint = "Package_DIP:DIP-16_W7.62mm"
 

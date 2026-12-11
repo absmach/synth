@@ -661,7 +661,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_author_part".into(),
-            description: "Write a human/agent-authored `.synth.toml` part into the Tier-2 (per-user) registry after validating it. Accepts a TOML string in `part_toml` (the same format as shipped registry parts) and persists it as `<id>.synth.toml`. Marks `provenance.source = authored`; the part stays unverified until `reviewed_by` is set.".into(),
+            description: "Write a human/agent-authored `.synth.toml` part into the Tier-2 (per-user) registry after validating it. Accepts a TOML string in `part_toml` (the same format as shipped registry parts) and persists it as `<id>.synth.toml`. Marks `provenance.source = authored`; the part stays unverified until `reviewed_by` is set. A part with an `lcsc_pn` is checked against what LCSC sells under that number, and refused when the number orders no part, another part than its `mpn`, or the part in another package than its footprint draws; `lcsc_record` in the answer says whether the check ran.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -6853,6 +6853,32 @@ fn execute_author_part(args: &Value, _default_registry: Option<&Path>) -> Result
     synth_registry::load_from_strs(&[(&filename, &serialized)])
         .map_err(|e| refusal(Some("part_toml"), format!("invalid part TOML: {e}")))?;
 
+    // A made-up or mistyped LCSC number orders whatever LCSC sells under it,
+    // so it is checked against LCSC before the part is kept.
+    let lcsc = synth_registry::check_lcsc_record(
+        &part,
+        part.lcsc_pn
+            .as_deref()
+            .map_or_else(|| Err(String::new()), lcsc_lookup),
+    );
+    if lcsc.status == synth_registry::CheckStatus::Fail {
+        let why: Vec<String> = lcsc
+            .findings
+            .iter()
+            .filter(|f| f.level == synth_registry::FindingLevel::Blocking)
+            .map(|f| format!("{} {}: {}", f.code, f.message, f.found))
+            .collect();
+        return Err(refusal(
+            Some("part_toml"),
+            format!(
+                "the part's lcsc_pn does not order it: {}. Look the part up \
+                 (synth_search_registry_web) and name the LCSC number that sells it, or \
+                 leave lcsc_pn out",
+                why.join("; ")
+            ),
+        ));
+    }
+
     let user_dir = resolve_user_registry(args).map_err(|e| refusal(Some("user_registry"), e))?;
     let path = user_dir.join(&filename);
 
@@ -6878,8 +6904,47 @@ fn execute_author_part(args: &Value, _default_registry: Option<&Path>) -> Result
         "part_id": part.id.as_str(),
         "path": path.display().to_string(),
         "pin_count": part.pins.len(),
+        "lcsc_record": lcsc_note(&lcsc),
         "outcome": outcome.finish().to_value()
     }))
+}
+
+thread_local! {
+    /// What `synth_author_part` asks instead of LCSC, in tests.
+    #[allow(clippy::type_complexity)]
+    static LCSC_STAND_IN: RefCell<Option<Box<dyn Fn(&str) -> Result<synth_registry::LcscLookup, String>>>> =
+        const { RefCell::new(None) };
+}
+
+/// What LCSC sells under `code`. Tests never reach the network: they answer
+/// through `LCSC_STAND_IN`, or LCSC is not asked.
+fn lcsc_lookup(code: &str) -> Result<synth_registry::LcscLookup, String> {
+    if let Some(answer) = LCSC_STAND_IN.with(|s| s.borrow().as_ref().map(|answer| answer(code))) {
+        return answer;
+    }
+    if cfg!(test) {
+        return Err("LCSC is not asked in tests".into());
+    }
+    synth_supply::ProductRecords::default_location().lookup(code)
+}
+
+/// The LCSC check as the tool reports it on a part it kept.
+fn lcsc_note(check: &synth_registry::Check) -> Value {
+    match check.status {
+        synth_registry::CheckStatus::NotApplicable => serde_json::json!({ "status": "no_lcsc_pn" }),
+        synth_registry::CheckStatus::Unknown => serde_json::json!({
+            "status": "unchecked",
+            "reason": check.unknown_reason,
+        }),
+        _ => serde_json::json!({
+            "status": "checked",
+            "review": check
+                .findings
+                .iter()
+                .map(|f| format!("{} {}: {}", f.code, f.message, f.found))
+                .collect::<Vec<_>>(),
+        }),
+    }
 }
 
 /// Best-effort keyword search of LCSC for candidate parts with live stock/price.
@@ -7212,6 +7277,79 @@ electrical_type = "passive"
         assert!(dir.join("test_res_1k.synth.toml").exists());
         let written = std::fs::read_to_string(dir.join("test_res_1k.synth.toml")).unwrap();
         assert!(written.contains("source = \"authored\""));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn with_lcsc_answer<T>(
+        answer: impl Fn(&str) -> Result<synth_registry::LcscLookup, String> + 'static,
+        run: impl FnOnce() -> T,
+    ) -> T {
+        LCSC_STAND_IN.with(|s| *s.borrow_mut() = Some(Box::new(answer)));
+        let out = run();
+        LCSC_STAND_IN.with(|s| *s.borrow_mut() = None);
+        out
+    }
+
+    fn lcsc_sells(mpn: &str, package: &str) -> synth_registry::LcscLookup {
+        synth_registry::LcscLookup::Found(synth_registry::LcscRecord {
+            code: "C7227".into(),
+            mpn: mpn.into(),
+            maker: "Kyocera AVX".into(),
+            package: package.into(),
+            title: "CAP TANT 47uF".into(),
+        })
+    }
+
+    fn ldo_toml() -> String {
+        format!(
+            "id = \"ldo_lcsc\"\nkind = \"regulator\"\nmpn = \"LM1117IMPX-3.3\"\nlcsc_pn = \"C7227\"\n\n[footprint_dimensions]\nwidth_mm = 6.5\nheight_mm = 3.5\n{ONE_PIN}"
+        )
+    }
+
+    /// The shipped `lm1117_3v3` named C7227, which buys a tantalum capacitor.
+    #[test]
+    fn author_part_refuses_an_lcsc_number_that_orders_another_part() {
+        let dir = scratch("author_lcsc_wrong");
+        let err = with_lcsc_answer(
+            |_| Ok(lcsc_sells("TAJD476K016RNJ", "CASE-D-7343-31(mm)")),
+            || authored(&dir, &ldo_toml()).expect_err("a wrong LCSC number is refused"),
+        );
+        let refused: Value = serde_json::from_str(&err).unwrap();
+        let why = refused["error"].as_str().unwrap();
+        assert!(why.contains("E-SYNTH-QUAL-021"), "{why}");
+        assert!(why.contains("TAJD476K016RNJ"), "{why}");
+        assert!(!dir.join("ldo_lcsc.synth.toml").exists());
+        let err = with_lcsc_answer(
+            |_| Ok(synth_registry::LcscLookup::NoSuchPart),
+            || authored(&dir, &ldo_toml()).expect_err("a made-up LCSC number is refused"),
+        );
+        let refused: Value = serde_json::from_str(&err).unwrap();
+        assert!(
+            refused["error"]
+                .as_str()
+                .unwrap()
+                .contains("E-SYNTH-QUAL-020")
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn author_part_keeps_a_part_its_lcsc_number_orders_and_one_lcsc_could_not_check() {
+        let dir = scratch("author_lcsc_right");
+        let res = with_lcsc_answer(
+            |_| Ok(lcsc_sells("LM1117IMPX-3.3/NOPB", "SOT-223")),
+            || authored(&dir, &ldo_toml()).expect("the right LCSC number is kept"),
+        );
+        assert_eq!(res["lcsc_record"]["status"], "checked");
+        let _ = std::fs::remove_dir_all(&dir);
+        let res = authored(&dir, &ldo_toml()).expect("an unreachable LCSC does not refuse");
+        assert_eq!(res["lcsc_record"]["status"], "unchecked");
+        assert!(
+            res["lcsc_record"]["reason"]
+                .as_str()
+                .unwrap()
+                .contains("not asked in tests")
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

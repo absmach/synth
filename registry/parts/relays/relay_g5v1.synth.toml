@@ -4,7 +4,7 @@ version = 0
 lifecycle = "active"
 description = "Omron G5V-1 SPDT signal relay, 3 V DC coil, DIP package; pins 1/2 coil, 5/6/9 contacts"
 mpn = "G5V-1-DC3"
-lcsc_pn = "C124368"
+lcsc_pn = "C397232"
 kicad_symbol = "Relay:G5V-1"
 kicad_footprint = "Relay_THT:Relay_SPDT_Omron_G5V-1"
 

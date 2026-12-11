@@ -182,12 +182,20 @@ pub const STRUCTURAL_CODES: [&str; 8] = [
 /// does not know yet, so refusing a fab submission on a spelling suspicion
 /// blames the wrong thing; the registry qualifier reports it per part, and
 /// extending the table or correcting the name clears it.
-pub const NON_STRUCTURAL_BLOCKING: [&str; 5] = [
+///
+/// `020`, `021` and `022` say the LCSC number orders no part, another part,
+/// or the part in another package. They are about what is ordered, not the
+/// copper, and they need the network, which a fabrication export does not
+/// wait on; `synth registry qualify --lcsc` and `synth_author_part` ask.
+pub const NON_STRUCTURAL_BLOCKING: [&str; 8] = [
     "E-SYNTH-QUAL-006",
     "E-SYNTH-QUAL-007",
     "E-SYNTH-QUAL-008",
     "E-SYNTH-QUAL-015",
     "E-SYNTH-QUAL-017",
+    "E-SYNTH-QUAL-020",
+    "E-SYNTH-QUAL-021",
+    "E-SYNTH-QUAL-022",
 ];
 
 impl Finding {
@@ -393,6 +401,40 @@ pub fn qualify_registry(
         .map(|(_, part)| qualify_part(part, footprints, symbols))
         .collect();
 
+    QualificationReport {
+        schema_version: SCHEMA_VERSION.to_string(),
+        tool_version: tool_version.to_string(),
+        summary: summarize(&parts),
+        parts,
+    }
+}
+
+/// The report with each part's LCSC number checked against what LCSC sells
+/// under it (`check_lcsc_record`), asked of `lookup`, and counted again.
+#[must_use]
+pub fn with_lcsc_checks(
+    mut report: QualificationReport,
+    registry: &Registry,
+    lookup: &dyn Fn(&str) -> Result<LcscLookup, String>,
+) -> QualificationReport {
+    report.parts = std::mem::take(&mut report.parts)
+        .into_iter()
+        .map(|q| {
+            let Some(part) = registry.lookup(&q.part_id) else {
+                return q;
+            };
+            let answer = part
+                .lcsc_pn
+                .as_deref()
+                .map_or_else(|| Err(String::new()), |code| lookup(code.trim()));
+            q.with_check(check_lcsc_record(part, answer))
+        })
+        .collect();
+    report.summary = summarize(&report.parts);
+    report
+}
+
+fn summarize(parts: &[PartQualification]) -> Summary {
     let mut summary = Summary {
         total: parts.len(),
         qualified: 0,
@@ -400,7 +442,7 @@ pub fn qualify_registry(
         unproven: 0,
         with_review_findings: 0,
     };
-    for part in &parts {
+    for part in parts {
         match part.status {
             CheckStatus::Pass | CheckStatus::NotApplicable => summary.qualified += 1,
             CheckStatus::Fail => summary.blocked += 1,
@@ -410,13 +452,7 @@ pub fn qualify_registry(
             summary.with_review_findings += 1;
         }
     }
-
-    QualificationReport {
-        schema_version: SCHEMA_VERSION.to_string(),
-        tool_version: tool_version.to_string(),
-        summary,
-        parts,
-    }
+    summary
 }
 
 pub fn qualify_part(
@@ -469,6 +505,176 @@ pub fn qualify_part(
         reviewed_at: part.provenance.as_ref().and_then(|p| p.reviewed_at.clone()),
         status,
         checks,
+    }
+}
+
+/// What LCSC lists under a part number.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LcscRecord {
+    pub code: String,
+    /// The manufacturer's part number LCSC sells under the code.
+    pub mpn: String,
+    pub maker: String,
+    /// LCSC's package text, such as `TSSOP-16` or `SOIC-8-208mil`.
+    pub package: String,
+    pub title: String,
+}
+
+/// What LCSC answered for a part number.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LcscLookup {
+    Found(LcscRecord),
+    /// LCSC has no part under the number: made up, or no longer listed.
+    NoSuchPart,
+}
+
+/// Whether the part's LCSC number orders the part: the one its `mpn` names,
+/// in the package its footprint draws. `Err` carries why LCSC could not be
+/// asked, which leaves the check unknown.
+///
+/// A made-up LCSC number is as easy to write as a made-up footprint name, and
+/// worse: the board is assembled with whatever the number buys. In the shipped
+/// registry it bought a tantalum capacitor for an LDO and an op-amp for an
+/// ESP32 module.
+#[must_use]
+pub fn check_lcsc_record(part: &Part, lookup: Result<LcscLookup, String>) -> Check {
+    const NAME: &str = "lcsc_record";
+    let Some(code) = part
+        .lcsc_pn
+        .as_deref()
+        .map(str::trim)
+        .filter(|c| !c.is_empty())
+    else {
+        return Check::not_applicable(NAME, "part names no LCSC number");
+    };
+    let record = match lookup {
+        Err(why) => {
+            return Check::unknown(NAME, format!("LCSC could not be asked about {code}: {why}"));
+        }
+        Ok(LcscLookup::NoSuchPart) => {
+            return Check::from_findings(
+                NAME,
+                vec![Finding::blocking(
+                    "E-SYNTH-QUAL-020",
+                    "the LCSC number orders no part",
+                    format!(
+                        "the LCSC number of {}",
+                        part.mpn
+                            .as_deref()
+                            .map_or_else(|| format!("`{}`", part.id.0), |m| format!("`{m}`"))
+                    ),
+                    format!("LCSC has no part {code}: it is made up, or no longer listed"),
+                )],
+            );
+        }
+        Ok(LcscLookup::Found(record)) => record,
+    };
+    let sold = format!(
+        "{code} is `{}` by {}, {} ({})",
+        record.mpn, record.maker, record.title, record.package
+    );
+    let mut findings = Vec::new();
+    match part.mpn.as_deref() {
+        None => findings.push(Finding::review(
+            "E-SYNTH-QUAL-023",
+            "the part names no MPN to compare with what LCSC sells",
+            "an `mpn` for the part the LCSC number orders",
+            sold.clone(),
+        )),
+        Some(mpn) => match same_part_number(mpn, &record.mpn) {
+            PartNumbers::Same => {}
+            PartNumbers::Variant => findings.push(Finding::review(
+                "E-SYNTH-QUAL-023",
+                "LCSC sells a variant of the part, or another maker's",
+                format!("`{mpn}`, or a part that is the same in every way the board needs"),
+                sold.clone(),
+            )),
+            PartNumbers::Different => findings.push(Finding::blocking(
+                "E-SYNTH-QUAL-021",
+                "the LCSC number orders another part",
+                format!("the LCSC number of `{mpn}`"),
+                sold.clone(),
+            )),
+        },
+    }
+    if let Some(footprint) = part.kicad_footprint.as_deref() {
+        let drawn = footprint
+            .split_once(':')
+            .map_or(footprint, |(_, name)| name);
+        if let Some(how) = crate::package::package_disagreement(&record.package, drawn) {
+            findings.push(Finding::blocking(
+                "E-SYNTH-QUAL-022",
+                "LCSC sells the part in another package than the footprint draws",
+                format!("{code} in the package of `{footprint}`"),
+                format!("{sold}: {how}"),
+            ));
+        }
+    }
+    if findings.is_empty() {
+        return Check::pass(NAME);
+    }
+    Check::from_findings(NAME, findings)
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum PartNumbers {
+    Same,
+    /// The same part in another grade, temperature range or reel, or another
+    /// maker's version of it: worth a look, not a refusal.
+    Variant,
+    Different,
+}
+
+/// Whether two manufacturer part numbers name the same part. Case and
+/// punctuation do not count, and a suffix does not either (`BZT52C3V3-7-F`
+/// is `BZT52C3V3` on a reel). A long shared stem is a variant, unless what
+/// follows it is a value in both: `AMS1117-1.8` and `AMS1117-ADJ` share a
+/// stem, and one regulates to 1.8 V while the other, in its place, gives
+/// 1.25 V. Anything else is another part.
+fn same_part_number(a: &str, b: &str) -> PartNumbers {
+    let squash = |text: &str| -> Vec<char> {
+        text.chars()
+            .filter(char::is_ascii_alphanumeric)
+            .map(|c| c.to_ascii_lowercase())
+            .collect()
+    };
+    let (a, b) = (squash(a), squash(b));
+    if a.is_empty() || b.is_empty() {
+        return PartNumbers::Different;
+    }
+    if a.starts_with(&b) || b.starts_with(&a) {
+        return PartNumbers::Same;
+    }
+    let shared = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let shorter = a.len().min(b.len());
+    let value = |tail: &[char]| {
+        tail.first().is_some_and(char::is_ascii_digit) || tail.starts_with(&['a', 'd', 'j'])
+    };
+    let (rest_a, rest_b) = (&a[shared..], &b[shared..]);
+    let another_value = value(rest_a)
+        && value(rest_b)
+        && (rest_a.first().is_some_and(char::is_ascii_digit)
+            || rest_b.first().is_some_and(char::is_ascii_digit));
+    if shared >= 5 && shared * 5 >= shorter * 3 && !another_value {
+        PartNumbers::Variant
+    } else {
+        PartNumbers::Different
+    }
+}
+
+impl PartQualification {
+    /// The qualification with one more check, and its status judged again.
+    #[must_use]
+    pub fn with_check(mut self, check: Check) -> Self {
+        self.checks.push(check);
+        self.status = if self.checks.iter().any(|c| c.status == CheckStatus::Fail) {
+            CheckStatus::Fail
+        } else if self.checks.iter().any(|c| c.status == CheckStatus::Unknown) {
+            CheckStatus::Unknown
+        } else {
+            CheckStatus::Pass
+        };
+        self
     }
 }
 
@@ -1699,6 +1905,136 @@ mod tests {
         let q = qualify_part(&part, &two_pads(), &two_pin_symbol());
         let codes: Vec<&str> = q.structural_defects().map(|f| f.code.as_str()).collect();
         assert!(codes.contains(&"E-SYNTH-QUAL-011"), "{:#?}", q.checks);
+    }
+
+    fn lcsc(mpn: &str, package: &str) -> LcscLookup {
+        LcscLookup::Found(LcscRecord {
+            code: "C7227".into(),
+            mpn: mpn.into(),
+            maker: "A Maker".into(),
+            package: package.into(),
+            title: "a part".into(),
+        })
+    }
+
+    fn with_lcsc(mpn: &str, footprint: &str) -> Part {
+        let mut part = part_with(vec![pin("a", "1"), pin("b", "2")]);
+        part.mpn = Some(mpn.into());
+        part.lcsc_pn = Some("C7227".into());
+        part.kicad_footprint = Some(footprint.into());
+        part
+    }
+
+    #[test]
+    fn an_lcsc_number_for_the_part_in_its_package_passes() {
+        let part = with_lcsc("LM1117IMPX-3.3", "Package_TO_SOT_SMD:SOT-223-3_TabPin2");
+        let check = check_lcsc_record(&part, Ok(lcsc("LM1117IMPX-3.3/NOPB", "SOT-223")));
+        assert_eq!(check.status, CheckStatus::Pass, "{check:#?}");
+    }
+
+    /// The shipped `lm1117_3v3` named C7227, a tantalum capacitor.
+    #[test]
+    fn an_lcsc_number_for_another_part_blocks_and_says_what_it_buys() {
+        let part = with_lcsc("LM1117IMPX-3.3", "Package_TO_SOT_SMD:SOT-223-3_TabPin2");
+        let check = check_lcsc_record(&part, Ok(lcsc("TAJD476K016RNJ", "CASE-D-7343-31(mm)")));
+        assert_eq!(check.status, CheckStatus::Fail);
+        assert_eq!(check.findings[0].code, "E-SYNTH-QUAL-021");
+        assert!(
+            check.findings[0]
+                .found
+                .contains("`TAJD476K016RNJ` by A Maker"),
+            "{check:#?}"
+        );
+    }
+
+    #[test]
+    fn an_lcsc_number_lcsc_does_not_have_blocks() {
+        let part = with_lcsc("W5500", "Package_QFP:LQFP-48_7x7mm_P0.5mm");
+        let check = check_lcsc_record(&part, Ok(LcscLookup::NoSuchPart));
+        assert_eq!(check.findings[0].code, "E-SYNTH-QUAL-020");
+        assert!(check.findings[0].found.contains("LCSC has no part C7227"));
+    }
+
+    /// The shipped shift registers ordered TSSOP-16 for a DIP-16 footprint.
+    #[test]
+    fn the_right_part_in_another_package_blocks() {
+        let part = with_lcsc("SN74HC595", "Package_DIP:DIP-16_W7.62mm");
+        let check = check_lcsc_record(&part, Ok(lcsc("SN74HC595PWR", "TSSOP-16")));
+        assert_eq!(check.findings.len(), 1, "{check:#?}");
+        assert_eq!(check.findings[0].code, "E-SYNTH-QUAL-022");
+        assert!(
+            check.findings[0]
+                .found
+                .ends_with("it is sold surface-mount, and the footprint is through-hole")
+        );
+    }
+
+    #[test]
+    fn part_numbers_that_differ_in_a_value_are_different_parts() {
+        for (a, b, same) in [
+            ("AMS1117-1.8", "AMS1117-ADJ", PartNumbers::Different),
+            ("AP2112K-1.8TRG1", "AP2112K-3.3TRG1", PartNumbers::Different),
+            ("CL31A226KAHNNNE", "CL31A106KAHNNNE", PartNumbers::Different),
+            ("MCP6022-I/SN", "MCP6002T-I/SN", PartNumbers::Different),
+            ("LP5907MFX-3.3", "LP5907MFX-3.3/NOPB", PartNumbers::Same),
+            ("G5V-1-DC3", "G5V-1 DC3", PartNumbers::Same),
+            ("2N3904", "2N3904BU", PartNumbers::Same),
+            (
+                "MMBT3904LT1G",
+                "MMBT3904(RANGE:100-300)",
+                PartNumbers::Variant,
+            ),
+            ("2450AT43F0100E", "2450AT43F0100001E", PartNumbers::Variant),
+        ] {
+            assert_eq!(same_part_number(a, b), same, "{a} / {b}");
+        }
+    }
+
+    #[test]
+    fn a_variant_is_for_review_not_a_refusal() {
+        let part = with_lcsc("MMBT3904LT1G", "Package_TO_SOT_SMD:SOT-23");
+        let check = check_lcsc_record(&part, Ok(lcsc("MMBT3904(RANGE:100-300)", "SOT-23")));
+        assert_eq!(check.status, CheckStatus::Pass);
+        assert_eq!(check.findings[0].code, "E-SYNTH-QUAL-023");
+        assert_eq!(check.findings[0].level, FindingLevel::Review);
+    }
+
+    #[test]
+    fn without_lcsc_the_check_is_unknown_and_without_a_number_it_does_not_apply() {
+        let part = with_lcsc("X", "Lib:SUBJECT");
+        let check = check_lcsc_record(&part, Err("no network".into()));
+        assert_eq!(check.status, CheckStatus::Unknown);
+        assert!(check.unknown_reason.unwrap().contains("no network"));
+        let none = part_with(vec![pin("a", "1")]);
+        assert_eq!(
+            check_lcsc_record(&none, Err(String::new())).status,
+            CheckStatus::NotApplicable
+        );
+    }
+
+    #[test]
+    fn a_failed_lcsc_check_fails_the_part() {
+        let part = with_lcsc("LM1117IMPX-3.3", "Lib:SUBJECT");
+        let q = qualify_part(&part, &two_pads(), &two_pin_symbol());
+        assert_eq!(q.status, CheckStatus::Pass, "{:#?}", q.checks);
+        let q = q.with_check(check_lcsc_record(&part, Ok(lcsc("TAJD476K016RNJ", ""))));
+        assert_eq!(q.status, CheckStatus::Fail);
+    }
+
+    #[test]
+    fn a_report_with_lcsc_checks_is_counted_again() {
+        let mut registry = Registry::new();
+        registry.insert(with_lcsc("LM1117IMPX-3.3", "Lib:SUBJECT"));
+        let report = qualify_registry(&registry, &two_pads(), &two_pin_symbol(), "test");
+        assert_eq!((report.summary.qualified, report.summary.blocked), (1, 0));
+        let asked = std::cell::Cell::new(0);
+        let report = with_lcsc_checks(report, &registry, &|code| {
+            asked.set(asked.get() + 1);
+            assert_eq!(code, "C7227");
+            Ok(lcsc("TAJD476K016RNJ", ""))
+        });
+        assert_eq!(asked.get(), 1);
+        assert_eq!((report.summary.qualified, report.summary.blocked), (0, 1));
     }
 
     #[test]

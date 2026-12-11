@@ -2578,6 +2578,8 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "synth-registry",
+ "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "urlencoding",

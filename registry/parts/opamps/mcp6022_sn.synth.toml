@@ -4,7 +4,7 @@ version = 0
 lifecycle = "active"
 description = "Microchip MCP6022 dual rail-to-rail op-amp, SOIC-8 surface-mount"
 mpn = "MCP6022-I/SN"
-lcsc_pn = "C7377"
+lcsc_pn = "C34047"
 kicad_symbol = "Amplifier_Operational:MCP6022"
 kicad_footprint = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
 

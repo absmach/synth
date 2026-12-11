@@ -2,7 +2,7 @@ id = "bmp280_pressure"
 kind = "sensor"
 description = "Bosch BMP280 barometric pressure/temp sensor, I²C/SPI"
 mpn = "BMP280"
-lcsc_pn = "C92489"
+lcsc_pn = "C83291"
 kicad_symbol = "Sensor_Pressure:BMP280"
 kicad_footprint = "Package_LGA:Bosch_LGA-8_2.5x2.5mm_P0.65mm_ClockwisePinNumbering"
 

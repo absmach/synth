@@ -969,6 +969,11 @@ enum RegistryCommand {
         /// Exit 0 even when parts are blocked or unproven.
         #[arg(long)]
         no_fail: bool,
+        /// Also ask LCSC what each part's LCSC number sells, and check that it
+        /// is the part, in the package its footprint draws. Needs the network;
+        /// answers are kept in `~/.synth/lcsc_products` for 30 days.
+        #[arg(long)]
+        lcsc: bool,
     },
     /// Generate or verify a SHA256 manifest of the Tier-1 registry
     /// (R15.10). The manifest is the deterministic artifact the release
@@ -2905,6 +2910,7 @@ fn registry_qualify(
     json: bool,
     only: Option<&str>,
     no_fail: bool,
+    lcsc: bool,
 ) -> anyhow::Result<u8> {
     let facts = synth_layout::qualify_facts::InstalledKicad;
     let tool_version = format!("synth-cli {}", env!("CARGO_PKG_VERSION"));
@@ -2924,7 +2930,11 @@ fn registry_qualify(
         }
     }
 
-    let report = synth_registry::qualify_registry(&subject, &facts, &facts, &tool_version);
+    let mut report = synth_registry::qualify_registry(&subject, &facts, &facts, &tool_version);
+    if lcsc {
+        let records = synth_supply::ProductRecords::default_location();
+        report = synth_registry::with_lcsc_checks(report, &subject, &|code| records.lookup(code));
+    }
 
     if let Some(path) = report_path {
         if let Some(parent) = path.parent()
@@ -3271,6 +3281,7 @@ fn registry_cmd(
                 json,
                 part,
                 no_fail,
+                lcsc,
             } = cmd
             else {
                 unreachable!("matched Qualify above")
@@ -3281,6 +3292,7 @@ fn registry_cmd(
                 json,
                 part.as_deref(),
                 no_fail,
+                lcsc,
             )
         }
         RegistryCommand::List | RegistryCommand::Doctor => {

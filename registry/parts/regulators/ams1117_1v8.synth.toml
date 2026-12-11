@@ -2,7 +2,7 @@ id = "ams1117_1v8"
 kind = "regulator"
 description = "AMS1117-1.8 fixed 1.8V LDO regulator, SOT-223"
 mpn = "AMS1117-1.8"
-lcsc_pn = "C6188"
+lcsc_pn = "C6185"
 kicad_symbol = "Regulator_Linear:AMS1117-1.8"
 kicad_footprint = "Package_TO_SOT_SMD:SOT-223-3_TabPin2"
 
