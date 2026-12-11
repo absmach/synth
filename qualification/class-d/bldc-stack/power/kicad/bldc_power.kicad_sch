@@ -26044,7 +26044,7 @@
 		(uuid "f8cf11dd-a573-5264-a757-2980e861edab")
 	)
 	(text
-		"J_B2B socket pinout (mates with the control-board plug):"
+		"J_B2B socket pinout (mates the control-board bottom plug pin for pin):"
 		(at 714.7471 494.7066 0)
 		(effects
 			(font
@@ -26052,7 +26052,7 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "67c34b07-5728-5b47-9aa8-ca7f1e194334")
+		(uuid "041c3cca-c7a0-5565-99b5-b98806f9c711")
 	)
 	(text
 		"1 PWM_UH, 2 PWM_UL, 3 PWM_VH, 4 PWM_VL, 5 PWM_WH, 6 PWM_WL,"
@@ -26110,7 +26110,7 @@
 		(uuid "74d2f89f-e40d-55d0-9357-a379982e4f57")
 	)
 	(text
-		"Four M2.5 non-plated holes, one per corner (placement_hint hard). The two"
+		"Four corner M2.5 holes at 4,4 / 86,4 / 4,62 / 86,62 mount the assembly and"
 		(at 20 562 0)
 		(effects
 			(font
@@ -26118,10 +26118,10 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "0f54e623-2b87-557a-a235-035dff55cc74")
+		(uuid "c064af5f-2eca-595d-86ff-b1acd8808492")
 	)
 	(text
-		"boards have different outlines (90 x 66 and 64 x 36 mm), so the hole"
+		"carry the control board on its 20-pin connector. The two IRF4905 TO-220s,"
 		(at 20 564.54 0)
 		(effects
 			(font
@@ -26129,10 +26129,10 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "036bc864-581a-5ebc-9219-5187fbeb6d7d")
+		(uuid "f02cdd5c-032a-5df2-b8ff-348872b27a56")
 	)
 	(text
-		"spans differ and the boards do not stack on common standoffs yet; the"
+		"Q_REV and Q_GE, are on this board's top at the bottom edge (19,62 and 70,62),"
 		(at 20 567.08 0)
 		(effects
 			(font
@@ -26140,10 +26140,10 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "23de892a-e401-56b6-ab64-ecbd56e753f9")
+		(uuid "5f5e934c-79b2-5995-8c05-a8d35e18e6cc")
 	)
 	(text
-		"language has no fixed hole coordinates, only a placement sidecar."
+		"each under a C4693 heatsink (23.5 x 16 x 20 mm, 2 x 1.4 mm pins at 16.5 mm,"
 		(at 20 569.62 0)
 		(effects
 			(font
@@ -26151,7 +26151,29 @@
 			)
 			(justify left bottom)
 		)
-		(uuid "b7439b8b-1a61-53e3-965c-74cc693fafa9")
+		(uuid "7ac1888a-3f6a-5d76-a30d-0df04c9cce70")
+	)
+	(text
+		"M3 tab screw). The bases clear the control (which ends at y 54) and overhang"
+		(at 20 572.16 0)
+		(effects
+			(font
+				(size 1 1)
+			)
+			(justify left bottom)
+		)
+		(uuid "3b6b5f90-c844-5967-b2c2-1bece73cbd51")
+	)
+	(text
+		"the board's edge by 4.5 mm; the 1.4 mm pin holes are a provision, not a footprint."
+		(at 20 574.7 0)
+		(effects
+			(font
+				(size 1 1)
+			)
+			(justify left bottom)
+		)
+		(uuid "a6f2d50e-0295-5e36-aca5-c51ddf9c19b0")
 	)
 	(polyline
 		(pts

@@ -2,11 +2,11 @@ schema_version = 2
 forced_net_labels = []
 fit_sheet = false
 
-# A stack: 90x66 outline, four corner standoffs, bottom socket at 88.23,21.57, notch over the power caps.
+# Control kept at 64 x 36; the 20-pin header on the bottom carries it over the power board (stack offset 28.55, 15.0).
 
 [components.C_BUCK_IN2]
-x = 43.65
-y = 31.75
+x = 17.65
+y = 12.75
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -14,8 +14,8 @@ dx = 0.0
 dy = 0.0
 
 [components.D_LED_FAULT]
-x = 12.0
-y = 28.0
+x = 62.4
+y = 35.1
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -23,8 +23,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R_HALL_V]
-x = 70.15
-y = 36.6
+x = 44.15
+y = 17.6
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -32,8 +32,8 @@ dx = 0.0
 dy = 0.0
 
 [components.J_HALL_U]
-x = 27.77
-y = 34.46
+x = 1.77
+y = 15.46
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -41,8 +41,8 @@ dx = 0.0
 dy = 0.0
 
 [components.SW_BOOT]
-x = 57.15
-y = 22.6
+x = 31.15
+y = 3.6
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -50,8 +50,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C_HALL_U]
-x = 70.15
-y = 40.1
+x = 44.15
+y = 21.1
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -59,8 +59,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C_ENC_B]
-x = 52.15
-y = 43.1
+x = 26.15
+y = 24.1
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -68,8 +68,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R_BOOT]
-x = 43.4
-y = 46.85
+x = 17.4
+y = 27.85
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -77,8 +77,8 @@ dx = 0.0
 dy = 0.0
 
 [components.J_B2B]
-x = 86.955
-y = 33.0
+x = 59.68
+y = 3.57
 rotation = 180
 source = "imported"
 priority = "hard"
@@ -87,8 +87,8 @@ dy = 0.0
 layer = "bottom"
 
 [components.C_HALL_W]
-x = 54.4
-y = 29.1
+x = 28.4
+y = 10.1
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -96,8 +96,8 @@ dx = 0.0
 dy = 0.0
 
 [components.J_HALL_W]
-x = 27.77
-y = 24.84
+x = 1.77
+y = 5.84
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -105,8 +105,8 @@ dx = 0.0
 dy = 0.0
 
 [components.J_HALL_V]
-x = 27.77
-y = 44.08
+x = 1.77
+y = 25.08
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -114,8 +114,8 @@ dx = 0.0
 dy = 0.0
 
 [components.J_RS485]
-x = 67.62
-y = 53.23
+x = 41.62
+y = 34.23
 rotation = 90
 source = "imported"
 priority = "hard"
@@ -123,8 +123,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C_HALL_V]
-x = 64.9
-y = 27.1
+x = 38.9
+y = 8.1
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -132,8 +132,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C_NRST]
-x = 61.4
-y = 27.1
+x = 35.4
+y = 8.1
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -141,8 +141,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C_VDD2]
-x = 50.15
-y = 23.35
+x = 24.15
+y = 4.35
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -150,8 +150,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R_NRST]
-x = 54.4
-y = 35.1
+x = 28.4
+y = 16.1
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -159,8 +159,8 @@ dx = 0.0
 dy = 0.0
 
 [components.D_RS485_B]
-x = 77.3
-y = 45.5
+x = 51.3
+y = 26.5
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -168,8 +168,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R_ENC_A]
-x = 65.2
-y = 44.85
+x = 39.2
+y = 25.85
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -177,8 +177,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C_ISENSE_W]
-x = 57.9
-y = 27.1
+x = 31.9
+y = 8.1
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -186,8 +186,8 @@ dx = 0.0
 dy = 0.0
 
 [components.U_BUCK]
-x = 43.4
-y = 35.75
+x = 17.4
+y = 16.75
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -195,8 +195,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C_VBUS_S]
-x = 58.15
-y = 40.1
+x = 32.15
+y = 21.1
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -204,8 +204,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R_ISENSE_W]
-x = 54.4
-y = 41.1
+x = 28.4
+y = 22.1
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -213,8 +213,8 @@ dx = 0.0
 dy = 0.0
 
 [components.D_LED_STATUS]
-x = 40.7
-y = 26.15
+x = 14.7
+y = 7.15
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -222,8 +222,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C_RS485]
-x = 64.9
-y = 25.1
+x = 38.9
+y = 6.1
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -231,8 +231,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C_VDD1]
-x = 64.9
-y = 19.85
+x = 38.9
+y = 0.85
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -240,8 +240,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R_ENC_B]
-x = 58.5
-y = 47.5
+x = 32.5
+y = 28.5
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -249,17 +249,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R_BUCK_FB_B]
-x = 37.65
-y = 35.25
-rotation = 0
-source = "imported"
-priority = "hard"
-dx = 0.0
-dy = 0.0
-
-[components.H1]
-x = 4.0
-y = 4.0
+x = 11.65
+y = 16.25
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -267,8 +258,8 @@ dx = 0.0
 dy = 0.0
 
 [components.L_B3V3]
-x = 79.15
-y = 35.6
+x = 53.15
+y = 16.6
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -276,8 +267,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R_12V_B]
-x = 49.15
-y = 32.5
+x = 23.15
+y = 13.5
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -285,17 +276,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R_ISENSE_U]
-x = 54.4
-y = 31.1
-rotation = 0
-source = "imported"
-priority = "hard"
-dx = 0.0
-dy = 0.0
-
-[components.H2]
-x = 86.0
-y = 4.0
+x = 28.4
+y = 12.1
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -303,8 +285,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R_HALL_W]
-x = 54.4
-y = 33.1
+x = 28.4
+y = 14.1
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -312,8 +294,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C_ISENSE_U]
-x = 65.15
-y = 40.1
+x = 39.15
+y = 21.1
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -321,8 +303,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C_BUCK_FF]
-x = 50.15
-y = 27.1
+x = 24.15
+y = 8.1
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -330,8 +312,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C_ENC_A]
-x = 72.15
-y = 38.6
+x = 46.15
+y = 19.6
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -339,8 +321,8 @@ dx = 0.0
 dy = 0.0
 
 [components.J_SWD]
-x = 55.46
-y = 53.23
+x = 29.46
+y = 34.23
 rotation = 90
 source = "imported"
 priority = "hard"
@@ -348,8 +330,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C_BUCK_OUT3]
-x = 47.15
-y = 27.1
+x = 21.15
+y = 8.1
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -357,8 +339,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R_VBUS_S]
-x = 70.15
-y = 32.6
+x = 44.15
+y = 13.6
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -366,8 +348,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R_12V_T]
-x = 37.65
-y = 33.25
+x = 11.65
+y = 14.25
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -375,8 +357,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R_LED_STATUS]
-x = 38.7
-y = 24.15
+x = 12.7
+y = 5.15
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -384,8 +366,8 @@ dx = 0.0
 dy = 0.0
 
 [components.L_BUCK]
-x = 34.9
-y = 44.25
+x = 8.9
+y = 25.25
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -393,8 +375,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R_RS485_RX]
-x = 54.4
-y = 27.1
+x = 28.4
+y = 8.1
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -402,26 +384,17 @@ dx = 0.0
 dy = 0.0
 
 [components.C_B2B]
-x = 81.15
-y = 37.6
-rotation = 0
-source = "imported"
-priority = "hard"
-dx = 0.0
-dy = 0.0
-
-[components.H4]
-x = 86.0
-y = 62.0
-rotation = 0
+x = 55.15
+y = 20.0
+rotation = 90
 source = "imported"
 priority = "hard"
 dx = 0.0
 dy = 0.0
 
 [components.R_BUCK_RT]
-x = 47.15
-y = 30.5
+x = 21.15
+y = 11.5
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -429,8 +402,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R_HALL_SW]
-x = 70.15
-y = 30.1
+x = 44.15
+y = 11.1
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -438,8 +411,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C_12V_S]
-x = 61.65
-y = 42.1
+x = 35.65
+y = 23.1
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -447,8 +420,8 @@ dx = 0.0
 dy = 0.0
 
 [components.U_RS485]
-x = 70.65
-y = 23.6
+x = 44.65
+y = 4.6
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -456,8 +429,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C_BUCK_BOOT]
-x = 42.9
-y = 40.0
+x = 16.9
+y = 21.0
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -465,17 +438,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R_FAULT]
-x = 79.15
-y = 28.05
-rotation = 0
-source = "imported"
-priority = "hard"
-dx = 0.0
-dy = 0.0
-
-[components.H3]
-x = 4.0
-y = 62.0
+x = 53.15
+y = 9.05
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -483,8 +447,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R_ISENSE_V]
-x = 54.4
-y = 37.1
+x = 28.4
+y = 18.1
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -492,8 +456,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C_ISENSE_V]
-x = 61.65
-y = 40.1
+x = 35.65
+y = 21.1
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -501,8 +465,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C_BUCK_IN]
-x = 47.15
-y = 40.0
+x = 21.15
+y = 21.0
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -510,8 +474,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R_HALL_SU]
-x = 54.4
-y = 39.1
+x = 28.4
+y = 20.1
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -519,8 +483,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R_TERM]
-x = 75.05
-y = 43.25
+x = 49.05
+y = 24.25
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -528,8 +492,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R_HALL_SV]
-x = 70.15
-y = 34.6
+x = 44.15
+y = 15.6
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -537,8 +501,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R_BUCK_FB_T]
-x = 37.65
-y = 37.25
+x = 11.65
+y = 18.25
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -546,8 +510,8 @@ dx = 0.0
 dy = 0.0
 
 [components.J_ENC]
-x = 43.3
-y = 53.23
+x = 17.3
+y = 34.23
 rotation = 90
 source = "imported"
 priority = "hard"
@@ -555,8 +519,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R_GATE_EN]
-x = 70.15
-y = 27.1
+x = 44.15
+y = 8.1
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -564,8 +528,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C_FAULT]
-x = 70.15
-y = 42.1
+x = 44.15
+y = 23.1
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -573,8 +537,8 @@ dx = 0.0
 dy = 0.0
 
 [components.D_RS485_A]
-x = 74.55
-y = 48.25
+x = 48.55
+y = 29.25
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -582,8 +546,8 @@ dx = 0.0
 dy = 0.0
 
 [components.R_HALL_U]
-x = 58.15
-y = 42.1
+x = 32.15
+y = 23.1
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -591,8 +555,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C_BUCK_OUT2]
-x = 65.9
-y = 42.35
+x = 39.9
+y = 23.35
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -600,8 +564,8 @@ dx = 0.0
 dy = 0.0
 
 [components.C_BUCK_OUT1]
-x = 46.15
-y = 20.9
+x = 20.15
+y = 1.9
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -609,8 +573,8 @@ dx = 0.0
 dy = 0.0
 
 [components.U1]
-x = 62.4
-y = 33.6
+x = 36.4
+y = 14.6
 rotation = 0
 source = "imported"
 priority = "hard"
@@ -618,43 +582,11 @@ dx = 0.0
 dy = 0.0
 
 [components.R_LED_FAULT]
-x = 12.0
-y = 24.0
+x = 60.4
+y = 33.1
 rotation = 0
 source = "imported"
 priority = "hard"
 dx = 0.0
 dy = 0.0
-
-[[outline]]
-x = 0
-y = 0
-
-[[outline]]
-x = 8
-y = 0
-
-[[outline]]
-x = 8
-y = 18
-
-[[outline]]
-x = 38
-y = 18
-
-[[outline]]
-x = 38
-y = 0
-
-[[outline]]
-x = 90
-y = 0
-
-[[outline]]
-x = 90
-y = 66
-
-[[outline]]
-x = 0
-y = 66
 

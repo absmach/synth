@@ -1,0 +1,1091 @@
+schema_version = 2
+forced_net_labels = []
+fit_sheet = false
+
+# Clean 5a1bc230 power placement, pinned so the placer cannot drift it.
+# Q_REV and Q_GE sit on the top at the bottom edge (y=62): their C4693
+# heatsinks clear the control (which ends at y=54) and the 20 mm fins rise
+# outside it; the 23.5 x 16 bases overhang the board edge by 4.5 mm.
+# U_CS2 and C_REF nudged inboard: the old Edge.Cuts was shifted 2.05 mm,
+# which hid their 0.3 mm board-edge clearance violation.
+
+[components.C_12B2B]
+x = 84.75
+y = 57.52
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_3V3]
+x = 71.21
+y = 9.4835
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_3V3_2]
+x = 79.9504
+y = 7.9645
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_BOOT_U]
+x = 18.4525
+y = 46.9358
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_BOOT_V]
+x = 35.7725
+y = 46.9358
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_BOOT_W]
+x = 53.0925
+y = 46.9358
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_BUCK_BOOT]
+x = 13.29
+y = 25.4775
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_BUCK_FF]
+x = 68.5435
+y = 20.4638
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_BUCK_IN]
+x = 24.35
+y = 19.6125
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_BUCK_IN2]
+x = 49.6925
+y = 26.5558
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_BUCK_OUT1]
+x = 79.6725
+y = 21.7592
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_BUCK_OUT2]
+x = 55.7325
+y = 16.7153
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_BUCK_OUT3]
+x = 68.5435
+y = 18.6221
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_BULK1]
+x = 32.2119
+y = 8.1592
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_BULK2]
+x = 46.2118
+y = 8.1592
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_CS_U_F]
+x = 74.9
+y = 49.0778
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_CS_U_IN]
+x = 22.4125
+y = 52.3292
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_CS_V_F]
+x = 70.94
+y = 49.0778
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_CS_V_IN]
+x = 39.7325
+y = 52.3558
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_CS_W_F]
+x = 71.21
+y = 0.8192
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_CS_W_IN]
+x = 57.0525
+y = 52.6198
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_GD_BULK]
+x = 71.21
+y = 6.1592
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_GD_U]
+x = 65.6114
+y = 7.1838
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_GD_V]
+x = 64.4725
+y = 20.4638
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_GD_W]
+x = 59.911
+y = 5.4854
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_IN1]
+x = 46.8
+y = 36.8758
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_IN2]
+x = 30.1
+y = 36.8758
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_IN3]
+x = 30.1
+y = 25.25
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_IS_OUT_U]
+x = 70.94
+y = 39.3584
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_IS_OUT_V]
+x = 74.9
+y = 39.3584
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_IS_OUT_W]
+x = 67.25
+y = 9.6438
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_OC]
+x = 64.4725
+y = 18.6221
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_REF]
+x = 62.4
+y = 0.78
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.C_VBUS_S]
+x = 33.9
+y = 60.05
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.D_BOOT_U]
+x = 27.5725
+y = 40.9292
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.D_BOOT_V]
+x = 44.8925
+y = 40.9712
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.D_BOOT_W]
+x = 62.2125
+y = 41.2202
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.D_GE_FAULT]
+x = 60.5125
+y = 10.8248
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.D_OC_U]
+x = 69.15
+y = 51.9578
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.D_OC_V]
+x = 69.15
+y = 36.3593
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.D_OC_W]
+x = 64.4725
+y = 23.3438
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.D_REF]
+x = 65.6114
+y = 4.3038
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.D_REV_Z]
+x = 40.2
+y = 25.8269
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.D_TVS]
+x = 51.0
+y = 60.05
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.H1]
+x = 4.0
+y = 4.0
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.H2]
+x = 86.0
+y = 4.0
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.H3]
+x = 4.0
+y = 62.0
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.H4]
+x = 86.0
+y = 62.0
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.J_B2B]
+x = 88.23
+y = 21.57
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.J_MOTOR]
+x = 5.1
+y = 34.0
+rotation = 270
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.J_PWR]
+x = 5.1
+y = 21.83
+rotation = 270
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.L_12B2B]
+x = 82.75
+y = 55.06
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.L_BUCK]
+x = 22.84
+y = 14.0475
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.Q_FAULT]
+x = 57.13
+y = 25.5412
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.Q_GE]
+x = 70
+y = 62
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.Q_GE_CTRL]
+x = 72.3725
+y = 23.3392
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.Q_REV]
+x = 19
+y = 62
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.Q_UH]
+x = 20.5525
+y = 31.0892
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.Q_UL]
+x = 28.7125
+y = 31.0892
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.Q_VH]
+x = 37.8725
+y = 31.0892
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.Q_VL]
+x = 46.0325
+y = 31.1158
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.Q_WH]
+x = 55.1925
+y = 31.3808
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.Q_WL]
+x = 63.3525
+y = 31.3803
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_BUCK_FB_B]
+x = 21.21
+y = 25.4772
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_BUCK_FB_T]
+x = 17.25
+y = 25.5207
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_BUCK_RT]
+x = 16.86
+y = 16.6172
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_CS_U_F]
+x = 81.44
+y = 41.9225
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_CS_U_G]
+x = 78.86
+y = 39.3584
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_CS_U_IN]
+x = 18.4525
+y = 52.3292
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_CS_V_F]
+x = 69.08
+y = 46.9358
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_CS_V_G]
+x = 69.08
+y = 44.1584
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_CS_V_IN]
+x = 35.7725
+y = 52.3558
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_CS_W_F]
+x = 60.5125
+y = 20.4638
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_CS_W_G]
+x = 76.364
+y = 13.9592
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_CS_W_IN]
+x = 53.0925
+y = 52.6199
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_FAULT_B]
+x = 76.65
+y = 18.8792
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_FAULT_PD]
+x = 76.65
+y = 16.4192
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_FAULT_PU]
+x = 76.3095
+y = 11.4992
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_FAULT_SENSE]
+x = 71.21
+y = 3.2792
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_GE_B]
+x = 75.17
+y = 9.0392
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_GE_BD]
+x = 60.5125
+y = 16.7153
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_GE_PU]
+x = 61.6516
+y = 7.9452
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_GE_SER]
+x = 60.5125
+y = 13.7045
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_GH_U]
+x = 22.4125
+y = 46.9358
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_GH_V]
+x = 39.7325
+y = 46.9358
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_GH_W]
+x = 57.0525
+y = 46.9358
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_GL_U]
+x = 26.8125
+y = 46.9358
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_GL_V]
+x = 44.1325
+y = 46.9358
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_GL_W]
+x = 61.16
+y = 46.9358
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_GS_UH]
+x = 30.7725
+y = 46.9358
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_GS_UL]
+x = 26.8125
+y = 49.8692
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_GS_VH]
+x = 48.0925
+y = 46.9358
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_GS_VL]
+x = 44.1325
+y = 49.8692
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_GS_WH]
+x = 65.12
+y = 46.9358
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_GS_WL]
+x = 61.16
+y = 50.1598
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_HIN_U]
+x = 18.4525
+y = 49.8692
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_HIN_V]
+x = 35.7725
+y = 49.8958
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_HIN_W]
+x = 53.0925
+y = 50.1598
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_IS_OUT_U]
+x = 78.86
+y = 49.0778
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_IS_OUT_V]
+x = 69.08
+y = 41.6989
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_IS_OUT_W]
+x = 60.5125
+y = 18.6221
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_LIN_U]
+x = 22.4125
+y = 49.8692
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_LIN_V]
+x = 39.7325
+y = 49.8958
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_LIN_W]
+x = 57.0525
+y = 50.1598
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_REF_B]
+x = 75.1704
+y = 6.58
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_REF_CMP]
+x = 59.9109
+y = 3.0256
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_REF_T]
+x = 57.6916
+y = 7.9448
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_REV_G1]
+x = 40.22
+y = 16.9995
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_REV_G2]
+x = 44.18
+y = 17.0468
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_SH_U]
+x = 20.8025
+y = 36.8492
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_SH_V]
+x = 38.1225
+y = 36.8758
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_SH_W]
+x = 55.4425
+y = 36.8758
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_VBUS_S1]
+x = 31.9
+y = 57.59
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.R_VBUS_S2]
+x = 31.9
+y = 62.51
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.U_BUCK]
+x = 17.35
+y = 21.0472
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.U_CS1]
+x = 75.26
+y = 43.8016
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.U_CS2]
+x = 78.55
+y = 2.51
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.U_GD_U]
+x = 20.6725
+y = 42.4792
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.U_GD_V]
+x = 37.9925
+y = 42.5058
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+
+[components.U_GD_W]
+x = 55.3125
+y = 42.77
+rotation = 0
+source = "imported"
+priority = "hard"
+dx = 0.0
+dy = 0.0
+

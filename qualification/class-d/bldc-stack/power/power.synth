@@ -323,12 +323,12 @@ board "bldc_power" {
 
   group "MECHANICAL" color "#64748b" {
     notes "" {
-      "Four corner M2.5 holes at 4,4 / 86,4 / 4,62 / 86,62. The same four"
-      "standoffs carry the control board (11 mm) and, between the boards, a"
-      "low-profile heatsink plate over the six FETs: the plate has the four corner"
-      "holes, a thermal pad on the FET tops, and its top clears the control. No"
-      "extra board holes. Via-in-pad drains feed the inner copper; the plate is a"
-      "provision, not a thermal simulation."
+      "Four corner M2.5 holes at 4,4 / 86,4 / 4,62 / 86,62 mount the assembly and"
+      "carry the control board on its 20-pin connector. The two IRF4905 TO-220s,"
+      "Q_REV and Q_GE, are on this board's top at the bottom edge (19,62 and 70,62),"
+      "each under a C4693 heatsink (23.5 x 16 x 20 mm, 2 x 1.4 mm pins at 16.5 mm,"
+      "M3 tab screw). The bases clear the control (which ends at y 54) and overhang"
+      "the board's edge by 4.5 mm; the 1.4 mm pin holes are a provision, not a footprint."
     }
   }
 

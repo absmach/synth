@@ -8,7 +8,7 @@
 // the bus and 12 V sense lines, GATE_EN, FAULT_N, 3.3 V, 12 V and ground.
 board "bldc_control" {
   layers 6
-  outline 90mm x 66mm
+  outline 64mm x 36mm
   placement { spacing = 1.0mm }
   manufacturer "jlcpcb"
   revision "A"
@@ -46,10 +46,6 @@ board "bldc_control" {
   power "+3V3" 3.3v
   power "+3V3_B2B" 3.3v
 
-  component H1: mounting_hole "mounting_hole_m2_5"
-  component H2: mounting_hole "mounting_hole_m2_5"
-  component H3: mounting_hole "mounting_hole_m2_5"
-  component H4: mounting_hole "mounting_hole_m2_5"
 
   group "BOARD-TO-BOARD" color "#c2410c" {
     component J_B2B: connector "header_2x10" value "CTRL"
@@ -230,10 +226,11 @@ board "bldc_control" {
 
   group "MECHANICAL" color "#64748b" {
     notes "" {
-      "Four corner M2.5 holes at 4,4 / 86,4 / 4,62 / 86,62 share 11 mm standoffs with"
-      "the power board, which uses the same 90 x 66 mm outline. J_B2B is a header on"
-      "this board's bottom at 88.23,21.57; the power's top socket mates it pin for"
-      "pin. A notch at x 8-38, y 0-18 clears the power board's 12.5 mm bulk caps."
+      "No mounting holes: the 20-pin J_B2B header on this board's bottom at"
+      "59.68,3.57 plugs into the power board's top socket and carries the board."
+      "The control sits at (28.55, 18.0) over the power's right half; its bottom"
+      "edge is 3.6 mm above the 12.5 mm bulk caps. The power board's four corner"
+      "holes mount the assembly and carry the two C4693 heatsinks on its bottom."
     }
   }
 
