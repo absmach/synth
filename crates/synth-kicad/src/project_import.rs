@@ -1767,6 +1767,25 @@ fn board_outline(board: &PcbBoard, report: &mut ImportReport) -> Option<BoardOut
     })
 }
 
+/// The width and height, in millimetres, of a KiCad board's outer Edge.Cuts
+/// boundary: what a board-size requirement is held to (ADR 0003). `None` when
+/// the text is not a board or its outline does not close.
+#[must_use]
+pub fn board_extent_mm(text: &str) -> Option<(f64, f64)> {
+    let board = PcbBoard::parse(text).ok()?;
+    let (loops, open) = outline_loops(&board.edge_cuts);
+    if open > 0 {
+        return None;
+    }
+    loops
+        .iter()
+        .map(|points| {
+            let (min_x, max_x, min_y, max_y) = bbox(points);
+            (max_x - min_x, max_y - min_y)
+        })
+        .max_by(|a, b| (a.0 * a.1).total_cmp(&(b.0 * b.1)))
+}
+
 /// Chain Edge.Cuts segments into closed loops of board millimetres. A chain
 /// that does not close is left out and counted; it cannot bound a board.
 fn outline_loops(

@@ -158,6 +158,7 @@ pub fn board(
         groups: Vec::new(),
         variants: Vec::new(),
         required_processes: std::collections::BTreeSet::new(),
+        requirements: None,
         source_span: Span::new(0, 0),
     }
 }

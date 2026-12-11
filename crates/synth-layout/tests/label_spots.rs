@@ -90,6 +90,7 @@ fn board() -> Board {
     Board {
         outline: None,
         required_processes: std::collections::BTreeSet::new(),
+        requirements: None,
         schematic_overflow: None,
         placement_spacing_nm: None,
         schematic_paper: None,

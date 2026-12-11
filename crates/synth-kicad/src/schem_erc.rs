@@ -1725,6 +1725,7 @@ mod tests {
             modules: vec![],
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: Span::new(0, 0),
         };
         let layout = layout(
@@ -1819,6 +1820,7 @@ mod tests {
             modules: vec![],
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: Span::new(0, 0),
         };
         let layout = layout(
@@ -2256,6 +2258,7 @@ mod tests {
             modules: vec![],
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: Span::new(0, 0),
         }
     }
@@ -2695,6 +2698,7 @@ mod tests {
             modules: vec![],
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: Span::new(0, 0),
         };
         let mut layout = layout(
@@ -2818,6 +2822,7 @@ mod tests {
             modules: vec![],
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: Span::new(0, 0),
         };
         let l = layout(

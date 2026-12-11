@@ -37,8 +37,9 @@ use std::collections::HashMap;
 
 use synth_ast::{
     ComponentDeclAst, DiffPairAttr, DiffPairStmt, EndpointAst, EndpointRefKind, KeepoutAttr,
-    KeepoutStmt, NetclassStmt, OutlineStmt, ProgramAst, SchematicOverflowAst, SchematicPaperAst,
-    StackupLayerAst, StackupStmt, StatementAst, ValueWithUnit,
+    KeepoutStmt, NetclassStmt, OutlineStmt, ProgramAst, RequirementAst, RequirementsStmt,
+    SchematicOverflowAst, SchematicPaperAst, StackupLayerAst, StackupStmt, StatementAst,
+    ValueWithUnit,
 };
 use synth_diagnostics::{
     Diagnostic, DiagnosticBuilder, Location, Patch, PatchKind, Severity, Span, SuggestedAction,
@@ -51,7 +52,13 @@ use crate::board::{
     PlacementSide, ProcessRequirement, SchematicOverflow, SchematicPaper, Stackup, StackupLayer,
     Variant, Waiver,
 };
-use crate::units::{ConversionError, Current, DielectricConstant, Impedance, Length, Voltage};
+use crate::requirements::{
+    AmbientRequirement, LayersRequirement, MustRequirement, Requirements, SizeRequirement,
+    SupplyRequirement,
+};
+use crate::units::{
+    ConversionError, Current, DielectricConstant, Impedance, Length, Temperature, Voltage,
+};
 
 /// One `connect` statement after flattening: a source, one or more
 /// targets (one-to-many fanout), and the optional `as "NET"` /
@@ -194,6 +201,7 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
     // requirement in two places is a duplicate rather than a conflict.
     let mut required_processes: std::collections::BTreeSet<ProcessRequirement> =
         std::collections::BTreeSet::new();
+    let mut requirements: Option<Requirements> = None;
 
     // Groups and sheets are flattened here, not represented in the
     // IR as a tree: a group names its components and a sheet names
@@ -348,6 +356,13 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
                 }
                 None => ctx.emit_unknown_process_requirement(&r.capability, r.span),
             },
+            StatementAst::Requirements(r) => {
+                if let Some(first) = &requirements {
+                    ctx.emit_duplicate_requirement("requirements", first.source_span, r.span);
+                } else {
+                    requirements = Some(ctx.lower_requirements(r));
+                }
+            }
             // StatementAst is #[non_exhaustive]; future statement
             // kinds reach here until lowering is taught about them.
             _ => {}
@@ -551,6 +566,7 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
         groups,
         variants,
         required_processes,
+        requirements,
         source_span: ast.board.span,
     };
     let mut board = board;
@@ -1936,6 +1952,200 @@ impl<'a> LowerCtx<'a> {
     /// A second `outline` statement on the board. The first one stands; the
     /// duplicate is reported so the design fixes its size instead of the
     /// later statement silently winning (E-SYNTH-BOARD-003).
+    /// Lower a `requirements` block. A line that fails its unit or range
+    /// check is reported and left out: an unchecked requirement must not
+    /// read as a stated one.
+    #[allow(clippy::too_many_lines)] // one arm per requirement line
+    fn lower_requirements(&mut self, st: &RequirementsStmt) -> Requirements {
+        let mut out = Requirements::empty(st.span);
+        for item in &st.items {
+            match item {
+                RequirementAst::Supply {
+                    name,
+                    min,
+                    max,
+                    assumed,
+                    span,
+                } => {
+                    let Some((min, max)) = self.requirement_range::<Voltage>(min, max, "supply")
+                    else {
+                        continue;
+                    };
+                    if let Some(first) = out.supplies.iter().find(|s| &s.name == name) {
+                        let first = first.source_span;
+                        self.emit_duplicate_requirement(&format!("supply {name}"), first, *span);
+                        continue;
+                    }
+                    out.supplies.push(SupplyRequirement {
+                        name: name.clone(),
+                        min,
+                        max,
+                        assumed: *assumed,
+                        source_span: *span,
+                    });
+                }
+                RequirementAst::Ambient {
+                    min,
+                    max,
+                    assumed,
+                    span,
+                } => {
+                    let Some((min, max)) =
+                        self.requirement_range::<Temperature>(min, max, "ambient")
+                    else {
+                        continue;
+                    };
+                    if let Some(first) = &out.ambient {
+                        self.emit_duplicate_requirement("ambient", first.source_span, *span);
+                        continue;
+                    }
+                    out.ambient = Some(AmbientRequirement {
+                        min,
+                        max,
+                        assumed: *assumed,
+                        source_span: *span,
+                    });
+                }
+                RequirementAst::Size {
+                    width,
+                    height,
+                    assumed,
+                    span,
+                } => {
+                    let (width, height) = match (Length::try_from(width), Length::try_from(height))
+                    {
+                        (Ok(w), Ok(h)) => (w, h),
+                        (Err(e), _) | (_, Err(e)) => {
+                            self.emit_unit_error(&e, "size requirement");
+                            continue;
+                        }
+                    };
+                    if width.0 <= 0 || height.0 <= 0 {
+                        self.emit_bad_requirement_range(
+                            "size",
+                            *span,
+                            "a width and height above zero",
+                        );
+                        continue;
+                    }
+                    if let Some(first) = &out.size {
+                        self.emit_duplicate_requirement("size", first.source_span, *span);
+                        continue;
+                    }
+                    out.size = Some(SizeRequirement {
+                        width,
+                        height,
+                        assumed: *assumed,
+                        source_span: *span,
+                    });
+                }
+                RequirementAst::Layers {
+                    count,
+                    assumed,
+                    span,
+                } => {
+                    if let Some(first) = &out.layers {
+                        self.emit_duplicate_requirement("layers", first.source_span, *span);
+                        continue;
+                    }
+                    out.layers = Some(LayersRequirement {
+                        count: *count,
+                        assumed: *assumed,
+                        source_span: *span,
+                    });
+                }
+                RequirementAst::Must {
+                    text,
+                    assumed,
+                    span,
+                } => out.musts.push(MustRequirement {
+                    text: text.clone(),
+                    assumed: *assumed,
+                    source_span: *span,
+                }),
+                // RequirementAst is #[non_exhaustive].
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// Convert a `<min> to <max>` pair, reporting a wrong unit or a range
+    /// that runs backwards.
+    fn requirement_range<T>(
+        &mut self,
+        min: &ValueWithUnit,
+        max: &ValueWithUnit,
+        what: &str,
+    ) -> Option<(T, T)>
+    where
+        T: for<'v> TryFrom<&'v ValueWithUnit, Error = ConversionError> + PartialOrd,
+    {
+        let low = match T::try_from(min) {
+            Ok(v) => v,
+            Err(e) => {
+                self.emit_unit_error(&e, &format!("{what} requirement"));
+                return None;
+            }
+        };
+        let high = match T::try_from(max) {
+            Ok(v) => v,
+            Err(e) => {
+                self.emit_unit_error(&e, &format!("{what} requirement"));
+                return None;
+            }
+        };
+        if low > high {
+            let span = synth_diagnostics::Span::new(min.span.byte_start, max.span.byte_end);
+            self.emit_bad_requirement_range(what, span, "the lowest value first: `<min> to <max>`");
+            return None;
+        }
+        Some((low, high))
+    }
+
+    fn emit_bad_requirement_range(
+        &mut self,
+        what: &str,
+        span: synth_diagnostics::Span,
+        expected: &str,
+    ) {
+        self.diagnostics.push(
+            DiagnosticBuilder::new(
+                "E-SYNTH-REQ-001",
+                Severity::Error,
+                "requirement range is empty",
+            )
+            .location(Location::from_span(self.file.to_string(), span))
+            .expected(expected.to_string())
+            .found(format!("a `{what}` requirement no design could meet"))
+            .explanation_url("synth.docs/diagnostics/E-SYNTH-REQ-001")
+            .build(),
+        );
+    }
+
+    fn emit_duplicate_requirement(
+        &mut self,
+        what: &str,
+        first: synth_diagnostics::Span,
+        again: synth_diagnostics::Span,
+    ) {
+        self.diagnostics.push(
+            DiagnosticBuilder::new(
+                "E-SYNTH-REQ-002",
+                Severity::Error,
+                "requirement stated twice",
+            )
+            .location(Location::from_span(self.file.to_string(), again))
+            .expected(format!("one `{what}` per board"))
+            .found(format!(
+                "a second `{what}`; the first one, at bytes {}..{}, stands",
+                first.byte_start, first.byte_end
+            ))
+            .explanation_url("synth.docs/diagnostics/E-SYNTH-REQ-002")
+            .build(),
+        );
+    }
+
     fn emit_duplicate_outline(
         &mut self,
         first: synth_diagnostics::Span,
