@@ -351,7 +351,7 @@ layer = "bottom"
 
 [components.J_CM4A]
 x = 50.00
-y = 38.00
+y = 24.00
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -359,7 +359,7 @@ timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.J_CM4B]
 x = 50.00
-y = 44.00
+y = 58.00
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -1923,3 +1923,11 @@ hide = true
 
 [labels.TP_HDMI_FLT]
 hide = true
+
+# 2026-12-10: J_CM4A/J_CM4B moved to 34 mm centre-to-centre in Y (24.00/58.00,
+# same X, rotation unchanged) per the CM4 datasheet mechanical drawing
+# (module 40 mm in that axis, connector centres 3 mm from each edge:
+# 40 - 3 - 3 = 34). Previously 6 mm apart, which no CM4 module can mate.
+# Neighbour re-placement and re-route are pending: KRT currently rejects the
+# DF40 escape on main (see README), so the routed copper still shows the old
+# positions until that is fixed and the board re-exports.

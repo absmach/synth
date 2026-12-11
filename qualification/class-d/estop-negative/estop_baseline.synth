@@ -5,26 +5,28 @@ board "estop_baseline" {
   waive "E-SYNTH-PROG-001" "U2" "bench claim fixture; U2 is programmed on a fixture before installation"
   layers 2
   manufacturer "jlcpcb"
+  revision "A"
+  company "Synth QualiBoard"
   outline 60mm x 40mm reason "bench safety monitor"
 
   power "V3V3" 3.3v
 
-  component J1: connector "header_1x2" value "3V3_IN"
+  component J1: connector "header_1x2" value "3V3_IN" { escape { off } }
   component U1: mcu "stm32g030k8_lqfp32" { escape { off } }
   component U2: mcu "stm32g030k8_lqfp32" { escape { off } }
   component C1: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
   component C2: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
   component C3: capacitor "c_generic_0603" value "1uF" dielectric "X7R" voltage "16V"
   component C4: capacitor "c_generic_0603" value "1uF" dielectric "X7R" voltage "16V"
-  component R1: resistor "r_generic_0603" value "10k"
-  component R2: resistor "r_generic_0603" value "10k"
-  component J2: connector "header_1x2" value "SAFE_OUT"
+  component R1: resistor "r_generic_0603" value "10k" tolerance "5%"
+  component R2: resistor "r_generic_0603" value "10k" tolerance "5%"
+  component J2: connector "header_1x2" value "SAFE_OUT" { escape { off } }
   component K1: relay "relay_g5v1"
   component K2: relay "relay_g5v1"
   component Q1: transistor "mmbt3904" value "MMBT3904"
   component Q2: transistor "mmbt3904" value "MMBT3904"
-  component R3: resistor "r_generic_0603" value "10k"
-  component R4: resistor "r_generic_0603" value "10k"
+  component R3: resistor "r_generic_0603" value "10k" tolerance "5%"
+  component R4: resistor "r_generic_0603" value "10k" tolerance "5%"
   component D1: diode "ss36" value "SS36"
   component D2: diode "ss36" value "SS36"
   component H1: mounting_hole "mounting_hole_m2_5"

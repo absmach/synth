@@ -10,6 +10,7 @@ board "usb_uart" {
   layers 2
   manufacturer "jlcpcb"
   revision "A"
+  company "Synth QualiBoard"
 
   netclass "USB" {
     trace_width 0.242mm

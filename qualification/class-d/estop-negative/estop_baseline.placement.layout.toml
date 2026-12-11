@@ -11,3 +11,29 @@ x = 56.5
 y = 3.5
 rotation = 0
 priority = "hard"
+
+# Notable-only silkscreen (2026-12-10): hide passive refdes; connectors, ICs, LEDs, fuses keep theirs.
+
+[labels.C1]
+hide = true
+
+[labels.C2]
+hide = true
+
+[labels.C3]
+hide = true
+
+[labels.C4]
+hide = true
+
+[labels.R1]
+hide = true
+
+[labels.R2]
+hide = true
+
+[labels.R3]
+hide = true
+
+[labels.R4]
+hide = true
