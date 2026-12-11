@@ -1,8 +1,8 @@
 id = "micro_usb_b"
 kind = "connector"
-description = "Micro-USB Type B receptacle, 5-pin SMD"
-mpn = "MICRO-USB-5P"
-lcsc_pn = "C10418"
+description = "Molex 105017-0001 Micro-USB Type B receptacle, 5-pin SMD"
+mpn = "105017-0001"
+lcsc_pn = "C136000"
 kicad_symbol = "Connector:USB_B_Micro"
 kicad_footprint = "Connector_USB:USB_Micro-B_Molex-105017-0001"
 

@@ -2,7 +2,7 @@ id = "lm1117_3v3"
 kind = "regulator"
 description = "LM1117-3.3 fixed 3.3V LDO regulator, SOT-223"
 mpn = "LM1117IMPX-3.3"
-lcsc_pn = "C7227"
+lcsc_pn = "C23984"
 kicad_symbol = "Regulator_Linear:LM1117-3.3"
 kicad_footprint = "Package_TO_SOT_SMD:SOT-223-3_TabPin2"
 

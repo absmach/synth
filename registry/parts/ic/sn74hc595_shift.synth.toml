@@ -1,8 +1,8 @@
 id = "sn74hc595_shift"
 kind = "ic"
 description = "TI SN74HC595 8-bit serial-in / parallel-out shift register"
-mpn = "SN74HC595DR"
-lcsc_pn = "C5948"
+mpn = "SN74HC595N"
+lcsc_pn = "C78711"
 kicad_symbol = "74xx:74HC595"
 kicad_footprint = "Package_DIP:DIP-16_W7.62mm"
 

@@ -2,7 +2,7 @@ id = "txs0108e"
 kind = "level_shifter"
 description = "TI TXS0108E 8-bit bidirectional voltage level translator"
 mpn = "TXS0108EPWR"
-lcsc_pn = "C19187"
+lcsc_pn = "C17206"
 # `Logic_LevelTranslator:TXS0108E` is in no KiCad library. `TXS0108EPW` is
 # the TSSOP variant, which is the package this part's footprint names.
 kicad_symbol = "Logic_LevelTranslator:TXS0108EPW"

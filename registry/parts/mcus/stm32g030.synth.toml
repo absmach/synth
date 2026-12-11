@@ -2,7 +2,7 @@ id = "stm32g030"
 kind = "mcu"
 description = "STMicro STM32G030K8 ARM Cortex-M0+ @ 64MHz, low-cost, LQFP-32"
 mpn = "STM32G030K8T6"
-lcsc_pn = "C5165977"
+lcsc_pn = "C431631"
 kicad_symbol = "MCU_ST_STM32G0:STM32G030K8Tx"
 kicad_footprint = "Package_QFP:LQFP-32_7x7mm_P0.8mm"
 
