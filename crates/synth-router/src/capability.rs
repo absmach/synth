@@ -110,6 +110,7 @@ pub fn discover(request: &RouteRequest) -> RouterCapability {
         RouterEngine::Fastroute => fastroute_capability(request),
         RouterEngine::Oxitrace => oxitrace_capability(request),
         RouterEngine::Trouting => trouting_capability(request),
+        RouterEngine::PcbRouter => pcb_router_capability(request),
         // The internal router is compiled in, so there is nothing to
         // discover: it is always runnable, and the version it routes with is
         // this crate's own.
@@ -489,6 +490,95 @@ fn trouting_capability(request: &RouteRequest) -> RouterCapability {
         Some(krt_commit(&repo)),
         probe_version(&python, &["--version"]),
     )
+}
+
+// ── pcb-router ───────────────────────────────────────────────────────────────
+
+/// Resolve a pcb-router binary: explicit flag/env, the conventional venv
+/// install location, then `PATH`.
+///
+/// Mirrors [`resolve_fastroute`]: the setup script installs the venv at
+/// exactly the conventional location searched here, so the two stay in step.
+#[must_use]
+pub(crate) fn resolve_pcb_router(tools: &ToolPaths) -> Option<PathBuf> {
+    if let Some(configured) = &tools.pcb_router_bin {
+        return configured.is_file().then(|| configured.clone());
+    }
+    if let Some(data_dir) = &tools.data_dir {
+        let conventional = data_dir
+            .join("synth")
+            .join("pcb-router-venv")
+            .join("bin")
+            .join("pcb-router");
+        if conventional.is_file() {
+            return Some(conventional);
+        }
+    }
+    which("pcb-router")
+}
+
+/// Resolve KiCad's Python for pcb-router's board scripts: the configured
+/// one, else a well-known interpreter that actually imports `pcbnew`, else
+/// `python3` on `PATH` (unprobed — pcb-router itself reports a missing
+/// KiCad Python by name, and the probe in [`pcb_router_capability`] names
+/// the fix when the resolved interpreter is wrong).
+#[must_use]
+pub(crate) fn resolve_pcb_router_python(tools: &ToolPaths) -> Option<PathBuf> {
+    if let Some(configured) = &tools.pcb_router_python {
+        return configured.is_file().then(|| configured.clone());
+    }
+    for candidate in [
+        PathBuf::from("/usr/bin/python3"),
+        PathBuf::from("/usr/local/bin/python3"),
+    ] {
+        if candidate.is_file() && imports_pcbnew(&candidate) {
+            return Some(candidate);
+        }
+    }
+    which("python3").or_else(|| which("python"))
+}
+
+fn pcb_router_capability(request: &RouteRequest) -> RouterCapability {
+    let tools = &request.tools;
+    let Some(binary) = resolve_pcb_router(tools) else {
+        return RouterCapability::unavailable(
+            RouterEngine::PcbRouter,
+            RouterFailureReason::NotInstalled,
+            "no pcb-router binary found; set SYNTH_PCB_ROUTER_BIN or pass \
+             --pcb-router-binary (scripts/setup-routing-engines.sh installs the pinned venv)",
+        );
+    };
+    let Some(version) = probe_version(&binary, &["--version"]) else {
+        return RouterCapability::unavailable(
+            RouterEngine::PcbRouter,
+            RouterFailureReason::NotInstalled,
+            format!(
+                "{} did not answer `--version`; not a usable pcb-router",
+                binary.display()
+            ),
+        );
+    };
+    let Some(python) = resolve_pcb_router_python(tools) else {
+        return RouterCapability::unavailable(
+            RouterEngine::PcbRouter,
+            RouterFailureReason::PythonMissing,
+            "no Python interpreter found; pass --pcb-router-python pointing at \
+             KiCad's Python (it must import `pcbnew`)",
+        );
+    };
+    if !imports_pcbnew(&python) {
+        return RouterCapability::unavailable(
+            RouterEngine::PcbRouter,
+            RouterFailureReason::PythonBindingsMissing,
+            format!(
+                "{} cannot import KiCad's `pcbnew` module, which pcb-router's board \
+                 scripts need; point --pcb-router-python / SYNTH_PCB_ROUTER_PYTHON at \
+                 KiCad's own Python",
+                python.display()
+            ),
+        );
+    }
+    RouterCapability::available(RouterEngine::PcbRouter, Some(version), None)
 }
 
 // ── KiCadRoutingTools ────────────────────────────────────────────────────────
@@ -1217,6 +1307,45 @@ mod tests {
             failure.detail
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_missing_pcb_router_binary_is_reported_as_unavailable() {
+        let tools = ToolPaths {
+            pcb_router_bin: Some(PathBuf::from("/nonexistent/pcb-router")),
+            data_dir: Some(PathBuf::from("/nonexistent/data")),
+            ..ToolPaths::default()
+        };
+        let capability = discover(&isolated_request(RouterEngine::PcbRouter, tools));
+        assert!(!capability.available);
+        assert_eq!(
+            capability.failure().expect("failure").reason,
+            RouterFailureReason::NotInstalled
+        );
+        assert!(
+            capability
+                .failure()
+                .expect("failure")
+                .detail
+                .contains("pcb-router"),
+            "{}",
+            capability.failure().expect("failure").detail
+        );
+    }
+
+    #[test]
+    fn a_configured_pcb_router_binary_wins_over_path_discovery() {
+        let dir = std::env::temp_dir().join(format!("synth-pcbrouter-bin-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("scratch");
+        let binary = dir.join("pcb-router");
+        std::fs::write(&binary, b"binary").expect("write binary");
+        let tools = ToolPaths {
+            pcb_router_bin: Some(binary.clone()),
+            data_dir: Some(dir.clone()),
+            ..ToolPaths::default()
+        };
+        assert_eq!(resolve_pcb_router(&tools), Some(binary));
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

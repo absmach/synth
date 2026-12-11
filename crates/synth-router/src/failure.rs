@@ -247,6 +247,7 @@ impl std::error::Error for RouterFailure {}
 /// The install hints name the thing that is actually missing, because
 /// "install the router" is useless to someone whose FreeRouting install is
 /// complete but whose JAR path points at a deleted file.
+#[allow(clippy::too_many_lines)] // one arm per engine/reason pair
 fn default_remediation(engine: RouterEngine, reason: RouterFailureReason) -> String {
     match reason {
         RouterFailureReason::NotInstalled => match engine {
@@ -273,6 +274,11 @@ fn default_remediation(engine: RouterEngine, reason: RouterFailureReason) -> Str
                 "install a Trouting checkout (scripts/setup-routing-engines.sh) and pass \
                  --trouting-repo, or set SYNTH_TROUTING_REPO; its Python must import \
                  pcbnew plus numpy, scipy, shapely and Pillow"
+                    .to_string()
+            }
+            RouterEngine::PcbRouter => {
+                "install pcb-router (scripts/setup-routing-engines.sh installs the pinned \
+                 venv) and pass --pcb-router-binary, or set SYNTH_PCB_ROUTER_BIN"
                     .to_string()
             }
             RouterEngine::Internal => {
@@ -355,6 +361,16 @@ fn default_remediation(engine: RouterEngine, reason: RouterFailureReason) -> Str
 /// under a different variable name.
 fn python_remediation(engine: RouterEngine, reason: RouterFailureReason) -> String {
     match (engine, reason) {
+        (RouterEngine::PcbRouter, RouterFailureReason::PythonMissing) => {
+            "pass --pcb-router-python pointing at KiCad's own Python (it must import \
+             `pcbnew` for pcb-router's board scripts)"
+                .to_string()
+        }
+        (RouterEngine::PcbRouter, RouterFailureReason::PythonBindingsMissing) => {
+            "pcb-router's board scripts need KiCad's `pcbnew` module; point \
+             --pcb-router-python / SYNTH_PCB_ROUTER_PYTHON at KiCad's own Python"
+                .to_string()
+        }
         (RouterEngine::Trouting, RouterFailureReason::PythonMissing) => {
             "pass --trouting-python pointing at an interpreter with KiCad's pcbnew and \
              Trouting's dependencies (numpy, scipy, shapely, Pillow) installed"

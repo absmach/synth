@@ -48,12 +48,12 @@ board "cm4_carrier" {
   sheet "Power" {
     group "12V INPUT" color "#c2410c" {
       component J1: connector "jst_b2b_xh_a_2pin" value "12V_IN" { placement_hint { edge: left priority: hard } }
-      component F1: fuse "polyfuse_2r6a_16v" value "2.6A_PTC" 
+      component F1: fuse "polyfuse_2r6a_16v" value "2.6A_PTC"
       component Q1: transistor "p_mosfet_dmp3098l" value "DMP3098L" { placement_hint { near: "F1" priority: soft } }
       component R_G1: resistor "r_generic_0603" value "100k" { placement_hint { near: "Q1" priority: hard } }
       component D_G1: diode "d_zener_12v" value "BZT52C12" { placement_hint { near: "Q1" priority: hard } }
       component D1: diode "smaj15a_tvs" value "SMAJ15A" { placement_hint { near: "Q1" priority: soft } }
-      component C1: capacitor "c_electrolytic_smd_8x10" value "47uF" 
+      component C1: capacitor "c_electrolytic_smd_8x10" value "47uF"
       component C2: capacitor "c_generic_1206" value "10uF" { placement_hint { near: "U1" priority: hard } }
       component C3: capacitor "c_generic_0603" value "220nF" { placement_hint { near: "U1" priority: hard } }
       notes "" {
@@ -79,9 +79,9 @@ board "cm4_carrier" {
       component R_FB_B: resistor "r_generic_0603" value "24.9k" tolerance "1%" { placement_hint { near: "U1" priority: hard } }
       component C_FF: capacitor "c_generic_0603" value "100pF" { placement_hint { near: "U1" priority: soft } }
       component R_PG: resistor "r_generic_0603" value "100k" { placement_hint { near: "U1" priority: soft } }
-      component D_PWR: led "ltst_c190kgkt" value "5V" 
+      component D_PWR: led "ltst_c190kgkt" value "5V"
       component R_PWR: resistor "r_generic_0603" value "470" { placement_hint { near: "D_PWR" priority: soft } }
-      component TP_5V: testpoint "testpoint_pad_1_5" value "5V" 
+      component TP_5V: testpoint "testpoint_pad_1_5" value "5V"
       notes "" {
         "LMR33640 5.0 V out (100k / 24.9k, VREF 1.0 V), rail rated 3 A. 400 kHz."
         "UVLO 9.0 V (63.4k / 10k). PG is open drain, pulled to +5V."
@@ -102,9 +102,9 @@ board "cm4_carrier" {
       component R_FB2_B: resistor "r_generic_0603" value "43.2k" tolerance "1%" { placement_hint { near: "U2" priority: hard } }
       component C_FF2: capacitor "c_generic_0603" value "56pF" { placement_hint { near: "U2" priority: soft } }
       component R_PG2: resistor "r_generic_0603" value "100k" { placement_hint { near: "U2" priority: soft } }
-      component D_3V3: led "ltst_c190kgkt" value "3V3" 
+      component D_3V3: led "ltst_c190kgkt" value "3V3"
       component R_3V3: resistor "r_generic_0603" value "470" { placement_hint { near: "D_3V3" priority: soft } }
-      component TP_3V3: testpoint "testpoint_pad_1_5" value "3V3" 
+      component TP_3V3: testpoint "testpoint_pad_1_5" value "3V3"
       notes "" {
         "LMR38010 1 A, 3.3 V out (100k / 43.2k). EN = PG_5V."
         "L2 6.8 uH, 33k RT = 784 kHz (RT = 30970 x fSW^-1.027 kOhm). PG pulled to +3V3."
@@ -121,26 +121,26 @@ board "cm4_carrier" {
         placement_hint { region: centre priority: hard }
         escape { method underpad layers "In2.Cu", "In3.Cu" }
       }
-      component TP_CM4_3V3: testpoint "testpoint_pad_1_5" value "CM4_3V3" 
-      component TP_CM4_1V8: testpoint "testpoint_pad_1_5" value "CM4_1V8" 
-      component TP_RUN_PG: testpoint "testpoint_pad_1_5" value "RUN_PG" 
-      component TP_NEXTRST: testpoint "testpoint_pad_1_5" value "nEXTRST" 
-      component TP_GLOBAL_EN: testpoint "testpoint_pad_1_5" value "GLOBAL_EN" 
-      component TP_PG5V: testpoint "testpoint_pad_1_5" value "PG_5V" 
-      component TP_PG3V3: testpoint "testpoint_pad_1_5" value "PG_3V3" 
+      component TP_CM4_3V3: testpoint "testpoint_pad_1_5" value "CM4_3V3"
+      component TP_CM4_1V8: testpoint "testpoint_pad_1_5" value "CM4_1V8"
+      component TP_RUN_PG: testpoint "testpoint_pad_1_5" value "RUN_PG"
+      component TP_NEXTRST: testpoint "testpoint_pad_1_5" value "nEXTRST"
+      component TP_GLOBAL_EN: testpoint "testpoint_pad_1_5" value "GLOBAL_EN"
+      component TP_PG5V: testpoint "testpoint_pad_1_5" value "PG_5V"
+      component TP_PG3V3: testpoint "testpoint_pad_1_5" value "PG_3V3"
       component J_VREF: connector "header_1x3" value "VREF_SEL" { placement_hint { edge: bottom priority: soft } }
       component J_BOOT: connector "header_1x2" value "nRPIBOOT" { placement_hint { edge: bottom priority: soft } }
       component SW1: switch "spst_tactile" value "GLOBAL_EN" { placement_hint { edge: bottom priority: soft } }
       component C_GEN: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "SW1" priority: hard } }
       component R_GEN: resistor "r_generic_0603" value "100k" { placement_hint { near: "SW1" priority: soft } }
-      component Q_LED: transistor "n_mosfet_2n7000" value "2N7000" 
+      component Q_LED: transistor "n_mosfet_2n7000" value "2N7000"
       component R_LED_PWR: resistor "r_generic_0603" value "470" { placement_hint { near: "D_PWR_CM4" priority: soft } }
-      component D_PWR_CM4: led "ltst_c190krkt" value "PWR" 
-      component D_ACT: led "ltst_c190krkt" value "ACT" 
+      component D_PWR_CM4: led "ltst_c190krkt" value "PWR"
+      component D_ACT: led "ltst_c190krkt" value "ACT"
       component R_ACT: resistor "r_generic_0603" value "470" { placement_hint { near: "D_ACT" priority: soft } }
-      component D_ETH: led "ltst_c190kgkt" value "ETH_ACT" 
+      component D_ETH: led "ltst_c190kgkt" value "ETH_ACT"
       component R_ETH: resistor "r_generic_0603" value "470" { placement_hint { near: "D_ETH" priority: soft } }
-      component D_ETH2: led "led_amber_0603" value "ETH_SPD" 
+      component D_ETH2: led "led_amber_0603" value "ETH_SPD"
       component R_ETH2: resistor "r_generic_0603" value "470" { placement_hint { near: "D_ETH2" priority: soft } }
       notes "" {
         "J_CM4A is CM4 pins 1-100; J_CM4B is CM4 pins 101-200. Pin pN on each is pad N."
@@ -186,18 +186,18 @@ board "cm4_carrier" {
       component R_RESET: resistor "r_generic_0603" value "10k" { placement_hint { near: "U4" priority: soft } }
       component C_RESET: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U4" priority: soft } }
       component R_VBUS: resistor "r_generic_0603" value "10k" { placement_hint { near: "U4" priority: soft } }
-      component U5: regulator "tps2553_sot23_6" value "USB1_PWR" 
-      component U6: regulator "tps2553_sot23_6" value "USB2_PWR" 
-      component U7: regulator "tps2553_sot23_6" value "USB3_PWR" 
-      component U8: regulator "tps2553_sot23_6" value "USB4_PWR" 
-      component C_USB1: capacitor "c_generic_0805" value "1uF" 
-      component C_USB2: capacitor "c_generic_0805" value "1uF" 
-      component C_USB3: capacitor "c_generic_0805" value "1uF" 
-      component C_USB4: capacitor "c_generic_0805" value "1uF" 
-      component C_USB1B: capacitor "c_generic_0603" value "100nF" 
-      component C_USB2B: capacitor "c_generic_0603" value "100nF" 
-      component C_USB3B: capacitor "c_generic_0603" value "100nF" 
-      component C_USB4B: capacitor "c_generic_0603" value "100nF" 
+      component U5: regulator "tps2553_sot23_6" value "USB1_PWR"
+      component U6: regulator "tps2553_sot23_6" value "USB2_PWR"
+      component U7: regulator "tps2553_sot23_6" value "USB3_PWR"
+      component U8: regulator "tps2553_sot23_6" value "USB4_PWR"
+      component C_USB1: capacitor "c_generic_0805" value "1uF"
+      component C_USB2: capacitor "c_generic_0805" value "1uF"
+      component C_USB3: capacitor "c_generic_0805" value "1uF"
+      component C_USB4: capacitor "c_generic_0805" value "1uF"
+      component C_USB1B: capacitor "c_generic_0603" value "100nF"
+      component C_USB2B: capacitor "c_generic_0603" value "100nF"
+      component C_USB3B: capacitor "c_generic_0603" value "100nF"
+      component C_USB4B: capacitor "c_generic_0603" value "100nF"
       component C_USBIN1: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U5" priority: hard } }
       component R_ILIM1: resistor "r_generic_0603" value "46.4k" { placement_hint { near: "U5" priority: hard } }
       component C_USBIN2: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U6" priority: hard } }
@@ -206,11 +206,11 @@ board "cm4_carrier" {
       component R_ILIM3: resistor "r_generic_0603" value "46.4k" { placement_hint { near: "U7" priority: hard } }
       component C_USBIN4: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U8" priority: hard } }
       component R_ILIM4: resistor "r_generic_0603" value "46.4k" { placement_hint { near: "U8" priority: hard } }
-      component D_USB1: diode "prtr5v0u2x" value "TVS" 
-      component D_USB2: diode "prtr5v0u2x" value "TVS" 
-      component D_USB3: diode "prtr5v0u2x" value "TVS" 
-      component D_USB4: diode "prtr5v0u2x" value "TVS" 
-      component D_USB_UP: diode "prtr5v0u2x" value "TVS" 
+      component D_USB1: diode "prtr5v0u2x" value "TVS"
+      component D_USB2: diode "prtr5v0u2x" value "TVS"
+      component D_USB3: diode "prtr5v0u2x" value "TVS"
+      component D_USB4: diode "prtr5v0u2x" value "TVS"
+      component D_USB_UP: diode "prtr5v0u2x" value "TVS"
       component J_USB1: connector "usb_a_stacked_cui_uj2_adh_th" value "USB1_2" { placement_hint { edge: right priority: hard } }
       component J_USB2: connector "usb_a_stacked_cui_uj2_adh_th" value "USB3_4" { placement_hint { edge: right priority: hard } }
       notes "" {
@@ -223,10 +223,10 @@ board "cm4_carrier" {
     group "ETHERNET" color "#0d9488" {
       component J_ETH: connector "rj45_ude_rb1_125b8g1a" value "GbE" { placement_hint { edge: right priority: hard } }
       component C_TCT: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "J_ETH" priority: hard } }
-      component D_ETH_ESD1: diode "prtr5v0u2x" value "TVS" 
-      component D_ETH_ESD2: diode "prtr5v0u2x" value "TVS" 
-      component D_ETH_ESD3: diode "prtr5v0u2x" value "TVS" 
-      component D_ETH_ESD4: diode "prtr5v0u2x" value "TVS" 
+      component D_ETH_ESD1: diode "prtr5v0u2x" value "TVS"
+      component D_ETH_ESD2: diode "prtr5v0u2x" value "TVS"
+      component D_ETH_ESD3: diode "prtr5v0u2x" value "TVS"
+      component D_ETH_ESD4: diode "prtr5v0u2x" value "TVS"
       notes "" {
         "Pulse JXD6-0001NL GbE magjack, 1:1. TCT/RCT to GND through 100 nF (CM4IO reference)."
         "Four 100 ohm pairs; ESD on each pair."
@@ -235,26 +235,26 @@ board "cm4_carrier" {
     group "HDMI" color "#9333ea" {
       component J_HDMI: connector "hdmi_a_receptacle" value "HDMI0" { placement_hint { edge: right priority: hard } }
       component U9: level_shifter "txs0108e" value "TXS0108E" { placement_hint { near: "J_HDMI" priority: soft } }
-      component D_HDMI1: diode "prtr5v0u2x" value "TVS" 
-      component D_HDMI2: diode "prtr5v0u2x" value "TVS" 
-      component D_HDMI3: diode "prtr5v0u2x" value "TVS" 
-      component D_HDMI4: diode "prtr5v0u2x" value "TVS" 
-      component D_HDMI5: diode "prtr5v0u2x" value "TVS" 
-      component U10: regulator "tps2553_sot23_6" value "HDMI_5V" 
-      component C_HDMI1: capacitor "c_generic_0805" value "1uF" 
-      component C_HDMI2: capacitor "c_generic_0603" value "100nF" 
+      component D_HDMI1: diode "prtr5v0u2x" value "TVS"
+      component D_HDMI2: diode "prtr5v0u2x" value "TVS"
+      component D_HDMI3: diode "prtr5v0u2x" value "TVS"
+      component D_HDMI4: diode "prtr5v0u2x" value "TVS"
+      component D_HDMI5: diode "prtr5v0u2x" value "TVS"
+      component U10: regulator "tps2553_sot23_6" value "HDMI_5V"
+      component C_HDMI1: capacitor "c_generic_0805" value "1uF"
+      component C_HDMI2: capacitor "c_generic_0603" value "100nF"
       component C_HDMIIN: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U10" priority: hard } }
       component R_ILIM_HDMI: resistor "r_generic_0603" value "60.4k" { placement_hint { near: "U10" priority: hard } }
       component R_FLT_HDMI: resistor "r_generic_0603" value "100k" { placement_hint { near: "U10" priority: soft } }
       component R_HDMI_EN: resistor "r_generic_0603" value "100k" { placement_hint { near: "U10" priority: soft } }
-      component TP_HDMI_FLT: testpoint "testpoint_pad_1_5" value "HDMI_FLT" 
-      component R_HDMI_SDA: resistor "r_generic_0603" value "2.2k" 
-      component R_HDMI_SCL: resistor "r_generic_0603" value "2.2k" 
-      component R_HDMI_SDA_MCU: resistor "r_generic_0603" value "2.2k" 
-      component R_HDMI_SCL_MCU: resistor "r_generic_0603" value "2.2k" 
-      component R_OE: resistor "r_generic_0603" value "10k" 
-      component C_HDMI_VCCA: capacitor "c_generic_0603" value "100nF" 
-      component C_HDMI_VCCB: capacitor "c_generic_0603" value "100nF" 
+      component TP_HDMI_FLT: testpoint "testpoint_pad_1_5" value "HDMI_FLT"
+      component R_HDMI_SDA: resistor "r_generic_0603" value "2.2k"
+      component R_HDMI_SCL: resistor "r_generic_0603" value "2.2k"
+      component R_HDMI_SDA_MCU: resistor "r_generic_0603" value "2.2k"
+      component R_HDMI_SCL_MCU: resistor "r_generic_0603" value "2.2k"
+      component R_OE: resistor "r_generic_0603" value "10k"
+      component C_HDMI_VCCA: capacitor "c_generic_0603" value "100nF"
+      component C_HDMI_VCCB: capacitor "c_generic_0603" value "100nF"
       notes "" {
         "HDMI0 only; TMDS pairs, CEC, HPD and DDC."
         "TXS0108E shifts DDC between 3.3 V and 5 V; 2.2k pull-ups on the connector side."
@@ -265,20 +265,20 @@ board "cm4_carrier" {
   sheet "Peripherals" {
     group "MICROSD" color "#b45309" {
       component J_SD: connector "microsd_molex_47219_2001" value "microSD" { placement_hint { edge: left priority: hard } }
-      component U11: regulator "tps22918_sot23_6" value "SD_PWR" 
-      component C_SD1: capacitor "c_generic_1206" value "10uF" 
-      component C_SD_IN: capacitor "c_generic_0603" value "100nF" 
-      component C_SD2: capacitor "c_generic_0603" value "100nF" 
-      component C_SD_CT: capacitor "c_generic_0603" value "1nF" 
-      component R_SD_CMD: resistor "r_generic_0603" value "10k" 
-      component R_SD_DAT0: resistor "r_generic_0603" value "10k" 
-      component R_SD_DAT1: resistor "r_generic_0603" value "10k" 
-      component R_SD_DAT2: resistor "r_generic_0603" value "10k" 
-      component R_SD_DAT3: resistor "r_generic_0603" value "10k" 
-      component R_SD_PWR: resistor "r_generic_0603" value "100k" 
-      component D_SD1: diode "prtr5v0u2x" value "TVS" 
-      component D_SD2: diode "prtr5v0u2x" value "TVS" 
-      component D_SD3: diode "prtr5v0u2x" value "TVS" 
+      component U11: regulator "tps22918_sot23_6" value "SD_PWR"
+      component C_SD1: capacitor "c_generic_1206" value "10uF"
+      component C_SD_IN: capacitor "c_generic_0603" value "100nF"
+      component C_SD2: capacitor "c_generic_0603" value "100nF"
+      component C_SD_CT: capacitor "c_generic_0603" value "1nF"
+      component R_SD_CMD: resistor "r_generic_0603" value "10k"
+      component R_SD_DAT0: resistor "r_generic_0603" value "10k"
+      component R_SD_DAT1: resistor "r_generic_0603" value "10k"
+      component R_SD_DAT2: resistor "r_generic_0603" value "10k"
+      component R_SD_DAT3: resistor "r_generic_0603" value "10k"
+      component R_SD_PWR: resistor "r_generic_0603" value "100k"
+      component D_SD1: diode "prtr5v0u2x" value "TVS"
+      component D_SD2: diode "prtr5v0u2x" value "TVS"
+      component D_SD3: diode "prtr5v0u2x" value "TVS"
       notes "" {
         "CM4 Lite SD interface, 4-bit. U11 switches SD_VDD from SD_PWR_ON."
         "10k pull-ups on CMD and DAT0-3; ESD on all six lines."
@@ -287,8 +287,8 @@ board "cm4_carrier" {
     group "CAMERA / DSI" color "#4d7c0f" {
       component J_CAM: connector "ffc_22p_hirose_fh12_22s_0_5sh" value "CSI0" { placement_hint { edge: left priority: hard } }
       component J_DSI: connector "ffc_22p_hirose_fh12_22s_0_5sh" value "DSI0" { placement_hint { edge: left priority: hard } }
-      component C_CAM: capacitor "c_generic_0603" value "100nF" 
-      component C_DSI: capacitor "c_generic_0603" value "100nF" 
+      component C_CAM: capacitor "c_generic_0603" value "100nF"
+      component C_DSI: capacitor "c_generic_0603" value "100nF"
       notes "" {
         "22-pin FFC: CAM0 (2 lanes) and DSI0 (2 lanes)."
         "SCL0/SDA0 shared with the RTC; CAM_GPIO drives camera power enable."
@@ -304,15 +304,15 @@ board "cm4_carrier" {
       }
     }
     group "RTC" color "#a16207" {
-      component U12: ic "pcf85063atl" value "PCF85063A" 
-      component Y2: crystal "xtal_32k768_3215" value "32.768kHz" 
-      component J_BT1: connector "coin_cell_keystone_1058" value "CR2032" 
-      component D_RTC1: diode "d_schottky" value "3V3" 
-      component D_RTC2: diode "d_schottky" value "BAT" 
-      component C_RTC: capacitor "c_generic_0603" value "100nF" 
-      component R_RTC_SDA: resistor "r_generic_0603" value "10k" 
-      component R_RTC_SCL: resistor "r_generic_0603" value "10k" 
-      component R_RTC_INT: resistor "r_generic_0603" value "10k" 
+      component U12: ic "pcf85063atl" value "PCF85063A"
+      component Y2: crystal "xtal_32k768_3215" value "32.768kHz"
+      component J_BT1: connector "coin_cell_keystone_1058" value "CR2032"
+      component D_RTC1: diode "d_schottky" value "3V3"
+      component D_RTC2: diode "d_schottky" value "BAT"
+      component C_RTC: capacitor "c_generic_0603" value "100nF"
+      component R_RTC_SDA: resistor "r_generic_0603" value "10k"
+      component R_RTC_SCL: resistor "r_generic_0603" value "10k"
+      component R_RTC_INT: resistor "r_generic_0603" value "10k"
       notes "" {
         "PCF85063ATL with 32.768 kHz crystal; VDD is diode-ORed from +3V3 and the CR2032."
         "I2C on SCL0/SDA0; INT on GPIO26. CLKOE tied low to save power."
@@ -320,7 +320,7 @@ board "cm4_carrier" {
     }
     group "FAN" color "#64748b" {
       component J_FAN: connector "header_1x2" value "FAN" { placement_hint { edge: top priority: soft } }
-      component D_FAN: diode "d_schottky" value "FLYBACK" 
+      component D_FAN: diode "d_schottky" value "FLYBACK"
       notes "" {
         "2-pin +5 V fan header with a Schottky flyback diode. Always on."
       }

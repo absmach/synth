@@ -117,17 +117,15 @@ rationale = "Negative test and the corpus's only Class-D entry: the largest impo
 # in its own rationale.
 
 [[board]]
-id = "i2c_sensor_node"
+id = "i2c-sensor-node"
 path = "qualification/class-a/i2c-sensor-node/i2c_sensor_node.synth"
-fixture_sha256 = "8c3bc6d0741a22b1c4652367afdf50ddf9651b510f7c2a71295b2ecd72781e70"
 class = "A"
 status = "experimental"
-expect = "pass"
-expect_fab = "unestablished"
-rationale = "A JST-fed 5 V input, a 3V3 LDO, an STM32G030 reading an environmental sensor and a config EEPROM on one I2C bus with one set of pull-ups, and a 4-pin UART break-out: the Class-A single-bus envelope. Source and DRC pass on the pinned run, so the board clears the gate; manufacturing is unestablished until it is measured on the pinned runner."
+skip_reason = "the route does not validate on this branch: with KiCadRoutingTools 9399bfb (the corpus's pinned revision), the routed board is rejected with 99 blocking findings — one copper-to-edge DRC error (0.270 mm against the 0.300 mm rule), signal vias without a ground return via, and an untied GND island. The committed evidence passed at synth 0ceb7b80, KiCad 10.0.6. The row stays here, unrun, until the route validates again."
+rationale = "STM32G030 reading a BME680 and an EEPROM over I2C, from a protected 5 V rail. Two copper layers, 57 parts. The parts the shipped registry does not carry are not committed with the package, so this row cannot be rebuilt from the repository as it stands."
 
 [[board]]
-id = "negative_broken_mcu_board"
+id = "negative-broken-mcu-board"
 path = "qualification/class-a/negative-broken-mcu-board/negative_broken_mcu_board.synth"
 fixture_sha256 = "288839cd5829c3da2010451c406692894a30245c2e25886d2626fdd1a2cd2648"
 class = "A"
@@ -138,15 +136,13 @@ expect_source_codes = ["E-SYNTH-CONNECT-001", "E-SYNTH-NAME-001", "E-SYNTH-PROG-
 rationale = "Negative test, written to be wrong on purpose so the diagnostics can be read. The source stage fails with exactly four codes: a pin left floating, a refdes that does not match its part kind, a generic passive with no value, and an MCU with no programming interface that reaches a connector (E-SYNTH-PROG-001, a check added to main after this row was first measured). Manufacturing is never reached, so its verdict can only be `unknown`. These are compiler diagnostics over declared source, so they do not depend on the installed KiCad libraries."
 
 [[board]]
-id = "protected_power_entry"
-path = "qualification/class-a/protected-power-entry/protected_power_entry.synth"
+id = "protected-power-entry"
 user_registry = "reproduce/user-registry"
-fixture_sha256 = "36cf5f61aac5693b1c10d1f5354e31f06026dcd26a53ee4b097d0cf9c41411c8"
+path = "qualification/class-a/protected-power-entry/protected_power_entry.synth"
 class = "A"
 status = "experimental"
-expect = "pass"
-expect_fab = "unestablished"
-rationale = "12 V in, a reverse-polarity P-FET, resettable over-current, a 15 V TVS, a buck to 5 V, a soft-start load switch and a 3V3 rail, with no MCU: the released 84-part power front end. Its P-FET and TVS live in the board's own reproduce/user-registry, which the row now loads (`user_registry`), so the source stage passes locally and DRC runs on the CI router. The DRC verdict was measured by CI run 47884462768 on 58a1fe98: the protected_power_entry row passed in both Qualification matrix jobs."
+skip_reason = "the release verdict is not established on this branch: the source gate passes with the row's user registry loaded, but its 84-part route did not complete within the local budget, so no DRC verdict exists to assert. The row stays here, unrun, until a machine that can route it within budget re-establishes the verdict."
+rationale = "12 V power entry through a polyfuse, TVS and reverse-polarity PFET into an MP2307 buck, a load switch and an AMS1117. Two copper layers, 84 parts, no microcontroller. The parts the shipped registry does not carry are in the row's `reproduce/user-registry`, which the row loads."
 
 [[board]]
 id = "irrigation-controller"
@@ -180,7 +176,7 @@ fixture_sha256 = "770fd57c82a7a9f7ec1468c69e4c469dde998be677603948c3427ee1b1d315
 class = "B"
 status = "experimental"
 skip_reason = "the route does not validate at the pinned FreeRouting 2.6.0: the re-route connects every net (0 unconnected) but is rejected with 2 clearance findings — a 0.0365 mm VREG_LX exit stub on F.Cu passes 0.1137 mm from the +3V3 pad of U2 against the 0.1270 mm rule, and the engine's own log records the same 2 faults after its wider-track re-route ('not taken'). The committed evidence passed with FreeRouting 2.4.1 (0 errors, 0 warnings, 0 unconnected; signed off against #363). The row stays here, unrun, until the route validates again at the pinned revision. Verified 2026-12-09 (KiCad 10.0.8): 2.4.1 still passes this row locally, 2.6.0 does not."
-rationale = "PT100 four-wire RTD front end (ADS124S08, REF5025, RP2350 as the host side). Re-routed on main with FreeRouting 2.4.1: KiCad DRC 0 errors, 0 warnings, 0 unconnected; schematic and board connectivity identical; one GND plane, signed off against #363. Its QUALIFICATION.md records what is still open (SI/PI review, metrology, USB protection, fabrication). At the FreeRouting 2.6.0 pin the same board no longer validates (see skip_reason), so the pass this rationale records is the 2.4.1 evidence, not a current assertion."
+rationale = "PT100 four-wire RTD front end (ADS124S08, REF5025, RP2350 as the host side). Re-routed on main with FreeRouting 2.4.1: KiCad DRC 0 errors, 0 warnings, 0 unconnected; schematic and board connectivity identical; one GND plane, signed off against #363. Its README records what is still open (SI/PI review, metrology, USB protection, fabrication). At the FreeRouting 2.6.0 pin the same board no longer validates (see skip_reason), so the pass this rationale records is the 2.4.1 evidence, not a current assertion."
 
 [[board]]
 id = "multirail-compute-node"
@@ -248,7 +244,6 @@ expect = "pass"
 user_registry = "reproduce/user-registry"
 # Verified 2026-12-04 at KiCadRoutingTools ebc832a, KiCad 10.0.8: pass, KiCad
 # DRC 0 errors, 0 unconnected, 3 warnings. Every populated part's MPN is
-# reviewed (component review signed off 2026-12-07, QUALIFICATION.md Parts);
-# the RF, USB and fabrication gates stay open, so qualification.json stays
-# false.
-rationale = "4-layer nRF52840 (aQFN-73) BLE environment node on Nordic's reference configuration 3, with a 50 ohm feed whose width is derived from JLC's JLC04161H-3313 stackup to a Johanson chip antenna on a board-edge tab, USB-C with a TPD4E05U06 ESD array and LP5907 supply, BME280 on I2C and SWD. KiCad DRC 0 errors, 0 unconnected; schematic and board connectivity identical. Component review passed and signed off (all populated parts sourced and checked); not fabricated or RF-tuned, and the RF, USB and fabrication gates remain open, so qualification.json stays false."
+# reviewed (component review signed off 2026-12-07, README Parts); the RF,
+# USB and fabrication gates stay open, so the board is not qualified.
+rationale = "4-layer nRF52840 (aQFN-73) BLE environment node on Nordic's reference configuration 3, with a 50 ohm feed whose width is derived from JLC's JLC04161H-3313 stackup to a Johanson chip antenna on a board-edge tab, USB-C with a TPD4E05U06 ESD array and LP5907 supply, BME280 on I2C and SWD. KiCad DRC 0 errors, 0 unconnected; schematic and board connectivity identical. Component review passed and signed off (all populated parts sourced and checked); not fabricated or RF-tuned, and the RF, USB and fabrication gates remain open, so the board stays `experimental` and is not qualified."

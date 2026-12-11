@@ -31,6 +31,7 @@ flags and environment variables listed below.
 | [FastRoute](https://github.com/parisxmas/fastroute) | `fastroute` | 0.1.16 | GPL-3.0 | native binary | Specctra DSN → SES |
 | [Oxitrace](https://github.com/pleahmacaka/oxitrace) | `oxitrace` | commit `852b64c` (no releases yet) | GPL-3.0-only | native binary (`oxt`) | Specctra DSN → SES |
 | [Trouting](https://github.com/TommyHolt/trouting) | `trouting` | v0.4.9 | MIT | Python, KiCad `pcbnew` | reads/writes `.kicad_pcb` directly |
+| [pcb-router](https://github.com/embeddedci-com/pcb-router) | `pcb-router` | v0.1.0a1 (pre-release) | Apache-2.0 | Python (numba kernels), KiCad `pcbnew` | reads/writes `.kicad_pcb` via its `route.json` config |
 
 The workspace also ships its own deterministic router (`internal`), which is
 not an external engine: it routes the compiled board inside Synth, is never
@@ -45,9 +46,10 @@ linked, vendored, or copied into this repository, and the setup script keeps
 each engine's licence text beside the installed binary or checkout. That is
 the same arm's-length pattern the codebase has always used for FreeRouting;
 a copyleft engine that could only be consumed by linking or vendoring would
-not be integrated. MIT engines (KiCadRoutingTools, Trouting) are driven the
-same way, from external checkouts, for the same reproducibility reasons —
-the pinned version is part of the run record either way.
+not be integrated. MIT/Apache-2.0 engines (KiCadRoutingTools, Trouting,
+pcb-router) are driven the same way, from external checkouts or venvs, for
+the same reproducibility reasons — the pinned version is part of the run
+record either way.
 
 ### KiCadRoutingTools (default)
 
@@ -115,6 +117,33 @@ knobs are available as `SYNTH_TROUTING_PLANE_COST` and
 Specctra engines — it refuses a board whose netclasses pin nets to layers
 rather than routing it without the guarantee.
 
+### pcb-router
+
+An Apache-2.0 (alpha, pre-release) agent-driven layout loop: BGA escapes,
+bus routing between BGAs on inner layers, and DRC-checked finish rounds
+that route what KiCad still reports unconnected. It is driven by one
+`route.json` config that its own `plan` drafts from the board, reads and
+writes boards through KiCad's Python, and never writes its input board.
+Synth uses only that CLI contract — `plan` to draft, then a pinned config
+and `run` — not its MCP server or agent loop.
+
+Two of its headline behaviours are design changes Synth cannot accept, so
+the adapter pins both off and then verifies: every flexible pin group is
+removed from the drafted config's parts and buses — pin swaps need
+schematic/XDC sync, which is outside a routing run — while the BGA
+escapes and bus routing those stages exist for are kept, with escapes
+forced off via-in-pad unless the fabrication policy approves it. A
+non-matching `movable_refs` regex plus `unblock`/`hotspots: false` stop
+parts being nudged, and a candidate whose `assign.json` reports any swap
+is refused before validation. The upstream-default via is replaced with
+the board profile's drill/annular floor. What remains is a conservative
+router whose every
+round is kept only when KiCad's real unconnected count drops — at the
+cost of minutes per board even when small (see the measured table), and
+with the engine's own "treat the result as a draft" warning applying in
+full. Like Trouting it refuses a board whose netclasses pin nets to
+layers rather than routing it without the guarantee.
+
 ## Engines considered and not integrated
 
 Two requested engines were evaluated and deliberately **not** integrated:
@@ -135,7 +164,7 @@ Two requested engines were evaluated and deliberately **not** integrated:
 ## Differences that matter in practice
 
 - **Layer pins and escapes**: only KiCadRoutingTools honours netclass
-  `layers` pins and per-package escape requests. The other four refuse a
+  `layers` pins and per-package escape requests. The other five refuse a
   pinned board instead of silently ignoring the pin.
 - **Ground pours**: Trouting routes against the pour (stitching,
   cut-off-island prediction); KiCadRoutingTools plans planes; the
@@ -151,6 +180,8 @@ Two requested engines were evaluated and deliberately **not** integrated:
   portfolio parallelises across cores (one setup per job) and earns its
   keep on dense 2-layer boards; KiCadRoutingTools' Rust core is the
   general-purpose middle ground and the only one that escapes dense BGAs.
+  pcb-router pays for KiCad DRC after every round, so it runs minutes
+  even on small boards — the price of its keep-only-if-better rounds.
 - **Failure shape**: every engine can exit `0` with open nets. Synth
   treats that as `validation_failed` (candidate kept for review, baseline
   preserved), never as routed — see the measured outcomes below.
@@ -174,6 +205,7 @@ boards are where the engines' designs diverge (see above).
 | Oxitrace @852b64c | validation_failed | 8.1 s | 145 | 26 | 372.6 | 0 | 2 clearance violations (0.1091 mm vs 0.1270 mm floor) + F.Cu/B.Cu zones unjoined, per `kicad-cli pcb drc` |
 | Trouting 0.4.9 | validation_failed | 35.4 s | 290 | 48 | 349.5 | 0 | 20 vias inside pads (its pour stitching), via-in-pad not approved for this export |
 | KiCadRoutingTools v0.24.5 | validation_failed | 30.0 s | 147 | 34 | 388.1 | 0 | 8 blocking findings (incl. vias in pads) |
+| pcb-router v0.1.0a1 | validation_failed | 114.5 s (run step; plan step excluded) | 298 | 44 | 419.5 | 0 | 2 vias inside pads (J1), via-in-pad not approved for this export |
 
 Every engine connected every net on this board; the differences are in
 cost (time, vias, wire length) and in how much repair the independent gate
@@ -181,7 +213,7 @@ still had to do. Note the via counts include Synth's post-route stitching,
 so they are not pure engine output. Reproduce with:
 
 ```text
-for r in free-routing fastroute oxitrace trouting kicad-routing-tools; do
+for r in free-routing fastroute oxitrace trouting pcb-router kicad-routing-tools; do
   synth export-kicad examples/env_logger/env_logger.synth \
     --out /tmp/bench-$r --router $r --force \
     --allow-unverified-parts --allow-incomplete
@@ -204,3 +236,4 @@ synth export-kicad board.synth --router fastroute --best-of
 | Oxitrace | `--oxitrace-binary` | `SYNTH_OXITRACE_BIN`, `SYNTH_OXITRACE_DETERMINISTIC` |
 | KiCadRoutingTools | `--kicad-routing-tools-repo`, `--kicad-routing-tools-python` | `KICAD_ROUTING_TOOLS_REPO`, `SYNTH_KRT_PYTHON` |
 | Trouting | `--trouting-repo`, `--trouting-python` | `SYNTH_TROUTING_REPO`, `SYNTH_TROUTING_PYTHON`, `SYNTH_TROUTING_PLANE_COST`, `SYNTH_TROUTING_TRIES` |
+| pcb-router | `--pcb-router-binary`, `--pcb-router-python` | `SYNTH_PCB_ROUTER_BIN`, `SYNTH_PCB_ROUTER_PYTHON`, `SYNTH_PCB_ROUTER_FINISH_ROUNDS` |

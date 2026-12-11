@@ -48,6 +48,12 @@ pub enum RouterEngine {
     /// directly through KiCad's `pcbnew` bindings — no Specctra round trip.
     /// Driven from an external checkout, like KiCadRoutingTools.
     Trouting,
+    /// pcb-router, an Apache-2.0 Python autorouter (BGA escapes, bus
+    /// routing, DRC-checked finish rounds) driven through its `route.json`
+    /// config and CLI. Driven as an installed binary from a venv, like
+    /// KiCadRoutingTools' checkout but with no Specctra round trip.
+    #[serde(rename = "pcb-router", alias = "pcb_router")]
+    PcbRouter,
     /// The workspace's own deterministic router (`synth-route`).
     ///
     /// Not driven through the request-only contract — it needs the compiled
@@ -71,6 +77,7 @@ impl RouterEngine {
             Self::Fastroute => "fastroute",
             Self::Oxitrace => "oxitrace",
             Self::Trouting => "trouting",
+            Self::PcbRouter => "pcb-router",
             Self::Internal => "internal",
             Self::Imported => "imported",
         }
@@ -89,6 +96,7 @@ impl RouterEngine {
             "fastroute" | "fast-route" | "fast_route" => Some(Self::Fastroute),
             "oxitrace" | "oxi-trace" | "oxt" => Some(Self::Oxitrace),
             "trouting" => Some(Self::Trouting),
+            "pcb-router" | "pcb_router" | "pcbrouter" => Some(Self::PcbRouter),
             "internal" | "synth-route" => Some(Self::Internal),
             "imported" => Some(Self::Imported),
             _ => None,
@@ -108,6 +116,7 @@ impl RouterEngine {
             Self::Fastroute => "fastroute",
             Self::Oxitrace => "oxitrace",
             Self::Trouting => "trouting",
+            Self::PcbRouter => "pcbrouter",
             Self::Internal => "internal",
             Self::Imported => "imported",
         }
@@ -118,13 +127,14 @@ impl RouterEngine {
     /// The default engine leads, so a caller reading the first entry gets the
     /// engine an unconfigured run would use.
     #[must_use]
-    pub fn all() -> [Self; 5] {
+    pub fn all() -> [Self; 6] {
         [
             Self::KiCadRoutingTools,
             Self::Freerouting,
             Self::Fastroute,
             Self::Oxitrace,
             Self::Trouting,
+            Self::PcbRouter,
         ]
     }
 }
@@ -319,6 +329,32 @@ impl Default for TroutingOptions {
                 .and_then(|value| value.trim().parse::<u32>().ok())
                 .filter(|tries| *tries > 0),
             suggest: false,
+        }
+    }
+}
+
+/// pcb-router-specific knobs.
+///
+/// pcb-router is driven through a `route.json` the adapter drafts from the
+/// engine's own `plan` and then pins down: no flexible pin groups (so no
+/// pin swaps), no movable parts, substrate untouched. Only the finish
+/// phase's round count — its main effort/latency dial — is operator-facing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PcbRouterOptions {
+    /// Finish rounds: each routes what KiCad still reports unconnected and
+    /// adds plane vias, kept only when the real unconnected count drops
+    /// (`finish.rounds`, upstream default 3).
+    pub finish_rounds: u32,
+}
+
+impl Default for PcbRouterOptions {
+    fn default() -> Self {
+        Self {
+            finish_rounds: std::env::var("SYNTH_PCB_ROUTER_FINISH_ROUNDS")
+                .ok()
+                .and_then(|value| value.trim().parse::<u32>().ok())
+                .filter(|rounds| *rounds > 0)
+                .unwrap_or(3),
         }
     }
 }
@@ -731,6 +767,8 @@ pub struct RouteRequest {
     pub oxitrace: OxitraceOptions,
     #[serde(default)]
     pub trouting: TroutingOptions,
+    #[serde(default)]
+    pub pcb_router: PcbRouterOptions,
     pub kicad_routing_tools: KiCadRoutingToolsOptions,
     /// Fabrication policy applied during independent validation.
     pub policy: FabricationPolicy,
@@ -1036,6 +1074,7 @@ impl RouteRequest {
             fastroute: FastrouteOptions::default(),
             oxitrace: OxitraceOptions::default(),
             trouting: TroutingOptions::default(),
+            pcb_router: PcbRouterOptions::default(),
             kicad_routing_tools: KiCadRoutingToolsOptions::default(),
             escapes: Vec::new(),
             escapes_off: Vec::new(),
@@ -1229,7 +1268,7 @@ mod tests {
             assert!(identifiers.insert(engine.as_str()));
             assert!(tags.insert(engine.artifact_tag()));
         }
-        assert_eq!(RouterEngine::all().len(), 5);
+        assert_eq!(RouterEngine::all().len(), 6);
     }
 
     #[test]

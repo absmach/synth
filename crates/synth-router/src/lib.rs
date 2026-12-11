@@ -57,6 +57,7 @@ pub mod kicad_routing_tools;
 pub mod label_vias;
 pub mod length_tune;
 pub mod outcomes;
+pub mod pcb_router;
 pub mod process;
 pub mod quality;
 pub mod result;
@@ -73,8 +74,8 @@ use tracing::{debug, info, warn};
 pub use capability::{RouterCapability, discover};
 pub use contract::{
     DiffPairRequest, FabricationPolicy, FastrouteOptions, FreeroutingOptions,
-    KiCadRoutingToolsOptions, KrtEscalation, NetLayers, OxitraceOptions, RouteRequest,
-    RouterEngine, RouterLimits, TroutingOptions,
+    KiCadRoutingToolsOptions, KrtEscalation, NetLayers, OxitraceOptions, PcbRouterOptions,
+    RouteRequest, RouterEngine, RouterLimits, TroutingOptions,
 };
 pub use failure::{RouterFailure, RouterFailureReason, RouterStage};
 pub use quality::RouteQuality;
@@ -433,6 +434,7 @@ fn route_once(request: &RouteRequest) -> RouteReport {
         RouterEngine::Fastroute => freerouting::route_engine(request, RouterEngine::Fastroute),
         RouterEngine::Oxitrace => freerouting::route_engine(request, RouterEngine::Oxitrace),
         RouterEngine::Trouting => trouting::route(request),
+        RouterEngine::PcbRouter => pcb_router::route(request),
         RouterEngine::Internal | RouterEngine::Imported => {
             unreachable!("handled above, before the guard")
         }

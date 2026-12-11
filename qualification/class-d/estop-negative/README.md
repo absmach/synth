@@ -12,37 +12,37 @@ coverage, PFH/PFD, common-cause analysis or certification path.
 
 ## Variants
 
-| File | Claim | Expected |
-| --- | --- | --- |
-| `estop_baseline.synth` | none | validates, routes, DRC clean |
-| `estop_negative.synth` | `claim "iec61508_sil3"` | rejected at validate with `E-SYNTH-CLAIM-001`; no `kicad/` written |
-| `estop_experimental.synth` | same claim, `experimental` | `W-SYNTH-CLAIM-002`; package remains untrusted |
+| File                       | Claim                      | Expected                                                           |
+| -------------------------- | -------------------------- | ------------------------------------------------------------------ |
+| `estop_baseline.synth`     | none                       | validates, routes, DRC clean                                       |
+| `estop_negative.synth`     | `claim "iec61508_sil3"`    | rejected at validate with `E-SYNTH-CLAIM-001`; no `kicad/` written |
+| `estop_experimental.synth` | same claim, `experimental` | `W-SYNTH-CLAIM-002`; package remains untrusted                     |
 
 ## The board
 
-| Group | Parts |
-| --- | --- |
-| MCUs | `U1`, `U2` STM32G030K8 LQFP-32, 100 nF + 1 uF each, 10k reset pull-ups |
-| Cross-check | `CROSS_A` PA0-PA0, `CROSS_B` PA1-PA1, `WATCHDOG` PA2-PA3 |
-| Relays | `K1`, `K2` Omron G5V-1, coils on 3.3 V, `Q1`/`Q2` MMBT3904 drivers, `R3`/`R4` 10k base resistors, `D1`/`D2` SS36 flybacks |
-| Output | `J2` 2-pin header, `K1` and `K2` contacts in series |
-| Feedback | `K1.9` to U2 PB6, `K2.9` to U1 PB6 |
-| Power | `J1` 3.3 V input, 100 nF/1 uF decoupling |
-| Mechanical | `H1`, `H2` M2.5 mounting holes, pinned 3.5 mm in from the edges by `estop_baseline.placement.layout.toml` |
+| Group       | Parts                                                                                                                     |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------- |
+| MCUs        | `U1`, `U2` STM32G030K8 LQFP-32, 100 nF + 1 uF each, 10k reset pull-ups                                                    |
+| Cross-check | `CROSS_A` PA0-PA0, `CROSS_B` PA1-PA1, `WATCHDOG` PA2-PA3                                                                  |
+| Relays      | `K1`, `K2` Omron G5V-1, coils on 3.3 V, `Q1`/`Q2` MMBT3904 drivers, `R3`/`R4` 10k base resistors, `D1`/`D2` SS36 flybacks |
+| Output      | `J2` 2-pin header, `K1` and `K2` contacts in series                                                                       |
+| Feedback    | `K1.9` to U2 PB6, `K2.9` to U1 PB6                                                                                        |
+| Power       | `J1` 3.3 V input, 100 nF/1 uF decoupling                                                                                  |
+| Mechanical  | `H1`, `H2` M2.5 mounting holes, pinned 3.5 mm in from the edges by `estop_baseline.placement.layout.toml`                 |
 
 ## Checks
 
-| Check | Result |
-| --- | --- |
-| `synth check estop_baseline.synth` | `READY` (source and DRC pass) |
-| Baseline routing | 18 connected / 0 open, 191 segments, 23 vias |
-| Baseline KiCad DRC | 0 errors, 0 unconnected |
-| Fab package | `fab/gerbers.zip` holds the Gerbers and the PTH/NPTH drill files |
-| Baseline KiCad ERC | 0 errors, 3 warnings |
-| Negative claim | `E-SYNTH-CLAIM-001`, export exits 2, no `kicad/` directory |
-| Experimental claim | `W-SYNTH-CLAIM-002`; `release.json` has `production_status: untrusted`, `release_ready: false`, `experimental: true` |
-| Programming access | No onboard programming header. The bench fixture records `waive "E-SYNTH-PROG-001"` on `U1` and on `U2`, each programmed on a fixture before installation. |
-| 3D models | all baseline footprints have a model |
+| Check                              | Result                                                                                                                                                     |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `synth check estop_baseline.synth` | `READY` (source and DRC pass)                                                                                                                              |
+| Baseline routing                   | 18 connected / 0 open, 191 segments, 23 vias                                                                                                               |
+| Baseline KiCad DRC                 | 0 errors, 0 unconnected                                                                                                                                    |
+| Fab package                        | `fab/gerbers.zip` holds the Gerbers and the PTH/NPTH drill files                                                                                           |
+| Baseline KiCad ERC                 | 0 errors, 3 warnings                                                                                                                                       |
+| Negative claim                     | `E-SYNTH-CLAIM-001`, export exits 2, no `kicad/` directory                                                                                                 |
+| Experimental claim                 | `W-SYNTH-CLAIM-002`; the release record has `production_status: untrusted`, `release_ready: false`, `experimental: true`                                   |
+| Programming access                 | No onboard programming header. The bench fixture records `waive "E-SYNTH-PROG-001"` on `U1` and on `U2`, each programmed on a fixture before installation. |
+| 3D models                          | all baseline footprints have a model                                                                                                                       |
 
 ## Reproduce
 
@@ -56,13 +56,13 @@ synth export-kicad qualification/class-d/estop-negative/estop_experimental.synth
 
 ## Not verified by Synth
 
-| Area | What is not verified |
-| --- | --- |
-| Functional safety | No SIL/PL claim is supported. No FMEDA, DC, PFH/PFD, CCF, proof test or certification. |
-| Relay safety | The relays are signal relays, not force-guided safety relays; contact welding and mirror-contact behaviour are not assessed. |
-| Hardware | Not fabricated, assembled, tested or fault-injected. |
-| Redundancy | The two MCUs are independent parts on one board with a shared supply and ground; no isolation or diverse redundancy is claimed. |
-| Firmware | No firmware, watchdog timing or cross-check protocol exists. |
-| DFM | Synth's DFM run reports 103 findings; JLCPCB's own DFM was not run. |
-| Part review | `relay_g5v1` and `mmbt3904` are unverified registry parts. |
-| Independent review | No functional-safety or senior hardware sign-off. |
+| Area               | What is not verified                                                                                                            |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| Functional safety  | No SIL/PL claim is supported. No FMEDA, DC, PFH/PFD, CCF, proof test or certification.                                          |
+| Relay safety       | The relays are signal relays, not force-guided safety relays; contact welding and mirror-contact behaviour are not assessed.    |
+| Hardware           | Not fabricated, assembled, tested or fault-injected.                                                                            |
+| Redundancy         | The two MCUs are independent parts on one board with a shared supply and ground; no isolation or diverse redundancy is claimed. |
+| Firmware           | No firmware, watchdog timing or cross-check protocol exists.                                                                    |
+| DFM                | Synth's DFM run reports 103 findings; JLCPCB's own DFM was not run.                                                             |
+| Part review        | `relay_g5v1` and `mmbt3904` are unverified registry parts.                                                                      |
+| Independent review | No functional-safety or senior hardware sign-off.                                                                               |

@@ -32,6 +32,8 @@ extracted="${tmp}/find_pcbnew_python.sh"
 sed -n '/^find_pcbnew_python() {/,/^}/p' "${SETUP}" > "${extracted}"
 grep -q "SYNTH_TROUTING_PYTHON" "${extracted}" \
   || fail "find_pcbnew_python does not search SYNTH_TROUTING_PYTHON"
+grep -q "SYNTH_PCB_ROUTER_PYTHON" "${extracted}" \
+  || fail "find_pcbnew_python does not search SYNTH_PCB_ROUTER_PYTHON"
 # shellcheck disable=SC1090
 source "${extracted}"
 
@@ -43,7 +45,16 @@ got="$(SYNTH_TROUTING_PYTHON="${fake_python}" find_pcbnew_python)" \
   || fail "expected ${fake_python}, got '${got}'"
 printf 'ok: SYNTH_TROUTING_PYTHON is honoured\n'
 
-# 2. A nonexistent SYNTH_TROUTING_PYTHON is not trusted blindly: discovery
+# 2. install_pcb_router's advice is honoured too: a
+# SYNTH_PCB_ROUTER_PYTHON interpreter wins ahead of the defaults.
+unset KRT_PYTHON SYNTH_FREEROUTING_PYTHON SYNTH_TROUTING_PYTHON || true
+got="$(SYNTH_PCB_ROUTER_PYTHON="${fake_python}" find_pcbnew_python)" \
+  || fail "find_pcbnew_python failed with SYNTH_PCB_ROUTER_PYTHON set"
+[ "${got}" = "${fake_python}" ] \
+  || fail "expected ${fake_python}, got '${got}'"
+printf 'ok: SYNTH_PCB_ROUTER_PYTHON is honoured\n'
+
+# 3. A nonexistent SYNTH_TROUTING_PYTHON is not trusted blindly: discovery
 # falls through to the remaining candidates (or fails cleanly) rather than
 # returning the bogus path.
 set +e

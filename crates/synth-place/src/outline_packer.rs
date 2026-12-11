@@ -689,7 +689,11 @@ fn find_legal_slot(
     // places through this fallback gets the same slot it gets today.
     for ring in 1..RAY_RINGS {
         let offset = ring * pitch;
-        let coords = [
+        // The eight points on the axes and diagonals come first, so a part that
+        // found its slot there keeps it. The rest of the ring follows: with
+        // only the eight rays, a crowded target could report no slot while
+        // open space sat between two rays.
+        let mut coords = vec![
             Point::new(target.x_nm + offset, target.y_nm),
             Point::new(target.x_nm - offset, target.y_nm),
             Point::new(target.x_nm, target.y_nm + offset),
@@ -699,6 +703,24 @@ fn find_legal_slot(
             Point::new(target.x_nm + offset, target.y_nm - offset),
             Point::new(target.x_nm - offset, target.y_nm + offset),
         ];
+        // The rest of the ring is searched for a board whose author declared a
+        // spacing; the others keep the eight rays.
+        let full_ring = board.placement_spacing_nm.is_some();
+        for step_x in (-ring..=ring).filter(|_| full_ring) {
+            for step_y in -ring..=ring {
+                if step_x.abs().max(step_y.abs()) != ring
+                    || step_x == 0
+                    || step_y == 0
+                    || step_x.abs() == step_y.abs()
+                {
+                    continue;
+                }
+                coords.push(Point::new(
+                    target.x_nm + step_x * pitch,
+                    target.y_nm + step_y * pitch,
+                ));
+            }
+        }
         for cand in coords {
             tried += 1;
             if take(cand, Rotation::Zero) {

@@ -34,7 +34,7 @@ board "ble_node" {
   // F.Cu microstrip over the 3313 prepreg to the In1.Cu ground plane. The
   // width is not written here: the exporter derives it from this stackup and
   // the `impedance` target below and writes it to the exported RF50 net
-  // class. QUALIFICATION.md records the calculation. Order the board with
+  // class. The board README records the calculation. Order the board with
   // this stackup selected, or the width no longer gives 50 ohm.
   stackup {
     copper 0.035mm

@@ -375,6 +375,18 @@ synth route board.synth --router trouting --trouting-repo /path/to/trouting \
 
 `SYNTH_TROUTING_REPO` / `SYNTH_TROUTING_PYTHON` replace the flags; without them Synth looks in `$XDG_DATA_HOME/synth/trouting`. Capability discovery imports `pcbnew` plus Trouting's requirements under the resolved interpreter before reporting the engine available. Trouting cannot pin nets to layers, so a board whose netclasses declare `layers` is refused for it (and for the Specctra engines) rather than routed without the guarantee.
 
+#### pcb-router (agent-driven layout loop, DRC-checked rounds)
+
+[pcb-router](https://github.com/embeddedci-com/pcb-router) (Apache-2.0, alpha/pre-release at v0.1.0a1) is a Python autorouter built around BGA escapes, bus routing and DRC-checked finish rounds, driven by a `route.json` config its own `plan` drafts from the board. Synth drives only that CLI contract from a pinned venv install: `plan` drafts the config, the adapter pins it down (flexible pin groups removed from parts and buses — BGA escapes and bus routing kept, no pin swaps; escapes off via-in-pad unless the policy approves it; `movable_refs` matching nothing and unblock/hotspots off, so no part moves; the board profile's via floor replaces the upstream default), then `run` routes with the shared thread limit as `--jobs`. A candidate whose `assign.json` reports any swap is refused before validation. Expect minutes per board — every round pays for a KiCad DRC — and treat its result as the draft its own report says it is.
+
+```text
+synth route board.synth --router pcb-router
+synth route board.synth --router pcb-router --pcb-router-binary /path/to/pcb-router \
+  --pcb-router-python /usr/bin/python3   # KiCad's Python (must import pcbnew)
+```
+
+`SYNTH_PCB_ROUTER_BIN` / `SYNTH_PCB_ROUTER_PYTHON` replace the flags; without them Synth looks in `$XDG_DATA_HOME/synth/pcb-router-venv/bin/`, then `PATH`. `SYNTH_PCB_ROUTER_FINISH_ROUNDS` sets the finish rounds. Like Trouting it refuses a board whose netclasses pin nets to layers.
+
 For the engine comparison — contracts, licences, pinned versions, and measured routing numbers — see [docs/autorouters.md](autorouters.md).
 
 KRT may adapt to fabrication floors and may write project DRC settings; review those changes explicitly rather than treating a zero-unconnected result as automatic production approval.

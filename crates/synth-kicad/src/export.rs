@@ -372,11 +372,12 @@ pub fn repacked_placement_candidates(
     sidecars: &Sidecars,
 ) -> Result<Vec<synth_place::Placement>, ExportError> {
     let frozen = sidecar_parts(board, sidecars.placement_path());
+    let hard_pinned = hard_pinned_parts(board, sidecars.placement_path());
     let candidates = placement_candidates(board, sidecars)?;
     let mut repacked = Vec::with_capacity(candidates.len());
     for candidate in candidates {
         let mut candidate = synth_place::repack_interior(board, candidate, &frozen);
-        synth_place::finish_outline(board, &mut candidate);
+        synth_place::finish_outline_pinned(board, &mut candidate, &hard_pinned);
         synth_place::floorplan::seat_connectors(board, &mut candidate, &frozen);
         if !repacked.contains(&candidate) {
             repacked.push(candidate);
@@ -1134,6 +1135,7 @@ fn place_unseated(
                 if board.outline.is_none() {
                     synth_place::finish_outline(board, &mut placement);
                 }
+                synth_place::finish_layout(board, &mut placement);
                 return Ok((placement, warnings));
             }
             // The solver already named its reason; its sweep is not the
@@ -1153,6 +1155,32 @@ fn place_for_export_default(
     sidecar: Option<&Path>,
 ) -> Result<synth_place::Placement, synth_place::PlaceError> {
     place_for_export_default_warned(board, sidecar).map(|(placement, _)| placement)
+}
+
+/// The parts a hard sidecar entry fixes: the tuned layout passes must leave
+/// them exactly where the author put them.
+fn hard_pinned_parts(
+    board: &Board,
+    sidecar: Option<&Path>,
+) -> std::collections::HashSet<synth_ir::ComponentId> {
+    sidecar
+        .filter(|path| path.exists())
+        .and_then(synth_layout::sidecar::SidecarLayout::load_from_file)
+        .map_or_else(std::collections::HashSet::new, |layout| {
+            board
+                .components
+                .iter()
+                .filter(|component| {
+                    layout
+                        .components
+                        .get(&component.refdes)
+                        .is_some_and(|entry| {
+                            entry.priority == synth_layout::sidecar::OverridePriority::Hard
+                        })
+                })
+                .map(|component| component.id)
+                .collect()
+        })
 }
 
 fn place_for_export_default_warned(
@@ -1187,7 +1215,11 @@ fn place_for_export_default_warned(
                     .into_iter()
                     .collect();
                 let mut placement = legal.placement;
-                synth_place::finish_outline(board, &mut placement);
+                synth_place::finish_outline_pinned(
+                    board,
+                    &mut placement,
+                    &hard_pinned_parts(board, sidecar),
+                );
                 return Ok((placement, warnings));
             }
             return Err(failed
