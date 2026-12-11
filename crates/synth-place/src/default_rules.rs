@@ -180,6 +180,11 @@ const HUG_ROUNDS: usize = 3;
 /// How far (mm) from the pin it serves a cap is looked for a spot.
 const HUG_WINDOW_MM: f64 = 10.0;
 
+/// How loose a group's box may get, as a multiple of its parts' own area.
+/// A looser group reads as a spread, not a block: the hug may not pull a part
+/// out that far for its pin.
+const GROUP_SPREAD_LIMIT: f64 = 2.5;
+
 /// Part boxes grow by this much when looking for the largest empty rectangle.
 const EMPTY_INFLATE_MM: f64 = 1.0;
 
@@ -243,6 +248,18 @@ fn rect_gap(a: Rect, b: Rect) -> i64 {
         .max(a.min.x_nm - b.max.x_nm)
         .max(b.min.y_nm - a.max.y_nm)
         .max(a.min.y_nm - b.max.y_nm)
+}
+
+fn rect_area(r: Rect) -> f64 {
+    r.width_nm() as f64 * r.height_nm() as f64
+}
+
+/// The smallest rect holding both.
+fn rect_union(a: Rect, b: Rect) -> Rect {
+    Rect::new(
+        Point::new(a.min.x_nm.min(b.min.x_nm), a.min.y_nm.min(b.min.y_nm)),
+        Point::new(a.max.x_nm.max(b.max.x_nm), a.max.y_nm.max(b.max.y_nm)),
+    )
 }
 
 fn mean_point(points: &[Point]) -> Point {
@@ -410,6 +427,11 @@ fn spacing_gaps(board: &Board) -> (i64, i64, i64) {
         ),
         _ => (mm_to_nm(RULE_GAP_MM), 0, mm_to_nm(GROUP_GAP_MM)),
     }
+}
+
+/// The gap (mm) the rules keep between groups on this board.
+pub(crate) fn group_gap_floor_mm(board: &Board) -> f64 {
+    nm_to_mm(spacing_gaps(board).2)
 }
 
 thread_local! {
@@ -688,6 +710,47 @@ pub(crate) fn hug_docked_caps(board: &Board, placement: &mut Placement) {
     }
 }
 
+/// Move each free decoupling and load capacitor back to the pin it serves,
+/// inside the outline the placement already has: the hug the rules end on,
+/// for a later pass that rearranged the groups without regard to pins.
+fn hug_supports(board: &Board, placement: &mut Placement) {
+    let pinned: Vec<bool> = placement
+        .components
+        .iter()
+        .map(|placed| {
+            board.component(placed.id).is_none_or(|component| {
+                component.placement_hint.is_some() || symmetry_pinned(placed.id)
+            })
+        })
+        .collect();
+    let (gap_nm, infl, group_gap_nm) = spacing_gaps(board);
+    let mut state = State {
+        board,
+        reviews: Rc::new(Cell::new(usize::MAX)),
+        placed: placement.components.clone(),
+        geometry: courtyard_geometries(board, &placement.components),
+        pinned: pinned.clone(),
+        anchored: pinned,
+        outline: placement.board_outline,
+        keep_clean: false,
+        known: Vec::new(),
+        gap_nm,
+        infl,
+        group_gap_nm,
+        usb_only: false,
+        rim: rim_nm(board, &placement.components, true),
+        reserved: Vec::new(),
+        spread_keep: Vec::new(),
+    };
+    if state.group_members().is_empty() || state.min_group_gap() < state.group_gap_nm {
+        return;
+    }
+    for _ in 0..HUG_ROUNDS {
+        state.guarded(State::hug);
+    }
+    placement.components = state.placed;
+}
+
 /// Pull the edge connectors in with the outline once the arrangement is final.
 /// Runs after the placement is chosen, so it cannot change which candidate wins.
 /// Fold the groups, then settle the edges. The fold is a candidate: it is
@@ -712,6 +775,9 @@ pub(crate) fn close_edges(board: &Board, placement: &mut Placement, allow_usb_mo
     // dock and the judge's group_gap row decide whether the pack held.
     let candidate_start = std::time::Instant::now();
     settle_edges(board, &mut candidate, false);
+    // The fold packs each block by shape; the hug puts the capacitors back
+    // beside the pins they serve before the judge compares the two.
+    hug_supports(board, &mut candidate);
     crate::stage_trace::record(
         "fold_candidate",
         board,
@@ -2487,8 +2553,23 @@ fn centre_usb(state: &mut State<'_>) {
         for &index in &usbs {
             moving.extend(state.attached_frame(index).unwrap_or_default());
         }
-        for index in moving {
-            state.shift(index, dx, dy);
+        // Centring may not close the group gap: the group stops at the last
+        // grid step that keeps it, short of the middle if it must.
+        let keep = state.review_group_gap().min(state.group_gap_nm);
+        let grid = mm_to_nm(GRID_MM);
+        let (mut sx, mut sy) = (dx, dy);
+        loop {
+            for &index in &moving {
+                state.shift(index, sx, sy);
+            }
+            if state.review_group_gap() >= keep || (sx == 0 && sy == 0) {
+                break;
+            }
+            for &index in &moving {
+                state.shift(index, -sx, -sy);
+            }
+            sx -= sx.signum() * grid.min(sx.abs());
+            sy -= sy.signum() * grid.min(sy.abs());
         }
     }
 }
@@ -3112,11 +3193,23 @@ impl State<'_> {
         };
         let pads = crate::build_pad_offset_lookup(self.board);
         let free = self.free_parts();
+        let groups = self.group_members();
         let (grid, window) = (mm_to_nm(GRID_MM), mm_to_nm(HUG_WINDOW_MM));
         for (m, pin, anchor, anchor_pin) in self.supports() {
             if !free.contains(&m) {
                 continue;
             }
+            // The rest of the part's group, and how loose the group may end:
+            // the limit, or where it already is when the packing left it looser.
+            let group = groups
+                .values()
+                .find(|members| members.len() > 1 && members.contains(&m));
+            let spread = group.map(|members| {
+                let rest: Vec<usize> = members.iter().copied().filter(|&i| i != m).collect();
+                let parts: f64 = members.iter().map(|&i| rect_area(self.rect(i))).sum();
+                let allowed = (rect_area(self.bounds(members)) / parts).max(GROUP_SPREAD_LIMIT);
+                (self.bounds(&rest), parts * allowed)
+            });
             let target = self.pad_at(&pads, anchor, anchor_pin);
             let offset = pads.lookup(self.placed[m].id, pin).unwrap_or((0, 0));
             let dist = |s: &Self, centre: Point| {
@@ -3148,7 +3241,10 @@ impl State<'_> {
                         Point::new(rect.min.x_nm + dx, rect.min.y_nm + dy),
                         Point::new(rect.max.x_nm + dx, rect.max.y_nm + dy),
                     );
+                    let compact = spread
+                        .is_none_or(|(rest, most)| rect_area(rect_union(rest, moved)) <= most);
                     if d + grid / 2 < now
+                        && compact
                         && others.iter().all(|o| rect_gap(moved, *o) >= self.gap_nm)
                     {
                         spots.push((d, spot));

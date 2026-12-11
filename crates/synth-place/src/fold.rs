@@ -108,6 +108,9 @@ struct Piece {
     hint_hard: bool,
     pins: usize,
     group: Option<String>,
+    /// For a crystal's load capacitor, the slot of the crystal it serves: it
+    /// belongs beside the crystal, not beside the chip the crystal feeds.
+    serves: Option<usize>,
 }
 
 impl Piece {
@@ -171,6 +174,9 @@ struct Unit {
     /// The wall is fixed — by a hard hint, or because the group's connectors
     /// need several rows — so the descent may not move this unit's wall.
     fixed_wall: bool,
+    /// A free block's main chip centre in its local frame: the block is
+    /// seated so that chip lands as near the board's middle as there is room.
+    chip: Option<(i64, i64)>,
 }
 
 /// A mounting hole and the input corner it held.
@@ -200,8 +206,10 @@ struct Layout {
     w: i64,
     h: i64,
     walled: Vec<(usize, Rect)>,
-    /// `(unit, rect, quarter turn)`; the turn packs a tall block sideways.
-    free: Vec<(usize, Rect, u8)>,
+    /// `(unit, rect, quarter turn, half)`; the turn packs a tall block
+    /// sideways, and `half == 3` turns the block (and each part) half round,
+    /// which brings its main chip toward the middle.
+    free: Vec<(usize, Rect, u8, u8)>,
     /// Which walls a connector row sits on; those sides export flush.
     sides: [bool; 4],
 }
@@ -223,6 +231,16 @@ struct Scene<'a> {
 pub(crate) fn fold_groups_pack(board: &Board, placement: &mut Placement) -> bool {
     // A declared outline is a contract; the scan sizes an auto-fitted board.
     if board.outline.is_some() {
+        return false;
+    }
+    // A region hint names where its part sits, and the rules keep it there;
+    // repacking its group would carry it off. Leave such a board as it is.
+    if board.components.iter().any(|component| {
+        component
+            .placement_hint
+            .as_ref()
+            .is_some_and(|hint| hint.region.is_some())
+    }) {
         return false;
     }
     let outline = placement.board_outline;
@@ -260,6 +278,23 @@ pub(crate) fn fold_groups_pack(board: &Board, placement: &mut Placement) -> bool
 /// Read the placed parts into the fold's own pieces.
 fn build_pieces(board: &Board, placement: &Placement) -> Option<Vec<Piece>> {
     let mut pieces = Vec::with_capacity(placement.components.len());
+    let slot_of = |id| {
+        placement
+            .components
+            .iter()
+            .position(|placed| placed.id == id)
+    };
+    let load_caps: BTreeMap<usize, usize> = synth_ir::recognize_clusters(board)
+        .iter()
+        .filter(|cluster| cluster.kind == synth_ir::ClusterKind::Crystal)
+        .flat_map(|cluster| {
+            cluster
+                .members
+                .iter()
+                .filter(|member| member.role == synth_ir::MemberRole::LoadCap)
+                .filter_map(|member| Some((slot_of(member.component)?, slot_of(cluster.anchor)?)))
+        })
+        .collect();
     for (slot, placed) in placement.components.iter().enumerate() {
         let component = board.component(placed.id)?;
         let rect = sidecar_courtyard_rect(board, component, placed);
@@ -295,6 +330,7 @@ fn build_pieces(board: &Board, placement: &Placement) -> Option<Vec<Piece>> {
                 .is_some_and(|hint| hint.priority == synth_ir::PlacementPriority::Hard),
             pins: component.part.as_ref().map_or(0, |part| part.pins.len()),
             group: component.group.clone(),
+            serves: load_caps.get(&slot).copied(),
         });
     }
     Some(pieces)
@@ -357,6 +393,7 @@ fn make_units(
     outline: Rect,
     options: &BTreeMap<String, char>,
     wall_over: &BTreeMap<String, u8>,
+    export_margin: i64,
 ) -> Option<Vec<Unit>> {
     let part_gap = mm_to_nm(PART_GAP_MM);
     let mut units = Vec::new();
@@ -486,6 +523,7 @@ fn make_units(
                     wall: None,
                     u: fw,
                     v: fh,
+                    chip: main_chip(pieces, &block),
                     local: block
                         .into_iter()
                         .map(|(slot, x, y)| (slot, x, y, 0))
@@ -507,6 +545,7 @@ fn make_units(
                     wall: None,
                     u: fw,
                     v: fh,
+                    chip: main_chip(pieces, &block),
                     local: block
                         .into_iter()
                         .map(|(slot, x, y)| (slot, x, y, 0))
@@ -523,7 +562,9 @@ fn make_units(
 
         // Arrangement A stacks the row under the block; B puts it beside.
         let (wa, ha) = (row_w.max(fw), row_d + part_gap + fh);
-        let (wb, hb) = (fw + part_gap + row_w, fh.max(row_d));
+        // Beside the row only the connectors dock; the block keeps the
+        // perimeter margin from the wall, or the outline grows round it.
+        let (wb, hb) = (fw + part_gap + row_w, (fh + export_margin).max(row_d));
         let has_usb = conns.iter().any(|piece| piece.is_usb());
         let use_a = options.get(name).map_or_else(
             || (has_usb && wa <= wb) || (wa * ha <= wb * hb),
@@ -544,7 +585,7 @@ fn make_units(
             }
         } else {
             for &(slot, x, y) in block.as_deref().unwrap_or(&[]) {
-                local.push((slot, x, hb - fh + y, base_turn));
+                local.push((slot, x, hb - export_margin - fh + y, base_turn));
             }
             let mut x = fw + part_gap;
             for ((piece, &(along, inward)), &turn) in
@@ -565,6 +606,7 @@ fn make_units(
             has_choice: true,
             ab: Some(if use_a { 'A' } else { 'B' }),
             fixed_wall: hinted || split_rows,
+            chip: None,
         });
     }
     Some(units)
@@ -606,6 +648,7 @@ fn wall_row(name: &str, conns: &[&Piece], wall: u8, fixed_wall: bool) -> Unit {
         has_choice: false,
         ab: None,
         fixed_wall,
+        chip: None,
     }
 }
 
@@ -708,7 +751,7 @@ fn order_chip(pieces: &[Piece]) -> Vec<usize> {
         });
         return order;
     }
-    order.sort_by_key(|&index| {
+    let key = |index: usize| {
         let (cx, cy) = pieces[index].centre();
         let mut best = (0_usize, i64::MAX);
         for (position, &chip) in chips.iter().enumerate() {
@@ -722,6 +765,26 @@ fn order_chip(pieces: &[Piece]) -> Vec<usize> {
         let own = usize::from(!chips.contains(&index));
         let cap_first = usize::from(pieces[index].kind != "capacitor");
         (best.0, own, cap_first, best.1, pieces[index].refdes.clone())
+    };
+    // A load capacitor comes right after its crystal, so the shelf seats it
+    // beside the crystal rather than with the chip's own capacitors.
+    order.sort_by_key(|&index| {
+        let crystal = pieces[index]
+            .serves
+            .and_then(|slot| pieces.iter().position(|piece| piece.slot == slot));
+        match crystal {
+            Some(crystal) => {
+                let (chip, own, _, distance, name) = key(crystal);
+                (
+                    chip,
+                    own,
+                    1,
+                    distance,
+                    format!("{name}~{}", pieces[index].refdes),
+                )
+            }
+            None => key(index),
+        }
     });
     order
 }
@@ -1079,7 +1142,7 @@ fn build_layout(
     options: &BTreeMap<String, char>,
     wall_over: &BTreeMap<String, u8>,
 ) -> Option<(Layout, Vec<Unit>)> {
-    let units = make_units(pieces, groups, outline, options, wall_over)?;
+    let units = make_units(pieces, groups, outline, options, wall_over, export_margin)?;
     if units.is_empty() {
         return None;
     }
@@ -1144,8 +1207,26 @@ impl Scene<'_> {
         lo
     }
 
+    /// The exported outline's midpoints for `w x h`, in the layout frame: a
+    /// side with no connector row exports with the perimeter margin, so the
+    /// board's middle is not the frame's when only one side of a pair has one.
+    fn exported_mid(&self, w: i64, h: i64) -> (i64, i64) {
+        let margin = |wall: u8| {
+            if self.wall_units(wall).is_empty() {
+                self.export_margin
+            } else {
+                0
+            }
+        };
+        (
+            (w + margin(RIGHT) - margin(LEFT)) / 2,
+            (h + margin(BOTTOM) - margin(TOP)) / 2,
+        )
+    }
+
     /// Lay the wall rows for `w x h`; `None` when a row does not fit.
     fn wall_layout(&self, w: i64, h: i64) -> Option<Vec<(usize, Rect)>> {
+        let (mid_x, mid_y) = self.exported_mid(w, h);
         let top = self.wall_units(TOP);
         let bottom = self.wall_units(BOTTOM);
         let depth_top = top
@@ -1161,19 +1242,19 @@ impl Scene<'_> {
         let mut rows: Vec<(usize, Rect)> = Vec::new();
 
         let lo = (depth_top + self.block_gap).max(self.margins.top);
-        if !self.add_row(&mut rows, LEFT, lo, h - self.margins.bottom, h / 2, w, h) {
+        if !self.add_row(&mut rows, LEFT, lo, h - self.margins.bottom, mid_y, w, h) {
             return None;
         }
-        if !self.add_row(&mut rows, RIGHT, lo, h - self.margins.bottom, h / 2, w, h) {
+        if !self.add_row(&mut rows, RIGHT, lo, h - self.margins.bottom, mid_y, w, h) {
             return None;
         }
 
         let (lo, hi) = self.clear_span(&rows, w, 0, depth_top);
-        if !self.add_row(&mut rows, TOP, lo, hi, w / 2, w, h) {
+        if !self.add_row(&mut rows, TOP, lo, hi, mid_x, w, h) {
             return None;
         }
         let (lo, hi) = self.clear_span(&rows, w, h - depth_bottom, h);
-        if !self.add_row(&mut rows, BOTTOM, lo, hi, w / 2, w, h) {
+        if !self.add_row(&mut rows, BOTTOM, lo, hi, mid_x, w, h) {
             return None;
         }
 
@@ -1211,9 +1292,9 @@ impl Scene<'_> {
                     .map_or(0, |&(_, _, y, _)| y);
                 let (cx, cy) = unit_point(wall, rect, unit, lx, ly);
                 let off = if matches!(wall, TOP | BOTTOM) {
-                    (cx - w / 2).abs()
+                    (cx - mid_x).abs()
                 } else {
-                    (cy - h / 2).abs()
+                    (cy - mid_y).abs()
                 };
                 if off > mm_to_nm(USB_CENTRE_MM) {
                     return None;
@@ -1328,13 +1409,31 @@ impl Scene<'_> {
             .filter(|(_, unit)| unit.wall.is_none())
             .map(|(index, _)| index)
             .collect();
-        let free = self.pack_free(&free_units, &obstacles, w, h)?;
         let mut sides = [false; 4];
         for &(index, _) in &walled {
             if let Some(wall) = self.units[index].wall {
                 sides[wall as usize] = true;
             }
         }
+        // A side with a connector row exports flush, so there the frame is the
+        // board edge itself: an interior block keeps the perimeter margin from
+        // it, or the outline grows past the connector to make room.
+        let inset = |wall: u8| {
+            if sides[wall as usize] {
+                self.export_margin
+            } else {
+                0
+            }
+        };
+        let room = Rect::new(
+            Point::new(inset(LEFT), inset(TOP)),
+            Point::new(w - inset(RIGHT), h - inset(BOTTOM)),
+        );
+        // Seat the chip-bearing blocks toward the middle; when that leaves no
+        // room for the rest, the plain first fit decides whether `w x h` fits.
+        let free = self
+            .pack_free(&free_units, &obstacles, room, true)
+            .or_else(|| self.pack_free(&free_units, &obstacles, room, false))?;
         Some(Layout {
             w,
             h,
@@ -1349,9 +1448,13 @@ impl Scene<'_> {
         &self,
         free: &[usize],
         obstacles: &[Rect],
-        w: i64,
-        h: i64,
-    ) -> Option<Vec<(usize, Rect, u8)>> {
+        room: Rect,
+        centred: bool,
+    ) -> Option<Vec<(usize, Rect, u8, u8)>> {
+        let middle = (
+            i64::midpoint(room.min.x_nm, room.max.x_nm),
+            i64::midpoint(room.min.y_nm, room.max.y_nm),
+        );
         let mut order = free.to_vec();
         order.sort_by(|&a, &b| {
             let (ua, ub) = (&self.units[a], &self.units[b]);
@@ -1371,21 +1474,46 @@ impl Scene<'_> {
             };
             let mut xs: BTreeSet<i64> = BTreeSet::new();
             let mut ys: BTreeSet<i64> = BTreeSet::new();
-            xs.insert(0);
-            ys.insert(0);
+            xs.insert(room.min.x_nm);
+            ys.insert(room.min.y_nm);
             for rect in &occupied {
                 xs.insert(rect.max.x_nm + self.block_gap);
                 xs.insert(rect.min.x_nm - self.block_gap - bw);
                 ys.insert(rect.max.y_nm + self.block_gap);
                 ys.insert(rect.min.y_nm - self.block_gap - bh);
             }
-            let mut chosen = None;
+            // The chip's offset in the block as it will be turned, for each
+            // mirror of the block.
+            let chips: Vec<(u8, (i64, i64))> =
+                unit.chip
+                    .filter(|_| centred)
+                    .map_or_else(Vec::new, |(lx, ly)| {
+                        // Only the half turn is rigid: every part turns with the
+                        // block, so each pin keeps the neighbour it faces.
+                        [0_u8, 3]
+                            .into_iter()
+                            .map(|mirror| {
+                                let lx = if mirror & 1 == 1 { unit.u - lx } else { lx };
+                                let ly = if mirror & 2 == 2 { unit.v - ly } else { ly };
+                                (
+                                    mirror,
+                                    if turn == 1 {
+                                        (ly, unit.u - lx)
+                                    } else {
+                                        (lx, ly)
+                                    },
+                                )
+                            })
+                            .collect()
+                    });
+            let mut chosen: Option<(i64, i64, u8)> = None;
+            let mut nearest = i64::MAX;
             'place: for &y in &ys {
-                if y < 0 || y + bh > h {
+                if y < room.min.y_nm || y + bh > room.max.y_nm {
                     continue;
                 }
                 for &x in &xs {
-                    if x < 0 || x + bw > w {
+                    if x < room.min.x_nm || x + bw > room.max.x_nm {
                         continue;
                     }
                     let rect = Rect::new(Point::new(x, y), Point::new(x + bw, y + bh));
@@ -1393,14 +1521,24 @@ impl Scene<'_> {
                         .iter()
                         .all(|other| rect_gap(rect, *other) >= self.block_gap)
                     {
-                        chosen = Some((x, y));
-                        break 'place;
+                        if chips.is_empty() {
+                            chosen = Some((x, y, 0));
+                            break 'place;
+                        }
+                        for &(mirror, (cx, cy)) in &chips {
+                            // Chebyshev: the worse axis decides how central.
+                            let off = (x + cx - middle.0).abs().max((y + cy - middle.1).abs());
+                            if off < nearest {
+                                nearest = off;
+                                chosen = Some((x, y, mirror));
+                            }
+                        }
                     }
                 }
             }
-            let (x, y) = chosen?;
+            let (x, y, mirror) = chosen?;
             let rect = Rect::new(Point::new(x, y), Point::new(x + bw, y + bh));
-            placed.push((index, rect, turn));
+            placed.push((index, rect, turn, mirror));
             occupied.push(rect);
         }
         Some(placed)
@@ -1569,15 +1707,28 @@ fn apply_layout(
             set_piece(placement, pieces, slot, x, y, turn);
         }
     }
-    for &(index, rect, turn) in &layout.free {
+    for &(index, rect, turn, mirror) in &layout.free {
         let unit = &units[index];
         for &(slot, lx, ly, _) in &unit.local {
+            let half = mirror == 3;
+            let (lx, ly) = if half {
+                (unit.u - lx, unit.v - ly)
+            } else {
+                (lx, ly)
+            };
             let (x, y) = if turn == 1 {
                 (rect.min.x_nm + ly, rect.min.y_nm + unit.u - lx)
             } else {
                 (rect.min.x_nm + lx, rect.min.y_nm + ly)
             };
-            set_piece(placement, pieces, slot, x, y, turn);
+            set_piece(
+                placement,
+                pieces,
+                slot,
+                x,
+                y,
+                if half { turn + 2 } else { turn },
+            );
         }
     }
     for hole in holes {
@@ -1585,6 +1736,15 @@ fn apply_layout(
         placement.components[hole.slot].center = Point::new(x0 + hole.hw / 2, y0 + hole.hh / 2);
     }
     placement.board_outline = Rect::new(Point::new(0, 0), Point::new(layout.w, layout.h));
+}
+
+/// The local centre of a block's main chip: the major IC with the most pins.
+fn main_chip(pieces: &[Piece], block: &[(usize, i64, i64)]) -> Option<(i64, i64)> {
+    block
+        .iter()
+        .filter(|&&(slot, _, _)| pieces[slot].pins >= MAJOR_IC_PINS)
+        .max_by_key(|&&(slot, _, _)| (pieces[slot].pins, std::cmp::Reverse(slot)))
+        .map(|&(_, x, y)| (x, y))
 }
 
 /// Put a part's courtyard centre at `(x, y)`, turned `turn` quarters further.
@@ -1659,7 +1819,8 @@ fn aligned_passives(pieces: &[Piece], folded: &Folded) -> i64 {
 
 fn ring_count(pieces: &[Piece], folded: &Folded) -> i64 {
     let mut chips: Vec<Rect> = Vec::new();
-    let mut caps: Vec<Rect> = Vec::new();
+    let mut caps: Vec<(Rect, Option<usize>)> = Vec::new();
+    let mut placed: BTreeMap<usize, Rect> = BTreeMap::new();
     for slot in &folded.slots {
         let piece = pieces
             .iter()
@@ -1669,10 +1830,11 @@ fn ring_count(pieces: &[Piece], folded: &Folded) -> i64 {
             Point::new(slot.x, slot.y),
             Point::new(slot.x + piece.width(), slot.y + piece.height()),
         );
+        placed.insert(piece.slot, rect);
         if CHIP_KINDS.contains(&piece.kind.as_str()) {
             chips.push(rect);
         } else if piece.kind == "capacitor" {
-            caps.push(rect);
+            caps.push((rect, piece.serves));
         }
     }
     if chips.is_empty() {
@@ -1680,7 +1842,12 @@ fn ring_count(pieces: &[Piece], folded: &Folded) -> i64 {
     }
     let limit = mm_to_nm(RING_MM);
     caps.iter()
-        .filter(|rect| chips.iter().any(|chip| rect_gap(**rect, *chip) <= limit))
+        .filter(
+            |(rect, serves)| match serves.and_then(|slot| placed.get(&slot)) {
+                Some(crystal) => rect_gap(*rect, *crystal) <= limit,
+                None => chips.iter().any(|chip| rect_gap(*rect, *chip) <= limit),
+            },
+        )
         .count() as i64
 }
 
@@ -1760,11 +1927,18 @@ struct Rows {
     ring: Option<f64>,
     group_gap: Option<f64>,
     group_failures: usize,
+    /// The gap (mm) this board keeps between groups: the judge's limit, or
+    /// more under a declared spacing.
+    group_gap_floor: f64,
+    /// How far the board's headers stray from one row, and how many are
+    /// turned across it: a fold may pack the groups, not break the row.
+    header_spread: Option<f64>,
+    header_crossed: usize,
     overlaps: usize,
 }
 
 impl Rows {
-    fn of(report: &PlacementJudgement) -> Self {
+    fn of(report: &PlacementJudgement, group_gap_floor: f64) -> Self {
         let metric = |key: &str| report.metrics.iter().find(|row| row.key == key);
         let measured = |key: &str| metric(key).map(|row| row.measured);
         let failures = |key: &str| metric(key).map_or(0, |row| row.failures);
@@ -1778,6 +1952,9 @@ impl Rows {
             ring: measured("ring"),
             group_gap: measured("group_gap"),
             group_failures: failures("group_gap"),
+            group_gap_floor,
+            header_spread: measured("header_alignment"),
+            header_crossed: failures("header_parallel"),
             overlaps: failures("overlaps"),
         }
     }
@@ -1818,10 +1995,22 @@ fn metrics_not_worse(before: &Rows, after: &Rows, allow_usb_move: bool) -> bool 
         && after.dock_failures <= before.dock_failures
         && aligned_ok
         && !went_down(after.ring, before.ring)
-        && !went_down(after.group_gap, before.group_gap)
+        && (group_gap_kept(after) || !went_down(after.group_gap, before.group_gap))
         && after.group_failures <= before.group_failures
+        && !went_up(after.header_spread, before.header_spread)
+        && after.header_crossed <= before.header_crossed
         && after.overlaps == 0
         && after.overlaps <= before.overlaps
+}
+
+/// Every pair of groups keeps the gap this board asks for. The gap is a rule,
+/// not a score: room past it is not worth a bigger board, so a pack that
+/// closes the groups up to the gap is not worse for it.
+fn group_gap_kept(rows: &Rows) -> bool {
+    rows.group_failures == 0
+        && rows
+            .group_gap
+            .is_some_and(|gap| gap >= rows.group_gap_floor - 1e-6)
 }
 
 /// `after` fell below `before` beyond tolerance (a regression where higher is
@@ -1865,8 +2054,9 @@ pub(crate) fn fold_is_better(
         return false;
     }
     let judge_start = std::time::Instant::now();
-    let before_rows = Rows::of(&judge(board, &before));
-    let after_rows = Rows::of(&judge(board, after));
+    let floor = crate::default_rules::group_gap_floor_mm(board);
+    let before_rows = Rows::of(&judge(board, &before), floor);
+    let after_rows = Rows::of(&judge(board, after), floor);
     let better = judged_better(&before_rows, &after_rows, allow_usb_move);
     crate::stage_trace::record_time("fold_judge", judge_start.elapsed());
     better
@@ -1927,6 +2117,7 @@ mod tests {
             hint_hard: false,
             pins: if kind == "mcu" { 24 } else { 2 },
             group: Some("G".to_string()),
+            serves: None,
         }
     }
 
@@ -1942,6 +2133,7 @@ mod tests {
             has_choice: false,
             ab: None,
             fixed_wall: false,
+            chip: None,
         }
     }
 
@@ -1994,10 +2186,10 @@ mod tests {
             export_margin: mm_to_nm(1.25),
         };
         let spots = scene
-            .pack_free(&[0, 1, 2], &[], mm_to_nm(60.0), mm_to_nm(60.0))
+            .pack_free(&[0, 1, 2], &[], rect(0.0, 0.0, 60.0, 60.0), false)
             .expect("packs");
-        for (index, &(_, a, _)) in spots.iter().enumerate() {
-            for &(_, b, _) in spots.iter().skip(index + 1) {
+        for (index, &(_, a, _, _)) in spots.iter().enumerate() {
+            for &(_, b, _, _) in spots.iter().skip(index + 1) {
                 assert!(
                     rect_gap(a, b) >= mm_to_nm(BLOCK_GAP_MM),
                     "blocks {index} are {} mm apart",
@@ -2053,6 +2245,7 @@ mod tests {
                 rect(0.0, 0.0, 60.0, 60.0),
                 &options,
                 &wall_over,
+                0,
             )
             .expect("one row per wall");
             assert_eq!(units.len(), 1, "wall {wall}");
@@ -2129,6 +2322,7 @@ mod tests {
                 rect(0.0, 0.0, 60.0, 60.0),
                 &BTreeMap::new(),
                 &BTreeMap::new(),
+                0,
             )
             .is_none(),
             "a group with two hinted edges has no single row"
@@ -2148,6 +2342,7 @@ mod tests {
             rect(0.0, 0.0, 60.0, 60.0),
             &BTreeMap::new(),
             &BTreeMap::new(),
+            0,
         )
         .expect("units");
         assert!(
@@ -2161,6 +2356,7 @@ mod tests {
             rect(0.0, 0.0, 60.0, 60.0),
             &BTreeMap::new(),
             &BTreeMap::new(),
+            0,
         )
         .expect("units");
         assert!(units[0].fixed_wall, "a hard hint fixes the wall");
@@ -2185,6 +2381,7 @@ mod tests {
             rect(0.0, 0.0, 60.0, 60.0),
             &BTreeMap::new(),
             &BTreeMap::new(),
+            0,
         )
         .expect("USB jacks have no conflicting hint");
         assert_eq!(units.len(), 2, "each USB connector gets its own row");
@@ -2216,6 +2413,7 @@ mod tests {
             rect(0.0, 0.0, 60.0, 60.0),
             &BTreeMap::new(),
             &BTreeMap::new(),
+            0,
         )
         .expect("units");
         assert_eq!(units.len(), 1);
@@ -2242,6 +2440,7 @@ mod tests {
             rect(0.0, 0.0, 60.0, 30.0),
             &BTreeMap::new(),
             &BTreeMap::new(),
+            0,
         )
         .expect("units");
         assert_eq!(units.len(), 1, "both headers share the bottom row");
@@ -2330,6 +2529,7 @@ mod tests {
             rect(0.0, 0.0, 60.0, 60.0),
             &BTreeMap::new(),
             &BTreeMap::new(),
+            0,
         )
         .expect("units");
         let unit = &units[0];
@@ -2366,6 +2566,9 @@ mod tests {
             ring: Some(0.9),
             group_gap: Some(2.5),
             group_failures: 0,
+            group_gap_floor: 2.0,
+            header_spread: Some(0.0),
+            header_crossed: 0,
             overlaps: 0,
         };
         let mut after = Rows {
@@ -2378,6 +2581,9 @@ mod tests {
             ring: Some(0.9),
             group_gap: Some(2.5),
             group_failures: 0,
+            group_gap_floor: 2.0,
+            header_spread: Some(0.0),
+            header_crossed: 0,
             overlaps: 0,
         };
         assert!(judged_better(&before, &after, true));
@@ -2387,6 +2593,26 @@ mod tests {
             "a lower ring must reject"
         );
         after.ring = Some(0.9);
+        after.group_gap = Some(2.0);
+        assert!(
+            judged_better(&before, &after, false),
+            "groups closed up to the gap they keep are not worse"
+        );
+        after.group_gap_floor = 4.0;
+        before.group_gap_floor = 4.0;
+        assert!(
+            !judged_better(&before, &after, false),
+            "groups closed past a declared spacing must reject"
+        );
+        after.group_gap_floor = 2.0;
+        before.group_gap_floor = 2.0;
+        after.group_gap = Some(2.5);
+        after.header_spread = Some(1.2);
+        assert!(
+            !judged_better(&before, &after, false),
+            "a header pulled out of its row must reject"
+        );
+        after.header_spread = Some(0.0);
         after.area = 4_000.0;
         assert!(
             !judged_better(&before, &after, true),
