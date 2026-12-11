@@ -54,6 +54,19 @@ board "ble_node" {
     color "#cc0000"
   }
 
+  netclass "P33" {
+    trace_width 0.4mm
+    clearance 0.2mm
+    voltage 3.3v
+    color "#e69f00"
+  }
+
+  netclass "GNDC" {
+    trace_width 0.4mm
+    clearance 0.2mm
+    color "#000000"
+  }
+
   // P0.18/nRESET (AC13) is an inner-row aQFN ball boxed in by the outer row
   // (0.25 mm pads at 0.5 mm pitch): it leaves through a via at the ball, so
   // its class takes the filled-via process's smallest via instead of the
@@ -353,16 +366,16 @@ board "ble_node" {
   connect U1.reset -> J_SWD.p5
 
   // ---- Power Rail Declaration -------------------------------------------
-  power "+3V3" 3.3v {
+  power "+3V3" 3.3v class "P33" {
     U_LDO.vout
     U2.vdd
   }
 
-  power "VDD_NRF" 3.3v {
+  power "VDD_NRF" 3.3v class "P33" {
     U1.vdd
   }
 
-  power "GND" 0v {
+  power "GND" 0v class "GNDC" {
     U_LDO.gnd
     U1.vss
     U2.gnd_1

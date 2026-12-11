@@ -6,3 +6,227 @@
   (condition "A.Pad_Type == 'NPTH, mechanical'"))
 (rule "manufacturer copper to hole"
   (constraint hole_clearance (min 0.2mm)))
+(rule "voltage +3V3 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName != '+3V3' && B.NetName != '+5V_PROT' && B.NetName != '3V3_REF' && B.NetName != 'GND' && B.NetName != 'REF_D' && B.NetName != 'VIN_5V_FUSED' && B.NetName != 'VIN_5V_RAW'"))
+(rule "voltage +3V3 to +5V_PROT clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == '+5V_PROT'"))
+(rule "voltage +3V3 to 3V3_REF clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == '3V3_REF'"))
+(rule "voltage +3V3 to GND clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'GND'"))
+(rule "voltage +3V3 to REF_D clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'REF_D'"))
+(rule "voltage +3V3 to VIN_5V_FUSED clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'VIN_5V_FUSED'"))
+(rule "voltage +3V3 to VIN_5V_RAW clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'VIN_5V_RAW'"))
+(rule "voltage +3V3 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName != '+3V3' && B.NetName != '+5V_PROT' && B.NetName != '3V3_REF' && B.NetName != 'GND' && B.NetName != 'REF_D' && B.NetName != 'VIN_5V_FUSED' && B.NetName != 'VIN_5V_RAW'"))
+(rule "voltage +3V3 to +5V_PROT clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == '+5V_PROT'"))
+(rule "voltage +3V3 to 3V3_REF clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == '3V3_REF'"))
+(rule "voltage +3V3 to GND clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'GND'"))
+(rule "voltage +3V3 to REF_D clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'REF_D'"))
+(rule "voltage +3V3 to VIN_5V_FUSED clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'VIN_5V_FUSED'"))
+(rule "voltage +3V3 to VIN_5V_RAW clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'VIN_5V_RAW'"))
+(rule "voltage +5V_PROT clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+5V_PROT' && B.NetName != '+3V3' && B.NetName != '+5V_PROT' && B.NetName != '3V3_REF' && B.NetName != 'GND' && B.NetName != 'REF_D' && B.NetName != 'VIN_5V_FUSED' && B.NetName != 'VIN_5V_RAW'"))
+(rule "voltage +5V_PROT to 3V3_REF clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+5V_PROT' && B.NetName == '3V3_REF'"))
+(rule "voltage +5V_PROT to GND clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+5V_PROT' && B.NetName == 'GND'"))
+(rule "voltage +5V_PROT to REF_D clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+5V_PROT' && B.NetName == 'REF_D'"))
+(rule "voltage +5V_PROT to VIN_5V_FUSED clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+5V_PROT' && B.NetName == 'VIN_5V_FUSED'"))
+(rule "voltage +5V_PROT to VIN_5V_RAW clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+5V_PROT' && B.NetName == 'VIN_5V_RAW'"))
+(rule "voltage +5V_PROT clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+5V_PROT' && B.NetName != '+3V3' && B.NetName != '+5V_PROT' && B.NetName != '3V3_REF' && B.NetName != 'GND' && B.NetName != 'REF_D' && B.NetName != 'VIN_5V_FUSED' && B.NetName != 'VIN_5V_RAW'"))
+(rule "voltage +5V_PROT to 3V3_REF clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+5V_PROT' && B.NetName == '3V3_REF'"))
+(rule "voltage +5V_PROT to GND clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+5V_PROT' && B.NetName == 'GND'"))
+(rule "voltage +5V_PROT to REF_D clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+5V_PROT' && B.NetName == 'REF_D'"))
+(rule "voltage +5V_PROT to VIN_5V_FUSED clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+5V_PROT' && B.NetName == 'VIN_5V_FUSED'"))
+(rule "voltage +5V_PROT to VIN_5V_RAW clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+5V_PROT' && B.NetName == 'VIN_5V_RAW'"))
+(rule "voltage 3V3_REF clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '3V3_REF' && B.NetName != '+3V3' && B.NetName != '+5V_PROT' && B.NetName != '3V3_REF' && B.NetName != 'GND' && B.NetName != 'REF_D' && B.NetName != 'VIN_5V_FUSED' && B.NetName != 'VIN_5V_RAW'"))
+(rule "voltage 3V3_REF to GND clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '3V3_REF' && B.NetName == 'GND'"))
+(rule "voltage 3V3_REF to REF_D clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '3V3_REF' && B.NetName == 'REF_D'"))
+(rule "voltage 3V3_REF to VIN_5V_FUSED clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '3V3_REF' && B.NetName == 'VIN_5V_FUSED'"))
+(rule "voltage 3V3_REF to VIN_5V_RAW clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '3V3_REF' && B.NetName == 'VIN_5V_RAW'"))
+(rule "voltage 3V3_REF clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '3V3_REF' && B.NetName != '+3V3' && B.NetName != '+5V_PROT' && B.NetName != '3V3_REF' && B.NetName != 'GND' && B.NetName != 'REF_D' && B.NetName != 'VIN_5V_FUSED' && B.NetName != 'VIN_5V_RAW'"))
+(rule "voltage 3V3_REF to GND clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '3V3_REF' && B.NetName == 'GND'"))
+(rule "voltage 3V3_REF to REF_D clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '3V3_REF' && B.NetName == 'REF_D'"))
+(rule "voltage 3V3_REF to VIN_5V_FUSED clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '3V3_REF' && B.NetName == 'VIN_5V_FUSED'"))
+(rule "voltage 3V3_REF to VIN_5V_RAW clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '3V3_REF' && B.NetName == 'VIN_5V_RAW'"))
+(rule "voltage GND clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName != '+3V3' && B.NetName != '+5V_PROT' && B.NetName != '3V3_REF' && B.NetName != 'GND' && B.NetName != 'REF_D' && B.NetName != 'VIN_5V_FUSED' && B.NetName != 'VIN_5V_RAW'"))
+(rule "voltage GND to REF_D clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'REF_D'"))
+(rule "voltage GND to VIN_5V_FUSED clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'VIN_5V_FUSED'"))
+(rule "voltage GND to VIN_5V_RAW clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'VIN_5V_RAW'"))
+(rule "voltage GND clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName != '+3V3' && B.NetName != '+5V_PROT' && B.NetName != '3V3_REF' && B.NetName != 'GND' && B.NetName != 'REF_D' && B.NetName != 'VIN_5V_FUSED' && B.NetName != 'VIN_5V_RAW'"))
+(rule "voltage GND to REF_D clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'REF_D'"))
+(rule "voltage GND to VIN_5V_FUSED clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'VIN_5V_FUSED'"))
+(rule "voltage GND to VIN_5V_RAW clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'VIN_5V_RAW'"))
+(rule "voltage REF_D clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'REF_D' && B.NetName != '+3V3' && B.NetName != '+5V_PROT' && B.NetName != '3V3_REF' && B.NetName != 'GND' && B.NetName != 'REF_D' && B.NetName != 'VIN_5V_FUSED' && B.NetName != 'VIN_5V_RAW'"))
+(rule "voltage REF_D to VIN_5V_FUSED clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'REF_D' && B.NetName == 'VIN_5V_FUSED'"))
+(rule "voltage REF_D to VIN_5V_RAW clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'REF_D' && B.NetName == 'VIN_5V_RAW'"))
+(rule "voltage REF_D clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'REF_D' && B.NetName != '+3V3' && B.NetName != '+5V_PROT' && B.NetName != '3V3_REF' && B.NetName != 'GND' && B.NetName != 'REF_D' && B.NetName != 'VIN_5V_FUSED' && B.NetName != 'VIN_5V_RAW'"))
+(rule "voltage REF_D to VIN_5V_FUSED clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'REF_D' && B.NetName == 'VIN_5V_FUSED'"))
+(rule "voltage REF_D to VIN_5V_RAW clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'REF_D' && B.NetName == 'VIN_5V_RAW'"))
+(rule "voltage VIN_5V_FUSED clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'VIN_5V_FUSED' && B.NetName != '+3V3' && B.NetName != '+5V_PROT' && B.NetName != '3V3_REF' && B.NetName != 'GND' && B.NetName != 'REF_D' && B.NetName != 'VIN_5V_FUSED' && B.NetName != 'VIN_5V_RAW'"))
+(rule "voltage VIN_5V_FUSED to VIN_5V_RAW clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'VIN_5V_FUSED' && B.NetName == 'VIN_5V_RAW'"))
+(rule "voltage VIN_5V_FUSED clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'VIN_5V_FUSED' && B.NetName != '+3V3' && B.NetName != '+5V_PROT' && B.NetName != '3V3_REF' && B.NetName != 'GND' && B.NetName != 'REF_D' && B.NetName != 'VIN_5V_FUSED' && B.NetName != 'VIN_5V_RAW'"))
+(rule "voltage VIN_5V_FUSED to VIN_5V_RAW clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'VIN_5V_FUSED' && B.NetName == 'VIN_5V_RAW'"))
+(rule "voltage VIN_5V_RAW clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'VIN_5V_RAW' && B.NetName != '+3V3' && B.NetName != '+5V_PROT' && B.NetName != '3V3_REF' && B.NetName != 'GND' && B.NetName != 'REF_D' && B.NetName != 'VIN_5V_FUSED' && B.NetName != 'VIN_5V_RAW'"))
+(rule "voltage VIN_5V_RAW clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'VIN_5V_RAW' && B.NetName != '+3V3' && B.NetName != '+5V_PROT' && B.NetName != '3V3_REF' && B.NetName != 'GND' && B.NetName != 'REF_D' && B.NetName != 'VIN_5V_FUSED' && B.NetName != 'VIN_5V_RAW'"))

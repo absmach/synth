@@ -6,6 +6,8 @@
 board "ice40_bga_node" {
   layers 6
   manufacturer "jlc-advanced"
+  revision "A"
+  company "Synth QualiBoard"
   requires via_in_pad
 
   // F.Cu signal, In1 ground, In2 signal, In3 signal, In4 ground, B.Cu signal
@@ -24,10 +26,10 @@ board "ice40_bga_node" {
   }
 
   // ---- Net classes ---------------------------------------------------------
-  netclass "PWR_5V"   { trace_width 0.4mm  clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow }
-  netclass "PWR_3V3"  { trace_width 0.2mm  clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow plane }
-  netclass "PWR_CORE" { trace_width 0.25mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow }
-  netclass "PWR_PLL"  { trace_width 0.25mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow }
+  netclass "PWR_5V"   { trace_width 0.4mm  clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow current 0.5A voltage 5v }
+  netclass "PWR_3V3"  { trace_width 0.2mm  clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow voltage 3.3v plane }
+  netclass "PWR_CORE" { trace_width 0.32mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow current 1A voltage 1.2v }
+  netclass "PWR_PLL"  { trace_width 0.25mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow voltage 1.2v }
   netclass "GND"      { trace_width 0.2mm  clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow }
   netclass "FPGA_IO"  { trace_width 0.15mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow }
   netclass "STATIC"   { trace_width 0.2mm  clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow }
@@ -36,13 +38,13 @@ board "ice40_bga_node" {
   // ---- Power entry ---------------------------------------------------------
   group "POWER ENTRY" color "#b91c1c" {
     component J1: connector "usb_c_receptacle" { escape { off } placement_hint { edge: left priority: hard } }
-    component R_CC1: resistor "r_generic_0402" value "5.1k" { placement_hint { near: "J1" priority: hard } }
-    component R_CC2: resistor "r_generic_0402" value "5.1k" { placement_hint { near: "J1" priority: hard } }
+    component R_CC1: resistor "r_generic_0402" value "5.1k" tolerance "5%" { placement_hint { near: "J1" priority: hard } }
+    component R_CC2: resistor "r_generic_0402" value "5.1k" tolerance "5%" { placement_hint { near: "J1" priority: hard } }
     component F1: fuse "polyfuse_500ma" { placement_hint { near: "J1" priority: hard } }
     component D1: diode "ptvs6v0s1ur" { placement_hint { near: "F1" priority: hard } }
     component D8: diode "tpd1e10b06" value "TVS" { placement_hint { near: "J1" priority: hard } }
     component D9: diode "tpd1e10b06" value "TVS" { placement_hint { near: "J1" priority: hard } }
-    component C1: capacitor "c_generic_0805" value "10uF" { placement_hint { near: "F1" priority: hard } }
+    component C1: capacitor "c_generic_0805" value "10uF" dielectric "X7R" voltage "25V" { placement_hint { near: "F1" priority: hard } }
     notes "" {
       "USB-C VBUS 5 V max 5.25 V. Order: fuse (0.5 A hold) -> TVS (6.0 V standoff) -> +5V. No reverse-polarity stage: a Type-C receptacle cannot be mated reversed, and one would only add drop ahead of the LDO. D8 and D9 are ESD diodes on the CC lines, with no rail connection."
       "CC1 and CC2 each 5.1k to ground: sink, 5 V only."
@@ -52,10 +54,10 @@ board "ice40_bga_node" {
   // ---- Rails ---------------------------------------------------------------
   group "3V3 LDO" color "#15803d" {
     component U3: regulator "ams1117_3v3" value "AMS1117-3.3"
-    component C2: capacitor "c_generic_0805" value "10uF" { placement_hint { near: "U3.vin" priority: hard } }
-    component C3: capacitor "c_generic_0805" value "10uF" { placement_hint { near: "U3.vin" priority: hard } }
-    component C4: capacitor "c_generic_0805" value "10uF" { placement_hint { near: "U3.vout" priority: hard } }
-    component C5: capacitor "c_generic_0805" value "10uF" { placement_hint { near: "U3.vout" priority: hard } }
+    component C2: capacitor "c_generic_0805" value "10uF" dielectric "X7R" voltage "25V" { placement_hint { near: "U3.vin" priority: hard } }
+    component C3: capacitor "c_generic_0805" value "10uF" dielectric "X7R" voltage "25V" { placement_hint { near: "U3.vin" priority: hard } }
+    component C4: capacitor "c_generic_0805" value "10uF" dielectric "X7R" voltage "25V" { placement_hint { near: "U3.vout" priority: hard } }
+    component C5: capacitor "c_generic_0805" value "10uF" dielectric "X7R" voltage "25V" { placement_hint { near: "U3.vout" priority: hard } }
     notes "" {
       "AMS1117-3.3 from the 5 V rail; two 10 uF in and two 10 uF out per registry."
     }
@@ -63,9 +65,9 @@ board "ice40_bga_node" {
 
   group "1V2 LDO" color "#0e7490" {
     component U4: regulator "tlv70012_ddc" value "TLV70012-1.2"
-    component C6: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U4.vin" priority: hard } }
-    component C7: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U4.vout" priority: hard } }
-    component C8: capacitor "c_generic_0805" value "4.7uF" { placement_hint { near: "U4.vout" priority: hard } }
+    component C6: capacitor "c_generic_0603" value "1uF" dielectric "X7R" voltage "25V" { placement_hint { near: "U4.vin" priority: hard } }
+    component C7: capacitor "c_generic_0603" value "1uF" dielectric "X7R" voltage "25V" { placement_hint { near: "U4.vout" priority: hard } }
+    component C8: capacitor "c_generic_0805" value "4.7uF" dielectric "X7R" voltage "25V" { placement_hint { near: "U4.vout" priority: hard } }
     notes "" {
       "TLV70012 1.2 V core rail from 3V3, EN tied to VIN."
     }
@@ -81,24 +83,24 @@ board "ice40_bga_node" {
 
   group "FPGA CLOCK" color "#6d28d9" {
     component X1: crystal "osc_smd_25mhz" value "25MHz" { placement_hint { near: "U1.iot_197_gbin1" priority: hard } }
-    component C41: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "X1.vcc" priority: hard } }
+    component C41: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "X1.vcc" priority: hard } }
     notes "" {
       "The iCE40HX has no internal oscillator. 25 MHz 3.3 V oscillator on global buffer input GBIN1 (iot_197_gbin1); OE tied high."
     }
   }
 
   group "FPGA DECOUPLING" color "#7c3aed" {
-    component C9: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U1.vcc" priority: hard } }
-    component C10: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U1.vcc_2" priority: hard } }
-    component C11: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U1.vcc_3" priority: hard } }
-    component C12: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U1.vcc_4" priority: hard } }
-    component C13: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U1.vccio_0" priority: hard } }
-    component C14: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U1.vccio_1" priority: hard } }
-    component C15: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U1.vccio_2" priority: hard } }
-    component C16: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U1.vccio_3" priority: hard } }
-    component C17: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U1.vccio_3_2" priority: hard } }
-    component C18: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U1.vcc_spi" priority: hard } }
-    component C19: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U1.vpp_2v5" priority: hard } }
+    component C9: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vcc" priority: hard } }
+    component C10: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vcc_2" priority: hard } }
+    component C11: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vcc_3" priority: hard } }
+    component C12: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vcc_4" priority: hard } }
+    component C13: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vccio_0" priority: hard } }
+    component C14: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vccio_1" priority: hard } }
+    component C15: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vccio_2" priority: hard } }
+    component C16: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vccio_3" priority: hard } }
+    component C17: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vccio_3_2" priority: hard } }
+    component C18: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vcc_spi" priority: hard } }
+    component C19: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vpp_2v5" priority: hard } }
     notes "" {
       "One 100 nF per supply ball: C9-C12 core, C13-C17 bank VCCIO, C18 VCC_SPI, C19 VPP_2V5."
     }
@@ -106,9 +108,9 @@ board "ice40_bga_node" {
 
   group "PLL FILTER" color "#a21caf" {
     component FB1: inductor "ferrite_bead_0603" { placement_hint { near: "C21" priority: hard } }
-    component C20: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U1.vccpll0" priority: hard } }
-    component C21: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U1.vccpll1" priority: hard } }
-    component C22: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "FB1" priority: hard } }
+    component C20: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vccpll0" priority: hard } }
+    component C21: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vccpll1" priority: hard } }
+    component C22: capacitor "c_generic_0603" value "1uF" dielectric "X7R" voltage "25V" { placement_hint { near: "FB1" priority: hard } }
     notes "" {
       "PLL supply: 1.2 V through a ferrite bead, 100 nF at each PLL ball, 1 uF bulk."
     }
@@ -116,8 +118,8 @@ board "ice40_bga_node" {
 
   // ---- Configuration -------------------------------------------------------
   group "CONFIG" color "#be185d" {
-    component R4: resistor "r_generic_0402" value "10k" { placement_hint { near: "U1.cdone" priority: hard } }
-    component R5: resistor "r_generic_0402" value "10k" { placement_hint { near: "U1.creset" priority: hard } }
+    component R4: resistor "r_generic_0402" value "10k" tolerance "5%" { placement_hint { near: "U1.cdone" priority: hard } }
+    component R5: resistor "r_generic_0402" value "10k" tolerance "5%" { placement_hint { near: "U1.creset" priority: hard } }
     notes "" {
       "CDONE and CRESET_B 10k pull-ups to 3V3."
     }
@@ -126,9 +128,9 @@ board "ice40_bga_node" {
   group "SPI FLASH" color "#0072b2" {
     component J2: connector "header_1x6_prog" { placement_hint { edge: bottom priority: hard } }
     component U2: memory "w25q128jvsiq_208mil"
-    component C26: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U2.vcc" priority: hard } }
-    component R19: resistor "r_generic_0402" value "10k" { placement_hint { near: "U2.io2" priority: hard } }
-    component R20: resistor "r_generic_0402" value "10k" { placement_hint { near: "U2.cs" priority: hard } }
+    component C26: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U2.vcc" priority: hard } }
+    component R19: resistor "r_generic_0402" value "10k" tolerance "5%" { placement_hint { near: "U2.io2" priority: hard } }
+    component R20: resistor "r_generic_0402" value "10k" tolerance "5%" { placement_hint { near: "U2.cs" priority: hard } }
     notes "" {
       "Master SPI boot flash. SS_B pull-up keeps it deselected during reset; WP and HOLD pulled high."
     }
