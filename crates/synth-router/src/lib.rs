@@ -1115,9 +1115,10 @@ pub(crate) fn write_json<T: serde::Serialize>(path: &Path, value: &T) -> std::io
 /// checkout without `tools/` reports "unavailable", which is actionable,
 /// instead of an opaque I/O failure.
 pub(crate) fn repo_tool(name: &str) -> Option<PathBuf> {
-    let root = repo_root()?;
-    let candidate = root.join("tools").join(name);
-    candidate.is_file().then_some(candidate)
+    repo_roots()
+        .into_iter()
+        .map(|root| root.join("tools").join(name))
+        .find(|candidate| candidate.is_file())
 }
 
 /// Best-effort repository root.
@@ -1128,24 +1129,47 @@ pub(crate) fn repo_tool(name: &str) -> Option<PathBuf> {
 /// binary built in a checkout and run from anywhere, such as an MCP server
 /// started in an empty workspace).
 pub(crate) fn repo_root() -> Option<PathBuf> {
+    repo_roots().into_iter().next()
+}
+
+/// Candidate repository roots, most specific first.
+///
+/// A root is a directory with `tools/`; the manifest root's grandparent is
+/// included because `CARGO_MANIFEST_DIR` under `cargo run` names a crate, not
+/// the checkout. Callers looking for a specific file must try every root:
+/// `CARGO_MANIFEST_DIR` can name a separate workspace whose own `tools/`
+/// directory does not hold the core helper.
+fn repo_roots() -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    let mut push = |root: PathBuf| {
+        if !roots.contains(&root) {
+            roots.push(root);
+        }
+    };
     if let Ok(manifest) = std::env::var("CARGO_MANIFEST_DIR") {
         let path = PathBuf::from(manifest);
         if path.join("tools").is_dir() {
-            return Some(path);
+            push(path.clone());
         }
         if let Some(up) = path.parent().and_then(Path::parent)
             && up.join("tools").is_dir()
         {
-            return Some(up.to_path_buf());
+            push(up.to_path_buf());
         }
     }
-    std::env::current_dir()
+    if let Some(found) = std::env::current_dir()
         .ok()
         .and_then(|dir| checkout_above(&dir))
-        .or_else(|| {
-            let exe = std::env::current_exe().ok()?;
-            checkout_above(exe.parent()?)
-        })
+    {
+        push(found);
+    }
+    if let Some(found) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| checkout_above(exe.parent()?))
+    {
+        push(found);
+    }
+    roots
 }
 
 /// The nearest ancestor of `start`, itself included, holding both `tools/` and
@@ -1183,6 +1207,77 @@ mod checkout_tests {
         assert_ne!(checkout_above(&root).as_deref(), Some(root.as_path()));
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// `CARGO_MANIFEST_DIR` is set for a `cargo run` process and can point at a
+    /// workspace that has a `tools/` directory but not this crate's helper.
+    /// That root must not hide the core checkout the process runs in; a
+    /// manifest root that does hold the helper still wins.
+    #[test]
+    fn a_manifest_tools_directory_without_the_helper_does_not_hide_the_checkout() {
+        // Edition 2024 makes `set_var` unsafe and the workspace forbids unsafe,
+        // so both variables are set on a child that re-runs this test.
+        if let Some(expected) = std::env::var_os("SYNTH_ROUTER_HELPER_EXPECT") {
+            let helper = repo_tool(crate::kicad_routing_tools::HELPER)
+                .expect("the helper resolves from a candidate root");
+            assert_eq!(
+                helper,
+                PathBuf::from(expected)
+                    .join("tools")
+                    .join(crate::kicad_routing_tools::HELPER)
+            );
+            return;
+        }
+
+        let scratch =
+            std::env::temp_dir().join(format!("synth_helper_roots_{}", std::process::id()));
+        let core = scratch.join("synth");
+        let enterprise = scratch.join("synth-ee");
+        std::fs::create_dir_all(core.join("tools")).expect("core tools");
+        std::fs::create_dir_all(core.join("registry")).expect("core registry");
+        std::fs::write(
+            core.join("tools").join(crate::kicad_routing_tools::HELPER),
+            "# helper\n",
+        )
+        .expect("core helper");
+        std::fs::create_dir_all(enterprise.join("tools")).expect("enterprise tools");
+
+        // An unrelated `tools/` under the manifest root loses to the checkout.
+        run_helper_child(
+            &enterprise,
+            &core,
+            &core,
+            "checkout after an unrelated manifest root",
+        );
+        // A manifest inside the core checkout still wins (the `cargo run` case).
+        run_helper_child(
+            &core.join("crates").join("synth-router"),
+            &enterprise,
+            &core,
+            "manifest grandparent",
+        );
+
+        let _ = std::fs::remove_dir_all(&scratch);
+    }
+
+    fn run_helper_child(manifest: &Path, cwd: &Path, expected_root: &Path, what: &str) {
+        let out = std::process::Command::new(std::env::current_exe().expect("test binary"))
+            .args([
+                "--exact",
+                "checkout_tests::a_manifest_tools_directory_without_the_helper_does_not_hide_the_checkout",
+                "--nocapture",
+            ])
+            .env("SYNTH_ROUTER_HELPER_EXPECT", expected_root)
+            .env("CARGO_MANIFEST_DIR", manifest)
+            .current_dir(cwd)
+            .output()
+            .expect("child test");
+        assert!(
+            out.status.success(),
+            "{what}: {}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
     }
 }
 
