@@ -18,7 +18,9 @@ Three things are checked for each board in `qualification/matrix.toml`:
 
 A negative row (`expect = "fail"`) is a source-gate test: it must fail to
 compile, so it has no board package to check and is reported as skipped
-rather than silently passed over.
+rather than silently passed over. A row whose board lives outside
+`qualification/` (an example or a fixture) is reported as skipped the same
+way.
 """
 
 from __future__ import annotations
@@ -184,6 +186,12 @@ def main() -> int:
         design = row.get("path")
         if not design:
             problems.append(f"{board_id}: the matrix row declares no path")
+            continue
+        # Only boards under qualification/ are board packages. A row for an
+        # example or a fixture (examples/, fixtures/) is a gate test on a
+        # source file and has no package to check.
+        if not design.startswith("qualification/"):
+            skipped.append(f"{board_id} (not a qualification board: {design})")
             continue
         # A negative row must fail at the source gate, so it is a `.synth`
         # file and a rationale, never a board package.

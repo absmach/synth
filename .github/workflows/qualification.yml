@@ -108,7 +108,7 @@ jobs:
 
       - name: Install KiCadRoutingTools
         run: |
-          git clone --depth 1 --branch v0.23.0 \
+          git clone --depth 1 --branch v0.24.2 \
             https://github.com/drandyhaas/KiCadRoutingTools "$RUNNER_TEMP/krt"
           python3 -m pip install --quiet --break-system-packages -r "$RUNNER_TEMP/krt/requirements.txt"
           python3 "$RUNNER_TEMP/krt/build_router.py"
@@ -224,7 +224,7 @@ jobs:
 
       - name: Install KiCadRoutingTools
         run: |
-          git clone --depth 1 --branch v0.23.0 \
+          git clone --depth 1 --branch v0.24.2 \
             https://github.com/drandyhaas/KiCadRoutingTools "$RUNNER_TEMP/krt"
           python3 -m pip install --quiet --break-system-packages -r "$RUNNER_TEMP/krt/requirements.txt"
           python3 "$RUNNER_TEMP/krt/build_router.py"

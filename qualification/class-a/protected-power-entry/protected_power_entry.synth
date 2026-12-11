@@ -121,7 +121,7 @@ board "protected_power_entry" {
     component R21: resistor "r_generic_0603" value "1k"
     component D4: diode "ltst_c190kgkt"
     component R22: resistor "r_generic_0603" value "1k"
-    component D5: diode "ltst_c190kgkt"
+    component D5: diode "led_green_0603"
     component R23: resistor "r_generic_0603" value "470"
     component D6: diode "led_amber_0603"
     component R24: resistor "r_generic_0603" value "3.3k"
