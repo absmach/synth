@@ -74,6 +74,7 @@ pub enum StatementAst {
     Placement(PlacementStmt),
     Stackup(StackupStmt),
     Requires(RequiresStmt),
+    Requirements(RequirementsStmt),
     NoConnect(NoConnectStmt),
     GroundDomain(GroundDomainStmt),
 }
@@ -110,6 +111,7 @@ impl StatementAst {
             StatementAst::Placement(s) => s.span,
             StatementAst::Stackup(s) => s.span,
             StatementAst::Requires(s) => s.span,
+            StatementAst::Requirements(s) => s.span,
             StatementAst::NoConnect(s) => s.span,
             StatementAst::GroundDomain(s) => s.span,
         }
@@ -321,6 +323,80 @@ pub struct ManufacturerStmt {
 pub struct RequiresStmt {
     pub capability: String,
     pub span: Span,
+}
+
+/// What the board must meet (ADR 0003):
+///
+/// ```text
+/// requirements {
+///   supply usb 4.75V to 5.25V
+///   ambient -20C to 70C assumed
+///   size 50mm x 30mm
+///   layers 2
+///   must "ESD protection on the USB data lines"
+/// }
+/// ```
+///
+/// Values are kept as written; lowering converts and checks them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RequirementsStmt {
+    pub items: Vec<RequirementAst>,
+    pub span: Span,
+}
+
+/// One line of a `requirements` block. `assumed` marks a value that was
+/// inferred rather than stated by whoever owns the board.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum RequirementAst {
+    /// `supply <name> <min> [to <max>]`: a power source and its full range.
+    Supply {
+        name: String,
+        min: ValueWithUnit,
+        max: ValueWithUnit,
+        assumed: bool,
+        span: Span,
+    },
+    /// `ambient <min> to <max>`: the operating air temperature.
+    Ambient {
+        min: ValueWithUnit,
+        max: ValueWithUnit,
+        assumed: bool,
+        span: Span,
+    },
+    /// `size <w> x <h>`: the largest board allowed, either way round.
+    Size {
+        width: ValueWithUnit,
+        height: ValueWithUnit,
+        assumed: bool,
+        span: Span,
+    },
+    /// `layers <n>`: the copper layer count the board must use.
+    Layers {
+        count: u32,
+        assumed: bool,
+        span: Span,
+    },
+    /// `must "<text>"`: a requirement Synth cannot express as a number yet.
+    Must {
+        text: String,
+        assumed: bool,
+        span: Span,
+    },
+}
+
+impl RequirementAst {
+    #[must_use]
+    pub fn span(&self) -> Span {
+        match self {
+            Self::Supply { span, .. }
+            | Self::Ambient { span, .. }
+            | Self::Size { span, .. }
+            | Self::Layers { span, .. }
+            | Self::Must { span, .. } => *span,
+        }
+    }
 }
 
 /// Board revision tag, carried into the schematic title block
@@ -941,6 +1017,9 @@ pub enum Unit {
     Pf,
     Nf,
     Uf,
+    // Temperature
+    /// Degrees Celsius (`70C`, `-20C`).
+    C,
 }
 
 /// Returned by `<Unit as FromStr>::from_str` when a unit token is
@@ -977,6 +1056,7 @@ impl std::str::FromStr for Unit {
             "pf" => Unit::Pf,
             "nf" => Unit::Nf,
             "uf" => Unit::Uf,
+            "c" => Unit::C,
             _ => return Err(UnknownUnit),
         })
     }
@@ -999,6 +1079,7 @@ impl Unit {
             Unit::Pf => "pf",
             Unit::Nf => "nf",
             Unit::Uf => "uf",
+            Unit::C => "c",
         }
     }
 }
@@ -1024,6 +1105,7 @@ mod tests {
             Unit::Pf,
             Unit::Nf,
             Unit::Uf,
+            Unit::C,
         ] {
             assert_eq!(Unit::from_str(u.as_str()).unwrap(), u);
         }

@@ -391,6 +391,7 @@ mod tests {
             stackup: None,
             netclasses: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             buses: vec![],
             modules: vec![],
             groups: vec![],

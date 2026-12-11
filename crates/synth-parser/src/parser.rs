@@ -20,8 +20,9 @@ use synth_ast::{
     LayersStmt, LegendsStmt, ManufacturerStmt, ModuleDeclStmt, NetDeclAst, NetclassAttr,
     NetclassStmt, NoConnectStmt, NotesDeclAst, OutlineStmt, ParamDeclAst, PlacementHintAst,
     PlacementHintAttr, PlacementStmt, PortBindingAst, PortDeclAst, PowerDeclAst, ProgramAst,
-    RequiresStmt, RevisionStmt, SchematicOverflowAst, SchematicPaperAst, SchematicStmt, SheetStmt,
-    StackupLayerAst, StackupStmt, StatementAst, UseStmt, ValueWithUnit, VariantDeclStmt, WaiveStmt,
+    RequirementAst, RequirementsStmt, RequiresStmt, RevisionStmt, SchematicOverflowAst,
+    SchematicPaperAst, SchematicStmt, SheetStmt, StackupLayerAst, StackupStmt, StatementAst,
+    UseStmt, ValueWithUnit, VariantDeclStmt, WaiveStmt,
 };
 
 use synth_diagnostics::{
@@ -346,6 +347,11 @@ impl Parser {
                 self.parse_placement().map(StatementAst::Placement)
             }
             TokenKind::KwRequires => self.parse_requires().map(StatementAst::Requires),
+            // Contextual, like `placement`: `requirements` stays usable as a
+            // name elsewhere (ADR 0003).
+            TokenKind::Ident(name) if name == "requirements" => {
+                self.parse_requirements().map(StatementAst::Requirements)
+            }
             TokenKind::Ident(name) if name == "no_connect" => {
                 Some(StatementAst::NoConnect(self.parse_no_connect()))
             }
@@ -359,7 +365,7 @@ impl Parser {
                     self.peek().span,
                     "E-SYNTH-PARSE-011",
                     "expected statement keyword",
-                    "one of: layers, manufacturer, revision, company, legends, labels, schematic, stackup, component, variant, connect, net, power, notes, module, interface, bus, use, bind, diff_pair, netclass, keepout, group, sheet, requires",
+                    "one of: layers, manufacturer, revision, company, legends, labels, schematic, stackup, component, variant, connect, net, power, notes, module, interface, bus, use, bind, diff_pair, netclass, keepout, group, sheet, requires, requirements",
                     self.describe_current(),
                     None,
                 );
@@ -544,6 +550,225 @@ impl Parser {
         Some(RequiresStmt {
             capability,
             span: Span::new(start, end),
+        })
+    }
+
+    /// `requirements { ... }`: what the board must meet (ADR 0003).
+    ///
+    /// A malformed line is reported and skipped up to the next line, so one
+    /// typo does not hide the rest of the block.
+    fn parse_requirements(&mut self) -> Option<RequirementsStmt> {
+        let start = self.peek().span.byte_start;
+        self.bump(); // consume `requirements`
+        if !matches!(self.peek_kind(), TokenKind::LBrace) {
+            self.emit(
+                self.peek().span,
+                "E-SYNTH-PARSE-003",
+                "expected `{` to open requirements body",
+                "`requirements { supply usb 4.75V to 5.25V }`",
+                self.describe_current(),
+                None,
+            );
+            return None;
+        }
+        self.bump();
+        let mut items = Vec::new();
+        loop {
+            self.skip_error_tokens();
+            let entry_start = self.peek().span.byte_start;
+            let entry = match self.peek_kind() {
+                TokenKind::RBrace | TokenKind::Eof => break,
+                TokenKind::Ident(name) if name == "supply" => {
+                    self.bump();
+                    self.parse_requirement_supply(entry_start)
+                }
+                TokenKind::Ident(name) if name == "ambient" => {
+                    self.bump();
+                    self.parse_requirement_ambient(entry_start)
+                }
+                TokenKind::Ident(name) if name == "size" => {
+                    self.bump();
+                    self.parse_requirement_size(entry_start)
+                }
+                TokenKind::KwLayers => {
+                    self.bump();
+                    self.parse_requirement_layers(entry_start)
+                }
+                TokenKind::Ident(name) if name == "must" => {
+                    self.bump();
+                    self.parse_requirement_must(entry_start)
+                }
+                _ => {
+                    self.emit(
+                        self.peek().span,
+                        "E-SYNTH-PARSE-049",
+                        "unknown requirement",
+                        "`supply`, `ambient`, `size`, `layers` or `must`",
+                        self.describe_current(),
+                        None,
+                    );
+                    self.bump();
+                    None
+                }
+            };
+            match entry {
+                Some(item) => items.push(item),
+                None => self.skip_to_requirement(),
+            }
+        }
+        if matches!(self.peek_kind(), TokenKind::RBrace) {
+            self.bump();
+        }
+        let end = self.last_offset();
+        Some(RequirementsStmt {
+            items,
+            span: Span::new(start, end),
+        })
+    }
+
+    /// After a malformed requirement, skip to the next line's keyword or the
+    /// closing brace.
+    fn skip_to_requirement(&mut self) {
+        while !matches!(
+            self.peek_kind(),
+            TokenKind::RBrace | TokenKind::Eof | TokenKind::KwLayers
+        ) && !matches!(
+            self.peek_kind(),
+            TokenKind::Ident(name) if matches!(name.as_str(), "supply" | "ambient" | "size" | "must")
+        ) {
+            self.bump();
+        }
+    }
+
+    /// The optional trailing `assumed` marker.
+    fn eat_assumed(&mut self) -> bool {
+        if matches!(self.peek_kind(), TokenKind::Ident(name) if name == "assumed") {
+            self.bump();
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Report a malformed requirement line.
+    fn requirement_error(&mut self, title: &str, expected: &str) {
+        self.emit(
+            self.peek().span,
+            "E-SYNTH-PARSE-050",
+            title,
+            expected,
+            self.describe_current(),
+            None,
+        );
+    }
+
+    /// `<min> to <max>`, or one value when `single` allows it.
+    fn parse_requirement_range(
+        &mut self,
+        single: bool,
+        example: &str,
+    ) -> Option<(synth_ast::ValueWithUnit, synth_ast::ValueWithUnit)> {
+        let min = self.expect_value()?;
+        if matches!(self.peek_kind(), TokenKind::Ident(name) if name == "to") {
+            self.bump();
+            let max = self.expect_value()?;
+            Some((min, max))
+        } else if single {
+            Some((min.clone(), min))
+        } else {
+            self.requirement_error(
+                "expected `to` between the lowest and highest value",
+                example,
+            );
+            None
+        }
+    }
+
+    fn parse_requirement_supply(&mut self, entry_start: u32) -> Option<RequirementAst> {
+        let name = self.expect_ident(
+            "E-SYNTH-PARSE-050",
+            "expected the supply's name, e.g. `usb` or `battery`",
+        )?;
+        let (min, max) = self.parse_requirement_range(true, "`supply usb 4.75V to 5.25V`")?;
+        let assumed = self.eat_assumed();
+        Some(RequirementAst::Supply {
+            name,
+            min,
+            max,
+            assumed,
+            span: Span::new(entry_start, self.last_offset()),
+        })
+    }
+
+    fn parse_requirement_ambient(&mut self, entry_start: u32) -> Option<RequirementAst> {
+        let (min, max) = self.parse_requirement_range(false, "`ambient -20C to 70C`")?;
+        let assumed = self.eat_assumed();
+        Some(RequirementAst::Ambient {
+            min,
+            max,
+            assumed,
+            span: Span::new(entry_start, self.last_offset()),
+        })
+    }
+
+    fn parse_requirement_size(&mut self, entry_start: u32) -> Option<RequirementAst> {
+        let width = self.expect_value()?;
+        if !matches!(self.peek_kind(), TokenKind::Ident(name) if name == "x") {
+            self.requirement_error(
+                "expected `x` between the largest width and height",
+                "`size 50mm x 30mm`",
+            );
+            return None;
+        }
+        self.bump();
+        let height = self.expect_value()?;
+        let assumed = self.eat_assumed();
+        Some(RequirementAst::Size {
+            width,
+            height,
+            assumed,
+            span: Span::new(entry_start, self.last_offset()),
+        })
+    }
+
+    fn parse_requirement_layers(&mut self, entry_start: u32) -> Option<RequirementAst> {
+        let count = match self.peek_kind() {
+            TokenKind::IntLit(n) if *n > 0 => u32::try_from(*n).ok(),
+            _ => None,
+        };
+        let Some(count) = count else {
+            self.requirement_error(
+                "expected the required copper layer count",
+                "a positive whole number, e.g. `layers 2`",
+            );
+            return None;
+        };
+        self.bump();
+        let assumed = self.eat_assumed();
+        Some(RequirementAst::Layers {
+            count,
+            assumed,
+            span: Span::new(entry_start, self.last_offset()),
+        })
+    }
+
+    fn parse_requirement_must(&mut self, entry_start: u32) -> Option<RequirementAst> {
+        let text = match self.peek_kind() {
+            TokenKind::StringLit(text) if !text.trim().is_empty() => text.clone(),
+            _ => {
+                self.requirement_error(
+                    "expected the requirement as a quoted, non-empty sentence",
+                    "`must \"ESD protection on the USB data lines\"`",
+                );
+                return None;
+            }
+        };
+        self.bump();
+        let assumed = self.eat_assumed();
+        Some(RequirementAst::Must {
+            text,
+            assumed,
+            span: Span::new(entry_start, self.last_offset()),
         })
     }
 

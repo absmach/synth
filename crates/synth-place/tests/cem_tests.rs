@@ -99,6 +99,7 @@ fn create_test_board() -> Board {
         modules: vec![],
         variants: vec![],
         required_processes: std::collections::BTreeSet::new(),
+        requirements: None,
         source_span: dummy_span,
     }
 }
