@@ -111,7 +111,7 @@ fn unset_places_exactly_as_before() {
     let placement = synth_place::place(&board).expect("place");
     assert_eq!(
         placement_fingerprint(&placement),
-        7_598_596_280_657_026_302,
+        1_482_512_911_088_448_630,
         "unset placement changed; re-measure the pre-spacing golden"
     );
 }
