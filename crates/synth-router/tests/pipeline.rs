@@ -1058,6 +1058,63 @@ fn a_crashed_engine_leaves_the_baseline_and_the_log() {
     assert_board(&scratch.file("demo.synth.kicad_pcb"), PARTIAL_BOARD);
 }
 
+/// A failing KRT route still writes its session log, and the report must name
+/// it: the failure's remediation says to inspect the retained log, and a
+/// `session_log: null` sends the reader looking for a file the report denies
+/// exists.
+#[test]
+fn a_failed_krt_route_reports_the_session_log_it_wrote() {
+    let scratch = Scratch::new("krt_failed_log");
+    let repo = scratch.file("krt");
+    std::fs::create_dir_all(repo.join("py_router")).expect("fake checkout");
+    std::fs::write(repo.join("py_router/route.py"), "").expect("entrypoint");
+    std::fs::write(repo.join("krt_capabilities.py"), "").expect("capability manifest");
+
+    // Discovery probes the checkout before the route: it must answer the
+    // version, capability and `grid_router` import probes, then crash as the
+    // engine itself.
+    let python = scratch.write(
+        "bin/krt-python",
+        r#"#!/bin/sh
+case "${1:-}" in
+  -version) echo "Python 3.12.3"; exit 0 ;;
+  -c) exit 0 ;;
+  *krt_capabilities.py) exit 0 ;;
+esac
+echo "poured planes for demo"
+echo "KRT traceback: grid router crashed" >&2
+exit 1
+"#,
+    );
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut permissions = std::fs::metadata(&python).expect("stat").permissions();
+        permissions.set_mode(0o755);
+        std::fs::set_permissions(&python, permissions).expect("chmod");
+    }
+
+    let board = scratch.write("demo.kicad_pcb", PARTIAL_BOARD);
+    let mut request = RouteRequest::new(&board, &scratch.path, RouterEngine::KiCadRoutingTools);
+    request.tools = ToolPaths {
+        krt_repo: Some(repo),
+        krt_python: Some(python),
+        ..without_router_environment()
+    };
+    let report = synth_router::route(&request);
+
+    let failure = report.failure.as_ref().expect("a failure is recorded");
+    assert_eq!(failure.reason, synth_router::RouterFailureReason::Crashed);
+    assert_eq!(failure.exit_code, Some(1));
+
+    let log = scratch.file("demo.kicadroutingtools.log");
+    assert!(log.is_file(), "the failed run retained a session log");
+    assert_eq!(
+        report.artifacts.session_log,
+        Some(log),
+        "the failure report must point at the log it retained"
+    );
+}
+
 #[test]
 fn a_hung_engine_is_killed_at_the_budget() {
     let scratch = Scratch::new("hang");

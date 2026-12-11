@@ -461,6 +461,12 @@ impl RouteReport {
             statistics: RouteStatistics::empty(),
             artifacts: RouteArtifacts {
                 baseline: request.baseline_path(),
+                // An engine that ran retains its session log even when the
+                // run failed, and the failure's remediation tells the reader
+                // to inspect it. Before `Route` the engine never started, so
+                // any file at that path belongs to an earlier attempt.
+                session_log: (failure.stage >= RouterStage::Route)
+                    .then(|| request.session_log_path()),
                 ..RouteArtifacts::default()
             }
             .resolved(),
