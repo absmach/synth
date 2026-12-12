@@ -288,3 +288,25 @@ fn every_input_named_like_a_reset_declares_the_reset_capability() {
         "input pins named like a reset without the `reset` capability: {missing:?}"
     );
 }
+
+/// A part drawn with KiCad's LED symbol is an LED. Listed as a plain diode,
+/// a design that declares it as an LED is refused for relabelling its role
+/// (an amber LED stopped an NB-IoT gateway that way).
+#[test]
+fn every_part_drawn_as_an_led_is_an_led() {
+    let dir = workspace_root().join("registry").join("parts");
+    let registry = synth_registry::load_dir(&dir).expect("seed registry must load without errors");
+
+    let mislabelled: Vec<String> = registry
+        .iter()
+        .filter(|(_, part)| {
+            part.kicad_symbol
+                .as_deref()
+                .is_some_and(|symbol| symbol == "Device:LED" || symbol.starts_with("Device:LED_"))
+        })
+        .filter(|(_, part)| part.kind != "led")
+        .map(|(id, part)| format!("{id} (kind {})", part.kind))
+        .collect();
+
+    assert!(mislabelled.is_empty(), "parts drawn as an LED but not of kind led: {mislabelled:?}");
+}
