@@ -4,6 +4,7 @@
 //! the pack states the design's parts and bindings, and a layout file that
 //! does not fit the design is refused before anything is built.
 
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 #[path = "support/registry_isolation.rs"]
@@ -133,4 +134,65 @@ fn the_pack_lists_every_part_and_net_and_its_schemas() {
     let layout = std::fs::read_to_string(dir.join("LAYOUT.md")).expect("LAYOUT.md");
     assert!(layout.contains("synth build-board"), "{layout}");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn build_board_draws_every_part_exactly_where_the_placement_puts_it() {
+    // The placer would seat J1 on an edge and pull support parts in; a
+    // model's placement is the finished one, judged as it is, not legalised.
+    let refs = [
+        "J1", "R_CC1", "R_CC2", "U1", "C1", "C2", "C3", "C7", "U2", "J2", "C4", "C8", "R1",
+        "R_BOOT0", "SW1", "C5", "C6", "U3", "R2", "R3",
+    ];
+    let dir = scratch("exact");
+    let placement = dir.join("placement.toml");
+    let mut text = String::from("version = 1\noutline_mm = [[0, 0], [70, 0], [70, 60], [0, 60]]\n");
+    let mut asked = Vec::new();
+    for (i, r) in (0_u32..).zip(refs) {
+        let (x, y) = (8.0 + 13.0 * f64::from(i % 5), 8.0 + 13.0 * f64::from(i / 5));
+        let rotation = 90 * (i % 4);
+        writeln!(
+            text,
+            "\n[[part]]\nref = \"{r}\"\nx_mm = {x}\ny_mm = {y}\nrotation_deg = {rotation}\nside = \"top\""
+        )
+        .expect("write");
+        asked.push((r, x, y, rotation));
+    }
+    std::fs::write(&placement, text).expect("write");
+    let out = dir.join("board.kicad_pcb");
+    let output = registry_isolation::synth()
+        .arg("build-board")
+        .arg(example())
+        .arg("--placement")
+        .arg(&placement)
+        .arg("--out")
+        .arg(&out)
+        .output()
+        .expect("run synth");
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    let board = std::fs::read_to_string(&out).expect("board");
+    for (r, x, y, rotation) in asked {
+        let block = board
+            .split("\n\t(footprint")
+            .find(|b| {
+                let words: Vec<&str> = b.split_whitespace().collect();
+                words.windows(3).any(|w| {
+                    w[0] == "(property" && w[1] == "\"Reference\"" && w[2] == format!("\"{r}\"")
+                })
+            })
+            .unwrap_or_else(|| panic!("{r} is not on the board"));
+        let at = block
+            .lines()
+            .find_map(|l| l.strip_prefix("\t\t(at "))
+            .expect("at")
+            .trim_end_matches(')');
+        let v: Vec<f64> = at.split(' ').map(|n| n.parse().expect("number")).collect();
+        let angle = v.get(2).copied().unwrap_or(0.0).rem_euclid(360.0);
+        assert!(
+            (v[0] - x).abs() < 1e-3
+                && (v[1] - y).abs() < 1e-3
+                && (angle - f64::from(rotation)).abs() < 1e-3,
+            "{r}: asked ({x}, {y}) at {rotation}°, drawn at {at}"
+        );
+    }
 }

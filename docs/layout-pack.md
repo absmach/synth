@@ -25,7 +25,16 @@ synth brief DESIGN.synth --out pack/
 synth facts DESIGN.synth part U1 | net VBUS | rule E-SYNTH-DRC-031
 synth build-board DESIGN.synth --placement placement.toml [--copper copper.toml] --out board.kicad_pcb
 synth drc DESIGN.synth --board board.kicad_pcb
+synth route DESIGN.synth --placement placement.toml --copper-out copper.toml
 ```
+
+`synth route --placement` routes the author's placement with Synth's
+deterministic router, inside the author's outline, and `--copper-out` writes
+what it drew as a `copper.toml`. The author then fixes only what the router
+left (unrouted nets, findings, local improvements) by editing that file, and
+`build-board` rebuilds the same board from the two files. Placement is where
+judgement matters, and routing many nets at exact clearances is a search
+problem, so this split plays each to its strength.
 
 `brief` exits 1 when a footprint library was not found on this machine: the
 pack is still written, and `parts.json` marks those parts with
@@ -91,9 +100,15 @@ diameter_mm = 0.6
 net = "GND"
 layer = "B.Cu"
 outline_mm = [[0, 0], [40, 0], [40, 30], [0, 30]]
-clearance_mm = 0.2                        # optional
+clearance_mm = 0.2                        # give it: left out, KiCad's 0.5 mm
 priority = 0                              # optional
+pad_connection = "solid"                  # solid, relief (default), tht_only, none
 ```
+
+A pour's `clearance_mm` and `pad_connection` decide whether it reaches the
+pads on its own net. Left out, KiCad pours with its own 0.5 mm gap and
+thermal spokes, which miss 0.5 mm-pitch pads; the ground pads then read as
+unconnected. `synth route --copper-out` writes both as the router set them.
 
 Both files are refused, with every reason listed and nothing written, for:
 
@@ -108,7 +123,10 @@ Both files are refused, with every reason listed and nothing written, for:
 ## How the board is built
 
 `build-board` exports the design with Synth's own footprints at exactly the
-given positions, the same export `synth drc --board` judges against. It then
+given positions, the same export `synth drc --board` judges against. The
+placer is not run: it would legalise the positions, seat connectors on edges
+and pull support parts in, and the board would not be the one the author
+placed. Overlaps, edges and distances are left to the finished-board checks. It then
 replaces the exporter's outline, pours and copper with the author's outline,
 tracks, vias and zones. The author never writes KiCad's format, so a
 footprint cannot be redrawn and the file always loads.
@@ -123,7 +141,9 @@ footprint cannot be redrawn and the file always loads.
 3. The bound capacitors within their distances, then the companions.
 4. `build-board` and `drc --board`: fix every placement finding before
    routing.
-5. Route ground and power first, then nets with class rules, then the rest.
+5. Route: `synth route --placement --copper-out`, then fix what the router
+   left; or draw the copper by hand, ground and power first, then nets with
+   class rules, then the rest.
 6. `build-board --copper` and `drc --board` until it exits 0.
 
 See [finished-boards.md](finished-boards.md) for what `drc --board` checks and
