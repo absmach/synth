@@ -106,12 +106,44 @@ pub struct Zone {
     pub net: String,
     pub layer: String,
     pub outline_mm: Vec<[f64; 2]>,
-    /// Gap to other nets. Defaults to the net's clearance in the board.
+    /// Gap to other nets. Give it: left out, KiCad pours with its own wide
+    /// default gap (0.5 mm), and the pour then misses fine-pitch pads on its
+    /// own net.
     #[serde(default)]
     pub clearance_mm: Option<f64>,
     /// Higher fills first where pours overlap. Defaults to 0.
     #[serde(default)]
     pub priority: Option<u32>,
+    /// How pads on the pour's net join it. Defaults to `relief`, KiCad's
+    /// default: thermal spokes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pad_connection: Option<PadConnection>,
+}
+
+/// How a pour joins the pads on its own net.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PadConnection {
+    /// Solid copper up to the pad.
+    Solid,
+    /// Thermal relief spokes.
+    Relief,
+    /// Relief for a plated hole, solid for a surface-mount pad.
+    ThtOnly,
+    /// The pour keeps clear of the pads.
+    None,
+}
+
+impl PadConnection {
+    /// The word KiCad writes after `(connect_pads`; a relief writes none.
+    fn kicad_word(self) -> &'static str {
+        match self {
+            Self::Solid => " yes",
+            Self::Relief => "",
+            Self::ThtOnly => " thru_hole_only",
+            Self::None => " no",
+        }
+    }
 }
 
 /// Why a layout file was refused: the file, where in it, and what is wrong.
@@ -226,7 +258,69 @@ impl ModelPlacement {
     }
 }
 
+impl ModelPlacement {
+    /// The placement exactly as written, for the exporter to draw as it is.
+    ///
+    /// A sidecar is an author's floorplan: the placer legalises it, seats
+    /// connectors on edges and refits support parts, so the board it writes is
+    /// not the one the model asked for. A model's placement is the finished
+    /// placement; the finished-board checks judge it instead. Refs the board
+    /// does not have are skipped, as `check` has already refused them.
+    #[must_use]
+    pub fn to_placement(&self, board: &synth_ir::Board) -> synth_place::Placement {
+        let to_nm = |mm: f64| synth_geometry::mm_to_nm(mm);
+        let components = self
+            .parts
+            .iter()
+            .filter_map(|part| {
+                let component = board.components.iter().find(|c| c.refdes == part.refdes)?;
+                let rotation = match quarter(part.rotation_deg).unwrap_or(0) {
+                    90 => synth_geometry::Rotation::Ninety,
+                    180 => synth_geometry::Rotation::OneEighty,
+                    270 => synth_geometry::Rotation::TwoSeventy,
+                    _ => synth_geometry::Rotation::Zero,
+                };
+                let layer = match part.side {
+                    Side::Top => synth_geometry::Layer::Top,
+                    Side::Bottom => synth_geometry::Layer::Bottom,
+                };
+                let origin = synth_geometry::Point::new(to_nm(part.x_mm), to_nm(part.y_mm));
+                Some(synth_place::ComponentPlacement {
+                    id: component.id,
+                    center: synth_place::courtyard_center_from_origin_on_layer(
+                        component.part.as_ref(),
+                        origin,
+                        rotation,
+                        layer,
+                    ),
+                    rotation,
+                    layer,
+                })
+            })
+            .collect();
+        let xs = self.outline_mm.iter().map(|p| p[0]);
+        let ys = self.outline_mm.iter().map(|p| p[1]);
+        let min = synth_geometry::Point::new(
+            to_nm(xs.clone().fold(f64::INFINITY, f64::min)),
+            to_nm(ys.clone().fold(f64::INFINITY, f64::min)),
+        );
+        let max = synth_geometry::Point::new(
+            to_nm(xs.fold(f64::NEG_INFINITY, f64::max)),
+            to_nm(ys.fold(f64::NEG_INFINITY, f64::max)),
+        );
+        synth_place::Placement {
+            board_outline: synth_geometry::Rect::new(min, max),
+            components,
+        }
+    }
+}
+
 impl ModelCopper {
+    /// The copper as `copper.toml` text.
+    pub fn to_toml(&self) -> Result<String, toml::ser::Error> {
+        toml::to_string(self)
+    }
+
     /// Read and parse `copper.toml`.
     pub fn load(path: &Path) -> Result<Self, InputError> {
         let text =
@@ -366,14 +460,36 @@ impl ModelCopper {
             let clearance = zone
                 .clearance_mm
                 .map_or_else(String::new, |c| format!("\n\t\t\t(clearance {})", num(c)));
+            let connect = zone
+                .pad_connection
+                .unwrap_or(PadConnection::Relief)
+                .kicad_word();
             items.push(format!(
-                "\t(zone\n\t\t(net {net})\n\t\t(net_name \"{}\")\n\t\t(layer \"{}\")\n\t\t(uuid \"{}\")\n\t\t(priority {})\n\t\t(hatch edge 0.5)\n\t\t(connect_pads{clearance}\n\t\t)\n\t\t(fill yes\n\t\t\t(thermal_gap 0.25)\n\t\t\t(thermal_bridge_width 0.25)\n\t\t)\n\t\t(polygon\n\t\t\t(pts{pts})\n\t\t)\n\t)",
+                "\t(zone\n\t\t(net {net})\n\t\t(net_name \"{}\")\n\t\t(layer \"{}\")\n\t\t(uuid \"{}\")\n\t\t(priority {})\n\t\t(hatch edge 0.5)\n\t\t(connect_pads{connect}{clearance}\n\t\t)\n\t\t(fill yes\n\t\t\t(thermal_gap 0.25)\n\t\t\t(thermal_bridge_width 0.25)\n\t\t)\n\t\t(polygon\n\t\t\t(pts{pts})\n\t\t)\n\t)",
                 zone.net, zone.layer, uuid("zone", index), zone.priority.unwrap_or(0)
             ));
             index += 1;
         }
         items
     }
+}
+
+/// The number after the first `(key ` in a zone's source, such as its
+/// `(priority 1)` or the `(clearance 0.15)` inside `(connect_pads …)`. A rule
+/// area's own clearances never reach here: rule areas are skipped.
+fn zone_number(source: &str, key: &str) -> Option<f64> {
+    zone_word(source, key)?
+        .parse()
+        .ok()
+        .filter(|v: &f64| v.is_finite() && *v >= 0.0)
+}
+
+/// The word after the first `(key ` in a zone's source.
+fn zone_word<'a>(source: &'a str, key: &str) -> Option<&'a str> {
+    let at = source.find(&format!("({key} "))? + key.len() + 2;
+    let rest = &source[at..];
+    let end = rest.find(|c: char| c == ')' || c.is_whitespace())?;
+    Some(&rest[..end])
 }
 
 /// A stable UUID for the `index`th item of `kind` a model's layout adds to
@@ -489,6 +605,96 @@ fn dropped(item: &str) -> bool {
             item.contains("(layer \"Edge.Cuts\")")
         }
         _ => false,
+    }
+}
+
+/// The copper of a routed board as `copper.toml`: every track, via and pour,
+/// by net name, so a layout author can fix a router's work in the same typed
+/// file it writes from scratch, and `build-board` rebuilds the same board.
+///
+/// Consecutive segments of one net, layer and width that meet end to start
+/// become one track. An arc is written as the short chords the reader samples
+/// it into. Keep-outs and rule areas are not copper and are left out; a
+/// footprint's own keep-out comes with its footprint.
+#[must_use]
+pub fn copper_from_board(board: &synth_drc::pcb_read::PcbBoard) -> ModelCopper {
+    let mm = |nm: i64| -> f64 {
+        #[allow(clippy::cast_precision_loss)]
+        let v = nm as f64 / 1e6;
+        (v * 1e6).round() / 1e6
+    };
+    // The net number names the net; the reader's `net_name` is the raw
+    // token, which is the number itself in a `(net 3)` board.
+    let net_of = |name: &Option<String>, id: Option<u32>| -> Option<String> {
+        id.and_then(|id| board.nets.get(&id).cloned())
+            .or_else(|| name.clone())
+            .filter(|n| !n.is_empty())
+    };
+    let mut tracks: Vec<Track> = Vec::new();
+    for segment in board.segments.iter().chain(&board.arc_chords) {
+        let Some(net) = net_of(&segment.net_name, segment.net) else {
+            continue;
+        };
+        let start = [mm(segment.start.x_nm), mm(segment.start.y_nm)];
+        let end = [mm(segment.end.x_nm), mm(segment.end.y_nm)];
+        let width_mm = mm(segment.width_nm);
+        if let Some(last) = tracks.last_mut()
+            && last.net == net
+            && last.layer == segment.layer
+            && (last.width_mm - width_mm).abs() < 1e-9
+            && last.points_mm.last() == Some(&start)
+        {
+            last.points_mm.push(end);
+            continue;
+        }
+        tracks.push(Track {
+            net,
+            layer: segment.layer.clone(),
+            width_mm,
+            points_mm: vec![start, end],
+        });
+    }
+    let vias = board
+        .vias
+        .iter()
+        .filter_map(|via| {
+            Some(Via {
+                net: net_of(&via.net_name, via.net)?,
+                at_mm: [mm(via.at.x_nm), mm(via.at.y_nm)],
+                drill_mm: mm(via.drill_nm),
+                diameter_mm: mm(via.size_nm),
+            })
+        })
+        .collect();
+    let mut zones = Vec::new();
+    for zone in &board.zones {
+        if zone.rule_area || !zone.keepout.is_empty() {
+            continue;
+        }
+        let Some(net) = net_of(&zone.net_name, zone.net) else {
+            continue;
+        };
+        for (layer, outline) in &zone.outlines {
+            zones.push(Zone {
+                net: net.clone(),
+                layer: layer.clone(),
+                outline_mm: outline.iter().map(|p| [mm(p.x_nm), mm(p.y_nm)]).collect(),
+                clearance_mm: zone_number(&zone.source, "clearance"),
+                priority: zone_word(&zone.source, "priority").and_then(|p| p.parse().ok()),
+                pad_connection: Some(match zone.connect_pads {
+                    synth_drc::pcb_read::PadConnect::Solid => PadConnection::Solid,
+                    synth_drc::pcb_read::PadConnect::Relief => PadConnection::Relief,
+                    synth_drc::pcb_read::PadConnect::ThtOnly => PadConnection::ThtOnly,
+                    synth_drc::pcb_read::PadConnect::None => PadConnection::None,
+                }),
+            });
+        }
+    }
+    ModelCopper {
+        version: MODEL_LAYOUT_VERSION,
+        tracks,
+        vias,
+        zones,
     }
 }
 
@@ -746,6 +952,42 @@ outline_mm = [[0, 0], [10, 0], [10, 10], [0, 10]]
         assert!(!rebuilt.contains("(net 1)"), "{rebuilt}");
         assert!(rebuilt.contains("U1 (\\\"rf\\\")"), "{rebuilt}");
         assert!(rebuilt.trim_end().ends_with(')'), "{rebuilt}");
+    }
+
+    #[test]
+    fn a_routed_boards_copper_reads_back_as_copper_toml() {
+        let board = "(kicad_pcb\n\t(version 20260206)\n\t(layers\n\t\t(0 \"F.Cu\" signal)\n\t\t(2 \"B.Cu\" signal)\n\t)\n\t(net 0 \"\")\n\t(net 1 \"VBUS\")\n\t(net 2 \"GND\")\n\t(segment (start 1 2) (end 3 2) (width 0.5) (layer \"F.Cu\") (net 1) (uuid \"a\"))\n\t(segment (start 3 2) (end 3 5.25) (width 0.5) (layer \"F.Cu\") (net 1) (uuid \"b\"))\n\t(segment (start 9 9) (end 9 12) (width 0.25) (layer \"B.Cu\") (net 1) (uuid \"c\"))\n\t(via (at 3 5.25) (size 0.6) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") (net 2) (uuid \"d\"))\n\t(zone (net 2) (net_name \"GND\") (layer \"B.Cu\") (uuid \"e\") (priority 1) (connect_pads yes (clearance 0.15)) (polygon (pts (xy 0 0) (xy 10 0) (xy 10 10) (xy 0 10))))\n)\n";
+        let parsed = synth_drc::pcb_read::PcbBoard::parse(board).expect("parse");
+        let copper = copper_from_board(&parsed);
+        assert_eq!(copper.tracks.len(), 2, "{copper:?}");
+        assert_eq!(
+            copper.tracks[0].points_mm,
+            vec![[1.0, 2.0], [3.0, 2.0], [3.0, 5.25]]
+        );
+        assert_eq!(copper.tracks[0].net, "VBUS");
+        assert_eq!(copper.tracks[1].layer, "B.Cu");
+        assert_eq!(copper.vias.len(), 1);
+        assert_eq!(
+            (copper.vias[0].drill_mm, copper.vias[0].diameter_mm),
+            (0.3, 0.6)
+        );
+        assert_eq!(copper.zones.len(), 1);
+        assert_eq!(copper.zones[0].outline_mm.len(), 4);
+        // A router's solid pour stays solid: as a relief, its spokes starve
+        // on fine-pitch pads and KiCad calls the ground pads unconnected.
+        assert_eq!(copper.zones[0].pad_connection, Some(PadConnection::Solid));
+        // Its clearance and priority come too: without them KiCad pours with
+        // its own default gap and the pour never reaches 0.5 mm-pitch pads.
+        assert_eq!(copper.zones[0].clearance_mm, Some(0.15));
+        assert_eq!(copper.zones[0].priority, Some(1));
+        let nets = BTreeMap::from([("GND".to_string(), 2)]);
+        let written = copper
+            .to_kicad_items(&nets, |kind, i| format!("{kind}-{i}"))
+            .join("\n");
+        assert!(written.contains("(connect_pads yes"), "{written}");
+        // What it writes reads back as the same file.
+        let text = toml::to_string(&copper).expect("toml");
+        assert_eq!(toml::from_str::<ModelCopper>(&text).expect("read"), copper);
     }
 
     #[test]

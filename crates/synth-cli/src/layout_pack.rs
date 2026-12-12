@@ -908,7 +908,7 @@ pub fn layout_md(pack: &Pack, design_path: &str) -> String {
     );
     let _ = writeln!(
         s,
-        "5. **Route.** Ground and power first (a ground pour on a full layer is usual on two layers), then nets with a class rule (width, impedance, pairs), then the rest. Every track at least its class `track_width`, every gap at least its class `clearance`, every via at least the fab minimums."
+        "5. **Route.** Let Synth's router draw the copper for your placement, then fix what it leaves:\n\n   ```\n   synth route {design_path} --placement placement.toml --copper-out copper.toml\n   ```\n\n   It writes every track, via and pour it drew into `copper.toml`, in the format above. Unrouted nets and findings are yours to fix by editing that file: move or add tracks, vias and pours. To route by hand instead, write `copper.toml` yourself: ground and power first (a ground pour on a full layer is usual on two layers), then nets with a class rule (width, impedance, pairs), then the rest. Every track at least its class `track_width`, every gap at least its class `clearance`, every via at least the fab minimums."
     );
     let _ = writeln!(
         s,

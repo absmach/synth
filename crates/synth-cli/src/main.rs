@@ -540,6 +540,18 @@ enum Command {
         #[arg(long)]
         best_of: bool,
 
+        /// Route the parts where this `placement.toml` puts them, inside its
+        /// outline, instead of where Synth's placer would: a layout author
+        /// (a person or a model) places, the router routes. The file is
+        /// checked first, as `synth build-board` checks it.
+        #[arg(long, value_name = "FILE")]
+        placement: Option<PathBuf>,
+        /// Write the routed copper as a `copper.toml`, so the layout author
+        /// can fix what the router left and rebuild the same board with
+        /// `synth build-board --placement … --copper …`.
+        #[arg(long, value_name = "FILE")]
+        copper_out: Option<PathBuf>,
+
         #[arg(long)]
         pretty: bool,
     },
@@ -1627,6 +1639,8 @@ fn main() -> ExitCode {
             krt_fast,
             router_timeout,
             best_of,
+            placement,
+            copper_out,
             pretty,
         } => dump_route(
             &input,
@@ -1655,6 +1669,8 @@ fn main() -> ExitCode {
             )
             .with_timeout(router_timeout),
             best_of,
+            placement.as_deref(),
+            copper_out.as_deref(),
             pretty,
         ),
         Command::Assembly {
@@ -5553,9 +5569,68 @@ fn dump_route(
     engine: ExternalRouter,
     options: &RouterOptions,
     best_of: bool,
+    placement_path: Option<&Path>,
+    copper_out: Option<&Path>,
     pretty: bool,
 ) -> anyhow::Result<u8> {
-    let (report, signal_integrity) = route_design(input, registry_dir, engine, options, best_of)?;
+    let placement = match placement_path {
+        Some(path) => {
+            let refuse =
+                |errors: Vec<synth_kicad::model_layout::InputError>| -> anyhow::Result<u8> {
+                    let report = serde_json::json!({ "routed": false, "errors": errors });
+                    println!("{}", serde_json::to_string_pretty(&report)?);
+                    Ok(1)
+                };
+            let placement = match synth_kicad::model_layout::ModelPlacement::load(path) {
+                Ok(placement) => placement,
+                Err(error) => return refuse(vec![error]),
+            };
+            let errors = placement.check(&design_refs(&lower_design(input, registry_dir)?));
+            if !errors.is_empty() {
+                return refuse(errors);
+            }
+            Some(placement)
+        }
+        None => None,
+    };
+    let (report, signal_integrity) = route_design(
+        input,
+        registry_dir,
+        engine,
+        options,
+        best_of,
+        placement.as_ref(),
+    )?;
+    if let Some(copper_out) = copper_out {
+        let routed = report
+            .artifacts
+            .candidate
+            .clone()
+            .filter(|path| path.exists())
+            .or_else(|| {
+                report
+                    .artifacts
+                    .delivered
+                    .clone()
+                    .filter(|path| path.exists())
+            })
+            .ok_or_else(|| anyhow::anyhow!("the router left no board to read copper from"))?;
+        let text = std::fs::read_to_string(&routed)?;
+        let board = synth_router::pcb_read::PcbBoard::parse(&text)
+            .map_err(|e| anyhow::anyhow!("the routed board does not read back: {e}"))?;
+        let copper = synth_kicad::model_layout::copper_from_board(&board);
+        if let Some(parent) = copper_out.parent().filter(|p| !p.as_os_str().is_empty()) {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(copper_out, copper.to_toml()?)?;
+        eprintln!(
+            "wrote {} ({} tracks, {} vias, {} zones)",
+            copper_out.display(),
+            copper.tracks.len(),
+            copper.vias.len(),
+            copper.zones.len()
+        );
+    }
     print_route_report(&report);
     let si_blocking = print_signal_integrity(&signal_integrity);
 
@@ -5610,7 +5685,7 @@ fn lower_and_export_baseline(
 ) -> anyhow::Result<(synth_ir::Board, synth_kicad::ExportResult)> {
     let board = lower_design(input, registry_dir)?;
     let positions = positions.map(synth_kicad::project_import::placement_sidecar_for_board);
-    let result = export_baseline(input, &board, positions)?;
+    let result = export_baseline(input, &board, positions, None)?;
     Ok((board, result))
 }
 
@@ -5646,10 +5721,14 @@ fn lower_design(input: &Path, registry_dir: Option<&Path>) -> anyhow::Result<syn
 
 /// Export a lowered design to KiCad in a scratch folder, either where
 /// Synth's placer puts the parts or, with `positions`, exactly there.
+///
+/// With `exact`, the parts are drawn exactly there: a model's finished
+/// placement, which the placer must not legalise, seat or refit.
 fn export_baseline(
     input: &Path,
     board: &synth_ir::Board,
     positions: Option<synth_layout::sidecar::SidecarLayout>,
+    exact: Option<&synth_place::Placement>,
 ) -> anyhow::Result<synth_kicad::ExportResult> {
     let out_dir = std::env::temp_dir().join(format!(
         "synth-route-{}-{}",
@@ -5677,8 +5756,23 @@ fn export_baseline(
         // edge by design.
         exported.to_mut().outline = None;
     }
-    synth_kicad::export_with_sidecars(&exported, &out_dir, &sidecars)
-        .map_err(|e| anyhow::anyhow!("kicad export failed: {e}"))
+    match exact {
+        Some(placement) => {
+            synth_kicad::export_with_placement(&exported, &out_dir, &sidecars, placement)
+        }
+        None => synth_kicad::export_with_sidecars(&exported, &out_dir, &sidecars),
+    }
+    .map_err(|e| anyhow::anyhow!("kicad export failed: {e}"))
+}
+
+/// The references of every part on the board: the parts a layout must place.
+fn design_refs(board: &synth_ir::Board) -> std::collections::BTreeSet<String> {
+    board
+        .components
+        .iter()
+        .filter(|c| c.part.is_some())
+        .map(|c| c.refdes.clone())
+        .collect()
 }
 
 /// `synth brief`: write the layout pack for a design.
@@ -5752,17 +5846,16 @@ fn build_board(
         Err(error) => return refuse(vec![error]),
     };
     let board = lower_design(input, registry_dir)?;
-    let refs: std::collections::BTreeSet<String> = board
-        .components
-        .iter()
-        .filter(|c| c.part.is_some())
-        .map(|c| c.refdes.clone())
-        .collect();
-    let errors = placement.check(&refs);
+    let errors = placement.check(&design_refs(&board));
     if !errors.is_empty() {
         return refuse(errors);
     }
-    let result = export_baseline(input, &board, Some(placement.to_sidecar()))?;
+    let result = export_baseline(
+        input,
+        &board,
+        Some(placement.to_sidecar()),
+        Some(&placement.to_placement(&board)),
+    )?;
     let text = std::fs::read_to_string(&result.pcb_path)?;
     let net_ids = model_layout::net_ids(&text);
     let nets = net_ids.keys().cloned().collect();
@@ -5830,8 +5923,23 @@ fn route_design(
     engine: ExternalRouter,
     options: &RouterOptions,
     best_of: bool,
+    placement: Option<&synth_kicad::model_layout::ModelPlacement>,
 ) -> anyhow::Result<(synth_router::RouteReport, Vec<synth_drc::Violation>)> {
-    let (lowered, result) = lower_and_export_baseline(input, registry_dir, None)?;
+    let (lowered, result) = match placement {
+        None => lower_and_export_baseline(input, registry_dir, None)?,
+        Some(placement) => {
+            let board = lower_design(input, registry_dir)?;
+            let mut sidecar = placement.to_sidecar();
+            sidecar.outline = placement
+                .outline_mm
+                .iter()
+                .map(|[x, y]| synth_layout::sidecar::SidecarPoint { x: *x, y: *y })
+                .collect();
+            let exact = placement.to_placement(&board);
+            let result = export_baseline(input, &board, Some(sidecar), Some(&exact))?;
+            (board, result)
+        }
+    };
     let board = &lowered;
 
     // The qualification pin outranks the flag, so a recorded run names the
@@ -5881,7 +5989,8 @@ fn dump_drc(
     if let Some(finished_board) = finished_board {
         return dump_finished_board(input, registry_dir, engine, options, finished_board, pretty);
     }
-    let (report, signal_integrity) = route_design(input, registry_dir, engine, options, false)?;
+    let (report, signal_integrity) =
+        route_design(input, registry_dir, engine, options, false, None)?;
     print_route_report(&report);
     let si_blocking = print_signal_integrity(&signal_integrity);
 
