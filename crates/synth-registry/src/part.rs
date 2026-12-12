@@ -242,6 +242,27 @@ pub struct FootprintDimensions {
     /// range; the export then slides it here once the board edge is final.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mating_seat_mm: Option<f64>,
+    /// The part is reached from outside the product: a cable, a card or a
+    /// plug goes into it through the enclosure (USB, RJ45, HDMI, microSD).
+    /// It must sit on a board edge with [`Self::mating_face`] pointing out
+    /// of it (`E-SYNTH-DRC-031`). A connector a cable reaches inside the
+    /// enclosure (a battery JST, a flat-flex socket, a board-to-board
+    /// header) leaves this unset: it may sit anywhere.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub edge_mount: bool,
+    /// Direction the part's antenna end faces in the footprint's unrotated
+    /// KiCad frame, for a module with a printed or chip antenna. That end
+    /// must reach the board edge it faces, so the ground plane and the rest
+    /// of the board stay out of the antenna's near field
+    /// (`E-SYNTH-DRC-032`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub antenna_face: Option<MatingFace>,
+    /// Distance from the footprint origin to the antenna end of the module
+    /// body, along [`Self::antenna_face`], in mm: the body outline on
+    /// `F.Fab`, not the courtyard, which for a module includes the antenna
+    /// keep-out and can be twice the body's size.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub antenna_plane_offset_mm: Option<f64>,
     /// Side of the part the reference label prefers on the silkscreen, in
     /// board axes after placement. Tried before the default offset; the
     /// exporter still moves the label if that side is blocked.

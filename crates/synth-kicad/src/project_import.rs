@@ -2029,10 +2029,7 @@ fn placement_sidecar(
     outline: Option<&BoardOutline>,
     report: &mut ImportReport,
 ) -> SidecarLayout {
-    let mut sidecar = SidecarLayout {
-        schema_version: SIDECAR_SCHEMA_VERSION,
-        ..SidecarLayout::default()
-    };
+    let (mut sidecar, snapped) = board_positions(board);
     if let Some(outline) = outline {
         sidecar.outline = outline
             .polygon
@@ -2040,6 +2037,41 @@ fn placement_sidecar(
             .map(|(x, y)| synth_layout::sidecar::SidecarPoint { x: *x, y: *y })
             .collect();
     }
+    for (refdes, degrees) in snapped {
+        let rotation = sidecar.components.get(&refdes).map_or(0, |p| p.rotation);
+        report.warn(
+            "W-SYNTH-KICAD-105",
+            "footprint",
+            &refdes,
+            format!(
+                "rotation {degrees}° is not a quarter turn; placed at {rotation}° in the sidecar"
+            ),
+        );
+    }
+    sidecar
+}
+
+/// Every footprint's origin, quarter turn and side on `board`, as a placement
+/// sidecar whose positions the placer keeps exactly (`source = "imported"`,
+/// hard priority).
+///
+/// An export through it reproduces the board's arrangement with Synth's own
+/// footprints and no placement search: what `synth drc --board` judges a
+/// finished board against, which must not depend on Synth's placer finding
+/// a layout of its own. The outline is left to the placer's fitted rectangle.
+#[must_use]
+pub fn placement_sidecar_for_board(board: &PcbBoard) -> SidecarLayout {
+    board_positions(board).0
+}
+
+/// The positions sidecar, and each footprint whose angle was snapped to a
+/// quarter turn with the angle it had.
+fn board_positions(board: &PcbBoard) -> (SidecarLayout, Vec<(String, f64)>) {
+    let mut sidecar = SidecarLayout {
+        schema_version: SIDECAR_SCHEMA_VERSION,
+        ..SidecarLayout::default()
+    };
+    let mut snapped = Vec::new();
     for footprint in &board.footprints {
         let refdes = footprint.reference.trim();
         if refdes.is_empty() || !is_identifier(refdes) {
@@ -2056,15 +2088,7 @@ fn placement_sidecar(
         };
         let (rotation, exact) = quarter_turn(effective);
         if !exact {
-            report.warn(
-                "W-SYNTH-KICAD-105",
-                "footprint",
-                refdes,
-                format!(
-                    "rotation {}° is not a quarter turn; placed at {rotation}° in the sidecar",
-                    footprint.rotation_deg
-                ),
-            );
+            snapped.push((refdes.to_string(), footprint.rotation_deg));
         }
         sidecar
             .components
@@ -2083,7 +2107,7 @@ fn placement_sidecar(
                 layer: bottom.then(|| "bottom".to_string()),
             });
     }
-    sidecar
+    (sidecar, snapped)
 }
 
 /// The sidecar's rotation is a quarter turn. A footprint at any other angle is

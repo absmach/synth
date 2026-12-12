@@ -615,6 +615,25 @@ fn validate_part(path: &Path, part: &Part) -> Result<(), LoadError> {
                 ),
             });
         }
+        if dims.antenna_face.is_some() != dims.antenna_plane_offset_mm.is_some()
+            || dims
+                .antenna_plane_offset_mm
+                .is_some_and(|mm| !mm.is_finite())
+        {
+            return Err(LoadError::InvalidFootprintDimensions {
+                path: path.to_path_buf(),
+                message: "antenna_face and antenna_plane_offset_mm go together: the offset places the antenna end along the face, and must be finite"
+                    .to_string(),
+            });
+        }
+        if dims.edge_mount && dims.mating_face.is_none() {
+            return Err(LoadError::InvalidFootprintDimensions {
+                path: path.to_path_buf(),
+                message:
+                    "edge_mount needs mating_face: the face is what must point out of the edge"
+                        .to_string(),
+            });
+        }
         if dims.mating_plane_offset_mm.is_some() && dims.mating_face.is_none() {
             return Err(LoadError::InvalidFootprintDimensions {
                 path: path.to_path_buf(),
