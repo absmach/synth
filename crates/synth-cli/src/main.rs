@@ -12,6 +12,7 @@
 //! - `2` — usage error (bad arguments, file not found)
 //! - `3` — internal compiler error (a bug — should never happen)
 
+mod layout_pack;
 mod logging;
 mod release;
 
@@ -664,6 +665,62 @@ enum Command {
 
         #[arg(long)]
         pretty: bool,
+    },
+
+    /// Write the layout pack for a design: everything a placer and router
+    /// outside Synth (a person or a language model) needs to lay the board
+    /// out, as LAYOUT.md plus board, parts, placement, nets and rules JSON
+    /// with their JSON Schemas. Every "must" in it is a rule
+    /// `synth drc INPUT --board BOARD` enforces.
+    Brief {
+        /// Path to a `.synth` source file.
+        input: PathBuf,
+        /// The folder to write the pack into.
+        #[arg(long, value_name = "DIR")]
+        out: PathBuf,
+        #[arg(long, value_name = "DIR")]
+        registry: Option<PathBuf>,
+    },
+
+    /// Print one fact from a design's layout pack as JSON: a part (with the
+    /// capacitors bound to it), a net (with its class rules), or a rule (with
+    /// its full documentation).
+    Facts {
+        /// Path to a `.synth` source file.
+        input: PathBuf,
+        /// `part`, `net` or `rule`.
+        #[arg(value_parser = ["part", "net", "rule"])]
+        kind: String,
+        /// A reference (U1), a net name, or a rule code.
+        name: String,
+        #[arg(long, value_name = "DIR")]
+        registry: Option<PathBuf>,
+    },
+
+    /// Build a KiCad board from a layout written outside Synth: the
+    /// design's own footprints at the positions in `placement.toml`, inside
+    /// its outline, with the tracks, vias and zones in `copper.toml`.
+    ///
+    /// Both files are closed and checked first: an unknown field, part, net
+    /// or layer, a part left out or placed twice, or a turn that is not a
+    /// quarter is refused with a message naming it, and nothing is written
+    /// (exit 1). The built board is then judged with
+    /// `synth drc INPUT --board OUT`. The formats are in
+    /// docs/layout-pack.md and in the pack `synth brief` writes.
+    BuildBoard {
+        /// Path to a `.synth` source file.
+        input: PathBuf,
+        /// The part positions and board outline.
+        #[arg(long, value_name = "FILE")]
+        placement: PathBuf,
+        /// The tracks, vias and zones; leave out to build an unrouted board.
+        #[arg(long, value_name = "FILE")]
+        copper: Option<PathBuf>,
+        /// Where to write the `.kicad_pcb`.
+        #[arg(long, value_name = "FILE")]
+        out: PathBuf,
+        #[arg(long, value_name = "DIR")]
+        registry: Option<PathBuf>,
     },
 
     /// Run the deterministic, network-free release/check contract. The
@@ -1660,6 +1717,30 @@ fn main() -> ExitCode {
             pretty,
         ),
         Command::Routers { pretty } => dump_routers(pretty),
+        Command::Brief {
+            input,
+            out,
+            registry,
+        } => write_brief(&input, registry.as_deref(), &out),
+        Command::Facts {
+            input,
+            kind,
+            name,
+            registry,
+        } => print_fact(&input, registry.as_deref(), &kind, &name),
+        Command::BuildBoard {
+            input,
+            placement,
+            copper,
+            out,
+            registry,
+        } => build_board(
+            &input,
+            registry.as_deref(),
+            &placement,
+            copper.as_deref(),
+            &out,
+        ),
         Command::Check {
             input,
             registry,
@@ -5527,6 +5608,15 @@ fn lower_and_export_baseline(
     registry_dir: Option<&Path>,
     positions: Option<&synth_router::pcb_read::PcbBoard>,
 ) -> anyhow::Result<(synth_ir::Board, synth_kicad::ExportResult)> {
+    let board = lower_design(input, registry_dir)?;
+    let positions = positions.map(synth_kicad::project_import::placement_sidecar_for_board);
+    let result = export_baseline(input, &board, positions)?;
+    Ok((board, result))
+}
+
+/// Parse, resolve and lower a design to its IR, writing diagnostics to
+/// stderr.
+fn lower_design(input: &Path, registry_dir: Option<&Path>) -> anyhow::Result<synth_ir::Board> {
     let (source, file) = read_source(input)?;
     let parse = synth_parser::parse(&source, file.clone());
     write_diagnostics_to_stderr(&parse.diagnostics)?;
@@ -5551,7 +5641,16 @@ fn lower_and_export_baseline(
     if let Some(mm) = synth_validate::placement_spacing_out_of_range(&board) {
         anyhow::bail!("placement spacing {mm} mm is outside the supported 1.0 mm to 5.0 mm range");
     }
+    Ok(board)
+}
 
+/// Export a lowered design to KiCad in a scratch folder, either where
+/// Synth's placer puts the parts or, with `positions`, exactly there.
+fn export_baseline(
+    input: &Path,
+    board: &synth_ir::Board,
+    positions: Option<synth_layout::sidecar::SidecarLayout>,
+) -> anyhow::Result<synth_kicad::ExportResult> {
     let out_dir = std::env::temp_dir().join(format!(
         "synth-route-{}-{}",
         board.name.replace(
@@ -5565,12 +5664,11 @@ fn lower_and_export_baseline(
     // the ground planes off for a board the router is about to route from
     // the netlist.
     let mut sidecars = synth_kicad::Sidecars::resolve_baseline_for(input);
-    let mut exported = std::borrow::Cow::Borrowed(&board);
+    let mut exported = std::borrow::Cow::Borrowed(board);
     if let Some(positions) = positions {
         std::fs::create_dir_all(&out_dir)?;
         let path = out_dir.join("finished.positions.placement.layout.toml");
-        synth_kicad::project_import::placement_sidecar_for_board(positions)
-            .save_to_file_sorted(&path)?;
+        positions.save_to_file_sorted(&path)?;
         sidecars.placement = Some(path);
         // The finished board's own size is judged against the declared
         // outline (E-SYNTH-BOARD-006); the baseline only carries footprints
@@ -5579,9 +5677,146 @@ fn lower_and_export_baseline(
         // edge by design.
         exported.to_mut().outline = None;
     }
-    let result = synth_kicad::export_with_sidecars(&exported, &out_dir, &sidecars)
-        .map_err(|e| anyhow::anyhow!("kicad export failed: {e}"))?;
-    Ok((board, result))
+    synth_kicad::export_with_sidecars(&exported, &out_dir, &sidecars)
+        .map_err(|e| anyhow::anyhow!("kicad export failed: {e}"))
+}
+
+/// `synth brief`: write the layout pack for a design.
+fn write_brief(input: &Path, registry_dir: Option<&Path>, out: &Path) -> anyhow::Result<u8> {
+    let board = lower_design(input, registry_dir)?;
+    let pack = layout_pack::build(&board);
+    let written = layout_pack::write(&pack, &input.display().to_string(), out)?;
+    let missing: Vec<&str> = pack
+        .parts
+        .parts
+        .iter()
+        .filter(|p| !p.footprint_found)
+        .map(|p| p.refdes.as_str())
+        .collect();
+    let report = serde_json::json!({
+        "pack": out,
+        "files": written,
+        "parts": pack.parts.parts.len(),
+        "nets": pack.nets.nets.len(),
+        "footprints_not_found": missing,
+    });
+    println!("{}", serde_json::to_string_pretty(&report)?);
+    Ok(u8::from(!missing.is_empty()))
+}
+
+/// `synth facts`: one part, net or rule from the layout pack.
+fn print_fact(
+    input: &Path,
+    registry_dir: Option<&Path>,
+    kind: &str,
+    name: &str,
+) -> anyhow::Result<u8> {
+    let board = lower_design(input, registry_dir)?;
+    let pack = layout_pack::build(&board);
+    if let Some(value) = layout_pack::fact(&pack, kind, name) {
+        println!("{}", serde_json::to_string_pretty(&value)?);
+        Ok(0)
+    } else {
+        eprintln!("no {kind} named `{name}` in this design");
+        Ok(1)
+    }
+}
+
+/// `synth build-board`: check a model's `placement.toml` and `copper.toml`
+/// against the design, then build the board from Synth's own export at those
+/// positions, with the exporter's outline and copper replaced by the model's.
+/// Prints a JSON report; exit 0 when the board was written, 1 when an input
+/// was refused.
+fn build_board(
+    input: &Path,
+    registry_dir: Option<&Path>,
+    placement_path: &Path,
+    copper_path: Option<&Path>,
+    out: &Path,
+) -> anyhow::Result<u8> {
+    use synth_kicad::model_layout::{self, ModelCopper, ModelPlacement};
+    let refuse = |errors: Vec<model_layout::InputError>| -> anyhow::Result<u8> {
+        let report = serde_json::json!({ "built": false, "errors": errors });
+        println!("{}", serde_json::to_string_pretty(&report)?);
+        Ok(1)
+    };
+    let placement = match ModelPlacement::load(placement_path) {
+        Ok(placement) => placement,
+        Err(error) => return refuse(vec![error]),
+    };
+    let copper = match copper_path.map(ModelCopper::load).transpose() {
+        Ok(copper) => copper.unwrap_or_else(|| ModelCopper {
+            version: model_layout::MODEL_LAYOUT_VERSION,
+            ..ModelCopper::default()
+        }),
+        Err(error) => return refuse(vec![error]),
+    };
+    let board = lower_design(input, registry_dir)?;
+    let refs: std::collections::BTreeSet<String> = board
+        .components
+        .iter()
+        .filter(|c| c.part.is_some())
+        .map(|c| c.refdes.clone())
+        .collect();
+    let errors = placement.check(&refs);
+    if !errors.is_empty() {
+        return refuse(errors);
+    }
+    let result = export_baseline(input, &board, Some(placement.to_sidecar()))?;
+    let text = std::fs::read_to_string(&result.pcb_path)?;
+    let net_ids = model_layout::net_ids(&text);
+    let nets = net_ids.keys().cloned().collect();
+    let errors = copper.check(&nets, &model_layout::copper_layers(&text));
+    if !errors.is_empty() {
+        return refuse(errors);
+    }
+    let id = |kind: &str, i: usize| model_layout::item_uuid(&board.name, kind, i);
+    let mut items = model_layout::outline_items(&placement.outline_mm, id);
+    items.extend(copper.to_kicad_items(&net_ids, id));
+    let built = model_layout::replace_layout_items(&text, &items);
+    if let Some(parent) = out.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(out, &built)?;
+    let _ = std::fs::remove_dir_all(&result.out_dir);
+    let pads_path = out.with_file_name("pads.json");
+    let read = synth_router::pcb_read::PcbBoard::parse(&built)
+        .map_err(|e| anyhow::anyhow!("the built board does not read back: {e}"))?;
+    let mut pads = Vec::new();
+    for footprint in &read.footprints {
+        for pad in &footprint.pads {
+            #[allow(clippy::cast_precision_loss)]
+            let size = [pad.size_nm.0 as f64 / 1e6, pad.size_nm.1 as f64 / 1e6];
+            pads.push(serde_json::json!({
+                "pad": format!("{}.{}", footprint.reference, pad.number),
+                "net": pad.net.and_then(|n| read.nets.get(&n)).filter(|n| !n.is_empty()),
+                "at_mm": [pad.at.x_mm(), pad.at.y_mm()],
+                "size_mm": size,
+                "angle_deg": pad.angle_deg,
+                "shape": pad.shape,
+                "layers": pad.layers,
+            }));
+        }
+    }
+    std::fs::write(
+        &pads_path,
+        serde_json::to_string_pretty(&serde_json::json!({
+            "coordinates": layout_pack::COORDINATES,
+            "pads": pads,
+        }))?,
+    )?;
+    let report = serde_json::json!({
+        "built": true,
+        "board": out,
+        "pads": pads_path,
+        "parts": placement.parts.len(),
+        "tracks": copper.tracks.len(),
+        "vias": copper.vias.len(),
+        "zones": copper.zones.len(),
+        "next": format!("synth drc {} --board {}", input.display(), out.display()),
+    });
+    println!("{}", serde_json::to_string_pretty(&report)?);
+    Ok(0)
 }
 
 /// Compile, place, export, and route a design through the external router.
