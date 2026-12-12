@@ -3625,6 +3625,7 @@ fn build_footprint_instance(
             body
         };
         let body = add_footprint_angle_to_pads(&body, pad_angle);
+        let body = place_footprint_zones(&body, x, y, instance_angle);
         let body_with_nets = inject_pad_nets(&body, component.id, pad_net_lookup);
         let body_with_nets = if component.dnp {
             mark_footprint_dnp(&body_with_nets)
@@ -4182,6 +4183,72 @@ fn mirror_number(value: f64) -> String {
 /// those values in the file on a top-bottom flip and applies the flip at
 /// render time from the footprint's B.Cu side. Mirroring them here would
 /// double-transform the STEP body.
+/// Move a footprint's zones (an RF module's antenna keep-out, say) to where
+/// the placed footprint puts them.
+///
+/// KiCad stores every other item of a placed footprint in the footprint's
+/// own frame, but a zone in board coordinates: a `.kicad_mod` zone at
+/// (-24, -9.8) belongs at (20.2, 39.74) on a board where the footprint sits at
+/// (30, 15.74) turned 90 degrees, and KiCad's DRC enforces it there. Copied
+/// unchanged, the keep-out lands near the board origin and guards nothing.
+/// `body` is the footprint body as written to the board, already mirrored
+/// for the bottom side; `angle_deg` is the footprint's written `(at)` angle.
+pub(crate) fn place_footprint_zones(body: &str, x: f64, y: f64, angle_deg: f64) -> String {
+    let (sin, cos) = angle_deg.to_radians().sin_cos();
+    let mut out = String::with_capacity(body.len());
+    let mut pos = 0;
+    while let Some(rel) = body[pos..].find("(zone") {
+        let start = pos + rel;
+        let Some(end) = balanced_close(body, start) else {
+            break;
+        };
+        out.push_str(&body[pos..start]);
+        let zone = &body[start..end];
+        let mut zone_out = String::with_capacity(zone.len());
+        let mut at = 0;
+        while let Some(rel) = zone[at..].find("(xy ") {
+            let xy_start = at + rel;
+            let Some(xy_end) = balanced_close(zone, xy_start) else {
+                break;
+            };
+            zone_out.push_str(&zone[at..xy_start]);
+            let words: Vec<f64> = zone[xy_start + "(xy ".len()..xy_end - 1]
+                .split_whitespace()
+                .filter_map(|w| w.parse().ok())
+                .collect();
+            if let [a, b] = words[..] {
+                let bx = x + a * cos + b * sin;
+                let by = y - a * sin + b * cos;
+                zone_out.push_str("(xy ");
+                zone_out.push_str(&zone_number(bx));
+                zone_out.push(' ');
+                zone_out.push_str(&zone_number(by));
+                zone_out.push(')');
+            } else {
+                zone_out.push_str(&zone[xy_start..xy_end]);
+            }
+            at = xy_end;
+        }
+        zone_out.push_str(&zone[at..]);
+        out.push_str(&zone_out);
+        pos = end;
+    }
+    out.push_str(&body[pos..]);
+    out
+}
+
+/// A board coordinate as KiCad writes it: up to six decimals, no trailing
+/// zeros.
+fn zone_number(value: f64) -> String {
+    let text = format!("{value:.6}");
+    let text = text.trim_end_matches('0').trim_end_matches('.');
+    if text == "-0" {
+        "0".to_string()
+    } else {
+        text.to_string()
+    }
+}
+
 pub(crate) fn flip_footprint_body(body: &str) -> String {
     // An `(at …)` can belong to a pad or to a text item; they use different
     // angle transforms, so record which byte ranges are pads first.
@@ -5369,6 +5436,29 @@ mod tests {
                 assert_eq!(at[2], angle, "rotation {rotation:?}");
             }
         }
+    }
+
+    #[test]
+    fn a_footprint_zone_is_written_where_kicad_puts_it_on_the_board() {
+        // KiCad 10's pcbnew, given ESP32-WROOM-32 at (30, 15.74) turned 90
+        // degrees, saves its antenna keep-out with exactly these corners.
+        let body = "(pad \"1\" smd rect (at -9 -5.26 90) (size 0.9 1.5))\n(zone (layers \"F.Cu\" \"B.Cu\") (keepout (tracks not_allowed)) (polygon (pts (xy -24 -9.8) (xy 24 -9.8) (xy 24 -30.74) (xy -24 -30.74))))";
+        let placed = place_footprint_zones(body, 30.0, 15.74, 90.0);
+        assert!(
+            placed.contains(
+                "(pts (xy 20.2 39.74) (xy 20.2 -8.26) (xy -0.74 -8.26) (xy -0.74 39.74))"
+            ),
+            "{placed}"
+        );
+        // Everything outside the zone stays in the footprint's own frame.
+        assert!(
+            placed.starts_with("(pad \"1\" smd rect (at -9 -5.26 90)"),
+            "{placed}"
+        );
+        assert_eq!(
+            place_footprint_zones("(pad \"1\")", 3.0, 4.0, 90.0),
+            "(pad \"1\")"
+        );
     }
 
     #[test]
