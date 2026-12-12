@@ -3625,6 +3625,7 @@ fn build_footprint_instance(
             body
         };
         let body = add_footprint_angle_to_pads(&body, pad_angle);
+        let body = place_footprint_zones(&body, (x, y), instance_angle);
         let body_with_nets = inject_pad_nets(&body, component.id, pad_net_lookup);
         let body_with_nets = if component.dnp {
             mark_footprint_dnp(&body_with_nets)
@@ -4390,6 +4391,50 @@ fn mirror_text_item(item: &str) -> String {
 /// footprint turned by `angle_deg` needs the same turn on each pad. A pad
 /// with no angle gets one; the result stays in `0..360`. The pad's own `at`
 /// is the first one after its head, before any primitive.
+/// A footprint's zones (an antenna keep-out, a no-copper area) are written in
+/// board coordinates in a `.kicad_pcb`, unlike its lines and pads, which are
+/// relative to the footprint; the library file holds them relative to the
+/// footprint's origin. Copied unchanged, an ESP32 module's antenna keep-out
+/// landed at the board's origin, off the board, and kept nothing out of the
+/// copper under the antenna. Every zone point is turned by the footprint's
+/// orientation and moved to its position, as KiCad places a footprint.
+pub(crate) fn place_footprint_zones(body: &str, at_mm: (f64, f64), angle_deg: f64) -> String {
+    let (sin, cos) = angle_deg.to_radians().sin_cos();
+    let mut out = String::with_capacity(body.len() + 64);
+    let mut pos = 0;
+    while let Some(rel) = body[pos..].find("(zone") {
+        let zone_start = pos + rel;
+        let Some(zone_end) = balanced_close(body, zone_start) else {
+            break;
+        };
+        out.push_str(&body[pos..zone_start]);
+        let zone = &body[zone_start..zone_end];
+        let mut cursor = 0;
+        while let Some(rel) = zone[cursor..].find("(xy ") {
+            let xy_start = cursor + rel;
+            let args_start = xy_start + "(xy ".len();
+            let args_end = args_start + zone[args_start..].find(')').unwrap_or(0);
+            let words: Vec<f64> = zone[args_start..args_end]
+                .split_whitespace()
+                .filter_map(|word| word.parse().ok())
+                .collect();
+            out.push_str(&zone[cursor..args_start]);
+            if let [lx, ly] = words[..] {
+                let bx = at_mm.0 + lx * cos + ly * sin;
+                let by = at_mm.1 - lx * sin + ly * cos;
+                out.push_str(&format!("{} {}", format_angle(bx), format_angle(by)));
+            } else {
+                out.push_str(&zone[args_start..args_end]);
+            }
+            cursor = args_end;
+        }
+        out.push_str(&zone[cursor..]);
+        pos = zone_end;
+    }
+    out.push_str(&body[pos..]);
+    out
+}
+
 pub(crate) fn add_footprint_angle_to_pads(body: &str, angle_deg: f64) -> String {
     if angle_deg == 0.0 {
         return body.to_string();
@@ -5059,6 +5104,22 @@ mod tests {
     /// the body verbatim made every instance of a part share them. KiCad
     /// keys board items by UUID, so its DRC attributed silk/pad collisions
     /// to the wrong footprint. Each instance must get its own ids.
+    #[test]
+    fn a_footprint_zone_is_moved_and_turned_with_its_footprint() {
+        let body = "(fp_line (start -24 -30.74) (end 24 -30.74) (layer \"F.CrtYd\")) \
+            (zone (net 0) (net_name \"\") (layers \"F.Cu\") (keepout (copperpour not_allowed)) \
+            (polygon (pts (xy -24 -9.8) (xy 24 -9.8) (xy 24 -30.74))))";
+
+        let placed = place_footprint_zones(body, (52.75, 59.99), 0.0);
+        assert!(placed.contains("(xy 28.75 50.19) (xy 76.75 50.19) (xy 76.75 29.25)"), "{placed}");
+        // The footprint's own lines stay relative to it.
+        assert!(placed.contains("(start -24 -30.74)"), "{placed}");
+
+        // A quarter turn: KiCad turns (1, 0) to (0, -1) in its y-down frame.
+        let turned = place_footprint_zones("(zone (polygon (pts (xy 1 0))))", (10.0, 20.0), 90.0);
+        assert!(turned.contains("(xy 10 19)"), "{turned}");
+    }
+
     #[test]
     fn inlined_body_blocks_carry_unique_deterministic_uuids() {
         let body = "(property \"Datasheet\" \"\" (at 0 0 0) (layer \"F.Fab\") (hide yes) (effects (font (size 1.27 1.27)))) (pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (uuid \"11111111-1111-5111-8111-111111111111\")) (fp_line (start 0 0) (end 1 1) (stroke (width 0.1)) (layer \"F.SilkS\")) (fp_text user \"REF\" (at 0 0) (layer \"F.SilkS\") (effects (font (size 1 1))) (point (at 0 0) (size 1) (layer \"F.SilkS\")))";
