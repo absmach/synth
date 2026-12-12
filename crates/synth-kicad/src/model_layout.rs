@@ -407,54 +407,86 @@ pub fn outline_items(
 /// exporter's outline, tracks, vias and zones, and put in `items` (the
 /// model's outline and copper) before the board's closing parenthesis.
 ///
-/// The exporter writes one top-level item per block, opened by a line
-/// `\t(kind` and closed by a line `\t)`; anything else is kept verbatim.
+/// Only the board's own top-level items are touched. Footprints are copied
+/// from KiCad's library verbatim, indentation and all, so an item inside one
+/// (the antenna keep-out zone of an RF module, say) can look like a board
+/// item line by line; the items are therefore found by bracket depth,
+/// skipping quoted strings, and an item nested in a footprint is never one.
 #[must_use]
 pub fn replace_layout_items(board_text: &str, items: &[String]) -> String {
+    let spans = top_level_items(board_text);
     let mut out = String::with_capacity(board_text.len());
-    let mut block: Vec<&str> = Vec::new();
-    let mut in_block = false;
-    let lines: Vec<&str> = board_text.lines().collect();
-    let last_close = lines.iter().rposition(|l| l.trim_end() == ")");
-    for (i, line) in lines.iter().enumerate() {
-        if Some(i) == last_close {
-            for item in items {
-                out.push_str(item);
-                out.push('\n');
+    let mut kept_to = 0;
+    for (start, end) in &spans {
+        let item = &board_text[*start..*end];
+        if dropped(item) {
+            out.push_str(board_text[kept_to..*start].trim_end_matches([' ', '\t']));
+            kept_to = *end;
+            // Drop the line break that ended the removed item.
+            if board_text[kept_to..].starts_with('\n') {
+                kept_to += 1;
             }
         }
-        if in_block {
-            block.push(line);
-            if *line == "\t)" {
-                in_block = false;
-                if !dropped(&block) {
-                    for l in &block {
-                        out.push_str(l);
-                        out.push('\n');
-                    }
-                }
-                block.clear();
-            }
-            continue;
-        }
-        if line.starts_with("\t(") && !line.starts_with("\t\t") && !line.trim_end().ends_with(')') {
-            in_block = true;
-            block.push(line);
-            continue;
-        }
-        out.push_str(line);
+    }
+    let close = board_text.rfind(')').unwrap_or(board_text.len());
+    let close = close.max(kept_to);
+    out.push_str(&board_text[kept_to..close]);
+    if !out.ends_with('\n') {
         out.push('\n');
     }
+    for item in items {
+        out.push_str(item);
+        out.push('\n');
+    }
+    out.push_str(&board_text[close..]);
     out
 }
 
-/// True for an exporter block the model's layout replaces.
-fn dropped(block: &[&str]) -> bool {
-    let head = block.first().map_or("", |l| l.trim());
+/// The byte span of each item directly inside the outer `(kicad_pcb ...)`.
+fn top_level_items(text: &str) -> Vec<(usize, usize)> {
+    let bytes = text.as_bytes();
+    let mut spans = Vec::new();
+    let mut depth = 0usize;
+    let mut start = 0usize;
+    let mut in_string = false;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if in_string {
+            if b == b'\\' {
+                i += 1;
+            } else if b == b'"' {
+                in_string = false;
+            }
+        } else if b == b'"' {
+            in_string = true;
+        } else if b == b'(' {
+            depth += 1;
+            if depth == 2 {
+                start = i;
+            }
+        } else if b == b')' {
+            if depth == 2 {
+                spans.push((start, i + 1));
+            }
+            depth = depth.saturating_sub(1);
+        }
+        i += 1;
+    }
+    spans
+}
+
+/// True for a board item the model's layout replaces.
+fn dropped(item: &str) -> bool {
+    let head = item
+        .trim_start_matches('(')
+        .split(|c: char| c.is_whitespace() || c == '(' || c == ')')
+        .next()
+        .unwrap_or("");
     match head {
-        "(segment" | "(arc" | "(via" | "(zone" => true,
-        "(gr_line" | "(gr_rect" | "(gr_arc" | "(gr_poly" | "(gr_circle" => {
-            block.iter().any(|l| l.trim() == "(layer \"Edge.Cuts\")")
+        "segment" | "arc" | "via" | "zone" => true,
+        "gr_line" | "gr_rect" | "gr_arc" | "gr_poly" | "gr_circle" => {
+            item.contains("(layer \"Edge.Cuts\")")
         }
         _ => false,
     }
@@ -702,6 +734,18 @@ outline_mm = [[0, 0], [10, 0], [10, 10], [0, 10]]
         assert!(items[1].contains("(end 3 5.25)") && items[1].contains("(net 3)"));
         assert!(items[2].contains("(drill 0.3)") && items[2].contains("(net 1)"));
         assert!(items[3].contains("(net_name \"GND\")") && items[3].contains("(xy 10 10)"));
+    }
+
+    #[test]
+    fn a_zone_inside_a_footprint_is_kept_however_it_is_indented() {
+        // A library footprint copied verbatim: its keep-out zone sits at
+        // one tab, as a board-level pour would.
+        let board = "(kicad_pcb\n\t(version 20260206)\n\t(footprint\n\t\t\"RF_Module:ESP32-WROOM-32\"\n\t(zone\n\t\t(layers \"F.Cu\" \"B.Cu\")\n\t\t(keepout\n\t\t\t(tracks not_allowed)\n\t\t)\n\t)\n\t\t(property \"Reference\" \"U1 (\\\"rf\\\")\")\n\t)\n\t(zone\n\t\t(net 1)\n\t)\n)\n";
+        let rebuilt = replace_layout_items(board, &[]);
+        assert!(rebuilt.contains("(tracks not_allowed)"), "{rebuilt}");
+        assert!(!rebuilt.contains("(net 1)"), "{rebuilt}");
+        assert!(rebuilt.contains("U1 (\\\"rf\\\")"), "{rebuilt}");
+        assert!(rebuilt.trim_end().ends_with(')'), "{rebuilt}");
     }
 
     #[test]
