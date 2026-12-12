@@ -190,6 +190,64 @@ pub fn check_connector_depth(board: &synth_ir::Board, placement: &Placement) -> 
     .collect()
 }
 
+/// A part reached from outside the product that is not on a board edge.
+/// The orientation and depth rules only judge a connector already on an
+/// edge; a USB receptacle in the middle of the board passed both. Code:
+/// `E-SYNTH-DRC-031`.
+#[must_use]
+pub fn check_edge_mount(board: &synth_ir::Board, placement: &Placement) -> Vec<Violation> {
+    synth_place::floorplan::edge_mount_issues(board, placement.board_outline, &placement.components)
+        .into_iter()
+        .map(|issue| Violation {
+            code: "E-SYNTH-DRC-031".to_string(),
+            message: format!(
+                "{} is reached from outside the product (a cable, plug or card goes into it), \
+                 but it sits {:.2} mm inside the board; put it on a board edge with its opening \
+                 facing out (it now opens toward the {:?} edge)",
+                issue.refdes,
+                nm_to_mm(issue.inset_nm),
+                issue.facing,
+            ),
+            witness: Vec::new(),
+            nets: Vec::new(),
+            components: vec![issue.refdes],
+            pos_mm: None,
+            suggested_override: None,
+        })
+        .collect()
+}
+
+/// A module whose antenna end does not reach the board edge it faces, so
+/// the board's copper sits in the antenna's near field. Code:
+/// `E-SYNTH-DRC-032`.
+#[must_use]
+pub fn check_antenna_edge(board: &synth_ir::Board, placement: &Placement) -> Vec<Violation> {
+    synth_place::floorplan::antenna_edge_issues(
+        board,
+        placement.board_outline,
+        &placement.components,
+    )
+    .into_iter()
+    .map(|issue| Violation {
+        code: "E-SYNTH-DRC-032".to_string(),
+        message: format!(
+            "{}'s antenna end sits {:.2} mm inside the {:?} board edge it faces; the antenna \
+                 must reach the edge (within {:.2} mm) or hang past it, or the board's copper \
+                 detunes it",
+            issue.refdes,
+            nm_to_mm(issue.recess_nm),
+            issue.facing,
+            synth_place::floorplan::ANTENNA_RECESS_TOLERANCE_MM,
+        ),
+        witness: Vec::new(),
+        nets: Vec::new(),
+        components: vec![issue.refdes],
+        pos_mm: None,
+        suggested_override: None,
+    })
+    .collect()
+}
+
 /// Minimum trace width — every emitted segment's `width_nm`
 /// must be ≥ profile's `min_trace_width_nm`. Code:
 /// `E-SYNTH-DRC-001`.
