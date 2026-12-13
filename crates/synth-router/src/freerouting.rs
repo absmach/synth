@@ -157,8 +157,8 @@ pub fn build_command(
     // this the engine routes up to the outline and the independent gate
     // rejects copper the engine had no way to know was too close.
     // FreeRouting 2.5.0+ honours it; older releases accept and ignore it, so it
-    // needs no version gate. Not added to `command_tail`: FastRoute is a port
-    // of the 2.4.x line and has no equivalent setting.
+    // needs no version gate. FastRoute takes the same setting (see
+    // `build_command_fastroute`).
     args.extend([
         "--copper-to-edge-clearance-um".to_string(),
         nm_to_um_ceil(request.policy.min_copper_to_edge_nm).to_string(),
@@ -191,6 +191,12 @@ pub fn build_command_fastroute(
         request.candidate_path().display().to_string(),
         "--binary".to_string(),
         binary.display().to_string(),
+        // FastRoute honours `router.copper_to_edge_clearance_um`: asked for
+        // 1 mm on the multirail qualification board, its copper kept 1.1 mm
+        // from the outline, against 0.33 mm unset. Without it the edge rule
+        // the DSN drops is broken by a few micrometres.
+        "--copper-to-edge-clearance-um".to_string(),
+        nm_to_um_ceil(request.policy.min_copper_to_edge_nm).to_string(),
     ];
     args.extend(command_tail(request));
     let options = &request.fastroute;
@@ -434,6 +440,10 @@ fn run_with(
     }
 
     if engine == RouterEngine::Fastroute {
+        settings.insert(
+            "copper_to_edge_clearance_um".to_string(),
+            nm_to_um_ceil(request.policy.min_copper_to_edge_nm).to_string(),
+        );
         settings.insert("parity".to_string(), request.fastroute.parity.to_string());
         settings.insert(
             "enhancements".to_string(),
@@ -825,7 +835,7 @@ mod tests {
     }
 
     #[test]
-    fn fastroute_carries_no_oxitrace_or_edge_flags() {
+    fn fastroute_carries_no_oxitrace_flags() {
         let mut request = request();
         request.oxitrace.deterministic = true;
         let joined = build_command_fastroute(
@@ -836,10 +846,6 @@ mod tests {
         .join(" ");
         assert!(!joined.contains("--engine-name"), "{joined}");
         assert!(!joined.contains("--deterministic"), "{joined}");
-        assert!(
-            !joined.contains("--copper-to-edge-clearance-um"),
-            "{joined}"
-        );
     }
 
     #[test]
@@ -854,15 +860,14 @@ mod tests {
     }
 
     #[test]
-    fn the_board_edge_floor_reaches_freerouting_but_not_fastroute() {
-        // FastRoute is a port of the 2.4.x line and has no such setting.
+    fn the_board_edge_floor_reaches_freerouting_and_fastroute() {
         let fast = build_command_fastroute(
             &request(),
             Path::new("/repo/tools/freeroute_autoroute.py"),
             Path::new("/opt/fastroute"),
         )
         .join(" ");
-        assert!(!fast.contains("--copper-to-edge-clearance-um"), "{fast}");
+        assert!(fast.contains("--copper-to-edge-clearance-um 300"), "{fast}");
 
         // The DSN export drops KiCad's custom edge rule, so the engine has to
         // be told the floor explicitly. Round UP: a 150.5 um floor must not
