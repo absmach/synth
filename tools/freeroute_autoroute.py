@@ -1062,6 +1062,13 @@ def main() -> int:
                 command.append("--no-enhancements")
             if args.fastroute_multi_start:
                 command.append(f"--multi-start={args.fastroute_multi_start}")
+            # The board-edge floor the DSN drops; FastRoute takes it as a
+            # router setting, like FreeRouting 2.5+.
+            if engine == "fastroute" and args.copper_to_edge_clearance_um:
+                command.append(
+                    "--router.copper_to_edge_clearance_um="
+                    f"{args.copper_to_edge_clearance_um}"
+                )
             # Oxitrace switches, likewise kept off the FastRoute path: its
             # CLI translates the Freerouting flags above, and takes the
             # board-edge floor as a --set setting rather than an argument.
