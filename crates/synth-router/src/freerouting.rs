@@ -123,6 +123,16 @@ fn command_tail(request: &RouteRequest) -> Vec<String> {
     if request.policy.allow_via_in_pad {
         args.push("--allow-via-in-pad".to_string());
     }
+    // A pinned net reaches the engine as `(use_layer …)` on its DSN class,
+    // which FreeRouting and FastRoute both obey. The helper writes it; the
+    // routed copper is still checked against the same pin afterwards
+    // (`E-SYNTH-DRC-023`), so an engine that ignored it would be caught.
+    for pin in &request.net_layers {
+        args.extend([
+            "--net-layers".to_string(),
+            format!("{}={}", pin.net, pin.layers.join(",")),
+        ]);
+    }
     args
 }
 
@@ -244,27 +254,6 @@ pub fn route_engine(
     request: &RouteRequest,
     engine: RouterEngine,
 ) -> Result<Candidate, RouterFailure> {
-    // The Specctra round trip has no way to pin a net to layers: these
-    // engines would route the net wherever they like and leave the
-    // violation to post-route DRC. Refusing here keeps a layer-pinned board
-    // from being reported as routed when it is not. KRT implements the pin.
-    if !request.net_layers.is_empty() {
-        let nets = request
-            .net_layers
-            .iter()
-            .map(|pin| pin.net.as_str())
-            .collect::<Vec<_>>()
-            .join(", ");
-        return Err(RouterFailure::for_stage(
-            engine,
-            RouterStage::Capability,
-            RouterFailureReason::Unsupported,
-            format!(
-                "{engine} cannot pin nets to copper layers, and the request pins {nets}; \
-                 use KiCadRoutingTools or drop the netclass `layers` constraint"
-            ),
-        ));
-    }
     let prerequisites = Prerequisite::resolve(request, engine)?;
     run_with(request, &prerequisites)
 }
@@ -905,31 +894,32 @@ mod tests {
         }
     }
 
-    /// FreeRouting's command builder has no flag for a net-to-layer pin, so a
-    /// layer-pinned board must be refused before the engine runs. Routing it
-    /// anyway would report a board as routed while the pin is ignored and the
-    /// violation is left to post-route DRC.
+    /// A layer-pinned net reaches every Specctra engine, so the board is
+    /// routed with the pin instead of refused. Measured on the multirail
+    /// qualification board: with `(use_layer F.Cu)` on its class, XTAL came
+    /// back on F.Cu alone from both FreeRouting 2.6.0 and FastRoute 0.1.16.
     #[test]
-    fn a_layer_pinned_request_is_unsupported_not_routed() {
+    fn a_layer_pin_reaches_every_specctra_engine() {
         let mut request = request();
         request.net_layers = vec![crate::contract::NetLayers {
             net: "ETH_TXP".to_string(),
             layers: vec!["F.Cu".to_string(), "B.Cu".to_string()],
         }];
-        let failure = route(&request).expect_err("a layer pin must be refused");
-        assert_eq!(
-            failure.reason,
-            RouterFailureReason::Unsupported,
-            "{failure:?}"
-        );
-        assert_eq!(failure.stage, RouterStage::Capability, "{failure:?}");
-        assert!(!failure.reason.is_unavailable(), "the engine is installed");
-        assert!(failure.detail.contains("ETH_TXP"), "{}", failure.detail);
-        assert!(
-            failure.remediation.contains("KiCadRoutingTools"),
-            "{}",
-            failure.remediation
-        );
+        let helper = Path::new("tools/freeroute_autoroute.py");
+        for argv in [
+            build_command(&request, helper, Path::new("fr.jar"), Path::new("java")),
+            build_command_fastroute(&request, helper, Path::new("fastroute")),
+            build_command_oxitrace(&request, helper, Path::new("oxitrace")),
+        ] {
+            let joined = argv.join(" ");
+            assert!(
+                joined.contains("--net-layers ETH_TXP=F.Cu,B.Cu"),
+                "{joined}"
+            );
+        }
+        let unpinned =
+            build_command_fastroute(&super::tests::request(), helper, Path::new("fastroute"));
+        assert!(!unpinned.join(" ").contains("--net-layers"));
     }
 
     #[test]
