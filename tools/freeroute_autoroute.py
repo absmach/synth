@@ -724,6 +724,58 @@ def drop_permissive_rule_areas(board) -> list[str]:
     return dropped
 
 
+def keep_out_netless_pad_clearances(board) -> list[str]:
+    """Keep the router out of the ring a net-less pad keeps clear, and name the pads.
+
+    KiCad's Specctra export drops a pad's own clearance, so a fiducial asking
+    for 0.6 mm is routed past at the board's 0.127 mm and its 2 mm mask
+    opening is bridged by the track. A pad with no net cannot carry the rule
+    in a DSN class, so its ring becomes a keepout on the router's copy of the
+    board: as wide as the larger of the clearance and the mask opening.
+    """
+    rings = []
+    # Taken whole first, as everywhere in this helper: asking a pad for its
+    # footprint while the board's pad vector is being walked leaves the rest
+    # of the walk unusable on KiCad 10.
+    pads = [pad for pad in board.GetPads()]
+    for pad in pads:
+        clearance = pad.GetLocalClearance() or 0
+        if pad.GetNetCode() > 0 or clearance <= 0 or not pad.IsOnCopperLayer():
+            continue
+        size = pad.GetSize()
+        margin = pad.GetLocalSolderMaskMargin() or 0
+        copper = [layer for layer in pad.GetLayerSet().Seq() if pcbnew.IsCopperLayer(layer)]
+        rings.append(
+            (_pad_name(pad), pad.GetPosition(), max(size.x, size.y) / 2 + max(clearance, margin), copper)
+        )
+    named = []
+    for name, centre, radius, copper in rings:
+        layers = pcbnew.LSET()
+        for layer in copper:
+            layers.AddLayer(layer)
+        zone = pcbnew.ZONE(board)
+        zone.SetIsRuleArea(True)
+        zone.SetLayerSet(layers)
+        zone.SetDoNotAllowTracks(True)
+        zone.SetDoNotAllowVias(True)
+        zone.SetDoNotAllowZoneFills(False)
+        zone.SetDoNotAllowPads(False)
+        zone.SetDoNotAllowFootprints(False)
+        outline = zone.Outline()
+        outline.NewOutline()
+        for step in range(16):
+            angle = 2 * math.pi * step / 16
+            # the polygon circumscribes the circle, so no gap is left at a vertex
+            reach = radius / math.cos(math.pi / 16)
+            outline.Append(
+                int(centre.x + reach * math.cos(angle)),
+                int(centre.y + reach * math.sin(angle)),
+            )
+        board.Add(zone)
+        named.append(name)
+    return named
+
+
 def export_dsn(
     board,
     dsn: str,
@@ -974,6 +1026,8 @@ def main() -> int:
             export_board.Remove(track)
         for name in drop_permissive_rule_areas(export_board):
             print(f"rule area {name!r} keeps nothing out: not sent to the router", flush=True)
+        for name in keep_out_netless_pad_clearances(export_board):
+            print(f"{name} keeps its own clearance: sent to the router as a keepout", flush=True)
         print("routing a clean netlist", flush=True)
         # KiCad's SES importer can discard named netclasses. Keep the source
         # settings alive and restore them after import so the routed board is
