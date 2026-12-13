@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
 import types
 import unittest
@@ -22,6 +23,7 @@ from freeroute_autoroute import (
     apply_clearances,
     apply_layer_pins,
     drop_permissive_rule_areas,
+    keep_out_netless_pad_clearances,
     parse_net_layers,
 )
 
@@ -120,6 +122,76 @@ class RuleAreaTest(unittest.TestCase):
         self.assertEqual(drop_permissive_rule_areas(board), ["hot_buck keepout"])
         self.assertEqual([z.GetZoneName() for z in board.Zones()], ["H1 screw head"])
 
+
+@unittest.skipUnless(HAVE_PCBNEW, "pcbnew not available")
+class NetlessPadClearanceTest(unittest.TestCase):
+    @staticmethod
+    def _fiducial(board, ref, clearance_mm, margin_mm, net=None):
+        footprint = pcbnew.FOOTPRINT(board)
+        footprint.SetReference(ref)
+        footprint.SetPosition(pcbnew.VECTOR2I(pcbnew.FromMM(10), pcbnew.FromMM(10)))
+        board.Add(footprint)
+        pad = pcbnew.PAD(footprint)
+        pad.SetNumber("1")
+        pad.SetShape(pcbnew.PAD_SHAPE_CIRCLE)
+        pad.SetAttribute(pcbnew.PAD_ATTRIB_SMD)
+        layers = pcbnew.LSET()
+        layers.AddLayer(pcbnew.F_Cu)
+        layers.AddLayer(pcbnew.F_Mask)
+        pad.SetLayerSet(layers)
+        pad.SetSize(pcbnew.VECTOR2I(pcbnew.FromMM(1), pcbnew.FromMM(1)))
+        pad.SetPosition(footprint.GetPosition())
+        if clearance_mm:
+            pad.SetLocalClearance(pcbnew.FromMM(clearance_mm))
+        pad.SetLocalSolderMaskMargin(pcbnew.FromMM(margin_mm))
+        footprint.Add(pad)
+        if net:
+            item = pcbnew.NETINFO_ITEM(board, net)
+            board.Add(item)
+            pad.SetNet(item)
+
+    def test_a_fiducial_keeps_its_ring_clear_of_the_router(self):
+        board = pcbnew.BOARD()
+        self._fiducial(board, "FID2", 0.6, 0.5)
+        self._fiducial(board, "TP1", 0.6, 0.0, net="VIN")  # a net's pad keeps its own rules
+        self._fiducial(board, "FID3", None, 0.5)  # no clearance of its own
+        self.assertEqual(keep_out_netless_pad_clearances(board), ["FID2.1"])
+        (zone,) = list(board.Zones())
+        self.assertTrue(zone.GetIsRuleArea() and zone.GetDoNotAllowTracks())
+        self.assertEqual([board.GetLayerName(l) for l in zone.GetLayerSet().Seq()], ["F.Cu"])
+        box = zone.GetBoundingBox()
+        # 0.5 mm pad radius + the larger of 0.6 mm clearance and 0.5 mm mask margin
+        self.assertGreaterEqual(pcbnew.ToMM(box.GetWidth()) / 2, 1.1)
+        self.assertLess(pcbnew.ToMM(box.GetWidth()) / 2, 1.15)
+
+    def test_both_steps_run_on_a_loaded_board(self):
+        # The order main uses, on a board loaded from disk as the helper's is.
+        # Dropping a rule area used to free it under the board: the next pad
+        # read crashed Python (SIGSEGV) on this board. A child process turns
+        # that crash into a failure instead of killing the test run.
+        board = (
+            Path(__file__).parent.parent
+            / "qualification/class-c/multirail-compute-node/kicad/multirail_compute_node.kicad_pcb"
+        )
+        code = (
+            "import gc, sys; sys.path.insert(0, sys.argv[1]);"
+            "import pcbnew, freeroute_autoroute as fa;"
+            "b = pcbnew.LoadBoard(sys.argv[2]);"
+            "print(fa.drop_permissive_rule_areas(b)); gc.collect();"
+            "print(sorted({type(p).__name__ for p in b.GetPads()}));"
+            "print(fa.keep_out_netless_pad_clearances(b))"
+        )
+        run = subprocess.run(
+            [sys.executable, "-c", code, str(Path(__file__).parent), str(board)],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        self.assertEqual(run.returncode, 0, run.stderr[-2000:])
+        lines = [line for line in run.stdout.splitlines() if line.startswith("[")]
+        self.assertEqual(lines[0], "['hot_buck keepout']")
+        self.assertEqual(lines[1], "['PAD']")
+        self.assertIn("FID2", lines[2])
 
 if __name__ == "__main__":
     unittest.main()
