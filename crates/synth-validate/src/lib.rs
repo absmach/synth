@@ -2187,6 +2187,11 @@ impl ErcRule for ResetCapabilityFloatingRule {
                 if pin.required {
                     continue; // CONNECT-001 handles this.
                 }
+                // A reset the part holds high inside (the BG95's RESET_N is
+                // its PWRKEY, at 1.5 V) may be left open, as its datasheet says.
+                if pin.internal_pull.is_some() {
+                    continue;
+                }
                 let pid = PinId(idx as u32);
                 let connected = board.nets_containing(component.id, pid).next().is_some();
                 if !connected {
@@ -2203,15 +2208,6 @@ impl ErcRule for ResetCapabilityFloatingRule {
                         ))
                         .found(format!("{} is floating", component.describe_pin(&pin.name)))
                         .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
-                        .suggested_fix(synth_diagnostics::Patch {
-                            confidence: 0.7,
-                            rationale: Some(format!("wire reset pin {} to connector", component.describe_pin(&pin.name))),
-                            patch_consequence_preview: None,
-                            kind: synth_diagnostics::PatchKind::InsertAt {
-                                at: board.source_span.byte_end.saturating_sub(1),
-                                text: format!("  connect {}.{} -> J1.p1\n", component.refdes, pin.name),
-                            },
-                        })
                         .build(),
                     );
                 }
@@ -6152,6 +6148,7 @@ mod tests {
             capabilities: vec![],
             required: false,
             footprint_only: false,
+            internal_pull: None,
             unit: None,
             voltage_max_v: None,
             voltage_min_v: None,
@@ -6175,6 +6172,7 @@ mod tests {
                 capabilities: vec![],
                 required: false,
                 footprint_only: false,
+                internal_pull: None,
                 unit: None,
                 voltage_max_v: None,
                 voltage_min_v: None,
@@ -6855,6 +6853,7 @@ mod tests {
                 capabilities: vec![],
                 required: false,
                 footprint_only: false,
+                internal_pull: None,
                 unit: None,
                 voltage_max_v: None,
                 voltage_min_v: None,
@@ -6944,6 +6943,7 @@ mod tests {
                 capabilities: vec![],
                 required: true,
                 footprint_only: false,
+                internal_pull: None,
                 unit: None,
                 voltage_max_v: None,
                 voltage_min_v: None,

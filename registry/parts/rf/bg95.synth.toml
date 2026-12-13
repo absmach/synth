@@ -134,11 +134,17 @@ name = "reserved_16"
 number = "16"
 electrical_type = "do_not_connect"
 
+# RESET_N is PWRKEY inside the module, held at 1.5 V (Hardware Design V1.3,
+# section 3.7, Table 10, and the pin notes: "RESET_N connects directly to
+# PWRKEY inside the module", "The output voltage of PWRKEY is 1.5 V"; "Keep
+# all RESERVED pins and unused pins unconnected"). Unused, it stays open.
+
 [[pins]]
 name = "reset_n"
 number = "17"
 electrical_type = "input"
 capabilities = ["reset"]
+internal_pull = "up"
 
 [[pins]]
 name = "w_disable_n"
