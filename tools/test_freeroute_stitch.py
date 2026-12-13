@@ -485,6 +485,19 @@ class RouteAgain(unittest.TestCase):
         self.assertEqual(router.unrouted_count(log), 1)
         self.assertIsNone(router.unrouted_count(""))
 
+    def test_the_open_count_is_read_from_either_stream(self):
+        import subprocess
+
+        import freeroute_autoroute as router
+
+        line = "INFO  Auto-routing stage completed: final score: 1000.00 (0 unrouted and 0 violations)."
+        # FastRoute logs to stderr, FreeRouting to stdout: both give a count.
+        fastroute = subprocess.CompletedProcess([], 0, stdout="", stderr=line)
+        freerouting = subprocess.CompletedProcess([], 0, stdout=line, stderr="")
+        self.assertEqual(router.unrouted_after(fastroute), 0)
+        self.assertEqual(router.unrouted_after(freerouting), 0)
+        self.assertIsNone(router.unrouted_after(subprocess.CompletedProcess([], 0, None, None)))
+
 
 RULES = """(version 1)
 (rule "manufacturer copper to hole"

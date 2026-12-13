@@ -895,6 +895,184 @@ pub fn compute_floorplan_targets(
     targets
 }
 
+/// A part reached from outside the product (`edge_mount`) that is not on a
+/// board edge at all. A connector on an edge that faces the wrong way is
+/// [`connector_orientation_issues`]'s, and one on the right edge at the wrong
+/// depth is [`connector_depth_issues`]'s; this is the part neither of those
+/// looks at, because it sits too far inside the board to count as on an edge.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EdgeMountIssue {
+    pub refdes: String,
+    /// The board edge the part's opening points at, as it is turned now.
+    pub facing: BoardEdge,
+    /// How far the part's courtyard sits inside that edge, in nm.
+    pub inset_nm: i64,
+}
+
+/// Every `edge_mount` part that does not sit on a board edge.
+///
+/// "On an edge" is the same test the orientation and depth checks use, so the
+/// three rules split the cases between them without a gap: off every edge
+/// (here), on an edge facing the wrong way, on the right edge at the wrong
+/// depth.
+#[must_use]
+pub fn edge_mount_issues(
+    board: &Board,
+    outline: Rect,
+    placements: &[crate::ComponentPlacement],
+) -> Vec<EdgeMountIssue> {
+    let on_edge: Vec<ComponentId> = edge_connectors(board, outline, placements)
+        .iter()
+        .map(|found| found.placement.id)
+        .collect();
+    let mut issues = Vec::new();
+    for placement in placements {
+        if on_edge.contains(&placement.id) {
+            continue;
+        }
+        let Some(component) = board.component(placement.id) else {
+            continue;
+        };
+        let Some(part) = component.part.as_ref() else {
+            continue;
+        };
+        let Some(dims) = part.footprint_dimensions.as_ref() else {
+            continue;
+        };
+        if !dims.edge_mount {
+            continue;
+        }
+        let Some(face) = dims.mating_face else {
+            continue;
+        };
+        let facing = face_on_board(face, placement);
+        let courtyard = placed_courtyard(part, placement);
+        issues.push(EdgeMountIssue {
+            refdes: component.refdes.clone(),
+            facing,
+            inset_nm: inset_from(courtyard, outline, facing),
+        });
+    }
+    issues
+}
+
+/// How far a module's antenna end may sit inside the board edge, in mm. The
+/// antenna is meant to reach the edge or hang past it; this absorbs rounding
+/// and a fab's edge tolerance, nothing more.
+pub const ANTENNA_RECESS_TOLERANCE_MM: f64 = 0.5;
+
+/// A module whose antenna end does not reach the board edge it faces.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AntennaEdgeIssue {
+    pub refdes: String,
+    /// The board edge the antenna end points at, as the part is turned now.
+    pub facing: BoardEdge,
+    /// How far the antenna end sits inside that edge, in nm.
+    pub recess_nm: i64,
+}
+
+/// Every part with an `antenna_face` whose antenna end sits more than
+/// [`ANTENNA_RECESS_TOLERANCE_MM`] inside the board edge it points at.
+///
+/// The end is the module body's (`antenna_plane_offset_mm`), not its
+/// courtyard: a module's courtyard includes the antenna keep-out, which
+/// reaches far past the body.
+#[must_use]
+pub fn antenna_edge_issues(
+    board: &Board,
+    outline: Rect,
+    placements: &[crate::ComponentPlacement],
+) -> Vec<AntennaEdgeIssue> {
+    let tolerance = synth_geometry::mm_to_nm(ANTENNA_RECESS_TOLERANCE_MM);
+    let mut issues = Vec::new();
+    for placement in placements {
+        let Some(component) = board.component(placement.id) else {
+            continue;
+        };
+        let Some(part) = component.part.as_ref() else {
+            continue;
+        };
+        let Some(dims) = part.footprint_dimensions.as_ref() else {
+            continue;
+        };
+        let (Some(face), Some(offset_mm)) = (dims.antenna_face, dims.antenna_plane_offset_mm)
+        else {
+            continue;
+        };
+        let facing = face_on_board(face, placement);
+        let (ux, uy) = face_unit_mm(face);
+        let origin = crate::footprint_origin(Some(part), placement);
+        let (dx, dy) = crate::footprint_board_offset((ux * offset_mm, uy * offset_mm), placement);
+        let end = Point::new(origin.x_nm + dx, origin.y_nm + dy);
+        let recess_nm = match facing {
+            BoardEdge::Top => end.y_nm - outline.min.y_nm,
+            BoardEdge::Bottom => outline.max.y_nm - end.y_nm,
+            BoardEdge::Left => end.x_nm - outline.min.x_nm,
+            BoardEdge::Right => outline.max.x_nm - end.x_nm,
+        };
+        if recess_nm > tolerance {
+            issues.push(AntennaEdgeIssue {
+                refdes: component.refdes.clone(),
+                facing,
+                recess_nm,
+            });
+        }
+    }
+    issues
+}
+
+/// A footprint-local face as a unit vector, in footprint millimetres.
+fn face_unit_mm(face: MatingFace) -> (f64, f64) {
+    match face {
+        MatingFace::Top => (0.0, -1.0),
+        MatingFace::Right => (1.0, 0.0),
+        MatingFace::Bottom => (0.0, 1.0),
+        MatingFace::Left => (-1.0, 0.0),
+    }
+}
+
+/// The board edge a footprint-local face points at once the part is placed,
+/// on either side: a bottom footprint is mirrored, which
+/// [`crate::footprint_board_offset`] accounts for.
+fn face_on_board(face: MatingFace, placement: &crate::ComponentPlacement) -> BoardEdge {
+    let (dx, dy) = crate::footprint_board_offset(face_unit_mm(face), placement);
+    if dx.abs() >= dy.abs() {
+        if dx > 0 {
+            BoardEdge::Right
+        } else {
+            BoardEdge::Left
+        }
+    } else if dy > 0 {
+        BoardEdge::Bottom
+    } else {
+        BoardEdge::Top
+    }
+}
+
+/// A placed part's courtyard rectangle on the board.
+fn placed_courtyard(part: &synth_registry::Part, placement: &crate::ComponentPlacement) -> Rect {
+    let (_, (width, height)) = synth_layout::pcb_courtyard_geometry_for_part(part);
+    let (w, h) = match placement.rotation {
+        Rotation::Ninety | Rotation::TwoSeventy => (height, width),
+        Rotation::Zero | Rotation::OneEighty => (width, height),
+    };
+    Rect::from_center_half_extents(
+        placement.center,
+        synth_geometry::mm_to_nm(w) / 2,
+        synth_geometry::mm_to_nm(h) / 2,
+    )
+}
+
+/// How far `rect` sits inside `outline` on `edge`, in nm; negative past it.
+fn inset_from(rect: Rect, outline: Rect, edge: BoardEdge) -> i64 {
+    match edge {
+        BoardEdge::Top => rect.min.y_nm - outline.min.y_nm,
+        BoardEdge::Bottom => outline.max.y_nm - rect.max.y_nm,
+        BoardEdge::Left => rect.min.x_nm - outline.min.x_nm,
+        BoardEdge::Right => outline.max.x_nm - rect.max.x_nm,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
