@@ -22,6 +22,14 @@ lcsc_pn = "C2834457"
 # USB D- and D+ are GPIO18 and GPIO19 on this silicon, so they are capabilities
 # of pins 26 and 27; the previous map invented separate pins 20 and 21 for
 # them and put vdd, en, io9, io18 and io19 on pads that carry something else.
+#
+# They are also `boot_usb_dp`/`boot_usb_dn`: the chip's USB Serial/JTAG
+# controller is hardware, live in ROM, and esptool resets the chip into
+# download mode through it with no boot strap (ESP32-C3 Technical Reference
+# Manual, chapter "USB Serial/JTAG Controller"; esptool "Boot mode selection").
+# USB to a connector is a complete programming path. Firmware that takes
+# GPIO18/19 for something else needs GPIO9 low at reset to recover, so a
+# boot button stays worth having; the check does not require it.
 kicad_footprint = "RF_Module:ESP32-C6-MINI-1"
 
 [footprint_dimensions]
@@ -195,13 +203,13 @@ electrical_type = "do_not_connect"
 name = "io18"
 number = "26"
 electrical_type = "differential_negative"
-capabilities = ["gpio", "usb_dn"]
+capabilities = ["gpio", "usb_dn", "boot_usb_dn"]
 
 [[pins]]
 name = "io19"
 number = "27"
 electrical_type = "differential_positive"
-capabilities = ["gpio", "usb_dp"]
+capabilities = ["gpio", "usb_dp", "boot_usb_dp"]
 
 [[pins]]
 name = "nc_9"

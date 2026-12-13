@@ -2526,6 +2526,8 @@ impl ErcRule for ProgrammingAccessRule {
             let isp_reset = capability_pin(part, PinCapability::IspReset);
             let boot_uart_tx = capability_pin(part, PinCapability::BootUartTx);
             let boot_uart_rx = capability_pin(part, PinCapability::BootUartRx);
+            let usb_d_plus = capability_pin(part, PinCapability::BootUsbDp);
+            let usb_d_minus = capability_pin(part, PinCapability::BootUsbDn);
             // Every requirement the UART path's boot straps impose. A
             // `boot_mode` pin must be externally selectable (the user
             // asserts the download level, e.g. ESP32-C3 GPIO9); a
@@ -2568,9 +2570,21 @@ impl ErcRule for ProgrammingAccessRule {
                 && isp_sck.is_some()
                 && isp_reset.is_some();
             let has_uart = boot_uart_tx.is_some() && boot_uart_rx.is_some();
-            if !has_swd && !has_isp && !has_uart {
+            let has_usb = usb_d_plus.is_some() && usb_d_minus.is_some();
+            if !has_swd && !has_isp && !has_uart && !has_usb {
                 continue;
             }
+
+            // A ROM USB bootloader needs no boot strap: the host resets the
+            // part into download mode over USB itself. D+ and D- must both
+            // leave the board, through series resistors if there are any.
+            let usb_ok = match (usb_d_plus, usb_d_minus) {
+                (Some(dp), Some(dn)) => {
+                    pin_reaches_programming(board, component.id, dp, false)
+                        && pin_reaches_programming(board, component.id, dn, false)
+                }
+                _ => false,
+            };
 
             let swd_ok = match (swdio, swclk) {
                 (Some(swdio), Some(swclk)) => {
@@ -2645,7 +2659,7 @@ impl ErcRule for ProgrammingAccessRule {
             };
             let uart_ok = uart_pins_reachable && boot_selectable;
 
-            if swd_ok || isp_ok || uart_ok {
+            if swd_ok || isp_ok || uart_ok || usb_ok {
                 continue;
             }
 
@@ -2658,6 +2672,9 @@ impl ErcRule for ProgrammingAccessRule {
             }
             if has_uart {
                 declared.push("UART bootloader");
+            }
+            if has_usb {
+                declared.push("USB bootloader");
             }
             let declared = declared.join(", ");
             let label = part_label(part);
@@ -2681,7 +2698,7 @@ impl ErcRule for ProgrammingAccessRule {
                 (
                     "E-SYNTH-PROG-001",
                     "MCU has no reachable programming interface",
-                    "SWDIO/SWCLK, ISP MOSI/MISO/SCK/RESET, or UART bootloader TX/RX on a connector or test pads",
+                    "SWDIO/SWCLK, ISP MOSI/MISO/SCK/RESET, UART bootloader TX/RX, or USB bootloader D+/D- on a connector or test pads",
                     format!(
                         "{} ({}) declares {} but no complete path reaches an external connector or test pad",
                         component.refdes, label, declared
@@ -3710,6 +3727,8 @@ fn cap_name(cap: PinCapability) -> &'static str {
         PinCapability::IspReset => "isp_reset",
         PinCapability::BootUartTx => "boot_uart_tx",
         PinCapability::BootUartRx => "boot_uart_rx",
+        PinCapability::BootUsbDp => "boot_usb_dp",
+        PinCapability::BootUsbDn => "boot_usb_dn",
         PinCapability::AnalogInput => "analog_input",
         PinCapability::AnalogOutput => "analog_output",
         PinCapability::ClockInput => "clock_input",
