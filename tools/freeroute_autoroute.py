@@ -637,11 +637,72 @@ def _wider_name(name: str, um: float) -> str:
     return f'"{plain}_{um:g}um"'
 
 
-def export_dsn(board, dsn: str, needs: dict[str, float]) -> bool:
+def parse_net_layers(values: list[str]) -> dict[str, tuple[str, ...]]:
+    """`NET=L1,L2` arguments as the layers each net may use."""
+    pins: dict[str, tuple[str, ...]] = {}
+    for value in values:
+        net, sep, layers = value.rpartition("=")
+        if not sep or not net or not layers:
+            raise SystemExit(f"--net-layers expects NET=LAYER[,LAYER...], got {value!r}")
+        pins[net] = tuple(layers.split(","))
+    return pins
+
+
+def _dsn_word(name: str) -> str:
+    return name if re.fullmatch(r'[^\s()"]+', name) else f'"{name}"'
+
+
+def apply_layer_pins(dsn_text: str, pins: dict[str, tuple[str, ...]]) -> str:
+    """The DSN with each pinned net in a class that may use only its layers.
+
+    KiCad's DSN export carries the net classes but not the design's layer pins
+    (`netclass { layers … }`). Specctra says it with `(use_layer …)` in the
+    class's circuit; FreeRouting and FastRoute both obey it. A class whose nets
+    are pinned to different layers is split, one class per set of layers, so
+    no net is held to another net's layers.
+    """
+    if not pins:
+        return dsn_text
+
+    def split(block: re.Match) -> str:
+        name, nets, middle, clearance, tail = block.groups()
+        groups: dict[tuple[str, ...] | None, list[str]] = {}
+        for net in re.findall(_DSN_NAME, nets):
+            groups.setdefault(pins.get(net.strip('"')), []).append(net)
+        if set(groups) == {None}:
+            return block[0]
+        out = []
+        for index, (layers, members) in enumerate(groups.items()):
+            label = name
+            if index > 0:
+                label = f'"{name.strip(chr(34))}_layers{index}"'
+            body = middle
+            if layers:
+                use = "(use_layer " + " ".join(_dsn_word(layer) for layer in layers) + ")"
+                body = re.sub(
+                    r"\(circuit(\s*)", lambda m: f"(circuit{m[1]}{use}{m[1]}", body, count=1
+                )
+            out.append(
+                f"    (class {label}"
+                + "".join(f"\n      {net}" for net in members)
+                + f"{body}{clearance}{tail}"
+            )
+        return "".join(out)
+
+    return _DSN_CLASS.sub(split, dsn_text)
+
+
+def export_dsn(
+    board,
+    dsn: str,
+    needs: dict[str, float],
+    pins: dict[str, tuple[str, ...]] | None = None,
+) -> bool:
     if not pcbnew.ExportSpecctraDSN(board, dsn):
         return False
     path = Path(dsn)
-    path.write_text(apply_clearances(path.read_text(), needs))
+    text = apply_clearances(path.read_text(), needs)
+    path.write_text(apply_layer_pins(text, pins or {}))
     return True
 
 
@@ -785,6 +846,13 @@ def main() -> int:
             "setting; not forwarded to FastRoute, which has no such setting."
         ),
     )
+    parser.add_argument(
+        "--net-layers",
+        action="append",
+        default=[],
+        metavar="NET=LAYER[,LAYER...]",
+        help="pin a net to these copper layers (written as use_layer on its DSN class)",
+    )
     parser.add_argument("--passes", type=int, default=40)
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument(
@@ -880,7 +948,8 @@ def main() -> int:
         stem = source.name.removesuffix(".kicad_pcb").removesuffix(".synth")
         rules = source.with_name(f"{stem}.kicad_dru")
         needs = rule_clearances(rules.read_text()) if rules.exists() else {}
-        if not export_dsn(export_board, dsn, needs):
+        pins = parse_net_layers(args.net_layers)
+        if not export_dsn(export_board, dsn, needs, pins):
             write_report(router=engine, error="dsn_export_failed")
             raise SystemExit("KiCad Specctra DSN export failed")
 
@@ -1049,7 +1118,7 @@ def main() -> int:
                 widen = True
             else:
                 break
-            if not export_dsn(export_board, dsn, needs):
+            if not export_dsn(export_board, dsn, needs, pins):
                 break
             if widen:
                 Path(dsn).write_text(widen_thin_tracks(Path(dsn).read_text()))
