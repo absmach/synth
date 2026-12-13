@@ -463,9 +463,11 @@ enum Command {
 
         /// External router to use. `kicad-routing-tools` (default) requires
         /// an installed checkout; `freerouting`, `fastroute`, `oxitrace` and
-        /// `trouting` and `pcb-router` are the alternatives. See docs/autorouters.md.
-        #[arg(long, value_enum, default_value_t = ExternalRouter::KicadRoutingTools)]
-        router: ExternalRouter,
+        /// `trouting` and `pcb-router` are the alternatives. With `--placement`
+        /// and no `--router`, FastRoute routes the board, and FreeRouting only
+        /// when FastRoute does not finish it. See docs/autorouters.md.
+        #[arg(long, value_enum)]
+        router: Option<ExternalRouter>,
         /// FreeRouting JAR. Defaults to tools/freerouting/freerouting-2.6.0.jar.
         #[arg(long, value_name = "JAR")]
         freerouting_jar: Option<PathBuf>,
@@ -1298,6 +1300,37 @@ fn validate_stdout_passed(stdout: &[u8]) -> bool {
 /// pin outranks `--router` and the run record always names the engine that
 /// produced the copper. A value naming no engine is ignored with a warning
 /// rather than quietly routing with something else.
+/// Which engines one route runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Engines {
+    /// The engine named, or the default one.
+    One,
+    /// Every installed engine; the best attempt wins (`--best-of`).
+    BestOf,
+    /// These in order; the first that routes the board wins, and the engines
+    /// after it do not run.
+    FirstRouted(&'static [synth_router::RouterEngine]),
+}
+
+impl Engines {
+    /// `synth route`'s choice: `--best-of` runs every engine, a named
+    /// `--router` runs alone, and a layout author's placement with neither is
+    /// routed by [`synth_router::PLACEMENT_ENGINES`].
+    fn for_route(router: Option<ExternalRouter>, best_of: bool, placement: bool) -> Self {
+        match (best_of, router, placement) {
+            (true, _, _) => Self::BestOf,
+            (false, None, true) => Self::FirstRouted(&synth_router::PLACEMENT_ENGINES),
+            _ => Self::One,
+        }
+    }
+}
+
+impl From<bool> for Engines {
+    fn from(best_of: bool) -> Self {
+        if best_of { Self::BestOf } else { Self::One }
+    }
+}
+
 fn pinned_engine(selected: ExternalRouter) -> ExternalRouter {
     let value = std::env::var("SYNTH_QUALIFY_ROUTER")
         .ok()
@@ -1626,37 +1659,44 @@ fn main() -> ExitCode {
             placement,
             copper_out,
             pretty,
-        } => dump_route(
-            &input,
-            registry.as_deref(),
-            router,
-            &router_options(
+        } => {
+            let engines = Engines::for_route(router, best_of, placement.is_some());
+            let router = router.unwrap_or(match engines {
+                Engines::FirstRouted(_) => ExternalRouter::Fastroute,
+                Engines::One | Engines::BestOf => ExternalRouter::KicadRoutingTools,
+            });
+            dump_route(
+                &input,
+                registry.as_deref(),
                 router,
-                freerouting_jar.as_deref(),
-                freerouting_java.as_deref(),
-                fastroute_binary.as_deref(),
-                oxitrace_binary.as_deref(),
-                trouting_repo.as_deref(),
-                trouting_python.as_deref(),
-                pcb_router_binary.as_deref(),
-                pcb_router_python.as_deref(),
-                kicad_routing_tools_repo.as_deref(),
-                kicad_routing_tools_python.as_deref(),
-                krt_escalation,
-                krt_fab_tier,
-                krt_fab_overrides.as_deref(),
-                krt_same_net_pad_clearance,
-                krt_via_cost,
-                krt_allow_via_in_pad,
-                krt_fast,
-                fine_pitch_advisory,
+                &router_options(
+                    router,
+                    freerouting_jar.as_deref(),
+                    freerouting_java.as_deref(),
+                    fastroute_binary.as_deref(),
+                    oxitrace_binary.as_deref(),
+                    trouting_repo.as_deref(),
+                    trouting_python.as_deref(),
+                    pcb_router_binary.as_deref(),
+                    pcb_router_python.as_deref(),
+                    kicad_routing_tools_repo.as_deref(),
+                    kicad_routing_tools_python.as_deref(),
+                    krt_escalation,
+                    krt_fab_tier,
+                    krt_fab_overrides.as_deref(),
+                    krt_same_net_pad_clearance,
+                    krt_via_cost,
+                    krt_allow_via_in_pad,
+                    krt_fast,
+                    fine_pitch_advisory,
+                )
+                .with_timeout(router_timeout),
+                engines,
+                placement.as_deref(),
+                copper_out.as_deref(),
+                pretty,
             )
-            .with_timeout(router_timeout),
-            best_of,
-            placement.as_deref(),
-            copper_out.as_deref(),
-            pretty,
-        ),
+        }
         Command::Assembly {
             board,
             placement,
@@ -5344,7 +5384,7 @@ fn dump_route(
     registry_dir: Option<&Path>,
     engine: ExternalRouter,
     options: &RouterOptions,
-    best_of: bool,
+    engines: Engines,
     placement_path: Option<&Path>,
     copper_out: Option<&Path>,
     pretty: bool,
@@ -5374,7 +5414,7 @@ fn dump_route(
         registry_dir,
         engine,
         options,
-        best_of,
+        engines,
         placement.as_ref(),
     )?;
     if let Some(copper_out) = copper_out {
@@ -5698,7 +5738,7 @@ fn route_design(
     registry_dir: Option<&Path>,
     engine: ExternalRouter,
     options: &RouterOptions,
-    best_of: bool,
+    engines: Engines,
     placement: Option<&synth_kicad::model_layout::ModelPlacement>,
 ) -> anyhow::Result<(synth_router::RouteReport, Vec<synth_drc::Violation>)> {
     let (lowered, result) = match placement {
@@ -5720,8 +5760,13 @@ fn route_design(
 
     // The qualification pin outranks the flag, so a recorded run names the
     // engine the corpus used.
-    let engine = pinned_engine(engine);
-    let report = route_externally(board, &result, input, engine, options, best_of, &[])?;
+    let pinned = pinned_engine(engine);
+    let engines = if pinned == engine {
+        engines
+    } else {
+        Engines::One
+    };
+    let report = route_externally(board, &result, input, pinned, options, engines, &[])?;
 
     // Signal/power-integrity on the delivered copper, so `synth route` and
     // `synth drc` see the same findings the export gate does instead of only
@@ -5766,7 +5811,7 @@ fn dump_drc(
         return dump_finished_board(input, registry_dir, engine, options, finished_board, pretty);
     }
     let (report, signal_integrity) =
-        route_design(input, registry_dir, engine, options, false, None)?;
+        route_design(input, registry_dir, engine, options, Engines::One, None)?;
     print_route_report(&report);
     let si_blocking = print_signal_integrity(&signal_integrity);
 
@@ -6506,7 +6551,7 @@ fn export_kicad(
             input,
             router,
             &options,
-            best_of,
+            best_of.into(),
             &chosen_order,
         )?,
     };
@@ -6536,7 +6581,8 @@ fn export_kicad(
                 discard_routed_artifacts(&routing.artifacts);
                 result = synth_kicad::export_with_sidecars_default(board, out_dir, &sidecars)
                     .map_err(|e| anyhow::anyhow!("kicad export failed: {e}"))?;
-                routing = route_externally(board, &result, input, router, &options, best_of, &[])?;
+                routing =
+                    route_externally(board, &result, input, router, &options, best_of.into(), &[])?;
             }
             GateAction::DefaultUnrouted => {
                 match &routing.failure {
@@ -7954,7 +8000,7 @@ fn route_externally(
     input: &Path,
     engine: ExternalRouter,
     options: &RouterOptions,
-    best_of: bool,
+    engines: Engines,
     routing_order: &[String],
 ) -> anyhow::Result<synth_router::RouteReport> {
     let mut request = build_route_request(board, result, engine.into(), options, &[])?;
@@ -7974,10 +8020,14 @@ fn route_externally(
     info!(
         "routing {} with {}",
         request.router_input_path().display(),
-        if best_of {
-            "every installed engine"
-        } else {
-            engine.as_str()
+        match engines {
+            Engines::One => engine.as_str().to_string(),
+            Engines::BestOf => "every installed engine".to_string(),
+            Engines::FirstRouted(order) => order
+                .iter()
+                .map(|engine| engine.as_str())
+                .collect::<Vec<_>>()
+                .join(", then "),
         }
     );
     if !request.routing_order.is_empty() {
@@ -7986,9 +8036,16 @@ fn route_externally(
             request.routing_order.join(", ")
         );
     }
-    let report = if best_of {
+    let portfolio = match engines {
+        Engines::One => None,
+        Engines::BestOf => Some(synth_router::route_best_of(
+            &request,
+            &synth_router::RouterEngine::all(),
+        )),
+        Engines::FirstRouted(order) => Some(synth_router::route_first_routed(&request, order)),
+    };
+    let report = if let Some(portfolio) = portfolio {
         let base_out = request.out_dir.clone();
-        let portfolio = synth_router::route_best_of(&request, &synth_router::RouterEngine::all());
         for attempt in &portfolio.attempts {
             info!("attempt: {}", attempt.summary());
         }
@@ -8743,6 +8800,31 @@ fn render(
 
 #[cfg(test)]
 mod tests {
+    /// A model's placement routes with FastRoute, then FreeRouting; a named
+    /// router or `--best-of` is still obeyed, and a design Synth places keeps
+    /// the default engine.
+    #[test]
+    fn a_placement_with_no_router_named_routes_with_fastroute_then_freerouting() {
+        use super::{Engines, ExternalRouter};
+        assert_eq!(
+            Engines::for_route(None, false, true),
+            Engines::FirstRouted(&synth_router::PLACEMENT_ENGINES)
+        );
+        assert_eq!(
+            synth_router::PLACEMENT_ENGINES,
+            [
+                synth_router::RouterEngine::Fastroute,
+                synth_router::RouterEngine::Freerouting
+            ]
+        );
+        assert_eq!(
+            Engines::for_route(Some(ExternalRouter::KicadRoutingTools), false, true),
+            Engines::One
+        );
+        assert_eq!(Engines::for_route(None, true, true), Engines::BestOf);
+        assert_eq!(Engines::for_route(None, false, false), Engines::One);
+    }
+
     #[test]
     fn a_gated_dfm_stage_that_could_not_read_the_board_blocks_a_release() {
         assert!(super::dfm_blocks_release(true, true, None));
