@@ -1111,16 +1111,23 @@ pub(crate) fn write_json<T: serde::Serialize>(path: &Path, value: &T) -> std::io
     std::fs::write(path, text)
 }
 
-/// Resolve a helper script shipped in the repository's `tools/` directory.
+/// Resolve a helper script Synth ships in its `tools/` directory, searching
+/// [`freerouting::tool_roots`]: `SYNTH_TOOLS_DIR`, the checkout, then the
+/// setup script's install directory.
 ///
 /// Returns `None` rather than erroring when the tool is absent so that a
-/// checkout without `tools/` reports "unavailable", which is actionable,
+/// binary with no helper reports "unavailable", which is actionable,
 /// instead of an opaque I/O failure.
-pub(crate) fn repo_tool(name: &str) -> Option<PathBuf> {
-    let root = repo_root()?;
-    let candidate = root.join("tools").join(name);
-    candidate.is_file().then_some(candidate)
+pub(crate) fn repo_tool(tools: &crate::tools::ToolPaths, name: &str) -> Option<PathBuf> {
+    freerouting::tool_roots(tools)
+        .into_iter()
+        .map(|root| root.join(name))
+        .find(|candidate| candidate.is_file())
 }
+
+/// Where [`repo_tool`] looks, for a "not found" message.
+pub(crate) const TOOL_SEARCH: &str =
+    "SYNTH_TOOLS_DIR, the checkout's tools/ or ~/.local/share/synth";
 
 /// Best-effort repository root.
 ///
@@ -1185,6 +1192,41 @@ mod checkout_tests {
         assert_ne!(checkout_above(&root).as_deref(), Some(root.as_path()));
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A copied binary runs outside any checkout, so the KiCadRoutingTools
+    /// helper must be found where it was put: `SYNTH_TOOLS_DIR`, else the
+    /// setup script's install directory. `SYNTH_TOOLS_DIR` wins.
+    #[test]
+    fn a_helper_is_found_in_the_tools_dir_and_the_install_dir() {
+        let scratch = std::env::temp_dir().join(format!("synth_helper_{}", std::process::id()));
+        let configured = scratch.join("configured");
+        let data = scratch.join("data");
+        std::fs::create_dir_all(&configured).expect("configured");
+        std::fs::create_dir_all(data.join("synth")).expect("data");
+        let name = "synth_only_outside_the_checkout.py";
+        std::fs::write(data.join("synth").join(name), "").expect("installed helper");
+
+        let installed_only = crate::tools::ToolPaths {
+            data_dir: Some(data.clone()),
+            ..Default::default()
+        };
+        assert_eq!(
+            repo_tool(&installed_only, name),
+            Some(data.join("synth").join(name))
+        );
+
+        std::fs::write(configured.join(name), "").expect("configured helper");
+        let both = crate::tools::ToolPaths {
+            tools_dir: Some(configured.clone()),
+            data_dir: Some(data.clone()),
+            ..Default::default()
+        };
+        assert_eq!(repo_tool(&both, name), Some(configured.join(name)));
+
+        assert_eq!(repo_tool(&crate::tools::ToolPaths::default(), name), None);
+
+        let _ = std::fs::remove_dir_all(&scratch);
     }
 }
 
