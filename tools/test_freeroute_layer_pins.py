@@ -22,7 +22,9 @@ except ImportError:  # the text functions need no KiCad
 from freeroute_autoroute import (
     apply_clearances,
     apply_layer_pins,
+    area_allowed_nets,
     drop_permissive_rule_areas,
+    isolate_nets,
     keep_out_netless_pad_clearances,
     parse_net_layers,
 )
@@ -87,6 +89,34 @@ class LayerPinsTest(unittest.TestCase):
         cc1 = out[out.index("CC1") - 40 :]
         self.assertIn("(use_layer B.Cu)", cc1[: cc1.index("(clearance")])
         self.assertIn("(clearance 300)", cc1)
+
+    def test_the_nets_an_area_lets_in(self):
+        rules = """(rule "keepout hot_buck keepout other nets' tracks"
+  (constraint disallow track)
+  (condition "A.insideArea('hot_buck keepout') && A.NetName != 'VIN' && A.NetName != 'SW'"))
+(rule "keepout hot_buck keepout other nets' vias"
+  (constraint disallow via)
+  (condition "A.insideArea('hot_buck keepout') && A.NetName != 'VIN' && A.NetName != 'SW'"))
+(rule "netclass PWR stays off In1.Cu"
+  (layer "In1.Cu")
+  (condition "A.NetClass == 'PWR'")
+  (constraint disallow track via))
+"""
+        self.assertEqual(area_allowed_nets(rules), {"hot_buck keepout": {"VIN", "SW"}})
+        self.assertEqual(area_allowed_nets(""), {})
+
+    def test_isolated_nets_get_classes_of_their_own(self):
+        out, others = isolate_nets(DSN, {"XIN", "CC1"})
+        self.assertEqual(others, ["XTAL", "SIG_SLOW"])
+        area = out[out.index('(class "XTAL_AREA"') :]
+        self.assertIn("XIN", area[: area.index("(circuit")])
+        self.assertNotIn("XOUT", area[: area.index("(circuit")])
+        sig = out[out.index('(class "SIG_SLOW_AREA"') :]
+        self.assertIn("CC1", sig[: sig.index("(circuit")])
+        # every net still in exactly one class, every class with its rule
+        for net in ("XIN", "XOUT", "BOOT0", "CC1", '"NET(1)"'):
+            self.assertEqual(out.count(f"\n      {net}\n"), 1, net)
+        self.assertEqual(out.count("(width 200)"), 4)
 
     def test_net_layer_arguments(self):
         self.assertEqual(
