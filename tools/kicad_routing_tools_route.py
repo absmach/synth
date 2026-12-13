@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -49,6 +50,100 @@ KEEP_LAYER_VIA_COST = 1000
 # the engine's under-pad fanout's to make.
 LASER_DRILL_MAX_MM = 0.15
 
+
+
+_VOLTAGE_RULE = re.compile(
+    r'\(rule "voltage [^"]*clearance (?:outer|inner)"\s*\(layer \w+\)\s*'
+    r'\(constraint clearance \(min ([\d.]+)mm\)\)\s*\(condition "([^"]*)"\)\)'
+)
+_RULE_NET = re.compile(r"A\.NetName == '([^']+)'")
+_PAIR_NET = re.compile(r"B\.NetName == '([^']+)'")
+
+
+def voltage_clearances(rules_text: str) -> dict[str, float]:
+    """Per net, the clearance its voltage rules need, in mm.
+
+    Synth writes a net's voltage spacing as `.kicad_dru` rules: one from the
+    net to every other net, and one per pair that needs more or less. KiCad
+    and KiCadRoutingTools' own check enforce them, but the engine's router
+    does not hold a via to a pair rule: on the buck qualification board it
+    laid a PG via 0.21 mm from a GND via against the 0.3 mm rule, which its
+    own check then reported. A net class clearance it does hold, and two net
+    classes are kept apart by the larger of the two, so each net gets its
+    rule to every other net, and a pair rule that is still short raises the
+    stricter of its two nets.
+    """
+    general: dict[str, float] = {}
+    pairs: list[tuple[str, str, float]] = []
+    for match in _VOLTAGE_RULE.finditer(rules_text):
+        value, condition = float(match.group(1)), match.group(2)
+        net = _RULE_NET.search(condition)
+        if not net:
+            continue
+        pair = _PAIR_NET.search(condition)
+        if pair:
+            pairs.append((net.group(1), pair.group(1), value))
+        else:
+            general[net.group(1)] = max(general.get(net.group(1), 0.0), value)
+    need = dict(general)
+    for a, b, value in pairs:
+        if max(need.get(a, 0.0), need.get(b, 0.0)) >= value:
+            continue
+        stricter = a if need.get(a, 0.0) >= need.get(b, 0.0) else b
+        need[stricter] = value
+    return need
+
+
+def hold_voltage_clearances(board: Path) -> list[str]:
+    """Raise the net classes in `board`'s project to its voltage clearances.
+
+    Only the copy the router reads is changed; the delivered board keeps the
+    design's project, and its DRC is run against the rules themselves.
+    Returns the nets whose class was raised, as `NET=mm`.
+    """
+    rules = board.with_suffix(".kicad_dru")
+    project = board.with_suffix(".kicad_pro")
+    if not rules.is_file() or not project.is_file():
+        return []
+    need = voltage_clearances(rules.read_text())
+    if not need:
+        return []
+    data = json.loads(project.read_text())
+    settings = data.setdefault("net_settings", {})
+    classes = settings.setdefault("classes", [])
+    by_name = {c.get("name"): c for c in classes}
+    assigned = settings.get("netclass_assignments") or {}
+    raised = []
+    for net, clearance in sorted(need.items()):
+        current = by_name.get(assigned.get(net, "Default")) or by_name.get("Default") or {}
+        if float(current.get("clearance") or 0.0) >= clearance:
+            continue
+        name = f"Synth voltage {net}"
+        held = dict(current, name=name, clearance=clearance)
+        classes.append(held)
+        by_name[name] = held
+        assigned[net] = name
+        raised.append(f"{net}={clearance:g}")
+    if raised:
+        settings["netclass_assignments"] = assigned
+        project.write_text(json.dumps(data, indent=2))
+    return raised
+
+
+def _carry_rules(source: Path, staged: Path) -> None:
+    """Put the design rules of `source` beside `staged`, under its name.
+
+    KiCadRoutingTools reads `<board stem>.kicad_dru`, as KiCad does. Each
+    stage of this helper writes a new board (poured, fanned, perimeter,
+    pinned) and the engine writes a project beside it, but no rules file, so
+    the next stage routed without the custom rules Synth writes there: on the
+    buck qualification board a PG via landed 0.21 mm from a GND via where the
+    board's voltage rule asks for 0.3 mm.
+    """
+    rules = source.with_suffix(".kicad_dru")
+    target = staged.with_suffix(".kicad_dru")
+    if rules.is_file() and rules != target:
+        shutil.copyfile(rules, target)
 
 def _plane_zones(board: Path) -> list[tuple[str, str]]:
     """Each zone's net and the one copper layer it pours on, in file order.
@@ -308,6 +403,7 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
                 f"the plane pour before escaping {escaping} failed; refusing to "
                 "run the escape on unpoured fill"
             )
+        _carry_rules(current, poured)
         current = poured
 
     # A two-row fine-pitch connector is escaped by Synth's own dogbone helper
@@ -428,6 +524,7 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
         summary = _escape_summary(done.stdout)
         _verify_escape(refdes, origin, summary, current, fanned)
         asked += int((summary or {}).get("requested") or 0)
+        _carry_rules(current, fanned)
         current = fanned
 
     # An inferred package the engine found nothing to escape (a SOIC with an
@@ -491,6 +588,7 @@ def _perimeter(python: str, repo: Path, board: Path, components: list[str],
             print(f"warning: perimeter escape of {refdes} left "
                   f"{summary.get('failed')} pad(s) unescaped", file=sys.stderr)
         if int(summary.get("escaped") or 0):
+            _carry_rules(current, fanned)
             current = fanned
     return current
 
@@ -521,6 +619,7 @@ def _route_pinned(python: str, route: Path, board: Path, output: Path,
         print("routing pinned nets:", " ".join(command), flush=True)
         completed = subprocess.run(command, check=False)
         if staged.is_file():
+            _carry_rules(current, staged)
             current = staged
         if completed.returncode:
             print(f"warning: the pinned pass for {', '.join(nets)} on "
@@ -680,6 +779,10 @@ def main() -> int:
     args.output_board.parent.mkdir(parents=True, exist_ok=True)
     stats = args.stats or args.output_board.with_suffix(".krt-stats.json")
     board_to_route = args.input_board
+    raised = hold_voltage_clearances(board_to_route)
+    if raised:
+        print("voltage rules held as net class clearances for the router: "
+              + ", ".join(raised), flush=True)
     # Cleared before the escape, not just before routing: an escape that fails
     # must leave no board or summary behind for the caller to mistake for
     # this run's.
@@ -858,6 +961,8 @@ def main() -> int:
     if not args.output_board.is_file():
         print("error: KRT produced no output board", file=sys.stderr)
         return completed.returncode or POLICY_REJECTED
+    # The checks below and Synth's own read the routed board with its rules.
+    _carry_rules(board_to_route, args.output_board)
 
     # The engine's own connectivity checker is a useful cross-check, but a
     # missing checker must not silently skip the gate: say so instead.

@@ -990,6 +990,19 @@ impl RouteRequest {
         self.out_dir.join(format!("{}.synth.kicad_pro", self.stem))
     }
 
+    /// The custom design rules that belong to the preserved baseline.
+    ///
+    /// Found the same way as the project: KiCad and KiCadRoutingTools read
+    /// `<board stem>.kicad_dru`. The export writes `<stem>.kicad_dru`, so the
+    /// router, handed `<stem>.synth.kicad_pcb`, found no rules file and routed
+    /// without every rule Synth writes there. On the buck qualification board
+    /// it laid a PG via 0.21 mm from a GND via, where the board's voltage
+    /// rule asks for 0.3 mm, and KiCad DRC failed the route.
+    #[must_use]
+    pub fn baseline_rules_path(&self) -> PathBuf {
+        self.out_dir.join(format!("{}.synth.kicad_dru", self.stem))
+    }
+
     /// Copy the un-routed export to the baseline path.
     ///
     /// Fails loudly rather than continuing: routing a board whose baseline
@@ -1039,6 +1052,22 @@ impl RouteRequest {
                              the engine's own defaults instead of the design \
                              rules the export wrote.",
                             self.baseline_project_path().display()
+                        ),
+                    )
+                })?;
+        }
+        let exported_rules = self.board_path.with_extension("kicad_dru");
+        if exported_rules.is_file() {
+            std::fs::copy(&exported_rules, self.baseline_rules_path())
+                .map(|_| ())
+                .map_err(|e| {
+                    RouterFailure::io(
+                        self.engine,
+                        format!(
+                            "could not preserve the exported design rules at {}: {e}. \
+                             The router reads the rules beside the board it is given, \
+                             so without this copy it would route without them.",
+                            self.baseline_rules_path().display()
                         ),
                     )
                 })?;
@@ -1144,6 +1173,7 @@ mod tests {
         std::fs::write(&board, "(kicad_pcb)").expect("write board");
         if with_project {
             std::fs::write(dir.join("demo.kicad_pro"), "{}").expect("write project");
+            std::fs::write(dir.join("demo.kicad_dru"), "(version 1)").expect("write rules");
         }
         let mut request = RouteRequest::new(&board, &dir, RouterEngine::KiCadRoutingTools);
         request.stem = "demo".to_string();
@@ -1161,6 +1191,10 @@ mod tests {
             request.baseline_project_path().is_file(),
             "the project the router reads has to be beside the board it reads"
         );
+        assert!(
+            request.baseline_rules_path().is_file(),
+            "so do the custom design rules: the router reads `<stem>.synth.kicad_dru`"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1172,6 +1206,7 @@ mod tests {
         request.preserve_baseline().expect("preserve");
         assert!(request.baseline_path().is_file());
         assert!(!request.baseline_project_path().exists());
+        assert!(!request.baseline_rules_path().exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
