@@ -549,6 +549,16 @@ def unrouted_count(output: str) -> int | None:
     return int(counts[-1]) if counts else None
 
 
+def unrouted_after(run: subprocess.CompletedProcess) -> int | None:
+    """Connections a finished engine run leaves open, read from both streams.
+
+    FreeRouting logs its score lines to stdout and FastRoute to stderr; read from
+    stdout alone, a FastRoute run has no count, and a reroute that closed every
+    fault is never taken.
+    """
+    return unrouted_count((run.stdout or "") + "\n" + (run.stderr or ""))
+
+
 def widen_thin_tracks(dsn_text: str) -> str:
     """The DSN with no track width that falls under the fab's minimum when narrowed.
 
@@ -1024,12 +1034,15 @@ def main() -> int:
 
         # A fault the import cannot repair has its cause taken away and the
         # board is routed again. The new result is taken only when it has fewer
-        # faults and leaves no more connections open.
+        # faults and leaves no more connections open. Every engine takes this
+        # path: FastRoute and Oxitrace read the same DSN, take the same flags and
+        # print the same final score line, and a pad their copper fenced in
+        # needs the same ground via laid first.
         notes = []
         best = latest = faults(ses, report)
-        best_open = unrouted_count(completed.stdout)
+        best_open = unrouted_after(completed)
         widen, fan_out = False, set()
-        for attempt in range(REROUTES if args.jar else 0):
+        for attempt in range(REROUTES):
             if not any(best):
                 break
             reroute_timeout_s = reroute_timeout(
@@ -1072,7 +1085,7 @@ def main() -> int:
                 notes.append("routed again, but the result could not be imported")
                 print(notes[-1], flush=True)
                 break
-            latest, still_open = faults(ses, retry_report), unrouted_count(again.stdout)
+            latest, still_open = faults(ses, retry_report), unrouted_after(again)
             better = (
                 still_open is not None
                 and (best_open is None or still_open <= best_open)
