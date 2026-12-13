@@ -115,6 +115,71 @@ fn component_supply_v(
     None
 }
 
+/// Only infer a logic level when every positive supply is accounted for
+/// and they all agree. Some registry parts type GND as a power input.
+fn logic_supply_v(
+    board: &Board,
+    domains: &Domains,
+    component: &synth_ir::Component,
+) -> Option<f64> {
+    let mut supply = None;
+    for (idx, pin) in component.part.as_ref()?.pins.iter().enumerate() {
+        if pin.electrical_type != ElectricalType::PowerInput || looks_like_ground_name(&pin.name) {
+            continue;
+        }
+        let net = pin_net(board, component.id, PinId(idx as u32))?;
+        let synth_ir::PowerDomainKind::Rail { nominal_v, .. } = domains.get(net)? else {
+            return None;
+        };
+        if supply.is_some_and(|v| v != *nominal_v) {
+            return None;
+        }
+        supply = Some(*nominal_v);
+    }
+    supply
+}
+
+/// The highest possible logic high for POWER-005. A bidirectional pin
+/// can drive even when the net has no known nominal operating voltage.
+pub(crate) fn highest_logic_driver<'a>(
+    board: &'a Board,
+    domains: &Domains,
+    net: &synth_ir::Net,
+) -> Option<(&'a synth_ir::Component, &'a synth_registry::Pin, f64)> {
+    // A muxed UART RX (e.g. ESP32-C3 RXD0) is a receiver when paired
+    // with a dedicated transmitter. Elsewhere it can still drive as GPIO.
+    let has_uart_tx = net.endpoints.iter().any(|ep| {
+        board.pin(ep.component, ep.pin).is_some_and(|pin| {
+            pin.electrical_type == ElectricalType::Output
+                && pin.capabilities.contains(&PinCapability::UartTx)
+        })
+    });
+    net.endpoints
+        .iter()
+        .filter_map(|ep| {
+            let component = board.component(ep.component)?;
+            let pin = board.pin(ep.component, ep.pin)?;
+            match pin.electrical_type {
+                ElectricalType::Output | ElectricalType::ThreeStatable => {}
+                ElectricalType::Bidirectional => {
+                    if has_uart_tx && pin.capabilities.contains(&PinCapability::UartRx) {
+                        return None;
+                    }
+                }
+                _ => return None,
+            }
+            // An absolute maximum is a tolerance, never a driven level.
+            let high_v = match (&pin.drive, pin.voltage_nominal_v, pin.voltage_max_v) {
+                (Some(drive), _, _) => drive.high_v,
+                (_, Some(v), _) => v,
+                (_, _, Some(_)) => return None,
+                _ => logic_supply_v(board, domains, component)?,
+            };
+            Some((component, pin, high_v))
+        })
+        .max_by(|a, b| a.2.total_cmp(&b.2))
+}
+
 /// The other pin's net on a 2-pin part (given one of its pins).
 pub(crate) fn other_pin_net(
     board: &Board,

@@ -25,11 +25,18 @@ power_budget = false
 # Table 5, BG95-M3. Numeric suffixes on repeated pins are pad numbers.
 # The stock symbol uses QuecOpen GPIO numbering. GPIO names below include
 # the pad number to distinguish Table 5's GPIOs from those symbol labels.
+#
+# BG95 Series Hardware Design V1.3, Table 5 (pp. 27–33) identifies the
+# 1.8 V digital domain and VDD_EXT. Table 35 (p. 73) gives the digital
+# pin absolute maximum of 2.09 V. PWRKEY and RESET_N are 1.5 V nominal,
+# and the (U)SIM interface has its own supply, USIM_VDD.
 
 [[pins]]
 name = "psm_ind"
 number = "1"
 electrical_type = "output"
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 # ADC1 and ADC0 (24) are connected internally. Use only one.
 [[pins]]
@@ -50,21 +57,29 @@ name = "pcm_clk"
 number = "4"
 electrical_type = "clock"
 capabilities = ["clock_output"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 [[pins]]
 name = "pcm_sync"
 number = "5"
 electrical_type = "output"
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 [[pins]]
 name = "pcm_din"
 number = "6"
 electrical_type = "input"
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 [[pins]]
 name = "pcm_dout"
 number = "7"
 electrical_type = "output"
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 # USB connection sense (AI in Table 5). KiCad models VBUS as power_in.
 # This optional 5 V input does not power the module.
@@ -129,34 +144,46 @@ capabilities = ["reset"]
 name = "w_disable_n"
 number = "18"
 electrical_type = "input"
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 [[pins]]
 name = "ap_ready"
 number = "19"
 electrical_type = "input"
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 [[pins]]
 name = "status"
 number = "20"
 electrical_type = "output"
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 # NET_STATUS in Table 5.
 [[pins]]
 name = "netlight"
 number = "21"
 electrical_type = "output"
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 [[pins]]
 name = "dbg_rxd"
 number = "22"
 electrical_type = "input"
 capabilities = ["uart_rx"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 [[pins]]
 name = "dbg_txd"
 number = "23"
 electrical_type = "output"
 capabilities = ["uart_tx"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 [[pins]]
 name = "adc0"
@@ -169,12 +196,16 @@ name = "gpio1_pad25"
 number = "25"
 electrical_type = "bidirectional"
 capabilities = ["gpio"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 [[pins]]
 name = "gpio2_pad26"
 number = "26"
 electrical_type = "bidirectional"
 capabilities = ["gpio"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 # GNSS_TXD and GRFC2 (84) are boot straps. Do not pull up before startup.
 [[pins]]
@@ -182,12 +213,16 @@ name = "gnss_txd"
 number = "27"
 electrical_type = "output"
 capabilities = ["uart_tx"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 [[pins]]
 name = "gnss_rxd"
 number = "28"
 electrical_type = "input"
 capabilities = ["uart_rx"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 # External 1.8 V rail, 50 mA maximum.
 [[pins]]
@@ -200,6 +235,8 @@ voltage_nominal_v = 1.8
 name = "dtr"
 number = "30"
 electrical_type = "input"
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 [[pins]]
 name = "gnd_31"
@@ -226,44 +263,60 @@ name = "rx"
 number = "34"
 electrical_type = "input"
 capabilities = ["uart_rx"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 [[pins]]
 name = "tx"
 number = "35"
 electrical_type = "output"
 capabilities = ["uart_tx"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 [[pins]]
 name = "cts"
 number = "36"
 electrical_type = "output"
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 [[pins]]
 name = "rts"
 number = "37"
 electrical_type = "input"
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 [[pins]]
 name = "dcd"
 number = "38"
 electrical_type = "output"
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 [[pins]]
 name = "ri"
 number = "39"
 electrical_type = "output"
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 [[pins]]
 name = "i2c_scl"
 number = "40"
 electrical_type = "open_drain_low"
 capabilities = ["i2c_scl"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 [[pins]]
 name = "i2c_sda"
 number = "41"
 electrical_type = "open_drain_low"
 capabilities = ["i2c_sda"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 # 1.8 V cards only. Leave DET open for a holder without a detect switch.
 [[pins]]
@@ -399,18 +452,24 @@ name = "gpio3_pad64"
 number = "64"
 electrical_type = "bidirectional"
 capabilities = ["gpio"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 [[pins]]
 name = "gpio4_pad65"
 number = "65"
 electrical_type = "bidirectional"
 capabilities = ["gpio"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 [[pins]]
 name = "gpio5_pad66"
 number = "66"
 electrical_type = "bidirectional"
 capabilities = ["gpio"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 [[pins]]
 name = "gnd_67"
@@ -465,6 +524,8 @@ name = "usb_boot"
 number = "75"
 electrical_type = "input"
 capabilities = ["boot_mode"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 [[pins]]
 name = "reserved_76"
@@ -509,35 +570,47 @@ required = true
 name = "grfc1"
 number = "83"
 electrical_type = "output"
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 [[pins]]
 name = "grfc2"
 number = "84"
 electrical_type = "output"
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 [[pins]]
 name = "gpio6_pad85"
 number = "85"
 electrical_type = "bidirectional"
 capabilities = ["gpio"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 [[pins]]
 name = "gpio7_pad86"
 number = "86"
 electrical_type = "bidirectional"
 capabilities = ["gpio"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 [[pins]]
 name = "gpio8_pad87"
 number = "87"
 electrical_type = "bidirectional"
 capabilities = ["gpio"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 [[pins]]
 name = "gpio9_pad88"
 number = "88"
 electrical_type = "bidirectional"
 capabilities = ["gpio"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 [[pins]]
 name = "gnd_89"
@@ -581,6 +654,8 @@ electrical_type = "do_not_connect"
 name = "pon_trig"
 number = "96"
 electrical_type = "input"
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 [[pins]]
 name = "reserved_97"
