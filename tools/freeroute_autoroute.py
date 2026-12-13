@@ -543,6 +543,20 @@ def reroute_timeout(
     return max(allowed_s, 0)
 
 
+def fastroute_thread_caps(threads: int) -> list[str]:
+    """FastRoute's own thread settings, held to the run's `--threads`.
+
+    FastRoute takes `-mt` but leaves its autorouter and optimizer on every core
+    (21 on a 22-core machine), which ran the CPU to 100 C on a 20-part board.
+    Its `--router.*` settings are what it obeys.
+    """
+    threads = max(1, threads)
+    return [
+        f"--router.autorouter.max_threads={threads}",
+        f"--router.optimizer.max_threads={threads}",
+    ]
+
+
 def unrouted_count(output: str) -> int | None:
     """Connections FreeRouting's last score line leaves open, if it has one."""
     counts = re.findall(r"final score: [^(]*\((\d+) unrouted", output)
@@ -905,6 +919,8 @@ def main() -> int:
                 command.append("--no-enhancements")
             if args.fastroute_multi_start:
                 command.append(f"--multi-start={args.fastroute_multi_start}")
+            if engine == "fastroute":
+                command.extend(fastroute_thread_caps(args.threads))
             # Oxitrace switches, likewise kept off the FastRoute path: its
             # CLI translates the Freerouting flags above, and takes the
             # board-edge floor as a --set setting rather than an argument.

@@ -485,6 +485,15 @@ class RouteAgain(unittest.TestCase):
         self.assertEqual(router.unrouted_count(log), 1)
         self.assertIsNone(router.unrouted_count(""))
 
+    def test_fastroute_is_held_to_the_runs_thread_count(self):
+        import freeroute_autoroute as router
+
+        self.assertEqual(
+            router.fastroute_thread_caps(4),
+            ["--router.autorouter.max_threads=4", "--router.optimizer.max_threads=4"],
+        )
+        self.assertIn("--router.optimizer.max_threads=1", router.fastroute_thread_caps(0))
+
 
 RULES = """(version 1)
 (rule "manufacturer copper to hole"
