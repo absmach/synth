@@ -171,6 +171,14 @@ Two requested engines were evaluated and deliberately **not** integrated:
   and pcb-router refuse a pinned board instead of silently ignoring the pin.
   Every engine's copper is checked against the pins afterwards
   (`E-SYNTH-DRC-023`).
+- **Areas that let only some nets in** (`keepout NAME { allow … }`): a DSN
+  keepout has no exceptions, so the Specctra engines get no keepout for such
+  an area; its rule is checked on the routed copper. FastRoute routes such a
+  board in two stages: the allowed nets first with no keepout, then the whole
+  board with the area kept out, starting from that wiring.
+- **Net-less pads with their own clearance** (fiducials): the DSN drops a
+  pad's clearance, so the Specctra engines get a keepout as wide as the larger
+  of the clearance and the mask opening.
 - **Escapes**: only KiCadRoutingTools honours per-package escape requests.
 - **Ground pours**: Trouting routes against the pour (stitching,
   cut-off-island prediction); KiCadRoutingTools plans planes; the

@@ -746,7 +746,7 @@ def keep_out_netless_pad_clearances(board) -> list[str]:
         margin = pad.GetLocalSolderMaskMargin() or 0
         copper = [layer for layer in pad.GetLayerSet().Seq() if pcbnew.IsCopperLayer(layer)]
         rings.append(
-            (_pad_name(pad), pad.GetPosition(), max(size.x, size.y) / 2 + max(clearance, margin), copper)
+            (_pad_name(pad).rstrip("."), pad.GetPosition(), max(size.x, size.y) / 2 + max(clearance, margin), copper)
         )
     named = []
     for name, centre, radius, copper in rings:
@@ -774,6 +774,50 @@ def keep_out_netless_pad_clearances(board) -> list[str]:
         board.Add(zone)
         named.append(name)
     return named
+
+
+_AREA_RULE = re.compile(
+    r"""\(condition "A\.insideArea\('([^']+)'\)((?: && A\.NetName != '[^']*')+)"\)"""
+)
+
+
+def area_allowed_nets(rules: str) -> dict[str, set[str]]:
+    """The nets each rule area lets in, from the board's `.kicad_dru`.
+
+    Synth writes `keepout NAME { allow … }` as a condition that keeps every
+    other net out: `A.insideArea('NAME') && A.NetName != 'X' && …`.
+    """
+    allowed: dict[str, set[str]] = {}
+    for name, nets in _AREA_RULE.findall(rules):
+        allowed.setdefault(name, set()).update(re.findall(r"!= '([^']*)'", nets))
+    return allowed
+
+
+def isolate_nets(dsn_text: str, nets: set[str]) -> tuple[str, list[str]]:
+    """The DSN with `nets` moved to classes of their own, and the other classes.
+
+    Each class keeps its rules; the moved nets go to `<class>_AREA`. Ignoring
+    the returned classes then routes only `nets`.
+    """
+    others: list[str] = []
+
+    def split(block: re.Match) -> str:
+        name, members, middle, clearance, tail = block.groups()
+        names = re.findall(_DSN_NAME, members)
+        moved = [net for net in names if net.strip('"') in nets]
+        kept = [net for net in names if net.strip('"') not in nets]
+        parts = []
+        if kept:
+            parts.append((name, kept))
+            others.append(name.strip('"'))
+        if moved:
+            parts.append((f'"{name.strip(chr(34))}_AREA"', moved))
+        return "".join(
+            f"    (class {label}" + "".join(f"\n      {net}" for net in group) + f"{middle}{clearance}{tail}"
+            for label, group in parts
+        )
+
+    return _DSN_CLASS.sub(split, dsn_text), others
 
 
 def export_dsn(
@@ -1024,19 +1068,37 @@ def main() -> int:
             if track.GetClass() == "PCB_VIA" and track.GetNetCode() in ground_net_codes:
                 continue
             export_board.Remove(track)
-        for name in drop_permissive_rule_areas(export_board):
-            print(f"rule area {name!r} keeps nothing out: not sent to the router", flush=True)
         for name in keep_out_netless_pad_clearances(export_board):
             print(f"{name} keeps its own clearance: sent to the router as a keepout", flush=True)
+        source = Path(args.input_board)
+        stem = source.name.removesuffix(".kicad_pcb").removesuffix(".synth")
+        rules = source.with_name(f"{stem}.kicad_dru")
+        rules_text = rules.read_text() if rules.exists() else ""
+        needs = rule_clearances(rules_text)
+        pins = parse_net_layers(args.net_layers)
+        # An area that lets only some nets in is a keepout for every net in the
+        # DSN. FastRoute routes it in two stages: the nets it lets in first,
+        # with no keepout, then everything with the keepout, starting from
+        # that wiring. The DSN of the second stage is written while the areas
+        # are still on the board.
+        allowed = area_allowed_nets(rules_text)
+        held_dsn = os.path.join(work, "board-held.dsn")
+        two_stage: set[str] = set()
+        if engine == "fastroute":
+            gated = {
+                zone.GetZoneName()
+                for zone in export_board.Zones()
+                if zone.GetIsRuleArea() and zone.GetZoneName() in allowed
+            }
+            if gated and export_dsn(export_board, held_dsn, needs, pins):
+                for name in sorted(gated):
+                    two_stage |= allowed[name]
+        for name in drop_permissive_rule_areas(export_board):
+            print(f"rule area {name!r} keeps nothing out: not sent to the router", flush=True)
         print("routing a clean netlist", flush=True)
         # KiCad's SES importer can discard named netclasses. Keep the source
         # settings alive and restore them after import so the routed board is
         # checked with the same Power/RF constraints as the exported board.
-        source = Path(args.input_board)
-        stem = source.name.removesuffix(".kicad_pcb").removesuffix(".synth")
-        rules = source.with_name(f"{stem}.kicad_dru")
-        needs = rule_clearances(rules.read_text()) if rules.exists() else {}
-        pins = parse_net_layers(args.net_layers)
         if not export_dsn(export_board, dsn, needs, pins):
             write_report(router=engine, error="dsn_export_failed")
             raise SystemExit("KiCad Specctra DSN export failed")
@@ -1108,6 +1170,25 @@ def main() -> int:
                     f"{args.copper_to_edge_clearance_um}"
                 )
         started = time.monotonic()
+        if two_stage:
+            first_dsn = os.path.join(work, "board-area.dsn")
+            first_ses = os.path.join(work, "board-area.ses")
+            text, others = isolate_nets(Path(dsn).read_text(), two_stage)
+            Path(first_dsn).write_text(text)
+            first = [first_dsn if part == dsn else first_ses if part == ses else part for part in command]
+            if others:
+                first.append("--router.autorouter.ignore_net_classes=" + ",".join(others))
+            stage = subprocess.run(first, capture_output=True, text=True)
+            if stage.returncode == 0 and os.path.exists(first_ses):
+                command = [held_dsn if part == dsn else part for part in command]
+                command.append(f"--initial-session={first_ses}")
+                print(
+                    f"routed {len(two_stage)} net(s) allowed in a rule area first, "
+                    "then the board with the area kept out",
+                    flush=True,
+                )
+            else:
+                print("the first stage failed: routed in one pass without the area", flush=True)
         completed = subprocess.run(command, capture_output=True, text=True)
         first_route_s = time.monotonic() - started
         if completed.returncode != 0:
