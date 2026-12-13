@@ -21,6 +21,7 @@ mount = "smd"
 # order C1, C5, C2, C6, C3, C7. Connector:SIM_Card_Shielded supplies the
 # contact names. All four shell lands share SH in the footprint.
 # A6 rates the connector at 5 V and 0.5 A. These are connector limits only.
+# RST, CLK and I/O are required: a card does not answer without all three.
 [operating_conditions]
 max_voltage_v = 5.0
 max_current_ma = 500.0
@@ -35,11 +36,13 @@ required = true
 name = "rst"
 number = "2"
 electrical_type = "input"
+required = true
 
 [[pins]]
 name = "clk"
 number = "3"
 electrical_type = "input"
+required = true
 
 [[pins]]
 name = "gnd"
@@ -56,6 +59,7 @@ electrical_type = "passive"
 name = "io"
 number = "7"
 electrical_type = "bidirectional"
+required = true
 
 [[pins]]
 name = "sh"
