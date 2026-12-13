@@ -1086,25 +1086,64 @@ def main() -> int:
         rules_text = rules.read_text() if rules.exists() else ""
         needs = rule_clearances(rules_text)
         pins = parse_net_layers(args.net_layers)
+        for name in drop_permissive_rule_areas(export_board):
+            print(f"rule area {name!r} keeps nothing out: not sent to the router", flush=True)
         # An area that lets only some nets in is a keepout for every net in the
         # DSN. FastRoute routes it in two stages: the nets it lets in first,
         # with no keepout, then everything with the keepout, starting from
-        # that wiring. The DSN of the second stage is written while the areas
-        # are still on the board.
+        # that wiring.
         allowed = area_allowed_nets(rules_text)
-        held_dsn = os.path.join(work, "board-held.dsn")
+        gated = (
+            [zone for zone in _DETACHED if zone.GetZoneName() in allowed]
+            if engine == "fastroute"
+            else []
+        )
         two_stage: set[str] = set()
-        if engine == "fastroute":
-            gated = {
-                zone.GetZoneName()
-                for zone in export_board.Zones()
-                if zone.GetIsRuleArea() and zone.GetZoneName() in allowed
-            }
-            if gated and export_dsn(export_board, held_dsn, needs, pins):
-                for name in sorted(gated):
-                    two_stage |= allowed[name]
-        for name in drop_permissive_rule_areas(export_board):
-            print(f"rule area {name!r} keeps nothing out: not sent to the router", flush=True)
+        for zone in gated:
+            two_stage |= allowed[zone.GetZoneName()]
+        held_dsn = os.path.join(work, "board-held.dsn")
+        first_dsn = os.path.join(work, "board-area.dsn")
+        first_ses = os.path.join(work, "board-area.ses")
+
+        def staged(command: list[str], widen: bool, timeout: float | None) -> list[str]:
+            """`command`, or its second stage once the first has routed.
+
+            Both DSNs are written from the board as it is now, so a route
+            again after a ground via was laid sees the via in both stages.
+            """
+            if not two_stage:
+                return command
+            for zone in gated:
+                export_board.Add(zone)
+            try:
+                held = export_dsn(export_board, held_dsn, needs, pins)
+            finally:
+                for zone in gated:
+                    export_board.Remove(zone)
+            text, others = isolate_nets(Path(dsn).read_text(), two_stage)
+            if widen:
+                text = widen_thin_tracks(text)
+                Path(held_dsn).write_text(widen_thin_tracks(Path(held_dsn).read_text()))
+            Path(first_dsn).write_text(text)
+            first = [first_dsn if part == dsn else first_ses if part == ses else part for part in command]
+            if others:
+                first.append("--router.autorouter.ignore_net_classes=" + ",".join(others))
+            if os.path.exists(first_ses):
+                os.remove(first_ses)
+            try:
+                stage = subprocess.run(first, capture_output=True, text=True, timeout=timeout)
+            except subprocess.TimeoutExpired:
+                stage = None
+            if not held or stage is None or stage.returncode != 0 or not os.path.exists(first_ses):
+                print("the first stage failed: routed in one pass without the area", flush=True)
+                return command
+            print(
+                f"routed {len(two_stage)} net(s) allowed in a rule area first, "
+                "then the board with the area kept out",
+                flush=True,
+            )
+            second = [held_dsn if part == dsn else part for part in command]
+            return second + [f"--initial-session={first_ses}"]
         print("routing a clean netlist", flush=True)
         # KiCad's SES importer can discard named netclasses. Keep the source
         # settings alive and restore them after import so the routed board is
@@ -1180,26 +1219,7 @@ def main() -> int:
                     f"{args.copper_to_edge_clearance_um}"
                 )
         started = time.monotonic()
-        if two_stage:
-            first_dsn = os.path.join(work, "board-area.dsn")
-            first_ses = os.path.join(work, "board-area.ses")
-            text, others = isolate_nets(Path(dsn).read_text(), two_stage)
-            Path(first_dsn).write_text(text)
-            first = [first_dsn if part == dsn else first_ses if part == ses else part for part in command]
-            if others:
-                first.append("--router.autorouter.ignore_net_classes=" + ",".join(others))
-            stage = subprocess.run(first, capture_output=True, text=True)
-            if stage.returncode == 0 and os.path.exists(first_ses):
-                command = [held_dsn if part == dsn else part for part in command]
-                command.append(f"--initial-session={first_ses}")
-                print(
-                    f"routed {len(two_stage)} net(s) allowed in a rule area first, "
-                    "then the board with the area kept out",
-                    flush=True,
-                )
-            else:
-                print("the first stage failed: routed in one pass without the area", flush=True)
-        completed = subprocess.run(command, capture_output=True, text=True)
+        completed = subprocess.run(staged(command, False, None), capture_output=True, text=True)
         first_route_s = time.monotonic() - started
         if completed.returncode != 0:
             write_report(
@@ -1315,7 +1335,10 @@ def main() -> int:
             os.makedirs(data, exist_ok=True)
             try:
                 again = subprocess.run(
-                    command, capture_output=True, text=True, timeout=reroute_timeout_s
+                    staged(command, widen, reroute_timeout_s),
+                    capture_output=True,
+                    text=True,
+                    timeout=reroute_timeout_s,
                 )
             except subprocess.TimeoutExpired:
                 notes.append(f"routing again took over {reroute_timeout_s:.0f} s, stopped")
