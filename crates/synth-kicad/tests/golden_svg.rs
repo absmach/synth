@@ -217,9 +217,18 @@ fn reference_schematics_match_golden_fingerprints() {
             differing.push(format!("{stem}: live {live_fp:?}, golden {base:?}"));
         }
     }
+    // The plot is KiCad's, so a KiCad release can change every fingerprint at
+    // once: 10.0.9 drew each page with ten fewer paths than 10.0.8. Name the
+    // version that plotted, so a change all designs share reads as KiCad's.
+    let kicad = Command::new("kicad-cli")
+        .arg("version")
+        .output()
+        .map_or_default(|out| String::from_utf8_lossy(&out.stdout).trim().to_string());
     assert!(
         differing.is_empty(),
-        "rendered schematics differ from their golden fingerprints:\n{}",
+        "rendered schematics differ from their golden fingerprints (plotted by kicad-cli {kicad}; \
+         when every design moves by the same counts, a KiCad release changed the plot: \
+         re-record with SYNTH_REGEN_SVG_GOLDEN=1 on the KiCad CI installs):\n{}",
         differing.join("\n")
     );
     for stem in golden.keys() {
