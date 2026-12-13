@@ -647,11 +647,200 @@ def _wider_name(name: str, um: float) -> str:
     return f'"{plain}_{um:g}um"'
 
 
-def export_dsn(board, dsn: str, needs: dict[str, float]) -> bool:
+def parse_net_layers(values: list[str]) -> dict[str, tuple[str, ...]]:
+    """`NET=L1,L2` arguments as the layers each net may use."""
+    pins: dict[str, tuple[str, ...]] = {}
+    for value in values:
+        net, sep, layers = value.rpartition("=")
+        if not sep or not net or not layers:
+            raise SystemExit(f"--net-layers expects NET=LAYER[,LAYER...], got {value!r}")
+        pins[net] = tuple(layers.split(","))
+    return pins
+
+
+def _dsn_word(name: str) -> str:
+    return name if re.fullmatch(r'[^\s()"]+', name) else f'"{name}"'
+
+
+def apply_layer_pins(dsn_text: str, pins: dict[str, tuple[str, ...]]) -> str:
+    """The DSN with each pinned net in a class that may use only its layers.
+
+    KiCad's DSN export carries the net classes but not the design's layer pins
+    (`netclass { layers … }`). Specctra says it with `(use_layer …)` in the
+    class's circuit; FreeRouting and FastRoute both obey it. A class whose nets
+    are pinned to different layers is split, one class per set of layers, so
+    no net is held to another net's layers.
+    """
+    if not pins:
+        return dsn_text
+
+    def split(block: re.Match) -> str:
+        name, nets, middle, clearance, tail = block.groups()
+        groups: dict[tuple[str, ...] | None, list[str]] = {}
+        for net in re.findall(_DSN_NAME, nets):
+            groups.setdefault(pins.get(net.strip('"')), []).append(net)
+        if set(groups) == {None}:
+            return block[0]
+        out = []
+        for index, (layers, members) in enumerate(groups.items()):
+            label = name
+            if index > 0:
+                label = f'"{name.strip(chr(34))}_layers{index}"'
+            body = middle
+            if layers:
+                use = "(use_layer " + " ".join(_dsn_word(layer) for layer in layers) + ")"
+                body = re.sub(
+                    r"\(circuit(\s*)", lambda m: f"(circuit{m[1]}{use}{m[1]}", body, count=1
+                )
+            out.append(
+                f"    (class {label}"
+                + "".join(f"\n      {net}" for net in members)
+                + f"{body}{clearance}{tail}"
+            )
+        return "".join(out)
+
+    return _DSN_CLASS.sub(split, dsn_text)
+
+
+_DETACHED: list = []
+
+
+def drop_permissive_rule_areas(board) -> list[str]:
+    """Remove the rule areas that keep nothing out, and name them.
+
+    KiCad's Specctra export writes every rule area as a keepout for every net
+    on its layers, even one whose own flags allow tracks, vias and pads. Synth
+    draws such an area to anchor a design rule (`keepout NAME { allow … }`
+    keeps other nets out by a `.kicad_dru` condition), so the export turns
+    "only these nets here" into "no net here" and the allowed nets cannot
+    reach their own pins. Only the router's copy loses the area: the delivered
+    board keeps it, and the rule is checked against the routed copper.
+    """
+    # A comprehension, not `list(board.Zones())`: on KiCad 10 the latter
+    # leaves every later wrapper from this board unusable.
+    permissive = [
+        zone
+        for zone in board.Zones()
+        if zone.GetIsRuleArea()
+        and not (zone.GetDoNotAllowTracks() or zone.GetDoNotAllowVias() or zone.GetDoNotAllowPads())
+    ]
+    dropped = []
+    for zone in permissive:
+        dropped.append(zone.GetZoneName())
+        board.Remove(zone)
+        # Kept alive: a removed item nobody holds is freed under the board,
+        # and every wrapper taken from the board afterwards is corrupt.
+        _DETACHED.append(zone)
+    return dropped
+
+
+def keep_out_netless_pad_clearances(board) -> list[str]:
+    """Keep the router out of the ring a net-less pad keeps clear, and name the pads.
+
+    KiCad's Specctra export drops a pad's own clearance, so a fiducial asking
+    for 0.6 mm is routed past at the board's 0.127 mm and its 2 mm mask
+    opening is bridged by the track. A pad with no net cannot carry the rule
+    in a DSN class, so its ring becomes a keepout on the router's copy of the
+    board: as wide as the larger of the clearance and the mask opening.
+    """
+    rings = []
+    # Taken whole first, as everywhere in this helper: asking a pad for its
+    # footprint while the board's pad vector is being walked leaves the rest
+    # of the walk unusable on KiCad 10.
+    pads = [pad for pad in board.GetPads()]
+    for pad in pads:
+        clearance = pad.GetLocalClearance() or 0
+        if pad.GetNetCode() > 0 or clearance <= 0 or not pad.IsOnCopperLayer():
+            continue
+        size = pad.GetSize()
+        margin = pad.GetLocalSolderMaskMargin() or 0
+        copper = [layer for layer in pad.GetLayerSet().Seq() if pcbnew.IsCopperLayer(layer)]
+        rings.append(
+            (_pad_name(pad).rstrip("."), pad.GetPosition(), max(size.x, size.y) / 2 + max(clearance, margin), copper)
+        )
+    named = []
+    for name, centre, radius, copper in rings:
+        layers = pcbnew.LSET()
+        for layer in copper:
+            layers.AddLayer(layer)
+        zone = pcbnew.ZONE(board)
+        zone.SetIsRuleArea(True)
+        zone.SetLayerSet(layers)
+        zone.SetDoNotAllowTracks(True)
+        zone.SetDoNotAllowVias(True)
+        zone.SetDoNotAllowZoneFills(False)
+        zone.SetDoNotAllowPads(False)
+        zone.SetDoNotAllowFootprints(False)
+        outline = zone.Outline()
+        outline.NewOutline()
+        for step in range(16):
+            angle = 2 * math.pi * step / 16
+            # the polygon circumscribes the circle, so no gap is left at a vertex
+            reach = radius / math.cos(math.pi / 16)
+            outline.Append(
+                int(centre.x + reach * math.cos(angle)),
+                int(centre.y + reach * math.sin(angle)),
+            )
+        board.Add(zone)
+        named.append(name)
+    return named
+
+
+_AREA_RULE = re.compile(
+    r"""\(condition "A\.insideArea\('([^']+)'\)((?: && A\.NetName != '[^']*')+)"\)"""
+)
+
+
+def area_allowed_nets(rules: str) -> dict[str, set[str]]:
+    """The nets each rule area lets in, from the board's `.kicad_dru`.
+
+    Synth writes `keepout NAME { allow … }` as a condition that keeps every
+    other net out: `A.insideArea('NAME') && A.NetName != 'X' && …`.
+    """
+    allowed: dict[str, set[str]] = {}
+    for name, nets in _AREA_RULE.findall(rules):
+        allowed.setdefault(name, set()).update(re.findall(r"!= '([^']*)'", nets))
+    return allowed
+
+
+def isolate_nets(dsn_text: str, nets: set[str]) -> tuple[str, list[str]]:
+    """The DSN with `nets` moved to classes of their own, and the other classes.
+
+    Each class keeps its rules; the moved nets go to `<class>_AREA`. Ignoring
+    the returned classes then routes only `nets`.
+    """
+    others: list[str] = []
+
+    def split(block: re.Match) -> str:
+        name, members, middle, clearance, tail = block.groups()
+        names = re.findall(_DSN_NAME, members)
+        moved = [net for net in names if net.strip('"') in nets]
+        kept = [net for net in names if net.strip('"') not in nets]
+        parts = []
+        if kept:
+            parts.append((name, kept))
+            others.append(name.strip('"'))
+        if moved:
+            parts.append((f'"{name.strip(chr(34))}_AREA"', moved))
+        return "".join(
+            f"    (class {label}" + "".join(f"\n      {net}" for net in group) + f"{middle}{clearance}{tail}"
+            for label, group in parts
+        )
+
+    return _DSN_CLASS.sub(split, dsn_text), others
+
+
+def export_dsn(
+    board,
+    dsn: str,
+    needs: dict[str, float],
+    pins: dict[str, tuple[str, ...]] | None = None,
+) -> bool:
     if not pcbnew.ExportSpecctraDSN(board, dsn):
         return False
     path = Path(dsn)
-    path.write_text(apply_clearances(path.read_text(), needs))
+    text = apply_clearances(path.read_text(), needs)
+    path.write_text(apply_layer_pins(text, pins or {}))
     return True
 
 
@@ -795,6 +984,13 @@ def main() -> int:
             "setting; not forwarded to FastRoute, which has no such setting."
         ),
     )
+    parser.add_argument(
+        "--net-layers",
+        action="append",
+        default=[],
+        metavar="NET=LAYER[,LAYER...]",
+        help="pin a net to these copper layers (written as use_layer on its DSN class)",
+    )
     parser.add_argument("--passes", type=int, default=40)
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument(
@@ -882,15 +1078,77 @@ def main() -> int:
             if track.GetClass() == "PCB_VIA" and track.GetNetCode() in ground_net_codes:
                 continue
             export_board.Remove(track)
+        for name in keep_out_netless_pad_clearances(export_board):
+            print(f"{name} keeps its own clearance: sent to the router as a keepout", flush=True)
+        source = Path(args.input_board)
+        stem = source.name.removesuffix(".kicad_pcb").removesuffix(".synth")
+        rules = source.with_name(f"{stem}.kicad_dru")
+        rules_text = rules.read_text() if rules.exists() else ""
+        needs = rule_clearances(rules_text)
+        pins = parse_net_layers(args.net_layers)
+        for name in drop_permissive_rule_areas(export_board):
+            print(f"rule area {name!r} keeps nothing out: not sent to the router", flush=True)
+        # An area that lets only some nets in is a keepout for every net in the
+        # DSN. FastRoute routes it in two stages: the nets it lets in first,
+        # with no keepout, then everything with the keepout, starting from
+        # that wiring.
+        allowed = area_allowed_nets(rules_text)
+        gated = (
+            [zone for zone in _DETACHED if zone.GetZoneName() in allowed]
+            if engine == "fastroute"
+            else []
+        )
+        two_stage: set[str] = set()
+        for zone in gated:
+            two_stage |= allowed[zone.GetZoneName()]
+        held_dsn = os.path.join(work, "board-held.dsn")
+        first_dsn = os.path.join(work, "board-area.dsn")
+        first_ses = os.path.join(work, "board-area.ses")
+
+        def staged(command: list[str], widen: bool, timeout: float | None) -> list[str]:
+            """`command`, or its second stage once the first has routed.
+
+            Both DSNs are written from the board as it is now, so a route
+            again after a ground via was laid sees the via in both stages.
+            """
+            if not two_stage:
+                return command
+            for zone in gated:
+                export_board.Add(zone)
+            try:
+                held = export_dsn(export_board, held_dsn, needs, pins)
+            finally:
+                for zone in gated:
+                    export_board.Remove(zone)
+            text, others = isolate_nets(Path(dsn).read_text(), two_stage)
+            if widen:
+                text = widen_thin_tracks(text)
+                Path(held_dsn).write_text(widen_thin_tracks(Path(held_dsn).read_text()))
+            Path(first_dsn).write_text(text)
+            first = [first_dsn if part == dsn else first_ses if part == ses else part for part in command]
+            if others:
+                first.append("--router.autorouter.ignore_net_classes=" + ",".join(others))
+            if os.path.exists(first_ses):
+                os.remove(first_ses)
+            try:
+                stage = subprocess.run(first, capture_output=True, text=True, timeout=timeout)
+            except subprocess.TimeoutExpired:
+                stage = None
+            if not held or stage is None or stage.returncode != 0 or not os.path.exists(first_ses):
+                print("the first stage failed: routed in one pass without the area", flush=True)
+                return command
+            print(
+                f"routed {len(two_stage)} net(s) allowed in a rule area first, "
+                "then the board with the area kept out",
+                flush=True,
+            )
+            second = [held_dsn if part == dsn else part for part in command]
+            return second + [f"--initial-session={first_ses}"]
         print("routing a clean netlist", flush=True)
         # KiCad's SES importer can discard named netclasses. Keep the source
         # settings alive and restore them after import so the routed board is
         # checked with the same Power/RF constraints as the exported board.
-        source = Path(args.input_board)
-        stem = source.name.removesuffix(".kicad_pcb").removesuffix(".synth")
-        rules = source.with_name(f"{stem}.kicad_dru")
-        needs = rule_clearances(rules.read_text()) if rules.exists() else {}
-        if not export_dsn(export_board, dsn, needs):
+        if not export_dsn(export_board, dsn, needs, pins):
             write_report(router=engine, error="dsn_export_failed")
             raise SystemExit("KiCad Specctra DSN export failed")
 
@@ -915,6 +1173,13 @@ def main() -> int:
                 command.append("--no-enhancements")
             if args.fastroute_multi_start:
                 command.append(f"--multi-start={args.fastroute_multi_start}")
+            # The board-edge floor the DSN drops; FastRoute takes it as a
+            # router setting, like FreeRouting 2.5+.
+            if engine == "fastroute" and args.copper_to_edge_clearance_um:
+                command.append(
+                    "--router.copper_to_edge_clearance_um="
+                    f"{args.copper_to_edge_clearance_um}"
+                )
             # Oxitrace switches, likewise kept off the FastRoute path: its
             # CLI translates the Freerouting flags above, and takes the
             # board-edge floor as a --set setting rather than an argument.
@@ -954,7 +1219,7 @@ def main() -> int:
                     f"{args.copper_to_edge_clearance_um}"
                 )
         started = time.monotonic()
-        completed = subprocess.run(command, capture_output=True, text=True)
+        completed = subprocess.run(staged(command, False, None), capture_output=True, text=True)
         first_route_s = time.monotonic() - started
         if completed.returncode != 0:
             write_report(
@@ -1062,7 +1327,7 @@ def main() -> int:
                 widen = True
             else:
                 break
-            if not export_dsn(export_board, dsn, needs):
+            if not export_dsn(export_board, dsn, needs, pins):
                 break
             if widen:
                 Path(dsn).write_text(widen_thin_tracks(Path(dsn).read_text()))
@@ -1070,7 +1335,10 @@ def main() -> int:
             os.makedirs(data, exist_ok=True)
             try:
                 again = subprocess.run(
-                    command, capture_output=True, text=True, timeout=reroute_timeout_s
+                    staged(command, widen, reroute_timeout_s),
+                    capture_output=True,
+                    text=True,
+                    timeout=reroute_timeout_s,
                 )
             except subprocess.TimeoutExpired:
                 notes.append(f"routing again took over {reroute_timeout_s:.0f} s, stopped")
