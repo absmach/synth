@@ -692,6 +692,38 @@ def apply_layer_pins(dsn_text: str, pins: dict[str, tuple[str, ...]]) -> str:
     return _DSN_CLASS.sub(split, dsn_text)
 
 
+_DETACHED: list = []
+
+
+def drop_permissive_rule_areas(board) -> list[str]:
+    """Remove the rule areas that keep nothing out, and name them.
+
+    KiCad's Specctra export writes every rule area as a keepout for every net
+    on its layers, even one whose own flags allow tracks, vias and pads. Synth
+    draws such an area to anchor a design rule (`keepout NAME { allow … }`
+    keeps other nets out by a `.kicad_dru` condition), so the export turns
+    "only these nets here" into "no net here" and the allowed nets cannot
+    reach their own pins. Only the router's copy loses the area: the delivered
+    board keeps it, and the rule is checked against the routed copper.
+    """
+    # A comprehension, not `list(board.Zones())`: on KiCad 10 the latter
+    # leaves every later wrapper from this board unusable.
+    permissive = [
+        zone
+        for zone in board.Zones()
+        if zone.GetIsRuleArea()
+        and not (zone.GetDoNotAllowTracks() or zone.GetDoNotAllowVias() or zone.GetDoNotAllowPads())
+    ]
+    dropped = []
+    for zone in permissive:
+        dropped.append(zone.GetZoneName())
+        board.Remove(zone)
+        # Kept alive: a removed item nobody holds is freed under the board,
+        # and every wrapper taken from the board afterwards is corrupt.
+        _DETACHED.append(zone)
+    return dropped
+
+
 def export_dsn(
     board,
     dsn: str,
@@ -940,6 +972,8 @@ def main() -> int:
             if track.GetClass() == "PCB_VIA" and track.GetNetCode() in ground_net_codes:
                 continue
             export_board.Remove(track)
+        for name in drop_permissive_rule_areas(export_board):
+            print(f"rule area {name!r} keeps nothing out: not sent to the router", flush=True)
         print("routing a clean netlist", flush=True)
         # KiCad's SES importer can discard named netclasses. Keep the source
         # settings alive and restore them after import so the routed board is

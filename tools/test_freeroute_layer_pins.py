@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A design's layer pins reach the Specctra engines as `use_layer` on the DSN class."""
+"""What the Specctra engines are told: layer pins, and only the keepouts that keep out."""
 
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ except ImportError:  # the text functions need no KiCad
 from freeroute_autoroute import (
     apply_clearances,
     apply_layer_pins,
+    drop_permissive_rule_areas,
     parse_net_layers,
 )
 
@@ -92,6 +93,32 @@ class LayerPinsTest(unittest.TestCase):
         )
         with self.assertRaises(SystemExit):
             parse_net_layers(["XIN"])
+
+
+@unittest.skipUnless(HAVE_PCBNEW, "pcbnew not available")
+class RuleAreaTest(unittest.TestCase):
+    @staticmethod
+    def _area(board, name, *, tracks):
+        zone = pcbnew.ZONE(board)
+        zone.SetIsRuleArea(True)
+        zone.SetZoneName(name)
+        zone.SetLayer(pcbnew.F_Cu)
+        zone.SetDoNotAllowTracks(tracks)
+        zone.SetDoNotAllowVias(tracks)
+        zone.SetDoNotAllowPads(False)
+        zone.SetDoNotAllowZoneFills(tracks)
+        outline = zone.Outline()
+        outline.NewOutline()
+        for x, y in ((0, 0), (5, 0), (5, 5), (0, 5)):
+            outline.Append(pcbnew.FromMM(x), pcbnew.FromMM(y))
+        board.Add(zone)
+
+    def test_an_area_that_only_anchors_a_rule_is_not_a_keepout(self):
+        board = pcbnew.BOARD()
+        self._area(board, "H1 screw head", tracks=True)
+        self._area(board, "hot_buck keepout", tracks=False)
+        self.assertEqual(drop_permissive_rule_areas(board), ["hot_buck keepout"])
+        self.assertEqual([z.GetZoneName() for z in board.Zones()], ["H1 screw head"])
 
 
 if __name__ == "__main__":
