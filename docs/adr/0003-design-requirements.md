@@ -38,6 +38,7 @@ requirements {
 | `ambient <min>C to <max>C` | The air temperature the board works in. |
 | `size <w> x <h>` | The largest board allowed, either way round. A board with no `outline` is laid out within it. |
 | `size about <w> x <h>` | The size the board aims for. It sizes itself and may outgrow the target, with a warning (`W-SYNTH-REQ-007`). |
+| `size fit` | No size binds the board: nothing it must fit. Its outline is fitted to the parts. |
 | `layers <n>` | The copper layer count the board must use. |
 | `must "<text>"` | A stated requirement Synth cannot express as a number yet. |
 
@@ -57,12 +58,15 @@ Each line is held to the design, and only to evidence Synth has:
   no `outline` is laid out within it, so placement cannot quietly grow past
   it. `size about <w> x <h>` is a target, for a size that was guessed or is
   only preferred: the board sizes itself and a larger one is a warning
-  (`W-SYNTH-REQ-007`) saying by how much. A product drafting the brief states
-  a guessed size as a target, and a limit only when the owner names one.
+  (`W-SYNTH-REQ-007`) saying by how much. A product drafting the brief writes
+  `size fit` unless the owner names something the board must fit, and then a
+  limit. A guessed number, even as a target, only draws the board to a figure
+  nobody needed; how large the parts make it is known once they are chosen.
 
 `synth requirements <file>` prints the report: every line with its status, and
 whether the brief is **complete**. A brief is complete when it states at least
-one `supply`, an `ambient` and a `size`, and nothing is `assumed`. A product
+one `supply` and an `ambient`, and nothing is `assumed`. A size is optional:
+without one, as with `size fit`, the outline is fitted to the parts. A product
 that builds the brief by talking to the user stops asking when Synth says the
 brief is complete, not when a model thinks it is. `synth check` carries the same
 report as a stage.

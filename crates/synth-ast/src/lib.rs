@@ -375,6 +375,8 @@ pub enum RequirementAst {
         assumed: bool,
         span: Span,
     },
+    /// `size fit`: no size to keep to; the outline is fitted to the parts.
+    SizeFit { assumed: bool, span: Span },
     /// `layers <n>`: the copper layer count the board must use.
     Layers {
         count: u32,
@@ -396,6 +398,7 @@ impl RequirementAst {
             Self::Supply { span, .. }
             | Self::Ambient { span, .. }
             | Self::Size { span, .. }
+            | Self::SizeFit { span, .. }
             | Self::Layers { span, .. }
             | Self::Must { span, .. } => *span,
         }

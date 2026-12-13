@@ -53,8 +53,8 @@ use crate::board::{
     Variant, Waiver,
 };
 use crate::requirements::{
-    AmbientRequirement, LayersRequirement, MustRequirement, Requirements, SizeRequirement,
-    SupplyRequirement,
+    AmbientRequirement, LayersRequirement, MustRequirement, Requirements, SizeFitRequirement,
+    SizeRequirement, SupplyRequirement,
 };
 use crate::units::{
     ConversionError, Current, DielectricConstant, Impedance, Length, Temperature, Voltage,
@@ -2055,14 +2055,34 @@ impl<'a> LowerCtx<'a> {
                         );
                         continue;
                     }
-                    if let Some(first) = &out.size {
-                        self.emit_duplicate_requirement("size", first.source_span, *span);
+                    if let Some(first) = out
+                        .size
+                        .as_ref()
+                        .map(|s| s.source_span)
+                        .or(out.size_fit.as_ref().map(|s| s.source_span))
+                    {
+                        self.emit_duplicate_requirement("size", first, *span);
                         continue;
                     }
                     out.size = Some(SizeRequirement {
                         width,
                         height,
                         target: *about,
+                        assumed: *assumed,
+                        source_span: *span,
+                    });
+                }
+                RequirementAst::SizeFit { assumed, span } => {
+                    if let Some(first) = out
+                        .size
+                        .as_ref()
+                        .map(|s| s.source_span)
+                        .or(out.size_fit.as_ref().map(|s| s.source_span))
+                    {
+                        self.emit_duplicate_requirement("size", first, *span);
+                        continue;
+                    }
+                    out.size_fit = Some(SizeFitRequirement {
                         assumed: *assumed,
                         source_span: *span,
                     });

@@ -121,9 +121,53 @@ fn an_assumed_or_missing_line_keeps_the_brief_open() {
 ";
     let (report, _) = judge(body, None);
     assert!(!report.complete);
-    assert_eq!(report.missing, ["size"]);
+    assert!(
+        report.missing.is_empty(),
+        "a size is optional: {:?}",
+        report.missing
+    );
     assert_eq!(report.assumed, ["ambient"]);
     assert!(line(&report, "ambient").assumed);
+}
+
+#[test]
+fn size_fit_completes_a_brief_and_binds_nothing() {
+    let body = r"
+  layers 2
+  requirements {
+    supply battery 3.0V to 4.2V
+    ambient -20C to 70C
+    size fit
+  }
+";
+    let (report, diagnostics) = judge(body, None);
+    assert!(report.complete, "{report:?}");
+    assert_eq!(line(&report, "size fit").status, Status::Met);
+    assert!(
+        !diagnostics
+            .iter()
+            .any(|d| d.code.starts_with("E-SYNTH-REQ") || d.code == "W-SYNTH-REQ-007"),
+        "{diagnostics:?}"
+    );
+}
+
+#[test]
+fn a_size_and_size_fit_are_one_line_too_many() {
+    let body = r"
+  layers 2
+  requirements {
+    supply battery 3.0V to 4.2V
+    ambient -20C to 70C
+    size fit
+    size 50mm x 30mm
+  }
+";
+    let (_, diagnostics) = lower(body, None);
+    assert!(
+        diagnostics.iter().any(|d| d.code == "E-SYNTH-REQ-002"),
+        "{:?}",
+        diagnostics.iter().map(|d| &d.code).collect::<Vec<_>>()
+    );
 }
 
 #[test]

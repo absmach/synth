@@ -712,6 +712,14 @@ impl Parser {
     }
 
     fn parse_requirement_size(&mut self, entry_start: u32) -> Option<RequirementAst> {
+        if matches!(self.peek_kind(), TokenKind::Ident(name) if name == "fit") {
+            self.bump();
+            let assumed = self.eat_assumed();
+            return Some(RequirementAst::SizeFit {
+                assumed,
+                span: Span::new(entry_start, self.last_offset()),
+            });
+        }
         let about = matches!(self.peek_kind(), TokenKind::Ident(name) if name == "about");
         if about {
             self.bump();

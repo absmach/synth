@@ -80,7 +80,7 @@ pub fn assess(
                 schema_version: REPORT_SCHEMA,
                 stated: false,
                 complete: false,
-                missing: ["supply", "ambient", "size"].map(String::from).to_vec(),
+                missing: ["supply", "ambient"].map(String::from).to_vec(),
                 assumed: Vec::new(),
                 lines: Vec::new(),
                 met: 0,
@@ -109,9 +109,13 @@ pub fn assess(
     if requirements.ambient.is_some() {
         lines.push(ambient_line(board, file, requirements, &mut diagnostics));
     }
-    if let Some(size) = &requirements.size {
-        lines.push(size_line(board, file, size, exported, &mut diagnostics));
-    }
+    lines.extend(size_lines(
+        board,
+        file,
+        requirements,
+        exported,
+        &mut diagnostics,
+    ));
     if let Some(layers) = &requirements.layers {
         let requirement = format!("layers {}", layers.count);
         let line = if board.layers == layers.count {
@@ -288,6 +292,26 @@ const MAX_COURTYARD_FILL: f64 = 0.6;
 
 /// The board must fit the size, turned either way: a limit is held, a target
 /// (`size about`) only warned about.
+/// The brief's size line, if it states one: a limit or target held to the
+/// board, or `size fit`, which binds nothing.
+fn size_lines(
+    board: &Board,
+    file: &str,
+    requirements: &Requirements,
+    exported: Option<(Length, Length)>,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Option<Line> {
+    if let Some(size) = &requirements.size {
+        return Some(size_line(board, file, size, exported, diagnostics));
+    }
+    requirements.size_fit.as_ref().map(|fit| Line {
+        requirement: "size fit".to_string(),
+        status: Status::Met,
+        assumed: fit.assumed,
+        evidence: vec!["no size binds the board; its outline is fitted to the parts".to_string()],
+    })
+}
+
 fn size_line(
     board: &Board,
     file: &str,
