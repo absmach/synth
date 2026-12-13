@@ -5710,6 +5710,35 @@ fn print_signal_integrity(violations: &[synth_drc::Violation]) -> usize {
     blocking
 }
 
+/// Stop before a board is built from a design that did not compile.
+///
+/// Lowering reports a part the registry does not know (`E-SYNTH-COMP-001`)
+/// and then leaves that component off the board it returns. Routed or
+/// exported anyway, the board is short of those parts and nothing says so:
+/// ble_node without its user registry lost 28 of its 39 parts, and the route
+/// failed minutes later with "net RF_FEED is missing from the routed board".
+fn refuse_compile_errors(
+    doing: &str,
+    diagnostics: &[&[synth_diagnostics::Diagnostic]],
+) -> anyhow::Result<()> {
+    let errors: Vec<&synth_diagnostics::Diagnostic> = diagnostics
+        .iter()
+        .flat_map(|stage| stage.iter())
+        .filter(|d| d.severity.is_blocking())
+        .collect();
+    let Some(first) = errors.first() else {
+        return Ok(());
+    };
+    anyhow::bail!(
+        "the design has {} compile error(s), the first [{}] {}; not {doing} a board \
+         that would leave out what failed to compile (the errors are listed above; \
+         `synth validate` reports them too)",
+        errors.len(),
+        first.code,
+        first.title
+    )
+}
+
 /// Lower a design and export its un-routed board: the baseline a router
 /// routes from, and the reference a finished board is judged against.
 ///
@@ -5750,6 +5779,14 @@ fn lower_design(input: &Path, registry_dir: Option<&Path>) -> anyhow::Result<syn
         .ok_or_else(|| anyhow::anyhow!("registry could not be loaded"))?;
     let lowered = synth_ir::lower(&resolved.program, &registry, &file);
     write_diagnostics_to_stderr(&lowered.diagnostics)?;
+    refuse_compile_errors(
+        "routing",
+        &[
+            &parse.diagnostics,
+            &resolved.diagnostics,
+            &lowered.diagnostics,
+        ],
+    )?;
     let board = lowered
         .board
         .ok_or_else(|| anyhow::anyhow!("lowering produced no IR; nothing to route"))?;
@@ -6567,6 +6604,14 @@ fn export_kicad(
         }
         None => lowered,
     };
+    refuse_compile_errors(
+        "exporting",
+        &[
+            &parse.diagnostics,
+            &resolved.diagnostics,
+            &lowered.diagnostics,
+        ],
+    )?;
     let board = lowered
         .board
         .as_ref()
