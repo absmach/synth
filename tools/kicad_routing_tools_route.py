@@ -672,6 +672,13 @@ def main() -> int:
     # routed on those layers before the general pass. Repeatable.
     parser.add_argument("--net-layers", action="append", default=[],
                         metavar="NET=LAYER[,LAYER]")
+    parser.add_argument(
+        "--no-bga-zones",
+        action="store_true",
+        help="turn off KRT's automatic BGA exclusion zones, which it also puts "
+        "on some fine-pitch packages that are not BGAs; a caller asks for it per "
+        "board, so a real BGA keeps its keep-out",
+    )
     args = parser.parse_args()
 
     route = args.repo / "py_router" / "route.py"
@@ -760,6 +767,8 @@ def main() -> int:
         command.append("--strict-sizes")
     if not args.no_write_fill:
         command.append("--write-fill")
+    if args.no_bga_zones:
+        command.append("--no-bga-zones")
     if args.fast:
         # `--quick 2` is KRT's seed-judge level: the main pass, without the
         # net rescue, terminal escalation, plane finalize, cleanup, smoothing

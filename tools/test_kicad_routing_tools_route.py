@@ -324,6 +324,16 @@ class ViaCostTest(unittest.TestCase):
         self.assertEqual(code, 0)
 
 
+class BgaZonesTest(unittest.TestCase):
+    def test_bga_zones_are_turned_off_only_when_asked(self):
+        asked: list[str] = []
+        run_adapter([CLEAN], ("--no-bga-zones",), calls_out=asked)
+        self.assertTrue(asked and all("--no-bga-zones" in call for call in asked), asked)
+        plain: list[str] = []
+        run_adapter([CLEAN], calls_out=plain)
+        self.assertFalse(any("--no-bga-zones" in call for call in plain), plain)
+
+
 class RetryTest(unittest.TestCase):
     def test_a_clean_high_via_cost_attempt_is_not_retried(self):
         code, costs = run_adapter([CLEAN])
