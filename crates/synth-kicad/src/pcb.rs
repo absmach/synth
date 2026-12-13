@@ -493,6 +493,35 @@ pub fn build_pcb_with(
         ));
     }
 
+    // A footprint that leaves a window in its solder mask (the centre of a
+    // U.FL, a module's thermal opening) bares whatever copper lies under it.
+    // A pour of another net there is a mask bridge KiCad's DRC refuses, and
+    // no change to the design can move it, so pour keeps out of each window.
+    for component in &board.components {
+        let Some(part) = component.part.as_ref() else {
+            continue;
+        };
+        let Some(placed) = placements_by_id.get(&component.id) else {
+            continue;
+        };
+        let Some(body) = part
+            .kicad_footprint
+            .as_deref()
+            .and_then(synth_layout::kicad_footprint_loader::inline_body)
+        else {
+            continue;
+        };
+        let origin = synth_place::footprint_origin(Some(part), placed);
+        for (index, window) in mask_windows(&body).into_iter().enumerate() {
+            children.push(build_pour_keepout(
+                &window.placed(origin, placed),
+                project,
+                &format!("{} mask window", component.refdes),
+                &format!("mask-window-keepout {} {index}", component.refdes),
+            ));
+        }
+    }
+
     // A declared `keepout NAME { radius 5mm … }` becomes a real rule area.
     // It is centred on an explicit `at x y`, or on the component its
     // `anchor "REFDES"` names, or — when the keepout declares neither — on the
@@ -2010,6 +2039,179 @@ fn build_round_keepout(
                 vec![
                     Sexp::list("tracks", vec![Sexp::atom("not_allowed")]),
                     Sexp::list("vias", vec![Sexp::atom("not_allowed")]),
+                    Sexp::list("pads", vec![Sexp::atom("allowed")]),
+                    Sexp::list("copperpour", vec![Sexp::atom("not_allowed")]),
+                    Sexp::list("footprints", vec![Sexp::atom("allowed")]),
+                ],
+            ),
+            Sexp::list("polygon", vec![Sexp::list("pts", points)]),
+        ],
+    )
+}
+
+/// How far pour stays outside a footprint's mask window, in mm. KiCad grows
+/// every opening by the board's mask expansion (0.05 mm on JLC's process) and
+/// counts copper of another net within the minimum mask web (0.1 mm) of it as
+/// a bridge; the rest is slack for the fill's own rounding.
+const MASK_WINDOW_POUR_MARGIN_MM: f64 = 0.2;
+
+/// A filled shape on a footprint's mask layer: an opening in the solder mask.
+#[derive(Debug, Clone, PartialEq)]
+struct MaskWindow {
+    front: bool,
+    /// Corners in the footprint's own frame, mm, KiCad's y-down axes.
+    points: Vec<(f64, f64)>,
+}
+
+/// One placed mask window: the copper layer it bares and its corners on the
+/// board, in mm.
+struct PlacedWindow {
+    layer: &'static str,
+    points: Vec<(f64, f64)>,
+}
+
+impl MaskWindow {
+    /// Where the window lands for a footprint placed at `origin` with the
+    /// placement's rotation and side, as KiCad reads the instance: a back
+    /// footprint is mirrored in y and turned by the negated angle.
+    fn placed(&self, origin: Point, placement: &ComponentPlacement) -> PlacedWindow {
+        let bottom = placement.layer == Layer::Bottom;
+        let angle = f64::from(placement.rotation.degrees());
+        let angle = if bottom { -angle } else { angle }.to_radians();
+        let (sin, cos) = angle.sin_cos();
+        let (ox, oy) = (nm_to_mm(origin.x_nm), nm_to_mm(origin.y_nm));
+        // The window's box, grown by the margin: exact for a rectangle, a
+        // little wider than a polygon.
+        let fold = |pick: fn(&(f64, f64)) -> f64, low: bool| {
+            self.points.iter().map(pick).fold(
+                if low {
+                    f64::INFINITY
+                } else {
+                    f64::NEG_INFINITY
+                },
+                if low { f64::min } else { f64::max },
+            )
+        };
+        let m = MASK_WINDOW_POUR_MARGIN_MM;
+        let (x0, x1) = (fold(|p| p.0, true) - m, fold(|p| p.0, false) + m);
+        let (y0, y1) = (fold(|p| p.1, true) - m, fold(|p| p.1, false) + m);
+        let points = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+            .iter()
+            .map(|&(x, y)| {
+                let y = if bottom { -y } else { y };
+                (ox + x * cos + y * sin, oy - x * sin + y * cos)
+            })
+            .collect();
+        // A back footprint's front window opens on the back.
+        let layer = if self.front == bottom { "B.Cu" } else { "F.Cu" };
+        PlacedWindow { layer, points }
+    }
+}
+
+/// The filled rectangles and polygons a footprint body draws on F.Mask or
+/// B.Mask. Outlines (no fill) are left out: KiCad draws them as strokes.
+fn mask_windows(body: &str) -> Vec<MaskWindow> {
+    let mut windows = Vec::new();
+    for head in ["(fp_rect", "(fp_poly"] {
+        let mut from = 0;
+        while let Some(found) = body[from..].find(head) {
+            let start = from + found;
+            let Some(len) = balanced_len(&body[start..]) else {
+                break;
+            };
+            from = start + len;
+            let block = &body[start..start + len];
+            let compact: String = block.split_whitespace().collect::<Vec<_>>().join(" ");
+            let front = compact.contains("(layer \"F.Mask\")");
+            if !front && !compact.contains("(layer \"B.Mask\")") {
+                continue;
+            }
+            if !(compact.contains("(fill yes)") || compact.contains("(fill solid)")) {
+                continue;
+            }
+            let points = if head == "(fp_rect" {
+                match (
+                    pair_after(&compact, "(start "),
+                    pair_after(&compact, "(end "),
+                ) {
+                    (Some((x1, y1)), Some((x2, y2))) => {
+                        vec![(x1, y1), (x2, y1), (x2, y2), (x1, y2)]
+                    }
+                    _ => continue,
+                }
+            } else {
+                let mut points = Vec::new();
+                let mut rest = compact.as_str();
+                while let Some(at) = rest.find("(xy ") {
+                    rest = &rest[at..];
+                    if let Some(point) = pair_after(rest, "(xy ") {
+                        points.push(point);
+                    }
+                    rest = &rest[4..];
+                }
+                points
+            };
+            if points.len() >= 3 {
+                windows.push(MaskWindow { front, points });
+            }
+        }
+    }
+    windows
+}
+
+/// The length of the balanced s-expression at the start of `text`.
+fn balanced_len(text: &str) -> Option<usize> {
+    let mut depth = 0usize;
+    let mut quoted = false;
+    for (index, byte) in text.bytes().enumerate() {
+        match byte {
+            b'"' => quoted = !quoted,
+            b'(' if !quoted => depth += 1,
+            b')' if !quoted => {
+                depth = depth.checked_sub(1)?;
+                if depth == 0 {
+                    return Some(index + 1);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// The two numbers after `key` in `text`, as in `(start -0.99 -0.94)`.
+fn pair_after(text: &str, key: &str) -> Option<(f64, f64)> {
+    let rest = &text[text.find(key)? + key.len()..];
+    let mut numbers = rest
+        .split(|c: char| c.is_whitespace() || c == ')')
+        .filter(|token| !token.is_empty())
+        .map(str::parse::<f64>);
+    Some((numbers.next()?.ok()?, numbers.next()?.ok()?))
+}
+
+/// A rule area that refuses only pour, over one mask window. Tracks, vias and
+/// pads stay allowed: the window's own pads take their traces through it.
+fn build_pour_keepout(window: &PlacedWindow, project: &Uuid, name: &str, uuid_key: &str) -> Sexp {
+    let zone_uuid = derive_entity_uuid(project, "keepout-zone", uuid_key);
+    let points = window
+        .points
+        .iter()
+        .map(|&(x, y)| Sexp::list("xy", vec![num(x), num(y)]))
+        .collect();
+    Sexp::list(
+        "zone",
+        vec![
+            Sexp::list("net", vec![Sexp::atom("0")]),
+            str_pair("net_name", ""),
+            Sexp::list("layers", vec![Sexp::str(window.layer)]),
+            str_pair("uuid", zone_uuid.to_string()),
+            str_pair("name", name.to_string()),
+            Sexp::list("hatch", vec![Sexp::atom("edge"), num(0.5)]),
+            Sexp::list(
+                "keepout",
+                vec![
+                    Sexp::list("tracks", vec![Sexp::atom("allowed")]),
+                    Sexp::list("vias", vec![Sexp::atom("allowed")]),
                     Sexp::list("pads", vec![Sexp::atom("allowed")]),
                     Sexp::list("copperpour", vec![Sexp::atom("not_allowed")]),
                     Sexp::list("footprints", vec![Sexp::atom("allowed")]),
@@ -4666,6 +4868,59 @@ mod tests {
                 (x, y)
             })
             .collect()
+    }
+
+    /// A footprint's mask window (a U.FL's centre) bares the copper under it,
+    /// so pour keeps out of it by the mask margin; tracks still reach its pads.
+    #[test]
+    fn pour_keeps_out_of_a_footprint_mask_window() {
+        let body = "(attr smd)\n\t(fp_rect\n\t\t(start -0.99 -0.94)\n\t\t(end 1.1 0.94)\n\t\t(stroke\n\t\t\t(width 0)\n\t\t\t(type solid)\n\t\t)\n\t\t(fill yes)\n\t\t(layer \"F.Mask\")\n\t)\n\t(fp_rect (start -3 -3) (end 3 3) (stroke (width 0.05) (type solid)) (fill no) (layer \"F.CrtYd\"))\n\t(fp_rect (start -2 -2) (end 2 2) (stroke (width 0.1) (type solid)) (fill no) (layer \"F.Mask\"))";
+        let windows = mask_windows(body);
+        assert_eq!(
+            windows.len(),
+            1,
+            "only the filled mask shape is a window: {windows:?}"
+        );
+        let mut placement = ComponentPlacement {
+            id: ComponentId(0),
+            center: Point { x_nm: 0, y_nm: 0 },
+            rotation: Rotation::OneEighty,
+            layer: Layer::Top,
+        };
+        // The failing NB-IoT gateway board had J3 at (97.55, 46.75), 180°.
+        let origin = Point {
+            x_nm: mm_to_nm(97.55),
+            y_nm: mm_to_nm(46.75),
+        };
+        let placed = windows[0].placed(origin, &placement);
+        assert_eq!(placed.layer, "F.Cu");
+        let round = |v: f64| (v * 100.0).round() / 100.0;
+        let xs: Vec<f64> = placed.points.iter().map(|p| round(p.0)).collect();
+        let ys: Vec<f64> = placed.points.iter().map(|p| round(p.1)).collect();
+        assert_eq!(
+            (
+                xs.iter().copied().fold(f64::MAX, f64::min),
+                xs.iter().copied().fold(f64::MIN, f64::max)
+            ),
+            (96.25, 98.74)
+        );
+        assert_eq!(
+            (
+                ys.iter().copied().fold(f64::MAX, f64::min),
+                ys.iter().copied().fold(f64::MIN, f64::max)
+            ),
+            (45.61, 47.89)
+        );
+        // On the back, a front window opens on B.Cu.
+        placement.layer = Layer::Bottom;
+        assert_eq!(windows[0].placed(origin, &placement).layer, "B.Cu");
+        let zone =
+            build_pour_keepout(&placed, &Uuid::nil(), "J3 mask window", "k").to_string_pretty();
+        assert!(zone.contains("(copperpour not_allowed)"), "{zone}");
+        assert!(
+            zone.contains("(tracks allowed)") && zone.contains("(pads allowed)"),
+            "{zone}"
+        );
     }
 
     /// Under a screw head no copper may run: a rule area on every copper layer
