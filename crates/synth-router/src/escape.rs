@@ -471,9 +471,26 @@ fn closest_pair_nm(pads: &[&Pad]) -> Option<(i64, i64)> {
     best
 }
 
+/// Half the pad's extent along the board's x and y axes.
+///
+/// `size_nm` runs along the pad's own axes, which KiCad turns by `angle_deg`:
+/// a USB-C receptacle placed at 90° has its 1.45 mm pad length along the
+/// board's x while its row runs along y. Read as if unturned, that length lay
+/// across a 0.5 mm pitch and the pads were said to leave 0.000 mm between
+/// them. At an angle that is not a quarter turn this is the turned pad's
+/// bounding box, which can only make the gap smaller than it is.
+fn half_extent_nm(pad: &Pad) -> (i64, i64) {
+    let (sin, cos) = pad.angle_deg.to_radians().sin_cos();
+    let (w, h) = (pad.size_nm.0 as f64 / 2.0, pad.size_nm.1 as f64 / 2.0);
+    (
+        (w * cos.abs() + h * sin.abs()).round() as i64,
+        (w * sin.abs() + h * cos.abs()).round() as i64,
+    )
+}
+
 fn rect_gap_nm(a: &Pad, b: &Pad) -> i64 {
-    let (ax, ay) = (a.size_nm.0 / 2, a.size_nm.1 / 2);
-    let (bx, by) = (b.size_nm.0 / 2, b.size_nm.1 / 2);
+    let (ax, ay) = half_extent_nm(a);
+    let (bx, by) = half_extent_nm(b);
     let dx = (a.at.x_nm - b.at.x_nm).abs() - (ax + bx);
     let dy = (a.at.y_nm - b.at.y_nm).abs() - (ay + by);
     if dx > 0 && dy > 0 {
@@ -622,6 +639,47 @@ mod tests {
     /// pair in the footprint is a signal pad against a mounting pad, and the
     /// escape has to pass between two signal pins. Reporting the first as the
     /// gap and the second as the pitch described a geometry that cannot exist.
+    /// A connector placed at 90°: KiCad writes each pad's size in the pad's
+    /// own frame and its angle in `at`, so a 0.3 x 1.45 mm pad turned 90°
+    /// is 1.45 mm along the board's x and 0.3 mm along its y. Read without
+    /// the angle, the 1.45 mm side lay across a row 0.5 mm apart and the
+    /// USB-C receptacle of env_logger was reported as "0.500 mm apart and
+    /// the pads leave 0.000 mm between them" when they leave 0.2 mm.
+    #[test]
+    fn a_rotated_connector_reports_the_gap_its_pads_leave() {
+        for angle in [90, 270] {
+            let mut pads = String::new();
+            for index in 0..12 {
+                // Along the footprint's own x, as KiCad's USB-C receptacles
+                // are drawn; the footprint's turn puts the row on the board's y.
+                let x = f64::from(index) * 0.5;
+                let number = index + 1;
+                let _ = write!(
+                    pads,
+                    "    (pad \"{number}\" smd roundrect (at {x:.4} 0 {angle}) (size 0.300 1.450)\n      \
+                     (layers \"F.Cu\" \"F.Paste\" \"F.Mask\") (net {number} \"N{number}\"))\n"
+                );
+            }
+            let pcb = format!(
+                "(kicad_pcb\n  (version 20260206)\n  (generator \"synth-eda\")\n  (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal) (44 \"Edge.Cuts\" user))\n  (net 0 \"\")\n  (footprint \"Connector:Test\"\n    (layer \"F.Cu\")\n    (at 10 10 {angle})\n    (property \"Reference\" \"J1\" (at 0 -1) (layer \"F.SilkS\"))\n{pads}  )\n  (gr_line (start 0 0) (end 40 0) (layer \"Edge.Cuts\") (width 0.1))\n  (gr_line (start 0 0) (end 0 30) (layer \"Edge.Cuts\") (width 0.1))\n  (gr_line (start 40 0) (end 40 30) (layer \"Edge.Cuts\") (width 0.1))\n  (gr_line (start 0 30) (end 40 30) (layer \"Edge.Cuts\") (width 0.1))\n)"
+            );
+            let findings = analyse(&board(&pcb), &FabricationPolicy::default());
+
+            assert_eq!(findings.len(), 1, "{angle}°: {findings:?}");
+            let escape = &findings[0];
+            assert!((escape.pitch_mm - 0.5).abs() < 1e-6, "{angle}°: {escape:?}");
+            assert!(
+                (escape.gap_mm - 0.2).abs() < 1e-6,
+                "{angle}°: the gap is across the pads' 0.3 mm side: {escape:?}"
+            );
+            assert!(
+                escape.detail.contains("the pads leave 0.200 mm"),
+                "{angle}°: {}",
+                escape.detail
+            );
+        }
+    }
+
     #[test]
     fn the_reported_gap_belongs_to_the_pair_that_sets_the_pitch() {
         // Two 0.3 mm signal pads on a 0.5 mm pitch leave 0.2 mm. A mounting
