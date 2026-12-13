@@ -598,15 +598,22 @@ fn check_capability_consistency(
     if net_is_power_rail(board, net) {
         return;
     }
+    // A level translator, buffer or isolator channel carries whatever signal
+    // it is given: its pin tags neither make a net a bus nor fault it. The
+    // TXS0108E tags channels 1-2 for I²C and 3-8 with nothing, so a modem's
+    // UART through it was refused either way, and no repair could land.
     let has_dedicated = net.endpoints.iter().any(|e| {
-        endpoint_has_any_capability(board, e.component, e.pin, capabilities)
+        !endpoint_is_pass_through(board, e.component)
+            && endpoint_has_any_capability(board, e.component, e.pin, capabilities)
             && !endpoint_has_any_capability(board, e.component, e.pin, competing)
     });
     if !has_dedicated {
         return;
     }
     for endpoint in &net.endpoints {
-        if endpoint_has_any_capability(board, endpoint.component, endpoint.pin, capabilities) {
+        if endpoint_has_any_capability(board, endpoint.component, endpoint.pin, capabilities)
+            || endpoint_is_pass_through(board, endpoint.component)
+        {
             continue;
         }
         // Passive components (pullup resistors, ESD diodes, decoupling
@@ -641,6 +648,15 @@ fn check_capability_consistency(
                 .build(),
         );
     }
+}
+
+/// Whether the component passes signals through without speaking a protocol:
+/// a level translator, buffer, isolator or transceiver.
+fn endpoint_is_pass_through(board: &Board, c: ComponentId) -> bool {
+    board
+        .component(c)
+        .and_then(|component| component.part.as_ref())
+        .is_some_and(synth_registry::Part::is_level_shifter)
 }
 
 pub(crate) fn endpoint_has_any_capability(
