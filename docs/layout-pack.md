@@ -28,9 +28,13 @@ synth drc DESIGN.synth --board board.kicad_pcb
 synth route DESIGN.synth --placement placement.toml --copper-out copper.toml
 ```
 
-`synth route --placement` routes the author's placement with Synth's
-deterministic router, inside the author's outline, and `--copper-out` writes
-what it drew as a `copper.toml`. The author then fixes only what the router
+`synth route --placement` routes the author's placement inside the author's
+outline, and `--copper-out` writes what it drew as a `copper.toml`. With no
+`--router` it routes with FastRoute, and with FreeRouting only when FastRoute
+does not finish the board; `--router` names one engine and `--best-of` runs
+them all. On a model's placement of env_logger FastRoute routed the board in
+10 s with 8 vias, FreeRouting in 16 s with 12, and KiCadRoutingTools took 95 s,
+laid 26 vias and put some in the USB-C connector's pads. The author then fixes only what the router
 left (unrouted nets, findings, local improvements) by editing that file, and
 `build-board` rebuilds the same board from the two files. Placement is where
 judgement matters, and routing many nets at exact clearances is a search
