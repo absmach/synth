@@ -7,6 +7,9 @@
 //! went on with that board: ble_node without its user registry lost 28 of its
 //! 39 parts, routed, and failed minutes later with "net RF_FEED is missing
 //! from the routed board". Both now stop on the compile error itself.
+//!
+//! Only the errors that leave a part off the board stop it: a design with an
+//! obsolete part still has that part on its board, and builds.
 
 use std::path::{Path, PathBuf};
 
@@ -57,7 +60,7 @@ fn assert_refused(out: &std::process::Output, doing: &str) {
         "{doing}: a design that does not compile must fail\n{stderr}"
     );
     assert!(
-        stderr.contains("compile error") && stderr.contains("E-SYNTH-COMP-001"),
+        stderr.contains("off the board") && stderr.contains("E-SYNTH-COMP-001"),
         "{doing}: the refusal names the compile error\n{stderr}"
     );
 }
@@ -125,7 +128,44 @@ fn a_design_that_compiles_still_exports() {
 
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
-        !stderr.contains("compile error"),
+        !stderr.contains("off the board"),
         "a design with no compile error is not refused\n{stderr}"
+    );
+}
+
+/// env_logger's BME680 entry is marked obsolete (`E-SYNTH-COMP-005`). The
+/// error stays on the report, but the part is on the board, so the export
+/// is not refused: refusing it stopped env_logger from exporting at all.
+#[test]
+fn an_obsolete_part_is_reported_but_still_builds() {
+    let root = workspace_root();
+    let tmp = Path::new(env!("CARGO_TARGET_TMPDIR")).join("compile-errors-obsolete");
+    let design = write_design(
+        &tmp,
+        &MISSING_PART
+            .replace("c_no_such_part_in_any_registry", "c_generic_0603")
+            .replace(
+                "    connect R1.p2 -> C1.p2\n",
+                "    connect R1.p2 -> C1.p2\n    component U1: sensor \"bme680_env\"\n",
+            ),
+    );
+    let out_dir = tmp.join("out");
+    let _ = std::fs::remove_dir_all(&out_dir);
+    let out = registry_isolation::synth()
+        .args(["export-kicad", "--out"])
+        .arg(&out_dir)
+        .arg(&design)
+        .current_dir(&root)
+        .output()
+        .expect("run synth export-kicad");
+
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("E-SYNTH-COMP-005"),
+        "the obsolete part is still reported\n{stderr}"
+    );
+    assert!(
+        !stderr.contains("not exporting a board"),
+        "an obsolete part is on the board, so the export is not refused\n{stderr}"
     );
 }

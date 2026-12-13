@@ -5710,29 +5710,45 @@ fn print_signal_integrity(violations: &[synth_drc::Violation]) -> usize {
     blocking
 }
 
-/// Stop before a board is built from a design that did not compile.
+/// Compile, place, export, and route a design through the external router.
 ///
-/// Lowering reports a part the registry does not know (`E-SYNTH-COMP-001`)
-/// and then leaves that component off the board it returns. Routed or
-/// exported anyway, the board is short of those parts and nothing says so:
-/// ble_node without its user registry lost 28 of its 39 parts, and the route
-/// failed minutes later with "net RF_FEED is missing from the routed board".
+/// Lowering errors that leave a component off the board. An unknown part
+/// (`E-SYNTH-COMP-001`) is lowered with no part, and the export has no
+/// footprint to put down for it, so the board comes out without it.
+const ERRORS_THAT_DROP_PARTS: &[&str] = &["E-SYNTH-COMP-001"];
+
+/// Stop before a board is built from a design that did not compile into it.
+///
+/// Routed or exported anyway, a design with an unknown part gives a board
+/// short of that part, and nothing says so: ble_node without its user
+/// registry lost 28 of its 39 parts, and the route failed minutes later with
+/// "net RF_FEED is missing from the routed board".
+///
+/// A parse or import error means the source did not load whole, so any of
+/// those stops the build. From lowering, only the errors that leave a part off
+/// the board do: an obsolete part (`E-SYNTH-COMP-005`) is an error to fix
+/// before release, but the board still has the part, so the board is built
+/// and the error stays on the report.
 fn refuse_compile_errors(
     doing: &str,
-    diagnostics: &[&[synth_diagnostics::Diagnostic]],
+    loading: &[&[synth_diagnostics::Diagnostic]],
+    lowering: &[synth_diagnostics::Diagnostic],
 ) -> anyhow::Result<()> {
-    let errors: Vec<&synth_diagnostics::Diagnostic> = diagnostics
+    let errors: Vec<&synth_diagnostics::Diagnostic> = loading
         .iter()
         .flat_map(|stage| stage.iter())
         .filter(|d| d.severity.is_blocking())
+        .chain(lowering.iter().filter(|d| {
+            d.severity.is_blocking() && ERRORS_THAT_DROP_PARTS.contains(&d.code.as_str())
+        }))
         .collect();
     let Some(first) = errors.first() else {
         return Ok(());
     };
     anyhow::bail!(
-        "the design has {} compile error(s), the first [{}] {}; not {doing} a board \
-         that would leave out what failed to compile (the errors are listed above; \
-         `synth validate` reports them too)",
+        "the design has {} error(s) that leave part of it off the board, the first \
+         [{}] {}; not {doing} a board that would be missing it (the errors are \
+         listed above; `synth validate` reports them too)",
         errors.len(),
         first.code,
         first.title
@@ -5781,11 +5797,8 @@ fn lower_design(input: &Path, registry_dir: Option<&Path>) -> anyhow::Result<syn
     write_diagnostics_to_stderr(&lowered.diagnostics)?;
     refuse_compile_errors(
         "routing",
-        &[
-            &parse.diagnostics,
-            &resolved.diagnostics,
-            &lowered.diagnostics,
-        ],
+        &[&parse.diagnostics, &resolved.diagnostics],
+        &lowered.diagnostics,
     )?;
     let board = lowered
         .board
@@ -6606,11 +6619,8 @@ fn export_kicad(
     };
     refuse_compile_errors(
         "exporting",
-        &[
-            &parse.diagnostics,
-            &resolved.diagnostics,
-            &lowered.diagnostics,
-        ],
+        &[&parse.diagnostics, &resolved.diagnostics],
+        &lowered.diagnostics,
     )?;
     let board = lowered
         .board
