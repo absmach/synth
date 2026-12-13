@@ -322,7 +322,8 @@ impl Prerequisite {
                     RouterFailureReason::JarMissing,
                     format!(
                         "no FreeRouting JAR found; looked for {PINNED_FREEROUTING_JAR} under \
-                         tools/freerouting/. Set SYNTH_FREEROUTING_JAR or pass --freerouting-jar."
+                         freerouting/ in SYNTH_TOOLS_DIR, the checkout's tools/ and \
+                         ~/.local/share/synth. Set SYNTH_FREEROUTING_JAR or pass --freerouting-jar."
                     ),
                 )
             })?;
@@ -348,12 +349,12 @@ impl Prerequisite {
                  point SYNTH_FREEROUTING_PYTHON at one",
             )
         })?;
-        let helper = crate::repo_tool(HELPER).ok_or_else(|| {
+        let helper = crate::repo_tool(tools, HELPER).ok_or_else(|| {
             RouterFailure::for_stage(
                 engine,
                 RouterStage::Capability,
                 RouterFailureReason::NotInstalled,
-                format!("{HELPER} was not found in the repository's tools/ directory"),
+                format!("{HELPER} was not found in {}", crate::TOOL_SEARCH),
             )
         })?;
 
@@ -655,7 +656,11 @@ pub fn resolve_java(tools: &ToolPaths) -> Option<PathBuf> {
     which("java")
 }
 
-/// Directories that may hold `tools/freerouting/` and the bundled JRE.
+/// Directories that may hold Synth's helper scripts, `freerouting/` and the
+/// bundled JRE, in the order they are searched: `SYNTH_TOOLS_DIR`, then the
+/// checkout's `tools/`, then the setup script's install directory
+/// (`$XDG_DATA_HOME/synth`, else `~/.local/share/synth`). The last one is what
+/// a copied binary, run outside any checkout, has to go on.
 #[must_use]
 pub fn tool_roots(tools: &ToolPaths) -> Vec<PathBuf> {
     let mut roots = Vec::new();
@@ -667,6 +672,9 @@ pub fn tool_roots(tools: &ToolPaths) -> Vec<PathBuf> {
         if let Some(parent) = root.parent() {
             roots.push(parent.join("tools"));
         }
+    }
+    if let Some(data_dir) = &tools.data_dir {
+        roots.push(data_dir.join("synth"));
     }
     roots
 }
