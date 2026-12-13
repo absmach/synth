@@ -46,11 +46,15 @@ pub struct AmbientRequirement {
     pub source_span: Span,
 }
 
-/// `size <w> x <h>`: the largest board allowed, either way round.
+/// `size <w> x <h>`: the largest board allowed, either way round. With
+/// `about` it is a target: the board aims for it and may outgrow it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SizeRequirement {
     pub width: Length,
     pub height: Length,
+    /// `size about`: a target, not a limit. A larger board is a warning.
+    #[serde(default)]
+    pub target: bool,
     pub assumed: bool,
     pub source_span: Span,
 }

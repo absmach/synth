@@ -36,7 +36,8 @@ requirements {
 | --- | --- |
 | `supply <name> <min> to <max>` | A power source the board takes, over its whole range (tolerance, a sagging cell). One per source. A single value states an exact supply. |
 | `ambient <min>C to <max>C` | The air temperature the board works in. |
-| `size <w> x <h>` | The largest board allowed, either way round. |
+| `size <w> x <h>` | The largest board allowed, either way round. A board with no `outline` is laid out within it. |
+| `size about <w> x <h>` | The size the board aims for. It sizes itself and may outgrow the target, with a warning (`W-SYNTH-REQ-007`). |
 | `layers <n>` | The copper layer count the board must use. |
 | `must "<text>"` | A stated requirement Synth cannot express as a number yet. |
 
@@ -50,7 +51,14 @@ Each line is held to the design, and only to evidence Synth has:
 - **Met** needs a check that ran and passed.
 - **Unverified** says why not: no check exists yet (`supply`, `must`), a part
   has no rating to compare (`ambient`), or the board is not placed (`size`
-  without an outline). Unverified is never reported as met.
+  without an outline of its own). Unverified is never reported as met.
+- A **limit** and a **target** differ. `size <w> x <h>` is a limit, for a board
+  that must fit something: a board larger than it is violated, and one with
+  no `outline` is laid out within it, so placement cannot quietly grow past
+  it. `size about <w> x <h>` is a target, for a size that was guessed or is
+  only preferred: the board sizes itself and a larger one is a warning
+  (`W-SYNTH-REQ-007`) saying by how much. A product drafting the brief states
+  a guessed size as a target, and a limit only when the owner names one.
 
 `synth requirements <file>` prints the report: every line with its status, and
 whether the brief is **complete**. A brief is complete when it states at least

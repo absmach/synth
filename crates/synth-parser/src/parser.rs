@@ -712,6 +712,10 @@ impl Parser {
     }
 
     fn parse_requirement_size(&mut self, entry_start: u32) -> Option<RequirementAst> {
+        let about = matches!(self.peek_kind(), TokenKind::Ident(name) if name == "about");
+        if about {
+            self.bump();
+        }
         let width = self.expect_value()?;
         if !matches!(self.peek_kind(), TokenKind::Ident(name) if name == "x") {
             self.requirement_error(
@@ -726,6 +730,7 @@ impl Parser {
         Some(RequirementAst::Size {
             width,
             height,
+            about,
             assumed,
             span: Span::new(entry_start, self.last_offset()),
         })

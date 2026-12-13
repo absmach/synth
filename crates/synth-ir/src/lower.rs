@@ -571,6 +571,7 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
     };
     let mut board = board;
     crate::basic_parts::assign(&mut board);
+    outline_from_size_limit(&mut board);
 
     LowerResult {
         board: Some(board),
@@ -598,6 +599,31 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
 /// at all is left to the placer: anchoring those was measured and moves
 /// routability both ways, breaking `env_logger` when hard and `sensor_logger`
 /// when soft, so it is not done on a guess.
+/// A board with a size limit and no outline of its own is laid out within
+/// the limit. Without this the placer sizes the board to its parts and the
+/// limit is only checked afterwards, after every repair has been spent on a
+/// board that was never going to fit. A target (`size about`) leaves the
+/// board to size itself: it may outgrow the target.
+fn outline_from_size_limit(board: &mut Board) {
+    if board.outline.is_some() {
+        return;
+    }
+    let Some(size) = board
+        .requirements
+        .as_ref()
+        .and_then(|requirements| requirements.size.as_ref())
+        .filter(|size| !size.target)
+    else {
+        return;
+    };
+    board.outline = Some(BoardOutline {
+        width: size.width,
+        height: size.height,
+        reason: Some("the size limit in the requirements".to_string()),
+        source_span: size.source_span,
+    });
+}
+
 fn anchor_reset_buttons(components: &mut [Component], nets: &[Net]) {
     use synth_registry::PinCapability;
 
@@ -2009,6 +2035,7 @@ impl<'a> LowerCtx<'a> {
                 RequirementAst::Size {
                     width,
                     height,
+                    about,
                     assumed,
                     span,
                 } => {
@@ -2035,6 +2062,7 @@ impl<'a> LowerCtx<'a> {
                     out.size = Some(SizeRequirement {
                         width,
                         height,
+                        target: *about,
                         assumed: *assumed,
                         source_span: *span,
                     });

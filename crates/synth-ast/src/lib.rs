@@ -366,9 +366,12 @@ pub enum RequirementAst {
         span: Span,
     },
     /// `size <w> x <h>`: the largest board allowed, either way round.
+    /// `size about <w> x <h>`: the size the board aims for, which it may
+    /// outgrow.
     Size {
         width: ValueWithUnit,
         height: ValueWithUnit,
+        about: bool,
         assumed: bool,
         span: Span,
     },
