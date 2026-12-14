@@ -787,12 +787,9 @@ fn filled_via_in_pad(
 
 /// Signal tracks with no reference-plane copper under them.
 ///
-/// The zone fill says where a plane actually poured. A signal track whose
-/// adjacent plane layer has poured copper of a plane net but does not cover the
-/// track's midpoint is routed across a split: the return current has no plane
-/// under it. Advisory, because geometry alone cannot say whether the split
-/// matters for the signalling scheme, and only reported once a plane layer
-/// carries fill (an un-refilled board has none).
+/// A track crosses a gap if any interval of its centerline lies outside
+/// the union of adjacent plane fills. Only measured fills participate.
+/// These findings are advisory and do not determine fabrication readiness.
 #[must_use]
 pub fn check_plane_splits(board: &PcbBoard) -> Vec<String> {
     // Poured plane copper, per layer. A zone *is* a plane pour, so its net name
@@ -853,18 +850,10 @@ pub fn check_plane_splits(board: &PcbBoard) -> Vec<String> {
             // No plane adjacent to this layer: nothing is referenced.
             continue;
         }
-        // Sample the whole track, not just its midpoint: a run that starts over
-        // a plane and splits off it halfway has a discontinuous return path the
-        // midpoint would miss.
-        let samples = samples_along(&segment.start, &segment.end);
-        let uncovered = samples.into_iter().find(|point| {
-            !adjacent.iter().any(|layer| {
-                plane_copper[layer]
-                    .iter()
-                    .any(|polygon| point_in_polygon(point, polygon))
-            })
-        });
-        if let Some(uncovered) = uncovered {
+        let fills = adjacent
+            .iter()
+            .flat_map(|layer| plane_copper[layer].iter().map(|p| p.as_slice()));
+        if let Some(uncovered) = first_plane_gap(segment.start, segment.end, fills) {
             // Say the pour is there and the track crosses a gap in it: "no
             // plane copper under it" reads as "the board has no pour" to an
             // agent summarising the report, which is not what this found.
@@ -1039,34 +1028,76 @@ fn reaches(board: &PcbBoard, pads: &[&Pad], item: &Item, layer: &str, polygon: &
 /// reaches it.
 const PAD_OUTLINE_STEP_NM: f64 = 100_000.0;
 
-/// Ray-casting point-in-polygon test.
-///
-/// A point exactly on an edge counts as inside: the pour's own outline is
-/// where its copper ends, and a via drilled on the outline is stitched to it.
-/// Points along a segment, at most ~2 mm apart, including both ends.
-///
-/// Used to sample a track's whole path against a plane, not only its midpoint.
-#[allow(
-    clippy::cast_precision_loss,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss
-)]
-fn samples_along(start: &Point, end: &Point) -> Vec<Point> {
-    let dx = end.x_nm - start.x_nm;
-    let dy = end.y_nm - start.y_nm;
-    let length_nm = ((dx * dx + dy * dy) as f64).sqrt();
-    let steps = (length_nm / 2_000_000.0).ceil().max(1.0) as i64;
-    (0..=steps)
-        .map(|i| {
-            let t = i as f64 / steps as f64;
-            Point::new(
-                start.x_nm + (dx as f64 * t) as i64,
-                start.y_nm + (dy as f64 * t) as i64,
-            )
-        })
-        .collect()
+/// Sweep the trace through the filled polygons. A fixed sampling interval
+/// can miss an entire routing channel between two probes.
+#[allow(clippy::cast_possible_truncation)]
+fn first_plane_gap<'a>(
+    start: Point,
+    end: Point,
+    mut fills: impl Iterator<Item = &'a [Point]>,
+) -> Option<Point> {
+    let relative = |p: Point| {
+        (
+            i128::from(p.x_nm) - i128::from(start.x_nm),
+            i128::from(p.y_nm) - i128::from(start.y_nm),
+        )
+    };
+    let (dx, dy) = relative(end);
+    if dx == 0 && dy == 0 {
+        return (!fills.any(|polygon| point_in_polygon(&start, polygon))).then_some(start);
+    }
+    let project = |(x, y): (i128, i128)| {
+        if dx.abs() >= dy.abs() {
+            x as f64 / dx as f64
+        } else {
+            y as f64 / dy as f64
+        }
+    };
+    let side = |(x, y): (i128, i128)| dx * y - dy * x;
+    let mut spans = Vec::new();
+    let mut crossings = Vec::new();
+    for polygon in fills {
+        crossings.clear();
+        // Sort crossings on the infinite line before clipping. A track
+        // entirely inside a pour has no crossings on the finite segment.
+        for (&a, &b) in polygon.iter().zip(polygon.iter().cycle().skip(1)) {
+            let (a, b) = (relative(a), relative(b));
+            let (sa, sb) = (side(a), side(b));
+            if sa == 0 && sb == 0 {
+                // A coincident edge is covered from either direction.
+                let (u, v) = (project(a), project(b));
+                spans.push((u.min(v), u.max(v)));
+            } else if (sa > 0) != (sb > 0) {
+                // Half-open edges count a shared vertex once at a crossing
+                // and an even number of times at a tangent.
+                crossings.push((a.0 * b.1 - a.1 * b.0) as f64 / (sb - sa) as f64);
+            }
+        }
+        crossings.sort_unstable_by(f64::total_cmp);
+        spans.extend(crossings.as_chunks::<2>().0.iter().map(|p| (p[0], p[1])));
+    }
+    spans.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+    let mut covered = 0.0_f64;
+    let mut limit = 1.0_f64;
+    for (lo, hi) in spans {
+        if lo > covered {
+            limit = lo.min(1.0);
+            break;
+        }
+        covered = covered.max(hi);
+        if covered >= 1.0 {
+            return None;
+        }
+    }
+    // Report a point inside the gap, rounded to the board's nm grid.
+    let t = f64::midpoint(covered, limit);
+    Some(Point::new(
+        start.x_nm + (t * dx as f64).round() as i64,
+        start.y_nm + (t * dy as f64).round() as i64,
+    ))
 }
 
+/// A point on a polygon edge counts as covered.
 fn point_in_polygon(point: &Point, polygon: &[Point]) -> bool {
     let mut inside = false;
     let count = polygon.len();
@@ -2334,6 +2365,67 @@ mod tests {
             "#
         );
         PcbBoard::parse(&text).expect("board must parse")
+    }
+
+    #[test]
+    fn plane_split_between_probes_on_a_short_track() {
+        let mut board = board_with_track(
+            r#"(segment (start 9 2) (end 9 6) (width 0.2) (layer "F.Cu") (net 1))"#,
+        );
+        // The endpoints and the old midpoint probe are all covered.
+        let rect = |lo, hi| {
+            vec![
+                Point::new(0, lo),
+                Point::new(10_000_000, lo),
+                Point::new(10_000_000, hi),
+                Point::new(0, hi),
+            ]
+        };
+        board.zones[0].fills[0].1 = vec![rect(0, 3_000_000), rect(3_400_000, 10_000_000)];
+        let splits = check_plane_splits(&board);
+        assert_eq!(splits.len(), 1);
+        assert!(splits[0].contains("(9.00, 3.20)"), "{splits:?}");
+    }
+
+    #[test]
+    fn plane_coverage_unions_touching_and_overlapping_fills() {
+        let p = |x: i64, y: i64| Point::new(x * 1_000_000, y * 1_000_000);
+        let left = [p(0, 0), p(5, 0), p(5, 10), p(0, 10)];
+        let right = [p(5, 0), p(10, 0), p(10, 10), p(5, 10)];
+        let fills = [left.as_slice(), right.as_slice(), left.as_slice()];
+        for (start, end) in [
+            (p(10, 10), p(0, 0)),
+            (p(0, 0), p(10, 0)),
+            (p(5, 10), p(5, 0)),
+            (p(3, 3), p(3, 3)),
+        ] {
+            assert_eq!(first_plane_gap(start, end, fills.into_iter()), None);
+        }
+        assert_eq!(
+            first_plane_gap(p(12, 5), p(12, 5), fills.into_iter()),
+            Some(p(12, 5))
+        );
+    }
+
+    #[test]
+    fn plane_gap_inside_concave_fill_in_both_directions() {
+        let p = |x: i64, y: i64| Point::new(x * 1_000_000, y * 1_000_000);
+        let shape = [
+            p(0, 0),
+            p(10, 0),
+            p(10, 10),
+            p(6, 10),
+            p(6, 4),
+            p(4, 4),
+            p(4, 10),
+            p(0, 10),
+        ];
+        for (start, end) in [(p(1, 1), p(9, 9)), (p(9, 9), p(1, 1))] {
+            assert_eq!(
+                first_plane_gap(start, end, [shape.as_slice()].into_iter()),
+                Some(p(5, 5))
+            );
+        }
     }
 
     #[test]
