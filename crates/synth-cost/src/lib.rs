@@ -670,6 +670,11 @@ pub fn calculate(input: &CostInput) -> Result<CostReport, CostError> {
     }
     let (known_subtotal, complete) = sum_known(&lines, input.currency)?;
     let complete_total = (complete && !has_expired_inputs).then_some(known_subtotal);
+    if let Some(budget) = input.budget
+        && budget.currency != input.currency
+    {
+        return Err(CostError::CurrencyMismatch);
+    }
     let budget_outcome = match (input.budget, complete_total) {
         (None, _) => BudgetOutcome::NoBudget,
         (Some(_), None) => BudgetOutcome::Indeterminate,
@@ -968,6 +973,46 @@ mod tests {
         });
         let report = calculate(&input).unwrap();
         assert_eq!(report.complete_total.unwrap().micros, 10_000_000);
+        assert_eq!(report.budget_outcome, BudgetOutcome::OverBudget);
+    }
+
+    #[test]
+    fn budget_currency_must_match_cost_currency() {
+        let mut input = incomplete_input();
+        input.scenario.assembled_boards = 0;
+        input.pcb_specification = Some(PcbSpecification {
+            width_mm: 50.0,
+            height_mm: 50.0,
+            layers: 2,
+            material: "FR4".into(),
+            thickness_mm: 1.6,
+            copper_oz: 1.0,
+            finish: "HASL".into(),
+            solder_mask: "green".into(),
+            panel_count: 1,
+        });
+        input.pcb_specification_hash = Some("h".into());
+        input.pcb_quote = Some(PcbQuote {
+            quote_id: "q-1".into(),
+            source: "fab".into(),
+            specification_hash: "h".into(),
+            amount: Money::from_decimal(Currency::Usd, 7.10).unwrap(),
+            quoted_at: "2026-01-01T00:00:00Z".into(),
+            valid_until: "2027-01-01T00:00:00Z".into(),
+        });
+        let zero = Money::zero(Currency::Usd);
+        input.delivery = Some(DeliveryInput {
+            shipping: Some(zero),
+            duties: Some(zero),
+            taxes: Some(zero),
+        });
+        input.budget = Some(Money::from_decimal(Currency::Eur, 1.0).unwrap());
+
+        assert_eq!(calculate(&input), Err(CostError::CurrencyMismatch));
+
+        input.budget = Some(Money::from_decimal(Currency::Usd, 1.0).unwrap());
+        let report = calculate(&input).unwrap();
+        assert_eq!(report.complete_total.unwrap().micros, 7_100_000);
         assert_eq!(report.budget_outcome, BudgetOutcome::OverBudget);
     }
 
