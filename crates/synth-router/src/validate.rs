@@ -1188,10 +1188,7 @@ fn shares_layer(pad: &Pad, via_layers: &[String]) -> bool {
 }
 
 fn pads_touch(a: &Pad, b: &Pad) -> bool {
-    if !layers_intersect(&a.layers, &b.layers) {
-        return false;
-    }
-    point_distance(a.at, b.at) <= a.radius_nm() + b.radius_nm() + TOUCH_TOLERANCE_NM
+    layers_intersect(&a.layers, &b.layers) && a.distance_to_pad_nm(b) <= TOUCH_TOLERANCE_NM as f64
 }
 
 fn point_distance(a: Point, b: Point) -> i64 {
@@ -1580,6 +1577,97 @@ mod tests {
             "unexpected stranded pad {stranded}"
         );
         assert_eq!(report.open[0].island_size, 1);
+    }
+
+    /// A board of one net and one one-pad footprint per entry in `at`, each
+    /// pad `size` mm at `angle` degrees.
+    fn pad_board(shape: &str, size: (f64, f64), angle: f64, at: &[(f64, f64)]) -> String {
+        let pads = at
+            .iter()
+            .enumerate()
+            .map(|(i, (x, y))| {
+                format!(
+                    r#"
+          (footprint "Test:Pad{i}" (layer "F.Cu") (at {x} {y})
+            (property "Reference" "J{i}" (at 0 0) (layer "F.SilkS"))
+            (pad "1" smd {shape} (at 0 0 {angle}) (size {} {}) (layers "F.Cu") (net 1 "N1")))"#,
+                    size.0, size.1
+                )
+            })
+            .collect::<Vec<_>>()
+            .concat();
+        format!(
+            r#"(kicad_pcb
+          (version 20260206)
+          (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user))
+          (net 0 "")
+          (net 1 "N1")
+          {pads}
+          (gr_line (start 0 0) (end 40 0) (layer "Edge.Cuts") (width 0.1))
+        )"#
+        )
+    }
+
+    fn pad_connectivity(
+        shape: &str,
+        size: (f64, f64),
+        angle: f64,
+        at: &[(f64, f64)],
+    ) -> ConnectivityReport {
+        check_connectivity(
+            &board(&pad_board(shape, size, angle, at)),
+            &FabricationPolicy::default(),
+        )
+    }
+
+    #[test]
+    fn elongated_pads_apart_across_their_short_axis_are_not_connected() {
+        // BUG-022: two 4 x 0.5 mm pads 3.5 mm apart across their narrow axis
+        // leave 3 mm of air. The old disc model gave each pad a 2 mm radius
+        // and joined them.
+        let report = pad_connectivity("rect", (4.0, 0.5), 0.0, &[(10.0, 10.0), (10.0, 13.5)]);
+        assert_eq!(report.open_nets, 1, "{:?}", report.open);
+        assert_eq!(report.connected_nets, 0);
+    }
+
+    #[test]
+    fn elongated_pads_meeting_across_their_short_axis_stay_connected() {
+        // Centres 0.45 mm apart on 0.5 mm-tall pads: 0.05 mm of overlap.
+        let report = pad_connectivity("rect", (4.0, 0.5), 0.0, &[(10.0, 10.0), (10.0, 10.45)]);
+        assert_eq!(report.open_nets, 0, "{:?}", report.open);
+        assert_eq!(report.connected_nets, 1);
+    }
+
+    #[test]
+    fn elongated_pads_overlapping_end_to_end_stay_connected() {
+        // 3.5 mm apart along the 4 mm axis is half a millimetre of overlap,
+        // the case the bug record's discussion says is a real join.
+        let report = pad_connectivity("rect", (4.0, 0.5), 0.0, &[(10.0, 10.0), (13.5, 10.0)]);
+        assert_eq!(report.open_nets, 0, "{:?}", report.open);
+        assert_eq!(report.connected_nets, 1);
+    }
+
+    #[test]
+    fn rotated_elongated_pads_are_measured_in_their_own_frame() {
+        // A 90 degree pad is a vertical bar, so 3.5 mm along x is across its
+        // narrow axis: open. The disc model, and a fix that ignores the pad
+        // angle, both join these.
+        let open = pad_connectivity("rect", (4.0, 0.5), 90.0, &[(10.0, 10.0), (13.5, 10.0)]);
+        assert_eq!(open.open_nets, 1, "{:?}", open.open);
+        assert_eq!(open.connected_nets, 0);
+
+        let joined = pad_connectivity("rect", (4.0, 0.5), 90.0, &[(10.0, 10.0), (10.45, 10.0)]);
+        assert_eq!(joined.open_nets, 0, "{:?}", joined.open);
+        assert_eq!(joined.connected_nets, 1);
+    }
+
+    #[test]
+    fn round_pads_keep_the_disc_distance() {
+        // Two 1 mm circles: 1.2 mm centre spacing leaves 0.2 mm of air.
+        let open = pad_connectivity("circle", (1.0, 1.0), 0.0, &[(10.0, 10.0), (11.2, 10.0)]);
+        assert_eq!(open.open_nets, 1, "{:?}", open.open);
+        let joined = pad_connectivity("circle", (1.0, 1.0), 0.0, &[(10.0, 10.0), (10.9, 10.0)]);
+        assert_eq!(joined.open_nets, 0, "{:?}", joined.open);
     }
 
     #[test]

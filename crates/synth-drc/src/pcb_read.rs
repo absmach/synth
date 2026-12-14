@@ -473,15 +473,69 @@ pub struct Pad {
 }
 
 impl Pad {
-    /// Copper radius used for connectivity, in nanometres.
+    /// Distance in nanometres between this pad's copper and `other`'s: zero
+    /// or negative when they touch or overlap.
     ///
-    /// The larger half-dimension is used so a rectangular pad behaves
-    /// like the disc that inscribes it. Being conservative here in the
-    /// narrow direction would report false opens on fine-pitch parts,
-    /// which is the more damaging direction for this check to err.
+    /// Each pad is measured as the rounded box [`Self::signed_distance_nm`]
+    /// describes, in its own rotated frame, so an elongated pad is compared by
+    /// its real shape rather than a disc of its long half-size.
     #[must_use]
-    pub fn radius_nm(&self) -> i64 {
-        self.size_nm.0.max(self.size_nm.1) / 2
+    pub fn distance_to_pad_nm(&self, other: &Self) -> f64 {
+        let (own, own_radius) = self.core_nm();
+        let (their, their_radius) = other.core_nm();
+        // The closest pair of two disjoint convex boxes is a corner of one
+        // against the other, so measuring both boxes' corners finds the gap.
+        let mut best = f64::INFINITY;
+        for corner in own {
+            best = best.min(other.signed_distance_nm(corner) - own_radius);
+        }
+        for corner in their {
+            best = best.min(self.signed_distance_nm(corner) - their_radius);
+        }
+        if best <= 0.0 {
+            return best;
+        }
+        // Boxes that cross without either corner inside the other (a plus)
+        // are touching copper, not a gap: a core edge inside this pad's
+        // copper says so.
+        for i in 0..4 {
+            if self.segment_distance_nm(their[i], their[(i + 1) % 4]) <= 0.0 {
+                return 0.0;
+            }
+        }
+        best
+    }
+
+    /// The pad's core box in board coordinates: the corners of the rectangle
+    /// that, grown by the returned corner radius, is the pad's copper. A
+    /// circle or oval's core is a point or a segment.
+    fn core_nm(&self) -> ([Point; 4], f64) {
+        let size = (self.size_nm.0 as f64, self.size_nm.1 as f64);
+        let radius = self.corner_radius_nm(size);
+        let (hx, hy) = (
+            (size.0 / 2.0 - radius).max(0.0),
+            (size.1 / 2.0 - radius).max(0.0),
+        );
+        let (sin, cos) = self.angle_deg.to_radians().sin_cos();
+        let to_board = |qx: f64, qy: f64| {
+            Point::new(
+                self.at
+                    .x_nm
+                    .saturating_add((qx * cos + qy * sin).round() as i64),
+                self.at
+                    .y_nm
+                    .saturating_add((qy * cos - qx * sin).round() as i64),
+            )
+        };
+        (
+            [
+                to_board(-hx, -hy),
+                to_board(hx, -hy),
+                to_board(hx, hy),
+                to_board(-hx, hy),
+            ],
+            radius,
+        )
     }
 
     /// Signed distance in nanometres from `p` to this pad's copper: negative
@@ -2355,6 +2409,28 @@ mod tests {
             net: None,
             net_name: None,
         }
+    }
+
+    #[test]
+    fn pad_distance_is_the_shape_gap_not_a_disc_gap() {
+        // Two 4 x 0.5 mm bars 3.5 mm apart across their narrow axis leave
+        // 3 mm of air, not the half-millimetre overlap a 2 mm disc each way
+        // would report.
+        let bar = pad_at_origin("rect", 4.0, 0.5, 0.0, 0.0);
+        let mut beside = bar.clone();
+        beside.at = Point::new(0, mm_to_nm(3.5));
+        assert!((bar.distance_to_pad_nm(&beside) - 3_000_000.0).abs() < 1.0);
+        // Turned 90 degrees the bar runs along y, so the same 3.5 mm along x
+        // is still a 3 mm gap.
+        let turned = pad_at_origin("rect", 4.0, 0.5, 90.0, 0.0);
+        let mut turned_beside = turned.clone();
+        turned_beside.at = Point::new(mm_to_nm(3.5), 0);
+        assert!((turned.distance_to_pad_nm(&turned_beside) - 3_000_000.0).abs() < 1.0);
+        // A circle keeps the plain disc distance: 1 mm pads 1.2 mm apart.
+        let disc = pad_at_origin("circle", 1.0, 1.0, 0.0, 0.0);
+        let mut disc_beside = disc.clone();
+        disc_beside.at = Point::new(mm_to_nm(1.2), 0);
+        assert!((disc.distance_to_pad_nm(&disc_beside) - 200_000.0).abs() < 1.0);
     }
 
     #[test]
