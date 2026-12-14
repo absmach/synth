@@ -171,6 +171,7 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
     // in first-declaration order.
     let mut groups: Vec<crate::board::Group> = Vec::new();
     let mut layers: u32 = 0;
+    let mut layers_declared = false;
     let mut manufacturer: Option<String> = None;
     let mut revision: Option<String> = None;
     let mut company: Option<String> = None;
@@ -210,8 +211,21 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
         };
         stack.push((statements, index + 1, group, sheet));
         match stmt {
-            StatementAst::Layers(l) => layers = l.count,
-            StatementAst::Manufacturer(m) => manufacturer = Some(m.name.clone()),
+            StatementAst::Layers(l) => {
+                if layers_declared {
+                    ctx.emit_duplicate_layers(l.span);
+                } else {
+                    layers_declared = true;
+                    layers = l.count;
+                }
+            }
+            StatementAst::Manufacturer(m) => {
+                if manufacturer.is_some() {
+                    ctx.emit_duplicate_manufacturer(m.span);
+                } else {
+                    manufacturer = Some(m.name.clone());
+                }
+            }
             StatementAst::Revision(r) => revision = Some(r.rev.clone()),
             StatementAst::Waive(w) => waivers.push(Waiver {
                 code: w.code.clone(),
@@ -1907,6 +1921,48 @@ impl<'a> LowerCtx<'a> {
             pin: pid,
             source_span: ep.span,
         })
+    }
+
+    /// A second `layers` statement on the board. The first one stands; the
+    /// duplicate is reported so the layer count cannot silently change the
+    /// copper stack (E-SYNTH-BOARD-004).
+    fn emit_duplicate_layers(&mut self, again: Span) {
+        self.diagnostics.push(
+            DiagnosticBuilder::new(
+                "E-SYNTH-BOARD-004",
+                Severity::Error,
+                "duplicate layers statement",
+            )
+            .location(Location::from_span(self.file.to_string(), again))
+            .expected("a board declares one `layers` statement at most")
+            .found(format!(
+                "a second `layers` at bytes {}..{}; the first one stands",
+                again.byte_start, again.byte_end
+            ))
+            .explanation_url("synth.docs/diagnostics/E-SYNTH-BOARD-004")
+            .build(),
+        );
+    }
+
+    /// A second `manufacturer` statement on the board. The first one stands;
+    /// the duplicate is reported so the process floor cannot silently change
+    /// (E-SYNTH-BOARD-005).
+    fn emit_duplicate_manufacturer(&mut self, again: Span) {
+        self.diagnostics.push(
+            DiagnosticBuilder::new(
+                "E-SYNTH-BOARD-005",
+                Severity::Error,
+                "duplicate manufacturer statement",
+            )
+            .location(Location::from_span(self.file.to_string(), again))
+            .expected("a board declares one `manufacturer` statement at most")
+            .found(format!(
+                "a second `manufacturer` at bytes {}..{}; the first one stands",
+                again.byte_start, again.byte_end
+            ))
+            .explanation_url("synth.docs/diagnostics/E-SYNTH-BOARD-005")
+            .build(),
+        );
     }
 
     /// A second `placement` block. The first one stands; the duplicate is
