@@ -83,6 +83,36 @@ fn courtyard_rect(
     ))
 }
 
+/// A footprint's pad copper in board axes: every pad turned and mirrored with
+/// its placement, exactly as `geometry::check_copper_to_component_clearance`
+/// and the exporter place it. Judging the footprint-local offsets reports
+/// copper the fab never sees and hides copper it does (BUG-007).
+fn pad_rects(
+    part: &synth_registry::Part,
+    placement: &synth_place::ComponentPlacement,
+) -> Option<Vec<Rect>> {
+    let pads =
+        synth_layout::kicad_footprint_loader::pads(part.kicad_footprint.as_deref().unwrap_or(""))?;
+    let origin = synth_place::footprint_origin(Some(part), placement);
+    Some(
+        pads.into_iter()
+            .map(|pad| {
+                let (dx, dy) = synth_place::footprint_board_offset(pad.center_mm, placement);
+                let (width, height) = if placement.rotation.swaps_extents() {
+                    (pad.size_mm.1, pad.size_mm.0)
+                } else {
+                    pad.size_mm
+                };
+                Rect::from_center_half_extents(
+                    Point::new(origin.x_nm + dx, origin.y_nm + dy),
+                    mm_to_nm(width) / 2,
+                    mm_to_nm(height) / 2,
+                )
+            })
+            .collect(),
+    )
+}
+
 /// Connector accessibility/orientation. Courtyard legality alone cannot tell
 /// whether a USB-C receptacle can be mated from outside the board.
 #[must_use]
@@ -564,39 +594,15 @@ pub fn check_courtyard_overlap(board: &synth_ir::Board, placement: &Placement) -
                     }),
                 });
             } else {
-                // Pad clearance check: check if pads of component i overlap pads/annular rings of component j
-                let pad_offsets_i = synth_layout::kicad_footprint_loader::pads(
-                    part_i.kicad_footprint.as_deref().unwrap_or(""),
-                );
-                let pad_offsets_j = synth_layout::kicad_footprint_loader::pads(
-                    part_j.kicad_footprint.as_deref().unwrap_or(""),
-                );
-                if let (Some(pads_i), Some(pads_j)) = (pad_offsets_i, pad_offsets_j) {
-                    'pad_check: for pi in &pads_i {
-                        let (pxi, pyi) = pi.center_mm;
-                        let (pwi, phi) = pi.size_mm;
-                        let p_center_i = synth_geometry::Point::new(
-                            cp_i.center.x_nm + synth_geometry::mm_to_nm(pxi),
-                            cp_i.center.y_nm + synth_geometry::mm_to_nm(pyi),
-                        );
-                        let p_rect_i = synth_geometry::Rect::from_center_half_extents(
-                            p_center_i,
-                            synth_geometry::mm_to_nm(pwi) / 2,
-                            synth_geometry::mm_to_nm(phi) / 2,
-                        );
-                        for pj in &pads_j {
-                            let (pxj, pyj) = pj.center_mm;
-                            let (pwj, phj) = pj.size_mm;
-                            let p_center_j = synth_geometry::Point::new(
-                                cp_j.center.x_nm + synth_geometry::mm_to_nm(pxj),
-                                cp_j.center.y_nm + synth_geometry::mm_to_nm(pyj),
-                            );
-                            let p_rect_j = synth_geometry::Rect::from_center_half_extents(
-                                p_center_j,
-                                synth_geometry::mm_to_nm(pwj) / 2,
-                                synth_geometry::mm_to_nm(phj) / 2,
-                            );
-                            if p_rect_i.intersects(&p_rect_j) {
+                // Pad clearance check: a pad of component i must not touch a pad
+                // of component j. Both sets are placed before they are compared,
+                // so a rotated or bottom-side part is judged by its real copper.
+                let pads_i = pad_rects(part_i, cp_i);
+                let pads_j = pad_rects(part_j, cp_j);
+                if let (Some(pads_i), Some(pads_j)) = (pads_i, pads_j) {
+                    'pad_check: for p_rect_i in &pads_i {
+                        for p_rect_j in &pads_j {
+                            if p_rect_i.intersects(p_rect_j) {
                                 violations.push(Violation {
                                     code: "E-SYNTH-DRC-008".to_string(),
                                     message: format!(
