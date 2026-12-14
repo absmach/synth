@@ -38,7 +38,7 @@ _An excerpt from the [environmental logger](examples/env_logger/env_logger.synth
 
 <div align="center">
 
-[![asciicast](https://asciinema.org/a/0CN3lGs7SnY9QV7u.svg)](https://asciinema.org/a/0CN3lGs7SnY9QV7u)
+[![asciicast](docs/assets/asciicast.svg)](https://asciinema.org/a/1271350)
 
 _An agent designing a two-layer NE555 LED blinker through the MCP server: searching the registry, authoring a missing part, setting placement overrides, and validating the board._
 
