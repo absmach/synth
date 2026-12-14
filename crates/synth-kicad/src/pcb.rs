@@ -3090,10 +3090,7 @@ struct DeclaredGroup {
     nets: Vec<String>,
 }
 
-pub(crate) fn declared_pair_geometry(
-    board: &Board,
-    class: &synth_ir::NetClass,
-) -> Option<(f64, f64)> {
+pub fn declared_pair_geometry(board: &Board, class: &synth_ir::NetClass) -> Option<(f64, f64)> {
     let min_gap = synth_drc::ManufacturerProfile::jlc_standard().min_copper_clearance_nm;
     let (width, gap) = board.netclass_pair_geometry(&class.name, synth_ir::Length(min_gap))?;
     Some((width.to_mm(), gap.to_mm()))
@@ -3131,7 +3128,7 @@ pub(crate) fn declared_trace_width_mm(class: &synth_ir::NetClass, board: &Board)
 /// written to both the project file and the board at the generic default
 /// width, so the copy KiCad enforces disagreed with the stackup the target was
 /// declared against.
-pub(crate) fn class_width_mm(board: &Board, class: &synth_ir::NetClass) -> Option<f64> {
+pub fn class_width_mm(board: &Board, class: &synth_ir::NetClass) -> Option<f64> {
     if let Some(width) = class.trace_width {
         return Some(width.to_mm());
     }

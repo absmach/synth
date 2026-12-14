@@ -538,6 +538,35 @@ fn route_trivially(request: &RouteRequest) -> RouteReport {
 /// engines that are present instead of failing.
 #[must_use]
 pub fn route_best_of(base: &RouteRequest, engines: &[RouterEngine]) -> Portfolio {
+    route_portfolio(base, engines, false)
+}
+
+/// The engines a layout author's placement is routed with, in the order tried:
+/// FastRoute, then FreeRouting.
+///
+/// On a model's placement of env_logger FastRoute routed the board in 10 s with
+/// 8 vias, FreeRouting in 16 s with 12, and KiCadRoutingTools took 95 s, laid 26
+/// and put vias in the USB-C connector's pads. FreeRouting stays behind
+/// FastRoute for the boards FastRoute cannot finish.
+pub const PLACEMENT_ENGINES: [RouterEngine; 2] =
+    [RouterEngine::Fastroute, RouterEngine::Freerouting];
+
+/// Try `engines` in order and stop at the first attempt that routes the board.
+///
+/// Routing the same board again with a second engine costs its full run, so a
+/// board the first engine finishes is not routed again. When none finishes, the
+/// best attempt wins, chosen as [`route_best_of`] chooses; an engine that is not
+/// installed is passed over the same way.
+#[must_use]
+pub fn route_first_routed(base: &RouteRequest, engines: &[RouterEngine]) -> Portfolio {
+    route_portfolio(base, engines, true)
+}
+
+fn route_portfolio(
+    base: &RouteRequest,
+    engines: &[RouterEngine],
+    stop_at_routed: bool,
+) -> Portfolio {
     // Preserve the exported board once, before any engine can overwrite the
     // delivery path. Each attempt below copies from this stable source. Doing
     // it per engine from `board_path` made the second engine route the first
@@ -560,7 +589,15 @@ pub fn route_best_of(base: &RouteRequest, engines: &[RouterEngine]) -> Portfolio
         request.engine = *engine;
         request.out_dir = base.out_dir.join(engine.artifact_tag());
         request.board_path.clone_from(&stable_board);
-        attempts.push(route(&request));
+        let attempt = match share_design_rules(base, &request) {
+            Ok(()) => route(&request),
+            Err(failure) => RouteReport::failed(&request, &None, failure),
+        };
+        let routed = attempt.state == RouteState::Routed;
+        attempts.push(attempt);
+        if stop_at_routed && routed {
+            break;
+        }
     }
 
     let mut winner = 0usize;
@@ -570,9 +607,48 @@ pub fn route_best_of(base: &RouteRequest, engines: &[RouterEngine]) -> Portfolio
         }
     }
     Portfolio {
-        winner: engines.get(winner).copied().unwrap_or(base.engine),
+        winner: attempts
+            .get(winner)
+            .map_or(base.engine, |attempt| attempt.engine),
         attempts,
     }
+}
+
+/// Put the design's project and rules files in an attempt's own directory.
+///
+/// KiCad judges a board by the `.kicad_pro` and `.kicad_dru` that DRC finds
+/// beside it, and the DRC stage looks for them in the request's output
+/// directory. An attempt's directory held neither, so every portfolio attempt
+/// was judged against KiCad's own defaults: a FastRoute board on a model's
+/// placement was refused for copper 0.49 mm from the edge under KiCad's 0.5 mm,
+/// on a design whose rule is 0.3 mm.
+fn share_design_rules(base: &RouteRequest, attempt: &RouteRequest) -> Result<(), RouterFailure> {
+    std::fs::create_dir_all(&attempt.out_dir).map_err(|e| {
+        RouterFailure::io(
+            attempt.engine,
+            format!("could not create {}: {e}", attempt.out_dir.display()),
+        )
+    })?;
+    for extension in ["kicad_pro", "kicad_dru"] {
+        let source = base.out_dir.join(format!("{}.{extension}", base.stem));
+        if !source.is_file() {
+            continue;
+        }
+        let dest = attempt
+            .out_dir
+            .join(format!("{}.{extension}", attempt.stem));
+        std::fs::copy(&source, &dest).map_err(|e| {
+            RouterFailure::io(
+                attempt.engine,
+                format!(
+                    "could not copy {} to {}: {e}",
+                    source.display(),
+                    dest.display()
+                ),
+            )
+        })?;
+    }
+    Ok(())
 }
 
 /// The result of a portfolio run: every attempt, and which engine won.

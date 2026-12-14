@@ -16,7 +16,9 @@ Select an engine with `--router <name>` on `synth route`, `synth drc` and
 `synth_export` tools, or with `SYNTH_QUALIFY_ROUTER` for qualification runs.
 `synth routers` reports which engines are installed and usable on the
 machine. `--best-of` runs every installed engine and keeps the attempt that
-passes independent validation with the best cost.
+passes independent validation with the best cost. `synth route --placement`
+with no `--router` (a layout author's placement, see docs/layout-pack.md) tries
+FastRoute and then FreeRouting, and stops at the first that routes the board.
 
 Install everything with `scripts/setup-routing-engines.sh` (see
 `scripts/README.md`), or point Synth at engines you already have with the

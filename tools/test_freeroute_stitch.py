@@ -507,6 +507,7 @@ class RouteAgain(unittest.TestCase):
         self.assertIn("--router.optimizer.max_threads=1", router.fastroute_thread_caps(0))
 
 
+
 RULES = """(version 1)
 (rule "manufacturer copper to hole"
   (constraint hole_clearance (min 0.2mm)))

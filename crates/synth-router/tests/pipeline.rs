@@ -569,6 +569,77 @@ fn a_clean_route_that_validates_reports_routed() {
     }
 }
 
+/// Each portfolio attempt routes in a directory of its own, and KiCad judges it
+/// by the project and rules files beside it: those must be the design's, or the
+/// attempt is held to KiCad's defaults instead of the board's rules.
+#[test]
+fn every_portfolio_attempt_is_judged_by_the_designs_own_rules() {
+    let scratch = Scratch::new("portfolio_rules");
+    let project = scratch.write(
+        "demo.kicad_pro",
+        r#"{"board":{"design_settings":{"rules":{"min_copper_edge_clearance":0.3}}}}"#,
+    );
+    let rules = scratch.write("demo.kicad_dru", "(version 1)\n");
+    let mut tools = without_router_environment();
+    tools.fastroute_bin = Some(scratch.file("no-such-fastroute"));
+    let request = request_for(&scratch, 30, tools);
+
+    let _ = synth_router::route_first_routed(&request, &[RouterEngine::Fastroute]);
+
+    for (source, name) in [(&project, "demo.kicad_pro"), (&rules, "demo.kicad_dru")] {
+        let copied = scratch.file(&format!("fastroute/{name}"));
+        assert_eq!(
+            std::fs::read_to_string(&copied).unwrap_or_default(),
+            std::fs::read_to_string(source).expect("source"),
+            "{} is missing from the attempt's directory",
+            copied.display()
+        );
+    }
+}
+
+/// A layout author's placement is routed by the first engine that finishes it.
+/// An engine that is not installed is passed over; once one routes the board,
+/// the engines after it are not run.
+#[test]
+fn the_first_engine_that_routes_the_board_wins_and_the_rest_do_not_run() {
+    if !kicad_cli_available() {
+        // Without KiCad's DRC no attempt can reach `routed`, which is what
+        // stops the run; nothing here would be tested.
+        return;
+    }
+    let scratch = Scratch::new("first_routed");
+    let router = StubRouter::new("first_routed_router", Behaviour::Write(ROUTED_BOARD));
+    let (jar, java) = stub_engine_files(&scratch);
+    let mut tools = router.activate(&jar, &java);
+    // FastRoute is named but absent, so it cannot produce a board.
+    tools.fastroute_bin = Some(scratch.file("no-such-fastroute"));
+    let request = request_for(&scratch, 120, tools);
+
+    let fallback = synth_router::route_first_routed(
+        &request,
+        &[RouterEngine::Fastroute, RouterEngine::Freerouting],
+    );
+    assert_eq!(
+        fallback.attempts.len(),
+        2,
+        "FreeRouting runs after an absent FastRoute"
+    );
+    assert_eq!(fallback.attempts[0].state, RouteState::RouterUnavailable);
+    assert_eq!(fallback.winner, RouterEngine::Freerouting);
+    assert_eq!(fallback.report().state, RouteState::Routed);
+
+    let first = synth_router::route_first_routed(
+        &request,
+        &[RouterEngine::Freerouting, RouterEngine::Fastroute],
+    );
+    assert_eq!(
+        first.attempts.len(),
+        1,
+        "a routed board is not routed again"
+    );
+    assert_eq!(first.winner, RouterEngine::Freerouting);
+}
+
 /// Make a scratch file executable, for stub engines.
 #[cfg(unix)]
 fn make_executable(path: &Path) {

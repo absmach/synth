@@ -53,9 +53,10 @@ mod fab;
 mod field_clear;
 pub mod import;
 pub mod manufacturing;
+pub mod model_layout;
 pub mod multisheet;
 mod pcb;
-pub use pcb::{PcbBuildError, build_pcb};
+pub use pcb::{PcbBuildError, build_pcb, class_width_mm, declared_pair_geometry};
 pub mod pin_reconcile;
 mod pnp;
 pub mod project_import;
@@ -78,8 +79,8 @@ pub use export::{
     ExportError, ExportResult, SchematicExportResult, Sidecars, export, export_for_design,
     export_pcb_only, export_schematic_only, export_with_placement, export_with_sidecar,
     export_with_sidecar_and_routing_order, export_with_sidecars,
-    export_with_sidecars_and_routing_order, export_with_sidecars_default, placement_candidates,
-    placement_for_export, repacked_placement_candidates,
+    export_with_sidecars_and_routing_order, export_with_sidecars_default, kicad_design_rules,
+    kicad_net_classes, placement_candidates, placement_for_export, repacked_placement_candidates,
 };
 pub use pcb::silk_label_overlaps;
 pub use sch_svg::{SvgExportError, run_kicad_svg_export};

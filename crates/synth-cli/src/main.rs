@@ -12,6 +12,7 @@
 //! - `2` — usage error (bad arguments, file not found)
 //! - `3` — internal compiler error (a bug — should never happen)
 
+mod layout_pack;
 mod logging;
 mod release;
 
@@ -462,9 +463,11 @@ enum Command {
 
         /// External router to use. `kicad-routing-tools` (default) requires
         /// an installed checkout; `freerouting`, `fastroute`, `oxitrace` and
-        /// `trouting` and `pcb-router` are the alternatives. See docs/autorouters.md.
-        #[arg(long, value_enum, default_value_t = ExternalRouter::KicadRoutingTools)]
-        router: ExternalRouter,
+        /// `trouting` and `pcb-router` are the alternatives. With `--placement`
+        /// and no `--router`, FastRoute routes the board, and FreeRouting only
+        /// when FastRoute does not finish it. See docs/autorouters.md.
+        #[arg(long, value_enum)]
+        router: Option<ExternalRouter>,
         /// FreeRouting JAR. Defaults to tools/freerouting/freerouting-2.6.0.jar.
         #[arg(long, value_name = "JAR")]
         freerouting_jar: Option<PathBuf>,
@@ -538,6 +541,18 @@ enum Command {
         /// the independent checks rather than by either engine's own report.
         #[arg(long)]
         best_of: bool,
+
+        /// Route the parts where this `placement.toml` puts them, inside its
+        /// outline, instead of where Synth's placer would: a layout author
+        /// (a person or a model) places, the router routes. The file is
+        /// checked first, as `synth build-board` checks it.
+        #[arg(long, value_name = "FILE")]
+        placement: Option<PathBuf>,
+        /// Write the routed copper as a `copper.toml`, so the layout author
+        /// can fix what the router left and rebuild the same board with
+        /// `synth build-board --placement … --copper …`.
+        #[arg(long, value_name = "FILE")]
+        copper_out: Option<PathBuf>,
 
         #[arg(long)]
         pretty: bool,
@@ -664,6 +679,62 @@ enum Command {
 
         #[arg(long)]
         pretty: bool,
+    },
+
+    /// Write the layout pack for a design: everything a placer and router
+    /// outside Synth (a person or a language model) needs to lay the board
+    /// out, as LAYOUT.md plus board, parts, placement, nets and rules JSON
+    /// with their JSON Schemas. Every "must" in it is a rule
+    /// `synth drc INPUT --board BOARD` enforces.
+    Brief {
+        /// Path to a `.synth` source file.
+        input: PathBuf,
+        /// The folder to write the pack into.
+        #[arg(long, value_name = "DIR")]
+        out: PathBuf,
+        #[arg(long, value_name = "DIR")]
+        registry: Option<PathBuf>,
+    },
+
+    /// Print one fact from a design's layout pack as JSON: a part (with the
+    /// capacitors bound to it), a net (with its class rules), or a rule (with
+    /// its full documentation).
+    Facts {
+        /// Path to a `.synth` source file.
+        input: PathBuf,
+        /// `part`, `net` or `rule`.
+        #[arg(value_parser = ["part", "net", "rule"])]
+        kind: String,
+        /// A reference (U1), a net name, or a rule code.
+        name: String,
+        #[arg(long, value_name = "DIR")]
+        registry: Option<PathBuf>,
+    },
+
+    /// Build a KiCad board from a layout written outside Synth: the
+    /// design's own footprints at the positions in `placement.toml`, inside
+    /// its outline, with the tracks, vias and zones in `copper.toml`.
+    ///
+    /// Both files are closed and checked first: an unknown field, part, net
+    /// or layer, a part left out or placed twice, or a turn that is not a
+    /// quarter is refused with a message naming it, and nothing is written
+    /// (exit 1). The built board is then judged with
+    /// `synth drc INPUT --board OUT`. The formats are in
+    /// docs/layout-pack.md and in the pack `synth brief` writes.
+    BuildBoard {
+        /// Path to a `.synth` source file.
+        input: PathBuf,
+        /// The part positions and board outline.
+        #[arg(long, value_name = "FILE")]
+        placement: PathBuf,
+        /// The tracks, vias and zones; leave out to build an unrouted board.
+        #[arg(long, value_name = "FILE")]
+        copper: Option<PathBuf>,
+        /// Where to write the `.kicad_pcb`.
+        #[arg(long, value_name = "FILE")]
+        out: PathBuf,
+        #[arg(long, value_name = "DIR")]
+        registry: Option<PathBuf>,
     },
 
     /// Run the deterministic, network-free release/check contract. The
@@ -1250,6 +1321,37 @@ fn validate_stdout_passed(stdout: &[u8]) -> bool {
 /// pin outranks `--router` and the run record always names the engine that
 /// produced the copper. A value naming no engine is ignored with a warning
 /// rather than quietly routing with something else.
+/// Which engines one route runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Engines {
+    /// The engine named, or the default one.
+    One,
+    /// Every installed engine; the best attempt wins (`--best-of`).
+    BestOf,
+    /// These in order; the first that routes the board wins, and the engines
+    /// after it do not run.
+    FirstRouted(&'static [synth_router::RouterEngine]),
+}
+
+impl Engines {
+    /// `synth route`'s choice: `--best-of` runs every engine, a named
+    /// `--router` runs alone, and a layout author's placement with neither is
+    /// routed by [`synth_router::PLACEMENT_ENGINES`].
+    fn for_route(router: Option<ExternalRouter>, best_of: bool, placement: bool) -> Self {
+        match (best_of, router, placement) {
+            (true, _, _) => Self::BestOf,
+            (false, None, true) => Self::FirstRouted(&synth_router::PLACEMENT_ENGINES),
+            _ => Self::One,
+        }
+    }
+}
+
+impl From<bool> for Engines {
+    fn from(best_of: bool) -> Self {
+        if best_of { Self::BestOf } else { Self::One }
+    }
+}
+
 fn pinned_engine(selected: ExternalRouter) -> ExternalRouter {
     let value = std::env::var("SYNTH_QUALIFY_ROUTER")
         .ok()
@@ -1575,36 +1677,47 @@ fn main() -> ExitCode {
             krt_fast,
             router_timeout,
             best_of,
+            placement,
+            copper_out,
             pretty,
-        } => dump_route(
-            &input,
-            registry.as_deref(),
-            router,
-            &router_options(
+        } => {
+            let engines = Engines::for_route(router, best_of, placement.is_some());
+            let router = router.unwrap_or(match engines {
+                Engines::FirstRouted(_) => ExternalRouter::Fastroute,
+                Engines::One | Engines::BestOf => ExternalRouter::KicadRoutingTools,
+            });
+            dump_route(
+                &input,
+                registry.as_deref(),
                 router,
-                freerouting_jar.as_deref(),
-                freerouting_java.as_deref(),
-                fastroute_binary.as_deref(),
-                oxitrace_binary.as_deref(),
-                trouting_repo.as_deref(),
-                trouting_python.as_deref(),
-                pcb_router_binary.as_deref(),
-                pcb_router_python.as_deref(),
-                kicad_routing_tools_repo.as_deref(),
-                kicad_routing_tools_python.as_deref(),
-                krt_escalation,
-                krt_fab_tier,
-                krt_fab_overrides.as_deref(),
-                krt_same_net_pad_clearance,
-                krt_via_cost,
-                krt_allow_via_in_pad,
-                krt_fast,
-                fine_pitch_advisory,
+                &router_options(
+                    router,
+                    freerouting_jar.as_deref(),
+                    freerouting_java.as_deref(),
+                    fastroute_binary.as_deref(),
+                    oxitrace_binary.as_deref(),
+                    trouting_repo.as_deref(),
+                    trouting_python.as_deref(),
+                    pcb_router_binary.as_deref(),
+                    pcb_router_python.as_deref(),
+                    kicad_routing_tools_repo.as_deref(),
+                    kicad_routing_tools_python.as_deref(),
+                    krt_escalation,
+                    krt_fab_tier,
+                    krt_fab_overrides.as_deref(),
+                    krt_same_net_pad_clearance,
+                    krt_via_cost,
+                    krt_allow_via_in_pad,
+                    krt_fast,
+                    fine_pitch_advisory,
+                )
+                .with_timeout(router_timeout),
+                engines,
+                placement.as_deref(),
+                copper_out.as_deref(),
+                pretty,
             )
-            .with_timeout(router_timeout),
-            best_of,
-            pretty,
-        ),
+        }
         Command::Assembly {
             board,
             placement,
@@ -1665,6 +1778,30 @@ fn main() -> ExitCode {
             pretty,
         ),
         Command::Routers { pretty } => dump_routers(pretty),
+        Command::Brief {
+            input,
+            out,
+            registry,
+        } => write_brief(&input, registry.as_deref(), &out),
+        Command::Facts {
+            input,
+            kind,
+            name,
+            registry,
+        } => print_fact(&input, registry.as_deref(), &kind, &name),
+        Command::BuildBoard {
+            input,
+            placement,
+            copper,
+            out,
+            registry,
+        } => build_board(
+            &input,
+            registry.as_deref(),
+            &placement,
+            copper.as_deref(),
+            &out,
+        ),
         Command::Check {
             input,
             registry,
@@ -5483,10 +5620,69 @@ fn dump_route(
     registry_dir: Option<&Path>,
     engine: ExternalRouter,
     options: &RouterOptions,
-    best_of: bool,
+    engines: Engines,
+    placement_path: Option<&Path>,
+    copper_out: Option<&Path>,
     pretty: bool,
 ) -> anyhow::Result<u8> {
-    let (report, signal_integrity) = route_design(input, registry_dir, engine, options, best_of)?;
+    let placement = match placement_path {
+        Some(path) => {
+            let refuse =
+                |errors: Vec<synth_kicad::model_layout::InputError>| -> anyhow::Result<u8> {
+                    let report = serde_json::json!({ "routed": false, "errors": errors });
+                    println!("{}", serde_json::to_string_pretty(&report)?);
+                    Ok(1)
+                };
+            let placement = match synth_kicad::model_layout::ModelPlacement::load(path) {
+                Ok(placement) => placement,
+                Err(error) => return refuse(vec![error]),
+            };
+            let errors = placement.check(&design_refs(&lower_design(input, registry_dir)?));
+            if !errors.is_empty() {
+                return refuse(errors);
+            }
+            Some(placement)
+        }
+        None => None,
+    };
+    let (report, signal_integrity) = route_design(
+        input,
+        registry_dir,
+        engine,
+        options,
+        engines,
+        placement.as_ref(),
+    )?;
+    if let Some(copper_out) = copper_out {
+        let routed = report
+            .artifacts
+            .candidate
+            .clone()
+            .filter(|path| path.exists())
+            .or_else(|| {
+                report
+                    .artifacts
+                    .delivered
+                    .clone()
+                    .filter(|path| path.exists())
+            })
+            .ok_or_else(|| anyhow::anyhow!("the router left no board to read copper from"))?;
+        let text = std::fs::read_to_string(&routed)?;
+        let board = synth_router::pcb_read::PcbBoard::parse(&text)
+            .map_err(|e| anyhow::anyhow!("the routed board does not read back: {e}"))?;
+        let copper = synth_kicad::model_layout::copper_from_board(&board);
+        if let Some(parent) = copper_out.parent().filter(|p| !p.as_os_str().is_empty()) {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(copper_out, copper.to_toml()?)?;
+        eprintln!(
+            "wrote {} ({} tracks, {} vias, {} zones)",
+            copper_out.display(),
+            copper.tracks.len(),
+            copper.vias.len(),
+            copper.zones.len()
+        );
+    }
     print_route_report(&report);
     let si_blocking = print_signal_integrity(&signal_integrity);
 
@@ -5584,6 +5780,15 @@ fn lower_and_export_baseline(
     registry_dir: Option<&Path>,
     positions: Option<&synth_router::pcb_read::PcbBoard>,
 ) -> anyhow::Result<(synth_ir::Board, synth_kicad::ExportResult)> {
+    let board = lower_design(input, registry_dir)?;
+    let positions = positions.map(synth_kicad::project_import::placement_sidecar_for_board);
+    let result = export_baseline(input, &board, positions, None)?;
+    Ok((board, result))
+}
+
+/// Parse, resolve and lower a design to its IR, writing diagnostics to
+/// stderr.
+fn lower_design(input: &Path, registry_dir: Option<&Path>) -> anyhow::Result<synth_ir::Board> {
     let (source, file) = read_source(input)?;
     let parse = synth_parser::parse(&source, file.clone());
     write_diagnostics_to_stderr(&parse.diagnostics)?;
@@ -5613,7 +5818,20 @@ fn lower_and_export_baseline(
     if let Some(mm) = synth_validate::placement_spacing_out_of_range(&board) {
         anyhow::bail!("placement spacing {mm} mm is outside the supported 1.0 mm to 5.0 mm range");
     }
+    Ok(board)
+}
 
+/// Export a lowered design to KiCad in a scratch folder, either where
+/// Synth's placer puts the parts or, with `positions`, exactly there.
+///
+/// With `exact`, the parts are drawn exactly there: a model's finished
+/// placement, which the placer must not legalise, seat or refit.
+fn export_baseline(
+    input: &Path,
+    board: &synth_ir::Board,
+    positions: Option<synth_layout::sidecar::SidecarLayout>,
+    exact: Option<&synth_place::Placement>,
+) -> anyhow::Result<synth_kicad::ExportResult> {
     let out_dir = std::env::temp_dir().join(format!(
         "synth-route-{}-{}",
         board.name.replace(
@@ -5627,12 +5845,11 @@ fn lower_and_export_baseline(
     // the ground planes off for a board the router is about to route from
     // the netlist.
     let mut sidecars = synth_kicad::Sidecars::resolve_baseline_for(input);
-    let mut exported = std::borrow::Cow::Borrowed(&board);
+    let mut exported = std::borrow::Cow::Borrowed(board);
     if let Some(positions) = positions {
         std::fs::create_dir_all(&out_dir)?;
         let path = out_dir.join("finished.positions.placement.layout.toml");
-        synth_kicad::project_import::placement_sidecar_for_board(positions)
-            .save_to_file_sorted(&path)?;
+        positions.save_to_file_sorted(&path)?;
         sidecars.placement = Some(path);
         // The finished board's own size is judged against the declared
         // outline (E-SYNTH-BOARD-006); the baseline only carries footprints
@@ -5641,9 +5858,160 @@ fn lower_and_export_baseline(
         // edge by design.
         exported.to_mut().outline = None;
     }
-    let result = synth_kicad::export_with_sidecars(&exported, &out_dir, &sidecars)
-        .map_err(|e| anyhow::anyhow!("kicad export failed: {e}"))?;
-    Ok((board, result))
+    match exact {
+        Some(placement) => {
+            synth_kicad::export_with_placement(&exported, &out_dir, &sidecars, placement)
+        }
+        None => synth_kicad::export_with_sidecars(&exported, &out_dir, &sidecars),
+    }
+    .map_err(|e| anyhow::anyhow!("kicad export failed: {e}"))
+}
+
+/// The references of every part on the board: the parts a layout must place.
+fn design_refs(board: &synth_ir::Board) -> std::collections::BTreeSet<String> {
+    board
+        .components
+        .iter()
+        .filter(|c| c.part.is_some())
+        .map(|c| c.refdes.clone())
+        .collect()
+}
+
+/// `synth brief`: write the layout pack for a design.
+fn write_brief(input: &Path, registry_dir: Option<&Path>, out: &Path) -> anyhow::Result<u8> {
+    let board = lower_design(input, registry_dir)?;
+    let pack = layout_pack::build(&board);
+    let written = layout_pack::write(&pack, &input.display().to_string(), out)?;
+    let missing: Vec<&str> = pack
+        .parts
+        .parts
+        .iter()
+        .filter(|p| !p.footprint_found)
+        .map(|p| p.refdes.as_str())
+        .collect();
+    let report = serde_json::json!({
+        "pack": out,
+        "files": written,
+        "parts": pack.parts.parts.len(),
+        "nets": pack.nets.nets.len(),
+        "footprints_not_found": missing,
+    });
+    println!("{}", serde_json::to_string_pretty(&report)?);
+    Ok(u8::from(!missing.is_empty()))
+}
+
+/// `synth facts`: one part, net or rule from the layout pack.
+fn print_fact(
+    input: &Path,
+    registry_dir: Option<&Path>,
+    kind: &str,
+    name: &str,
+) -> anyhow::Result<u8> {
+    let board = lower_design(input, registry_dir)?;
+    let pack = layout_pack::build(&board);
+    if let Some(value) = layout_pack::fact(&pack, kind, name) {
+        println!("{}", serde_json::to_string_pretty(&value)?);
+        Ok(0)
+    } else {
+        eprintln!("no {kind} named `{name}` in this design");
+        Ok(1)
+    }
+}
+
+/// `synth build-board`: check a model's `placement.toml` and `copper.toml`
+/// against the design, then build the board from Synth's own export at those
+/// positions, with the exporter's outline and copper replaced by the model's.
+/// Prints a JSON report; exit 0 when the board was written, 1 when an input
+/// was refused.
+fn build_board(
+    input: &Path,
+    registry_dir: Option<&Path>,
+    placement_path: &Path,
+    copper_path: Option<&Path>,
+    out: &Path,
+) -> anyhow::Result<u8> {
+    use synth_kicad::model_layout::{self, ModelCopper, ModelPlacement};
+    let refuse = |errors: Vec<model_layout::InputError>| -> anyhow::Result<u8> {
+        let report = serde_json::json!({ "built": false, "errors": errors });
+        println!("{}", serde_json::to_string_pretty(&report)?);
+        Ok(1)
+    };
+    let placement = match ModelPlacement::load(placement_path) {
+        Ok(placement) => placement,
+        Err(error) => return refuse(vec![error]),
+    };
+    let copper = match copper_path.map(ModelCopper::load).transpose() {
+        Ok(copper) => copper.unwrap_or_else(|| ModelCopper {
+            version: model_layout::MODEL_LAYOUT_VERSION,
+            ..ModelCopper::default()
+        }),
+        Err(error) => return refuse(vec![error]),
+    };
+    let board = lower_design(input, registry_dir)?;
+    let errors = placement.check(&design_refs(&board));
+    if !errors.is_empty() {
+        return refuse(errors);
+    }
+    let result = export_baseline(
+        input,
+        &board,
+        Some(placement.to_sidecar()),
+        Some(&placement.to_placement(&board)),
+    )?;
+    let text = std::fs::read_to_string(&result.pcb_path)?;
+    let net_ids = model_layout::net_ids(&text);
+    let nets = net_ids.keys().cloned().collect();
+    let errors = copper.check(&nets, &model_layout::copper_layers(&text));
+    if !errors.is_empty() {
+        return refuse(errors);
+    }
+    let id = |kind: &str, i: usize| model_layout::item_uuid(&board.name, kind, i);
+    let mut items = model_layout::outline_items(&placement.outline_mm, id);
+    items.extend(copper.to_kicad_items(&net_ids, id));
+    let built = model_layout::replace_layout_items(&text, &items);
+    if let Some(parent) = out.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(out, &built)?;
+    let _ = std::fs::remove_dir_all(&result.out_dir);
+    let pads_path = out.with_file_name("pads.json");
+    let read = synth_router::pcb_read::PcbBoard::parse(&built)
+        .map_err(|e| anyhow::anyhow!("the built board does not read back: {e}"))?;
+    let mut pads = Vec::new();
+    for footprint in &read.footprints {
+        for pad in &footprint.pads {
+            #[allow(clippy::cast_precision_loss)]
+            let size = [pad.size_nm.0 as f64 / 1e6, pad.size_nm.1 as f64 / 1e6];
+            pads.push(serde_json::json!({
+                "pad": format!("{}.{}", footprint.reference, pad.number),
+                "net": pad.net.and_then(|n| read.nets.get(&n)).filter(|n| !n.is_empty()),
+                "at_mm": [pad.at.x_mm(), pad.at.y_mm()],
+                "size_mm": size,
+                "angle_deg": pad.angle_deg,
+                "shape": pad.shape,
+                "layers": pad.layers,
+            }));
+        }
+    }
+    std::fs::write(
+        &pads_path,
+        serde_json::to_string_pretty(&serde_json::json!({
+            "coordinates": layout_pack::COORDINATES,
+            "pads": pads,
+        }))?,
+    )?;
+    let report = serde_json::json!({
+        "built": true,
+        "board": out,
+        "pads": pads_path,
+        "parts": placement.parts.len(),
+        "tracks": copper.tracks.len(),
+        "vias": copper.vias.len(),
+        "zones": copper.zones.len(),
+        "next": format!("synth drc {} --board {}", input.display(), out.display()),
+    });
+    println!("{}", serde_json::to_string_pretty(&report)?);
+    Ok(0)
 }
 
 /// Compile, place, export, and route a design through the external router.
@@ -5656,9 +6024,24 @@ fn route_design(
     registry_dir: Option<&Path>,
     engine: ExternalRouter,
     options: &RouterOptions,
-    best_of: bool,
+    engines: Engines,
+    placement: Option<&synth_kicad::model_layout::ModelPlacement>,
 ) -> anyhow::Result<(synth_router::RouteReport, Vec<synth_drc::Violation>)> {
-    let (lowered, result) = lower_and_export_baseline(input, registry_dir, None)?;
+    let (lowered, result) = match placement {
+        None => lower_and_export_baseline(input, registry_dir, None)?,
+        Some(placement) => {
+            let board = lower_design(input, registry_dir)?;
+            let mut sidecar = placement.to_sidecar();
+            sidecar.outline = placement
+                .outline_mm
+                .iter()
+                .map(|[x, y]| synth_layout::sidecar::SidecarPoint { x: *x, y: *y })
+                .collect();
+            let exact = placement.to_placement(&board);
+            let result = export_baseline(input, &board, Some(sidecar), Some(&exact))?;
+            (board, result)
+        }
+    };
     let board = &lowered;
 
     let missing = synth_layout::kicad_footprint_loader::parts_without_real_footprint(board);
@@ -5671,8 +6054,13 @@ fn route_design(
 
     // The qualification pin outranks the flag, so a recorded run names the
     // engine the corpus used.
-    let engine = pinned_engine(engine);
-    let report = route_externally(board, &result, input, engine, options, best_of, &[])?;
+    let pinned = pinned_engine(engine);
+    let engines = if pinned == engine {
+        engines
+    } else {
+        Engines::One
+    };
+    let report = route_externally(board, &result, input, pinned, options, engines, &[])?;
 
     // Signal/power-integrity on the delivered copper, so `synth route` and
     // `synth drc` see the same findings the export gate does instead of only
@@ -5716,7 +6104,8 @@ fn dump_drc(
     if let Some(finished_board) = finished_board {
         return dump_finished_board(input, registry_dir, engine, options, finished_board, pretty);
     }
-    let (report, signal_integrity) = route_design(input, registry_dir, engine, options, false)?;
+    let (report, signal_integrity) =
+        route_design(input, registry_dir, engine, options, Engines::One, None)?;
     print_route_report(&report);
     let si_blocking = print_signal_integrity(&signal_integrity);
 
@@ -6461,7 +6850,7 @@ fn export_kicad(
             input,
             router,
             &options,
-            best_of,
+            best_of.into(),
             &chosen_order,
         )?,
     };
@@ -6491,7 +6880,8 @@ fn export_kicad(
                 discard_routed_artifacts(&routing.artifacts);
                 result = synth_kicad::export_with_sidecars_default(board, out_dir, &sidecars)
                     .map_err(|e| anyhow::anyhow!("kicad export failed: {e}"))?;
-                routing = route_externally(board, &result, input, router, &options, best_of, &[])?;
+                routing =
+                    route_externally(board, &result, input, router, &options, best_of.into(), &[])?;
             }
             GateAction::DefaultUnrouted => {
                 match &routing.failure {
@@ -7909,7 +8299,7 @@ fn route_externally(
     input: &Path,
     engine: ExternalRouter,
     options: &RouterOptions,
-    best_of: bool,
+    engines: Engines,
     routing_order: &[String],
 ) -> anyhow::Result<synth_router::RouteReport> {
     let mut request = build_route_request(board, result, engine.into(), options, &[])?;
@@ -7929,10 +8319,14 @@ fn route_externally(
     info!(
         "routing {} with {}",
         request.router_input_path().display(),
-        if best_of {
-            "every installed engine"
-        } else {
-            engine.as_str()
+        match engines {
+            Engines::One => engine.as_str().to_string(),
+            Engines::BestOf => "every installed engine".to_string(),
+            Engines::FirstRouted(order) => order
+                .iter()
+                .map(|engine| engine.as_str())
+                .collect::<Vec<_>>()
+                .join(", then "),
         }
     );
     if !request.routing_order.is_empty() {
@@ -7941,9 +8335,16 @@ fn route_externally(
             request.routing_order.join(", ")
         );
     }
-    let report = if best_of {
+    let portfolio = match engines {
+        Engines::One => None,
+        Engines::BestOf => Some(synth_router::route_best_of(
+            &request,
+            &synth_router::RouterEngine::all(),
+        )),
+        Engines::FirstRouted(order) => Some(synth_router::route_first_routed(&request, order)),
+    };
+    let report = if let Some(portfolio) = portfolio {
         let base_out = request.out_dir.clone();
-        let portfolio = synth_router::route_best_of(&request, &synth_router::RouterEngine::all());
         for attempt in &portfolio.attempts {
             info!("attempt: {}", attempt.summary());
         }
@@ -8699,6 +9100,31 @@ fn render(
 
 #[cfg(test)]
 mod tests {
+    /// A model's placement routes with FastRoute, then FreeRouting; a named
+    /// router or `--best-of` is still obeyed, and a design Synth places keeps
+    /// the default engine.
+    #[test]
+    fn a_placement_with_no_router_named_routes_with_fastroute_then_freerouting() {
+        use super::{Engines, ExternalRouter};
+        assert_eq!(
+            Engines::for_route(None, false, true),
+            Engines::FirstRouted(&synth_router::PLACEMENT_ENGINES)
+        );
+        assert_eq!(
+            synth_router::PLACEMENT_ENGINES,
+            [
+                synth_router::RouterEngine::Fastroute,
+                synth_router::RouterEngine::Freerouting
+            ]
+        );
+        assert_eq!(
+            Engines::for_route(Some(ExternalRouter::KicadRoutingTools), false, true),
+            Engines::One
+        );
+        assert_eq!(Engines::for_route(None, true, true), Engines::BestOf);
+        assert_eq!(Engines::for_route(None, false, false), Engines::One);
+    }
+
     #[test]
     fn a_gated_dfm_stage_that_could_not_read_the_board_blocks_a_release() {
         assert!(super::dfm_blocks_release(true, true, None));
