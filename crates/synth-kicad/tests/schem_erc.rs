@@ -44,6 +44,7 @@ fn empty_board() -> Board {
         modules: vec![],
         variants: vec![],
         required_processes: std::collections::BTreeSet::new(),
+        requirements: None,
         source_span: Span::new(0, 0),
     }
 }
@@ -125,6 +126,8 @@ fn part(kind: &str) -> Part {
                 capabilities: Vec::new(),
                 required: false,
                 footprint_only: false,
+                internal_pull: None,
+                joins: None,
                 unit: None,
                 voltage_max_v: None,
                 voltage_min_v: None,
@@ -140,6 +143,8 @@ fn part(kind: &str) -> Part {
                 capabilities: Vec::new(),
                 required: false,
                 footprint_only: false,
+                internal_pull: None,
+                joins: None,
                 unit: None,
                 voltage_max_v: None,
                 voltage_min_v: None,
@@ -309,6 +314,7 @@ fn decoupling_board() -> Board {
         modules: vec![],
         variants: vec![],
         required_processes: std::collections::BTreeSet::new(),
+        requirements: None,
         source_span: Span::new(0, 0),
     }
 }
