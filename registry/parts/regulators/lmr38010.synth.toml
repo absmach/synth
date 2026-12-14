@@ -84,11 +84,15 @@ electrical_type = "passive"
 capabilities = ["switch_node"]
 required = true
 
+# The thermal pad is the regulator's ground: "must be soldered down to the
+# PCB ground plane. This pad acts as a heat-sink connection and an
+# electrical ground connection for the regulator" (SNVSC73B Pin Functions ("EP Thermal PAD: Connect to system ground") and Layout Guidelines).
 [[pins]]
 name = "pad"
 number = "9"
 electrical_type = "power_input"
 required = true
+joins = "gnd"
 
 # Datasheet 9.2.2.6: at least 4.7 uF ceramic on the input plus 100-220 nF as
 # close to the pin as possible.

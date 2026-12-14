@@ -400,6 +400,16 @@ pub struct RouteReport {
     pub length_tuning: Option<crate::length_tune::TuneReport>,
 }
 
+/// How many track segments one via costs when placements are compared.
+///
+/// A via is a drilled hole, two annular rings and a break in the return path
+/// under the track. KiCadRoutingTools prices one like 7.5 mm of track (its
+/// default via cost of 75), and on env_logger the routers' segments average
+/// 1.1 to 1.5 mm, so a via is about five segments. Counted as one, a placement
+/// whose route laid many vias ranked as if it were barely busier than one that
+/// laid few.
+pub const VIA_SEGMENTS: usize = 5;
+
 impl RouteReport {
     /// A run that never started because the engine is not installed.
     #[must_use]
@@ -461,6 +471,12 @@ impl RouteReport {
             statistics: RouteStatistics::empty(),
             artifacts: RouteArtifacts {
                 baseline: request.baseline_path(),
+                // An engine that ran retains its session log even when the
+                // run failed, and the failure's remediation tells the reader
+                // to inspect it. Before `Route` the engine never started, so
+                // any file at that path belongs to an earlier attempt.
+                session_log: (failure.stage >= RouterStage::Route)
+                    .then(|| request.session_log_path()),
                 ..RouteArtifacts::default()
             }
             .resolved(),
@@ -511,8 +527,8 @@ impl RouteReport {
     ///
     /// Lower is better, so a best-of picks the minimum. The state leads so an
     /// unrouted candidate never wins on copper count; then open nets; then
-    /// blocking validation findings; then total copper (segments + vias) as a
-    /// congestion proxy; finally wire length. All terms are integers except the
+    /// blocking validation findings; then total copper (segments, and each via
+    /// as [`VIA_SEGMENTS`] segments) as a congestion proxy; finally wire length. All terms are integers except the
     /// length, which is quantised to micrometres so the key is a total order.
     #[must_use]
     #[allow(clippy::cast_sign_loss)] // `max(0.0)` guarantees a non-negative value
@@ -527,7 +543,7 @@ impl RouteReport {
             .validation
             .as_ref()
             .map_or(usize::MAX, ValidationSummary::blocking_count);
-        let copper = self.statistics.segments + self.statistics.vias;
+        let copper = self.statistics.segments + VIA_SEGMENTS * self.statistics.vias;
         let wire_um = (self.statistics.wire_length_mm.max(0.0) * 1000.0) as u64;
         (state, self.statistics.open_nets, blocking, copper, wire_um)
     }
@@ -902,6 +918,18 @@ mod portfolio_tests {
         // Fewer segments is better, all else equal.
         let leaner = candidate_report(RouteState::Routed, 0, 90);
         assert!(leaner.layout_cost() < routed.layout_cost());
+    }
+
+    #[test]
+    fn a_placement_whose_route_lays_fewer_vias_ranks_ahead_despite_more_segments() {
+        // 100 segments and 10 vias against 130 segments and 2: counted one to
+        // one the first is less copper (110 < 132), but its eight extra vias
+        // cost more than the thirty extra segments.
+        let mut via_heavy = candidate_report(RouteState::Routed, 0, 100);
+        via_heavy.statistics.vias = 10;
+        let mut via_light = candidate_report(RouteState::Routed, 0, 130);
+        via_light.statistics.vias = 2;
+        assert!(via_light.layout_cost() < via_heavy.layout_cost());
     }
 
     #[test]
