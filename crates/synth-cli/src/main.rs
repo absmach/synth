@@ -5661,6 +5661,14 @@ fn route_design(
     let (lowered, result) = lower_and_export_baseline(input, registry_dir, None)?;
     let board = &lowered;
 
+    let missing = synth_layout::kicad_footprint_loader::parts_without_real_footprint(board);
+    if !missing.is_empty() {
+        warn!(
+            "routing with synthesized pads for {}. This check covers preview geometry only. Install the matching KiCad footprints before fabrication.",
+            missing.join(", ")
+        );
+    }
+
     // The qualification pin outranks the flag, so a recorded run names the
     // engine the corpus used.
     let engine = pinned_engine(engine);
