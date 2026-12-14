@@ -177,7 +177,11 @@ fn unreviewed_parts_are_recorded_with_their_reviewer_state() {
 }
 
 #[test]
-fn missing_footprints_forced_through_are_recorded() {
+fn missing_footprints_are_refused_even_with_force() {
+    // A footprint the installed library does not have is structural
+    // (E-SYNTH-QUAL-018): the copper would be made up, so no flag waves it
+    // through. `--force` no longer records a bounding-box override for it,
+    // and no package — manifest included — is written.
     let run = export(
         "bounding_box",
         "reviewed",
@@ -185,21 +189,18 @@ fn missing_footprints_forced_through_are_recorded() {
         false,
         &["--gerbers", "--force"],
     );
-    let m = run.manifest.expect("manifest");
-    assert_eq!(m["release_ready"], false, "{m:#}");
-    assert!(flags(&m).contains(&"--force".to_string()), "{m:#}");
-    let codes: Vec<&str> = m["overrides"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|r| r["code"].as_str().unwrap())
-        .collect();
-    assert!(codes.contains(&"E-SYNTH-EXPORT-001"), "{codes:?}");
     assert!(
-        run.stderr.contains("UNTRUSTED / NOT FOR FABRICATION"),
-        "{}",
+        run.manifest.is_none(),
+        "no package may be written for a structural refusal:\n{}",
         run.stderr
     );
+    assert_ne!(run.code, Some(0), "{}", run.stderr);
+    assert!(
+        run.stderr.contains("E-SYNTH-QUAL-018"),
+        "the refusal must name the missing footprint:\n{}",
+        run.stderr
+    );
+    assert!(run.stderr.contains("refusing fab export"), "{}", run.stderr);
 }
 
 #[test]
@@ -213,17 +214,13 @@ fn no_override_can_produce_a_release_ready_package() {
             &["--gerbers", "--allow-unverified-parts"][..],
         ),
         (
-            "accept_bounding_box",
-            "reviewed",
-            "rel_reviewed",
-            false,
-            &["--gerbers", "--force"][..],
-        ),
-        (
+            // Bounding-box footprints are not an override case any more: a
+            // footprint the library does not have is a structural refusal
+            // (see `missing_footprints_are_refused_even_with_force`).
             "accept_both",
             "unreviewed",
             "rel_unreviewed",
-            false,
+            true,
             &["--gerbers", "--force", "--allow-unverified-parts"][..],
         ),
     ] {

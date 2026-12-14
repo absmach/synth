@@ -1,7 +1,7 @@
 id = "darlington_uln2803"
 kind = "ic"
 description = "ULN2803 8-channel Darlington array, DIP-18 / SOIC-18"
-kicad_symbol = "Driver_Motor:ULN2803A"
+kicad_symbol = "Transistor_Array:ULN2803A"
 kicad_footprint = "Package_DIP:DIP-18_W7.62mm"
 
 [footprint_dimensions]

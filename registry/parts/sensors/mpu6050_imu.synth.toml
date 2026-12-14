@@ -2,7 +2,7 @@ id = "mpu6050_imu"
 kind = "sensor"
 description = "InvenSense MPU-6050 6-axis IMU (accel+gyro), I²C"
 mpn = "MPU-6050"
-lcsc_pn = "C24116"
+lcsc_pn = "C24112"
 kicad_symbol = "Sensor_Motion:MPU-6050"
 # The InvenSense footprint, which the stock MPU-6050 symbol names: 24 pads
 # and a keepout over the die paddle, which is not soldered. The generic

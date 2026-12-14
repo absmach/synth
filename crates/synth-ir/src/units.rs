@@ -52,6 +52,40 @@ pub struct Frequency(pub i64);
 #[serde(transparent)]
 pub struct Capacitance(pub i64);
 
+/// Temperature in millidegrees Celsius, so `-20C` is `-20_000`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Temperature(pub i64);
+
+impl Temperature {
+    /// Degrees Celsius.
+    #[must_use]
+    #[allow(clippy::cast_precision_loss)]
+    pub fn celsius(self) -> f64 {
+        self.0 as f64 / 1000.0
+    }
+}
+
+impl TryFrom<&ValueWithUnit> for Temperature {
+    type Error = ConversionError;
+    fn try_from(v: &ValueWithUnit) -> Result<Self, Self::Error> {
+        if v.unit != Unit::C {
+            return Err(ConversionError::WrongUnit {
+                actual: v.unit,
+                expected_quantity: "temperature",
+                span: v.span,
+            });
+        }
+        parse_decimal_scaled(&v.literal, 1000)
+            .map(Temperature)
+            .ok_or(ConversionError::Overflow {
+                literal: v.literal.clone(),
+                unit: v.unit,
+                span: v.span,
+            })
+    }
+}
+
 /// Relative permittivity (a dimensionless ratio) in millionths, so `4.2`
 /// is stored as `4_200_000` and the IR keeps integer base units.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
