@@ -61,7 +61,7 @@ fn a_supported_layer_count_is_written_unchanged() {
 
 #[test]
 fn a_layer_count_the_exporter_cannot_write_is_refused() {
-    for layers in [1, 3, 5, 7, 9, 10] {
+    for layers in [1, 3, 5, 7, 9, 10, 12, 33, 64] {
         let error = synth_kicad::build_pcb(
             &board(layers),
             &placement(),
