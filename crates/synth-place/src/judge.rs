@@ -393,6 +393,20 @@ fn group_quality_rows(
     let mut passives = 0_usize;
     let mut ringing = 0_usize;
     let mut capacitors = 0_usize;
+    // A crystal's load capacitor belongs beside the crystal, not the chip the
+    // crystal feeds: it rings the part it serves.
+    let load_caps: std::collections::HashMap<ComponentId, ComponentId> =
+        synth_ir::recognize_clusters(board)
+            .iter()
+            .filter(|cluster| cluster.kind == synth_ir::ClusterKind::Crystal)
+            .flat_map(|cluster| {
+                cluster
+                    .members
+                    .iter()
+                    .filter(|member| member.role == synth_ir::MemberRole::LoadCap)
+                    .map(|member| (member.component, cluster.anchor))
+            })
+            .collect();
 
     for group in &board.groups {
         let members: Vec<&Part<'_>> = parts
@@ -431,11 +445,17 @@ fn group_quality_rows(
                 continue;
             }
             capacitors += 1;
-            let near = chips
-                .iter()
-                .map(|chip| gap_nm(member.rect, chip.rect))
-                .min()
-                .unwrap_or(i64::MAX);
+            let crystal = load_caps
+                .get(&member.component.id)
+                .and_then(|anchor| parts.iter().find(|part| part.component.id == *anchor));
+            let near = match crystal {
+                Some(crystal) => gap_nm(member.rect, crystal.rect),
+                None => chips
+                    .iter()
+                    .map(|chip| gap_nm(member.rect, chip.rect))
+                    .min()
+                    .unwrap_or(i64::MAX),
+            };
             if nm_to_mm(near) <= RING_MM {
                 ringing += 1;
             }
