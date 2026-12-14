@@ -1,0 +1,20 @@
+(version 1)
+(rule "manufacturer copper to board edge"
+  (constraint edge_clearance (min 0.3mm)))
+(rule "manufacturer copper to NPTH hole"
+  (constraint edge_clearance (min 0.2mm))
+  (condition "A.Pad_Type == 'NPTH, mechanical'"))
+(rule "manufacturer copper to hole"
+  (constraint hole_clearance (min 0.2mm)))
+(rule "diff pair HDMI_D0_P/HDMI_D0_N skew"
+  (constraint skew (max 25mm))
+  (condition "A.NetName == 'HDMI_D0_P' || A.NetName == 'HDMI_D0_N'"))
+(rule "diff pair HDMI_D1_P/HDMI_D1_N skew"
+  (constraint skew (max 25mm))
+  (condition "A.NetName == 'HDMI_D1_P' || A.NetName == 'HDMI_D1_N'"))
+(rule "diff pair HDMI_D2_P/HDMI_D2_N skew"
+  (constraint skew (max 25mm))
+  (condition "A.NetName == 'HDMI_D2_P' || A.NetName == 'HDMI_D2_N'"))
+(rule "diff pair HDMI_CK_P/HDMI_CK_N skew"
+  (constraint skew (max 25mm))
+  (condition "A.NetName == 'HDMI_CK_P' || A.NetName == 'HDMI_CK_N'"))

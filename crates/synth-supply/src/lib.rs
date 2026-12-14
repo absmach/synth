@@ -11,6 +11,7 @@ pub mod cache;
 pub mod distributor;
 pub mod lcsc;
 pub mod nexar;
+pub mod product;
 pub mod query;
 pub mod types;
 
@@ -18,6 +19,7 @@ pub use cache::{SupplyCache, env_or_dotenv};
 pub use distributor::Distributor;
 pub use lcsc::LcscDistributor;
 pub use nexar::NexarDistributor;
+pub use product::ProductRecords;
 pub use query::SupplyEngine;
 pub use types::{
     AssemblyEligibility, BomQueryEntry, LifecycleStatus, PriceTier, PurchaseConstraints,
