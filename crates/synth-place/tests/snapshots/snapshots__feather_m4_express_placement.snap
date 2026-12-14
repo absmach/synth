@@ -2,7 +2,7 @@
 source: crates/synth-place/tests/snapshots.rs
 expression: snapshot
 ---
-board_outline_mm: 72.96 x 47.98
+board_outline_mm: 72.96 x 48.03
 
   U1  (  37.50,   23.50) mm  rot=Zero layer=Top
   U2  (  20.50,   20.00) mm  rot=Zero layer=Top
@@ -10,8 +10,8 @@ board_outline_mm: 72.96 x 47.98
   U4  (  56.00,   26.00) mm  rot=Zero layer=Top
   U5  (  59.50,   34.50) mm  rot=Zero layer=Top
   U6  (  53.00,   37.00) mm  rot=Zero layer=Top
-  U7  (  56.00,   42.00) mm  rot=Zero layer=Top
-  U8  (  60.00,   42.50) mm  rot=Zero layer=Top
+  U7  (  56.23,   42.73) mm  rot=Zero layer=Top
+  U8  (  60.50,   42.50) mm  rot=Zero layer=Top
   U9  (  51.73,   42.73) mm  rot=Zero layer=Top
   J1  (  20.73,    4.71) mm  rot=OneEighty layer=Top
   J2  (   4.30,   40.23) mm  rot=TwoSeventy layer=Top

@@ -10,9 +10,9 @@ board_outline_mm: 71.04 x 44.75
  R10  (  19.08,   25.02) mm  rot=Zero layer=Top
   U2  (  34.05,   22.04) mm  rot=Zero layer=Top
   C5  (  24.08,   31.02) mm  rot=OneEighty layer=Top
-  U3  (  48.55,   16.54) mm  rot=Zero layer=Top
+  U3  (  48.05,   16.54) mm  rot=Zero layer=Top
   U4  (  48.55,   24.04) mm  rot=Zero layer=Top
-  C7  (  52.08,   11.02) mm  rot=OneEighty layer=Top
+  C7  (  50.08,   11.02) mm  rot=OneEighty layer=Top
   C8  (  45.08,   24.02) mm  rot=OneEighty layer=Top
  C10  (  57.08,   26.02) mm  rot=Zero layer=Top
   U5  (  51.55,   30.54) mm  rot=Zero layer=Top
@@ -27,12 +27,12 @@ board_outline_mm: 71.04 x 44.75
  SW1  (   9.05,   31.04) mm  rot=OneEighty layer=Top
   C1  (  16.55,   34.54) mm  rot=TwoSeventy layer=Top
   C2  (  13.50,   25.50) mm  rot=OneEighty layer=Top
-  C3  (  55.05,   19.54) mm  rot=OneEighty layer=Top
+  C3  (  54.55,   18.04) mm  rot=OneEighty layer=Top
   D1  (   6.05,    7.54) mm  rot=OneEighty layer=Top
-  D2  (  44.05,   17.54) mm  rot=Zero layer=Top
-  C4  (  55.05,   15.04) mm  rot=OneEighty layer=Top
+  D2  (  44.05,    7.04) mm  rot=Zero layer=Top
+  C4  (  54.05,   13.54) mm  rot=OneEighty layer=Top
   R1  (   7.05,   37.04) mm  rot=Zero layer=Top
   C6  (  18.50,   30.50) mm  rot=Zero layer=Top
   R2  (  44.00,   20.00) mm  rot=Zero layer=Top
-  R3  (  47.05,    7.04) mm  rot=Zero layer=Top
+  R3  (  58.05,   10.04) mm  rot=Zero layer=Top
   R7  (  47.50,   34.50) mm  rot=Zero layer=Top
