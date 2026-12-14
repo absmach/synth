@@ -613,7 +613,7 @@ impl Parser {
                 _ => {
                     self.emit(
                         self.peek().span,
-                        "E-SYNTH-PARSE-051",
+                        "E-SYNTH-PARSE-049",
                         "unknown requirement",
                         "`supply`, `ambient`, `size`, `layers` or `must`",
                         self.describe_current(),
