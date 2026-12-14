@@ -349,8 +349,9 @@ pub fn check_min_copper_clearance(
 /// the same clearance from a foreign trace, and from a foreign via, that two
 /// traces keep from each other. The distance model matches
 /// `check_min_drill_to_copper` with the pad radius in place of the drill
-/// radius: Manhattan, so exact for the axis-aligned geometry the router emits
-/// and a safe overestimate at a diagonal approach.
+/// radius: Manhattan, so exact for the axis-aligned geometry the router emits.
+/// At a diagonal approach Manhattan distance exceeds the true distance, so this
+/// check under-reports a diagonal near miss (by up to ~41%).
 fn via_clearance_violations(routing: &Routing, clearance: i64) -> Vec<Violation> {
     let mut violations = Vec::new();
     for (i, v) in routing.vias.iter().enumerate() {

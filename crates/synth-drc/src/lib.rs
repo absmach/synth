@@ -1986,6 +1986,35 @@ mod tests {
         );
     }
 
+    /// A via ring that stops short of a foreign pad, but inside the clearance,
+    /// is a copper-to-copper clearance violation, not a short.
+    #[test]
+    fn a_via_ring_near_a_foreign_pad_is_a_clearance_violation() {
+        let (board, placement, vbus, _) = via_fixture();
+        let pad = pad_centre(&board, &placement, "R1", "2");
+        let codes_at = |offset_mm: f64| {
+            let routing = Routing {
+                vias: vec![via(
+                    vbus,
+                    Point::new(pad.x_nm + synth_geometry::mm_to_nm(offset_mm), pad.y_nm),
+                )],
+                ..Routing::default()
+            };
+            check(
+                &board,
+                &placement,
+                &routing,
+                &ManufacturerProfile::jlc_standard(),
+            )
+            .violations
+            .iter()
+            .map(|v| v.code.clone())
+            .collect::<Vec<_>>()
+        };
+        assert_eq!(codes_at(0.8), ["E-SYNTH-DRC-007"]);
+        assert!(codes_at(1.0).is_empty());
+    }
+
     /// The same via in its own net's pad is the intended via-in-pad join, not a
     /// violation.
     #[test]

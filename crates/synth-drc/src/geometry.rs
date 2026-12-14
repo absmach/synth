@@ -86,6 +86,9 @@ fn collect_copper(routing: &Routing) -> Vec<Copper> {
         .collect();
     for v in &routing.vias {
         let radius = v.pad_diameter_nm / 2;
+        // The pad is a square of the same half-extent: a short or a
+        // courtyard hit at its corners is reported up to ~41% of the radius
+        // early. That is conservative for overlap, unlike the clearance rule.
         copper.push(Copper {
             rect: Rect::from_center_half_extents(v.at, radius, radius),
             net: v.net,
