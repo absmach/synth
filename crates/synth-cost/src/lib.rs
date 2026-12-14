@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use synth_supply::{PriceTier, PurchaseConstraints, StockStatus, SupplyStatus};
 
 const MICROS_PER_UNIT: i64 = 1_000_000;
+const SECONDS_PER_DAY: i64 = 86_400;
 
 /// Integer-scaled money value. `micros` is one-millionth of a currency unit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -271,6 +272,8 @@ pub enum CostError {
     QuoteSpecificationMismatch,
     #[error("assembly fee rule does not match the requested process")]
     AssemblyProcessMismatch,
+    #[error("`{field}` is not a valid RFC-3339 timestamp: `{value}`")]
+    InvalidTimestamp { field: &'static str, value: String },
 }
 
 fn line_known(
@@ -421,8 +424,121 @@ fn sum_known(lines: &[CostLine], currency: Currency) -> Result<(Money, bool), Co
     Ok((subtotal, complete))
 }
 
-fn expired(now: &str, expires_at: Option<&str>) -> bool {
-    expires_at.is_some_and(|expiry| expiry < now)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Instant {
+    seconds: i64,
+    nanos: u32,
+}
+
+fn digit_at(bytes: &[u8], index: usize) -> Option<i64> {
+    match bytes.get(index) {
+        Some(byte) if byte.is_ascii_digit() => Some(i64::from(*byte - b'0')),
+        _ => None,
+    }
+}
+
+fn number_at(bytes: &[u8], index: usize, digits: usize) -> Option<i64> {
+    (0..digits).try_fold(0_i64, |value, offset| {
+        Some(value * 10 + digit_at(bytes, index + offset)?)
+    })
+}
+
+fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+    let year = year - i64::from(month <= 2);
+    let era = (if year >= 0 { year } else { year - 399 }) / 400;
+    let year_of_era = year - era * 400;
+    let day_of_year = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    era * 146_097 + day_of_era - 719_468
+}
+
+fn parse_rfc3339(value: &str) -> Option<Instant> {
+    let bytes = value.as_bytes();
+    if bytes.len() < 20
+        || bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || !matches!(bytes[10], b'T' | b't')
+        || bytes[13] != b':'
+        || bytes[16] != b':'
+    {
+        return None;
+    }
+    let year = number_at(bytes, 0, 4)?;
+    let month = number_at(bytes, 5, 2)?;
+    let day = number_at(bytes, 8, 2)?;
+    let hour = number_at(bytes, 11, 2)?;
+    let minute = number_at(bytes, 14, 2)?;
+    let second = number_at(bytes, 17, 2)?;
+    let leap_year = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+    let max_day = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap_year => 29,
+        2 => 28,
+        _ => return None,
+    };
+    if !(1..=max_day).contains(&day) || hour > 23 || minute > 59 || second > 60 {
+        return None;
+    }
+    let mut index = 19;
+    let mut nanos = 0_u32;
+    if bytes.get(index) == Some(&b'.') {
+        index += 1;
+        let start = index;
+        while bytes.get(index).is_some_and(u8::is_ascii_digit) {
+            index += 1;
+        }
+        if index == start {
+            return None;
+        }
+        let mut scale = 100_000_000_u32;
+        for &digit in bytes[start..index].iter().take(9) {
+            nanos += u32::from(digit - b'0') * scale;
+            scale /= 10;
+        }
+        // shortcut: fractional digits past nanoseconds are truncated, upgrade if sub-ns expiry matters.
+    }
+    let offset_seconds = match bytes.get(index) {
+        Some(b'Z' | b'z') => {
+            index += 1;
+            0
+        }
+        Some(sign @ (b'+' | b'-')) => {
+            if bytes.get(index + 3) != Some(&b':') {
+                return None;
+            }
+            let offset_hour = number_at(bytes, index + 1, 2)?;
+            let offset_minute = number_at(bytes, index + 4, 2)?;
+            if offset_hour > 23 || offset_minute > 59 {
+                return None;
+            }
+            let magnitude = offset_hour * 3600 + offset_minute * 60;
+            index += 6;
+            if *sign == b'+' { magnitude } else { -magnitude }
+        }
+        _ => return None,
+    };
+    if index != bytes.len() {
+        return None;
+    }
+    // Leap second 60 collapses onto the following second; POSIX instants have no leap seconds.
+    let days = days_from_civil(year, month, day);
+    let seconds = days * SECONDS_PER_DAY + hour * 3600 + minute * 60 + second - offset_seconds;
+    Some(Instant { seconds, nanos })
+}
+
+fn parse_timestamp(field: &'static str, value: &str) -> Result<Instant, CostError> {
+    parse_rfc3339(value).ok_or_else(|| CostError::InvalidTimestamp {
+        field,
+        value: value.to_string(),
+    })
+}
+
+fn expired(now: Instant, expires_at: Option<&str>, field: &'static str) -> Result<bool, CostError> {
+    let Some(expiry) = expires_at else {
+        return Ok(false);
+    };
+    Ok(parse_timestamp(field, expiry)? < now)
 }
 
 /// Calculate a deterministic report from frozen, offline inputs.
@@ -433,6 +549,7 @@ pub fn calculate(input: &CostInput) -> Result<CostReport, CostError> {
     {
         return Err(CostError::InvalidQuantity);
     }
+    let evaluated_at = parse_timestamp("evaluated_at", &input.evaluated_at)?;
     let mut lines = Vec::new();
     // Aggregate purchasing quantities before applying MOQ, multiples and tiers.
     let mut purchasing = std::collections::BTreeMap::<&str, PartCostInput>::new();
@@ -595,7 +712,8 @@ pub fn calculate(input: &CostInput) -> Result<CostReport, CostError> {
             .checked_add(rule.inspection_fee.checked_mul(inspection)?)?;
         let mut line = line_known("assembly", &rule.name, boards, amount, CostSource::Estimate);
         line.expires_at.clone_from(&rule.expires_at);
-        if rule.effective_from > input.evaluated_at {
+        let effective_from = parse_timestamp("assembly.rule.effective_from", &rule.effective_from)?;
+        if effective_from > evaluated_at {
             line.uncertain = true;
             line.reason = Some("assembly fee rule is not effective yet".into());
         }
@@ -647,23 +765,34 @@ pub fn calculate(input: &CostInput) -> Result<CostReport, CostError> {
         }
     }
 
-    let has_expired_inputs = (input.scenario.assembled_boards > 0
-        && input
-            .parts
-            .iter()
-            .any(|part| expired(&input.evaluated_at, part.offer.expires_at.as_deref())))
-        || input
-            .pcb_quote
-            .as_ref()
-            .is_some_and(|quote| quote.valid_until.as_str() < input.evaluated_at.as_str())
-        || (input.scenario.assembled_boards > 0
-            && input
-                .assembly
-                .as_ref()
-                .and_then(|assembly| assembly.rule.expires_at.as_deref())
-                .is_some_and(|expiry| expiry < input.evaluated_at.as_str()));
+    let mut has_expired_inputs = false;
+    if input.scenario.assembled_boards > 0 {
+        for part in &input.parts {
+            has_expired_inputs |= expired(
+                evaluated_at,
+                part.offer.expires_at.as_deref(),
+                "part.offer.expires_at",
+            )?;
+        }
+    }
+    if let Some(quote) = &input.pcb_quote {
+        has_expired_inputs |= expired(
+            evaluated_at,
+            Some(quote.valid_until.as_str()),
+            "pcb_quote.valid_until",
+        )?;
+    }
+    if input.scenario.assembled_boards > 0
+        && let Some(rule) = input.assembly.as_ref().map(|assembly| &assembly.rule)
+    {
+        has_expired_inputs |= expired(
+            evaluated_at,
+            rule.expires_at.as_deref(),
+            "assembly.rule.expires_at",
+        )?;
+    }
     for line in &mut lines {
-        if expired(&input.evaluated_at, line.expires_at.as_deref()) {
+        if expired(evaluated_at, line.expires_at.as_deref(), "expires_at")? {
             line.uncertain = true;
             line.reason = Some("input has expired".into());
         }
@@ -1041,6 +1170,225 @@ mod tests {
         assert!(pcb.uncertain);
         assert_eq!(pcb.expires_at.as_deref(), Some("2026-12-01T00:00:00Z"));
         assert!(report.complete_total.is_none());
+    }
+
+    fn quoted_pcb_input(valid_until: &str) -> CostInput {
+        let mut input = incomplete_input();
+        input.scenario.assembled_boards = 0;
+        input.pcb_specification = Some(PcbSpecification {
+            width_mm: 20.0,
+            height_mm: 10.0,
+            layers: 2,
+            material: "FR4".into(),
+            thickness_mm: 1.6,
+            copper_oz: 1.0,
+            finish: "HASL".into(),
+            solder_mask: "green".into(),
+            panel_count: 1,
+        });
+        input.pcb_specification_hash = Some("quote-hash".into());
+        input.pcb_quote = Some(PcbQuote {
+            quote_id: "q-1".into(),
+            source: "fab".into(),
+            specification_hash: "quote-hash".into(),
+            amount: Money::from_decimal(Currency::Usd, 13.0).unwrap(),
+            quoted_at: "2026-05-01T00:00:00Z".into(),
+            valid_until: valid_until.into(),
+        });
+        let zero = Money::zero(Currency::Usd);
+        input.delivery = Some(DeliveryInput {
+            shipping: Some(zero),
+            duties: Some(zero),
+            taxes: Some(zero),
+        });
+        input
+    }
+
+    #[test]
+    fn quote_offset_within_validity_is_not_expired() {
+        let report = calculate(&quoted_pcb_input("2026-05-31T23:30:00-05:00")).unwrap();
+        assert!(!report.has_expired_inputs);
+        assert_eq!(report.complete_total.unwrap().micros, 13_000_000);
+        let pcb = report
+            .lines
+            .iter()
+            .find(|line| line.category == "pcb")
+            .unwrap();
+        assert!(!pcb.uncertain);
+        assert_eq!(pcb.reason, None);
+    }
+
+    #[test]
+    fn quote_expiry_is_exact_across_offsets_and_fractions() {
+        for valid_until in [
+            "2026-06-01T00:00:00Z",
+            "2026-06-01T03:00:00+03:00",
+            "2026-05-31T19:00:00-05:00",
+            "2026-06-01t00:00:00z",
+            "2026-06-01T00:00:00.000Z",
+        ] {
+            let report = calculate(&quoted_pcb_input(valid_until)).unwrap();
+            assert!(!report.has_expired_inputs, "{valid_until}");
+            assert!(report.complete_total.is_some(), "{valid_until}");
+        }
+        for valid_until in [
+            "2026-05-31T23:59:59Z",
+            "2026-06-01T02:59:59+03:00",
+            "2026-05-31T18:59:59-05:00",
+            "2026-05-31T23:59:59.999999999Z",
+        ] {
+            let report = calculate(&quoted_pcb_input(valid_until)).unwrap();
+            assert!(report.has_expired_inputs, "{valid_until}");
+            assert!(report.complete_total.is_none(), "{valid_until}");
+        }
+
+        let mut input = quoted_pcb_input("2026-06-01T00:00:00.5Z");
+        input.evaluated_at = "2026-06-01T00:00:00.500000000Z".into();
+        assert!(!calculate(&input).unwrap().has_expired_inputs);
+        input.evaluated_at = "2026-06-01T00:00:00.500000001Z".into();
+        assert!(calculate(&input).unwrap().has_expired_inputs);
+    }
+
+    #[test]
+    fn invalid_rfc3339_timestamp_is_an_error() {
+        let mut input = quoted_pcb_input("2026-06-01T00:00:00Z");
+        input.evaluated_at = "not-a-timestamp".into();
+        let error = calculate(&input).expect_err("invalid evaluated_at must fail");
+        assert!(
+            matches!(
+                &error,
+                CostError::InvalidTimestamp {
+                    field: "evaluated_at",
+                    ..
+                }
+            ),
+            "{error}"
+        );
+        assert_eq!(
+            error.to_string(),
+            "`evaluated_at` is not a valid RFC-3339 timestamp: `not-a-timestamp`"
+        );
+
+        for bad in [
+            "not-a-timestamp",
+            "2026-02-30T00:00:00Z",
+            "2026-06-01T00:00:00",
+            "2026-06-01T00:00:00.Z",
+            "2026-06-01T24:00:00Z",
+            "2026-06-01T00:00:00+24:00",
+        ] {
+            let mut input = quoted_pcb_input(bad);
+            let error = calculate(&input).expect_err("invalid quote expiry must fail");
+            assert!(
+                matches!(
+                    &error,
+                    CostError::InvalidTimestamp {
+                        field: "pcb_quote.valid_until",
+                        ..
+                    }
+                ),
+                "{bad}: {error}"
+            );
+            input.pcb_quote.as_mut().unwrap().valid_until = "2026-06-01T00:00:00Z".into();
+            input.scenario.assembled_boards = 1;
+            input.assembly = Some(AssemblyInput {
+                process: "standard".into(),
+                placements_per_board: 0,
+                solder_joints_per_board: 0,
+                manual_operations: 0,
+                inspection_boards: 0,
+                rule: AssemblyFeeRule {
+                    name: "rule".into(),
+                    process: "standard".into(),
+                    effective_from: bad.into(),
+                    expires_at: None,
+                    currency: Currency::Usd,
+                    setup_fee: Money::zero(Currency::Usd),
+                    stencil_fee: Money::zero(Currency::Usd),
+                    per_placement: Money::zero(Currency::Usd),
+                    per_solder_joint: Money::zero(Currency::Usd),
+                    manual_fee: Money::zero(Currency::Usd),
+                    inspection_fee: Money::zero(Currency::Usd),
+                },
+            });
+            assert!(matches!(
+                calculate(&input),
+                Err(CostError::InvalidTimestamp {
+                    field: "assembly.rule.effective_from",
+                    ..
+                })
+            ));
+        }
+    }
+
+    #[test]
+    fn assembly_rule_effective_from_compares_instants() {
+        let mut input = incomplete_input();
+        let mut rule = AssemblyFeeRule {
+            name: "rule".into(),
+            process: "standard".into(),
+            effective_from: "2026-06-01T02:00:00+03:00".into(),
+            expires_at: None,
+            currency: Currency::Usd,
+            setup_fee: Money::zero(Currency::Usd),
+            stencil_fee: Money::zero(Currency::Usd),
+            per_placement: Money::zero(Currency::Usd),
+            per_solder_joint: Money::zero(Currency::Usd),
+            manual_fee: Money::zero(Currency::Usd),
+            inspection_fee: Money::zero(Currency::Usd),
+        };
+        input.assembly = Some(AssemblyInput {
+            process: "standard".into(),
+            placements_per_board: 0,
+            solder_joints_per_board: 0,
+            manual_operations: 0,
+            inspection_boards: 0,
+            rule: rule.clone(),
+        });
+        let report = calculate(&input).unwrap();
+        let assembly = report
+            .lines
+            .iter()
+            .find(|line| line.category == "assembly")
+            .unwrap();
+        assert!(!assembly.uncertain);
+        assert_eq!(assembly.reason, None);
+
+        rule.effective_from = "2026-05-31T21:00:00-05:00".into();
+        input.assembly.as_mut().unwrap().rule = rule;
+        let report = calculate(&input).unwrap();
+        let assembly = report
+            .lines
+            .iter()
+            .find(|line| line.category == "assembly")
+            .unwrap();
+        assert!(assembly.uncertain);
+        assert_eq!(
+            assembly.reason.as_deref(),
+            Some("assembly fee rule is not effective yet")
+        );
+    }
+
+    #[test]
+    fn part_offer_expiry_uses_offset_instant() {
+        let mut input = incomplete_input();
+        input.parts.push(PartCostInput {
+            sku: "C1".into(),
+            units_per_board: 1,
+            allowance: 0,
+            offer: offer(
+                vec![PriceTier {
+                    minimum_quantity: 1,
+                    maximum_quantity: None,
+                    unit_price_usd: 0.10,
+                }],
+                StockStatus::InStock,
+            ),
+        });
+        input.parts[0].offer.expires_at = Some("2026-05-31T23:30:00-05:00".into());
+        let report = calculate(&input).unwrap();
+        assert!(!report.has_expired_inputs);
+        assert_eq!(report.lines[0].reason, None);
     }
 
     #[test]
