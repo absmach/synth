@@ -373,7 +373,7 @@ synth route board.synth --router trouting --trouting-repo /path/to/trouting \
   --trouting-python /usr/bin/python3   # must import pcbnew, numpy, scipy, shapely, Pillow
 ```
 
-`SYNTH_TROUTING_REPO` / `SYNTH_TROUTING_PYTHON` replace the flags; without them Synth looks in `$XDG_DATA_HOME/synth/trouting`. Capability discovery imports `pcbnew` plus Trouting's requirements under the resolved interpreter before reporting the engine available. Trouting cannot pin nets to layers, so a board whose netclasses declare `layers` is refused for it (and for the Specctra engines) rather than routed without the guarantee.
+`SYNTH_TROUTING_REPO` / `SYNTH_TROUTING_PYTHON` replace the flags; without them Synth looks in `$XDG_DATA_HOME/synth/trouting`. Capability discovery imports `pcbnew` plus Trouting's requirements under the resolved interpreter before reporting the engine available. Trouting cannot pin nets to layers, so a board whose netclasses declare `layers` is refused for it rather than routed without the guarantee. The Specctra engines (FreeRouting, FastRoute) take the pins as `(use_layer …)` on the net's DSN class.
 
 #### pcb-router (agent-driven layout loop, DRC-checked rounds)
 

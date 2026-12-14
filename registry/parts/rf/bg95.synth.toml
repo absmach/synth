@@ -3,21 +3,260 @@ kind = "modem"
 version = 0
 lifecycle = "active"
 description = "Quectel BG95-M3 LTE Cat M1/NB2/EGPRS modem with integrated GNSS, LGA-102"
-kicad_symbol = "RF_GSM:BG95-MF"
+kicad_symbol = "RF_GSM:BG95-M3"
 kicad_footprint = "RF_GSM:Quectel_BG95"
 
 [footprint_dimensions]
-width_mm = 5.0
-height_mm = 5.0
-courtyard_margin_mm = 0.25
+# Stock Quectel_BG95 F.Fab body and F.CrtYd (21.9 x 25.6 mm).
+width_mm = 19.9
+height_mm = 23.6
+courtyard_margin_mm = 1.0
+mount = "smd"
 
 [operating_conditions]
-min_voltage_v = 1.8
-max_voltage_v = 5.0
-max_current_ma = 100.0
-max_power_mw = 1000
-thermal_resistance_c_per_w = 45
+# Table 36, BG95-M3 VBAT. The EGSM900 transmit peak is consumption,
+# not a current budget for the VDD_EXT and USIM_VDD outputs.
+min_voltage_v = 3.3
+max_voltage_v = 4.3
+max_current_ma = 2000.0
+power_budget = false
 
+# Quectel BG95 Series Hardware Design V1.3 (2021-01-08), Figure 7 and
+# Table 5, BG95-M3. Numeric suffixes on repeated pins are pad numbers.
+# The stock symbol uses QuecOpen GPIO numbering. GPIO names below include
+# the pad number to distinguish Table 5's GPIOs from those symbol labels.
+#
+# BG95 Series Hardware Design V1.3, Table 5 (pp. 27–33) identifies the
+# 1.8 V digital domain and VDD_EXT. Table 35 (p. 73) gives the digital
+# pin absolute maximum of 2.09 V. PWRKEY and RESET_N are 1.5 V nominal,
+# and the (U)SIM interface has its own supply, USIM_VDD.
+
+[[pins]]
+name = "psm_ind"
+number = "1"
+electrical_type = "output"
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
+
+# ADC1 and ADC0 (24) are connected internally. Use only one.
+[[pins]]
+name = "adc1"
+number = "2"
+electrical_type = "analog"
+capabilities = ["analog_input"]
+
+[[pins]]
+name = "gnd"
+number = "3"
+electrical_type = "ground_reference"
+required = true
+
+# Table 5 marks PCM and codec I2C (40, 41) as under development for voice.
+[[pins]]
+name = "pcm_clk"
+number = "4"
+electrical_type = "clock"
+capabilities = ["clock_output"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
+
+[[pins]]
+name = "pcm_sync"
+number = "5"
+electrical_type = "output"
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
+
+[[pins]]
+name = "pcm_din"
+number = "6"
+electrical_type = "input"
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
+
+[[pins]]
+name = "pcm_dout"
+number = "7"
+electrical_type = "output"
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
+
+# USB connection sense: "USB_VBUS 8 AI USB connection detection, Typical
+# 5.0 V" (Table 13). KiCad models VBUS as power_in. It senses a USB host's
+# 5 V and does not power the module; the guide reserves the USB port for
+# firmware upgrade, so a test pad the host feeds is its usual use.
+[[pins]]
+name = "usb_vbus"
+number = "8"
+electrical_type = "power_input"
+capabilities = ["usb_vbus"]
+voltage_nominal_v = 5.0
+
+[[pins]]
+name = "usb_dp"
+number = "9"
+electrical_type = "differential_positive"
+capabilities = ["usb_dp"]
+
+[[pins]]
+name = "usb_dm"
+number = "10"
+electrical_type = "differential_negative"
+capabilities = ["usb_dn"]
+
+[[pins]]
+name = "reserved_11"
+number = "11"
+electrical_type = "do_not_connect"
+
+[[pins]]
+name = "reserved_12"
+number = "12"
+electrical_type = "do_not_connect"
+
+[[pins]]
+name = "reserved_13"
+number = "13"
+electrical_type = "do_not_connect"
+
+[[pins]]
+name = "reserved_14"
+number = "14"
+electrical_type = "do_not_connect"
+
+# RESET_N (17) connects to PWRKEY internally. Do not tie PWRKEY low.
+[[pins]]
+name = "pwrkey"
+number = "15"
+electrical_type = "input"
+required = true
+
+[[pins]]
+name = "reserved_16"
+number = "16"
+electrical_type = "do_not_connect"
+
+# RESET_N is PWRKEY inside the module, held at 1.5 V (Hardware Design V1.3,
+# section 3.7, Table 10, and the pin notes: "RESET_N connects directly to
+# PWRKEY inside the module", "The output voltage of PWRKEY is 1.5 V"; "Keep
+# all RESERVED pins and unused pins unconnected"). Unused, it stays open.
+
+[[pins]]
+name = "reset_n"
+number = "17"
+electrical_type = "input"
+capabilities = ["reset"]
+internal_pull = "up"
+
+[[pins]]
+name = "w_disable_n"
+number = "18"
+electrical_type = "input"
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
+
+[[pins]]
+name = "ap_ready"
+number = "19"
+electrical_type = "input"
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
+
+[[pins]]
+name = "status"
+number = "20"
+electrical_type = "output"
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
+
+# NET_STATUS in Table 5.
+[[pins]]
+name = "netlight"
+number = "21"
+electrical_type = "output"
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
+
+[[pins]]
+name = "dbg_rxd"
+number = "22"
+electrical_type = "input"
+capabilities = ["uart_rx"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
+
+[[pins]]
+name = "dbg_txd"
+number = "23"
+electrical_type = "output"
+capabilities = ["uart_tx"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
+
+[[pins]]
+name = "adc0"
+number = "24"
+electrical_type = "analog"
+capabilities = ["analog_input"]
+
+[[pins]]
+name = "gpio1_pad25"
+number = "25"
+electrical_type = "bidirectional"
+capabilities = ["gpio"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
+
+[[pins]]
+name = "gpio2_pad26"
+number = "26"
+electrical_type = "bidirectional"
+capabilities = ["gpio"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
+
+# GNSS_TXD and GRFC2 (84) are boot straps. Do not pull up before startup.
+[[pins]]
+name = "gnss_txd"
+number = "27"
+electrical_type = "output"
+capabilities = ["uart_tx"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
+
+[[pins]]
+name = "gnss_rxd"
+number = "28"
+electrical_type = "input"
+capabilities = ["uart_rx"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
+
+# External 1.8 V rail, 50 mA maximum.
+[[pins]]
+name = "vdd_ext"
+number = "29"
+electrical_type = "power_output"
+voltage_nominal_v = 1.8
+
+[[pins]]
+name = "dtr"
+number = "30"
+electrical_type = "input"
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
+
+[[pins]]
+name = "gnd_31"
+number = "31"
+electrical_type = "ground_reference"
+required = true
+joins = "gnd"
+
+# VBAT_BB (32, 33) and VBAT_RF (52, 53) share a single source: "The main
+# power supply from an external application has to be a single voltage
+# source and can be expanded to two sub paths with star structure"
+# (Hardware Design V1.3, 3.5.2, Figure 10). Each pad joins its rail.
 [[pins]]
 name = "vbatt"
 number = "32"
@@ -25,31 +264,115 @@ electrical_type = "power_input"
 required = true
 
 [[pins]]
-name = "gnd"
-number = "3"
+name = "vbat_bb_33"
+number = "33"
 electrical_type = "power_input"
 required = true
+joins = "vbatt"
+
+# Main UART, 1.8 V. Directions are relative to the modem.
+[[pins]]
+name = "rx"
+number = "34"
+electrical_type = "input"
+capabilities = ["uart_rx"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 [[pins]]
 name = "tx"
 number = "35"
 electrical_type = "output"
 capabilities = ["uart_tx"]
-required = true
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 [[pins]]
-name = "rx"
-number = "34"
+name = "cts"
+number = "36"
+electrical_type = "output"
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
+
+[[pins]]
+name = "rts"
+number = "37"
 electrical_type = "input"
-capabilities = ["uart_rx"]
-required = true
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
 
 [[pins]]
-name = "main_ant"
-number = "60"
-electrical_type = "rf"
-capabilities = ["rf_feed"]
+name = "dcd"
+number = "38"
+electrical_type = "output"
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
+
+[[pins]]
+name = "ri"
+number = "39"
+electrical_type = "output"
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
+
+[[pins]]
+name = "i2c_scl"
+number = "40"
+electrical_type = "open_drain_low"
+capabilities = ["i2c_scl"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
+
+[[pins]]
+name = "i2c_sda"
+number = "41"
+electrical_type = "open_drain_low"
+capabilities = ["i2c_sda"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
+
+# 1.8 V cards only. Leave DET open for a holder without a detect switch.
+[[pins]]
+name = "usim_det"
+number = "42"
+electrical_type = "input"
+
+[[pins]]
+name = "usim_vdd"
+number = "43"
+electrical_type = "power_output"
+voltage_min_v = 1.7
+voltage_nominal_v = 1.8
+voltage_max_v = 1.9
+
+[[pins]]
+name = "usim_rst"
+number = "44"
+electrical_type = "output"
+
+[[pins]]
+name = "usim_data"
+number = "45"
+electrical_type = "bidirectional"
+
+[[pins]]
+name = "usim_clk"
+number = "46"
+electrical_type = "clock"
+capabilities = ["clock_output"]
+
+# Dedicated card return, separate from the mandatory GND pad list.
+[[pins]]
+name = "usim_gnd"
+number = "47"
+electrical_type = "ground_reference"
+
+[[pins]]
+name = "gnd_48"
+number = "48"
+electrical_type = "ground_reference"
 required = true
+joins = "gnd"
 
 [[pins]]
 name = "gnss_ant"
@@ -58,15 +381,355 @@ electrical_type = "rf"
 capabilities = ["rf_feed"]
 
 [[pins]]
-name = "pwrkey"
-number = "15"
-electrical_type = "input"
+name = "gnd_50"
+number = "50"
+electrical_type = "ground_reference"
+required = true
+joins = "gnd"
 
 [[pins]]
-name = "reset_n"
-number = "17"
+name = "reserved_51"
+number = "51"
+electrical_type = "do_not_connect"
+
+[[pins]]
+name = "vbat_rf_52"
+number = "52"
+electrical_type = "power_input"
+required = true
+joins = "vbatt"
+
+[[pins]]
+name = "vbat_rf_53"
+number = "53"
+electrical_type = "power_input"
+required = true
+joins = "vbat_rf_52"
+
+[[pins]]
+name = "gnd_54"
+number = "54"
+electrical_type = "ground_reference"
+required = true
+joins = "gnd"
+
+[[pins]]
+name = "gnd_55"
+number = "55"
+electrical_type = "ground_reference"
+required = true
+joins = "gnd"
+
+# ANT_WIFI is BG95-MF only, despite the label on the stock M3 symbol.
+[[pins]]
+name = "nc_56"
+number = "56"
+electrical_type = "do_not_connect"
+
+[[pins]]
+name = "reserved_57"
+number = "57"
+electrical_type = "do_not_connect"
+
+[[pins]]
+name = "gnd_58"
+number = "58"
+electrical_type = "ground_reference"
+required = true
+joins = "gnd"
+
+[[pins]]
+name = "gnd_59"
+number = "59"
+electrical_type = "ground_reference"
+required = true
+joins = "gnd"
+
+[[pins]]
+name = "main_ant"
+number = "60"
+electrical_type = "rf"
+capabilities = ["rf_feed"]
+
+[[pins]]
+name = "gnd_61"
+number = "61"
+electrical_type = "ground_reference"
+required = true
+joins = "gnd"
+
+[[pins]]
+name = "gnd_62"
+number = "62"
+electrical_type = "ground_reference"
+required = true
+joins = "gnd"
+
+[[pins]]
+name = "reserved_63"
+number = "63"
+electrical_type = "do_not_connect"
+
+[[pins]]
+name = "gpio3_pad64"
+number = "64"
+electrical_type = "bidirectional"
+capabilities = ["gpio"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
+
+[[pins]]
+name = "gpio4_pad65"
+number = "65"
+electrical_type = "bidirectional"
+capabilities = ["gpio"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
+
+[[pins]]
+name = "gpio5_pad66"
+number = "66"
+electrical_type = "bidirectional"
+capabilities = ["gpio"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
+
+[[pins]]
+name = "gnd_67"
+number = "67"
+electrical_type = "ground_reference"
+required = true
+joins = "gnd"
+
+[[pins]]
+name = "gnd_68"
+number = "68"
+electrical_type = "ground_reference"
+required = true
+joins = "gnd"
+
+[[pins]]
+name = "gnd_69"
+number = "69"
+electrical_type = "ground_reference"
+required = true
+joins = "gnd"
+
+[[pins]]
+name = "gnd_70"
+number = "70"
+electrical_type = "ground_reference"
+required = true
+joins = "gnd"
+
+[[pins]]
+name = "gnd_71"
+number = "71"
+electrical_type = "ground_reference"
+required = true
+joins = "gnd"
+
+[[pins]]
+name = "gnd_72"
+number = "72"
+electrical_type = "ground_reference"
+required = true
+joins = "gnd"
+
+[[pins]]
+name = "gnd_73"
+number = "73"
+electrical_type = "ground_reference"
+required = true
+joins = "gnd"
+
+[[pins]]
+name = "gnd_74"
+number = "74"
+electrical_type = "ground_reference"
+required = true
+joins = "gnd"
+
+[[pins]]
+name = "usb_boot"
+number = "75"
 electrical_type = "input"
-capabilities = ["reset"]
+capabilities = ["boot_mode"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
+
+[[pins]]
+name = "reserved_76"
+number = "76"
+electrical_type = "do_not_connect"
+
+[[pins]]
+name = "reserved_77"
+number = "77"
+electrical_type = "do_not_connect"
+
+[[pins]]
+name = "reserved_78"
+number = "78"
+electrical_type = "do_not_connect"
+
+[[pins]]
+name = "gnd_79"
+number = "79"
+electrical_type = "ground_reference"
+required = true
+joins = "gnd"
+
+[[pins]]
+name = "gnd_80"
+number = "80"
+electrical_type = "ground_reference"
+required = true
+joins = "gnd"
+
+[[pins]]
+name = "gnd_81"
+number = "81"
+electrical_type = "ground_reference"
+required = true
+joins = "gnd"
+
+[[pins]]
+name = "gnd_82"
+number = "82"
+electrical_type = "ground_reference"
+required = true
+joins = "gnd"
+
+[[pins]]
+name = "grfc1"
+number = "83"
+electrical_type = "output"
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
+
+[[pins]]
+name = "grfc2"
+number = "84"
+electrical_type = "output"
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
+
+[[pins]]
+name = "gpio6_pad85"
+number = "85"
+electrical_type = "bidirectional"
+capabilities = ["gpio"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
+
+[[pins]]
+name = "gpio7_pad86"
+number = "86"
+electrical_type = "bidirectional"
+capabilities = ["gpio"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
+
+[[pins]]
+name = "gpio8_pad87"
+number = "87"
+electrical_type = "bidirectional"
+capabilities = ["gpio"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
+
+[[pins]]
+name = "gpio9_pad88"
+number = "88"
+electrical_type = "bidirectional"
+capabilities = ["gpio"]
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
+
+[[pins]]
+name = "gnd_89"
+number = "89"
+electrical_type = "ground_reference"
+required = true
+joins = "gnd"
+
+[[pins]]
+name = "gnd_90"
+number = "90"
+electrical_type = "ground_reference"
+required = true
+joins = "gnd"
+
+[[pins]]
+name = "gnd_91"
+number = "91"
+electrical_type = "ground_reference"
+required = true
+joins = "gnd"
+
+[[pins]]
+name = "reserved_92"
+number = "92"
+electrical_type = "do_not_connect"
+
+[[pins]]
+name = "reserved_93"
+number = "93"
+electrical_type = "do_not_connect"
+
+[[pins]]
+name = "reserved_94"
+number = "94"
+electrical_type = "do_not_connect"
+
+[[pins]]
+name = "reserved_95"
+number = "95"
+electrical_type = "do_not_connect"
+
+[[pins]]
+name = "pon_trig"
+number = "96"
+electrical_type = "input"
+voltage_nominal_v = 1.8
+voltage_max_v = 2.09
+
+[[pins]]
+name = "reserved_97"
+number = "97"
+electrical_type = "do_not_connect"
+
+[[pins]]
+name = "reserved_98"
+number = "98"
+electrical_type = "do_not_connect"
+
+[[pins]]
+name = "reserved_99"
+number = "99"
+electrical_type = "do_not_connect"
+
+[[pins]]
+name = "gnd_100"
+number = "100"
+electrical_type = "ground_reference"
+required = true
+joins = "gnd"
+
+[[pins]]
+name = "gnd_101"
+number = "101"
+electrical_type = "ground_reference"
+required = true
+joins = "gnd"
+
+[[pins]]
+name = "gnd_102"
+number = "102"
+electrical_type = "ground_reference"
+required = true
+joins = "gnd"
 
 [[required_decoupling]]
 net = "vbatt"
@@ -74,6 +737,6 @@ value = "100uf"
 count = 1
 
 [provenance]
-source = "seed"
-reviewed_by = "synth-seed-review"
-reviewed_at = "2026-11-13"
+source = "authored"
+datasheet_url = "https://quectel.com/content/uploads/2024/02/Quectel_BG95_Series_Hardware_Design_V1.3-2.pdf"
+revision = "Quectel BG95 Series Hardware Design V1.3, 2021-01-08"
