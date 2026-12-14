@@ -252,13 +252,14 @@ enum Command {
         /// external router; there is no Synth-native route to enable.
         #[arg(long, hide = true)]
         autoroute: bool,
-        /// External router that generates the copper. `kicad-routing-tools`
-        /// (default) needs an installed checkout; `freerouting` uses the
-        /// managed JAR, `fastroute` and `oxitrace` the managed Java-free
-        /// binaries, and `trouting`/`pcb-router` installed checkouts. A missing engine
+        /// External router that generates the copper. `fastroute` (default,
+        /// Synth's main router) and `oxitrace` are the managed Java-free
+        /// binaries, `freerouting` uses the managed JAR, and
+        /// `kicad-routing-tools`, `trouting` and `pcb-router` need installed
+        /// checkouts. A missing engine
         /// is a capability error, never a silent fallback. See
         /// docs/autorouters.md.
-        #[arg(long, value_enum, default_value_t = ExternalRouter::KicadRoutingTools)]
+        #[arg(long, value_enum, default_value_t = ExternalRouter::Fastroute)]
         router: ExternalRouter,
         /// FreeRouting JAR. Defaults to tools/freerouting/freerouting-2.6.0.jar.
         #[arg(long, value_name = "JAR")]
@@ -461,8 +462,8 @@ enum Command {
         #[arg(long, value_name = "DIR")]
         registry: Option<PathBuf>,
 
-        /// External router to use. `kicad-routing-tools` (default) requires
-        /// an installed checkout; `freerouting`, `fastroute`, `oxitrace` and
+        /// External router to use. `fastroute` (default, Synth's main
+        /// router); `kicad-routing-tools`, `freerouting`, `oxitrace`,
         /// `trouting` and `pcb-router` are the alternatives. With `--placement`
         /// and no `--router`, FastRoute routes the board, and FreeRouting only
         /// when FastRoute does not finish it. See docs/autorouters.md.
@@ -593,10 +594,10 @@ enum Command {
         #[arg(long, value_name = "DIR")]
         registry: Option<PathBuf>,
 
-        /// External router to use. `kicad-routing-tools` (default) requires
-        /// an installed checkout; `freerouting`, `fastroute`, `oxitrace` and
+        /// External router to use. `fastroute` (default, Synth's main
+        /// router); `kicad-routing-tools`, `freerouting`, `oxitrace`,
         /// `trouting` and `pcb-router` are the alternatives. See docs/autorouters.md.
-        #[arg(long, value_enum, default_value_t = ExternalRouter::KicadRoutingTools)]
+        #[arg(long, value_enum, default_value_t = ExternalRouter::Fastroute)]
         router: ExternalRouter,
         /// FreeRouting JAR. Defaults to tools/freerouting/freerouting-2.6.0.jar.
         #[arg(long, value_name = "JAR")]
@@ -1684,7 +1685,7 @@ fn main() -> ExitCode {
             let engines = Engines::for_route(router, best_of, placement.is_some());
             let router = router.unwrap_or(match engines {
                 Engines::FirstRouted(_) => ExternalRouter::Fastroute,
-                Engines::One | Engines::BestOf => ExternalRouter::KicadRoutingTools,
+                Engines::One | Engines::BestOf => ExternalRouter::Fastroute,
             });
             dump_route(
                 &input,

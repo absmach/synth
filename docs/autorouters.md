@@ -28,9 +28,9 @@ flags and environment variables listed below.
 
 | Engine | `--router` | Pinned version | Licence | Runtime | Contract |
 |---|---|---|---|---|---|
-| [KiCadRoutingTools](https://github.com/drandyhaas/KiCadRoutingTools) (default) | `kicad-routing-tools` | v0.24.5 | MIT | Python + compiled Rust core, KiCad `pcbnew` | reads/writes `.kicad_pcb` via its helper chain |
+| [KiCadRoutingTools](https://github.com/drandyhaas/KiCadRoutingTools) | `kicad-routing-tools` | v0.24.5 | MIT | Python + compiled Rust core, KiCad `pcbnew` | reads/writes `.kicad_pcb` via its helper chain |
 | [FreeRouting](https://github.com/freerouting/freerouting) | `freerouting` | 2.6.0 | GPL-3.0 | JVM (Java 25 recommended) | Specctra DSN → SES |
-| [FastRoute](https://github.com/parisxmas/fastroute) | `fastroute` | 0.1.16 | GPL-3.0 | native binary | Specctra DSN → SES |
+| [FastRoute](https://github.com/parisxmas/fastroute) (default) | `fastroute` | 0.1.16 | GPL-3.0 | native binary | Specctra DSN → SES |
 | [Oxitrace](https://github.com/pleahmacaka/oxitrace) | `oxitrace` | commit `852b64c` (no releases yet) | GPL-3.0-only | native binary (`oxt`) | Specctra DSN → SES |
 | [Trouting](https://github.com/TommyHolt/trouting) | `trouting` | v0.4.9 | MIT | Python, KiCad `pcbnew` | reads/writes `.kicad_pcb` directly |
 | [pcb-router](https://github.com/embeddedci-com/pcb-router) | `pcb-router` | v0.1.0a1 (pre-release) | Apache-2.0 | Python (numba kernels), KiCad `pcbnew` | reads/writes `.kicad_pcb` via its `route.json` config |
@@ -53,12 +53,17 @@ pcb-router) are driven the same way, from external checkouts or venvs, for
 the same reproducibility reasons — the pinned version is part of the run
 record either way.
 
-### KiCadRoutingTools (default)
+**FastRoute is Synth's main router and the default** for `export-kicad`,
+`route` and `drc`. The others are alternatives chosen with `--router`; a
+board FastRoute does not finish is a Synth bug to fix, not a reason to change
+the default.
+
+### KiCadRoutingTools
 
 A Python/Rust A* router with rip-up/reroute, plane handling, BGA/QFN escape
 fanout and a fabrication-floor escalation policy. It is the only engine that
-honours Synth's escape requests and via-in-pad policy end to end, which is why
-it is the default. Netclass **layer pins** (`netclass { layers … }`) it shares
+honours Synth's escape requests and via-in-pad policy end to end, which makes
+it the alternative for escape-heavy boards (`--router kicad-routing-tools`). Netclass **layer pins** (`netclass { layers … }`) it shares
 with the Specctra engines.
 Its own knobs (`--krt-escalation`, `--krt-fab-tier`, `--krt-via-cost`,
 `--krt-fast`, …) stay in `KiCadRoutingToolsOptions` and never leak into
@@ -78,7 +83,7 @@ carries separately (the copper-to-edge floor is forwarded explicitly since
 total time, because boards that used to stop early now run on until they
 are clean.
 
-### FastRoute
+### FastRoute (default)
 
 A Rust port of the FreeRouting 2.4.x line with bug fixes, differential-pair
 and length-matching support, a Java-free binary, and opt-in enhancements
