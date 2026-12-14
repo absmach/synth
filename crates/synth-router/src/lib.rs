@@ -128,7 +128,7 @@ pub fn route_imported(request: &RouteRequest) -> RouteReport {
     let board = std::fs::read_to_string(&request.board_path)
         .ok()
         .and_then(|text| pcb_read::PcbBoard::parse(&text).ok());
-    let statistics = RouteStatistics {
+    let mut statistics = RouteStatistics {
         segments: board
             .as_ref()
             .map_or(0, |b| b.segments.len() + b.arc_chords.len()),
@@ -138,6 +138,7 @@ pub fn route_imported(request: &RouteRequest) -> RouteReport {
             .map_or(0.0, pcb_read::PcbBoard::wire_length_mm),
         ..RouteStatistics::default()
     };
+    adopt_connectivity(&mut statistics, &verdict.connectivity);
     let mut report = RouteReport {
         schema_version: ROUTE_REPORT_SCHEMA.to_string(),
         state,

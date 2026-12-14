@@ -6044,6 +6044,14 @@ fn route_design(
     };
     let board = &lowered;
 
+    let missing = synth_layout::kicad_footprint_loader::parts_without_real_footprint(board);
+    if !missing.is_empty() {
+        warn!(
+            "routing with synthesized pads for {}. This check covers preview geometry only. Install the matching KiCad footprints before fabrication.",
+            missing.join(", ")
+        );
+    }
+
     // The qualification pin outranks the flag, so a recorded run names the
     // engine the corpus used.
     let pinned = pinned_engine(engine);
@@ -8647,6 +8655,7 @@ fn fix(input: &Path, registry_dir: Option<&Path>, smt: bool, dry_run: bool) -> a
     // Reverse byte order so applying earlier patches doesn't shift
     // later byte offsets.
     diag_patches.sort_by_key(|(d, p)| std::cmp::Reverse(diag_patch_anchor_offset(d, p)));
+    synth_diagnostics::rename_colliding_parts(&source, diag_patches.iter_mut().map(|(_, p)| p));
 
     let mut current = source.clone();
     let mut applied = 0_usize;
