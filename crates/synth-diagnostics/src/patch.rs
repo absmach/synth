@@ -353,3 +353,135 @@ mod tests {
         assert_eq!(patch, back);
     }
 }
+
+/// Give every part a batch of fixes adds a reference designator that neither
+/// the source nor an earlier fix of the batch already holds.
+///
+/// Each rule picks the next free name against the board it checked, so two
+/// fixes applied in one pass both added `R15` (a pull-up and a debounce
+/// pull-up), and the patched board was refused as E-SYNTH-NAME-001. A part a
+/// fix adds is named only in that fix's own text, so renaming it there, every
+/// whole-word use, keeps the fix's wiring on the part it added.
+pub fn rename_colliding_parts<'a>(source: &str, patches: impl IntoIterator<Item = &'a mut Patch>) {
+    let mut taken: Vec<String> = declared_parts(source);
+    for patch in patches {
+        let text = match &mut patch.kind {
+            PatchKind::InsertAt { text, .. } => text,
+            PatchKind::ReplaceRange { replacement, .. } => replacement,
+            _ => continue,
+        };
+        for name in declared_parts(text) {
+            if !taken.contains(&name) {
+                taken.push(name);
+                continue;
+            }
+            let prefix: String = name.chars().take_while(|c| !c.is_ascii_digit()).collect();
+            let highest = taken
+                .iter()
+                .filter_map(|t| t.strip_prefix(prefix.as_str())?.parse::<u64>().ok())
+                .max()
+                .unwrap_or(0);
+            let fresh = format!("{prefix}{}", highest + 1);
+            *text = replace_word(text, &name, &fresh);
+            taken.push(fresh);
+        }
+    }
+}
+
+/// The names `component NAME:` declares in `text`.
+fn declared_parts(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = text;
+    while let Some(i) = rest.find("component") {
+        let before_ok = rest[..i].chars().next_back().is_none_or(|c| !is_word(c));
+        let after = &rest[i + "component".len()..];
+        rest = after;
+        if !before_ok || !after.starts_with(char::is_whitespace) {
+            continue;
+        }
+        let trimmed = after.trim_start();
+        let name: String = trimmed.chars().take_while(|c| is_word(*c)).collect();
+        if !name.is_empty() && trimmed[name.len()..].trim_start().starts_with(':') {
+            out.push(name);
+        }
+    }
+    out
+}
+
+fn is_word(c: char) -> bool {
+    c.is_ascii_alphanumeric() || c == '_'
+}
+
+/// `text` with every whole-word `from` replaced by `to`.
+fn replace_word(text: &str, from: &str, to: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(i) = rest.find(from) {
+        let before_ok = rest[..i].chars().next_back().is_none_or(|c| !is_word(c));
+        let after_ok = rest[i + from.len()..]
+            .chars()
+            .next()
+            .is_none_or(|c| !is_word(c));
+        out.push_str(&rest[..i]);
+        out.push_str(if before_ok && after_ok { to } else { from });
+        rest = &rest[i + from.len()..];
+    }
+    out.push_str(rest);
+    out
+}
+
+#[cfg(test)]
+mod rename_tests {
+    use super::*;
+
+    fn insert(text: &str) -> Patch {
+        Patch {
+            confidence: 0.9,
+            rationale: None,
+            patch_consequence_preview: None,
+            kind: PatchKind::InsertAt {
+                at: 0,
+                text: text.into(),
+            },
+        }
+    }
+
+    fn text(p: &Patch) -> &str {
+        match &p.kind {
+            PatchKind::InsertAt { text, .. } => text,
+            _ => unreachable!(),
+        }
+    }
+
+    #[test]
+    fn two_fixes_that_add_one_name_get_two() {
+        let source = "board \"b\" {\n  component R14: resistor \"r\"\n  component U1: mcu \"m\"\n}";
+        let mut patches = [
+            insert(
+                "\n  component R15: resistor \"r\" value \"10k\"\n  connect U1.io9 -> R15.p1\n  connect R15.p2 -> U1.vdd",
+            ),
+            insert(
+                "\n  component R15: resistor \"r\" value \"10k\"\n  connect U1.io8 -> R15.p1\n  connect R15.p2 -> U1.vdd",
+            ),
+        ];
+        rename_colliding_parts(source, patches.iter_mut());
+        assert!(text(&patches[0]).contains("component R15:"));
+        assert_eq!(
+            text(&patches[1]),
+            "\n  component R16: resistor \"r\" value \"10k\"\n  connect U1.io8 -> R16.p1\n  connect R16.p2 -> U1.vdd"
+        );
+    }
+
+    #[test]
+    fn a_name_the_source_holds_is_renamed_and_a_longer_name_is_left() {
+        let source = "component C1: capacitor \"c\"\ncomponent C12: capacitor \"c\"";
+        let mut patches = [insert(
+            "component C1: capacitor \"c\"\nconnect C1.p1 -> C12.p2\nconnect C1.p2 -> C10.p1",
+        )];
+        rename_colliding_parts(source, patches.iter_mut());
+        assert_eq!(
+            text(&patches[0]),
+            "component C13: capacitor \"c\"\nconnect C13.p1 -> C12.p2\nconnect C13.p2 -> C10.p1"
+        );
+    }
+}

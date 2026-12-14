@@ -1,7 +1,7 @@
 id = "mcp6022_dual"
 kind = "opamp"
-description = "Microchip MCP6022 dual rail-to-rail op-amp, SOIC-8"
-kicad_symbol = "Amplifier_Operational:MCP6022-x_DIP"
+description = "Microchip MCP6022 dual rail-to-rail op-amp, DIP-8"
+kicad_symbol = "Amplifier_Operational:MCP6022"
 kicad_footprint = "Package_DIP:DIP-8_W7.62mm"
 
 [footprint_dimensions]

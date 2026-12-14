@@ -64,7 +64,7 @@ The mating plane is the connector body face on its mating side. The courtyard is
 
 A connector with its courtyard flush on the edge is the reference position. The check accepts a plane within one `courtyard_margin_mm` of that position, in either direction. A part that declares no margin gets 0.05 mm, which only absorbs grid rounding.
 
-The rule uses the same edge as `E-SYNTH-DRC-011`: the edge named by a hard `edge:` hint, or the nearest edge within the connector's courtyard half-depth plus 6 mm. A connector in the board interior is not judged. A connector that faces inward is reported by `E-SYNTH-DRC-011` only.
+The rule uses the same edge as `E-SYNTH-DRC-011`: the edge named by a hard `edge:` hint, or the nearest edge within the connector's courtyard half-depth plus 6 mm. A connector in the board interior is not judged here; one that is reached from outside the product (`edge_mount`) is reported by `E-SYNTH-DRC-031`. A connector that faces inward is reported by `E-SYNTH-DRC-011` only.
 
 ## Minimal reproduction
 

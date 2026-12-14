@@ -79,11 +79,12 @@ gaps for the SI review.
 
 ## Placement and routing
 
-Status: routed with FreeRouting 2.4.1 (the version CI pins) on OpenJDK 27,
-KiCad 10.0.8, Synth from `main` with this board's sources; the export record named
-the source commit. Default settings, no return-via relaxation. FreeRouting is
-deterministic here: the same sources gave the same board on repeated runs. The
-route is under review by the designated reviewer.
+Status: routed with KiCadRoutingTools `ebc832a` (the CI pin) on KiCad 10.0.8, Synth from
+current `main` (`5ce388ff`, plus the working-tree source updates in this pass:
+company, 4-layer stackup, USB class voltage, decoupling placement hints).
+Default settings; the export record is `evidence.json` (verdict READY). The
+previous committed route used FreeRouting 2.4.1; the route is under review by
+the designated reviewer.
 
 - Analog left, digital right, packed rather than spread. The input chain is J2
   at (14.8, 41.7) mm, the RC filter just above it and U1 at (12, 25.1) mm. The
@@ -112,18 +113,16 @@ route is under review by the designated reviewer.
 - The RTD/input nets and VREF are on F.Cu only, with no layer change. QSPI is
   mostly on F.Cu, with SS/SD1/SD2 changing layer. SPI_SCK/MOSI/MISO/CS, USB_DN,
   XOUT and some ADC-control nets change layers; see the SI findings below.
-- 422 track segments, 93 vias (60 on GND, 33 signal), 705.2 mm of track. 83
-  vias are 0.6/0.3 mm, 8 the compact 0.46/0.20 mm and 2 are 0.8/0.4 mm. 40 nets,
-  0 open. No via sits inside a pad.
+- 447 track segments, 104 vias, 40 nets, 0 open. 100 vias are 0.6/0.3 mm and
+  4 the compact 0.46/0.20 mm. No via sits inside a pad.
 - `kicad-cli pcb drc --severity-all --refill-zones`: 0 errors, 0 warnings, 0
   unconnected items. The schematic and board carry identical connectivity, pad
   by pad. `pcbnew.LoadBoard` reopens the board and confirms one GND plane with
   no AGND or DGND net.
-- Synth's signal-integrity pass, on default settings: 5 non-blocking findings,
-  3 `W-SYNTH-DRC-016` layer changes with no ground-return via within 0.80 mm
-  (SPI_SCK, SPI_MISO, ADC_DRDY) and 2 parallel runs (SPI_SCK/ADC_RESET_N 5.4 mm
-  on B.Cu; XOUT_R/+3V3 2.3 mm on F.Cu). No RTD, AIN or VREF net is flagged.
-- Silkscreen: no DRC warning (the C_DVB label is placed inboard by the sidecar). U1 has a hard label override at (16, 30.6) mm;
+- Synth's signal-integrity pass, on default settings: 10 non-blocking
+  `W-SYNTH-DRC-016` findings (layer changes with no ground-return via within
+  0.80 mm), none on an RTD, AIN or VREF net. No parallel-run findings.
+- Silkscreen: notable parts only (passive refdes hidden by `[labels]` sidecar entries); no DRC warning (the C_DVB label is placed inboard by the sidecar). U1 has a hard label override at (16, 30.6) mm;
   29 passives/TVS and H1/H2/H3/J1/J3 have their reference label hidden because
   the compact refdes field has no clear spot. Their refdes remain in the BOM, PnP
   and schematic.
@@ -161,8 +160,8 @@ Current result:
 | KiCad ERC (errors / warnings)               | 0 / 1                                                                                                                   |
 | Synth routing state                         | routed, 0 open nets                                                                                                     |
 | Synth release                               | `production_status: production`, `release_ready: true` (router/export gates only; not a fab approval, see `gate_scope`) |
-| Synth SI findings                           | 5, none blocking (3 `W-SYNTH-DRC-016`, 2 `W-SYNTH-DRC-013`)                                                             |
-| Qualification matrix                        | `rtd-afe` row runs and passes                                                                                           |
+| Synth SI findings                           | 10, none blocking (10 `W-SYNTH-DRC-016`)                                                             |
+| Qualification matrix                        | `rtd-afe` row is skipped in CI (see `matrix.toml`); this KRT route passes locally                                                                                           |
 
 The ERC warning is a library-comparison warning, not a connectivity error: the
 embedded REF5025ID symbol differs from the installed library copy. KiCad's
