@@ -8510,15 +8510,19 @@ fn print_route_report(report: &synth_router::RouteReport) {
         );
     }
     if let Some(quality_path) = &report.artifacts.quality_report {
-        let quality = synth_router::RouteQuality::from_report(report);
-        eprintln!(
-            "  quality: {} (connected {}, drc-clean {}, open nets {}, blocking {})",
-            if quality.passed { "pass" } else { "fail" },
-            quality.fully_connected,
-            quality.drc_clean,
-            quality.open_nets,
-            quality.blocking_reasons.len()
-        );
+        if report.validation.is_some() {
+            let quality = synth_router::RouteQuality::from_report(report);
+            eprintln!(
+                "  quality: {} (connected {}, drc-clean {}, open nets {}, blocking {})",
+                if quality.passed { "pass" } else { "fail" },
+                quality.fully_connected,
+                quality.drc_clean,
+                quality.open_nets,
+                quality.blocking_reasons.len()
+            );
+        } else {
+            eprintln!("  quality: fail (independent route validation unavailable)");
+        }
         eprintln!("  quality report: {}", quality_path.display());
     }
     // Reported before the router is judged, because it explains a failure the
