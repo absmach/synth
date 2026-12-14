@@ -1686,6 +1686,16 @@ mod tests {
     }
 
     #[test]
+    fn a_pad_turned_forty_five_degrees_is_measured_along_its_own_axes() {
+        // 3.5 mm along the pad's long axis overlaps by half a millimetre; the
+        // same distance across its short axis leaves 3 mm of air.
+        let along = pad_connectivity("rect", (4.0, 0.5), 45.0, &[(10.0, 10.0), (12.475, 7.525)]);
+        assert_eq!(along.open_nets, 0, "{:?}", along.open);
+        let across = pad_connectivity("rect", (4.0, 0.5), 45.0, &[(10.0, 10.0), (12.475, 12.475)]);
+        assert_eq!(across.open_nets, 1, "{:?}", across.open);
+    }
+
+    #[test]
     fn rotated_elongated_pads_are_measured_in_their_own_frame() {
         // A 90 degree pad is a vertical bar, so 3.5 mm along x is across its
         // narrow axis: open. The disc model, and a fix that ignores the pad
