@@ -132,6 +132,10 @@ impl synth_ir::ImportLoader for RecordingLoader<'_> {
             .insert(relative_path.to_string(), text.clone());
         Ok(text)
     }
+
+    fn resolved_path(&self, relative_path: &str) -> String {
+        self.inner.resolved_path(relative_path)
+    }
 }
 
 /// The key a file on disk is recorded under: relative to the design's

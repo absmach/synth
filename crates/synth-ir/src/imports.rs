@@ -48,6 +48,13 @@ pub trait ImportLoader {
     /// Load the content at `relative_path`. The path is guaranteed
     /// to have already passed sandbox validation by the resolver.
     fn load(&self, relative_path: &str) -> Result<String, ImportLoadError>;
+
+    /// The path diagnostics should report for `relative_path`: the
+    /// same path the loader opens. Defaults to the import string
+    /// itself for loaders with no filesystem location.
+    fn resolved_path(&self, relative_path: &str) -> String {
+        relative_path.to_string()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,6 +73,10 @@ pub struct FsImportLoader {
 }
 
 impl ImportLoader for FsImportLoader {
+    fn resolved_path(&self, relative_path: &str) -> String {
+        self.root.join(relative_path).to_string_lossy().into_owned()
+    }
+
     fn load(&self, relative_path: &str) -> Result<String, ImportLoadError> {
         let full = self.root.join(relative_path);
         let metadata = std::fs::metadata(&full).map_err(|e| {
@@ -297,9 +308,10 @@ fn load_one_import(
         }
     };
 
-    // Parse the imported file. Parser errors get prefixed with the
-    // importing context so the agent can tell where they came from.
-    let inner_parse = synth_parser::parse(&source, path.clone());
+    // Parse the imported file under the path the loader opened, so its
+    // diagnostics resolve on their own from any working directory.
+    let resolved = loader.resolved_path(&path);
+    let inner_parse = synth_parser::parse(&source, resolved.clone());
     for d in &inner_parse.diagnostics {
         diagnostics.push(d.clone());
     }
@@ -313,7 +325,7 @@ fn load_one_import(
     let resolved_inner = resolve_inner(
         &inner_ast,
         loader,
-        &path,
+        &resolved,
         depth + 1,
         active,
         emitted,
@@ -508,6 +520,80 @@ mod tests {
                 _ => 0,
             })
             .sum()
+    }
+
+    fn scratch_dir(name: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("synth-ir-imports-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+        dir
+    }
+
+    #[test]
+    fn imported_parse_diagnostic_uses_the_loader_resolved_path() {
+        let dir = scratch_dir("parse-path");
+        std::fs::write(dir.join("sub.synth"), "board \"sub\" { layers oops }")
+            .expect("write imported file");
+        let p = parse("import \"sub.synth\"\nboard \"main\" { layers 2 }");
+        let loader = FsImportLoader { root: dir.clone() };
+        let root = dir.join("main.synth");
+        let r = resolve(&p, &loader, &root.to_string_lossy());
+        let diagnostic = r
+            .diagnostics
+            .iter()
+            .find(|d| d.code == "E-SYNTH-PARSE-017")
+            .expect("imported parse diagnostic");
+        let location = diagnostic.location.as_ref().expect("location");
+        assert_eq!(location.file, dir.join("sub.synth").to_string_lossy());
+        std::fs::remove_dir_all(&dir).expect("cleanup");
+    }
+
+    #[test]
+    fn nested_import_parse_diagnostic_keeps_the_nested_resolved_path() {
+        let dir = scratch_dir("nested-path");
+        std::fs::create_dir_all(dir.join("lib")).expect("lib dir");
+        std::fs::write(
+            dir.join("lib/one.synth"),
+            "import \"two.synth\"\nboard \"one\" { layers 2 }",
+        )
+        .expect("write one");
+        std::fs::write(dir.join("two.synth"), "board \"two\" { layers oops }").expect("write two");
+        let p = parse("import \"lib/one.synth\"\nboard \"main\" { layers 2 }");
+        let loader = FsImportLoader { root: dir.clone() };
+        let root = dir.join("main.synth");
+        let r = resolve(&p, &loader, &root.to_string_lossy());
+        let diagnostic = r
+            .diagnostics
+            .iter()
+            .find(|d| d.code == "E-SYNTH-PARSE-017")
+            .expect("nested parse diagnostic");
+        let location = diagnostic.location.as_ref().expect("location");
+        assert_eq!(location.file, dir.join("two.synth").to_string_lossy());
+        std::fs::remove_dir_all(&dir).expect("cleanup");
+    }
+
+    #[test]
+    fn nested_import_error_is_anchored_to_its_resolved_file() {
+        let dir = scratch_dir("nested-missing");
+        std::fs::create_dir_all(dir.join("lib")).expect("lib dir");
+        std::fs::write(
+            dir.join("lib/one.synth"),
+            "import \"missing.synth\"\nboard \"one\" { layers 2 }",
+        )
+        .expect("write one");
+        let p = parse("import \"lib/one.synth\"\nboard \"main\" { layers 2 }");
+        let loader = FsImportLoader { root: dir.clone() };
+        let root = dir.join("main.synth");
+        let r = resolve(&p, &loader, &root.to_string_lossy());
+        let diagnostic = r
+            .diagnostics
+            .iter()
+            .find(|d| d.code == "E-SYNTH-IMPORT-001")
+            .expect("missing nested import diagnostic");
+        let location = diagnostic.location.as_ref().expect("location");
+        assert_eq!(location.file, dir.join("lib/one.synth").to_string_lossy());
+        std::fs::remove_dir_all(&dir).expect("cleanup");
     }
 
     #[test]
