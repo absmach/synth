@@ -2904,6 +2904,21 @@ struct DerivedGeometry {
     gap_mm: Option<f64>,
 }
 
+/// A controlled-impedance net class the stackup derives for the impedance
+/// legs. The board writer and the project writer both read this one list so
+/// KiCad's project rules carry the geometry the router drew.
+#[derive(Clone, PartialEq)]
+pub(crate) struct DerivedNetClass {
+    pub name: String,
+    pub description: String,
+    pub clearance_mm: f64,
+    pub trace_width_mm: f64,
+    pub diff_pair: Option<(f64, f64)>,
+    pub via_diameter_mm: f64,
+    pub via_drill_mm: f64,
+    pub nets: Vec<synth_ir::NetId>,
+}
+
 /// A declared class's trace width for the router: [`class_width_mm`], else
 /// 0.127 mm, raised to the board's manufacturer minimum where that is wider
 /// (PCBWay's 0.15 mm). A class whose impedance target no legal width reaches
@@ -2995,6 +3010,56 @@ fn derived_controlled_geometry(board: &Board) -> Vec<(synth_ir::NetId, DerivedGe
         .collect()
 }
 
+/// The derived classes in net order: one per geometry, carrying every leg
+/// whose impedance and stackup produced it.
+pub(crate) fn derived_netclasses(board: &Board) -> Vec<DerivedNetClass> {
+    let controlled = derived_controlled_geometry(board);
+    let mut groups: Vec<(DerivedGeometry, Vec<synth_ir::NetId>)> = Vec::new();
+    for net in &board.nets {
+        let Some((_, geometry)) = controlled.iter().find(|(id, _)| *id == net.id) else {
+            continue;
+        };
+        match groups.iter_mut().find(|(group, _)| group == geometry) {
+            Some((_, nets)) => nets.push(net.id),
+            None => groups.push((*geometry, vec![net.id])),
+        }
+    }
+    groups
+        .into_iter()
+        .map(|(geometry, nets)| {
+            let ohms = geometry.impedance.to_ohms();
+            let (name, description, clearance_mm, diff_pair) = match geometry.gap_mm {
+                Some(gap_mm) => (
+                    format!("ZDIFF_{ohms}OHM"),
+                    format!(
+                        "Differential {ohms} ohm outer-layer microstrip pair, width and gap estimated from the stackup"
+                    ),
+                    gap_mm,
+                    Some((geometry.width_mm, gap_mm)),
+                ),
+                None => (
+                    format!("Z0_{ohms}OHM"),
+                    format!(
+                        "Single-ended {ohms} ohm outer-layer microstrip, width estimated from the stackup"
+                    ),
+                    0.2,
+                    None,
+                ),
+            };
+            DerivedNetClass {
+                name,
+                description,
+                clearance_mm,
+                trace_width_mm: geometry.width_mm,
+                diff_pair,
+                via_diameter_mm: 0.60,
+                via_drill_mm: 0.30,
+                nets,
+            }
+        })
+        .collect()
+}
+
 /// The clearance a net class takes when the author declared none: the board's
 /// manufacturer minimum, from the profile the project file and the router
 /// resolve, so the classes written here say what the project file says.
@@ -3035,8 +3100,17 @@ fn build_netclasses(net_table: &[(u32, String)], board: &Board) -> Vec<Sexp> {
 
     let mut default_nets = Vec::new();
     let mut power_nets = Vec::new();
-    let controlled = derived_controlled_geometry(board);
-    let mut controlled_groups: Vec<(DerivedGeometry, Vec<String>)> = Vec::new();
+    let derived = derived_netclasses(board);
+    let derived_nets: std::collections::HashSet<synth_ir::NetId> = derived
+        .iter()
+        .flat_map(|class| class.nets.iter().copied())
+        .collect();
+    let net_names: HashMap<synth_ir::NetId, &str> = board
+        .nets
+        .iter()
+        .zip(net_table)
+        .map(|(net, (_, name))| (net.id, name.as_str()))
+        .collect();
 
     // Declared classes in source order. A join naming an undeclared
     // class cannot arrive here through lowering (it is
@@ -3063,11 +3137,7 @@ fn build_netclasses(net_table: &[(u32, String)], board: &Board) -> Vec<Sexp> {
         }
         // pcb_net_id is 1-indexed; IR NetId is 0-indexed.
         let ir_net_idx = pcb_net_id.saturating_sub(1);
-        if let Some(&(_, geometry)) = controlled.iter().find(|(id, _)| id.0 == ir_net_idx) {
-            match controlled_groups.iter_mut().find(|g| g.0 == geometry) {
-                Some(group) => group.1.push(name.clone()),
-                None => controlled_groups.push((geometry, vec![name.clone()])),
-            }
+        if derived_nets.contains(&synth_ir::NetId(ir_net_idx)) {
             continue;
         }
         // Explicit join first: the designer stated the class.
@@ -3167,35 +3237,32 @@ fn build_netclasses(net_table: &[(u32, String)], board: &Board) -> Vec<Sexp> {
         classes.push(Sexp::list("net_class", power_args));
     }
 
-    for (geometry, nets) in controlled_groups {
-        let ohms = geometry.impedance.to_ohms();
-        let width = num(geometry.width_mm);
-        let mut args = match geometry.gap_mm {
-            Some(gap_mm) => vec![
-                Sexp::str(format!("ZDIFF_{ohms}OHM")),
-                Sexp::str(format!(
-                    "Differential {ohms} ohm outer-layer microstrip pair, width and gap estimated from the stackup"
-                )),
-                Sexp::list("clearance", vec![num(gap_mm)]),
-                Sexp::list("trace_width", vec![width.clone()]),
-                Sexp::list("diff_pair_width", vec![width]),
+    for class in &derived {
+        let width = num(class.trace_width_mm);
+        let mut args = match class.diff_pair {
+            Some((width_mm, gap_mm)) => vec![
+                Sexp::str(&class.name),
+                Sexp::str(&class.description),
+                Sexp::list("clearance", vec![num(class.clearance_mm)]),
+                Sexp::list("trace_width", vec![num(width_mm)]),
+                Sexp::list("diff_pair_width", vec![num(width_mm)]),
                 Sexp::list("diff_pair_gap", vec![num(gap_mm)]),
             ],
             None => vec![
-                Sexp::str(format!("Z0_{ohms}OHM")),
-                Sexp::str(format!(
-                    "Single-ended {ohms} ohm outer-layer microstrip, width estimated from the stackup"
-                )),
-                Sexp::list("clearance", vec![num(0.2)]),
+                Sexp::str(&class.name),
+                Sexp::str(&class.description),
+                Sexp::list("clearance", vec![num(class.clearance_mm)]),
                 Sexp::list("trace_width", vec![width]),
             ],
         };
         args.extend([
-            Sexp::list("via_dia", vec![num(0.60)]),
-            Sexp::list("via_drill", vec![num(0.30)]),
+            Sexp::list("via_dia", vec![num(class.via_diameter_mm)]),
+            Sexp::list("via_drill", vec![num(class.via_drill_mm)]),
         ]);
-        for name in nets {
-            args.push(Sexp::list("add_net", vec![Sexp::str(&name)]));
+        for net_id in &class.nets {
+            if let Some(name) = net_names.get(net_id).filter(|name| !name.is_empty()) {
+                args.push(Sexp::list("add_net", vec![Sexp::str(*name)]));
+            }
         }
         classes.push(Sexp::list("net_class", args));
     }

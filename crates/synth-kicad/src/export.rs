@@ -1838,19 +1838,21 @@ fn design_rules(profile: &synth_drc::ManufacturerProfile, board: &Board) -> Stri
     // Length and skew budgets have no KiCad net-class field, so they become
     // custom rules. Without these a board handed to a person carries no trace
     // of the budget the source declared.
+    let derived = crate::pcb::derived_netclasses(board);
     for class in &board.netclasses {
         let name = class.name.replace('\'', "");
+        let condition = class_condition(board, &class.name, &derived);
         if let Some(max) = class.max_length {
             let _ = writeln!(
                 rules,
-                "(rule \"netclass {name} length\"\n  (constraint length (min 0mm) (max {}mm))\n  (condition \"A.NetClass == '{name}'\"))",
+                "(rule \"netclass {name} length\"\n  (constraint length (min 0mm) (max {}mm))\n  (condition \"{condition}\"))",
                 max.to_mm()
             );
         }
         if let Some(max) = class.max_skew {
             let _ = writeln!(
                 rules,
-                "(rule \"netclass {name} skew\"\n  (constraint skew (max {}mm))\n  (condition \"A.NetClass == '{name}'\"))",
+                "(rule \"netclass {name} skew\"\n  (constraint skew (max {}mm))\n  (condition \"{condition}\"))",
                 max.to_mm()
             );
         }
@@ -1927,15 +1929,40 @@ fn design_rules(profile: &synth_drc::ManufacturerProfile, board: &Board) -> Stri
             "(rule \"keepout {area} other nets' vias\"\n  (constraint disallow via)\n  (condition \"A.insideArea('{area}') && {not_allowed}\"))"
         );
     }
-    rules.push_str(&layer_pin_rules(board));
+    rules.push_str(&layer_pin_rules(board, &derived));
     rules
+}
+
+/// The KiCad rule condition for a declared class's nets. A net with a
+/// controlled impedance is assigned to its derived class in the project file
+/// KiCad reads, so the condition also names that derived class.
+fn class_condition(
+    board: &Board,
+    class_name: &str,
+    derived: &[crate::pcb::DerivedNetClass],
+) -> String {
+    let mut names = vec![class_name.to_string()];
+    for class in derived {
+        let joined = class
+            .nets
+            .iter()
+            .any(|net| board.net(*net).and_then(|net| net.netclass.as_deref()) == Some(class_name));
+        if joined && !names.contains(&class.name) {
+            names.push(class.name.clone());
+        }
+    }
+    names
+        .iter()
+        .map(|name| format!("A.NetClass == '{}'", name.replace('\'', "")))
+        .collect::<Vec<_>>()
+        .join(" || ")
 }
 
 /// A `netclass { layers … }` pin as KiCad custom rules, so `kicad-cli pcb
 /// drc` and a person editing the board both see it: a track of the class on
 /// any other copper layer is a violation, and a class held to one layer may
 /// not use a via, since a through via leaves that layer.
-fn layer_pin_rules(board: &Board) -> String {
+fn layer_pin_rules(board: &Board, derived: &[crate::pcb::DerivedNetClass]) -> String {
     use std::fmt::Write as _;
     let copper: Vec<String> = match board.layers {
         0 | 1 => Vec::new(),
@@ -1947,18 +1974,19 @@ fn layer_pin_rules(board: &Board) -> String {
     let mut rules = String::new();
     for class in board.netclasses.iter().filter(|c| !c.layers.is_empty()) {
         let name = &class.name;
+        let condition = class_condition(board, name, derived);
         for layer in copper.iter().filter(|l| !class.layers.contains(l)) {
             let _ = write!(
                 rules,
                 "(rule \"netclass {name} stays off {layer}\"\n  (layer \"{layer}\")\n  \
-                 (condition \"A.NetClass == '{name}'\")\n  (constraint disallow track))\n"
+                 (condition \"{condition}\")\n  (constraint disallow track))\n"
             );
         }
         if class.layers.len() == 1 {
             let _ = write!(
                 rules,
                 "(rule \"netclass {name} changes no layer\"\n  \
-                 (condition \"A.NetClass == '{name}'\")\n  (constraint disallow via))\n"
+                 (condition \"{condition}\")\n  (constraint disallow via))\n"
             );
         }
     }
@@ -2027,7 +2055,17 @@ fn build_net_settings<'a>(
 ) -> serde_json::Value {
     use std::collections::BTreeMap;
 
-    let assignments = synth_layout::netclass::classify_nets(board);
+    let mut assignments = synth_layout::netclass::classify_nets(board);
+    let derived = crate::pcb::derived_netclasses(board);
+    for class in &derived {
+        let color = synth_layout::netclass::net_class_color(&class.name);
+        for net in &class.nets {
+            if let Some(assignment) = assignments.iter_mut().find(|a| a.net == *net) {
+                assignment.class.clone_from(&class.name);
+                assignment.color = color;
+            }
+        }
+    }
     let mut names = synth_layout::netclass::class_names(board, &assignments);
     if !names.iter().any(|n| n == "Default") {
         names.push("Default".to_string());
@@ -2051,10 +2089,10 @@ fn build_net_settings<'a>(
     let default_clearance =
         synth_geometry::nm_to_mm(manufacturer_profile(board).min_copper_clearance_nm);
     // Declared width/clearance per class, where the author set them.
-    let mut rules: BTreeMap<&str, (f64, f64)> = BTreeMap::new();
+    let mut rules: BTreeMap<String, (f64, f64)> = BTreeMap::new();
     for nc in &board.netclasses {
         rules.insert(
-            nc.name.as_str(),
+            nc.name.clone(),
             (
                 // A class with an impedance target or a current gets its
                 // derived width (the wider of the two); any other class
@@ -2073,17 +2111,23 @@ fn build_net_settings<'a>(
             ),
         );
     }
+    for class in &derived {
+        rules.insert(
+            class.name.clone(),
+            (class.trace_width_mm, class.clearance_mm),
+        );
+    }
 
     // Declared via geometry per class. This is the copy that matters: KiCad 7
     // and later read net-class rules from the project file, and the router
     // reads them from the design rules it loads, so the `net_class` block in
     // the board is the legacy spelling nothing consumes. Both are written.
-    let vias: BTreeMap<&str, (f64, f64)> = board
+    let mut vias: BTreeMap<String, (f64, f64)> = board
         .netclasses
         .iter()
         .map(|nc| {
             (
-                nc.name.as_str(),
+                nc.name.clone(),
                 (
                     nc.effective_via_diameter().to_mm(),
                     nc.effective_via_drill().to_mm(),
@@ -2091,17 +2135,28 @@ fn build_net_settings<'a>(
             )
         })
         .collect();
+    for class in &derived {
+        vias.insert(
+            class.name.clone(),
+            (class.via_diameter_mm, class.via_drill_mm),
+        );
+    }
 
-    let pairs: BTreeMap<&str, (f64, f64)> = board
+    let mut pairs: BTreeMap<String, (f64, f64)> = board
         .netclasses
         .iter()
         .filter_map(|nc| {
             Some((
-                nc.name.as_str(),
+                nc.name.clone(),
                 crate::pcb::declared_pair_geometry(board, nc)?,
             ))
         })
         .collect();
+    for class in &derived {
+        if let Some(pair) = class.diff_pair {
+            pairs.insert(class.name.clone(), pair);
+        }
+    }
 
     let rgba = |rgb: [u8; 3]| format!("rgba({}, {}, {}, 1.000)", rgb[0], rgb[1], rgb[2]);
     let mut classes = Vec::new();

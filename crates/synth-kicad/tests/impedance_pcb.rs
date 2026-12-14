@@ -109,6 +109,23 @@ fn classes_holding_sig(pcb: &str) -> Vec<(String, f64)> {
         .collect()
 }
 
+fn pcb_class_names(pcb: &str) -> Vec<String> {
+    squashed(pcb)
+        .split("(net_class ")
+        .skip(1)
+        .map(name_of)
+        .collect()
+}
+
+fn project_classes(pro: &serde_json::Value) -> Vec<String> {
+    pro["net_settings"]["classes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|class| class["name"].as_str().map(str::to_string))
+        .collect()
+}
+
 #[test]
 fn two_targets_on_one_stackup_export_different_net_classes() {
     let at_50 = classes_holding_sig(&export_pcb("z50", "50ohm", STACKUP));
@@ -340,4 +357,188 @@ fn an_unrelated_net_sharing_the_class_does_not_remove_a_valid_pairs_fields() {
     assert_class(&pcb, "USB", "HS", &fields);
     assert_class(&pcb, "B", "HS", &fields);
     assert_eq!(pro_class(&pro, "HS")["diff_pair_width"], 0.242);
+}
+
+#[test]
+fn a_derived_pair_class_reaches_the_kicad_project_with_its_nets() {
+    let result = export_files("pro_pair90", "USB", &pair_decl("90ohm"), STACKUP);
+    let pcb = fs::read_to_string(&result.pcb_path).unwrap();
+    let pro: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&result.project_path).unwrap()).unwrap();
+
+    let derived = [
+        ("trace_width", 0.2421),
+        ("diff_pair_width", 0.2421),
+        ("diff_pair_gap", 0.127),
+        ("clearance", 0.127),
+    ];
+    assert_class(&pcb, "USB", "ZDIFF_90OHM", &derived);
+    assert_class(&pcb, "USB_N", "ZDIFF_90OHM", &derived);
+
+    let class = pro_class(&pro, "ZDIFF_90OHM");
+    assert!((class["track_width"].as_f64().unwrap() - 0.2421).abs() < 0.002);
+    assert!((class["diff_pair_width"].as_f64().unwrap() - 0.2421).abs() < 0.002);
+    assert!((class["diff_pair_gap"].as_f64().unwrap() - 0.127).abs() < 0.002);
+    assert!((class["clearance"].as_f64().unwrap() - 0.127).abs() < 0.002);
+    let assignments = pro["net_settings"]["netclass_assignments"]
+        .as_object()
+        .unwrap();
+    for net in ["USB", "USB_N"] {
+        assert_eq!(
+            assignments.get(net),
+            Some(&serde_json::json!("ZDIFF_90OHM")),
+            "{assignments:?}"
+        );
+    }
+    for name in pcb_class_names(&pcb) {
+        assert!(
+            project_classes(&pro).contains(&name),
+            "board class {name} missing from the project: {pro}"
+        );
+    }
+}
+
+#[test]
+fn a_derived_single_ended_class_reaches_the_kicad_project_with_its_net() {
+    let extra = format!(
+        "  netclass \"RF\" {{ clearance 0.2mm }}\n  net \"SIG\" class \"RF\" {{ R1.p1, R2.p1 }}\n{STACKUP}"
+    );
+    let pair = "  diff_pair r1_p1 r2_p1 { impedance 50ohm }\n";
+    let result = export_files("pro_single50", "SIG", pair, &extra);
+    let pcb = fs::read_to_string(&result.pcb_path).unwrap();
+    let pro: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&result.project_path).unwrap()).unwrap();
+
+    assert_class(&pcb, "SIG", "Z0_50OHM", &[("trace_width", 0.3498)]);
+    let class = pro_class(&pro, "Z0_50OHM");
+    assert!((class["track_width"].as_f64().unwrap() - 0.3498).abs() < 0.002);
+    assert!((class["clearance"].as_f64().unwrap() - 0.2).abs() < 0.002);
+    assert_eq!(class["diff_pair_width"], 0.2);
+    assert_eq!(class["diff_pair_gap"], 0.25);
+    let assignments = pro["net_settings"]["netclass_assignments"]
+        .as_object()
+        .unwrap();
+    assert_eq!(
+        assignments.get("SIG"),
+        Some(&serde_json::json!("Z0_50OHM")),
+        "{assignments:?}"
+    );
+    for name in pcb_class_names(&pcb) {
+        assert!(
+            project_classes(&pro).contains(&name),
+            "board class {name} missing from the project: {pro}"
+        );
+    }
+}
+
+#[test]
+fn a_board_without_controlled_geometry_emits_no_derived_project_class() {
+    for (label, impedance, extra) in [
+        ("pro_no_stackup", "90ohm", ""),
+        ("pro_unreachable", "5ohm", STACKUP),
+    ] {
+        let result = export_files(label, "USB", &pair_decl(impedance), extra);
+        let pro: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&result.project_path).unwrap()).unwrap();
+        let names = project_classes(&pro);
+        assert!(
+            !names
+                .iter()
+                .any(|name| name.starts_with("ZDIFF_") || name.starts_with("Z0_")),
+            "{label}: {names:?}"
+        );
+        if let Some(assignments) = pro["net_settings"]["netclass_assignments"].as_object() {
+            for net in ["USB", "USB_N"] {
+                if let Some(class) = assignments.get(net).and_then(serde_json::Value::as_str) {
+                    assert!(
+                        !class.starts_with("ZDIFF_") && !class.starts_with("Z0_"),
+                        "{label}: {net} -> {class}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// KiCad drops the legacy board-level `net_class` forms when it re-saves a
+/// board; the project file is what its rules are read from, so the derived
+/// class must survive there across the save.
+#[test]
+fn a_kicad_board_save_keeps_the_derived_class_in_the_project() {
+    let result = export_files("pro_save_roundtrip", "USB", &pair_decl("90ohm"), STACKUP);
+    let pcb = fs::read_to_string(&result.pcb_path).unwrap();
+    assert!(
+        pcb_class_names(&pcb)
+            .iter()
+            .any(|name| name == "ZDIFF_90OHM")
+    );
+    pro_class(
+        &serde_json::from_str::<serde_json::Value>(
+            &fs::read_to_string(&result.project_path).unwrap(),
+        )
+        .unwrap(),
+        "ZDIFF_90OHM",
+    );
+
+    let upgrade = std::process::Command::new("kicad-cli")
+        .args([
+            "pcb",
+            "upgrade",
+            "--force",
+            result.pcb_path.to_str().unwrap(),
+        ])
+        .output();
+    let Ok(upgrade) = upgrade else {
+        let _ = fs::remove_dir_all(&result.out_dir);
+        return;
+    };
+    assert!(
+        upgrade.status.success(),
+        "KiCad must load and re-save the board: {}",
+        String::from_utf8_lossy(&upgrade.stderr)
+    );
+    let pro: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&result.project_path).unwrap()).unwrap();
+    let class = pro_class(&pro, "ZDIFF_90OHM");
+    assert!((class["track_width"].as_f64().unwrap() - 0.2421).abs() < 0.002);
+    let assignments = pro["net_settings"]["netclass_assignments"]
+        .as_object()
+        .unwrap();
+    for net in ["USB", "USB_N"] {
+        assert_eq!(
+            assignments.get(net),
+            Some(&serde_json::json!("ZDIFF_90OHM")),
+            "{assignments:?}"
+        );
+    }
+    let _ = fs::remove_dir_all(&result.out_dir);
+}
+
+#[test]
+fn a_derived_pair_keeps_the_declared_class_rules_in_kicad() {
+    let extra = format!(
+        "  netclass \"ETH\" {{ layers \"F.Cu\", \"B.Cu\" max_length 50mm max_skew 0.5mm }}\n  net \"USB\" class \"ETH\" {{ R1.p1, R2.p1 }}\n  net \"USB_N\" class \"ETH\" {{ R1.p2, R2.p2 }}\n{STACKUP}"
+    );
+    let result = export_files("pro_pair_layer_pin", "USB", &pair_decl("90ohm"), &extra);
+    let rules = fs::read_to_string(result.project_path.with_extension("kicad_dru")).unwrap();
+    let condition = "A.NetClass == 'ETH' || A.NetClass == 'ZDIFF_90OHM'";
+    for layer in ["In1.Cu", "In2.Cu"] {
+        assert!(
+            rules.contains(&format!(
+                "(rule \"netclass ETH stays off {layer}\"\n  (layer \"{layer}\")\n  (condition \"{condition}\")\n  (constraint disallow track))"
+            )),
+            "{layer}: {rules}"
+        );
+    }
+    for (kind, constraint) in [
+        ("length", "length (min 0mm) (max 50mm)"),
+        ("skew", "skew (max 0.5mm)"),
+    ] {
+        assert!(
+            rules.contains(&format!(
+                "(rule \"netclass ETH {kind}\"\n  (constraint {constraint})\n  (condition \"{condition}\"))"
+            )),
+            "{kind}: {rules}"
+        );
+    }
 }
