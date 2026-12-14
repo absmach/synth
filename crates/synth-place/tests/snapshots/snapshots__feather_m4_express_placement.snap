@@ -10,9 +10,9 @@ board_outline_mm: 72.21 x 47.98
   U4  (  55.50,   26.50) mm  rot=Zero layer=Top
   U5  (  59.50,   34.50) mm  rot=Zero layer=Top
   U6  (  53.00,   37.00) mm  rot=Zero layer=Top
-  U7  (  56.00,   42.00) mm  rot=Zero layer=Top
-  U8  (  60.00,   42.50) mm  rot=Zero layer=Top
-  U9  (  51.73,   42.73) mm  rot=Zero layer=Top
+  U7  (  55.00,   42.00) mm  rot=Zero layer=Top
+  U8  (  50.00,   42.50) mm  rot=Zero layer=Top
+  U9  (  59.23,   42.73) mm  rot=Zero layer=Top
   J1  (  20.73,    4.71) mm  rot=OneEighty layer=Top
   J2  (   4.30,   40.23) mm  rot=TwoSeventy layer=Top
   J3  (   4.30,   30.73) mm  rot=TwoSeventy layer=Top
@@ -33,8 +33,8 @@ board_outline_mm: 72.21 x 47.98
   D7  (  28.00,   29.50) mm  rot=Zero layer=Top
   R1  (  31.23,    4.73) mm  rot=Zero layer=Top
   R2  (   4.73,   10.73) mm  rot=Ninety layer=Top
-  R3  (  44.00,   40.00) mm  rot=Zero layer=Top
-  R4  (  39.00,   40.00) mm  rot=Zero layer=Top
+  R3  (  43.50,   40.00) mm  rot=Zero layer=Top
+  R4  (  38.50,   40.00) mm  rot=Zero layer=Top
   R5  (  35.00,   35.00) mm  rot=OneEighty layer=Top
   R6  (  24.00,   32.50) mm  rot=Zero layer=Top
   R7  (  61.00,   24.00) mm  rot=OneEighty layer=Top
@@ -43,26 +43,26 @@ board_outline_mm: 72.21 x 47.98
  R10  (  43.50,    9.50) mm  rot=Zero layer=Top
  R11  (  27.50,   27.50) mm  rot=Zero layer=Top
  R12  (  30.50,   36.50) mm  rot=Zero layer=Top
- R13  (  49.50,   40.50) mm  rot=OneEighty layer=Top
+ R13  (  58.50,   40.50) mm  rot=Zero layer=Top
  R14  (  52.00,   22.50) mm  rot=Zero layer=Top
  R15  (  38.73,    8.23) mm  rot=Zero layer=Top
  R16  (  55.00,   22.50) mm  rot=OneEighty layer=Top
  R17  (  62.00,   17.00) mm  rot=Zero layer=Top
  R18  (  65.50,   32.50) mm  rot=Zero layer=Top
-  C4  (  35.50,   40.50) mm  rot=Zero layer=Top
+  C4  (  35.00,   40.50) mm  rot=Zero layer=Top
   C5  (  24.50,   35.00) mm  rot=Zero layer=Top
-  C6  (  30.00,   40.50) mm  rot=Zero layer=Top
+  C6  (  29.50,   40.50) mm  rot=Zero layer=Top
   C7  (  38.50,   43.00) mm  rot=Zero layer=Top
-  C8  (  25.00,   39.00) mm  rot=Zero layer=Top
-  C9  (  49.00,    7.00) mm  rot=Zero layer=Top
+  C8  (  49.00,    7.00) mm  rot=Zero layer=Top
+  C9  (  24.50,   39.00) mm  rot=Zero layer=Top
  C10  (  19.50,   35.00) mm  rot=OneEighty layer=Top
- C11  (  64.50,   41.50) mm  rot=Zero layer=Top
+ C11  (  65.50,   38.00) mm  rot=Zero layer=Top
  C12  (  19.50,   32.50) mm  rot=Zero layer=Top
  C13  (  57.00,   11.00) mm  rot=Zero layer=Top
  C14  (  62.00,   13.50) mm  rot=Zero layer=Top
- C15  (  65.50,   36.50) mm  rot=Zero layer=Top
- C16  (  25.00,   42.50) mm  rot=Zero layer=Top
- C17  (  54.00,    7.00) mm  rot=Zero layer=Top
- C18  (  66.73,   16.23) mm  rot=Zero layer=Top
+ C15  (  66.50,   16.00) mm  rot=Zero layer=Top
+ C16  (  54.00,    7.00) mm  rot=Zero layer=Top
+ C17  (  24.50,   42.50) mm  rot=Zero layer=Top
+ C18  (  66.73,   12.73) mm  rot=Zero layer=Top
  C19  (  12.50,   39.00) mm  rot=Zero layer=Top
- C20  (  20.00,   39.00) mm  rot=Zero layer=Top
+ C20  (  59.00,    7.00) mm  rot=Zero layer=Top
