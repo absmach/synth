@@ -56,7 +56,7 @@ pub fn build_project_connectivity(boards: &[&Board]) -> Connectivity {
 
         for net in &board.nets {
             let global_net_id = NetId((board_idx as u32) << 24 | net.id.0);
-            conn.add_net(global_net_id, format!("{ns}{}", net.name));
+            conn.add_project_net(global_net_id, format!("{ns}{}", net.name), &net.name);
 
             for endpoint in &net.endpoints {
                 conn.add_terminal_on_board(
@@ -160,6 +160,7 @@ mod tests {
             modules: vec![],
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: Span::new(0, 0),
         }
     }
@@ -353,5 +354,19 @@ mod tests {
             None,
             "board-ambiguous lookup must not guess another board's net"
         );
+    }
+
+    #[test]
+    fn a_single_board_net_that_looks_prefixed_is_left_alone() {
+        // `b1_GND` is a declared name here, not a project display prefix: it
+        // must not be classified or merged as GND.
+        let board = make_project_board("a", &[("b1_GND", &[(1, 0)]), ("GND", &[(2, 0)])]);
+        let conn = build_connectivity(&board);
+        let odd = conn
+            .nets()
+            .find(|n| n.name == "b1_GND")
+            .expect("the net keeps its declared name");
+        assert_ne!(odd.class, NetClass::Ground);
+        assert_eq!(conn.nets().filter(|n| n.name == "GND").count(), 1);
     }
 }

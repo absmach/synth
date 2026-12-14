@@ -67,6 +67,11 @@ pub struct Connectivity {
     pin_to_net: HashMap<(usize, ComponentId, PinId), NetId>,
     /// Global/power net names that should merge across hierarchy
     global_net_names: HashSet<String>,
+    /// For a project-level net whose stored name carries a `b<board>_`
+    /// display prefix: the declared name it was built from. Classification and
+    /// global-net matching use it, so a single-board net that merely looks
+    /// prefixed (`b1_GND`) is never rewritten.
+    declared_names: HashMap<NetId, String>,
 }
 
 impl Connectivity {
@@ -75,6 +80,7 @@ impl Connectivity {
             nets: HashMap::new(),
             name_to_id: HashMap::new(),
             pin_to_net: HashMap::new(),
+            declared_names: HashMap::new(),
             global_net_names: [
                 "VCC", "VDD", "VCC3V3", "VCC5V", "VCC1V8", "3V3", "3V", "5V", "12V", "1V8", "1V2",
                 "2V5", "GND", "VSS", "GND_A", "GND_D", "AGND", "DGND", "VBAT", "VBACKUP",
@@ -87,7 +93,7 @@ impl Connectivity {
 
     /// Add a net to the connectivity.
     pub fn add_net(&mut self, id: NetId, name: String) {
-        let class = classify_net(base_net_name(&name));
+        let class = classify_net(&name);
         let net = Net {
             id,
             name: name.clone(),
@@ -97,6 +103,16 @@ impl Connectivity {
         };
         self.nets.insert(id, net);
         self.name_to_id.insert(name, id);
+    }
+
+    /// Add a project-level net: `display_name` is stored (it carries the
+    /// board prefix), while `declared_name` is what classifies and merges it.
+    pub fn add_project_net(&mut self, id: NetId, display_name: String, declared_name: &str) {
+        self.add_net(id, display_name);
+        if let Some(net) = self.nets.get_mut(&id) {
+            net.class = classify_net(declared_name);
+        }
+        self.declared_names.insert(id, declared_name.to_string());
     }
 
     /// Add a terminal (a `(component, pin)` on the net) to the connectivity.
@@ -208,7 +224,7 @@ impl Connectivity {
     /// Nets whose upper-cased name is in the global set are coalesced:
     /// the first net seen becomes canonical and absorbs the terminals of
     /// every same-named net; the absorbed nets are removed. A project
-    /// builder's `b<board>_` display prefix is ignored when matching. This
+    /// net is matched on its declared name, not its `b<board>_` display name. This
     /// replaces the geometric union-find of GUI EDA tools — the merge is driven by
     /// explicit net identity, not wire geometry.
     ///
@@ -217,7 +233,11 @@ impl Connectivity {
     pub fn merge_global_nets(&mut self, _boards: &[&Board]) {
         let mut groups: HashMap<String, Vec<NetId>> = HashMap::new();
         for net in self.nets.values() {
-            let base = base_net_name(&net.name).to_uppercase();
+            let declared = self
+                .declared_names
+                .get(&net.id)
+                .map_or(net.name.as_str(), String::as_str);
+            let base = declared.to_uppercase();
             if self.global_net_names.contains(&base) {
                 groups.entry(base).or_default().push(net.id);
             }
@@ -301,22 +321,6 @@ impl Connectivity {
 impl Default for Connectivity {
     fn default() -> Self {
         Self::new()
-    }
-}
-
-/// Strip the project-connectivity display prefix (`b<board>_`) so
-/// classification and global-net matching see the declared net name.
-fn base_net_name(name: &str) -> &str {
-    let Some(rest) = name.strip_prefix('b') else {
-        return name;
-    };
-    let Some((board, base)) = rest.split_once('_') else {
-        return name;
-    };
-    if !board.is_empty() && board.bytes().all(|b| b.is_ascii_digit()) {
-        base
-    } else {
-        name
     }
 }
 
