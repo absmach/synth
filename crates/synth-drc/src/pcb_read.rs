@@ -456,11 +456,14 @@ pub struct Pad {
     /// setting of its own: KiCad keeps every pour clear of the pad, its own
     /// net's included, so only a track or a via connects it.
     pub kept_off_zones: bool,
+    /// Opposite corners of filled rectangles joined to the custom pad's
+    /// rectangular anchor, in local pad coordinates. Gaps remain empty.
+    pub copper_extensions: Vec<(Point, Point)>,
     /// For a `custom` pad, the bounding box of its anchor and primitives; for
     /// a `trapezoid`, the box around its corners (`size` plus `rect_delta`);
     /// as `(centre offset, size)` in the pad's own frame. `None` for every
-    /// other shape. Only the DFM distance ([`Pad::copper_distance_nm`]) uses
-    /// it; [`Pad::signed_distance_nm`] measures `size_nm` alone.
+    /// other shape. DFM uses this envelope. Connectivity uses the anchor
+    /// and the individual rectangles in [`Pad::copper_extensions`].
     pub bbox: Option<((i64, i64), (i64, i64))>,
     pub layers: Vec<String>,
     /// The pad's `(zone_connect N)` override, as written: 0 none, 1 relief,
@@ -487,26 +490,29 @@ impl Pad {
     /// Signed distance in nanometres from `p` to this pad's copper: negative
     /// inside, zero on the edge, positive outside.
     ///
-    /// The pad is a rounded box in its own frame: a rectangle (corner radius
-    /// 0), a rounded rectangle, an oval (a stadium, radius half the shorter
-    /// side) or a circle. Any other shape is read as its bounding rectangle.
-    /// This is the exact distance to that outline, not to a disc around it.
-    ///
-    /// The router relies on this being the plain `at` + `size` pad; DFM
-    /// rules use [`Self::copper_distance_nm`].
+    /// Measure the anchor in its own frame as a rectangle, rounded
+    /// rectangle, oval or circle. For a supported custom pad take the
+    /// minimum across the anchor and its extensions. DFM rules use
+    /// [`Self::copper_distance_nm`] for a conservative bounding box.
     #[must_use]
     pub fn signed_distance_nm(&self, p: Point) -> f64 {
         let size = (self.size_nm.0 as f64, self.size_nm.1 as f64);
-        self.distance_in_frame(p, (0.0, 0.0), size)
+        let anchor = self.distance_in_frame(p, (0.0, 0.0), size);
+        self.copper_extensions
+            .iter()
+            .fold(anchor, |distance, &(a, b)| {
+                let (offset, extent) = extension_frame(a, b);
+                distance.min(self.distance_in_frame(p, offset, extent))
+            })
     }
 
     /// Distance in nanometres from a track centreline `a`-`b` to this pad's
-    /// copper: zero or negative when the track's width reaches the pad.
+    /// copper. Compare with half the track width to test contact.
     ///
     /// A track may land in a rectangular pad's corner rather than at its
     /// centre. A disc of the pad's larger half-size around its centre misses
     /// that corner, which reports a real copper join as an open net; this
-    /// measures the segment against the same rounded box
+    /// measures the segment against the same copper shapes
     /// [`Self::signed_distance_nm`] describes.
     #[must_use]
     pub fn segment_distance_nm(&self, a: Point, b: Point) -> f64 {
@@ -522,7 +528,20 @@ impl Pad {
         let (hx, hy) = (size.0 / 2.0, size.1 / 2.0);
         let radius = self.corner_radius_nm(size);
         let (ix, iy) = ((hx - radius).max(0.0), (hy - radius).max(0.0));
-        segment_rect_distance_nm(ax, ay, bx, by, ix, iy) - radius
+        let anchor = segment_rect_distance_nm(ax, ay, bx, by, ix, iy) - radius;
+        self.copper_extensions
+            .iter()
+            .fold(anchor, |distance, &(lo, hi)| {
+                let ((cx, cy), (width, height)) = extension_frame(lo, hi);
+                distance.min(segment_rect_distance_nm(
+                    ax - cx,
+                    ay - cy,
+                    bx - cx,
+                    by - cy,
+                    width / 2.0,
+                    height / 2.0,
+                ))
+            })
     }
 
     /// Like [`Self::signed_distance_nm`] but to the copper a fab would etch:
@@ -1833,6 +1852,54 @@ fn mid_nm(lo: i64, hi: i64) -> i64 {
     i128::midpoint(i128::from(lo), i128::from(hi)) as i64
 }
 
+fn extension_frame(lo: Point, hi: Point) -> ((f64, f64), (f64, f64)) {
+    let (x, y) = (lo.x_nm as f64, lo.y_nm as f64);
+    let (w, h) = (hi.x_nm as f64 - x, hi.y_nm as f64 - y);
+    ((x + w / 2.0, y + h / 2.0), (w, h))
+}
+
+// Power packages can extend one pad with several separate fingers. Accept
+// only filled, axis-aligned rectangles in the pad frame. Require each to
+// share an edge or area with the anchor before treating it as connected.
+fn custom_pad_extensions(pad: &Node, size: (i64, i64)) -> Vec<(Point, Point)> {
+    if pad.find("options").and_then(|n| n.child_atom("anchor")) != Some("rect") {
+        return Vec::new();
+    }
+    let Some(primitives) = pad.find("primitives") else {
+        return Vec::new();
+    };
+    primitives
+        .find_all("gr_poly")
+        .filter_map(|poly| {
+            if poly.child_atom("fill") != Some("yes") {
+                return None;
+            }
+            let pts = poly.find("pts")?.body();
+            if pts.len() != 4 || pts.iter().any(|p| p.head() != Some("xy")) {
+                return None;
+            }
+            let vertices = polygon_vertices(poly)?;
+            let [a, b, c, d] = vertices.as_slice() else {
+                return None;
+            };
+            let horizontal =
+                a.y_nm == b.y_nm && b.x_nm == c.x_nm && c.y_nm == d.y_nm && d.x_nm == a.x_nm;
+            let vertical =
+                a.x_nm == b.x_nm && b.y_nm == c.y_nm && c.x_nm == d.x_nm && d.y_nm == a.y_nm;
+            if !(horizontal || vertical) || a.x_nm == c.x_nm || a.y_nm == c.y_nm {
+                return None;
+            }
+            let lo = Point::new(a.x_nm.min(c.x_nm), a.y_nm.min(c.y_nm));
+            let hi = Point::new(a.x_nm.max(c.x_nm), a.y_nm.max(c.y_nm));
+            let overlap = |l: i64, h: i64, span: i64| h.min(span / 2).cmp(&l.max(-(span / 2)));
+            let along_x = overlap(lo.x_nm, hi.x_nm, size.0);
+            let along_y = overlap(lo.y_nm, hi.y_nm, size.1);
+            (!along_x.is_lt() && !along_y.is_lt() && (along_x.is_gt() || along_y.is_gt()))
+                .then_some((lo, hi))
+        })
+        .collect()
+}
+
 /// Bounding box `(centre offset, size)` of a custom pad's anchor and
 /// `(primitives ...)`, in the pad's own frame.
 fn custom_pad_bbox(pad: &Node, anchor: (i64, i64)) -> Option<((i64, i64), (i64, i64))> {
@@ -2055,6 +2122,11 @@ fn parse_pad(pad: &Node, footprint: &Node, to_board: impl Fn(Point) -> Point) ->
             0.0
         });
     let size_nm = pad_size_nm(pad);
+    let copper_extensions = if shape == "custom" {
+        custom_pad_extensions(pad, size_nm)
+    } else {
+        Vec::new()
+    };
     let bbox = match shape.as_str() {
         "custom" => custom_pad_bbox(pad, size_nm),
         // The wide end's corners reach `rect_delta / 2` past `size / 2`;
@@ -2086,6 +2158,7 @@ fn parse_pad(pad: &Node, footprint: &Node, to_board: impl Fn(Point) -> Point) ->
         zone_connect: pad
             .child_i64("zone_connect")
             .and_then(|value| u8::try_from(value).ok()),
+        copper_extensions,
         bbox,
         layers,
         net,
@@ -2349,6 +2422,7 @@ mod tests {
             drill_offset_nm: (0, 0),
             solder_mask_margin_nm: 0,
             kept_off_zones: false,
+            copper_extensions: Vec::new(),
             bbox: None,
             layers: vec!["F.Cu".to_string()],
             zone_connect: None,
@@ -2751,6 +2825,26 @@ mod tests {
         assert!(pad.copper_distance_nm(at(18.5)) > 0.0);
         // The router's measure is untouched by the offset.
         assert!(pad.signed_distance_nm(at(21.5)).abs() < 1.0);
+    }
+
+    #[test]
+    fn rotated_custom_pad_measures_only_its_filled_rectangles() {
+        let text = r#"(kicad_pcb (footprint "F" (layer "F.Cu") (at 8 7)
+          (pad "1" smd custom (at 0 0 90) (size 1 1) (layers "F.Cu")
+            (options (anchor rect))
+            (primitives
+              (gr_poly (pts (xy 0.5 0) (xy 1.5 0) (xy 1.5 0.25) (xy 0.5 0.25)) (fill yes))
+              (gr_poly (pts (xy 0.5 0) (xy 0.6 -0.25) (xy 1.5 -0.25) (xy 1.5 0)) (fill yes))
+              (gr_poly (pts (xy 0.5 0.5) (xy 1.5 0.5) (xy 1.5 1) (xy 0.5 1)) (fill yes))
+            ))))"#;
+        let board = PcbBoard::parse(text).expect("parses");
+        let pad = board.pads().next().expect("a pad");
+        assert_eq!(pad.copper_extensions.len(), 1);
+        let point = |x, y| Point::new(mm_to_nm(x), mm_to_nm(y));
+        assert!(pad.signed_distance_nm(point(8.1, 6.0)) < 0.0);
+        assert!(pad.signed_distance_nm(point(7.9, 6.0)) > 0.0);
+        // Both endpoints are outside, but the segment crosses the finger.
+        assert!(pad.segment_distance_nm(point(7.8, 6.0), point(8.4, 6.0)) < 1.0);
     }
 
     #[test]

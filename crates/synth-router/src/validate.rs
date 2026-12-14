@@ -2528,6 +2528,37 @@ mod tests {
         assert!(!reason.contains("and "), "{reason}");
     }
 
+    #[test]
+    fn a_track_can_land_on_a_custom_pad_finger_but_not_in_the_gap() {
+        let text = r#"(kicad_pcb
+          (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+          (net 0 "") (net 1 "SUPPLY")
+          (footprint "Power" (layer "F.Cu") (at 10 10)
+            (property "Reference" "Q1")
+            (pad "5" smd custom (at 0 0) (size 1.71 2.37)
+              (layers "F.Cu") (net 1 "SUPPLY") (options (anchor rect))
+              (primitives
+                (gr_poly (pts (xy 1.395 -0.765) (xy 0.855 -0.765)
+                              (xy 0.855 -1.185) (xy 1.395 -1.185)) (width 0) (fill yes))
+                (gr_poly (pts (xy 0.855 0.765) (xy 0.855 1.185)
+                              (xy 1.395 1.185) (xy 1.395 0.765)) (width 0) (fill yes)))))
+          (footprint "Load" (layer "F.Cu") (at 16 10)
+            (property "Reference" "R1")
+            (pad "1" smd rect (at 0 0) (size 1 3) (layers "F.Cu") (net 1 "SUPPLY")))
+          (segment (start 11.395 8.815) (end 16 8.815) (width 0.8) (layer "F.Cu") (net 1))
+        )"#;
+        let opens =
+            |s: &str| check_connectivity(&board(s), &FabricationPolicy::default()).open_nets;
+        assert_eq!(opens(text), 0);
+        assert_eq!(opens(&text.replace("8.815", "11.1")), 0);
+        // Same bounding box, but no copper at the track end.
+        assert_eq!(opens(&text.replace("8.815", "10")), 1);
+        assert_eq!(opens(&text.replace("(fill yes)", "(fill no)")), 1);
+        // Separate rectangles cannot provide an electrical path to the anchor.
+        assert_eq!(opens(&text.replace("0.855", "0.955")), 1);
+        assert_eq!(opens(&text.replace("11.395", "11.80")), 1);
+    }
+
     /// A track may land in a rectangular pad's corner rather than at its
     /// centre. The corner is copper; a disc of the pad's larger half-size
     /// around its centre does not reach it, and the net then reads open even
