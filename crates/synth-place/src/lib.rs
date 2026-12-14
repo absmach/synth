@@ -5702,16 +5702,15 @@ pub fn dead_cells(board: &Board, placement: &Placement) -> u64 {
         .iter()
         .filter_map(|placed| {
             let component = board.component(placed.id)?;
-            let (offset_mm, (width_mm, height_mm)) = component.part.as_ref().map_or_else(
+            // `placed.center` is the courtyard-bbox centre; adding the
+            // footprint's origin offset here measures a courtyard the board
+            // does not draw.
+            let (_, (width_mm, height_mm)) = component.part.as_ref().map_or_else(
                 || ((0.0, 0.0), fallback_courtyard(&component.kind)),
                 synth_layout::pcb_courtyard_geometry_for_part,
             );
             Some(courtyard_rect_for_placement(
-                placed,
-                width_mm,
-                height_mm,
-                Some(offset_mm),
-                reach_nm,
+                placed, width_mm, height_mm, None, reach_nm,
             ))
         })
         .collect();
@@ -8472,16 +8471,18 @@ fn hint_satisfaction(board: &Board, placement: &Placement) -> HintSatisfactionRe
                             else {
                                 return false;
                             };
-                            let (offset_mm, (width_mm, height_mm)) =
-                                anchor.part.as_ref().map_or_else(
-                                    || ((0.0, 0.0), fallback_courtyard(&anchor.kind)),
-                                    synth_layout::pcb_courtyard_geometry_for_part,
-                                );
+                            // The halo wraps the anchor's courtyard the board
+                            // draws: `anchor_placed.center` is already its
+                            // courtyard-bbox centre, so no origin offset.
+                            let (_, (width_mm, height_mm)) = anchor.part.as_ref().map_or_else(
+                                || ((0.0, 0.0), fallback_courtyard(&anchor.kind)),
+                                synth_layout::pcb_courtyard_geometry_for_part,
+                            );
                             let courtyard = courtyard_rect_for_placement(
                                 anchor_placed,
                                 width_mm,
                                 height_mm,
-                                Some(offset_mm),
+                                None,
                                 0,
                             );
                             let margin = mm_to_nm(8.0);
@@ -13982,6 +13983,155 @@ board "near" {
             .find(|h| h.component == "C1")
             .expect("C1");
         assert_eq!(outcome.status, HintStatus::RelaxedToSoft, "{report:?}");
+    }
+
+    /// An off-centre anchor's 8 mm halo wraps its courtyard as drawn:
+    /// centred on `ComponentPlacement::center`. Adding the footprint origin
+    /// offset again moved the halo 0.59 mm and reported a part outside it as
+    /// honoured.
+    #[test]
+    fn an_off_centre_anchor_halo_wraps_the_courtyard_on_the_placement_centre() {
+        let mut board = board_from_source(
+            "board \"halo\" { layers 2
+                outline 40mm x 40mm
+                component J1: connector \"micro_usb_b\"
+                component C1: capacitor \"c_generic_0603\" value \"100nF\"
+            }",
+            "halo.synth",
+        );
+        let c1_id = board
+            .components
+            .iter()
+            .find(|c| c.refdes == "C1")
+            .expect("C1")
+            .id;
+        board
+            .components
+            .iter_mut()
+            .find(|c| c.id == c1_id)
+            .expect("C1")
+            .placement_hint = Some(synth_ir::PlacementConstraint {
+            near: Some("J1".to_string()),
+            priority: synth_ir::PlacementPriority::Hard,
+            ..synth_ir::PlacementConstraint::default()
+        });
+        let j1_id = board
+            .components
+            .iter()
+            .find(|c| c.refdes == "J1")
+            .expect("J1")
+            .id;
+        // J1's courtyard is y 16.95…23.05, so its halo ends at 31.05 mm.
+        // C1 at 31.3 mm is outside it; the double offset put the halo edge
+        // at 31.64 mm and called this placement honoured.
+        let placement = Placement {
+            board_outline: Rect::new(Point::new(0, 0), Point::new(mm_to_nm(40.0), mm_to_nm(40.0))),
+            components: vec![
+                ComponentPlacement {
+                    id: j1_id,
+                    center: Point::new(mm_to_nm(20.0), mm_to_nm(20.0)),
+                    rotation: Rotation::Zero,
+                    layer: Layer::Top,
+                },
+                ComponentPlacement {
+                    id: c1_id,
+                    center: Point::new(mm_to_nm(20.0), mm_to_nm(31.3)),
+                    rotation: Rotation::Zero,
+                    layer: Layer::Top,
+                },
+            ],
+        };
+        let report = hint_satisfaction(&board, &placement);
+        let outcome = report
+            .hints
+            .iter()
+            .find(|h| h.component == "C1")
+            .expect("C1");
+        assert_eq!(
+            outcome.status,
+            HintStatus::RelaxedToSoft,
+            "C1 is outside J1's halo: {report:?}"
+        );
+    }
+
+    /// `dead_cells` measured with each courtyard on `ComponentPlacement::center`,
+    /// the frame the exporter and E-008 draw. Independent of `dead_cells`' own
+    /// rect construction, so a re-applied origin offset shows up as a count.
+    fn dead_cells_on_placement_centres(board: &Board, placement: &Placement) -> u64 {
+        let outline = placement.board_outline;
+        let cell_nm = mm_to_nm(1.0);
+        let reach_nm = mm_to_nm(3.0);
+        let courtyards: Vec<Rect> = placement
+            .components
+            .iter()
+            .filter_map(|placed| {
+                let component = board.component(placed.id)?;
+                let (width, height) = component.part.as_ref().map_or_else(
+                    || fallback_courtyard(&component.kind),
+                    |part| synth_layout::pcb_courtyard_geometry_for_part(part).1,
+                );
+                let (width, height) = if placed.rotation.swaps_extents() {
+                    (height, width)
+                } else {
+                    (width, height)
+                };
+                Some(Rect::from_center_half_extents(
+                    placed.center,
+                    mm_to_nm(width) / 2 + reach_nm,
+                    mm_to_nm(height) / 2 + reach_nm,
+                ))
+            })
+            .collect();
+        let mut dead = 0;
+        for col in 0..outline.width_nm() / cell_nm {
+            for row in 0..outline.height_nm() / cell_nm {
+                let x_nm = outline.min.x_nm + col * cell_nm + cell_nm / 2;
+                let y_nm = outline.min.y_nm + row * cell_nm + cell_nm / 2;
+                let occupied = courtyards.iter().any(|courtyard| {
+                    courtyard.min.x_nm <= x_nm
+                        && x_nm <= courtyard.max.x_nm
+                        && courtyard.min.y_nm <= y_nm
+                        && y_nm <= courtyard.max.y_nm
+                });
+                if !occupied {
+                    dead += 1;
+                }
+            }
+        }
+        dead
+    }
+
+    #[test]
+    fn dead_cells_measures_the_courtyard_the_board_draws() {
+        let board = board_from_source(
+            "board \"dead\" { layers 2
+                outline 40mm x 40mm
+                component J1: connector \"micro_usb_b\"
+            }",
+            "dead.synth",
+        );
+        let j1 = board.components.first().expect("J1");
+        // A 0.5 mm outline phase puts raster centres at 14.0 mm and 26.0 mm.
+        // The true 3 mm-reach courtyard covers y 13.95…26.05, so both rows
+        // count; the offset-shifted one covers 14.54…26.64 and drops the
+        // 14.0 mm row.
+        let placement = Placement {
+            board_outline: Rect::new(
+                Point::new(0, mm_to_nm(0.5)),
+                Point::new(mm_to_nm(40.0), mm_to_nm(40.5)),
+            ),
+            components: vec![ComponentPlacement {
+                id: j1.id,
+                center: Point::new(mm_to_nm(20.0), mm_to_nm(20.0)),
+                rotation: Rotation::Zero,
+                layer: Layer::Top,
+            }],
+        };
+        assert_eq!(
+            dead_cells(&board, &placement),
+            dead_cells_on_placement_centres(&board, &placement),
+            "the dead-cell map used a courtyard the board does not draw"
+        );
     }
 
     /// The same board and coordinates, with `U1` missing from the

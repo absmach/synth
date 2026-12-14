@@ -627,19 +627,15 @@ fn rotate_face(face: MatingFace, rotation: synth_geometry::Rotation) -> MatingFa
 }
 
 /// Placed courtyard of one component.
+///
+/// `placed.center` is already the courtyard-bbox centre, so the footprint's
+/// courtyard-origin offset must not be added again.
 fn courtyard_of(component: &synth_ir::Component, placed: &crate::ComponentPlacement) -> Rect {
-    let (width, height, offset) = component.part.as_ref().map_or_else(
-        || {
-            let (width, height) = fallback_courtyard(&component.kind);
-            (width, height, None)
-        },
-        |part| {
-            let ((offset_x, offset_y), (width, height)) =
-                synth_layout::pcb_courtyard_geometry_for_part(part);
-            (width, height, Some((offset_x, offset_y)))
-        },
+    let (width, height) = component.part.as_ref().map_or_else(
+        || fallback_courtyard(&component.kind),
+        |part| synth_layout::pcb_courtyard_geometry_for_part(part).1,
     );
-    crate::courtyard_rect_for_placement(placed, width, height, offset, 0)
+    crate::courtyard_rect_for_placement(placed, width, height, None, 0)
 }
 
 /// Placed pad position: courtyard centre plus the rotated localized pad offset.
@@ -683,7 +679,46 @@ fn clamp_unit(value: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use synth_geometry::Rotation;
+    use synth_geometry::{Layer, Rotation};
+
+    /// A scored courtyard is the circuit's courtyard, so it sits on
+    /// `ComponentPlacement::center` (the courtyard-bbox centre the exporter
+    /// and E-008 use). The micro-USB's courtyard centre is 0.59 mm above its
+    /// footprint origin; adding that offset to a centre that already includes
+    /// it scored the part 0.59 mm away from where the board draws it.
+    #[test]
+    fn a_scored_courtyard_sits_on_the_placement_centre_not_the_footprint_origin() {
+        let board = crate::tests::board_from_source(
+            "board \"court\" { layers 2
+                outline 40mm x 40mm
+                component J1: connector \"micro_usb_b\"
+            }",
+            "court.synth",
+        );
+        let component = board.components.first().expect("J1");
+        let part = component.part.as_ref().expect("J1 has a part");
+        let ((_, offset_y), (width, height)) = synth_layout::pcb_courtyard_geometry_for_part(part);
+        assert!(
+            offset_y.abs() > 0.1,
+            "J1 must have an off-centre courtyard for this test to bite; got {offset_y} mm"
+        );
+        let placed = crate::ComponentPlacement {
+            id: component.id,
+            center: Point::new(mm_to_nm(20.0), mm_to_nm(20.0)),
+            rotation: Rotation::Zero,
+            layer: Layer::Top,
+        };
+        let expected = Rect::from_center_half_extents(
+            placed.center,
+            mm_to_nm(width) / 2,
+            mm_to_nm(height) / 2,
+        );
+        assert_eq!(
+            courtyard_of(component, &placed),
+            expected,
+            "the scored courtyard moved {offset_y} mm off the placement centre"
+        );
+    }
 
     #[test]
     fn mating_face_rotates_with_the_footprint() {
