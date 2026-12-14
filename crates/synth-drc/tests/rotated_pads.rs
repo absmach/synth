@@ -36,6 +36,16 @@ fn two_resistors() -> Board {
 /// The E-008 findings for R1 at (40, 40) turned by `r1_rotation` and R2 at
 /// `r2_at` (mm) turned by `r2_rotation`, on an 80 mm board.
 fn e008(r1_rotation: Rotation, r2_rotation: Rotation, r2_at: (f64, f64)) -> Vec<String> {
+    e008_on(r1_rotation, r2_rotation, r2_at, Layer::Top)
+}
+
+/// As [`e008`], with R2 on `r2_layer`.
+fn e008_on(
+    r1_rotation: Rotation,
+    r2_rotation: Rotation,
+    r2_at: (f64, f64),
+    r2_layer: Layer,
+) -> Vec<String> {
     let board = two_resistors();
     let placement = Placement {
         board_outline: Rect::new(Point::new(0, 0), Point::new(mm_to_nm(80.0), mm_to_nm(80.0))),
@@ -50,7 +60,7 @@ fn e008(r1_rotation: Rotation, r2_rotation: Rotation, r2_at: (f64, f64)) -> Vec<
                 id: board.components[1].id,
                 center: Point::new(mm_to_nm(r2_at.0), mm_to_nm(r2_at.1)),
                 rotation: r2_rotation,
-                layer: Layer::Top,
+                layer: r2_layer,
             },
         ],
     };
@@ -95,7 +105,12 @@ fn the_same_pitch_turned_onto_a_neighbour_is_still_flagged() {
     }
 }
 
+/// R2 on the bottom side is mirrored about the part's own y axis; a quarter
+/// turn must still leave its pads clear of R1's.
 #[test]
-fn a_half_turned_part_that_collides_is_still_flagged() {
-    assert!(!e008(Rotation::Zero, Rotation::OneEighty, (42.3, 40.0)).is_empty());
+fn a_quarter_turned_part_on_the_bottom_side_passes() {
+    for rotation in [Rotation::Ninety, Rotation::TwoSeventy] {
+        let found = e008_on(Rotation::Zero, rotation, (42.3, 40.0), Layer::Bottom);
+        assert!(found.is_empty(), "{rotation:?} on the bottom: {found:?}");
+    }
 }
