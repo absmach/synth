@@ -73,3 +73,46 @@ fn a_board_packed_on_a_fallback_canvas_shrinks_to_its_envelope() {
     };
     assert!(x_of("J1") < x_of("J2"), "J1 left of J2");
 }
+
+/// BUG-006: a 20-pin header (49.26 mm tall) with one connected resistor packs
+/// on a fixed fallback canvas and fits to an envelope narrower than twice the
+/// packer's 6 mm perimeter margin. The envelope re-solve then has no usable
+/// rect at all; it must end the shrink and keep the fitted placement instead
+/// of panicking on a `min > max` clamp.
+#[test]
+#[allow(clippy::cast_precision_loss)]
+fn a_board_narrower_than_the_perimeter_margin_keeps_its_fitted_outline() {
+    let board = load_source(
+        "narrow_envelope",
+        "board \"narrow_envelope\" {\n  layers 2\n\
+         component J1: connector \"header_1x20\"\n\
+         component R1: resistor \"r_generic_0603\" value \"10k\"\n\
+         connect J1.p1 -> R1.p1\n\
+         connect J1.p2 -> R1.p2\n}\n",
+    );
+    let placement = synth_place::place(&board).expect("place");
+    let outline = placement.board_outline;
+    let width_mm = outline.width_nm() as f64 / 1e6;
+    let height_mm = outline.height_nm() as f64 / 1e6;
+    // The header alone is 49.26 mm tall; the fitted board keeps the circuit,
+    // not the 100 x 80 canvas it was packed on.
+    assert!(
+        (3.5..20.0).contains(&width_mm),
+        "outline {width_mm:.2} x {height_mm:.2} mm is not the fitted envelope"
+    );
+    assert!(
+        (49.26..60.0).contains(&height_mm),
+        "outline {height_mm:.2} mm tall does not hold the 49.26 mm header"
+    );
+    for placed in &placement.components {
+        assert!(
+            outline.min.x_nm <= placed.center.x_nm
+                && placed.center.x_nm <= outline.max.x_nm
+                && outline.min.y_nm <= placed.center.y_nm
+                && placed.center.y_nm <= outline.max.y_nm,
+            "{} at {:?} is outside {outline:?}",
+            board.component(placed.id).expect("component").refdes,
+            placed.center
+        );
+    }
+}
