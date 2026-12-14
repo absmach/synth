@@ -125,16 +125,13 @@ pub fn lex(source: &str) -> Vec<Token> {
 }
 
 struct Lexer<'a> {
-    src: &'a [u8],
+    src: &'a str,
     pos: usize,
 }
 
 impl<'a> Lexer<'a> {
     fn new(s: &'a str) -> Self {
-        Self {
-            src: s.as_bytes(),
-            pos: 0,
-        }
+        Self { src: s, pos: 0 }
     }
 
     fn offset(&self) -> u32 {
@@ -191,11 +188,20 @@ impl<'a> Lexer<'a> {
     }
 
     fn peek(&self) -> Option<u8> {
-        self.src.get(self.pos).copied()
+        self.src.as_bytes().get(self.pos).copied()
     }
 
     fn peek_at(&self, n: usize) -> Option<u8> {
-        self.src.get(self.pos + n).copied()
+        self.src.as_bytes().get(self.pos + n).copied()
+    }
+
+    fn bump_char(&mut self) -> char {
+        let ch = self.src[self.pos..]
+            .chars()
+            .next()
+            .expect("peeked character");
+        self.pos += ch.len_utf8();
+        ch
     }
 
     fn at_eof(&self) -> bool {
@@ -337,10 +343,10 @@ impl<'a> Lexer<'a> {
                         Some(b'n') => '\n',
                         Some(b't') => '\t',
                         Some(b'r') => '\r',
-                        Some(other) => {
-                            self.pos += 1;
+                        Some(_) => {
+                            let ch = self.bump_char();
                             return Token {
-                                kind: TokenKind::Error(LexError::InvalidEscape(other as char)),
+                                kind: TokenKind::Error(LexError::InvalidEscape(ch)),
                                 span: Span::new(start, self.offset()),
                             };
                         }
@@ -354,10 +360,7 @@ impl<'a> Lexer<'a> {
                     self.pos += 1;
                     s.push(escaped);
                 }
-                Some(b) => {
-                    self.pos += 1;
-                    s.push(b as char);
-                }
+                Some(_) => s.push(self.bump_char()),
             }
         }
     }
@@ -379,9 +382,7 @@ impl<'a> Lexer<'a> {
                 break;
             }
         }
-        let literal = std::str::from_utf8(&self.src[num_start..self.pos])
-            .unwrap_or("")
-            .to_string();
+        let literal = self.src[num_start..self.pos].to_string();
 
         // Optional unit suffix immediately following the digits.
         let unit_start = self.pos;
@@ -392,7 +393,7 @@ impl<'a> Lexer<'a> {
                 break;
             }
         }
-        let unit_str = std::str::from_utf8(&self.src[unit_start..self.pos]).unwrap_or("");
+        let unit_str = &self.src[unit_start..self.pos];
 
         if unit_str.is_empty() {
             if seen_dot {
@@ -441,9 +442,7 @@ impl<'a> Lexer<'a> {
                 break;
             }
         }
-        let s = std::str::from_utf8(&self.src[id_start..self.pos])
-            .unwrap_or("")
-            .to_string();
+        let s = self.src[id_start..self.pos].to_string();
         let kind = match s.as_str() {
             "board" => TokenKind::KwBoard,
             "import" => TokenKind::KwImport,
