@@ -269,6 +269,8 @@ impl PinCapability {
             Self::IspReset => "isp_reset",
             Self::BootUartTx => "boot_uart_tx",
             Self::BootUartRx => "boot_uart_rx",
+            Self::BootUsbDp => "boot_usb_dp",
+            Self::BootUsbDn => "boot_usb_dn",
             Self::AnalogInput => "analog_input",
             Self::AnalogOutput => "analog_output",
             Self::ClockInput => "clock_input",
