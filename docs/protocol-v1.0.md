@@ -218,7 +218,7 @@ Run the full pipeline. Print diagnostics as a single JSON document on stdout. Ex
 
 ### `synth fix [--dry-run] <input>`
 
-Run validate, collect the top `suggested_fix` per diagnostic, apply in reverse byte order, write the result back to the input file. `--dry-run` prints the patched source to stdout instead. Exit `0` even if patches fail to apply — the workflow is "apply what we can and re-validate."
+Run validate, collect the top `suggested_fix` per diagnostic, apply in reverse byte order, write the result back to the input file. `--dry-run` prints the patched source to stdout instead. A patch is defined against the bytes of the file its diagnostic was raised in, so a patch owned by an imported file is refused, that file is named, and the exit code is `1`; fix it with `synth fix <imported-file>`. Otherwise exit `0` even if a patch fails to apply — the workflow is "apply what we can and re-validate."
 
 ### `synth schema diagnostic`
 

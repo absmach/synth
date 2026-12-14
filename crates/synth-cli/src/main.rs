@@ -7734,21 +7734,27 @@ fn dump_routers(pretty: bool) -> anyhow::Result<u8> {
     Ok(EXIT_SUCCESS)
 }
 
-fn collect_diagnostics(
-    input: &Path,
-    registry_dir: Option<&Path>,
-) -> anyhow::Result<(String, Vec<synth_diagnostics::Diagnostic>)> {
+struct Collected {
+    source: String,
+    file: String,
+    imported_spans: Vec<(String, synth_diagnostics::Span)>,
+    diagnostics: Vec<synth_diagnostics::Diagnostic>,
+}
+
+fn collect_diagnostics(input: &Path, registry_dir: Option<&Path>) -> anyhow::Result<Collected> {
     let source = std::fs::read_to_string(input)
         .map_err(|e| anyhow::anyhow!("could not read {}: {e}", input.display()))?;
     let file = input.to_string_lossy().into_owned();
     let parse = synth_parser::parse(&source, file.clone());
     let mut diagnostics = parse.diagnostics;
+    let mut imported_spans = Vec::new();
     if let Some(ast) = parse.ast.as_ref() {
         let import_root = input
             .parent()
             .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
         let loader = synth_ir::FsImportLoader { root: import_root };
         let resolved = synth_ir::resolve_imports(ast, &loader, &file);
+        imported_spans = resolved.imported_spans;
         diagnostics.extend(resolved.diagnostics);
         if let Some(registry) = load_registry(registry_dir) {
             let lowered = synth_ir::lower(&resolved.program, &registry, &file);
@@ -7758,34 +7764,105 @@ fn collect_diagnostics(
             }
         }
     }
-    Ok((source, diagnostics))
+    Ok(Collected {
+        source,
+        file,
+        imported_spans,
+        diagnostics,
+    })
+}
+
+/// Which file a patch's byte offsets belong to.
+enum PatchOwner<'a> {
+    /// The file `synth fix` was asked to rewrite.
+    ThisFile,
+    /// A known other file (an import, or a diagnostic that named one).
+    Other(&'a str),
+    /// A diagnostic with no location: ownership cannot be proven.
+    Unknown,
+}
+
+/// The file a patch's byte offsets belong to. Patches are total functions on
+/// their own file's bytes (see [`synth_diagnostics::Patch`]); applying an
+/// imported file's patch to the root rewrote `board "main"` into
+/// `board "m}ain"` and reported success (BUG-009).
+fn patch_owner<'a>(
+    d: &'a synth_diagnostics::Diagnostic,
+    p: &synth_diagnostics::Patch,
+    file: &str,
+    imported_spans: &'a [(String, synth_diagnostics::Span)],
+) -> PatchOwner<'a> {
+    let Some(location) = d.location.as_ref() else {
+        return PatchOwner::Unknown;
+    };
+    if location.file != file {
+        return PatchOwner::Other(location.file.as_str());
+    }
+    // Lowering and ERC anchor their diagnostics to the root id even when the
+    // statement came from an import, so the span itself has to name the file.
+    let anchor = diag_patch_anchor_offset(d, p);
+    imported_spans
+        .iter()
+        .find(|(_, span)| span.byte_start <= anchor && anchor <= span.byte_end)
+        .map_or(PatchOwner::ThisFile, |(owner, _)| {
+            PatchOwner::Other(owner.as_str())
+        })
 }
 
 /// Apply every diagnostic's top-confidence patch to `input`. Patches
 /// are applied in reverse byte order so earlier patches do not shift
-/// later byte offsets. Returns exit code 0 on a successful run
-/// regardless of how many patches were applied — agents call this in
-/// a loop until `validate` is clean.
+/// later byte offsets. A patch whose offsets belong to an imported file
+/// is refused and the owning file named: source is never rewritten from
+/// another file's coordinates (BUG-009). A refusal exits non-zero;
+/// otherwise the run exits 0 so agents can loop until `validate` is clean.
 fn fix(input: &Path, registry_dir: Option<&Path>, smt: bool, dry_run: bool) -> anyhow::Result<u8> {
-    let (source, diagnostics) = collect_diagnostics(input, registry_dir)?;
+    let Collected {
+        source,
+        file,
+        imported_spans,
+        diagnostics,
+    } = collect_diagnostics(input, registry_dir)?;
 
-    let mut diag_patches: Vec<(&synth_diagnostics::Diagnostic, synth_diagnostics::Patch)> =
-        diagnostics
-            .iter()
-            .filter_map(|d| {
-                if smt
-                    && let Some(smt_patch) = d
-                        .suggested_fixes
-                        .iter()
-                        .find(|p| matches!(p.kind, synth_diagnostics::PatchKind::SolveSmt { .. }))
-                {
-                    return Some((d, smt_patch.clone()));
-                }
-                d.suggested_fixes.first().cloned().map(|p| (d, p))
-            })
-            .collect();
+    let all_patches: Vec<(&synth_diagnostics::Diagnostic, synth_diagnostics::Patch)> = diagnostics
+        .iter()
+        .filter_map(|d| {
+            if smt
+                && let Some(smt_patch) = d
+                    .suggested_fixes
+                    .iter()
+                    .find(|p| matches!(p.kind, synth_diagnostics::PatchKind::SolveSmt { .. }))
+            {
+                return Some((d, smt_patch.clone()));
+            }
+            d.suggested_fixes.first().cloned().map(|p| (d, p))
+        })
+        .collect();
 
-    if diag_patches.is_empty() {
+    let mut refused: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+    let mut refused_unlocated = 0_usize;
+    let mut diag_patches = Vec::new();
+    for (diag, patch) in all_patches {
+        match patch_owner(diag, &patch, &file, &imported_spans) {
+            PatchOwner::ThisFile => diag_patches.push((diag, patch)),
+            PatchOwner::Other(owner) => *refused.entry(owner).or_default() += 1,
+            PatchOwner::Unknown => refused_unlocated += 1,
+        }
+    }
+    for (owner, count) in &refused {
+        warn!(
+            "synth fix: refusing {count} patch(es) owned by {owner}: those byte offsets address \
+             {owner}, not {file}; run `synth fix` on {owner} instead"
+        );
+    }
+    if refused_unlocated > 0 {
+        warn!(
+            "synth fix: refusing {refused_unlocated} patch(es) whose diagnostic names no file, so \
+             the bytes they edit cannot be identified"
+        );
+    }
+    let refused_total = refused.values().sum::<usize>() + refused_unlocated;
+
+    if diag_patches.is_empty() && refused_total == 0 {
         info!(
             "synth fix: no machine-applicable patches in {} diagnostics",
             diagnostics.len()
@@ -7802,7 +7879,7 @@ fn fix(input: &Path, registry_dir: Option<&Path>, smt: bool, dry_run: bool) -> a
 
     let mut current = source.clone();
     let mut applied = 0_usize;
-    let mut skipped = 0_usize;
+    let mut skipped = refused_total;
     for (_diag, patch) in &diag_patches {
         let res = match &patch.kind {
             synth_diagnostics::PatchKind::SolveSmt { constraint, .. } => {
@@ -7832,7 +7909,7 @@ fn fix(input: &Path, registry_dir: Option<&Path>, smt: bool, dry_run: bool) -> a
 
     info!(
         "synth fix: applied {applied} / {total} patch(es), skipped {skipped}",
-        total = diag_patches.len(),
+        total = diag_patches.len() + refused_total,
     );
 
     if dry_run {
@@ -7841,6 +7918,9 @@ fn fix(input: &Path, registry_dir: Option<&Path>, smt: bool, dry_run: bool) -> a
         std::fs::write(input, &current)
             .map_err(|e| anyhow::anyhow!("could not write {}: {e}", input.display()))?;
         info!("synth fix: wrote {}", input.display());
+    }
+    if refused_total > 0 {
+        return Ok(EXIT_VALIDATION_ERRORS);
     }
     Ok(EXIT_SUCCESS)
 }
