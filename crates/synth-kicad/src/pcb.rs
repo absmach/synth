@@ -4422,7 +4422,7 @@ pub(crate) fn place_footprint_zones(body: &str, at_mm: (f64, f64), angle_deg: f6
             if let [lx, ly] = words[..] {
                 let bx = at_mm.0 + lx * cos + ly * sin;
                 let by = at_mm.1 - lx * sin + ly * cos;
-                out.push_str(&format!("{} {}", format_angle(bx), format_angle(by)));
+                let _ = write!(out, "{} {}", format_angle(bx), format_angle(by));
             } else {
                 out.push_str(&zone[args_start..args_end]);
             }
@@ -5113,7 +5113,10 @@ mod tests {
             (polygon (pts (xy -24 -9.8) (xy 24 -9.8) (xy 24 -30.74))))";
 
         let placed = place_footprint_zones(body, (52.75, 59.99), 0.0);
-        assert!(placed.contains("(xy 28.75 50.19) (xy 76.75 50.19) (xy 76.75 29.25)"), "{placed}");
+        assert!(
+            placed.contains("(xy 28.75 50.19) (xy 76.75 50.19) (xy 76.75 29.25)"),
+            "{placed}"
+        );
         // The footprint's own lines stay relative to it.
         assert!(placed.contains("(start -24 -30.74)"), "{placed}");
 
