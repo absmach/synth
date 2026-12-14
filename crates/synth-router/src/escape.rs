@@ -281,8 +281,23 @@ pub fn grid_arrays(board: &PcbBoard) -> Vec<String> {
             if pitch_nm > mm(DENSE_MAX_PITCH_MM) {
                 return None;
             }
-            let rows = lines(&mut copper.iter().map(|pad| pad.at.y_nm).collect());
-            let columns = lines(&mut copper.iter().map(|pad| pad.at.x_nm).collect());
+            // The lattice is the pads on the package's own pitch. A ball
+            // always has a neighbour one pitch away; a connector's shield
+            // tabs and locating holes have none, and counted with its signal
+            // row they made a USB-C receptacle four columns wide.
+            let on_pitch: Vec<&Pad> = copper
+                .iter()
+                .copied()
+                .filter(|pad| {
+                    copper.iter().any(|other| {
+                        let d = ((pad.at.x_nm - other.at.x_nm) as f64)
+                            .hypot((pad.at.y_nm - other.at.y_nm) as f64);
+                        d >= COINCIDENT_EPS_NM as f64 && d <= (pitch_nm + LINE_EPS_NM) as f64
+                    })
+                })
+                .collect();
+            let rows = lines(&mut on_pitch.iter().map(|pad| pad.at.y_nm).collect());
+            let columns = lines(&mut on_pitch.iter().map(|pad| pad.at.x_nm).collect());
             (rows >= MIN_LINES && columns >= MIN_LINES && !is_quad_perimeter(&copper, LINE_EPS_NM))
                 .then(|| footprint.reference.clone())
         })
@@ -598,12 +613,12 @@ mod tests {
     /// A single row is not a lattice however fine its pitch, so the pitch
     /// alone never makes something a fanout candidate.
     ///
-    /// Note what this does *not* claim. A real USB-C or HDMI receptacle has
-    /// three or more distinct pad rows once mounting and shield pads are
-    /// counted, so it does qualify, and on the Class C board all four of
-    /// J1/J2/U1/U2 are escaped. That is intended: they are dense pad fields,
-    /// and escaping the two connectors measurably cut DRC errors. The
-    /// criterion is "is this a lattice", not "is this a BGA".
+    /// A real USB-C or HDMI receptacle has three or more distinct pad rows
+    /// once its shield tabs and locating holes are counted, and once did
+    /// qualify on them. It no longer does: only pads on the package's own
+    /// pitch make the lattice (see
+    /// `a_connector_with_shield_tabs_is_not_a_grid`), and such a row is
+    /// escaped by the perimeter stage's surface stubs, which need no via.
     #[test]
     fn a_single_row_package_is_not_a_grid_however_fine_its_pitch() {
         let board = board(&row(12, 0.5, 0.23, 1.5, "Connector_USB:USB_C_Receptacle"));
@@ -615,6 +630,79 @@ mod tests {
         assert!(
             grid_arrays(&board).is_empty(),
             "one row of pads is not a lattice, whatever its pitch"
+        );
+    }
+
+    /// A USB-C receptacle as KiCad draws HRO TYPE-C-31-M-12: one row of
+    /// signal pads, four shield tabs on two lines behind it and two
+    /// unnumbered locating holes. Counted with the row, the tabs and holes
+    /// made four columns and many rows, so env_logger's J1 was taken for a
+    /// ball grid and handed to the BGA fan-out, which dropped six vias into
+    /// its pads on a board that does not allow via-in-pad.
+    #[test]
+    fn a_connector_with_shield_tabs_is_not_a_grid() {
+        let mut pads = String::new();
+        // Signal row: the outer power and ground pins are pairs of pads on
+        // one spot, 0.6 mm wide; the inner pins 0.3 mm on a 0.5 mm pitch.
+        let signal: [(&str, f64, f64); 16] = [
+            ("A1", -3.25, 0.6),
+            ("B12", -3.25, 0.6),
+            ("A4", -2.45, 0.6),
+            ("B9", -2.45, 0.6),
+            ("B8", -1.75, 0.3),
+            ("A5", -1.25, 0.3),
+            ("B7", -0.75, 0.3),
+            ("A6", -0.25, 0.3),
+            ("A7", 0.25, 0.3),
+            ("B6", 0.75, 0.3),
+            ("A8", 1.25, 0.3),
+            ("B5", 1.75, 0.3),
+            ("B4", 2.45, 0.6),
+            ("A9", 2.45, 0.6),
+            ("B1", 3.25, 0.6),
+            ("A12", 3.25, 0.6),
+        ];
+        for (index, (number, x, width)) in signal.iter().enumerate() {
+            let net = index + 1;
+            let _ = write!(
+                pads,
+                "    (pad \"{number}\" smd roundrect (at {x:.3} -4.045) (size {width:.2} 1.450)\n      \
+                 (layers \"F.Cu\" \"F.Paste\" \"F.Mask\") (net {net} \"N{net}\"))\n"
+            );
+        }
+        for (x, y, h) in [
+            (-4.32, -3.13, 2.1),
+            (4.32, -3.13, 2.1),
+            (-4.32, 1.05, 1.6),
+            (4.32, 1.05, 1.6),
+        ] {
+            let _ = write!(
+                pads,
+                "    (pad \"SH\" thru_hole oval (at {x:.2} {y:.2}) (size 1.0 {h:.1}) (drill oval 0.6 {:.1})\n      \
+                 (layers \"*.Cu\" \"*.Mask\") (net 90 \"SHIELD\"))\n",
+                h - 0.4
+            );
+        }
+        for x in [-2.89, 2.89] {
+            let _ = write!(
+                pads,
+                "    (pad \"\" np_thru_hole circle (at {x:.2} -2.6) (size 0.65 0.65) (drill 0.65)\n      \
+                 (layers \"*.Cu\" \"*.Mask\"))\n"
+            );
+        }
+        let pcb = format!(
+            "(kicad_pcb\n  (version 20260206)\n  (generator \"synth-eda\")\n  (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal) (44 \"Edge.Cuts\" user))\n  (net 0 \"\")\n  (footprint \"Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12\"\n    (layer \"F.Cu\")\n    (at 20 15)\n    (property \"Reference\" \"J1\" (at 0 -1) (layer \"F.SilkS\"))\n{pads}  )\n  (gr_line (start 0 0) (end 40 0) (layer \"Edge.Cuts\") (width 0.1))\n  (gr_line (start 0 0) (end 0 30) (layer \"Edge.Cuts\") (width 0.1))\n  (gr_line (start 40 0) (end 40 30) (layer \"Edge.Cuts\") (width 0.1))\n  (gr_line (start 0 30) (end 40 30) (layer \"Edge.Cuts\") (width 0.1))\n)"
+        );
+        let board = board(&pcb);
+
+        assert!(
+            grid_arrays(&board).is_empty(),
+            "a row of signal pads with shield tabs behind it is not a lattice"
+        );
+        assert_eq!(
+            fine_pitch_perimeter(&board),
+            vec!["J1".to_string()],
+            "the row is still escaped with surface stubs, which need no via"
         );
     }
 
