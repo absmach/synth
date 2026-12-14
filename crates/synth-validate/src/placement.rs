@@ -4,7 +4,7 @@
 //!
 //! Validates `synth_place::Placement` against `synth_ir::Board`. The
 //! structural checks (bounds, overlap, pin-to-pad distance) are local and
-//! share no logic with `synth-place`; the keepout circles do come from
+//! share no logic with `synth-place`, except the keepout circles, which come from
 //! `synth_place::keepout_circles`, so the verdict agrees with the placer and
 //! the exporter. W-SYNTH-PLACE-003 is not independent
 //! of `synth-place`: the IC/capacitor pairing and each pair's limit come from
