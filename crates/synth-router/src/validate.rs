@@ -58,6 +58,11 @@ pub struct TopologyReport {
     pub missing_pads: Vec<String>,
     /// Pads whose net assignment changed.
     pub renet_pads: Vec<String>,
+    /// Footprints that are no longer their library footprint moved, turned
+    /// or flipped: redrawn pads, a swapped footprint, a mirror on the wrong
+    /// side. One reason per footprint, naming it.
+    #[serde(default)]
+    pub changed_footprints: Vec<String>,
     /// `true` when the board outline survived.
     pub outline_present: bool,
 }
@@ -93,6 +98,7 @@ impl TopologyReport {
                 "pad {pad} changed net between baseline and routed board"
             ));
         }
+        reasons.extend(self.changed_footprints.iter().cloned());
         if !self.outline_present {
             reasons.push("the routed board has no board outline".to_string());
         }
@@ -513,6 +519,7 @@ pub fn compare_topology(baseline: &PcbBoard, routed: &PcbBoard) -> TopologyRepor
         missing_layers,
         missing_pads,
         renet_pads,
+        changed_footprints: crate::footprint_identity::changed_footprints(baseline, routed),
         outline_present: !routed.edge_cuts.is_empty(),
     }
 }

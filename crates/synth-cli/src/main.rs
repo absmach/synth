@@ -652,6 +652,15 @@ enum Command {
         /// Wall-clock budget for the whole external run, in seconds.
         #[arg(long, value_name = "SECS")]
         router_timeout: Option<u64>,
+        /// Judge this finished `.kicad_pcb` instead of routing: a board placed
+        /// and routed outside Synth (by a model, or by hand in KiCad). It
+        /// faces the same checks as a routed board (parts, pads and nets
+        /// against Synth's export of the design, footprints unchanged,
+        /// connectivity from copper, `kicad-cli pcb drc`, signal integrity)
+        /// plus Synth's placement rules read back from the board. No router
+        /// runs.
+        #[arg(long, value_name = "FILE")]
+        board: Option<PathBuf>,
 
         #[arg(long)]
         pretty: bool,
@@ -1619,6 +1628,7 @@ fn main() -> ExitCode {
             krt_allow_via_in_pad,
             krt_fast,
             router_timeout,
+            board,
             pretty,
         } => dump_drc(
             &input,
@@ -1646,6 +1656,7 @@ fn main() -> ExitCode {
                 fine_pitch_advisory,
             )
             .with_timeout(router_timeout),
+            board.as_deref(),
             pretty,
         ),
         Command::Routers { pretty } => dump_routers(pretty),
@@ -5503,18 +5514,19 @@ fn print_signal_integrity(violations: &[synth_drc::Violation]) -> usize {
     blocking
 }
 
-/// Compile, place, export, and route a design through the external router.
+/// Lower a design and export its un-routed board: the baseline a router
+/// routes from, and the reference a finished board is judged against.
 ///
-/// The un-routed export lands in a scratch directory rather than over the
-/// operator's own output tree, so inspecting a route never disturbs a
-/// previous package.
-fn route_design(
+/// With `positions`, the parts are exported where that board has them,
+/// through an imported placement sidecar the placer keeps exactly, instead
+/// of where Synth's placer would put them: the baseline for judging a
+/// finished board needs Synth's footprints and nets, not a layout of its own,
+/// and must not fail because the placer cannot find one.
+fn lower_and_export_baseline(
     input: &Path,
     registry_dir: Option<&Path>,
-    engine: ExternalRouter,
-    options: &RouterOptions,
-    best_of: bool,
-) -> anyhow::Result<(synth_router::RouteReport, Vec<synth_drc::Violation>)> {
+    positions: Option<&synth_router::pcb_read::PcbBoard>,
+) -> anyhow::Result<(synth_ir::Board, synth_kicad::ExportResult)> {
     let (source, file) = read_source(input)?;
     let parse = synth_parser::parse(&source, file.clone());
     write_diagnostics_to_stderr(&parse.diagnostics)?;
@@ -5535,9 +5547,8 @@ fn route_design(
     write_diagnostics_to_stderr(&lowered.diagnostics)?;
     let board = lowered
         .board
-        .as_ref()
         .ok_or_else(|| anyhow::anyhow!("lowering produced no IR; nothing to route"))?;
-    if let Some(mm) = synth_validate::placement_spacing_out_of_range(board) {
+    if let Some(mm) = synth_validate::placement_spacing_out_of_range(&board) {
         anyhow::bail!("placement spacing {mm} mm is outside the supported 1.0 mm to 5.0 mm range");
     }
 
@@ -5553,9 +5564,40 @@ fn route_design(
     // Routing produces its own copper. The imported sidecar must not switch
     // the ground planes off for a board the router is about to route from
     // the netlist.
-    let sidecars = synth_kicad::Sidecars::resolve_baseline_for(input);
-    let result = synth_kicad::export_with_sidecars(board, &out_dir, &sidecars)
+    let mut sidecars = synth_kicad::Sidecars::resolve_baseline_for(input);
+    let mut exported = std::borrow::Cow::Borrowed(&board);
+    if let Some(positions) = positions {
+        std::fs::create_dir_all(&out_dir)?;
+        let path = out_dir.join("finished.positions.placement.layout.toml");
+        synth_kicad::project_import::placement_sidecar_for_board(positions)
+            .save_to_file_sorted(&path)?;
+        sidecars.placement = Some(path);
+        // The finished board's own size is judged against the declared
+        // outline (E-SYNTH-BOARD-006); the baseline only carries footprints
+        // and nets, so it must not refuse a part the outline check would
+        // not fit, such as a module whose antenna keep-out hangs off the
+        // edge by design.
+        exported.to_mut().outline = None;
+    }
+    let result = synth_kicad::export_with_sidecars(&exported, &out_dir, &sidecars)
         .map_err(|e| anyhow::anyhow!("kicad export failed: {e}"))?;
+    Ok((board, result))
+}
+
+/// Compile, place, export, and route a design through the external router.
+///
+/// The un-routed export lands in a scratch directory rather than over the
+/// operator's own output tree, so inspecting a route never disturbs a
+/// previous package.
+fn route_design(
+    input: &Path,
+    registry_dir: Option<&Path>,
+    engine: ExternalRouter,
+    options: &RouterOptions,
+    best_of: bool,
+) -> anyhow::Result<(synth_router::RouteReport, Vec<synth_drc::Violation>)> {
+    let (lowered, result) = lower_and_export_baseline(input, registry_dir, None)?;
+    let board = &lowered;
 
     // The qualification pin outranks the flag, so a recorded run names the
     // engine the corpus used.
@@ -5598,8 +5640,12 @@ fn dump_drc(
     registry_dir: Option<&Path>,
     engine: ExternalRouter,
     options: &RouterOptions,
+    finished_board: Option<&Path>,
     pretty: bool,
 ) -> anyhow::Result<u8> {
+    if let Some(finished_board) = finished_board {
+        return dump_finished_board(input, registry_dir, engine, options, finished_board, pretty);
+    }
     let (report, signal_integrity) = route_design(input, registry_dir, engine, options, false)?;
     print_route_report(&report);
     let si_blocking = print_signal_integrity(&signal_integrity);
@@ -5619,6 +5665,116 @@ fn dump_drc(
     writeln!(&mut out)?;
 
     Ok(if report.is_fabrication_ready() && si_blocking == 0 {
+        EXIT_SUCCESS
+    } else {
+        EXIT_VALIDATION_ERRORS
+    })
+}
+
+/// Judge a finished board a model or a person placed and routed outside
+/// Synth.
+///
+/// Synth exports its own un-routed board of the design as the baseline, and
+/// the finished board takes the routed board's place beside that export's
+/// project and rule files. It then faces exactly the checks a routed board
+/// does (`route_imported`: parts, pads, nets and footprints against the
+/// baseline, connectivity from copper, `kicad-cli pcb drc`), the signal
+/// integrity rules, and Synth's placement rules on its placement read back
+/// from the pads.
+fn dump_finished_board(
+    input: &Path,
+    registry_dir: Option<&Path>,
+    engine: ExternalRouter,
+    options: &RouterOptions,
+    finished_board: &Path,
+    pretty: bool,
+) -> anyhow::Result<u8> {
+    let finished_text = std::fs::read_to_string(finished_board)
+        .map_err(|e| anyhow::anyhow!("cannot read {}: {e}", finished_board.display()))?;
+    let candidate = synth_router::pcb_read::PcbBoard::parse(&finished_text)
+        .map_err(|e| anyhow::anyhow!("cannot read {}: {e}", finished_board.display()))?;
+    let (board, result) = lower_and_export_baseline(input, registry_dir, Some(&candidate))?;
+    let request = build_route_request(&board, &result, engine.into(), options, &[])?;
+    request
+        .preserve_baseline()
+        .map_err(|f| anyhow::anyhow!(f.to_string()))?;
+    std::fs::write(&result.pcb_path, &finished_text)?;
+    let report = synth_router::route_imported(&request);
+    print_route_report(&report);
+
+    let profile = synth_drc::ManufacturerProfile::for_layers(
+        board.manufacturer.as_deref().unwrap_or("jlc-standard"),
+        board.layers,
+    );
+    let signal_integrity = synth_drc_on_routed(&board, &result.pcb_path, &profile);
+    let si_blocking = print_signal_integrity(&signal_integrity);
+
+    let baseline_text = std::fs::read_to_string(request.baseline_path())?;
+    let baseline = synth_router::pcb_read::PcbBoard::parse(&baseline_text)
+        .map_err(|e| anyhow::anyhow!("cannot read Synth's own export: {e}"))?;
+    let (placement_findings, placement_diagnostics, off_quarter) = {
+        let finished = synth_router::readback::finished_placement(&board, &baseline, &candidate);
+        let findings = synth_drc::finished::check_finished_placement(&board, &finished);
+        let file = input.display().to_string();
+        let mut diagnostics =
+            synth_validate::validate_placement(&board, &finished.placement, &file);
+        // Courtyard collisions are E-SYNTH-DRC-008's already; the same
+        // overlap twice is noise to whoever fixes the board.
+        diagnostics.retain(|d| !d.title.starts_with("Courtyard collision"));
+        // A part with a mating face is meant to reach, or hang past, the
+        // edge it opens through; its relation to the edge is the connector
+        // rules' (E-SYNTH-DRC-011, -024, -031), with the overhang its part
+        // data allows. The outline-containment check would refuse a
+        // correctly seated USB receptacle.
+        diagnostics.retain(|d| {
+            d.code != "E-SYNTH-PLACE-002"
+                || !board.components.iter().any(|c| {
+                    d.title.starts_with(&format!("Component `{}`", c.refdes))
+                        && c.part
+                            .as_ref()
+                            .and_then(|p| p.footprint_dimensions.as_ref())
+                            .is_some_and(|dims| dims.mating_face.is_some())
+                })
+        });
+        (findings, diagnostics, finished.off_quarter)
+    };
+    let placement_blocking = print_signal_integrity(&placement_findings);
+    let diagnostic_errors = placement_diagnostics
+        .iter()
+        .filter(|d| d.severity == synth_diagnostics::Severity::Error)
+        .count();
+    write_diagnostics_to_stderr(&placement_diagnostics)?;
+    for (refdes, degrees) in &off_quarter {
+        info!(
+            "{refdes} is turned {degrees:.1} degrees, not a quarter turn; the placement rules \
+             that read orientation did not judge it"
+        );
+    }
+
+    let mut value = serde_json::to_value(&report)?;
+    value["signal_integrity"] = serde_json::json!(signal_integrity);
+    value["placement"] = serde_json::json!(placement_findings);
+    value["placement_diagnostics"] = serde_json::to_value(&placement_diagnostics)?;
+    value["off_quarter_turn"] = serde_json::json!(
+        off_quarter
+            .iter()
+            .map(|(refdes, degrees)| serde_json::json!({"refdes": refdes, "degrees": degrees}))
+            .collect::<Vec<_>>()
+    );
+    let clean = report.is_fabrication_ready()
+        && si_blocking == 0
+        && placement_blocking == 0
+        && diagnostic_errors == 0;
+    value["drc_clean"] = serde_json::json!(clean);
+    let stdout = std::io::stdout();
+    let mut out = stdout.lock();
+    if pretty {
+        serde_json::to_writer_pretty(&mut out, &value)?;
+    } else {
+        serde_json::to_writer(&mut out, &value)?;
+    }
+    writeln!(&mut out)?;
+    Ok(if clean {
         EXIT_SUCCESS
     } else {
         EXIT_VALIDATION_ERRORS

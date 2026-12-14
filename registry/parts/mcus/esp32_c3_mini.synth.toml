@@ -36,6 +36,11 @@ kicad_footprint = "RF_Module:ESP32-C6-MINI-1"
 width_mm = 13.2
 height_mm = 16.6
 courtyard_margin_mm = 0.25
+# The PCB antenna is the module's top end: the KiCad footprint's keep-out
+# zone runs from y = -5.6 to -26 mm, above the pads. That end must reach the
+# board edge. Offset: the body's top edge on F.Fab, at y = -11.0 mm.
+antenna_face = "top"
+antenna_plane_offset_mm = 11.0
 
 # VDD33 3.0-3.6 V (Table 6-2); 350 mA is the 802.11b TX peak (Table 6-4).
 [operating_conditions]
