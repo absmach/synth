@@ -42,6 +42,7 @@ fn pin_with(name: &str, et: ElectricalType, capabilities: Vec<PinCapability>) ->
         capabilities,
         required: false,
         footprint_only: false,
+        internal_pull: None,
         unit: None,
         voltage_max_v: None,
         voltage_min_v: None,
