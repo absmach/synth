@@ -1229,6 +1229,7 @@ mod tests {
             groups: Vec::new(),
             variants: Vec::new(),
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: synth_diagnostics::Span::new(0, 0),
         }
     }
