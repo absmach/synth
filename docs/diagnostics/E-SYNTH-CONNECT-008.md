@@ -42,3 +42,6 @@ pull-up or pull-down), and say so in a comment.
 This rule is a warning, not an error, until the registry can record which
 inputs a datasheet allows to float. Until then a `no_connect` is the only way
 to silence it, and it silences it for every input, so review each one.
+
+An input whose registry pin carries `internal_pull` (`"up"` or `"down"`, from
+the part's datasheet) does not float and is not reported.

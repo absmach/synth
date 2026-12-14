@@ -13,6 +13,8 @@ width_mm = 14.0
 height_mm = 15.0
 courtyard_margin_mm = 0.25
 mating_face = "bottom"
+# A plug or card reaches it from outside the product: it sits on a board edge.
+edge_mount = true
 
 # Reviewed 2026-12-04. Molex 0472192001 product sheet (generated 08/31/2016): 0.5 A maximum per contact,
 # 100 V DC, surface mount, shielded. The sheet has no pin table; the pin order is the standard microSD

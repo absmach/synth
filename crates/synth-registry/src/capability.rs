@@ -181,6 +181,13 @@ pub enum PinCapability {
     IspReset,
     BootUartTx,
     BootUartRx,
+    /// USB D+ / D- of a ROM USB bootloader: the part can be programmed
+    /// over these pins with no other access (ESP32-C3 GPIO19/GPIO18, whose
+    /// USB Serial/JTAG controller esptool resets into download mode). Only
+    /// for a part whose ROM serves USB; a `usb_dp` pin alone does not make
+    /// a part programmable (an STM32F103's USB needs a loaded bootloader).
+    BootUsbDp,
+    BootUsbDn,
 
     // Analog
     AnalogInput,
@@ -230,10 +237,10 @@ impl PinCapability {
                 Some(ElectricalType::Analog)
             }
             PinCapability::ClockInput | PinCapability::ClockOutput => Some(ElectricalType::Clock),
-            PinCapability::DiffPairPositive | PinCapability::UsbDp => {
+            PinCapability::DiffPairPositive | PinCapability::UsbDp | PinCapability::BootUsbDp => {
                 Some(ElectricalType::DifferentialPositive)
             }
-            PinCapability::DiffPairNegative | PinCapability::UsbDn => {
+            PinCapability::DiffPairNegative | PinCapability::UsbDn | PinCapability::BootUsbDn => {
                 Some(ElectricalType::DifferentialNegative)
             }
             PinCapability::RfFeed => Some(ElectricalType::Rf),
@@ -277,6 +284,8 @@ impl PinCapability {
             PinCapability::IspReset => "ISP_RESET",
             PinCapability::BootUartTx => "BOOT_UART_TX",
             PinCapability::BootUartRx => "BOOT_UART_RX",
+            PinCapability::BootUsbDp => "BOOT_USB_DP",
+            PinCapability::BootUsbDn => "BOOT_USB_DN",
             PinCapability::AnalogInput => "ANALOG_IN",
             PinCapability::AnalogOutput => "ANALOG_OUT",
             PinCapability::ClockInput => "CLK_IN",
@@ -406,6 +415,8 @@ mod tests {
         assert_eq!(PinCapability::I2cScl.canonical_name(), "I2C_SCL");
         assert_eq!(PinCapability::SpiMosi.canonical_name(), "SPI_MOSI");
         assert_eq!(PinCapability::UsbDp.canonical_name(), "USB_DP");
+        assert_eq!(PinCapability::BootUsbDp.canonical_name(), "BOOT_USB_DP");
+        assert!(PinCapability::BootUsbDn.compatible_with(ElectricalType::DifferentialNegative));
         assert_eq!(PinCapability::UartTx.canonical_name(), "UART_TX");
         assert_eq!(PinCapability::Swdio.canonical_name(), "SWDIO");
         assert_eq!(PinCapability::Swclk.canonical_name(), "SWCLK");
