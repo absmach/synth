@@ -308,5 +308,8 @@ fn every_part_drawn_as_an_led_is_an_led() {
         .map(|(id, part)| format!("{id} (kind {})", part.kind))
         .collect();
 
-    assert!(mislabelled.is_empty(), "parts drawn as an LED but not of kind led: {mislabelled:?}");
+    assert!(
+        mislabelled.is_empty(),
+        "parts drawn as an LED but not of kind led: {mislabelled:?}"
+    );
 }
