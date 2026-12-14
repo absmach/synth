@@ -174,7 +174,7 @@ pub fn fitness(board: &Board, placement: &Placement) -> PlacementFitness {
 
 /// Roles the support-distance metric binds to their anchor.
 #[must_use]
-fn is_support_role(role: MemberRole) -> bool {
+pub fn is_support_role(role: MemberRole) -> bool {
     matches!(
         role,
         MemberRole::DecouplingCap
@@ -506,8 +506,12 @@ fn area_efficiency(
     })
 }
 
-/// Pad-to-pad limit for one binding.
-fn support_limit(anchor: Option<&Part>, anchor_pin: PinId, role: MemberRole) -> f64 {
+/// Pad-to-pad limit for one binding, in millimetres: the anchor part's
+/// declared `max_distance_mm` for that pin, else 5 mm for a rail or load cap
+/// and 3 mm for a decoupling cap. The layout pack states the same limit the
+/// support-distance check measures.
+#[must_use]
+pub fn support_limit(anchor: Option<&Part>, anchor_pin: PinId, role: MemberRole) -> f64 {
     if let Some(part) = anchor
         && let Some(pin) = part.pins.get(anchor_pin.0 as usize)
         && let Some(rule) = part

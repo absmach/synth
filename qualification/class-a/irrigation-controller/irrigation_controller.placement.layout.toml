@@ -861,3 +861,137 @@ source = "agent"
 priority = "hard"
 dx = 0.0
 dy = 0.0
+
+# Notable-only silkscreen (2026-12-10): hide passive refdes; connectors, ICs, LEDs, fuses keep theirs.
+
+[labels.C_VCAP]
+hide = true
+
+[labels.C_VIN]
+hide = true
+
+[labels.C_BULK]
+hide = true
+
+[labels.C_IN1]
+hide = true
+
+[labels.C_IN2]
+hide = true
+
+[labels.C_BS]
+hide = true
+
+[labels.L1]
+hide = true
+
+[labels.C_OUT1]
+hide = true
+
+[labels.C_OUT2]
+hide = true
+
+[labels.C_VDD1]
+hide = true
+
+[labels.C_VDD2]
+hide = true
+
+[labels.C_X1]
+hide = true
+
+[labels.C_X2]
+hide = true
+
+[labels.R_NRST]
+hide = true
+
+[labels.C_NRST]
+hide = true
+
+[labels.R_G1]
+hide = true
+
+[labels.R_PD1]
+hide = true
+
+[labels.R_G2]
+hide = true
+
+[labels.R_PD2]
+hide = true
+
+[labels.R_S1]
+hide = true
+
+[labels.R_D1]
+hide = true
+
+[labels.R_F1]
+hide = true
+
+[labels.C_F1]
+hide = true
+
+[labels.R_F1B]
+hide = true
+
+[labels.C_F1B]
+hide = true
+
+[labels.R_S2]
+hide = true
+
+[labels.R_D2]
+hide = true
+
+[labels.R_F2]
+hide = true
+
+[labels.C_F2]
+hide = true
+
+[labels.R_F2B]
+hide = true
+
+[labels.C_F2B]
+hide = true
+
+[labels.R_FSUP]
+hide = true
+
+[labels.R_FPU]
+hide = true
+
+[labels.R_FS]
+hide = true
+
+[labels.C_FL]
+hide = true
+
+[labels.C_U4]
+hide = true
+
+[labels.C_U5]
+hide = true
+
+[labels.R_SDA]
+hide = true
+
+[labels.R_SCL]
+hide = true
+
+[labels.R_ILIM]
+hide = true
+
+[labels.C_LS_IN]
+hide = true
+
+[labels.R_PWR]
+hide = true
+
+[labels.R_LV]
+hide = true
+
+[labels.R_12V]
+hide = true

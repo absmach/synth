@@ -462,12 +462,12 @@ pub fn route(request: &RouteRequest) -> Result<Candidate, RouterFailure> {
             "no Python interpreter found; pass --kicad-routing-tools-python",
         )
     })?;
-    let helper = crate::repo_tool(HELPER).ok_or_else(|| {
+    let helper = crate::repo_tool(&request.tools, HELPER).ok_or_else(|| {
         RouterFailure::for_stage(
             RouterEngine::KiCadRoutingTools,
             RouterStage::Capability,
             RouterFailureReason::NotInstalled,
-            format!("{HELPER} was not found in the repository's tools/ directory"),
+            format!("{HELPER} was not found in {}", crate::TOOL_SEARCH),
         )
     })?;
 

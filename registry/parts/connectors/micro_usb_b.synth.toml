@@ -1,8 +1,8 @@
 id = "micro_usb_b"
 kind = "connector"
-description = "Micro-USB Type B receptacle, 5-pin SMD"
-mpn = "MICRO-USB-5P"
-lcsc_pn = "C10418"
+description = "Molex 105017-0001 Micro-USB Type B receptacle, 5-pin SMD"
+mpn = "105017-0001"
+lcsc_pn = "C136000"
 kicad_symbol = "Connector:USB_B_Micro"
 kicad_footprint = "Connector_USB:USB_Micro-B_Molex-105017-0001"
 
@@ -14,6 +14,8 @@ courtyard_margin_mm = 0.25
 # the housing extends forward to y = +3.64, where the plug enters. Read from the
 # footprint, and the same pattern as usb_c_receptacle.
 mating_face = "bottom"
+# A plug or card reaches it from outside the product: it sits on a board edge.
+edge_mount = true
 
 [operating_conditions]
 min_voltage_v = 1.8

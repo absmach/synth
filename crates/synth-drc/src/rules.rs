@@ -83,36 +83,6 @@ fn courtyard_rect(
     ))
 }
 
-/// A footprint's pad copper in board axes: every pad turned and mirrored with
-/// its placement, exactly as `geometry::check_copper_to_component_clearance`
-/// and the exporter place it. Judging the footprint-local offsets reports
-/// copper the fab never sees and hides copper it does (BUG-007).
-fn pad_rects(
-    part: &synth_registry::Part,
-    placement: &synth_place::ComponentPlacement,
-) -> Option<Vec<Rect>> {
-    let pads =
-        synth_layout::kicad_footprint_loader::pads(part.kicad_footprint.as_deref().unwrap_or(""))?;
-    let origin = synth_place::footprint_origin(Some(part), placement);
-    Some(
-        pads.into_iter()
-            .map(|pad| {
-                let (dx, dy) = synth_place::footprint_board_offset(pad.center_mm, placement);
-                let (width, height) = if placement.rotation.swaps_extents() {
-                    (pad.size_mm.1, pad.size_mm.0)
-                } else {
-                    pad.size_mm
-                };
-                Rect::from_center_half_extents(
-                    Point::new(origin.x_nm + dx, origin.y_nm + dy),
-                    mm_to_nm(width) / 2,
-                    mm_to_nm(height) / 2,
-                )
-            })
-            .collect(),
-    )
-}
-
 /// Connector accessibility/orientation. Courtyard legality alone cannot tell
 /// whether a USB-C receptacle can be mated from outside the board.
 #[must_use]
@@ -216,6 +186,64 @@ pub fn check_connector_depth(board: &synth_ir::Board, placement: &Placement) -> 
                 rotation_deg,
             }),
         }
+    })
+    .collect()
+}
+
+/// A part reached from outside the product that is not on a board edge.
+/// The orientation and depth rules only judge a connector already on an
+/// edge; a USB receptacle in the middle of the board passed both. Code:
+/// `E-SYNTH-DRC-031`.
+#[must_use]
+pub fn check_edge_mount(board: &synth_ir::Board, placement: &Placement) -> Vec<Violation> {
+    synth_place::floorplan::edge_mount_issues(board, placement.board_outline, &placement.components)
+        .into_iter()
+        .map(|issue| Violation {
+            code: "E-SYNTH-DRC-031".to_string(),
+            message: format!(
+                "{} is reached from outside the product (a cable, plug or card goes into it), \
+                 but it sits {:.2} mm inside the board; put it on a board edge with its opening \
+                 facing out (it now opens toward the {:?} edge)",
+                issue.refdes,
+                nm_to_mm(issue.inset_nm),
+                issue.facing,
+            ),
+            witness: Vec::new(),
+            nets: Vec::new(),
+            components: vec![issue.refdes],
+            pos_mm: None,
+            suggested_override: None,
+        })
+        .collect()
+}
+
+/// A module whose antenna end does not reach the board edge it faces, so
+/// the board's copper sits in the antenna's near field. Code:
+/// `E-SYNTH-DRC-032`.
+#[must_use]
+pub fn check_antenna_edge(board: &synth_ir::Board, placement: &Placement) -> Vec<Violation> {
+    synth_place::floorplan::antenna_edge_issues(
+        board,
+        placement.board_outline,
+        &placement.components,
+    )
+    .into_iter()
+    .map(|issue| Violation {
+        code: "E-SYNTH-DRC-032".to_string(),
+        message: format!(
+            "{}'s antenna end sits {:.2} mm inside the {:?} board edge it faces; the antenna \
+                 must reach the edge (within {:.2} mm) or hang past it, or the board's copper \
+                 detunes it",
+            issue.refdes,
+            nm_to_mm(issue.recess_nm),
+            issue.facing,
+            synth_place::floorplan::ANTENNA_RECESS_TOLERANCE_MM,
+        ),
+        witness: Vec::new(),
+        nets: Vec::new(),
+        components: vec![issue.refdes],
+        pos_mm: None,
+        suggested_override: None,
     })
     .collect()
 }
@@ -594,14 +622,45 @@ pub fn check_courtyard_overlap(board: &synth_ir::Board, placement: &Placement) -
                     }),
                 });
             } else {
-                // Pad clearance check: a pad of component i must not touch a pad
-                // of component j. Both sets are placed before they are compared,
-                // so a rotated or bottom-side part is judged by its real copper.
-                let pads_i = pad_rects(part_i, cp_i);
-                let pads_j = pad_rects(part_j, cp_j);
-                if let (Some(pads_i), Some(pads_j)) = (pads_i, pads_j) {
-                    'pad_check: for p_rect_i in &pads_i {
-                        for p_rect_j in &pads_j {
+                // Pad clearance check: pads are footprint-local, so they are
+                // measured from the footprint origin through the placement's
+                // rotation (and layer), as `underpad_pads` does. Adding the
+                // raw offsets to the courtyard-bbox centre invents overlaps
+                // for every part turned a quarter round.
+                let pad_rects =
+                    |part: &synth_registry::Part, cp: &synth_place::ComponentPlacement| {
+                        let origin = synth_place::footprint_origin(Some(part), cp);
+                        synth_layout::kicad_footprint_loader::pads(
+                            part.kicad_footprint.as_deref().unwrap_or(""),
+                        )
+                        .map(|pads| {
+                            pads.iter()
+                                .map(|pad| {
+                                    let (dx, dy) =
+                                        synth_place::footprint_board_offset(pad.center_mm, cp);
+                                    let (w, h) = match cp.rotation {
+                                        Rotation::Zero | Rotation::OneEighty => pad.size_mm,
+                                        Rotation::Ninety | Rotation::TwoSeventy => {
+                                            (pad.size_mm.1, pad.size_mm.0)
+                                        }
+                                    };
+                                    synth_geometry::Rect::from_center_half_extents(
+                                        synth_geometry::Point::new(
+                                            origin.x_nm + dx,
+                                            origin.y_nm + dy,
+                                        ),
+                                        synth_geometry::mm_to_nm(w) / 2,
+                                        synth_geometry::mm_to_nm(h) / 2,
+                                    )
+                                })
+                                .collect::<Vec<_>>()
+                        })
+                    };
+                if let (Some(rects_i), Some(rects_j)) =
+                    (pad_rects(part_i, cp_i), pad_rects(part_j, cp_j))
+                {
+                    'pad_check: for p_rect_i in &rects_i {
+                        for p_rect_j in &rects_j {
                             if p_rect_i.intersects(p_rect_j) {
                                 violations.push(Violation {
                                     code: "E-SYNTH-DRC-008".to_string(),

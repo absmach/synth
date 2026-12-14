@@ -6,11 +6,12 @@ board "protected_power_entry" {
   layers 2
   manufacturer "jlcpcb"
   revision "A"
+  company "Synth QualiBoard"
 
-  netclass "PWR12" { trace_width 0.6mm clearance 0.25mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
-  netclass "SWNODE" { trace_width 0.6mm clearance 0.25mm via_diameter 0.6mm via_drill 0.2mm }
-  netclass "PWR5"  { trace_width 0.6mm clearance 0.25mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
-  netclass "PWR3"  { trace_width 0.5mm clearance 0.25mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow }
+  netclass "PWR12" { trace_width 0.6mm clearance 0.3mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow current 1.6A voltage 12v }
+  netclass "SWNODE" { trace_width 0.6mm clearance 0.3mm via_diameter 0.6mm via_drill 0.2mm current 1.6A voltage 12v }
+  netclass "PWR5"  { trace_width 0.6mm clearance 0.25mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow current 1.5A voltage 5v }
+  netclass "PWR3"  { trace_width 0.5mm clearance 0.25mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow voltage 3.3v }
   netclass "PGND"  { trace_width 0.8mm clearance 0.25mm via_diameter 0.6mm via_drill 0.2mm }
   netclass "SIG"   { trace_width 0.25mm clearance 0.2mm via_diameter 0.6mm via_drill 0.2mm }
   netclass "Default" { via_diameter 0.6mm via_drill 0.2mm }
@@ -36,19 +37,19 @@ board "protected_power_entry" {
   group "5V BUCK" color "#0072b2" {
     component U1: regulator "mp2307_buck_ep"
     component L1: inductor "l_power_10uh_6045" { placement_hint { near: "U1.sw" priority: hard } }
-    component C2: capacitor "c_generic_1206" value "10uF 25V" { placement_hint { near: "U1.in" priority: hard } }
-    component C3: capacitor "c_generic_1206" value "10uF 25V" { placement_hint { near: "U1.in" priority: hard } }
-    component C4: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U1.in" priority: hard } }
-    component C5: capacitor "c_generic_0603" value "10nF" { placement_hint { near: "U1.bs" priority: hard } }
-    component C6: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U1.ss" priority: hard } }
+    component C2: capacitor "c_generic_1206" value "10uF 25V" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.in" priority: hard } }
+    component C3: capacitor "c_generic_1206" value "10uF 25V" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.in" priority: hard } }
+    component C4: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.in" priority: hard } }
+    component C5: capacitor "c_generic_0603" value "10nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.bs" priority: hard } }
+    component C6: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.ss" priority: hard } }
     component R2: resistor "r_generic_0603" value "10k"
-    component C7: capacitor "c_generic_0603" value "2.2nF"
-    component R3: resistor "r_generic_0603" value "44.2k" { placement_hint { near: "U1.fb" priority: hard } }
-    component R4: resistor "r_generic_0603" value "10k"
-    component R5: resistor "r_generic_0603" value "100k" { placement_hint { near: "U1.en" priority: hard } }
-    component R6: resistor "r_generic_0603" value "33k"
-    component C8: capacitor "c_generic_1206" value "22uF 10V" { placement_hint { near: "L1.p2" priority: hard } }
-    component C9: capacitor "c_generic_1206" value "22uF 10V" { placement_hint { near: "L1.p2" priority: hard } }
+    component C7: capacitor "c_generic_0603" value "2.2nF" dielectric "X7R" voltage "25V"
+    component R3: resistor "r_generic_0603" value "44.2k" tolerance "1%" { placement_hint { near: "U1.fb" priority: hard } }
+    component R4: resistor "r_generic_0603" value "10k" tolerance "1%"
+    component R5: resistor "r_generic_0603" value "100k" tolerance "1%" { placement_hint { near: "U1.en" priority: hard } }
+    component R6: resistor "r_generic_0603" value "33k" tolerance "1%"
+    component C8: capacitor "c_generic_1206" value "22uF 10V" dielectric "X7R" voltage "10V" { placement_hint { near: "L1.p2" priority: hard } }
+    component C9: capacitor "c_generic_1206" value "22uF 10V" dielectric "X7R" voltage "10V" { placement_hint { near: "L1.p2" priority: hard } }
     component C10: capacitor "c_electrolytic_100uf" value "100uF 25V" { placement_hint { near: "L1.p2" priority: hard } }
     notes "" {
       "FB divider: 0.925 V x (1 + 44.2k/10k) = 5.01 V (0.925 V reference from the MP2307 datasheet)."
@@ -60,17 +61,17 @@ board "protected_power_entry" {
 
   group "LOAD SWITCH AND 3V3" color "#0a7d4a" {
     component U3: regulator "tps22918_sot23_6"
-    component C12: capacitor "c_generic_1206" value "10uF 10V" { placement_hint { near: "U3.vin" priority: hard } }
-    component C13: capacitor "c_generic_0603" value "2.2nF" { placement_hint { near: "U3.ct" priority: hard } }
-    component C14: capacitor "c_generic_1206" value "22uF 10V" { placement_hint { near: "U3.vout" priority: hard } }
+    component C12: capacitor "c_generic_1206" value "10uF 10V" dielectric "X7R" voltage "10V" { placement_hint { near: "U3.vin" priority: hard } }
+    component C13: capacitor "c_generic_0603" value "2.2nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U3.ct" priority: hard } }
+    component C14: capacitor "c_generic_1206" value "22uF 10V" dielectric "X7R" voltage "10V" { placement_hint { near: "U3.vout" priority: hard } }
     component R7: resistor "r_generic_0603" value "100k"
     component R8: resistor "r_generic_0603" value "1k"
     component D10: diode "d_zener_5v1"
     component U2: regulator "ams1117_3v3" value "AMS1117-3.3"
-    component C15: capacitor "c_generic_1206" value "10uF 10V" { placement_hint { near: "U2.vin" priority: hard } }
-    component C16: capacitor "c_generic_1206" value "10uF 10V" { placement_hint { near: "U2.vout" priority: hard } }
+    component C15: capacitor "c_generic_1206" value "10uF 10V" dielectric "X7R" voltage "10V" { placement_hint { near: "U2.vin" priority: hard } }
+    component C16: capacitor "c_generic_1206" value "10uF 10V" dielectric "X7R" voltage "10V" { placement_hint { near: "U2.vout" priority: hard } }
     component C17: capacitor "c_electrolytic_100uf" value "100uF 25V" { placement_hint { near: "U2.vout" priority: hard } }
-    component C18: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U2.vout" priority: hard } }
+    component C18: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U2.vout" priority: hard } }
     notes "" {
       "LOAD_EN default is OFF (R7 pull-down). High (above 1.0 V) turns +5V_SW on."
       "AMS1117 thermal: the supported load is 0.35 A. (5 - 3.3) V x 0.35 A = 0.60 W; at 90 C/W (AMS datasheet, SOT-223) the junction rises 54 C, so 0.35 A holds to 71 C ambient (125 C limit); the load limit is (125 C - ambient) / (90 C/W x 1.7 V): 0.36 A at 70 C."
@@ -94,17 +95,17 @@ board "protected_power_entry" {
     component R10: resistor "r_generic_0603" value "10k"
     component R11: resistor "r_generic_0603" value "2k"
     component R12: resistor "r_generic_0603" value "1k"
-    component C19: capacitor "c_generic_0603" value "100nF"
+    component C19: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "25V"
     component D11: diode "bzt52c3v3"
     component R13: resistor "r_generic_0603" value "10k"
     component R14: resistor "r_generic_0603" value "10k"
     component R15: resistor "r_generic_0603" value "1k"
-    component C20: capacitor "c_generic_0603" value "100nF"
+    component C20: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "25V"
     component D12: diode "bzt52c3v3"
     component R16: resistor "r_generic_0603" value "10k"
     component R17: resistor "r_generic_0603" value "10k"
-    component R18: resistor "r_generic_0603" value "1k" { placement_hint { near: "J2.p7" priority: hard } }
-    component C21: capacitor "c_generic_0603" value "100nF"
+    component R18: resistor "r_generic_0603" value "1k" tolerance "5%" { placement_hint { near: "J2.p7" priority: hard } }
+    component C21: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "25V"
     component D13: diode "bzt52c3v3"
     notes "" {
       "J2: 1 +3V3_REF, 2 GND, 3 LOAD_EN, 4 GND, 5 SENSE_12V, 6 SENSE_5V, 7 SENSE_3V3, 8 GND."
