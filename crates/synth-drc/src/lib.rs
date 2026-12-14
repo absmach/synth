@@ -63,6 +63,7 @@ pub mod assembly;
 pub mod copper;
 pub mod dfm;
 mod emc;
+pub mod finished;
 mod geometry;
 pub mod kicad_cli;
 pub mod pcb_read;
@@ -321,6 +322,8 @@ fn evaluate(
     violations.extend(rules::check_courtyard_overlap(board, placement));
     violations.extend(rules::check_connector_orientation(board, placement));
     violations.extend(rules::check_connector_depth(board, placement));
+    violations.extend(rules::check_edge_mount(board, placement));
+    violations.extend(rules::check_antenna_edge(board, placement));
     violations.extend(rules::check_silkscreen_overlap(board, placement));
     violations.extend(rules::check_soldermask_sliver(routing, profile));
     violations.extend(geometry::check_copper_to_component_clearance(
