@@ -38,6 +38,14 @@ pub struct ParseResult {
 /// The values `edge_rate` accepts inside a netclass.
 const EDGE_RATES: [&str; 3] = ["slow", "medium", "fast"];
 
+/// Maximum number of nested `group`, `sheet` and `module` bodies.
+///
+/// Each body is one native stack frame of the recursive descent. A deeper
+/// design gets `E-SYNTH-PARSE-049` and its body is skipped iteratively,
+/// so no input can overflow the parser's stack (BUG-013). Real designs
+/// nest a handful of levels; 64 leaves room for machine-generated source.
+pub const MAX_NESTED_BLOCKS: usize = 64;
+
 impl std::fmt::Debug for ParseResult {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ParseResult")
@@ -63,6 +71,7 @@ pub fn parse(tokens: Vec<Token>, file: String) -> ParseResult {
         file,
         diagnostics: Vec::new(),
         module_depth: 0,
+        block_depth: 0,
     };
     p.surface_lexer_errors();
     let ast = p.parse_program();
@@ -82,6 +91,9 @@ struct Parser {
     /// at board level a bare identifier stays the `E-SYNTH-PARSE-007`
     /// error it has always been.
     module_depth: usize,
+    /// Nesting depth of `group` / `sheet` / `module` bodies, capped at
+    /// [`MAX_NESTED_BLOCKS`] so recursive descent cannot overflow the stack.
+    block_depth: usize,
 }
 
 impl Parser {
@@ -1817,6 +1829,16 @@ impl Parser {
         }
         self.bump();
 
+        if !self.enter_block(start, "group") {
+            let end = self.last_offset();
+            return Some(GroupStmt {
+                name,
+                attrs,
+                statements: Vec::new(),
+                span: Span::new(start, end),
+            });
+        }
+
         let mut statements = Vec::new();
         loop {
             self.skip_error_tokens();
@@ -1831,6 +1853,8 @@ impl Parser {
                 }
             }
         }
+
+        self.block_depth -= 1;
 
         if matches!(self.peek_kind(), TokenKind::RBrace) {
             self.bump();
@@ -2287,6 +2311,15 @@ impl Parser {
         }
         self.bump();
 
+        if !self.enter_block(start, "sheet") {
+            let end = self.last_offset();
+            return Some(SheetStmt {
+                name,
+                statements: Vec::new(),
+                span: Span::new(start, end),
+            });
+        }
+
         let mut statements = Vec::new();
         loop {
             self.skip_error_tokens();
@@ -2301,6 +2334,8 @@ impl Parser {
                 }
             }
         }
+
+        self.block_depth -= 1;
 
         if matches!(self.peek_kind(), TokenKind::RBrace) {
             self.bump();
@@ -2602,6 +2637,16 @@ impl Parser {
             return None;
         }
         self.bump();
+        if !self.enter_block(start, "module") {
+            let end = self.last_offset();
+            return Some(ModuleDeclStmt {
+                name,
+                ports,
+                params: Vec::new(),
+                statements: Vec::new(),
+                span: Span::new(start, end),
+            });
+        }
         self.module_depth += 1;
         let mut params = Vec::new();
         let mut statements = Vec::new();
@@ -2624,6 +2669,7 @@ impl Parser {
             }
         }
         self.module_depth -= 1;
+        self.block_depth -= 1;
         if matches!(self.peek_kind(), TokenKind::RBrace) {
             self.bump();
         } else {
@@ -3197,6 +3243,52 @@ impl Parser {
                 }
             }
         }
+    }
+
+    /// Enter the body of a `group`, `sheet` or `module` whose `{` was just
+    /// consumed. Returns `false` when that body would exceed
+    /// [`MAX_NESTED_BLOCKS`]: `E-SYNTH-PARSE-049` is emitted and the body is
+    /// skipped iteratively, so the caller yields a block with no statements
+    /// instead of one stack frame per level.
+    fn enter_block(&mut self, start: u32, kind: &str) -> bool {
+        if self.block_depth >= MAX_NESTED_BLOCKS {
+            let end = self.skip_block_body();
+            let expected =
+                format!("at most {MAX_NESTED_BLOCKS} nested `group`, `sheet` or `module` blocks");
+            self.emit(
+                Span::new(start, end),
+                "E-SYNTH-PARSE-049",
+                "nesting depth limit exceeded",
+                &expected,
+                format!("a `{kind}` nested {} levels deep", self.block_depth + 1),
+                None,
+            );
+            return false;
+        }
+        self.block_depth += 1;
+        true
+    }
+
+    /// Consume tokens through the `}` closing the block whose `{` was just
+    /// consumed, without recursing. Returns that `}`'s byte end.
+    fn skip_block_body(&mut self) -> u32 {
+        let mut depth = 0usize;
+        while !self.at_eof() {
+            let opens = matches!(self.peek_kind(), TokenKind::LBrace);
+            let closes = matches!(self.peek_kind(), TokenKind::RBrace);
+            if closes && depth == 0 {
+                let end = self.peek().span.byte_end;
+                self.bump();
+                return end;
+            }
+            if opens {
+                depth += 1;
+            } else if closes {
+                depth -= 1;
+            }
+            self.bump();
+        }
+        self.last_offset()
     }
 
     fn last_offset(&self) -> u32 {
@@ -4458,6 +4550,70 @@ mod tests {
             "{:?}",
             g.attrs
         );
+    }
+
+    /// BUG-013: 4000 nested groups used to abort the process with a stack
+    /// overflow. The parser stops at the documented nesting limit instead.
+    #[test]
+    fn deeply_nested_groups_are_a_diagnostic_not_a_stack_overflow() {
+        let n = 4000;
+        let src = format!(
+            "board \"deep\" {{\n{}layers 2\n{}}}\n",
+            "group \"g\" {\n".repeat(n),
+            "}\n".repeat(n)
+        );
+        let res = parse(lex(&src), "deep.synth".into());
+        let codes: Vec<&str> = res.diagnostics.iter().map(|d| d.code.as_str()).collect();
+        assert_eq!(codes, ["E-SYNTH-PARSE-049"], "{:?}", res.diagnostics);
+        let found = res.diagnostics[0].found.as_deref().unwrap_or_default();
+        let expected = res.diagnostics[0].expected.as_deref().unwrap_or_default();
+        assert!(
+            found.contains(&(MAX_NESTED_BLOCKS + 1).to_string()),
+            "found must name the depth: {found}"
+        );
+        assert!(
+            expected.contains(&MAX_NESTED_BLOCKS.to_string()),
+            "expected must name the limit: {expected}"
+        );
+        assert!(res.ast.is_some(), "the rest of the design still parses");
+    }
+
+    #[test]
+    fn nested_groups_at_the_limit_parse_clean() {
+        let n = MAX_NESTED_BLOCKS;
+        let src = format!(
+            "board \"deep\" {{\n{}layers 2\n{}}}\n",
+            "group \"g\" {\n".repeat(n),
+            "}\n".repeat(n)
+        );
+        let res = parse(lex(&src), "deep.synth".into());
+        assert!(res.diagnostics.is_empty(), "{:?}", res.diagnostics);
+        let ast = res.ast.unwrap();
+        let mut stmt = &ast.board.statements[0];
+        for _ in 0..n {
+            let StatementAst::Group(g) = stmt else {
+                panic!("expected a group at every level");
+            };
+            assert_eq!(g.statements.len(), 1);
+            stmt = &g.statements[0];
+        }
+        assert!(matches!(stmt, StatementAst::Layers(_)));
+    }
+
+    #[test]
+    fn nested_sheets_and_modules_hit_the_same_limit() {
+        let n = MAX_NESTED_BLOCKS + 1;
+        let src = format!(
+            "board \"deep\" {{\n{}layers 2\n{}{}layers 2\n{}}}\n",
+            "sheet \"s\" {\n".repeat(n),
+            "}\n".repeat(n),
+            "module \"m\" (a: in) {\n".repeat(n),
+            "}\n".repeat(n)
+        );
+        let res = parse(lex(&src), "deep.synth".into());
+        let codes: Vec<&str> = res.diagnostics.iter().map(|d| d.code.as_str()).collect();
+        assert_eq!(codes, ["E-SYNTH-PARSE-049"; 2], "{:?}", res.diagnostics);
+        assert!(res.ast.is_some());
     }
 
     #[test]
