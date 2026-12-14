@@ -1033,8 +1033,8 @@ fn xy_after(text: &str, key: &str) -> Option<(f64, f64)> {
     Some((x, y))
 }
 
-/// Synthesize a fallback pad layout for a registry part that has no
-/// bundled KiCad footprint (`kicad_footprint` is `None`).
+/// Synthesize a preview pad layout when the part's KiCad footprint
+/// is absent or its library is unavailable.
 ///
 /// This is the geometry the exporter emits when it can't reference a
 /// real `.kicad_mod` (e.g. a brand-new module like the ESP32-C61-MINI-1
@@ -1047,8 +1047,8 @@ fn xy_after(text: &str, key: &str) -> Option<(f64, f64)> {
 /// Pads are laid out in two columns (left/right) straddling the part's
 /// `footprint_dimensions` rectangle, one pad per IR pin, named by the
 /// pin's `number` so the net assignment lookup matches the schematic.
-/// The pitch is derived from the body height so every pin fits with a
-/// safe gap (no solder-mask bridge between adjacent pads).
+/// Fit copper inside the body and leave space between pads. Only an
+/// actual footprint can establish the package land pattern.
 pub fn synth_part_pads(part: &synth_registry::Part) -> Option<Vec<Pad>> {
     if part.pins.is_empty() {
         return None;
@@ -1060,9 +1060,15 @@ pub fn synth_part_pads(part: &synth_registry::Part) -> Option<Vec<Pad>> {
     let n = part.pins.len();
     let left = n.div_ceil(2);
     let right = n - left;
-    let pad_w = 0.6_f64;
-    let pad_h = 0.45_f64;
-    let inset = (w_mm / 2.0).min(0.9_f64);
+    // Keep the usual 0.6 x 0.45 mm pads wherever they fit. In narrow
+    // packages the old fixed inset put both columns at the origin.
+    let gap = 0.2_f64.min(w_mm / 3.0);
+    let (pad_w, offset) = if right == 0 {
+        (0.6_f64.min(w_mm), (w_mm / 2.0 - 0.9).max(0.0))
+    } else {
+        let width = 0.6_f64.min((w_mm - gap) / 2.0);
+        (width, (w_mm / 2.0 - 0.9).max(f64::midpoint(width, gap)))
+    };
     let pitch_l = if left > 1 {
         h_mm / (left as f64 + 1.0)
     } else {
@@ -1073,6 +1079,13 @@ pub fn synth_part_pads(part: &synth_registry::Part) -> Option<Vec<Pad>> {
     } else {
         0.0
     };
+    // The longer column has the tightest pitch. Reserve up to 0.2 mm
+    // between rows, leaving at least half the pitch for copper.
+    let pad_h = if left > 1 {
+        0.45_f64.min(pitch_l - 0.2_f64.min(pitch_l / 2.0))
+    } else {
+        0.45_f64.min(h_mm)
+    };
     let mut pads = Vec::with_capacity(n);
     for (i, pin) in part.pins.iter().enumerate() {
         let (x, y) = if i < left {
@@ -1081,7 +1094,7 @@ pub fn synth_part_pads(part: &synth_registry::Part) -> Option<Vec<Pad>> {
             } else {
                 0.0
             };
-            (-(w_mm / 2.0 - inset), y)
+            (-offset, y)
         } else {
             let j = i - left;
             let y = if right > 1 {
@@ -1089,7 +1102,7 @@ pub fn synth_part_pads(part: &synth_registry::Part) -> Option<Vec<Pad>> {
             } else {
                 0.0
             };
-            (w_mm / 2.0 - inset, y)
+            (offset, y)
         };
         pads.push(Pad {
             number: pin.number.0.clone(),
@@ -1119,6 +1132,53 @@ fn default_synth_dims(pin_count: usize) -> (f64, f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fallback_pads_stay_separate_on_dense_and_narrow_bodies() {
+        // The env_logger MCU and sensor, a narrow passive, and an odd pin count.
+        for (width, height, count) in [(9.8, 9.8, 48), (2.5, 2.5, 8), (1.0, 0.5, 2), (3.0, 1.8, 7)]
+        {
+            use std::fmt::Write as _;
+            let mut source = format!(
+                r#"id = "test_ic"
+kind = "ic"
+[footprint_dimensions]
+width_mm = {width}
+height_mm = {height}
+"#
+            );
+            for i in 1..=count {
+                writeln!(
+                    source,
+                    r#"[[pins]]
+name = "p{i}"
+number = "{i}"
+electrical_type = "passive""#
+                )
+                .unwrap();
+            }
+            let registry =
+                synth_registry::load_from_strs(&[("test_ic.synth.toml", &source)]).unwrap();
+            let pads = synth_part_pads(registry.lookup("test_ic").unwrap()).unwrap();
+            assert_eq!(pads.len(), count);
+            for (i, pad) in pads.iter().enumerate() {
+                let (x, y) = pad.center_mm;
+                let (w, h) = pad.size_mm;
+                assert_eq!(pad.number, (i + 1).to_string());
+                assert!(w > 0.0 && h > 0.0);
+                assert!(x.abs() + w / 2.0 <= width / 2.0 + 1e-9);
+                assert!(y.abs() + h / 2.0 <= height / 2.0 + 1e-9);
+                for other in &pads[..i] {
+                    let dx = (x - other.center_mm.0).abs() - f64::midpoint(w, other.size_mm.0);
+                    let dy = (y - other.center_mm.1).abs() - f64::midpoint(h, other.size_mm.1);
+                    assert!(
+                        dx.max(dy) >= 0.15,
+                        "{width} x {height}, {count} pins: {pad:?} and {other:?}"
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn courtyard_bbox_from_fp_rect() {
