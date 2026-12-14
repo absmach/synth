@@ -216,9 +216,11 @@ pub fn check_min_trace_width(routing: &Routing, profile: &ManufacturerProfile) -
         .collect()
 }
 
-/// Minimum copper-to-copper clearance — no two segments on
-/// the same layer belonging to *different* nets may lie closer
-/// than the profile's clearance. Code: `E-SYNTH-DRC-002`.
+/// Minimum copper-to-copper clearance — no two pieces of copper on a shared
+/// layer belonging to *different* nets may lie closer than the profile's
+/// clearance. A trace is its swept rectangle; a via is its annular pad, which
+/// is copper on every layer the barrel passes through. Code:
+/// `E-SYNTH-DRC-002`.
 ///
 /// Slice 1A uses an O(n²) pairwise check via the segment
 /// bounding boxes inflated by half the clearance plus half
@@ -280,7 +282,78 @@ pub fn check_min_copper_clearance(
             local
         })
         .collect();
+    violations.extend(via_clearance_violations(routing, clearance));
     violations.sort_by(|a, b| a.message.cmp(&b.message).then(a.code.cmp(&b.code)));
+    violations
+}
+
+/// The via half of [`check_min_copper_clearance`]: a via's annular pad keeps
+/// the same clearance from a foreign trace, and from a foreign via, that two
+/// traces keep from each other. The distance model matches
+/// `check_min_drill_to_copper` with the pad radius in place of the drill
+/// radius: Manhattan, so exact for the axis-aligned geometry the router emits
+/// and a safe overestimate at a diagonal approach.
+fn via_clearance_violations(routing: &Routing, clearance: i64) -> Vec<Violation> {
+    let mut violations = Vec::new();
+    for (i, v) in routing.vias.iter().enumerate() {
+        let pad_r = v.pad_diameter_nm / 2;
+        for s in &routing.segments {
+            if s.net == v.net {
+                continue;
+            }
+            let edge_dist = manhattan(closest_point_on_segment(s.start, s.end, v.at), v.at)
+                - pad_r
+                - s.width_nm / 2;
+            if edge_dist < clearance {
+                violations.push(Violation {
+                    code: "E-SYNTH-DRC-002".to_string(),
+                    message: format!(
+                        "net {} via at ({:.2}, {:.2}) mm is {:.3} mm from a net {} trace \
+                         (< {:.3} mm required)",
+                        v.net.0,
+                        nm_to_mm(v.at.x_nm),
+                        nm_to_mm(v.at.y_nm),
+                        nm_to_mm(edge_dist),
+                        s.net.0,
+                        nm_to_mm(clearance),
+                    ),
+                    witness: vec![v.at, s.start, s.end],
+                    nets: vec![v.net, s.net],
+                    components: Vec::new(),
+                    pos_mm: Some((nm_to_mm(v.at.x_nm), nm_to_mm(v.at.y_nm))),
+                    suggested_override: None,
+                });
+            }
+        }
+        for w in &routing.vias[(i + 1)..] {
+            if w.net == v.net {
+                continue;
+            }
+            let edge_dist = manhattan(v.at, w.at) - pad_r - w.pad_diameter_nm / 2;
+            if edge_dist < clearance {
+                violations.push(Violation {
+                    code: "E-SYNTH-DRC-002".to_string(),
+                    message: format!(
+                        "nets {} and {} vias at ({:.2}, {:.2}) and ({:.2}, {:.2}) mm \
+                         are {:.3} mm apart (< {:.3} mm required)",
+                        v.net.0,
+                        w.net.0,
+                        nm_to_mm(v.at.x_nm),
+                        nm_to_mm(v.at.y_nm),
+                        nm_to_mm(w.at.x_nm),
+                        nm_to_mm(w.at.y_nm),
+                        nm_to_mm(edge_dist),
+                        nm_to_mm(clearance),
+                    ),
+                    witness: vec![v.at, w.at],
+                    nets: vec![v.net, w.net],
+                    components: Vec::new(),
+                    pos_mm: Some((nm_to_mm(v.at.x_nm), nm_to_mm(v.at.y_nm))),
+                    suggested_override: None,
+                });
+            }
+        }
+    }
     violations
 }
 
