@@ -8246,6 +8246,7 @@ fn fix(input: &Path, registry_dir: Option<&Path>, smt: bool, dry_run: bool) -> a
     // Reverse byte order so applying earlier patches doesn't shift
     // later byte offsets.
     diag_patches.sort_by_key(|(d, p)| std::cmp::Reverse(diag_patch_anchor_offset(d, p)));
+    synth_diagnostics::rename_colliding_parts(&source, diag_patches.iter_mut().map(|(_, p)| p));
 
     let mut current = source.clone();
     let mut applied = 0_usize;

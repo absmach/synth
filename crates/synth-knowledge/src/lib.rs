@@ -348,7 +348,11 @@ fn check_switch_pullup(
                 peer.refdes,
                 peer_pin_name(board, peer, &wiper_net),
             ),
-            suggested_fix: pullup_patch(board, sw, wiper_idx, &wiper_net, peer),
+            suggested_fix: if debounce_carries_pullup(board, sw, wiper_idx, &wiper_net, peer) {
+                None
+            } else {
+                pullup_patch(board, sw, wiper_idx, &wiper_net, peer)
+            },
         });
     }
 }
@@ -862,6 +866,32 @@ fn next_two_free_refdes(board: &Board, a: &str, b: &str) -> (String, String) {
 /// capacitor onto the signal node. Works for switch-to-ground
 /// (pull-up form) and switch-to-supply (pull-down form); unknown
 /// references (SPDT) get no patch — the engineer must decide.
+/// Whether the debounce fix for this switch input is offered and brings its
+/// own pull-up. The two fixes were applied in one pass, each adding its own
+/// resistor to the same input under one name; with the debounce fix there,
+/// the pull-up violation is closed by it and offers no fix of its own.
+fn debounce_carries_pullup(
+    board: &Board,
+    sw: &Component,
+    wiper_idx: usize,
+    wiper_net: &Net,
+    peer: &Component,
+) -> bool {
+    let Some(pin) = sw.part.as_ref().and_then(|p| p.pins.get(wiper_idx)) else {
+        return false;
+    };
+    !net_is_rail(board, wiper_net)
+        && !debounce_present(board, wiper_net)
+        && debounce_patch(
+            board,
+            sw,
+            wiper_idx,
+            switch_reference_net(board, sw, pin),
+            peer,
+        )
+        .is_some()
+}
+
 fn debounce_patch(
     board: &Board,
     sw: &Component,
@@ -994,6 +1024,7 @@ mod tests {
             required: false,
             footprint_only: false,
             internal_pull: None,
+            joins: None,
             unit: None,
             voltage_max_v: None,
             voltage_min_v: None,
@@ -1213,20 +1244,11 @@ mod tests {
             debounce_text.contains("connect C1.p2 -> U1.gnd"),
             "{debounce_text}"
         );
-        // The pull-up violation carries an insertion patch that wires
-        // the resistor from the MCU input pin to its supply pin.
-        let pullup_text = match &v[2].suggested_fix.as_ref().expect("pullup patch").kind {
-            PatchKind::InsertAt { text, .. } => text.clone(),
-            other => panic!("unexpected patch kind: {other:?}"),
-        };
-        assert!(
-            pullup_text.contains("connect U1.gpio -> R1.p1"),
-            "{pullup_text}"
-        );
-        assert!(
-            pullup_text.contains("connect R1.p2 -> U1.vdd"),
-            "{pullup_text}"
-        );
+        // The pull-up violation stays, but offers no fix of its own: the
+        // debounce fix brings the pull-up, and both applied in one pass put
+        // two resistors under one name on the input.
+        assert!(v[2].suggested_fix.is_none());
+        assert!(debounce_text.contains("value \"10k\""), "{debounce_text}");
     }
 
     #[test]
