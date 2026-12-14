@@ -315,6 +315,7 @@ mod tests {
                 capabilities: vec![PinCapability::Gpio],
                 required: true,
                 footprint_only: false,
+                internal_pull: None,
                 unit: None,
                 voltage_max_v: Some(3.6),
                 voltage_min_v: Some(1.8),
