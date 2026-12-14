@@ -26,7 +26,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.7"
+version = "0.1.8"
 edition = "2024"
 rust-version = "1.100"
 license = "Apache-2.0"
@@ -83,7 +83,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 # Deterministic rasterization for the schematic visual-feedback loop
 # (synth-render). Pinned exactly: a resvg bump that moves one antialiased
 # edge would read as visual drift in a stored baseline.
-resvg = "=0.50.0"
+resvg = "=0.51.0"
 image = { version = "0.25", default-features = false, features = ["png"] }
 base64 = "0.23"
 
@@ -107,26 +107,26 @@ include_dir = "0.7"
 schemars = "1.2"
 
 # Workspace crates referenced by path
-synth-diagnostics = { path = "crates/synth-diagnostics", version = "0.1.7" }
-synth-ast = { path = "crates/synth-ast", version = "0.1.7" }
-synth-parser = { path = "crates/synth-parser", version = "0.1.7" }
-synth-ir = { path = "crates/synth-ir", version = "0.1.7" }
-synth-geometry = { path = "crates/synth-geometry", version = "0.1.7" }
-synth-layout = { path = "crates/synth-layout", version = "0.1.7" }
-synth-registry = { path = "crates/synth-registry", version = "0.1.7" }
-synth-knowledge = { path = "crates/synth-knowledge", version = "0.1.7" }
-synth-validate = { path = "crates/synth-validate", version = "0.1.7" }
-synth-kicad = { path = "crates/synth-kicad", version = "0.1.7" }
-synth-place = { path = "crates/synth-place", version = "0.1.7" }
-synth-router = { path = "crates/synth-router", version = "0.1.7" }
-synth-pcb = { path = "crates/synth-pcb", version = "0.1.7" }
-synth-drc = { path = "crates/synth-drc", version = "0.1.7" }
-synth-mcp = { path = "crates/synth-mcp", version = "0.1.7" }
-synth-render = { path = "crates/synth-render", version = "0.1.7" }
-synth-smt = { path = "crates/synth-smt", version = "0.1.7" }
-synth-supply = { path = "crates/synth-supply", version = "0.1.7" }
-synth-cost = { path = "crates/synth-cost", version = "0.1.7" }
-synth-sim = { path = "crates/synth-sim", version = "0.1.7" }
+synth-diagnostics = { path = "crates/synth-diagnostics", version = "0.1.8" }
+synth-ast = { path = "crates/synth-ast", version = "0.1.8" }
+synth-parser = { path = "crates/synth-parser", version = "0.1.8" }
+synth-ir = { path = "crates/synth-ir", version = "0.1.8" }
+synth-geometry = { path = "crates/synth-geometry", version = "0.1.8" }
+synth-layout = { path = "crates/synth-layout", version = "0.1.8" }
+synth-registry = { path = "crates/synth-registry", version = "0.1.8" }
+synth-knowledge = { path = "crates/synth-knowledge", version = "0.1.8" }
+synth-validate = { path = "crates/synth-validate", version = "0.1.8" }
+synth-kicad = { path = "crates/synth-kicad", version = "0.1.8" }
+synth-place = { path = "crates/synth-place", version = "0.1.8" }
+synth-router = { path = "crates/synth-router", version = "0.1.8" }
+synth-pcb = { path = "crates/synth-pcb", version = "0.1.8" }
+synth-drc = { path = "crates/synth-drc", version = "0.1.8" }
+synth-mcp = { path = "crates/synth-mcp", version = "0.1.8" }
+synth-render = { path = "crates/synth-render", version = "0.1.8" }
+synth-smt = { path = "crates/synth-smt", version = "0.1.8" }
+synth-supply = { path = "crates/synth-supply", version = "0.1.8" }
+synth-cost = { path = "crates/synth-cost", version = "0.1.8" }
+synth-sim = { path = "crates/synth-sim", version = "0.1.8" }
 
 [profile.release]
 lto = "thin"
