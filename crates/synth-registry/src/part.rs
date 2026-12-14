@@ -489,6 +489,15 @@ pub struct Pin {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub internal_pull: Option<InternalPull>,
 
+    /// Another pin of this part that this one must share a net with, by the
+    /// datasheet: an exposed pad that is ground (`"gnd"`), or a second supply
+    /// pad of one rail (a modem's VBAT_RF beside its VBAT_BB). A floating
+    /// required pin with one gets a fix that wires it to that pin.
+    ///
+    /// Not serialised when absent, so adding it moved no IR snapshot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub joins: Option<String>,
+
     /// Unit or gate identifier for multi-unit components (e.g. `"A"`, `"B"` for dual op-amps).
     #[serde(default)]
     pub unit: Option<String>,

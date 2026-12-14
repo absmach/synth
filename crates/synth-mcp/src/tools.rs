@@ -2636,6 +2636,7 @@ fn execute_fix(args: &Value, default_registry: Option<&Path>) -> Result<Value, S
 
     let mut sorted_patches = diag_patches;
     sorted_patches.sort_by_key(|(d, p)| std::cmp::Reverse(diag_patch_anchor_offset(d, p)));
+    synth_diagnostics::rename_colliding_parts(&current, sorted_patches.iter_mut().map(|(_, p)| p));
 
     for (diag, patch) in &sorted_patches {
         let res = match &patch.kind {

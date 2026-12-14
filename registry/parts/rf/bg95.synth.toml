@@ -81,8 +81,10 @@ electrical_type = "output"
 voltage_nominal_v = 1.8
 voltage_max_v = 2.09
 
-# USB connection sense (AI in Table 5). KiCad models VBUS as power_in.
-# This optional 5 V input does not power the module.
+# USB connection sense: "USB_VBUS 8 AI USB connection detection, Typical
+# 5.0 V" (Table 13). KiCad models VBUS as power_in. It senses a USB host's
+# 5 V and does not power the module; the guide reserves the USB port for
+# firmware upgrade, so a test pad the host feeds is its usual use.
 [[pins]]
 name = "usb_vbus"
 number = "8"
@@ -249,8 +251,12 @@ name = "gnd_31"
 number = "31"
 electrical_type = "ground_reference"
 required = true
+joins = "gnd"
 
-# VBAT_BB (32, 33) and VBAT_RF (52, 53) share a single source.
+# VBAT_BB (32, 33) and VBAT_RF (52, 53) share a single source: "The main
+# power supply from an external application has to be a single voltage
+# source and can be expanded to two sub paths with star structure"
+# (Hardware Design V1.3, 3.5.2, Figure 10). Each pad joins its rail.
 [[pins]]
 name = "vbatt"
 number = "32"
@@ -262,6 +268,7 @@ name = "vbat_bb_33"
 number = "33"
 electrical_type = "power_input"
 required = true
+joins = "vbatt"
 
 # Main UART, 1.8 V. Directions are relative to the modem.
 [[pins]]
@@ -365,6 +372,7 @@ name = "gnd_48"
 number = "48"
 electrical_type = "ground_reference"
 required = true
+joins = "gnd"
 
 [[pins]]
 name = "gnss_ant"
@@ -377,6 +385,7 @@ name = "gnd_50"
 number = "50"
 electrical_type = "ground_reference"
 required = true
+joins = "gnd"
 
 [[pins]]
 name = "reserved_51"
@@ -388,24 +397,28 @@ name = "vbat_rf_52"
 number = "52"
 electrical_type = "power_input"
 required = true
+joins = "vbatt"
 
 [[pins]]
 name = "vbat_rf_53"
 number = "53"
 electrical_type = "power_input"
 required = true
+joins = "vbat_rf_52"
 
 [[pins]]
 name = "gnd_54"
 number = "54"
 electrical_type = "ground_reference"
 required = true
+joins = "gnd"
 
 [[pins]]
 name = "gnd_55"
 number = "55"
 electrical_type = "ground_reference"
 required = true
+joins = "gnd"
 
 # ANT_WIFI is BG95-MF only, despite the label on the stock M3 symbol.
 [[pins]]
@@ -423,12 +436,14 @@ name = "gnd_58"
 number = "58"
 electrical_type = "ground_reference"
 required = true
+joins = "gnd"
 
 [[pins]]
 name = "gnd_59"
 number = "59"
 electrical_type = "ground_reference"
 required = true
+joins = "gnd"
 
 [[pins]]
 name = "main_ant"
@@ -441,12 +456,14 @@ name = "gnd_61"
 number = "61"
 electrical_type = "ground_reference"
 required = true
+joins = "gnd"
 
 [[pins]]
 name = "gnd_62"
 number = "62"
 electrical_type = "ground_reference"
 required = true
+joins = "gnd"
 
 [[pins]]
 name = "reserved_63"
@@ -482,48 +499,56 @@ name = "gnd_67"
 number = "67"
 electrical_type = "ground_reference"
 required = true
+joins = "gnd"
 
 [[pins]]
 name = "gnd_68"
 number = "68"
 electrical_type = "ground_reference"
 required = true
+joins = "gnd"
 
 [[pins]]
 name = "gnd_69"
 number = "69"
 electrical_type = "ground_reference"
 required = true
+joins = "gnd"
 
 [[pins]]
 name = "gnd_70"
 number = "70"
 electrical_type = "ground_reference"
 required = true
+joins = "gnd"
 
 [[pins]]
 name = "gnd_71"
 number = "71"
 electrical_type = "ground_reference"
 required = true
+joins = "gnd"
 
 [[pins]]
 name = "gnd_72"
 number = "72"
 electrical_type = "ground_reference"
 required = true
+joins = "gnd"
 
 [[pins]]
 name = "gnd_73"
 number = "73"
 electrical_type = "ground_reference"
 required = true
+joins = "gnd"
 
 [[pins]]
 name = "gnd_74"
 number = "74"
 electrical_type = "ground_reference"
 required = true
+joins = "gnd"
 
 [[pins]]
 name = "usb_boot"
@@ -553,24 +578,28 @@ name = "gnd_79"
 number = "79"
 electrical_type = "ground_reference"
 required = true
+joins = "gnd"
 
 [[pins]]
 name = "gnd_80"
 number = "80"
 electrical_type = "ground_reference"
 required = true
+joins = "gnd"
 
 [[pins]]
 name = "gnd_81"
 number = "81"
 electrical_type = "ground_reference"
 required = true
+joins = "gnd"
 
 [[pins]]
 name = "gnd_82"
 number = "82"
 electrical_type = "ground_reference"
 required = true
+joins = "gnd"
 
 [[pins]]
 name = "grfc1"
@@ -623,18 +652,21 @@ name = "gnd_89"
 number = "89"
 electrical_type = "ground_reference"
 required = true
+joins = "gnd"
 
 [[pins]]
 name = "gnd_90"
 number = "90"
 electrical_type = "ground_reference"
 required = true
+joins = "gnd"
 
 [[pins]]
 name = "gnd_91"
 number = "91"
 electrical_type = "ground_reference"
 required = true
+joins = "gnd"
 
 [[pins]]
 name = "reserved_92"
@@ -683,18 +715,21 @@ name = "gnd_100"
 number = "100"
 electrical_type = "ground_reference"
 required = true
+joins = "gnd"
 
 [[pins]]
 name = "gnd_101"
 number = "101"
 electrical_type = "ground_reference"
 required = true
+joins = "gnd"
 
 [[pins]]
 name = "gnd_102"
 number = "102"
 electrical_type = "ground_reference"
 required = true
+joins = "gnd"
 
 [[required_decoupling]]
 net = "vbatt"

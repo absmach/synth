@@ -101,11 +101,15 @@ electrical_type = "passive"
 capabilities = ["switch_node"]
 required = true
 
+# The thermal pad is the regulator's ground: "must be soldered down to the
+# PCB ground plane. This pad acts as a heat-sink connection and an
+# electrical ground connection for the regulator" (SNVSB99C 11.1 Layout Guidelines, item 6).
 [[pins]]
 name = "pad"
 number = "9"
 electrical_type = "power_input"
 required = true
+joins = "gnd"
 
 # TI Table 9-2 for 3.3 V at 400 kHz: 10 uF + 220 nF on the input.
 [[required_decoupling]]
