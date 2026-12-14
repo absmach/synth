@@ -158,3 +158,29 @@ fn a_refused_import_patch_does_not_stop_the_roots_own_fix() {
         String::from_utf8_lossy(&out.stderr)
     );
 }
+
+/// The root's own parse error is a root patch even when an imported file is
+/// valid and long enough that the root's offset lands inside one of its
+/// statements. The fix must still apply to the root.
+#[test]
+fn a_root_parse_error_is_fixed_even_with_a_long_valid_import() {
+    let scratch = Scratch::new("root_error_long_import");
+    let lib = "board \"lib\" {\n    layers 2\n    component R1: resistor \"r_generic_0805\" value \"1k\"\n    component R2: resistor \"r_generic_0805\" value \"1k\"\n    connect R1.p1 -> R2.p1\n}\n";
+    scratch.write("lib.synth", lib);
+    let main = scratch.write(
+        "main.synth",
+        "import \"lib.synth\"\nboard \"root\" {\n    layers 2\n",
+    );
+
+    let out = run_fix(&workspace_root(), &main);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        !stderr.contains("refusing"),
+        "a root parse error must not be refused: {stderr}"
+    );
+    let after = std::fs::read_to_string(&main).expect("read root");
+    assert!(
+        after.trim_end().ends_with('}'),
+        "the root's missing brace must be added: {after}"
+    );
+}

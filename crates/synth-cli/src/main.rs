@@ -8594,6 +8594,9 @@ struct Collected {
     source: String,
     file: String,
     imported_spans: Vec<(String, synth_diagnostics::Span)>,
+    /// The first this many `diagnostics` come from parsing the root file alone,
+    /// so their offsets are in the root's coordinates by construction.
+    root_parse_count: usize,
     diagnostics: Vec<synth_diagnostics::Diagnostic>,
 }
 
@@ -8603,6 +8606,7 @@ fn collect_diagnostics(input: &Path, registry_dir: Option<&Path>) -> anyhow::Res
     let file = input.to_string_lossy().into_owned();
     let parse = synth_parser::parse(&source, file.clone());
     let mut diagnostics = parse.diagnostics;
+    let root_parse_count = diagnostics.len();
     let mut imported_spans = Vec::new();
     if let Some(ast) = parse.ast.as_ref() {
         let import_root = input
@@ -8624,6 +8628,7 @@ fn collect_diagnostics(input: &Path, registry_dir: Option<&Path>) -> anyhow::Res
         source,
         file,
         imported_spans,
+        root_parse_count,
         diagnostics,
     })
 }
@@ -8638,7 +8643,12 @@ enum PatchOwner<'a> {
     Unknown,
 }
 
-/// The file a patch's byte offsets belong to. Patches are total functions on
+/// The file a patch's byte offsets belong to, for a diagnostic that did not come
+/// from parsing the root file itself (those are always the root's). Lowering and
+/// ERC diagnostics on an imported statement carry the root's file id, so the
+/// span has to decide, and a root offset that falls inside an imported
+/// statement's range is refused: that errs towards not editing, never towards
+/// editing the wrong file. Patches are total functions on
 /// their own file's bytes (see [`synth_diagnostics::Patch`]); applying an
 /// imported file's patch to the root rewrote `board "main"` into
 /// `board "m}ain"` and reported success (BUG-009).
@@ -8676,29 +8686,44 @@ fn fix(input: &Path, registry_dir: Option<&Path>, smt: bool, dry_run: bool) -> a
         source,
         file,
         imported_spans,
+        root_parse_count,
         diagnostics,
     } = collect_diagnostics(input, registry_dir)?;
 
-    let all_patches: Vec<(&synth_diagnostics::Diagnostic, synth_diagnostics::Patch)> = diagnostics
+    let all_patches: Vec<(
+        bool,
+        &synth_diagnostics::Diagnostic,
+        synth_diagnostics::Patch,
+    )> = diagnostics
         .iter()
-        .filter_map(|d| {
+        .enumerate()
+        .filter_map(|(index, d)| {
+            let from_root_parse = index < root_parse_count;
             if smt
                 && let Some(smt_patch) = d
                     .suggested_fixes
                     .iter()
                     .find(|p| matches!(p.kind, synth_diagnostics::PatchKind::SolveSmt { .. }))
             {
-                return Some((d, smt_patch.clone()));
+                return Some((from_root_parse, d, smt_patch.clone()));
             }
-            d.suggested_fixes.first().cloned().map(|p| (d, p))
+            d.suggested_fixes
+                .first()
+                .cloned()
+                .map(|p| (from_root_parse, d, p))
         })
         .collect();
 
     let mut refused: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
     let mut refused_unlocated = 0_usize;
     let mut diag_patches = Vec::new();
-    for (diag, patch) in all_patches {
-        match patch_owner(diag, &patch, &file, &imported_spans) {
+    for (from_root_parse, diag, patch) in all_patches {
+        let owner = if from_root_parse {
+            PatchOwner::ThisFile
+        } else {
+            patch_owner(diag, &patch, &file, &imported_spans)
+        };
+        match owner {
             PatchOwner::ThisFile => diag_patches.push((diag, patch)),
             PatchOwner::Other(owner) => *refused.entry(owner).or_default() += 1,
             PatchOwner::Unknown => refused_unlocated += 1,
