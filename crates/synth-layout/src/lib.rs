@@ -115,12 +115,38 @@ use route::is_two_pin_symbol_kind;
 /// 90° rotations are the only orientations a schematic symbol may
 /// take. V1 always returns [`Rotation::Zero`]; later slices may
 /// rotate connectors so their pins face the board edge.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 pub enum Rotation {
+    #[default]
     Zero,
     Ninety,
     OneEighty,
     TwoSeventy,
+}
+
+impl Rotation {
+    /// Rotation in degrees: one of 0, 90, 180 or 270.
+    #[must_use]
+    pub const fn degrees(self) -> u32 {
+        match self {
+            Self::Zero => 0,
+            Self::Ninety => 90,
+            Self::OneEighty => 180,
+            Self::TwoSeventy => 270,
+        }
+    }
+
+    /// The quarter-turn rotation at `degrees`, or `None` for any other angle.
+    #[must_use]
+    pub const fn from_degrees(degrees: u32) -> Option<Self> {
+        match degrees {
+            0 => Some(Self::Zero),
+            90 => Some(Self::Ninety),
+            180 => Some(Self::OneEighty),
+            270 => Some(Self::TwoSeventy),
+            _ => None,
+        }
+    }
 }
 
 /// Standard schematic sheet sizes. `Custom` is for designs whose
@@ -3215,12 +3241,19 @@ fn lock_connector_rotations(board: &Board, layout: &mut Layout) {
 /// which drags parts out of their groups and can overflow the page into a
 /// spurious multi-sheet split — so the two namespaces are never
 /// interchangeable, only the file format is.
-pub fn layout_with_sidecar(board: &Board, sidecar_path: Option<&std::path::Path>) -> Layout {
+///
+/// # Errors
+/// [`sidecar::SidecarError`] when the sidecar asks for a rotation the layout
+/// model cannot express.
+pub fn layout_with_sidecar(
+    board: &Board,
+    sidecar_path: Option<&std::path::Path>,
+) -> Result<Layout, sidecar::SidecarError> {
     let Some(path) = sidecar_path else {
-        return layout(board);
+        return Ok(layout(board));
     };
-    let Some(sidecar) = sidecar::SidecarLayout::load_from_file(path) else {
-        return layout(board);
+    let Some(sidecar) = sidecar::SidecarLayout::load_from_file(path)? else {
+        return Ok(layout(board));
     };
     let refdes_to_id: std::collections::HashMap<String, ComponentId> = board
         .components
@@ -3236,7 +3269,7 @@ pub fn layout_with_sidecar(board: &Board, sidecar_path: Option<&std::path::Path>
     // structural op (see `ops` module docs).
     sidecar.apply_forced_labels(board, &mut l);
     sidecar.apply_sheet_fit(board, &mut l);
-    l
+    Ok(l)
 }
 
 /// Force `net` to render as per-endpoint net-label stubs instead of a wire,

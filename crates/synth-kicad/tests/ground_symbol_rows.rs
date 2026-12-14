@@ -224,7 +224,7 @@ fn a_ground_symbol_on_a_header_pin_stays_in_its_own_row() {
     let flags = flags(&sch);
     assert!(flags.len() >= 2, "pins 2 and 3 are meant to carry flags");
 
-    let layout = synth_layout::layout_with_sidecar(&board, None);
+    let layout = synth_layout::layout_with_sidecar(&board, None).expect("layout with sidecar");
     let placements: std::collections::HashMap<_, _> =
         layout.components.iter().map(|p| (p.id, p)).collect();
     let header = board.components.iter().find(|c| c.refdes == "J2").unwrap();
@@ -320,7 +320,7 @@ fn supply_arrows_on_adjacent_header_pins_stay_in_their_own_rows() {
     let result = synth_kicad::export_schematic_only(&board, dir.path(), None).expect("export");
     let sch = std::fs::read_to_string(&result.schematic_path).unwrap();
 
-    let layout = synth_layout::layout_with_sidecar(&board, None);
+    let layout = synth_layout::layout_with_sidecar(&board, None).expect("layout with sidecar");
     let placements: std::collections::HashMap<_, _> =
         layout.components.iter().map(|p| (p.id, p)).collect();
     let header = board.components.iter().find(|c| c.refdes == "J2").unwrap();
@@ -422,7 +422,7 @@ fn a_ground_on_a_top_edge_pin_hangs_beside_its_stub() {
     let result = synth_kicad::export_schematic_only(&board, dir.path(), None).expect("export");
     let sch = std::fs::read_to_string(&result.schematic_path).unwrap();
 
-    let layout = synth_layout::layout_with_sidecar(&board, None);
+    let layout = synth_layout::layout_with_sidecar(&board, None).expect("layout with sidecar");
     let placements: std::collections::HashMap<_, _> =
         layout.components.iter().map(|p| (p.id, p)).collect();
     let chip = board.components.iter().find(|c| c.refdes == "U1").unwrap();

@@ -2851,7 +2851,8 @@ fn execute_preview_schematic(
                 let layout = synth_layout::layout_with_sidecar(
                     board,
                     resolve_schematic_sidecar(args, file_name).as_deref(),
-                );
+                )
+                .map_err(|e| e.to_string())?;
                 return serde_json::to_value(&layout).map_err(|e| e.to_string());
             }
         }
@@ -2925,7 +2926,8 @@ fn execute_mutate_layout(args: &Value, default_registry: Option<&Path>) -> Resul
     // from the bare auto-layout made the op's result disagree with the very
     // next reload by the page-fit delta.
     let sidecar_path = resolve_schematic_sidecar(args, file_name);
-    let mut layout = synth_layout::layout_with_sidecar(&board, sidecar_path.as_deref());
+    let mut layout = synth_layout::layout_with_sidecar(&board, sidecar_path.as_deref())
+        .map_err(|e| e.to_string())?;
     let before = layout.clone();
     synth_layout::ops::apply_op(&mut layout, &board, op.clone())
         .map_err(|e| refusal(Some("op"), format!("Could not apply layout op: {e}")))?;
@@ -2942,7 +2944,8 @@ fn execute_mutate_layout(args: &Value, default_registry: Option<&Path>) -> Resul
     if let (synth_layout::ops::LayoutOp::FitSheet { .. }, Some(saved)) = (&op, persisted.as_ref())
         && let Some(path) = saved["saved_path"].as_str()
     {
-        layout = synth_layout::layout_with_sidecar(&board, Some(Path::new(path)));
+        layout = synth_layout::layout_with_sidecar(&board, Some(Path::new(path)))
+            .map_err(|e| e.to_string())?;
     }
 
     let mut response = serde_json::to_value(&layout).map_err(|e| e.to_string())?;
@@ -2975,15 +2978,23 @@ fn load_sidecar_for_write(
     if !path.exists() {
         return Ok(synth_layout::sidecar::SidecarLayout::default());
     }
-    synth_layout::sidecar::SidecarLayout::load_from_file(path).ok_or_else(|| {
-        refusal(
+    match synth_layout::sidecar::SidecarLayout::load_from_file(path) {
+        Ok(Some(sidecar)) => Ok(sidecar),
+        Ok(None) => Err(refusal(
             Some(field),
             format!(
                 "existing sidecar '{}' does not parse; refusing to overwrite it",
                 path.display()
             ),
-        )
-    })
+        )),
+        Err(error) => Err(refusal(
+            Some(field),
+            format!(
+                "existing sidecar '{}' is invalid: {error}; refusing to overwrite it",
+                path.display()
+            ),
+        )),
+    }
 }
 
 /// Serialise a sidecar with its keys in sorted order, so the same overrides
@@ -3012,11 +3023,9 @@ fn write_sidecar_verified(
         ));
     }
     let reread = synth_layout::sidecar::SidecarLayout::load_from_file(path);
-    let confirmed = reread.as_ref().is_some_and(|r| {
-        expected
-            .iter()
-            .all(|(refdes, placement)| r.components.get(refdes) == Some(placement))
-    });
+    let confirmed = matches!(reread, Ok(Some(ref r)) if expected
+        .iter()
+        .all(|(refdes, placement)| r.components.get(refdes) == Some(placement)));
     if !confirmed {
         outcome.unconfirmed(
             path,
@@ -3117,7 +3126,7 @@ fn persist_layout_op(
             layer: None,
             x: placement.center_mm.0,
             y: placement.center_mm.1,
-            rotation: rotation_degrees(placement.rotation),
+            rotation: placement.rotation,
             sheet: comp.sheet.clone(),
             source: OverrideSource::Agent,
             priority: OverridePriority::Soft,
@@ -3166,15 +3175,6 @@ fn persist_layout_op(
         "updated_components": updated_components,
         "forced_net_labels": forced_net_labels,
     })))
-}
-
-fn rotation_degrees(rotation: synth_layout::Rotation) -> u32 {
-    match rotation {
-        synth_layout::Rotation::Zero => 0,
-        synth_layout::Rotation::Ninety => 90,
-        synth_layout::Rotation::OneEighty => 180,
-        synth_layout::Rotation::TwoSeventy => 270,
-    }
 }
 
 /// A lowered design plus every non-ERC diagnostic produced on the way.
@@ -3534,10 +3534,10 @@ fn baseline_paths(args: &Value, file_name: &str) -> Result<(PathBuf, PathBuf), S
 /// a small real change from being diluted by blank paper.
 const BASELINE_DRIFT_PCT: f64 = 2.0;
 
-fn layout_fingerprint(board: &synth_ir::Board, sidecar: Option<&Path>) -> String {
-    let layout = synth_layout::layout_with_sidecar(board, sidecar);
+fn layout_fingerprint(board: &synth_ir::Board, sidecar: Option<&Path>) -> Result<String, String> {
+    let layout = synth_layout::layout_with_sidecar(board, sidecar).map_err(|e| e.to_string())?;
     let bytes = serde_json::to_vec(&layout).unwrap_or_default();
-    sha256_hex(&bytes)
+    Ok(sha256_hex(&bytes))
 }
 
 fn source_fingerprint(source: &str) -> String {
@@ -3644,7 +3644,7 @@ fn execute_schematic_baseline(
                 "height_px": first.height_px,
                 "sheet_name": first.name,
                 "sheet_count": sheets.len(),
-                "layout_fingerprint": layout_fingerprint(&compiled.board, sidecar.as_deref()),
+                "layout_fingerprint": layout_fingerprint(&compiled.board, sidecar.as_deref())?,
                 "source_fingerprint": source_fingerprint(&source),
                 "design_hash": hash.sha256,
                 "captured_at": chrono::Utc::now().to_rfc3339(),
@@ -3853,7 +3853,8 @@ fn execute_review_schematic(
     diagnostics.extend(synth_validate::run_erc(&compiled.board, &file_name));
 
     let sidecar_path = resolve_schematic_sidecar(args, &file_name);
-    let layout = synth_layout::layout_with_sidecar(&compiled.board, sidecar_path.as_deref());
+    let layout = synth_layout::layout_with_sidecar(&compiled.board, sidecar_path.as_deref())
+        .map_err(|e| e.to_string())?;
     let sheets_layout = synth_layout::sheets::layout_sheets(
         &compiled.board,
         layout.clone(),
@@ -4561,7 +4562,8 @@ fn execute_export(args: &Value, default_registry: Option<&Path>) -> Result<Value
     // agent chases warnings that name sheets and components the exported
     // file does not contain.
     let aesthetic = {
-        let global = synth_layout::layout_with_sidecar(&board, schematic_sidecar.as_deref());
+        let global = synth_layout::layout_with_sidecar(&board, schematic_sidecar.as_deref())
+            .map_err(|e| e.to_string())?;
         let sheets =
             synth_layout::sheets::layout_sheets(&board, global, schematic_sidecar.as_deref());
         let mut found = synth_kicad::check_schem_erc_sheets(&board, &sheets);
@@ -4840,7 +4842,7 @@ fn compact_design_fingerprint(
     step: i64,
     floor: i64,
 ) -> String {
-    let design = layout_fingerprint(board, None);
+    let design = layout_fingerprint(board, None).expect("layout without a sidecar cannot fail");
     sha256_hex(format!("{design}|{}|{step}|{floor}", toward.unwrap_or("")).as_bytes())
 }
 
@@ -5082,8 +5084,9 @@ fn execute_compact_layout(args: &Value, default_registry: Option<&Path>) -> Resu
         attempt.width_mm = synth_geometry::nm_to_mm(placed.board_outline.width_nm());
         attempt.height_mm = synth_geometry::nm_to_mm(placed.board_outline.height_nm());
         attempt.fill_percent = synth_place::courtyard_fill_percent(&board, &placed);
-        let mut layout =
-            synth_layout::sidecar::SidecarLayout::load_from_file(&original).unwrap_or_default();
+        let mut layout = synth_layout::sidecar::SidecarLayout::load_from_file(&original)
+            .map_err(|e| e.to_string())?
+            .unwrap_or_default();
         for comp in board.components.iter().filter(|_| !identity) {
             let Some(p) = placed.components.iter().find(|p| p.id == comp.id) else {
                 continue;
@@ -5095,7 +5098,7 @@ fn execute_compact_layout(args: &Value, default_registry: Option<&Path>) -> Resu
                     layer: None,
                     x: 0.0,
                     y: 0.0,
-                    rotation: 0,
+                    rotation: synth_layout::Rotation::Zero,
                     sheet: None,
                     source: synth_layout::sidecar::OverrideSource::Agent,
                     priority: synth_layout::sidecar::OverridePriority::Hard,
@@ -5111,10 +5114,10 @@ fn execute_compact_layout(args: &Value, default_registry: Option<&Path>) -> Resu
             entry.x = synth_geometry::nm_to_mm(origin.x_nm);
             entry.y = synth_geometry::nm_to_mm(origin.y_nm);
             entry.rotation = match p.rotation {
-                synth_geometry::Rotation::Zero => 0,
-                synth_geometry::Rotation::Ninety => 90,
-                synth_geometry::Rotation::OneEighty => 180,
-                synth_geometry::Rotation::TwoSeventy => 270,
+                synth_geometry::Rotation::Zero => synth_layout::Rotation::Zero,
+                synth_geometry::Rotation::Ninety => synth_layout::Rotation::Ninety,
+                synth_geometry::Rotation::OneEighty => synth_layout::Rotation::OneEighty,
+                synth_geometry::Rotation::TwoSeventy => synth_layout::Rotation::TwoSeventy,
             };
         }
         std::fs::create_dir_all(&step_dir).map_err(|e| format!("Cannot create step dir: {e}"))?;
@@ -5462,6 +5465,7 @@ fn execute_place_with_hints(
         Ok((mut placement, report)) => {
             if let Some(sc_path) = sidecar_opt.as_deref()
                 && let Some(sidecar) = synth_layout::sidecar::SidecarLayout::load_from_file(sc_path)
+                    .map_err(|e| e.to_string())?
             {
                 synth_place::apply_sidecar_overrides(&board, &mut placement, &sidecar);
             }
@@ -5830,6 +5834,7 @@ fn execute_read_layout_overrides(args: &Value) -> Result<Value, String> {
         }));
     }
     let sidecar = synth_layout::sidecar::SidecarLayout::load_from_file(path)
+        .map_err(|e| e.to_string())?
         .ok_or_else(|| format!("Failed to parse sidecar TOML at '{}'", path.display()))?;
     Ok(serde_json::json!({
         "status": "ok",
@@ -5878,16 +5883,17 @@ fn execute_write_layout_override(args: &Value) -> Result<Value, String> {
         ));
     }
     let rotation = match &args["rotation"] {
-        Value::Null => 0,
-        v => match v.as_u64() {
-            Some(r @ (0 | 90 | 180 | 270)) => r as u32,
-            _ => {
-                return Err(refusal(
+        Value::Null => synth_layout::Rotation::Zero,
+        v => v
+            .as_u64()
+            .and_then(|r| u32::try_from(r).ok())
+            .and_then(synth_layout::Rotation::from_degrees)
+            .ok_or_else(|| {
+                refusal(
                     Some("rotation"),
                     format!("'rotation' must be 0, 90, 180 or 270, got {v}"),
-                ));
-            }
-        },
+                )
+            })?,
     };
     let sheet = args["sheet"].as_str().map(str::to_string);
 
@@ -9905,7 +9911,8 @@ mod import_project_tests {
         let sidecar = synth_layout::sidecar::SidecarLayout::load_from_file(
             &out.join("dupes.placement.layout.toml"),
         )
-        .expect("the sidecar loads");
+        .expect("the sidecar loads")
+        .expect("the sidecar exists");
         assert_eq!(sidecar.components.len(), 1);
         assert_eq!(sidecar.components["R1"].x, 10.0, "the first footprint wins");
         assert_eq!(sidecar.components["R1"].y, 10.0);
@@ -11203,6 +11210,7 @@ mod gate_outcome_tests {
             args["refdes"] = json!("TP1");
             call_tool("synth_write_layout_override", &args, None).unwrap();
             synth_layout::sidecar::SidecarLayout::load_from_file(&sidecar)
+                .unwrap()
                 .unwrap()
                 .components["TP1"]
                 .layer

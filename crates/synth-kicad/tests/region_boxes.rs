@@ -205,7 +205,7 @@ fn the_region_boxes_read_as_one_box_cut_into_sections() {
     }
 
     // Every edge of every box is drawn once, unless the sheet frame has it.
-    let layout = synth_layout::layout_with_sidecar(&board, None);
+    let layout = synth_layout::layout_with_sidecar(&board, None).expect("layout with sidecar");
     assert!(layout.group_boxes.len() >= 4, "one box per group");
     let on_frame = |v: f64, edge: f64| near(v, edge);
     let block = (

@@ -134,9 +134,9 @@ pub fn build_schematic_with_sidecar(
     board: &Board,
     project: &Uuid,
     sidecar: Option<&std::path::Path>,
-) -> Sexp {
-    let layout = synth_layout::layout_with_sidecar(board, sidecar);
-    build_schematic_from_layout(board, project, &layout)
+) -> Result<Sexp, synth_layout::sidecar::SidecarError> {
+    let layout = synth_layout::layout_with_sidecar(board, sidecar)?;
+    Ok(build_schematic_from_layout(board, project, &layout))
 }
 
 pub(crate) fn build_schematic_from_layout(

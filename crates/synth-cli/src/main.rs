@@ -4769,7 +4769,8 @@ fn validate(
                 // `synth render` and `synth_export` produce, and on the
                 // auto-layout a tuned design reports sheet overflow and
                 // low fill for a drawing that is fine.
-                let global = synth_layout::layout_with_sidecar(board, schematic_sidecar.as_deref());
+                let global =
+                    synth_layout::layout_with_sidecar(board, schematic_sidecar.as_deref())?;
                 let sheets = synth_layout::sheets::layout_sheets(
                     board,
                     global,
@@ -5040,26 +5041,32 @@ fn dump_layout(
             if lowered.has_errors() {
                 has_errors = true;
             }
-            lowered.board.as_ref().map(|board| {
-                // Honour `<design>.schematic.layout.toml` like every other
-                // consumer (preview, export) — `synth layout` is what an
-                // agent inspects, so it must reflect persisted refinements.
-                let layout =
-                    synth_layout::layout_with_sidecar(board, sidecar_path_for(input).as_deref());
-                let layout_score = score.then(|| {
-                    let mut s = synth_layout::score::score(&layout, board);
-                    s.aesthetic_violations = synth_kicad::check_schem_erc_with_config(
-                        &layout,
+            lowered
+                .board
+                .as_ref()
+                .map(|board| {
+                    // Honour `<design>.schematic.layout.toml` like every other
+                    // consumer (preview, export) — `synth layout` is what an
+                    // agent inspects, so it must reflect persisted refinements.
+                    let layout = synth_layout::layout_with_sidecar(
                         board,
-                        schem_erc_config_for(input),
-                    )
-                    .into_iter()
-                    .map(|d| d.code)
-                    .collect();
-                    s
-                });
-                (layout, layout_score)
-            })
+                        sidecar_path_for(input).as_deref(),
+                    )?;
+                    let layout_score = score.then(|| {
+                        let mut s = synth_layout::score::score(&layout, board);
+                        s.aesthetic_violations = synth_kicad::check_schem_erc_with_config(
+                            &layout,
+                            board,
+                            schem_erc_config_for(input),
+                        )
+                        .into_iter()
+                        .map(|d| d.code)
+                        .collect();
+                        s
+                    });
+                    Ok::<_, synth_layout::sidecar::SidecarError>((layout, layout_score))
+                })
+                .transpose()?
         } else {
             None
         }
@@ -5900,7 +5907,7 @@ fn export_kicad(
     // `[schematic]` section when present (Phase E), else the defaults.
     // `--pcb-only` has no schematic to review, so the layout is skipped.
     if !pcb_only {
-        let pre_layout = synth_layout::layout_with_sidecar(board, sidecar);
+        let pre_layout = synth_layout::layout_with_sidecar(board, sidecar)?;
         let pre_sheets = synth_layout::sheets::layout_sheets(board, pre_layout.clone(), sidecar);
         let mut schem_diags = synth_kicad::check_schem_erc_sheets_with_config(
             board,

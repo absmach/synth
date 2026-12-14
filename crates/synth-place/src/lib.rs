@@ -331,13 +331,13 @@ fn warn_once(refdes: &str, message: &str) {
     }
 }
 
-/// A sidecar entry's rotation in degrees as a [`Rotation`].
-fn sidecar_rotation(degrees: u32) -> Rotation {
-    match degrees {
-        90 => Rotation::Ninety,
-        180 => Rotation::OneEighty,
-        270 => Rotation::TwoSeventy,
-        _ => Rotation::Zero,
+/// A sidecar entry's quarter-turn rotation in the placer's rotation enum.
+fn sidecar_rotation(rotation: synth_layout::Rotation) -> Rotation {
+    match rotation {
+        synth_layout::Rotation::Zero => Rotation::Zero,
+        synth_layout::Rotation::Ninety => Rotation::Ninety,
+        synth_layout::Rotation::OneEighty => Rotation::OneEighty,
+        synth_layout::Rotation::TwoSeventy => Rotation::TwoSeventy,
     }
 }
 
@@ -419,6 +419,10 @@ pub enum PlaceError {
     /// Hard placement hint conflicts with board constraints or courtyard space.
     #[error("E-SYNTH-PLACE-HINT-001 hard placement hint conflict for `{refdes}`")]
     HintConflict { refdes: String },
+
+    /// The placement sidecar asks for something the layout model cannot honour.
+    #[error("{0}")]
+    Sidecar(synth_layout::sidecar::SidecarError),
 }
 
 /// The sentence the retry's own blocker adds to `E-SYNTH-PLACE-002`, if any.
@@ -525,6 +529,16 @@ impl PlaceError {
                 }
                 vec![builder.build()]
             }
+
+            Self::Sidecar(error) => vec![
+                DiagnosticBuilder::new(
+                    "E-SYNTH-SIDECAR-001",
+                    Severity::Error,
+                    "Invalid layout sidecar",
+                )
+                .message(error.to_string())
+                .build(),
+            ],
         }
     }
 }
@@ -2221,12 +2235,7 @@ fn validate_sidecar_inside_outline(
         if entry.relative_to.is_some() {
             continue;
         }
-        let rotation = match entry.rotation {
-            90 => Rotation::Ninety,
-            180 => Rotation::OneEighty,
-            270 => Rotation::TwoSeventy,
-            _ => Rotation::Zero,
-        };
+        let rotation = sidecar_rotation(entry.rotation);
         // The sidecar stores the footprint origin, not the courtyard centre,
         // and a bottom part's courtyard offset is mirrored.
         let layer = sidecar_layer(component, entry.layer.as_deref());
@@ -2545,7 +2554,9 @@ pub fn moved_hard_pin_diagnostic(
     sidecar_path: &std::path::Path,
     file: &str,
 ) -> Option<Diagnostic> {
-    let sidecar = synth_layout::sidecar::SidecarLayout::load_from_file(sidecar_path)?;
+    let sidecar = synth_layout::sidecar::SidecarLayout::load_from_file(sidecar_path)
+        .ok()
+        .flatten()?;
     let moved = moved_hard_pins(board, placement, &sidecar);
     if moved.is_empty() {
         return None;
@@ -2736,9 +2747,11 @@ fn place_with_tuning_and_sidecar_seeded_impl<S: ::std::hash::BuildHasher>(
     seed_mode: SeedMode,
 ) -> Result<Placement, PlaceError> {
     let has_sidecar = sidecar_path.is_some_and(std::path::Path::exists);
-    let loaded = sidecar_path
-        .filter(|path| path.exists())
-        .and_then(synth_layout::sidecar::SidecarLayout::load_from_file);
+    let loaded = match sidecar_path.filter(|path| path.exists()) {
+        Some(path) => synth_layout::sidecar::SidecarLayout::load_from_file(path)
+            .map_err(PlaceError::Sidecar)?,
+        None => None,
+    };
 
     if let Some(sidecar) = loaded.as_ref() {
         validate_sidecar_inside_outline(board, sidecar)?;
@@ -13037,8 +13050,9 @@ mod tests {
                 format!("[components.J1]\nx = 20.0\ny = 6.0\nrotation = 0\nlayer = \"{layer}\"\n"),
             )
             .expect("write sidecar");
-            let sidecar =
-                synth_layout::sidecar::SidecarLayout::load_from_file(&path).expect("sidecar");
+            let sidecar = synth_layout::sidecar::SidecarLayout::load_from_file(&path)
+                .expect("sidecar")
+                .expect("present");
             validate_sidecar_inside_outline(&board, &sidecar)
         };
         assert!(check("top").is_ok(), "the top courtyard fits");
@@ -15793,8 +15807,9 @@ board "near" {
         let path =
             std::env::temp_dir().join(format!("synth-place-{name}-{}.toml", std::process::id()));
         std::fs::write(&path, toml).expect("sidecar TOML written");
-        let sidecar =
-            synth_layout::sidecar::SidecarLayout::load_from_file(&path).expect("sidecar loads");
+        let sidecar = synth_layout::sidecar::SidecarLayout::load_from_file(&path)
+            .expect("sidecar loads")
+            .expect("present");
         std::fs::remove_file(&path).ok();
         apply_sidecar_overrides(&board, &mut placement, &sidecar);
         (board, placement, sidecar)
@@ -17649,7 +17664,7 @@ board "near" {
                     layer: None,
                     x: synth_geometry::nm_to_mm(victim.center.x_nm),
                     y: synth_geometry::nm_to_mm(victim.center.y_nm),
-                    rotation: 0,
+                    rotation: synth_layout::Rotation::Zero,
                     sheet: None,
                     source: synth_layout::sidecar::OverrideSource::HumanDrag,
                     priority: synth_layout::sidecar::OverridePriority::Hard,
@@ -17710,7 +17725,7 @@ board "near" {
                     layer: None,
                     x: synth_geometry::nm_to_mm(center.x_nm),
                     y: synth_geometry::nm_to_mm(center.y_nm),
-                    rotation: 0,
+                    rotation: synth_layout::Rotation::Zero,
                     sheet: None,
                     source: synth_layout::sidecar::OverrideSource::Agent,
                     priority: synth_layout::sidecar::OverridePriority::Soft,
@@ -17836,7 +17851,8 @@ board "near" {
 
         let with_sidecar = place_with_sidecar(&board, Some(&sidecar_path)).expect("place");
         let sidecar = synth_layout::sidecar::SidecarLayout::load_from_file(&sidecar_path)
-            .expect("sidecar loads");
+            .expect("sidecar loads")
+            .expect("present");
         std::fs::remove_file(&sidecar_path).ok();
 
         // The pin is honoured. This used to be checked by rebuilding the
