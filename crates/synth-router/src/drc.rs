@@ -240,7 +240,7 @@ pub fn run_detailed(board_path: &Path, request: &RouteRequest) -> DrcReport {
 ///
 /// Not safe for two runs on the same candidate path at once; the router runs
 /// its DRC one board at a time.
-struct StagedProject {
+pub(crate) struct StagedProject {
     /// Files this guard wrote; removed on drop.
     created: Vec<PathBuf>,
     /// `(aside, original)` pairs; moved back on drop. Recorded as soon as the
@@ -259,7 +259,11 @@ fn exists_or_err(path: &Path) -> Result<bool, String> {
 }
 
 impl StagedProject {
-    fn stage(export_dir: &Path, export_stem: &str, board_path: &Path) -> Result<Self, String> {
+    pub(crate) fn stage(
+        export_dir: &Path,
+        export_stem: &str,
+        board_path: &Path,
+    ) -> Result<Self, String> {
         let extensions = ["kicad_pro", "kicad_dru"];
         let sources: Vec<PathBuf> = extensions
             .iter()
