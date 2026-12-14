@@ -18,4 +18,4 @@ synth-diagnostics = { workspace = true }
 synth-layout = { workspace = true }
 thiserror = { workspace = true }
 serde = { workspace = true }
-indexmap = "2.14"
+indexmap = "2.15"

@@ -32,7 +32,7 @@ H3,(no value),mounting_hole,M2.5 clearance mounting hole (2.7 mm NPTH) for a scr
 H4,(no value),mounting_hole,M2.5 clearance mounting hole (2.7 mm NPTH) for a screw that passes through the board,Mechanical:MountingHole,MountingHole:MountingHole_2.7mm_M2.5,,,,,,
 J1,TYPE-C-31-M-12,connector,"USB-C receptacle, 16-pin SMD (HRO TYPE-C-31-M-12). Modelled here with primary and mirrored power/ground/data pins for full pad coverage.",Connector:USB_C_Receptacle,Connector_USB:USB_C_Receptacle_HRO_TYPE-C-31-M-12,C165948,TYPE-C-31-M-12,,,,
 J2,PT100,connector,"1x4 through-hole pin header, 2.54mm pitch",Connector_Generic:Conn_01x04,Connector_PinHeader_2.54mm:PinHeader_1x04_P2.54mm_Vertical,C492403,PZ254V-11-04P,,,,
-J3,SWD,connector,"1x3 through-hole pin header, 2.54mm pitch",Connector_Generic:Conn_01x03,Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical,C2937625,PZ254V-11-03P,,,,
+J3,SWD,connector,"1x3 through-hole pin header, 2.54mm pitch - SWD debug",Connector_Generic:Conn_01x03,Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical,C2937625,PZ254V-11-03P,,,,
 L1,3.3uH,inductor,"Generic 0805 wirewound inductor, any value",Device:L,Inductor_SMD:L_0805_2012Metric,C98331,MPL2012S3R3MHT,,,,
 L2,600R@100MHz,inductor,"0603 ferrite bead, 600Ω @ 100MHz — EMI suppression",Device:FerriteBead,Inductor_SMD:L_0603_1608Metric,C19330,BLM18AG601SN1D,,,,
 R_AV,33,resistor,"Generic 0603 thick-film resistor, any value",Device:R_US,Resistor_SMD:R_0603_1608Metric,C2909394,FRC0603F33R0TS,,,,

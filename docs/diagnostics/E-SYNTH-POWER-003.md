@@ -40,3 +40,7 @@ The same board with a 100 nF from `vdd` to `vss` still reports it.
 
 Wire the rail to a regulator output, a battery, or an external power
 connector. A capacitor on the rail is decoupling, not a feed.
+
+A USB VBUS sense pin (capability `usb_vbus`, such as a modem's `USB_VBUS`)
+on a test pad is fed by the USB host through that pad, so it is not
+reported, when every supply pin on the net is such a sense.

@@ -15,6 +15,8 @@ courtyard_margin_mm = 0.25
 # housing extends forward to y = +5.00, where the plug enters. Read from the
 # footprint, and the same pattern as usb_c_receptacle.
 mating_face = "bottom"
+# A plug or card reaches it from outside the product: it sits on a board edge.
+edge_mount = true
 
 [operating_conditions]
 min_voltage_v = 0.0
