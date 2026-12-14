@@ -2,7 +2,7 @@ id = "esp32_c3_mini"
 kind = "mcu"
 description = "Espressif ESP32-C3-MINI-1 RISC-V Wi-Fi/BLE 5 module, PCB antenna, 13.2 x 16.6 mm LGA-53"
 mpn = "ESP32-C3-MINI-1-N4"
-lcsc_pn = "C2834457"
+lcsc_pn = "C2838502"
 # KiCad 10 ships no ESP32-C3-MINI-1 symbol, so none is named: the exporter
 # draws one from the pins below, which is truer than borrowing the C6-MINI-1
 # symbol and printing its IO names on a C3.
