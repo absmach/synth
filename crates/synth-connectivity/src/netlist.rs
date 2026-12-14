@@ -61,8 +61,10 @@ pub struct Connectivity {
     nets: HashMap<NetId, Net>,
     /// Net name → ID lookup
     name_to_id: HashMap<String, NetId>,
-    /// Component-pin → net ID
-    pin_to_net: HashMap<(ComponentId, PinId), NetId>,
+    /// (Board index, component, pin) → net ID. Single-board derivations use
+    /// board 0; project-level connectivity keeps each board's numeric ids
+    /// in separate namespaces.
+    pin_to_net: HashMap<(usize, ComponentId, PinId), NetId>,
     /// Global/power net names that should merge across hierarchy
     global_net_names: HashSet<String>,
 }
@@ -85,7 +87,7 @@ impl Connectivity {
 
     /// Add a net to the connectivity.
     pub fn add_net(&mut self, id: NetId, name: String) {
-        let class = classify_net(&name);
+        let class = classify_net(base_net_name(&name));
         let net = Net {
             id,
             name: name.clone(),
@@ -98,9 +100,16 @@ impl Connectivity {
     }
 
     /// Add a terminal (a `(component, pin)` on the net) to the connectivity.
+    /// The terminal belongs to board 0; use [`Self::add_terminal_on_board`]
+    /// for project-level connectivity.
     pub fn add_terminal(&mut self, net_id: NetId, terminal: Terminal) {
+        self.add_terminal_on_board(0, net_id, terminal);
+    }
+
+    /// Add a terminal on a specific board.
+    pub fn add_terminal_on_board(&mut self, board_idx: usize, net_id: NetId, terminal: Terminal) {
         self.pin_to_net
-            .insert((terminal.component, terminal.pin), net_id);
+            .insert((board_idx, terminal.component, terminal.pin), net_id);
 
         if let Some(net) = self.nets.get_mut(&net_id) {
             net.terminals.push(terminal);
@@ -108,13 +117,52 @@ impl Connectivity {
     }
 
     /// Get the net ID for a component pin.
+    ///
+    /// In a project graph where multiple boards reuse the same component and
+    /// pin numbers, this returns `None` when the boards disagree; use
+    /// [`Self::net_for_pin_on_board`] to select a board explicitly.
     pub fn net_for_pin(&self, comp: ComponentId, pin: PinId) -> Option<NetId> {
-        self.pin_to_net.get(&(comp, pin)).copied()
+        let mut found: Option<NetId> = None;
+        for (&(_, c, p), &net_id) in &self.pin_to_net {
+            if c == comp && p == pin {
+                if found.is_some_and(|existing| existing != net_id) {
+                    return None;
+                }
+                found = Some(net_id);
+            }
+        }
+        found
+    }
+
+    /// Get the net ID for a component pin on a specific board.
+    pub fn net_for_pin_on_board(
+        &self,
+        board_idx: usize,
+        comp: ComponentId,
+        pin: PinId,
+    ) -> Option<NetId> {
+        self.pin_to_net.get(&(board_idx, comp, pin)).copied()
     }
 
     /// Check if two component pins are on the same net.
     pub fn pins_on_same_net(&self, a: (ComponentId, PinId), b: (ComponentId, PinId)) -> bool {
         match (self.net_for_pin(a.0, a.1), self.net_for_pin(b.0, b.1)) {
+            (Some(net_a), Some(net_b)) => net_a == net_b,
+            _ => false,
+        }
+    }
+
+    /// Check if two component pins on a specific board are on the same net.
+    pub fn pins_on_same_net_on_board(
+        &self,
+        board_idx: usize,
+        a: (ComponentId, PinId),
+        b: (ComponentId, PinId),
+    ) -> bool {
+        match (
+            self.net_for_pin_on_board(board_idx, a.0, a.1),
+            self.net_for_pin_on_board(board_idx, b.0, b.1),
+        ) {
             (Some(net_a), Some(net_b)) => net_a == net_b,
             _ => false,
         }
@@ -159,56 +207,54 @@ impl Connectivity {
     ///
     /// Nets whose upper-cased name is in the global set are coalesced:
     /// the first net seen becomes canonical and absorbs the terminals of
-    /// every same-named net; the absorbed nets are removed. This replaces
-    /// the geometric union-find of GUI EDA tools — the merge is driven by
+    /// every same-named net; the absorbed nets are removed. A project
+    /// builder's `b<board>_` display prefix is ignored when matching. This
+    /// replaces the geometric union-find of GUI EDA tools — the merge is driven by
     /// explicit net identity, not wire geometry.
     ///
     /// `boards` is accepted for signature stability with the multi-board
     /// builder; net identity alone drives the merge today.
     pub fn merge_global_nets(&mut self, _boards: &[&Board]) {
-        let canonical: Vec<(String, NetId)> = self
-            .global_net_names
-            .iter()
-            .filter_map(|g| {
-                // First same-named net wins as canonical; skip singletons.
-                let mut same = self
-                    .nets
-                    .values()
-                    .filter(|n| n.name.to_uppercase() == *g)
-                    .collect::<Vec<_>>();
-                if same.len() < 2 {
-                    return None;
-                }
-                same.sort_by_key(|n| n.id.0);
-                let canonical_id = same[0].id;
-                Some((g.clone(), canonical_id))
-            })
-            .collect();
+        let mut groups: HashMap<String, Vec<NetId>> = HashMap::new();
+        for net in self.nets.values() {
+            let base = base_net_name(&net.name).to_uppercase();
+            if self.global_net_names.contains(&base) {
+                groups.entry(base).or_default().push(net.id);
+            }
+        }
 
-        for (_name, canonical_id) in canonical {
-            // Absorb all other same-named nets into the canonical one.
-            let absorbed: Vec<NetId> = self
-                .nets
-                .values()
-                .filter(|n| n.id != canonical_id)
-                .filter(|n| self.global_net_names.contains(&n.name.to_uppercase()))
-                .map(|n| n.id)
-                .collect();
+        let mut groups: Vec<Vec<NetId>> =
+            groups.into_values().filter(|ids| ids.len() > 1).collect();
+        for ids in &mut groups {
+            ids.sort_by_key(|id| id.0);
+        }
+        groups.sort_by_key(|ids| ids[0].0);
 
-            for other in absorbed {
+        for ids in groups {
+            let canonical_id = ids[0];
+            for &other in &ids[1..] {
                 let other_terminals = self
                     .nets
                     .get(&other)
                     .map_or_default(|n| n.terminals.clone());
 
-                for t in &other_terminals {
-                    self.pin_to_net.insert((t.component, t.pin), canonical_id);
+                for net_id in self.pin_to_net.values_mut() {
+                    if *net_id == other {
+                        *net_id = canonical_id;
+                    }
                 }
 
                 if let Some(canon) = self.nets.get_mut(&canonical_id) {
                     canon.terminals.extend(other_terminals);
                 }
-                self.nets.remove(&other);
+                if let Some(absorbed) = self.nets.remove(&other)
+                    && self.name_to_id.get(&absorbed.name) == Some(&other)
+                {
+                    self.name_to_id.remove(&absorbed.name);
+                }
+            }
+            if let Some(canon) = self.nets.get(&canonical_id) {
+                self.name_to_id.insert(canon.name.clone(), canonical_id);
             }
         }
     }
@@ -255,6 +301,22 @@ impl Connectivity {
 impl Default for Connectivity {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+/// Strip the project-connectivity display prefix (`b<board>_`) so
+/// classification and global-net matching see the declared net name.
+fn base_net_name(name: &str) -> &str {
+    let Some(rest) = name.strip_prefix('b') else {
+        return name;
+    };
+    let Some((board, base)) = rest.split_once('_') else {
+        return name;
+    };
+    if !board.is_empty() && board.bytes().all(|b| b.is_ascii_digit()) {
+        base
+    } else {
+        name
     }
 }
 
