@@ -36,7 +36,7 @@
 //!
 //! `group`, `sheet` and `module` bodies nest at most
 //! [`parser::MAX_NESTED_BLOCKS`] deep. A deeper design gets
-//! `E-SYNTH-PARSE-049` and the offending body is skipped, so no input can
+//! `E-SYNTH-PARSE-051` and the offending body is skipped, so no input can
 //! overflow the parser's stack.
 //!
 //! Abstract components, modules, variants, zones, and netclasses are

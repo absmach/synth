@@ -38,7 +38,7 @@ _An excerpt from the [environmental logger](examples/env_logger/env_logger.synth
 
 <div align="center">
 
-[![asciicast](https://asciinema.org/a/0CN3lGs7SnY9QV7u.svg)](https://asciinema.org/a/0CN3lGs7SnY9QV7u)
+[![asciicast](docs/assets/asciicast.svg)](https://asciinema.org/a/1271350)
 
 _An agent designing a two-layer NE555 LED blinker through the MCP server: searching the registry, authoring a missing part, setting placement overrides, and validating the board._
 
@@ -75,7 +75,7 @@ Verify the checksum before running the binary. On Windows, check it with `certut
 The Linux binaries are built against glibc 2.35, so they run on Debian Bookworm, Ubuntu 22.04, and newer.
 
 > [!NOTE]
-> The component registry and example designs ship inside the repository and track `main`, which has moved ahead of the latest release. Pair a prebuilt binary with its own tag (`git checkout v0.1.7`, where the example paths differ from those below), or install from source to follow the Quick Start as written.
+> The component registry and example designs ship inside the repository and track `main`, which has moved ahead of the latest release. Pair a prebuilt binary with its own tag (`git checkout v0.1.8`, where the example paths differ from those below), or install from source to follow the Quick Start as written.
 
 ### Cargo
 
@@ -83,7 +83,7 @@ Synth is not on crates.io, so install it from Git. Requires Rust 1.100 or newer.
 
 ```bash
 # Latest release
-cargo install --git https://github.com/absmach/synth --tag v0.1.7 --locked synth-cli
+cargo install --git https://github.com/absmach/synth --tag v0.1.8 --locked synth-cli
 
 # Current main
 cargo install --git https://github.com/absmach/synth --locked synth-cli

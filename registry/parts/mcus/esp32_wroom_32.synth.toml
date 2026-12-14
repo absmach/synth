@@ -10,6 +10,11 @@ kicad_footprint = "RF_Module:ESP32-WROOM-32"
 width_mm = 19.0
 height_mm = 17.41
 courtyard_margin_mm = 0.25
+# The PCB antenna is the module's top end: the KiCad footprint's keep-out
+# zone runs from y = -9.8 to -30.7 mm, above the pads. That end must reach the
+# board edge. Offset: the body's top edge on F.Fab, at y = -15.74 mm.
+antenna_face = "top"
+antenna_plane_offset_mm = 15.74
 
 [operating_conditions]
 min_voltage_v = 1.8

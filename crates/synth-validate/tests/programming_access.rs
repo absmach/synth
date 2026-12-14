@@ -540,3 +540,78 @@ fn esp32_wroom_gpio2_pulled_down_to_a_vss_rail_counts_as_a_programming_path() {
         "{diagnostics:?}"
     );
 }
+
+/// The ESP32-C3 programmed through its USB Serial/JTAG controller: D+ and
+/// D- reach the USB-C receptacle through 22 Ω series resistors and nothing
+/// else leaves the board. esptool resets the chip into download mode over
+/// USB, so no UART header and no boot strap is needed.
+#[test]
+fn esp32_c3_native_usb_to_a_receptacle_counts_as_a_programming_path() {
+    let board = board(
+        r#"board "esp32_c3_native_usb" {
+            layers 2
+            component U1: mcu "esp32_c3_mini"
+            component J1: connector "usb_c_receptacle"
+            component R1: resistor "r_generic_0603"
+            component R2: resistor "r_generic_0603"
+
+            connect U1.io19 -> R1.p1
+            connect R1.p2   -> J1.dp
+            connect U1.io18 -> R2.p1
+            connect R2.p2   -> J1.dn
+        }"#,
+        "esp32_c3_native_usb.synth",
+    );
+
+    let diagnostics = diagnostics(&board);
+    assert!(
+        hits(&diagnostics, "E-SYNTH-PROG-001").is_empty()
+            && hits(&diagnostics, "E-SYNTH-PROG-002").is_empty(),
+        "USB D+/D- reach the receptacle: {diagnostics:?}"
+    );
+}
+
+/// Only D+ leaves the board: half a USB path is no path, and the finding
+/// names the USB bootloader among what the part offers.
+#[test]
+fn esp32_c3_with_only_usb_d_plus_on_the_receptacle_is_unprogrammable() {
+    let board = board(
+        r#"board "esp32_c3_half_usb" {
+            layers 2
+            component U1: mcu "esp32_c3_mini"
+            component J1: connector "usb_c_receptacle"
+
+            connect U1.io19 -> J1.dp
+        }"#,
+        "esp32_c3_half_usb.synth",
+    );
+
+    let diagnostics = diagnostics(&board);
+    let findings = hits(&diagnostics, "E-SYNTH-PROG-001");
+    assert_eq!(findings.len(), 1, "{diagnostics:?}");
+    let found = findings[0].found.as_deref().unwrap_or_default();
+    assert!(found.contains("USB bootloader"), "{found}");
+}
+
+/// An STM32F103 has USB pins but no USB bootloader in ROM: its USB to a
+/// receptacle is not a way to program a blank part, so SWD is still owed.
+#[test]
+fn stm32f103_usb_alone_is_not_a_programming_path() {
+    let board = board(
+        r#"board "stm32f103_usb_only" {
+            layers 2
+            component U1: mcu "stm32f103c8"
+            component J1: connector "usb_c_receptacle"
+
+            connect U1.pa12 -> J1.dp
+            connect U1.pa11 -> J1.dn
+        }"#,
+        "stm32f103_usb_only.synth",
+    );
+
+    let diagnostics = diagnostics(&board);
+    let findings = hits(&diagnostics, "E-SYNTH-PROG-001");
+    assert_eq!(findings.len(), 1, "{diagnostics:?}");
+    let found = findings[0].found.as_deref().unwrap_or_default();
+    assert!(!found.contains("USB bootloader"), "{found}");
+}
