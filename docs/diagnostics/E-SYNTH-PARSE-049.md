@@ -15,10 +15,23 @@ stack, not to constrain ordinary hierarchy.
 
 ## Minimal reproduction
 
+```synth
+board "deep" {
+    group "g" {          // 1
+        group "g" {      // 2
+            // … 63 more nested bodies …
+        }
+    }
+}
+```
+
 ```bash
 python3 -c "n=65;open('deep.synth','w').write('board \"deep\" {\n'+'group \"g\" {\n'*n+'layers 2\n'+'}\n'*n+'}\n')"
 synth validate --parse-only deep.synth
 ```
+
+The parser reports one error on the 65th body and skips it; 64 levels parse
+clean.
 
 ## Suggested fix
 
