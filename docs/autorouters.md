@@ -55,8 +55,9 @@ record either way.
 
 A Python/Rust A* router with rip-up/reroute, plane handling, BGA/QFN escape
 fanout and a fabrication-floor escalation policy. It is the only engine that
-honours netclass **layer pins** (`netclass { layers … }`), Synth's escape
-requests, and via-in-pad policy end to end, which is why it is the default.
+honours Synth's escape requests and via-in-pad policy end to end, which is why
+it is the default. Netclass **layer pins** (`netclass { layers … }`) it shares
+with the Specctra engines.
 Its own knobs (`--krt-escalation`, `--krt-fab-tier`, `--krt-via-cost`,
 `--krt-fast`, …) stay in `KiCadRoutingToolsOptions` and never leak into
 another engine's command line. Discovery asserts KRT's capability manifest
@@ -113,9 +114,9 @@ hands it the preserved baseline and an `-o` candidate; the shared wall
 clock becomes `--max-minutes`, the thread limit becomes `--jobs`, and its
 part-move suggestion search stays off (Synth owns placement). Portfolio
 knobs are available as `SYNTH_TROUTING_PLANE_COST` and
-`SYNTH_TROUTING_TRIES`. Trouting exposes no net-to-layer pin, so — like the
-Specctra engines — it refuses a board whose netclasses pin nets to layers
-rather than routing it without the guarantee.
+`SYNTH_TROUTING_TRIES`. Trouting exposes no net-to-layer pin, so it refuses
+a board whose netclasses pin nets to layers rather than routing it without
+the guarantee.
 
 ### pcb-router
 
@@ -163,9 +164,22 @@ Two requested engines were evaluated and deliberately **not** integrated:
 
 ## Differences that matter in practice
 
-- **Layer pins and escapes**: only KiCadRoutingTools honours netclass
-  `layers` pins and per-package escape requests. The other five refuse a
-  pinned board instead of silently ignoring the pin.
+- **Layer pins**: KiCadRoutingTools takes netclass `layers` pins as
+  `--net-layers`; FreeRouting and FastRoute take them as `(use_layer …)` on
+  the net's DSN class, which both obey (on the multirail qualification board,
+  a crystal net pinned to F.Cu came back on F.Cu alone from each). Trouting
+  and pcb-router refuse a pinned board instead of silently ignoring the pin.
+  Every engine's copper is checked against the pins afterwards
+  (`E-SYNTH-DRC-023`).
+- **Areas that let only some nets in** (`keepout NAME { allow … }`): a DSN
+  keepout has no exceptions, so the Specctra engines get no keepout for such
+  an area; its rule is checked on the routed copper. FastRoute routes such a
+  board in two stages: the allowed nets first with no keepout, then the whole
+  board with the area kept out, starting from that wiring.
+- **Net-less pads with their own clearance** (fiducials): the DSN drops a
+  pad's clearance, so the Specctra engines get a keepout as wide as the larger
+  of the clearance and the mask opening.
+- **Escapes**: only KiCadRoutingTools honours per-package escape requests.
 - **Ground pours**: Trouting routes against the pour (stitching,
   cut-off-island prediction); KiCadRoutingTools plans planes; the
   Specctra engines (FreeRouting, FastRoute, Oxitrace) see zones as plane
