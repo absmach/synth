@@ -66,7 +66,7 @@ The round-trip gate is `crates/synth-cli/tests/kicad_roundtrip_gate.rs`, and CI 
 
 ### The import report is the handover
 
-Read `<board>.import-report.json`. It lists the part-to-registry mapping (`lcsc`, `mpn`, `footprint_value`, `footprint`, `generated`), the files written, and one entry per skipped or approximated object: an unmatched pad, a net with no pad, a rule area approximated by a circle, an unmapped netclass pattern, a footprint rotation snapped to a quarter turn. Each entry carries a `W-SYNTH-KICAD-*` code with a page under `docs/diagnostics/`. An entry that matters is a review item; the rest is Synth being explicit about what it can and cannot express.
+Read `<board>.import-report.json`. It lists the part-to-registry mapping (`lcsc`, `mpn`, `footprint_value`, `footprint`, `generated`), the files written, and one entry per skipped or approximated object: an unmatched pad, a net with no pad, a rule area approximated by a circle, an unmapped netclass pattern, a net-class via raised to the assumed process floor, a footprint rotation snapped to a quarter turn. Each entry carries a `W-SYNTH-KICAD-*` code with a page under `docs/diagnostics/`. An entry that matters is a review item; the rest is Synth being explicit about what it can and cannot express.
 
 ## Before you touch anything: what you own and what Synth owns
 

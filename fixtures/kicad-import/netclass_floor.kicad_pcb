@@ -1,0 +1,151 @@
+(kicad_pcb
+	(version 20240108)
+	(generator "pcbnew")
+	(generator_version "8.0")
+	(general
+		(thickness 1.6)
+	)
+	(paper "A4")
+	(layers
+		(0 "F.Cu" signal)
+		(1 "In1.Cu" signal)
+		(2 "In2.Cu" signal)
+		(3 "B.Cu" signal)
+		(44 "Edge.Cuts" user)
+	)
+	(setup
+		(pad_to_mask_clearance 0)
+	)
+	(net 0 "")
+	(net 1 "GND")
+	(net 2 "VCC")
+	(net 3 "MID")
+	(gr_rect
+		(start 0 0)
+		(end 50 35)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "Edge.Cuts")
+	)
+	(footprint "Resistor_SMD:R_0603_1608Metric"
+		(layer "F.Cu")
+		(at 10 10)
+		(property "Reference" "R1"
+			(at 0 -1.5 0)
+			(layer "F.SilkS")
+			(effects
+				(font
+					(size 1 1)
+				)
+			)
+		)
+		(property "Value" "r_generic_0603"
+			(at 0 1.5 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+				)
+			)
+		)
+		(pad "1" smd roundrect
+			(at -0.7875 0)
+			(size 0.8 0.95)
+			(roundrect_rratio 0.243902439)
+			(layers "F.Cu" "F.Paste" "F.Mask")
+			(net 2 "VCC")
+		)
+		(pad "2" smd roundrect
+			(at 0.7875 0)
+			(size 0.8 0.95)
+			(roundrect_rratio 0.243902439)
+			(layers "F.Cu" "F.Paste" "F.Mask")
+			(net 3 "MID")
+		)
+	)
+	(footprint "Capacitor_SMD:C_0603_1608Metric"
+		(layer "F.Cu")
+		(at 30 20)
+		(property "Reference" "C1"
+			(at 0 -1.5 0)
+			(layer "F.SilkS")
+			(effects
+				(font
+					(size 1 1)
+				)
+			)
+		)
+		(property "Value" "c_generic_0603"
+			(at 0 1.5 0)
+			(layer "F.Fab")
+			(effects
+				(font
+					(size 1 1)
+				)
+			)
+		)
+		(pad "1" smd roundrect
+			(at -0.7875 0)
+			(size 0.8 0.95)
+			(roundrect_rratio 0.243902439)
+			(layers "F.Cu" "F.Paste" "F.Mask")
+			(net 3 "MID")
+		)
+		(pad "2" smd roundrect
+			(at 0.7875 0)
+			(size 0.8 0.95)
+			(roundrect_rratio 0.243902439)
+			(layers "F.Cu" "F.Paste" "F.Mask")
+			(net 1 "GND")
+		)
+	)
+	(zone
+		(net 0)
+		(net_name "")
+		(layer "F.Cu")
+		(name "no_tracks_here")
+		(keepout
+			(tracks not_allowed)
+			(vias not_allowed)
+			(pads allowed)
+			(copperpour not_allowed)
+			(footprints allowed)
+		)
+		(polygon
+			(pts
+				(xy 5 5)
+				(xy 15 5)
+				(xy 15 15)
+				(xy 5 15)
+				(xy 5 5)
+			)
+		)
+	)
+	(zone
+		(net 0)
+		(net_name "")
+		(layer "B.Cu")
+		(keepout
+			(tracks not_allowed)
+			(vias not_allowed)
+			(pads allowed)
+			(copperpour not_allowed)
+			(footprints allowed)
+		)
+		(polygon
+			(pts
+				(xy 42.5 5)
+				(xy 44.8 6.7)
+				(xy 45 10)
+				(xy 44.8 13.3)
+				(xy 42.5 15)
+				(xy 40.2 13.3)
+				(xy 40 10)
+				(xy 40.2 6.7)
+				(xy 42.5 5)
+			)
+		)
+	)
+)

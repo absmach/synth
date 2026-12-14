@@ -20,6 +20,7 @@ Common cases and what each means:
 | --- | --- | --- |
 | `no .kicad_pro beside the board` | Net classes were not imported; the exporter defaults apply | Copy the project file beside the board, or set the classes in the source |
 | `netclass pattern(s) are not mapped` | Synth assigns classes per net, not by glob pattern | Add `class "NAME"` to the affected nets |
+| `the netclass via geometry is below the … floor` | KiCad's stock via (0.889 mm over 0.635 mm) leaves a 0.127 mm ring, 3 µm under the `jlc-standard` floor Synth judges an imported board against | Nothing to do for a board with no vias: the class was raised to the nearest pair the floor plates, and the entry gives both values |
 | `diff-pair width and gap are not mapped` | The board alone does not say which nets form a pair | Declare `diff_pair` in the source |
 | `` `microvia_diameter` … is not part of Synth's net-class model`` | Microvias and bus widths have no Synth equivalent | Keep them in KiCad, or use the class values Synth can express |
 | `the rule area's polygon is imported as a circle` | Synth keepouts are circular | Check the covered region, or re-draw the keepout |

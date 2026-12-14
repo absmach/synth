@@ -165,3 +165,75 @@ fn the_cli_and_the_mcp_tool_report_the_same_import() {
     let _ = std::fs::remove_dir_all(&cli_out);
     let _ = std::fs::remove_dir_all(&mcp_out);
 }
+
+/// BUG-023. A stock KiCad net class carries KiCad's default via, 0.889 mm
+/// over a 0.635 mm drill — a 0.127 mm annular ring, 3 µm under the
+/// `jlc-standard` floor an imported board is judged against. The import must
+/// write a rule its own validator accepts: the class is raised to the
+/// nearest pair the process plates, the report names the raise, and a class
+/// already at the floor is untouched.
+#[test]
+fn a_stock_netclass_below_the_process_floor_validates_after_import() {
+    let root = repo();
+    let board = root.join("fixtures/kicad-import/netclass_floor.kicad_pcb");
+    let out = scratch("netclass_floor");
+
+    let imported = registry_isolation::synth()
+        .args(["import", "kicad"])
+        .arg(&board)
+        .arg("--out")
+        .arg(&out)
+        .arg("--registry")
+        .arg(root.join("registry/parts"))
+        .arg("--json")
+        .output()
+        .expect("the CLI runs");
+    assert!(
+        imported.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&imported.stderr)
+    );
+
+    let source =
+        std::fs::read_to_string(out.join("netclass_floor.synth")).expect("the import wrote source");
+    // 0.635 mm drill + 2 × 0.130 mm ring; 0.889 mm would leave 0.127 mm.
+    assert!(source.contains("via_diameter 0.895mm"), "{source}");
+    // A 0.100 mm drill is under the 0.200 mm floor, and 0.450 mm over the new
+    // drill leaves 0.125 mm, so both move: 0.200 + 2 × 0.130 mm.
+    assert!(source.contains("via_diameter 0.46mm"), "{source}");
+    assert!(source.contains("via_drill 0.2mm"), "{source}");
+    // Already manufacturable: left alone.
+    assert!(
+        source.contains("via_diameter 0.6mm\n    via_drill 0.3mm"),
+        "{source}"
+    );
+
+    let report: serde_json::Value = serde_json::from_slice(&imported.stdout).expect("JSON report");
+    let snapped: Vec<&str> = report["skipped"]
+        .as_array()
+        .expect("skipped is an array")
+        .iter()
+        .filter(|item| {
+            item["what"] == "netclass"
+                && item["detail"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .contains("0.895")
+        })
+        .map(|item| item["name"].as_str().unwrap_or_default())
+        .collect();
+    assert_eq!(snapped, ["Default"], "{report}");
+
+    let validated = registry_isolation::synth()
+        .arg("validate")
+        .arg(out.join("netclass_floor.synth"))
+        .output()
+        .expect("the CLI runs");
+    assert!(
+        validated.status.success(),
+        "validate rejected the imported source: {}",
+        String::from_utf8_lossy(&validated.stderr)
+    );
+
+    let _ = std::fs::remove_dir_all(&out);
+}

@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde_json::Value;
+use synth_drc::ManufacturerProfile;
 
 use super::ImportReport;
 
@@ -29,6 +30,55 @@ pub(crate) struct ImportedNetClass {
     pub clearance_mm: Option<f64>,
     pub via_diameter_mm: Option<f64>,
     pub via_drill_mm: Option<f64>,
+}
+
+/// A net class whose via geometry had to be raised to the process floor.
+struct RaisedVia {
+    profile: String,
+    old_diameter_mm: f64,
+    old_drill_mm: f64,
+    diameter_mm: f64,
+    drill_mm: f64,
+}
+
+/// Raise a class's effective via pair to the floor of the process that will
+/// judge it.
+///
+/// The import writes no `manufacturer`, so `E-SYNTH-PROCESS-003` judges the
+/// result against `jlc-standard`. KiCad's stock net class carries a 0.889 mm
+/// via over a 0.635 mm drill, a 0.127 mm annular ring 3 µm under that floor:
+/// copied verbatim it is a rule the import's own validator rejects, on a
+/// board that may place no via at all. The class is written as the nearest
+/// pair the floor plates, and the caller reports the change the way a snapped
+/// rotation is reported. A pair already at the floor is left exactly as read.
+fn raise_via_to_process_floor(
+    diameter_mm: Option<f64>,
+    drill_mm: Option<f64>,
+) -> Option<RaisedVia> {
+    if diameter_mm.is_none() && drill_mm.is_none() {
+        return None;
+    }
+    let profile = ManufacturerProfile::jlc_standard();
+    let outer_nm = diameter_mm.map_or(
+        synth_ir::NetClass::DEFAULT_VIA_DIAMETER.0,
+        synth_geometry::mm_to_nm,
+    );
+    let hole_nm = drill_mm.map_or(
+        synth_ir::NetClass::DEFAULT_VIA_DRILL.0,
+        synth_geometry::mm_to_nm,
+    );
+    let floored_hole = hole_nm.max(profile.min_drill_diameter_nm);
+    let floored_outer = outer_nm.max(floored_hole + 2 * profile.min_annular_ring_nm);
+    if (floored_outer, floored_hole) == (outer_nm, hole_nm) {
+        return None;
+    }
+    Some(RaisedVia {
+        profile: profile.name,
+        old_diameter_mm: synth_geometry::nm_to_mm(outer_nm),
+        old_drill_mm: synth_geometry::nm_to_mm(hole_nm),
+        diameter_mm: synth_geometry::nm_to_mm(floored_outer),
+        drill_mm: synth_geometry::nm_to_mm(floored_hole),
+    })
 }
 
 impl NetClasses {
@@ -116,7 +166,7 @@ pub(crate) fn read(board: &Path, report: &mut ImportReport) -> NetClasses {
             continue;
         };
         let number = |key: &str| class.get(key).and_then(Value::as_f64);
-        let imported = ImportedNetClass {
+        let mut imported = ImportedNetClass {
             name: name.to_string(),
             trace_width_mm: number("track_width"),
             clearance_mm: number("clearance"),
@@ -136,6 +186,26 @@ pub(crate) fn read(board: &Path, report: &mut ImportReport) -> NetClasses {
                 "the class declares no width, clearance or via geometry Synth can express; it was skipped",
             );
             continue;
+        }
+        if let Some(raised) =
+            raise_via_to_process_floor(imported.via_diameter_mm, imported.via_drill_mm)
+        {
+            report.warn_in(
+                &file,
+                "W-SYNTH-KICAD-103",
+                "netclass",
+                name,
+                format!(
+                    "the netclass via geometry is below the `{}` process floor: `{name}` uses {:.3} mm over a {:.3} mm drill, written as {:.3} mm over {:.3} mm",
+                    raised.profile,
+                    raised.old_diameter_mm,
+                    raised.old_drill_mm,
+                    raised.diameter_mm,
+                    raised.drill_mm
+                ),
+            );
+            imported.via_diameter_mm = Some(raised.diameter_mm);
+            imported.via_drill_mm = Some(raised.drill_mm);
         }
         if class.get("diff_pair_width").is_some() || class.get("diff_pair_gap").is_some() {
             diff_pair_classes.push(name.to_string());
