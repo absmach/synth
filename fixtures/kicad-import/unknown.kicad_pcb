@@ -130,7 +130,7 @@
 			(net 3 "SIG")
 		)
 	)
-	(footprint "MountingHole:MountingHole_3.2mm_M3"
+	(footprint "MountingHole:MountingHole_2.2mm_M2"
 		(layer "F.Cu")
 		(at 27 17)
 		(property "Reference" "H1"
@@ -142,7 +142,7 @@
 				)
 			)
 		)
-		(property "Value" "M3"
+		(property "Value" "M2"
 			(at 0 3 0)
 			(layer "F.Fab")
 			(effects

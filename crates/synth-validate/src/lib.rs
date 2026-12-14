@@ -4663,6 +4663,86 @@ impl ErcRule for SchematicLongWireRule {
 #[derive(Debug)]
 pub struct PowerDomainMismatchRule;
 
+impl PowerDomainMismatchRule {
+    fn check_pin_voltages(
+        &self,
+        board: &Board,
+        domain_map: &synth_ir::PowerDomainMap,
+        net: &synth_ir::Net,
+        file: &str,
+        out: &mut Vec<Diagnostic>,
+    ) {
+        // On a signal, compare possible logic highs, not the nominal
+        // net voltage (which may come from an open-drain pin).
+        let drive = match domain_map.get(net.id) {
+            Some(synth_ir::PowerDomainKind::Rail { nominal_v, .. }) => Some((*nominal_v, None)),
+            Some(synth_ir::PowerDomainKind::Signal {
+                max_tolerant_v: Some(_),
+                ..
+            }) if !net_is_supply(board, net) && !is_ground_net(board, net) => {
+                deep_erc::highest_logic_driver(board, domain_map, net)
+                    .map(|(component, pin, v)| (v, Some((component, pin))))
+            }
+            _ => None,
+        };
+        let Some((v_driver, driver)) = drive else {
+            return;
+        };
+        for endpoint in &net.endpoints {
+            let Some(component) = board.component(endpoint.component) else {
+                continue;
+            };
+            let Some(pin) = board.pin(endpoint.component, endpoint.pin) else {
+                continue;
+            };
+            let Some(v_max) = pin.voltage_max_v else {
+                continue;
+            };
+            // Compare at IR precision so 2.09 V + 0.3 V includes exactly 2.39 V.
+            if synth_ir::Voltage::from_v(v_driver) <= synth_ir::Voltage::from_v(v_max + 0.3) {
+                continue;
+            }
+            let receiver = component.describe_pin(&pin.name);
+            let diagnostic = DiagnosticBuilder::new(
+                self.code(),
+                Severity::Error,
+                "voltage domain mismatch detected",
+            )
+            .location(Location::from_span(file.to_string(), endpoint.source_span))
+            .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
+            .smt_constraint(format!("(assert (<= voltage_driver {v_max}))"));
+            let diagnostic = if let Some((source, output)) = driver {
+                if source.id == component.id && output.name == pin.name {
+                    continue;
+                }
+                let sender = source.describe_pin(&output.name);
+                let rail_v = pin.voltage_nominal_v.unwrap_or(v_max).min(v_max);
+                diagnostic
+                    .expected(format!("{receiver} to see at most {v_max} V"))
+                    .found(format!(
+                        "{sender} can drive net `{}` to {v_driver} V",
+                        net.name
+                    ))
+                    .message(format!(
+                        "{sender} can drive {v_driver} V into {receiver}, which has an absolute \
+                         maximum of {v_max} V. Put a level shifter such as `txs0108e` between \
+                         them, or drive the pin from a <= {rail_v} V rail."
+                    ))
+            } else {
+                diagnostic
+                    .expected(format!(
+                        "endpoint {receiver} max safe voltage ({v_max}V) to tolerate driven voltage ({v_driver:.1}V)"
+                    ))
+                    .found(format!(
+                        "{receiver} on net `{}` operates at {v_driver:.1}V domain, exceeding max safe voltage ({v_max}V)",
+                        net.name
+                    ))
+            };
+            out.push(diagnostic.build());
+        }
+    }
+}
+
 impl ErcRule for PowerDomainMismatchRule {
     fn code(&self) -> &'static str {
         "E-SYNTH-POWER-005"
@@ -4688,51 +4768,9 @@ impl ErcRule for PowerDomainMismatchRule {
                 continue;
             }
 
-            let domain = domain_map.get(net.id);
-            let net_voltage = domain.and_then(synth_ir::PowerDomainKind::nominal_voltage);
+            self.check_pin_voltages(board, &domain_map, net, file, &mut out);
 
-            // 1. Check for driver voltage overstressing receiver pin voltage_max_v
-            if let Some(v_driver) = net_voltage {
-                for endpoint in &net.endpoints {
-                    let Some(component) = board.component(endpoint.component) else {
-                        continue;
-                    };
-                    let Some(pin) = board.pin(endpoint.component, endpoint.pin) else {
-                        continue;
-                    };
-
-                    if let Some(v_max) = pin.voltage_max_v
-                        && v_driver > v_max + 0.3
-                    {
-                        out.push(
-                                DiagnosticBuilder::new(
-                                    self.code(),
-                                    Severity::Error,
-                                    "voltage domain mismatch detected",
-                                )
-                                .location(Location::from_span(file.to_string(), endpoint.source_span))
-                                .expected(format!(
-                                    "endpoint {} max safe voltage ({:.1}V) to tolerate driven voltage ({:.1}V)",
-                                    component.describe_pin(&pin.name),
-                                    v_max,
-                                    v_driver
-                                ))
-                                .found(format!(
-                                    "{} on net `{}` operates at {:.1}V domain, exceeding max safe voltage ({:.1}V)",
-                                    component.describe_pin(&pin.name),
-                                    net.name,
-                                    v_driver,
-                                    v_max
-                                ))
-                                .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
-                                .smt_constraint(format!("(assert (<= voltage_driver {v_max:.1}))"))
-                                .build(),
-                            );
-                    }
-                }
-            }
-
-            // 2. Check for rail voltage short (multiple PowerOutputs with different voltages on same net)
+            // Check for power outputs of different voltages on the same net.
             let power_outputs: Vec<_> = net
                 .endpoints
                 .iter()
