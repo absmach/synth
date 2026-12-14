@@ -123,6 +123,16 @@ fn command_tail(request: &RouteRequest) -> Vec<String> {
     if request.policy.allow_via_in_pad {
         args.push("--allow-via-in-pad".to_string());
     }
+    // A pinned net reaches the engine as `(use_layer …)` on its DSN class,
+    // which FreeRouting and FastRoute both obey. The helper writes it; the
+    // routed copper is still checked against the same pin afterwards
+    // (`E-SYNTH-DRC-023`), so an engine that ignored it would be caught.
+    for pin in &request.net_layers {
+        args.extend([
+            "--net-layers".to_string(),
+            format!("{}={}", pin.net, pin.layers.join(",")),
+        ]);
+    }
     args
 }
 
@@ -147,8 +157,8 @@ pub fn build_command(
     // this the engine routes up to the outline and the independent gate
     // rejects copper the engine had no way to know was too close.
     // FreeRouting 2.5.0+ honours it; older releases accept and ignore it, so it
-    // needs no version gate. Not added to `command_tail`: FastRoute is a port
-    // of the 2.4.x line and has no equivalent setting.
+    // needs no version gate. FastRoute takes the same setting (see
+    // `build_command_fastroute`).
     args.extend([
         "--copper-to-edge-clearance-um".to_string(),
         nm_to_um_ceil(request.policy.min_copper_to_edge_nm).to_string(),
@@ -181,6 +191,12 @@ pub fn build_command_fastroute(
         request.candidate_path().display().to_string(),
         "--binary".to_string(),
         binary.display().to_string(),
+        // FastRoute honours `router.copper_to_edge_clearance_um`: asked for
+        // 1 mm on the multirail qualification board, its copper kept 1.1 mm
+        // from the outline, against 0.33 mm unset. Without it the edge rule
+        // the DSN drops is broken by a few micrometres.
+        "--copper-to-edge-clearance-um".to_string(),
+        nm_to_um_ceil(request.policy.min_copper_to_edge_nm).to_string(),
     ];
     args.extend(command_tail(request));
     let options = &request.fastroute;
@@ -244,27 +260,6 @@ pub fn route_engine(
     request: &RouteRequest,
     engine: RouterEngine,
 ) -> Result<Candidate, RouterFailure> {
-    // The Specctra round trip has no way to pin a net to layers: these
-    // engines would route the net wherever they like and leave the
-    // violation to post-route DRC. Refusing here keeps a layer-pinned board
-    // from being reported as routed when it is not. KRT implements the pin.
-    if !request.net_layers.is_empty() {
-        let nets = request
-            .net_layers
-            .iter()
-            .map(|pin| pin.net.as_str())
-            .collect::<Vec<_>>()
-            .join(", ");
-        return Err(RouterFailure::for_stage(
-            engine,
-            RouterStage::Capability,
-            RouterFailureReason::Unsupported,
-            format!(
-                "{engine} cannot pin nets to copper layers, and the request pins {nets}; \
-                 use KiCadRoutingTools or drop the netclass `layers` constraint"
-            ),
-        ));
-    }
     let prerequisites = Prerequisite::resolve(request, engine)?;
     run_with(request, &prerequisites)
 }
@@ -322,7 +317,8 @@ impl Prerequisite {
                     RouterFailureReason::JarMissing,
                     format!(
                         "no FreeRouting JAR found; looked for {PINNED_FREEROUTING_JAR} under \
-                         tools/freerouting/. Set SYNTH_FREEROUTING_JAR or pass --freerouting-jar."
+                         freerouting/ in SYNTH_TOOLS_DIR, the checkout's tools/ and \
+                         ~/.local/share/synth. Set SYNTH_FREEROUTING_JAR or pass --freerouting-jar."
                     ),
                 )
             })?;
@@ -348,12 +344,12 @@ impl Prerequisite {
                  point SYNTH_FREEROUTING_PYTHON at one",
             )
         })?;
-        let helper = crate::repo_tool(HELPER).ok_or_else(|| {
+        let helper = crate::repo_tool(tools, HELPER).ok_or_else(|| {
             RouterFailure::for_stage(
                 engine,
                 RouterStage::Capability,
                 RouterFailureReason::NotInstalled,
-                format!("{HELPER} was not found in the repository's tools/ directory"),
+                format!("{HELPER} was not found in {}", crate::TOOL_SEARCH),
             )
         })?;
 
@@ -445,6 +441,10 @@ fn run_with(
     }
 
     if engine == RouterEngine::Fastroute {
+        settings.insert(
+            "copper_to_edge_clearance_um".to_string(),
+            nm_to_um_ceil(request.policy.min_copper_to_edge_nm).to_string(),
+        );
         settings.insert("parity".to_string(), request.fastroute.parity.to_string());
         settings.insert(
             "enhancements".to_string(),
@@ -655,7 +655,11 @@ pub fn resolve_java(tools: &ToolPaths) -> Option<PathBuf> {
     which("java")
 }
 
-/// Directories that may hold `tools/freerouting/` and the bundled JRE.
+/// Directories that may hold Synth's helper scripts, `freerouting/` and the
+/// bundled JRE, in the order they are searched: `SYNTH_TOOLS_DIR`, then the
+/// checkout's `tools/`, then the setup script's install directory
+/// (`$XDG_DATA_HOME/synth`, else `~/.local/share/synth`). The last one is what
+/// a copied binary, run outside any checkout, has to go on.
 #[must_use]
 pub fn tool_roots(tools: &ToolPaths) -> Vec<PathBuf> {
     let mut roots = Vec::new();
@@ -667,6 +671,9 @@ pub fn tool_roots(tools: &ToolPaths) -> Vec<PathBuf> {
         if let Some(parent) = root.parent() {
             roots.push(parent.join("tools"));
         }
+    }
+    if let Some(data_dir) = &tools.data_dir {
+        roots.push(data_dir.join("synth"));
     }
     roots
 }
@@ -836,7 +843,7 @@ mod tests {
     }
 
     #[test]
-    fn fastroute_carries_no_oxitrace_or_edge_flags() {
+    fn fastroute_carries_no_oxitrace_flags() {
         let mut request = request();
         request.oxitrace.deterministic = true;
         let joined = build_command_fastroute(
@@ -847,10 +854,6 @@ mod tests {
         .join(" ");
         assert!(!joined.contains("--engine-name"), "{joined}");
         assert!(!joined.contains("--deterministic"), "{joined}");
-        assert!(
-            !joined.contains("--copper-to-edge-clearance-um"),
-            "{joined}"
-        );
     }
 
     #[test]
@@ -865,15 +868,14 @@ mod tests {
     }
 
     #[test]
-    fn the_board_edge_floor_reaches_freerouting_but_not_fastroute() {
-        // FastRoute is a port of the 2.4.x line and has no such setting.
+    fn the_board_edge_floor_reaches_freerouting_and_fastroute() {
         let fast = build_command_fastroute(
             &request(),
             Path::new("/repo/tools/freeroute_autoroute.py"),
             Path::new("/opt/fastroute"),
         )
         .join(" ");
-        assert!(!fast.contains("--copper-to-edge-clearance-um"), "{fast}");
+        assert!(fast.contains("--copper-to-edge-clearance-um 300"), "{fast}");
 
         // The DSN export drops KiCad's custom edge rule, so the engine has to
         // be told the floor explicitly. Round UP: a 150.5 um floor must not
@@ -905,31 +907,32 @@ mod tests {
         }
     }
 
-    /// FreeRouting's command builder has no flag for a net-to-layer pin, so a
-    /// layer-pinned board must be refused before the engine runs. Routing it
-    /// anyway would report a board as routed while the pin is ignored and the
-    /// violation is left to post-route DRC.
+    /// A layer-pinned net reaches every Specctra engine, so the board is
+    /// routed with the pin instead of refused. Measured on the multirail
+    /// qualification board: with `(use_layer F.Cu)` on its class, XTAL came
+    /// back on F.Cu alone from both FreeRouting 2.6.0 and FastRoute 0.1.16.
     #[test]
-    fn a_layer_pinned_request_is_unsupported_not_routed() {
+    fn a_layer_pin_reaches_every_specctra_engine() {
         let mut request = request();
         request.net_layers = vec![crate::contract::NetLayers {
             net: "ETH_TXP".to_string(),
             layers: vec!["F.Cu".to_string(), "B.Cu".to_string()],
         }];
-        let failure = route(&request).expect_err("a layer pin must be refused");
-        assert_eq!(
-            failure.reason,
-            RouterFailureReason::Unsupported,
-            "{failure:?}"
-        );
-        assert_eq!(failure.stage, RouterStage::Capability, "{failure:?}");
-        assert!(!failure.reason.is_unavailable(), "the engine is installed");
-        assert!(failure.detail.contains("ETH_TXP"), "{}", failure.detail);
-        assert!(
-            failure.remediation.contains("KiCadRoutingTools"),
-            "{}",
-            failure.remediation
-        );
+        let helper = Path::new("tools/freeroute_autoroute.py");
+        for argv in [
+            build_command(&request, helper, Path::new("fr.jar"), Path::new("java")),
+            build_command_fastroute(&request, helper, Path::new("fastroute")),
+            build_command_oxitrace(&request, helper, Path::new("oxitrace")),
+        ] {
+            let joined = argv.join(" ");
+            assert!(
+                joined.contains("--net-layers ETH_TXP=F.Cu,B.Cu"),
+                "{joined}"
+            );
+        }
+        let unpinned =
+            build_command_fastroute(&super::tests::request(), helper, Path::new("fastroute"));
+        assert!(!unpinned.join(" ").contains("--net-layers"));
     }
 
     #[test]

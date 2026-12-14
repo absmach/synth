@@ -481,6 +481,23 @@ pub struct Pin {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub footprint_only: bool,
 
+    /// A pull the part holds this pin with inside, by its datasheet, so it
+    /// may be left open: an unconnected input or reset pin with one sits at
+    /// a defined level. Only for a datasheet that says so.
+    ///
+    /// Not serialised when absent, so adding it moved no IR snapshot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub internal_pull: Option<InternalPull>,
+
+    /// Another pin of this part that this one must share a net with, by the
+    /// datasheet: an exposed pad that is ground (`"gnd"`), or a second supply
+    /// pad of one rail (a modem's VBAT_RF beside its VBAT_BB). A floating
+    /// required pin with one gets a fix that wires it to that pin.
+    ///
+    /// Not serialised when absent, so adding it moved no IR snapshot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub joins: Option<String>,
+
     /// Unit or gate identifier for multi-unit components (e.g. `"A"`, `"B"` for dual op-amps).
     #[serde(default)]
     pub unit: Option<String>,
@@ -523,6 +540,14 @@ pub struct PinGate {
     pub input_capacitance_pf: f64,
     /// Datasheet page or table the value came from.
     pub datasheet_ref: String,
+}
+
+/// The direction of a pin's internal pull.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum InternalPull {
+    Up,
+    Down,
 }
 
 /// Datasheet output-drive data for an IC pin. Every numeric field is required;

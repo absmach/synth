@@ -1065,6 +1065,11 @@ enum RegistryCommand {
         /// Exit 0 even when parts are blocked or unproven.
         #[arg(long)]
         no_fail: bool,
+        /// Also ask LCSC what each part's LCSC number sells, and check that it
+        /// is the part, in the package its footprint draws. Needs the network;
+        /// answers are kept in `~/.synth/lcsc_products` for 30 days.
+        #[arg(long)]
+        lcsc: bool,
     },
     /// Generate or verify a SHA256 manifest of the Tier-1 registry
     /// (R15.10). The manifest is the deterministic artifact the release
@@ -3100,6 +3105,7 @@ fn registry_qualify(
     json: bool,
     only: Option<&str>,
     no_fail: bool,
+    lcsc: bool,
 ) -> anyhow::Result<u8> {
     let facts = synth_layout::qualify_facts::InstalledKicad;
     let tool_version = format!("synth-cli {}", env!("CARGO_PKG_VERSION"));
@@ -3119,7 +3125,11 @@ fn registry_qualify(
         }
     }
 
-    let report = synth_registry::qualify_registry(&subject, &facts, &facts, &tool_version);
+    let mut report = synth_registry::qualify_registry(&subject, &facts, &facts, &tool_version);
+    if lcsc {
+        let records = synth_supply::ProductRecords::default_location();
+        report = synth_registry::with_lcsc_checks(report, &subject, &|code| records.lookup(code));
+    }
 
     if let Some(path) = report_path {
         if let Some(parent) = path.parent()
@@ -3545,6 +3555,7 @@ fn registry_cmd(
                 json,
                 part,
                 no_fail,
+                lcsc,
             } = cmd
             else {
                 unreachable!("matched Qualify above")
@@ -3555,6 +3566,7 @@ fn registry_cmd(
                 json,
                 part.as_deref(),
                 no_fail,
+                lcsc,
             )
         }
         RegistryCommand::List | RegistryCommand::Doctor => {
@@ -5710,6 +5722,51 @@ fn print_signal_integrity(violations: &[synth_drc::Violation]) -> usize {
     blocking
 }
 
+/// Compile, place, export, and route a design through the external router.
+///
+/// Lowering errors that leave a component off the board. An unknown part
+/// (`E-SYNTH-COMP-001`) is lowered with no part, and the export has no
+/// footprint to put down for it, so the board comes out without it.
+const ERRORS_THAT_DROP_PARTS: &[&str] = &["E-SYNTH-COMP-001"];
+
+/// Stop before a board is built from a design that did not compile into it.
+///
+/// Routed or exported anyway, a design with an unknown part gives a board
+/// short of that part, and nothing says so: ble_node without its user
+/// registry lost 28 of its 39 parts, and the route failed minutes later with
+/// "net RF_FEED is missing from the routed board".
+///
+/// A parse or import error means the source did not load whole, so any of
+/// those stops the build. From lowering, only the errors that leave a part off
+/// the board do: an obsolete part (`E-SYNTH-COMP-005`) is an error to fix
+/// before release, but the board still has the part, so the board is built
+/// and the error stays on the report.
+fn refuse_compile_errors(
+    doing: &str,
+    loading: &[&[synth_diagnostics::Diagnostic]],
+    lowering: &[synth_diagnostics::Diagnostic],
+) -> anyhow::Result<()> {
+    let errors: Vec<&synth_diagnostics::Diagnostic> = loading
+        .iter()
+        .flat_map(|stage| stage.iter())
+        .filter(|d| d.severity.is_blocking())
+        .chain(lowering.iter().filter(|d| {
+            d.severity.is_blocking() && ERRORS_THAT_DROP_PARTS.contains(&d.code.as_str())
+        }))
+        .collect();
+    let Some(first) = errors.first() else {
+        return Ok(());
+    };
+    anyhow::bail!(
+        "the design has {} error(s) that leave part of it off the board, the first \
+         [{}] {}; not {doing} a board that would be missing it (the errors are \
+         listed above; `synth validate` reports them too)",
+        errors.len(),
+        first.code,
+        first.title
+    )
+}
+
 /// Lower a design and export its un-routed board: the baseline a router
 /// routes from, and the reference a finished board is judged against.
 ///
@@ -5750,6 +5807,11 @@ fn lower_design(input: &Path, registry_dir: Option<&Path>) -> anyhow::Result<syn
         .ok_or_else(|| anyhow::anyhow!("registry could not be loaded"))?;
     let lowered = synth_ir::lower(&resolved.program, &registry, &file);
     write_diagnostics_to_stderr(&lowered.diagnostics)?;
+    refuse_compile_errors(
+        "routing",
+        &[&parse.diagnostics, &resolved.diagnostics],
+        &lowered.diagnostics,
+    )?;
     let board = lowered
         .board
         .ok_or_else(|| anyhow::anyhow!("lowering produced no IR; nothing to route"))?;
@@ -5981,6 +6043,14 @@ fn route_design(
         }
     };
     let board = &lowered;
+
+    let missing = synth_layout::kicad_footprint_loader::parts_without_real_footprint(board);
+    if !missing.is_empty() {
+        warn!(
+            "routing with synthesized pads for {}. This check covers preview geometry only. Install the matching KiCad footprints before fabrication.",
+            missing.join(", ")
+        );
+    }
 
     // The qualification pin outranks the flag, so a recorded run names the
     // engine the corpus used.
@@ -6567,6 +6637,11 @@ fn export_kicad(
         }
         None => lowered,
     };
+    refuse_compile_errors(
+        "exporting",
+        &[&parse.diagnostics, &resolved.diagnostics],
+        &lowered.diagnostics,
+    )?;
     let board = lowered
         .board
         .as_ref()
@@ -8580,6 +8655,7 @@ fn fix(input: &Path, registry_dir: Option<&Path>, smt: bool, dry_run: bool) -> a
     // Reverse byte order so applying earlier patches doesn't shift
     // later byte offsets.
     diag_patches.sort_by_key(|(d, p)| std::cmp::Reverse(diag_patch_anchor_offset(d, p)));
+    synth_diagnostics::rename_colliding_parts(&source, diag_patches.iter_mut().map(|(_, p)| p));
 
     let mut current = source.clone();
     let mut applied = 0_usize;

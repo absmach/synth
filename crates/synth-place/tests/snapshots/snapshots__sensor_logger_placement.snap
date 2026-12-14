@@ -2,37 +2,37 @@
 source: crates/synth-place/tests/snapshots.rs
 expression: snapshot
 ---
-board_outline_mm: 68.06 x 44.25
+board_outline_mm: 71.04 x 44.75
 
-  J1  (  17.05,    4.71) mm  rot=OneEighty layer=Top
-  U1  (  18.55,   21.04) mm  rot=Zero layer=Top
-  R9  (   6.58,   12.52) mm  rot=Zero layer=Top
- R10  (  19.58,   25.52) mm  rot=Zero layer=Top
-  U2  (  34.55,   22.04) mm  rot=Zero layer=Top
-  C5  (  24.58,   31.52) mm  rot=OneEighty layer=Top
-  U3  (  48.55,   17.04) mm  rot=Zero layer=Top
-  U4  (  48.05,   24.54) mm  rot=Zero layer=Top
-  C7  (  50.58,   11.52) mm  rot=OneEighty layer=Top
-  C8  (  44.58,   24.52) mm  rot=OneEighty layer=Top
- C10  (  56.58,   26.52) mm  rot=Zero layer=Top
-  U5  (  51.05,   30.54) mm  rot=Zero layer=Top
-  C9  (  52.58,   39.52) mm  rot=OneEighty layer=Top
-  R8  (  62.58,   32.52) mm  rot=Zero layer=Top
-  R4  (  44.50,   28.00) mm  rot=Zero layer=Top
-  D3  (  44.55,   34.54) mm  rot=Zero layer=Top
-  R5  (  22.50,   27.00) mm  rot=Zero layer=Top
-  D4  (  21.00,   28.50) mm  rot=Zero layer=Top
-  R6  (   6.50,   22.50) mm  rot=Zero layer=Top
-  D5  (   7.55,   24.04) mm  rot=Zero layer=Top
+  J1  (  16.55,    4.71) mm  rot=OneEighty layer=Top
+  U1  (  18.55,   20.54) mm  rot=Zero layer=Top
+  R9  (   6.08,   12.02) mm  rot=Zero layer=Top
+ R10  (  19.08,   25.02) mm  rot=Zero layer=Top
+  U2  (  34.05,   22.04) mm  rot=Zero layer=Top
+  C5  (  24.08,   31.02) mm  rot=OneEighty layer=Top
+  U3  (  48.05,   16.54) mm  rot=Zero layer=Top
+  U4  (  48.55,   24.04) mm  rot=Zero layer=Top
+  C7  (  50.08,   11.02) mm  rot=OneEighty layer=Top
+  C8  (  45.08,   24.02) mm  rot=OneEighty layer=Top
+ C10  (  57.08,   26.02) mm  rot=Zero layer=Top
+  U5  (  51.55,   30.54) mm  rot=Zero layer=Top
+  C9  (  52.08,   40.02) mm  rot=OneEighty layer=Top
+  R8  (  64.08,   32.02) mm  rot=Zero layer=Top
+  R4  (  44.00,   28.00) mm  rot=Zero layer=Top
+  D3  (  44.05,   34.04) mm  rot=Zero layer=Top
+  R5  (  21.50,   27.50) mm  rot=Zero layer=Top
+  D4  (  20.00,   29.00) mm  rot=Zero layer=Top
+  R6  (   5.50,   22.00) mm  rot=Zero layer=Top
+  D5  (   4.00,   20.50) mm  rot=Zero layer=Top
  SW1  (   9.05,   31.04) mm  rot=OneEighty layer=Top
-  C1  (  17.05,   35.04) mm  rot=TwoSeventy layer=Top
-  C2  (  12.55,   38.04) mm  rot=OneEighty layer=Top
-  C3  (  55.05,   20.04) mm  rot=OneEighty layer=Top
-  D1  (   6.05,    8.04) mm  rot=OneEighty layer=Top
-  D2  (  44.55,    7.54) mm  rot=Zero layer=Top
-  C4  (  54.55,   15.54) mm  rot=OneEighty layer=Top
-  R1  (  19.50,   27.00) mm  rot=Zero layer=Top
-  C6  (  23.00,   25.50) mm  rot=Zero layer=Top
-  R2  (  44.50,   20.50) mm  rot=Zero layer=Top
-  R3  (  53.05,    7.54) mm  rot=Zero layer=Top
-  R7  (  48.00,   34.00) mm  rot=Zero layer=Top
+  C1  (  16.55,   34.54) mm  rot=TwoSeventy layer=Top
+  C2  (  13.50,   25.50) mm  rot=OneEighty layer=Top
+  C3  (  54.55,   18.04) mm  rot=OneEighty layer=Top
+  D1  (   6.05,    7.54) mm  rot=OneEighty layer=Top
+  D2  (  44.05,    7.04) mm  rot=Zero layer=Top
+  C4  (  54.05,   13.54) mm  rot=OneEighty layer=Top
+  R1  (   7.05,   37.04) mm  rot=Zero layer=Top
+  C6  (  18.50,   30.50) mm  rot=Zero layer=Top
+  R2  (  44.00,   20.00) mm  rot=Zero layer=Top
+  R3  (  58.05,   10.04) mm  rot=Zero layer=Top
+  R7  (  47.50,   34.50) mm  rot=Zero layer=Top

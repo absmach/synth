@@ -59,8 +59,89 @@ pub enum ModelFacts {
     NoFootprint,
 }
 
+/// Whether an installed KiCad library has a name a part refers to.
+///
+/// `None` from a lookup means the source cannot tell (the library is not
+/// installed): that stays an unknown. `Absent` is a fact about the installed
+/// library, and the commonest way a part made up from memory goes wrong: a
+/// plausible `LM1117-3.3` where KiCad ships `LM1117DT-3.3`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NameLookup {
+    Found,
+    /// The library is installed and has no such name; the names it has that
+    /// come closest, best first, so the finding says what to write instead.
+    Absent {
+        nearest: Vec<String>,
+    },
+}
+
+/// Up to `count` of `candidates` closest to `wanted`, best first: the ones a
+/// person would recognise as the same name misremembered or cut short. Case
+/// and punctuation are ignored. A candidate counts when it is within half the
+/// wanted name's length of it, or holds the whole of it (`SOT-223` in
+/// `SOT-223-3_TabPin2`); anything else is no suggestion at all. A name that
+/// begins the other, the same part with or without a suffix, comes first.
+#[must_use]
+pub fn nearest_names(wanted: &str, candidates: &[String], count: usize) -> Vec<String> {
+    let squash = |text: &str| -> Vec<char> {
+        text.chars()
+            .filter(char::is_ascii_alphanumeric)
+            .map(|c| c.to_ascii_lowercase())
+            .collect()
+    };
+    let target = squash(wanted);
+    let limit = target.len().div_ceil(2).max(2);
+    let holds = |name: &[char]| {
+        target.len() >= 4
+            && name
+                .windows(target.len())
+                .any(|part| part == target.as_slice())
+    };
+    let begins = |name: &[char]| {
+        name.len().min(target.len()) >= 4 && (name.starts_with(&target) || target.starts_with(name))
+    };
+    let mut scored: Vec<(bool, usize, &String)> = candidates
+        .iter()
+        .filter_map(|name| {
+            let squashed = squash(name);
+            let distance = edit_distance(&target, &squashed);
+            (distance <= limit || holds(&squashed)).then_some((!begins(&squashed), distance, name))
+        })
+        .collect();
+    scored.sort();
+    scored
+        .into_iter()
+        .take(count)
+        .map(|(_, _, name)| name.clone())
+        .collect()
+}
+
+fn edit_distance(a: &[char], b: &[char]) -> usize {
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.iter().enumerate() {
+        let mut diagonal = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let above = row[j + 1];
+            row[j + 1] = if ca == cb {
+                diagonal
+            } else {
+                1 + diagonal.min(above).min(row[j])
+            };
+            diagonal = above;
+        }
+    }
+    row[b.len()]
+}
+
 pub trait FootprintFacts {
     fn pads(&self, lib_id: &str) -> Option<Vec<PadFacts>>;
+
+    /// Whether the footprint library has `lib_id`, or `None` when this source
+    /// cannot tell.
+    fn footprint_lookup(&self, _lib_id: &str) -> Option<NameLookup> {
+        None
+    }
 
     /// The footprint's 3D model, or `None` when this source cannot tell.
     fn model(&self, _lib_id: &str) -> Option<ModelFacts> {
@@ -70,6 +151,12 @@ pub trait FootprintFacts {
 
 pub trait SymbolFacts {
     fn pin_numbers(&self, lib_id: &str) -> Option<BTreeSet<String>>;
+
+    /// Whether the symbol library has `lib_id`, or `None` when this source
+    /// cannot tell.
+    fn symbol_lookup(&self, _lib_id: &str) -> Option<NameLookup> {
+        None
+    }
 
     /// The symbol's pin names per pad number, when the source can read them.
     fn pin_names(&self, _lib_id: &str) -> Option<BTreeMap<String, BTreeSet<String>>> {
@@ -148,13 +235,15 @@ pub struct Finding {
 ///   part is forced to connect a pin the manufacturer says must float
 /// - `012` copper pads sit on the back layer on a top-side part
 /// - `013` a pin carries no pad number at all
+/// - `018` the footprint the part names is not in the installed library, so
+///   whatever copper the board would get for it is made up
 ///
 /// [`NON_STRUCTURAL_BLOCKING`] carries the blocking codes deliberately left
 /// out, with the reason. Between them the two lists must cover every blocking
 /// code the engine emits; `every_blocking_code_is_classified` enforces that,
 /// because the omission of `013` from an earlier version of this list was
 /// invisible until a reviewer read it.
-pub const STRUCTURAL_CODES: [&str; 8] = [
+pub const STRUCTURAL_CODES: [&str; 9] = [
     "E-SYNTH-QUAL-001",
     "E-SYNTH-QUAL-002",
     "E-SYNTH-QUAL-003",
@@ -163,6 +252,7 @@ pub const STRUCTURAL_CODES: [&str; 8] = [
     "E-SYNTH-QUAL-011",
     "E-SYNTH-QUAL-012",
     "E-SYNTH-QUAL-013",
+    "E-SYNTH-QUAL-018",
 ];
 
 /// Blocking codes that are deliberately not structural, and why.
@@ -182,12 +272,24 @@ pub const STRUCTURAL_CODES: [&str; 8] = [
 /// does not know yet, so refusing a fab submission on a spelling suspicion
 /// blames the wrong thing; the registry qualifier reports it per part, and
 /// extending the table or correcting the name clears it.
-pub const NON_STRUCTURAL_BLOCKING: [&str; 5] = [
+///
+/// `019` is a symbol the installed library does not have. The exported
+/// schematic draws a plain box for it, which touches no copper; what it costs
+/// is every check against the symbol's pins, and the part is blocked for that.
+/// `020`, `021` and `022` say the LCSC number orders no part, another part,
+/// or the part in another package. They are about what is ordered, not the
+/// copper, and they need the network, which a fabrication export does not
+/// wait on; `synth registry qualify --lcsc` and `synth_author_part` ask.
+pub const NON_STRUCTURAL_BLOCKING: [&str; 9] = [
     "E-SYNTH-QUAL-006",
     "E-SYNTH-QUAL-007",
     "E-SYNTH-QUAL-008",
     "E-SYNTH-QUAL-015",
     "E-SYNTH-QUAL-017",
+    "E-SYNTH-QUAL-019",
+    "E-SYNTH-QUAL-020",
+    "E-SYNTH-QUAL-021",
+    "E-SYNTH-QUAL-022",
 ];
 
 impl Finding {
@@ -393,6 +495,40 @@ pub fn qualify_registry(
         .map(|(_, part)| qualify_part(part, footprints, symbols))
         .collect();
 
+    QualificationReport {
+        schema_version: SCHEMA_VERSION.to_string(),
+        tool_version: tool_version.to_string(),
+        summary: summarize(&parts),
+        parts,
+    }
+}
+
+/// The report with each part's LCSC number checked against what LCSC sells
+/// under it (`check_lcsc_record`), asked of `lookup`, and counted again.
+#[must_use]
+pub fn with_lcsc_checks(
+    mut report: QualificationReport,
+    registry: &Registry,
+    lookup: &dyn Fn(&str) -> Result<LcscLookup, String>,
+) -> QualificationReport {
+    report.parts = std::mem::take(&mut report.parts)
+        .into_iter()
+        .map(|q| {
+            let Some(part) = registry.lookup(&q.part_id) else {
+                return q;
+            };
+            let answer = part
+                .lcsc_pn
+                .as_deref()
+                .map_or_else(|| Err(String::new()), |code| lookup(code.trim()));
+            q.with_check(check_lcsc_record(part, answer))
+        })
+        .collect();
+    report.summary = summarize(&report.parts);
+    report
+}
+
+fn summarize(parts: &[PartQualification]) -> Summary {
     let mut summary = Summary {
         total: parts.len(),
         qualified: 0,
@@ -400,7 +536,7 @@ pub fn qualify_registry(
         unproven: 0,
         with_review_findings: 0,
     };
-    for part in &parts {
+    for part in parts {
         match part.status {
             CheckStatus::Pass | CheckStatus::NotApplicable => summary.qualified += 1,
             CheckStatus::Fail => summary.blocked += 1,
@@ -410,13 +546,7 @@ pub fn qualify_registry(
             summary.with_review_findings += 1;
         }
     }
-
-    QualificationReport {
-        schema_version: SCHEMA_VERSION.to_string(),
-        tool_version: tool_version.to_string(),
-        summary,
-        parts,
-    }
+    summary
 }
 
 pub fn qualify_part(
@@ -430,6 +560,7 @@ pub fn qualify_part(
         .and_then(|lib_id| footprints.pads(lib_id));
 
     let checks = vec![
+        check_kicad_names(part, pads.is_some(), footprints, symbols),
         check_pin_numbering(part),
         check_pin_pad_coverage(part, pads.as_deref()),
         check_pad_pin_coverage(part, pads.as_deref()),
@@ -446,6 +577,31 @@ pub fn qualify_part(
         ),
         check_provenance(part),
     ];
+
+    // A name the library does not have leaves the checks that read it
+    // unknown; say why, rather than "install KiCad".
+    let mut checks = checks;
+    let absent: Vec<String> = checks[0]
+        .findings
+        .iter()
+        .filter(|f| matches!(f.code.as_str(), "E-SYNTH-QUAL-018" | "E-SYNTH-QUAL-019"))
+        .filter_map(|f| f.found.split('`').nth(1).map(str::to_string))
+        .collect();
+    for check in checks.iter_mut().skip(1) {
+        if check.status != CheckStatus::Unknown {
+            continue;
+        }
+        if let Some(id) = absent.iter().find(|id| {
+            check
+                .unknown_reason
+                .as_deref()
+                .is_some_and(|r| r.contains(id.as_str()))
+        }) {
+            check.unknown_reason = Some(format!(
+                "`{id}` is not in the installed KiCad library (see kicad_names)"
+            ));
+        }
+    }
 
     let status = if checks.iter().any(|c| c.status == CheckStatus::Fail) {
         CheckStatus::Fail
@@ -469,6 +625,261 @@ pub fn qualify_part(
         reviewed_at: part.provenance.as_ref().and_then(|p| p.reviewed_at.clone()),
         status,
         checks,
+    }
+}
+
+/// Whether the symbol and footprint the part names exist in the installed
+/// KiCad libraries.
+///
+/// Without this a name that resolves to nothing turns every check against the
+/// libraries into `unknown`, which reads as "KiCad is not installed" when the
+/// truth is that the part refers to something KiCad does not ship.
+fn check_kicad_names(
+    part: &Part,
+    footprint_read: bool,
+    footprints: &dyn FootprintFacts,
+    symbols: &dyn SymbolFacts,
+) -> Check {
+    const NAME: &str = "kicad_names";
+    // A name the same source has just read exists, whether or not that source
+    // can also search its library.
+    let found = |read: bool| read.then_some(NameLookup::Found);
+    let named = [
+        (
+            part.kicad_footprint.as_deref(),
+            "footprint",
+            part.kicad_footprint
+                .as_deref()
+                .and_then(|id| footprints.footprint_lookup(id))
+                .or_else(|| found(footprint_read)),
+        ),
+        (
+            part.kicad_symbol.as_deref(),
+            "symbol",
+            part.kicad_symbol.as_deref().and_then(|id| {
+                symbols
+                    .symbol_lookup(id)
+                    .or_else(|| found(symbols.pin_numbers(id).is_some()))
+            }),
+        ),
+    ];
+    if named.iter().all(|(id, ..)| id.is_none()) {
+        return Check::not_applicable(NAME, "part names no KiCad symbol or footprint");
+    }
+    let mut findings = Vec::new();
+    let mut unknown = Vec::new();
+    for (lib_id, what, lookup) in named {
+        let Some(lib_id) = lib_id else { continue };
+        match lookup {
+            Some(NameLookup::Found) => {}
+            Some(NameLookup::Absent { nearest }) => {
+                let library = lib_id.split_once(':').map_or(lib_id, |(lib, _)| lib);
+                let message = format!("the KiCad {what} the part names does not exist");
+                let expected = format!("a {what} that KiCad's `{library}` library has");
+                let found = if nearest.is_empty() {
+                    format!("`{lib_id}` is not there, and nothing there is close to it")
+                } else {
+                    format!(
+                        "`{lib_id}` is not there; the closest it has: {}",
+                        nearest
+                            .iter()
+                            .map(|n| format!("`{n}`"))
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    )
+                };
+                findings.push(if what == "footprint" {
+                    Finding::blocking("E-SYNTH-QUAL-018", message, expected, found)
+                } else {
+                    Finding::blocking("E-SYNTH-QUAL-019", message, expected, found)
+                });
+            }
+            None => unknown.push(format!(
+                "could not look `{lib_id}` up; install KiCad's {what} library or set {}",
+                if what == "footprint" {
+                    "KICAD_FOOTPRINT_DIR"
+                } else {
+                    "KICAD_SYMBOL_DIR"
+                }
+            )),
+        }
+    }
+    if !findings.is_empty() {
+        return Check::from_findings(NAME, findings);
+    }
+    if !unknown.is_empty() {
+        return Check::unknown(NAME, unknown.join("; "));
+    }
+    Check::pass(NAME)
+}
+
+/// What LCSC lists under a part number.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LcscRecord {
+    pub code: String,
+    /// The manufacturer's part number LCSC sells under the code.
+    pub mpn: String,
+    pub maker: String,
+    /// LCSC's package text, such as `TSSOP-16` or `SOIC-8-208mil`.
+    pub package: String,
+    pub title: String,
+}
+
+/// What LCSC answered for a part number.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LcscLookup {
+    Found(LcscRecord),
+    /// LCSC has no part under the number: made up, or no longer listed.
+    NoSuchPart,
+}
+
+/// Whether the part's LCSC number orders the part: the one its `mpn` names,
+/// in the package its footprint draws. `Err` carries why LCSC could not be
+/// asked, which leaves the check unknown.
+///
+/// A made-up LCSC number is as easy to write as a made-up footprint name, and
+/// worse: the board is assembled with whatever the number buys. In the shipped
+/// registry it bought a tantalum capacitor for an LDO and an op-amp for an
+/// ESP32 module.
+#[must_use]
+pub fn check_lcsc_record(part: &Part, lookup: Result<LcscLookup, String>) -> Check {
+    const NAME: &str = "lcsc_record";
+    let Some(code) = part
+        .lcsc_pn
+        .as_deref()
+        .map(str::trim)
+        .filter(|c| !c.is_empty())
+    else {
+        return Check::not_applicable(NAME, "part names no LCSC number");
+    };
+    let record = match lookup {
+        Err(why) => {
+            return Check::unknown(NAME, format!("LCSC could not be asked about {code}: {why}"));
+        }
+        Ok(LcscLookup::NoSuchPart) => {
+            return Check::from_findings(
+                NAME,
+                vec![Finding::blocking(
+                    "E-SYNTH-QUAL-020",
+                    "the LCSC number orders no part",
+                    format!(
+                        "the LCSC number of {}",
+                        part.mpn
+                            .as_deref()
+                            .map_or_else(|| format!("`{}`", part.id.0), |m| format!("`{m}`"))
+                    ),
+                    format!("LCSC has no part {code}: it is made up, or no longer listed"),
+                )],
+            );
+        }
+        Ok(LcscLookup::Found(record)) => record,
+    };
+    let sold = format!(
+        "{code} is `{}` by {}, {} ({})",
+        record.mpn, record.maker, record.title, record.package
+    );
+    let mut findings = Vec::new();
+    match part.mpn.as_deref() {
+        None => findings.push(Finding::review(
+            "E-SYNTH-QUAL-023",
+            "the part names no MPN to compare with what LCSC sells",
+            "an `mpn` for the part the LCSC number orders",
+            sold.clone(),
+        )),
+        Some(mpn) => match same_part_number(mpn, &record.mpn) {
+            PartNumbers::Same => {}
+            PartNumbers::Variant => findings.push(Finding::review(
+                "E-SYNTH-QUAL-023",
+                "LCSC sells a variant of the part, or another maker's",
+                format!("`{mpn}`, or a part that is the same in every way the board needs"),
+                sold.clone(),
+            )),
+            PartNumbers::Different => findings.push(Finding::blocking(
+                "E-SYNTH-QUAL-021",
+                "the LCSC number orders another part",
+                format!("the LCSC number of `{mpn}`"),
+                sold.clone(),
+            )),
+        },
+    }
+    if let Some(footprint) = part.kicad_footprint.as_deref() {
+        let drawn = footprint
+            .split_once(':')
+            .map_or(footprint, |(_, name)| name);
+        if let Some(how) = crate::package::package_disagreement(&record.package, drawn) {
+            findings.push(Finding::blocking(
+                "E-SYNTH-QUAL-022",
+                "LCSC sells the part in another package than the footprint draws",
+                format!("{code} in the package of `{footprint}`"),
+                format!("{sold}: {how}"),
+            ));
+        }
+    }
+    if findings.is_empty() {
+        return Check::pass(NAME);
+    }
+    Check::from_findings(NAME, findings)
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum PartNumbers {
+    Same,
+    /// The same part in another grade, temperature range or reel, or another
+    /// maker's version of it: worth a look, not a refusal.
+    Variant,
+    Different,
+}
+
+/// Whether two manufacturer part numbers name the same part. Case and
+/// punctuation do not count, and a suffix does not either (`BZT52C3V3-7-F`
+/// is `BZT52C3V3` on a reel). A long shared stem is a variant, unless what
+/// follows it is a value in both: `AMS1117-1.8` and `AMS1117-ADJ` share a
+/// stem, and one regulates to 1.8 V while the other, in its place, gives
+/// 1.25 V. Anything else is another part.
+fn same_part_number(a: &str, b: &str) -> PartNumbers {
+    let squash = |text: &str| -> Vec<char> {
+        text.chars()
+            .filter(char::is_ascii_alphanumeric)
+            .map(|c| c.to_ascii_lowercase())
+            .collect()
+    };
+    let (a, b) = (squash(a), squash(b));
+    if a.is_empty() || b.is_empty() {
+        return PartNumbers::Different;
+    }
+    if a.starts_with(&b) || b.starts_with(&a) {
+        return PartNumbers::Same;
+    }
+    let shared = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+    let shorter = a.len().min(b.len());
+    let value = |tail: &[char]| {
+        tail.first().is_some_and(char::is_ascii_digit) || tail.starts_with(&['a', 'd', 'j'])
+    };
+    let (rest_a, rest_b) = (&a[shared..], &b[shared..]);
+    let another_value = value(rest_a)
+        && value(rest_b)
+        && (rest_a.first().is_some_and(char::is_ascii_digit)
+            || rest_b.first().is_some_and(char::is_ascii_digit));
+    if shared >= 5 && shared * 5 >= shorter * 3 && !another_value {
+        PartNumbers::Variant
+    } else {
+        PartNumbers::Different
+    }
+}
+
+impl PartQualification {
+    /// The qualification with one more check, and its status judged again.
+    #[must_use]
+    pub fn with_check(mut self, check: Check) -> Self {
+        self.checks.push(check);
+        self.status = if self.checks.iter().any(|c| c.status == CheckStatus::Fail) {
+            CheckStatus::Fail
+        } else if self.checks.iter().any(|c| c.status == CheckStatus::Unknown) {
+            CheckStatus::Unknown
+        } else {
+            CheckStatus::Pass
+        };
+        self
     }
 }
 
@@ -817,7 +1228,12 @@ fn check_symbol_pin_coverage(part: &Part, symbols: &dyn SymbolFacts) -> Check {
             "part declares no kicad_symbol; the exporter synthesizes the symbol, so there is no external pin map to disagree with",
         );
     };
-    let Some(symbol_pins) = symbols.pin_numbers(lib_id) else {
+    // A symbol that exists and has no pins (a fiducial, a mounting hole) is
+    // read as none at all; the lookup tells the two apart.
+    let symbol_pins = symbols
+        .pin_numbers(lib_id)
+        .or_else(|| (symbols.symbol_lookup(lib_id) == Some(NameLookup::Found)).then(BTreeSet::new));
+    let Some(symbol_pins) = symbol_pins else {
         return Check::unknown(
             NAME,
             format!("symbol `{lib_id}` could not be read; install KiCad or set KICAD_SYMBOL_DIR"),
@@ -1227,6 +1643,8 @@ mod tests {
             capabilities: Vec::new(),
             required: false,
             footprint_only: false,
+            internal_pull: None,
+            joins: None,
             unit: None,
             voltage_max_v: None,
             voltage_min_v: None,
@@ -1702,6 +2120,295 @@ mod tests {
         let q = qualify_part(&part, &two_pads(), &two_pin_symbol());
         let codes: Vec<&str> = q.structural_defects().map(|f| f.code.as_str()).collect();
         assert!(codes.contains(&"E-SYNTH-QUAL-011"), "{:#?}", q.checks);
+    }
+
+    /// A library that knows its own names, for the name checks.
+    struct Library {
+        footprints: Vec<String>,
+        symbols: Vec<String>,
+    }
+
+    impl Library {
+        fn lookup(names: &[String], lib_id: &str) -> NameLookup {
+            let (_, name) = lib_id.split_once(':').unwrap();
+            if names.iter().any(|n| n == name) {
+                NameLookup::Found
+            } else {
+                NameLookup::Absent {
+                    nearest: nearest_names(name, names, 3)
+                        .into_iter()
+                        .map(|n| format!("Lib:{n}"))
+                        .collect(),
+                }
+            }
+        }
+    }
+
+    impl FootprintFacts for Library {
+        fn pads(&self, lib_id: &str) -> Option<Vec<PadFacts>> {
+            (Self::lookup(&self.footprints, lib_id) == NameLookup::Found).then(|| two_pads().0)
+        }
+        fn footprint_lookup(&self, lib_id: &str) -> Option<NameLookup> {
+            Some(Self::lookup(&self.footprints, lib_id))
+        }
+    }
+
+    impl SymbolFacts for Library {
+        fn pin_numbers(&self, lib_id: &str) -> Option<BTreeSet<String>> {
+            (Self::lookup(&self.symbols, lib_id) == NameLookup::Found).then(|| two_pin_symbol().0)
+        }
+        fn symbol_lookup(&self, lib_id: &str) -> Option<NameLookup> {
+            Some(Self::lookup(&self.symbols, lib_id))
+        }
+    }
+
+    fn library() -> Library {
+        Library {
+            footprints: vec!["SOT-223-3_TabPin2".into(), "SUBJECT".into()],
+            symbols: vec![
+                "LM1117DT-3.3".into(),
+                "LM1117LD-3.3".into(),
+                "SUBJECT".into(),
+            ],
+        }
+    }
+
+    fn names_check(q: &PartQualification) -> &Check {
+        q.checks.iter().find(|c| c.name == "kicad_names").unwrap()
+    }
+
+    #[test]
+    fn names_the_installed_library_has_pass() {
+        let part = part_with(vec![pin("a", "1"), pin("b", "2")]);
+        let q = qualify_part(&part, &library(), &library());
+        assert_eq!(names_check(&q).status, CheckStatus::Pass);
+        assert_eq!(q.status, CheckStatus::Pass, "{:#?}", q.checks);
+    }
+
+    /// The commonest made-up part: a plausible name KiCad does not ship. It
+    /// used to leave every library check `unknown`, as if KiCad were missing.
+    #[test]
+    fn a_symbol_the_library_does_not_have_blocks_and_names_the_real_ones() {
+        let mut part = part_with(vec![pin("a", "1"), pin("b", "2")]);
+        part.kicad_symbol = Some("Lib:LM1117-3.3".into());
+        let q = qualify_part(&part, &library(), &library());
+        let check = names_check(&q);
+        assert_eq!(check.status, CheckStatus::Fail);
+        let finding = &check.findings[0];
+        assert_eq!(finding.code, "E-SYNTH-QUAL-019");
+        assert!(
+            finding.found.contains("`Lib:LM1117-3.3` is not there"),
+            "{}",
+            finding.found
+        );
+        assert!(
+            finding
+                .found
+                .contains("`Lib:LM1117DT-3.3`, `Lib:LM1117LD-3.3`"),
+            "{}",
+            finding.found
+        );
+        assert_eq!(q.status, CheckStatus::Fail);
+        // The schematic draws a box for it; the copper is not in question.
+        assert!(!q.has_structural_defect());
+    }
+
+    /// A footprint that is not in the library means the board's copper for
+    /// the part is made up, so it refuses fabrication like a wrong pin map.
+    #[test]
+    fn a_footprint_the_library_does_not_have_is_structural() {
+        let mut part = part_with(vec![pin("a", "1"), pin("b", "2")]);
+        part.kicad_footprint = Some("Lib:SOT-223".into());
+        let q = qualify_part(&part, &library(), &library());
+        let finding = &names_check(&q).findings[0];
+        assert_eq!(finding.code, "E-SYNTH-QUAL-018");
+        assert!(
+            finding.found.contains("`Lib:SOT-223-3_TabPin2`"),
+            "{}",
+            finding.found
+        );
+        assert!(q.has_structural_defect());
+    }
+
+    #[test]
+    fn checks_that_need_a_missing_name_say_so_not_install_kicad() {
+        let mut part = part_with(vec![pin("a", "1"), pin("b", "2")]);
+        part.kicad_symbol = Some("Lib:LM1117-3.3".into());
+        let q = qualify_part(&part, &library(), &library());
+        let symbol = q
+            .checks
+            .iter()
+            .find(|c| c.name == "symbol_pin_coverage")
+            .unwrap();
+        assert_eq!(
+            symbol.unknown_reason.as_deref(),
+            Some("`Lib:LM1117-3.3` is not in the installed KiCad library (see kicad_names)")
+        );
+    }
+
+    #[test]
+    fn a_name_far_from_everything_suggests_nothing() {
+        let mut part = part_with(vec![pin("a", "1"), pin("b", "2")]);
+        part.kicad_footprint = Some("Lib:Completely_Different_Package".into());
+        let q = qualify_part(&part, &library(), &library());
+        assert!(
+            names_check(&q).findings[0]
+                .found
+                .contains("nothing there is close to it")
+        );
+    }
+
+    /// Without the libraries installed nothing can be said either way.
+    #[test]
+    fn names_stay_unknown_without_the_libraries() {
+        let part = part_with(vec![pin("a", "1"), pin("b", "2")]);
+        let q = qualify_part(&part, &NoFacts, &NoFacts);
+        assert_eq!(names_check(&q).status, CheckStatus::Unknown);
+    }
+
+    #[test]
+    fn the_nearest_names_ignore_case_and_punctuation() {
+        let names: Vec<String> = ["LM1117DT-3.3", "lm1117mp_3v3", "AMS1117-3.3", "LM317"]
+            .map(String::from)
+            .to_vec();
+        assert_eq!(
+            nearest_names("LM1117-3.3", &names, 2),
+            ["AMS1117-3.3", "LM1117DT-3.3"]
+        );
+        assert!(nearest_names("XYZ", &names, 3).is_empty());
+        // The same part without its suffix comes before a closer spelling.
+        let opamps: Vec<String> = ["MCP6002-xP", "MCP6022"].map(String::from).to_vec();
+        assert_eq!(nearest_names("MCP6022-x_DIP", &opamps, 1), ["MCP6022"]);
+    }
+
+    fn lcsc(mpn: &str, package: &str) -> LcscLookup {
+        LcscLookup::Found(LcscRecord {
+            code: "C7227".into(),
+            mpn: mpn.into(),
+            maker: "A Maker".into(),
+            package: package.into(),
+            title: "a part".into(),
+        })
+    }
+
+    fn with_lcsc(mpn: &str, footprint: &str) -> Part {
+        let mut part = part_with(vec![pin("a", "1"), pin("b", "2")]);
+        part.mpn = Some(mpn.into());
+        part.lcsc_pn = Some("C7227".into());
+        part.kicad_footprint = Some(footprint.into());
+        part
+    }
+
+    #[test]
+    fn an_lcsc_number_for_the_part_in_its_package_passes() {
+        let part = with_lcsc("LM1117IMPX-3.3", "Package_TO_SOT_SMD:SOT-223-3_TabPin2");
+        let check = check_lcsc_record(&part, Ok(lcsc("LM1117IMPX-3.3/NOPB", "SOT-223")));
+        assert_eq!(check.status, CheckStatus::Pass, "{check:#?}");
+    }
+
+    /// The shipped `lm1117_3v3` named C7227, a tantalum capacitor.
+    #[test]
+    fn an_lcsc_number_for_another_part_blocks_and_says_what_it_buys() {
+        let part = with_lcsc("LM1117IMPX-3.3", "Package_TO_SOT_SMD:SOT-223-3_TabPin2");
+        let check = check_lcsc_record(&part, Ok(lcsc("TAJD476K016RNJ", "CASE-D-7343-31(mm)")));
+        assert_eq!(check.status, CheckStatus::Fail);
+        assert_eq!(check.findings[0].code, "E-SYNTH-QUAL-021");
+        assert!(
+            check.findings[0]
+                .found
+                .contains("`TAJD476K016RNJ` by A Maker"),
+            "{check:#?}"
+        );
+    }
+
+    #[test]
+    fn an_lcsc_number_lcsc_does_not_have_blocks() {
+        let part = with_lcsc("W5500", "Package_QFP:LQFP-48_7x7mm_P0.5mm");
+        let check = check_lcsc_record(&part, Ok(LcscLookup::NoSuchPart));
+        assert_eq!(check.findings[0].code, "E-SYNTH-QUAL-020");
+        assert!(check.findings[0].found.contains("LCSC has no part C7227"));
+    }
+
+    /// The shipped shift registers ordered TSSOP-16 for a DIP-16 footprint.
+    #[test]
+    fn the_right_part_in_another_package_blocks() {
+        let part = with_lcsc("SN74HC595", "Package_DIP:DIP-16_W7.62mm");
+        let check = check_lcsc_record(&part, Ok(lcsc("SN74HC595PWR", "TSSOP-16")));
+        assert_eq!(check.findings.len(), 1, "{check:#?}");
+        assert_eq!(check.findings[0].code, "E-SYNTH-QUAL-022");
+        assert!(
+            check.findings[0]
+                .found
+                .ends_with("it is sold surface-mount, and the footprint is through-hole")
+        );
+    }
+
+    #[test]
+    fn part_numbers_that_differ_in_a_value_are_different_parts() {
+        for (a, b, same) in [
+            ("AMS1117-1.8", "AMS1117-ADJ", PartNumbers::Different),
+            ("AP2112K-1.8TRG1", "AP2112K-3.3TRG1", PartNumbers::Different),
+            ("CL31A226KAHNNNE", "CL31A106KAHNNNE", PartNumbers::Different),
+            ("MCP6022-I/SN", "MCP6002T-I/SN", PartNumbers::Different),
+            ("LP5907MFX-3.3", "LP5907MFX-3.3/NOPB", PartNumbers::Same),
+            ("G5V-1-DC3", "G5V-1 DC3", PartNumbers::Same),
+            ("2N3904", "2N3904BU", PartNumbers::Same),
+            (
+                "MMBT3904LT1G",
+                "MMBT3904(RANGE:100-300)",
+                PartNumbers::Variant,
+            ),
+            ("2450AT43F0100E", "2450AT43F0100001E", PartNumbers::Variant),
+        ] {
+            assert_eq!(same_part_number(a, b), same, "{a} / {b}");
+        }
+    }
+
+    #[test]
+    fn a_variant_is_for_review_not_a_refusal() {
+        let part = with_lcsc("MMBT3904LT1G", "Package_TO_SOT_SMD:SOT-23");
+        let check = check_lcsc_record(&part, Ok(lcsc("MMBT3904(RANGE:100-300)", "SOT-23")));
+        assert_eq!(check.status, CheckStatus::Pass);
+        assert_eq!(check.findings[0].code, "E-SYNTH-QUAL-023");
+        assert_eq!(check.findings[0].level, FindingLevel::Review);
+    }
+
+    #[test]
+    fn without_lcsc_the_check_is_unknown_and_without_a_number_it_does_not_apply() {
+        let part = with_lcsc("X", "Lib:SUBJECT");
+        let check = check_lcsc_record(&part, Err("no network".into()));
+        assert_eq!(check.status, CheckStatus::Unknown);
+        assert!(check.unknown_reason.unwrap().contains("no network"));
+        let none = part_with(vec![pin("a", "1")]);
+        assert_eq!(
+            check_lcsc_record(&none, Err(String::new())).status,
+            CheckStatus::NotApplicable
+        );
+    }
+
+    #[test]
+    fn a_failed_lcsc_check_fails_the_part() {
+        let part = with_lcsc("LM1117IMPX-3.3", "Lib:SUBJECT");
+        let q = qualify_part(&part, &two_pads(), &two_pin_symbol());
+        assert_eq!(q.status, CheckStatus::Pass, "{:#?}", q.checks);
+        let q = q.with_check(check_lcsc_record(&part, Ok(lcsc("TAJD476K016RNJ", ""))));
+        assert_eq!(q.status, CheckStatus::Fail);
+    }
+
+    #[test]
+    fn a_report_with_lcsc_checks_is_counted_again() {
+        let mut registry = Registry::new();
+        registry.insert(with_lcsc("LM1117IMPX-3.3", "Lib:SUBJECT"));
+        let report = qualify_registry(&registry, &two_pads(), &two_pin_symbol(), "test");
+        assert_eq!((report.summary.qualified, report.summary.blocked), (1, 0));
+        let asked = std::cell::Cell::new(0);
+        let report = with_lcsc_checks(report, &registry, &|code| {
+            asked.set(asked.get() + 1);
+            assert_eq!(code, "C7227");
+            Ok(lcsc("TAJD476K016RNJ", ""))
+        });
+        assert_eq!(asked.get(), 1);
+        assert_eq!((report.summary.qualified, report.summary.blocked), (0, 1));
     }
 
     #[test]

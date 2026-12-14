@@ -1252,10 +1252,14 @@ impl ErcRule for FloatingCmosInputRule {
                 if is_declared_no_connect(board, component, pin) {
                     continue;
                 }
-                // A warning until the registry can say which inputs a datasheet
-                // allows to be left open (an internal pull). Blocking here would
-                // make `no_connect` the only way out, and that marker fixes
-                // nothing on an input that really floats.
+                // An input the part pulls inside, by its datasheet, does not float.
+                if pin.internal_pull.is_some() {
+                    continue;
+                }
+                // A warning while most registry parts do not yet say which
+                // inputs a datasheet allows to be left open (`internal_pull`).
+                // Blocking here would make `no_connect` the only way out, and
+                // that marker fixes nothing on an input that really floats.
                 let builder = DiagnosticBuilder::new(
                     self.code(),
                     Severity::Warning,

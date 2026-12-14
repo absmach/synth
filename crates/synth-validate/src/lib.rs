@@ -454,28 +454,61 @@ impl ErcRule for RequiredPinsConnectedRule {
                 let pid = PinId(pin_idx as u32);
                 let connected = board.nets_containing(component.id, pid).next().is_some();
                 if !connected {
-                    out.push(
-                        DiagnosticBuilder::new(
-                            self.code(),
-                            Severity::Error,
-                            "required pin not connected",
-                        )
-                        .location(Location::from_span(file.to_string(), component.source_span))
-                        .expected(format!(
-                            "pin {} is marked required by part `{}` and must be \
-                             connected",
-                            component.describe_pin(&pin.name),
-                            part.id,
-                        ))
-                        .found(format!("{} is floating", component.describe_pin(&pin.name)))
-                        .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
-                        .build(),
-                    );
+                    let mut builder = DiagnosticBuilder::new(
+                        self.code(),
+                        Severity::Error,
+                        "required pin not connected",
+                    )
+                    .location(Location::from_span(file.to_string(), component.source_span))
+                    .expected(format!(
+                        "pin {} is marked required by part `{}` and must be \
+                         connected",
+                        component.describe_pin(&pin.name),
+                        part.id,
+                    ))
+                    .found(format!("{} is floating", component.describe_pin(&pin.name)))
+                    .explanation_url(format!("synth.docs/diagnostics/{}", self.code()));
+                    if let Some(fix) = joins_fix(board, component, part, pin) {
+                        builder = builder.suggested_fix(fix);
+                    }
+                    out.push(builder.build());
                 }
             }
         }
         out
     }
+}
+
+/// The fix for a floating required pin whose registry entry names the pin it
+/// must share a net with (`joins`): wire it to that pin, when that pin is
+/// itself wired. The datasheet fixed the net, so nothing is guessed; with the
+/// other pin floating too there is no net to join yet, and no fix.
+fn joins_fix(
+    board: &Board,
+    component: &synth_ir::Component,
+    part: &synth_registry::Part,
+    pin: &synth_registry::Pin,
+) -> Option<synth_diagnostics::Patch> {
+    let target = pin.joins.as_deref()?;
+    let target_idx = part.pins.iter().position(|p| p.name == target)?;
+    board
+        .nets_containing(component.id, PinId(target_idx as u32))
+        .next()?;
+    Some(synth_diagnostics::Patch {
+        confidence: 0.95,
+        rationale: Some(format!(
+            "part `{}` puts `{}` on the same net as `{target}`",
+            part.id, pin.name
+        )),
+        patch_consequence_preview: None,
+        kind: synth_diagnostics::PatchKind::InsertAt {
+            at: component.source_span.byte_end,
+            text: format!(
+                "\n  connect {}.{} -> {}.{target}",
+                component.refdes, pin.name, component.refdes
+            ),
+        },
+    })
 }
 
 // -----------------------------------------------------------------------------
@@ -1793,11 +1826,26 @@ impl ErcRule for PowerInputWithoutSourceRule {
             }) else {
                 continue;
             };
+            // A USB VBUS sense pin (a modem's or an MCU's) reads the 5 V of the
+            // host plugged into it; a test pad on it is where the host's cable
+            // lands for a firmware upgrade, so the pad is the source.
+            // Only when every supply pin on the net is such a sense: a real
+            // supply pin beside one still needs a source on the board.
+            let usb_sense = net.endpoints.iter().all(|e| {
+                board.pin(e.component, e.pin).is_none_or(|p| {
+                    !matches!(p.electrical_type, ElectricalType::PowerInput)
+                        || p.capabilities
+                            .contains(&synth_registry::PinCapability::UsbVbus)
+                })
+            });
             let has_source = net.endpoints.iter().any(|e| {
                 // A net that reaches the board edge takes its power from off
                 // the board, and what supplies it there is not in this source.
                 if is_board_edge(board, e.component) {
                     return board.pin(e.component, e.pin).is_none_or(may_bring_power);
+                }
+                if usb_sense && is_test_pad(board, e.component) {
+                    return true;
                 }
                 board
                     .pin(e.component, e.pin)
@@ -1922,10 +1970,22 @@ impl ErcRule for RfFeedCollisionRule {
                     endpoint_has_any_capability(board, e.component, e.pin, &[PinCapability::RfFeed])
                 })
                 .collect();
-            if feeds.len() < 2 {
+            // An RF net is point to point: one radio's feed to one antenna's,
+            // or to the connector a cable antenna screws onto. Both ends carry
+            // `rf_feed`, so two feeds is the ordinary link; two radios, or two
+            // antennas, on one net is the fault.
+            let (antenna_side, radio_side): (Vec<&synth_ir::NetEndpoint>, Vec<_>) = feeds
+                .iter()
+                .copied()
+                .partition(|e| is_antenna_end(board, e.component));
+            let (crowded, side) = if radio_side.len() > 1 {
+                (&radio_side, "radio")
+            } else if antenna_side.len() > 1 {
+                (&antenna_side, "antenna")
+            } else {
                 continue;
-            }
-            let second = feeds[1];
+            };
+            let second = crowded[1];
             let comp = board.component(second.component).expect("c");
             let pin = board.pin(second.component, second.pin).expect("p");
             out.push(
@@ -1936,13 +1996,14 @@ impl ErcRule for RfFeedCollisionRule {
                 )
                 .location(Location::from_span(file.to_string(), second.source_span))
                 .expected(format!(
-                    "at most one rf_feed endpoint on net `{}`",
+                    "one radio feed and one antenna (or antenna connector) on net `{}`",
                     net.name,
                 ))
                 .found(format!(
-                    "{} is the {}th rf_feed pin on this net",
+                    "{} is one of {} {} feeds on this net",
                     comp.describe_pin(&pin.name),
-                    feeds.len(),
+                    crowded.len(),
+                    side,
                 ))
                 .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
                 .build(),
@@ -2187,6 +2248,11 @@ impl ErcRule for ResetCapabilityFloatingRule {
                 if pin.required {
                     continue; // CONNECT-001 handles this.
                 }
+                // A reset the part holds high inside (the BG95's RESET_N is
+                // its PWRKEY, at 1.5 V) may be left open, as its datasheet says.
+                if pin.internal_pull.is_some() {
+                    continue;
+                }
                 let pid = PinId(idx as u32);
                 let connected = board.nets_containing(component.id, pid).next().is_some();
                 if !connected {
@@ -2203,15 +2269,6 @@ impl ErcRule for ResetCapabilityFloatingRule {
                         ))
                         .found(format!("{} is floating", component.describe_pin(&pin.name)))
                         .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
-                        .suggested_fix(synth_diagnostics::Patch {
-                            confidence: 0.7,
-                            rationale: Some(format!("wire reset pin {} to connector", component.describe_pin(&pin.name))),
-                            patch_consequence_preview: None,
-                            kind: synth_diagnostics::PatchKind::InsertAt {
-                                at: board.source_span.byte_end.saturating_sub(1),
-                                text: format!("  connect {}.{} -> J1.p1\n", component.refdes, pin.name),
-                            },
-                        })
                         .build(),
                     );
                 }
@@ -5143,6 +5200,23 @@ fn net_has_ground_pin(board: &Board, net: &synth_ir::Net) -> bool {
 
 /// Whether a component is a board-edge part, so a net reaching it leaves the
 /// design. Same notion as [`BOARD_EDGE_KINDS`] serves for the clock rules.
+/// Whether a part is the antenna end of an RF link: an antenna, or the
+/// connector (a u.FL, an SMA) a cable antenna attaches to.
+fn is_antenna_end(board: &Board, id: ComponentId) -> bool {
+    board
+        .component(id)
+        .and_then(|c| c.part.as_ref())
+        .is_some_and(|p| p.kind.eq_ignore_ascii_case("antenna"))
+        || is_board_edge(board, id)
+}
+
+fn is_test_pad(board: &Board, id: ComponentId) -> bool {
+    board
+        .component(id)
+        .and_then(|c| c.part.as_ref())
+        .is_some_and(|p| p.kind.eq_ignore_ascii_case("testpoint"))
+}
+
 fn is_board_edge(board: &Board, id: ComponentId) -> bool {
     board
         .component(id)
@@ -6152,6 +6226,8 @@ mod tests {
             capabilities: vec![],
             required: false,
             footprint_only: false,
+            internal_pull: None,
+            joins: None,
             unit: None,
             voltage_max_v: None,
             voltage_min_v: None,
@@ -6175,6 +6251,8 @@ mod tests {
                 capabilities: vec![],
                 required: false,
                 footprint_only: false,
+                internal_pull: None,
+                joins: None,
                 unit: None,
                 voltage_max_v: None,
                 voltage_min_v: None,
@@ -6855,6 +6933,8 @@ mod tests {
                 capabilities: vec![],
                 required: false,
                 footprint_only: false,
+                internal_pull: None,
+                joins: None,
                 unit: None,
                 voltage_max_v: None,
                 voltage_min_v: None,
@@ -6944,6 +7024,8 @@ mod tests {
                 capabilities: vec![],
                 required: true,
                 footprint_only: false,
+                internal_pull: None,
+                joins: None,
                 unit: None,
                 voltage_max_v: None,
                 voltage_min_v: None,

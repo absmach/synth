@@ -981,6 +981,19 @@ fn a_stale_swapped_assign_does_not_block_a_clean_pcb_router_run() {
 }
 
 #[test]
+fn imported_statistics_follow_the_same_independent_connectivity_as_a_route() {
+    let scratch = Scratch::new("imported_counts");
+    let request = request_for_engine(&scratch, RouterEngine::Imported, ToolPaths::default());
+    let partial = synth_router::route_imported(&request);
+    assert_eq!(partial.statistics.open_nets, 1);
+    assert_eq!(partial.statistics.open_net_names, ["SIG"]);
+    scratch.write("demo.kicad_pcb", ROUTED_BOARD);
+    let routed = synth_router::route_imported(&request);
+    assert_eq!(routed.statistics.connected_nets, 1);
+    assert_eq!(routed.statistics.open_nets, 0);
+}
+
+#[test]
 fn a_partial_route_is_never_reported_as_a_success() {
     // The engine exits 0 and writes a board. The board is routable-looking
     // and is not routed. Only the connectivity pass catches this.

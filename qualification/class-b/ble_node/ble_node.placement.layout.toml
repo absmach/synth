@@ -303,3 +303,80 @@ hide = true
 
 [labels.C_AM1]
 hide = true
+
+# Notable-only silkscreen (2026-12-10): hide passive refdes; connectors, ICs, LEDs, fuses keep theirs.
+
+[labels.R_CC1]
+hide = true
+
+[labels.R_CC2]
+hide = true
+
+[labels.C_VBUS]
+hide = true
+
+[labels.C_LDO_IN]
+hide = true
+
+[labels.C_LDO_OUT]
+hide = true
+
+[labels.L_FB1]
+hide = true
+
+[labels.C_VDD_B1]
+hide = true
+
+[labels.C_VDD_A22]
+hide = true
+
+[labels.C_VDD_AD23]
+hide = true
+
+[labels.C_VDD_AD14]
+hide = true
+
+[labels.C_VDD_W1]
+hide = true
+
+[labels.C_DEC1]
+hide = true
+
+[labels.C_DEC3]
+hide = true
+
+[labels.C_DEC4]
+hide = true
+
+[labels.C_DECUSB]
+hide = true
+
+[labels.C_NRF_VBUS]
+hide = true
+
+[labels.R_RESET]
+hide = true
+
+[labels.C_RESET]
+hide = true
+
+[labels.C_XTAL1]
+hide = true
+
+[labels.C_RF1]
+hide = true
+
+[labels.L_RF1]
+hide = true
+
+[labels.C_RF2]
+hide = true
+
+[labels.L_AM1]
+hide = true
+
+[labels.C_AM2]
+hide = true
+
+[labels.C_SENS]
+hide = true

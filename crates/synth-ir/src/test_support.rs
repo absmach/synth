@@ -32,6 +32,8 @@ pub fn pin_with(
         capabilities: caps.to_vec(),
         required: false,
         footprint_only: false,
+        internal_pull: None,
+        joins: None,
         unit: None,
         voltage_max_v: None,
         voltage_min_v: None,

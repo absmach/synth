@@ -738,13 +738,14 @@ fn krt_capability(request: &RouteRequest) -> RouterCapability {
         );
     }
 
-    if crate::repo_tool(crate::kicad_routing_tools::HELPER).is_none() {
+    if crate::repo_tool(tools, crate::kicad_routing_tools::HELPER).is_none() {
         return RouterCapability::unavailable(
             RouterEngine::KiCadRoutingTools,
             RouterFailureReason::NotInstalled,
             format!(
-                "{} was not found in the repository's tools/ directory",
-                crate::kicad_routing_tools::HELPER
+                "{} was not found in {}",
+                crate::kicad_routing_tools::HELPER,
+                crate::TOOL_SEARCH
             ),
         );
     }

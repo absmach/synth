@@ -862,3 +862,149 @@ net = "GND"
 x = 17.05
 y = 8.01
 net = "GND"
+
+# Notable-only silkscreen (2026-12-10): hide passive refdes; connectors, ICs, LEDs, fuses keep theirs.
+
+[labels.R11]
+hide = true
+
+[labels.R12]
+hide = true
+
+[labels.C30]
+hide = true
+
+[labels.L1]
+hide = true
+
+[labels.C1]
+hide = true
+
+[labels.C2]
+hide = true
+
+[labels.C3]
+hide = true
+
+[labels.C4]
+hide = true
+
+[labels.C5]
+hide = true
+
+[labels.C6]
+hide = true
+
+[labels.C7]
+hide = true
+
+[labels.R1]
+hide = true
+
+[labels.R2]
+hide = true
+
+[labels.R3]
+hide = true
+
+[labels.C8]
+hide = true
+
+[labels.C9]
+hide = true
+
+[labels.C10]
+hide = true
+
+[labels.C11]
+hide = true
+
+[labels.C12]
+hide = true
+
+[labels.C13]
+hide = true
+
+[labels.R16]
+hide = true
+
+[labels.C17]
+hide = true
+
+[labels.C14]
+hide = true
+
+[labels.C15]
+hide = true
+
+[labels.C16]
+hide = true
+
+[labels.C20]
+hide = true
+
+[labels.C21]
+hide = true
+
+[labels.C22]
+hide = true
+
+[labels.C23]
+hide = true
+
+[labels.C24]
+hide = true
+
+[labels.C31]
+hide = true
+
+[labels.C25]
+hide = true
+
+[labels.C26]
+hide = true
+
+[labels.C27]
+hide = true
+
+[labels.R9]
+hide = true
+
+[labels.R10]
+hide = true
+
+[labels.R13]
+hide = true
+
+[labels.R18]
+hide = true
+
+[labels.R19]
+hide = true
+
+[labels.C28]
+hide = true
+
+[labels.C29]
+hide = true
+
+[labels.R14]
+hide = true
+
+[labels.R15]
+hide = true
+
+[labels.R17]
+hide = true
+
+[labels.R5]
+hide = true
+
+[labels.R6]
+hide = true
+
+[labels.R7]
+hide = true
+
+[labels.R8]
+hide = true

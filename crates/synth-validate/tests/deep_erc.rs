@@ -1278,6 +1278,8 @@ fn multi_unit_rails_split_is_an_error() {
             capabilities: Vec::new(),
             required: false,
             footprint_only: false,
+            internal_pull: None,
+            joins: None,
             unit: unit.map(str::to_string),
             voltage_max_v: None,
             voltage_min_v: None,

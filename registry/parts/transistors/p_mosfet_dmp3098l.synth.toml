@@ -5,7 +5,7 @@ lifecycle = "active"
 description = "Diodes DMP3098L -30 V, -3.8 A P-channel enhancement MOSFET, SOT-23, Vgs +/-20 V, Rds(on) 56 mOhm at -10 V"
 mpn = "DMP3098L-7"
 lcsc_pn = "C150492"
-kicad_symbol = "Transistor_FET:Si2301CDS"
+kicad_symbol = "Transistor_FET:Q_PMOS_GSD"
 kicad_footprint = "Package_TO_SOT_SMD:SOT-23"
 
 [footprint_dimensions]
