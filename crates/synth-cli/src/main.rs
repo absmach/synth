@@ -6923,29 +6923,14 @@ fn export_kicad(
         }
         None => lowered,
     };
-    refuse_compile_errors(
+    if let Err(refusal) = refuse_compile_errors(
         "exporting",
         &[&parse.diagnostics, &resolved.diagnostics],
         &lowered.diagnostics,
-    )?;
-    let board = lowered
-        .board
-        .as_ref()
-        .ok_or_else(|| anyhow::anyhow!("lowering produced no IR; not exporting"))?;
-
-    // A blocking source diagnostic is a release gate, not an exit-code
-    // annotation. The exporter skips a component with no `part` while the BOM
-    // and PnP writers still list it, so a package built from this IR would
-    // disagree with itself and (before this gate) still claim `production`.
-    // Refuse before anything is written into `--out`, and withdraw any
-    // release record an earlier run left there, so a reader of the directory
-    // cannot see a clean release. `--force` covers Synth's findings; it does
-    // not make a design that does not resolve exportable.
-    if parse.has_errors() || lowered.has_errors() {
-        error!(
-            "not exporting: the design has blocking source errors (see above); fix them and \
-             re-run. --force does not override a design that does not resolve."
-        );
+    ) {
+        // A refused export must not leave an earlier run's release record
+        // behind, or a reader of `--out` would see a clean release for a
+        // design that no longer compiles.
         for name in [
             release::MANIFEST_FILENAME,
             synth_mcp::evidence::EVIDENCE_FILE,
@@ -6956,8 +6941,12 @@ fn export_kicad(
                 warn!("could not remove stale {name}: {e}");
             }
         }
-        return Ok(EXIT_VALIDATION_ERRORS);
+        return Err(refusal);
     }
+    let board = lowered
+        .board
+        .as_ref()
+        .ok_or_else(|| anyhow::anyhow!("lowering produced no IR; not exporting"))?;
     // `--spacing` wins over the board file. The range is checked by the ERC
     // rule below, so a typed value outside it is a blocking diagnostic that
     // `--force` lets through, never a silent clamp.
@@ -7591,9 +7580,10 @@ fn export_kicad(
         );
     }
 
-    // The source gate returned before the first write, so only the gates
-    // evaluated while building this package can fail here.
-    let has_errors = ((has_erc_errors || has_kicad_drc_errors) && !force)
+    let has_errors = parse.has_errors()
+        || lowered.has_errors()
+        || (has_erc_errors && !force)
+        || (has_kicad_drc_errors && !force)
         || release_drc_blocked
         || release_dfm_blocked
         || has_kicad_erc_errs

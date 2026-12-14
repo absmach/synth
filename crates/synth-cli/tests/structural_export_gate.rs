@@ -134,7 +134,7 @@ fn an_unresolved_part_is_never_release_ready() {
         "does_not_exist",
         &["--force"],
     );
-    assert_eq!(run.code, Some(1), "stderr:\n{}", run.stderr);
+    assert_eq!(run.code, Some(2), "stderr:\n{}", run.stderr);
     assert!(
         run.stderr.contains("E-SYNTH-COMP-001"),
         "the missing part must be named:\n{}",
@@ -163,7 +163,7 @@ fn a_failed_export_withdraws_a_previous_release_record() {
         .expect("stale evidence");
 
     let run = export_in(&dir, &fixture_root().join("parts"), "does_not_exist", &[]);
-    assert_eq!(run.code, Some(1), "stderr:\n{}", run.stderr);
+    assert_eq!(run.code, Some(2), "stderr:\n{}", run.stderr);
     assert!(
         !run.out.join("release.json").exists(),
         "an earlier release manifest must not outlive a failed export:\n{}",
