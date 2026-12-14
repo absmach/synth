@@ -186,10 +186,12 @@ pub fn build_jlcpcb_cpl_csv(
             corrections,
             &assignment.refdes,
         )?;
-        let origin = synth_place::footprint_origin(component.part.as_ref(), item);
-        let (mut x_nm, mut y_nm) = (origin.x_nm, origin.y_nm);
+        let at = crate::pnp::assembly_position(component.part.as_ref(), item);
+        let (mut x_nm, mut y_nm) = (at.x_nm, at.y_nm);
         let mut rotation = f64::from(item.rotation.degrees());
         if let Some(correction) = correction {
+            // The assembler's correction nudges the row it receives, so it is
+            // in the assembly file's frame, not the board's.
             x_nm = x_nm.saturating_add(correction.offset_x_nm);
             y_nm = y_nm.saturating_add(correction.offset_y_nm);
             rotation += correction.rotation_degrees;
@@ -480,5 +482,45 @@ mod tests {
         let cpl = build_jlcpcb_cpl_csv(&board, &placement, &lock, &[]).unwrap();
         assert!(cpl.csv.contains("R1") && cpl.csv.contains("Top"));
         assert!(cpl.corrections.is_empty());
+    }
+
+    /// BUG-001: the CPL is laid over the same Gerbers, so its y is the
+    /// Gerber frame's: up, the negative of the board's y down.
+    #[test]
+    fn cpl_y_is_the_gerber_frame_y() {
+        let (board, lock, placement) = fixture();
+        let cpl = build_jlcpcb_cpl_csv(&board, &placement, &lock, &[]).unwrap();
+        let row = cpl
+            .csv
+            .lines()
+            .find(|line| line.starts_with("\"R1\""))
+            .unwrap_or_else(|| panic!("R1 listed:\n{}", cpl.csv));
+        assert_eq!(
+            row, "\"R1\",\"MFG-R\",\"R0603\",1.000,-2.000,0.000,\"Top\"",
+            "placement centre is (1.000, 2.000) mm in board y down"
+        );
+    }
+
+    /// An assembler's correction nudges the row it receives, so its offsets are
+    /// read in the CPL's frame (y up), not the board's.
+    #[test]
+    fn a_correction_moves_the_row_in_the_cpl_frame() {
+        let (board, lock, placement) = fixture();
+        let rules = vec![PlacementCorrection {
+            lcsc_part_number: Some("C1".into()),
+            footprint: Some("R0603".into()),
+            offset_x_nm: 1_000_000,
+            offset_y_nm: 500_000,
+            rotation_degrees: 0.0,
+            source: "reviewed".into(),
+            version: "1".into(),
+        }];
+        let cpl = build_jlcpcb_cpl_csv(&board, &placement, &lock, &rules).unwrap();
+        assert!(
+            cpl.csv
+                .contains("\"R1\",\"MFG-R\",\"R0603\",2.000,-1.500,0.000,\"Top\""),
+            "{}",
+            cpl.csv
+        );
     }
 }
