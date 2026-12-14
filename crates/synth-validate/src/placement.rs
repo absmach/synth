@@ -171,8 +171,12 @@ pub fn validate_placement(board: &Board, placement: &Placement, file: &str) -> V
 
     // 3. Keepout region check. The circle comes from the placer, which reads
     //    `at` and `anchor` with the exporter's precedence, so the verdict
-    //    agrees with the rule area on the fabricated board.
-    let circles = synth_place::keepout_circles(board, placement.board_outline, |id| {
+    //    agrees with the rule area on the fabricated board. A keepout with
+    //    nothing to centre on resolves to no circle at all (BUG-003): the
+    //    exporter writes no zone for it (`E-SYNTH-KEEPOUT-003`), so checking
+    //    one at the board centre would flag parts inside a zone the board
+    //    does not contain.
+    let circles = synth_place::keepout_circles(board, |id| {
         component_rects
             .iter()
             .find(|(component, _, _)| *component == id)

@@ -46,10 +46,17 @@ fn find<'a>(payload: &'a serde_json::Value, code: &str) -> Vec<&'a serde_json::V
         .collect()
 }
 
-/// A design that cannot place even on the largest canvas: the keepout covers
-/// every point, so the diagnostic is a proven failure, not a budget cut-off.
+/// A design that cannot place on its declared outline: the keepout is
+/// anchored to J1 (the first part placed), so its 600 mm circle covers every
+/// point C1 could take, and the diagnostic is a proven failure, not a budget
+/// cut-off. A declared outline keeps the preflight on canvases it must prove
+/// impossible instead of growing the board looking for a point outside the
+/// circle. An unanchored keepout would resolve to no zone at all (BUG-003):
+/// the exporter writes none for it (`E-SYNTH-KEEPOUT-003`), so it cannot make
+/// a board unplaceable.
 const UNPLACEABLE: &str = r#"board "unplaceable" {
     layers 2
+    outline 60mm x 60mm
     component J1: connector "header_1x20" {
         placement_hint { edge left priority: hard }
     }
@@ -57,7 +64,7 @@ const UNPLACEABLE: &str = r#"board "unplaceable" {
         placement_hint { near: "J1" priority: hard }
     }
     connect J1.p1 -> C1.p1
-    keepout board_blocker {
+    keepout J1 {
         radius 600mm
     }
 }"#;

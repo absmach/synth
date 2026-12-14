@@ -4292,6 +4292,7 @@ impl State<'_> {
         // hole stays where its hint put it.
         let holes: Vec<usize> = (0..self.placed.len())
             .filter(|&i| !self.pinned[i] && self.component(i).kind == "mounting_hole")
+            .filter(|&i| !self.anchors_keepout(i))
             .take(4)
             .collect();
         let Some(hull) = self.hull_at(|i| !docked.contains(&i) && !holes.contains(&i), self.rim)
@@ -4375,8 +4376,21 @@ impl State<'_> {
     fn free_holes(&self) -> Vec<usize> {
         (0..self.placed.len())
             .filter(|&i| !self.anchored[i] && self.component(i).kind == "mounting_hole")
+            // A hole that anchors a keepout was placed where its zone clears
+            // the circuit. Cornering it here would move that zone onto a part,
+            // and nothing after this pass tests it again.
+            .filter(|&i| !self.anchors_keepout(i))
             .take(4)
             .collect()
+    }
+
+    /// Whether a keepout is centred on this part.
+    fn anchors_keepout(&self, index: usize) -> bool {
+        let id = self.component(index).id;
+        self.board
+            .keepouts
+            .iter()
+            .any(|keepout| crate::keepout_anchor(self.board, keepout) == Some(id))
     }
 
     fn holes_to_corners(&mut self) {
@@ -5250,6 +5264,7 @@ impl State<'_> {
     fn fit_corners(&mut self) {
         let holes: Vec<usize> = (0..self.placed.len())
             .filter(|&i| !self.pinned[i] && self.component(i).kind == "mounting_hole")
+            .filter(|&i| !self.anchors_keepout(i))
             .take(4)
             .collect();
         if holes.is_empty() {

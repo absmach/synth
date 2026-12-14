@@ -106,17 +106,22 @@ fn a_board_without_an_outline_reports_the_estimate_as_info() {
     let placed = synth_place::place(&board).expect("the fixture's parts fit a fitted board");
     let fitted_w = nm_to_mm(placed.board_outline.max.x_nm - placed.board_outline.min.x_nm);
     let fitted_h = nm_to_mm(placed.board_outline.max.y_nm - placed.board_outline.min.y_nm);
-    for (estimated, fitted, axis) in [
-        (estimate.est_w_mm, fitted_w, "width"),
-        (estimate.est_h_mm, fitted_h, "height"),
-    ] {
-        let off = (estimated - fitted).abs() / fitted;
-        assert!(
-            off <= 0.25,
-            "estimated {axis} {estimated:.2} mm is {:.1}% off the fitted {fitted:.2} mm",
-            off * 100.0
-        );
-    }
+    // Compare areas, as the recorded-fit gate below does: the estimate is
+    // square and this board packs wide. The fixture's `antenna_zone` names no
+    // component, so no zone is exported for it (`E-SYNTH-KEEPOUT-003`) and
+    // placement no longer spreads the parts around an invented one; the
+    // square estimate stays conservative over the denser fit that leaves.
+    let fitted_area = fitted_w * fitted_h;
+    let off = (estimate.est_area_mm2 - fitted_area).abs() / fitted_area;
+    assert!(
+        off <= 0.5,
+        "estimated area {:.0} mm2 is {:.1}% off the fitted {:.1} x {:.1} mm ({:.0} mm2)",
+        estimate.est_area_mm2,
+        off * 100.0,
+        fitted_w,
+        fitted_h,
+        fitted_area
+    );
 }
 
 /// Both checks belong to the ERC registry, not only to the two hand-wired

@@ -16,7 +16,7 @@ board "oversized_03" {
   component MCU_BLOCK12: mcu "rp2350"
   component MCU_BLOCK13: mcu "rp2350"
   component MCU_BLOCK14: mcu "rp2350"
-  keepout ant_huge {
+  keepout U1 {
     radius 800mm
   }
 }

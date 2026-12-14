@@ -263,6 +263,33 @@ fn placement_preflight_reports_a_keepout_overlap() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// BUG-003: an unanchored keepout has no location of its own. The exporter
+/// writes no zone for it (`E-SYNTH-KEEPOUT-003`), so the validator must not
+/// invent one at the board centre and flag the part sitting there. The placer
+/// and the validator have to agree on which zones exist.
+#[test]
+fn an_unanchored_keepout_is_not_checked_at_the_board_centre() {
+    let source = r#"board "keepout_min" {
+        layers 2
+        component U1: mcu "rp2350"
+        keepout z { radius 5mm }
+    }"#;
+    let file = "keepout_min.synth".to_string();
+    let parse = synth_parser::parse(source, file.clone());
+    let registry = synth_registry::load_dir(&workspace_root().join("registry").join("parts"))
+        .expect("registry loads");
+    let board = synth_ir::lower(parse.ast.as_ref().expect("parse ok"), &registry, &file)
+        .board
+        .expect("board lowered");
+    let placement = synth_place::place(&board).expect("placement succeeds");
+
+    let diagnostics = synth_validate::validate_placement(&board, &placement, "keepout_min.synth");
+    assert!(
+        !diagnostics.iter().any(|d| d.code == "E-SYNTH-PLACE-004"),
+        "the validator invented a zone at the board centre: {diagnostics:?}"
+    );
+}
+
 /// The decoupling warning uses the fitness pad-to-pad limit (3 mm), not the
 /// old 15 mm centre-to-centre default: a capacitor 8 mm away must warn.
 #[test]
