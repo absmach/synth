@@ -2,7 +2,7 @@ id = "w5500_ethernet"
 kind = "ic"
 description = "WIZnet W5500 hardwired TCP/IP Ethernet controller, LQFP-48"
 mpn = "W5500"
-lcsc_pn = "C32837"
+lcsc_pn = "C32843"
 kicad_symbol = "Interface_Ethernet:W5500"
 kicad_footprint = "Package_QFP:LQFP-48_7x7mm_P0.5mm"
 

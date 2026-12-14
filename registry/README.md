@@ -72,7 +72,12 @@ the loader rejects parts that violate this.
 
 Programming-access capabilities tell ERC how the part can be programmed:
 `swdio` / `swclk`, `isp_mosi` / `isp_miso` / `isp_sck` / `isp_reset`, and
-`boot_uart_tx` / `boot_uart_rx`. Boot straps come in three kinds, and
+`boot_uart_tx` / `boot_uart_rx`, and `boot_usb_dp` / `boot_usb_dn` for a part
+whose ROM serves a USB bootloader (ESP32-C3 GPIO19/GPIO18). A USB bootloader
+path needs only D+ and D- on a connector: the host resets the part into
+download mode itself, so no strap is checked. Declare `boot_usb_*` only where
+the ROM serves USB: a `usb_dp` pin alone does not (an STM32F103's USB needs a
+bootloader someone loaded first). Boot straps come in three kinds, and
 `E-SYNTH-PROG-002` checks each the way its kind demands:
 
 - `boot_mode` — a mode-select strap the user must drive to the download

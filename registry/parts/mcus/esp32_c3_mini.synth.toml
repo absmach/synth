@@ -2,7 +2,7 @@ id = "esp32_c3_mini"
 kind = "mcu"
 description = "Espressif ESP32-C3-MINI-1 RISC-V Wi-Fi/BLE 5 module, PCB antenna, 13.2 x 16.6 mm LGA-53"
 mpn = "ESP32-C3-MINI-1-N4"
-lcsc_pn = "C2834457"
+lcsc_pn = "C2838502"
 # KiCad 10 ships no ESP32-C3-MINI-1 symbol, so none is named: the exporter
 # draws one from the pins below, which is truer than borrowing the C6-MINI-1
 # symbol and printing its IO names on a C3.
@@ -22,12 +22,25 @@ lcsc_pn = "C2834457"
 # USB D- and D+ are GPIO18 and GPIO19 on this silicon, so they are capabilities
 # of pins 26 and 27; the previous map invented separate pins 20 and 21 for
 # them and put vdd, en, io9, io18 and io19 on pads that carry something else.
+#
+# They are also `boot_usb_dp`/`boot_usb_dn`: the chip's USB Serial/JTAG
+# controller is hardware, live in ROM, and esptool resets the chip into
+# download mode through it with no boot strap (ESP32-C3 Technical Reference
+# Manual, chapter "USB Serial/JTAG Controller"; esptool "Boot mode selection").
+# USB to a connector is a complete programming path. Firmware that takes
+# GPIO18/19 for something else needs GPIO9 low at reset to recover, so a
+# boot button stays worth having; the check does not require it.
 kicad_footprint = "RF_Module:ESP32-C6-MINI-1"
 
 [footprint_dimensions]
 width_mm = 13.2
 height_mm = 16.6
 courtyard_margin_mm = 0.25
+# The PCB antenna is the module's top end: the KiCad footprint's keep-out
+# zone runs from y = -5.6 to -26 mm, above the pads. That end must reach the
+# board edge. Offset: the body's top edge on F.Fab, at y = -11.0 mm.
+antenna_face = "top"
+antenna_plane_offset_mm = 11.0
 
 # VDD33 3.0-3.6 V (Table 6-2); 350 mA is the 802.11b TX peak (Table 6-4).
 [operating_conditions]
@@ -195,13 +208,13 @@ electrical_type = "do_not_connect"
 name = "io18"
 number = "26"
 electrical_type = "differential_negative"
-capabilities = ["gpio", "usb_dn"]
+capabilities = ["gpio", "usb_dn", "boot_usb_dn"]
 
 [[pins]]
 name = "io19"
 number = "27"
 electrical_type = "differential_positive"
-capabilities = ["gpio", "usb_dp"]
+capabilities = ["gpio", "usb_dp", "boot_usb_dp"]
 
 [[pins]]
 name = "nc_9"

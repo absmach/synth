@@ -5,7 +5,9 @@
 //   HDMI Type-A: 3 data pairs + clock pair, DDC (level-shifted), HPD, +5V through PTC fuse
 board "ice40_hdmi_node" {
   layers 6
-  outline 52mm x 50mm
+  outline 52mm x 50mm reason "mounting holes H1/H2 and the HDMI receptacle edge fix the 52 x 50 mm extent"
+  revision "A"
+  company "Synth QualiBoard"
   manufacturer "jlc-advanced"
   requires via_in_pad
 
@@ -91,9 +93,9 @@ board "ice40_hdmi_node" {
     component F1: fuse "polyfuse_1r1a" { placement_hint { near: "J1" priority: hard } }
     component D1: diode "ptvs6v0s1ur" { placement_hint { near: "F1" priority: hard } }
     component Q3: transistor "p_mosfet_si2301" { placement_hint { near: "D1" priority: hard } }
-    component R40: resistor "r_generic_0603" value "10k" { placement_hint { near: "Q3" priority: hard } }
+    component R40: resistor "r_generic_0603" value "10k" tolerance "5%" { placement_hint { near: "Q3" priority: hard } }
     component D_GZ: diode "d_zener_5v1" value "5V1" { placement_hint { near: "Q3" priority: hard } }
-    component C1: capacitor "c_generic_0805" value "10uF" { placement_hint { near: "Q3" priority: hard } }
+    component C1: capacitor "c_generic_0805" value "10uF" dielectric "X7R" voltage "25V" { placement_hint { near: "Q3" priority: hard } }
     component TP1: testpoint "testpoint_pad_1_5" value "+5V" { placement_hint { near: "C1" priority: hard } }
     notes "" {
       "5 V in; PTC 1.1 A hold; TVS 6.0 V standoff above the 5.5 V maximum input; Q3 P-MOSFET reverse-polarity stage, gate to GND through R40."
@@ -104,13 +106,13 @@ board "ice40_hdmi_node" {
   group "RAILS" color "#a16207" {
     component R_SURGE: resistor "r_generic_1206" value "1" { placement_hint { near: "U1" priority: hard } }
     component U1: regulator "ap7361c_33e" value "AP7361C-33E" { placement_hint { near: "Q3" priority: hard } }
-    component C2: capacitor "c_generic_0805" value "10uF" { placement_hint { near: "U1" priority: hard } }
-    component C3: capacitor "c_generic_0805" value "10uF" { placement_hint { near: "U1" priority: hard } }
-    component C4: capacitor "c_generic_0805" value "10uF" { placement_hint { near: "U1" priority: hard } }
-    component C5: capacitor "c_generic_0805" value "10uF" { placement_hint { near: "U1" priority: hard } }
+    component C2: capacitor "c_generic_0805" value "10uF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1" priority: hard } }
+    component C3: capacitor "c_generic_0805" value "10uF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1" priority: hard } }
+    component C4: capacitor "c_generic_0805" value "10uF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1" priority: hard } }
+    component C5: capacitor "c_generic_0805" value "10uF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1" priority: hard } }
     component U2: regulator "tlv70012_ddc" value "TLV70012DDCR" { placement_hint { near: "U1" priority: hard } }
-    component C6: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U2" priority: hard } }
-    component C7: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U2" priority: hard } }
+    component C6: capacitor "c_generic_0603" value "1uF" dielectric "X7R" voltage "25V" { placement_hint { near: "U2" priority: hard } }
+    component C7: capacitor "c_generic_0603" value "1uF" dielectric "X7R" voltage "25V" { placement_hint { near: "U2" priority: hard } }
     component TP2: testpoint "testpoint_pad_1_5" value "+3V3" { placement_hint { near: "C4" priority: hard } }
     component TP3: testpoint "testpoint_pad_1_5" value "+1V2" { placement_hint { near: "C7" priority: hard } }
     component TP4: testpoint "testpoint_pad_1_5" value "GND" { placement_hint { near: "C5" priority: hard } }
@@ -120,66 +122,66 @@ board "ice40_hdmi_node" {
   group "FPGA" color "#0072b2" {
     component U3: fpga "ice40hx4k_tq144" { escape { off } placement_hint { region: centre priority: hard } }
     // core 1.2 V, one 100 nF at each VCC ball
-    component C10: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U3.vcc" priority: hard } }
-    component C11: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U3.vcc_2" priority: hard } }
-    component C12: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U3.vcc_3" priority: hard } }
-    component C13: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U3.vcc_4" priority: hard } }
+    component C10: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U3.vcc" priority: hard } }
+    component C11: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U3.vcc_2" priority: hard } }
+    component C12: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U3.vcc_3" priority: hard } }
+    component C13: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U3.vcc_4" priority: hard } }
     // VCCIO and VCC_SPI, VPP_2V5
-    component C14: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U3.vccio_0" priority: hard } }
-    component C15: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U3.vccio_1" priority: hard } }
-    component C16: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U3.vccio_2" priority: hard } }
-    component C17: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U3.vccio_3" priority: hard } }
-    component C18: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U3.vccio_3_2" priority: hard } }
-    component C19: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U3.vcc_spi" priority: hard } }
-    component C20: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U3.vpp_2v5" priority: hard } }
-    component C25: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U3.vccio_0_2" priority: hard } }
-    component C26: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U3.vccio_1_2" priority: hard } }
-    component C27: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U3.vccio_2_2" priority: hard } }
+    component C14: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U3.vccio_0" priority: hard } }
+    component C15: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U3.vccio_1" priority: hard } }
+    component C16: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U3.vccio_2" priority: hard } }
+    component C17: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U3.vccio_3" priority: hard } }
+    component C18: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U3.vccio_3_2" priority: hard } }
+    component C19: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U3.vcc_spi" priority: hard } }
+    component C20: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U3.vpp_2v5" priority: hard } }
+    component C25: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U3.vccio_0_2" priority: hard } }
+    component C26: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U3.vccio_1_2" priority: hard } }
+    component C27: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U3.vccio_2_2" priority: hard } }
     // PLL supplies, ferrite bead + 100 nF each
     component L1: inductor "ferrite_bead_0603" { placement_hint { near: "U3.vccpll0" priority: hard } }
     component L2: inductor "ferrite_bead_0603" { placement_hint { near: "U3.vccpll1" priority: hard } }
-    component C21: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U3.vccpll0" priority: hard } }
-    component C22: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U3.vccpll1" priority: hard } }
-    component R30: resistor "r_generic_0603" value "10k" { placement_hint { near: "U3.cdone" priority: hard } }
-    component R31: resistor "r_generic_0603" value "10k" { placement_hint { near: "U3.creset" priority: hard } }
+    component C21: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U3.vccpll0" priority: hard } }
+    component C22: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U3.vccpll1" priority: hard } }
+    component R30: resistor "r_generic_0603" value "10k" tolerance "5%" { placement_hint { near: "U3.cdone" priority: hard } }
+    component R31: resistor "r_generic_0603" value "10k" tolerance "5%" { placement_hint { near: "U3.creset" priority: hard } }
     component TP5: testpoint "testpoint_pad_1_5" value "CDONE" { placement_hint { near: "R30" priority: hard } }
     component TP6: testpoint "testpoint_pad_1_5" value "CRESET_B" { placement_hint { near: "R31" priority: hard } }
     component X1: crystal "osc_smd_25mhz" value "25MHz" { placement_hint { near: "U3" priority: hard } }
-    component C23: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "X1.vcc" priority: hard } }
+    component C23: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "X1.vcc" priority: hard } }
   }
 
   // ---- Configuration flash ------------------------------------------------
   group "CONFIG FLASH" color "#7c3aed" {
     component U4: memory "w25q128jvsiq_208mil" { placement_hint { near: "U3" priority: hard } }
-    component C24: capacitor "c_generic_0402" value "100nF" { placement_hint { near: "U4.vcc" priority: hard } }
-    component R32: resistor "r_generic_0603" value "10k" { placement_hint { near: "U4.io2" priority: hard } }
-    component R33: resistor "r_generic_0603" value "10k" { placement_hint { near: "U4.io3" priority: hard } }
+    component C24: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U4.vcc" priority: hard } }
+    component R32: resistor "r_generic_0603" value "10k" tolerance "5%" { placement_hint { near: "U4.io2" priority: hard } }
+    component R33: resistor "r_generic_0603" value "10k" tolerance "5%" { placement_hint { near: "U4.io3" priority: hard } }
   }
 
   // ---- HDMI output --------------------------------------------------------
   group "HDMI" color "#0a7d4a" {
     component J2: connector "hdmi_a_receptacle" { escape { off } placement_hint { edge: left priority: hard } }
-    component R1: resistor "r_generic_0603" value "270" { placement_hint { near: "U3.iol_3b" priority: hard } }
-    component R2: resistor "r_generic_0603" value "270" { placement_hint { near: "U3.iol_3a" priority: hard } }
-    component R3: resistor "r_generic_0603" value "270" { placement_hint { near: "U3.iol_4b" priority: hard } }
-    component R4: resistor "r_generic_0603" value "270" { placement_hint { near: "U3.iol_4a" priority: hard } }
-    component R5: resistor "r_generic_0603" value "270" { placement_hint { near: "U3.iol_5b" priority: hard } }
-    component R6: resistor "r_generic_0603" value "270" { placement_hint { near: "U3.iol_5a" priority: hard } }
-    component R7: resistor "r_generic_0603" value "270" { placement_hint { near: "U3.iol_2b" priority: hard } }
-    component R8: resistor "r_generic_0603" value "270" { placement_hint { near: "U3.iol_2a" priority: hard } }
+    component R1: resistor "r_generic_0603" value "270" tolerance "5%" { placement_hint { near: "U3.iol_3b" priority: hard } }
+    component R2: resistor "r_generic_0603" value "270" tolerance "5%" { placement_hint { near: "U3.iol_3a" priority: hard } }
+    component R3: resistor "r_generic_0603" value "270" tolerance "5%" { placement_hint { near: "U3.iol_4b" priority: hard } }
+    component R4: resistor "r_generic_0603" value "270" tolerance "5%" { placement_hint { near: "U3.iol_4a" priority: hard } }
+    component R5: resistor "r_generic_0603" value "270" tolerance "5%" { placement_hint { near: "U3.iol_5b" priority: hard } }
+    component R6: resistor "r_generic_0603" value "270" tolerance "5%" { placement_hint { near: "U3.iol_5a" priority: hard } }
+    component R7: resistor "r_generic_0603" value "270" tolerance "5%" { placement_hint { near: "U3.iol_2b" priority: hard } }
+    component R8: resistor "r_generic_0603" value "270" tolerance "5%" { placement_hint { near: "U3.iol_2a" priority: hard } }
     component F2: fuse "polyfuse_500ma" { placement_hint { near: "J2.vcc_5v" priority: hard } }
-    component C8: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "F2" priority: hard } }
+    component C8: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "F2" priority: hard } }
     component D3: diode "tvs_array_5v" { placement_hint { near: "J2.sda" priority: hard } }
     component D8: diode "tpd4e05u06" { placement_hint { near: "J2" priority: hard } }
     component D9: diode "tpd4e05u06" { placement_hint { near: "J2" priority: hard } }
     component Q1: transistor "n_mosfet_irlml6244" { placement_hint { near: "D3" priority: hard } }
     component Q2: transistor "n_mosfet_irlml6244" { placement_hint { near: "D3" priority: hard } }
-    component R9: resistor "r_generic_0603" value "2k" { placement_hint { near: "Q1" priority: hard } }
-    component R10: resistor "r_generic_0603" value "2k" { placement_hint { near: "Q2" priority: hard } }
-    component R11: resistor "r_generic_0603" value "10k" { placement_hint { near: "Q1" priority: hard } }
-    component R12: resistor "r_generic_0603" value "10k" { placement_hint { near: "Q2" priority: hard } }
-    component R13: resistor "r_generic_0603" value "10k" { placement_hint { near: "J2" priority: hard } }
-    component R14: resistor "r_generic_0603" value "20k" { placement_hint { near: "R13" priority: hard } }
+    component R9: resistor "r_generic_0603" value "2k" tolerance "5%" { placement_hint { near: "Q1" priority: hard } }
+    component R10: resistor "r_generic_0603" value "2k" tolerance "5%" { placement_hint { near: "Q2" priority: hard } }
+    component R11: resistor "r_generic_0603" value "10k" tolerance "5%" { placement_hint { near: "Q1" priority: hard } }
+    component R12: resistor "r_generic_0603" value "10k" tolerance "5%" { placement_hint { near: "Q2" priority: hard } }
+    component R13: resistor "r_generic_0603" value "10k" tolerance "5%" { placement_hint { near: "J2" priority: hard } }
+    component R14: resistor "r_generic_0603" value "20k" tolerance "5%" { placement_hint { near: "R13" priority: hard } }
     component TP7: testpoint "testpoint_pad_1_5" value "+5V_HDMI" { placement_hint { near: "F2" priority: hard } }
     component TP8: testpoint "testpoint_pad_1_5" value "GND" { placement_hint { near: "U3" priority: hard } }
     component TP9: testpoint "testpoint_pad_1_5" value "GND" { placement_hint { near: "J2" priority: hard } }
@@ -202,11 +204,11 @@ board "ice40_hdmi_node" {
 
   // ---- LEDs and mounting --------------------------------------------------
   group "STATUS" color "#be185d" {
-    component R20: resistor "r_generic_0603" value "470" { placement_hint { near: "D4" priority: hard } }
-    component R21: resistor "r_generic_0603" value "470" { placement_hint { near: "D5" priority: hard } }
+    component R20: resistor "r_generic_0603" value "470" tolerance "5%" { placement_hint { near: "D4" priority: hard } }
+    component R21: resistor "r_generic_0603" value "470" tolerance "5%" { placement_hint { near: "D5" priority: hard } }
     component Q4: transistor "ao3400a_nmos" { placement_hint { near: "D5" priority: hard } }
-    component R22: resistor "r_generic_0603" value "470" { placement_hint { near: "D6" priority: hard } }
-    component R23: resistor "r_generic_0603" value "470" { placement_hint { near: "D7" priority: hard } }
+    component R22: resistor "r_generic_0603" value "470" tolerance "5%" { placement_hint { near: "D6" priority: hard } }
+    component R23: resistor "r_generic_0603" value "470" tolerance "5%" { placement_hint { near: "D7" priority: hard } }
     component D4: led "ltst_c190kgkt" { placement_hint { edge: bottom priority: hard } }
     component D5: led "ltst_c190kgkt" { placement_hint { edge: bottom priority: hard } }
     component D6: led "led_red_0603" { placement_hint { edge: bottom priority: hard } }

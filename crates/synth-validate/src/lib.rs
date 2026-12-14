@@ -73,6 +73,7 @@ pub use board_estimate::{
 
 pub mod placement;
 pub mod preflight;
+pub mod requirements;
 pub use placement::validate_placement;
 pub use preflight::{
     PreflightOptions, placement_preflight, placement_preflight_unsaved, preflight_hint,
@@ -320,6 +321,7 @@ fn all_rules(config: &ErcConfig) -> Vec<Box<dyn ErcRule>> {
         Box::new(board_estimate::BoardSizeEstimateRule),
         Box::new(board_estimate::HardHintRule),
         Box::new(ClaimRule),
+        Box::new(requirements::RequirementsRule),
         Box::new(RequiredPinsConnectedRule),
         Box::new(SingleEndpointNetRule),
         Box::new(NoConnectMismatchRule),
@@ -452,28 +454,61 @@ impl ErcRule for RequiredPinsConnectedRule {
                 let pid = PinId(pin_idx as u32);
                 let connected = board.nets_containing(component.id, pid).next().is_some();
                 if !connected {
-                    out.push(
-                        DiagnosticBuilder::new(
-                            self.code(),
-                            Severity::Error,
-                            "required pin not connected",
-                        )
-                        .location(Location::from_span(file.to_string(), component.source_span))
-                        .expected(format!(
-                            "pin {} is marked required by part `{}` and must be \
-                             connected",
-                            component.describe_pin(&pin.name),
-                            part.id,
-                        ))
-                        .found(format!("{} is floating", component.describe_pin(&pin.name)))
-                        .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
-                        .build(),
-                    );
+                    let mut builder = DiagnosticBuilder::new(
+                        self.code(),
+                        Severity::Error,
+                        "required pin not connected",
+                    )
+                    .location(Location::from_span(file.to_string(), component.source_span))
+                    .expected(format!(
+                        "pin {} is marked required by part `{}` and must be \
+                         connected",
+                        component.describe_pin(&pin.name),
+                        part.id,
+                    ))
+                    .found(format!("{} is floating", component.describe_pin(&pin.name)))
+                    .explanation_url(format!("synth.docs/diagnostics/{}", self.code()));
+                    if let Some(fix) = joins_fix(board, component, part, pin) {
+                        builder = builder.suggested_fix(fix);
+                    }
+                    out.push(builder.build());
                 }
             }
         }
         out
     }
+}
+
+/// The fix for a floating required pin whose registry entry names the pin it
+/// must share a net with (`joins`): wire it to that pin, when that pin is
+/// itself wired. The datasheet fixed the net, so nothing is guessed; with the
+/// other pin floating too there is no net to join yet, and no fix.
+fn joins_fix(
+    board: &Board,
+    component: &synth_ir::Component,
+    part: &synth_registry::Part,
+    pin: &synth_registry::Pin,
+) -> Option<synth_diagnostics::Patch> {
+    let target = pin.joins.as_deref()?;
+    let target_idx = part.pins.iter().position(|p| p.name == target)?;
+    board
+        .nets_containing(component.id, PinId(target_idx as u32))
+        .next()?;
+    Some(synth_diagnostics::Patch {
+        confidence: 0.95,
+        rationale: Some(format!(
+            "part `{}` puts `{}` on the same net as `{target}`",
+            part.id, pin.name
+        )),
+        patch_consequence_preview: None,
+        kind: synth_diagnostics::PatchKind::InsertAt {
+            at: component.source_span.byte_end,
+            text: format!(
+                "\n  connect {}.{} -> {}.{target}",
+                component.refdes, pin.name, component.refdes
+            ),
+        },
+    })
 }
 
 // -----------------------------------------------------------------------------
@@ -598,15 +633,22 @@ fn check_capability_consistency(
     if net_is_power_rail(board, net) {
         return;
     }
+    // A level translator, buffer or isolator channel carries whatever signal
+    // it is given: its pin tags neither make a net a bus nor fault it. The
+    // TXS0108E tags channels 1-2 for I²C and 3-8 with nothing, so a modem's
+    // UART through it was refused either way, and no repair could land.
     let has_dedicated = net.endpoints.iter().any(|e| {
-        endpoint_has_any_capability(board, e.component, e.pin, capabilities)
+        !endpoint_is_pass_through(board, e.component)
+            && endpoint_has_any_capability(board, e.component, e.pin, capabilities)
             && !endpoint_has_any_capability(board, e.component, e.pin, competing)
     });
     if !has_dedicated {
         return;
     }
     for endpoint in &net.endpoints {
-        if endpoint_has_any_capability(board, endpoint.component, endpoint.pin, capabilities) {
+        if endpoint_has_any_capability(board, endpoint.component, endpoint.pin, capabilities)
+            || endpoint_is_pass_through(board, endpoint.component)
+        {
             continue;
         }
         // Passive components (pullup resistors, ESD diodes, decoupling
@@ -641,6 +683,15 @@ fn check_capability_consistency(
                 .build(),
         );
     }
+}
+
+/// Whether the component passes signals through without speaking a protocol:
+/// a level translator, buffer, isolator or transceiver.
+fn endpoint_is_pass_through(board: &Board, c: ComponentId) -> bool {
+    board
+        .component(c)
+        .and_then(|component| component.part.as_ref())
+        .is_some_and(synth_registry::Part::is_level_shifter)
 }
 
 pub(crate) fn endpoint_has_any_capability(
@@ -1775,11 +1826,26 @@ impl ErcRule for PowerInputWithoutSourceRule {
             }) else {
                 continue;
             };
+            // A USB VBUS sense pin (a modem's or an MCU's) reads the 5 V of the
+            // host plugged into it; a test pad on it is where the host's cable
+            // lands for a firmware upgrade, so the pad is the source.
+            // Only when every supply pin on the net is such a sense: a real
+            // supply pin beside one still needs a source on the board.
+            let usb_sense = net.endpoints.iter().all(|e| {
+                board.pin(e.component, e.pin).is_none_or(|p| {
+                    !matches!(p.electrical_type, ElectricalType::PowerInput)
+                        || p.capabilities
+                            .contains(&synth_registry::PinCapability::UsbVbus)
+                })
+            });
             let has_source = net.endpoints.iter().any(|e| {
                 // A net that reaches the board edge takes its power from off
                 // the board, and what supplies it there is not in this source.
                 if is_board_edge(board, e.component) {
                     return board.pin(e.component, e.pin).is_none_or(may_bring_power);
+                }
+                if usb_sense && is_test_pad(board, e.component) {
+                    return true;
                 }
                 board
                     .pin(e.component, e.pin)
@@ -1904,10 +1970,22 @@ impl ErcRule for RfFeedCollisionRule {
                     endpoint_has_any_capability(board, e.component, e.pin, &[PinCapability::RfFeed])
                 })
                 .collect();
-            if feeds.len() < 2 {
+            // An RF net is point to point: one radio's feed to one antenna's,
+            // or to the connector a cable antenna screws onto. Both ends carry
+            // `rf_feed`, so two feeds is the ordinary link; two radios, or two
+            // antennas, on one net is the fault.
+            let (antenna_side, radio_side): (Vec<&synth_ir::NetEndpoint>, Vec<_>) = feeds
+                .iter()
+                .copied()
+                .partition(|e| is_antenna_end(board, e.component));
+            let (crowded, side) = if radio_side.len() > 1 {
+                (&radio_side, "radio")
+            } else if antenna_side.len() > 1 {
+                (&antenna_side, "antenna")
+            } else {
                 continue;
-            }
-            let second = feeds[1];
+            };
+            let second = crowded[1];
             let comp = board.component(second.component).expect("c");
             let pin = board.pin(second.component, second.pin).expect("p");
             out.push(
@@ -1918,13 +1996,14 @@ impl ErcRule for RfFeedCollisionRule {
                 )
                 .location(Location::from_span(file.to_string(), second.source_span))
                 .expected(format!(
-                    "at most one rf_feed endpoint on net `{}`",
+                    "one radio feed and one antenna (or antenna connector) on net `{}`",
                     net.name,
                 ))
                 .found(format!(
-                    "{} is the {}th rf_feed pin on this net",
+                    "{} is one of {} {} feeds on this net",
                     comp.describe_pin(&pin.name),
-                    feeds.len(),
+                    crowded.len(),
+                    side,
                 ))
                 .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
                 .build(),
@@ -2169,6 +2248,11 @@ impl ErcRule for ResetCapabilityFloatingRule {
                 if pin.required {
                     continue; // CONNECT-001 handles this.
                 }
+                // A reset the part holds high inside (the BG95's RESET_N is
+                // its PWRKEY, at 1.5 V) may be left open, as its datasheet says.
+                if pin.internal_pull.is_some() {
+                    continue;
+                }
                 let pid = PinId(idx as u32);
                 let connected = board.nets_containing(component.id, pid).next().is_some();
                 if !connected {
@@ -2185,15 +2269,6 @@ impl ErcRule for ResetCapabilityFloatingRule {
                         ))
                         .found(format!("{} is floating", component.describe_pin(&pin.name)))
                         .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
-                        .suggested_fix(synth_diagnostics::Patch {
-                            confidence: 0.7,
-                            rationale: Some(format!("wire reset pin {} to connector", component.describe_pin(&pin.name))),
-                            patch_consequence_preview: None,
-                            kind: synth_diagnostics::PatchKind::InsertAt {
-                                at: board.source_span.byte_end.saturating_sub(1),
-                                text: format!("  connect {}.{} -> J1.p1\n", component.refdes, pin.name),
-                            },
-                        })
                         .build(),
                     );
                 }
@@ -2526,6 +2601,8 @@ impl ErcRule for ProgrammingAccessRule {
             let isp_reset = capability_pin(part, PinCapability::IspReset);
             let boot_uart_tx = capability_pin(part, PinCapability::BootUartTx);
             let boot_uart_rx = capability_pin(part, PinCapability::BootUartRx);
+            let usb_d_plus = capability_pin(part, PinCapability::BootUsbDp);
+            let usb_d_minus = capability_pin(part, PinCapability::BootUsbDn);
             // Every requirement the UART path's boot straps impose. A
             // `boot_mode` pin must be externally selectable (the user
             // asserts the download level, e.g. ESP32-C3 GPIO9); a
@@ -2568,9 +2645,21 @@ impl ErcRule for ProgrammingAccessRule {
                 && isp_sck.is_some()
                 && isp_reset.is_some();
             let has_uart = boot_uart_tx.is_some() && boot_uart_rx.is_some();
-            if !has_swd && !has_isp && !has_uart {
+            let has_usb = usb_d_plus.is_some() && usb_d_minus.is_some();
+            if !has_swd && !has_isp && !has_uart && !has_usb {
                 continue;
             }
+
+            // A ROM USB bootloader needs no boot strap: the host resets the
+            // part into download mode over USB itself. D+ and D- must both
+            // leave the board, through series resistors if there are any.
+            let usb_ok = match (usb_d_plus, usb_d_minus) {
+                (Some(dp), Some(dn)) => {
+                    pin_reaches_programming(board, component.id, dp, false)
+                        && pin_reaches_programming(board, component.id, dn, false)
+                }
+                _ => false,
+            };
 
             let swd_ok = match (swdio, swclk) {
                 (Some(swdio), Some(swclk)) => {
@@ -2645,7 +2734,7 @@ impl ErcRule for ProgrammingAccessRule {
             };
             let uart_ok = uart_pins_reachable && boot_selectable;
 
-            if swd_ok || isp_ok || uart_ok {
+            if swd_ok || isp_ok || uart_ok || usb_ok {
                 continue;
             }
 
@@ -2658,6 +2747,9 @@ impl ErcRule for ProgrammingAccessRule {
             }
             if has_uart {
                 declared.push("UART bootloader");
+            }
+            if has_usb {
+                declared.push("USB bootloader");
             }
             let declared = declared.join(", ");
             let label = part_label(part);
@@ -2681,7 +2773,7 @@ impl ErcRule for ProgrammingAccessRule {
                 (
                     "E-SYNTH-PROG-001",
                     "MCU has no reachable programming interface",
-                    "SWDIO/SWCLK, ISP MOSI/MISO/SCK/RESET, or UART bootloader TX/RX on a connector or test pads",
+                    "SWDIO/SWCLK, ISP MOSI/MISO/SCK/RESET, UART bootloader TX/RX, or USB bootloader D+/D- on a connector or test pads",
                     format!(
                         "{} ({}) declares {} but no complete path reaches an external connector or test pad",
                         component.refdes, label, declared
@@ -3710,6 +3802,8 @@ fn cap_name(cap: PinCapability) -> &'static str {
         PinCapability::IspReset => "isp_reset",
         PinCapability::BootUartTx => "boot_uart_tx",
         PinCapability::BootUartRx => "boot_uart_rx",
+        PinCapability::BootUsbDp => "boot_usb_dp",
+        PinCapability::BootUsbDn => "boot_usb_dn",
         PinCapability::AnalogInput => "analog_input",
         PinCapability::AnalogOutput => "analog_output",
         PinCapability::ClockInput => "clock_input",
@@ -4642,6 +4736,86 @@ impl ErcRule for SchematicLongWireRule {
 #[derive(Debug)]
 pub struct PowerDomainMismatchRule;
 
+impl PowerDomainMismatchRule {
+    fn check_pin_voltages(
+        &self,
+        board: &Board,
+        domain_map: &synth_ir::PowerDomainMap,
+        net: &synth_ir::Net,
+        file: &str,
+        out: &mut Vec<Diagnostic>,
+    ) {
+        // On a signal, compare possible logic highs, not the nominal
+        // net voltage (which may come from an open-drain pin).
+        let drive = match domain_map.get(net.id) {
+            Some(synth_ir::PowerDomainKind::Rail { nominal_v, .. }) => Some((*nominal_v, None)),
+            Some(synth_ir::PowerDomainKind::Signal {
+                max_tolerant_v: Some(_),
+                ..
+            }) if !net_is_supply(board, net) && !is_ground_net(board, net) => {
+                deep_erc::highest_logic_driver(board, domain_map, net)
+                    .map(|(component, pin, v)| (v, Some((component, pin))))
+            }
+            _ => None,
+        };
+        let Some((v_driver, driver)) = drive else {
+            return;
+        };
+        for endpoint in &net.endpoints {
+            let Some(component) = board.component(endpoint.component) else {
+                continue;
+            };
+            let Some(pin) = board.pin(endpoint.component, endpoint.pin) else {
+                continue;
+            };
+            let Some(v_max) = pin.voltage_max_v else {
+                continue;
+            };
+            // Compare at IR precision so 2.09 V + 0.3 V includes exactly 2.39 V.
+            if synth_ir::Voltage::from_v(v_driver) <= synth_ir::Voltage::from_v(v_max + 0.3) {
+                continue;
+            }
+            let receiver = component.describe_pin(&pin.name);
+            let diagnostic = DiagnosticBuilder::new(
+                self.code(),
+                Severity::Error,
+                "voltage domain mismatch detected",
+            )
+            .location(Location::from_span(file.to_string(), endpoint.source_span))
+            .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
+            .smt_constraint(format!("(assert (<= voltage_driver {v_max}))"));
+            let diagnostic = if let Some((source, output)) = driver {
+                if source.id == component.id && output.name == pin.name {
+                    continue;
+                }
+                let sender = source.describe_pin(&output.name);
+                let rail_v = pin.voltage_nominal_v.unwrap_or(v_max).min(v_max);
+                diagnostic
+                    .expected(format!("{receiver} to see at most {v_max} V"))
+                    .found(format!(
+                        "{sender} can drive net `{}` to {v_driver} V",
+                        net.name
+                    ))
+                    .message(format!(
+                        "{sender} can drive {v_driver} V into {receiver}, which has an absolute \
+                         maximum of {v_max} V. Put a level shifter such as `txs0108e` between \
+                         them, or drive the pin from a <= {rail_v} V rail."
+                    ))
+            } else {
+                diagnostic
+                    .expected(format!(
+                        "endpoint {receiver} max safe voltage ({v_max}V) to tolerate driven voltage ({v_driver:.1}V)"
+                    ))
+                    .found(format!(
+                        "{receiver} on net `{}` operates at {v_driver:.1}V domain, exceeding max safe voltage ({v_max}V)",
+                        net.name
+                    ))
+            };
+            out.push(diagnostic.build());
+        }
+    }
+}
+
 impl ErcRule for PowerDomainMismatchRule {
     fn code(&self) -> &'static str {
         "E-SYNTH-POWER-005"
@@ -4667,51 +4841,9 @@ impl ErcRule for PowerDomainMismatchRule {
                 continue;
             }
 
-            let domain = domain_map.get(net.id);
-            let net_voltage = domain.and_then(synth_ir::PowerDomainKind::nominal_voltage);
+            self.check_pin_voltages(board, &domain_map, net, file, &mut out);
 
-            // 1. Check for driver voltage overstressing receiver pin voltage_max_v
-            if let Some(v_driver) = net_voltage {
-                for endpoint in &net.endpoints {
-                    let Some(component) = board.component(endpoint.component) else {
-                        continue;
-                    };
-                    let Some(pin) = board.pin(endpoint.component, endpoint.pin) else {
-                        continue;
-                    };
-
-                    if let Some(v_max) = pin.voltage_max_v
-                        && v_driver > v_max + 0.3
-                    {
-                        out.push(
-                                DiagnosticBuilder::new(
-                                    self.code(),
-                                    Severity::Error,
-                                    "voltage domain mismatch detected",
-                                )
-                                .location(Location::from_span(file.to_string(), endpoint.source_span))
-                                .expected(format!(
-                                    "endpoint {} max safe voltage ({:.1}V) to tolerate driven voltage ({:.1}V)",
-                                    component.describe_pin(&pin.name),
-                                    v_max,
-                                    v_driver
-                                ))
-                                .found(format!(
-                                    "{} on net `{}` operates at {:.1}V domain, exceeding max safe voltage ({:.1}V)",
-                                    component.describe_pin(&pin.name),
-                                    net.name,
-                                    v_driver,
-                                    v_max
-                                ))
-                                .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
-                                .smt_constraint(format!("(assert (<= voltage_driver {v_max:.1}))"))
-                                .build(),
-                            );
-                    }
-                }
-            }
-
-            // 2. Check for rail voltage short (multiple PowerOutputs with different voltages on same net)
+            // Check for power outputs of different voltages on the same net.
             let power_outputs: Vec<_> = net
                 .endpoints
                 .iter()
@@ -5068,6 +5200,23 @@ fn net_has_ground_pin(board: &Board, net: &synth_ir::Net) -> bool {
 
 /// Whether a component is a board-edge part, so a net reaching it leaves the
 /// design. Same notion as [`BOARD_EDGE_KINDS`] serves for the clock rules.
+/// Whether a part is the antenna end of an RF link: an antenna, or the
+/// connector (a u.FL, an SMA) a cable antenna attaches to.
+fn is_antenna_end(board: &Board, id: ComponentId) -> bool {
+    board
+        .component(id)
+        .and_then(|c| c.part.as_ref())
+        .is_some_and(|p| p.kind.eq_ignore_ascii_case("antenna"))
+        || is_board_edge(board, id)
+}
+
+fn is_test_pad(board: &Board, id: ComponentId) -> bool {
+    board
+        .component(id)
+        .and_then(|c| c.part.as_ref())
+        .is_some_and(|p| p.kind.eq_ignore_ascii_case("testpoint"))
+}
+
 fn is_board_edge(board: &Board, id: ComponentId) -> bool {
     board
         .component(id)
@@ -5729,6 +5878,7 @@ mod tests {
             modules: vec![],
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: Span::new(0, 0),
         }
     }
@@ -6095,6 +6245,8 @@ mod tests {
             capabilities: vec![],
             required: false,
             footprint_only: false,
+            internal_pull: None,
+            joins: None,
             unit: None,
             voltage_max_v: None,
             voltage_min_v: None,
@@ -6118,6 +6270,8 @@ mod tests {
                 capabilities: vec![],
                 required: false,
                 footprint_only: false,
+                internal_pull: None,
+                joins: None,
                 unit: None,
                 voltage_max_v: None,
                 voltage_min_v: None,
@@ -6170,6 +6324,7 @@ mod tests {
             modules: vec![],
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: Span::new(0, 0),
         }
     }
@@ -6347,6 +6502,7 @@ mod tests {
             modules: vec![],
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: Span::new(0, 0),
         }
     }
@@ -6461,6 +6617,7 @@ mod tests {
             modules: vec![],
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: Span::new(0, 0),
         }
     }
@@ -6535,6 +6692,7 @@ mod tests {
             modules: vec![],
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: Span::new(0, 0),
         }
     }
@@ -6705,6 +6863,7 @@ mod tests {
             modules: vec![],
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: Span::new(0, 0),
         }
     }
@@ -6793,6 +6952,8 @@ mod tests {
                 capabilities: vec![],
                 required: false,
                 footprint_only: false,
+                internal_pull: None,
+                joins: None,
                 unit: None,
                 voltage_max_v: None,
                 voltage_min_v: None,
@@ -6854,6 +7015,7 @@ mod tests {
             modules: vec![],
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: Span::new(0, 0),
         };
 
@@ -6881,6 +7043,8 @@ mod tests {
                 capabilities: vec![],
                 required: true,
                 footprint_only: false,
+                internal_pull: None,
+                joins: None,
                 unit: None,
                 voltage_max_v: None,
                 voltage_min_v: None,
@@ -6931,6 +7095,7 @@ mod tests {
             modules: vec![],
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: Span::new(0, 0),
         };
         let diags = run_erc(&board, "test.synth");

@@ -51,6 +51,7 @@ pub mod contract;
 pub mod drc;
 pub mod escape;
 pub mod failure;
+pub mod footprint_identity;
 pub mod freerouting;
 pub mod island_vias;
 pub mod kicad_routing_tools;
@@ -60,6 +61,7 @@ pub mod outcomes;
 pub mod pcb_router;
 pub mod process;
 pub mod quality;
+pub mod readback;
 pub mod result;
 pub mod search_budget;
 pub mod tools;
@@ -126,7 +128,7 @@ pub fn route_imported(request: &RouteRequest) -> RouteReport {
     let board = std::fs::read_to_string(&request.board_path)
         .ok()
         .and_then(|text| pcb_read::PcbBoard::parse(&text).ok());
-    let statistics = RouteStatistics {
+    let mut statistics = RouteStatistics {
         segments: board
             .as_ref()
             .map_or(0, |b| b.segments.len() + b.arc_chords.len()),
@@ -136,6 +138,7 @@ pub fn route_imported(request: &RouteRequest) -> RouteReport {
             .map_or(0.0, pcb_read::PcbBoard::wire_length_mm),
         ..RouteStatistics::default()
     };
+    adopt_connectivity(&mut statistics, &verdict.connectivity);
     let mut report = RouteReport {
         schema_version: ROUTE_REPORT_SCHEMA.to_string(),
         state,
@@ -535,6 +538,35 @@ fn route_trivially(request: &RouteRequest) -> RouteReport {
 /// engines that are present instead of failing.
 #[must_use]
 pub fn route_best_of(base: &RouteRequest, engines: &[RouterEngine]) -> Portfolio {
+    route_portfolio(base, engines, false)
+}
+
+/// The engines a layout author's placement is routed with, in the order tried:
+/// FastRoute, then FreeRouting.
+///
+/// On a model's placement of env_logger FastRoute routed the board in 10 s with
+/// 8 vias, FreeRouting in 16 s with 12, and KiCadRoutingTools took 95 s, laid 26
+/// and put vias in the USB-C connector's pads. FreeRouting stays behind
+/// FastRoute for the boards FastRoute cannot finish.
+pub const PLACEMENT_ENGINES: [RouterEngine; 2] =
+    [RouterEngine::Fastroute, RouterEngine::Freerouting];
+
+/// Try `engines` in order and stop at the first attempt that routes the board.
+///
+/// Routing the same board again with a second engine costs its full run, so a
+/// board the first engine finishes is not routed again. When none finishes, the
+/// best attempt wins, chosen as [`route_best_of`] chooses; an engine that is not
+/// installed is passed over the same way.
+#[must_use]
+pub fn route_first_routed(base: &RouteRequest, engines: &[RouterEngine]) -> Portfolio {
+    route_portfolio(base, engines, true)
+}
+
+fn route_portfolio(
+    base: &RouteRequest,
+    engines: &[RouterEngine],
+    stop_at_routed: bool,
+) -> Portfolio {
     // Preserve the exported board once, before any engine can overwrite the
     // delivery path. Each attempt below copies from this stable source. Doing
     // it per engine from `board_path` made the second engine route the first
@@ -557,7 +589,15 @@ pub fn route_best_of(base: &RouteRequest, engines: &[RouterEngine]) -> Portfolio
         request.engine = *engine;
         request.out_dir = base.out_dir.join(engine.artifact_tag());
         request.board_path.clone_from(&stable_board);
-        attempts.push(route(&request));
+        let attempt = match share_design_rules(base, &request) {
+            Ok(()) => route(&request),
+            Err(failure) => RouteReport::failed(&request, &None, failure),
+        };
+        let routed = attempt.state == RouteState::Routed;
+        attempts.push(attempt);
+        if stop_at_routed && routed {
+            break;
+        }
     }
 
     let mut winner = 0usize;
@@ -567,9 +607,48 @@ pub fn route_best_of(base: &RouteRequest, engines: &[RouterEngine]) -> Portfolio
         }
     }
     Portfolio {
-        winner: engines.get(winner).copied().unwrap_or(base.engine),
+        winner: attempts
+            .get(winner)
+            .map_or(base.engine, |attempt| attempt.engine),
         attempts,
     }
+}
+
+/// Put the design's project and rules files in an attempt's own directory.
+///
+/// KiCad judges a board by the `.kicad_pro` and `.kicad_dru` that DRC finds
+/// beside it, and the DRC stage looks for them in the request's output
+/// directory. An attempt's directory held neither, so every portfolio attempt
+/// was judged against KiCad's own defaults: a FastRoute board on a model's
+/// placement was refused for copper 0.49 mm from the edge under KiCad's 0.5 mm,
+/// on a design whose rule is 0.3 mm.
+fn share_design_rules(base: &RouteRequest, attempt: &RouteRequest) -> Result<(), RouterFailure> {
+    std::fs::create_dir_all(&attempt.out_dir).map_err(|e| {
+        RouterFailure::io(
+            attempt.engine,
+            format!("could not create {}: {e}", attempt.out_dir.display()),
+        )
+    })?;
+    for extension in ["kicad_pro", "kicad_dru"] {
+        let source = base.out_dir.join(format!("{}.{extension}", base.stem));
+        if !source.is_file() {
+            continue;
+        }
+        let dest = attempt
+            .out_dir
+            .join(format!("{}.{extension}", attempt.stem));
+        std::fs::copy(&source, &dest).map_err(|e| {
+            RouterFailure::io(
+                attempt.engine,
+                format!(
+                    "could not copy {} to {}: {e}",
+                    source.display(),
+                    dest.display()
+                ),
+            )
+        })?;
+    }
+    Ok(())
 }
 
 /// The result of a portfolio run: every attempt, and which engine won.
@@ -1109,43 +1188,78 @@ pub(crate) fn write_json<T: serde::Serialize>(path: &Path, value: &T) -> std::io
     std::fs::write(path, text)
 }
 
-/// Resolve a helper script shipped in the repository's `tools/` directory.
+/// Resolve a helper script Synth ships in its `tools/` directory, searching
+/// [`freerouting::tool_roots`]: `SYNTH_TOOLS_DIR`, the checkout, then the
+/// setup script's install directory.
 ///
 /// Returns `None` rather than erroring when the tool is absent so that a
-/// checkout without `tools/` reports "unavailable", which is actionable,
+/// binary with no helper reports "unavailable", which is actionable,
 /// instead of an opaque I/O failure.
-pub(crate) fn repo_tool(name: &str) -> Option<PathBuf> {
-    let root = repo_root()?;
-    let candidate = root.join("tools").join(name);
-    candidate.is_file().then_some(candidate)
+pub(crate) fn repo_tool(tools: &crate::tools::ToolPaths, name: &str) -> Option<PathBuf> {
+    freerouting::tool_roots(tools)
+        .into_iter()
+        .map(|root| root.join(name))
+        .find(|candidate| candidate.is_file())
 }
 
-/// Best-effort repository root.
+/// Resolve a file relative to the repository, preferring the first candidate
+/// root that actually holds it.
+pub(crate) fn repo_file(relative: impl AsRef<Path>) -> Option<PathBuf> {
+    let relative = relative.as_ref();
+    repo_roots()
+        .into_iter()
+        .map(|root| root.join(relative))
+        .find(|candidate| candidate.is_file())
+}
+
+/// Where [`repo_tool`] looks, for a "not found" message.
+pub(crate) const TOOL_SEARCH: &str =
+    "SYNTH_TOOLS_DIR, the checkout's tools/ or ~/.local/share/synth";
+
+/// Candidate repository roots, most specific first.
 ///
 /// Prefers `CARGO_MANIFEST_DIR` (correct for a binary run out of a build
 /// tree), then walks up from the current directory (correct for a binary run
 /// inside a checkout), then from the binary's own location (correct for a
 /// binary built in a checkout and run from anywhere, such as an MCP server
 /// started in an empty workspace).
-pub(crate) fn repo_root() -> Option<PathBuf> {
+///
+/// A root is a directory with `tools/`; the manifest root's grandparent is
+/// included because `CARGO_MANIFEST_DIR` under `cargo run` names a crate, not
+/// the checkout. Callers looking for a specific file must try every root:
+/// `CARGO_MANIFEST_DIR` can name a separate workspace whose own `tools/`
+/// directory does not hold the core file.
+fn repo_roots() -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    let mut push = |root: PathBuf| {
+        if !roots.contains(&root) {
+            roots.push(root);
+        }
+    };
     if let Ok(manifest) = std::env::var("CARGO_MANIFEST_DIR") {
         let path = PathBuf::from(manifest);
         if path.join("tools").is_dir() {
-            return Some(path);
+            push(path.clone());
         }
         if let Some(up) = path.parent().and_then(Path::parent)
             && up.join("tools").is_dir()
         {
-            return Some(up.to_path_buf());
+            push(up.to_path_buf());
         }
     }
-    std::env::current_dir()
+    if let Some(found) = std::env::current_dir()
         .ok()
         .and_then(|dir| checkout_above(&dir))
-        .or_else(|| {
-            let exe = std::env::current_exe().ok()?;
-            checkout_above(exe.parent()?)
-        })
+    {
+        push(found);
+    }
+    if let Some(found) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| checkout_above(exe.parent()?))
+    {
+        push(found);
+    }
+    roots
 }
 
 /// The nearest ancestor of `start`, itself included, holding both `tools/` and
@@ -1183,6 +1297,183 @@ mod checkout_tests {
         assert_ne!(checkout_above(&root).as_deref(), Some(root.as_path()));
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A copied binary runs outside any checkout, so the KiCadRoutingTools
+    /// helper must be found where it was put: `SYNTH_TOOLS_DIR`, else the
+    /// setup script's install directory. `SYNTH_TOOLS_DIR` wins.
+    #[test]
+    fn a_helper_is_found_in_the_tools_dir_and_the_install_dir() {
+        let scratch = std::env::temp_dir().join(format!("synth_helper_{}", std::process::id()));
+        let configured = scratch.join("configured");
+        let data = scratch.join("data");
+        std::fs::create_dir_all(&configured).expect("configured");
+        std::fs::create_dir_all(data.join("synth")).expect("data");
+        let name = "synth_only_outside_the_checkout.py";
+        std::fs::write(data.join("synth").join(name), "").expect("installed helper");
+
+        let installed_only = crate::tools::ToolPaths {
+            data_dir: Some(data.clone()),
+            ..Default::default()
+        };
+        assert_eq!(
+            repo_tool(&installed_only, name),
+            Some(data.join("synth").join(name))
+        );
+
+        std::fs::write(configured.join(name), "").expect("configured helper");
+        let both = crate::tools::ToolPaths {
+            tools_dir: Some(configured.clone()),
+            data_dir: Some(data.clone()),
+            ..Default::default()
+        };
+        assert_eq!(repo_tool(&both, name), Some(configured.join(name)));
+
+        assert_eq!(repo_tool(&crate::tools::ToolPaths::default(), name), None);
+
+        let _ = std::fs::remove_dir_all(&scratch);
+    }
+
+    /// `CARGO_MANIFEST_DIR` is set for a `cargo run` process and can point at a
+    /// workspace that has a `tools/` directory but not this crate's helper.
+    /// That root must not hide the core checkout the process runs in; a
+    /// manifest root that does hold the helper still wins.
+    #[test]
+    fn a_manifest_tools_directory_without_the_helper_does_not_hide_the_checkout() {
+        // Edition 2024 makes `set_var` unsafe and the workspace forbids unsafe,
+        // so both variables are set on a child that re-runs this test.
+        if let Some(expected) = std::env::var_os("SYNTH_ROUTER_HELPER_EXPECT") {
+            let helper = repo_tool(
+                &crate::tools::ToolPaths::default(),
+                crate::kicad_routing_tools::HELPER,
+            )
+            .expect("the helper resolves from a candidate root");
+            assert_eq!(
+                helper,
+                PathBuf::from(expected)
+                    .join("tools")
+                    .join(crate::kicad_routing_tools::HELPER)
+            );
+            return;
+        }
+
+        let scratch =
+            std::env::temp_dir().join(format!("synth_helper_roots_{}", std::process::id()));
+        let core = scratch.join("synth");
+        let enterprise = scratch.join("synth-ee");
+        std::fs::create_dir_all(core.join("tools")).expect("core tools");
+        std::fs::create_dir_all(core.join("registry")).expect("core registry");
+        std::fs::write(
+            core.join("tools").join(crate::kicad_routing_tools::HELPER),
+            "# helper\n",
+        )
+        .expect("core helper");
+        std::fs::create_dir_all(enterprise.join("tools")).expect("enterprise tools");
+
+        // An unrelated `tools/` under the manifest root loses to the checkout.
+        run_exact_child(
+            "checkout_tests::a_manifest_tools_directory_without_the_helper_does_not_hide_the_checkout",
+            &core,
+            &[
+                ("CARGO_MANIFEST_DIR", enterprise.as_path()),
+                ("SYNTH_ROUTER_HELPER_EXPECT", core.as_path()),
+            ],
+            "checkout after an unrelated manifest root",
+        );
+        // A manifest inside the core checkout still wins (the `cargo run` case).
+        run_exact_child(
+            "checkout_tests::a_manifest_tools_directory_without_the_helper_does_not_hide_the_checkout",
+            &enterprise,
+            &[
+                (
+                    "CARGO_MANIFEST_DIR",
+                    core.join("crates").join("synth-router").as_path(),
+                ),
+                ("SYNTH_ROUTER_HELPER_EXPECT", core.as_path()),
+            ],
+            "manifest grandparent",
+        );
+
+        let _ = std::fs::remove_dir_all(&scratch);
+    }
+
+    /// The FreeRouting JAR and bundled JRE use the same root search as the
+    /// helper: a manifest root with its own `tools/` must not hide the core
+    /// install under the checkout the process runs in.
+    #[test]
+    fn a_manifest_tools_directory_without_the_jar_does_not_hide_the_checkout() {
+        // Edition 2024 makes `set_var` unsafe and the workspace forbids unsafe,
+        // so both variables are set on a child that re-runs this test.
+        if let Some(expected) = std::env::var_os("SYNTH_ROUTER_JAR_EXPECT") {
+            let root = PathBuf::from(expected);
+            let tools = crate::tools::ToolPaths::default();
+            let jar = crate::freerouting::resolve_jar(&tools)
+                .expect("the pinned JAR resolves from a candidate root");
+            let java = crate::freerouting::resolve_java(&tools)
+                .expect("the bundled JRE resolves from a candidate root");
+            assert_eq!(
+                jar,
+                root.join("tools")
+                    .join("freerouting")
+                    .join(crate::capability::PINNED_FREEROUTING_JAR)
+            );
+            assert_eq!(
+                java,
+                root.join("tools").join("jre25").join("bin").join("java")
+            );
+            return;
+        }
+
+        let scratch = std::env::temp_dir().join(format!("synth_jar_roots_{}", std::process::id()));
+        let core = scratch.join("synth");
+        let enterprise = scratch.join("synth-ee");
+        std::fs::create_dir_all(core.join("tools").join("freerouting")).expect("core jar dir");
+        std::fs::create_dir_all(core.join("tools").join("jre25").join("bin")).expect("core jre");
+        std::fs::create_dir_all(core.join("registry")).expect("core registry");
+        std::fs::write(
+            core.join("tools")
+                .join("freerouting")
+                .join(crate::capability::PINNED_FREEROUTING_JAR),
+            "jar\n",
+        )
+        .expect("core jar");
+        std::fs::write(
+            core.join("tools").join("jre25").join("bin").join("java"),
+            "java\n",
+        )
+        .expect("core java");
+        std::fs::create_dir_all(enterprise.join("tools")).expect("enterprise tools");
+
+        run_exact_child(
+            "checkout_tests::a_manifest_tools_directory_without_the_jar_does_not_hide_the_checkout",
+            &core,
+            &[
+                ("CARGO_MANIFEST_DIR", enterprise.as_path()),
+                ("SYNTH_ROUTER_JAR_EXPECT", core.as_path()),
+            ],
+            "JAR/JRE after an unrelated manifest root",
+        );
+
+        let _ = std::fs::remove_dir_all(&scratch);
+    }
+
+    fn run_exact_child(test: &str, cwd: &Path, envs: &[(&str, &Path)], what: &str) {
+        let mut command = std::process::Command::new(std::env::current_exe().expect("test binary"));
+        command
+            .args(["--exact", test, "--nocapture"])
+            .current_dir(cwd);
+        for (key, value) in envs {
+            command.env(key, value);
+        }
+        let out = command.output().expect("child test");
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        // A missing test name makes libtest print `0 passed` and exit 0, which
+        // would let the assertion go vacuous.
+        assert!(
+            out.status.success() && stdout.contains("1 passed"),
+            "{what}: {stdout}{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
     }
 }
 
