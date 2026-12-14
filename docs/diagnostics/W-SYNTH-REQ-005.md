@@ -5,7 +5,7 @@
 
 ## What this means
 
-There is no `outline` and no exported board yet, and the board the parts usually need (their courtyards at the fill a fitted board reaches, plus its rim) is larger than the `size` requirement. It is an estimate: the placer may still fit them, so the line stays unverified.
+There is no exported board yet and no `outline` other than the one the size limit implies, and the board the parts usually need (their courtyards at the fill a fitted board reaches, plus its rim) is larger than the `size` requirement. It is an estimate: the placer may still fit them, so the line stays unverified.
 
 ## Suggested fix
 

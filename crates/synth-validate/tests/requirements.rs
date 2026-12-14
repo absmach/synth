@@ -121,9 +121,53 @@ fn an_assumed_or_missing_line_keeps_the_brief_open() {
 ";
     let (report, _) = judge(body, None);
     assert!(!report.complete);
-    assert_eq!(report.missing, ["size"]);
+    assert!(
+        report.missing.is_empty(),
+        "a size is optional: {:?}",
+        report.missing
+    );
     assert_eq!(report.assumed, ["ambient"]);
     assert!(line(&report, "ambient").assumed);
+}
+
+#[test]
+fn size_fit_completes_a_brief_and_binds_nothing() {
+    let body = r"
+  layers 2
+  requirements {
+    supply battery 3.0V to 4.2V
+    ambient -20C to 70C
+    size fit
+  }
+";
+    let (report, diagnostics) = judge(body, None);
+    assert!(report.complete, "{report:?}");
+    assert_eq!(line(&report, "size fit").status, Status::Met);
+    assert!(
+        !diagnostics
+            .iter()
+            .any(|d| d.code.starts_with("E-SYNTH-REQ") || d.code == "W-SYNTH-REQ-007"),
+        "{diagnostics:?}"
+    );
+}
+
+#[test]
+fn a_size_and_size_fit_are_one_line_too_many() {
+    let body = r"
+  layers 2
+  requirements {
+    supply battery 3.0V to 4.2V
+    ambient -20C to 70C
+    size fit
+    size 50mm x 30mm
+  }
+";
+    let (_, diagnostics) = lower(body, None);
+    assert!(
+        diagnostics.iter().any(|d| d.code == "E-SYNTH-REQ-002"),
+        "{:?}",
+        diagnostics.iter().map(|d| &d.code).collect::<Vec<_>>()
+    );
 }
 
 #[test]
@@ -258,4 +302,96 @@ fn a_board_with_no_parts_is_not_rated_for_any_ambient() {
         vec!["the board has no fitted parts to compare yet".to_string()]
     );
     assert!(diagnostics.is_empty(), "{diagnostics:?}");
+}
+
+// A size the person must keep to (it has to fit a case) and a size Synth
+// guessed are different: the first is a limit, the second a target
+// (`size about`), which the board may outgrow with a warning.
+
+#[test]
+fn a_size_limit_without_an_outline_lays_the_board_out_within_it() {
+    let (board, diagnostics) = lower("layers 2\n requirements { size 50mm x 30mm }", None);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    let outline = board
+        .unwrap()
+        .outline
+        .expect("the limit becomes the outline");
+    assert_eq!(outline.width, Length(synth_geometry::mm_to_nm(50.0)));
+    assert_eq!(outline.height, Length(synth_geometry::mm_to_nm(30.0)));
+    assert!(outline.reason.is_some());
+
+    // An outline the board declares is its own and stays.
+    let (board, _) = lower(
+        "layers 2\n outline 45mm x 25mm\n requirements { size 50mm x 30mm }",
+        None,
+    );
+    let outline = board.unwrap().outline.unwrap();
+    assert_eq!(outline.width, Length(synth_geometry::mm_to_nm(45.0)));
+    assert!(outline.reason.is_none());
+}
+
+#[test]
+fn a_size_target_leaves_the_board_to_size_itself() {
+    let (board, diagnostics) = lower("layers 2\n requirements { size about 50mm x 30mm }", None);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    let board = board.unwrap();
+    assert!(board.outline.is_none());
+    let size = board.requirements.unwrap().size.unwrap();
+    assert!(size.target);
+}
+
+#[test]
+fn a_board_larger_than_its_target_is_a_warning_not_a_violation() {
+    let body = "layers 2\n outline 45mm x 35mm\n requirements { size about 50mm x 30mm }";
+    let (report, diagnostics) = judge(body, None);
+    let size = line(&report, "size");
+    assert_eq!(size.requirement, "size about 50mm x 30mm");
+    assert_eq!(size.status, Status::Met);
+    assert_eq!(codes(&diagnostics), ["W-SYNTH-REQ-007"]);
+
+    let (board, _) = lower("layers 2\n requirements { size about 50mm x 30mm }", None);
+    let exported = Some((
+        Length(synth_geometry::mm_to_nm(83.0)),
+        Length(synth_geometry::mm_to_nm(99.0)),
+    ));
+    let (report, diagnostics) = assess(&board.unwrap(), "brief.synth", exported);
+    assert_eq!(line(&report, "size").status, Status::Met);
+    assert_eq!(codes(&diagnostics), ["W-SYNTH-REQ-007"]);
+}
+
+#[test]
+fn parts_that_cannot_fit_a_target_are_a_warning() {
+    let (report, diagnostics) = judge("layers 2\n requirements { size about 1mm x 1mm }", None);
+    assert_eq!(line(&report, "size").status, Status::Unverified);
+    assert_eq!(codes(&diagnostics), ["W-SYNTH-REQ-007"]);
+}
+
+#[test]
+fn parts_too_dense_for_a_limit_fail_before_placement_and_only_warn_for_a_target() {
+    let (board, _) = lower("layers 2", None);
+    let courtyards = synth_validate::estimate_board_size(&board.unwrap()).total_courtyard_mm2;
+    // A square the courtyards would cover 80% of: under the whole area, past
+    // what any placement packs.
+    let side = (courtyards / 0.8).sqrt();
+    let (report, diagnostics) = judge(
+        &format!("layers 2\n requirements {{ size {side:.3}mm x {side:.3}mm }}"),
+        None,
+    );
+    assert_eq!(line(&report, "size").status, Status::Violated);
+    assert_eq!(codes(&diagnostics), ["E-SYNTH-REQ-004"]);
+    assert!(
+        diagnostics[0]
+            .found
+            .as_deref()
+            .unwrap_or("")
+            .contains("80%"),
+        "{diagnostics:?}"
+    );
+
+    let (report, diagnostics) = judge(
+        &format!("layers 2\n requirements {{ size about {side:.3}mm x {side:.3}mm }}"),
+        None,
+    );
+    assert_eq!(line(&report, "size").status, Status::Unverified);
+    assert_eq!(codes(&diagnostics), ["W-SYNTH-REQ-007"]);
 }

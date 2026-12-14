@@ -600,15 +600,22 @@ fn check_capability_consistency(
     if net_is_power_rail(board, net) {
         return;
     }
+    // A level translator, buffer or isolator channel carries whatever signal
+    // it is given: its pin tags neither make a net a bus nor fault it. The
+    // TXS0108E tags channels 1-2 for I²C and 3-8 with nothing, so a modem's
+    // UART through it was refused either way, and no repair could land.
     let has_dedicated = net.endpoints.iter().any(|e| {
-        endpoint_has_any_capability(board, e.component, e.pin, capabilities)
+        !endpoint_is_pass_through(board, e.component)
+            && endpoint_has_any_capability(board, e.component, e.pin, capabilities)
             && !endpoint_has_any_capability(board, e.component, e.pin, competing)
     });
     if !has_dedicated {
         return;
     }
     for endpoint in &net.endpoints {
-        if endpoint_has_any_capability(board, endpoint.component, endpoint.pin, capabilities) {
+        if endpoint_has_any_capability(board, endpoint.component, endpoint.pin, capabilities)
+            || endpoint_is_pass_through(board, endpoint.component)
+        {
             continue;
         }
         // Passive components (pullup resistors, ESD diodes, decoupling
@@ -643,6 +650,15 @@ fn check_capability_consistency(
                 .build(),
         );
     }
+}
+
+/// Whether the component passes signals through without speaking a protocol:
+/// a level translator, buffer, isolator or transceiver.
+fn endpoint_is_pass_through(board: &Board, c: ComponentId) -> bool {
+    board
+        .component(c)
+        .and_then(|component| component.part.as_ref())
+        .is_some_and(synth_registry::Part::is_level_shifter)
 }
 
 pub(crate) fn endpoint_has_any_capability(
@@ -2528,6 +2544,8 @@ impl ErcRule for ProgrammingAccessRule {
             let isp_reset = capability_pin(part, PinCapability::IspReset);
             let boot_uart_tx = capability_pin(part, PinCapability::BootUartTx);
             let boot_uart_rx = capability_pin(part, PinCapability::BootUartRx);
+            let usb_d_plus = capability_pin(part, PinCapability::BootUsbDp);
+            let usb_d_minus = capability_pin(part, PinCapability::BootUsbDn);
             // Every requirement the UART path's boot straps impose. A
             // `boot_mode` pin must be externally selectable (the user
             // asserts the download level, e.g. ESP32-C3 GPIO9); a
@@ -2570,9 +2588,21 @@ impl ErcRule for ProgrammingAccessRule {
                 && isp_sck.is_some()
                 && isp_reset.is_some();
             let has_uart = boot_uart_tx.is_some() && boot_uart_rx.is_some();
-            if !has_swd && !has_isp && !has_uart {
+            let has_usb = usb_d_plus.is_some() && usb_d_minus.is_some();
+            if !has_swd && !has_isp && !has_uart && !has_usb {
                 continue;
             }
+
+            // A ROM USB bootloader needs no boot strap: the host resets the
+            // part into download mode over USB itself. D+ and D- must both
+            // leave the board, through series resistors if there are any.
+            let usb_ok = match (usb_d_plus, usb_d_minus) {
+                (Some(dp), Some(dn)) => {
+                    pin_reaches_programming(board, component.id, dp, false)
+                        && pin_reaches_programming(board, component.id, dn, false)
+                }
+                _ => false,
+            };
 
             let swd_ok = match (swdio, swclk) {
                 (Some(swdio), Some(swclk)) => {
@@ -2647,7 +2677,7 @@ impl ErcRule for ProgrammingAccessRule {
             };
             let uart_ok = uart_pins_reachable && boot_selectable;
 
-            if swd_ok || isp_ok || uart_ok {
+            if swd_ok || isp_ok || uart_ok || usb_ok {
                 continue;
             }
 
@@ -2660,6 +2690,9 @@ impl ErcRule for ProgrammingAccessRule {
             }
             if has_uart {
                 declared.push("UART bootloader");
+            }
+            if has_usb {
+                declared.push("USB bootloader");
             }
             let declared = declared.join(", ");
             let label = part_label(part);
@@ -2683,7 +2716,7 @@ impl ErcRule for ProgrammingAccessRule {
                 (
                     "E-SYNTH-PROG-001",
                     "MCU has no reachable programming interface",
-                    "SWDIO/SWCLK, ISP MOSI/MISO/SCK/RESET, or UART bootloader TX/RX on a connector or test pads",
+                    "SWDIO/SWCLK, ISP MOSI/MISO/SCK/RESET, UART bootloader TX/RX, or USB bootloader D+/D- on a connector or test pads",
                     format!(
                         "{} ({}) declares {} but no complete path reaches an external connector or test pad",
                         component.refdes, label, declared
@@ -3712,6 +3745,8 @@ fn cap_name(cap: PinCapability) -> &'static str {
         PinCapability::IspReset => "isp_reset",
         PinCapability::BootUartTx => "boot_uart_tx",
         PinCapability::BootUartRx => "boot_uart_rx",
+        PinCapability::BootUsbDp => "boot_usb_dp",
+        PinCapability::BootUsbDn => "boot_usb_dn",
         PinCapability::AnalogInput => "analog_input",
         PinCapability::AnalogOutput => "analog_output",
         PinCapability::ClockInput => "clock_input",
@@ -4644,6 +4679,86 @@ impl ErcRule for SchematicLongWireRule {
 #[derive(Debug)]
 pub struct PowerDomainMismatchRule;
 
+impl PowerDomainMismatchRule {
+    fn check_pin_voltages(
+        &self,
+        board: &Board,
+        domain_map: &synth_ir::PowerDomainMap,
+        net: &synth_ir::Net,
+        file: &str,
+        out: &mut Vec<Diagnostic>,
+    ) {
+        // On a signal, compare possible logic highs, not the nominal
+        // net voltage (which may come from an open-drain pin).
+        let drive = match domain_map.get(net.id) {
+            Some(synth_ir::PowerDomainKind::Rail { nominal_v, .. }) => Some((*nominal_v, None)),
+            Some(synth_ir::PowerDomainKind::Signal {
+                max_tolerant_v: Some(_),
+                ..
+            }) if !net_is_supply(board, net) && !is_ground_net(board, net) => {
+                deep_erc::highest_logic_driver(board, domain_map, net)
+                    .map(|(component, pin, v)| (v, Some((component, pin))))
+            }
+            _ => None,
+        };
+        let Some((v_driver, driver)) = drive else {
+            return;
+        };
+        for endpoint in &net.endpoints {
+            let Some(component) = board.component(endpoint.component) else {
+                continue;
+            };
+            let Some(pin) = board.pin(endpoint.component, endpoint.pin) else {
+                continue;
+            };
+            let Some(v_max) = pin.voltage_max_v else {
+                continue;
+            };
+            // Compare at IR precision so 2.09 V + 0.3 V includes exactly 2.39 V.
+            if synth_ir::Voltage::from_v(v_driver) <= synth_ir::Voltage::from_v(v_max + 0.3) {
+                continue;
+            }
+            let receiver = component.describe_pin(&pin.name);
+            let diagnostic = DiagnosticBuilder::new(
+                self.code(),
+                Severity::Error,
+                "voltage domain mismatch detected",
+            )
+            .location(Location::from_span(file.to_string(), endpoint.source_span))
+            .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
+            .smt_constraint(format!("(assert (<= voltage_driver {v_max}))"));
+            let diagnostic = if let Some((source, output)) = driver {
+                if source.id == component.id && output.name == pin.name {
+                    continue;
+                }
+                let sender = source.describe_pin(&output.name);
+                let rail_v = pin.voltage_nominal_v.unwrap_or(v_max).min(v_max);
+                diagnostic
+                    .expected(format!("{receiver} to see at most {v_max} V"))
+                    .found(format!(
+                        "{sender} can drive net `{}` to {v_driver} V",
+                        net.name
+                    ))
+                    .message(format!(
+                        "{sender} can drive {v_driver} V into {receiver}, which has an absolute \
+                         maximum of {v_max} V. Put a level shifter such as `txs0108e` between \
+                         them, or drive the pin from a <= {rail_v} V rail."
+                    ))
+            } else {
+                diagnostic
+                    .expected(format!(
+                        "endpoint {receiver} max safe voltage ({v_max}V) to tolerate driven voltage ({v_driver:.1}V)"
+                    ))
+                    .found(format!(
+                        "{receiver} on net `{}` operates at {v_driver:.1}V domain, exceeding max safe voltage ({v_max}V)",
+                        net.name
+                    ))
+            };
+            out.push(diagnostic.build());
+        }
+    }
+}
+
 impl ErcRule for PowerDomainMismatchRule {
     fn code(&self) -> &'static str {
         "E-SYNTH-POWER-005"
@@ -4669,51 +4784,9 @@ impl ErcRule for PowerDomainMismatchRule {
                 continue;
             }
 
-            let domain = domain_map.get(net.id);
-            let net_voltage = domain.and_then(synth_ir::PowerDomainKind::nominal_voltage);
+            self.check_pin_voltages(board, &domain_map, net, file, &mut out);
 
-            // 1. Check for driver voltage overstressing receiver pin voltage_max_v
-            if let Some(v_driver) = net_voltage {
-                for endpoint in &net.endpoints {
-                    let Some(component) = board.component(endpoint.component) else {
-                        continue;
-                    };
-                    let Some(pin) = board.pin(endpoint.component, endpoint.pin) else {
-                        continue;
-                    };
-
-                    if let Some(v_max) = pin.voltage_max_v
-                        && v_driver > v_max + 0.3
-                    {
-                        out.push(
-                                DiagnosticBuilder::new(
-                                    self.code(),
-                                    Severity::Error,
-                                    "voltage domain mismatch detected",
-                                )
-                                .location(Location::from_span(file.to_string(), endpoint.source_span))
-                                .expected(format!(
-                                    "endpoint {} max safe voltage ({:.1}V) to tolerate driven voltage ({:.1}V)",
-                                    component.describe_pin(&pin.name),
-                                    v_max,
-                                    v_driver
-                                ))
-                                .found(format!(
-                                    "{} on net `{}` operates at {:.1}V domain, exceeding max safe voltage ({:.1}V)",
-                                    component.describe_pin(&pin.name),
-                                    net.name,
-                                    v_driver,
-                                    v_max
-                                ))
-                                .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
-                                .smt_constraint(format!("(assert (<= voltage_driver {v_max:.1}))"))
-                                .build(),
-                            );
-                    }
-                }
-            }
-
-            // 2. Check for rail voltage short (multiple PowerOutputs with different voltages on same net)
+            // Check for power outputs of different voltages on the same net.
             let power_outputs: Vec<_> = net
                 .endpoints
                 .iter()

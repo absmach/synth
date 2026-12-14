@@ -80,7 +80,7 @@ pub fn assess(
                 schema_version: REPORT_SCHEMA,
                 stated: false,
                 complete: false,
-                missing: ["supply", "ambient", "size"].map(String::from).to_vec(),
+                missing: ["supply", "ambient"].map(String::from).to_vec(),
                 assumed: Vec::new(),
                 lines: Vec::new(),
                 met: 0,
@@ -109,9 +109,13 @@ pub fn assess(
     if requirements.ambient.is_some() {
         lines.push(ambient_line(board, file, requirements, &mut diagnostics));
     }
-    if let Some(size) = &requirements.size {
-        lines.push(size_line(board, file, size, exported, &mut diagnostics));
-    }
+    lines.extend(size_lines(
+        board,
+        file,
+        requirements,
+        exported,
+        &mut diagnostics,
+    ));
     if let Some(layers) = &requirements.layers {
         let requirement = format!("layers {}", layers.count);
         let line = if board.layers == layers.count {
@@ -280,7 +284,34 @@ fn ambient_line(
     }
 }
 
-/// The board must fit the size, turned either way.
+/// The most of a board's area the parts' courtyards can cover and still be
+/// placed and routed. Hand layouts reach about 60%; Synth's own placer fitted
+/// the 65-part NB-IoT gateway at 38%. Past this a board is not going to fit,
+/// and saying so before placement saves a run that cannot succeed.
+const MAX_COURTYARD_FILL: f64 = 0.6;
+
+/// The board must fit the size, turned either way: a limit is held, a target
+/// (`size about`) only warned about.
+/// The brief's size line, if it states one: a limit or target held to the
+/// board, or `size fit`, which binds nothing.
+fn size_lines(
+    board: &Board,
+    file: &str,
+    requirements: &Requirements,
+    exported: Option<(Length, Length)>,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Option<Line> {
+    if let Some(size) = &requirements.size {
+        return Some(size_line(board, file, size, exported, diagnostics));
+    }
+    requirements.size_fit.as_ref().map(|fit| Line {
+        requirement: "size fit".to_string(),
+        status: Status::Met,
+        assumed: fit.assumed,
+        evidence: vec!["no size binds the board; its outline is fitted to the parts".to_string()],
+    })
+}
+
 fn size_line(
     board: &Board,
     file: &str,
@@ -288,82 +319,38 @@ fn size_line(
     exported: Option<(Length, Length)>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Line {
-    let requirement = format!("size {}mm x {}mm", mm(size.width), mm(size.height));
-    let mut too_big = |what: String| {
-        diagnostics.push(
-            DiagnosticBuilder::new(
-                "E-SYNTH-REQ-004",
-                Severity::Error,
-                "board is larger than the size requirement",
-            )
-            .location(Location::from_span(file.to_string(), size.source_span))
-            .expected(format!(
-                "a board within {}mm x {}mm",
-                mm(size.width),
-                mm(size.height)
-            ))
-            .found(what)
-            .explanation_url("synth.docs/diagnostics/E-SYNTH-REQ-004")
-            .build(),
-        );
+    let (w_mm, h_mm) = (mm(size.width), mm(size.height));
+    let requirement = if size.target {
+        format!("size about {w_mm}mm x {h_mm}mm")
+    } else {
+        format!("size {w_mm}mm x {h_mm}mm")
     };
+    // An outline the limit itself implied (it carries the size line's span)
+    // fits by construction and proves nothing: the parts are what is checked.
+    let declared = board
+        .outline
+        .as_ref()
+        .filter(|outline| outline.source_span != size.source_span);
     let measured = exported
         .map(|(w, h)| ("the exported board", w, h))
-        .or_else(|| {
-            board
-                .outline
-                .as_ref()
-                .map(|o| ("the declared outline", o.width, o.height))
-        });
+        .or_else(|| declared.map(|o| ("the declared outline", o.width, o.height)));
     let (status, evidence) = if let Some((what, w, h)) = measured {
         let found = format!("{what} is {}mm x {}mm", mm(w), mm(h));
         if size.fits(w, h) {
             (Status::Met, found)
         } else {
-            too_big(found.clone());
-            (Status::Violated, found)
+            diagnostics.push(too_big(file, size, found.clone()));
+            if size.target {
+                (
+                    Status::Met,
+                    format!("{found}, larger than the size it aims for"),
+                )
+            } else {
+                (Status::Violated, found)
+            }
         }
     } else {
-        let estimate = crate::estimate_board_size(board);
-        #[allow(clippy::cast_precision_loss)]
-        let allowed_mm2 = (size.width.0 as f64 / 1e6) * (size.height.0 as f64 / 1e6);
-        if estimate.total_courtyard_mm2 > allowed_mm2 {
-            let found = format!(
-                "the parts' courtyards alone cover {:.0} mm2, more than the {allowed_mm2:.0} mm2 allowed",
-                estimate.total_courtyard_mm2
-            );
-            too_big(found.clone());
-            (Status::Violated, found)
-        } else {
-            if estimate.est_area_mm2 > allowed_mm2 {
-                diagnostics.push(
-                    DiagnosticBuilder::new(
-                        "W-SYNTH-REQ-005",
-                        Severity::Warning,
-                        "the parts probably do not fit the size requirement",
-                    )
-                    .location(Location::from_span(file.to_string(), size.source_span))
-                    .expected(format!(
-                        "parts that fit within {}mm x {}mm",
-                        mm(size.width),
-                        mm(size.height)
-                    ))
-                    .found(format!(
-                        "the parts need about {:.0} mm2 placed ({:.1} x {:.1} mm), more than the {allowed_mm2:.0} mm2 allowed",
-                        estimate.est_area_mm2, estimate.est_w_mm, estimate.est_h_mm
-                    ))
-                    .explanation_url("synth.docs/diagnostics/W-SYNTH-REQ-005")
-                    .build(),
-                );
-            }
-            (
-                Status::Unverified,
-                format!(
-                    "the board is not exported yet; the parts need about {:.1} x {:.1} mm",
-                    estimate.est_w_mm, estimate.est_h_mm
-                ),
-            )
-        }
+        size_before_placement(board, file, size, diagnostics)
     };
     Line {
         requirement,
@@ -371,6 +358,93 @@ fn size_line(
         assumed: size.assumed,
         evidence: vec![evidence],
     }
+}
+
+/// Before the board is placed, the parts are all there is to judge the size
+/// by: their courtyards, and the board they usually need.
+fn size_before_placement(
+    board: &Board,
+    file: &str,
+    size: &SizeRequirement,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> (Status, String) {
+    let estimate = crate::estimate_board_size(board);
+    #[allow(clippy::cast_precision_loss)]
+    let allowed_mm2 = (size.width.0 as f64 / 1e6) * (size.height.0 as f64 / 1e6);
+    let allowed = if size.target { "aimed for" } else { "allowed" };
+    if estimate.total_courtyard_mm2 > allowed_mm2 * MAX_COURTYARD_FILL {
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let percent = (estimate.total_courtyard_mm2 / allowed_mm2 * 100.0).round() as u32;
+        let found = format!(
+            "the parts' courtyards alone cover {:.0} mm2, {percent}% of the {allowed_mm2:.0} mm2 {allowed}; no placement packs a board past {:.0}%",
+            estimate.total_courtyard_mm2,
+            MAX_COURTYARD_FILL * 100.0
+        );
+        diagnostics.push(too_big(file, size, found.clone()));
+        let status = if size.target {
+            Status::Unverified
+        } else {
+            Status::Violated
+        };
+        return (status, found);
+    }
+    if estimate.est_area_mm2 > allowed_mm2 {
+        let placed = format!(
+            "the parts need about {:.0} mm2 placed ({:.1} x {:.1} mm), more than the {allowed_mm2:.0} mm2 {allowed}",
+            estimate.est_area_mm2, estimate.est_w_mm, estimate.est_h_mm,
+        );
+        diagnostics.push(if size.target {
+            too_big(file, size, placed)
+        } else {
+            DiagnosticBuilder::new(
+                "W-SYNTH-REQ-005",
+                Severity::Warning,
+                "the parts probably do not fit the size requirement",
+            )
+            .location(Location::from_span(file.to_string(), size.source_span))
+            .expected(format!(
+                "parts that fit within {}mm x {}mm",
+                mm(size.width),
+                mm(size.height)
+            ))
+            .found(placed)
+            .explanation_url("synth.docs/diagnostics/W-SYNTH-REQ-005")
+            .build()
+        });
+    }
+    (
+        Status::Unverified,
+        format!(
+            "the board is not exported yet; the parts need about {:.1} x {:.1} mm",
+            estimate.est_w_mm, estimate.est_h_mm
+        ),
+    )
+}
+
+/// A board larger than its size: an error for a limit, a warning for a target.
+fn too_big(file: &str, size: &SizeRequirement, found: String) -> Diagnostic {
+    let (w_mm, h_mm) = (mm(size.width), mm(size.height));
+    let builder = if size.target {
+        DiagnosticBuilder::new(
+            "W-SYNTH-REQ-007",
+            Severity::Warning,
+            "board is larger than the size it aims for",
+        )
+        .expected(format!("a board of about {w_mm}mm x {h_mm}mm"))
+        .explanation_url("synth.docs/diagnostics/W-SYNTH-REQ-007")
+    } else {
+        DiagnosticBuilder::new(
+            "E-SYNTH-REQ-004",
+            Severity::Error,
+            "board is larger than the size requirement",
+        )
+        .expected(format!("a board within {w_mm}mm x {h_mm}mm"))
+        .explanation_url("synth.docs/diagnostics/E-SYNTH-REQ-004")
+    };
+    builder
+        .location(Location::from_span(file.to_string(), size.source_span))
+        .found(found)
+        .build()
 }
 
 /// The validator's view: the violations, without an exported board.
