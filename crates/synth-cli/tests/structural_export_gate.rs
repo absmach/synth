@@ -175,3 +175,37 @@ fn a_failed_export_withdraws_a_previous_release_record() {
         run.stderr
     );
 }
+
+#[test]
+fn a_design_that_does_not_parse_withdraws_a_previous_release_record() {
+    let dir = scratch("stale_after_parse_error");
+    let out = dir.join("out");
+    std::fs::create_dir_all(&out).expect("out dir");
+    std::fs::write(out.join("release.json"), "{\"release_ready\": true}\n")
+        .expect("stale manifest");
+    std::fs::write(out.join("evidence.json"), "{\"verdict\": \"READY\"}\n")
+        .expect("stale evidence");
+    let design = dir.join("board.synth");
+    std::fs::write(&design, "board \"broken\" {\n  layers\n").expect("write design");
+
+    let output = registry_isolation::synth()
+        .arg("export-kicad")
+        .arg(&design)
+        .arg("--registry")
+        .arg(fixture_root().join("parts"))
+        .arg("--out")
+        .arg(&out)
+        .env("KICAD_FOOTPRINT_DIR", fixture_root().join("footprints"))
+        .output()
+        .expect("run synth export-kicad");
+
+    assert_ne!(output.status.code(), Some(0));
+    assert!(
+        !out.join("release.json").exists(),
+        "a parse failure must not leave an earlier release manifest behind"
+    );
+    assert!(
+        !out.join("evidence.json").exists(),
+        "a parse failure must not leave an earlier READY verdict behind"
+    );
+}
