@@ -913,6 +913,7 @@ pub fn finalize_candidate(
     let length_tuning = tune_lengths(request, &candidate.candidate_path, &mut repair_unavailable);
     let mut repair_advisory: Vec<String> = Vec::new();
     let mut ground = island_vias::Ground::new(&request.ground_nets)
+        .with_manufacturer(&request.profile_name)
         .with_fine_pitch_advisory(request.fine_pitch_return_via_advisory);
     if let Some(critical) = &request.return_via_critical_nets {
         ground = ground.with_critical(critical);
