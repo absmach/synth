@@ -11,6 +11,12 @@
 //! drawing changes the hash — this is the harness that keeps phases
 //! A–D from silently regressing each other.
 //!
+//! The plot excludes the drawing sheet so the hash covers Synth's
+//! schematic content rather than KiCad's page furniture, which differs
+//! between patch releases of the same major.minor. The manifest also
+//! records the `kicad-cli version` that produced it; a mismatch fails
+//! with the recorded and live versions rather than ten false diffs.
+//!
 //! The fingerprint is a manifest rather than the full SVG: the plots
 //! are ~8 MB in total and ~10 000 lines each, so a committed copy would
 //! dwarf the rest of the repo while a hash catches exactly the same
@@ -55,6 +61,25 @@ struct Fingerprint {
     paths: usize,
     texts: usize,
     distinct_texts: usize,
+}
+
+/// Committed golden manifest: the `kicad-cli version` that recorded the
+/// fingerprints and one fingerprint per reference design.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+struct GoldenManifest {
+    kicad_cli: String,
+    designs: BTreeMap<String, Fingerprint>,
+}
+
+/// `kicad-cli version`, or `None` when the binary is not installed.
+fn kicad_cli_version() -> Option<String> {
+    let output = Command::new("kicad-cli").arg("version").output().ok()?;
+    assert!(
+        output.status.success(),
+        "kicad-cli version failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    Some(String::from_utf8_lossy(&output.stdout).trim().to_string())
 }
 
 /// Drop the render-timestamp `<title>` line so the fingerprint is
@@ -135,12 +160,15 @@ fn reference_schematics_match_golden_fingerprints() {
         .expect("seed registry must load");
     let regen = std::env::var("SYNTH_REGEN_SVG_GOLDEN").is_ok();
     let manifest = manifest_path();
+    let Some(kicad_cli) = kicad_cli_version() else {
+        eprintln!("kicad-cli not installed; skipping golden SVG test");
+        return;
+    };
 
     let tmp = std::env::temp_dir().join(format!("synth-golden-svg-{}", std::process::id()));
     fs::create_dir_all(&tmp).expect("create temp dir");
 
     let mut live: BTreeMap<String, Fingerprint> = BTreeMap::new();
-    let mut skipped = false;
     for path in design_paths() {
         let stem = path.file_stem().unwrap().to_string_lossy().to_string();
         let filename = path.file_name().unwrap().to_string_lossy().to_string();
@@ -160,15 +188,17 @@ fn reference_schematics_match_golden_fingerprints() {
 
         let svg_dir = tmp.join(format!("{stem}.svg.d"));
         let output = Command::new("kicad-cli")
-            .args(["sch", "export", "svg", "--output"])
+            .args([
+                "sch",
+                "export",
+                "svg",
+                "--exclude-drawing-sheet",
+                "--output",
+            ])
             .arg(&svg_dir)
             .arg(&sch_path)
-            .output();
-        let Ok(output) = output else {
-            eprintln!("kicad-cli not installed; skipping golden SVG test");
-            skipped = true;
-            break;
-        };
+            .output()
+            .expect("kicad-cli runs");
         assert!(
             output.status.success(),
             "{stem}: kicad-cli sch export svg failed: {}",
@@ -181,12 +211,12 @@ fn reference_schematics_match_golden_fingerprints() {
     }
     let _ = fs::remove_dir_all(&tmp);
 
-    if skipped {
-        return;
-    }
-
     if regen {
-        let json = serde_json::to_string_pretty(&live).unwrap();
+        let recorded = GoldenManifest {
+            kicad_cli,
+            designs: live,
+        };
+        let json = serde_json::to_string_pretty(&recorded).unwrap();
         if let Some(parent) = manifest.parent() {
             fs::create_dir_all(parent).expect("create manifest dir");
         }
@@ -194,7 +224,7 @@ fn reference_schematics_match_golden_fingerprints() {
         eprintln!(
             "regenerated {} ({} designs)",
             manifest.display(),
-            live.len()
+            recorded.designs.len()
         );
         return;
     }
@@ -205,12 +235,17 @@ fn reference_schematics_match_golden_fingerprints() {
             manifest.display()
         )
     });
-    let golden: BTreeMap<String, Fingerprint> =
+    let golden: GoldenManifest =
         serde_json::from_str(&raw).unwrap_or_else(|e| panic!("invalid golden manifest: {e}"));
+    assert_eq!(
+        golden.kicad_cli, kicad_cli,
+        "golden recorded on kicad-cli {}, plotting with {} — regenerate with SYNTH_REGEN_SVG_GOLDEN=1 cargo test -p synth-kicad --test golden_svg",
+        golden.kicad_cli, kicad_cli
+    );
 
     let mut differing = Vec::new();
     for (stem, live_fp) in &live {
-        let base = golden.get(stem).unwrap_or_else(|| {
+        let base = golden.designs.get(stem).unwrap_or_else(|| {
             panic!("no golden for `{stem}` — regenerate with SYNTH_REGEN_SVG_GOLDEN=1")
         });
         if live_fp != base {
@@ -222,7 +257,7 @@ fn reference_schematics_match_golden_fingerprints() {
         "rendered schematics differ from their golden fingerprints:\n{}",
         differing.join("\n")
     );
-    for stem in golden.keys() {
+    for stem in golden.designs.keys() {
         assert!(
             live.contains_key(stem),
             "golden has `{stem}` but no such reference design"
