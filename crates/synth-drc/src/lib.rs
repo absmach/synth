@@ -766,6 +766,39 @@ mod tests {
         }
     }
 
+    /// A 5 A rail between two resistors: the fixture for the ampacity neck
+    /// cases, with the rail's net id.
+    fn ampacity_rail() -> (Board, NetId) {
+        let board = board_from_source(
+            r#"board "pwr" { layers 2
+                netclass "PWR" { current 5A }
+                component R1: resistor "r_generic_0603" value "1k"
+                component R2: resistor "r_generic_0603" value "1k"
+                net "VBUS" class "PWR" { R1.p1 R2.p1 }
+                net "GND" { R1.p2 R2.p2 }
+            }"#,
+        );
+        let vbus = board
+            .nets
+            .iter()
+            .find(|net| net.name == "VBUS")
+            .expect("VBUS")
+            .id;
+        (board, vbus)
+    }
+
+    /// A horizontal top-layer segment at y = 15 mm, given in millimetres.
+    fn run(net: NetId, from_mm: f64, to_mm: f64, width_mm: f64) -> synth_pcb::Segment {
+        let mm = synth_geometry::mm_to_nm;
+        synth_pcb::Segment {
+            net,
+            layer: synth_geometry::Layer::Top,
+            start: synth_geometry::Point::new(mm(from_mm), mm(15.0)),
+            end: synth_geometry::Point::new(mm(to_mm), mm(15.0)),
+            width_nm: mm(width_mm),
+        }
+    }
+
     #[test]
     fn a_routed_width_matching_the_target_passes_and_a_wrong_one_blocks() {
         let board = board_with_controlled_pair();
@@ -917,6 +950,63 @@ mod tests {
             )
             .is_empty(),
             "1 mm carries 1 A comfortably"
+        );
+    }
+
+    /// A 5 A rail routed 3 mm wide with a 2 mm-long 0.2 mm neck. The neck is
+    /// where the current density sets the temperature rise, so the check must
+    /// judge the narrowest run, not the width that carries most of the net's
+    /// length. The 2.766 mm the neck falls short of is IPC-2221 for 5 A over
+    /// 35 µm copper at a 10 °C rise.
+    #[test]
+    fn ampacity_judges_the_narrowest_run_not_the_longest() {
+        let (board, vbus) = ampacity_rail();
+        let profile = ManufacturerProfile::jlc_standard();
+
+        let necked = Routing {
+            segments: vec![run(vbus, 2.0, 20.0, 3.0), run(vbus, 20.0, 22.0, 0.2)],
+            ..Routing::default()
+        };
+        let violations = check_signal_integrity(&board, &necked, &profile, None);
+        assert_eq!(violations.len(), 1, "{violations:?}");
+        let neck = &violations[0];
+        assert_eq!(neck.code, "E-SYNTH-DRC-015");
+        assert!(neck.message.contains("0.200 mm"), "{}", neck.message);
+        assert!(neck.message.contains("2.766 mm"), "{}", neck.message);
+        assert_eq!(neck.pos_mm, Some((20.0, 15.0)), "the neck, not the run");
+
+        let uniform = Routing {
+            segments: vec![run(vbus, 2.0, 22.0, 3.0)],
+            ..Routing::default()
+        };
+        assert!(
+            check_signal_integrity(&board, &uniform, &profile, None).is_empty(),
+            "a uniform 3 mm run carries 5 A"
+        );
+    }
+
+    /// Ampacity is a per-cross-section limit with no length allowance: a neck
+    /// 0.2 mm long raises the temperature exactly as a 20 mm one does, so the
+    /// rule judges every segment and reports the neck's length rather than
+    /// excusing it.
+    #[test]
+    fn ampacity_has_no_neck_length_tolerance() {
+        let (board, vbus) = ampacity_rail();
+        let routing = Routing {
+            segments: vec![
+                run(vbus, 2.0, 20.0, 3.0),
+                run(vbus, 20.0, 20.2, 0.2),
+                run(vbus, 20.2, 22.0, 3.0),
+            ],
+            ..Routing::default()
+        };
+        let violations =
+            check_signal_integrity(&board, &routing, &ManufacturerProfile::jlc_standard(), None);
+        assert_eq!(violations.len(), 1, "{violations:?}");
+        assert!(
+            violations[0].message.contains("over a 0.200 mm run"),
+            "{}",
+            violations[0].message
         );
     }
 
