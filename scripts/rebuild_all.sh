@@ -23,10 +23,10 @@ do_board() { # stem, srcdir, synth, [user-registry]
   cp "qualification/$dir/fab/bom.csv" "$out/curated_$stem.bom.csv" 2>/dev/null || true
   if [ -n "$ur" ]; then
     cargo run -q --bin synth -- export-kicad "qualification/$dir/$synth" --out "$out" \
-      --router kicad-routing-tools --user-registry "$ur" > "$OUT/$stem.log" 2>&1
+      --pnp --router kicad-routing-tools --user-registry "$ur" > "$OUT/$stem.log" 2>&1
   else
     cargo run -q --bin synth -- export-kicad "qualification/$dir/$synth" --out "$out" \
-      --router kicad-routing-tools > "$OUT/$stem.log" 2>&1
+      --pnp --router kicad-routing-tools > "$OUT/$stem.log" 2>&1
   fi
   echo "EXIT($stem):$?" | tee -a "$OUT/$stem.log"
   grep -h "^routed\|validation_failed\|review_required" "$OUT/$stem.log" | head -n 2
