@@ -1208,13 +1208,11 @@ fn place_unseated(
     allow_replace: bool,
 ) -> Result<(synth_place::Placement, Vec<synth_diagnostics::Diagnostic>), synth_place::PlaceError> {
     let has_sidecar = sidecar.is_some_and(Path::exists);
-    let sidecar_layout = sidecar
-        .filter(|path| path.exists())
-        .and_then(synth_layout::sidecar::SidecarLayout::load_from_file);
-    // A complete imported layout is a transcription: the tuned pass packs the
-    // board, then every position is replaced by the sidecar's own. A partial
-    // sidecar still goes through the sidecar-aware solver, so its unpinned
-    // parts keep the solver's arrangement.
+    let sidecar_layout = match sidecar.filter(|path| path.exists()) {
+        Some(path) => synth_layout::sidecar::SidecarLayout::load_from_file(path)
+            .map_err(synth_place::PlaceError::Sidecar)?,
+        None => None,
+    };
     let complete_imported = sidecar_layout.as_ref().is_some_and(|layout| {
         !board.components.is_empty()
             && board.components.iter().all(|component| {
@@ -1230,7 +1228,10 @@ fn place_unseated(
     });
     // A complete imported layout is a transcription: every position is in the
     // sidecar, so no placer runs. This is deterministic, needs no route budget,
-    // and skips the seeded solver that cannot pack some dense boards.
+    // and skips the seeded solver that cannot pack some dense boards. A partial
+    // sidecar still goes through the sidecar-aware solver, so its unpinned
+    // parts keep the solver's arrangement. The export's keepout check and the
+    // DRC still judge the transcribed positions.
     if complete_imported
         && let (Some(outline), Some(layout)) = (board.outline.as_ref(), sidecar_layout.as_ref())
     {
@@ -1260,8 +1261,11 @@ fn place_unseated(
             Ok((mut placement, false, warnings)) => {
                 // Match the export candidate set: fit the tight rim before the
                 // PCB is serialized, or the score compares different outlines.
-                // A declared outline is the author's board and is never refit.
-                synth_place::finish_outline(board, &mut placement);
+                // A declared outline is the author's board and is never refit;
+                // with a spacing, `finish_outline` only holds it.
+                if board.outline.is_none() || board.placement_spacing_nm.is_some() {
+                    synth_place::finish_outline(board, &mut placement);
+                }
                 synth_place::finish_layout(board, &mut placement);
                 return Ok((placement, warnings));
             }
@@ -1285,11 +1289,8 @@ fn place_unseated(
                 Ok((mut placement, false, warnings)) => {
                     synth_place::finish_outline(board, &mut placement);
                     synth_place::finish_layout(board, &mut placement);
-                    if let Some(layout) = sidecar
-                        .filter(|path| path.exists())
-                        .and_then(synth_layout::sidecar::SidecarLayout::load_from_file)
-                    {
-                        synth_place::apply_sidecar_overrides(board, &mut placement, &layout);
+                    if let Some(layout) = sidecar_layout.as_ref() {
+                        synth_place::apply_sidecar_overrides(board, &mut placement, layout);
                     }
                     eprintln!(
                         "REPLACE fallback: the sidecar placement failed ({error}); \
