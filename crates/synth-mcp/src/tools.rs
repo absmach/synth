@@ -48,16 +48,16 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_search_registry".into(),
-            description: "Search the Synth component registry by keyword, kind (mcu, sensor, regulator, connector, resistor, capacitor, ...), MPN or LCSC number. Every word of the query must match somewhere (multi-word queries like \"32.768 crystal\" work; \"C8734\" finds the part by its LCSC number); kind accepts plurals and aliases (\"microcontroller\" → mcu). Works from any working directory — falls back to the registry embedded in the binary plus the per-user Tier-2 overlay. Returns matching part IDs, descriptions, pin names, LCSC part numbers, and required decoupling — everything an agent needs to write correct SynthSpec component declarations.".into(),
+            description: "Search the Synth registry by keyword, kind, MPN, or LCSC number. Every query word must match (\"32.768 crystal\" and \"C8734\" both work); kind accepts plurals/aliases. Any cwd works (embedded registry + per-user Tier-2 overlay fallback). Returns part IDs, descriptions, pins, LCSC numbers, and required decoupling.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
-                    "query": { "type": "string", "description": "Free-text search against part ID, description, MPN or LCSC number; every word must match" },
-                    "kind": { "type": "string", "description": "Filter by component kind: mcu, sensor, regulator, connector, resistor, capacitor, switch, etc." },
-                    "limit": { "type": "integer", "description": "Maximum parts to return (default 30, max 100)" },
-                    "include_pins": { "type": "boolean", "description": "Include each part's pin list (default true; set false for a compact candidate list — pin_count is always present)" },
-                    "registry_path": { "type": "string", "description": "Optional custom component registry path" },
-                    "workspace_root": { "type": "string", "description": "Optional workspace root path for auto-resolving registry" }
+                    "query": { "type": "string", "description": "Free text vs part ID, description, MPN/LCSC; every word must match" },
+                    "kind": { "type": "string", "description": "Filter by kind: mcu, sensor, regulator, connector, resistor, capacitor, etc." },
+                    "limit": { "type": "integer", "description": "Max parts to return (default 30, max 100)" },
+                    "include_pins": { "type": "boolean", "description": "Include pins (default true; false = compact list, pin_count always present)" },
+                    "registry_path": { "type": "string", "description": "Optional custom registry path" },
+                    "workspace_root": { "type": "string", "description": "Optional workspace root for registry resolution" }
                 }
             }),
         },
@@ -698,21 +698,21 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_search_registry_web".into(),
-            description: "Keyword-search every part source at once and merge the answers: the local registries (`local_parts`), a direct keyword search of the JLCPCB/LCSC catalogue, and pcbparts' parametric JLCPCB search (`parts`, deduplicated by LCSC number with stock, price tiers, library class basic/preferred/extended, package, MPN and datasheet). A candidate the local registry already carries gains `local_part_id`. Plain words work — \"SAMD21\", \"32.768 crystal\", \"micro usb\" — not just exact C-numbers. A source that cannot be reached is reported under `sources`/`errors`; the tool returns what the other sources found instead of erroring, so offline it still answers from the local registry.".into(),
+            description: "Search all sources and merge: local registries (`local_parts`), direct JLCPCB/LCSC catalogue search, and pcbparts parametric JLCPCB search (`parts`, deduplicated by LCSC number with stock, price tiers, library class, package, MPN, datasheet). Candidates already local gain `local_part_id`. Plain words work, not just C-numbers. Unreachable sources go to `sources`/`errors`; partial results are returned (offline: local only).".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
-                    "query": { "type": "string", "description": "Keyword or part number to search, e.g. 'AMS1117', 'C2040' or '32.768 crystal'" },
-                    "limit": { "type": "integer", "description": "Maximum candidates per source (default 20, max 100)" },
-                    "include_pins": { "type": "boolean", "description": "Include pin lists on local_parts (default false here; the web candidates never carry pins)" },
-                    "registry_path": { "type": "string", "description": "Optional custom component registry path for the local search" },
-                    "workspace_root": { "type": "string", "description": "Optional workspace root for the local search" }
+                    "query": { "type": "string", "description": "Keyword/part number, e.g. 'AMS1117' or '32.768 crystal'" },
+                    "limit": { "type": "integer", "description": "Max candidates per source (default 20, max 100)" },
+                    "include_pins": { "type": "boolean", "description": "Include local_parts pins (default false; web candidates have none)" },
+                    "registry_path": { "type": "string", "description": "Optional custom registry path for local search" },
+                    "workspace_root": { "type": "string", "description": "Optional workspace root for local search" }
                 }
             }),
         },
         McpToolInfo {
             name: "synth_get_part_web".into(),
-            description: "Look up ONE part live by LCSC/JLCPCB number (`lcsc_pn`) or manufacturer part number (`mpn`). Default distributor \"jlcpcb\" searches the JLCPCB/LCSC catalogue directly and enriches the hit with pcbparts detail (price tiers, datasheet, specs). `distributor: \"mouser\"` or `\"digikey\"` (needs an MPN) returns that distributor's live price/stock/datasheet via pcbparts, whose hosted Mouser/DigiKey quotas are shared across users. Not-found is a structured `status: \"not_found\"` with per-source errors, not a tool error.".into(),
+            description: "Look up ONE part live by LCSC/JLCPCB number (`lcsc_pn`) or MPN (`mpn`). Default \"jlcpcb\": direct JLCPCB/LCSC search enriched with pcbparts detail (price tiers, datasheet, specs). \"mouser\"/\"digikey\" (needs an MPN) return live price/stock/datasheet via pcbparts (shared quota). Not-found returns structured `status: \"not_found\"` with per-source errors, not a tool error.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -724,7 +724,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_find_alternatives_web".into(),
-            description: "Find compatibility-checked replacement parts for an LCSC/JLCPCB number via pcbparts `jlc_find_alternatives` (same-package, in-stock candidates first, no-assembly-fee parts preferred). Use before giving up on an out-of-stock or extended-type part.".into(),
+            description: "Find compatibility-checked replacements for an LCSC/JLCPCB number via pcbparts `jlc_find_alternatives` (same-package, in-stock first; no-assembly-fee preferred) — use for out-of-stock or extended-type parts.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -736,7 +736,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_part_pinout_web".into(),
-            description: "Get a part's pin names/numbers from its EasyEDA symbol via pcbparts `jlc_get_pinout` — what to author/import against before guessing a pinout. `footprint: true` adds the footprint pad list.".into(),
+            description: "Get pin names/numbers from a part's EasyEDA symbol via pcbparts `jlc_get_pinout` — author/import against this instead of guessing. `footprint: true` adds footprint pads.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -12295,11 +12295,11 @@ mod tools_list_cost_tests {
     /// Ceiling for the serialised `tools/list` result, in bytes. Lower it
     /// when the catalogue shrinks. Raise it only on purpose, in its own commit.
     ///
-    /// The catalogue is 50,727 bytes: 43 tools after #585 added
-    /// `synth_import_project` and #596 gave the three routing tools their
-    /// Oxitrace/Trouting/FastRoute path overrides. Each fit 50,000 alone;
-    /// together they pass it by 727 bytes. 52,000 (about 13k tokens) leaves
-    /// 1,273 bytes of edit room.
+    /// The catalogue is 51,384 bytes across 46 tools: the part-search
+    /// follow-up added `synth_get_part_web`, `synth_find_alternatives_web`
+    /// and `synth_part_pinout_web` and expanded the two registry searches,
+    /// and their descriptions were tightened to fit. 52,000 (about 13k
+    /// tokens) leaves 616 bytes of edit room.
     const TOOLS_LIST_BYTES_CEILING: usize = 52_000;
 
     /// Token estimate: bytes / 4. A rough rule of thumb, not a tokenizer count.
