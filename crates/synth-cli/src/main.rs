@@ -6359,6 +6359,13 @@ fn repair_unresolvable_footprints(
     }
 
     if repair == FootprintRepair::Off {
+        if gaps.iter().any(|g| !g.candidates.is_empty()) {
+            warn!(
+                "re-run with `--repair-footprints` (add `--dry-run` to preview) to \
+                 write a user-part overlay for the unambiguous gaps, or use \
+                 `synth part resolve-footprint --apply`"
+            );
+        }
         return None;
     }
 
