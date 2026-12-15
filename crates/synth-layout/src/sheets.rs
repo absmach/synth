@@ -1401,7 +1401,7 @@ mod tests {
                 layer: None,
                 x: 30.0,
                 y: 30.0,
-                rotation: 0,
+                rotation: Rotation::Zero,
                 sheet: None,
                 source: OverrideSource::Agent,
                 priority: OverridePriority::Hard,

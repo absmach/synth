@@ -54,6 +54,8 @@ pub enum ExportError {
         #[source]
         source: synth_place::PlaceError,
     },
+    #[error("{0}")]
+    Sidecar(#[from] synth_layout::sidecar::SidecarError),
     #[error("power-plane fanout failed: net `{net}`: {detail}")]
     PlaneFanout { net: String, detail: String },
     #[error("keepout export failed: keepout `{name}`: {detail}")]
@@ -292,8 +294,14 @@ pub fn placement_for_export(
     board: &Board,
     sidecars: &Sidecars,
 ) -> Result<synth_place::Placement, ExportError> {
-    place_for_export(board, sidecars.placement_path(), true)
-        .map_err(|source| ExportError::Placement { source })
+    place_for_export(board, sidecars.placement_path(), true).map_err(placement_error)
+}
+
+fn placement_error(source: synth_place::PlaceError) -> ExportError {
+    match source {
+        synth_place::PlaceError::Sidecar(error) => ExportError::Sidecar(error),
+        source => ExportError::Placement { source },
+    }
 }
 
 /// Candidate placements for a caller that can route and wants to choose.
@@ -322,7 +330,7 @@ pub fn placement_candidates(
     // Every candidate is seated as the export seats its own, so the one the
     // router picks ships with its connectors where the route-free export would
     // put them.
-    let fixed = sidecar_parts(board, sidecars.placement_path());
+    let fixed = sidecar_parts(board, sidecars.placement_path()).map_err(ExportError::Sidecar)?;
     let seated = |mut placement: synth_place::Placement| {
         synth_place::floorplan::seat_connectors(board, &mut placement, &fixed);
         placement
@@ -345,7 +353,7 @@ pub fn placement_candidates(
         true,
         true,
     )
-    .map_err(|source| ExportError::Placement { source })?
+    .map_err(placement_error)?
     {
         let candidate = seated(candidate);
         if !candidates.contains(&candidate) {
@@ -353,9 +361,9 @@ pub fn placement_candidates(
         }
     }
     if candidates.is_empty() {
-        return Err(ExportError::Placement {
-            source: first_error.expect("a failed solve records its error"),
-        });
+        return Err(placement_error(
+            first_error.expect("a failed solve records its error"),
+        ));
     }
     Ok(candidates)
 }
@@ -371,8 +379,9 @@ pub fn repacked_placement_candidates(
     board: &Board,
     sidecars: &Sidecars,
 ) -> Result<Vec<synth_place::Placement>, ExportError> {
-    let frozen = sidecar_parts(board, sidecars.placement_path());
-    let hard_pinned = hard_pinned_parts(board, sidecars.placement_path());
+    let frozen = sidecar_parts(board, sidecars.placement_path()).map_err(ExportError::Sidecar)?;
+    let hard_pinned =
+        hard_pinned_parts(board, sidecars.placement_path()).map_err(ExportError::Sidecar)?;
     let candidates = placement_candidates(board, sidecars)?;
     let mut repacked = Vec::with_capacity(candidates.len());
     for candidate in candidates {
@@ -403,10 +412,10 @@ fn placement_from_sidecar(
             id: comp.id,
             center: Point::new(mm_to_nm(sc.x), mm_to_nm(sc.y)),
             rotation: match sc.rotation {
-                90 => Rotation::Ninety,
-                180 => Rotation::OneEighty,
-                270 => Rotation::TwoSeventy,
-                _ => Rotation::Zero,
+                synth_layout::Rotation::Zero => Rotation::Zero,
+                synth_layout::Rotation::Ninety => Rotation::Ninety,
+                synth_layout::Rotation::OneEighty => Rotation::OneEighty,
+                synth_layout::Rotation::TwoSeventy => Rotation::TwoSeventy,
             },
             layer: synth_place::sidecar_layer(comp, sc.layer.as_deref()),
         });
@@ -463,6 +472,10 @@ pub fn export_pcb_only(
     out_dir: &Path,
     sidecars: &Sidecars,
 ) -> Result<ExportResult, ExportError> {
+    let placement_sidecar = match sidecars.placement_path() {
+        Some(path) => synth_layout::sidecar::SidecarLayout::load_from_file(path)?,
+        None => None,
+    };
     std::fs::create_dir_all(out_dir).map_err(|source| ExportError::CreateDir {
         path: out_dir.to_path_buf(),
         source,
@@ -509,16 +522,15 @@ pub fn export_pcb_only(
     )?;
 
     let mut warnings: Vec<synth_diagnostics::Diagnostic> = Vec::new();
-    let placement = if let Some(placement) = sidecars
-        .placement_path()
-        .and_then(synth_layout::sidecar::SidecarLayout::load_from_file)
-        .and_then(|sidecar| placement_from_sidecar(board, &sidecar))
+    let placement = if let Some(placement) = placement_sidecar
+        .as_ref()
+        .and_then(|sidecar| placement_from_sidecar(board, sidecar))
     {
         placement
     } else {
         let (placement, placement_warnings) =
             place_for_export_warned(board, sidecars.placement_path(), true)
-                .map_err(|source| ExportError::Placement { source })?;
+                .map_err(placement_error)?;
         warnings.extend(placement_warnings);
         placement
     };
@@ -527,9 +539,6 @@ pub fn export_pcb_only(
         &placement,
         &board.name,
     ));
-    let placement_sidecar = sidecars
-        .placement_path()
-        .and_then(synth_layout::sidecar::SidecarLayout::load_from_file);
     let (label_overrides, fixed_vias) = placement_sidecar
         .as_ref()
         .map_or_default(|sidecar| (sidecar.labels.clone(), sidecar.vias.clone()));
@@ -590,6 +599,12 @@ fn export_inner(
     placement_override: Option<&synth_place::Placement>,
     allow_replace: bool,
 ) -> Result<ExportResult, ExportError> {
+    // Validate both sidecars before creating any output file.
+    let placement_sidecar = match sidecars.placement_path() {
+        Some(path) => synth_layout::sidecar::SidecarLayout::load_from_file(path)?,
+        None => None,
+    };
+    let global_layout = synth_layout::layout_with_sidecar(board, sidecars.schematic_path())?;
     std::fs::create_dir_all(out_dir).map_err(|source| ExportError::CreateDir {
         path: out_dir.to_path_buf(),
         source,
@@ -606,7 +621,6 @@ fn export_inner(
     // schematic exports as one file (small boards, byte-identical to
     // before) or one file per sheet boundary (large boards only).
     // The project file below lists every sheet, so it comes after.
-    let global_layout = synth_layout::layout_with_sidecar(board, sidecars.schematic_path());
     let group_boxes = global_layout.group_boxes.clone();
     let sheets =
         synth_layout::sheets::layout_sheets(board, global_layout, sidecars.schematic_path());
@@ -802,7 +816,7 @@ fn export_inner(
     } else {
         let (placement, placement_warnings) =
             place_for_export_warned(board, sidecars.placement_path(), allow_replace)
-                .map_err(|source| ExportError::Placement { source })?;
+                .map_err(placement_error)?;
         warnings.extend(placement_warnings);
         placement
     };
@@ -834,9 +848,6 @@ fn export_inner(
     // external router, which reads this file and writes its own candidate
     // back; Synth does not synthesize traces here, so nothing downstream
     // can mistake them for router output.
-    let placement_sidecar = sidecars
-        .placement_path()
-        .and_then(synth_layout::sidecar::SidecarLayout::load_from_file);
     let (label_overrides, fixed_vias) = placement_sidecar
         .as_ref()
         .map_or_default(|sidecar| (sidecar.labels.clone(), sidecar.vias.clone()));
@@ -935,7 +946,7 @@ pub fn export_schematic_only(
     let schematic_path = out_dir.join(format!("{stem}.kicad_sch"));
     let library_path = out_dir.join(format!("{stem}.kicad_sym"));
 
-    let global_layout = synth_layout::layout_with_sidecar(board, schematic_sidecar);
+    let global_layout = synth_layout::layout_with_sidecar(board, schematic_sidecar)?;
     let group_boxes = global_layout.group_boxes.clone();
     let sheets = synth_layout::sheets::layout_sheets(board, global_layout, schematic_sidecar);
     let project_namespace = uuid_v5::project_namespace(&board.name);
@@ -1095,7 +1106,8 @@ fn place_for_export_warned(
     allow_replace: bool,
 ) -> Result<(synth_place::Placement, Vec<synth_diagnostics::Diagnostic>), synth_place::PlaceError> {
     let (mut placement, warnings) = place_unseated(board, sidecar, allow_replace)?;
-    synth_place::floorplan::seat_connectors(board, &mut placement, &sidecar_parts(board, sidecar));
+    let fixed = sidecar_parts(board, sidecar).map_err(synth_place::PlaceError::Sidecar)?;
+    synth_place::floorplan::seat_connectors(board, &mut placement, &fixed);
     Ok((placement, warnings))
 }
 
@@ -1103,18 +1115,19 @@ fn place_for_export_warned(
 fn sidecar_parts(
     board: &Board,
     sidecar: Option<&Path>,
-) -> std::collections::HashSet<synth_ir::ComponentId> {
-    sidecar
-        .filter(|path| path.exists())
-        .and_then(synth_layout::sidecar::SidecarLayout::load_from_file)
-        .map_or_else(std::collections::HashSet::new, |sidecar| {
-            board
-                .components
-                .iter()
-                .filter(|component| sidecar.components.contains_key(&component.refdes))
-                .map(|component| component.id)
-                .collect()
-        })
+) -> Result<std::collections::HashSet<synth_ir::ComponentId>, synth_layout::sidecar::SidecarError> {
+    let Some(path) = sidecar.filter(|path| path.exists()) else {
+        return Ok(std::collections::HashSet::new());
+    };
+    let Some(sidecar) = synth_layout::sidecar::SidecarLayout::load_from_file(path)? else {
+        return Ok(std::collections::HashSet::new());
+    };
+    Ok(board
+        .components
+        .iter()
+        .filter(|component| sidecar.components.contains_key(&component.refdes))
+        .map(|component| component.id)
+        .collect())
 }
 
 /// The export placement before its connectors are seated on the finished edge.
@@ -1162,25 +1175,26 @@ fn place_for_export_default(
 fn hard_pinned_parts(
     board: &Board,
     sidecar: Option<&Path>,
-) -> std::collections::HashSet<synth_ir::ComponentId> {
-    sidecar
-        .filter(|path| path.exists())
-        .and_then(synth_layout::sidecar::SidecarLayout::load_from_file)
-        .map_or_else(std::collections::HashSet::new, |layout| {
-            board
+) -> Result<std::collections::HashSet<synth_ir::ComponentId>, synth_layout::sidecar::SidecarError> {
+    let Some(path) = sidecar.filter(|path| path.exists()) else {
+        return Ok(std::collections::HashSet::new());
+    };
+    let Some(layout) = synth_layout::sidecar::SidecarLayout::load_from_file(path)? else {
+        return Ok(std::collections::HashSet::new());
+    };
+    Ok(board
+        .components
+        .iter()
+        .filter(|component| {
+            layout
                 .components
-                .iter()
-                .filter(|component| {
-                    layout
-                        .components
-                        .get(&component.refdes)
-                        .is_some_and(|entry| {
-                            entry.priority == synth_layout::sidecar::OverridePriority::Hard
-                        })
+                .get(&component.refdes)
+                .is_some_and(|entry| {
+                    entry.priority == synth_layout::sidecar::OverridePriority::Hard
                 })
-                .map(|component| component.id)
-                .collect()
         })
+        .map(|component| component.id)
+        .collect())
 }
 
 fn place_for_export_default_warned(
@@ -1215,11 +1229,9 @@ fn place_for_export_default_warned(
                     .into_iter()
                     .collect();
                 let mut placement = legal.placement;
-                synth_place::finish_outline_pinned(
-                    board,
-                    &mut placement,
-                    &hard_pinned_parts(board, sidecar),
-                );
+                let hard_pinned =
+                    hard_pinned_parts(board, sidecar).map_err(synth_place::PlaceError::Sidecar)?;
+                synth_place::finish_outline_pinned(board, &mut placement, &hard_pinned);
                 return Ok((placement, warnings));
             }
             return Err(failed
@@ -2698,7 +2710,7 @@ mod tests {
         synth_layout::sidecar::SidecarPlacement {
             x,
             y,
-            rotation: 0,
+            rotation: synth_layout::Rotation::Zero,
             sheet: None,
             source: synth_layout::sidecar::OverrideSource::Agent,
             priority: synth_layout::sidecar::OverridePriority::Hard,

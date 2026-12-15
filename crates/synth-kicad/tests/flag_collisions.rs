@@ -93,7 +93,7 @@ fn collisions(board: &synth_ir::Board) -> Vec<String> {
     }
     // Pin positions are only the sheet's own on a single-sheet export.
     if result.sheet_count == 1 {
-        let layout = synth_layout::layout_with_sidecar(board, None);
+        let layout = synth_layout::layout_with_sidecar(board, None).expect("layout with sidecar");
         let placements: std::collections::HashMap<_, _> =
             layout.components.iter().map(|p| (p.id, p)).collect();
         for component in &board.components {

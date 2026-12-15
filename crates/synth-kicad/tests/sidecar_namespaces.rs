@@ -49,7 +49,7 @@ fn sidecar_with(refdes: &str, x: f64, y: f64) -> SidecarLayout {
             layer: None,
             x,
             y,
-            rotation: 0,
+            rotation: synth_layout::Rotation::Zero,
             source: OverrideSource::Agent,
             priority: OverridePriority::Hard,
             sheet: None,
@@ -116,7 +116,8 @@ fn schematic_sidecar_changes_the_sheet_and_the_placement_sidecar_does_not() {
     let with_placement = synth_layout::layout_with_sidecar(
         &board,
         synth_layout::schematic_sidecar_path(&design).as_deref(),
-    );
+    )
+    .expect("layout with sidecar");
     assert_eq!(
         with_placement
             .components
@@ -136,7 +137,8 @@ fn schematic_sidecar_changes_the_sheet_and_the_placement_sidecar_does_not() {
     let with_schematic = synth_layout::layout_with_sidecar(
         &board,
         synth_layout::schematic_sidecar_path(&design).as_deref(),
-    );
+    )
+    .expect("layout with sidecar");
     assert_eq!(
         with_schematic
             .components
@@ -155,7 +157,8 @@ fn schematic_sidecar_changes_the_sheet_and_the_placement_sidecar_does_not() {
     let crossed = synth_layout::layout_with_sidecar(
         &board,
         synth_layout::placement_sidecar_path(&design).as_deref(),
-    );
+    )
+    .expect("layout with sidecar");
     assert_eq!(
         crossed
             .components
@@ -231,7 +234,8 @@ fn export_honours_the_schematic_sidecar_the_render_did() {
             synth_layout::layout_with_sidecar(
                 &board,
                 synth_layout::schematic_sidecar_path(&design).as_deref()
-            ),
+            )
+            .expect("layout with sidecar"),
             synth_layout::schematic_sidecar_path(&design).as_deref(),
         )
         .len(),

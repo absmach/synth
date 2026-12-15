@@ -181,7 +181,7 @@ fn flags_in_the_way(source: &str, resistor: &str) -> Vec<String> {
     let flags = flags(&sch);
     assert!(flags.len() >= 4, "the board is meant to carry flags");
 
-    let layout = synth_layout::layout_with_sidecar(&board, None);
+    let layout = synth_layout::layout_with_sidecar(&board, None).expect("layout with sidecar");
     let placements: HashMap<_, _> = layout.components.iter().map(|p| (p.id, p)).collect();
     let mut found = Vec::new();
     let part = board

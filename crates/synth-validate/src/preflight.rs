@@ -142,14 +142,30 @@ fn sidecar_then_scratch(
     options: &PreflightOptions,
 ) -> Vec<Diagnostic> {
     let mut out = Vec::new();
-    let pinned_parts =
-        synth_layout::sidecar::SidecarLayout::load_from_file(sidecar).map_or(0, |loaded| {
-            board
-                .components
-                .iter()
-                .filter(|component| loaded.components.contains_key(&component.refdes))
-                .count()
-        });
+    let loaded = match synth_layout::sidecar::SidecarLayout::load_from_file(sidecar) {
+        Ok(loaded) => loaded,
+        Err(error) => {
+            return vec![
+                DiagnosticBuilder::new(
+                    "E-SYNTH-SIDECAR-001",
+                    Severity::Error,
+                    "Invalid layout sidecar",
+                )
+                .location(Location::from_span(file.to_string(), board.source_span))
+                .message(error.to_string())
+                .expected("a sidecar whose component rotations are 0, 90, 180 or 270 degrees")
+                .explanation_url("synth.docs/diagnostics/E-SYNTH-SIDECAR-001")
+                .build(),
+            ];
+        }
+    };
+    let pinned_parts = loaded.map_or(0, |loaded| {
+        board
+            .components
+            .iter()
+            .filter(|component| loaded.components.contains_key(&component.refdes))
+            .count()
+    });
     let missing = board.components.len().saturating_sub(pinned_parts);
 
     match place_with_sidecar(board, Some(sidecar)) {

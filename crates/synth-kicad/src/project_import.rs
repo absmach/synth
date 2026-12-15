@@ -1873,10 +1873,10 @@ fn layout_fits(width: f64, height: f64, matched: &MatchedBoard<'_>) -> bool {
         };
         let (rotation, _) = quarter_turn(effective);
         let rotation = match rotation {
-            90 => synth_geometry::Rotation::Ninety,
-            180 => synth_geometry::Rotation::OneEighty,
-            270 => synth_geometry::Rotation::TwoSeventy,
-            _ => synth_geometry::Rotation::Zero,
+            synth_layout::Rotation::Ninety => synth_geometry::Rotation::Ninety,
+            synth_layout::Rotation::OneEighty => synth_geometry::Rotation::OneEighty,
+            synth_layout::Rotation::TwoSeventy => synth_geometry::Rotation::TwoSeventy,
+            synth_layout::Rotation::Zero => synth_geometry::Rotation::Zero,
         };
         let layer = if bottom {
             synth_geometry::Layer::Bottom
@@ -2057,7 +2057,10 @@ fn placement_sidecar(
             .collect();
     }
     for (refdes, degrees) in snapped {
-        let rotation = sidecar.components.get(&refdes).map_or(0, |p| p.rotation);
+        let rotation = sidecar
+            .components
+            .get(&refdes)
+            .map_or(0, |p| p.rotation.degrees());
         report.warn(
             "W-SYNTH-KICAD-105",
             "footprint",
@@ -2131,16 +2134,22 @@ fn board_positions(board: &PcbBoard) -> (SidecarLayout, Vec<(String, f64)>) {
 
 /// The sidecar's rotation is a quarter turn. A footprint at any other angle is
 /// snapped to the nearest one, and the caller reports it.
-fn quarter_turn(degrees: f64) -> (u32, bool) {
+fn quarter_turn(degrees: f64) -> (synth_layout::Rotation, bool) {
     let normalized = degrees.rem_euclid(360.0);
-    for turn in [0_u32, 90, 180, 270] {
-        if (normalized - f64::from(turn)).abs() < 0.01 {
-            return (turn, true);
+    for (turn, rotation) in [
+        (0.0, synth_layout::Rotation::Zero),
+        (90.0, synth_layout::Rotation::Ninety),
+        (180.0, synth_layout::Rotation::OneEighty),
+        (270.0, synth_layout::Rotation::TwoSeventy),
+    ] {
+        if (normalized - turn).abs() < 0.01 {
+            return (rotation, true);
         }
     }
     let snapped = (normalized / 90.0).round() as i64;
+    let degrees = u32::try_from(snapped.rem_euclid(4) * 90).unwrap_or(0);
     (
-        u32::try_from(snapped.rem_euclid(4) * 90).unwrap_or(0),
+        synth_layout::Rotation::from_degrees(degrees).unwrap_or_default(),
         false,
     )
 }

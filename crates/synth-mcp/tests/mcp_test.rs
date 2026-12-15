@@ -1153,7 +1153,8 @@ fn test_mcp_mutate_layout_persist_writes_sidecar() {
     assert!(written.contains("source = \"agent\""));
 
     // Reloading with the sidecar must actually move the component.
-    let reload = synth_layout::layout_with_sidecar(&compile_led_board(), Some(sidecar.as_path()));
+    let reload = synth_layout::layout_with_sidecar(&compile_led_board(), Some(sidecar.as_path()))
+        .expect("layout with sidecar");
     let moved = reload
         .components
         .iter()
@@ -1205,7 +1206,8 @@ fn test_mcp_persisted_forced_label_is_recorded_and_reloads() {
     // A reload must apply the sidecar without error and leave the design
     // otherwise intact.
     let board = compile_led_board();
-    let lay = synth_layout::layout_with_sidecar(&board, Some(sidecar.as_path()));
+    let lay = synth_layout::layout_with_sidecar(&board, Some(sidecar.as_path()))
+        .expect("layout with sidecar");
     assert_eq!(
         lay.components.len(),
         3,

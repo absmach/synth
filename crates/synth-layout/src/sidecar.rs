@@ -131,7 +131,10 @@ impl SidecarKind {
     pub fn legacy_needs_migration(self, design: &Path) -> bool {
         self == Self::Schematic
             && Self::legacy_path(design).is_some_and(|p| {
-                SidecarLayout::load_from_file(&p).is_some_and(|s| !s.components.is_empty())
+                matches!(
+                    SidecarLayout::load_from_file(&p),
+                    Ok(Some(s)) if !s.components.is_empty()
+                )
             })
     }
 
@@ -237,6 +240,87 @@ pub struct SidecarPoint {
     pub y: f64,
 }
 
+/// The layout model only has quarter turns, so the sidecar stores the same
+/// 0/90/180/270 numbers as the schema.
+mod rotation_degrees {
+    use super::Rotation;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    #[allow(clippy::trivially_copy_pass_by_ref)] // serde's `with` contract takes &T
+    pub fn serialize<S: Serializer>(rotation: &Rotation, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_u32(rotation.degrees())
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Rotation, D::Error> {
+        let degrees = u32::deserialize(deserializer)?;
+        Rotation::from_degrees(degrees).ok_or_else(|| {
+            serde::de::Error::custom(format!(
+                "unsupported rotation {degrees}°; supported rotations are 0, 90, 180, 270 degrees"
+            ))
+        })
+    }
+}
+
+/// A sidecar file whose contents Synth cannot honour as written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SidecarError {
+    /// A placement requested an angle the layout model cannot express.
+    UnsupportedRotation {
+        path: PathBuf,
+        refdes: String,
+        rotation: String,
+    },
+}
+
+impl std::fmt::Display for SidecarError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::UnsupportedRotation {
+                path,
+                refdes,
+                rotation,
+            } => write!(
+                f,
+                "E-SYNTH-SIDECAR-001: sidecar `{}` sets rotation {rotation} for `{refdes}`; \
+                 supported rotations are 0, 90, 180, 270 degrees",
+                path.display()
+            ),
+        }
+    }
+}
+
+impl std::error::Error for SidecarError {}
+
+/// Reject unsupported component rotations before the typed parse, so the
+/// diagnostic can name the component and not just the TOML line.
+fn validate_component_rotations(path: &Path, value: &toml::Value) -> Result<(), SidecarError> {
+    let Some(components) = value.get("components").and_then(toml::Value::as_table) else {
+        return Ok(());
+    };
+    for (refdes, entry) in components {
+        let Some(rotation) = entry.as_table().and_then(|table| table.get("rotation")) else {
+            continue;
+        };
+        let valid = rotation
+            .as_integer()
+            .and_then(|degrees| u32::try_from(degrees).ok())
+            .and_then(Rotation::from_degrees)
+            .is_some();
+        if !valid {
+            return Err(SidecarError::UnsupportedRotation {
+                path: path.to_path_buf(),
+                refdes: refdes.clone(),
+                rotation: match rotation {
+                    toml::Value::Integer(n) => n.to_string(),
+                    toml::Value::String(s) => format!("{s:?}"),
+                    other => other.to_string(),
+                },
+            });
+        }
+    }
+    Ok(())
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SidecarPlacement {
     /// Position in the file's own space: sheet millimetres in a schematic
@@ -247,8 +331,8 @@ pub struct SidecarPlacement {
     pub x: f64,
     #[serde(default)]
     pub y: f64,
-    #[serde(default)]
-    pub rotation: u32,
+    #[serde(default, with = "rotation_degrees")]
+    pub rotation: Rotation,
     /// Sheet the dragged component was on (§P26 multi-sheet).
     /// Coordinates are sheet-local: when set and the component has
     /// since moved to another sheet, the override is stale and is
@@ -338,14 +422,25 @@ pub struct ForcedNetLabel {
 /// re-pack; one with component positions is a drawing the author arranged by
 /// hand, so the multi-sheet split must keep it as it is.
 pub fn has_component_overrides(path: Option<&Path>) -> bool {
-    path.and_then(SidecarLayout::load_from_file)
+    path.and_then(|path| SidecarLayout::load_from_file(path).ok().flatten())
         .is_some_and(|sidecar| !sidecar.components.is_empty())
 }
 
 impl SidecarLayout {
-    pub fn load_from_file(path: &Path) -> Option<Self> {
-        let content = std::fs::read_to_string(path).ok()?;
-        toml::from_str(&content).ok()
+    /// Load a sidecar, refusing rotations the layout model cannot express.
+    ///
+    /// An absent or unreadable/malformed file is `Ok(None)`, matching the
+    /// optional-file contract. `Err` is reserved for a parsed sidecar that
+    /// asks for something unsupported, which callers must not ignore.
+    pub fn load_from_file(path: &Path) -> Result<Option<Self>, SidecarError> {
+        let Some(content) = std::fs::read_to_string(path).ok() else {
+            return Ok(None);
+        };
+        let Some(value) = toml::from_str::<toml::Value>(&content).ok() else {
+            return Ok(None);
+        };
+        validate_component_rotations(path, &value)?;
+        Ok(value.try_into().ok())
     }
     pub fn save_to_file(&self, path: &Path) -> std::io::Result<()> {
         let content = toml::to_string_pretty(self)
@@ -408,12 +503,7 @@ impl SidecarLayout {
                 && let Some(placement) = layout.components.iter_mut().find(|p| p.id == comp_id)
             {
                 placement.center_mm = (override_pos.x, override_pos.y);
-                placement.rotation = match override_pos.rotation {
-                    90 => Rotation::Ninety,
-                    180 => Rotation::OneEighty,
-                    270 => Rotation::TwoSeventy,
-                    _ => Rotation::Zero,
-                };
+                placement.rotation = override_pos.rotation;
             }
         }
 
@@ -457,12 +547,7 @@ impl SidecarLayout {
                         changed = true;
                     }
                     placement.center_mm = center;
-                    placement.rotation = match override_pos.rotation {
-                        90 => Rotation::Ninety,
-                        180 => Rotation::OneEighty,
-                        270 => Rotation::TwoSeventy,
-                        _ => Rotation::Zero,
-                    };
+                    placement.rotation = override_pos.rotation;
                 }
             }
             if !changed {
@@ -519,7 +604,7 @@ mod tests {
                 layer: None,
                 x: 18.0,
                 y: 20.0,
-                rotation: 0,
+                rotation: Rotation::Zero,
                 source: OverrideSource::HumanDrag,
                 priority: OverridePriority::Hard,
                 sheet: None,
@@ -535,7 +620,7 @@ mod tests {
                 layer: None,
                 x: 5.0,
                 y: 5.0,
-                rotation: 0,
+                rotation: Rotation::Zero,
                 source: OverrideSource::Agent,
                 priority: OverridePriority::Hard,
                 sheet: None,
@@ -558,7 +643,7 @@ mod tests {
                 layer: None,
                 x: 12.0,
                 y: 8.0,
-                rotation: 0,
+                rotation: Rotation::Zero,
                 source: OverrideSource::Agent,
                 priority: OverridePriority::Soft,
                 sheet: None,
@@ -580,6 +665,71 @@ rotation = 0
 ";
         let sidecar: SidecarLayout = toml::from_str(toml).unwrap();
         assert_eq!(sidecar.components["U1"].source, OverrideSource::HumanDrag);
+    }
+
+    #[test]
+    fn unsupported_rotation_does_not_deserialize_as_zero() {
+        for degrees in [1, 30, 45, 360, 720] {
+            let toml = format!("[components.R1]\nx = 5.0\ny = 5.0\nrotation = {degrees}\n");
+            let err = toml::from_str::<SidecarLayout>(&toml)
+                .expect_err("a rotation outside 0/90/180/270 must be rejected");
+            let message = err.to_string();
+            assert!(
+                message.contains("0, 90, 180") && message.contains("270"),
+                "the error must name the legal rotations: {message}"
+            );
+        }
+    }
+
+    #[test]
+    fn loading_an_unsupported_rotation_names_file_part_and_legal_values() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("side.placement.layout.toml");
+        std::fs::write(&path, "[components.R1]\nrotation = 45\n").unwrap();
+        let err = SidecarLayout::load_from_file(&path).expect_err("45 is not a quarter turn");
+        let message = err.to_string();
+        for expected in ["side.placement.layout.toml", "R1", "45", "0, 90, 180, 270"] {
+            assert!(
+                message.contains(expected),
+                "the diagnostic must name {expected}: {message}"
+            );
+        }
+    }
+
+    #[test]
+    fn quarter_turn_rotations_round_trip_identically() {
+        let toml = r"[components.R0]
+rotation = 0
+
+[components.R90]
+rotation = 90
+
+[components.R180]
+rotation = 180
+
+[components.R270]
+rotation = 270
+";
+        let sidecar: SidecarLayout = toml::from_str(toml).unwrap();
+        for (refdes, rotation) in [
+            ("R0", Rotation::Zero),
+            ("R90", Rotation::Ninety),
+            ("R180", Rotation::OneEighty),
+            ("R270", Rotation::TwoSeventy),
+        ] {
+            assert_eq!(sidecar.components[refdes].rotation, rotation, "{refdes}");
+        }
+        let written = toml::to_string(&sidecar).unwrap();
+        let value: toml::Value = toml::from_str(&written).unwrap();
+        for (refdes, degrees) in [("R0", 0), ("R90", 90), ("R180", 180), ("R270", 270)] {
+            assert_eq!(
+                value["components"][refdes]["rotation"].as_integer(),
+                Some(degrees),
+                "{refdes}: {written}"
+            );
+        }
+        let again: SidecarLayout = toml::from_str(&written).unwrap();
+        assert_eq!(again.components, sidecar.components);
     }
 
     #[test]
@@ -739,7 +889,7 @@ hide = true
             layer: None,
             x,
             y,
-            rotation: 0,
+            rotation: Rotation::Zero,
             sheet: sheet.map(str::to_string),
             source: OverrideSource::HumanDrag,
             priority: OverridePriority::Hard,
@@ -775,6 +925,40 @@ hide = true
             layout.components[0].center_mm,
             (10.0, 10.0),
             "override skipped"
+        );
+    }
+
+    #[test]
+    fn apply_to_layout_preserves_every_quarter_turn() {
+        let board = test_board(&[("R1", None), ("R2", None), ("R3", None), ("R4", None)]);
+        let mut layout = base_layout(&[(0, 1.0, 1.0), (1, 2.0, 2.0), (2, 3.0, 3.0), (3, 4.0, 4.0)]);
+        let mut sidecar = SidecarLayout::default();
+        for (i, rotation) in [
+            Rotation::Zero,
+            Rotation::Ninety,
+            Rotation::OneEighty,
+            Rotation::TwoSeventy,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut entry = override_at(None, 10.0 + i as f64, 20.0);
+            entry.rotation = rotation;
+            sidecar.merge_override(format!("R{}", i + 1), entry);
+        }
+        let ids: HashMap<String, ComponentId> = (0..4)
+            .map(|i| (format!("R{}", i + 1), ComponentId(i)))
+            .collect();
+        sidecar.apply_to_layout(&board, &mut layout, &ids);
+        let rotations: Vec<Rotation> = layout.components.iter().map(|p| p.rotation).collect();
+        assert_eq!(
+            rotations,
+            vec![
+                Rotation::Zero,
+                Rotation::Ninety,
+                Rotation::OneEighty,
+                Rotation::TwoSeventy,
+            ]
         );
     }
 
@@ -930,7 +1114,9 @@ mod forced_label_tests {
         let _ = std::fs::create_dir_all(&dir);
         let path = dir.join("x.layout.toml");
         sidecar.save_to_file(&path).unwrap();
-        let reloaded = SidecarLayout::load_from_file(&path).expect("reload");
+        let reloaded = SidecarLayout::load_from_file(&path)
+            .expect("reload")
+            .expect("sidecar exists");
         assert_eq!(reloaded.forced_net_labels.len(), 1);
         assert_eq!(reloaded.forced_net_labels[0].net, "SIG");
         let _ = std::fs::remove_file(&path);
@@ -981,7 +1167,7 @@ mod forced_label_tests {
                 layer: None,
                 x: 63.5,
                 y: 12.0,
-                rotation: 0,
+                rotation: Rotation::Zero,
                 source: OverrideSource::Agent,
                 priority: OverridePriority::Hard,
                 sheet: None,
@@ -1050,7 +1236,7 @@ mod forced_label_tests {
                     layer: None,
                     x,
                     y: 12.0,
-                    rotation: 0,
+                    rotation: Rotation::Zero,
                     source: OverrideSource::Agent,
                     priority: OverridePriority::Hard,
                     sheet: None,
@@ -1126,7 +1312,7 @@ mod sorted_save_tests {
                 SidecarPlacement {
                     x: 1.0,
                     y: 2.0,
-                    rotation: 0,
+                    rotation: Rotation::Zero,
                     sheet: None,
                     source: OverrideSource::Agent,
                     priority: OverridePriority::Hard,
