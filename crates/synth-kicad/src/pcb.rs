@@ -92,6 +92,9 @@ pub enum PcbBuildError {
     PlaneFanout(PlaneFanoutError),
     /// A declared keepout anchors to nothing, or names an unknown layer.
     Keepout(KeepoutExportError),
+    /// The board declares a copper layer count the exporter has no layer table
+    /// for, so it cannot be written without inventing a different stackup.
+    UnsupportedLayers(u32),
 }
 
 impl From<PlaneFanoutError> for PcbBuildError {
@@ -148,6 +151,9 @@ pub fn build_pcb_with(
     outline: &[synth_layout::sidecar::SidecarPoint],
     auto_planes: bool,
 ) -> Result<Sexp, PcbBuildError> {
+    if !matches!(board.layers, 2 | 4 | 6 | 8) {
+        return Err(PcbBuildError::UnsupportedLayers(board.layers));
+    }
     let placements_by_id: HashMap<ComponentId, &ComponentPlacement> =
         placement.components.iter().map(|p| (p.id, p)).collect();
 

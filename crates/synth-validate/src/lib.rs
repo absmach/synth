@@ -5883,6 +5883,25 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_layer_count_the_exporter_cannot_write_is_rejected_without_a_stackup() {
+        let mut board = bare_board(None);
+        board.layers = 10;
+        let diagnostics = run_erc(&board, "b.synth");
+        let finding = diagnostics
+            .iter()
+            .find(|d| d.code == "E-SYNTH-STACKUP-001")
+            .expect("layers 10 must be a blocking finding even with no stackup");
+        assert_eq!(finding.severity, Severity::Error);
+        assert!(
+            finding
+                .expected
+                .as_deref()
+                .is_some_and(|expected| expected.contains("2, 4, 6 or 8")),
+            "{finding:?}"
+        );
+    }
+
     /// [`bare_board`] that declares it needs via-in-pad.
     fn board_requiring_via_in_pad(manufacturer: Option<&str>) -> Board {
         let mut board = bare_board(manufacturer);

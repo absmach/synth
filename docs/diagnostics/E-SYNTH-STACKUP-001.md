@@ -8,7 +8,7 @@
 Two rules share this code:
 
 - The number of `copper` entries in a `stackup` block must equal the board's `layers`. The two describe the same board, so one of them is wrong; Synth does not guess which, and does not export a stackup that contradicts the layer count.
-- A board with a `stackup` must have 2, 4, 6 or 8 layers. Those are the layer counts the exporter writes copper layer names for, so a stackup on any other count would name layers the board file does not have.
+- Every board must have 2, 4, 6 or 8 layers, with or without a `stackup`. Those are the layer counts the exporter writes copper layer names for; any other count would be silently collapsed onto a different stackup, so it is refused instead.
 
 ## Minimal reproduction
 
@@ -31,4 +31,4 @@ Either change `layers` to the number of `copper` entries, or list every copper l
 layers 2
 ```
 
-A four-layer stackup has four `copper` entries separated by three `insulator` entries. For a board with a different layer count, drop the `stackup` block.
+A four-layer stackup has four `copper` entries separated by three `insulator` entries. For a board with a different layer count, change `layers` to 2, 4, 6 or 8: the exporter has no layer table for any other count.

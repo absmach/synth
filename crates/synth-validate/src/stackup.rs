@@ -41,10 +41,24 @@ impl ErcRule for StackupLayerCountRule {
     }
 
     fn check(&self, board: &Board, file: &str) -> Vec<Diagnostic> {
-        let Some(stackup) = board.stackup.as_ref() else {
-            return Vec::new();
-        };
+        let stackup = board.stackup.as_ref();
         let mut out = Vec::new();
+        if !matches!(board.layers, 2 | 4 | 6 | 8) {
+            out.push(
+                error(
+                    self.code(),
+                    "a board must have 2, 4, 6 or 8 layers",
+                    file,
+                    stackup.map_or(board.source_span, |stackup| stackup.source_span),
+                )
+                .expected("`layers` of 2, 4, 6 or 8, the layer counts the exporter writes")
+                .found(format!("layers {}", board.layers))
+                .build(),
+            );
+        }
+        let Some(stackup) = stackup else {
+            return out;
+        };
         let copper = stackup.copper_count();
         if copper != board.layers as usize {
             out.push(
@@ -59,19 +73,6 @@ impl ErcRule for StackupLayerCountRule {
                     board.layers
                 ))
                 .found(format!("{copper} copper layers in the stackup"))
-                .build(),
-            );
-        }
-        if !matches!(board.layers, 2 | 4 | 6 | 8) {
-            out.push(
-                error(
-                    self.code(),
-                    "a stackup needs a board with 2, 4, 6 or 8 layers",
-                    file,
-                    stackup.source_span,
-                )
-                .expected("`layers` of 2, 4, 6 or 8, the layer counts the exporter writes")
-                .found(format!("layers {}", board.layers))
                 .build(),
             );
         }

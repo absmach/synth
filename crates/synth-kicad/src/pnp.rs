@@ -186,6 +186,7 @@ mod tests {
             .unwrap();
         let registry = synth_registry::load_dir(&root.join("registry").join("parts")).unwrap();
         let src = r#"board "b" {
+            layers 2
             component R1: resistor "r_generic_0603"
             component R2: resistor "r_generic_0603"
             component R3: resistor "r_generic_0603"

@@ -93,6 +93,9 @@ fn a_keepout_anchored_to_no_component_is_an_error() {
         synth_kicad::PcbBuildError::PlaneFanout(e) => {
             panic!("a keepout error, not a plane-fanout one: {e:?}")
         }
+        synth_kicad::PcbBuildError::UnsupportedLayers(count) => {
+            panic!("a keepout error, not layers {count}")
+        }
     }
 }
 
@@ -129,6 +132,9 @@ fn a_keepout_with_an_unknown_layer_is_an_error() {
         }
         synth_kicad::PcbBuildError::PlaneFanout(e) => {
             panic!("a keepout error, not a plane-fanout one: {e:?}")
+        }
+        synth_kicad::PcbBuildError::UnsupportedLayers(count) => {
+            panic!("a keepout error, not layers {count}")
         }
     }
 }

@@ -31,6 +31,7 @@ fn row<'a>(csv: &'a str, refdes: &str) -> &'a str {
 }
 
 const TWO_RESISTORS: &str = r#"board "b" {
+    layers 2
     component R1: resistor "r_generic_0603" value "1k" lcsc_pn "C110776" mpn "RT0603BRD071KL"
     component R2: resistor "r_generic_0603" value "27" lcsc_pn "C123" mpn "RT0603FRE0727RL"
 }"#;
@@ -50,6 +51,7 @@ fn instance_value_reaches_bom_csv_and_schematic_once() {
 fn instance_value_overrides_registry_and_absent_falls_back() {
     let board = lower(
         r#"board "b" {
+            layers 2
             component J1: connector "jst_ph_4pin" lcsc_pn "C999"
             component J2: connector "jst_ph_4pin"
         }"#,

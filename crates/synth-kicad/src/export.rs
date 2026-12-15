@@ -60,6 +60,8 @@ pub enum ExportError {
     PlaneFanout { net: String, detail: String },
     #[error("keepout export failed: keepout `{name}`: {detail}")]
     Keepout { name: String, detail: String },
+    #[error("the board declares {count} layers; the exporter writes 2, 4, 6 or 8 copper layers")]
+    UnsupportedLayers { count: u32 },
 }
 
 #[derive(Debug, Clone)]
@@ -572,6 +574,7 @@ pub fn export_pcb_only(
             name: e.name,
             detail: e.detail,
         },
+        pcb::PcbBuildError::UnsupportedLayers(count) => ExportError::UnsupportedLayers { count },
     })?
     .to_string_pretty();
     write_file(&pcb_path, &pcb_text)?;
@@ -879,6 +882,7 @@ fn export_inner(
             name: e.name,
             detail: e.detail,
         },
+        pcb::PcbBuildError::UnsupportedLayers(count) => ExportError::UnsupportedLayers { count },
     })?
     .to_string_pretty();
     write_file(&pcb_path, &pcb_text)?;
