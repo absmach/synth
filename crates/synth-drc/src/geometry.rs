@@ -49,12 +49,55 @@ pub enum ObstacleLayer {
 }
 
 impl ObstacleLayer {
-    pub fn matches(self, l: synth_geometry::Layer) -> bool {
-        match self {
-            Self::Single(target) => target == l,
-            Self::All => true,
+    /// True when the two sets of layers share at least one layer.
+    fn overlaps(self, other: Self) -> bool {
+        match (self, other) {
+            (Self::All, _) | (_, Self::All) => true,
+            (Self::Single(a), Self::Single(b)) => a == b,
         }
     }
+}
+
+/// One piece of routed copper: a trace's swept rectangle, or a via's annular
+/// pad. The IR's [`Via`](synth_pcb::Via) is a through-hole via, so its pad is
+/// copper on every layer — there is no blind/buried span to narrow.
+struct Copper {
+    rect: Rect,
+    net: NetId,
+    layer: ObstacleLayer,
+    /// What a message calls it.
+    noun: &'static str,
+    witness: Vec<Point>,
+}
+
+/// The routed copper the checks below judge: every segment, plus every via's
+/// annular pad (`pad_diameter_nm` is the drill plus two rings).
+fn collect_copper(routing: &Routing) -> Vec<Copper> {
+    let mut copper: Vec<Copper> = routing
+        .segments
+        .iter()
+        .map(|s| Copper {
+            rect: segment_capsule(s),
+            net: s.net,
+            layer: ObstacleLayer::Single(s.layer),
+            noun: "trace",
+            witness: vec![s.start, s.end],
+        })
+        .collect();
+    for v in &routing.vias {
+        let radius = v.pad_diameter_nm / 2;
+        // The pad is a square of the same half-extent: a short or a
+        // courtyard hit at its corners is reported up to ~41% of the radius
+        // early. That is conservative for overlap, unlike the clearance rule.
+        copper.push(Copper {
+            rect: Rect::from_center_half_extents(v.at, radius, radius),
+            net: v.net,
+            layer: ObstacleLayer::All,
+            noun: "via",
+            witness: vec![v.at],
+        });
+    }
+    copper
 }
 
 /// A keep-out rectangle recomputed from placement geometry.
@@ -71,11 +114,10 @@ struct Obstacle {
     component_id: Option<ComponentId>,
 }
 
-/// Copper-to-component clearance — every routed segment must
-/// keep the profile's clearance from every component courtyard
-/// (unless the net connects to a pad on that component) and
-/// from every pad belonging to a *different* net. Code:
-/// `E-SYNTH-DRC-007`.
+/// Copper-to-component clearance — every routed piece of copper (trace or via
+/// pad) must keep the profile's clearance from every component courtyard
+/// (unless the net connects to a pad on that component) and from every pad
+/// belonging to a *different* net. Code: `E-SYNTH-DRC-007`.
 #[must_use]
 pub fn check_copper_to_component_clearance(
     board: &Board,
@@ -86,26 +128,27 @@ pub fn check_copper_to_component_clearance(
     use rayon::prelude::*;
     let clearance = profile.min_copper_clearance_nm;
     let obstacles = collect_obstacles(board, placement);
-    let mut violations: Vec<Violation> = routing
-        .segments
+    let copper = collect_copper(routing);
+    let mut violations: Vec<Violation> = copper
         .par_iter()
-        .flat_map(|s| {
-            let capsule = segment_capsule(s);
+        .flat_map(|c| {
             let mut local = Vec::new();
             for obstacle in &obstacles {
-                if !obstacle.layer.matches(s.layer) {
+                if !c.layer.overlaps(obstacle.layer) {
                     continue;
                 }
-                if obstacle.net == Some(s.net) || obstacle.component_nets.contains(&s.net) {
+                if obstacle.net == Some(c.net) || obstacle.component_nets.contains(&c.net) {
                     continue;
                 }
-                let d = rect_gap_nm(&capsule, &obstacle.rect);
+                let d = rect_gap_nm(&c.rect, &obstacle.rect);
                 if d < clearance {
+                    let at = c.witness[0];
                     local.push(Violation {
                         code: "E-SYNTH-DRC-007".to_string(),
                         message: format!(
-                            "net {} trace is {:.3} mm from {} (< {:.3} mm required)",
-                            s.net.0,
+                            "net {} {} is {:.3} mm from {} (< {:.3} mm required)",
+                            c.net.0,
+                            c.noun,
                             nm_to_mm(d),
                             obstacle.net.map_or_else(
                                 || "a component courtyard".to_string(),
@@ -113,17 +156,17 @@ pub fn check_copper_to_component_clearance(
                             ),
                             nm_to_mm(clearance),
                         ),
-                        witness: vec![s.start, s.end],
+                        witness: c.witness.clone(),
                         nets: match obstacle.net {
-                            Some(n) => vec![s.net, n],
-                            None => vec![s.net],
+                            Some(n) => vec![c.net, n],
+                            None => vec![c.net],
                         },
                         components: obstacle
                             .component_id
                             .map(|c| c.0.to_string())
                             .into_iter()
                             .collect(),
-                        pos_mm: Some((nm_to_mm(s.start.x_nm), nm_to_mm(s.start.y_nm))),
+                        pos_mm: Some((nm_to_mm(at.x_nm), nm_to_mm(at.y_nm))),
                         suggested_override: None,
                     });
                 }
@@ -135,27 +178,25 @@ pub fn check_copper_to_component_clearance(
     violations
 }
 
-/// Short-detection — every routed segment's copper rectangle must not
-/// overlap a pad belonging to a *different* net. Code:
-/// `E-SYNTH-DRC-008`. A trace that lands on (or through) a foreign
-/// pad is a hard short, not merely a clearance violation, and would
-/// be fabbed as one.
+/// Short-detection — every routed piece of copper (trace or via pad) must not
+/// overlap a pad belonging to a *different* net. Code: `E-SYNTH-DRC-008`. A
+/// trace that lands on (or through) a foreign pad, or a via dropped on one, is
+/// a hard short, not merely a clearance violation, and would be fabbed as one.
 #[must_use]
 pub fn check_shorts(board: &Board, placement: &Placement, routing: &Routing) -> Vec<Violation> {
     use rayon::prelude::*;
     let obstacles = collect_obstacles(board, placement);
-    let mut violations: Vec<Violation> = routing
-        .segments
+    let copper = collect_copper(routing);
+    let mut violations: Vec<Violation> = copper
         .par_iter()
-        .flat_map(|s| {
-            let capsule = segment_capsule(s);
+        .flat_map(|c| {
             let mut local = Vec::new();
             for obstacle in &obstacles {
-                if !obstacle.layer.matches(s.layer) {
+                if !c.layer.overlaps(obstacle.layer) {
                     continue;
                 }
-                // Same net connection is the intended pad-to-trace join.
-                if obstacle.net == Some(s.net) {
+                // Same net connection is the intended pad-to-copper join.
+                if obstacle.net == Some(c.net) {
                     continue;
                 }
                 // Only copper pads (net != None) short; courtyards
@@ -163,17 +204,18 @@ pub fn check_shorts(board: &Board, placement: &Placement, routing: &Routing) -> 
                 let Some(other_net) = obstacle.net else {
                     continue;
                 };
-                if capsule.intersects(&obstacle.rect) {
+                if c.rect.intersects(&obstacle.rect) {
+                    let at = c.witness[0];
                     local.push(Violation {
                         code: "E-SYNTH-DRC-008".to_string(),
                         message: format!(
-                            "net {} trace short-circuits into net {}'s pad",
-                            s.net.0, other_net.0
+                            "net {} {} short-circuits into net {}'s pad",
+                            c.net.0, c.noun, other_net.0
                         ),
-                        witness: vec![s.start, s.end],
-                        nets: vec![s.net, other_net],
+                        witness: c.witness.clone(),
+                        nets: vec![c.net, other_net],
                         components: Vec::new(),
-                        pos_mm: Some((nm_to_mm(s.start.x_nm), nm_to_mm(s.start.y_nm))),
+                        pos_mm: Some((nm_to_mm(at.x_nm), nm_to_mm(at.y_nm))),
                         suggested_override: None,
                     });
                 }

@@ -1841,4 +1841,316 @@ mod tests {
         };
         assert!(super::signal_integrity::check_via_current(&board, &two).is_empty());
     }
+
+    // ---- BUG-005: a via's annular pad is copper on every layer it passes ----
+    //
+    // Before the fix no rule put a via's pad into the copper set: `check_shorts`
+    // and `check_copper_to_component_clearance` walked `routing.segments` only,
+    // and `check_min_copper_clearance` paired segments with segments. A via
+    // dropped on a foreign pad, or two vias whose rings overlapped, came back
+    // clean. The fixture is a VBUS/GND pair of 0603s on a 60 mm board, placed by
+    // hand far enough apart that no placement rule fires.
+
+    fn mm(value: f64) -> i64 {
+        synth_geometry::mm_to_nm(value)
+    }
+
+    /// [`via_fixture`]'s board, a legal placement, and its `(VBUS, GND)` nets.
+    fn via_fixture() -> (Board, synth_place::Placement, NetId, NetId) {
+        let board = board_from_source(
+            r#"board "via_copper" { layers 2
+                component R1: resistor "r_generic_0603" value "10k"
+                component R2: resistor "r_generic_0603" value "10k"
+                net "VBUS" { R1.p1 R2.p1 }
+                net "GND" { R1.p2 R2.p2 }
+            }"#,
+        );
+        let vbus = board
+            .nets
+            .iter()
+            .find(|net| net.name == "VBUS")
+            .expect("VBUS")
+            .id;
+        let gnd = board
+            .nets
+            .iter()
+            .find(|net| net.name == "GND")
+            .expect("GND")
+            .id;
+        let place = |refdes: &str, x_mm: f64, y_mm: f64| {
+            let component = board
+                .components
+                .iter()
+                .find(|component| component.refdes == refdes)
+                .unwrap_or_else(|| panic!("{refdes}"));
+            synth_place::ComponentPlacement {
+                id: component.id,
+                center: Point::new(mm(x_mm), mm(y_mm)),
+                rotation: synth_geometry::Rotation::Zero,
+                layer: synth_geometry::Layer::Top,
+            }
+        };
+        let placement = synth_place::Placement {
+            board_outline: synth_geometry::Rect::new(
+                Point::new(0, 0),
+                Point::new(mm(60.0), mm(60.0)),
+            ),
+            components: vec![place("R1", 10.0, 10.0), place("R2", 45.0, 45.0)],
+        };
+        (board, placement, vbus, gnd)
+    }
+
+    /// Where a pin's pad copper sits on the board, through the placement
+    /// transform the exporter renders.
+    fn pad_centre(
+        board: &Board,
+        placement: &synth_place::Placement,
+        refdes: &str,
+        pin: &str,
+    ) -> Point {
+        let component = board
+            .components
+            .iter()
+            .find(|component| component.refdes == refdes)
+            .unwrap_or_else(|| panic!("{refdes}"));
+        let placed = placement
+            .components
+            .iter()
+            .find(|placed| placed.id == component.id)
+            .expect("placed");
+        let part = component.part.as_ref().expect("part");
+        let pads = synth_layout::kicad_footprint_loader::pads(
+            part.kicad_footprint.as_deref().expect("footprint"),
+        )
+        .expect("pads");
+        let pad = pads
+            .iter()
+            .find(|pad| pad.number == pin)
+            .unwrap_or_else(|| panic!("pin {pin}"));
+        let origin = synth_place::footprint_origin(Some(part), placed);
+        let (dx, dy) = synth_place::footprint_board_offset(pad.center_mm, placed);
+        Point::new(origin.x_nm + dx, origin.y_nm + dy)
+    }
+
+    fn via(net: NetId, at: Point) -> synth_pcb::Via {
+        synth_pcb::Via {
+            net,
+            at,
+            drill_nm: mm(0.3),
+            pad_diameter_nm: mm(0.6),
+        }
+    }
+
+    fn drc_codes(
+        board: &Board,
+        placement: &synth_place::Placement,
+        routing: &Routing,
+    ) -> Vec<String> {
+        check(
+            board,
+            placement,
+            routing,
+            &ManufacturerProfile::jlc_standard(),
+        )
+        .violations
+        .iter()
+        .map(|violation| violation.code.clone())
+        .collect()
+    }
+
+    /// A VBUS via dropped on R1's GND pad is a hard short between the rail and
+    /// its return, and must be reported as one.
+    #[test]
+    fn a_via_on_a_foreign_pad_is_a_short() {
+        let (board, placement, vbus, gnd) = via_fixture();
+        let routing = Routing {
+            vias: vec![via(vbus, pad_centre(&board, &placement, "R1", "2"))],
+            ..Routing::default()
+        };
+        let report = check(
+            &board,
+            &placement,
+            &routing,
+            &ManufacturerProfile::jlc_standard(),
+        );
+        let short = report
+            .violations
+            .iter()
+            .find(|violation| violation.code == "E-SYNTH-DRC-008")
+            .unwrap_or_else(|| {
+                panic!("a via on a foreign pad must short: {:?}", report.violations)
+            });
+        assert!(
+            short.nets.contains(&vbus) && short.nets.contains(&gnd),
+            "{short:?}"
+        );
+    }
+
+    /// A via ring that stops short of a foreign pad, but inside the clearance,
+    /// is a copper-to-copper clearance violation, not a short.
+    #[test]
+    fn a_via_ring_near_a_foreign_pad_is_a_clearance_violation() {
+        let (board, placement, vbus, _) = via_fixture();
+        let pad = pad_centre(&board, &placement, "R1", "2");
+        let codes_at = |offset_mm: f64| {
+            let routing = Routing {
+                vias: vec![via(
+                    vbus,
+                    Point::new(pad.x_nm + synth_geometry::mm_to_nm(offset_mm), pad.y_nm),
+                )],
+                ..Routing::default()
+            };
+            check(
+                &board,
+                &placement,
+                &routing,
+                &ManufacturerProfile::jlc_standard(),
+            )
+            .violations
+            .iter()
+            .map(|v| v.code.clone())
+            .collect::<Vec<_>>()
+        };
+        assert_eq!(codes_at(0.8), ["E-SYNTH-DRC-007"]);
+        assert!(codes_at(1.0).is_empty());
+    }
+
+    /// The same via in its own net's pad is the intended via-in-pad join, not a
+    /// violation.
+    #[test]
+    fn a_via_inside_its_own_pad_passes() {
+        let (board, placement, vbus, _) = via_fixture();
+        let routing = Routing {
+            vias: vec![via(vbus, pad_centre(&board, &placement, "R1", "1"))],
+            ..Routing::default()
+        };
+        assert!(
+            drc_codes(&board, &placement, &routing).is_empty(),
+            "{:?}",
+            drc_codes(&board, &placement, &routing)
+        );
+    }
+
+    /// Two 0.6 mm pads on different nets with centres 0.2 mm apart overlap by
+    /// 0.4 mm — the same hard short two traces would be, so the same clearance
+    /// rule (E-002) must report it.
+    #[test]
+    fn two_vias_with_overlapping_rings_are_flagged() {
+        let (board, placement, vbus, gnd) = via_fixture();
+        let routing = Routing {
+            vias: vec![
+                via(vbus, Point::new(mm(30.0), mm(30.0))),
+                via(gnd, Point::new(mm(30.0), mm(30.2))),
+            ],
+            ..Routing::default()
+        };
+        assert_eq!(
+            drc_codes(&board, &placement, &routing),
+            vec!["E-SYNTH-DRC-002".to_string()]
+        );
+    }
+
+    /// 0.6 mm pads 0.73 mm apart leave 0.13 mm of copper gap, just over the
+    /// 0.127 mm the profile requires: legal, and unchanged by the fix.
+    /// Pads 0.6 mm wide, centres offset (0.4, 0.4) mm: the true gap is
+    /// -0.034 mm (the rings overlap), though the Manhattan gap is +0.2 mm.
+    #[test]
+    fn two_diagonal_vias_with_overlapping_rings_are_flagged() {
+        let (board, placement, vbus, gnd) = via_fixture();
+        let routing = Routing {
+            vias: vec![
+                via(vbus, Point::new(mm(30.0), mm(30.0))),
+                via(gnd, Point::new(mm(30.4), mm(30.4))),
+            ],
+            ..Routing::default()
+        };
+        assert_eq!(
+            drc_codes(&board, &placement, &routing),
+            vec!["E-SYNTH-DRC-002".to_string()]
+        );
+    }
+
+    /// A 45-degree foreign trace passing 0.45 mm (centre to centreline) from
+    /// a via: 0.45 - 0.3 - 0.1 = 0.05 mm, under the profile clearance.
+    #[test]
+    fn a_via_near_a_diagonal_foreign_trace_is_flagged() {
+        let (board, placement, vbus, gnd) = via_fixture();
+        let off = 0.45 / std::f64::consts::SQRT_2;
+        let routing = Routing {
+            segments: vec![synth_pcb::Segment {
+                net: gnd,
+                layer: synth_geometry::Layer::Top,
+                start: Point::new(mm(20.0), mm(20.0)),
+                end: Point::new(mm(40.0), mm(40.0)),
+                width_nm: mm(0.2),
+            }],
+            vias: vec![via(vbus, Point::new(mm(30.0 + off), mm(30.0 - off)))],
+            ..Routing::default()
+        };
+        let codes = drc_codes(&board, &placement, &routing);
+        assert!(codes.iter().any(|c| c == "E-SYNTH-DRC-002"), "{codes:?}");
+    }
+
+    #[test]
+    fn two_vias_at_the_profile_clearance_pass() {
+        let (board, placement, vbus, gnd) = via_fixture();
+        let routing = Routing {
+            vias: vec![
+                via(vbus, Point::new(mm(30.0), mm(30.0))),
+                via(gnd, Point::new(mm(30.0), mm(30.73))),
+            ],
+            ..Routing::default()
+        };
+        assert!(
+            drc_codes(&board, &placement, &routing).is_empty(),
+            "{:?}",
+            drc_codes(&board, &placement, &routing)
+        );
+    }
+
+    /// The pad edge — not the drill edge `E-SYNTH-DRC-006` measures — is the
+    /// copper that must keep the profile's 0.127 mm clearance. Here the pad edge
+    /// is 0.055 mm from a foreign trace while the drill still clears its own,
+    /// wider floor, which is how the bug's fixture passed every rule.
+    #[test]
+    fn a_via_pad_inside_the_clearance_of_a_foreign_trace_is_flagged() {
+        let (board, placement, vbus, gnd) = via_fixture();
+        let routing = Routing {
+            segments: vec![synth_pcb::Segment {
+                net: gnd,
+                layer: synth_geometry::Layer::Top,
+                start: Point::new(mm(20.0), mm(15.0)),
+                end: Point::new(mm(40.0), mm(15.0)),
+                width_nm: mm(0.2),
+            }],
+            vias: vec![via(vbus, Point::new(mm(30.0), mm(15.455)))],
+            ..Routing::default()
+        };
+        assert_eq!(
+            drc_codes(&board, &placement, &routing),
+            vec!["E-SYNTH-DRC-002".to_string()]
+        );
+    }
+
+    /// Exactly the profile's 0.127 mm of copper gap passes.
+    #[test]
+    fn a_via_pad_at_the_profile_clearance_from_a_foreign_trace_passes() {
+        let (board, placement, vbus, gnd) = via_fixture();
+        let routing = Routing {
+            segments: vec![synth_pcb::Segment {
+                net: gnd,
+                layer: synth_geometry::Layer::Top,
+                start: Point::new(mm(20.0), mm(15.0)),
+                end: Point::new(mm(40.0), mm(15.0)),
+                width_nm: mm(0.2),
+            }],
+            vias: vec![via(vbus, Point::new(mm(30.0), mm(15.527)))],
+            ..Routing::default()
+        };
+        assert!(
+            drc_codes(&board, &placement, &routing).is_empty(),
+            "{:?}",
+            drc_codes(&board, &placement, &routing)
+        );
+    }
 }
