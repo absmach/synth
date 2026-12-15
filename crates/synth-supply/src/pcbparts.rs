@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Client for the pcbparts MCP server (https://pcbparts.dev), the
+//! Client for the pcbparts MCP server (<https://pcbparts.dev>), the
 //! hosted sibling of <https://github.com/Averyy/pcbparts-mcp>: one
 //! stateless Streamable-HTTP MCP endpoint in front of JLCPCB's whole
 //! catalogue (parametric search over a daily snapshot, live stock
