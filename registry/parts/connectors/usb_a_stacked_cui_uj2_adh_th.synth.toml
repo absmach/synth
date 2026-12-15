@@ -13,6 +13,8 @@ width_mm = 14.5
 height_mm = 17.0
 courtyard_margin_mm = 0.25
 mating_face = "top"
+# A plug or card reaches it from outside the product: it sits on a board edge.
+edge_mount = true
 # KiCad type of the footprint, which its name does not say.
 mount = "through_hole"
 

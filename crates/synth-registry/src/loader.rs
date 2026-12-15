@@ -90,6 +90,11 @@ pub enum LoadError {
     )]
     InvalidOperatingConditions { path: PathBuf, min: f64, max: f64 },
 
+    #[error(
+        "part {path}: invalid operating conditions (ambient_min_c {min} > ambient_max_c {max})"
+    )]
+    InvalidAmbientRange { path: PathBuf, min: f64, max: f64 },
+
     #[error("part {path}: value_tolerance_pct {pct} is not a percent above 0 and below 100")]
     InvalidValueTolerance { path: PathBuf, pct: f64 },
 
@@ -615,6 +620,25 @@ fn validate_part(path: &Path, part: &Part) -> Result<(), LoadError> {
                 ),
             });
         }
+        if dims.antenna_face.is_some() != dims.antenna_plane_offset_mm.is_some()
+            || dims
+                .antenna_plane_offset_mm
+                .is_some_and(|mm| !mm.is_finite())
+        {
+            return Err(LoadError::InvalidFootprintDimensions {
+                path: path.to_path_buf(),
+                message: "antenna_face and antenna_plane_offset_mm go together: the offset places the antenna end along the face, and must be finite"
+                    .to_string(),
+            });
+        }
+        if dims.edge_mount && dims.mating_face.is_none() {
+            return Err(LoadError::InvalidFootprintDimensions {
+                path: path.to_path_buf(),
+                message:
+                    "edge_mount needs mating_face: the face is what must point out of the edge"
+                        .to_string(),
+            });
+        }
         if dims.mating_plane_offset_mm.is_some() && dims.mating_face.is_none() {
             return Err(LoadError::InvalidFootprintDimensions {
                 path: path.to_path_buf(),
@@ -662,6 +686,17 @@ fn validate_part(path: &Path, part: &Part) -> Result<(), LoadError> {
         && min > max
     {
         return Err(LoadError::InvalidOperatingConditions {
+            path: path.to_path_buf(),
+            min,
+            max,
+        });
+    }
+
+    if let Some(ref op) = part.operating_conditions
+        && let (Some(min), Some(max)) = (op.ambient_min_c, op.ambient_max_c)
+        && min > max
+    {
+        return Err(LoadError::InvalidAmbientRange {
             path: path.to_path_buf(),
             min,
             max,

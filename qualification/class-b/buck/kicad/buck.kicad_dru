@@ -10,3 +10,427 @@
   (constraint annular_width (min 0.075mm))
   (constraint via_diameter (min 0.35mm))
   (condition "A.Type == 'Via' && A.Diameter <= 0.35mm && A.insideCourtyard('U1')"))
+(rule "voltage +3V3 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG' && B.NetName != 'SW' && B.NetName != 'VIN' && B.NetName != 'VIN_FUSED' && B.NetName != 'VIN_RAW'"))
+(rule "voltage +3V3 to GND clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'GND'"))
+(rule "voltage +3V3 to PG clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'PG'"))
+(rule "voltage +3V3 to PG hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'PG'"))
+(rule "voltage +3V3 to SW clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'SW'"))
+(rule "voltage +3V3 to SW hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'SW'"))
+(rule "voltage +3V3 to VIN clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'VIN'"))
+(rule "voltage +3V3 to VIN hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'VIN'"))
+(rule "voltage +3V3 to VIN_FUSED clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'VIN_FUSED'"))
+(rule "voltage +3V3 to VIN_FUSED hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'VIN_FUSED'"))
+(rule "voltage +3V3 to VIN_RAW clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'VIN_RAW'"))
+(rule "voltage +3V3 to VIN_RAW hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'VIN_RAW'"))
+(rule "voltage +3V3 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG' && B.NetName != 'SW' && B.NetName != 'VIN' && B.NetName != 'VIN_FUSED' && B.NetName != 'VIN_RAW'"))
+(rule "voltage +3V3 to GND clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'GND'"))
+(rule "voltage +3V3 to PG clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'PG'"))
+(rule "voltage +3V3 to PG hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'PG'"))
+(rule "voltage +3V3 to SW clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'SW'"))
+(rule "voltage +3V3 to SW hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'SW'"))
+(rule "voltage +3V3 to VIN clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'VIN'"))
+(rule "voltage +3V3 to VIN hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'VIN'"))
+(rule "voltage +3V3 to VIN_FUSED clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'VIN_FUSED'"))
+(rule "voltage +3V3 to VIN_FUSED hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'VIN_FUSED'"))
+(rule "voltage +3V3 to VIN_RAW clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'VIN_RAW'"))
+(rule "voltage +3V3 to VIN_RAW hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'VIN_RAW'"))
+(rule "voltage GND clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG' && B.NetName != 'SW' && B.NetName != 'VIN' && B.NetName != 'VIN_FUSED' && B.NetName != 'VIN_RAW'"))
+(rule "voltage GND to PG clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'PG'"))
+(rule "voltage GND to PG hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'PG'"))
+(rule "voltage GND to SW clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'SW'"))
+(rule "voltage GND to SW hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'SW'"))
+(rule "voltage GND to VIN clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'VIN'"))
+(rule "voltage GND to VIN hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'VIN'"))
+(rule "voltage GND to VIN_FUSED clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'VIN_FUSED'"))
+(rule "voltage GND to VIN_FUSED hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'VIN_FUSED'"))
+(rule "voltage GND to VIN_RAW clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'VIN_RAW'"))
+(rule "voltage GND to VIN_RAW hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'VIN_RAW'"))
+(rule "voltage GND clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG' && B.NetName != 'SW' && B.NetName != 'VIN' && B.NetName != 'VIN_FUSED' && B.NetName != 'VIN_RAW'"))
+(rule "voltage GND to PG clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'PG'"))
+(rule "voltage GND to PG hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'PG'"))
+(rule "voltage GND to SW clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'SW'"))
+(rule "voltage GND to SW hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'SW'"))
+(rule "voltage GND to VIN clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'VIN'"))
+(rule "voltage GND to VIN hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'VIN'"))
+(rule "voltage GND to VIN_FUSED clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'VIN_FUSED'"))
+(rule "voltage GND to VIN_FUSED hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'VIN_FUSED'"))
+(rule "voltage GND to VIN_RAW clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'VIN_RAW'"))
+(rule "voltage GND to VIN_RAW hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'VIN_RAW'"))
+(rule "voltage PG clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'PG' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG' && B.NetName != 'SW' && B.NetName != 'VIN' && B.NetName != 'VIN_FUSED' && B.NetName != 'VIN_RAW'"))
+(rule "voltage PG hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'PG' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG' && B.NetName != 'SW' && B.NetName != 'VIN' && B.NetName != 'VIN_FUSED' && B.NetName != 'VIN_RAW'"))
+(rule "voltage PG to SW clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'PG' && B.NetName == 'SW'"))
+(rule "voltage PG to SW hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'PG' && B.NetName == 'SW'"))
+(rule "voltage PG to VIN clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'PG' && B.NetName == 'VIN'"))
+(rule "voltage PG to VIN hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'PG' && B.NetName == 'VIN'"))
+(rule "voltage PG to VIN_FUSED clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'PG' && B.NetName == 'VIN_FUSED'"))
+(rule "voltage PG to VIN_FUSED hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'PG' && B.NetName == 'VIN_FUSED'"))
+(rule "voltage PG to VIN_RAW clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'PG' && B.NetName == 'VIN_RAW'"))
+(rule "voltage PG to VIN_RAW hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'PG' && B.NetName == 'VIN_RAW'"))
+(rule "voltage PG clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'PG' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG' && B.NetName != 'SW' && B.NetName != 'VIN' && B.NetName != 'VIN_FUSED' && B.NetName != 'VIN_RAW'"))
+(rule "voltage PG hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == 'PG' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG' && B.NetName != 'SW' && B.NetName != 'VIN' && B.NetName != 'VIN_FUSED' && B.NetName != 'VIN_RAW'"))
+(rule "voltage PG to SW clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'PG' && B.NetName == 'SW'"))
+(rule "voltage PG to SW hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'PG' && B.NetName == 'SW'"))
+(rule "voltage PG to VIN clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'PG' && B.NetName == 'VIN'"))
+(rule "voltage PG to VIN hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'PG' && B.NetName == 'VIN'"))
+(rule "voltage PG to VIN_FUSED clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'PG' && B.NetName == 'VIN_FUSED'"))
+(rule "voltage PG to VIN_FUSED hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'PG' && B.NetName == 'VIN_FUSED'"))
+(rule "voltage PG to VIN_RAW clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'PG' && B.NetName == 'VIN_RAW'"))
+(rule "voltage PG to VIN_RAW hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'PG' && B.NetName == 'VIN_RAW'"))
+(rule "voltage SW clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'SW' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG' && B.NetName != 'SW' && B.NetName != 'VIN' && B.NetName != 'VIN_FUSED' && B.NetName != 'VIN_RAW'"))
+(rule "voltage SW hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'SW' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG' && B.NetName != 'SW' && B.NetName != 'VIN' && B.NetName != 'VIN_FUSED' && B.NetName != 'VIN_RAW'"))
+(rule "voltage SW to VIN clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'SW' && B.NetName == 'VIN'"))
+(rule "voltage SW to VIN hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'SW' && B.NetName == 'VIN'"))
+(rule "voltage SW to VIN_FUSED clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'SW' && B.NetName == 'VIN_FUSED'"))
+(rule "voltage SW to VIN_FUSED hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'SW' && B.NetName == 'VIN_FUSED'"))
+(rule "voltage SW to VIN_RAW clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'SW' && B.NetName == 'VIN_RAW'"))
+(rule "voltage SW to VIN_RAW hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'SW' && B.NetName == 'VIN_RAW'"))
+(rule "voltage SW clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'SW' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG' && B.NetName != 'SW' && B.NetName != 'VIN' && B.NetName != 'VIN_FUSED' && B.NetName != 'VIN_RAW'"))
+(rule "voltage SW hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'SW' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG' && B.NetName != 'SW' && B.NetName != 'VIN' && B.NetName != 'VIN_FUSED' && B.NetName != 'VIN_RAW'"))
+(rule "voltage SW to VIN clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'SW' && B.NetName == 'VIN'"))
+(rule "voltage SW to VIN hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'SW' && B.NetName == 'VIN'"))
+(rule "voltage SW to VIN_FUSED clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'SW' && B.NetName == 'VIN_FUSED'"))
+(rule "voltage SW to VIN_FUSED hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'SW' && B.NetName == 'VIN_FUSED'"))
+(rule "voltage SW to VIN_RAW clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'SW' && B.NetName == 'VIN_RAW'"))
+(rule "voltage SW to VIN_RAW hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'SW' && B.NetName == 'VIN_RAW'"))
+(rule "voltage VIN clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'VIN' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG' && B.NetName != 'SW' && B.NetName != 'VIN' && B.NetName != 'VIN_FUSED' && B.NetName != 'VIN_RAW'"))
+(rule "voltage VIN hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'VIN' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG' && B.NetName != 'SW' && B.NetName != 'VIN' && B.NetName != 'VIN_FUSED' && B.NetName != 'VIN_RAW'"))
+(rule "voltage VIN to VIN_FUSED clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'VIN' && B.NetName == 'VIN_FUSED'"))
+(rule "voltage VIN to VIN_FUSED hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'VIN' && B.NetName == 'VIN_FUSED'"))
+(rule "voltage VIN to VIN_RAW clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'VIN' && B.NetName == 'VIN_RAW'"))
+(rule "voltage VIN to VIN_RAW hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'VIN' && B.NetName == 'VIN_RAW'"))
+(rule "voltage VIN clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'VIN' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG' && B.NetName != 'SW' && B.NetName != 'VIN' && B.NetName != 'VIN_FUSED' && B.NetName != 'VIN_RAW'"))
+(rule "voltage VIN hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'VIN' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG' && B.NetName != 'SW' && B.NetName != 'VIN' && B.NetName != 'VIN_FUSED' && B.NetName != 'VIN_RAW'"))
+(rule "voltage VIN to VIN_FUSED clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'VIN' && B.NetName == 'VIN_FUSED'"))
+(rule "voltage VIN to VIN_FUSED hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'VIN' && B.NetName == 'VIN_FUSED'"))
+(rule "voltage VIN to VIN_RAW clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'VIN' && B.NetName == 'VIN_RAW'"))
+(rule "voltage VIN to VIN_RAW hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'VIN' && B.NetName == 'VIN_RAW'"))
+(rule "voltage VIN_FUSED clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'VIN_FUSED' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG' && B.NetName != 'SW' && B.NetName != 'VIN' && B.NetName != 'VIN_FUSED' && B.NetName != 'VIN_RAW'"))
+(rule "voltage VIN_FUSED hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'VIN_FUSED' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG' && B.NetName != 'SW' && B.NetName != 'VIN' && B.NetName != 'VIN_FUSED' && B.NetName != 'VIN_RAW'"))
+(rule "voltage VIN_FUSED to VIN_RAW clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'VIN_FUSED' && B.NetName == 'VIN_RAW'"))
+(rule "voltage VIN_FUSED to VIN_RAW hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'VIN_FUSED' && B.NetName == 'VIN_RAW'"))
+(rule "voltage VIN_FUSED clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'VIN_FUSED' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG' && B.NetName != 'SW' && B.NetName != 'VIN' && B.NetName != 'VIN_FUSED' && B.NetName != 'VIN_RAW'"))
+(rule "voltage VIN_FUSED hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'VIN_FUSED' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG' && B.NetName != 'SW' && B.NetName != 'VIN' && B.NetName != 'VIN_FUSED' && B.NetName != 'VIN_RAW'"))
+(rule "voltage VIN_FUSED to VIN_RAW clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'VIN_FUSED' && B.NetName == 'VIN_RAW'"))
+(rule "voltage VIN_FUSED to VIN_RAW hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'VIN_FUSED' && B.NetName == 'VIN_RAW'"))
+(rule "voltage VIN_RAW clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'VIN_RAW' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG' && B.NetName != 'SW' && B.NetName != 'VIN' && B.NetName != 'VIN_FUSED' && B.NetName != 'VIN_RAW'"))
+(rule "voltage VIN_RAW hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'VIN_RAW' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG' && B.NetName != 'SW' && B.NetName != 'VIN' && B.NetName != 'VIN_FUSED' && B.NetName != 'VIN_RAW'"))
+(rule "voltage VIN_RAW clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'VIN_RAW' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG' && B.NetName != 'SW' && B.NetName != 'VIN' && B.NetName != 'VIN_FUSED' && B.NetName != 'VIN_RAW'"))
+(rule "voltage VIN_RAW hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'VIN_RAW' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG' && B.NetName != 'SW' && B.NetName != 'VIN' && B.NetName != 'VIN_FUSED' && B.NetName != 'VIN_RAW'"))
