@@ -2182,10 +2182,12 @@ fn stitch(
             continue;
         }
         let (reach_mm, window) = ground_nets.reach_and_window(signal_net, reach_mm);
-        if ground
-            .iter()
-            .any(|g| (g.0 - vx).abs() <= reach_mm && (g.1 - vy).abs() <= reach_mm)
-        {
+        // Match W-SYNTH-DRC-016 at the inclusive boundary. Subtracting
+        // millimetres can turn 18.80 - 17.27 into a value just above 1.53.
+        let limit_nm = mm_to_nm(reach_mm);
+        if ground.iter().any(|g| {
+            mm_to_nm((g.0 - vx).abs()) <= limit_nm && mm_to_nm((g.1 - vy).abs()) <= limit_nm
+        }) {
             continue;
         }
         let offsets = offsets_by_window
@@ -4318,6 +4320,20 @@ mod tests {
     fn a_layer_change_with_a_ground_via_near_it_gets_nothing() {
         let near = r#"(via (at 11 10) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1))"#;
         assert!(stitch_vias(&stitched_board(near), REACH, &[]).is_empty());
+    }
+
+    #[test]
+    fn return_window_includes_the_last_nanometre_on_both_axes() {
+        let board = |x: &str| {
+            let via = format!(
+                r#"(via (at {x} 11.53) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1))"#
+            );
+            let text = stitched_text(r#"(0 "F.Cu" signal) (2 "B.Cu" signal)"#, &via)
+                .replace("(at 10 10)", "(at 18.80 10)");
+            PcbBoard::parse(&text).unwrap()
+        };
+        assert!(stitch_vias(&board("17.27"), REACH, &[]).is_empty());
+        assert_eq!(stitch_vias(&board("17.269999"), REACH, &[]).len(), 1);
     }
 
     #[test]

@@ -98,10 +98,12 @@ fn footprints(pcb: &str) -> Vec<Footprint> {
                 number_after(pad_block, "(at ", 0).unwrap_or(0.0),
                 number_after(pad_block, "(at ", 1).unwrap_or(0.0),
             );
+            // KiCad turns a footprint counter-clockwise as seen, with y
+            // pointing down: at 90 degrees a pad at (-x, 0) lands at (0, x).
             pads.push((
                 net,
-                fx + px * degrees.cos() - py * degrees.sin(),
-                fy + px * degrees.sin() + py * degrees.cos(),
+                fx + px * degrees.cos() + py * degrees.sin(),
+                fy - px * degrees.sin() + py * degrees.cos(),
             ));
         }
         out.push(Footprint {

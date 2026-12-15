@@ -137,6 +137,10 @@ pub struct Board {
     /// profile that offers it.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub required_processes: BTreeSet<ProcessRequirement>,
+    /// What the board must meet (`requirements { ... }`, ADR 0003). `None`
+    /// when the design states none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requirements: Option<crate::requirements::Requirements>,
     pub source_span: Span,
 }
 

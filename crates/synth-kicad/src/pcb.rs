@@ -493,6 +493,35 @@ pub fn build_pcb_with(
         ));
     }
 
+    // A footprint that leaves a window in its solder mask (the centre of a
+    // U.FL, a module's thermal opening) bares whatever copper lies under it.
+    // A pour of another net there is a mask bridge KiCad's DRC refuses, and
+    // no change to the design can move it, so pour keeps out of each window.
+    for component in &board.components {
+        let Some(part) = component.part.as_ref() else {
+            continue;
+        };
+        let Some(placed) = placements_by_id.get(&component.id) else {
+            continue;
+        };
+        let Some(body) = part
+            .kicad_footprint
+            .as_deref()
+            .and_then(synth_layout::kicad_footprint_loader::inline_body)
+        else {
+            continue;
+        };
+        let origin = synth_place::footprint_origin(Some(part), placed);
+        for (index, window) in mask_windows(&body).into_iter().enumerate() {
+            children.push(build_pour_keepout(
+                &window.placed(origin, placed),
+                project,
+                &format!("{} mask window", component.refdes),
+                &format!("mask-window-keepout {} {index}", component.refdes),
+            ));
+        }
+    }
+
     // A declared `keepout NAME { radius 5mm … }` becomes a real rule area.
     // It is centred on an explicit `at x y`, or on the component its
     // `anchor "REFDES"` names, or — when the keepout declares neither — on the
@@ -2020,6 +2049,179 @@ fn build_round_keepout(
     )
 }
 
+/// How far pour stays outside a footprint's mask window, in mm. KiCad grows
+/// every opening by the board's mask expansion (0.05 mm on JLC's process) and
+/// counts copper of another net within the minimum mask web (0.1 mm) of it as
+/// a bridge; the rest is slack for the fill's own rounding.
+const MASK_WINDOW_POUR_MARGIN_MM: f64 = 0.2;
+
+/// A filled shape on a footprint's mask layer: an opening in the solder mask.
+#[derive(Debug, Clone, PartialEq)]
+struct MaskWindow {
+    front: bool,
+    /// Corners in the footprint's own frame, mm, KiCad's y-down axes.
+    points: Vec<(f64, f64)>,
+}
+
+/// One placed mask window: the copper layer it bares and its corners on the
+/// board, in mm.
+struct PlacedWindow {
+    layer: &'static str,
+    points: Vec<(f64, f64)>,
+}
+
+impl MaskWindow {
+    /// Where the window lands for a footprint placed at `origin` with the
+    /// placement's rotation and side, as KiCad reads the instance: a back
+    /// footprint is mirrored in y and turned by the negated angle.
+    fn placed(&self, origin: Point, placement: &ComponentPlacement) -> PlacedWindow {
+        let bottom = placement.layer == Layer::Bottom;
+        let angle = f64::from(placement.rotation.degrees());
+        let angle = if bottom { -angle } else { angle }.to_radians();
+        let (sin, cos) = angle.sin_cos();
+        let (ox, oy) = (nm_to_mm(origin.x_nm), nm_to_mm(origin.y_nm));
+        // The window's box, grown by the margin: exact for a rectangle, a
+        // little wider than a polygon.
+        let fold = |pick: fn(&(f64, f64)) -> f64, low: bool| {
+            self.points.iter().map(pick).fold(
+                if low {
+                    f64::INFINITY
+                } else {
+                    f64::NEG_INFINITY
+                },
+                if low { f64::min } else { f64::max },
+            )
+        };
+        let m = MASK_WINDOW_POUR_MARGIN_MM;
+        let (x0, x1) = (fold(|p| p.0, true) - m, fold(|p| p.0, false) + m);
+        let (y0, y1) = (fold(|p| p.1, true) - m, fold(|p| p.1, false) + m);
+        let points = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+            .iter()
+            .map(|&(x, y)| {
+                let y = if bottom { -y } else { y };
+                (ox + x * cos + y * sin, oy - x * sin + y * cos)
+            })
+            .collect();
+        // A back footprint's front window opens on the back.
+        let layer = if self.front == bottom { "B.Cu" } else { "F.Cu" };
+        PlacedWindow { layer, points }
+    }
+}
+
+/// The filled rectangles and polygons a footprint body draws on F.Mask or
+/// B.Mask. Outlines (no fill) are left out: KiCad draws them as strokes.
+fn mask_windows(body: &str) -> Vec<MaskWindow> {
+    let mut windows = Vec::new();
+    for head in ["(fp_rect", "(fp_poly"] {
+        let mut from = 0;
+        while let Some(found) = body[from..].find(head) {
+            let start = from + found;
+            let Some(len) = balanced_len(&body[start..]) else {
+                break;
+            };
+            from = start + len;
+            let block = &body[start..start + len];
+            let compact: String = block.split_whitespace().collect::<Vec<_>>().join(" ");
+            let front = compact.contains("(layer \"F.Mask\")");
+            if !front && !compact.contains("(layer \"B.Mask\")") {
+                continue;
+            }
+            if !(compact.contains("(fill yes)") || compact.contains("(fill solid)")) {
+                continue;
+            }
+            let points = if head == "(fp_rect" {
+                match (
+                    pair_after(&compact, "(start "),
+                    pair_after(&compact, "(end "),
+                ) {
+                    (Some((x1, y1)), Some((x2, y2))) => {
+                        vec![(x1, y1), (x2, y1), (x2, y2), (x1, y2)]
+                    }
+                    _ => continue,
+                }
+            } else {
+                let mut points = Vec::new();
+                let mut rest = compact.as_str();
+                while let Some(at) = rest.find("(xy ") {
+                    rest = &rest[at..];
+                    if let Some(point) = pair_after(rest, "(xy ") {
+                        points.push(point);
+                    }
+                    rest = &rest[4..];
+                }
+                points
+            };
+            if points.len() >= 3 {
+                windows.push(MaskWindow { front, points });
+            }
+        }
+    }
+    windows
+}
+
+/// The length of the balanced s-expression at the start of `text`.
+fn balanced_len(text: &str) -> Option<usize> {
+    let mut depth = 0usize;
+    let mut quoted = false;
+    for (index, byte) in text.bytes().enumerate() {
+        match byte {
+            b'"' => quoted = !quoted,
+            b'(' if !quoted => depth += 1,
+            b')' if !quoted => {
+                depth = depth.checked_sub(1)?;
+                if depth == 0 {
+                    return Some(index + 1);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// The two numbers after `key` in `text`, as in `(start -0.99 -0.94)`.
+fn pair_after(text: &str, key: &str) -> Option<(f64, f64)> {
+    let rest = &text[text.find(key)? + key.len()..];
+    let mut numbers = rest
+        .split(|c: char| c.is_whitespace() || c == ')')
+        .filter(|token| !token.is_empty())
+        .map(str::parse::<f64>);
+    Some((numbers.next()?.ok()?, numbers.next()?.ok()?))
+}
+
+/// A rule area that refuses only pour, over one mask window. Tracks, vias and
+/// pads stay allowed: the window's own pads take their traces through it.
+fn build_pour_keepout(window: &PlacedWindow, project: &Uuid, name: &str, uuid_key: &str) -> Sexp {
+    let zone_uuid = derive_entity_uuid(project, "keepout-zone", uuid_key);
+    let points = window
+        .points
+        .iter()
+        .map(|&(x, y)| Sexp::list("xy", vec![num(x), num(y)]))
+        .collect();
+    Sexp::list(
+        "zone",
+        vec![
+            Sexp::list("net", vec![Sexp::atom("0")]),
+            str_pair("net_name", ""),
+            Sexp::list("layers", vec![Sexp::str(window.layer)]),
+            str_pair("uuid", zone_uuid.to_string()),
+            str_pair("name", name.to_string()),
+            Sexp::list("hatch", vec![Sexp::atom("edge"), num(0.5)]),
+            Sexp::list(
+                "keepout",
+                vec![
+                    Sexp::list("tracks", vec![Sexp::atom("allowed")]),
+                    Sexp::list("vias", vec![Sexp::atom("allowed")]),
+                    Sexp::list("pads", vec![Sexp::atom("allowed")]),
+                    Sexp::list("copperpour", vec![Sexp::atom("not_allowed")]),
+                    Sexp::list("footprints", vec![Sexp::atom("allowed")]),
+                ],
+            ),
+            Sexp::list("polygon", vec![Sexp::list("pts", points)]),
+        ],
+    )
+}
+
 /// A corridor keepout as a named rule area: the same round zone as
 /// [`build_round_keepout`], but with tracks, vias, pads and footprints left
 /// `allowed`. KiCad's keepout restrictions are net-blind — `(tracks
@@ -2888,10 +3090,7 @@ struct DeclaredGroup {
     nets: Vec<String>,
 }
 
-pub(crate) fn declared_pair_geometry(
-    board: &Board,
-    class: &synth_ir::NetClass,
-) -> Option<(f64, f64)> {
+pub fn declared_pair_geometry(board: &Board, class: &synth_ir::NetClass) -> Option<(f64, f64)> {
     let min_gap = synth_drc::ManufacturerProfile::jlc_standard().min_copper_clearance_nm;
     let (width, gap) = board.netclass_pair_geometry(&class.name, synth_ir::Length(min_gap))?;
     Some((width.to_mm(), gap.to_mm()))
@@ -2944,7 +3143,7 @@ pub(crate) fn declared_trace_width_mm(class: &synth_ir::NetClass, board: &Board)
 /// written to both the project file and the board at the generic default
 /// width, so the copy KiCad enforces disagreed with the stackup the target was
 /// declared against.
-pub(crate) fn class_width_mm(board: &Board, class: &synth_ir::NetClass) -> Option<f64> {
+pub fn class_width_mm(board: &Board, class: &synth_ir::NetClass) -> Option<f64> {
     if let Some(width) = class.trace_width {
         return Some(width.to_mm());
     }
@@ -3692,6 +3891,7 @@ fn build_footprint_instance(
             body
         };
         let body = add_footprint_angle_to_pads(&body, pad_angle);
+        let body = place_footprint_zones(&body, (x, y), instance_angle);
         let body_with_nets = inject_pad_nets(&body, component.id, pad_net_lookup);
         let body_with_nets = if component.dnp {
             mark_footprint_dnp(&body_with_nets)
@@ -4457,6 +4657,50 @@ fn mirror_text_item(item: &str) -> String {
 /// footprint turned by `angle_deg` needs the same turn on each pad. A pad
 /// with no angle gets one; the result stays in `0..360`. The pad's own `at`
 /// is the first one after its head, before any primitive.
+/// A footprint's zones (an antenna keep-out, a no-copper area) are written in
+/// board coordinates in a `.kicad_pcb`, unlike its lines and pads, which are
+/// relative to the footprint; the library file holds them relative to the
+/// footprint's origin. Copied unchanged, an ESP32 module's antenna keep-out
+/// landed at the board's origin, off the board, and kept nothing out of the
+/// copper under the antenna. Every zone point is turned by the footprint's
+/// orientation and moved to its position, as KiCad places a footprint.
+pub(crate) fn place_footprint_zones(body: &str, at_mm: (f64, f64), angle_deg: f64) -> String {
+    let (sin, cos) = angle_deg.to_radians().sin_cos();
+    let mut out = String::with_capacity(body.len() + 64);
+    let mut pos = 0;
+    while let Some(rel) = body[pos..].find("(zone") {
+        let zone_start = pos + rel;
+        let Some(zone_end) = balanced_close(body, zone_start) else {
+            break;
+        };
+        out.push_str(&body[pos..zone_start]);
+        let zone = &body[zone_start..zone_end];
+        let mut cursor = 0;
+        while let Some(rel) = zone[cursor..].find("(xy ") {
+            let xy_start = cursor + rel;
+            let args_start = xy_start + "(xy ".len();
+            let args_end = args_start + zone[args_start..].find(')').unwrap_or(0);
+            let words: Vec<f64> = zone[args_start..args_end]
+                .split_whitespace()
+                .filter_map(|word| word.parse().ok())
+                .collect();
+            out.push_str(&zone[cursor..args_start]);
+            if let [lx, ly] = words[..] {
+                let bx = at_mm.0 + lx * cos + ly * sin;
+                let by = at_mm.1 - lx * sin + ly * cos;
+                let _ = write!(out, "{} {}", format_angle(bx), format_angle(by));
+            } else {
+                out.push_str(&zone[args_start..args_end]);
+            }
+            cursor = args_end;
+        }
+        out.push_str(&zone[cursor..]);
+        pos = zone_end;
+    }
+    out.push_str(&body[pos..]);
+    out
+}
+
 pub(crate) fn add_footprint_angle_to_pads(body: &str, angle_deg: f64) -> String {
     if angle_deg == 0.0 {
         return body.to_string();
@@ -4733,6 +4977,59 @@ mod tests {
                 (x, y)
             })
             .collect()
+    }
+
+    /// A footprint's mask window (a U.FL's centre) bares the copper under it,
+    /// so pour keeps out of it by the mask margin; tracks still reach its pads.
+    #[test]
+    fn pour_keeps_out_of_a_footprint_mask_window() {
+        let body = "(attr smd)\n\t(fp_rect\n\t\t(start -0.99 -0.94)\n\t\t(end 1.1 0.94)\n\t\t(stroke\n\t\t\t(width 0)\n\t\t\t(type solid)\n\t\t)\n\t\t(fill yes)\n\t\t(layer \"F.Mask\")\n\t)\n\t(fp_rect (start -3 -3) (end 3 3) (stroke (width 0.05) (type solid)) (fill no) (layer \"F.CrtYd\"))\n\t(fp_rect (start -2 -2) (end 2 2) (stroke (width 0.1) (type solid)) (fill no) (layer \"F.Mask\"))";
+        let windows = mask_windows(body);
+        assert_eq!(
+            windows.len(),
+            1,
+            "only the filled mask shape is a window: {windows:?}"
+        );
+        let mut placement = ComponentPlacement {
+            id: ComponentId(0),
+            center: Point { x_nm: 0, y_nm: 0 },
+            rotation: Rotation::OneEighty,
+            layer: Layer::Top,
+        };
+        // The failing NB-IoT gateway board had J3 at (97.55, 46.75), 180°.
+        let origin = Point {
+            x_nm: mm_to_nm(97.55),
+            y_nm: mm_to_nm(46.75),
+        };
+        let placed = windows[0].placed(origin, &placement);
+        assert_eq!(placed.layer, "F.Cu");
+        let round = |v: f64| (v * 100.0).round() / 100.0;
+        let xs: Vec<f64> = placed.points.iter().map(|p| round(p.0)).collect();
+        let ys: Vec<f64> = placed.points.iter().map(|p| round(p.1)).collect();
+        assert_eq!(
+            (
+                xs.iter().copied().fold(f64::MAX, f64::min),
+                xs.iter().copied().fold(f64::MIN, f64::max)
+            ),
+            (96.25, 98.74)
+        );
+        assert_eq!(
+            (
+                ys.iter().copied().fold(f64::MAX, f64::min),
+                ys.iter().copied().fold(f64::MIN, f64::max)
+            ),
+            (45.61, 47.89)
+        );
+        // On the back, a front window opens on B.Cu.
+        placement.layer = Layer::Bottom;
+        assert_eq!(windows[0].placed(origin, &placement).layer, "B.Cu");
+        let zone =
+            build_pour_keepout(&placed, &Uuid::nil(), "J3 mask window", "k").to_string_pretty();
+        assert!(zone.contains("(copperpour not_allowed)"), "{zone}");
+        assert!(
+            zone.contains("(tracks allowed)") && zone.contains("(pads allowed)"),
+            "{zone}"
+        );
     }
 
     /// Under a screw head no copper may run: a rule area on every copper layer
@@ -5054,6 +5351,8 @@ mod tests {
                     capabilities: vec![],
                     required: true,
                     footprint_only: false,
+                    internal_pull: None,
+                    joins: None,
                     unit: None,
                     voltage_max_v: None,
                     voltage_min_v: None,
@@ -5069,6 +5368,8 @@ mod tests {
                     capabilities: vec![],
                     required: true,
                     footprint_only: false,
+                    internal_pull: None,
+                    joins: None,
                     unit: None,
                     voltage_max_v: None,
                     voltage_min_v: None,
@@ -5126,6 +5427,25 @@ mod tests {
     /// the body verbatim made every instance of a part share them. KiCad
     /// keys board items by UUID, so its DRC attributed silk/pad collisions
     /// to the wrong footprint. Each instance must get its own ids.
+    #[test]
+    fn a_footprint_zone_is_moved_and_turned_with_its_footprint() {
+        let body = "(fp_line (start -24 -30.74) (end 24 -30.74) (layer \"F.CrtYd\")) \
+            (zone (net 0) (net_name \"\") (layers \"F.Cu\") (keepout (copperpour not_allowed)) \
+            (polygon (pts (xy -24 -9.8) (xy 24 -9.8) (xy 24 -30.74))))";
+
+        let placed = place_footprint_zones(body, (52.75, 59.99), 0.0);
+        assert!(
+            placed.contains("(xy 28.75 50.19) (xy 76.75 50.19) (xy 76.75 29.25)"),
+            "{placed}"
+        );
+        // The footprint's own lines stay relative to it.
+        assert!(placed.contains("(start -24 -30.74)"), "{placed}");
+
+        // A quarter turn: KiCad turns (1, 0) to (0, -1) in its y-down frame.
+        let turned = place_footprint_zones("(zone (polygon (pts (xy 1 0))))", (10.0, 20.0), 90.0);
+        assert!(turned.contains("(xy 10 19)"), "{turned}");
+    }
+
     #[test]
     fn inlined_body_blocks_carry_unique_deterministic_uuids() {
         let body = "(property \"Datasheet\" \"\" (at 0 0 0) (layer \"F.Fab\") (hide yes) (effects (font (size 1.27 1.27)))) (pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (uuid \"11111111-1111-5111-8111-111111111111\")) (fp_line (start 0 0) (end 1 1) (stroke (width 0.1)) (layer \"F.SilkS\")) (fp_text user \"REF\" (at 0 0) (layer \"F.SilkS\") (effects (font (size 1 1))) (point (at 0 0) (size 1) (layer \"F.SilkS\")))";
@@ -5945,6 +6265,7 @@ mod tests {
             modules: vec![],
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: Span::new(0, 0),
         };
         let net_table = vec![
@@ -6087,6 +6408,7 @@ mod tests {
             modules: vec![],
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: Span::new(0, 0),
         };
         let net_table = vec![(1_u32, "+3V3".to_string()), (2_u32, "SIG".to_string())];
@@ -6146,6 +6468,7 @@ mod tests {
             modules: vec![],
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: Span::new(0, 0),
         }
     }
@@ -6198,6 +6521,9 @@ mod tests {
                     mating_plane_offset_mm: None,
                     mating_overhang_mm: None,
                     mating_seat_mm: None,
+                    edge_mount: false,
+                    antenna_face: None,
+                    antenna_plane_offset_mm: None,
                     label_side: None,
                     label_hidden: None,
                     mount,
@@ -6586,6 +6912,7 @@ mod tests {
             modules: vec![],
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: Span::new(0, 0),
         };
         let placement = Placement {
@@ -6643,6 +6970,7 @@ mod tests {
             modules: vec![],
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: Span::new(0, 0),
         };
         let placement = Placement {
@@ -6719,6 +7047,9 @@ mod tests {
             mating_plane_offset_mm: None,
             mating_overhang_mm: None,
             mating_seat_mm: None,
+            edge_mount: false,
+            antenna_face: None,
+            antenna_plane_offset_mm: None,
             label_side: None,
             label_hidden: None,
             mount: None,

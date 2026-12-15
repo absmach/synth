@@ -41,11 +41,12 @@ board "i2c_sensor_node" {
   layers 2
   manufacturer "jlcpcb"
   revision "A"
+  company "Synth QualiBoard"
 
   // ---- net classes (widths from current, see design notes) ------------------
-  netclass "PWR"  { trace_width 0.5mm clearance 0.2mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow color "#d55e00" }
-  netclass "V33"  { trace_width 0.4mm clearance 0.2mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow color "#e69f00" }
-  netclass "GNDC" { trace_width 0.4mm clearance 0.2mm via_diameter 0.6mm via_drill 0.2mm color "#000000" }
+  netclass "PWR"  { trace_width 0.5mm clearance 0.2mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow current 1A voltage 5v color "#d55e00" }
+  netclass "V33"  { trace_width 0.4mm clearance 0.2mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow current 0.5A voltage 3.3v color "#e69f00" }
+  netclass "GNDC" { trace_width 0.4mm clearance 0.2mm via_diameter 0.6mm via_drill 0.2mm current 1A color "#000000" }
   netclass "SIG"  { trace_width 0.25mm clearance 0.2mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow color "#0072b2" }
   netclass "Default" { via_diameter 0.6mm via_drill 0.2mm }
 
@@ -84,14 +85,14 @@ board "i2c_sensor_node" {
   // ---- C: MCU, reset, boot and SWD ------------------------------------------
   group "STM32G030 MCU" color "#0072b2" {
     component U2: mcu "stm32g030f6p6" value "STM32G030F6P6"
-    component C6: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U2" priority: hard } }
-    component C7: capacitor "c_generic_0603" value "4.7uF" { placement_hint { near: "U2" priority: hard } }
+    component C6: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V" { placement_hint { near: "U2" priority: hard } }
+    component C7: capacitor "c_generic_0603" value "4.7uF" dielectric "X7R" voltage "16V" { placement_hint { near: "U2" priority: hard } }
     component R3: resistor  "r_generic_0603" value "10k" { placement_hint { near: "U2" priority: soft } }
-    component C8: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U2" priority: soft } }
+    component C8: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V" { placement_hint { near: "U2" priority: soft } }
     component SW1: switch   "spst_tactile" value "RESET" { placement_hint { near: "U2.nrst" priority: hard } }
     component J4: connector "header_1x5" value "SWD" { placement_hint { edge: bottom priority: hard } }
-    component R13: resistor "r_generic_0603" value "100" { placement_hint { near: "J4" priority: soft } }
-    component R14: resistor "r_generic_0603" value "100" { placement_hint { near: "J4" priority: soft } }
+    component R13: resistor "r_generic_0603" value "100" tolerance "5%" { placement_hint { near: "J4" priority: soft } }
+    component R14: resistor "r_generic_0603" value "100" tolerance "5%" { placement_hint { near: "J4" priority: soft } }
     component D8: diode "d_zener_3v3" value "3.3V zener" { placement_hint { near: "J4" priority: soft } }
     component D9: diode "d_zener_3v3" value "3.3V zener" { placement_hint { near: "J4" priority: soft } }
     component D19: diode "d_zener_3v3" value "3.3V zener" { placement_hint { near: "J4" priority: soft } }
@@ -107,9 +108,9 @@ board "i2c_sensor_node" {
   group "I2C SENSING" color "#0f766e" {
     component U3: sensor "bme680_lga8" value "BME680"
     component U5: memory "24lc256_soic8" value "24LC256-I/SN"
-    component C10: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U3" priority: hard } }
-    component C11: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U3" priority: hard } }
-    component C12: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U5" priority: hard } }
+    component C10: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V" { placement_hint { near: "U3" priority: hard } }
+    component C11: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V" { placement_hint { near: "U3" priority: hard } }
+    component C12: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V" { placement_hint { near: "U5" priority: hard } }
     component R9:  resistor  "r_generic_0603" value "4.7k" { placement_hint { near: "U5" priority: soft } }
     component R10: resistor  "r_generic_0603" value "4.7k" { placement_hint { near: "U5" priority: soft } }
     notes "" {
@@ -121,8 +122,8 @@ board "i2c_sensor_node" {
 
   // ---- F: UART break-out ----------------------------------------------------
   group "UART BREAKOUT" color "#9333ea" {
-    component J3: connector "jst_ph_4pin" value "JST S4B-PH-K-S" { placement_hint { edge: left priority: hard } }    component R11: resistor "r_generic_0603" value "330" { placement_hint { near: "J3" priority: soft } }
-    component R12: resistor "r_generic_0603" value "1k" { placement_hint { near: "J3" priority: soft } }
+    component J3: connector "jst_ph_4pin" value "JST S4B-PH-K-S" { placement_hint { edge: left priority: hard } }    component R11: resistor "r_generic_0603" value "330" tolerance "5%" { placement_hint { near: "J3" priority: soft } }
+    component R12: resistor "r_generic_0603" value "1k" tolerance "5%" { placement_hint { near: "J3" priority: soft } }
     component D7: diode "d_zener_3v3" value "3.3V zener" { placement_hint { near: "R11" priority: soft } }
     component D24: diode "d_zener_3v3" value "3.3V zener" { placement_hint { near: "R12" priority: soft } }
     notes "" {
@@ -136,14 +137,14 @@ board "i2c_sensor_node" {
   // ---- G: GPIO header and 3V3_REF output ------------------------------------
   group "GPIO HEADER" color "#a16207" {
     component J5: connector "header_1x12" value "GPIO" { placement_hint { edge: top priority: hard } }
-    component R15: resistor "r_generic_0603" value "330" { placement_hint { near: "J5" priority: soft } }
-    component R16: resistor "r_generic_0603" value "330" { placement_hint { near: "J5" priority: soft } }
-    component R17: resistor "r_generic_0603" value "330" { placement_hint { near: "J5" priority: soft } }
-    component R18: resistor "r_generic_0603" value "330" { placement_hint { near: "J5" priority: soft } }
-    component R19: resistor "r_generic_0603" value "330" { placement_hint { near: "J5" priority: soft } }
-    component R20: resistor "r_generic_0603" value "330" { placement_hint { near: "J5" priority: soft } }
-    component R21: resistor "r_generic_0603" value "330" { placement_hint { near: "J5" priority: soft } }
-    component R22: resistor "r_generic_0603" value "330" { placement_hint { near: "J5" priority: soft } }
+    component R15: resistor "r_generic_0603" value "330" tolerance "5%" { placement_hint { near: "J5" priority: soft } }
+    component R16: resistor "r_generic_0603" value "330" tolerance "5%" { placement_hint { near: "J5" priority: soft } }
+    component R17: resistor "r_generic_0603" value "330" tolerance "5%" { placement_hint { near: "J5" priority: soft } }
+    component R18: resistor "r_generic_0603" value "330" tolerance "5%" { placement_hint { near: "J5" priority: soft } }
+    component R19: resistor "r_generic_0603" value "330" tolerance "5%" { placement_hint { near: "J5" priority: soft } }
+    component R20: resistor "r_generic_0603" value "330" tolerance "5%" { placement_hint { near: "J5" priority: soft } }
+    component R21: resistor "r_generic_0603" value "330" tolerance "5%" { placement_hint { near: "J5" priority: soft } }
+    component R22: resistor "r_generic_0603" value "330" tolerance "5%" { placement_hint { near: "J5" priority: soft } }
     component D10: diode "d_zener_3v3" value "3.3V zener" { placement_hint { near: "R15" priority: soft } }
     component D20: diode "d_zener_3v3" value "3.3V zener" { placement_hint { near: "R16" priority: soft } }
     component D11: diode "d_zener_3v3" value "3.3V zener" { placement_hint { near: "R17" priority: soft } }
@@ -153,7 +154,7 @@ board "i2c_sensor_node" {
     component D13: diode "d_zener_3v3" value "3.3V zener" { placement_hint { near: "R21" priority: soft } }
     component D23: diode "d_zener_3v3" value "3.3V zener" { placement_hint { near: "R22" priority: soft } }
     component D14: diode "d_schottky" value "1N5819" { placement_hint { near: "J5" priority: soft } }
-    component R23: resistor "r_generic_0805" value "100" { placement_hint { near: "D14" priority: soft } }
+    component R23: resistor "r_generic_0805" value "100" tolerance "5%" { placement_hint { near: "D14" priority: soft } }
     notes "" {
       "J5: 1 3V3_REF, 2 GND, 3 PA0, 4 PA1, 5 PA4, 6 GND, 7 PA5, 8 PA6, 9 PA7,"
       "10 GND, 11 PB0, 12 PB9."

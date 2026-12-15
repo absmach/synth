@@ -1795,6 +1795,21 @@ pub(crate) fn manufacturer_profile(board: &Board) -> synth_drc::ManufacturerProf
 /// `kicad-cli` does not read them from the project file. An NPTH hole is an
 /// edge to KiCad, so it gets its own rule at the hole-to-copper figure; KiCad
 /// applies the last matching rule, so it comes after the general one.
+/// The net classes the export writes to the KiCad project, as KiCad's
+/// `net_settings.classes` JSON: each class's track width, clearance, via and
+/// diff-pair geometry. KiCad's DRC enforces exactly these, so a layout pack
+/// states them from here rather than recomputing them.
+#[must_use]
+pub fn kicad_net_classes(board: &Board) -> serde_json::Value {
+    build_net_settings(board, std::iter::empty())["classes"].clone()
+}
+
+/// The custom design rules the export writes to the board's `.kicad_dru`.
+#[must_use]
+pub fn kicad_design_rules(board: &Board) -> String {
+    design_rules(&manufacturer_profile(board), board)
+}
+
 fn design_rules(profile: &synth_drc::ManufacturerProfile, board: &Board) -> String {
     use std::fmt::Write as _;
     let edge = synth_geometry::nm_to_mm(profile.min_copper_to_edge_nm);

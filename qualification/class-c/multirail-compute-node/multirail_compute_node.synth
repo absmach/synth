@@ -2,6 +2,8 @@
 board "multirail_compute_node" {
   layers 4
   outline 47mm x 47mm reason "the prompt fixes about 47 x 47 mm, so the size is not placement-derived"
+  revision "A"
+  company "Synth QualiBoard"
   // Via-in-pad is needed only for the exposed pad of U1 (the LMR33640 HSOP thermal pad): its thermal vias sit inside the pad and are resin-filled and capped so solder does not wick through them.
   manufacturer "jlc-filled-via"
   requires via_in_pad
@@ -38,12 +40,12 @@ board "multirail_compute_node" {
     component F2: fuse "polyfuse_1r1a" { placement_hint { near: "J1" priority: hard } }
     component D3: diode "ptvs6v0s1ur" { placement_hint { near: "J1" priority: hard } }
     component D4: diode "ss36" { placement_hint { near: "D3" priority: hard } }
-    component R11: resistor "r_generic_0603" value "5.1k" { placement_hint { near: "J1" priority: hard } }
-    component R12: resistor "r_generic_0603" value "5.1k" { placement_hint { near: "J1" priority: hard } }
+    component R11: resistor "r_generic_0603" value "5.1k" tolerance "5%" { placement_hint { near: "J1" priority: hard } }
+    component R12: resistor "r_generic_0603" value "5.1k" tolerance "5%" { placement_hint { near: "J1" priority: hard } }
     component D5: diode "tpd4e05u06" { placement_hint { near: "J1" priority: hard } }
     component D11: diode "d_tvs_5v" { placement_hint { near: "R11" priority: hard } }
     component D12: diode "d_tvs_5v" { placement_hint { near: "R12" priority: hard } }
-    component C30: capacitor "c_generic_0805" value "10uF" { placement_hint { near: "J1" priority: hard } }
+    component C30: capacitor "c_generic_0805" value "10uF" dielectric "X7R" voltage "25V" { placement_hint { near: "J1" priority: hard } }
     notes "" {
       "DC input 5-12 V: PTC F1, SS36 D2 reverse block, then TVS D1 (SMAJ15A, 15 V standoff, 24.4 V clamp) on the VIN side of D2. D1 sits after D2, so a reversed supply at J2 is blocked by D2 before it reaches D1 and never forward-biases the unidirectional TVS; F1 then sees the reversed supply only as D2 reverse leakage. D3 on VBUS is unidirectional because the USB-C receptacle is keyed."
       "USB VBUS: PTC F2, TVS D3, SS36 D4 ORs VBUS into VIN. F1 is a Bourns MF-MSMF110/33X, 33 V, so it can interrupt and hold a 15 to 24 V adapter fault that D1 clamps at 24.4 V. VBUS inrush: C30 10 uF plus C1, C2 and C3 behind D4 is about 30 uF, above the 10 uF of USB 2.0 7.2.4.1; the charge at 5 V is about 150 uC, accepted for this qualification board and not limited by a soft-start switch."
@@ -54,16 +56,16 @@ board "multirail_compute_node" {
   group "BUCK 3V6" color "#cc0000" {
     component U1: regulator "lmr33640" { escape { off } }
     component L1: inductor "l_bourns_srn6045ta_6r8m" { placement_hint { near: "U1" priority: hard } }
-    component C1: capacitor "c_generic_1206" value "10uF" { placement_hint { near: "U1" priority: hard } }
-    component C2: capacitor "c_generic_1206" value "10uF" { placement_hint { near: "U1" priority: hard } }
-    component C3: capacitor "c_generic_0603" value "220nF 50V" { placement_hint { near: "U1" priority: hard } }
-    component C4: capacitor "c_generic_0805" value "22uF" { placement_hint { near: "L1" priority: hard } }
-    component C5: capacitor "c_generic_0805" value "22uF" { placement_hint { near: "L1" priority: hard } }
-    component C6: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U1.boot" priority: hard } }
-    component C7: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U1.vcc" priority: hard } }
-    component R1: resistor "r_generic_0603" value "10k" { placement_hint { near: "U1" priority: hard } }
-    component R2: resistor "r_generic_0603" value "10k" { placement_hint { near: "U1.fb" priority: hard } }
-    component R3: resistor "r_generic_0603" value "3.83k" { placement_hint { near: "R2" priority: hard } }
+    component C1: capacitor "c_generic_1206" value "10uF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1" priority: hard } }
+    component C2: capacitor "c_generic_1206" value "10uF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1" priority: hard } }
+    component C3: capacitor "c_generic_0603" value "220nF 50V" dielectric "X7R" voltage "50V" { placement_hint { near: "U1" priority: hard } }
+    component C4: capacitor "c_generic_0805" value "22uF" dielectric "X7R" voltage "25V" { placement_hint { near: "L1" priority: hard } }
+    component C5: capacitor "c_generic_0805" value "22uF" dielectric "X7R" voltage "25V" { placement_hint { near: "L1" priority: hard } }
+    component C6: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.boot" priority: hard } }
+    component C7: capacitor "c_generic_0603" value "1uF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vcc" priority: hard } }
+    component R1: resistor "r_generic_0603" value "10k" tolerance "5%" { placement_hint { near: "U1" priority: hard } }
+    component R2: resistor "r_generic_0603" value "10k" tolerance "5%" { placement_hint { near: "U1.fb" priority: hard } }
+    component R3: resistor "r_generic_0603" value "3.83k" tolerance "5%" { placement_hint { near: "R2" priority: hard } }
     notes "" {
       "LMR33640 VFB 1.0 V: Vout = 1.0 x (1 + 10k / 3.83k) = 3.611 V."
       "Internal compensation: no external network. L1 6.8 uH, ripple 0.93 A at 12 V in."
@@ -73,20 +75,20 @@ board "multirail_compute_node" {
   // ---- Linear rails and sequencing --------------------------------------
   group "LDO RAILS" color "#0a7d4a" {
     component U2: regulator "lp5907_3v3"
-    component C8: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U2.vin" priority: hard } }
-    component C9: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U2.vout" priority: hard } }
+    component C8: capacitor "c_generic_0603" value "1uF" dielectric "X7R" voltage "25V" { placement_hint { near: "U2.vin" priority: hard } }
+    component C9: capacitor "c_generic_0603" value "1uF" dielectric "X7R" voltage "25V" { placement_hint { near: "U2.vout" priority: hard } }
     component U3: regulator "ap2112k_1v8" { placement_hint { near: "U5" priority: hard } }
-    component C10: capacitor "c_generic_0805" value "10uF" { placement_hint { near: "U3.vin" priority: hard } }
-    component C11: capacitor "c_generic_0805" value "10uF" { placement_hint { near: "U3.vout" priority: hard } }
+    component C10: capacitor "c_generic_0805" value "10uF" dielectric "X7R" voltage "25V" { placement_hint { near: "U3.vin" priority: hard } }
+    component C11: capacitor "c_generic_0805" value "10uF" dielectric "X7R" voltage "25V" { placement_hint { near: "U3.vout" priority: hard } }
     component U5: regulator "tps22918_sot23_6"
-    component C12: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U5.vin" priority: hard } }
-    component C13: capacitor "c_generic_0603" value "1nF" { placement_hint { near: "U5.ct" priority: hard } }
-    component R16: resistor "r_generic_0603" value "100k" { placement_hint { near: "U5.on" priority: hard } }
-    component C17: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U5.on" priority: hard } }
-    component C14: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U5.vout" priority: hard } }
+    component C12: capacitor "c_generic_0603" value "1uF" dielectric "X7R" voltage "25V" { placement_hint { near: "U5.vin" priority: hard } }
+    component C13: capacitor "c_generic_0603" value "1nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U5.ct" priority: hard } }
+    component R16: resistor "r_generic_0603" value "100k" tolerance "5%" { placement_hint { near: "U5.on" priority: hard } }
+    component C17: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U5.on" priority: hard } }
+    component C14: capacitor "c_generic_0603" value "1uF" dielectric "X7R" voltage "25V" { placement_hint { near: "U5.vout" priority: hard } }
     component U4: regulator "tlv70012_ddc" { placement_hint { near: "U3" priority: hard } }
-    component C15: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U4.vout" priority: hard } }
-    component C16: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U4.vin" priority: hard } }
+    component C15: capacitor "c_generic_0603" value "1uF" dielectric "X7R" voltage "25V" { placement_hint { near: "U4.vout" priority: hard } }
+    component C16: capacitor "c_generic_0603" value "1uF" dielectric "X7R" voltage "25V" { placement_hint { near: "U4.vin" priority: hard } }
     notes "" {
       "3V3 LP5907 from 3V6; 1V8 AP2112K-1.8, which needs no minimum load; 1V2 TLV70012."
       "Sequence: 3V3 up, R16/C17 delay ~10 ms, TPS22918 passes 3V6 to the 1V8 LDO, 1V8 enables the 1V2 LDO."
@@ -96,29 +98,29 @@ board "multirail_compute_node" {
   // ---- Processor, memory, clock, debug ----------------------------------
   group "COMPUTE CORE" color "#0072b2" {
     component U6: mcu "stm32f103c8" { escape { off } }
-    component C20: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U6" priority: hard } }
-    component C21: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U6" priority: hard } }
-    component C22: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U6" priority: hard } }
-    component C23: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U6" priority: hard } }
-    component C24: capacitor "c_generic_0603" value "10nF" { placement_hint { near: "U6" priority: hard } }
-    component C31: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U6" priority: hard } }
-    component C25: capacitor "c_generic_0805" value "4.7uF" { placement_hint { near: "U6" priority: hard } }
+    component C20: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U6" priority: hard } }
+    component C21: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U6" priority: hard } }
+    component C22: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U6" priority: hard } }
+    component C23: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U6" priority: hard } }
+    component C24: capacitor "c_generic_0603" value "10nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U6" priority: hard } }
+    component C31: capacitor "c_generic_0603" value "1uF" dielectric "X7R" voltage "25V" { placement_hint { near: "U6" priority: hard } }
+    component C25: capacitor "c_generic_0805" value "4.7uF" dielectric "X7R" voltage "25V" { placement_hint { near: "U6" priority: hard } }
     component Y1: crystal "xtal_8mhz_3225_jyje_4p" { placement_hint { near: "U6" priority: hard } }
-    component C26: capacitor "c_generic_0603" value "10pF" { placement_hint { near: "Y1" priority: hard } }
-    component C27: capacitor "c_generic_0603" value "10pF" { placement_hint { near: "Y1" priority: hard } }
-    component R9: resistor "r_generic_0603" value "10k" { placement_hint { near: "U6" priority: hard } }
-    component R10: resistor "r_generic_0603" value "10k" { placement_hint { near: "U6" priority: hard } }
-    component R13: resistor "r_generic_0603" value "1.5k" { placement_hint { near: "U6.pa12" priority: hard } }
-    component R18: resistor "r_generic_0603" value "10k" { placement_hint { near: "U6" priority: soft } }
-    component R19: resistor "r_generic_0603" value "20k" { placement_hint { near: "R18" priority: hard } }
-    component C28: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U6" priority: hard } }
+    component C26: capacitor "c_generic_0603" value "10pF" dielectric "C0G" voltage "50V" { placement_hint { near: "Y1" priority: hard } }
+    component C27: capacitor "c_generic_0603" value "10pF" dielectric "C0G" voltage "50V" { placement_hint { near: "Y1" priority: hard } }
+    component R9: resistor "r_generic_0603" value "10k" tolerance "5%" { placement_hint { near: "U6" priority: hard } }
+    component R10: resistor "r_generic_0603" value "10k" tolerance "5%" { placement_hint { near: "U6" priority: hard } }
+    component R13: resistor "r_generic_0603" value "1.5k" tolerance "5%" { placement_hint { near: "U6.pa12" priority: hard } }
+    component R18: resistor "r_generic_0603" value "10k" tolerance "5%" { placement_hint { near: "U6" priority: soft } }
+    component R19: resistor "r_generic_0603" value "20k" tolerance "5%" { placement_hint { near: "R18" priority: hard } }
+    component C28: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U6" priority: hard } }
     component SW1: switch "spst_tactile" { placement_hint { near: "U6" priority: hard } }
     component J3: connector "header_1x5" { placement_hint { near: "U6" priority: soft } }
     component U7: memory "w25q128jvsiq_208mil" { escape { off } placement_hint { near: "U6" priority: hard } }
-    component C29: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U7.vcc" priority: hard } }
-    component R14: resistor "r_generic_0603" value "10k" { placement_hint { near: "U7" priority: hard } }
-    component R15: resistor "r_generic_0603" value "10k" { placement_hint { near: "U7" priority: hard } }
-    component R17: resistor "r_generic_0603" value "10k" { placement_hint { near: "U7" priority: hard } }
+    component C29: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U7.vcc" priority: hard } }
+    component R14: resistor "r_generic_0603" value "10k" tolerance "5%" { placement_hint { near: "U7" priority: hard } }
+    component R15: resistor "r_generic_0603" value "10k" tolerance "5%" { placement_hint { near: "U7" priority: hard } }
+    component R17: resistor "r_generic_0603" value "10k" tolerance "5%" { placement_hint { near: "U7" priority: hard } }
     notes "" {
       "STM32F103C8 needs 3.3 V only; 8 MHz crystal for USB; SWD on J3. USB D+ pull-up: R13 1.5 k goes to PA8 (USB_PU), not to 3V3, so D+ is released while the board runs from J2; firmware drives PA8 high only while VBUS_SENSE is high. VBUS_SENSE: R18 10 k from VBUS and R19 20 k to GND divide 5 V to 3.33 V on PB12 (5.25 V gives 3.5 V, inside the 3.6 V limit)."
     }
@@ -127,13 +129,13 @@ board "multirail_compute_node" {
   // ---- Indicators, headers, test points, hardware ------------------------
   group "IO AND TEST" color "#7a3e9d" {
     component D7: diode "led_red_0603"
-    component R5: resistor "r_generic_0603" value "680" { placement_hint { near: "D7" priority: hard } }
+    component R5: resistor "r_generic_0603" value "680" tolerance "5%" { placement_hint { near: "D7" priority: hard } }
     component D8: diode "ltst_c190kgkt"
-    component R6: resistor "r_generic_0603" value "470" { placement_hint { near: "D8" priority: hard } }
+    component R6: resistor "r_generic_0603" value "470" tolerance "5%" { placement_hint { near: "D8" priority: hard } }
     component D9: diode "led_amber_0603"
-    component R7: resistor "r_generic_0603" value "470" { placement_hint { near: "D9" priority: hard } }
+    component R7: resistor "r_generic_0603" value "470" tolerance "5%" { placement_hint { near: "D9" priority: hard } }
     component D10: diode "led_amber_0603"
-    component R8: resistor "r_generic_0603" value "470" { placement_hint { near: "D10" priority: hard } }
+    component R8: resistor "r_generic_0603" value "470" tolerance "5%" { placement_hint { near: "D10" priority: hard } }
     component J4: connector "header_1x8"
     component TP1: testpoint "testpoint_pad_1_5" { placement_hint { near: "C1" priority: hard } }
     component TP2: testpoint "testpoint_pad_1_5" { placement_hint { near: "C4" priority: hard } }
