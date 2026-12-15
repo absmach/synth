@@ -265,7 +265,10 @@ fn assess_system(
                         })
                         .map(|c| c.refdes.clone())
                         .collect();
-                    let unresolved = board.components.iter().any(|c| !c.dnp && c.part.is_none());
+                    let unresolved = board
+                        .components
+                        .iter()
+                        .any(|c| !c.dnp && c.kind == *kind && c.part.is_none());
                     let status = if matches.len() >= *count as usize && *count > 0 {
                         "satisfied"
                     } else if unresolved {

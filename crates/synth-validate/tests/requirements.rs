@@ -395,3 +395,28 @@ fn parts_too_dense_for_a_limit_fail_before_placement_and_only_warn_for_a_target(
     assert_eq!(line(&report, "size").status, Status::Unverified);
     assert_eq!(codes(&diagnostics), ["W-SYNTH-REQ-007"]);
 }
+
+#[test]
+fn only_unresolved_fitted_components_of_the_requested_kind_make_devices_unknown() {
+    let (board, diagnostics) = lower(
+        r#"layers 2
+           requirements {
+               device "resistors" "resistor" "r_generic_0603" 2
+           }"#,
+        None,
+    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    let mut board = board.expect("board must lower");
+    board.components[0].part = None;
+    board.components[0].kind = "connector".into();
+    let (report, _) = assess(&board, "brief.synth", None);
+    assert_eq!(report.system[0].status, "violated");
+
+    board.components[0].kind = "resistor".into();
+    let (report, _) = assess(&board, "brief.synth", None);
+    assert_eq!(report.system[0].status, "unknown");
+
+    board.components[0].dnp = true;
+    let (report, _) = assess(&board, "brief.synth", None);
+    assert_eq!(report.system[0].status, "violated");
+}
