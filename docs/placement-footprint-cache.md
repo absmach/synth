@@ -49,7 +49,7 @@ Layer 2 removes the per-call geometry lookup from the relax loop.
   is mtime equality, so an edit that leaves the mtime unchanged is not seen.
 - The registry reload points clear the cache: `load_registry_strict` in
   `crates/synth-cli/src/main.rs` (the commands that lower a board, including
-  the second load after automatic footprint repair) and
+  the second load after `--repair-footprints`) and
   `load_registry_tiered` in `crates/synth-mcp/src/tools.rs` (every MCP tool
   call that resolves parts) call `kicad_footprint_loader::clear_cache()`.
   Registry inspection commands run in their own process with an empty cache.
@@ -142,7 +142,7 @@ geometry lookup in the relax loop; layer 2 removes that.
   `synth-validate`, `synth-kicad`, `synth-layout`) all receive the same
   `Option`/`Vec` the old read produced.
   `parse_pads` is the old parsing body verbatim, including the empty result
-  mapping to `None`. The automatic footprint repair checks `pads` before it
+  mapping to `None`. The footprint repair behind `--repair-footprints` checks `pads` before it
   writes, then reloads the registry, which calls `clear_cache`, so it never
   reads a pre-repair entry.
 - The cache is a `Mutex<HashMap<PathBuf, CachedFootprint>>` in a `OnceLock`.

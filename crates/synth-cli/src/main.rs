@@ -227,6 +227,17 @@ enum Command {
         /// Force export even if Synth ERC validation produces error diagnostics.
         #[arg(long)]
         force: bool,
+        /// Repair unresolvable `kicad_footprint` references from the local
+        /// KiCad libraries by writing corrected part overlays into the Tier-2
+        /// user registry, then re-lower. Without this flag the export reports
+        /// the gaps and leaves the registry untouched (refusing unless
+        /// `--force` exports a bounding-box fallback).
+        #[arg(long)]
+        repair_footprints: bool,
+        /// With `--repair-footprints`, report each confident correction and
+        /// the file it would write without modifying the user registry.
+        #[arg(long, requires = "repair_footprints")]
+        dry_run: bool,
         /// Least courtyard-to-courtyard gap between any two parts, in mm
         /// (1.0 to 5.0). Overrides `placement { spacing }` in the board file.
         #[arg(long, value_name = "MM", value_parser = parse_spacing_mm)]
@@ -234,7 +245,10 @@ enum Command {
         /// Release mode: refuse to accept any override flag. Suitable for CI
         /// and release gates, where a package that needed an override is not
         /// a package anyone should be able to produce by accident.
-        #[arg(long, conflicts_with_all = ["force", "allow_unverified_parts"])]
+        #[arg(
+            long,
+            conflicts_with_all = ["force", "allow_unverified_parts", "repair_footprints"]
+        )]
         safe: bool,
         /// Allow manufacturing-artifact export (--gerbers/--drill/--step)
         /// to proceed even when the board uses a part flagged
@@ -1225,9 +1239,9 @@ enum PartCommand {
     /// A wrong footprint name is the common failure, and the right footprint
     /// is usually already in the local KiCad libraries — so this searches
     /// them by name, reports what it finds, and with `--apply` writes the
-    /// correction into the Tier-2 user registry. `synth export-kicad` runs
-    /// the same resolver automatically, so this command is for inspecting
-    /// and forcing the repair ahead of an export.
+    /// correction into the Tier-2 user registry. `synth export-kicad
+    /// --repair-footprints` runs the same resolver, so this command is for
+    /// inspecting and forcing the repair ahead of an export.
     ///
     /// A match is only applied when it is both confident and clearly ahead
     /// of the runner-up; an ambiguous result is reported, never guessed.
@@ -1567,6 +1581,8 @@ fn main() -> ExitCode {
             pcb_only,
             verification_report,
             force,
+            repair_footprints,
+            dry_run,
             spacing,
             safe,
             allow_unverified_parts,
@@ -1615,6 +1631,8 @@ fn main() -> ExitCode {
             pnp,
             verification_report.as_deref(),
             force,
+            repair_footprints,
+            dry_run,
             spacing,
             safe,
             allow_unverified_parts,
@@ -6467,11 +6485,20 @@ struct FootprintGap {
     candidates: Vec<synth_layout::footprint_resolve::Candidate>,
 }
 
-/// Find, report, and where possible repair unresolvable footprint references.
+/// Whether an export may write footprint corrections into the user registry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FootprintRepair {
+    Off,
+    DryRun,
+    Write,
+}
+
+/// Find, report, and where requested repair unresolvable footprint references.
 ///
 /// Returns `Some(())` when at least one correction was written to the Tier-2
 /// user registry, meaning the caller must reload the registry and re-lower.
-/// Returns `None` when there was nothing to do.
+/// Returns `None` when there was nothing to do or the repair mode forbids
+/// writing.
 ///
 /// Never touches pin numbers. See the module docs of
 /// `synth_layout::footprint_resolve` for why that line is drawn there.
@@ -6481,6 +6508,7 @@ fn repair_unresolvable_footprints(
     user_registry: Option<&Path>,
     registry_dir: Option<&Path>,
     file: &str,
+    repair: FootprintRepair,
 ) -> Option<()> {
     use synth_layout::footprint_resolve as fr;
 
@@ -6542,6 +6570,17 @@ fn repair_unresolvable_footprints(
         }
     }
 
+    if repair == FootprintRepair::Off {
+        if gaps.iter().any(|g| !g.candidates.is_empty()) {
+            warn!(
+                "re-run with `--repair-footprints` (add `--dry-run` to preview) to \
+                 write a user-part overlay for the unambiguous gaps, or use \
+                 `synth part resolve-footprint --apply`"
+            );
+        }
+        return None;
+    }
+
     // Repair only the unambiguous ones.
     let mut repaired = false;
     for gap in &gaps {
@@ -6570,9 +6609,24 @@ fn repair_unresolvable_footprints(
             generator: Some(GENERATOR_FOOTPRINT_REPAIR.to_string()),
             ..Default::default()
         });
+        if repair == FootprintRepair::DryRun {
+            match user_part_overlay_path(&fixed, user_registry) {
+                Ok(path) => warn!(
+                    "would auto-repair: `{}` -> `{}` (would write to {})",
+                    gap.wanted,
+                    best.lib_id,
+                    path.display()
+                ),
+                Err(e) => warn!(
+                    "could not determine repair path for part `{}`: {e}",
+                    gap.part_id
+                ),
+            }
+            continue;
+        }
         match write_user_part_overlay(&fixed, user_registry, registry_dir) {
             Ok(path) => {
-                info!(
+                warn!(
                     "auto-repaired: `{}` -> `{}` (written to {})",
                     gap.wanted,
                     best.lib_id,
@@ -6593,19 +6647,29 @@ fn repair_unresolvable_footprints(
     repaired.then_some(())
 }
 
-/// Write `part` into the Tier-2 user registry as a shadowing overlay.
-fn write_user_part_overlay(
+/// Path of the Tier-2 overlay [`write_user_part_overlay`] would write.
+fn user_part_overlay_path(
     part: &synth_registry::Part,
     user_registry: Option<&Path>,
-    _registry_dir: Option<&Path>,
 ) -> anyhow::Result<PathBuf> {
     let dir = match user_registry {
         Some(d) => PathBuf::from(d),
         None => synth_registry::user_registry_dir()
             .ok_or_else(|| anyhow::anyhow!("no user registry directory available"))?,
     };
-    std::fs::create_dir_all(&dir)?;
-    let path = dir.join(format!("{}.synth.toml", sanitize_part_id(part.id.as_str())));
+    Ok(dir.join(format!("{}.synth.toml", sanitize_part_id(part.id.as_str()))))
+}
+
+/// Write `part` into the Tier-2 user registry as a shadowing overlay.
+fn write_user_part_overlay(
+    part: &synth_registry::Part,
+    user_registry: Option<&Path>,
+    _registry_dir: Option<&Path>,
+) -> anyhow::Result<PathBuf> {
+    let path = user_part_overlay_path(part, user_registry)?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
     let text = synth_registry::part_to_toml(
         part,
         &[
@@ -6722,10 +6786,11 @@ fn part_resolve_footprint(
     Ok(u8::from(unresolvable != 0))
 }
 
-// strict_registry/validate_erc/force/allow_unverified_parts are four
-// independent, non-exclusive CLI toggles (`--strict-registry`,
-// `--validate-erc`, `--force`, `--allow-unverified-parts`) — an enum
-// would need a variant per combination for no clarity gain.
+// strict_registry/validate_erc/force/allow_unverified_parts/repair_footprints
+// are independent, non-exclusive CLI toggles (`--strict-registry`,
+// `--validate-erc`, `--force`, `--allow-unverified-parts`,
+// `--repair-footprints`) — an enum would need a variant per combination for
+// no clarity gain.
 #[allow(clippy::fn_params_excessive_bools)]
 fn export_kicad(
     input: &Path,
@@ -6742,6 +6807,8 @@ fn export_kicad(
     pnp: bool,
     verification_report: Option<&Path>,
     force: bool,
+    repair_footprints: bool,
+    dry_run: bool,
     spacing_mm: Option<f64>,
     safe: bool,
     allow_unverified_parts: bool,
@@ -6816,25 +6883,31 @@ fn export_kicad(
     let lowered = synth_ir::lower(&resolved.program, &registry, &file);
     write_diagnostics_to_stderr(&lowered.diagnostics)?;
 
-    // Automatic footprint repair (§R15.9). A part whose `kicad_footprint`
-    // names a footprint that is not installed is almost always a name the
-    // author mistyped rather than a part KiCad does not ship — and the right
-    // one is normally already in the local library. When the match is both
-    // confident and unambiguous, the correction is written into the Tier-2
-    // user registry (the documented home for machine-generated overrides)
-    // and the design is re-lowered against it, so everything downstream
-    // sees the fix.
+    // Footprint repair (§R15.9) is opt-in. A part whose `kicad_footprint`
+    // names a footprint that is not installed is almost always a mistyped
+    // name, and the right one is normally already in the local library — but
+    // writing the correction into the Tier-2 user registry is a persistent
+    // override, so only `--repair-footprints` does it. With the match both
+    // confident and unambiguous, the correction is written (or previewed
+    // with `--dry-run`), logged at WARN with its path, and the design is
+    // re-lowered against it, so everything downstream sees the fix.
     //
     // Deliberately not done for ambiguous matches, and deliberately never
     // for pin numbers: a wrong footprint is recoverable because a footprint
     // either exists or does not, whereas an invented pin designator produces
     // a board that routes and passes every check while being unbuildable.
+    let repair = match (repair_footprints, dry_run) {
+        (false, _) => FootprintRepair::Off,
+        (true, false) => FootprintRepair::Write,
+        (true, true) => FootprintRepair::DryRun,
+    };
     let lowered = match repair_unresolvable_footprints(
         lowered.board.as_ref(),
         &registry,
         user_registry,
         registry_dir,
         &file,
+        repair,
     ) {
         Some(()) => {
             // Re-read the registry so the freshly written Tier-2 overlay
