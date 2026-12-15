@@ -59,9 +59,12 @@ designator, an x, a y, a rotation and a side, in any order. Values may carry
     turned half way is the same resistor;
   - **place:** the row is more than 0.25 mm from the part. A position file
     may name the footprint's origin or the middle of its pads, so the nearer
-    of the two counts. The file's y may point up or down, and its origin may
-    be anywhere. The check fits both from the rows: the y direction with the
-    smaller total distance, and the median offset.
+    of the two counts. Synth's own `pnp.csv` and JLCPCB CPL name the footprint
+    origin in the Gerber frame: y up, as `kicad-cli pcb export pos` writes it,
+    because the row is laid over the fabrication artwork. A third-party file
+    may point y down and put its origin anywhere; the check fits both from the
+    rows: the y direction with the smaller total distance, and the median
+    offset.
 
 A part the machine should place but the file leaves out is listed in
 `unplaced`. It may be hand soldered on purpose. A footprint marked do-not-populate,
