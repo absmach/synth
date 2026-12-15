@@ -212,7 +212,7 @@ fn unbound_port_is_reported() {
 }
 
 #[test]
-fn nested_module_instantiation_is_reported() {
+fn nested_module_instantiation_preserves_reference_paths() {
     let src = r#"board "b" {
         layers 2
         module "Inner" (a: input) {
@@ -226,11 +226,15 @@ fn nested_module_instantiation_is_reported() {
         }
         use "Outer" as O1 { a -> "IN" }
     }"#;
-    let (_, codes) = lower_src(src);
-    assert!(
-        codes.contains(&"E-SYNTH-MODULE-005".to_string()),
-        "{codes:?}"
-    );
+    let (board, codes) = lower_src(src);
+    assert!(codes.is_empty(), "{codes:?}");
+    let board = board.unwrap();
+    assert!(by_refdes(&board, "O1_N1_R1").is_some());
+    assert!(board.modules.iter().any(|m| {
+        m.references
+            .get("O1.N1.R1")
+            .is_some_and(|reference| reference == "O1_N1_R1")
+    }));
 }
 
 #[test]

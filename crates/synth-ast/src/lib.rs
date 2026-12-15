@@ -694,7 +694,9 @@ pub struct ModuleDeclStmt {
 pub struct PortDeclAst {
     pub name: String,
     /// Declared type: a direction keyword (`input`, `output`,
-    /// `power`, `ground`, `bidirectional`) or an interface name.
+    /// `power`, `ground`, `bidirectional`) or an interface name. Quoted
+    /// types can include a domain and width, e.g. `"power@VDD"` or
+    /// `"input[8]"`.
     pub ty: String,
     pub span: Span,
 }

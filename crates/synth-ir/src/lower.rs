@@ -158,6 +158,7 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
     // board metadata; lowering then walks the expanded statements.
     let expansion = crate::modules::expand(&ast.board.statements, file);
     ctx.diagnostics.extend(expansion.diagnostics);
+    let contracts = expansion.contracts;
     let buses = expansion.buses;
     let modules = expansion.modules;
     let root_statements = expansion.statements;
@@ -584,6 +585,8 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
         source_span: ast.board.span,
     };
     let mut board = board;
+    crate::modules::name_hierarchical_nets(&mut board);
+    crate::modules::check_contracts(&contracts, &board, file, &mut ctx.diagnostics);
     crate::basic_parts::assign(&mut board);
     outline_from_size_limit(&mut board);
 

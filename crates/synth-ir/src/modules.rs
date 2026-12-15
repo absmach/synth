@@ -23,9 +23,13 @@
 //! - `E-SYNTH-MODULE-002` unknown parameter
 //! - `E-SYNTH-MODULE-003` unknown port
 //! - `E-SYNTH-MODULE-004` unbound module port
-//! - `E-SYNTH-MODULE-005` nested module instantiation unsupported
+//! - `E-SYNTH-MODULE-005` recursive or excessively deep instantiation
 //! - `E-SYNTH-MODULE-006` unknown bus or interface in a `bind`
 //! - `E-SYNTH-MODULE-007` duplicate instance label
+//! - `E-SYNTH-MODULE-011` incompatible port contracts
+//! - `E-SYNTH-MODULE-012` duplicate declarations or bindings
+//! - `E-SYNTH-MODULE-013` missing or invalid lanes
+//! - `E-SYNTH-MODULE-014` incompatible parameter units
 
 use std::collections::{BTreeMap, HashSet};
 
@@ -51,6 +55,9 @@ pub struct ModuleDesc {
     pub ports: Vec<(String, String)>,
     /// `(param name, default literal)`.
     pub params: Vec<(String, String)>,
+    /// Hierarchical component paths and their flat physical references.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub references: BTreeMap<String, String>,
     /// Parameters declared `fixed`: part of the reference the module copies.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fixed: Vec<String>,
@@ -74,6 +81,419 @@ pub struct Deviation {
     pub span: Span,
 }
 
+/// A scalar port contract. Widths are expanded to named lanes before checking.
+#[derive(Debug, Clone)]
+pub(crate) struct PortContract {
+    path: String,
+    owner: String,
+    ty: String,
+    target: EndpointAst,
+    span: Span,
+}
+
+fn port_type(ty: &str) -> Option<(&str, Option<&str>, usize)> {
+    let (base, width) = if let Some((base, width)) = ty.split_once('[') {
+        let width = width.strip_suffix(']')?.parse::<usize>().ok()?;
+        if !(1..=4096).contains(&width) {
+            return None;
+        }
+        (base, width)
+    } else {
+        (ty, 1)
+    };
+    let (role, domain) = base
+        .split_once('@')
+        .map_or((base, None), |(r, d)| (r, Some(d)));
+    if domain.is_some_and(str::is_empty) {
+        return None;
+    }
+    Some((role, domain, width))
+}
+
+fn role_parts(role: &str) -> (&str, bool) {
+    match role {
+        "output" => ("signal", true),
+        "input" | "bidirectional" => ("signal", false),
+        "clock_out" => ("clock", true),
+        "clock_in" => ("clock", false),
+        "reset_out" => ("reset", true),
+        "reset_in" => ("reset", false),
+        "power_out" => ("power", true),
+        "power_in" => ("power", false),
+        "diff_p_out" => ("diff_p", true),
+        "diff_p_in" => ("diff_p", false),
+        "diff_n_out" => ("diff_n", true),
+        "diff_n_in" => ("diff_n", false),
+        _ => (role, false),
+    }
+}
+
+fn known_role(role: &str) -> bool {
+    matches!(
+        role,
+        "signal" | "power" | "ground" | "clock" | "reset" | "diff_p" | "diff_n" | "passive"
+    )
+}
+
+fn used_ports(statements: &[StatementAst], ports: &HashSet<&str>, used: &mut HashSet<String>) {
+    let mut endpoint = |ep: &EndpointAst, binding: bool| match ep.ref_kind {
+        EndpointRefKind::Port => {
+            used.insert(ep.component.clone());
+        }
+        EndpointRefKind::Pin if ports.contains(ep.component.as_str()) => {
+            used.insert(format!("{}.{}", ep.component, ep.pin));
+        }
+        EndpointRefKind::Net if binding && ports.contains(ep.component.as_str()) => {
+            used.insert(ep.component.clone());
+        }
+        _ => {}
+    };
+    for stmt in statements {
+        match stmt {
+            StatementAst::Connection(c) => {
+                for ep in std::iter::once(&c.from)
+                    .chain(std::iter::once(&c.to))
+                    .chain(c.additional.iter())
+                {
+                    endpoint(ep, false);
+                }
+            }
+            StatementAst::Net(n) => {
+                for ep in &n.endpoints {
+                    endpoint(ep, false);
+                }
+            }
+            StatementAst::Power(p) => {
+                for ep in &p.endpoints {
+                    endpoint(ep, false);
+                }
+            }
+            StatementAst::Use(u) => {
+                for b in &u.bindings {
+                    endpoint(&b.target, true);
+                }
+            }
+            _ => {}
+        }
+    }
+    for stmt in statements {
+        match stmt {
+            StatementAst::Group(g) => used_ports(&g.statements, ports, used),
+            StatementAst::Sheet(s) => used_ports(&s.statements, ports, used),
+            _ => {}
+        }
+    }
+}
+
+fn collect_contracts(
+    module: &ModuleDeclStmt,
+    bindings: &BTreeMap<String, EndpointAst>,
+    tables: &Tables<'_>,
+    path: &str,
+    file: &str,
+    contracts: &mut Vec<PortContract>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let ports = module.ports.iter().map(|p| p.name.as_str()).collect();
+    let mut used = HashSet::new();
+    used_ports(&module.statements, &ports, &mut used);
+    for port in &module.ports {
+        if !tables.interfaces.contains_key(port.ty.as_str()) {
+            let valid =
+                port_type(&port.ty).is_some_and(|(role, _, _)| known_role(role_parts(role).0));
+            if !valid {
+                diagnostics.push(
+                    diag(
+                        "E-SYNTH-MODULE-011",
+                        "unknown port type",
+                        port.span,
+                        file,
+                        format!("{path}.{}: {}", port.name, port.ty),
+                        "a known role or declared interface",
+                    )
+                    .build(),
+                );
+            }
+        }
+        let members: Vec<(String, String)> =
+            if let Some(iface) = tables.interfaces.get(port.ty.as_str()) {
+                iface
+                    .members
+                    .iter()
+                    .map(|m| (format!("{}.{}", port.name, m.name), m.ty.clone()))
+                    .collect()
+            } else {
+                let Some((_, _, width)) = port_type(&port.ty) else {
+                    diagnostics.push(
+                        diag(
+                            "E-SYNTH-MODULE-011",
+                            "invalid port type",
+                            port.span,
+                            file,
+                            format!("{path}.{}: {}", port.name, port.ty),
+                            "a valid port type and width",
+                        )
+                        .build(),
+                    );
+                    continue;
+                };
+                if width == 1 {
+                    vec![(port.name.clone(), port.ty.clone())]
+                } else {
+                    (0..width)
+                        .map(|i| (format!("{}.l{i}", port.name), port.ty.clone()))
+                        .collect()
+                }
+            };
+        for (member, ty) in members {
+            if tables.interfaces.contains_key(port.ty.as_str())
+                && port_type(&ty).is_none_or(|(_, _, width)| width != 1)
+            {
+                diagnostics.push(
+                    diag(
+                        "E-SYNTH-MODULE-013",
+                        "interface member must be scalar",
+                        port.span,
+                        file,
+                        format!("{path}.{member}: {ty}"),
+                        "separate scalar interface members or a wide module port",
+                    )
+                    .build(),
+                );
+                continue;
+            }
+            if !used.contains(&member) && !used.contains(&port.name) {
+                diagnostics.push(
+                    diag(
+                        "E-SYNTH-MODULE-013",
+                        "port or lane is unused inside the module",
+                        port.span,
+                        file,
+                        format!("{path}.{member}"),
+                        "a connection or child binding for every required port",
+                    )
+                    .build(),
+                );
+            }
+            if let Some(target) = bindings.get(&member) {
+                contracts.push(PortContract {
+                    path: format!("{path}.{member}"),
+                    owner: path.to_string(),
+                    ty,
+                    target: target.clone(),
+                    span: port.span,
+                });
+            }
+        }
+    }
+}
+
+/// Check contracts against the actual flattened nets, including pin bindings
+/// and aliases that merged during lowering.
+#[allow(clippy::too_many_lines)]
+pub(crate) fn check_contracts(
+    contracts: &[PortContract],
+    board: &crate::Board,
+    file: &str,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let named: BTreeMap<&str, crate::NetId> =
+        board.nets.iter().map(|n| (n.name.as_str(), n.id)).collect();
+    let components: BTreeMap<&str, &crate::Component> = board
+        .components
+        .iter()
+        .map(|c| (c.refdes.as_str(), c))
+        .collect();
+    let pins: BTreeMap<(crate::ComponentId, crate::PinId), crate::NetId> = board
+        .nets
+        .iter()
+        .flat_map(|n| {
+            n.endpoints
+                .iter()
+                .map(move |e| ((e.component, e.pin), n.id))
+        })
+        .collect();
+    let mut nets: BTreeMap<crate::NetId, Vec<&PortContract>> = BTreeMap::new();
+    let mut pairs: BTreeMap<(String, String), Vec<(&PortContract, &str)>> = BTreeMap::new();
+    for contract in contracts {
+        let Some((raw_role, domain, _)) = port_type(&contract.ty) else {
+            continue;
+        };
+        let (role, _) = role_parts(raw_role);
+        if matches!(role, "diff_p" | "diff_n") {
+            let owner = contract.owner.clone();
+            if let Some(domain) = domain {
+                pairs
+                    .entry((owner, domain.to_string()))
+                    .or_default()
+                    .push((contract, role));
+            } else {
+                diagnostics.push(
+                    diag(
+                        "E-SYNTH-MODULE-011",
+                        "differential port needs a pair name",
+                        contract.span,
+                        file,
+                        contract.path.clone(),
+                        "diff_p@PAIR or diff_n@PAIR",
+                    )
+                    .build(),
+                );
+            }
+        }
+        let target = &contract.target;
+        let net = match target.ref_kind {
+            EndpointRefKind::Net => named.get(target.component.as_str()).copied(),
+            EndpointRefKind::Pin => components.get(target.component.as_str()).and_then(|c| {
+                c.find_pin(&target.pin)
+                    .and_then(|(pin, _)| pins.get(&(c.id, pin)).copied())
+            }),
+            EndpointRefKind::Port => None,
+        };
+        if let Some(net) = net {
+            nets.entry(net).or_default().push(contract);
+        } else if known_role(role) {
+            diagnostics.push(
+                diag(
+                    "E-SYNTH-MODULE-011",
+                    "bound port has no realized net",
+                    contract.span,
+                    file,
+                    contract.path.clone(),
+                    "a port connected to a physical pin",
+                )
+                .build(),
+            );
+        }
+    }
+    for ((owner, pair), members) in pairs {
+        if members.iter().filter(|(_, r)| *r == "diff_p").count() != 1
+            || members.iter().filter(|(_, r)| *r == "diff_n").count() != 1
+        {
+            diagnostics.push(
+                diag(
+                    "E-SYNTH-MODULE-011",
+                    "incomplete differential pair",
+                    members[0].0.span,
+                    file,
+                    format!("{owner}: {pair}"),
+                    "one positive and one negative port",
+                )
+                .build(),
+            );
+        }
+    }
+    for (net, members) in nets {
+        for (i, a) in members.iter().enumerate() {
+            let Some((ar, ad, _)) = port_type(&a.ty) else {
+                continue;
+            };
+            let (ar, a_driver) = role_parts(ar);
+            for b in &members[i + 1..] {
+                let Some((br, bd, _)) = port_type(&b.ty) else {
+                    continue;
+                };
+                let (br, b_driver) = role_parts(br);
+                // A parent and its child describe the same boundary, not two drivers.
+                let related = a.owner.starts_with(&format!("{}.", b.owner))
+                    || b.owner.starts_with(&format!("{}.", a.owner));
+                let conflict = (a.owner == b.owner)
+                    || (a_driver && b_driver && !related)
+                    || (matches!(ar, "power" | "ground")
+                        && matches!(br, "power" | "ground")
+                        && (ar != br || (ad.is_some() && bd.is_some() && ad != bd)))
+                    || matches!((ar, br), ("diff_p", "diff_n") | ("diff_n", "diff_p"))
+                    || matches!((ar, br), ("clock", "reset") | ("reset", "clock"))
+                    || (matches!(ar, "power" | "ground") != matches!(br, "power" | "ground")
+                        && matches!(
+                            ar,
+                            "power"
+                                | "ground"
+                                | "signal"
+                                | "input"
+                                | "output"
+                                | "clock"
+                                | "reset"
+                                | "diff_p"
+                                | "diff_n"
+                                | "bidirectional"
+                        )
+                        && matches!(
+                            br,
+                            "power"
+                                | "ground"
+                                | "signal"
+                                | "input"
+                                | "output"
+                                | "clock"
+                                | "reset"
+                                | "diff_p"
+                                | "diff_n"
+                                | "bidirectional"
+                        ));
+                if conflict {
+                    diagnostics.push(
+                        diag(
+                            "E-SYNTH-MODULE-011",
+                            "incompatible ports share a net",
+                            b.span,
+                            file,
+                            format!(
+                                "{} ({}) and {} ({}) on net {}",
+                                a.path, a.ty, b.path, b.ty, net.0
+                            ),
+                            "compatible port roles, polarity, domains and a single output driver",
+                        )
+                        .build(),
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Give unnamed nets that touch a module instance a name derived from
+/// physical references, independent of statement and instance order.
+pub(crate) fn name_hierarchical_nets(board: &mut crate::Board) {
+    let refs: HashSet<&str> = board
+        .modules
+        .iter()
+        .flat_map(|m| m.references.values().map(String::as_str))
+        .collect();
+    let mut names: HashSet<String> = board
+        .nets
+        .iter()
+        .filter(|n| !n.auto_named)
+        .map(|n| n.name.clone())
+        .collect();
+    for net in &mut board.nets {
+        if !net.auto_named
+            || !net
+                .endpoints
+                .iter()
+                .any(|e| refs.contains(board.components[e.component.0 as usize].refdes.as_str()))
+        {
+            continue;
+        }
+        let first = net
+            .endpoints
+            .iter()
+            .filter_map(|e| {
+                let c = &board.components[e.component.0 as usize];
+                let pin = c.part.as_ref()?.pins.get(e.pin.0 as usize)?;
+                Some((c.refdes.as_str(), pin.number.0.as_str()))
+            })
+            .min();
+        if let Some((reference, pin)) = first {
+            let mut name = format!("HNET_{reference}.{pin}");
+            while !names.insert(name.clone()) {
+                name.insert(0, '_');
+            }
+            net.name = name;
+        }
+    }
+}
+
 /// The result of expanding every `use` in a program.
 #[derive(Debug)]
 pub struct Expansion {
@@ -83,6 +503,7 @@ pub struct Expansion {
     pub buses: Vec<BusBundle>,
     pub modules: Vec<ModuleDesc>,
     pub diagnostics: Vec<Diagnostic>,
+    pub(crate) contracts: Vec<PortContract>,
 }
 
 /// Declarations collected from anywhere in the program (they may be
@@ -101,14 +522,19 @@ pub fn expand(statements: &[StatementAst], file: &str) -> Expansion {
     collect(statements, &mut tables);
 
     let mut diagnostics = Vec::new();
+    check_declarations(statements, file, &mut diagnostics, &mut HashSet::new());
     let mut seen_labels: HashSet<String> = HashSet::new();
     let deviations = collect_deviations(statements, &tables, file, &mut diagnostics);
+    let mut references = BTreeMap::new();
+    let mut contracts = Vec::new();
     let expanded = rewrite(
         statements,
         &tables,
         file,
         &mut diagnostics,
         &mut seen_labels,
+        &mut references,
+        &mut contracts,
     );
 
     Expansion {
@@ -126,6 +552,11 @@ pub fn expand(statements: &[StatementAst], file: &str) -> Expansion {
             .values()
             .map(|m| ModuleDesc {
                 name: m.name.clone(),
+                references: references
+                    .iter()
+                    .filter(|(_, (module, _))| module == &m.name)
+                    .map(|(path, (_, flat))| (path.clone(), flat.clone()))
+                    .collect(),
                 ports: m
                     .ports
                     .iter()
@@ -155,6 +586,7 @@ pub fn expand(statements: &[StatementAst], file: &str) -> Expansion {
             })
             .collect(),
         diagnostics,
+        contracts,
     }
 }
 
@@ -242,6 +674,63 @@ fn collect_deviations(
     out
 }
 
+fn check_declarations(
+    statements: &[StatementAst],
+    file: &str,
+    diagnostics: &mut Vec<Diagnostic>,
+    seen: &mut HashSet<(String, String)>,
+) {
+    for stmt in statements {
+        let declaration = match stmt {
+            StatementAst::Module(m) => Some((
+                "module",
+                m.name.as_str(),
+                m.span,
+                m.ports.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(),
+            )),
+            StatementAst::Interface(i) => Some((
+                "interface",
+                i.name.as_str(),
+                i.span,
+                i.members.iter().map(|p| p.name.as_str()).collect(),
+            )),
+            StatementAst::Bus(b) => Some((
+                "bus",
+                b.name.as_str(),
+                b.span,
+                b.members.iter().map(String::as_str).collect(),
+            )),
+            StatementAst::Group(g) => {
+                check_declarations(&g.statements, file, diagnostics, seen);
+                None
+            }
+            StatementAst::Sheet(s) => {
+                check_declarations(&s.statements, file, diagnostics, seen);
+                None
+            }
+            _ => None,
+        };
+        if let Some((kind, name, span, members)) = declaration {
+            let mut local = HashSet::new();
+            if !seen.insert((kind.to_string(), name.to_string()))
+                || members.iter().any(|member| !local.insert(*member))
+            {
+                diagnostics.push(
+                    diag(
+                        "E-SYNTH-MODULE-012",
+                        "duplicate declaration or member",
+                        span,
+                        file,
+                        format!("{kind} {name}"),
+                        "unique declarations and member names",
+                    )
+                    .build(),
+                );
+            }
+        }
+    }
+}
+
 fn collect<'a>(statements: &'a [StatementAst], tables: &mut Tables<'a>) {
     for stmt in statements {
         match stmt {
@@ -267,6 +756,8 @@ fn rewrite(
     file: &str,
     diagnostics: &mut Vec<Diagnostic>,
     seen_labels: &mut HashSet<String>,
+    references: &mut BTreeMap<String, (String, String)>,
+    contracts: &mut Vec<PortContract>,
 ) -> Vec<StatementAst> {
     let mut out = Vec::new();
     for stmt in statements {
@@ -274,7 +765,17 @@ fn rewrite(
             // Declarations are metadata; they do not lower to circuitry.
             StatementAst::Module(_) | StatementAst::Interface(_) | StatementAst::Bus(_) => {}
             StatementAst::Use(u) => {
-                if let Some(expanded) = expand_use(u, tables, file, diagnostics, seen_labels) {
+                if let Some(expanded) = expand_use(
+                    u,
+                    tables,
+                    file,
+                    diagnostics,
+                    seen_labels,
+                    references,
+                    contracts,
+                    None,
+                    &mut Vec::new(),
+                ) {
                     out.push(StatementAst::Sheet(synth_ast::SheetStmt {
                         name: u.label.clone(),
                         statements: expanded,
@@ -287,12 +788,28 @@ fn rewrite(
             }
             StatementAst::Group(g) => {
                 let mut g = g.clone();
-                g.statements = rewrite(&g.statements, tables, file, diagnostics, seen_labels);
+                g.statements = rewrite(
+                    &g.statements,
+                    tables,
+                    file,
+                    diagnostics,
+                    seen_labels,
+                    references,
+                    contracts,
+                );
                 out.push(StatementAst::Group(g));
             }
             StatementAst::Sheet(s) => {
                 let mut s = s.clone();
-                s.statements = rewrite(&s.statements, tables, file, diagnostics, seen_labels);
+                s.statements = rewrite(
+                    &s.statements,
+                    tables,
+                    file,
+                    diagnostics,
+                    seen_labels,
+                    references,
+                    contracts,
+                );
                 out.push(StatementAst::Sheet(s));
             }
             other => out.push(other.clone()),
@@ -304,12 +821,17 @@ fn rewrite(
 /// One instantiation: resolve the module, apply parameters, bind ports,
 /// prefix every refdes and internal net, and stamp the module/instance
 /// on each component.
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn expand_use(
     u: &UseStmt,
     tables: &Tables<'_>,
     file: &str,
     diagnostics: &mut Vec<Diagnostic>,
     seen_labels: &mut HashSet<String>,
+    references: &mut BTreeMap<String, (String, String)>,
+    contracts: &mut Vec<PortContract>,
+    parent: Option<&InstanceCtx<'_>>,
+    stack: &mut Vec<String>,
 ) -> Option<Vec<StatementAst>> {
     let Some(module) = tables.modules.get(u.module.as_str()) else {
         diagnostics.push(
@@ -328,7 +850,25 @@ fn expand_use(
         );
         return None;
     };
-    if !seen_labels.insert(u.label.clone()) {
+    let path = parent.map_or_else(
+        || u.label.clone(),
+        |p| format!("{}.{}", p.instance, u.label),
+    );
+    if stack.contains(&u.module) || stack.len() >= 32 {
+        diagnostics.push(
+            diag(
+                "E-SYNTH-MODULE-005",
+                "recursive or excessively deep module",
+                u.span,
+                file,
+                format!("{}: {} -> {}", path, stack.join(" -> "), u.module),
+                "an acyclic module hierarchy of depth at most 32",
+            )
+            .build(),
+        );
+        return None;
+    }
+    if !seen_labels.insert(path.clone()) {
         diagnostics.push(
             diag(
                 "E-SYNTH-MODULE-007",
@@ -342,17 +882,67 @@ fn expand_use(
         );
         return None;
     }
-    let prefix = u.prefix.clone().unwrap_or_else(|| format!("{}_", u.label));
+    let local_prefix = u.prefix.clone().unwrap_or_else(|| format!("{}_", u.label));
+    let prefix = parent.map_or_else(
+        || local_prefix.clone(),
+        |p| format!("{}{local_prefix}", p.prefix),
+    );
 
     let params = resolve_params(module, u, file, diagnostics);
 
-    let (port_types, bindings) = resolve_bindings(module, u, tables, file, diagnostics);
+    let mut resolved_use = u.clone();
+    resolved_use.label.clone_from(&path);
+    if let Some(parent) = parent {
+        resolved_use.bindings.clear();
+        for binding in &u.bindings {
+            // A child can forward an entire parent interface or lane group.
+            // Resolve each member before the child's normal binding checks.
+            if binding.target.ref_kind == EndpointRefKind::Net {
+                let name = &binding.target.component;
+                let members: Vec<_> = parent
+                    .bindings
+                    .iter()
+                    .filter_map(|(key, target)| {
+                        key.strip_prefix(&format!("{name}."))
+                            .map(|member| (member.to_string(), target.clone()))
+                    })
+                    .collect();
+                if !members.is_empty() {
+                    for (member, target) in members {
+                        let mut b = binding.clone();
+                        b.port = format!("{}.{}", binding.port, member);
+                        b.target = target;
+                        resolved_use.bindings.push(b);
+                    }
+                    continue;
+                }
+            }
+            let mut b = binding.clone();
+            if b.target.ref_kind == EndpointRefKind::Net
+                && parent.port_types.contains_key(b.target.component.as_str())
+            {
+                b.target = EndpointAst::port(b.target.component.clone(), b.target.span);
+            }
+            b.target = rewrite_endpoint(&b.target, parent, diagnostics)?;
+            resolved_use.bindings.push(b);
+        }
+    }
+    let (port_types, bindings) = resolve_bindings(module, &resolved_use, tables, file, diagnostics);
+    collect_contracts(
+        module,
+        &bindings,
+        tables,
+        &path,
+        file,
+        contracts,
+        diagnostics,
+    );
 
-    check_unbound_ports(module, &bindings, tables, u, file, diagnostics);
+    check_unbound_ports(module, &bindings, tables, &resolved_use, file, diagnostics);
 
     let ctx = InstanceCtx {
         module: module.name.clone(),
-        instance: u.label.clone(),
+        instance: path,
         prefix,
         params,
         bindings,
@@ -361,9 +951,21 @@ fn expand_use(
         file,
     };
     let mut out = Vec::new();
+    stack.push(u.module.clone());
     for stmt in &module.statements {
-        lower_body_stmt(stmt, &ctx, &mut out, diagnostics);
+        lower_body_stmt(
+            stmt,
+            &ctx,
+            &mut out,
+            diagnostics,
+            tables,
+            seen_labels,
+            references,
+            contracts,
+            stack,
+        );
     }
+    stack.pop();
     Some(out)
 }
 
@@ -377,6 +979,27 @@ fn resolve_params(
 ) -> BTreeMap<String, String> {
     let mut params: BTreeMap<String, String> = BTreeMap::new();
     for p in &module.params {
+        if let (Some(ty), Some(value)) = (&p.ty, &p.default)
+            && !parameter_unit_matches(ty, value)
+        {
+            diagnostics.push(
+                diag(
+                    "E-SYNTH-MODULE-014",
+                    "parameter unit does not match type",
+                    value.span,
+                    file,
+                    format!(
+                        "{}.{}: {}{}",
+                        module.name,
+                        p.name,
+                        value.literal,
+                        value.unit.as_str()
+                    ),
+                    ty,
+                )
+                .build(),
+            );
+        }
         params.insert(p.name.clone(), literal_with_unit(p.default.as_ref()));
     }
     for (name, value) in &u.params {
@@ -394,9 +1017,48 @@ fn resolve_params(
             );
             continue;
         }
+        if let Some(ty) = module
+            .params
+            .iter()
+            .find(|p| &p.name == name)
+            .and_then(|p| p.ty.as_deref())
+            && !parameter_unit_matches(ty, value)
+        {
+            diagnostics.push(
+                diag(
+                    "E-SYNTH-MODULE-014",
+                    "parameter unit does not match type",
+                    value.span,
+                    file,
+                    format!(
+                        "{}.{}: {}{}",
+                        module.name,
+                        name,
+                        value.literal,
+                        value.unit.as_str()
+                    ),
+                    ty,
+                )
+                .build(),
+            );
+        }
         params.insert(name.clone(), literal_with_unit(Some(value)));
     }
     params
+}
+
+fn parameter_unit_matches(ty: &str, value: &ValueWithUnit) -> bool {
+    let unit = value.unit.as_str().to_ascii_lowercase();
+    match ty {
+        "resistance" => matches!(unit.as_str(), "ohm" | "kohm" | "mohm"),
+        "capacitance" => matches!(unit.as_str(), "pf" | "nf" | "uf"),
+        "voltage" => matches!(unit.as_str(), "v" | "mv"),
+        "current" => matches!(unit.as_str(), "a" | "ma"),
+        "frequency" => matches!(unit.as_str(), "mhz" | "ghz"),
+        "length" => matches!(unit.as_str(), "mm" | "mil"),
+        "temperature" => unit == "c",
+        _ => false,
+    }
 }
 
 fn literal_with_unit(value: Option<&ValueWithUnit>) -> String {
@@ -457,6 +1119,7 @@ fn bind_whole_interface(
 /// Resolve each declared port to a binding target. A whole-interface
 /// binding (`i2c -> "BUS0"`) expands into one per-member binding so
 /// every later lookup is uniform.
+#[allow(clippy::too_many_lines)]
 fn resolve_bindings<'a>(
     module: &'a ModuleDeclStmt,
     u: &UseStmt,
@@ -471,7 +1134,27 @@ fn resolve_bindings<'a>(
         .collect();
     let mut bindings: BTreeMap<String, EndpointAst> = BTreeMap::new();
     let bus_names: HashSet<&str> = tables.buses.keys().copied().collect();
+    let mut seen: Vec<&str> = Vec::new();
     for b in &u.bindings {
+        if seen.iter().any(|prior| {
+            *prior == b.port
+                || prior.starts_with(&format!("{}.", b.port))
+                || b.port.starts_with(&format!("{prior}."))
+        }) {
+            diagnostics.push(
+                diag(
+                    "E-SYNTH-MODULE-012",
+                    "duplicate port binding",
+                    b.span,
+                    file,
+                    format!("{}: {}", u.label, b.port),
+                    "one binding per port or lane",
+                )
+                .build(),
+            );
+            continue;
+        }
+        seen.push(&b.port);
         let (head, member) = split_member(&b.port);
         let Some(ty) = port_types.get(head) else {
             diagnostics.push(
@@ -488,6 +1171,76 @@ fn resolve_bindings<'a>(
             continue;
         };
         let iface = tables.interfaces.get(*ty).copied();
+        if let Some((_, _, width)) = port_type(ty)
+            && width > 1
+            && iface.is_none()
+        {
+            match member {
+                None => {
+                    let bus = tables
+                        .buses
+                        .get(b.target.component.as_str())
+                        .filter(|_| b.target.ref_kind == EndpointRefKind::Net);
+                    let Some(bus) = bus else {
+                        diagnostics.push(
+                            diag(
+                                "E-SYNTH-MODULE-013",
+                                "wide port requires a bus",
+                                b.span,
+                                file,
+                                format!("{}.{}", u.label, head),
+                                "a declared bus with lanes l0 through lN",
+                            )
+                            .build(),
+                        );
+                        continue;
+                    };
+                    for i in 0..width {
+                        let lane = format!("l{i}");
+                        if bus.members.contains(&lane) {
+                            bindings.insert(
+                                format!("{head}.{lane}"),
+                                EndpointAst::net(format!("{}.{lane}", bus.name), b.span),
+                            );
+                        } else {
+                            diagnostics.push(
+                                diag(
+                                    "E-SYNTH-MODULE-013",
+                                    "missing bus lane",
+                                    b.span,
+                                    file,
+                                    format!("{}.{} requires {}.{}", u.label, head, bus.name, lane),
+                                    "all declared lanes",
+                                )
+                                .build(),
+                            );
+                        }
+                    }
+                }
+                Some(lane) => {
+                    if lane
+                        .strip_prefix('l')
+                        .and_then(|n| n.parse::<usize>().ok())
+                        .is_some_and(|n| n < width)
+                    {
+                        bindings.insert(b.port.clone(), b.target.clone());
+                    } else {
+                        diagnostics.push(
+                            diag(
+                                "E-SYNTH-MODULE-013",
+                                "invalid bus lane",
+                                b.span,
+                                file,
+                                format!("{}.{}", u.label, b.port),
+                                "a lane within the port width",
+                            )
+                            .build(),
+                        );
+                    }
+                }
+            }
+            continue;
+        }
         match (iface, member) {
             // A whole interface bound to a bus: one clause, every member.
             (Some(i), None) => {
@@ -544,6 +1297,10 @@ fn check_unbound_ports(
     for p in &module.ports {
         let iface_members = tables.interfaces.get(p.ty.as_str()).map(|i| &i.members);
         let bound = match iface_members {
+            None if port_type(&p.ty).is_some_and(|(_, _, width)| width > 1) => {
+                let width = port_type(&p.ty).unwrap().2;
+                (0..width).all(|i| bindings.contains_key(&format!("{}.l{i}", p.name)))
+            }
             Some(members) => members
                 .iter()
                 .all(|m| bindings.contains_key(&format!("{}.{}", p.name, m.name))),
@@ -557,8 +1314,8 @@ fn check_unbound_ports(
                     u.span,
                     file,
                     format!(
-                        "port `{}` of module `{}` has no binding",
-                        p.name, module.name
+                        "{}.{} (module `{}`) has no binding",
+                        u.label, p.name, module.name
                     ),
                     "a `port -> net` line in the `use` block",
                 )
@@ -580,14 +1337,42 @@ struct InstanceCtx<'a> {
     file: &'a str,
 }
 
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn lower_body_stmt(
     stmt: &StatementAst,
     ctx: &InstanceCtx<'_>,
     out: &mut Vec<StatementAst>,
     diagnostics: &mut Vec<Diagnostic>,
+    tables: &Tables<'_>,
+    seen_labels: &mut HashSet<String>,
+    references: &mut BTreeMap<String, (String, String)>,
+    contracts: &mut Vec<PortContract>,
+    stack: &mut Vec<String>,
 ) {
     match stmt {
-        StatementAst::Component(c) => out.push(StatementAst::Component(prefix_component(c, ctx))),
+        StatementAst::Component(c) => {
+            if let Some(param) = c.value.as_deref().and_then(|v| v.strip_prefix('$'))
+                && !ctx.params.contains_key(param)
+            {
+                diagnostics.push(
+                    diag(
+                        "E-SYNTH-MODULE-002",
+                        "unknown component parameter",
+                        c.span,
+                        ctx.file,
+                        format!("{}.{}: {param}", ctx.instance, c.refdes),
+                        "a parameter declared in this module",
+                    )
+                    .build(),
+                );
+            }
+            let flat = prefix_component(c, ctx);
+            references.insert(
+                format!("{}.{}", ctx.instance, c.refdes),
+                (ctx.module.clone(), flat.refdes.clone()),
+            );
+            out.push(StatementAst::Component(flat));
+        }
         StatementAst::Connection(conn) => {
             if let Some(rewritten) = rewrite_connection(conn, ctx, diagnostics) {
                 out.push(StatementAst::Connection(rewritten));
@@ -609,6 +1394,11 @@ fn lower_body_stmt(
             // A power rail named inside a module is instance-local.
             let mut p = p.clone();
             p.name = format!("{}{}", ctx.prefix, p.name);
+            p.endpoints = p
+                .endpoints
+                .iter()
+                .filter_map(|e| rewrite_endpoint(e, ctx, diagnostics))
+                .collect();
             out.push(StatementAst::Power(p));
         }
         StatementAst::Notes(n) => {
@@ -616,22 +1406,77 @@ fn lower_body_stmt(
             n.title = format!("{} — {}", ctx.instance, n.title);
             out.push(StatementAst::Notes(n));
         }
-        StatementAst::Use(_) => diagnostics.push(
-            diag(
-                "E-SYNTH-MODULE-005",
-                "nested module instantiation is not supported",
-                stmt.span(),
+        StatementAst::DiffPair(pair) => {
+            let mut pair = pair.clone();
+            let mut resolve = |name: &str| match ctx.bindings.get(name) {
+                Some(target) if target.ref_kind == EndpointRefKind::Net => {
+                    Some(target.component.clone())
+                }
+                Some(_) => {
+                    diagnostics.push(
+                        diag(
+                            "E-SYNTH-MODULE-011",
+                            "differential pair needs named nets",
+                            pair.span,
+                            ctx.file,
+                            format!("{}.{}", ctx.instance, name),
+                            "a port bound to a named net",
+                        )
+                        .build(),
+                    );
+                    None
+                }
+                None => Some(format!("{}{name}", ctx.prefix)),
+            };
+            if let (Some(pos), Some(neg)) = (resolve(&pair.pos), resolve(&pair.neg)) {
+                pair.pos = pos;
+                pair.neg = neg;
+                out.push(StatementAst::DiffPair(pair));
+            }
+        }
+        StatementAst::NoConnect(n) => {
+            let mut n = n.clone();
+            n.pins = n
+                .pins
+                .iter()
+                .filter_map(|p| rewrite_endpoint(p, ctx, diagnostics))
+                .collect();
+            out.push(StatementAst::NoConnect(n));
+        }
+        StatementAst::Use(u) => {
+            if let Some(statements) = expand_use(
+                u,
+                tables,
                 ctx.file,
-                format!("a `use` inside module `{}`", ctx.module),
-                "modules to contain only component/connection statements",
-            )
-            .build(),
-        ),
+                diagnostics,
+                seen_labels,
+                references,
+                contracts,
+                Some(ctx),
+                stack,
+            ) {
+                out.push(StatementAst::Sheet(synth_ast::SheetStmt {
+                    name: format!("{}.{}", ctx.instance, u.label),
+                    statements,
+                    span: u.span,
+                }));
+            }
+        }
         StatementAst::Group(g) => {
             let mut g = g.clone();
             let mut inner = Vec::new();
             for s in &g.statements {
-                lower_body_stmt(s, ctx, &mut inner, diagnostics);
+                lower_body_stmt(
+                    s,
+                    ctx,
+                    &mut inner,
+                    diagnostics,
+                    tables,
+                    seen_labels,
+                    references,
+                    contracts,
+                    stack,
+                );
             }
             g.statements = inner;
             out.push(StatementAst::Group(g));
@@ -640,7 +1485,17 @@ fn lower_body_stmt(
             let mut s = s.clone();
             let mut inner = Vec::new();
             for st in &s.statements {
-                lower_body_stmt(st, ctx, &mut inner, diagnostics);
+                lower_body_stmt(
+                    st,
+                    ctx,
+                    &mut inner,
+                    diagnostics,
+                    tables,
+                    seen_labels,
+                    references,
+                    contracts,
+                    stack,
+                );
             }
             s.statements = inner;
             out.push(StatementAst::Sheet(s));
@@ -693,7 +1548,11 @@ fn rewrite_endpoint(
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<EndpointAst> {
     match ep.ref_kind {
-        EndpointRefKind::Net => Some(ep.clone()),
+        EndpointRefKind::Net => {
+            let mut ep = ep.clone();
+            ep.component = format!("{}{}", ctx.prefix, ep.component);
+            Some(ep)
+        }
         EndpointRefKind::Port => resolve_port(&ep.component, None, ep, ctx, diagnostics),
         EndpointRefKind::Pin => {
             let comp = ep.component.as_str();

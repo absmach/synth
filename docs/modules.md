@@ -33,7 +33,9 @@ Complex hierarchy (one shared sheet file, N instance paths) is **deliberately no
 - it buys only schematic-page economy — the electrical result is identical to flattening;
 - a shared file makes each artifact harder to read and review in isolation, and instance-path errors are a known KiCad footgun.
 
-Instance identity is carried by the sheet name plus the refdes prefix (`CH1_U1`); no extra `module`/`instance` field is threaded through the IR, because the sheet already gives placement, P26, and any future complex-hierarchy exporter what they need.
+Instance identity is carried by the sheet name, refdes prefix and the module's
+hierarchical reference map. The BOM includes a `hierarchy_path` column when
+modules are instantiated. Each physical reference remains distinct in KiCad.
 
 ### Consequence for P26
 
@@ -108,6 +110,54 @@ Expansion happens once, in `synth-ir/src/modules.rs`, before the normal statemen
 A declared bus exports as a KiCad `(bus_alias "N" (members …))` on every sheet that carries one of its members, so KiCad's bus tools know the member set. Member connectivity is by **label name**: each member net is labelled with its full `<bus>.<member>` name (an explicit exception to the pin-derived-token policy, which would otherwise render a guessed `SDA` and collide across two buses). No bus _graphic_ is drawn — the exporter is label-driven for nets too, so a floating bus wire would only give ERC something to flag.
 
 Verified end to end: a two-instance design with a shared `I2C0` bus exports, and `kicad-cli sch erc` reports **0 violations** while the KiCad netlist places `CH1_U1`, `CH2_U1`, both pull-ups, and the bound MCU pin on the single net `/I2C0.sda`.
+
+## Checked hierarchical subsystems
+
+A module may contain another `use`. Instance paths use dots, such as
+`A.INNER.R1`, and map to physical references such as `A_INNER_R1`.
+Nested bindings can forward parent ports or whole interface and lane groups.
+Instance-local net names are prefixed. Unnamed nets touching module
+components receive names derived from their physical references and pins.
+Recursive instantiation and duplicate bindings are rejected.
+
+Ports can use a quoted type with a width or domain, for example
+
+```synth
+bus "DATA" (l0, l1)
+module "Channel" (data: "input[2]", vdd: "power@VDD",
+                   p: "diff_p@TX", n: "diff_n@TX") {
+  component R1: resistor "r_generic_0603"
+  component R2: resistor "r_generic_0603"
+  connect R1.p1 -> data.l0
+  connect R1.p2 -> data.l1
+  connect R2.p1 -> p
+  connect R2.p2 -> n
+  component R3: resistor "r_generic_0603"
+  connect R3.p1 -> vdd
+  no_connect R3.p2
+}
+```
+
+A wide port binds to a declared bus with members `l0` through `lN`, or
+individual lanes can be bound separately. Roles include `input`, `output`,
+`bidirectional`, `passive`, `power`, `ground`, `clock`, `reset`,
+`diff_p` and `diff_n`. Clock, reset, power and differential roles also
+accept `_in` and `_out` suffixes. Differential halves share a pair name
+after `@`. Power and ground domain names after `@` distinguish rails
+that must not be tied. An output driver may share a net with inputs, but two
+independent output drivers may not share one.
+
+Lowering checks every required binding and internal lane use, rejects
+conflicting port ownership and checks roles against the realized nets.
+Parameters with declared units are checked on defaults and overrides.
+The checks establish declared logical connectivity. Electrical ratings,
+physical routing and timing still require their respective checks.
+
+The end-to-end fixture is `fixtures/hierarchy/hierarchical_io.synth`. Run
+`cargo test -p synth-cli --test hierarchical_subsystems` to exercise
+reordering, missing lanes, polarity and supply faults, recursive instances,
+BOM paths, PCB pin membership and KiCad schematic netlist readback when
+`kicad-cli` is installed.
 
 ## Reference modules and deviations
 
