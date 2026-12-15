@@ -2346,6 +2346,7 @@ dependencies = [
 name = "synth-cost"
 version = "0.1.8"
 dependencies = [
+ "chrono",
  "serde",
  "serde_json",
  "synth-supply",

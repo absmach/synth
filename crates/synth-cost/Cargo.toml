@@ -12,6 +12,7 @@ description = "Pure, reproducible manufacturing cost reports from frozen Synth i
 workspace = true
 
 [dependencies]
+chrono = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
 synth-supply = { workspace = true }

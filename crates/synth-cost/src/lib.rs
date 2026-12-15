@@ -14,7 +14,6 @@ use serde::{Deserialize, Serialize};
 use synth_supply::{PriceTier, PurchaseConstraints, StockStatus, SupplyStatus};
 
 const MICROS_PER_UNIT: i64 = 1_000_000;
-const SECONDS_PER_DAY: i64 = 86_400;
 
 /// Integer-scaled money value. `micros` is one-millionth of a currency unit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -424,111 +423,12 @@ fn sum_known(lines: &[CostLine], currency: Currency) -> Result<(Money, bool), Co
     Ok((subtotal, complete))
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-struct Instant {
-    seconds: i64,
-    nanos: u32,
-}
+type Instant = chrono::DateTime<chrono::FixedOffset>;
 
-fn digit_at(bytes: &[u8], index: usize) -> Option<i64> {
-    match bytes.get(index) {
-        Some(byte) if byte.is_ascii_digit() => Some(i64::from(*byte - b'0')),
-        _ => None,
-    }
-}
-
-fn number_at(bytes: &[u8], index: usize, digits: usize) -> Option<i64> {
-    (0..digits).try_fold(0_i64, |value, offset| {
-        Some(value * 10 + digit_at(bytes, index + offset)?)
-    })
-}
-
-fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
-    let year = year - i64::from(month <= 2);
-    let era = (if year >= 0 { year } else { year - 399 }) / 400;
-    let year_of_era = year - era * 400;
-    let day_of_year = (153 * (month + if month > 2 { -3 } else { 9 }) + 2) / 5 + day - 1;
-    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-    era * 146_097 + day_of_era - 719_468
-}
-
-fn parse_rfc3339(value: &str) -> Option<Instant> {
-    let bytes = value.as_bytes();
-    if bytes.len() < 20
-        || bytes[4] != b'-'
-        || bytes[7] != b'-'
-        || !matches!(bytes[10], b'T' | b't')
-        || bytes[13] != b':'
-        || bytes[16] != b':'
-    {
-        return None;
-    }
-    let year = number_at(bytes, 0, 4)?;
-    let month = number_at(bytes, 5, 2)?;
-    let day = number_at(bytes, 8, 2)?;
-    let hour = number_at(bytes, 11, 2)?;
-    let minute = number_at(bytes, 14, 2)?;
-    let second = number_at(bytes, 17, 2)?;
-    let leap_year = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
-    let max_day = match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if leap_year => 29,
-        2 => 28,
-        _ => return None,
-    };
-    if !(1..=max_day).contains(&day) || hour > 23 || minute > 59 || second > 60 {
-        return None;
-    }
-    let mut index = 19;
-    let mut nanos = 0_u32;
-    if bytes.get(index) == Some(&b'.') {
-        index += 1;
-        let start = index;
-        while bytes.get(index).is_some_and(u8::is_ascii_digit) {
-            index += 1;
-        }
-        if index == start {
-            return None;
-        }
-        let mut scale = 100_000_000_u32;
-        for &digit in bytes[start..index].iter().take(9) {
-            nanos += u32::from(digit - b'0') * scale;
-            scale /= 10;
-        }
-        // shortcut: fractional digits past nanoseconds are truncated, upgrade if sub-ns expiry matters.
-    }
-    let offset_seconds = match bytes.get(index) {
-        Some(b'Z' | b'z') => {
-            index += 1;
-            0
-        }
-        Some(sign @ (b'+' | b'-')) => {
-            if bytes.get(index + 3) != Some(&b':') {
-                return None;
-            }
-            let offset_hour = number_at(bytes, index + 1, 2)?;
-            let offset_minute = number_at(bytes, index + 4, 2)?;
-            if offset_hour > 23 || offset_minute > 59 {
-                return None;
-            }
-            let magnitude = offset_hour * 3600 + offset_minute * 60;
-            index += 6;
-            if *sign == b'+' { magnitude } else { -magnitude }
-        }
-        _ => return None,
-    };
-    if index != bytes.len() {
-        return None;
-    }
-    // Leap second 60 collapses onto the following second; POSIX instants have no leap seconds.
-    let days = days_from_civil(year, month, day);
-    let seconds = days * SECONDS_PER_DAY + hour * 3600 + minute * 60 + second - offset_seconds;
-    Some(Instant { seconds, nanos })
-}
-
+/// Parse an RFC-3339 timestamp so expiries compare as instants, not strings
+/// (`2026-05-31T23:30:00-05:00` is after `2026-06-01T00:00:00Z`).
 fn parse_timestamp(field: &'static str, value: &str) -> Result<Instant, CostError> {
-    parse_rfc3339(value).ok_or_else(|| CostError::InvalidTimestamp {
+    chrono::DateTime::parse_from_rfc3339(value).map_err(|_| CostError::InvalidTimestamp {
         field,
         value: value.to_string(),
     })
