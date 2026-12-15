@@ -7096,7 +7096,24 @@ fn export_kicad(
     } else {
         (None, Vec::new())
     };
-    let mut result = if pcb_only {
+    let export_result = |result: Result<
+        synth_kicad::ExportResult,
+        synth_kicad::ExportError,
+    >|
+     -> anyhow::Result<Result<synth_kicad::ExportResult, u8>> {
+        match result {
+            Ok(result) => Ok(Ok(result)),
+            Err(synth_kicad::ExportError::PlacementValidation { diagnostics }) => {
+                write_diagnostics_to_stderr(&diagnostics)?;
+                error!(
+                    "placement validation failed; the export was refused (--force does not override this)"
+                );
+                Ok(Err(EXIT_VALIDATION_ERRORS))
+            }
+            Err(error) => Err(anyhow::anyhow!("kicad export failed: {error}")),
+        }
+    };
+    let mut result = match export_result(if pcb_only {
         synth_kicad::export_pcb_only(board, out_dir, &sidecars, pnp)
     } else {
         match &chosen_placement {
@@ -7105,8 +7122,10 @@ fn export_kicad(
             }
             None => synth_kicad::export_with_sidecars(board, out_dir, &sidecars, pnp),
         }
-    }
-    .map_err(|e| anyhow::anyhow!("kicad export failed: {e}"))?;
+    })? {
+        Ok(result) => result,
+        Err(code) => return Ok(code),
+    };
     // The message names the parts; the title alone gives nothing to act on.
     write_diagnostics(&result.warnings, true)?;
 
@@ -7168,8 +7187,12 @@ fn export_kicad(
                 );
                 chosen_placement = None;
                 discard_routed_artifacts(&routing.artifacts);
-                result = synth_kicad::export_with_sidecars_default(board, out_dir, &sidecars, pnp)
-                    .map_err(|e| anyhow::anyhow!("kicad export failed: {e}"))?;
+                result = match export_result(synth_kicad::export_with_sidecars_default(
+                    board, out_dir, &sidecars, pnp,
+                ))? {
+                    Ok(result) => result,
+                    Err(code) => return Ok(code),
+                };
                 routing =
                     route_externally(board, &result, input, router, &options, best_of.into(), &[])?;
             }
@@ -7186,8 +7209,12 @@ fn export_kicad(
                     ),
                 }
                 chosen_placement = None;
-                result = synth_kicad::export_with_sidecars_default(board, out_dir, &sidecars, pnp)
-                    .map_err(|e| anyhow::anyhow!("kicad export failed: {e}"))?;
+                result = match export_result(synth_kicad::export_with_sidecars_default(
+                    board, out_dir, &sidecars, pnp,
+                ))? {
+                    Ok(result) => result,
+                    Err(code) => return Ok(code),
+                };
             }
         }
     }

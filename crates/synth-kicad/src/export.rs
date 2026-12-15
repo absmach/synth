@@ -62,6 +62,30 @@ pub enum ExportError {
     Keepout { name: String, detail: String },
     #[error("the board declares {count} layers; the exporter writes 2, 4, 6 or 8 copper layers")]
     UnsupportedLayers { count: u32 },
+    #[error("placement validation failed: {}", summarize_diagnostics(.diagnostics))]
+    PlacementValidation {
+        diagnostics: Vec<synth_diagnostics::Diagnostic>,
+    },
+}
+
+fn summarize_diagnostics(diagnostics: &[synth_diagnostics::Diagnostic]) -> String {
+    diagnostics
+        .iter()
+        .map(|d| format!("[{}] {}", d.code, d.title))
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+fn validate_export_keepouts(
+    board: &Board,
+    placement: &synth_place::Placement,
+) -> Result<(), ExportError> {
+    let diagnostics = synth_validate::validate_placement_keepouts(board, placement, &board.name);
+    if diagnostics.is_empty() {
+        Ok(())
+    } else {
+        Err(ExportError::PlacementValidation { diagnostics })
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -544,6 +568,7 @@ pub fn export_pcb_only(
         warnings.extend(placement_warnings);
         placement
     };
+    validate_export_keepouts(board, &placement)?;
     warnings.extend(synth_place::far_support_part_diagnostic(
         board,
         &placement,
@@ -829,6 +854,7 @@ fn export_inner(
         warnings.extend(placement_warnings);
         placement
     };
+    validate_export_keepouts(board, &placement)?;
     warnings.extend(synth_place::far_support_part_diagnostic(
         board,
         &placement,

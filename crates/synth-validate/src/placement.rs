@@ -18,6 +18,44 @@ use synth_geometry::{Rect, mm_to_nm, nm_to_mm};
 use synth_ir::{Board, ComponentId};
 use synth_place::Placement;
 
+/// Blocking keepout diagnostics from [`validate_placement`] for the keepouts
+/// the validator can locate by itself.
+///
+/// shortcut: skip keepouts with an explicit `at` or `anchor`, and keepouts no
+/// component name matches; the validator still resolves keepouts by name only
+/// (BUG-021), so its board-centre fallback disagrees with the exporter and
+/// would flag parts near the centre of an imported or reference board. Drop
+/// the filter once the resolver is shared with the exporter.
+#[must_use]
+pub fn validate_placement_keepouts(
+    board: &Board,
+    placement: &Placement,
+    file: &str,
+) -> Vec<Diagnostic> {
+    let keepouts: Vec<_> = board
+        .keepouts
+        .iter()
+        .filter(|keepout| keepout.at.is_none() && keepout.anchor.is_none())
+        .filter(|keepout| {
+            let wanted = keepout.name.to_lowercase();
+            board.components.iter().any(|component| {
+                component.refdes.to_lowercase() == wanted
+                    || component.kind.to_lowercase() == wanted
+                    || component.refdes.to_lowercase().starts_with(&wanted)
+            })
+        })
+        .cloned()
+        .collect();
+    let mut board = board.clone();
+    board.keepouts = keepouts;
+    validate_placement(&board, placement, file)
+        .into_iter()
+        .filter(|diagnostic| {
+            diagnostic.code == "E-SYNTH-PLACE-004" && diagnostic.severity.is_blocking()
+        })
+        .collect()
+}
+
 /// Independently validate a placement against the board constraints.
 #[allow(clippy::too_many_lines, clippy::similar_names)]
 pub fn validate_placement(board: &Board, placement: &Placement, file: &str) -> Vec<Diagnostic> {
