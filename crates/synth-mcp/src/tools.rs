@@ -661,7 +661,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_author_part".into(),
-            description: "Write a human/agent-authored `.synth.toml` part into the Tier-2 (per-user) registry after validating it. Accepts a TOML string in `part_toml` (the same format as shipped registry parts) and persists it as `<id>.synth.toml`. Marks `provenance.source = authored`; the part stays unverified until `reviewed_by` is set.".into(),
+            description: "Write a human/agent-authored `.synth.toml` part into the Tier-2 (per-user) registry after validating it. Accepts a TOML string in `part_toml` (the same format as shipped registry parts) and persists it as `<id>.synth.toml`. The part is first qualified against the installed KiCad libraries and refused, with the closest real names, when its kicad_symbol or kicad_footprint does not exist or its pins disagree with them; `qualification` in the result lists what could not be checked. A part with an `lcsc_pn` is checked against what LCSC sells under that number, and refused when the number orders no part, another part than its `mpn`, or the part in another package than its footprint draws; `lcsc_record` in the answer says whether the check ran. Marks `provenance.source = authored`; the part stays unverified until `reviewed_by` is set.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -2637,6 +2637,7 @@ fn execute_fix(args: &Value, default_registry: Option<&Path>) -> Result<Value, S
 
     let mut sorted_patches = diag_patches;
     sorted_patches.sort_by_key(|(d, p)| std::cmp::Reverse(diag_patch_anchor_offset(d, p)));
+    synth_diagnostics::rename_colliding_parts(&current, sorted_patches.iter_mut().map(|(_, p)| p));
 
     for (diag, patch) in &sorted_patches {
         let res = match &patch.kind {
@@ -6271,6 +6272,9 @@ fn ensure_footprint_dimensions(part: &mut synth_registry::Part) -> Result<(), St
         mating_plane_offset_mm: None,
         mating_overhang_mm: None,
         mating_seat_mm: None,
+        edge_mount: false,
+        antenna_face: None,
+        antenna_plane_offset_mm: None,
         label_side: None,
         label_hidden: None,
         mount: None,
@@ -6855,7 +6859,34 @@ fn execute_author_part(args: &Value, _default_registry: Option<&Path>) -> Result
     synth_registry::load_from_strs(&[(&filename, &serialized)])
         .map_err(|e| refusal(Some("part_toml"), format!("invalid part TOML: {e}")))?;
 
+    // A made-up or mistyped LCSC number orders whatever LCSC sells under it,
+    // so it is checked against LCSC before the part is kept.
+    let lcsc = synth_registry::check_lcsc_record(
+        &part,
+        part.lcsc_pn
+            .as_deref()
+            .map_or_else(|| Err(String::new()), lcsc_lookup),
+    );
+    if lcsc.status == synth_registry::CheckStatus::Fail {
+        let why: Vec<String> = lcsc
+            .findings
+            .iter()
+            .filter(|f| f.level == synth_registry::FindingLevel::Blocking)
+            .map(|f| format!("{} {}: {}", f.code, f.message, f.found))
+            .collect();
+        return Err(refusal(
+            Some("part_toml"),
+            format!(
+                "the part's lcsc_pn does not order it: {}. Look the part up \
+                 (synth_search_registry_web) and name the LCSC number that sells it, or \
+                 leave lcsc_pn out",
+                why.join("; ")
+            ),
+        ));
+    }
+
     let user_dir = resolve_user_registry(args).map_err(|e| refusal(Some("user_registry"), e))?;
+    let qualification = qualify_authored(&part, &user_dir)?;
     let path = user_dir.join(&filename);
 
     let mut outcome = Outcome::new();
@@ -6880,8 +6911,96 @@ fn execute_author_part(args: &Value, _default_registry: Option<&Path>) -> Result
         "part_id": part.id.as_str(),
         "path": path.display().to_string(),
         "pin_count": part.pins.len(),
+        "qualification": qualification,
+        "lcsc_record": lcsc_note(&lcsc),
         "outcome": outcome.finish().to_value()
     }))
+}
+
+/// Qualify a part about to be authored against the installed KiCad libraries,
+/// the user's own footprints included, and refuse it when it disagrees with
+/// them: a symbol or footprint KiCad does not have, a pin on no pad, a pin
+/// name on the wrong symbol pad. A part written from memory goes wrong in
+/// exactly these ways, and every later board that used it would carry the
+/// mistake to the fab.
+///
+/// Who reviewed the part (`008`, `015`) is not judged here: an authored part
+/// is unreviewed by design, and `--allow-unverified-parts` is that gate.
+/// What could not be checked, because a library is not installed, is
+/// returned rather than refused, so the caller knows the part is unproven.
+fn qualify_authored(part: &synth_registry::Part, user_dir: &Path) -> Result<Value, String> {
+    synth_layout::kicad_footprint_loader::register_user_footprint_dir(user_dir.join("footprints"));
+    let facts = synth_layout::qualify_facts::InstalledKicad;
+    let q = synth_registry::qualify_part(part, &facts, &facts);
+    let wrong: Vec<String> = q
+        .blocking_findings()
+        .filter(|f| !matches!(f.code.as_str(), "E-SYNTH-QUAL-008" | "E-SYNTH-QUAL-015"))
+        .map(|f| {
+            format!(
+                "{}: {}; expected {}; found {}",
+                f.code, f.message, f.expected, f.found
+            )
+        })
+        .collect();
+    if !wrong.is_empty() {
+        return Err(refusal(
+            Some("part_toml"),
+            format!(
+                "the part disagrees with the KiCad libraries, so it was not written. {}. \
+                 Correct the part from its datasheet and the names the library has, then author it again.",
+                wrong.join(". ")
+            ),
+        ));
+    }
+    Ok(serde_json::json!({
+        "status": if q.unknown_checks().next().is_some() { "unproven" } else { "checked" },
+        "unknown": q
+            .unknown_checks()
+            .map(|c| serde_json::json!({ "check": c.name, "reason": c.unknown_reason }))
+            .collect::<Vec<_>>(),
+        "review": q
+            .review_findings()
+            .map(|f| serde_json::json!({ "code": f.code, "message": f.message, "found": f.found }))
+            .collect::<Vec<_>>(),
+    }))
+}
+
+thread_local! {
+    /// What `synth_author_part` asks instead of LCSC, in tests.
+    #[allow(clippy::type_complexity)]
+    static LCSC_STAND_IN: RefCell<Option<Box<dyn Fn(&str) -> Result<synth_registry::LcscLookup, String>>>> =
+        const { RefCell::new(None) };
+}
+
+/// What LCSC sells under `code`. Tests never reach the network: they answer
+/// through `LCSC_STAND_IN`, or LCSC is not asked.
+fn lcsc_lookup(code: &str) -> Result<synth_registry::LcscLookup, String> {
+    if let Some(answer) = LCSC_STAND_IN.with(|s| s.borrow().as_ref().map(|answer| answer(code))) {
+        return answer;
+    }
+    if cfg!(test) {
+        return Err("LCSC is not asked in tests".into());
+    }
+    synth_supply::ProductRecords::default_location().lookup(code)
+}
+
+/// The LCSC check as the tool reports it on a part it kept.
+fn lcsc_note(check: &synth_registry::Check) -> Value {
+    match check.status {
+        synth_registry::CheckStatus::NotApplicable => serde_json::json!({ "status": "no_lcsc_pn" }),
+        synth_registry::CheckStatus::Unknown => serde_json::json!({
+            "status": "unchecked",
+            "reason": check.unknown_reason,
+        }),
+        _ => serde_json::json!({
+            "status": "checked",
+            "review": check
+                .findings
+                .iter()
+                .map(|f| format!("{} {}: {}", f.code, f.message, f.found))
+                .collect::<Vec<_>>(),
+        }),
+    }
 }
 
 /// Best-effort keyword search of LCSC for candidate parts with live stock/price.
@@ -7142,12 +7261,9 @@ name = "2"
 number = "2"
 electrical_type = "passive"
 "#;
-        call_tool(
-            "synth_author_part",
-            &json!({ "part_toml": toml_src, "user_registry": reg.to_str().unwrap() }),
-            None,
-        )
-        .expect("author_part");
+        // Written straight into the registry: `synth_author_part` refuses a
+        // part like this one wherever the library is installed.
+        std::fs::write(reg.join("no_such_footprint_res.synth.toml"), toml_src).unwrap();
         let source = r#"board "nofp_export" {
   layers 2
   component R1: resistor "no_such_footprint_res" value "10k"
@@ -7217,6 +7333,79 @@ electrical_type = "passive"
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    fn with_lcsc_answer<T>(
+        answer: impl Fn(&str) -> Result<synth_registry::LcscLookup, String> + 'static,
+        run: impl FnOnce() -> T,
+    ) -> T {
+        LCSC_STAND_IN.with(|s| *s.borrow_mut() = Some(Box::new(answer)));
+        let out = run();
+        LCSC_STAND_IN.with(|s| *s.borrow_mut() = None);
+        out
+    }
+
+    fn lcsc_sells(mpn: &str, package: &str) -> synth_registry::LcscLookup {
+        synth_registry::LcscLookup::Found(synth_registry::LcscRecord {
+            code: "C7227".into(),
+            mpn: mpn.into(),
+            maker: "Kyocera AVX".into(),
+            package: package.into(),
+            title: "CAP TANT 47uF".into(),
+        })
+    }
+
+    fn ldo_toml() -> String {
+        format!(
+            "id = \"ldo_lcsc\"\nkind = \"regulator\"\nmpn = \"LM1117IMPX-3.3\"\nlcsc_pn = \"C7227\"\n\n[footprint_dimensions]\nwidth_mm = 6.5\nheight_mm = 3.5\n{ONE_PIN}"
+        )
+    }
+
+    /// The shipped `lm1117_3v3` named C7227, which buys a tantalum capacitor.
+    #[test]
+    fn author_part_refuses_an_lcsc_number_that_orders_another_part() {
+        let dir = scratch("author_lcsc_wrong");
+        let err = with_lcsc_answer(
+            |_| Ok(lcsc_sells("TAJD476K016RNJ", "CASE-D-7343-31(mm)")),
+            || authored(&dir, &ldo_toml()).expect_err("a wrong LCSC number is refused"),
+        );
+        let refused: Value = serde_json::from_str(&err).unwrap();
+        let why = refused["error"].as_str().unwrap();
+        assert!(why.contains("E-SYNTH-QUAL-021"), "{why}");
+        assert!(why.contains("TAJD476K016RNJ"), "{why}");
+        assert!(!dir.join("ldo_lcsc.synth.toml").exists());
+        let err = with_lcsc_answer(
+            |_| Ok(synth_registry::LcscLookup::NoSuchPart),
+            || authored(&dir, &ldo_toml()).expect_err("a made-up LCSC number is refused"),
+        );
+        let refused: Value = serde_json::from_str(&err).unwrap();
+        assert!(
+            refused["error"]
+                .as_str()
+                .unwrap()
+                .contains("E-SYNTH-QUAL-020")
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn author_part_keeps_a_part_its_lcsc_number_orders_and_one_lcsc_could_not_check() {
+        let dir = scratch("author_lcsc_right");
+        let res = with_lcsc_answer(
+            |_| Ok(lcsc_sells("LM1117IMPX-3.3/NOPB", "SOT-223")),
+            || authored(&dir, &ldo_toml()).expect("the right LCSC number is kept"),
+        );
+        assert_eq!(res["lcsc_record"]["status"], "checked");
+        let _ = std::fs::remove_dir_all(&dir);
+        let res = authored(&dir, &ldo_toml()).expect("an unreachable LCSC does not refuse");
+        assert_eq!(res["lcsc_record"]["status"], "unchecked");
+        assert!(
+            res["lcsc_record"]["reason"]
+                .as_str()
+                .unwrap()
+                .contains("not asked in tests")
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     fn authored(dir: &Path, toml_src: &str) -> Result<Value, String> {
         call_tool(
             "synth_author_part",
@@ -7238,7 +7427,7 @@ electrical_type = "input"
     fn author_part_keeps_the_dimensions_the_author_gave() {
         let dir = scratch("author_dims_kept");
         let src = format!(
-            "id = \"dims_kept\"\nkind = \"transistor\"\nkicad_footprint = \"No_Such_Library:Nothing\"\n\n[footprint_dimensions]\nwidth_mm = 2.0\nheight_mm = 1.5\n{ONE_PIN}"
+            "id = \"dims_kept\"\nkind = \"transistor\"\n\n[footprint_dimensions]\nwidth_mm = 2.0\nheight_mm = 1.5\n{ONE_PIN}"
         );
         let res = authored(&dir, &src).expect("the author's table is enough");
         assert_eq!(res["status"], "authored");
@@ -7272,6 +7461,69 @@ electrical_type = "input"
         let why = authored(&dir, &src).expect_err("nothing to measure");
         assert!(why.contains("[footprint_dimensions]"), "{why}");
         assert!(!dir.join("dims_none.synth.toml").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Whether this process can see KiCad's footprint library; the tests
+    /// that need it say so and pass without it, as the qualifier reports
+    /// `unknown` then.
+    fn kicad_footprints_installed() -> bool {
+        synth_layout::kicad_footprint_loader::footprint_lookup("Resistor_SMD:R_0603_1608Metric")
+            .is_some()
+    }
+
+    /// A footprint name KiCad does not have is the commonest part made up
+    /// from memory; it is refused with the real names, and nothing is written.
+    #[test]
+    fn author_part_refuses_a_footprint_kicad_does_not_have_and_names_the_real_one() {
+        if !kicad_footprints_installed() {
+            eprintln!("skipped: KiCad's footprint library is not installed");
+            return;
+        }
+        let dir = scratch("author_missing_footprint");
+        let src = "id = \"made_up_res\"\nkind = \"resistor\"\nkicad_footprint = \"Resistor_SMD:R_0603\"\n\n[footprint_dimensions]\nwidth_mm = 1.6\nheight_mm = 0.8\n\n[[pins]]\nname = \"1\"\nnumber = \"1\"\nelectrical_type = \"passive\"\n\n[[pins]]\nname = \"2\"\nnumber = \"2\"\nelectrical_type = \"passive\"\n";
+        let why = authored(&dir, src).expect_err("a footprint KiCad does not ship");
+        assert!(why.contains("E-SYNTH-QUAL-018"), "{why}");
+        assert!(why.contains("Resistor_SMD:R_0603_1608Metric"), "{why}");
+        assert!(!dir.join("made_up_res.synth.toml").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A pin on a pad the footprint does not have is refused the same way.
+    #[test]
+    fn author_part_refuses_a_pin_the_footprint_does_not_have() {
+        if !kicad_footprints_installed() {
+            eprintln!("skipped: KiCad's footprint library is not installed");
+            return;
+        }
+        let dir = scratch("author_missing_pad");
+        let src = "id = \"three_pin_res\"\nkind = \"resistor\"\nkicad_footprint = \"Resistor_SMD:R_0603_1608Metric\"\n\n[[pins]]\nname = \"1\"\nnumber = \"1\"\nelectrical_type = \"passive\"\n\n[[pins]]\nname = \"2\"\nnumber = \"2\"\nelectrical_type = \"passive\"\n\n[[pins]]\nname = \"3\"\nnumber = \"3\"\nelectrical_type = \"passive\"\n";
+        let why = authored(&dir, src).expect_err("pad 3 is not there");
+        assert!(why.contains("E-SYNTH-QUAL-001"), "{why}");
+        assert!(!dir.join("three_pin_res.synth.toml").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A part that agrees with the library is written, and the result says it
+    /// was checked; no reviewer is needed to author it.
+    #[test]
+    fn author_part_writes_a_part_that_agrees_with_the_library() {
+        if !kicad_footprints_installed() {
+            eprintln!("skipped: KiCad's footprint library is not installed");
+            return;
+        }
+        let dir = scratch("author_agrees");
+        let src = "id = \"good_res\"\nkind = \"resistor\"\nkicad_footprint = \"Resistor_SMD:R_0603_1608Metric\"\n\n[[pins]]\nname = \"1\"\nnumber = \"1\"\nelectrical_type = \"passive\"\n\n[[pins]]\nname = \"2\"\nnumber = \"2\"\nelectrical_type = \"passive\"\n";
+        let res = authored(&dir, src).expect("it agrees with the footprint");
+        assert_eq!(res["status"], "authored");
+        assert!(
+            res["qualification"]["unknown"]
+                .as_array()
+                .unwrap()
+                .is_empty(),
+            "{res}"
+        );
+        assert!(dir.join("good_res.synth.toml").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

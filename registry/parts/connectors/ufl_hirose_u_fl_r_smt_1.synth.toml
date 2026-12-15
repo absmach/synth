@@ -1,0 +1,42 @@
+id = "ufl_hirose_u_fl_r_smt_1"
+kind = "connector"
+version = 0
+lifecycle = "active"
+description = "Hirose U.FL-R-SMT-1(10) vertical SMT coaxial receptacle, 50 ohm"
+mpn = "U.FL-R-SMT-1(10)"
+kicad_symbol = "Connector:Conn_Coaxial"
+kicad_footprint = "Connector_Coaxial:U.FL_Hirose_U.FL-R-SMT-1_Vertical"
+
+[footprint_dimensions]
+# Bound the asymmetric KiCad courtyard about the origin (x -2.55 to 1.8, y +/-2.5 mm).
+width_mm = 4.1
+height_mm = 4.0
+courtyard_margin_mm = 0.5
+mount = "smd"
+
+# Hirose U.FL Series catalog (2009.2), pp. 2-3, gives the impedance and land
+# pattern. The (10) reel and (01) bag use the same U.FL-R-SMT-1 receptacle.
+# U.FL_Hirose_U.FL-R-SMT-1_Vertical.kicad_mod and Connector:Conn_Coaxial
+# map SIG to 1 (In, centre contact) and both GND lands to 2 (Ext, shell).
+# Hirose support article 68000029733 gives 30 V. No current rating verified.
+# DigiKey lists the part as active. No LCSC number verified.
+[operating_conditions]
+max_voltage_v = 30.0
+
+[[pins]]
+name = "in"
+number = "1"
+electrical_type = "rf"
+capabilities = ["rf_feed"]
+required = true
+
+[[pins]]
+name = "ext"
+number = "2"
+electrical_type = "ground_reference"
+required = true
+
+[provenance]
+source = "authored"
+datasheet_url = "https://www.mouser.com/pdfdocs/HiroseSMTCoaxialConnectorUFLSeries.pdf"
+revision = "Hirose U.FL Series, 2009.2"

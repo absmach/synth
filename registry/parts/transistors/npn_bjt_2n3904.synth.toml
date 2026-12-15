@@ -2,7 +2,7 @@ id = "npn_bjt_2n3904"
 kind = "transistor"
 description = "2N3904 NPN BJT, general-purpose, TO-92"
 mpn = "2N3904"
-lcsc_pn = "C20505"
+lcsc_pn = "C124482"
 kicad_symbol = "Transistor_BJT:2N3904"
 kicad_footprint = "Package_TO_SOT_THT:TO-92_Inline"
 

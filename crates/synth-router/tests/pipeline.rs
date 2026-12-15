@@ -569,6 +569,77 @@ fn a_clean_route_that_validates_reports_routed() {
     }
 }
 
+/// Each portfolio attempt routes in a directory of its own, and KiCad judges it
+/// by the project and rules files beside it: those must be the design's, or the
+/// attempt is held to KiCad's defaults instead of the board's rules.
+#[test]
+fn every_portfolio_attempt_is_judged_by_the_designs_own_rules() {
+    let scratch = Scratch::new("portfolio_rules");
+    let project = scratch.write(
+        "demo.kicad_pro",
+        r#"{"board":{"design_settings":{"rules":{"min_copper_edge_clearance":0.3}}}}"#,
+    );
+    let rules = scratch.write("demo.kicad_dru", "(version 1)\n");
+    let mut tools = without_router_environment();
+    tools.fastroute_bin = Some(scratch.file("no-such-fastroute"));
+    let request = request_for(&scratch, 30, tools);
+
+    let _ = synth_router::route_first_routed(&request, &[RouterEngine::Fastroute]);
+
+    for (source, name) in [(&project, "demo.kicad_pro"), (&rules, "demo.kicad_dru")] {
+        let copied = scratch.file(&format!("fastroute/{name}"));
+        assert_eq!(
+            std::fs::read_to_string(&copied).unwrap_or_default(),
+            std::fs::read_to_string(source).expect("source"),
+            "{} is missing from the attempt's directory",
+            copied.display()
+        );
+    }
+}
+
+/// A layout author's placement is routed by the first engine that finishes it.
+/// An engine that is not installed is passed over; once one routes the board,
+/// the engines after it are not run.
+#[test]
+fn the_first_engine_that_routes_the_board_wins_and_the_rest_do_not_run() {
+    if !kicad_cli_available() {
+        // Without KiCad's DRC no attempt can reach `routed`, which is what
+        // stops the run; nothing here would be tested.
+        return;
+    }
+    let scratch = Scratch::new("first_routed");
+    let router = StubRouter::new("first_routed_router", Behaviour::Write(ROUTED_BOARD));
+    let (jar, java) = stub_engine_files(&scratch);
+    let mut tools = router.activate(&jar, &java);
+    // FastRoute is named but absent, so it cannot produce a board.
+    tools.fastroute_bin = Some(scratch.file("no-such-fastroute"));
+    let request = request_for(&scratch, 120, tools);
+
+    let fallback = synth_router::route_first_routed(
+        &request,
+        &[RouterEngine::Fastroute, RouterEngine::Freerouting],
+    );
+    assert_eq!(
+        fallback.attempts.len(),
+        2,
+        "FreeRouting runs after an absent FastRoute"
+    );
+    assert_eq!(fallback.attempts[0].state, RouteState::RouterUnavailable);
+    assert_eq!(fallback.winner, RouterEngine::Freerouting);
+    assert_eq!(fallback.report().state, RouteState::Routed);
+
+    let first = synth_router::route_first_routed(
+        &request,
+        &[RouterEngine::Freerouting, RouterEngine::Fastroute],
+    );
+    assert_eq!(
+        first.attempts.len(),
+        1,
+        "a routed board is not routed again"
+    );
+    assert_eq!(first.winner, RouterEngine::Freerouting);
+}
+
 /// Make a scratch file executable, for stub engines.
 #[cfg(unix)]
 fn make_executable(path: &Path) {
@@ -910,6 +981,19 @@ fn a_stale_swapped_assign_does_not_block_a_clean_pcb_router_run() {
 }
 
 #[test]
+fn imported_statistics_follow_the_same_independent_connectivity_as_a_route() {
+    let scratch = Scratch::new("imported_counts");
+    let request = request_for_engine(&scratch, RouterEngine::Imported, ToolPaths::default());
+    let partial = synth_router::route_imported(&request);
+    assert_eq!(partial.statistics.open_nets, 1);
+    assert_eq!(partial.statistics.open_net_names, ["SIG"]);
+    scratch.write("demo.kicad_pcb", ROUTED_BOARD);
+    let routed = synth_router::route_imported(&request);
+    assert_eq!(routed.statistics.connected_nets, 1);
+    assert_eq!(routed.statistics.open_nets, 0);
+}
+
+#[test]
 fn a_partial_route_is_never_reported_as_a_success() {
     // The engine exits 0 and writes a board. The board is routable-looking
     // and is not routed. Only the connectivity pass catches this.
@@ -1056,6 +1140,63 @@ fn a_crashed_engine_leaves_the_baseline_and_the_log() {
     );
     assert_board(&scratch.file("demo.kicad_pcb"), PARTIAL_BOARD);
     assert_board(&scratch.file("demo.synth.kicad_pcb"), PARTIAL_BOARD);
+}
+
+/// A failing KRT route still writes its session log, and the report must name
+/// it: the failure's remediation says to inspect the retained log, and a
+/// `session_log: null` sends the reader looking for a file the report denies
+/// exists.
+#[test]
+fn a_failed_krt_route_reports_the_session_log_it_wrote() {
+    let scratch = Scratch::new("krt_failed_log");
+    let repo = scratch.file("krt");
+    std::fs::create_dir_all(repo.join("py_router")).expect("fake checkout");
+    std::fs::write(repo.join("py_router/route.py"), "").expect("entrypoint");
+    std::fs::write(repo.join("krt_capabilities.py"), "").expect("capability manifest");
+
+    // Discovery probes the checkout before the route: it must answer the
+    // version, capability and `grid_router` import probes, then crash as the
+    // engine itself.
+    let python = scratch.write(
+        "bin/krt-python",
+        r#"#!/bin/sh
+case "${1:-}" in
+  -version) echo "Python 3.12.3"; exit 0 ;;
+  -c) exit 0 ;;
+  *krt_capabilities.py) exit 0 ;;
+esac
+echo "poured planes for demo"
+echo "KRT traceback: grid router crashed" >&2
+exit 1
+"#,
+    );
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut permissions = std::fs::metadata(&python).expect("stat").permissions();
+        permissions.set_mode(0o755);
+        std::fs::set_permissions(&python, permissions).expect("chmod");
+    }
+
+    let board = scratch.write("demo.kicad_pcb", PARTIAL_BOARD);
+    let mut request = RouteRequest::new(&board, &scratch.path, RouterEngine::KiCadRoutingTools);
+    request.tools = ToolPaths {
+        krt_repo: Some(repo),
+        krt_python: Some(python),
+        ..without_router_environment()
+    };
+    let report = synth_router::route(&request);
+
+    let failure = report.failure.as_ref().expect("a failure is recorded");
+    assert_eq!(failure.reason, synth_router::RouterFailureReason::Crashed);
+    assert_eq!(failure.exit_code, Some(1));
+
+    let log = scratch.file("demo.kicadroutingtools.log");
+    assert!(log.is_file(), "the failed run retained a session log");
+    assert_eq!(
+        report.artifacts.session_log,
+        Some(log),
+        "the failure report must point at the log it retained"
+    );
 }
 
 #[test]
