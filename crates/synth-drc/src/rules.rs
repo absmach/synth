@@ -415,7 +415,7 @@ fn via_clearance_violations(routing: &Routing, clearance: i64) -> Vec<Violation>
     violations
 }
 
-/// Copper-to-edge clearance — every trace must stay at least
+/// Copper-to-edge clearance — every trace and via pad must stay at least
 /// `min_copper_to_edge_nm` away from the board outline.
 /// Code: `E-SYNTH-DRC-003`.
 #[must_use]
@@ -430,11 +430,7 @@ pub fn check_copper_to_edge(
     for s in &routing.segments {
         let half_w = s.width_nm / 2;
         for &pt in &[s.start, s.end] {
-            let dx_min = pt.x_nm - outline.min.x_nm - half_w;
-            let dx_max = outline.max.x_nm - pt.x_nm - half_w;
-            let dy_min = pt.y_nm - outline.min.y_nm - half_w;
-            let dy_max = outline.max.y_nm - pt.y_nm - half_w;
-            let min_dist = dx_min.min(dx_max).min(dy_min).min(dy_max);
+            let min_dist = edge_distance_nm(pt, half_w, outline);
             if min_dist < edge {
                 violations.push(Violation {
                     code: "E-SYNTH-DRC-003".to_string(),
@@ -456,7 +452,41 @@ pub fn check_copper_to_edge(
             }
         }
     }
+    // A through via's pad is copper on every layer, so its full pad radius
+    // (drill plus annular ring) is measured against the outline.
+    for v in &routing.vias {
+        let min_dist = edge_distance_nm(v.at, v.pad_diameter_nm / 2, outline);
+        if min_dist < edge {
+            violations.push(Violation {
+                code: "E-SYNTH-DRC-003".to_string(),
+                message: format!(
+                    "net {} via at ({:.2}, {:.2}) mm is {:.3} mm from \
+                     board edge (< {:.3} mm required)",
+                    v.net.0,
+                    nm_to_mm(v.at.x_nm),
+                    nm_to_mm(v.at.y_nm),
+                    nm_to_mm(min_dist),
+                    nm_to_mm(edge),
+                ),
+                witness: vec![v.at],
+                nets: vec![v.net],
+                components: Vec::new(),
+                pos_mm: Some((nm_to_mm(v.at.x_nm), nm_to_mm(v.at.y_nm))),
+                suggested_override: None,
+            });
+        }
+    }
     violations
+}
+
+/// Distance from a point's copper edge (extended `half_extent` nm) to the
+/// nearest side of the rectangular board outline.
+fn edge_distance_nm(pt: Point, half_extent: i64, outline: Rect) -> i64 {
+    let dx_min = pt.x_nm - outline.min.x_nm - half_extent;
+    let dx_max = outline.max.x_nm - pt.x_nm - half_extent;
+    let dy_min = pt.y_nm - outline.min.y_nm - half_extent;
+    let dy_max = outline.max.y_nm - pt.y_nm - half_extent;
+    dx_min.min(dx_max).min(dy_min).min(dy_max)
 }
 
 /// Minimum drill diameter — every via's `drill_nm` must be ≥
@@ -1466,6 +1496,91 @@ mod tests {
             1,
             "a board that never required via-in-pad keeps the floor"
         );
+    }
+
+    fn square_board(size_mm: f64) -> Placement {
+        Placement {
+            board_outline: Rect::new(
+                Point::new(0, 0),
+                Point::new(mm_to_nm(size_mm), mm_to_nm(size_mm)),
+            ),
+            components: Vec::new(),
+        }
+    }
+
+    /// BUG-015: via centre 0.05 mm inside the outline with a 0.6 mm pad; half
+    /// the pad hangs off the 30 mm board.
+    #[test]
+    fn copper_to_edge_flags_a_via_pad_closer_than_the_edge_clearance() {
+        let placement = square_board(30.0);
+        let mut r = empty_routing();
+        r.vias.push(Via {
+            net: NetId(7),
+            at: Point::new(mm_to_nm(0.05), mm_to_nm(15.0)),
+            drill_nm: mm_to_nm(0.3),
+            pad_diameter_nm: mm_to_nm(0.6),
+        });
+        let vs = check_copper_to_edge(&r, &placement, &jlc());
+        assert_eq!(vs.len(), 1, "{vs:?}");
+        assert_eq!(vs[0].code, "E-SYNTH-DRC-003");
+        assert_eq!(vs[0].nets, vec![NetId(7)]);
+        assert!(vs[0].message.contains("-0.250"), "{}", vs[0].message);
+        assert!(vs[0].message.contains("0.300"), "{}", vs[0].message);
+    }
+
+    /// The copper is the pad, not the barrel: at 0.5 mm from the edge the
+    /// 0.3 mm drill alone would clear (0.35 mm), but the 0.6 mm pad leaves
+    /// 0.2 mm against a 0.3 mm minimum.
+    #[test]
+    fn copper_to_edge_measures_the_annular_ring_not_only_the_drill() {
+        let placement = square_board(30.0);
+        let mut r = empty_routing();
+        r.vias.push(Via {
+            net: NetId(7),
+            at: Point::new(mm_to_nm(0.5), mm_to_nm(15.0)),
+            drill_nm: mm_to_nm(0.3),
+            pad_diameter_nm: mm_to_nm(0.6),
+        });
+        let vs = check_copper_to_edge(&r, &placement, &jlc());
+        assert_eq!(vs.len(), 1, "{vs:?}");
+        assert_eq!(vs[0].code, "E-SYNTH-DRC-003");
+        assert!(vs[0].message.contains("0.200"), "{}", vs[0].message);
+    }
+
+    #[test]
+    fn copper_to_edge_accepts_a_via_at_legal_distance() {
+        let placement = square_board(30.0);
+        let mut r = empty_routing();
+        r.vias.push(Via {
+            net: NetId(7),
+            at: Point::new(mm_to_nm(0.6), mm_to_nm(15.0)),
+            drill_nm: mm_to_nm(0.3),
+            pad_diameter_nm: mm_to_nm(0.6),
+        });
+        // Pad edge exactly 0.3 mm from the outline: the minimum is legal.
+        assert!(check_copper_to_edge(&r, &placement, &jlc()).is_empty());
+        r.vias[0].at = Point::new(mm_to_nm(15.0), mm_to_nm(29.0));
+        assert!(check_copper_to_edge(&r, &placement, &jlc()).is_empty());
+    }
+
+    #[test]
+    fn copper_to_edge_trace_check_is_unchanged() {
+        let placement = square_board(30.0);
+        let mut r = empty_routing();
+        r.segments.push(Segment {
+            net: NetId(1),
+            layer: Layer::Top,
+            start: Point::new(mm_to_nm(0.2), mm_to_nm(15.0)),
+            end: Point::new(mm_to_nm(25.0), mm_to_nm(15.0)),
+            width_nm: mm_to_nm(0.15),
+        });
+        let vs = check_copper_to_edge(&r, &placement, &jlc());
+        assert_eq!(vs.len(), 1, "{vs:?}");
+        assert_eq!(vs[0].code, "E-SYNTH-DRC-003");
+        assert!(vs[0].message.contains("trace"), "{}", vs[0].message);
+        assert!(vs[0].message.contains("0.125"), "{}", vs[0].message);
+        r.segments[0].start.x_nm = mm_to_nm(0.5);
+        assert!(check_copper_to_edge(&r, &placement, &jlc()).is_empty());
     }
 
     #[test]
