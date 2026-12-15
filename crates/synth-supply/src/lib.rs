@@ -11,6 +11,7 @@ pub mod cache;
 pub mod distributor;
 pub mod lcsc;
 pub mod nexar;
+pub mod pcbparts;
 pub mod product;
 pub mod query;
 pub mod types;
@@ -19,9 +20,10 @@ pub use cache::{SupplyCache, env_or_dotenv};
 pub use distributor::Distributor;
 pub use lcsc::LcscDistributor;
 pub use nexar::NexarDistributor;
+pub use pcbparts::PcbpartsClient;
 pub use product::ProductRecords;
 pub use query::SupplyEngine;
 pub use types::{
-    AssemblyEligibility, BomQueryEntry, LifecycleStatus, PriceTier, PurchaseConstraints,
-    StockStatus, SupplyError, SupplyStatus, normalize_part_number,
+    AssemblyEligibility, BomQueryEntry, LifecycleStatus, PartCandidate, PriceTier,
+    PurchaseConstraints, StockStatus, SupplyError, SupplyStatus, normalize_part_number,
 };

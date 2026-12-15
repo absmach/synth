@@ -1243,6 +1243,39 @@ enum PartCommand {
         part_id: Option<String>,
     },
 
+    /// Search parts by keyword: the local registries (Tier-1 + Tier-2,
+    /// embedded seed included) and, with `--web`, the JLCPCB/LCSC
+    /// catalogue directly plus pcbparts' parametric search.
+    ///
+    /// Every word of the query must match somewhere in the part's id,
+    /// kind, description, MPN or LCSC number, so `synth part search
+    /// stm32 f103`, `synth part search C8734` and `synth part search
+    /// 32.768 crystal` all work. `--web` adds live stock/price
+    /// candidates; a source that cannot be reached is reported on
+    /// stderr and the rest still print.
+    Search {
+        /// Search words (joined with spaces). Omit to list by kind.
+        #[arg(value_name = "QUERY")]
+        query: Vec<String>,
+
+        /// Only local parts of this kind (aliases work:
+        /// `microcontroller`); `--web` candidates are not kind-filtered.
+        #[arg(long, value_name = "KIND")]
+        kind: Option<String>,
+
+        /// Also search JLCPCB/LCSC and pcbparts live.
+        #[arg(long)]
+        web: bool,
+
+        /// Maximum results per source (default 20, max 100).
+        #[arg(long, value_name = "N", default_value_t = 20)]
+        limit: usize,
+
+        /// Emit one JSON document instead of human-readable lines.
+        #[arg(long)]
+        json: bool,
+    },
+
     /// Write a `<id>.synth.toml` skeleton into the Tier-2 registry
     /// (R15.8 authoring flow, step 1). All pins are emitted with
     /// `required = false` and `electrical_type = "bidirectional"` so the
@@ -3746,7 +3779,177 @@ fn part_cmd(
             pins,
             user_registry,
         } => part_stub(&id, pins, user_registry.as_deref()),
+        PartCommand::Search {
+            query,
+            kind,
+            web,
+            limit,
+            json,
+        } => part_search(
+            &query.join(" "),
+            kind.as_deref(),
+            web,
+            limit,
+            json,
+            registry_dir,
+            user_registry,
+        ),
     }
+}
+
+/// `synth part search`: ranked keyword search over the merged
+/// registries, optionally merged with live JLCPCB/LCSC + pcbparts
+/// candidates. Never fails on an unreachable web source — it warns
+/// and prints what answered.
+#[allow(clippy::too_many_arguments)]
+fn part_search(
+    query: &str,
+    kind: Option<&str>,
+    web: bool,
+    limit: usize,
+    json: bool,
+    registry_dir: Option<&Path>,
+    user_registry: Option<&Path>,
+) -> anyhow::Result<u8> {
+    let limit = limit.clamp(1, 100);
+    let registry = load_registry_strict(registry_dir, user_registry, false)
+        .ok_or_else(|| anyhow::anyhow!("could not load the component registry"))?;
+    let local: Vec<serde_json::Value> =
+        synth_registry::search_parts(&registry, query, kind.unwrap_or(""))
+            .into_iter()
+            .take(limit)
+            .map(|part| {
+                serde_json::json!({
+                    "id": part.id.as_str(),
+                    "kind": part.kind,
+                    "description": part.description,
+                    "mpn": part.mpn,
+                    "lcsc_pn": part.lcsc_pn,
+                    "kicad_symbol": part.kicad_symbol,
+                    "kicad_footprint": part.kicad_footprint,
+                    "pin_count": part.pins.len(),
+                })
+            })
+            .collect();
+
+    let mut web_parts: Vec<synth_supply::PartCandidate> = Vec::new();
+    let mut errors = serde_json::Map::new();
+    // An empty query lists local parts by kind; it must not reach the
+    // web sources — pcbparts answers an empty `jlc_search` with an
+    // arbitrary first page of its catalogue (resistors), which would
+    // print as if it matched the requested kind.
+    if web && query.trim().is_empty() {
+        warn!("--web needs a search query; skipping web sources");
+    }
+    if web && !query.trim().is_empty() {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
+        let (direct, pcbparts) = runtime.block_on(async {
+            let direct = synth_supply::LcscDistributor::new();
+            let pcb = synth_supply::PcbpartsClient::from_env();
+            let pcb_fut = async {
+                if synth_supply::pcbparts::env_disabled() {
+                    Err(synth_supply::SupplyError::ProviderUnavailable {
+                        distributor: "pcbparts".to_string(),
+                        reason: "disabled via SYNTH_PCBPARTS_DISABLED".to_string(),
+                    })
+                } else {
+                    pcb.search_jlc(query, limit).await
+                }
+            };
+            tokio::join!(direct.search(query, limit), pcb_fut)
+        });
+        match direct {
+            Ok(parts) => web_parts.extend(parts),
+            Err(e) => {
+                warn!("jlcpcb direct search failed: {e}");
+                errors.insert(
+                    "jlcpcb_direct".to_string(),
+                    serde_json::json!(e.to_string()),
+                );
+            }
+        }
+        match pcbparts {
+            Ok(parts) => {
+                // Dedupe against the direct hits by LCSC number or
+                // MPN, the same merge the MCP web search performs.
+                for part in parts {
+                    let by_lcsc = part.lcsc_pn.as_ref().is_some_and(|code| {
+                        web_parts.iter().any(|seen| {
+                            seen.lcsc_pn
+                                .as_deref()
+                                .is_some_and(|c| c.eq_ignore_ascii_case(code))
+                        })
+                    });
+                    let by_mpn = part.mpn.as_ref().is_some_and(|mpn| {
+                        web_parts.iter().any(|seen| {
+                            seen.mpn
+                                .as_deref()
+                                .is_some_and(|m| m.trim().eq_ignore_ascii_case(mpn.trim()))
+                        })
+                    });
+                    let known = by_lcsc || by_mpn;
+                    if !known {
+                        web_parts.push(part);
+                    }
+                }
+            }
+            Err(e) => {
+                warn!("pcbparts search failed: {e}");
+                errors.insert("pcbparts".to_string(), serde_json::json!(e.to_string()));
+            }
+        }
+        web_parts.truncate(limit);
+    }
+
+    if json {
+        let mut doc = serde_json::json!({
+            "query": query,
+            "local_parts": local,
+            "web_parts": web_parts,
+        });
+        if !errors.is_empty() {
+            doc["errors"] = serde_json::Value::Object(errors);
+        }
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&doc).expect("search result serializes")
+        );
+        return Ok(0);
+    }
+
+    if local.is_empty() && web_parts.is_empty() {
+        println!("no parts matched '{query}'");
+        return Ok(0);
+    }
+    for part in &local {
+        let text = |key: &str| part[key].as_str().unwrap_or("-");
+        println!(
+            "{}  {}  mpn={}  lcsc={}  {}",
+            text("id"),
+            text("kind"),
+            text("mpn"),
+            text("lcsc_pn"),
+            text("description")
+        );
+    }
+    for part in &web_parts {
+        let price = part
+            .unit_price_usd
+            .map_or_else(|| "-".to_string(), |p| format!("${p:.4}"));
+        let stock = part
+            .stock_qty
+            .map_or_else(|| "-".to_string(), |q| q.to_string());
+        println!(
+            "{}  {}  {}  stock={stock}  {price}  {}",
+            part.lcsc_pn.as_deref().unwrap_or("-"),
+            part.mpn.as_deref().unwrap_or("-"),
+            part.package.as_deref().unwrap_or("-"),
+            part.library_type.as_deref().unwrap_or("-"),
+        );
+    }
+    Ok(0)
 }
 
 /// R15.10: generate or verify a SHA256 manifest of the Tier-1 registry.
