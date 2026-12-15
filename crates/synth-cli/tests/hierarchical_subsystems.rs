@@ -281,3 +281,44 @@ fn drivers_parameters_and_individual_lanes_are_checked() {
             .any(|d| d.code == "E-SYNTH-MODULE-011")
     );
 }
+
+#[test]
+fn shared_rails_straps_and_legacy_global_names_remain_compatible() {
+    let source = r#"board "straps" {
+      layers 2
+      module "Device" (vdd: "power@VDD", vio: "power@VDD", en: input, rst: input, gnd: ground) {
+        param gain: gain = 10kohm
+        component R1: resistor "r_generic_0603" value $gain
+        component R2: resistor "r_generic_0603"
+        connect R1.p1 -> vdd
+        connect R2.p1 -> vio
+        connect R1.p1 -> en
+        connect R2.p2 -> rst
+        connect R2.p2 -> gnd
+        connect R1.p2 -> "GND"
+      }
+      component J1: resistor "r_generic_0603"
+      connect J1.p1 -> "GND"
+      use "Device" as A {
+        vdd -> "VIN"
+        vio -> "VIN"
+        en -> "VIN"
+        rst -> "GND"
+        gnd -> "GND"
+      }
+    }"#;
+    let design = board(source);
+    let nets = net_sets(&design);
+    assert!(nets["GND"].contains(&("A_R1".into(), "2".into())));
+    assert!(nets["GND"].contains(&("J1".into(), "1".into())));
+    assert!(nets["VIN"].contains(&("A_R1".into(), "1".into())));
+    assert!(!nets.contains_key("A_GND"));
+
+    let driven = source.replace("en: input", "en: output");
+    assert!(
+        lower(&driven)
+            .diagnostics
+            .iter()
+            .any(|d| d.code == "E-SYNTH-MODULE-011")
+    );
+}

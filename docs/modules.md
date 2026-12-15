@@ -116,7 +116,10 @@ Verified end to end: a two-instance design with a shared `I2C0` bus exports, and
 A module may contain another `use`. Instance paths use dots, such as
 `A.INNER.R1`, and map to physical references such as `A_INNER_R1`.
 Nested bindings can forward parent ports or whole interface and lane groups.
-Instance-local net names are prefixed. Unnamed nets touching module
+Names declared by `net`, `power` or `as` inside a module are prefixed.
+Quoted endpoint names such as `"GND"` refer to board-level nets, as in
+earlier versions. Use a port to make a subsystem's external connections
+explicit. Unnamed nets touching module
 components receive names derived from their physical references and pins.
 Recursive instantiation and duplicate bindings are rejected.
 
@@ -145,11 +148,14 @@ individual lanes can be bound separately. Roles include `input`, `output`,
 accept `_in` and `_out` suffixes. Differential halves share a pair name
 after `@`. Power and ground domain names after `@` distinguish rails
 that must not be tied. An output driver may share a net with inputs, but two
-independent output drivers may not share one.
+independent output drivers may not share one. Compatible supply pins may
+share a rail, and inputs may be strapped to a rail. Clock and differential
+ports and driving outputs may not be strapped to a rail.
 
 Lowering checks every required binding and internal lane use, rejects
 conflicting port ownership and checks roles against the realized nets.
-Parameters with declared units are checked on defaults and overrides.
+Parameters with recognized unit dimensions are checked on defaults and
+overrides. Other parameter types retain their existing behavior.
 The checks establish declared logical connectivity. Electrical ratings,
 physical routing and timing still require their respective checks.
 

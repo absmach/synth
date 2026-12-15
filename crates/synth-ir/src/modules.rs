@@ -397,40 +397,24 @@ pub(crate) fn check_contracts(
                 // A parent and its child describe the same boundary, not two drivers.
                 let related = a.owner.starts_with(&format!("{}.", b.owner))
                     || b.owner.starts_with(&format!("{}.", a.owner));
-                let conflict = (a.owner == b.owner)
+                let rail = |role: &str| matches!(role, "power" | "ground");
+                let (signal, signal_drives) = if rail(ar) {
+                    (br, b_driver)
+                } else {
+                    (ar, a_driver)
+                };
+                // Supply pins can share a rail, and inputs can be strapped to it.
+                // Distinct signal ports of one instance still require separate nets.
+                let conflict = (a.owner == b.owner && !rail(ar) && !rail(br))
                     || (a_driver && b_driver && !related)
-                    || (matches!(ar, "power" | "ground")
-                        && matches!(br, "power" | "ground")
+                    || (rail(ar)
+                        && rail(br)
                         && (ar != br || (ad.is_some() && bd.is_some() && ad != bd)))
                     || matches!((ar, br), ("diff_p", "diff_n") | ("diff_n", "diff_p"))
                     || matches!((ar, br), ("clock", "reset") | ("reset", "clock"))
-                    || (matches!(ar, "power" | "ground") != matches!(br, "power" | "ground")
-                        && matches!(
-                            ar,
-                            "power"
-                                | "ground"
-                                | "signal"
-                                | "input"
-                                | "output"
-                                | "clock"
-                                | "reset"
-                                | "diff_p"
-                                | "diff_n"
-                                | "bidirectional"
-                        )
-                        && matches!(
-                            br,
-                            "power"
-                                | "ground"
-                                | "signal"
-                                | "input"
-                                | "output"
-                                | "clock"
-                                | "reset"
-                                | "diff_p"
-                                | "diff_n"
-                                | "bidirectional"
-                        ));
+                    || (rail(ar) != rail(br)
+                        && signal != "passive"
+                        && (signal_drives || matches!(signal, "clock" | "diff_p" | "diff_n")));
                 if conflict {
                     diagnostics.push(
                         diag(
@@ -440,7 +424,15 @@ pub(crate) fn check_contracts(
                             file,
                             format!(
                                 "{} ({}) and {} ({}) on net {}",
-                                a.path, a.ty, b.path, b.ty, net.0
+                                a.path,
+                                a.ty,
+                                b.path,
+                                b.ty,
+                                board
+                                    .nets
+                                    .iter()
+                                    .find(|n| n.id == net)
+                                    .map_or("?", |n| n.name.as_str())
                             ),
                             "compatible port roles, polarity, domains and a single output driver",
                         )
@@ -1057,7 +1049,8 @@ fn parameter_unit_matches(ty: &str, value: &ValueWithUnit) -> bool {
         "frequency" => matches!(unit.as_str(), "mhz" | "ghz"),
         "length" => matches!(unit.as_str(), "mm" | "mil"),
         "temperature" => unit == "c",
-        _ => false,
+        // Types without a known unit dimension retain their legacy behavior.
+        _ => true,
     }
 }
 
@@ -1548,11 +1541,9 @@ fn rewrite_endpoint(
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Option<EndpointAst> {
     match ep.ref_kind {
-        EndpointRefKind::Net => {
-            let mut ep = ep.clone();
-            ep.component = format!("{}{}", ctx.prefix, ep.component);
-            Some(ep)
-        }
+        // Quoted net references have historically named board-level nets.
+        // Local declarations and `as` names are prefixed separately.
+        EndpointRefKind::Net => Some(ep.clone()),
         EndpointRefKind::Port => resolve_port(&ep.component, None, ep, ctx, diagnostics),
         EndpointRefKind::Pin => {
             let comp = ep.component.as_str();
