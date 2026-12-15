@@ -87,7 +87,7 @@ fn export_pcb(dir: &Path, sidecar: Option<&Path>) -> Vec<u8> {
     } else {
         board()
     };
-    let result = synth_kicad::export_with_sidecars(&board, dir, &sidecars).expect("export");
+    let result = synth_kicad::export_with_sidecars(&board, dir, &sidecars, false).expect("export");
     std::fs::read(result.pcb_path).expect("pcb bytes")
 }
 
@@ -99,8 +99,8 @@ fn export_default_pcb(board: &synth_ir::Board, dir: &Path, sidecar: Option<&Path
 
         copper: None,
     };
-    let result =
-        synth_kicad::export_with_sidecars_default(board, dir, &sidecars).expect("default export");
+    let result = synth_kicad::export_with_sidecars_default(board, dir, &sidecars, false)
+        .expect("default export");
     std::fs::read(result.pcb_path).expect("pcb bytes")
 }
 

@@ -2538,6 +2538,7 @@ fn route_design_externally_with(
 
             copper: None,
         },
+        false,
     )
     .map_err(|e| format!("Export failed: {e}"))?;
 
@@ -4205,7 +4206,7 @@ fn evaluate_candidate_mcp(
         std::process::id()
     ));
     let _ = std::fs::remove_dir_all(&scratch);
-    let res = synth_kicad::export_with_placement(board, &scratch, sidecars, candidate)
+    let res = synth_kicad::export_with_placement(board, &scratch, sidecars, candidate, false)
         .map_err(|e| format!("candidate export failed: {e}"))?;
     let Some(router_secs) = clock.router_timeout_secs() else {
         let _ = std::fs::remove_dir_all(&scratch);
@@ -4500,11 +4501,12 @@ fn execute_export(args: &Value, default_registry: Option<&Path>) -> Result<Value
         None
     };
 
+    // synth_export has no PnP switch; keep pnp.csv in the package it returns.
     let res = match &chosen {
         Some(placement) => {
-            synth_kicad::export_with_placement(&board, &out_dir, &sidecars, placement)
+            synth_kicad::export_with_placement(&board, &out_dir, &sidecars, placement, true)
         }
-        None => synth_kicad::export_with_sidecars(&board, &out_dir, &sidecars),
+        None => synth_kicad::export_with_sidecars(&board, &out_dir, &sidecars, true),
     }
     .map_err(|e| {
         // The exporter may have written some files before it failed.

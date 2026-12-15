@@ -175,6 +175,7 @@ fn export_with_placement(source: &str, sidecar_toml: &str, tag: &str) -> String 
 
             copper: None,
         },
+        false,
     )
     .expect("export");
     fs::read_to_string(&result.pcb_path).expect(".kicad_pcb written")
@@ -223,6 +224,7 @@ fn export_with_sidecar(sidecar_toml: &str, tag: &str) -> String {
 
             copper: None,
         },
+        false,
     )
     .expect("export");
     fs::read_to_string(&result.pcb_path).expect(".kicad_pcb written")

@@ -201,6 +201,7 @@ enum Command {
         #[arg(long)]
         step: bool,
         /// Also emit Pick-and-Place (PnP) position file (pnp.csv).
+        /// Without this flag no pnp.csv is written.
         #[arg(long)]
         pnp: bool,
         /// Target manufacturer profile name (e.g. jlc, pcbway, oshpark).
@@ -216,9 +217,9 @@ enum Command {
         #[arg(long)]
         validate_erc: bool,
         /// Write the PCB-side artifacts only (project, DRC rules,
-        /// `.kicad_pcb`, BOM and PnP) and skip the schematic layout and
-        /// `.kicad_sch`. Use this when the schematic layout is the slow
-        /// stage and the copper is what is needed.
+        /// `.kicad_pcb`, BOM, plus PnP with --pnp) and skip the schematic
+        /// layout and `.kicad_sch`. Use this when the schematic layout is the
+        /// slow stage and the copper is what is needed.
         #[arg(long)]
         pcb_only: bool,
         #[arg(long, value_name = "FILE")]
@@ -1558,7 +1559,7 @@ fn main() -> ExitCode {
             gerbers,
             drill,
             step,
-            pnp: _,
+            pnp,
             profile,
             cost_report,
             corrections,
@@ -1611,6 +1612,7 @@ fn main() -> ExitCode {
             },
             validate_erc,
             pcb_only,
+            pnp,
             verification_report.as_deref(),
             force,
             spacing,
@@ -6070,9 +6072,9 @@ fn export_baseline(
     }
     match exact {
         Some(placement) => {
-            synth_kicad::export_with_placement(&exported, &out_dir, &sidecars, placement)
+            synth_kicad::export_with_placement(&exported, &out_dir, &sidecars, placement, false)
         }
-        None => synth_kicad::export_with_sidecars(&exported, &out_dir, &sidecars),
+        None => synth_kicad::export_with_sidecars(&exported, &out_dir, &sidecars, false),
     }
     .map_err(|e| anyhow::anyhow!("kicad export failed: {e}"))
 }
@@ -6737,6 +6739,7 @@ fn export_kicad(
     fab: synth_kicad::FabRequest,
     validate_erc: bool,
     pcb_only: bool,
+    pnp: bool,
     verification_report: Option<&Path>,
     force: bool,
     spacing_mm: Option<f64>,
@@ -7017,13 +7020,13 @@ fn export_kicad(
         (None, Vec::new())
     };
     let mut result = if pcb_only {
-        synth_kicad::export_pcb_only(board, out_dir, &sidecars)
+        synth_kicad::export_pcb_only(board, out_dir, &sidecars, pnp)
     } else {
         match &chosen_placement {
             Some(placement) => {
-                synth_kicad::export_with_placement(board, out_dir, &sidecars, placement)
+                synth_kicad::export_with_placement(board, out_dir, &sidecars, placement, pnp)
             }
-            None => synth_kicad::export_with_sidecars(board, out_dir, &sidecars),
+            None => synth_kicad::export_with_sidecars(board, out_dir, &sidecars, pnp),
         }
     }
     .map_err(|e| anyhow::anyhow!("kicad export failed: {e}"))?;
@@ -7088,7 +7091,7 @@ fn export_kicad(
                 );
                 chosen_placement = None;
                 discard_routed_artifacts(&routing.artifacts);
-                result = synth_kicad::export_with_sidecars_default(board, out_dir, &sidecars)
+                result = synth_kicad::export_with_sidecars_default(board, out_dir, &sidecars, pnp)
                     .map_err(|e| anyhow::anyhow!("kicad export failed: {e}"))?;
                 routing =
                     route_externally(board, &result, input, router, &options, best_of.into(), &[])?;
@@ -7106,7 +7109,7 @@ fn export_kicad(
                     ),
                 }
                 chosen_placement = None;
-                result = synth_kicad::export_with_sidecars_default(board, out_dir, &sidecars)
+                result = synth_kicad::export_with_sidecars_default(board, out_dir, &sidecars, pnp)
                     .map_err(|e| anyhow::anyhow!("kicad export failed: {e}"))?;
             }
         }
@@ -8359,7 +8362,7 @@ fn evaluate_candidate(
     let scratch =
         std::env::temp_dir().join(format!("synth-place-route-{}-{index}", std::process::id()));
     let _ = std::fs::remove_dir_all(&scratch);
-    let result = synth_kicad::export_with_placement(board, &scratch, sidecars, candidate)
+    let result = synth_kicad::export_with_placement(board, &scratch, sidecars, candidate, false)
         .map_err(|e| anyhow::anyhow!("candidate export failed: {e}"))?;
     let Some(router_secs) = clock.router_timeout_secs() else {
         let _ = std::fs::remove_dir_all(&scratch);

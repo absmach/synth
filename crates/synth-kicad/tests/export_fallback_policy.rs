@@ -45,7 +45,7 @@ fn a_declared_outline_board_exports_with_a_hard_hint_warning() {
 
         copper: None,
     };
-    let result = synth_kicad::export_with_sidecars(&board(), dir.path(), &sidecars)
+    let result = synth_kicad::export_with_sidecars(&board(), dir.path(), &sidecars, false)
         .expect("the fallback must place a declared-outline board the sweep cannot");
     let warning = result
         .warnings
@@ -68,7 +68,7 @@ fn a_sidecar_keeps_the_export_without_a_fallback() {
 
         copper: None,
     };
-    if let Ok(result) = synth_kicad::export_with_sidecars(&board(), dir.path(), &sidecars) {
+    if let Ok(result) = synth_kicad::export_with_sidecars(&board(), dir.path(), &sidecars, false) {
         assert!(
             result
                 .warnings

@@ -295,6 +295,7 @@ fn human_sidecar_overrides_win_over_dsl_hints_in_exported_pcb() {
 
             copper: None,
         },
+        false,
     )
     .expect("export");
 
@@ -574,9 +575,9 @@ fn the_iteration_candidate_set_offers_distinct_placements() {
     // point of injecting a choice is that it reaches the board.
     let a = tempdir("candidates-a");
     let b = tempdir("candidates-b");
-    let first = synth_kicad::export_with_placement(&board, &a, &sidecars, &candidates[0])
+    let first = synth_kicad::export_with_placement(&board, &a, &sidecars, &candidates[0], false)
         .expect("export candidate 0");
-    let second = synth_kicad::export_with_placement(&board, &b, &sidecars, &candidates[1])
+    let second = synth_kicad::export_with_placement(&board, &b, &sidecars, &candidates[1], false)
         .expect("export candidate 1");
     let first_pcb = fs::read_to_string(&first.pcb_path).expect("read candidate 0 pcb");
     let second_pcb = fs::read_to_string(&second.pcb_path).expect("read candidate 1 pcb");

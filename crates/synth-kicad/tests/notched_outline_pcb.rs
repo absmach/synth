@@ -70,6 +70,7 @@ fn export_pcb() -> String {
 
             copper: None,
         },
+        false,
     )
     .expect("export");
     fs::read_to_string(&result.pcb_path).expect(".kicad_pcb written")
