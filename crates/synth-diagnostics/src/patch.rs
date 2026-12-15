@@ -88,19 +88,37 @@ fn format_smt_value(val: f64) -> String {
     }
 }
 
+/// Reject a range that cannot be sliced out of `source`: out of bounds,
+/// reversed, or ending inside a UTF-8 character. Slicing a `str` at such
+/// an offset would panic.
+fn check_range(source: &str, start: u32, end: u32) -> Result<(), PatchError> {
+    let len = source.len() as u32;
+    if end > len {
+        return Err(PatchError::OutOfBounds { start, end, len });
+    }
+    if start > end {
+        return Err(PatchError::Conflict {
+            at: start,
+            reason: format!("range start {start} is after its end {end}"),
+        });
+    }
+    for at in [start, end] {
+        if !source.is_char_boundary(at as usize) {
+            return Err(PatchError::Conflict {
+                at,
+                reason: "byte offset splits a UTF-8 character".into(),
+            });
+        }
+    }
+    Ok(())
+}
+
 impl Patch {
     /// Apply a single textual patch to the given source bytes.
     pub fn apply(&self, source: &str) -> Result<String, PatchError> {
-        let len = source.len() as u32;
         match &self.kind {
             PatchKind::ReplaceRange { range, replacement } => {
-                if range.byte_end > len {
-                    return Err(PatchError::OutOfBounds {
-                        start: range.byte_start,
-                        end: range.byte_end,
-                        len,
-                    });
-                }
+                check_range(source, range.byte_start, range.byte_end)?;
                 let mut out = String::with_capacity(source.len() + replacement.len());
                 out.push_str(&source[..range.byte_start as usize]);
                 out.push_str(replacement);
@@ -108,13 +126,7 @@ impl Patch {
                 Ok(out)
             }
             PatchKind::InsertAt { at, text } => {
-                if *at > len {
-                    return Err(PatchError::OutOfBounds {
-                        start: *at,
-                        end: *at,
-                        len,
-                    });
-                }
+                check_range(source, *at, *at)?;
                 let mut out = String::with_capacity(source.len() + text.len());
                 out.push_str(&source[..*at as usize]);
                 out.push_str(text);
@@ -122,13 +134,7 @@ impl Patch {
                 Ok(out)
             }
             PatchKind::DeleteRange { range } => {
-                if range.byte_end > len {
-                    return Err(PatchError::OutOfBounds {
-                        start: range.byte_start,
-                        end: range.byte_end,
-                        len,
-                    });
-                }
+                check_range(source, range.byte_start, range.byte_end)?;
                 let mut out = String::with_capacity(source.len() - range.len() as usize);
                 out.push_str(&source[..range.byte_start as usize]);
                 out.push_str(&source[range.byte_end as usize..]);
@@ -146,13 +152,7 @@ impl Patch {
                     })?;
                 let val_str = format_smt_value(value);
                 if let Some(range) = target_range {
-                    if range.byte_end > len {
-                        return Err(PatchError::OutOfBounds {
-                            start: range.byte_start,
-                            end: range.byte_end,
-                            len,
-                        });
-                    }
+                    check_range(source, range.byte_start, range.byte_end)?;
                     let replacement = if let Some(tmpl) = replacement_template {
                         tmpl.replace("{}", &val_str)
                     } else {
@@ -338,6 +338,83 @@ mod tests {
         });
         let src = "impedance 0";
         assert_eq!(patch.apply(src).unwrap(), "impedance 90ohm");
+    }
+
+    #[test]
+    fn range_inside_a_character_is_a_conflict_not_a_panic() {
+        // U+FEFF is three bytes: every split point inside it is invalid.
+        let src = "\u{feff}board \"b\" {}";
+        for range in [Span::new(0, 1), Span::new(1, 2), Span::new(2, 3)] {
+            let patch = p(PatchKind::DeleteRange { range });
+            assert!(
+                matches!(patch.apply(src), Err(PatchError::Conflict { .. })),
+                "delete {range:?}"
+            );
+            let patch = p(PatchKind::ReplaceRange {
+                range,
+                replacement: "x".into(),
+            });
+            assert!(
+                matches!(patch.apply(src), Err(PatchError::Conflict { .. })),
+                "replace {range:?}"
+            );
+        }
+        for at in [1, 2] {
+            let patch = p(PatchKind::InsertAt {
+                at,
+                text: "x".into(),
+            });
+            assert!(
+                matches!(patch.apply(src), Err(PatchError::Conflict { .. })),
+                "insert at {at}"
+            );
+        }
+        let patch = p(PatchKind::SolveSmt {
+            constraint: "(assert (= impedance 90))".into(),
+            target_range: Some(Span::new(1, 2)),
+            replacement_template: None,
+        });
+        assert!(matches!(patch.apply(src), Err(PatchError::Conflict { .. })));
+    }
+
+    #[test]
+    fn whole_character_range_applies() {
+        let src = "\u{feff}board \"b\" {}";
+        let patch = p(PatchKind::DeleteRange {
+            range: Span::new(0, 3),
+        });
+        assert_eq!(patch.apply(src).unwrap(), "board \"b\" {}");
+    }
+
+    #[test]
+    fn byte_offsets_after_a_multibyte_character_land_on_the_right_bytes() {
+        let src = "revision \"\u{3a9}v1\"\nlayers 4\n";
+        let at = (src.find("layers 4").unwrap() + "layers ".len()) as u32;
+        let patch = p(PatchKind::ReplaceRange {
+            range: Span::new(at, at + 1),
+            replacement: "2".into(),
+        });
+        assert_eq!(
+            patch.apply(src).unwrap(),
+            "revision \"\u{3a9}v1\"\nlayers 2\n"
+        );
+    }
+
+    #[test]
+    fn reversed_range_is_a_conflict() {
+        let patch = p(PatchKind::ReplaceRange {
+            // A span from JSON, not `Span::new`: deserialisation skips the
+            // ordering assertion.
+            range: Span {
+                byte_start: 2,
+                byte_end: 1,
+            },
+            replacement: "x".into(),
+        });
+        assert!(matches!(
+            patch.apply("abc"),
+            Err(PatchError::Conflict { .. })
+        ));
     }
 
     #[test]

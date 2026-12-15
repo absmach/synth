@@ -3671,7 +3671,9 @@ impl Parser {
                 "E-SYNTH-PARSE-006",
                 "unexpected character",
                 "a valid token",
-                format!("`{c}`"),
+                // `escape_debug` keeps a printable character as itself and
+                // renders an invisible one (a BOM) legibly.
+                format!("`{}`", c.escape_debug()),
                 Some(Patch {
                     confidence: 0.5,
                     rationale: Some("remove the unexpected character".into()),

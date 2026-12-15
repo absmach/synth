@@ -308,10 +308,20 @@ impl<'a> Lexer<'a> {
             return self.lex_ident(start);
         }
 
-        // Unknown character. Consume one byte and report.
-        self.pos += 1;
+        self.lex_unexpected(start)
+    }
+
+    /// Report an unknown character, consuming every byte of it: the next
+    /// token must start on a UTF-8 boundary, and a span that ends inside a
+    /// character is not a valid patch range.
+    fn lex_unexpected(&mut self, start: u32) -> Token {
+        let ch = self.src[self.pos..]
+            .chars()
+            .next()
+            .unwrap_or(char::REPLACEMENT_CHARACTER);
+        self.pos += ch.len_utf8();
         Token {
-            kind: TokenKind::Error(LexError::UnexpectedChar(c as char)),
+            kind: TokenKind::Error(LexError::UnexpectedChar(ch)),
             span: Span::new(start, self.offset()),
         }
     }
@@ -751,5 +761,46 @@ mod tests {
             TokenKind::Error(LexError::UnexpectedChar('@'))
         ));
         assert_eq!(toks[1].kind, TokenKind::KwBoard);
+    }
+
+    #[test]
+    fn invalid_escape_of_a_multibyte_character_keeps_byte_boundaries() {
+        let toks = lex("\"\\\u{3a9}\"");
+        assert_eq!(
+            toks[0].kind,
+            TokenKind::Error(LexError::InvalidEscape('\u{3a9}'))
+        );
+        assert_eq!(toks[0].span, Span::new(0, 4));
+        // Resumes on a character boundary rather than slicing through one.
+        assert!(matches!(
+            toks[1].kind,
+            TokenKind::Error(LexError::UnterminatedString)
+        ));
+    }
+
+    #[test]
+    fn non_ascii_characters_are_one_error_spanning_their_bytes() {
+        // A UTF-8 BOM is one character, not three `UnexpectedChar` errors
+        // whose spans split it: a patch on such a span panics.
+        let toks = lex("\u{feff}board");
+        assert_eq!(
+            toks[0].kind,
+            TokenKind::Error(LexError::UnexpectedChar('\u{feff}'))
+        );
+        assert_eq!(toks[0].span, Span::new(0, 3));
+        assert_eq!(toks[1].span, Span::new(3, 8));
+
+        let toks = lex("layers \u{3a9}");
+        assert_eq!(
+            toks[1].kind,
+            TokenKind::Error(LexError::UnexpectedChar('\u{3a9}'))
+        );
+        assert_eq!(toks[1].span, Span::new(7, 9));
+        assert_eq!(
+            toks.iter()
+                .filter(|t| matches!(t.kind, TokenKind::Error(LexError::UnexpectedChar(_))))
+                .count(),
+            1
+        );
     }
 }
