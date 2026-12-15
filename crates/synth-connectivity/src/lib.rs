@@ -56,10 +56,11 @@ pub fn build_project_connectivity(boards: &[&Board]) -> Connectivity {
 
         for net in &board.nets {
             let global_net_id = NetId((board_idx as u32) << 24 | net.id.0);
-            conn.add_net(global_net_id, format!("{ns}{}", net.name));
+            conn.add_project_net(global_net_id, format!("{ns}{}", net.name), &net.name);
 
             for endpoint in &net.endpoints {
-                conn.add_terminal(
+                conn.add_terminal_on_board(
+                    board_idx,
                     global_net_id,
                     Terminal {
                         component: endpoint.component,
@@ -109,6 +110,60 @@ mod tests {
     use super::*;
     use synth_diagnostics::Span;
     use synth_ir::{Board, ComponentId, Net, NetEndpoint, PinId};
+
+    fn make_project_board(name: &str, nets: &[(&str, &[(u32, u32)])]) -> Board {
+        let nets = nets
+            .iter()
+            .enumerate()
+            .map(|(idx, (net_name, endpoints))| Net {
+                id: NetId(idx as u32),
+                name: (*net_name).into(),
+                auto_named: false,
+                endpoints: endpoints
+                    .iter()
+                    .map(|&(component, pin)| NetEndpoint {
+                        component: ComponentId(component),
+                        pin: PinId(pin),
+                        source_span: Span::new(0, 0),
+                    })
+                    .collect(),
+                netclass: None,
+                voltage: None,
+            })
+            .collect();
+
+        Board {
+            outline: None,
+            schematic_overflow: None,
+            placement_spacing_nm: None,
+            schematic_paper: None,
+            groups: Vec::new(),
+            legends: false,
+            labels: true,
+            name: name.into(),
+            layers: 2,
+            manufacturer: None,
+            revision: None,
+            company: None,
+            waivers: Vec::new(),
+            claims: Vec::new(),
+            components: vec![],
+            nets,
+            diff_pairs: vec![],
+            notes: vec![],
+            keepouts: vec![],
+            no_connects: Vec::new(),
+            ground_domains: Vec::new(),
+            stackup: None,
+            netclasses: vec![],
+            buses: vec![],
+            modules: vec![],
+            variants: vec![],
+            required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
+            source_span: Span::new(0, 0),
+        }
+    }
 
     fn make_test_board() -> Board {
         let net1 = Net {
@@ -208,5 +263,110 @@ mod tests {
 
         let vdd_net = conn.net_by_name("3V3").expect("3V3 net exists");
         assert_eq!(vdd_net.terminals.len(), 2);
+    }
+
+    #[test]
+    fn project_connectivity_merges_global_nets_per_name() {
+        let b0 = make_project_board(
+            "b0",
+            &[("GND", &[(1, 2), (2, 2)]), ("3V3", &[(1, 1), (2, 1)])],
+        );
+        let b1 = make_project_board(
+            "b1",
+            &[("GND", &[(1, 2), (2, 2)]), ("3V3", &[(1, 1), (2, 1)])],
+        );
+
+        let conn = build_project_connectivity(&[&b0, &b1]);
+
+        assert_eq!(
+            conn.nets().count(),
+            2,
+            "GND and 3V3 each merge into one net"
+        );
+        let gnd = conn
+            .net_for_pin(ComponentId(1), PinId(2))
+            .expect("GND pin resolves");
+        let v33 = conn
+            .net_for_pin(ComponentId(1), PinId(1))
+            .expect("3V3 pin resolves");
+        assert_ne!(gnd, v33, "GND and 3V3 must not be shorted together");
+        assert_eq!(conn.terminal_count(gnd), 4);
+        assert_eq!(conn.terminal_count(v33), 4);
+        assert_eq!(
+            conn.net(gnd).expect("GND net exists").class,
+            NetClass::Ground
+        );
+        assert_eq!(
+            conn.net(v33).expect("3V3 net exists").class,
+            NetClass::Power
+        );
+        for board in 0..2 {
+            assert_eq!(
+                conn.net_for_pin_on_board(board, ComponentId(1), PinId(2)),
+                Some(gnd)
+            );
+            assert_eq!(
+                conn.net_for_pin_on_board(board, ComponentId(2), PinId(1)),
+                Some(v33)
+            );
+        }
+    }
+
+    #[test]
+    fn project_connectivity_keeps_board_local_nets_apart() {
+        let b0 = make_project_board("b0", &[("SIG", &[(1, 1), (2, 1)])]);
+        let b1 = make_project_board("b1", &[("SIG", &[(1, 1), (3, 1)])]);
+
+        let conn = build_project_connectivity(&[&b0, &b1]);
+
+        let b0_sig = conn
+            .net_for_pin_on_board(0, ComponentId(1), PinId(1))
+            .expect("board 0 SIG pin resolves");
+        assert_eq!(
+            conn.net_for_pin_on_board(0, ComponentId(2), PinId(1)),
+            Some(b0_sig),
+            "board 0 keeps its own within-board connection"
+        );
+        let b1_sig = conn
+            .net_for_pin_on_board(1, ComponentId(1), PinId(1))
+            .expect("board 1 SIG pin resolves");
+        assert_eq!(
+            conn.net_for_pin_on_board(1, ComponentId(3), PinId(1)),
+            Some(b1_sig),
+            "board 1 keeps its own within-board connection"
+        );
+        assert_ne!(
+            b0_sig, b1_sig,
+            "same-named local nets on different boards must not merge"
+        );
+        assert!(!conn.pins_on_same_net_on_board(
+            0,
+            (ComponentId(1), PinId(1)),
+            (ComponentId(3), PinId(1))
+        ));
+        assert!(!conn.pins_on_same_net_on_board(
+            1,
+            (ComponentId(1), PinId(1)),
+            (ComponentId(2), PinId(1))
+        ));
+        assert_eq!(
+            conn.net_for_pin(ComponentId(1), PinId(1)),
+            None,
+            "board-ambiguous lookup must not guess another board's net"
+        );
+    }
+
+    #[test]
+    fn a_single_board_net_that_looks_prefixed_is_left_alone() {
+        // `b1_GND` is a declared name here, not a project display prefix: it
+        // must not be classified or merged as GND.
+        let board = make_project_board("a", &[("b1_GND", &[(1, 0)]), ("GND", &[(2, 0)])]);
+        let conn = build_connectivity(&board);
+        let odd = conn
+            .nets()
+            .find(|n| n.name == "b1_GND")
+            .expect("the net keeps its declared name");
+        assert_ne!(odd.class, NetClass::Ground);
+        assert_eq!(conn.nets().filter(|n| n.name == "GND").count(), 1);
     }
 }
