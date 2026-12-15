@@ -34,7 +34,7 @@ pub use gate::{
 pub use harness::{AgentHarness, HarnessRunResult, HarnessStrategy};
 pub use location::{ByteOffset, FileId, LineCol, Location, Span};
 pub use native::{NativeCheckEvidence, NativeCheckStatus, STDERR_CAPTURE_LIMIT, UnknownReason};
-pub use patch::{Patch, PatchError, PatchKind, apply_smt_patch};
+pub use patch::{Patch, PatchError, PatchKind, apply_smt_patch, rename_colliding_parts};
 pub use severity::Severity;
 
 /// Stable schema version of the diagnostic JSON wire format.

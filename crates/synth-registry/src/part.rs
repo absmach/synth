@@ -242,6 +242,27 @@ pub struct FootprintDimensions {
     /// range; the export then slides it here once the board edge is final.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mating_seat_mm: Option<f64>,
+    /// The part is reached from outside the product: a cable, a card or a
+    /// plug goes into it through the enclosure (USB, RJ45, HDMI, microSD).
+    /// It must sit on a board edge with [`Self::mating_face`] pointing out
+    /// of it (`E-SYNTH-DRC-031`). A connector a cable reaches inside the
+    /// enclosure (a battery JST, a flat-flex socket, a board-to-board
+    /// header) leaves this unset: it may sit anywhere.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub edge_mount: bool,
+    /// Direction the part's antenna end faces in the footprint's unrotated
+    /// KiCad frame, for a module with a printed or chip antenna. That end
+    /// must reach the board edge it faces, so the ground plane and the rest
+    /// of the board stay out of the antenna's near field
+    /// (`E-SYNTH-DRC-032`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub antenna_face: Option<MatingFace>,
+    /// Distance from the footprint origin to the antenna end of the module
+    /// body, along [`Self::antenna_face`], in mm: the body outline on
+    /// `F.Fab`, not the courtyard, which for a module includes the antenna
+    /// keep-out and can be twice the body's size.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub antenna_plane_offset_mm: Option<f64>,
     /// Side of the part the reference label prefers on the silkscreen, in
     /// board axes after placement. Tried before the default offset; the
     /// exporter still moves the label if that side is blocked.
@@ -338,6 +359,13 @@ pub struct OperatingConditions {
     /// Junction-to-ambient thermal resistance, in degrees C per watt.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thermal_resistance_c_per_w: Option<f64>,
+    /// The datasheet's operating ambient temperature range, in degrees C
+    /// (e.g. `-40.0` and `85.0`). A board's `ambient` requirement is held to
+    /// it (ADR 0003); a part without it leaves that requirement unverified.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ambient_min_c: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ambient_max_c: Option<f64>,
     /// Reverse breakdown (zener) voltage in volts, where the voltage is the
     /// part's function: nominal, and the datasheet's minimum and maximum,
     /// all at [`Self::breakdown_test_current_ma`].
@@ -453,6 +481,23 @@ pub struct Pin {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub footprint_only: bool,
 
+    /// A pull the part holds this pin with inside, by its datasheet, so it
+    /// may be left open: an unconnected input or reset pin with one sits at
+    /// a defined level. Only for a datasheet that says so.
+    ///
+    /// Not serialised when absent, so adding it moved no IR snapshot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub internal_pull: Option<InternalPull>,
+
+    /// Another pin of this part that this one must share a net with, by the
+    /// datasheet: an exposed pad that is ground (`"gnd"`), or a second supply
+    /// pad of one rail (a modem's VBAT_RF beside its VBAT_BB). A floating
+    /// required pin with one gets a fix that wires it to that pin.
+    ///
+    /// Not serialised when absent, so adding it moved no IR snapshot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub joins: Option<String>,
+
     /// Unit or gate identifier for multi-unit components (e.g. `"A"`, `"B"` for dual op-amps).
     #[serde(default)]
     pub unit: Option<String>,
@@ -495,6 +540,14 @@ pub struct PinGate {
     pub input_capacitance_pf: f64,
     /// Datasheet page or table the value came from.
     pub datasheet_ref: String,
+}
+
+/// The direction of a pin's internal pull.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum InternalPull {
+    Up,
+    Down,
 }
 
 /// Datasheet output-drive data for an IC pin. Every numeric field is required;

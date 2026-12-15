@@ -30,6 +30,8 @@ fn pin(name: &str) -> Pin {
         capabilities: Vec::new(),
         required: false,
         footprint_only: false,
+        internal_pull: None,
+        joins: None,
         unit: None,
         voltage_max_v: None,
         voltage_min_v: None,
@@ -90,6 +92,7 @@ fn board() -> Board {
     Board {
         outline: None,
         required_processes: std::collections::BTreeSet::new(),
+        requirements: None,
         schematic_overflow: None,
         placement_spacing_nm: None,
         schematic_paper: None,
