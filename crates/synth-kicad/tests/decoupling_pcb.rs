@@ -138,8 +138,9 @@ fn a_decoupling_cap_stays_within_three_millimetres_of_its_ic_power_pad() {
     let dir = std::env::temp_dir().join(format!("synth-decap-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
-    let result = synth_kicad::export_with_sidecars(&board, &dir, &synth_kicad::Sidecars::default())
-        .expect("export");
+    let result =
+        synth_kicad::export_with_sidecars(&board, &dir, &synth_kicad::Sidecars::default(), false)
+            .expect("export");
     let pcb = fs::read_to_string(&result.pcb_path).expect(".kicad_pcb written");
     let _ = fs::remove_dir_all(&dir);
 

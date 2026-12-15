@@ -75,11 +75,12 @@ pub struct ExportResult {
     pub warnings: Vec<synth_diagnostics::Diagnostic>,
 }
 
-/// Write all four artifacts and return their paths. The output
-/// directory is created if absent. Files inside an existing
-/// directory are overwritten.
+/// Write the core artifacts (project, schematic, symbol library, PCB and BOM)
+/// and return their paths. The output directory is created if absent. Files
+/// inside an existing directory are overwritten. `pnp.csv` is opt-in via the
+/// `pnp` argument on [`export_with_sidecars`] and its peers.
 pub fn export(board: &Board, out_dir: &Path) -> Result<ExportResult, ExportError> {
-    export_with_sidecars(board, out_dir, &Sidecars::default())
+    export_with_sidecars(board, out_dir, &Sidecars::default(), false)
 }
 
 /// The two layout-override files an export applies, one per coordinate
@@ -171,6 +172,7 @@ pub fn export_with_sidecar(
 
             copper: None,
         },
+        false,
     )
 }
 
@@ -182,8 +184,9 @@ pub fn export_with_sidecars(
     board: &Board,
     out_dir: &Path,
     sidecars: &Sidecars,
+    pnp: bool,
 ) -> Result<ExportResult, ExportError> {
-    export_with_sidecars_and_routing_order(board, out_dir, sidecars, None)
+    export_with_sidecars_and_routing_order(board, out_dir, sidecars, None, pnp)
 }
 
 /// [`export_with_sidecars`] with the default placement selection, even when
@@ -198,8 +201,9 @@ pub fn export_with_sidecars_default(
     board: &Board,
     out_dir: &Path,
     sidecars: &Sidecars,
+    pnp: bool,
 ) -> Result<ExportResult, ExportError> {
-    export_inner(board, out_dir, sidecars, None, false)
+    export_inner(board, out_dir, sidecars, None, false, pnp)
 }
 
 /// Export with an optional agent-selected routing order, honouring a single
@@ -226,6 +230,7 @@ pub fn export_with_sidecar_and_routing_order(
             copper: None,
         },
         routing_order,
+        false,
     )
 }
 
@@ -241,7 +246,7 @@ pub fn export_for_design(
     routing_order: Option<&[String]>,
 ) -> Result<ExportResult, ExportError> {
     let sidecars = Sidecars::resolve_baseline_for(design);
-    export_with_sidecars_and_routing_order(board, out_dir, &sidecars, routing_order)
+    export_with_sidecars_and_routing_order(board, out_dir, &sidecars, routing_order, false)
 }
 
 /// [`export`] applying both layout-override namespaces independently.
@@ -258,9 +263,10 @@ pub fn export_with_sidecars_and_routing_order(
     out_dir: &Path,
     sidecars: &Sidecars,
     routing_order: Option<&[String]>,
+    pnp: bool,
 ) -> Result<ExportResult, ExportError> {
     let _ = routing_order;
-    export_inner(board, out_dir, sidecars, None, true)
+    export_inner(board, out_dir, sidecars, None, true, pnp)
 }
 
 /// Export using a caller-supplied placement instead of choosing one.
@@ -277,8 +283,9 @@ pub fn export_with_placement(
     out_dir: &Path,
     sidecars: &Sidecars,
     placement: &synth_place::Placement,
+    pnp: bool,
 ) -> Result<ExportResult, ExportError> {
-    export_inner(board, out_dir, sidecars, Some(placement), false)
+    export_inner(board, out_dir, sidecars, Some(placement), false, pnp)
 }
 
 /// The placement [`export_with_sidecars`] would choose, without exporting.
@@ -447,10 +454,10 @@ fn sidecar_envelope(
     Rect::new(Point::new(min_x, min_y), Point::new(max_x, max_y))
 }
 
-/// Write the PCB-side artifacts only: project, DRC rules, `.kicad_pcb`, BOM
-/// and PnP. The schematic layout and `.kicad_sch` are skipped, so a board
-/// whose schematic layout is slow can still produce the copper and the
-/// fabrication-side files.
+/// Write the PCB-side artifacts only: project, DRC rules, `.kicad_pcb` and
+/// BOM, plus PnP when `pnp` is true. The schematic layout and `.kicad_sch`
+/// are skipped, so a board whose schematic layout is slow can still produce
+/// the copper and the fabrication-side files.
 ///
 /// The `.kicad_pro` carries the board's DRC settings but no sheet list; the
 /// PCB opens standalone. `schematic_path` and `library_path` are returned for
@@ -462,6 +469,7 @@ pub fn export_pcb_only(
     board: &Board,
     out_dir: &Path,
     sidecars: &Sidecars,
+    pnp: bool,
 ) -> Result<ExportResult, ExportError> {
     std::fs::create_dir_all(out_dir).map_err(|source| ExportError::CreateDir {
         path: out_dir.to_path_buf(),
@@ -567,10 +575,7 @@ pub fn export_pcb_only(
             &bom::build_bom_csv_for_variant(board, variant),
         )?;
     }
-    write_file(
-        &out_dir.join("pnp.csv"),
-        &crate::pnp::build_pnp_csv(board, &placement),
-    )?;
+    write_pnp_file(out_dir, board, &placement, pnp)?;
 
     Ok(ExportResult {
         out_dir: out_dir.to_path_buf(),
@@ -589,6 +594,7 @@ fn export_inner(
     sidecars: &Sidecars,
     placement_override: Option<&synth_place::Placement>,
     allow_replace: bool,
+    pnp: bool,
 ) -> Result<ExportResult, ExportError> {
     std::fs::create_dir_all(out_dir).map_err(|source| ExportError::CreateDir {
         path: out_dir.to_path_buf(),
@@ -877,10 +883,7 @@ fn export_inner(
         write_file(&variant_path, &variant_text)?;
     }
 
-    // Pick-and-Place (PnP) CSV.
-    let pnp_path = out_dir.join("pnp.csv");
-    let pnp_text = crate::pnp::build_pnp_csv(board, &placement);
-    write_file(&pnp_path, &pnp_text)?;
+    write_pnp_file(out_dir, board, &placement, pnp)?;
 
     Ok(ExportResult {
         out_dir: out_dir.to_path_buf(),
@@ -1049,6 +1052,24 @@ pub(crate) fn write_file(path: &Path, contents: &str) -> Result<(), ExportError>
         path: path.to_path_buf(),
         source,
     })
+}
+
+/// Write `pnp.csv` only when requested; otherwise remove any file left by an
+/// earlier export into the same directory.
+fn write_pnp_file(
+    out_dir: &Path,
+    board: &Board,
+    placement: &synth_place::Placement,
+    pnp: bool,
+) -> Result<(), ExportError> {
+    let path = out_dir.join("pnp.csv");
+    if pnp {
+        write_file(&path, &crate::pnp::build_pnp_csv(board, placement))
+    } else {
+        // A previous run's PnP file must not masquerade as this export's.
+        let _ = std::fs::remove_file(path);
+        Ok(())
+    }
 }
 
 /// Map an arbitrary board name to a filesystem-safe filename stem.

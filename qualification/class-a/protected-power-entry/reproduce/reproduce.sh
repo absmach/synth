@@ -47,7 +47,7 @@ export SYNTH_USER_REGISTRY_DIR="$here/user-registry"
 export SYNTH_ROUTER_TIMEOUT_SECS=900
 for n in 1 2 3; do
   (cd "$work/src" && "$work/synth/target/release/synth" export-kicad protected_power_entry.synth \
-    --out "$work/out$n" --router kicad-routing-tools \
+    --out "$work/out$n" --router kicad-routing-tools --pnp \
     --kicad-routing-tools-repo "$work/krt" --kicad-routing-tools-python "$work/venv/bin/python")
 done
 

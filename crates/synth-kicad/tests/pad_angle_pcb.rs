@@ -57,6 +57,7 @@ fn q1_pad_angles(rotation: i32) -> Vec<(String, f64)> {
 
             copper: None,
         },
+        false,
     )
     .expect("export");
     let pcb = fs::read_to_string(&result.pcb_path).expect(".kicad_pcb written");
