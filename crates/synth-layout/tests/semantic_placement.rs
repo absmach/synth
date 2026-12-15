@@ -32,6 +32,8 @@ fn pin(name: &str, et: ElectricalType) -> Pin {
         capabilities: Vec::new(),
         required: false,
         footprint_only: false,
+        internal_pull: None,
+        joins: None,
         unit: None,
         voltage_max_v: None,
         voltage_min_v: None,
@@ -129,6 +131,7 @@ fn board(components: Vec<Component>, nets: Vec<Net>) -> Board {
         modules: vec![],
         variants: vec![],
         required_processes: std::collections::BTreeSet::new(),
+        requirements: None,
         source_span: synth_diagnostics::Span::new(0, 0),
     }
 }

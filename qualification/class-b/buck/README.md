@@ -173,20 +173,21 @@ datasheet.
 
 ## Measured results
 
-The export routes with FreeRouting 2.4.1 on OpenJDK 25.0.4.1; the routed board is written as `out/buck/buck.kicad_pcb` when Synth's gate passes (state `routed`). Numbers below are from the committed files, regenerated 2026-11-10 (measured 2026-10-29 for the parts review); the two `validate` rows were re-checked on current main on 2026-12-10. The routing record names `source_revision` 7ec692c396fab2f157d5af3354199e4b0ff68a76, the head the reports were regenerated on; the evidence commit is its child. The release records carry no revision field; they come from the same two runs on that revision.
+The export routes with KiCadRoutingTools `ebc832a` (the CI pin); the routed board is written as `out/buck/buck.kicad_pcb` when Synth's gate passes (state `routed`). Numbers below are from the committed files, regenerated 2026-12-10 on current main (`5ce388ff`, plus the working-tree source updates in this pass: per-voltage net classes, current budgets, tolerances, company/revision) with KiCad 10.0.8; the parts review is unchanged (measured 2026-10-29).
 
 | Number | Value | Command |
 | --- | --- | --- |
 | validate, good board | exit 0, 0 errors, 12 warnings (5 E-SYNTH-SCHEM-003, 1 E-SYNTH-SCHEM-004, 2 E-SYNTH-SCHEM-005, 1 E-SYNTH-POWER-015, 1 W-SYNTH-ANOMALY-001, 2 W-SYNTH-SUPPLY-002) | `synth validate $B/buck.synth 2>&1 \| grep -o '^warning: \[[A-Z0-9-]*\]' \| sort \| uniq -c` |
 | validate, negative | exit 1, 1 error (E-SYNTH-POWER-011), 14 warnings (the 12 above plus 2 more `E-SYNTH-SCHEM-005` junction fan-out findings) | same on `buck_neg_fb_sw.synth` |
-| routing | `routed`, 13 nets connected, 0 open, 95 segments (92 F.Cu, 3 B.Cu on `PG`), 25 vias in the router statistics, 192.60 mm | the `statistics` of the routing record; the PCB file also holds 95 segments and 25 vias (the engine claimed 24 imported vias) |
-| Synth routing check | kicad_drc 0 errors, 0 unconnected, 0 warnings | the `validation` field of the routing record |
-| Release gate | `release_ready` true, `production_status` production, 0 signal-integrity findings (0 `W-SYNTH-DRC-016`); with `--gerbers --drill` the same board also reports `release_ready` true and `production`, and its `reviewer_state` lists `lmr38010` and `ltst_c190kgkt` as reviewed (Steve Munene, 2026-10-29) | the release records of the two export runs |
-| DRC | 0 errors, 0 unconnected, 25 `lib_footprint_mismatch` warnings (all 29 footprints diffed against the stock library: pads, courtyards, Fab, Mask and Paste are identical, only silkscreen differs on 27 footprints) | `kicad-cli pcb drc --severity-all --refill-zones $B/kicad/buck.kicad_pcb -o out/buck-drc.json` |
+| routing | `routed`, 13 nets connected, 0 open, 106 segments, 10 vias (KiCadRoutingTools `ebc832a`) | the `statistics` of the routing record |
+| Synth routing check | kicad_drc 0 errors, 0 unconnected, 4 warnings | the `validation` field of the routing record |
+| Release gate | `release_ready` true, `production_status` production; `reviewer_state` lists the reviewed parts (see the release record) | the release record of the export run |
+| DRC | 0 errors, 0 unconnected, 4 `silk_over_copper` warnings | `kicad-cli pcb drc --severity-all --refill-zones $B/kicad/buck.kicad_pcb -o out/buck-drc.json` |
 | ERC | 0 violations | `kicad-cli sch erc --severity-all $B/kicad/buck.kicad_sch -o out/buck-erc.json` |
+| Silkscreen | notable parts only: passive refdes hidden by `[labels]` sidecar entries; connectors, ICs, diodes, LEDs, fuse keep theirs | the placement sidecar; visible in `images/top.png` |
 | Schematic netlist | 13 nets: the source's 7 `net` blocks plus the 6 further names its 10 `connect` statements create (`+3V3` joins an existing net), node for node | `kicad-cli sch export netlist --format kicadsexpr -o /tmp/buck.net $B/kicad/buck.kicad_sch` |
-| Outline | 64.99 x 24.99 mm (x 1.30 to 66.29, y 0.55 to 25.54), 1624 mm2 | `grep -A3 gr_line $B/kicad/buck.kicad_pcb \| grep -E 'start\|end'` |
-| Manufacturing exports | 22 Gerbers plus the job file (4 copper layers), PTH 31 holes (25 x 0.3 mm vias, 4 x 0.95 mm and 2 x 1.0 mm connector pins), NPTH 2 x 2.5 mm mounting holes | `unzip -l $B/fab/gerbers.zip`; `unzip -p $B/fab/gerbers.zip buck-PTH.drl | grep -c '^X'` |
+| Outline | 63.08 x 23.99 mm (x 1.30 to 64.38, y 0.92 to 24.92), 1513 mm2 | `grep -A3 gr_line $B/kicad/buck.kicad_pcb \| grep -E 'start\|end'` |
+| Manufacturing exports | 22 Gerbers plus the job file (4 copper layers), PTH 16 holes, NPTH 2 x 2.5 mm mounting holes | `unzip -l $B/fab/gerbers.zip`; `unzip -p $B/fab/gerbers.zip buck-PTH.drl | grep -c '^X'` |
 | Hashes | full values in `SHA256SUMS` | `cd $B && grep -v '^#' SHA256SUMS \| sha256sum -c -` |
 
 Pad-edge gaps in the placed, routed board, from pcbnew pad bounding boxes, edge to edge:

@@ -5,7 +5,7 @@
 
 ## What this means
 
-Two or more pins with the `rf_feed` capability sit on the same net. RF nodes are point-to-point — bridging them violates the antenna/feedline impedance contract.
+An RF net is point to point: one radio's `rf_feed` pin to one antenna's, or to the connector (a u.FL, an SMA) a cable antenna attaches to. Both ends carry `rf_feed`, so that pair is the ordinary link. Two radios, or two antennas or antenna connectors, on one net bridge feeds and break the antenna/feedline impedance contract.
 
 ## Minimal reproduction
 

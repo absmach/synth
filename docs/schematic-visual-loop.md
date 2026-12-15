@@ -30,7 +30,7 @@ So treat the rules as your first pass and the rendered image as your second.
 | `synth_mutate_layout`         | Makes one structured layout edit; `persist=true` writes it through to the sidecar.                              |
 | `synth_write_layout_override` | Writes an absolute or relative placement override directly.                                                     |
 
-You do not have to export first in order to render. The tools call `synth_kicad::export_schematic_only` into a temporary directory, plot that with `kicad-cli sch export svg`, and rasterize the result with the pinned `synth-render` stack (`RENDERER_ID = "synth-render/resvg-0.48.1"`).
+You do not have to export first in order to render. The tools call `synth_kicad::export_schematic_only` into a temporary directory, plot that with `kicad-cli sch export svg`, and rasterize the result with the pinned `synth-render` stack (`RENDERER_ID = "synth-render/resvg-0.51.0"`).
 
 That schematic-only export is byte-identical to the schematic-side files a full export writes for the same board — pinned by `crates/synth-kicad/tests/schematic_only_parity.rs` — so what you review is what ships.
 

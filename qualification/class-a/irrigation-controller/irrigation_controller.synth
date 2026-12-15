@@ -7,14 +7,16 @@ board "irrigation_controller" {
   layers 2
   outline 58mm x 54mm reason "no enclosure sets the size; it is the smallest outline that holds the parts, including the SWD header, the I2C current limiter and the buck, at about 50 percent top-side courtyard fill"
   manufacturer "jlcpcb"
+  revision "A"
+  company "Synth QualiBoard"
 
-  netclass "PWR12" { trace_width 0.8mm clearance 0.3mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow protected }
-  netclass "PWR12_NODE" { trace_width 0.8mm clearance 0.25mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow protected }
+  netclass "PWR12" { trace_width 0.8mm clearance 0.3mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow current 1.25A voltage 12v protected }
+  netclass "PWR12_NODE" { trace_width 0.8mm clearance 0.25mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow current 1A voltage 12v protected }
   // The valve rail sits behind F1 and the SMAJ13CA, which clamp a surge that arrives from the supply input. D_TVS_V, a second bidirectional SMAJ13CA on +12V_VALVE at J_VALVE2 (14 mm from J_VALVE1: the nearest free legal spot on this board is 14.3 mm away; the +12V_VALVE net stays declared protected because without it E-SYNTH-DRC-025 fails at the U1/Q1 pad gap, 0.288 mm against 0.300 mm),  clamps a transient that enters from a valve or flow cable at 21.5 V, which is inside the 60 V clamp of the valve switches and the 35 V absolute maximum of U1.
-  netclass "PWR12_VALVE" { trace_width 0.8mm clearance 0.25mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow protected }
+  netclass "PWR12_VALVE" { trace_width 0.8mm clearance 0.25mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow current 1A voltage 12v protected }
   // PWR12_IN keeps 0.2 mm because D_TVS clamps this net at 21.5 V, below the 60 V Q1 rating; the 0.2 mm is checked against the Q1 pad gap, which is 0.23 mm, so a wider rule cannot route.
-  netclass "PWR12_IN" { trace_width 0.8mm clearance 0.2mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow protected }
-  netclass "PWR33" { trace_width 0.4mm clearance 0.2mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow protected }
+  netclass "PWR12_IN" { trace_width 0.8mm clearance 0.2mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow current 1.25A voltage 12v protected }
+  netclass "PWR33" { trace_width 0.4mm clearance 0.2mm via_diameter 0.6mm via_drill 0.2mm edge_rate slow voltage 3.3v protected }
   netclass "Default" { via_diameter 0.6mm via_drill 0.2mm edge_rate slow protected }
   netclass "SIG" { via_diameter 0.6mm via_drill 0.2mm edge_rate slow protected }
 
@@ -29,8 +31,8 @@ board "irrigation_controller" {
     component F1: fuse "mf_msmf160_24x"
     component Q1: transistor "dmt6007lfg"
     component U_IDEAL: regulator "lm74700_q1" { placement_hint { near: "Q1" priority: hard } }
-    component C_VCAP: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U_IDEAL" priority: hard } }
-    component C_VIN: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U_IDEAL" priority: hard } }
+    component C_VCAP: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U_IDEAL" priority: hard } }
+    component C_VIN: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U_IDEAL" priority: hard } }
     component D_TVS: diode "smaj13ca_tvs"
     component D_TVS_V: diode "smaj13ca_tvs" { placement_hint { near: "J_VALVE1" priority: soft } }
     component C_BULK: capacitor "c_electrolytic_smd_100uf_35v" value "100uF 35V"
@@ -46,12 +48,12 @@ board "irrigation_controller" {
   }
   group "BUCK 3V3" color "#b45309" {
     component U1: regulator "ap63203wu_buck" { escape { off } }
-    component C_IN1: capacitor "c_generic_1206" value "10uF 50V" { placement_hint { near: "U1" priority: hard } }
-    component C_IN2: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U1" priority: hard } }
-    component C_BS: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U1" priority: hard } }
+    component C_IN1: capacitor "c_generic_1206" value "10uF 50V" dielectric "X7R" voltage "50V" { placement_hint { near: "U1" priority: hard } }
+    component C_IN2: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1" priority: hard } }
+    component C_BS: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1" priority: hard } }
     component L1: inductor "l_power_10uh_6045"
-    component C_OUT1: capacitor "c_generic_1206" value "22uF 10V"
-    component C_OUT2: capacitor "c_generic_1206" value "22uF 10V"
+    component C_OUT1: capacitor "c_generic_1206" value "22uF 10V" dielectric "X7R" voltage "10V"
+    component C_OUT2: capacitor "c_generic_1206" value "22uF 10V" dielectric "X7R" voltage "10V"
     component TP_3V3: testpoint "testpoint_pad_1_5"
     component TP_GND: testpoint "testpoint_pad_1_5"
     notes "" {
@@ -64,13 +66,13 @@ board "irrigation_controller" {
   // ---- C: MCU, clock, reset, debug ------------------------------------------------------------
   group "MCU" color "#0072b2" {
     component U2: mcu "stm32g030k8_lqfp32" { escape { off } }
-    component C_VDD1: capacitor "c_generic_0603" value "100nF"
-    component C_VDD2: capacitor "c_generic_0805" value "4.7uF"
+    component C_VDD1: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "25V"
+    component C_VDD2: capacitor "c_generic_0805" value "4.7uF" dielectric "X7R" voltage "25V"
     component Y1: crystal "xtal_32k768_fc135_7pf"
-    component C_X1: capacitor "c_generic_0603" value "4.3pF"
-    component C_X2: capacitor "c_generic_0603" value "4.3pF"
+    component C_X1: capacitor "c_generic_0603" value "4.3pF" dielectric "C0G" voltage "50V"
+    component C_X2: capacitor "c_generic_0603" value "4.3pF" dielectric "C0G" voltage "50V"
     component R_NRST: resistor "r_generic_0603" value "10k"
-    component C_NRST: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U2" priority: hard } }
+    component C_NRST: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U2" priority: hard } }
     component SW_RESET: switch "spst_tactile"
     component J_SWD: connector "header_2x5_1v27_smd" { placement_hint { edge: right priority: hard } }
     component TP_NRST: testpoint "testpoint_pad_1_5"
@@ -117,9 +119,9 @@ board "irrigation_controller" {
     component R_S1: resistor "r_generic_0603" value "10k"
     component R_D1: resistor "r_generic_0603" value "10k"
     component R_F1: resistor "r_generic_0603" value "1k"
-    component C_F1: capacitor "c_generic_0603" value "10nF"
+    component C_F1: capacitor "c_generic_0603" value "10nF" dielectric "X7R" voltage "25V"
     component R_F1B: resistor "r_generic_0603" value "1k"
-    component C_F1B: capacitor "c_generic_0603" value "10nF"
+    component C_F1B: capacitor "c_generic_0603" value "10nF" dielectric "X7R" voltage "25V"
     component D_ESD_S1: diode "prtr5v0u2x" { placement_hint { near: "J_SOIL1" priority: hard } }
     component TP_SOIL1: testpoint "testpoint_pad_1_5"
     notes "" {
@@ -131,9 +133,9 @@ board "irrigation_controller" {
     component R_S2: resistor "r_generic_0603" value "10k"
     component R_D2: resistor "r_generic_0603" value "10k"
     component R_F2: resistor "r_generic_0603" value "1k"
-    component C_F2: capacitor "c_generic_0603" value "10nF"
+    component C_F2: capacitor "c_generic_0603" value "10nF" dielectric "X7R" voltage "25V"
     component R_F2B: resistor "r_generic_0603" value "1k"
-    component C_F2B: capacitor "c_generic_0603" value "10nF"
+    component C_F2B: capacitor "c_generic_0603" value "10nF" dielectric "X7R" voltage "25V"
     component D_ESD_S2: diode "prtr5v0u2x" { placement_hint { near: "J_SOIL2" priority: hard } }
     component TP_SOIL2: testpoint "testpoint_pad_1_5"
     notes "" {
@@ -148,7 +150,7 @@ board "irrigation_controller" {
     component R_FPU: resistor "r_generic_0603" value "10k"
     component R_FS: resistor "r_generic_0603" value "2.2k"
     component D_FCL: diode "bat54s_sot23"
-    component C_FL: capacitor "c_generic_0603" value "1nF"
+    component C_FL: capacitor "c_generic_0603" value "1nF" dielectric "X7R" voltage "25V"
     component TP_FLOW: testpoint "testpoint_pad_1_5"
     component D_ESD_FL: diode "smaj15a_tvs" { placement_hint { near: "J_FLOW" priority: hard } }
     notes "" {
@@ -160,8 +162,8 @@ board "irrigation_controller" {
   group "I2C SENSORS" color "#a16207" {
     component U4: sensor "ltr303als_01"
     component U5: memory "24lc256_soic8"
-    component C_U4: capacitor "c_generic_0603" value "100nF"
-    component C_U5: capacitor "c_generic_0603" value "100nF"
+    component C_U4: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "25V"
+    component C_U5: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "25V"
     component R_SDA: resistor "r_generic_0603" value "4.7k"
     component R_SCL: resistor "r_generic_0603" value "4.7k"
     component J_I2C: connector "jst_ph_4pin" { placement_hint { edge: right priority: hard } }
@@ -169,8 +171,8 @@ board "irrigation_controller" {
     component TP_SCL: testpoint "testpoint_pad_1_5"
     component D_ESD_I2C: diode "prtr5v0u2x" { placement_hint { near: "J_I2C" priority: hard } }
     component U_I2C: regulator "tps2553_sot23_6" { escape { off } }
-    component R_ILIM: resistor "r_generic_0603" value "180k" { placement_hint { near: "U_I2C" priority: hard } }
-    component C_LS_IN: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U_I2C" priority: hard } }
+    component R_ILIM: resistor "r_generic_0603" value "180k" tolerance "5%" { placement_hint { near: "U_I2C" priority: hard } }
+    component C_LS_IN: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U_I2C" priority: hard } }
     notes "" {
       "Addresses: LTR-303ALS-01 0x29 (fixed), 24LC256 0x50 (A2..A0 low). No collisions. An SHT30 breakout attaches to J_I2C at address 0x44, which stays free."
       "J_I2C pin1 GND, pin2 I2C_3V3, pin3 SDA, pin4 SCL. 3.3 V only, no 5 V; external load <= 100 mA."
