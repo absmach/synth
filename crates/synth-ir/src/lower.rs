@@ -1967,11 +1967,11 @@ impl<'a> LowerCtx<'a> {
 
     /// A second `layers` statement on the board. The first one stands; the
     /// duplicate is reported so the layer count cannot silently change the
-    /// copper stack (E-SYNTH-BOARD-004).
+    /// copper stack (E-SYNTH-BOARD-007).
     fn emit_duplicate_layers(&mut self, again: Span) {
         self.diagnostics.push(
             DiagnosticBuilder::new(
-                "E-SYNTH-BOARD-004",
+                "E-SYNTH-BOARD-007",
                 Severity::Error,
                 "duplicate layers statement",
             )
@@ -1981,18 +1981,18 @@ impl<'a> LowerCtx<'a> {
                 "a second `layers` at bytes {}..{}; the first one stands",
                 again.byte_start, again.byte_end
             ))
-            .explanation_url("synth.docs/diagnostics/E-SYNTH-BOARD-004")
+            .explanation_url("synth.docs/diagnostics/E-SYNTH-BOARD-007")
             .build(),
         );
     }
 
     /// A second `manufacturer` statement on the board. The first one stands;
     /// the duplicate is reported so the process floor cannot silently change
-    /// (E-SYNTH-BOARD-005).
+    /// (E-SYNTH-BOARD-008).
     fn emit_duplicate_manufacturer(&mut self, again: Span) {
         self.diagnostics.push(
             DiagnosticBuilder::new(
-                "E-SYNTH-BOARD-005",
+                "E-SYNTH-BOARD-008",
                 Severity::Error,
                 "duplicate manufacturer statement",
             )
@@ -2002,7 +2002,7 @@ impl<'a> LowerCtx<'a> {
                 "a second `manufacturer` at bytes {}..{}; the first one stands",
                 again.byte_start, again.byte_end
             ))
-            .explanation_url("synth.docs/diagnostics/E-SYNTH-BOARD-005")
+            .explanation_url("synth.docs/diagnostics/E-SYNTH-BOARD-008")
             .build(),
         );
     }

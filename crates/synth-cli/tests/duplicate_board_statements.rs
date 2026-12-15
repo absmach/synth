@@ -45,28 +45,28 @@ fn duplicate_layers_and_manufacturer_block_validate_and_the_first_value_lowers()
 
     let layers = diagnostics
         .iter()
-        .find(|d| d["code"] == "E-SYNTH-BOARD-004")
-        .expect("E-SYNTH-BOARD-004 diagnostic");
+        .find(|d| d["code"] == "E-SYNTH-BOARD-007")
+        .expect("E-SYNTH-BOARD-007 diagnostic");
     assert_eq!(layers["severity"], "error");
     let (start, end) = span_of(source, "layers 4");
     assert_eq!(layers["location"]["byte_start"], start);
     assert_eq!(layers["location"]["byte_end"], end);
     assert_eq!(
         layers["explanation_url"],
-        "synth.docs/diagnostics/E-SYNTH-BOARD-004"
+        "synth.docs/diagnostics/E-SYNTH-BOARD-007"
     );
 
     let manufacturer = diagnostics
         .iter()
-        .find(|d| d["code"] == "E-SYNTH-BOARD-005")
-        .expect("E-SYNTH-BOARD-005 diagnostic");
+        .find(|d| d["code"] == "E-SYNTH-BOARD-008")
+        .expect("E-SYNTH-BOARD-008 diagnostic");
     assert_eq!(manufacturer["severity"], "error");
     let (start, end) = span_of(source, "manufacturer \"jlc-standard\"");
     assert_eq!(manufacturer["location"]["byte_start"], start);
     assert_eq!(manufacturer["location"]["byte_end"], end);
     assert_eq!(
         manufacturer["explanation_url"],
-        "synth.docs/diagnostics/E-SYNTH-BOARD-005"
+        "synth.docs/diagnostics/E-SYNTH-BOARD-008"
     );
 
     let out = registry_isolation::synth()
@@ -99,7 +99,7 @@ fn single_distinct_statements_validate_clean() {
     assert!(
         diagnostics
             .iter()
-            .all(|d| { d["code"] != "E-SYNTH-BOARD-004" && d["code"] != "E-SYNTH-BOARD-005" }),
+            .all(|d| { d["code"] != "E-SYNTH-BOARD-007" && d["code"] != "E-SYNTH-BOARD-008" }),
         "{diagnostics:?}"
     );
 

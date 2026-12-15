@@ -1,4 +1,4 @@
-# E-SYNTH-BOARD-004 — duplicate layers statement
+# E-SYNTH-BOARD-007 — duplicate layers statement
 
 **Severity:** error
 **Stage:** lowering

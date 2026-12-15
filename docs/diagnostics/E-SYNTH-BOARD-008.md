@@ -1,4 +1,4 @@
-# E-SYNTH-BOARD-005 — duplicate manufacturer statement
+# E-SYNTH-BOARD-008 — duplicate manufacturer statement
 
 **Severity:** error
 **Stage:** lowering

@@ -32,7 +32,7 @@ fn a_second_layers_statement_is_an_error_at_its_span_and_the_first_stands() {
     assert_eq!(board.unwrap().layers, 2, "the first layer count stands");
     assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
     let diagnostic = &diagnostics[0];
-    assert_eq!(diagnostic.code, "E-SYNTH-BOARD-004");
+    assert_eq!(diagnostic.code, "E-SYNTH-BOARD-007");
     assert_eq!(diagnostic.severity, Severity::Error);
     assert_eq!(diagnostic.title, "duplicate layers statement");
     assert_eq!(
@@ -45,7 +45,7 @@ fn a_second_layers_statement_is_an_error_at_its_span_and_the_first_stands() {
     );
     assert_eq!(
         diagnostic.explanation_url.as_deref(),
-        Some("synth.docs/diagnostics/E-SYNTH-BOARD-004")
+        Some("synth.docs/diagnostics/E-SYNTH-BOARD-007")
     );
 }
 
@@ -60,7 +60,7 @@ fn a_second_manufacturer_statement_is_an_error_at_its_span_and_the_first_stands(
     );
     assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
     let diagnostic = &diagnostics[0];
-    assert_eq!(diagnostic.code, "E-SYNTH-BOARD-005");
+    assert_eq!(diagnostic.code, "E-SYNTH-BOARD-008");
     assert_eq!(diagnostic.severity, Severity::Error);
     assert_eq!(diagnostic.title, "duplicate manufacturer statement");
     assert_eq!(
@@ -73,7 +73,7 @@ fn a_second_manufacturer_statement_is_an_error_at_its_span_and_the_first_stands(
     );
     assert_eq!(
         diagnostic.explanation_url.as_deref(),
-        Some("synth.docs/diagnostics/E-SYNTH-BOARD-005")
+        Some("synth.docs/diagnostics/E-SYNTH-BOARD-008")
     );
 }
 
@@ -124,7 +124,7 @@ fn a_duplicate_across_an_import_is_diagnosed_and_the_imported_declaration_stands
     let diagnostic = lowered
         .diagnostics
         .iter()
-        .find(|d| d.code == "E-SYNTH-BOARD-004")
+        .find(|d| d.code == "E-SYNTH-BOARD-007")
         .expect("the duplicate across the import is diagnosed");
     assert_eq!(
         diagnostic.location.as_ref().expect("location").span,
