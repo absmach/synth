@@ -4,7 +4,7 @@ board "keepout_blocked_03" {
   component U2: regulator "ams1117_3v3"
   component J1: connector "usb_c_receptacle"
   component ANT1: antenna "ant_chip_2g4"
-  keepout board_blocker {
+  keepout U1 {
     radius 450mm
   }
   connect J1.vbus -> U2.vin

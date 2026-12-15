@@ -447,7 +447,7 @@ fn pack_passives_in_order(
                         )
                     })
                     .collect();
-                if overlaps_keepout(cand_rect, comp_id, board, usable, |pid| {
+                if overlaps_keepout(cand_rect, comp_id, board, |pid| {
                     temp_placed
                         .iter()
                         .find(|(placed_id, _)| *placed_id == pid)
@@ -663,9 +663,7 @@ fn find_legal_slot(
                 exact_contact,
                 passive_gap_nm,
             )
-            && !overlaps_keepout(cand_rect, id, board, usable, |pid| {
-                placed_rects.get(&pid).copied()
-            })
+            && !overlaps_keepout(cand_rect, id, board, |pid| placed_rects.get(&pid).copied())
     };
 
     // A slot within the decoupling limit wins over any nearer one beyond it;

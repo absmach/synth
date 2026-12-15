@@ -122,7 +122,7 @@ fn feather_m4_express_outline_area_does_not_grow_past_baseline() {
     );
 }
 
-/// `secure_tracker`'s outline: 73.49 x 49.85 mm, 3663.5 mm2.
+/// `secure_tracker`'s outline: 63.63 x 47.92 mm, 3049.1 mm2.
 ///
 /// This board packs on no canvas sized from its courtyards, only on the fixed
 /// 100 x 80 mm fallback, so its outline was the spread it reached there:
@@ -140,7 +140,17 @@ fn feather_m4_express_outline_area_does_not_grow_past_baseline() {
 /// masked it), so main's CI caught it instead. Rebaselined here so the
 /// guard keeps bounding deviation from the behaviour the merged placer
 /// actually produces.
-const SECURE_TRACKER_BASELINE_OUTLINE_AREA_MM2: f64 = 3663.5;
+///
+/// BUG-003 (#652) then removed the phantom zone this fixture was packing
+/// against: its `keepout antenna { radius 20mm }` names no component in
+/// the fixture (no `ANT*` refdes and no antenna-kind part), so it used to
+/// resolve to a 20 mm circle at the board centre and spread the parts
+/// around a zone the exporter never writes (`E-SYNTH-KEEPOUT-003`). With
+/// no circle to clear, the same board packs deterministically at
+/// 63.63 x 47.92 mm, 3049.1 mm2, 16.8% smaller. Rebaselined here for the
+/// same reason as #615 above: the guard bounds deviation from the
+/// behaviour the merged placer actually produces.
+const SECURE_TRACKER_BASELINE_OUTLINE_AREA_MM2: f64 = 3049.1;
 
 /// A 1 mm part correction must not move the board 44%.
 ///

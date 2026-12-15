@@ -567,6 +567,12 @@ fn board_span(board: &Board) -> Span {
 /// scan stays fast on 200-component designs.
 const GRID_PITCH_MM: f64 = 1.0;
 
+/// The largest supported board side. A board feature never searches further
+/// than this from the circuit for a slot that clears its own keepout: a zone
+/// too wide to clear inside it fails placement instead of walking the 1 mm
+/// grid for metres.
+const MAX_FEATURE_SEARCH_MM: f64 = 230.0;
+
 /// Offset from `ComponentPlacement::center` to the courtyard centre that the
 /// solver and legalization passes use. The KiCad exporter puts the footprint
 /// origin at `center - rot(courtyard_offset)`, so on the exported board the
@@ -4963,7 +4969,7 @@ fn place_board_features(
     features: &[ComponentId],
     courtyard_lookup: &std::collections::HashMap<ComponentId, (f64, f64)>,
     courtyard_offset_lookup: &std::collections::HashMap<ComponentId, (f64, f64)>,
-) {
+) -> Result<(), PlaceError> {
     let rect_of = |placement: &ComponentPlacement| -> Rect {
         let (w_mm, h_mm) = courtyard_lookup[&placement.id];
         courtyard_rect_for_placement(
@@ -5005,7 +5011,7 @@ fn place_board_features(
             });
             x_nm += half_w * 2 + gap_nm;
         }
-        return;
+        return Ok(());
     };
 
     let mut claimed: Vec<FeatureSlot> = Vec::with_capacity(features.len());
@@ -5026,7 +5032,22 @@ fn place_board_features(
             .get(&id)
             .copied()
             .unwrap_or((0.0, 0.0));
-        let band_nm = half_w.max(half_h) * 2 + gap_nm;
+        // A zone anchored to this feature is centred on it, so the outer ring
+        // reaches as far again as the widest zone: a slot inside it would put
+        // the circuit inside the zone the feature was told to keep clear.
+        let zone_reach_nm = board
+            .keepouts
+            .iter()
+            .filter(|keepout| keepout_anchor(board, keepout) == Some(id))
+            .filter_map(|keepout| {
+                keepout
+                    .radius
+                    .map(|radius| mm_to_nm(synth_ir::Length::to_mm(radius)))
+            })
+            .max()
+            .unwrap_or(0);
+        let band_nm =
+            half_w.max(half_h) * 2 + gap_nm + zone_reach_nm.min(mm_to_nm(MAX_FEATURE_SEARCH_MM));
 
         let asked = board
             .component(id)
@@ -5036,18 +5057,51 @@ fn place_board_features(
             .and_then(|slot| FEATURE_SLOTS.iter().position(|s| *s == slot))
             .unwrap_or(0);
 
+        // A zone anchored to this feature is centred wherever the feature
+        // goes, so a slot is legal only when no already-placed part's
+        // courtyard reaches it. The zone has no resolved centre until this
+        // feature is placed, which is why the packing pass cannot check it.
+        let zone_clear = |centre: Point| -> bool {
+            board.keepouts.iter().all(|keepout| {
+                if keepout_anchor(board, keepout) != Some(id) {
+                    return true;
+                }
+                let radius_nm = mm_to_nm(keepout.radius.map_or(0.0, synth_ir::Length::to_mm));
+                !placements
+                    .iter()
+                    .any(|placed| circle_reaches_rect(centre, radius_nm, rect_of(placed)))
+            })
+        };
+
+        // A declared outline is the board. A feature may not step outside it
+        // to clear its own zone; a board without one grows around the feature
+        // instead.
+        let declared = board.outline.as_ref().map(|outline| {
+            Rect::new(
+                Point::new(0, 0),
+                Point::new(outline.width.0, outline.height.0),
+            )
+        });
         let legal = |centre: Point, occupied: &[Rect]| -> Option<Rect> {
             let candidate =
                 courtyard_rect_at_anchor(centre, Rotation::Zero, half_w, half_h, offset, gap_nm);
             if occupied.iter().any(|rect| candidate.intersects(rect)) {
                 return None;
             }
-            if overlaps_keepout(candidate, id, board, envelope, |pid| {
+            if declared.is_some_and(|board| {
+                !board.contains(candidate.min) || !board.contains(candidate.max)
+            }) {
+                return None;
+            }
+            if overlaps_keepout(candidate, id, board, |pid| {
                 placements
                     .iter()
                     .find(|placement| placement.id == pid)
                     .map(rect_of)
             }) {
+                return None;
+            }
+            if !zone_clear(centre) {
                 return None;
             }
             // The feature is exported with rotation zero, so its pad bounds
@@ -5066,6 +5120,7 @@ fn place_board_features(
         // second ring outside the envelope follows, for a border with no room
         // left.
         let mut chosen: Option<(Point, Rect)> = None;
+        let mut tried = 0_usize;
         'slots: for turn in 0..FEATURE_SLOTS.len() {
             let slot = FEATURE_SLOTS[(start + turn) % FEATURE_SLOTS.len()];
             if claimed.contains(&slot) && asked != Some(slot) {
@@ -5118,6 +5173,7 @@ fn place_board_features(
                     )
                 });
                 for centre in candidates {
+                    tried += 1;
                     if let Some(rect) = legal(centre, &occupied) {
                         chosen = Some((centre, rect));
                         claimed.push(slot);
@@ -5137,8 +5193,21 @@ fn place_board_features(
             });
         } else {
             // Nothing legal anywhere on either ring. Clear of the envelope's
-            // far corner is still legal, and is better than on top of a part.
+            // far corner is still legal, and is better than on top of a part
+            // — unless this feature anchors a keepout there, which would put
+            // the zone back over the circuit the search just cleared.
             let centre = Point::new(envelope.max.x_nm + half_w, envelope.max.y_nm + half_h);
+            if !zone_clear(centre) {
+                return Err(PlaceError::NoLegalPosition {
+                    refdes: board
+                        .component(id)
+                        .map_or_else(|| format!("component {}", id.0), |c| c.refdes.clone()),
+                    board_w_mm: synth_geometry::nm_to_mm(envelope.width_nm()),
+                    board_h_mm: synth_geometry::nm_to_mm(envelope.height_nm()),
+                    tried,
+                    retry_refdes: None,
+                });
+            }
             occupied.push(courtyard_rect_at_anchor(
                 centre,
                 Rotation::Zero,
@@ -5155,6 +5224,7 @@ fn place_board_features(
             });
         }
     }
+    Ok(())
 }
 
 /// Place the wired test points after every other part, nearest their net.
@@ -5184,7 +5254,6 @@ fn place_test_points(
     courtyard_lookup: &std::collections::HashMap<ComponentId, (f64, f64)>,
     courtyard_offset_lookup: &std::collections::HashMap<ComponentId, (f64, f64)>,
     usable: Rect,
-    board_outline: Rect,
 ) {
     let rect_of = |placement: &ComponentPlacement| -> Rect {
         let (w_mm, h_mm) = courtyard_lookup
@@ -5313,7 +5382,7 @@ fn place_test_points(
                     if occupied.iter().any(|rect| courtyard.intersects(rect)) {
                         continue;
                     }
-                    if overlaps_keepout(courtyard, id, board, board_outline, lookup) {
+                    if overlaps_keepout(courtyard, id, board, lookup) {
                         continue;
                     }
                     chosen = Some(ComponentPlacement {
@@ -6635,9 +6704,9 @@ fn place_with_outline_impl<S: ::std::hash::BuildHasher>(
                 courtyard_offset,
                 pad_extra_nm,
             );
-            // Centre-only on purpose: the strict test here costs secure_tracker
-            // a routed net, and the strict gates in the passes after this one
-            // already keep a courtyard from entering a keepout.
+            // Strict on purpose: the count the export rejects a layout for is
+            // the courtyard's nearest point to the circle, and nothing after
+            // this pass restores a part that hangs into the zone.
             let tight = courtyard_rect_at_anchor(
                 *pt,
                 rotation,
@@ -6653,7 +6722,7 @@ fn place_with_outline_impl<S: ::std::hash::BuildHasher>(
                     &candidate
                 };
                 !own.intersects(r)
-            }) && !intersects_keepout(candidate, id, board, board_outline, |pid| {
+            }) && !overlaps_keepout(candidate, id, board, |pid| {
                 placed
                     .iter()
                     .find(|(placed_id, _, _)| *placed_id == pid)
@@ -6821,7 +6890,7 @@ fn place_with_outline_impl<S: ::std::hash::BuildHasher>(
             &board_features,
             &courtyard_lookup,
             &courtyard_offset_lookup,
-        );
+        )?;
         placements.sort_by_key(|p| p.id.0);
     }
 
@@ -6836,7 +6905,6 @@ fn place_with_outline_impl<S: ::std::hash::BuildHasher>(
             &courtyard_lookup,
             &courtyard_offset_lookup,
             usable,
-            board_outline,
         );
         placements.sort_by_key(|p| p.id.0);
     }
@@ -7486,16 +7554,28 @@ fn keepout_anchor(board: &Board, keepout: &synth_ir::Keepout) -> Option<Componen
         .map(|component| component.id)
 }
 
+/// True when `rect` has any point inside the circle `(center, radius_nm)`.
+fn circle_reaches_rect(center: Point, radius_nm: i64, rect: Rect) -> bool {
+    let nearest_x = center.x_nm.clamp(rect.min.x_nm, rect.max.x_nm);
+    let nearest_y = center.y_nm.clamp(rect.min.y_nm, rect.max.y_nm);
+    let dx = nearest_x - center.x_nm;
+    let dy = nearest_y - center.y_nm;
+    dx.saturating_mul(dx).saturating_add(dy.saturating_mul(dy))
+        < radius_nm.saturating_mul(radius_nm)
+}
+
 /// Resolve every keepout to the circle the exporter writes.
 ///
 /// The centre is the explicit `at` coordinate, else the placed centre of the
-/// component the keepout names, else the board centre. `lookup` resolves an
-/// already-placed component's courtyard rect; callers differ in how they track
-/// placements, so this is a closure rather than a concrete slice type. A
-/// missing rect means "not placed yet", which falls back to the board centre.
+/// component the keepout names. A keepout with no matching component has no
+/// location to enforce (the exporter writes no zone for it,
+/// `E-SYNTH-KEEPOUT-003`), and one whose anchor is not placed yet has none
+/// yet: both are left out rather than centred on the outline, which an
+/// auto-sized board rewrites after packing (BUG-003). `lookup` resolves an
+/// already-placed component's courtyard rect; callers differ in how they
+/// track placements, so this is a closure rather than a concrete slice type.
 pub fn keepout_circles(
     board: &Board,
-    board_outline: Rect,
     lookup: impl Fn(ComponentId) -> Option<Rect>,
 ) -> Vec<KeepoutCircle> {
     let mut circles = Vec::new();
@@ -7510,14 +7590,16 @@ pub fn keepout_circles(
         let keepout_center = if let Some((x, y)) = keepout.at {
             Point::new(mm_to_nm(x.to_mm()), mm_to_nm(y.to_mm()))
         } else {
-            anchor.and_then(&lookup).map_or_else(
-                || Point::new(board_outline.max.x_nm / 2, board_outline.max.y_nm / 2),
-                |rect| {
-                    Point::new(
-                        i64::midpoint(rect.min.x_nm, rect.max.x_nm),
-                        i64::midpoint(rect.min.y_nm, rect.max.y_nm),
-                    )
-                },
+            // No anchor component, or it is not placed yet: there is no
+            // location to enforce. The exporter writes no zone for an
+            // unanchored keepout, and inventing a board-centre circle would
+            // follow the outline an auto-sized board rewrites after packing.
+            let Some(rect) = anchor.and_then(&lookup) else {
+                continue;
+            };
+            Point::new(
+                i64::midpoint(rect.min.x_nm, rect.max.x_nm),
+                i64::midpoint(rect.min.y_nm, rect.max.y_nm),
             )
         };
 
@@ -7536,10 +7618,9 @@ pub fn keepout_circles(
 fn keepout_circles_for(
     id: ComponentId,
     board: &Board,
-    board_outline: Rect,
     lookup: impl Fn(ComponentId) -> Option<Rect>,
 ) -> Vec<(Point, i64)> {
-    keepout_circles(board, board_outline, lookup)
+    keepout_circles(board, lookup)
         .into_iter()
         .filter(|circle| circle.anchor != Some(id))
         .map(|circle| (circle.center, circle.radius_nm))
@@ -7551,14 +7632,13 @@ pub(crate) fn intersects_keepout(
     candidate: Rect,
     id: ComponentId,
     board: &Board,
-    board_outline: Rect,
     lookup: impl Fn(ComponentId) -> Option<Rect>,
 ) -> bool {
     let candidate_center = Point::new(
         i64::midpoint(candidate.min.x_nm, candidate.max.x_nm),
         i64::midpoint(candidate.min.y_nm, candidate.max.y_nm),
     );
-    keepout_circles_for(id, board, board_outline, lookup)
+    keepout_circles_for(id, board, lookup)
         .into_iter()
         .any(|(center, radius)| {
             let dx = candidate_center.x_nm - center.x_nm;
@@ -7576,19 +7656,11 @@ pub(crate) fn overlaps_keepout(
     candidate: Rect,
     id: ComponentId,
     board: &Board,
-    board_outline: Rect,
     lookup: impl Fn(ComponentId) -> Option<Rect>,
 ) -> bool {
-    keepout_circles_for(id, board, board_outline, lookup)
+    keepout_circles_for(id, board, lookup)
         .into_iter()
-        .any(|(center, radius)| {
-            let nearest_x = center.x_nm.clamp(candidate.min.x_nm, candidate.max.x_nm);
-            let nearest_y = center.y_nm.clamp(candidate.min.y_nm, candidate.max.y_nm);
-            let dx = nearest_x - center.x_nm;
-            let dy = nearest_y - center.y_nm;
-            dx.saturating_mul(dx).saturating_add(dy.saturating_mul(dy))
-                < radius.saturating_mul(radius)
-        })
+        .any(|(center, radius)| circle_reaches_rect(center, radius, candidate))
 }
 
 #[allow(dead_code)]
@@ -7613,12 +7685,6 @@ fn placements_valid(
         })
         .collect();
 
-    let margin_nm = mm_to_nm(board_margin_mm());
-    let board_outline = Rect::new(
-        Point::new(0, 0),
-        Point::new(usable.max.x_nm + margin_nm, usable.max.y_nm + margin_nm),
-    );
-
     for (id, r) in &placed_rects {
         if r.min.x_nm < usable.min.x_nm
             || r.min.y_nm < usable.min.y_nm
@@ -7627,7 +7693,7 @@ fn placements_valid(
         {
             return false;
         }
-        if intersects_keepout(*r, *id, board, board_outline, |pid| {
+        if intersects_keepout(*r, *id, board, |pid| {
             placed_rects
                 .iter()
                 .find(|(placed_id, _)| *placed_id == pid)
@@ -12497,7 +12563,7 @@ fn repack_candidate_legal(
     ];
     !corners.iter().any(|point| {
         #[allow(clippy::needless_borrows_for_generic_args)]
-        intersects_keepout(Rect::new(*point, *point), placed.id, board, usable, &lookup)
+        intersects_keepout(Rect::new(*point, *point), placed.id, board, &lookup)
     })
 }
 
@@ -12816,7 +12882,6 @@ fn keepout_hits(board: &Board, placement: &Placement) -> usize {
                 Rect::new(placed.center, placed.center),
                 placed.id,
                 board,
-                placement.board_outline,
                 centre_rect,
             )
         })
@@ -12850,7 +12915,7 @@ fn keepout_overlaps(board: &Board, placement: &Placement) -> usize {
             let Some((_, rect)) = rects.iter().find(|(id, _)| *id == placed.id) else {
                 return false;
             };
-            overlaps_keepout(*rect, placed.id, board, placement.board_outline, |id| {
+            overlaps_keepout(*rect, placed.id, board, |id| {
                 rects
                     .iter()
                     .find(|(placed_id, _)| *placed_id == id)
@@ -19489,15 +19554,7 @@ board "near" {
         // hold it, which is the no-free-spot case.
         let usable = Rect::new(Point::new(0, 0), Point::new(mm_to_nm(3.0), mm_to_nm(3.0)));
         let mut placements = Vec::new();
-        place_test_points(
-            &board,
-            &mut placements,
-            &[tp.id],
-            &lookup,
-            &offsets,
-            usable,
-            usable,
-        );
+        place_test_points(&board, &mut placements, &[tp.id], &lookup, &offsets, usable);
         assert_eq!(placements.len(), 1, "the probe is placed anyway");
         let placement = Placement {
             board_outline: usable,
@@ -19550,6 +19607,138 @@ board "near" {
                 .collect()
         };
         assert_eq!(positions(&first), positions(&second));
+    }
+
+    /// BUG-003: a keepout no component can centre used to become a circle at
+    /// the board centre. An auto-sized board is fitted round its parts, so
+    /// that circle landed on the part it was meant to keep out — a constraint
+    /// with no location of its own. Nothing ships it either: the exporter
+    /// writes no zone for a keepout with no anchor (`E-SYNTH-KEEPOUT-003`).
+    #[test]
+    fn a_keepout_with_nothing_to_centre_on_is_not_a_board_centre_constraint() {
+        let board = board_from_source(
+            r#"board "keepout_min" {
+                layers 2
+                component U1: mcu "rp2350"
+                keepout z { radius 5mm }
+            }"#,
+            "keepout_min.synth",
+        );
+        let placement = place(&board).expect("place");
+        assert_eq!(
+            keepout_overlap_count(&board, &placement),
+            0,
+            "a keepout with no component to centre on must not be invented at the board centre"
+        );
+    }
+
+    /// BUG-003: the greedy packer tested only a candidate's centre against a
+    /// keepout, so a part packed beside the anchor hung its courtyard into the
+    /// zone while the strict count still reported the overlap. Both anchors
+    /// here are packed before the part they constrain; the circle is already
+    /// resolved, so only the test's strictness is at issue.
+    #[test]
+    fn an_anchored_keepout_on_an_auto_sized_board_keeps_whole_courtyards_out() {
+        let board = board_from_source(
+            r#"board "keepout_anchor" {
+                layers 2
+                component U1: mcu "rp2350"
+                component R1: resistor "r_generic_0603" value "10k"
+                keepout R1 { radius 6mm }
+            }"#,
+            "keepout_anchor.synth",
+        );
+        let placement = place(&board).expect("place");
+        assert_eq!(
+            keepout_overlap_count(&board, &placement),
+            0,
+            "a courtyard that reaches into the zone is still a keepout violation"
+        );
+    }
+
+    /// BUG-003 confirmation sweep: a mounting hole is a netless board feature,
+    /// placed after the circuit, so while the parts packed its keepout had no
+    /// anchor. The zone then jumped to the hole's corner and shipped a part
+    /// inside it.
+    #[test]
+    fn a_keepout_anchored_to_a_board_feature_is_enforced_on_an_auto_sized_board() {
+        let board = board_from_source(
+            r#"board "keepout_hole" {
+                layers 2
+                component U1: mcu "rp2350"
+                component H1: mounting_hole "mounting_hole_m2_5"
+                keepout H1 { radius 8mm }
+            }"#,
+            "keepout_hole.synth",
+        );
+        let placement = place(&board).expect("a legal placement exists");
+        assert_eq!(keepout_overlap_count(&board, &placement), 0);
+    }
+
+    /// The declared-outline half of the BUG-003 confirmation sweep: on a
+    /// 60 × 30 mm board a 20 mm zone around the hole used to ship U1 inside
+    /// it, because the hole was placed after the circuit. The hole now takes a
+    /// corner whose zone clears it.
+    #[test]
+    fn a_declared_board_enforces_a_keepout_anchored_to_a_mounting_hole() {
+        let board = board_from_source(
+            r#"board "keepout_sweep" {
+                layers 2
+                outline 60mm x 30mm
+                component U1: mcu "rp2350"
+                component H1: mounting_hole "mounting_hole_m2_5"
+                keepout H1 { radius 20mm }
+            }"#,
+            "keepout_sweep.synth",
+        );
+        let placement = place(&board).expect("a legal placement exists");
+        assert_eq!(keepout_overlap_count(&board, &placement), 0);
+    }
+
+    /// Each keepout resolves independently, so a board carrying several
+    /// anchored zones — one on a passive and one on a feature placed after the
+    /// circuit — must clear all of them at once.
+    #[test]
+    fn several_anchored_keepouts_are_all_enforced() {
+        let board = board_from_source(
+            r#"board "keepout_two" {
+                layers 2
+                component U1: mcu "rp2350"
+                component R1: resistor "r_generic_0603" value "10k"
+                component R2: resistor "r_generic_0603" value "10k"
+                component H1: mounting_hole "mounting_hole_m2_5"
+                keepout R1 { radius 5mm }
+                keepout R2 { radius 5mm }
+                keepout H1 { radius 4mm }
+            }"#,
+            "keepout_two.synth",
+        );
+        let placement = place(&board).expect("a legal placement exists");
+        assert_eq!(keepout_overlap_count(&board, &placement), 0);
+    }
+
+    /// The invariant BUG-003 states: whatever outline the placer chose, a
+    /// placement it returns has no courtyard in any keepout. A zone 40 mm
+    /// across cannot clear two parts on a board sized round them, so the
+    /// placer must refuse rather than hand back the overlap.
+    #[test]
+    fn the_placer_never_returns_a_placement_inside_a_keepout() {
+        let board = board_from_source(
+            r#"board "keepout_wall" {
+                layers 2
+                component U1: mcu "rp2350"
+                component H1: mounting_hole "mounting_hole_m2_5"
+                keepout H1 { radius 40mm }
+            }"#,
+            "keepout_wall.synth",
+        );
+        if let Ok(placement) = place(&board) {
+            assert_eq!(
+                keepout_overlap_count(&board, &placement),
+                0,
+                "the placer returned a placement with a part inside a keepout"
+            );
+        }
     }
 }
 
