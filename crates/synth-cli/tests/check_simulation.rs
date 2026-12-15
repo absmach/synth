@@ -397,8 +397,11 @@ fn a_timed_out_simulation_is_unknown() {
 }
 
 #[test]
-fn a_simulation_setup_error_is_unknown() {
-    let dir = Scratch::new("setup-error");
+fn a_registry_that_cannot_be_loaded_fails_the_check() {
+    // This used to force a simulation setup error by pointing `check` at a
+    // missing `--registry`. That is now a usage error before the simulation
+    // stage runs: the source stage fails, so the whole check fails closed.
+    let dir = Scratch::new("missing-registry");
     let design = design_with_sidecar(&dir);
     let stub = stub_ngspice(&dir, "ok");
 
@@ -412,15 +415,22 @@ fn a_simulation_setup_error_is_unknown() {
         .env("SYNTH_CHECK_STAGE_BUDGET_SECS", "10")
         .output()
         .expect("run synth check");
-    let report = report(&output);
 
-    assert_eq!(simulation(&report)["status"], "unknown", "{report:#}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
     assert_eq!(
-        simulation(&report)["reason"],
-        "simulation setup failed",
-        "{report:#}"
+        output.status.code(),
+        Some(2),
+        "check must fail when the registry cannot be loaded:\nstderr:\n{stderr}"
     );
-    assert_eq!(report["status"], "fail", "{report:#}");
+    assert!(
+        stderr.contains("no-registry"),
+        "the error must name the registry it could not load:\n{stderr}"
+    );
+    assert!(
+        output.stdout.is_empty(),
+        "check must not print a report it could not produce:\n{}",
+        String::from_utf8_lossy(&output.stdout)
+    );
 }
 
 #[test]
