@@ -40,6 +40,8 @@ pub struct RouteQuality {
     /// router was given.
     pub topology_clean: bool,
     /// Nets split across more than one copper island, re-derived from copper.
+    /// Without validation this retains the run statistics for compatibility.
+    /// Check `unavailable_checks` before treating zero as a measurement.
     pub open_nets: usize,
     pub open_net_names: Vec<String>,
     pub drc: Option<DrcCounts>,
@@ -93,7 +95,10 @@ impl RouteQuality {
         let drc_clean = drc.is_some_and(|counts| counts.errors == 0 && counts.unconnected == 0);
 
         let blocking_reasons = validation.map_or_else(Vec::new, |v| v.blocking_reasons.clone());
-        let unavailable_checks = validation.map_or_else(Vec::new, |v| v.unavailable_checks.clone());
+        let unavailable_checks = validation.map_or_else(
+            || vec!["independent route validation".to_string()],
+            |v| v.unavailable_checks.clone(),
+        );
 
         Self {
             schema_version: crate::ROUTE_REPORT_SCHEMA.to_string(),
@@ -182,6 +187,7 @@ mod tests {
             warnings: 2,
         })))));
         assert!(quality.passed, "{quality:?}");
+        assert!(quality.unavailable_checks.is_empty());
         assert!(quality.fully_connected);
         assert!(quality.drc_clean);
         assert!(quality.topology_clean);
@@ -244,5 +250,6 @@ mod tests {
         assert!(!quality.passed);
         assert!(!quality.fully_connected);
         assert!(!quality.drc_clean);
+        assert_eq!(quality.unavailable_checks, ["independent route validation"]);
     }
 }
