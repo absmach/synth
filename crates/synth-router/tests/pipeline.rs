@@ -1944,3 +1944,56 @@ fn a_board_without_a_declared_pair_is_unchanged() {
             .map(|v| v.blocking_reasons.clone())
     );
 }
+
+#[test]
+fn candidate_repairs_use_exported_rules_before_independent_validation() {
+    let scratch = Scratch::new("repair_rules");
+    scratch.write(
+        "demo.kicad_pro",
+        r#"{"board":{"design_settings":{"rules":{"min_via_diameter":0.46}}},"net_settings":{"classes":[{"clearance":0.25}]}}"#,
+    );
+    scratch.write("demo.kicad_dru", "(version 1)\n");
+    // A previous run's candidate project should neither govern repairs
+    // nor be lost when DRC stages the export a second time.
+    let stale = scratch.write("demo.freerouting.kicad_pro", "{}");
+    let board = PARTIAL_BOARD.replacen(
+        "  (gr_line",
+        r#"  (via (at 14 12) (size 0.35) (drill 0.2) (layers "F.Cu" "B.Cu") (net 1))
+  (gr_line"#,
+        1,
+    );
+    let router = StubRouter::new(
+        "repair_rules_router",
+        Behaviour::Write(Box::leak(board.into_boxed_str())),
+    );
+    let (jar, java) = stub_engine_files(&scratch);
+    let request = request_for(&scratch, 120, router.activate(&jar, &java));
+    let report = synth_router::route(&request);
+    // The input deliberately leaves SIG open, so the repaired board remains available.
+    assert_eq!(report.state, RouteState::ValidationFailed);
+    assert!(report.validation.is_some());
+    let text = std::fs::read_to_string(request.candidate_path()).unwrap();
+    let repaired = synth_router::pcb_read::PcbBoard::parse(&text).unwrap();
+    assert_eq!(repaired.vias[0].size_nm, 460_000);
+    assert_eq!(std::fs::read_to_string(stale).unwrap(), "{}");
+    assert!(!scratch.file("demo.freerouting.kicad_dru").exists());
+}
+
+#[test]
+fn incomplete_export_stops_repairs_before_touching_candidate() {
+    let scratch = Scratch::new("repair_missing_rules");
+    let router = StubRouter::new("missing_rules_router", Behaviour::Write(PARTIAL_BOARD));
+    let (jar, java) = stub_engine_files(&scratch);
+    let request = request_for(&scratch, 120, router.activate(&jar, &java));
+    scratch.write("demo.kicad_pro", "{}");
+    let report = synth_router::route(&request);
+    let failure = report.failure.expect("incomplete project must fail");
+    assert_eq!(failure.reason, synth_router::RouterFailureReason::Io);
+    assert!(
+        failure
+            .detail
+            .contains("stage project for candidate repairs")
+    );
+    assert_board(&request.candidate_path(), PARTIAL_BOARD);
+    assert_board(&request.board_path, PARTIAL_BOARD);
+}

@@ -868,6 +868,25 @@ pub fn finalize_candidate(
     capability: Option<&RouterCapability>,
     candidate: freerouting::Candidate,
 ) -> RouteReport {
+    // Repairs read the project by the candidate's stem. Give them the
+    // same exported limits DRC will use, even for an engine-suffixed board.
+    let project =
+        match drc::StagedProject::stage(&request.out_dir, &request.stem, &candidate.candidate_path)
+        {
+            Ok(project) => project,
+            Err(detail) => {
+                return RouteReport::failed(
+                    request,
+                    &capability.cloned(),
+                    RouterFailure::for_stage(
+                        request.engine,
+                        RouterStage::Drc,
+                        RouterFailureReason::Io,
+                        format!("cannot stage project for candidate repairs: {detail}"),
+                    ),
+                );
+            }
+        };
     // A pour that tracks cut into regions leaves some of them tied to nothing
     // else. Tie each back before the candidate is judged, so the verdict is on
     // the board that would be delivered. The repair is mandatory: when it did
@@ -954,6 +973,9 @@ pub fn finalize_candidate(
     let delivered_board = std::fs::read_to_string(&candidate.candidate_path)
         .ok()
         .and_then(|text| pcb_read::PcbBoard::parse(&text).ok());
+    // Validation stages its own fresh copies, including when a repair
+    // changed a scratch project file. Never nest the two staging guards.
+    drop(project);
     let verdict = with_repair_findings(
         validate_candidate(request, &candidate),
         repair_blocking,
