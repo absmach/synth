@@ -31,10 +31,20 @@ use crate::pcb_read::PcbBoard;
 /// # Errors
 /// Returns why the board could not be filled and was left as it was.
 pub fn refill_zones(board_path: &Path, kicad_cli: &str) -> Result<(), String> {
-    match filled_text(board_path, kicad_cli)? {
-        Some(filled) => install(board_path, &filled),
-        None => Ok(()),
-    }
+    refill_and_read(board_path, kicad_cli).map(|_| ())
+}
+
+/// Return exactly the copper installed by the final refill. Callers must
+/// keep their original diagnostics if the install fails or no zone pours.
+pub(crate) fn refill_and_read(
+    board_path: &Path,
+    kicad_cli: &str,
+) -> Result<Option<PcbBoard>, String> {
+    let Some((text, board)) = filled_board(board_path, kicad_cli)? else {
+        return Ok(None);
+    };
+    install(board_path, &text)?;
+    Ok(Some(board))
 }
 
 /// The board at `board_path` with its pour zones filled, without writing it.
@@ -45,6 +55,10 @@ pub fn refill_zones(board_path: &Path, kicad_cli: &str) -> Result<(), String> {
 /// # Errors
 /// Returns why the board could not be filled.
 pub fn filled_text(board_path: &Path, kicad_cli: &str) -> Result<Option<String>, String> {
+    Ok(filled_board(board_path, kicad_cli)?.map(|(text, _)| text))
+}
+
+fn filled_board(board_path: &Path, kicad_cli: &str) -> Result<Option<(String, PcbBoard)>, String> {
     let text = std::fs::read_to_string(board_path)
         .map_err(|e| format!("could not read {}: {e}", board_path.display()))?;
     PcbBoard::parse(&text).map_err(|e| e.to_string())?;
@@ -96,8 +110,9 @@ pub fn filled_text(board_path: &Path, kicad_cli: &str) -> Result<Option<String>,
     let saved = std::fs::read_to_string(scratch.path())
         .map_err(|e| format!("kicad-cli saved no board: {e}"))?;
     let filled = graft_fills(&text, &saved)?;
-    PcbBoard::parse(&filled).map_err(|e| format!("the filled board does not parse: {e}"))?;
-    Ok(Some(filled))
+    let board =
+        PcbBoard::parse(&filled).map_err(|e| format!("the filled board does not parse: {e}"))?;
+    Ok(Some((filled, board)))
 }
 
 /// Project files KiCad reads from beside a board: its design settings and its

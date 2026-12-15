@@ -975,7 +975,7 @@ pub fn finalize_candidate(
     // nobody has performed the checks that were skipped, so it can never be
     // promotion-ready. Record that as an unavailable check (review, not a
     // blocking failure) and leave the candidate on disk for inspection.
-    let verdict = with_fast_findings(request, verdict);
+    let mut verdict = with_fast_findings(request, verdict);
 
     let state = RouteReport::state_for_verdict(&verdict);
 
@@ -987,14 +987,22 @@ pub fn finalize_candidate(
         // Deliver the zones filled so KiCad opens the board with the
         // connectivity it was validated with. A refill that fails leaves
         // the routed, unfilled board in place.
-        if let Err(detail) =
-            zone_fill::refill_zones(&candidate.candidate_path, &request.tools.kicad_cli_binary())
-        {
-            warn!(
+        match zone_fill::refill_and_read(
+            &candidate.candidate_path,
+            &request.tools.kicad_cli_binary(),
+        ) {
+            Ok(Some(filled)) => {
+                // Engines can return empty or stale fills. Refresh only the
+                // advisory measurements, preserving the validation verdict.
+                verdict.connectivity.plane_splits = validate::check_plane_splits(&filled);
+                verdict.connectivity.reference_planes = validate::plane_coverage(&filled);
+            }
+            Ok(None) => {}
+            Err(detail) => warn!(
                 "zones were not filled in {}: {detail}; KiCad will show \
                  plane-connected pads as unrouted until zones are filled (press B)",
                 request.board_path.display()
-            );
+            ),
         }
         if let Err(detail) = candidate.install(&request.board_path) {
             return RouteReport::failed(
