@@ -4,8 +4,8 @@
 //! preflight and refuse the PCB export with `E-SYNTH-PLACE-004`.
 //!
 //! The sidecar pins both parts, so the overlapping placement is deterministic
-//! and the keepout is resolved by its refdes anchor (not `at`/`anchor`, which
-//! is a separate fix).
+//! and the keepout is resolved the way the exporter places it: by name, by
+//! `anchor` or by an explicit `at`.
 
 use std::path::PathBuf;
 
@@ -41,12 +41,16 @@ priority = "hard"
 "#;
 
 fn scratch(label: &str) -> (PathBuf, PathBuf) {
+    scratch_with(label, SOURCE)
+}
+
+fn scratch_with(label: &str, source: &str) -> (PathBuf, PathBuf) {
     let dir =
         std::env::temp_dir().join(format!("synth_keepout_gate_{label}_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("scratch dir");
     let design = dir.join("keepout_gate.synth");
-    std::fs::write(&design, SOURCE).expect("write design");
+    std::fs::write(&design, source).expect("write design");
     std::fs::write(dir.join("keepout_gate.placement.layout.toml"), SIDECAR).expect("write sidecar");
     (dir, design)
 }
@@ -120,5 +124,39 @@ fn a_clear_keepout_still_passes_the_preflight() {
         "{payload}"
     );
     assert_eq!(out.status.code(), Some(0), "{payload}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// BUG-024: a keepout with an explicit `at` is gated the same way, so a part
+/// inside it is refused at export.
+#[test]
+fn a_placement_inside_an_at_keepout_refuses_the_pcb_export() {
+    let source = SOURCE.replace(
+        "keepout R1 { radius 5mm }",
+        "keepout zone { radius 5mm at 20mm 15mm }",
+    );
+    let (dir, design) = scratch_with("at_export", &source);
+    let out_dir = dir.join("out");
+    let out = registry_isolation::synth()
+        .args([
+            "export-kicad",
+            "--pcb-only",
+            "--force",
+            "--allow-incomplete",
+            "--out",
+        ])
+        .arg(&out_dir)
+        .arg(&design)
+        .args(["--router", "kicad-routing-tools"])
+        .args(["--kicad-routing-tools-repo", "/nonexistent/krt"])
+        .output()
+        .expect("run synth export-kicad");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "stderr:\n{stderr}");
+    assert!(stderr.contains("E-SYNTH-PLACE-004"), "stderr:\n{stderr}");
+    assert!(
+        !out_dir.join("keepout_gate.kicad_pcb").exists(),
+        "a refused export must not write a PCB"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }
