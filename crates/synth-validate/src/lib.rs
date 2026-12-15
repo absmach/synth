@@ -74,7 +74,7 @@ pub use board_estimate::{
 pub mod placement;
 pub mod preflight;
 pub mod requirements;
-pub use placement::validate_placement;
+pub use placement::{validate_placement, validate_placement_keepouts};
 pub use preflight::{
     PreflightOptions, placement_preflight, placement_preflight_unsaved, preflight_hint,
 };

@@ -217,6 +217,52 @@ fn an_anchored_keepout_is_validated_at_its_anchor() {
     );
 }
 
+#[test]
+fn placement_preflight_reports_a_keepout_overlap() {
+    let source = r#"board "keepout_preflight" {
+        layers 2
+        outline 60mm x 30mm
+        component R1: resistor "r_generic_0603" value "10k"
+        component R2: resistor "r_generic_0603" value "10k"
+        keepout R1 { radius 5mm }
+    }"#;
+    let file = "keepout_preflight.synth".to_string();
+    let parse = synth_parser::parse(source, file.clone());
+    let registry = synth_registry::load_dir(&workspace_root().join("registry").join("parts"))
+        .expect("registry loads");
+    let board = synth_ir::lower(parse.ast.as_ref().expect("parse ok"), &registry, &file)
+        .board
+        .expect("board lowered");
+
+    let dir = std::env::temp_dir().join(format!(
+        "synth_validate_preflight_keepout_{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("scratch dir");
+    let design = dir.join("keepout_preflight.synth");
+    std::fs::write(&design, source).expect("write design");
+    std::fs::write(
+        dir.join("keepout_preflight.placement.layout.toml"),
+        "schema_version = 2\n\n[components.R1]\nx = 20.0\ny = 15.0\nrotation = 0\nsource = \"human_drag\"\npriority = \"hard\"\n\n[components.R2]\nx = 23.5\ny = 15.0\nrotation = 0\nsource = \"human_drag\"\npriority = \"hard\"\n",
+    )
+    .expect("write sidecar");
+
+    let diagnostics = synth_validate::placement_preflight(
+        &board,
+        &file,
+        &design,
+        &synth_validate::PreflightOptions::default(),
+    );
+    assert!(
+        diagnostics
+            .iter()
+            .any(|d| d.code == "E-SYNTH-PLACE-004" && d.severity.is_blocking()),
+        "preflight missed the keepout overlap: {diagnostics:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// The decoupling warning uses the fitness pad-to-pad limit (3 mm), not the
 /// old 15 mm centre-to-centre default: a capacitor 8 mm away must warn.
 #[test]

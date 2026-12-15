@@ -130,9 +130,17 @@ fn scratch_only(board: &Board, file: &str, options: &PreflightOptions) -> Vec<Di
         grow_canvas: board.outline.is_none(),
     };
     match place_legal(board, &legal_options) {
-        Ok(legal) => vec![legal_diagnostic(board, file, &legal, options.budget)],
+        Ok(legal) => {
+            let mut diagnostics = vec![legal_diagnostic(board, file, &legal, options.budget)];
+            diagnostics.extend(keepout_diagnostics(board, &legal.placement, file));
+            diagnostics
+        }
         Err(failure) => vec![failure_diagnostic(board, file, &failure, options.budget)],
     }
+}
+
+fn keepout_diagnostics(board: &Board, placement: &Placement, file: &str) -> Vec<Diagnostic> {
+    crate::validate_placement_keepouts(board, placement, file)
 }
 
 fn sidecar_then_scratch(
@@ -201,6 +209,7 @@ fn sidecar_then_scratch(
                 );
             }
             out.push(builder.build());
+            out.extend(keepout_diagnostics(board, &placement, file));
         }
         Err(error) => out.push(
             DiagnosticBuilder::new(
@@ -230,7 +239,10 @@ fn sidecar_then_scratch(
             grow_canvas: board.outline.is_none(),
         };
         match place_legal(board, &legal_options) {
-            Ok(legal) => out.push(legal_diagnostic(board, file, &legal, options.budget)),
+            Ok(legal) => {
+                out.push(legal_diagnostic(board, file, &legal, options.budget));
+                out.extend(keepout_diagnostics(board, &legal.placement, file));
+            }
             Err(failure) => out.push(failure_diagnostic(board, file, &failure, options.budget)),
         }
     }

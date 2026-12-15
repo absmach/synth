@@ -19,6 +19,7 @@ synth-layout = { workspace = true }
 synth-place = { workspace = true }
 synth-pcb = { workspace = true }
 synth-drc = { workspace = true }
+synth-validate = { workspace = true }
 synth-registry = { workspace = true }
 rayon = { workspace = true }
 sha2 = { workspace = true }
