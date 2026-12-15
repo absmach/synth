@@ -37,9 +37,9 @@ use std::collections::HashMap;
 
 use synth_ast::{
     ComponentDeclAst, DiffPairAttr, DiffPairStmt, EndpointAst, EndpointRefKind, KeepoutAttr,
-    KeepoutStmt, NetclassStmt, OutlineStmt, ProgramAst, RequirementAst, RequirementsStmt,
-    SchematicOverflowAst, SchematicPaperAst, StackupLayerAst, StackupStmt, StatementAst,
-    ValueWithUnit,
+    KeepoutStmt, NetclassStmt, OutlineKindAst, OutlineStmt, ProgramAst, RequirementAst,
+    RequirementsStmt, SchematicOverflowAst, SchematicPaperAst, StackupLayerAst, StackupStmt,
+    StatementAst, ValueWithUnit,
 };
 use synth_diagnostics::{
     Diagnostic, DiagnosticBuilder, Location, Patch, PatchKind, Severity, Span, SuggestedAction,
@@ -47,10 +47,10 @@ use synth_diagnostics::{
 use synth_registry::{Lifecycle, Part, PinCapability, Registry};
 
 use crate::board::{
-    Board, BoardOutline, Claim, Component, ComponentId, Couple, DiffPair, EdgeRate, Keepout, Net,
-    NetClass, NetEndpoint, NetId, NoConnect, Note, PinId, PlacementEdge, PlacementRegion,
-    PlacementSide, ProcessRequirement, SchematicOverflow, SchematicPaper, Stackup, StackupLayer,
-    Variant, Waiver,
+    Board, BoardOutline, BoardOutlineShape, Claim, Component, ComponentId, Couple, DiffPair,
+    EdgeRate, Keepout, Net, NetClass, NetEndpoint, NetId, NoConnect, Note, PinId, PlacementEdge,
+    PlacementRegion, PlacementSide, ProcessRequirement, SchematicOverflow, SchematicPaper, Stackup,
+    StackupLayer, Variant, Waiver,
 };
 use crate::requirements::{
     AmbientRequirement, LayersRequirement, MustRequirement, Requirements, SizeFitRequirement,
@@ -634,6 +634,7 @@ fn outline_from_size_limit(board: &mut Board) {
         width: size.width,
         height: size.height,
         reason: Some("the size limit in the requirements".to_string()),
+        shape: BoardOutlineShape::Rect,
         source_span: size.source_span,
     });
 }
@@ -1271,27 +1272,144 @@ impl<'a> LowerCtx<'a> {
         }
     }
 
-    /// Lower a declared board rectangle. A dimension with the wrong unit is
-    /// reported here; the parser already rejected a non-positive literal.
+    /// Lower a declared board outline, rectangle or shaped. A dimension
+    /// with the wrong unit is reported here; the parser already rejected a
+    /// non-positive literal. `width`/`height` always carry the shape's
+    /// bounding box so rectangle-era consumers keep working.
+    #[allow(clippy::too_many_lines)] // one arm per outline shape
     fn lower_outline(&mut self, st: &OutlineStmt) -> Option<BoardOutline> {
-        let width = match Length::try_from(&st.width) {
-            Ok(width) => width,
-            Err(e) => {
-                self.emit_unit_error(&e, "outline width");
-                return None;
+        let mut length = |value: &ValueWithUnit, side: &str| -> Option<Length> {
+            match Length::try_from(value) {
+                Ok(length) => Some(length),
+                Err(e) => {
+                    self.emit_unit_error(&e, side);
+                    None
+                }
             }
         };
-        let height = match Length::try_from(&st.height) {
-            Ok(height) => height,
-            Err(e) => {
-                self.emit_unit_error(&e, "outline height");
-                return None;
+        let (width, height, shape) = match &st.kind {
+            OutlineKindAst::Rect { width, height } => (
+                length(width, "outline width")?,
+                length(height, "outline height")?,
+                BoardOutlineShape::Rect,
+            ),
+            OutlineKindAst::Circle { diameter } => {
+                let diameter = length(diameter, "outline diameter")?;
+                (diameter, diameter, BoardOutlineShape::Circle { diameter })
             }
+            OutlineKindAst::RoundedRect {
+                width,
+                height,
+                radius,
+            } => {
+                let width = length(width, "outline width")?;
+                let height = length(height, "outline height")?;
+                let radius = length(radius, "outline corner radius")?;
+                if radius.0 * 2 > width.0.min(height.0) {
+                    self.diagnostics.push(
+                        DiagnosticBuilder::new(
+                            "E-SYNTH-BOARD-011",
+                            Severity::Error,
+                            "rounded_rect corner radius is too large",
+                        )
+                        .location(Location::from_span(self.file.to_string(), st.span))
+                        .expected("a corner radius at most half the smaller outline side")
+                        .found(format!(
+                            "radius {} mm on a {} x {} mm outline",
+                            radius.to_mm(),
+                            width.to_mm(),
+                            height.to_mm()
+                        ))
+                        .explanation_url("synth.docs/diagnostics/E-SYNTH-BOARD-011")
+                        .build(),
+                    );
+                    return None;
+                }
+                (width, height, BoardOutlineShape::RoundedRect { radius })
+            }
+            OutlineKindAst::Polygon { points } => {
+                let mut converted = Vec::with_capacity(points.len());
+                for (x, y) in points {
+                    converted.push((
+                        length(x, "outline polygon x")?,
+                        length(y, "outline polygon y")?,
+                    ));
+                }
+                // Structural checks a fab would reject anyway: at least
+                // three distinct vertices and a non-zero enclosed area.
+                let distinct: std::collections::BTreeSet<(i64, i64)> =
+                    converted.iter().map(|(x, y)| (x.0, y.0)).collect();
+                let area2: i128 = converted
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (x, y))| {
+                        let (nx, ny) = converted[(i + 1) % converted.len()];
+                        i128::from(x.0) * i128::from(ny.0) - i128::from(nx.0) * i128::from(y.0)
+                    })
+                    .sum();
+                if distinct.len() < 3 || area2 == 0 {
+                    self.diagnostics.push(
+                        DiagnosticBuilder::new(
+                            "E-SYNTH-BOARD-012",
+                            Severity::Error,
+                            "polygon outline is degenerate",
+                        )
+                        .location(Location::from_span(self.file.to_string(), st.span))
+                        .expected(
+                            "at least three distinct vertices enclosing an area, \
+                             e.g. `outline polygon (0mm, 0mm) (40mm, 0mm) (40mm, 20mm)`",
+                        )
+                        .found(format!(
+                            "{} distinct vertices, enclosed area {}",
+                            distinct.len(),
+                            if area2 == 0 { "zero" } else { "non-zero" }
+                        ))
+                        .explanation_url("synth.docs/diagnostics/E-SYNTH-BOARD-012")
+                        .build(),
+                    );
+                    return None;
+                }
+                let min_x = converted.iter().map(|(x, _)| x.0).min().unwrap_or(0);
+                let min_y = converted.iter().map(|(_, y)| y.0).min().unwrap_or(0);
+                let max_x = converted.iter().map(|(x, _)| x.0).max().unwrap_or(0);
+                let max_y = converted.iter().map(|(_, y)| y.0).max().unwrap_or(0);
+                if max_x <= min_x || max_y <= min_y {
+                    self.diagnostics.push(
+                        DiagnosticBuilder::new(
+                            "E-SYNTH-BOARD-012",
+                            Severity::Error,
+                            "polygon outline is degenerate",
+                        )
+                        .location(Location::from_span(self.file.to_string(), st.span))
+                        .expected("a polygon outline with a width and a height")
+                        .found("a polygon outline with no width or height")
+                        .explanation_url("synth.docs/diagnostics/E-SYNTH-BOARD-012")
+                        .build(),
+                    );
+                    return None;
+                }
+                // Vertices are normalised to the bounding box's origin, the
+                // same board origin a rectangle's corner sits at, so the
+                // placer's canvas and the exported Edge.Cuts agree.
+                let normalised: Vec<(Length, Length)> = converted
+                    .iter()
+                    .map(|(x, y)| (Length(x.0 - min_x), Length(y.0 - min_y)))
+                    .collect();
+                (
+                    Length(max_x - min_x),
+                    Length(max_y - min_y),
+                    BoardOutlineShape::Polygon { points: normalised },
+                )
+            }
+            // A shape this build does not know: no outline is better than
+            // a rectangle the author never asked for.
+            _ => return None,
         };
         Some(BoardOutline {
             width,
             height,
             reason: st.reason.clone(),
+            shape,
             source_span: st.span,
         })
     }

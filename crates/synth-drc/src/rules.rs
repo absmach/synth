@@ -819,7 +819,21 @@ pub fn check_silkscreen_overlap(board: &synth_ir::Board, placement: &Placement) 
         let half_w = synth_geometry::mm_to_nm(w) / 2;
         let half_h = synth_geometry::mm_to_nm(h) / 2;
         let bounds = synth_geometry::Rect::from_center_half_extents(cp.center, half_w, half_h);
-        if bounds.min.x_nm < placement.board_outline.min.x_nm
+        // A shaped outline judges by the shape: the corners of a round
+        // board's bounding square are outside the board the fab cuts, so
+        // the rectangle test alone would pass a part that lands in air.
+        let outside_shape = board.outline.as_ref().is_some_and(|outline| {
+            !outline.shape.is_rect()
+                && !outline.rect_inside(
+                    bounds.min.x_nm - placement.board_outline.min.x_nm,
+                    bounds.min.y_nm - placement.board_outline.min.y_nm,
+                    bounds.max.x_nm - placement.board_outline.min.x_nm,
+                    bounds.max.y_nm - placement.board_outline.min.y_nm,
+                    0,
+                )
+        });
+        if outside_shape
+            || bounds.min.x_nm < placement.board_outline.min.x_nm
             || bounds.max.x_nm > placement.board_outline.max.x_nm
             || bounds.min.y_nm < placement.board_outline.min.y_nm
             || bounds.max.y_nm > placement.board_outline.max.y_nm

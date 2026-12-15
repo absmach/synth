@@ -38,11 +38,11 @@ pub mod units;
 pub(crate) mod test_support;
 
 pub use board::{
-    Board, Claim, Component, ComponentId, Couple, DiffPair, EdgeRate, EscapeIntent, EscapeMethod,
-    GroundCrossing, GroundDomain, GroundStitch, Group, Keepout, Net, NetClass, NetEndpoint, NetId,
-    Note, PinId, PlacementConstraint, PlacementEdge, PlacementPriority, PlacementRegion,
-    PlacementSide, ProcessRequirement, SchematicOverflow, SchematicPaper, Stackup, StackupLayer,
-    Variant, Waiver,
+    Board, BoardOutline, BoardOutlineShape, Claim, Component, ComponentId, Couple, DiffPair,
+    EdgeRate, EscapeIntent, EscapeMethod, GroundCrossing, GroundDomain, GroundStitch, Group,
+    Keepout, Net, NetClass, NetEndpoint, NetId, Note, PinId, PlacementConstraint, PlacementEdge,
+    PlacementPriority, PlacementRegion, PlacementSide, ProcessRequirement, SchematicOverflow,
+    SchematicPaper, Stackup, StackupLayer, Variant, Waiver,
 };
 pub use clusters::{
     ClusterKind, ClusterMember, FunctionalCluster, MemberBinding, MemberRole, recognize_clusters,

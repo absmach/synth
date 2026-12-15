@@ -563,6 +563,58 @@ pub fn list_tools() -> Vec<McpToolInfo> {
             }),
         },
         McpToolInfo {
+            name: "synth_set_board_shape".into(),
+            description: "Declare/replace the board outline in .synth: rectangle|circle|rounded_rect|polygon (points [[x_mm,y_mm],...]). The placer, DRC and exporter judge the declared shape, unlike a sidecar-only [[outline]] polygon they cannot see. Writes file_path unless dry_run; syncs a neighbouring placement sidecar's [[outline]] (update_sidecar). reason suppresses W-SYNTH-BOARD-004.".into(),
+            input_schema: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "shape":           { "type": "string", "enum": ["rectangle", "circle", "rounded_rect", "polygon"], "description": "Shape to declare" },
+                    "file_path":     { "type": "string", "description": ".synth path (written unless dry_run)" },
+                    "source":        { "type": "string", "description": "Source to rewrite; returned, not written" },
+                    "width_mm":      { "type": "number", "description": "Width mm (rectangle, rounded_rect)" },
+                    "height_mm":     { "type": "number", "description": "Height mm (rectangle, rounded_rect)" },
+                    "diameter_mm":   { "type": "number", "description": "Diameter mm (circle)" },
+                    "radius_mm":     { "type": "number", "description": "Corner radius mm (rounded_rect)" },
+                    "points":        { "type": "array", "description": "Polygon [[x,y],...] path order", "items": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 } },
+                    "reason":        { "type": "string", "description": "Why fixed, e.g. 'fits the enclosure'" },
+                    "dry_run":       { "type": "boolean", "description": "Return source, write nothing" },
+                    "update_sidecar":{ "type": "boolean", "description": "Sync neighbouring sidecar [[outline]] (default true)" }
+                },
+                "required": ["shape"]
+            }),
+        },
+        McpToolInfo {
+            name: "synth_build_board".into(),
+            description: "MCP form of `synth build-board`: build .kicad_pcb from placement.toml (+ optional copper.toml), then refill zones so KiCad reports the board connected. Refusals return built:false with per-file errors.".into(),
+            input_schema: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "file_path":     { "type": "string", "description": ".synth path" },
+                    "placement_path":{ "type": "string", "description": "placement.toml (exact positions)" },
+                    "copper_path":   { "type": "string", "description": "Optional copper.toml (tracks/vias/zones)" },
+                    "out_path":      { "type": "string", "description": ".kicad_pcb to write" },
+                    "registry_path": { "type": "string", "description": "Optional custom registry" },
+                    "workspace_root":{ "type": "string", "description": "Optional workspace root" }
+                },
+                "required": ["file_path", "placement_path", "out_path"]
+            }),
+        },
+        McpToolInfo {
+            name: "synth_render_board".into(),
+            description: "Render a .kicad_pcb to PNG (kicad-cli SVG + pinned rasterizer, inline by default) so placement can be inspected visually like synth_render_schematic. Export or build the board first (synth_export/synth_build_board).".into(),
+            input_schema: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "board_path": { "type": "string", "description": ".kicad_pcb to render" },
+                    "layers":     { "type": "array", "items": { "type": "string" }, "description": "Layers e.g. ['F.Cu','Edge.Cuts'] (default F.Cu,B.Cu,F.SilkS,B.SilkS,Edge.Cuts)" },
+                    "width_px":   { "type": "integer", "description": "PNG width px (default 1600)" },
+                    "out_dir":    { "type": "string", "description": "PNG/SVG output dir (default beside PCB)" },
+                    "inline":     { "type": "boolean", "description": "Return png_base64 (default true)" }
+                },
+                "required": ["board_path"]
+            }),
+        },
+        McpToolInfo {
             name: "synth_route_with_constraints".into(),
             description: "Route with explicit per-net constraints (width, clearance, layer, diff pair) and optional sidecar overrides. Same placement visual gate as synth_route (allow_placement_warnings=true is debug-only); returns segments, vias, unrouted nets and DRC reports.".into(),
             input_schema: serde_json::json!({
@@ -962,6 +1014,9 @@ fn dispatch_tool(
         "synth_resolve_footprints" => execute_resolve_footprints(args, default_registry),
         "synth_read_layout_overrides" => execute_read_layout_overrides(args),
         "synth_write_layout_override" => execute_write_layout_override(args),
+        "synth_set_board_shape" => execute_set_board_shape(args),
+        "synth_build_board" => execute_build_board(args, default_registry),
+        "synth_render_board" => execute_render_board(args),
         "synth_route_with_constraints" => execute_route_with_constraints(args, default_registry),
         "synth_search_registry_vector" => execute_search_registry_vector(args, default_registry),
         "synth_evaluate_thermal_si" => execute_evaluate_thermal_si(args),
@@ -1398,7 +1453,7 @@ fn execute_language_reference(_args: &Value) -> Value {
                 },
                 {
                     "form": "outline <width><unit> x <height><unit>",
-                    "description": "Fixes the board rectangle: the exported Edge.Cuts is exactly this size, with its bottom-left corner at board coordinate (0, 0). At most one per board; omit it and the exporter fits the edge round the placed parts. Placement-sidecar x/y are millimetres from that origin. A mounting hole may sit on the edge (its drill must stay inside), and a part that does not fit is a placement diagnostic, not a larger board.",
+                    "description": "Fixes the board rectangle: the exported Edge.Cuts is exactly this size, with its bottom-left corner at board coordinate (0, 0). At most one per board; omit it and the exporter fits the edge round the placed parts. Placement-sidecar x/y are millimetres from that origin. A mounting hole may sit on the edge (its drill must stay inside), and a part that does not fit is a placement diagnostic, not a larger board. Shaped forms of the same statement: `outline circle <diameter>` (a disc), `outline rounded_rect <w> x <h> radius <r>`, and `outline polygon (<x>, <y>) (<x>, <y>) ...` for any closed shape (vertices in path order, normalised to the bounding-box origin). Placement containment and DRC judge parts against the shape, not its bounding box. synth_set_board_shape declares or replaces any of these forms without hand-editing source.",
                     "example": "outline 60mm x 30mm"
                 },
                 {
@@ -1574,7 +1629,7 @@ fn execute_language_reference(_args: &Value) -> Value {
                 "evidence": "synth_export (and `synth export-kicad`) write evidence.json beside the artefacts: design hash, covered files, tool version, verdict and gates. `synth check --evidence evidence.json` refuses (exit 3) when the design has changed since, listing the changed, added and removed inputs."
             },
             "outcome": {
-                "tools": "synth_apply_patch, synth_fix, synth_mutate_layout, synth_write_layout_override, synth_place_with_hints, synth_author_part, synth_import_part and synth_export return `outcome` {kind, applied, failed[{item, reason}], unattempted, written_paths[{path, sha256}], verified, refused_field}.",
+                "tools": "synth_apply_patch, synth_fix, synth_mutate_layout, synth_write_layout_override, synth_place_with_hints, synth_author_part, synth_import_part, synth_set_board_shape, synth_build_board and synth_export return `outcome` {kind, applied, failed[{item, reason}], unattempted, written_paths[{path, sha256}], verified, refused_field}.",
                 "kinds": "complete (every item applied, every write verified) | partial (some applied; the rest are in failed/unattempted) | refused (nothing written; refused_field names the offending input) | uncertain (a write may have happened but readback could not confirm it).",
                 "retry_contract": "Retry only the items in `failed` and `unattempted`, never the whole request: an applied patch applied twice is a second edit. After `uncertain`, re-read the files in written_paths (or the target) before retrying. A refusal is returned as a tool error whose message is a JSON document with `status: refused`, `field` and `outcome`; it guarantees no file was touched.",
                 "writes": "Sidecar and registry writes are atomic (temp file, fsync, rename) and verified by re-parsing the written file. A sidecar that exists but does not parse is refused, never silently reset."
@@ -6133,6 +6188,589 @@ fn execute_write_layout_override(args: &Value) -> Result<Value, String> {
         "effective_override": sidecar.components.get(&refdes),
         "outcome": outcome.to_value()
     }))
+}
+
+/// Format a millimetre quantity for a `.synth` statement: integers stay
+/// integers, fractions keep up to six decimal places without trailing
+/// zeroes.
+fn fmt_mm(value: f64) -> String {
+    if value.fract() == 0.0 && value.abs() < 1_000_000.0 {
+        format!("{}", value as i64)
+    } else {
+        let text = format!("{value:.6}");
+        text.trim_end_matches('0').trim_end_matches('.').to_string()
+    }
+}
+
+fn escape_reason(text: &str) -> String {
+    text.replace('\\', "\\\\").replace('"', "\\\"")
+}
+
+/// `synth_set_board_shape`: declare (or replace) the board outline in the
+/// design source — rectangle, circle, rounded rectangle, or any polygon —
+/// instead of hand-writing a polygon into the placement sidecar and
+/// hoping the placer, the exporter and KiCad all see the same shape.
+/// Writes the `.synth` file (unless `dry_run`) and, when a placement
+/// sidecar sits beside it, keeps that sidecar's `[[outline]]` in sync so
+/// the two precedence paths cannot disagree.
+#[allow(clippy::too_many_lines, clippy::cast_precision_loss)]
+fn execute_set_board_shape(args: &Value) -> Result<Value, String> {
+    let shape = args["shape"]
+        .as_str()
+        .ok_or_else(|| refusal(Some("shape"), "Missing required 'shape'"))?
+        .to_string();
+    if !matches!(
+        shape.as_str(),
+        "rectangle" | "circle" | "rounded_rect" | "polygon"
+    ) {
+        return Err(refusal(
+            Some("shape"),
+            format!(
+                "'shape' must be \"rectangle\", \"circle\", \"rounded_rect\" or \
+                 \"polygon\", got {shape:?}"
+            ),
+        ));
+    }
+    let positive = |key: &str| -> Result<f64, String> {
+        let value = args[key].as_f64().filter(|v| v.is_finite() && *v > 0.0);
+        value.ok_or_else(|| {
+            refusal(
+                Some(key),
+                format!("'{key}' must be a positive number of millimetres"),
+            )
+        })
+    };
+    let reason = args["reason"].as_str().map(str::to_string);
+    if let Some(text) = &reason
+        && text.trim().is_empty()
+    {
+        return Err(refusal(
+            Some("reason"),
+            "'reason' must not be empty when given",
+        ));
+    }
+    let reason_suffix = reason.as_ref().map_or_else(String::new, |text| {
+        format!(" reason \"{}\"", escape_reason(text))
+    });
+
+    // Normalised vertices (bounding-box origin) for a polygon; the
+    // bounding box for every shape.
+    let (statement, bbox_w, bbox_h, outline_points): (String, f64, f64, Vec<(f64, f64)>) =
+        match shape.as_str() {
+            "rectangle" => {
+                let (w, h) = (positive("width_mm")?, positive("height_mm")?);
+                (
+                    format!("outline {}mm x {}mm{reason_suffix}", fmt_mm(w), fmt_mm(h)),
+                    w,
+                    h,
+                    Vec::new(),
+                )
+            }
+            "circle" => {
+                let d = positive("diameter_mm").or_else(|_| positive("width_mm"))?;
+                let r = d / 2.0;
+                let points = (0..synth_ir::board::CIRCLE_SEGMENTS)
+                    .map(|i| {
+                        let a = std::f64::consts::TAU * i as f64
+                            / synth_ir::board::CIRCLE_SEGMENTS as f64;
+                        (r + r * a.cos(), r + r * a.sin())
+                    })
+                    .collect();
+                (
+                    format!("outline circle {}mm{reason_suffix}", fmt_mm(d)),
+                    d,
+                    d,
+                    points,
+                )
+            }
+            "rounded_rect" => {
+                let (w, h, r) = (
+                    positive("width_mm")?,
+                    positive("height_mm")?,
+                    positive("radius_mm")?,
+                );
+                if r * 2.0 > w.min(h) {
+                    return Err(refusal(
+                        Some("radius_mm"),
+                        format!(
+                            "radius {r} mm is more than half the smaller side \
+                             ({} mm); the corners would meet",
+                            w.min(h)
+                        ),
+                    ));
+                }
+                (
+                    format!(
+                        "outline rounded_rect {}mm x {}mm radius {}mm{reason_suffix}",
+                        fmt_mm(w),
+                        fmt_mm(h),
+                        fmt_mm(r)
+                    ),
+                    w,
+                    h,
+                    rounded_rect_points_mm(w, h, r),
+                )
+            }
+            _ => {
+                // polygon
+                let raw = args["points"].as_array().ok_or_else(|| {
+                    refusal(
+                        Some("points"),
+                        "'points' must be an array of [x_mm, y_mm] pairs",
+                    )
+                })?;
+                let mut points: Vec<(f64, f64)> = Vec::new();
+                for vertex in raw {
+                    let pair = vertex.as_array().filter(|p| p.len() == 2).ok_or_else(|| {
+                        refusal(
+                            Some("points"),
+                            "each polygon point must be a [x_mm, y_mm] pair",
+                        )
+                    })?;
+                    let (x, y) =
+                        (
+                            pair[0].as_f64().filter(|v| v.is_finite()).ok_or_else(|| {
+                                refusal(Some("points"), "point x must be a number")
+                            })?,
+                            pair[1].as_f64().filter(|v| v.is_finite()).ok_or_else(|| {
+                                refusal(Some("points"), "point y must be a number")
+                            })?,
+                        );
+                    points.push((x, y));
+                }
+                if points.len() < 3 {
+                    return Err(refusal(
+                        Some("points"),
+                        format!(
+                            "a polygon outline needs at least three vertices, got {}",
+                            points.len()
+                        ),
+                    ));
+                }
+                let area2: f64 = points
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (x, y))| {
+                        let (nx, ny) = points[(i + 1) % points.len()];
+                        x * ny - nx * y
+                    })
+                    .sum();
+                if area2.abs() <= 1e-9 {
+                    return Err(refusal(
+                        Some("points"),
+                        "the polygon outline encloses no area (collinear or repeated vertices)",
+                    ));
+                }
+                let min_x = points.iter().map(|(x, _)| *x).fold(f64::INFINITY, f64::min);
+                let min_y = points.iter().map(|(_, y)| *y).fold(f64::INFINITY, f64::min);
+                let max_x = points
+                    .iter()
+                    .map(|(x, _)| *x)
+                    .fold(f64::NEG_INFINITY, f64::max);
+                let max_y = points
+                    .iter()
+                    .map(|(_, y)| *y)
+                    .fold(f64::NEG_INFINITY, f64::max);
+                let normalised: Vec<(f64, f64)> =
+                    points.iter().map(|(x, y)| (x - min_x, y - min_y)).collect();
+                let vertices: Vec<String> = normalised
+                    .iter()
+                    .map(|(x, y)| format!("({}mm, {}mm)", fmt_mm(*x), fmt_mm(*y)))
+                    .collect();
+                (
+                    format!("outline polygon {}{reason_suffix}", vertices.join(" ")),
+                    max_x - min_x,
+                    max_y - min_y,
+                    normalised,
+                )
+            }
+        };
+
+    let dry_run = args["dry_run"].as_bool().unwrap_or(false);
+    let file_path = args["file_path"].as_str().map(PathBuf::from);
+    let source = match (&file_path, args["source"].as_str()) {
+        (_, Some(text)) => text.to_string(),
+        (Some(path), None) => std::fs::read_to_string(path)
+            .map_err(|e| format!("could not read {}: {e}", path.display()))?,
+        (None, None) => {
+            return Err(refusal(
+                Some("file_path"),
+                "Provide 'file_path' (written unless dry_run) or 'source' (returned, not written)",
+            ));
+        }
+    };
+    let file_name = file_path
+        .as_ref()
+        .map_or_else(|| "board.synth".to_string(), |p| p.display().to_string());
+    let parsed = synth_parser::parse(&source, file_name.clone());
+    let ast = parsed
+        .ast
+        .as_ref()
+        .ok_or_else(|| format!("the design does not parse: {:?}", parsed.diagnostics))?;
+    let new_source = splice_outline_statement(&source, ast, &statement).ok_or_else(|| {
+        refusal(
+            Some("file_path"),
+            "no `layers` or board-body anchor found to place the outline \
+             statement beside; add one by hand, then retry",
+        )
+    })?;
+
+    // The new source must parse before anything is written.
+    let reparsed = synth_parser::parse(&new_source, file_name);
+    if reparsed.ast.is_none()
+        || reparsed
+            .diagnostics
+            .iter()
+            .any(|d| d.severity.is_blocking())
+    {
+        return Err(refusal(
+            Some("shape"),
+            format!(
+                "the rewritten design would not parse cleanly: {:?}",
+                reparsed
+                    .diagnostics
+                    .iter()
+                    .map(|d| d.code.clone())
+                    .collect::<Vec<_>>()
+            ),
+        ));
+    }
+
+    let mut outcome = Outcome::new();
+    let item = serde_json::json!({ "shape": shape, "statement": statement });
+    let mut written_paths: Vec<Value> = Vec::new();
+    if let Some(path) = &file_path
+        && !dry_run
+        && write_verified(&mut outcome, path, new_source.as_bytes())
+    {
+        outcome.apply(item.clone());
+        written_paths.push(serde_json::json!({ "path": path.display().to_string() }));
+    }
+    // Keep the placement sidecar (if one sits beside the design) in sync:
+    // its [[outline]] wins over the DSL shape in the exporter, so a stale
+    // sidecar polygon would silently override the shape just declared.
+    let mut sidecar_updated: Option<String> = None;
+    if !dry_run
+        && let Some(path) = &file_path
+        && args["update_sidecar"].as_bool().unwrap_or(true)
+        && let Some(sidecar_path) =
+            synth_layout::sidecar::SidecarKind::Placement.canonical_path(path)
+        && sidecar_path.exists()
+        && let Ok(Some(mut sidecar)) =
+            synth_layout::sidecar::SidecarLayout::load_from_file(&sidecar_path)
+    {
+        sidecar.outline = outline_points
+            .iter()
+            .map(|(x, y)| synth_layout::sidecar::SidecarPoint { x: *x, y: *y })
+            .collect();
+        if sidecar.save_to_file_sorted(&sidecar_path).is_ok() {
+            sidecar_updated = Some(sidecar_path.display().to_string());
+            written_paths.push(serde_json::json!({ "path": sidecar_updated.clone().unwrap() }));
+        }
+    }
+
+    Ok(serde_json::json!({
+        "status": if dry_run { "dry_run" } else { "ok" },
+        "shape": shape,
+        "statement": statement,
+        "bounding_box_mm": [bbox_w, bbox_h],
+        "reason": reason,
+        "outline_points_mm": if outline_points.is_empty() { Value::Null } else { serde_json::json!(outline_points) },
+        "sidecar_updated": sidecar_updated,
+        "written_paths": written_paths,
+        "source": new_source,
+        "outcome": outcome.finish().to_value(),
+    }))
+}
+
+fn rounded_rect_points_mm(w: f64, h: f64, r: f64) -> Vec<(f64, f64)> {
+    let mut points = Vec::new();
+    for (ccx, ccy, start) in [
+        (w - r, h - r, 0.0),
+        (r, h - r, std::f64::consts::FRAC_PI_2),
+        (r, r, std::f64::consts::PI),
+        (w - r, r, 3.0 * std::f64::consts::FRAC_PI_2),
+    ] {
+        for i in 0..=8 {
+            let a = start + std::f64::consts::FRAC_PI_2 * f64::from(i) / 8.0;
+            points.push((ccx + r * a.cos(), ccy + r * a.sin()));
+        }
+    }
+    points
+}
+
+/// Splice an outline statement into parsed source text: replace the
+/// existing one byte-for-byte when there is one, else insert after the
+/// `layers` statement, else just inside the board block's opening brace.
+fn splice_outline_statement(
+    source: &str,
+    ast: &synth_ast::ProgramAst,
+    statement: &str,
+) -> Option<String> {
+    let mut outline_span: Option<(usize, usize)> = None;
+    let mut layers_end: Option<usize> = None;
+    for stmt in &ast.board.statements {
+        match stmt {
+            synth_ast::StatementAst::Outline(stmt) => {
+                outline_span = Some((
+                    usize::try_from(stmt.span.byte_start).unwrap_or(0),
+                    usize::try_from(stmt.span.byte_end).unwrap_or(0),
+                ));
+            }
+            synth_ast::StatementAst::Layers(stmt) => {
+                layers_end = Some(usize::try_from(stmt.span.byte_end).unwrap_or(0));
+            }
+            _ => {}
+        }
+    }
+    if let Some((start, end)) = outline_span {
+        let mut out = String::with_capacity(source.len() + statement.len());
+        out.push_str(&source[..start]);
+        out.push_str(statement);
+        out.push_str(&source[end..]);
+        return Some(out);
+    }
+    if let Some(end) = layers_end {
+        let mut out = String::with_capacity(source.len() + statement.len() + 2);
+        out.push_str(&source[..end]);
+        out.push_str("\n  ");
+        out.push_str(statement);
+        out.push_str(&source[end..]);
+        return Some(out);
+    }
+    let brace = source.find('{')?;
+    let mut out = String::with_capacity(source.len() + statement.len() + 2);
+    out.push_str(&source[..=brace]);
+    out.push_str("\n  ");
+    out.push_str(statement);
+    out.push_str(&source[brace + 1..]);
+    Some(out)
+}
+
+/// `synth_build_board`: the MCP form of `synth build-board`. Builds the
+/// finished `.kicad_pcb` from a model's `placement.toml` (exact positions,
+/// outline) and optional `copper.toml` (tracks/vias/zones), then refills
+/// the zones so the saved board opens in KiCad fully connected — an
+/// unfilled board reports every plane pad as unrouted there even when
+/// Synth's own connectivity says the board is complete.
+#[allow(clippy::too_many_lines)]
+fn execute_build_board(args: &Value, default_registry: Option<&Path>) -> Result<Value, String> {
+    use synth_kicad::model_layout::{self, ModelCopper, ModelPlacement};
+    let file_path = args["file_path"]
+        .as_str()
+        .ok_or_else(|| refusal(Some("file_path"), "Missing required 'file_path'"))?
+        .to_string();
+    let placement_path = args["placement_path"]
+        .as_str()
+        .ok_or_else(|| refusal(Some("placement_path"), "Missing required 'placement_path'"))?
+        .to_string();
+    let out_path = args["out_path"]
+        .as_str()
+        .ok_or_else(|| refusal(Some("out_path"), "Missing required 'out_path'"))?
+        .to_string();
+
+    let placement = ModelPlacement::load(Path::new(&placement_path))
+        .map_err(|e| serde_json::to_string(&e).unwrap_or_else(|_| e.to_string()))?;
+    let copper = match args["copper_path"].as_str() {
+        Some(path) => ModelCopper::load(Path::new(path))
+            .map_err(|e| serde_json::to_string(&e).unwrap_or_else(|_| e.to_string()))?,
+        None => ModelCopper {
+            version: model_layout::MODEL_LAYOUT_VERSION,
+            ..ModelCopper::default()
+        },
+    };
+    let board = compile_design(args, default_registry)?.board;
+    let design_refs: std::collections::BTreeSet<String> = board
+        .components
+        .iter()
+        .filter(|c| c.part.is_some())
+        .map(|c| c.refdes.clone())
+        .collect();
+    let errors = placement.check(&design_refs);
+    if !errors.is_empty() {
+        return Ok(serde_json::json!({
+            "built": false,
+            "errors": errors,
+            "outcome": Outcome::refused(Some("placement_path"), "placement refused").to_value(),
+        }));
+    }
+
+    // Baseline export at the model's exact positions, in a scratch dir,
+    // with the declared outline lifted (the model's outline replaces it).
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    let scratch =
+        std::env::temp_dir().join(format!("synth-build-board-{}-{stamp}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&scratch);
+    std::fs::create_dir_all(&scratch)
+        .map_err(|e| format!("could not create scratch dir {}: {e}", scratch.display()))?;
+    let sidecar_path = scratch.join("finished.positions.placement.layout.toml");
+    let positions = placement.to_sidecar();
+    positions
+        .save_to_file_sorted(&sidecar_path)
+        .map_err(|e| format!("could not write placement sidecar: {e}"))?;
+    let mut sidecars = synth_kicad::Sidecars::resolve_baseline_for(Path::new(&file_path));
+    sidecars.placement = Some(sidecar_path);
+    let mut exported_board = board.clone();
+    exported_board.outline = None;
+    let exact = placement.to_placement(&board);
+    let result =
+        synth_kicad::export_with_placement(&exported_board, &scratch, &sidecars, &exact, false)
+            .map_err(|e| format!("baseline export failed: {e}"))?;
+    let text = std::fs::read_to_string(&result.pcb_path)
+        .map_err(|e| format!("could not read baseline board: {e}"))?;
+    let net_ids = model_layout::net_ids(&text);
+    let nets: std::collections::BTreeSet<String> = net_ids.keys().cloned().collect();
+    let errors = copper.check(&nets, &model_layout::copper_layers(&text));
+    if !errors.is_empty() {
+        let _ = std::fs::remove_dir_all(&scratch);
+        return Ok(serde_json::json!({
+            "built": false,
+            "errors": errors,
+            "outcome": Outcome::refused(Some("copper_path"), "copper refused").to_value(),
+        }));
+    }
+    let id = |kind: &str, i: usize| model_layout::item_uuid(&board.name, kind, i);
+    let mut items = model_layout::outline_items(&placement.outline_mm, id);
+    items.extend(copper.to_kicad_items(&net_ids, id));
+    let built = model_layout::replace_layout_items(&text, &items);
+    let out = Path::new(&out_path);
+    if let Some(parent) = out.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("could not create {}: {e}", parent.display()))?;
+    }
+    let mut outcome = Outcome::new();
+    if !write_verified(&mut outcome, out, built.as_bytes()) {
+        let _ = std::fs::remove_dir_all(&scratch);
+        return Ok(serde_json::json!({
+            "built": false,
+            "outcome": outcome.finish().to_value(),
+        }));
+    }
+    outcome.apply(serde_json::json!({ "board": out.display().to_string() }));
+    let _ = std::fs::remove_dir_all(&scratch);
+
+    let (zones_filled, zone_fill) =
+        match synth_router::zone_fill::refill_zones(out, &synth_drc::kicad_cli::binary()) {
+            Ok(()) => (true, "zones refilled".to_string()),
+            Err(reason) => (false, reason),
+        };
+
+    Ok(serde_json::json!({
+        "built": true,
+        "board": out.display().to_string(),
+        "parts": placement.parts.len(),
+        "tracks": copper.tracks.len(),
+        "vias": copper.vias.len(),
+        "zones": copper.zones.len(),
+        "zones_filled": zones_filled,
+        "zone_fill": zone_fill,
+        "outcome": outcome.finish().to_value(),
+    }))
+}
+
+/// `synth_render_board`: plot a `.kicad_pcb` with `kicad-cli pcb export
+/// svg` and rasterize it with the pinned renderer, so placement can be
+/// reviewed the way schematic readability is — by looking at it. The
+/// session that motivated this placed a board against a reference photo
+/// with no way to see its own result except KiCad DRC text.
+fn execute_render_board(args: &Value) -> Result<Value, String> {
+    use base64::Engine as _;
+    let board_path = args["board_path"]
+        .as_str()
+        .map(PathBuf::from)
+        .ok_or_else(|| refusal(Some("board_path"), "Missing required 'board_path'"))?;
+    if !board_path.is_file() {
+        return Err(refusal(
+            Some("board_path"),
+            format!(
+                "{} is not a file; export or build the board first \
+                 (synth_export / synth_build_board)",
+                board_path.display()
+            ),
+        ));
+    }
+    let layers: Vec<String> = match args["layers"].as_array() {
+        Some(items) => items
+            .iter()
+            .filter_map(Value::as_str)
+            .filter(|layer| !layer.is_empty() && !layer.contains([',', ' ']))
+            .map(str::to_string)
+            .collect(),
+        None => Vec::new(),
+    };
+    let layers = if layers.is_empty() {
+        "F.Cu,B.Cu,F.SilkS,B.SilkS,Edge.Cuts".to_string()
+    } else {
+        layers.join(",")
+    };
+    let width_px = parse_width_px(args)?;
+    let stem = board_path
+        .file_stem()
+        .map_or_else(|| "board".to_string(), |s| s.to_string_lossy().into_owned())
+        .replace(['/', '\\'], "_");
+    let out_dir = args["out_dir"]
+        .as_str()
+        .map(PathBuf::from)
+        .or_else(|| board_path.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| PathBuf::from("."));
+    std::fs::create_dir_all(&out_dir)
+        .map_err(|e| format!("could not create {}: {e}", out_dir.display()))?;
+    let svg_path = out_dir.join(format!("{stem}-board.svg"));
+    let output = std::process::Command::new(synth_drc::kicad_cli::binary())
+        .args([
+            "pcb",
+            "export",
+            "svg",
+            "--mode-single",
+            "--page-size-mode",
+            "2",
+            "--exclude-drawing-sheet",
+            "--output",
+        ])
+        .arg(&svg_path)
+        .args(["--layers", &layers])
+        .arg(&board_path)
+        .output()
+        .map_err(|e| format!("could not run kicad-cli: {e}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "kicad-cli pcb export svg failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+    let svg = std::fs::read(&svg_path)
+        .map_err(|e| format!("could not read {}: {e}", svg_path.display()))?;
+    let rendered = synth_render::svg_to_png(&svg, width_px)
+        .map_err(|e| format!("could not rasterize the board SVG: {e}"))?;
+    let png_path = out_dir.join(format!("{stem}-board.png"));
+    std::fs::write(&png_path, &rendered.png)
+        .map_err(|e| format!("could not write {}: {e}", png_path.display()))?;
+    let inline = args.get("inline").and_then(Value::as_bool).unwrap_or(true);
+    let mut result = serde_json::json!({
+        "status": "ok",
+        "board": board_path.display().to_string(),
+        "layers": layers,
+        "svg_path": svg_path.display().to_string(),
+        "png_path": png_path.display().to_string(),
+        "width_px": rendered.width_px,
+        "height_px": rendered.height_px,
+        "png_bytes": rendered.png.len(),
+    });
+    if inline {
+        result["png_base64"] =
+            serde_json::json!(base64::engine::general_purpose::STANDARD.encode(&rendered.png));
+    }
+    let omitted = synth_render::visible_text_count(&svg);
+    if omitted > 0 {
+        result["warnings"] = serde_json::json!([format!(
+            "{omitted} visible <text> element(s) were omitted: the renderer \
+             consults no fonts, so silkscreen text drawn as real text does \
+             not paint (stroke-font text does)"
+        )]);
+    }
+    Ok(result)
 }
 
 /// Parse `net_constraints` from the tool arguments: warns on unknown
@@ -12163,6 +12801,147 @@ mod gate_outcome_tests {
     }
 
     #[test]
+    fn set_board_shape_replaces_a_rectangle_with_a_circle_in_the_source() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("watch.synth");
+        std::fs::write(
+            &path,
+            "board \"watch\" {\n  layers 2\n  outline 25mm x 25mm\n  \
+             component R1: resistor \"r_generic_0603\"\n}\n",
+        )
+        .unwrap();
+        let v = call_tool(
+            "synth_set_board_shape",
+            &json!({
+                "file_path": path.to_str().unwrap(),
+                "shape": "circle",
+                "diameter_mm": 25.0,
+                "reason": "fits inside the watch case",
+            }),
+            None,
+        )
+        .unwrap();
+        assert_eq!(v["outcome"]["kind"], "complete", "{v:#}");
+        assert_eq!(v["bounding_box_mm"], json!([25.0, 25.0]));
+        let written = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            written.contains("outline circle 25mm reason \"fits inside the watch case\""),
+            "{written}"
+        );
+        assert!(!written.contains("25mm x 25mm"), "{written}");
+        // And the rewritten source validates the shape it declares.
+        let parsed = synth_parser::parse(&written, "watch.synth".to_string());
+        assert!(parsed.ast.is_some(), "{:?}", parsed.diagnostics);
+    }
+
+    #[test]
+    fn set_board_shape_inserts_after_layers_and_refuses_a_degenerate_polygon() {
+        let v = call_tool(
+            "synth_set_board_shape",
+            &json!({
+                "source": "board \"b\" {\n  layers 4\n}\n",
+                "shape": "polygon",
+                "points": [[0, 0], [40, 0], [40, 20], [20, 20], [20, 40], [0, 40]],
+                "dry_run": true,
+            }),
+            None,
+        )
+        .unwrap();
+        let source = v["source"].as_str().unwrap();
+        assert!(
+            source.contains("outline polygon (0mm, 0mm) (40mm, 0mm)"),
+            "{source}"
+        );
+        assert_eq!(v["bounding_box_mm"], json!([40.0, 40.0]));
+
+        let err = call_tool(
+            "synth_set_board_shape",
+            &json!({
+                "source": "board \"b\" {\n  layers 4\n}\n",
+                "shape": "polygon",
+                "points": [[0, 0], [10, 0], [20, 0]],
+            }),
+            None,
+        )
+        .unwrap_err();
+        assert_eq!(refusal_of(&err)["field"], "points", "{err}");
+    }
+
+    #[test]
+    #[allow(clippy::cast_precision_loss)]
+    fn build_board_assembles_exact_placement_without_the_cli() {
+        use std::fmt::Write as _;
+        let dir = tempfile::tempdir().unwrap();
+        let refs = [
+            "J1", "R_CC1", "R_CC2", "U1", "C1", "C2", "C3", "C7", "U2", "J2", "C4", "C8", "R1",
+            "R_BOOT0", "SW1", "C5", "C6", "U3", "R2", "R3",
+        ];
+        let mut text =
+            String::from("version = 1\noutline_mm = [[0, 0], [70, 0], [70, 60], [0, 60]]\n");
+        for (i, r) in refs.iter().enumerate() {
+            let x = 8.0 + 13.0 * (i % 5) as f64;
+            let y = 8.0 + 13.0 * (i / 5) as f64;
+            let _ = writeln!(
+                text,
+                "\n[[part]]\nref = \"{r}\"\nx_mm = {x}\ny_mm = {y}\nrotation_deg = 0\nside = \"top\""
+            );
+        }
+        let placement = dir.path().join("placement.toml");
+        std::fs::write(&placement, text).unwrap();
+        let out = dir.path().join("board.kicad_pcb");
+        let example = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../examples/env_logger/env_logger.synth");
+        let registry = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../registry/parts");
+        let v = call_tool(
+            "synth_build_board",
+            &json!({
+                "file_path": example.to_str().unwrap(),
+                "placement_path": placement.to_str().unwrap(),
+                "out_path": out.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+            }),
+            None,
+        )
+        .unwrap();
+        assert_eq!(v["built"], true, "{v:#}");
+        assert_eq!(v["parts"], refs.len());
+        assert!(out.exists(), "the board file was written");
+        let board = std::fs::read_to_string(&out).unwrap();
+        assert!(board.contains("(footprint"), "footprints are drawn: {v:#}");
+    }
+
+    #[test]
+    fn render_board_plots_a_pcb_to_png() {
+        let dir = tempfile::tempdir().unwrap();
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../synth-router/tests/fixtures/footprint_identity/baseline.kicad_pcb");
+        if !fixture.exists()
+            || synth_drc::kicad_cli::version_of(&synth_drc::kicad_cli::binary()).is_none()
+        {
+            // Rendering needs kicad-cli; without it there is nothing to prove.
+            return;
+        }
+        // Copy into the scratch dir: kicad-cli drops a .kicad_prl beside
+        // the board it plots, which must not pollute the fixture tree.
+        let board = dir.path().join("baseline.kicad_pcb");
+        std::fs::copy(&fixture, &board).unwrap();
+        let v = call_tool(
+            "synth_render_board",
+            &json!({
+                "board_path": board.to_str().unwrap(),
+                "out_dir": dir.path().to_str().unwrap(),
+                "inline": false,
+            }),
+            None,
+        )
+        .unwrap();
+        assert_eq!(v["status"], "ok", "{v:#}");
+        assert!(v["width_px"].as_u64().is_some_and(|w| w > 0), "{v:#}");
+        let png = PathBuf::from(v["png_path"].as_str().unwrap());
+        assert!(png.exists() && png.metadata().unwrap().len() > 0, "{v:#}");
+    }
+
+    #[test]
     fn write_layout_override_verifies_by_readback() {
         let dir = tempfile::tempdir().unwrap();
         let sidecar = dir.path().join("led.placement.layout.toml");
@@ -12383,7 +13162,13 @@ mod tools_list_cost_tests {
     /// and `synth_part_pinout_web` and expanded the two registry searches,
     /// and their descriptions were tightened to fit. 52,000 (about 13k
     /// tokens) leaves 616 bytes of edit room.
-    const TOOLS_LIST_BYTES_CEILING: usize = 52_000;
+    ///
+    /// Raised on purpose to 55,000 for the board-shape tools
+    /// (`synth_set_board_shape`, `synth_build_board`, `synth_render_board`):
+    /// the board-shape pair landed at 53,659 bytes across 48 tools after
+    /// tightening, and the render tool takes the catalogue to ~54,400
+    /// across 49.
+    const TOOLS_LIST_BYTES_CEILING: usize = 55_000;
 
     /// Token estimate: bytes / 4. A rough rule of thumb, not a tokenizer count.
     fn approx_tokens(bytes: usize) -> usize {

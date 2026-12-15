@@ -203,12 +203,45 @@ pub struct SchematicStmt {
     pub span: Span,
 }
 
-/// `outline 60mm x 30mm` — a fixed board rectangle, bottom-left at the board
-/// origin. Absent means the exporter fits Edge.Cuts round the placed parts.
+/// The shape an `outline` statement declares. The rectangle is the
+/// original form; the others make a non-rectangular board a statement of
+/// the design source rather than a polygon hand-written into a sidecar:
+///
+/// - `outline 60mm x 30mm` — a fixed rectangle;
+/// - `outline circle 25mm` — a disc of that diameter;
+/// - `outline rounded_rect 60mm x 30mm radius 3mm` — a rectangle whose
+///   corners are quarter-circles of that radius;
+/// - `outline polygon (0mm, 0mm) (40mm, 0mm) (40mm, 20mm) ...` — any
+///   closed polygon, vertices in path order (the closing edge from the
+///   last vertex back to the first is implicit).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum OutlineKindAst {
+    Rect {
+        width: ValueWithUnit,
+        height: ValueWithUnit,
+    },
+    Circle {
+        diameter: ValueWithUnit,
+    },
+    RoundedRect {
+        width: ValueWithUnit,
+        height: ValueWithUnit,
+        radius: ValueWithUnit,
+    },
+    Polygon {
+        /// `(x, y)` vertices in board millimetres as written, in path order.
+        points: Vec<(ValueWithUnit, ValueWithUnit)>,
+    },
+}
+
+/// `outline ...` — a fixed board shape, bottom-left of its bounding box at
+/// the board origin (for a polygon, its vertices are board coordinates as
+/// written). Absent means the exporter fits Edge.Cuts round the placed parts.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OutlineStmt {
-    pub width: ValueWithUnit,
-    pub height: ValueWithUnit,
+    pub kind: OutlineKindAst,
     /// The stated reason for the fixed size (`reason "<text>"`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,

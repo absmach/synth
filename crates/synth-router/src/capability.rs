@@ -402,10 +402,7 @@ pub(crate) fn resolve_trouting_python(tools: &ToolPaths) -> Option<PathBuf> {
             return Some(venv);
         }
     }
-    for candidate in [
-        PathBuf::from("/usr/bin/python3"),
-        PathBuf::from("/usr/local/bin/python3"),
-    ] {
+    for candidate in pcbnew_python_candidates() {
         if candidate.is_file() && imports_pcbnew(&candidate) {
             return Some(candidate);
         }
@@ -522,10 +519,7 @@ pub(crate) fn resolve_pcb_router_python(tools: &ToolPaths) -> Option<PathBuf> {
     if let Some(configured) = &tools.pcb_router_python {
         return configured.is_file().then(|| configured.clone());
     }
-    for candidate in [
-        PathBuf::from("/usr/bin/python3"),
-        PathBuf::from("/usr/local/bin/python3"),
-    ] {
+    for candidate in pcbnew_python_candidates() {
         if candidate.is_file() && imports_pcbnew(&candidate) {
             return Some(candidate);
         }
@@ -823,8 +817,7 @@ pub(crate) fn resolve_python(tools: &ToolPaths) -> Option<PathBuf> {
     if let Some(repo) = resolve_krt_repo(tools) {
         absolute.push(repo.join(".venv").join("bin").join("python"));
     }
-    absolute.push(PathBuf::from("/usr/bin/python3"));
-    absolute.push(PathBuf::from("/usr/local/bin/python3"));
+    absolute.extend(pcbnew_python_candidates());
     for candidate in &absolute {
         if candidate.is_file() && imports_pcbnew(candidate) {
             return Some(candidate.clone());
@@ -833,8 +826,46 @@ pub(crate) fn resolve_python(tools: &ToolPaths) -> Option<PathBuf> {
     which("python3").or_else(|| which("python"))
 }
 
+/// Well-known system interpreters worth probing for `pcbnew`, newest
+/// versioned Python first.
+///
+/// `pcbnew` ships with KiCad's Python, which on Debian/Ubuntu installs is
+/// a *versioned* interpreter (`/usr/bin/python3.14`): the `python3` name
+/// may be a version-manager shim or a different minor all of which fail
+/// the import, while the versioned binary succeeds. Probing only
+/// `python3` therefore reports a machine with a perfectly good KiCad
+/// Python as pcbnew-less — the failure that sent an MCP session hunting
+/// for interpreters by hand.
+#[must_use]
+pub(crate) fn pcbnew_python_candidates() -> Vec<PathBuf> {
+    let mut candidates = vec![
+        PathBuf::from("/usr/bin/python3"),
+        PathBuf::from("/usr/local/bin/python3"),
+    ];
+    let mut versioned: Vec<(u32, PathBuf)> = Vec::new();
+    for dir in ["/usr/bin", "/usr/local/bin"] {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            continue;
+        };
+        versioned.extend(entries.flatten().filter_map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            // `python3.<minor>[.<patch>]`: the interpreter name. The
+            // `-config`/`-b` siblings fail the digit check below.
+            let suffix = name.strip_prefix("python3.")?;
+            if !suffix.chars().all(|c| c.is_ascii_digit() || c == '.') {
+                return None;
+            }
+            let minor: u32 = suffix.split('.').next()?.parse().ok()?;
+            Some((minor, entry.path()))
+        }));
+    }
+    versioned.sort_by(|a, b| b.cmp(a));
+    candidates.extend(versioned.into_iter().map(|(_, path)| path));
+    candidates
+}
+
 /// Whether `python` can `import pcbnew`.
-fn imports_pcbnew(python: &Path) -> bool {
+pub(crate) fn imports_pcbnew(python: &Path) -> bool {
     std::process::Command::new(python)
         .args(["-c", "import pcbnew"])
         .stdout(std::process::Stdio::null())
@@ -903,6 +934,38 @@ fn version_file(repo: &Path) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn versioned_system_pythons_are_candidates_newest_first() {
+        // KiCad's pcbnew lives under a versioned interpreter
+        // (`/usr/bin/python3.14`) while the bare `python3` name may be a
+        // shim that cannot import it — the candidate list must not stop
+        // at `python3`, and `-config` siblings are not interpreters.
+        let candidates = pcbnew_python_candidates();
+        assert!(
+            candidates.contains(&PathBuf::from("/usr/bin/python3")),
+            "{candidates:?}"
+        );
+        for candidate in &candidates {
+            let name = candidate.file_name().unwrap().to_string_lossy();
+            assert!(
+                !name.ends_with("-config"),
+                "not an interpreter: {candidate:?}"
+            );
+        }
+        let minors: Vec<u32> = candidates
+            .iter()
+            .filter_map(|p| {
+                p.file_name()?
+                    .to_str()?
+                    .strip_prefix("python3.")
+                    .and_then(|s| s.parse().ok())
+            })
+            .collect();
+        let mut sorted = minors.clone();
+        sorted.sort_by(|a, b| b.cmp(a));
+        assert_eq!(minors, sorted, "newest versioned Python first: {minors:?}");
+    }
 
     #[test]
     fn a_checkout_git_refuses_still_yields_its_release_version() {

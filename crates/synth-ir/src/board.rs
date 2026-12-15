@@ -153,7 +153,220 @@ pub struct BoardOutline {
     /// not state one; a stated reason suppresses `W-SYNTH-BOARD-004`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// The declared shape. `width`/`height` are always its bounding box,
+    /// so rectangle-era consumers keep working; a non-rectangle shape is
+    /// what the placer containment, DRC and the Edge.Cuts exporter read.
+    #[serde(default, skip_serializing_if = "BoardOutlineShape::is_rect")]
+    pub shape: BoardOutlineShape,
     pub source_span: Span,
+}
+
+/// The shape of a declared board outline (`outline circle 25mm`,
+/// `outline polygon (...) ...`). Defaults to the rectangle the original
+/// `outline <w> x <h>` form declared, so boards written before shaped
+/// outlines existed read back unchanged.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum BoardOutlineShape {
+    #[default]
+    Rect,
+    Circle {
+        diameter: Length,
+    },
+    RoundedRect {
+        radius: Length,
+    },
+    Polygon {
+        /// Vertices in board coordinates, in path order; the closing edge
+        /// from the last back to the first is implicit.
+        points: Vec<(Length, Length)>,
+    },
+}
+
+impl BoardOutlineShape {
+    #[must_use]
+    pub fn is_rect(&self) -> bool {
+        matches!(self, Self::Rect)
+    }
+
+    /// The spelling a diagnostic or report uses for this shape.
+    #[must_use]
+    pub const fn name(&self) -> &'static str {
+        match self {
+            Self::Rect => "rectangle",
+            Self::Circle { .. } => "circle",
+            Self::RoundedRect { .. } => "rounded rectangle",
+            Self::Polygon { .. } => "polygon",
+        }
+    }
+}
+
+/// Segments per circle when a diameter is drawn as Edge.Cuts lines: fine
+/// enough that the sagitta on a 25 mm disc is ~0.01 mm, inside any fab's
+/// routing tolerance, coarse enough to keep the board file small.
+pub const CIRCLE_SEGMENTS: usize = 72;
+
+impl BoardOutline {
+    /// The outline as polygon vertices in millimetres, for exporters and
+    /// containment checks that work on points. `None` for a rectangle,
+    /// whose corners are its bounding box.
+    #[must_use]
+    #[allow(clippy::cast_precision_loss)]
+    pub fn outline_points_mm(&self) -> Option<Vec<(f64, f64)>> {
+        let to_mm = |l: Length| l.0 as f64 / 1_000_000.0;
+        match &self.shape {
+            BoardOutlineShape::Rect => None,
+            BoardOutlineShape::Circle { diameter } => {
+                let r = to_mm(*diameter) / 2.0;
+                let (cx, cy) = (r, r);
+                Some(
+                    (0..CIRCLE_SEGMENTS)
+                        .map(|i| {
+                            let a = std::f64::consts::TAU * i as f64 / CIRCLE_SEGMENTS as f64;
+                            (cx + r * a.cos(), cy + r * a.sin())
+                        })
+                        .collect(),
+                )
+            }
+            BoardOutlineShape::RoundedRect { radius } => {
+                let (w, h, r) = (to_mm(self.width), to_mm(self.height), to_mm(*radius));
+                let mut pts = Vec::new();
+                // Four quarter-circles, eight facets each, in path order.
+                for (ccx, ccy, start) in [
+                    (w - r, h - r, 0.0),
+                    (r, h - r, std::f64::consts::FRAC_PI_2),
+                    (r, r, std::f64::consts::PI),
+                    (w - r, r, 3.0 * std::f64::consts::FRAC_PI_2),
+                ] {
+                    for i in 0..=8 {
+                        let a = start + std::f64::consts::FRAC_PI_2 * f64::from(i) / 8.0;
+                        pts.push((ccx + r * a.cos(), ccy + r * a.sin()));
+                    }
+                }
+                Some(pts)
+            }
+            BoardOutlineShape::Polygon { points } => {
+                Some(points.iter().map(|(x, y)| (to_mm(*x), to_mm(*y))).collect())
+            }
+        }
+    }
+
+    /// Whether the board-millimetre point `(x, y)` is inside this outline,
+    /// at least `inset_mm` clear of its edge. The rectangle case is the
+    /// bounding box shrunk by the inset; other shapes use their signed
+    /// distance (circle/rounded-rect) or point-in-polygon plus edge
+    /// distance (polygon).
+    #[must_use]
+    pub fn contains_point_mm(&self, x_mm: f64, y_mm: f64, inset_mm: f64) -> bool {
+        let width_mm = self.width.to_mm();
+        let height_mm = self.height.to_mm();
+        match &self.shape {
+            BoardOutlineShape::Rect => {
+                x_mm >= inset_mm
+                    && y_mm >= inset_mm
+                    && x_mm <= width_mm - inset_mm
+                    && y_mm <= height_mm - inset_mm
+            }
+            BoardOutlineShape::Circle { diameter } => {
+                let r = diameter.to_mm() / 2.0 - inset_mm;
+                r >= 0.0 && (x_mm - r - inset_mm).powi(2) + (y_mm - r - inset_mm).powi(2) <= r * r
+            }
+            BoardOutlineShape::RoundedRect { radius } => {
+                let r = radius.to_mm();
+                let cx = width_mm / 2.0;
+                let cy = height_mm / 2.0;
+                // Signed distance to a rounded box (iq): negative inside.
+                let qx = (x_mm - cx).abs() - (width_mm / 2.0 - r);
+                let qy = (y_mm - cy).abs() - (height_mm / 2.0 - r);
+                let ax = qx.max(0.0);
+                let ay = qy.max(0.0);
+                let sdf = (ax * ax + ay * ay).sqrt() + qx.max(qy).min(0.0) - r;
+                sdf <= -inset_mm
+            }
+            BoardOutlineShape::Polygon { points } => {
+                let pts: Vec<(f64, f64)> = points
+                    .iter()
+                    .map(|(px, py)| (px.to_mm(), py.to_mm()))
+                    .collect();
+                point_in_polygon_mm(&pts, x_mm, y_mm)
+                    && pts.iter().enumerate().all(|(i, a)| {
+                        let b = &pts[(i + 1) % pts.len()];
+                        point_segment_distance_mm(x_mm, y_mm, *a, *b) >= inset_mm
+                    })
+            }
+        }
+    }
+
+    /// Whether every corner (and edge midpoint and centre) of the
+    /// nanometre bounds lies inside this outline at the inset. Checking
+    /// midpoints too keeps a concave polygon's notch from being jumped by
+    /// an edge whose corners happen to sit in the two arms.
+    #[must_use]
+    #[allow(clippy::cast_precision_loss, clippy::similar_names)]
+    pub fn rect_inside(
+        &self,
+        min_x_nm: i64,
+        min_y_nm: i64,
+        max_x_nm: i64,
+        max_y_nm: i64,
+        inset_nm: i64,
+    ) -> bool {
+        if self.shape.is_rect() {
+            return min_x_nm >= inset_nm
+                && min_y_nm >= inset_nm
+                && max_x_nm <= self.width.0 - inset_nm
+                && max_y_nm <= self.height.0 - inset_nm;
+        }
+        let to_mm = |nm: i64| nm as f64 / 1_000_000.0;
+        let inset = to_mm(inset_nm);
+        let (x0, y0, x1, y1) = (
+            to_mm(min_x_nm),
+            to_mm(min_y_nm),
+            to_mm(max_x_nm),
+            to_mm(max_y_nm),
+        );
+        let probes = [
+            (x0, y0),
+            (x1, y0),
+            (x1, y1),
+            (x0, y1),
+            (f64::midpoint(x0, x1), y0),
+            (f64::midpoint(x0, x1), y1),
+            (x0, f64::midpoint(y0, y1)),
+            (x1, f64::midpoint(y0, y1)),
+            (f64::midpoint(x0, x1), f64::midpoint(y0, y1)),
+        ];
+        probes
+            .iter()
+            .all(|&(x, y)| self.contains_point_mm(x, y, inset))
+    }
+}
+
+/// Even-odd point-in-polygon test in millimetres; points on an edge count
+/// as inside (the caller's inset keeps real parts off the edge anyway).
+fn point_in_polygon_mm(pts: &[(f64, f64)], x_mm: f64, y_mm: f64) -> bool {
+    let mut inside = false;
+    for i in 0..pts.len() {
+        let (x1, y1) = pts[i];
+        let (x2, y2) = pts[(i + 1) % pts.len()];
+        if (y1 > y_mm) != (y2 > y_mm) && x_mm < (x2 - x1) * (y_mm - y1) / (y2 - y1) + x1 {
+            inside = !inside;
+        }
+    }
+    inside
+}
+
+fn point_segment_distance_mm(x_mm: f64, y_mm: f64, start: (f64, f64), end: (f64, f64)) -> f64 {
+    let (dx, dy) = (end.0 - start.0, end.1 - start.1);
+    let len2 = dx * dx + dy * dy;
+    let frac = if len2 <= 0.0 {
+        0.0
+    } else {
+        (((x_mm - start.0) * dx + (y_mm - start.1) * dy) / len2).clamp(0.0, 1.0)
+    };
+    let (px, py) = (start.0 + frac * dx, start.1 + frac * dy);
+    ((x_mm - px).powi(2) + (y_mm - py).powi(2)).sqrt()
 }
 
 /// A fabrication process a board declares it cannot be built without.

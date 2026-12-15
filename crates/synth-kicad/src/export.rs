@@ -459,6 +459,30 @@ fn placement_from_sidecar(
     })
 }
 
+/// The outline polygon the PCB is drawn with, in path order: the placement
+/// sidecar's `[[outline]]` when it carries one (the exact-placement and
+/// import flows; their coordinates are the board's own), else the shape the
+/// design itself declares (`outline circle 25mm`, `outline polygon ...`),
+/// else empty — the fitted rectangle from the placement.
+fn effective_outline_points(
+    board: &Board,
+    sidecar: Option<&synth_layout::sidecar::SidecarLayout>,
+) -> Vec<synth_layout::sidecar::SidecarPoint> {
+    if let Some(points) = sidecar.filter(|s| !s.outline.is_empty()) {
+        return points.outline.clone();
+    }
+    board
+        .outline
+        .as_ref()
+        .and_then(synth_ir::BoardOutline::outline_points_mm)
+        .map_or_default(|points| {
+            points
+                .into_iter()
+                .map(|(x, y)| synth_layout::sidecar::SidecarPoint { x, y })
+                .collect()
+        })
+}
+
 /// The board envelope for a sidecar-driven placement: the declared `outline`
 /// first, then the extent of the sidecar's outline polygon, then the extent of
 /// the placed part centres.
@@ -577,9 +601,7 @@ pub fn export_pcb_only(
     let (label_overrides, fixed_vias) = placement_sidecar
         .as_ref()
         .map_or_default(|sidecar| (sidecar.labels.clone(), sidecar.vias.clone()));
-    let outline: &[synth_layout::sidecar::SidecarPoint] = placement_sidecar
-        .as_ref()
-        .map_or(&[], |sidecar| sidecar.outline.as_slice());
+    let outline = effective_outline_points(board, placement_sidecar.as_ref());
     let pcb_text = pcb::build_pcb_with(
         board,
         &placement,
@@ -587,7 +609,7 @@ pub fn export_pcb_only(
         &project_namespace,
         &label_overrides,
         &fixed_vias,
-        outline,
+        &outline,
         sidecars.copper.is_none(),
     )
     .map_err(|error| match error {
@@ -886,9 +908,7 @@ fn export_inner(
     let (label_overrides, fixed_vias) = placement_sidecar
         .as_ref()
         .map_or_default(|sidecar| (sidecar.labels.clone(), sidecar.vias.clone()));
-    let outline: &[synth_layout::sidecar::SidecarPoint] = placement_sidecar
-        .as_ref()
-        .map_or(&[], |sidecar| sidecar.outline.as_slice());
+    let outline = effective_outline_points(board, placement_sidecar.as_ref());
     let pcb_text = pcb::build_pcb_with(
         board,
         &placement,
@@ -896,7 +916,7 @@ fn export_inner(
         &project_namespace,
         &label_overrides,
         &fixed_vias,
-        outline,
+        &outline,
         sidecars.copper.is_none(),
     )
     .map_err(|error| match error {

@@ -6196,6 +6196,15 @@ fn build_board(
         std::fs::create_dir_all(parent)?;
     }
     std::fs::write(out, &built)?;
+    // A built board must open in KiCad fully connected: zones copied from
+    // copper.toml are outlines only, and every pad that joins through one
+    // shows as unrouted until the user presses B. Refilling here is the
+    // difference between "synth says connected" and KiCad agreeing.
+    let (zones_filled, zone_fill) =
+        match synth_router::zone_fill::refill_zones(out, &synth_drc::kicad_cli::binary()) {
+            Ok(()) => (true, "zones refilled".to_string()),
+            Err(reason) => (false, reason),
+        };
     let _ = std::fs::remove_dir_all(&result.out_dir);
     let pads_path = out.with_file_name("pads.json");
     let read = synth_router::pcb_read::PcbBoard::parse(&built)
@@ -6231,6 +6240,8 @@ fn build_board(
         "tracks": copper.tracks.len(),
         "vias": copper.vias.len(),
         "zones": copper.zones.len(),
+        "zones_filled": zones_filled,
+        "zone_fill": zone_fill,
         "next": format!("synth drc {} --board {}", input.display(), out.display()),
     });
     println!("{}", serde_json::to_string_pretty(&report)?);

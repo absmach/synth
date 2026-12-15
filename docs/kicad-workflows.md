@@ -485,11 +485,19 @@ report --severity-error --severity-warning --refill-zones
 - **Board outline:** declare `outline <width> x <height>` when the
   enclosure fixes the board size, and state why on the statement
   (`reason "fits the enclosure"`); Edge.Cuts is then exactly that
-  rectangle and the placer does not fit or tighten it. A guessed
+  rectangle and the placer does not fit or tighten it. A non-rectangular
+  board is the same statement in a shaped form — `outline circle
+  <diameter>`, `outline rounded_rect <w> x <h> radius <r>`, or
+  `outline polygon (<x>, <y>) ...` for any closed shape — and
+  placement containment, DRC and the exporter all judge parts against
+  the shape, not its bounding box. `synth_set_board_shape` (MCP)
+  declares or replaces any of these forms; do not hand-write a polygon
+  into the placement sidecar instead, because the placer cannot see a
+  sidecar outline the exporter draws. A guessed
   outline leaves dead board and triggers `W-SYNTH-BOARD-004`. Without
   the statement the exporter fits the edge round the parts and
-  `synth validate` reports the estimated size as an info diagnostic;
-  rounded or chamfered corners are a manual edit. Keep `priority: hard`
+  `synth validate` reports the estimated size as an info diagnostic.
+  Keep `priority: hard`
   for physical and electrical proximity — a connector edge, a mounting
   hole, or a part that must sit at a pin (decoupling, a regulator's
   switch loop, a crystal, ESD at its connector, series terminations).
