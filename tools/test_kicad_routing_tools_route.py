@@ -26,6 +26,9 @@ calls = here / "calls.log"
 count = len(calls.read_text().splitlines()) if calls.exists() else 0
 with calls.open("a") as log:
     log.write(" ".join(sys.argv[1:]) + "\\n")
+with (here / "rules.log").open("a") as log:
+    rules = Path(sys.argv[1]).with_suffix(".kicad_dru")
+    log.write((rules.read_text() if rules.is_file() else "<none>") + "\\n")
 plan = json.loads((here / "summaries.json").read_text())
 step = plan[min(count, len(plan) - 1)]
 if not isinstance(step, dict) or "summary" not in step:
@@ -38,7 +41,7 @@ sys.exit(step.get("exit", 0))
 """
 
 
-def run_adapter(summaries, extra=(), calls_out=None, stats_out=None):
+def run_adapter(summaries, extra=(), calls_out=None, stats_out=None, rules=None, rules_out=None):
     """Run the adapter against the stub; return (exit code, via costs requested).
 
     Each step is a summary, or `{"summary": ..., "exit": n, "board": bool}`;
@@ -51,6 +54,8 @@ def run_adapter(summaries, extra=(), calls_out=None, stats_out=None):
         (repo / "py_router" / "summaries.json").write_text(json.dumps(summaries))
         board = Path(tmp) / "in.kicad_pcb"
         board.write_text("(kicad_pcb)")
+        if rules is not None:
+            board.with_suffix(".kicad_dru").write_text(rules)
         done = subprocess.run(
             [
                 sys.executable,
@@ -70,6 +75,10 @@ def run_adapter(summaries, extra=(), calls_out=None, stats_out=None):
         calls = (repo / "py_router" / "calls.log").read_text().splitlines()
         if calls_out is not None:
             calls_out.extend(calls)
+        if rules_out is not None:
+            rules_out.extend((repo / "py_router" / "rules.log").read_text().splitlines())
+            output_rules = Path(tmp) / "out.kicad_dru"
+            rules_out.append(output_rules.read_text() if output_rules.exists() else "<none>")
         if stats_out is not None:
             stats = Path(tmp) / "out.krt-stats.json"
             stats_out.append(json.loads(stats.read_text()) if stats.exists() else None)
@@ -310,6 +319,168 @@ class LayerPinTest(unittest.TestCase):
         self.assertNotIn("--layers", " ".join(calls))
 
 
+BUCK_VOLTAGE_RULES = """\
+(version 1)
+(rule "voltage +3V3 clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG' && B.NetName != 'VIN'"))
+(rule "voltage +3V3 to GND clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'GND'"))
+(rule "voltage +3V3 to PG clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'PG'"))
+(rule "voltage +3V3 to VIN clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'VIN'"))
+(rule "voltage +3V3 clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG' && B.NetName != 'VIN'"))
+(rule "voltage +3V3 to GND clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'GND'"))
+(rule "voltage +3V3 to PG clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'PG'"))
+(rule "voltage +3V3 to VIN clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'VIN'"))
+(rule "voltage GND clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG' && B.NetName != 'VIN'"))
+(rule "voltage GND to PG clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'PG'"))
+(rule "voltage GND to VIN clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'VIN'"))
+(rule "voltage GND clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG' && B.NetName != 'VIN'"))
+(rule "voltage GND to PG clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'PG'"))
+(rule "voltage GND to VIN clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'VIN'"))
+(rule "voltage PG clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'PG' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG' && B.NetName != 'VIN'"))
+(rule "voltage PG to VIN clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'PG' && B.NetName == 'VIN'"))
+(rule "voltage PG clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'PG' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG' && B.NetName != 'VIN'"))
+(rule "voltage PG to VIN clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'PG' && B.NetName == 'VIN'"))
+(rule "voltage VIN clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'VIN' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG' && B.NetName != 'VIN'"))
+(rule "voltage VIN clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.2mm))
+  (condition "A.NetName == 'VIN' && B.NetName != '+3V3' && B.NetName != 'GND' && B.NetName != 'PG' && B.NetName != 'VIN'"))
+"""
+
+
+def _adapter_module():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("krt_adapter", ADAPTER)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class VoltageClearanceTest(unittest.TestCase):
+    """The engine's router does not hold a via to a pair rule in the
+    `.kicad_dru` (its own check reports the gap afterwards): on the buck
+    qualification board a PG via landed 0.21 mm from a GND via against the
+    board's 0.3 mm rule. A net class clearance it does hold."""
+
+    def test_each_net_is_held_to_its_rule_to_every_other_net(self):
+        need = _adapter_module().voltage_clearances(BUCK_VOLTAGE_RULES)
+        self.assertEqual(need, {"+3V3": 0.2, "GND": 0.2, "PG": 0.3, "VIN": 0.2})
+
+    def test_a_pair_rule_still_short_raises_the_stricter_net(self):
+        rules = (
+            '(rule "voltage A clearance outer" (layer outer) (constraint clearance (min 0.2mm))'
+            " (condition \"A.NetName == 'A' && B.NetName != 'B'\"))\n"
+            '(rule "voltage B clearance outer" (layer outer) (constraint clearance (min 0.25mm))'
+            " (condition \"A.NetName == 'B' && B.NetName != 'A'\"))\n"
+            '(rule "voltage A to B clearance outer" (layer outer) (constraint clearance (min 0.4mm))'
+            " (condition \"A.NetName == 'A' && B.NetName == 'B'\"))"
+        )
+        self.assertEqual(_adapter_module().voltage_clearances(rules), {"A": 0.2, "B": 0.4})
+
+    def test_only_the_routers_project_is_raised_and_only_where_short(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            board = Path(tmp) / "buck.synth.kicad_pcb"
+            board.write_text("(kicad_pcb)")
+            board.with_suffix(".kicad_dru").write_text(BUCK_VOLTAGE_RULES)
+            board.with_suffix(".kicad_pro").write_text(json.dumps({"net_settings": {
+                "classes": [{"name": "Default", "clearance": 0.127, "track_width": 0.2},
+                            {"name": "PWR", "clearance": 0.2, "track_width": 0.5}],
+                "netclass_assignments": {"GND": "PWR", "VIN": "PWR", "+3V3": "PWR"}}}))
+            raised = _adapter_module().hold_voltage_clearances(board)
+            self.assertEqual(raised, ["PG=0.3"])
+            settings = json.loads(board.with_suffix(".kicad_pro").read_text())["net_settings"]
+            held = {c["name"]: c for c in settings["classes"]}["Synth voltage PG"]
+            self.assertEqual(held["clearance"], 0.3)
+            self.assertEqual(held["track_width"], 0.2, "the rest of PG's own class is kept")
+            self.assertEqual(settings["netclass_assignments"]["PG"], "Synth voltage PG")
+            self.assertEqual(settings["netclass_assignments"]["GND"], "PWR")
+
+
+class DesignRulesTest(unittest.TestCase):
+    """KiCadRoutingTools reads `<board stem>.kicad_dru`. Each stage writes a
+    new board, and without a copy of the rules beside it the next stage
+    routed without them: on the buck qualification board a PG via landed
+    0.21 mm from a GND via against the board's 0.3 mm voltage rule."""
+
+    RULES = '(version 1)(rule "voltage GND to PG")'
+
+    def test_every_board_the_engine_reads_has_the_design_rules_beside_it(self):
+        seen = []
+        code, _ = run_adapter(
+            [CLEAN],
+            extra=["--net-layers", "ETH_TXP=F.Cu,B.Cu"],
+            rules=self.RULES,
+            rules_out=seen,
+        )
+        self.assertEqual(code, 0)
+        # The pinned pass reads the input board, the general pass the board
+        # the pinned pass wrote; then the routed output.
+        self.assertEqual(seen, [self.RULES, self.RULES, self.RULES])
+
+    def test_a_board_with_no_rules_file_is_routed_without_one(self):
+        seen = []
+        code, _ = run_adapter([CLEAN], rules_out=seen)
+        self.assertEqual(code, 0)
+        self.assertEqual(seen, ["<none>", "<none>"])
+
+
 class ViaCostTest(unittest.TestCase):
     def test_a_requested_via_cost_is_used_on_every_attempt(self):
         code, costs = run_adapter(
@@ -322,6 +493,16 @@ class ViaCostTest(unittest.TestCase):
         code, costs = run_adapter([CLEAN], ("--via-cost", "250"))
         self.assertEqual(costs, ["250"])
         self.assertEqual(code, 0)
+
+
+class BgaZonesTest(unittest.TestCase):
+    def test_bga_zones_are_turned_off_only_when_asked(self):
+        asked: list[str] = []
+        run_adapter([CLEAN], ("--no-bga-zones",), calls_out=asked)
+        self.assertTrue(asked and all("--no-bga-zones" in call for call in asked), asked)
+        plain: list[str] = []
+        run_adapter([CLEAN], calls_out=plain)
+        self.assertFalse(any("--no-bga-zones" in call for call in plain), plain)
 
 
 class RetryTest(unittest.TestCase):

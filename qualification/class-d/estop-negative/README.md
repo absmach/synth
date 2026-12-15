@@ -35,14 +35,15 @@ coverage, PFH/PFD, common-cause analysis or certification path.
 | Check                              | Result                                                                                                                                                     |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `synth check estop_baseline.synth` | `READY` (source and DRC pass)                                                                                                                              |
-| Baseline routing                   | 18 connected / 0 open, 191 segments, 23 vias                                                                                                               |
-| Baseline KiCad DRC                 | 0 errors, 0 unconnected                                                                                                                                    |
+| Baseline routing                   | 18 connected / 0 open, 186 segments, 10 vias (KiCadRoutingTools `ebc832a`, 2026-12-10 re-export)                                                                                                               |
+| Baseline KiCad DRC                 | 0 errors, 0 unconnected, 0 warnings                                                                                                                                    |
 | Fab package                        | `fab/gerbers.zip` holds the Gerbers and the PTH/NPTH drill files                                                                                           |
-| Baseline KiCad ERC                 | 0 errors, 3 warnings                                                                                                                                       |
+| Baseline KiCad ERC                 | 0 errors, 3 warnings (unchanged)                                                                                                                                       |
 | Negative claim                     | `E-SYNTH-CLAIM-001`, export exits 2, no `kicad/` directory                                                                                                 |
 | Experimental claim                 | `W-SYNTH-CLAIM-002`; the release record has `production_status: untrusted`, `release_ready: false`, `experimental: true`                                   |
+| Silkscreen                         | notable parts only: passive refdes hidden by `[labels]` sidecar entries |
 | Programming access                 | No onboard programming header. The bench fixture records `waive "E-SYNTH-PROG-001"` on `U1` and on `U2`, each programmed on a fixture before installation. |
-| 3D models                          | all baseline footprints have a model                                                                                                                       |
+| 3D models                          | all baseline footprints have a model (`models/estop_baseline.step` regenerated 2026-12-10)                                                                                                                       |
 
 ## Reproduce
 

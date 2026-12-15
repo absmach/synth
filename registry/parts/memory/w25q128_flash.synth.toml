@@ -1,14 +1,14 @@
 id = "w25q128_flash"
 kind = "memory"
-description = "Winbond W25Q128JV 128Mbit SPI NOR flash, SOIC-8"
+description = "Winbond W25Q128JV 128Mbit SPI NOR flash, SOIC-8 208 mil (5.3 mm body); the W25Q128JVSIQ is not made in the 150 mil SOIC-8"
 mpn = "W25Q128JVSIQ"
 lcsc_pn = "C97521"
 kicad_symbol = "Memory_Flash:W25Q128JVS"
-kicad_footprint = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
+kicad_footprint = "Package_SO:SOIC-8_5.3x5.3mm_P1.27mm"
 
 [footprint_dimensions]
-width_mm = 6.9
-height_mm = 4.41
+width_mm = 8.8
+height_mm = 4.46
 courtyard_margin_mm = 0.25
 
 [operating_conditions]

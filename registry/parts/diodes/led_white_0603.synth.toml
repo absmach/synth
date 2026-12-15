@@ -1,5 +1,5 @@
 id = "led_white_0603"
-kind = "diode"
+kind = "led"
 description = "White surface-mount LED, 0603"
 kicad_symbol = "Device:LED"
 kicad_footprint = "LED_SMD:LED_0603_1608Metric"
