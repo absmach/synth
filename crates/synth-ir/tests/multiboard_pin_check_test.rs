@@ -94,6 +94,7 @@ fn board(name: &str, component: Component, nets: Vec<(&str, Option<f64>, Vec<Pin
         modules: vec![],
         variants: vec![],
         required_processes: std::collections::BTreeSet::new(),
+        requirements: None,
         source_span: Span::new(0, 0),
     }
 }
@@ -123,8 +124,8 @@ fn pair() -> (Board, Board) {
             ],
         ),
         vec![
-            ("PWM_UH", Some(3.3), vec![PinId(0)]),
-            ("PWM_UL", Some(3.3), vec![PinId(1)]),
+            ("PWM_UH", None, vec![PinId(0)]),
+            ("PWM_UL", None, vec![PinId(1)]),
             ("+3V3", Some(3.3), vec![PinId(2)]),
             ("GND", Some(0.0), vec![PinId(3)]),
         ],
@@ -141,8 +142,8 @@ fn pair() -> (Board, Board) {
             ],
         ),
         vec![
-            ("PWM_UH", Some(3.3), vec![PinId(0)]),
-            ("PWM_UL", Some(3.3), vec![PinId(1)]),
+            ("PWM_UH", None, vec![PinId(0)]),
+            ("PWM_UL", None, vec![PinId(1)]),
             ("+3V3", Some(3.3), vec![PinId(2)]),
             ("GND", Some(0.0), vec![PinId(3)]),
         ],
@@ -319,6 +320,135 @@ fn a_ground_pin_mapped_to_a_rail_is_reported() {
 
     assert!(
         codes(&result).contains(&"E-SYNTH-MULTIBOARD-005"),
+        "diagnostics: {:?}",
+        result.diagnostics
+    );
+}
+
+/// Four generic header pins, `p1`..`p4`, the way a stock 2xN header names them.
+fn generic_header(refdes: &str) -> Component {
+    connector(
+        refdes,
+        &[("p1", "1"), ("p2", "2"), ("p3", "3"), ("p4", "4")],
+    )
+}
+
+#[test]
+fn a_generic_header_wired_differently_on_each_board_is_reported() {
+    // Pin names agree (p1 = p1) but the boards wire different nets to them.
+    let control = board(
+        "control",
+        generic_header("J1"),
+        vec![
+            ("PWM_UH", None, vec![PinId(0)]),
+            ("PWM_UL", None, vec![PinId(1)]),
+            ("+3V3", Some(3.3), vec![PinId(2)]),
+            ("GND", Some(0.0), vec![PinId(3)]),
+        ],
+    );
+    let power = board(
+        "power",
+        generic_header("J1"),
+        vec![
+            ("PWM_UL", None, vec![PinId(0)]),
+            ("PWM_UH", None, vec![PinId(1)]),
+            ("+3V3", Some(3.3), vec![PinId(2)]),
+            ("GND", Some(0.0), vec![PinId(3)]),
+        ],
+    );
+    let result = project(
+        control,
+        power,
+        vec![
+            mapping("1", "1"),
+            mapping("2", "2"),
+            mapping("3", "3"),
+            mapping("4", "4"),
+        ],
+    )
+    .validate_multiboard_system();
+
+    assert!(
+        codes(&result).contains(&"E-SYNTH-MULTIBOARD-003"),
+        "diagnostics: {:?}",
+        result.diagnostics
+    );
+    assert_eq!(result.matching_percentage, 50.0);
+}
+
+#[test]
+fn rails_named_differently_at_the_same_voltage_are_clean() {
+    let control = board(
+        "control",
+        generic_header("J1"),
+        vec![
+            ("PWM_UH", None, vec![PinId(0)]),
+            ("PWM_UL", None, vec![PinId(1)]),
+            ("+12V_LOGIC", Some(12.0), vec![PinId(2)]),
+            ("GND", Some(0.0), vec![PinId(3)]),
+        ],
+    );
+    let power = board(
+        "power",
+        generic_header("J1"),
+        vec![
+            ("PWM_UH", None, vec![PinId(0)]),
+            ("PWM_UL", None, vec![PinId(1)]),
+            ("+12V_B2B", Some(12.0), vec![PinId(2)]),
+            ("GND", Some(0.0), vec![PinId(3)]),
+        ],
+    );
+    let result = project(
+        control,
+        power,
+        vec![
+            mapping("1", "1"),
+            mapping("2", "2"),
+            mapping("3", "3"),
+            mapping("4", "4"),
+        ],
+    )
+    .validate_multiboard_system();
+
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    assert_eq!(result.matching_percentage, 100.0);
+}
+
+#[test]
+fn a_pin_wired_on_one_board_only_is_reported() {
+    let control = board(
+        "control",
+        generic_header("J1"),
+        vec![
+            ("PWM_UH", None, vec![PinId(0)]),
+            ("PWM_UL", None, vec![PinId(1)]),
+            ("+3V3", Some(3.3), vec![PinId(2)]),
+            ("GND", Some(0.0), vec![PinId(3)]),
+        ],
+    );
+    let power = board(
+        "power",
+        generic_header("J1"),
+        vec![
+            ("PWM_UH", None, vec![PinId(0)]),
+            ("+3V3", Some(3.3), vec![PinId(2)]),
+            ("GND", Some(0.0), vec![PinId(3)]),
+        ],
+    );
+    let result = project(
+        control,
+        power,
+        vec![
+            mapping("1", "1"),
+            mapping("2", "2"),
+            mapping("3", "3"),
+            mapping("4", "4"),
+        ],
+    )
+    .validate_multiboard_system();
+
+    assert!(
+        codes(&result).contains(&"E-SYNTH-MULTIBOARD-003"),
         "diagnostics: {:?}",
         result.diagnostics
     );

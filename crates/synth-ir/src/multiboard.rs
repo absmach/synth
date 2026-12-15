@@ -3,12 +3,12 @@
 //! Multi-board co-design engine: multi-board system representation, inter-board pin mapping,
 //! signal continuity checking, and cross-board diagnostic verification.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 use synth_diagnostics::{Diagnostic, DiagnosticBuilder, Severity};
 
-use crate::board::{Board, ComponentId, PinId};
+use crate::board::{Board, ComponentId, Net, PinId};
 use crate::power_domains::{PowerDomainKind, infer_power_domains};
 
 /// Mapping definition connecting a single pin on one board to a pin on another board.
@@ -77,7 +77,7 @@ impl MultiBoardProject {
         let domains: Vec<_> = self.boards.iter().map(infer_power_domains).collect();
         // (board name, refdes) -> pin ids used by a mapping, for the
         // connector coverage check.
-        let mut used: HashMap<(String, String), Vec<PinId>> = HashMap::new();
+        let mut used: BTreeMap<(String, String), Vec<PinId>> = BTreeMap::new();
 
         for mapping in &self.interboard_mappings {
             let from_b = self
@@ -191,57 +191,52 @@ impl MultiBoardProject {
             }
 
             if let (Some(from_pin), Some(to_pin)) = (from_pin, to_pin) {
-                if let (Some(from_name), Some(to_name)) =
-                    (pin_name(from_comp, from_pin), pin_name(to_comp, to_pin))
-                {
-                    if from_name.eq_ignore_ascii_case(to_name) {
-                        if let Some(reason) = domain_conflict(
-                            from_board,
-                            &domains[from_index],
-                            from_comp.id,
-                            from_pin,
-                            to_board,
-                            &domains[to_index],
-                            to_comp.id,
-                            to_pin,
-                        ) {
-                            diagnostics.push(
-                                DiagnosticBuilder::new(
-                                    "E-SYNTH-MULTIBOARD-005",
-                                    Severity::Error,
-                                    format!(
-                                        "Mapped pins '{}.{}.{}' and '{}.{}.{}' sit in incompatible voltage domains: {reason}",
-                                        mapping.from_board,
-                                        mapping.from_refdes,
-                                        mapping.from_pin,
-                                        mapping.to_board,
-                                        mapping.to_refdes,
-                                        mapping.to_pin
-                                    ),
-                                )
-                                .build(),
-                            );
-                            mapping_ok = false;
-                        }
-                    } else {
-                        diagnostics.push(
-                            DiagnosticBuilder::new(
-                                "E-SYNTH-MULTIBOARD-003",
-                                Severity::Error,
-                                format!(
-                                    "Mapped pins carry different signals: '{}.{}.{}' is '{from_name}' but '{}.{}.{}' is '{to_name}'",
-                                    mapping.from_board,
-                                    mapping.from_refdes,
-                                    mapping.from_pin,
-                                    mapping.to_board,
-                                    mapping.to_refdes,
-                                    mapping.to_pin
-                                ),
-                            )
-                            .build(),
-                        );
-                        mapping_ok = false;
-                    }
+                let from_net = net_at(from_board, from_comp.id, from_pin);
+                let to_net = net_at(to_board, to_comp.id, to_pin);
+                let from_domain = from_net.and_then(|net| domains[from_index].get(net.id));
+                let to_domain = to_net.and_then(|net| domains[to_index].get(net.id));
+
+                if let Some(reason) = signal_mismatch(
+                    (from_comp, from_pin, from_net, from_domain),
+                    (to_comp, to_pin, to_net, to_domain),
+                ) {
+                    diagnostics.push(
+                        DiagnosticBuilder::new(
+                            "E-SYNTH-MULTIBOARD-003",
+                            Severity::Error,
+                            format!(
+                                "Mapped pins '{}.{}.{}' and '{}.{}.{}' carry different signals: {reason}",
+                                mapping.from_board,
+                                mapping.from_refdes,
+                                mapping.from_pin,
+                                mapping.to_board,
+                                mapping.to_refdes,
+                                mapping.to_pin
+                            ),
+                        )
+                        .build(),
+                    );
+                    mapping_ok = false;
+                }
+
+                if let Some(reason) = domain_conflict(from_domain, to_domain) {
+                    diagnostics.push(
+                        DiagnosticBuilder::new(
+                            "E-SYNTH-MULTIBOARD-005",
+                            Severity::Error,
+                            format!(
+                                "Mapped pins '{}.{}.{}' and '{}.{}.{}' sit in incompatible voltage domains: {reason}",
+                                mapping.from_board,
+                                mapping.from_refdes,
+                                mapping.from_pin,
+                                mapping.to_board,
+                                mapping.to_refdes,
+                                mapping.to_pin
+                            ),
+                        )
+                        .build(),
+                    );
+                    mapping_ok = false;
                 }
 
                 if from_comp
@@ -292,7 +287,7 @@ impl MultiBoardProject {
     /// an IC without claiming to carry the rest of it.
     fn coverage_diagnostics(
         &self,
-        used: &HashMap<(String, String), Vec<PinId>>,
+        used: &BTreeMap<(String, String), Vec<PinId>>,
     ) -> Vec<Diagnostic> {
         let mut diagnostics = Vec::new();
         for ((board_name, refdes), pins) in used {
@@ -326,20 +321,22 @@ impl MultiBoardProject {
                 }
             }
 
-            if let Some(missing) = part
+            let missing: Vec<String> = part
                 .pins
                 .iter()
                 .enumerate()
-                .find(|(index, _)| !seen.contains(&PinId(*index as u32)))
-            {
-                let (_, pin) = missing;
+                .filter(|(index, _)| !seen.contains(&PinId(*index as u32)))
+                .map(|(_, pin)| format!("{} ('{}')", pin.number.0, pin.name))
+                .collect();
+            if !missing.is_empty() {
                 diagnostics.push(
                     DiagnosticBuilder::new(
                         "E-SYNTH-MULTIBOARD-004",
                         Severity::Error,
                         format!(
-                            "Pin {} ('{}') of '{board_name}.{refdes}' has no inter-board mapping",
-                            pin.number.0, pin.name
+                            "{} pin(s) of '{board_name}.{refdes}' have no inter-board mapping: {}",
+                            missing.len(),
+                            missing.join(", ")
                         ),
                     )
                     .build(),
@@ -352,10 +349,21 @@ impl MultiBoardProject {
 
 fn pin_index(component: &crate::board::Component, pin: &str) -> Option<PinId> {
     let part = component.part.as_ref()?;
-    part.pins
+    // A pin number is exact. A name is accepted only when one pin has it:
+    // connectors repeat names such as `GND`, and picking the first of them
+    // would report the others as unmapped.
+    if let Some(index) = part.pins.iter().position(|p| p.number.0 == pin) {
+        return Some(PinId(index as u32));
+    }
+    let mut named = part
+        .pins
         .iter()
-        .position(|p| p.number.0 == pin || p.name.eq_ignore_ascii_case(pin))
-        .map(|index| PinId(index as u32))
+        .enumerate()
+        .filter(|(_, p)| p.name.eq_ignore_ascii_case(pin));
+    match (named.next(), named.next()) {
+        (Some((index, _)), None) => Some(PinId(index as u32)),
+        _ => None,
+    }
 }
 
 fn pin_name(component: &crate::board::Component, pin: PinId) -> Option<&str> {
@@ -367,23 +375,61 @@ fn pin_name(component: &crate::board::Component, pin: PinId) -> Option<&str> {
         .map(|p| p.name.as_str())
 }
 
+/// One side of a mapping: the component, the resolved pin, the net on that
+/// pin (if any) and that net's inferred power domain.
+type MappedPin<'a> = (
+    &'a crate::board::Component,
+    PinId,
+    Option<&'a Net>,
+    Option<&'a PowerDomainKind>,
+);
+
+/// Whether the two mapped pins carry different signals.
+///
+/// The nets on the pins decide, not the connector's own pin names: a generic
+/// header names its pins `p1`..`pN` on both boards, so equal pin names say
+/// nothing about what each board wires to them. Two rail or ground nets may be
+/// named differently on each board (`+12V_LOGIC` against `+12V_B2B`), so those
+/// are left to the voltage-domain check. A pin wired on one board and left
+/// unconnected on the other is a mismatch. When neither pin is wired the
+/// part's pin names are compared, as the only evidence there is.
+fn signal_mismatch(from: MappedPin<'_>, to: MappedPin<'_>) -> Option<String> {
+    let (from_comp, from_pin, from_net, from_domain) = from;
+    let (to_comp, to_pin, to_net, to_domain) = to;
+    match (from_net, to_net) {
+        (Some(a), Some(b)) => {
+            let is_supply = |domain: Option<&PowerDomainKind>| {
+                matches!(
+                    domain,
+                    Some(PowerDomainKind::Rail { .. } | PowerDomainKind::Ground)
+                )
+            };
+            if (is_supply(from_domain) && is_supply(to_domain))
+                || a.auto_named
+                || b.auto_named
+                || a.name.eq_ignore_ascii_case(&b.name)
+            {
+                None
+            } else {
+                Some(format!("net '{}' against net '{}'", a.name, b.name))
+            }
+        }
+        (Some(a), None) => Some(format!("net '{}' against an unconnected pin", a.name)),
+        (None, Some(b)) => Some(format!("an unconnected pin against net '{}'", b.name)),
+        (None, None) => {
+            let a = pin_name(from_comp, from_pin)?;
+            let b = pin_name(to_comp, to_pin)?;
+            (!a.eq_ignore_ascii_case(b)).then(|| format!("pin '{a}' against pin '{b}'"))
+        }
+    }
+}
+
 /// Compare the inferred power domains of the nets at the two mapped pins.
 ///
 /// Returns a human-readable reason when the domains cannot be the same
 /// signal. Unknown domains are left alone: the check refuses to guess.
-#[allow(clippy::too_many_arguments)]
-fn domain_conflict(
-    from_board: &Board,
-    from_domains: &crate::power_domains::PowerDomainMap,
-    from_component: ComponentId,
-    from_pin: PinId,
-    to_board: &Board,
-    to_domains: &crate::power_domains::PowerDomainMap,
-    to_component: ComponentId,
-    to_pin: PinId,
-) -> Option<String> {
-    let from = net_domain(from_board, from_domains, from_component, from_pin)?;
-    let to = net_domain(to_board, to_domains, to_component, to_pin)?;
+fn domain_conflict(from: Option<&PowerDomainKind>, to: Option<&PowerDomainKind>) -> Option<String> {
+    let (from, to) = (from?, to?);
     #[allow(clippy::match_same_arms)]
     let mismatch = match (from, to) {
         (PowerDomainKind::Unknown, _) | (_, PowerDomainKind::Unknown) => false,
@@ -422,14 +468,11 @@ fn domain_conflict(
     mismatch.then(|| format!("{from:?} against {to:?}"))
 }
 
-fn net_domain<'a>(
-    board: &Board,
-    domains: &'a crate::power_domains::PowerDomainMap,
-    component: ComponentId,
-    pin: PinId,
-) -> Option<&'a PowerDomainKind> {
-    let (net_id, _) = board.nets_containing(component, pin).next()?;
-    domains.get(net_id)
+fn net_at(board: &Board, component: ComponentId, pin: PinId) -> Option<&Net> {
+    board
+        .nets_containing(component, pin)
+        .next()
+        .map(|(_, net)| net)
 }
 
 fn voltage_close(a: f64, b: f64) -> bool {

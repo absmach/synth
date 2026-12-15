@@ -92,8 +92,7 @@ fn a_12v_pin_mapped_to_a_3v3_pin_is_rejected() {
 
     assert_eq!(result["status"], "warning");
     assert!(
-        codes(&result).contains(&"E-SYNTH-MULTIBOARD-003")
-            || codes(&result).contains(&"E-SYNTH-MULTIBOARD-005"),
+        codes(&result).contains(&"E-SYNTH-MULTIBOARD-005"),
         "{result}"
     );
 }
