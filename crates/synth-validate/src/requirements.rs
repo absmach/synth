@@ -81,10 +81,13 @@ pub struct SystemResult {
 #[must_use]
 pub fn digest(bytes: &[u8]) -> String {
     use sha2::Digest as _;
+    use std::fmt::Write as _;
     sha2::Sha256::digest(bytes)
         .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+        .fold(String::new(), |mut out, b| {
+            write!(out, "{b:02x}").expect("write to string");
+            out
+        })
 }
 
 fn binding(board: &Board) -> EvidenceBinding {
@@ -121,22 +124,7 @@ pub fn assess(
     exported: Option<(Length, Length)>,
 ) -> (Report, Vec<Diagnostic>) {
     let Some(requirements) = board.requirements.as_ref() else {
-        return (
-            Report {
-                schema_version: REPORT_SCHEMA,
-                evidence_binding: binding(board),
-                system: Vec::new(),
-                stated: false,
-                complete: false,
-                missing: ["supply", "ambient"].map(String::from).to_vec(),
-                assumed: Vec::new(),
-                lines: Vec::new(),
-                met: 0,
-                violated: 0,
-                unverified: 0,
-            },
-            Vec::new(),
-        );
+        return unstated(board);
     };
     let mut diagnostics = Vec::new();
     let mut lines = Vec::new();
@@ -204,6 +192,57 @@ pub fn assess(
         });
     }
 
+    let system = assess_system(board, requirements, file, &mut lines, &mut diagnostics);
+
+    let count = |status| lines.iter().filter(|l| l.status == status).count();
+    let missing: Vec<String> = requirements
+        .missing()
+        .into_iter()
+        .map(String::from)
+        .collect();
+    let assumed = requirements.assumed();
+    let report = Report {
+        schema_version: REPORT_SCHEMA,
+        evidence_binding: binding(board),
+        system,
+        stated: true,
+        complete: missing.is_empty() && assumed.is_empty(),
+        met: count(Status::Met),
+        violated: count(Status::Violated),
+        unverified: count(Status::Unverified),
+        missing,
+        assumed,
+        lines,
+    };
+    (report, diagnostics)
+}
+
+fn unstated(board: &Board) -> (Report, Vec<Diagnostic>) {
+    (
+        Report {
+            schema_version: REPORT_SCHEMA,
+            evidence_binding: binding(board),
+            system: Vec::new(),
+            stated: false,
+            complete: false,
+            missing: ["supply", "ambient"].map(String::from).to_vec(),
+            assumed: Vec::new(),
+            lines: Vec::new(),
+            met: 0,
+            violated: 0,
+            unverified: 0,
+        },
+        Vec::new(),
+    )
+}
+
+fn assess_system(
+    board: &Board,
+    requirements: &Requirements,
+    file: &str,
+    lines: &mut Vec<Line>,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Vec<SystemResult> {
     let system = requirements
         .system
         .iter()
@@ -220,16 +259,16 @@ pub fn assess(
                         .filter(|c| {
                             !c.dnp
                                 && c.kind == *kind
-                                && c.part.as_ref().is_some_and(|p| {
-                                    parts.iter().any(|id| *id == p.id.0) && p.kind == *kind
-                                })
+                                && c.part
+                                    .as_ref()
+                                    .is_some_and(|p| parts.contains(&p.id.0) && p.kind == *kind)
                         })
                         .map(|c| c.refdes.clone())
                         .collect();
                     let known = board.components.iter().any(|c| {
-                        c.part.as_ref().is_some_and(|p| {
-                            parts.iter().any(|id| *id == p.id.0) && p.kind == *kind
-                        })
+                        c.part
+                            .as_ref()
+                            .is_some_and(|p| parts.contains(&p.id.0) && p.kind == *kind)
                     });
                     let status = if matches.len() >= *count as usize && *count > 0 {
                         "satisfied"
@@ -296,7 +335,18 @@ pub fn assess(
         })
         .collect::<Vec<_>>();
 
-    for (req, result) in requirements.system.iter().zip(&system) {
+    append_system_lines(requirements, &system, file, lines, diagnostics);
+    system
+}
+
+fn append_system_lines(
+    requirements: &Requirements,
+    system: &[SystemResult],
+    file: &str,
+    lines: &mut Vec<Line>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    for (req, result) in requirements.system.iter().zip(system) {
         let status = match result.status {
             "satisfied" => Status::Met,
             "violated" => Status::Violated,
@@ -322,28 +372,6 @@ pub fn assess(
             evidence: result.evidence.clone(),
         });
     }
-
-    let count = |status| lines.iter().filter(|l| l.status == status).count();
-    let missing: Vec<String> = requirements
-        .missing()
-        .into_iter()
-        .map(String::from)
-        .collect();
-    let assumed = requirements.assumed();
-    let report = Report {
-        schema_version: REPORT_SCHEMA,
-        evidence_binding: binding(board),
-        system,
-        stated: true,
-        complete: missing.is_empty() && assumed.is_empty(),
-        met: count(Status::Met),
-        violated: count(Status::Violated),
-        unverified: count(Status::Unverified),
-        missing,
-        assumed,
-        lines,
-    };
-    (report, diagnostics)
 }
 
 /// Every fitted part must be rated for the whole ambient range.
