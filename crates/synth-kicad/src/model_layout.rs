@@ -242,7 +242,9 @@ impl ModelPlacement {
                 SidecarPlacement {
                     x: part.x_mm,
                     y: part.y_mm,
-                    rotation: quarter(part.rotation_deg).unwrap_or(0),
+                    rotation: quarter(part.rotation_deg)
+                        .and_then(synth_layout::Rotation::from_degrees)
+                        .unwrap_or_default(),
                     sheet: None,
                     source: OverrideSource::Imported,
                     priority: OverridePriority::Hard,
@@ -816,7 +818,10 @@ side = "bottom"
         assert!(placement.check(&refs(&["U1", "C1"])).is_empty());
         let sidecar = placement.to_sidecar();
         let u1 = &sidecar.components["U1"];
-        assert_eq!((u1.x, u1.y, u1.rotation), (20.0, 15.0, 90));
+        assert_eq!(
+            (u1.x, u1.y, u1.rotation),
+            (20.0, 15.0, synth_layout::Rotation::Ninety)
+        );
         assert_eq!(u1.priority, OverridePriority::Hard);
         assert_eq!(sidecar.components["C1"].layer.as_deref(), Some("bottom"));
     }

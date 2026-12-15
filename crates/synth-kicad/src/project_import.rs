@@ -2057,7 +2057,10 @@ fn placement_sidecar(
             .collect();
     }
     for (refdes, degrees) in snapped {
-        let rotation = sidecar.components.get(&refdes).map_or(0, |p| p.rotation);
+        let rotation = sidecar
+            .components
+            .get(&refdes)
+            .map_or(0, |p| p.rotation.degrees());
         report.warn(
             "W-SYNTH-KICAD-105",
             "footprint",
