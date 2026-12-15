@@ -3398,8 +3398,8 @@ pub fn drop_edge_tracks(candidate: &Path, nets: &[String]) -> Result<usize, Stri
     Ok(count)
 }
 
-/// Whether the end of track `index` at `p` touches copper of its own net: the end
-/// of another live track on the layer, a via, a pad, or a pour that covers the point.
+/// Whether the end of track `index` at `p` touches copper of its own net: another
+/// live track on the layer, a via, a pad, or a pour that covers the point.
 #[allow(clippy::cast_precision_loss)]
 fn end_touches_copper(board: &PcbBoard, alive: &[bool], index: usize, p: (f64, f64)) -> bool {
     let segment = &board.segments[index];
@@ -3408,16 +3408,19 @@ fn end_touches_copper(board: &PcbBoard, alive: &[bool], index: usize, p: (f64, f
     };
     let half = nm_to_mm(segment.width_nm) / 2.0;
     let at = Point::new(mm_to_nm(p.0), mm_to_nm(p.1));
-    // Tracks join end to end, as KiCad counts them: a track that merely overlaps
-    // another's copper leaves its own end unconnected.
+    // A branch can end on the interior of a track at a T-junction.
+    // Keep the endpoint tolerance and measure to the whole centreline.
+    // Counting the full trace width would also keep loose slivers.
     let track = board.segments.iter().enumerate().any(|(j, other)| {
         j != index
             && alive[j]
             && other.layer == segment.layer
             && net_of(board, other.net, other.net_name.as_ref()).as_deref() == Some(net.as_str())
-            && [other.start, other.end]
-                .iter()
-                .any(|end| (end.x_mm() - p.0).hypot(end.y_mm() - p.1) < 0.01)
+            && point_segment(
+                p,
+                (other.start.x_mm(), other.start.y_mm()),
+                (other.end.x_mm(), other.end.y_mm()),
+            ) < 0.01
     });
     let via = board.vias.iter().any(|via| {
         net_of(board, via.net, via.net_name.as_ref()).as_deref() == Some(net.as_str())
@@ -5775,6 +5778,28 @@ mod tests {
         let text =
             stub_text(r#"(segment (start 3 0) (end 3 0.07) (width 0.4) (layer "F.Cu") (net 1))"#);
         assert_eq!(pruned(&text, "sliver"), (1, 1));
+    }
+
+    #[test]
+    fn short_bridge_to_a_track_interior_survives_stub_pruning() {
+        // Two short segments join the middle of a diagonal trunk to a
+        // branch. Dropping the first would make the second look loose too.
+        let branch = r#"
+          (segment (start 5 5) (end 5.08 5.08) (width 0.127) (layer "F.Cu") (net 1))
+          (segment (start 5.08 5.08) (end 5.14 5.08) (width 0.127) (layer "F.Cu") (net 1))
+          (segment (start 5.14 5.08) (end 7 5.08) (width 0.127) (layer "F.Cu") (net 1))"#;
+        for (name, layer, net, expected) in [
+            ("junction", "F.Cu", 1, (0, 5)),
+            ("back", "B.Cu", 1, (2, 3)),
+            ("foreign", "F.Cu", 2, (2, 3)),
+        ] {
+            let text = stub_text(&format!(
+                r#"(net 2 "OTHER")
+                (segment (start 4 6) (end 6 4) (width 0.127) (layer "{layer}") (net {net}))
+                {branch}"#
+            ));
+            assert_eq!(pruned(&text, name), expected, "{name}");
+        }
     }
 
     /// An end in a via, a pad or a pour of the net is joined to it, so the track
