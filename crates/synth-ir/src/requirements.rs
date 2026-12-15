@@ -27,7 +27,33 @@ pub struct Requirements {
     pub layers: Option<LayersRequirement>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub musts: Vec<MustRequirement>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub system: Vec<SystemRequirement>,
     pub source_span: Span,
+}
+
+/// Version 1 system predicates. IDs are unique within a requirements block.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SystemRequirement {
+    pub version: u32,
+    pub id: String,
+    pub predicate: SystemPredicate,
+    pub assumed: bool,
+    pub source_span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum SystemPredicate {
+    Device {
+        kind: String,
+        parts: Vec<String>,
+        count: u32,
+    },
+    Link {
+        from: String,
+        to: String,
+    },
 }
 
 /// `supply <name> <min> to <max>`: a power source over its whole range.
@@ -106,6 +132,7 @@ impl Requirements {
             size_fit: None,
             layers: None,
             musts: Vec::new(),
+            system: Vec::new(),
             source_span,
         }
     }
@@ -133,6 +160,11 @@ impl Requirements {
         for must in &self.musts {
             if must.assumed {
                 out.push(format!("must \"{}\"", must.text));
+            }
+        }
+        for req in &self.system {
+            if req.assumed {
+                out.push(format!("system {}", req.id));
             }
         }
         out

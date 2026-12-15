@@ -2158,6 +2158,59 @@ impl<'a> LowerCtx<'a> {
                         source_span: *span,
                     });
                 }
+                RequirementAst::Device {
+                    id,
+                    kind,
+                    part,
+                    count,
+                    assumed,
+                    span,
+                } => {
+                    if let Some(first) = out.system.iter().find(|r| r.id == *id) {
+                        let span0 = first.source_span;
+                        self.emit_duplicate_requirement(id, span0, *span);
+                        continue;
+                    }
+                    out.system.push(crate::requirements::SystemRequirement {
+                        version: 1,
+                        id: id.clone(),
+                        assumed: *assumed,
+                        source_span: *span,
+                        predicate: crate::requirements::SystemPredicate::Device {
+                            kind: kind.clone(),
+                            parts: part
+                                .split('|')
+                                .map(str::trim)
+                                .filter(|p| !p.is_empty())
+                                .map(String::from)
+                                .collect(),
+                            count: *count,
+                        },
+                    });
+                }
+                RequirementAst::Link {
+                    id,
+                    from,
+                    to,
+                    assumed,
+                    span,
+                } => {
+                    if let Some(first) = out.system.iter().find(|r| r.id == *id) {
+                        let span0 = first.source_span;
+                        self.emit_duplicate_requirement(id, span0, *span);
+                        continue;
+                    }
+                    out.system.push(crate::requirements::SystemRequirement {
+                        version: 1,
+                        id: id.clone(),
+                        assumed: *assumed,
+                        source_span: *span,
+                        predicate: crate::requirements::SystemPredicate::Link {
+                            from: from.clone(),
+                            to: to.clone(),
+                        },
+                    });
+                }
                 RequirementAst::Must {
                     text,
                     assumed,

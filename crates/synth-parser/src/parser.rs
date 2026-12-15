@@ -606,6 +606,11 @@ impl Parser {
                     self.bump();
                     self.parse_requirement_layers(entry_start)
                 }
+                TokenKind::Ident(name) if name == "device" || name == "link" => {
+                    let device = name == "device";
+                    self.bump();
+                    self.parse_system_requirement(entry_start, device)
+                }
                 TokenKind::Ident(name) if name == "must" => {
                     self.bump();
                     self.parse_requirement_must(entry_start)
@@ -646,7 +651,7 @@ impl Parser {
             TokenKind::RBrace | TokenKind::Eof | TokenKind::KwLayers
         ) && !matches!(
             self.peek_kind(),
-            TokenKind::Ident(name) if matches!(name.as_str(), "supply" | "ambient" | "size" | "must")
+            TokenKind::Ident(name) if matches!(name.as_str(), "supply" | "ambient" | "size" | "must" | "device" | "link")
         ) {
             self.bump();
         }
@@ -774,6 +779,57 @@ impl Parser {
             count,
             assumed,
             span: Span::new(entry_start, self.last_offset()),
+        })
+    }
+
+    fn parse_system_requirement(&mut self, start: u32, device: bool) -> Option<RequirementAst> {
+        let id = self.expect_string("E-SYNTH-PARSE-049", "expected system requirement ID")?;
+        let first =
+            self.expect_string("E-SYNTH-PARSE-049", "expected quoted kind or source pin")?;
+        let second = self.expect_string(
+            "E-SYNTH-PARSE-049",
+            "expected quoted part ID or destination pin",
+        )?;
+        let count = if device {
+            let count = match self.peek_kind() {
+                TokenKind::IntLit(n) if *n > 0 => u32::try_from(*n).ok(),
+                _ => None,
+            };
+            let Some(count) = count else {
+                self.requirement_error(
+                    "expected a positive device count",
+                    "a positive whole number",
+                );
+                return None;
+            };
+            self.bump();
+            count
+        } else {
+            0
+        };
+        let assumed = self.eat_assumed();
+        let span = Span::new(start, self.last_offset());
+        if id.trim().is_empty() || first.trim().is_empty() || second.trim().is_empty() {
+            self.requirement_error("system fields cannot be empty", "quoted non-empty strings");
+            return None;
+        }
+        Some(if device {
+            RequirementAst::Device {
+                id,
+                kind: first,
+                part: second,
+                count,
+                assumed,
+                span,
+            }
+        } else {
+            RequirementAst::Link {
+                id,
+                from: first,
+                to: second,
+                assumed,
+                span,
+            }
         })
     }
 

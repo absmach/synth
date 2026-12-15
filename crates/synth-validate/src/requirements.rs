@@ -44,6 +44,9 @@ pub struct Line {
 #[derive(Debug, Clone, Serialize)]
 pub struct Report {
     pub schema_version: &'static str,
+    /// Hashes bind evidence to the elaborated board and resolved registry parts.
+    pub evidence_binding: EvidenceBinding,
+    pub system: Vec<SystemResult>,
     /// The board has a `requirements` block.
     pub stated: bool,
     /// The brief states a supply, an ambient and a size, with nothing
@@ -57,6 +60,52 @@ pub struct Report {
     pub met: usize,
     pub violated: usize,
     pub unverified: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct EvidenceBinding {
+    pub source_sha256: Option<String>,
+    pub graph_sha256: String,
+    pub registry_sha256: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SystemResult {
+    pub id: String,
+    pub version: u32,
+    pub status: &'static str,
+    pub evidence: Vec<String>,
+    pub source_span: synth_diagnostics::Span,
+}
+
+#[must_use]
+pub fn digest(bytes: &[u8]) -> String {
+    use sha2::Digest as _;
+    use std::fmt::Write as _;
+    sha2::Sha256::digest(bytes)
+        .iter()
+        .fold(String::new(), |mut out, b| {
+            write!(out, "{b:02x}").expect("write to string");
+            out
+        })
+}
+
+fn binding(board: &Board) -> EvidenceBinding {
+    let parts: Vec<_> = board
+        .components
+        .iter()
+        .map(|c| (&c.refdes, &c.part))
+        .collect();
+    EvidenceBinding {
+        source_sha256: None,
+        graph_sha256: digest(&serde_json::to_vec(board).expect("board serialization")),
+        registry_sha256: digest(&serde_json::to_vec(&parts).expect("part serialization")),
+    }
+}
+
+/// Attach the exact root source digest. Imported content is covered by the graph digest.
+pub fn bind_source(report: &mut Report, source: &str) {
+    report.evidence_binding.source_sha256 = Some(digest(source.as_bytes()));
 }
 
 /// The requirements report for `board`. `exported` is the width and height
@@ -75,20 +124,7 @@ pub fn assess(
     exported: Option<(Length, Length)>,
 ) -> (Report, Vec<Diagnostic>) {
     let Some(requirements) = board.requirements.as_ref() else {
-        return (
-            Report {
-                schema_version: REPORT_SCHEMA,
-                stated: false,
-                complete: false,
-                missing: ["supply", "ambient"].map(String::from).to_vec(),
-                assumed: Vec::new(),
-                lines: Vec::new(),
-                met: 0,
-                violated: 0,
-                unverified: 0,
-            },
-            Vec::new(),
-        );
+        return unstated(board);
     };
     let mut diagnostics = Vec::new();
     let mut lines = Vec::new();
@@ -156,6 +192,8 @@ pub fn assess(
         });
     }
 
+    let system = assess_system(board, requirements, file, &mut lines, &mut diagnostics);
+
     let count = |status| lines.iter().filter(|l| l.status == status).count();
     let missing: Vec<String> = requirements
         .missing()
@@ -165,6 +203,8 @@ pub fn assess(
     let assumed = requirements.assumed();
     let report = Report {
         schema_version: REPORT_SCHEMA,
+        evidence_binding: binding(board),
+        system,
         stated: true,
         complete: missing.is_empty() && assumed.is_empty(),
         met: count(Status::Met),
@@ -175,6 +215,163 @@ pub fn assess(
         lines,
     };
     (report, diagnostics)
+}
+
+fn unstated(board: &Board) -> (Report, Vec<Diagnostic>) {
+    (
+        Report {
+            schema_version: REPORT_SCHEMA,
+            evidence_binding: binding(board),
+            system: Vec::new(),
+            stated: false,
+            complete: false,
+            missing: ["supply", "ambient"].map(String::from).to_vec(),
+            assumed: Vec::new(),
+            lines: Vec::new(),
+            met: 0,
+            violated: 0,
+            unverified: 0,
+        },
+        Vec::new(),
+    )
+}
+
+fn assess_system(
+    board: &Board,
+    requirements: &Requirements,
+    file: &str,
+    lines: &mut Vec<Line>,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> Vec<SystemResult> {
+    let system = requirements
+        .system
+        .iter()
+        .map(|req| {
+            use synth_ir::requirements::SystemPredicate;
+            let (status, evidence) = match &req.predicate {
+                _ if req.version != 1 => {
+                    ("unsupported", vec!["unsupported predicate version".into()])
+                }
+                SystemPredicate::Device { kind, parts, count } => {
+                    let matches: Vec<_> = board
+                        .components
+                        .iter()
+                        .filter(|c| {
+                            !c.dnp
+                                && c.kind == *kind
+                                && c.part
+                                    .as_ref()
+                                    .is_some_and(|p| parts.contains(&p.id.0) && p.kind == *kind)
+                        })
+                        .map(|c| c.refdes.clone())
+                        .collect();
+                    let unresolved = board
+                        .components
+                        .iter()
+                        .any(|c| !c.dnp && c.kind == *kind && c.part.is_none());
+                    let status = if matches.len() >= *count as usize && *count > 0 {
+                        "satisfied"
+                    } else if unresolved {
+                        "unknown"
+                    } else {
+                        "violated"
+                    };
+                    (
+                        status,
+                        if matches.is_empty() {
+                            vec![format!(
+                                "missing capability: {kind} / {}",
+                                parts.join(" | ")
+                            )]
+                        } else {
+                            matches
+                        },
+                    )
+                }
+                SystemPredicate::Link { from, to } => {
+                    let endpoint =
+                        |name: &str| -> Option<(synth_ir::ComponentId, synth_ir::PinId)> {
+                            let (reference, pin) = name.split_once('.')?;
+                            let c = board
+                                .components
+                                .iter()
+                                .find(|c| c.refdes == reference && !c.dnp)?;
+                            let (pin_id, _) = c.find_pin(pin)?;
+                            Some((c.id, pin_id))
+                        };
+                    match (endpoint(from), endpoint(to)) {
+                        (Some(a), Some(b)) if a != b => {
+                            let net = board.nets.iter().find(|n| {
+                                let has = |p: (synth_ir::ComponentId, synth_ir::PinId)| {
+                                    n.endpoints.iter().any(|e| (e.component, e.pin) == p)
+                                };
+                                has(a) && has(b)
+                            });
+                            match net {
+                                Some(n) => {
+                                    ("satisfied", vec![format!("{from} -> {} -> {to}", n.name)])
+                                }
+                                None => (
+                                    "violated",
+                                    vec![format!("no shared net for {from} and {to}")],
+                                ),
+                            }
+                        }
+                        _ => (
+                            "unknown",
+                            vec![format!("missing or invalid endpoint: {from} or {to}")],
+                        ),
+                    }
+                }
+            };
+            SystemResult {
+                id: req.id.clone(),
+                version: req.version,
+                status,
+                evidence,
+                source_span: req.source_span,
+            }
+        })
+        .collect::<Vec<_>>();
+
+    append_system_lines(requirements, &system, file, lines, diagnostics);
+    system
+}
+
+fn append_system_lines(
+    requirements: &Requirements,
+    system: &[SystemResult],
+    file: &str,
+    lines: &mut Vec<Line>,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    for (req, result) in requirements.system.iter().zip(system) {
+        let status = match result.status {
+            "satisfied" => Status::Met,
+            "violated" => Status::Violated,
+            _ => Status::Unverified,
+        };
+        if status != Status::Met {
+            diagnostics.push(
+                DiagnosticBuilder::new(
+                    "E-SYNTH-REQ-008",
+                    Severity::Error,
+                    format!("system requirement {} is {}", req.id, result.status),
+                )
+                .location(Location::from_span(file.to_string(), req.source_span))
+                .found(result.evidence.join("; "))
+                .expected("a satisfied system requirement")
+                .explanation_url("synth.docs/diagnostics/E-SYNTH-REQ-008")
+                .build(),
+            );
+        }
+        lines.push(Line {
+            requirement: format!("system {}", req.id),
+            status,
+            assumed: req.assumed,
+            evidence: result.evidence.clone(),
+        });
+    }
 }
 
 /// Every fitted part must be rated for the whole ambient range.
