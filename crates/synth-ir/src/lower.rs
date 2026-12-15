@@ -2178,7 +2178,12 @@ impl<'a> LowerCtx<'a> {
                         source_span: *span,
                         predicate: crate::requirements::SystemPredicate::Device {
                             kind: kind.clone(),
-                            parts: part.split('|').map(str::trim).map(String::from).collect(),
+                            parts: part
+                                .split('|')
+                                .map(str::trim)
+                                .filter(|p| !p.is_empty())
+                                .map(String::from)
+                                .collect(),
                             count: *count,
                         },
                     });

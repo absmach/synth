@@ -98,5 +98,7 @@ The CLI JSON report and MCP validation response include system results and
 SHA-256 bindings for the root source, serialized elaborated board and resolved
 registry parts. Recompute after changes. A satisfied link establishes logical
 connectivity only. It does not prove physical routing or signal integrity.
-Missing parts or pins are unknown, failed checks are violated, and unsupported
-predicate versions cannot pass. Legacy `must` text remains unverified.
+A required part that is not fitted, or a link whose pins share no net, is
+violated. A named pin that does not exist, or a fitted part that did not
+resolve, is unknown. Unsupported predicate versions cannot pass. Legacy `must`
+text remains unverified.

@@ -156,7 +156,15 @@ fn system_requirements_follow_real_components_and_nets() {
     );
     let (bad, code) = report(&dir, &wrong, &[]);
     assert_eq!(code, Some(1), "{bad}");
-    assert_ne!(bad["system"][0]["status"], "satisfied");
+    assert_eq!(bad["system"][0]["status"], "violated", "{bad}");
+    assert!(
+        bad["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["code"] == "E-SYNTH-REQ-008"),
+        "{bad}"
+    );
     let duplicate = source.replace("link \"signal\"", "link \"resistors\"");
     let (bad, code) = report(&dir, &duplicate, &[]);
     assert_eq!(code, Some(1), "{bad}");

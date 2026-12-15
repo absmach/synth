@@ -265,14 +265,10 @@ fn assess_system(
                         })
                         .map(|c| c.refdes.clone())
                         .collect();
-                    let known = board.components.iter().any(|c| {
-                        c.part
-                            .as_ref()
-                            .is_some_and(|p| parts.contains(&p.id.0) && p.kind == *kind)
-                    });
+                    let unresolved = board.components.iter().any(|c| !c.dnp && c.part.is_none());
                     let status = if matches.len() >= *count as usize && *count > 0 {
                         "satisfied"
-                    } else if !known {
+                    } else if unresolved {
                         "unknown"
                     } else {
                         "violated"
@@ -355,13 +351,14 @@ fn append_system_lines(
         if status != Status::Met {
             diagnostics.push(
                 DiagnosticBuilder::new(
-                    "E-SYNTH-REQ-004",
+                    "E-SYNTH-REQ-008",
                     Severity::Error,
                     format!("system requirement {} is {}", req.id, result.status),
                 )
                 .location(Location::from_span(file.to_string(), req.source_span))
                 .found(result.evidence.join("; "))
                 .expected("a satisfied system requirement")
+                .explanation_url("synth.docs/diagnostics/E-SYNTH-REQ-008")
                 .build(),
             );
         }
