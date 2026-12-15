@@ -433,47 +433,65 @@ pub fn check_diff_pair_skew(board: &Board, routing: &Routing) -> Vec<Violation> 
     violations
 }
 
-/// The strongest coupled run between one pair of nets:
-/// `(overlap_nm, edge_gap_nm, segment_a, segment_b, layer)`.
-type CoupledRun = (i64, i64, Segment, Segment, Layer);
+/// The common interval projected onto the first net in the ordered pair.
+struct CoupledRun {
+    overlap_nm: i64,
+    gap_nm: i64,
+    start: Point,
+    end: Point,
+    layer: Layer,
+}
 
 fn min_max(a: i64, b: i64) -> (i64, i64) {
     if a <= b { (a, b) } else { (b, a) }
 }
 
-/// Edge (crosstalk) coupling between two axis-aligned segments that run
-/// parallel, or `None` if they are not parallel, not close enough to couple,
-/// or do not overlap. Returns `(edge_gap_nm, overlap_nm)`.
-///
-/// Traces the maze router emits are Manhattan, so the parallel test is done on
-/// the axis-aligned cases; two perpendicular traces are handled by the
-/// clearance rule, not here.
-fn parallel_run(a: &Segment, b: &Segment, coupling_nm: i64) -> Option<(i64, i64)> {
+/// Clip parallel, axis-aligned segments to the interval used by the
+/// coupling test. Order the witness along the positive axis so reversing
+/// a segment or changing the input order leaves the marker in place.
+fn parallel_run(a: &Segment, b: &Segment, coupling_nm: i64) -> Option<CoupledRun> {
     if a.layer != b.layer {
         return None;
     }
-    let both_horizontal = a.start.y_nm == a.end.y_nm && b.start.y_nm == b.end.y_nm;
-    let both_vertical = a.start.x_nm == a.end.x_nm && b.start.x_nm == b.end.x_nm;
-    let (gap, overlap) = if both_horizontal {
-        let gap = (a.start.y_nm - b.start.y_nm).abs() - i64::midpoint(a.width_nm, b.width_nm);
-        let (a_lo, a_hi) = min_max(a.start.x_nm, a.end.x_nm);
-        let (b_lo, b_hi) = min_max(b.start.x_nm, b.end.x_nm);
-        (gap, a_hi.min(b_hi) - a_lo.max(b_lo))
-    } else if both_vertical {
-        let gap = (a.start.x_nm - b.start.x_nm).abs() - i64::midpoint(a.width_nm, b.width_nm);
-        let (a_lo, a_hi) = min_max(a.start.y_nm, a.end.y_nm);
-        let (b_lo, b_hi) = min_max(b.start.y_nm, b.end.y_nm);
-        (gap, a_hi.min(b_hi) - a_lo.max(b_lo))
-    } else {
+    let horizontal = a.start.y_nm == a.end.y_nm && b.start.y_nm == b.end.y_nm;
+    let vertical = a.start.x_nm == a.end.x_nm && b.start.x_nm == b.end.x_nm;
+    if !horizontal && !vertical {
         return None;
+    }
+    let along = |p: Point| if horizontal { p.x_nm } else { p.y_nm };
+    let across = |p: Point| if horizontal { p.y_nm } else { p.x_nm };
+    let gap_nm = (across(a.start) - across(b.start)).abs() - i64::midpoint(a.width_nm, b.width_nm);
+    if !(0..=coupling_nm).contains(&gap_nm) {
+        return None;
+    }
+    let (a_lo, a_hi) = min_max(along(a.start), along(a.end));
+    let (b_lo, b_hi) = min_max(along(b.start), along(b.end));
+    let lo = a_lo.max(b_lo);
+    let hi = a_hi.min(b_hi);
+    if lo >= hi {
+        return None;
+    }
+    let axis = across(if a.net.0 <= b.net.0 { a.start } else { b.start });
+    let point = |v| {
+        if horizontal {
+            Point::new(v, axis)
+        } else {
+            Point::new(axis, v)
+        }
     };
-    (gap >= 0 && gap <= coupling_nm && overlap > 0).then_some((gap, overlap))
+    Some(CoupledRun {
+        overlap_nm: hi - lo,
+        gap_nm,
+        start: point(lo),
+        end: point(hi),
+        layer: a.layer,
+    })
 }
 
 /// Edge-coupling (crosstalk) check. Code: `W-SYNTH-DRC-013` — a **warning**.
 ///
-/// Two foreign nets whose traces run parallel on the same layer, closer than
-/// one dielectric height (`StackupProfile`), for more than the profile's
+/// Two foreign nets whose traces run parallel on the same layer, within
+/// one dielectric height (`StackupProfile`), for at least the profile's
 /// `crosstalk_run_multiple` dielectric heights are flagged as a coupling risk.
 /// The mutual inductance and capacitance of a long close run couple more energy
 /// than a short one, so run length gates the warning, and the multiple is a
@@ -501,10 +519,10 @@ pub fn check_edge_coupling(
             let Some(height_nm) = stackup.geometry(a.layer).map(|g| g.dielectric_height.0) else {
                 continue;
             };
-            let Some((gap, overlap)) = parallel_run(a, b, height_nm) else {
+            let Some(run) = parallel_run(a, b, height_nm) else {
                 continue;
             };
-            if overlap < run_multiple * height_nm {
+            if run.overlap_nm < run_multiple * height_nm {
                 continue;
             }
             let key = if a.net.0 <= b.net.0 {
@@ -512,33 +530,33 @@ pub fn check_edge_coupling(
             } else {
                 (b.net, a.net)
             };
-            let entry = worst.entry(key).or_insert((overlap, gap, *a, *b, a.layer));
-            if overlap > entry.0 {
-                *entry = (overlap, gap, *a, *b, a.layer);
+            if worst
+                .get(&key)
+                .is_none_or(|current| run.overlap_nm > current.overlap_nm)
+            {
+                worst.insert(key, run);
             }
         }
     }
     worst
         .into_iter()
-        .map(
-            |((first, second), (overlap, gap, a, _b, layer))| Violation {
-                code: "W-SYNTH-DRC-013".to_string(),
-                message: format!(
-                    "nets {} and {} run parallel for {:.1} mm on {} {:.3} mm apart, within a \
+        .map(|((first, second), run)| Violation {
+            code: "W-SYNTH-DRC-013".to_string(),
+            message: format!(
+                "nets {} and {} run parallel for {:.1} mm on {} {:.3} mm apart, within a \
                  dielectric height; risk of crosstalk",
-                    first.0,
-                    second.0,
-                    nm_to_mm(overlap),
-                    layer.name(),
-                    nm_to_mm(gap),
-                ),
-                witness: vec![a.start, a.end],
-                nets: vec![first, second],
-                components: Vec::new(),
-                pos_mm: Some((nm_to_mm(a.start.x_nm), nm_to_mm(a.start.y_nm))),
-                suggested_override: None,
-            },
-        )
+                first.0,
+                second.0,
+                nm_to_mm(run.overlap_nm),
+                run.layer.name(),
+                nm_to_mm(run.gap_nm),
+            ),
+            witness: vec![run.start, run.end],
+            nets: vec![first, second],
+            components: Vec::new(),
+            pos_mm: Some((nm_to_mm(run.start.x_nm), nm_to_mm(run.start.y_nm))),
+            suggested_override: None,
+        })
         .collect()
 }
 
