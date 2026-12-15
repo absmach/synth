@@ -144,6 +144,21 @@ impl MatingPlane {
         }
     }
 
+    /// Smallest signed outward move to the declared range, ignoring
+    /// offsets within the depth check's rounding tolerance.
+    fn depth_correction_nm(&self, outline: Rect) -> i64 {
+        let overhang = self.overhang_past(outline);
+        let (lo, hi) = self.overhang_nm;
+        let tolerance = synth_geometry::mm_to_nm(MIN_DEPTH_TOLERANCE_MM);
+        if overhang < lo - tolerance {
+            lo - overhang
+        } else if overhang > hi + tolerance {
+            hi - overhang
+        } else {
+            0
+        }
+    }
+
     /// Where the board edge must sit for the plane to overhang it by the
     /// middle of its allowed range, on the plane's axis.
     #[must_use]
@@ -242,13 +257,10 @@ pub fn connector_depth_issues(
             // edge it may sit: judge that, not the courtyard.
             let overhang = plane.overhang_past(outline);
             let (lo, hi) = plane.overhang_nm;
-            let move_out_nm = if overhang < lo - min_tol {
-                lo - overhang
-            } else if overhang > hi + min_tol {
-                hi - overhang
-            } else {
+            let move_out_nm = plane.depth_correction_nm(outline);
+            if move_out_nm == 0 {
                 continue;
-            };
+            }
             issues.push(ConnectorDepthIssue {
                 refdes: found.refdes,
                 edge: found.edge,
@@ -293,7 +305,8 @@ pub fn connector_depth_issues(
 const SEAT_TRAVEL_MM: f64 = 2.5;
 
 /// Slide each edge connector out to the overhang its drawing asks for
-/// (`mating_seat_mm`).
+/// (`mating_seat_mm`). Without a preferred seat, move a recessed
+/// connector only far enough to reach its allowed overhang range.
 ///
 /// The placement rules dock connectors by courtyard, which ends past the body
 /// front, so a receptacle that must overhang the edge ends up recessed and its
@@ -329,10 +342,13 @@ pub fn seat_connectors<S: std::hash::BuildHasher>(
             .part
             .as_ref()
             .and_then(|part| part.footprint_dimensions.as_ref()?.mating_seat_mm);
-        let (Some(seat), Some(plane)) = (seat, mating_plane(component, &seated)) else {
+        let Some(plane) = mating_plane(component, &seated) else {
             continue;
         };
-        let out = synth_geometry::mm_to_nm(seat) - plane.overhang_past(outline);
+        let out = seat.map_or_else(
+            || plane.depth_correction_nm(outline),
+            |seat| synth_geometry::mm_to_nm(seat) - plane.overhang_past(outline),
+        );
         if !(1..=travel).contains(&out) {
             continue;
         }
@@ -381,11 +397,7 @@ pub fn overhangs_as_declared(
     outline: Rect,
 ) -> Option<BoardEdge> {
     let plane = mating_plane(component, placement)?;
-    let slack = synth_geometry::mm_to_nm(MIN_DEPTH_TOLERANCE_MM);
-    let overhang = plane.overhang_past(outline);
-    (plane.overhang_nm.0 - slack..=plane.overhang_nm.1 + slack)
-        .contains(&overhang)
-        .then_some(plane.side)
+    (plane.depth_correction_nm(outline) == 0).then_some(plane.side)
 }
 
 /// An edge-mounted connector with the edge it opens through resolved.

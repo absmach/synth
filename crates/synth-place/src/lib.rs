@@ -13249,6 +13249,39 @@ mod tests {
         assert_eq!(placement.board_outline.max.y_nm, mm_to_nm(19.75 - 0.6));
     }
 
+    #[test]
+    fn seating_repairs_only_excess_recess_without_a_preferred_seat() {
+        let board = mechanical_board(
+            "mating_plane_offset_mm = 3.31\nmating_overhang_mm = [-0.5, 0.5]",
+            false,
+        );
+        let mut placement = mechanical_placement(&board);
+        // Plane at 19.75 mm, recessed 0.80 mm at the final edge.
+        placement.board_outline.max.y_nm = mm_to_nm(20.55);
+        let before = placement.clone();
+        let fixed = std::collections::HashSet::from([placement.components[0].id]);
+        floorplan::seat_connectors(&board, &mut placement, &fixed);
+        assert_eq!(placement, before);
+        let free = std::collections::HashSet::new();
+        floorplan::seat_connectors(&board, &mut placement, &free);
+        let mut expected = before;
+        expected.components[0].center.y_nm += mm_to_nm(0.30);
+        assert_eq!(placement, expected);
+        assert!(
+            floorplan::connector_depth_issues(
+                &board,
+                placement.board_outline,
+                &placement.components,
+            )
+            .is_empty()
+        );
+        // A final edge within the depth check's rounding tolerance is valid.
+        placement.board_outline.max.y_nm += mm_to_nm(0.04);
+        let legal = placement.clone();
+        floorplan::seat_connectors(&board, &mut placement, &free);
+        assert_eq!(placement, legal);
+    }
+
     const MID_MOUNT: &str =
         "mating_plane_offset_mm = 3.31\nmating_overhang_mm = [-0.5, 1.0]\nmating_seat_mm = 0.6";
 
