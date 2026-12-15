@@ -3,8 +3,10 @@
 //! Placement verifier.
 //!
 //! Validates `synth_place::Placement` against `synth_ir::Board`. The
-//! structural checks (bounds, overlap, keepout, pin-to-pad distance) are local
-//! and share no logic with `synth-place`. W-SYNTH-PLACE-003 is not independent
+//! structural checks (bounds, overlap, pin-to-pad distance) are local and
+//! share no logic with `synth-place`, except the keepout circles, which come from
+//! `synth_place::keepout_circles`, so the verdict agrees with the placer and
+//! the exporter. W-SYNTH-PLACE-003 is not independent
 //! of `synth-place`: the IC/capacitor pairing and each pair's limit come from
 //! `synth_place::fitness::support_pairs` (the cluster recogniser's bindings),
 //! so it agrees with the fitness support-distance reading, and a recogniser
@@ -14,15 +16,12 @@
 use synth_diagnostics::{Diagnostic, DiagnosticBuilder, Location, Severity};
 use synth_geometry::{Rect, mm_to_nm, nm_to_mm};
 use synth_ir::{Board, ComponentId};
-use synth_place::{ComponentPlacement, Placement};
+use synth_place::Placement;
 
 /// Independently validate a placement against the board constraints.
 #[allow(clippy::too_many_lines, clippy::similar_names)]
 pub fn validate_placement(board: &Board, placement: &Placement, file: &str) -> Vec<Diagnostic> {
     let mut diagnostics = Vec::new();
-
-    let placement_lookup: std::collections::HashMap<ComponentId, ComponentPlacement> =
-        placement.components.iter().map(|p| (p.id, *p)).collect();
 
     // Reconstruct courtyard Rects for all placed components
     let component_rects: Vec<(ComponentId, String, Rect)> = placement
@@ -132,44 +131,24 @@ pub fn validate_placement(board: &Board, placement: &Placement, file: &str) -> V
         }
     }
 
-    // 3. Keepout region check
-    for keepout in &board.keepouts {
+    // 3. Keepout region check. The circle comes from the placer, which reads
+    //    `at` and `anchor` with the exporter's precedence, so the verdict
+    //    agrees with the rule area on the fabricated board.
+    let circles = synth_place::keepout_circles(board, placement.board_outline, |id| {
+        component_rects
+            .iter()
+            .find(|(component, _, _)| *component == id)
+            .map(|(_, _, rect)| *rect)
+    });
+    for circle in &circles {
+        let keepout = &board.keepouts[circle.keepout];
         let radius_mm = keepout.radius.map_or(0.0, synth_ir::Length::to_mm);
-        let keepout_radius_nm = mm_to_nm(radius_mm);
-        if keepout_radius_nm <= 0 {
-            continue;
-        }
-
-        // Find component anchoring this keepout (e.g., keepout "antenna" -> component ANT1 of kind "antenna")
-        let anchor_component = board.components.iter().find(|c| {
-            c.refdes.to_lowercase() == keepout.name.to_lowercase()
-                || c.kind.to_lowercase() == keepout.name.to_lowercase()
-                || c.refdes
-                    .to_lowercase()
-                    .starts_with(&keepout.name.to_lowercase())
-        });
-
-        let keepout_center = if let Some(anchor) = anchor_component {
-            placement_lookup.get(&anchor.id).map(|p| p.center)
-        } else {
-            None
-        };
-
-        let (kx_nm, ky_nm) = keepout_center.map_or_else(
-            || {
-                (
-                    placement.board_outline.max.x_nm / 2,
-                    placement.board_outline.max.y_nm / 2,
-                )
-            },
-            |p| (p.x_nm, p.y_nm),
-        );
+        let (kx_nm, ky_nm) = (circle.center.x_nm, circle.center.y_nm);
+        let keepout_radius_nm = circle.radius_nm;
 
         for (comp_id, refdes, r) in &component_rects {
-            if let Some(anchor) = anchor_component
-                && *comp_id == anchor.id
-            {
-                continue; // Anchor component itself is allowed in its keepout
+            if circle.anchor == Some(*comp_id) {
+                continue; // The anchor component itself is allowed in its keepout
             }
 
             let center_x = i64::midpoint(r.min.x_nm, r.max.x_nm);

@@ -537,9 +537,18 @@ pub fn build_pcb_with(
             Point::new(mm_to_nm(x.to_mm()), mm_to_nm(y.to_mm()))
         } else {
             let wanted = keepout.anchor.as_deref().unwrap_or(keepout.name.as_str());
+            // Same rule as `synth_place::keepout_anchor`: exact refdes or
+            // kind, and, for an unanchored keepout only, the start of a
+            // refdes (`keepout ant` rings `ANT1`).
             let found = board.components.iter().find(|component| {
                 component.refdes.eq_ignore_ascii_case(wanted)
                     || component.kind.eq_ignore_ascii_case(wanted)
+                    || (keepout.anchor.is_none()
+                        && !wanted.is_empty()
+                        && component
+                            .refdes
+                            .to_lowercase()
+                            .starts_with(&wanted.to_lowercase()))
             });
             let placed = found.and_then(|component| placements_by_id.get(&component.id));
             match placed {

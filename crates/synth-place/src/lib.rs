@@ -5872,17 +5872,10 @@ fn place_with_outline_impl<S: ::std::hash::BuildHasher>(
     // (Antennas) want priority placement so peripheral components don't block
     // central slots or enter keepout radii.
     let is_keepout_anchor = |id: ComponentId| -> bool {
-        let Some(comp) = board.component(id) else {
-            return false;
-        };
-        board.keepouts.iter().any(|k| {
-            comp.refdes.to_lowercase() == k.name.to_lowercase()
-                || comp.kind.to_lowercase() == k.name.to_lowercase()
-                || comp
-                    .refdes
-                    .to_lowercase()
-                    .starts_with(&k.name.to_lowercase())
-        })
+        board
+            .keepouts
+            .iter()
+            .any(|keepout| keepout_anchor(board, keepout) == Some(id))
     };
 
     let is_macro = |id: ComponentId| -> bool {
@@ -7438,65 +7431,106 @@ fn enforce_edge_copper_clearance(
     }
 }
 
-/// Resolve the keepout circles that apply to component `id`, in board
-/// coordinates.
+/// One declared keepout resolved to a board-space circle.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeepoutCircle {
+    /// Index into `board.keepouts`, for the declaration's name and radius.
+    pub keepout: usize,
+    /// The component whose placed centre anchors the zone. It is exempt from
+    /// its own zone; `None` for an explicit `at` coordinate.
+    pub anchor: Option<ComponentId>,
+    pub center: Point,
+    pub radius_nm: i64,
+}
+
+/// The component whose placed centre anchors `keepout`.
 ///
-/// `lookup` resolves an already-placed component's courtyard rect; callers
-/// differ in how they track placements, so this is a closure rather than a
-/// concrete slice type. A missing rect means "not placed yet", which falls back
-/// to the board centre — the same fallback used when no anchor matches. A
-/// keepout anchored to `id` itself does not apply to it.
-fn keepout_circles(
-    id: ComponentId,
+/// Precedence is the exporter's: an explicit `at` coordinate needs no
+/// component, an `anchor "REFDES"` must name one exactly, and without either
+/// the keepout's own name matches a refdes, a kind, or the start of a refdes
+/// (so `keepout ant` rings `ANT1`).
+fn keepout_anchor(board: &Board, keepout: &synth_ir::Keepout) -> Option<ComponentId> {
+    if keepout.at.is_some() {
+        return None;
+    }
+    let wanted = keepout
+        .anchor
+        .as_deref()
+        .unwrap_or(keepout.name.as_str())
+        .to_lowercase();
+    if wanted.is_empty() {
+        return None;
+    }
+    board
+        .components
+        .iter()
+        .find(|component| {
+            component.refdes.to_lowercase() == wanted
+                || component.kind.to_lowercase() == wanted
+                || (keepout.anchor.is_none()
+                    && component.refdes.to_lowercase().starts_with(&wanted))
+        })
+        .map(|component| component.id)
+}
+
+/// Resolve every keepout to the circle the exporter writes.
+///
+/// The centre is the explicit `at` coordinate, else the placed centre of the
+/// component the keepout names, else the board centre. `lookup` resolves an
+/// already-placed component's courtyard rect; callers differ in how they track
+/// placements, so this is a closure rather than a concrete slice type. A
+/// missing rect means "not placed yet", which falls back to the board centre.
+pub fn keepout_circles(
     board: &Board,
     board_outline: Rect,
     lookup: impl Fn(ComponentId) -> Option<Rect>,
-) -> Vec<(Point, i64)> {
+) -> Vec<KeepoutCircle> {
     let mut circles = Vec::new();
-    for keepout in &board.keepouts {
+    for (index, keepout) in board.keepouts.iter().enumerate() {
         let radius_mm = keepout.radius.map_or(0.0, synth_ir::Length::to_mm);
         let keepout_radius_nm = mm_to_nm(radius_mm);
         if keepout_radius_nm <= 0 {
             continue;
         }
 
-        let anchor = board.components.iter().find(|c| {
-            c.refdes.to_lowercase() == keepout.name.to_lowercase()
-                || c.kind.to_lowercase() == keepout.name.to_lowercase()
-                || c.refdes
-                    .to_lowercase()
-                    .starts_with(&keepout.name.to_lowercase())
-        });
-
-        let keepout_center = if let Some(anchor) = anchor {
-            if anchor.id == id {
-                continue;
-            }
-            lookup(anchor.id)
-                .map(|r| {
-                    Point::new(
-                        i64::midpoint(r.min.x_nm, r.max.x_nm),
-                        i64::midpoint(r.min.y_nm, r.max.y_nm),
-                    )
-                })
-                .or_else(|| {
-                    Some(Point::new(
-                        board_outline.max.x_nm / 2,
-                        board_outline.max.y_nm / 2,
-                    ))
-                })
+        let anchor = keepout_anchor(board, keepout);
+        let keepout_center = if let Some((x, y)) = keepout.at {
+            Point::new(mm_to_nm(x.to_mm()), mm_to_nm(y.to_mm()))
         } else {
-            Some(Point::new(
-                board_outline.max.x_nm / 2,
-                board_outline.max.y_nm / 2,
-            ))
+            anchor.and_then(&lookup).map_or_else(
+                || Point::new(board_outline.max.x_nm / 2, board_outline.max.y_nm / 2),
+                |rect| {
+                    Point::new(
+                        i64::midpoint(rect.min.x_nm, rect.max.x_nm),
+                        i64::midpoint(rect.min.y_nm, rect.max.y_nm),
+                    )
+                },
+            )
         };
 
-        if let Some(center) = keepout_center {
-            circles.push((center, keepout_radius_nm));
-        }
+        circles.push(KeepoutCircle {
+            keepout: index,
+            anchor,
+            center: keepout_center,
+            radius_nm: keepout_radius_nm,
+        });
     }
     circles
+}
+
+/// Resolve the keepout circles that apply to component `id`; a keepout
+/// anchored to `id` itself does not apply to it.
+fn keepout_circles_for(
+    id: ComponentId,
+    board: &Board,
+    board_outline: Rect,
+    lookup: impl Fn(ComponentId) -> Option<Rect>,
+) -> Vec<(Point, i64)> {
+    keepout_circles(board, board_outline, lookup)
+        .into_iter()
+        .filter(|circle| circle.anchor != Some(id))
+        .map(|circle| (circle.center, circle.radius_nm))
+        .collect()
 }
 
 /// True when `candidate` falls inside any keepout circle.
@@ -7511,7 +7545,7 @@ pub(crate) fn intersects_keepout(
         i64::midpoint(candidate.min.x_nm, candidate.max.x_nm),
         i64::midpoint(candidate.min.y_nm, candidate.max.y_nm),
     );
-    keepout_circles(id, board, board_outline, lookup)
+    keepout_circles_for(id, board, board_outline, lookup)
         .into_iter()
         .any(|(center, radius)| {
             let dx = candidate_center.x_nm - center.x_nm;
@@ -7532,7 +7566,7 @@ pub(crate) fn overlaps_keepout(
     board_outline: Rect,
     lookup: impl Fn(ComponentId) -> Option<Rect>,
 ) -> bool {
-    keepout_circles(id, board, board_outline, lookup)
+    keepout_circles_for(id, board, board_outline, lookup)
         .into_iter()
         .any(|(center, radius)| {
             let nearest_x = center.x_nm.clamp(candidate.min.x_nm, candidate.max.x_nm);
@@ -12214,14 +12248,8 @@ fn repack_anchors(board: &Board) -> std::collections::HashSet<ComponentId> {
         }
     }
     for keepout in &board.keepouts {
-        let name = keepout.name.to_lowercase();
-        if name.is_empty() {
-            continue;
-        }
-        if let Some(anchor) = board.components.iter().find(|component| {
-            component.refdes.to_lowercase() == name || component.kind.to_lowercase() == name
-        }) {
-            anchors.insert(anchor.id);
+        if let Some(anchor) = keepout_anchor(board, keepout) {
+            anchors.insert(anchor);
         }
     }
     anchors

@@ -2397,6 +2397,54 @@ mod tests {
     }
 
     #[test]
+    fn an_unanchored_keepout_named_for_a_refdes_prefix_rings_that_component() {
+        // The placer and validator resolve `keepout u` to `U1` by refdes
+        // prefix; the exporter must write the zone in the same place.
+        let board = board_from(
+            r#"board "b" {
+                layers 2
+                component U1: connector "header_1x3"
+                keepout u { radius 5mm }
+            }"#,
+        );
+        let placement = synth_place::Placement {
+            board_outline: synth_geometry::Rect::from_center_half_extents(
+                synth_geometry::Point::new(0, 0),
+                synth_geometry::mm_to_nm(25.0),
+                synth_geometry::mm_to_nm(25.0),
+            ),
+            components: board
+                .components
+                .iter()
+                .map(|component| synth_place::ComponentPlacement {
+                    id: component.id,
+                    center: synth_geometry::Point::new(
+                        synth_geometry::mm_to_nm(12.0),
+                        synth_geometry::mm_to_nm(14.0),
+                    ),
+                    rotation: synth_geometry::Rotation::Zero,
+                    layer: synth_geometry::Layer::Top,
+                })
+                .collect(),
+        };
+        let text = pcb::build_pcb(
+            &board,
+            &placement,
+            &synth_pcb::Routing::default(),
+            &uuid::Uuid::nil(),
+            &std::collections::HashMap::new(),
+            &[],
+            &[],
+        )
+        .expect("plane fanout")
+        .to_string_pretty();
+        assert!(
+            text.contains("(xy 17 14)"),
+            "the keepout must sit on U1 at 12,14: {text}"
+        );
+    }
+
+    #[test]
     fn a_corridor_keepout_exports_a_named_rule_area_not_a_blanket_keepout() {
         // `(tracks not_allowed)` would forbid the corridor's own lanes, so
         // a keepout that declares `allow` nets is emitted with every

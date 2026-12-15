@@ -109,6 +109,114 @@ fn a_courtyard_reaching_into_a_keepout_is_reported() {
     );
 }
 
+/// BUG-021: the zone is where the declaration says it is, so a courtyard
+/// inside `at` must be reported.
+#[test]
+fn an_explicit_at_keepout_is_validated_where_it_is_declared() {
+    use synth_geometry::{Layer, Point, Rect, Rotation, mm_to_nm};
+    use synth_place::{ComponentPlacement, Placement};
+
+    let file = "keepout.synth".to_string();
+    let parse = synth_parser::parse(
+        r#"board "at" { layers 2
+            component R1: resistor "r_generic_0603" value "10k"
+            component R2: resistor "r_generic_0603" value "10k"
+            keepout z { radius 3mm at 10mm 10mm }
+        }"#,
+        file.clone(),
+    );
+    let registry = synth_registry::load_dir(&workspace_root().join("registry").join("parts"))
+        .expect("registry loads");
+    let board = synth_ir::lower(parse.ast.as_ref().expect("parse ok"), &registry, &file)
+        .board
+        .expect("board lowered");
+    let placed = |refdes: &str, x_mm: f64, y_mm: f64| ComponentPlacement {
+        id: board
+            .components
+            .iter()
+            .find(|component| component.refdes == refdes)
+            .expect("component")
+            .id,
+        center: Point::new(mm_to_nm(x_mm), mm_to_nm(y_mm)),
+        rotation: Rotation::Zero,
+        layer: Layer::Top,
+    };
+    let placement = Placement {
+        board_outline: Rect::new(Point::new(0, 0), Point::new(mm_to_nm(40.0), mm_to_nm(30.0))),
+        components: vec![placed("R1", 10.0, 10.0), placed("R2", 20.0, 20.0)],
+    };
+
+    let diagnostics = synth_validate::validate_placement(&board, &placement, &file);
+    let hits: Vec<_> = diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.code == "E-SYNTH-PLACE-004")
+        .collect();
+    assert_eq!(hits.len(), 1, "only R1 is inside the zone: {diagnostics:?}");
+    assert!(
+        hits[0].title.contains("R1"),
+        "the diagnostic must name R1: {:?}",
+        hits[0]
+    );
+}
+
+/// BUG-021: `anchor "U2"` puts the circle on U2. A part there is reported and
+/// a part at the old board-centre fallback is not.
+#[test]
+fn an_anchored_keepout_is_validated_at_its_anchor() {
+    use synth_geometry::{Layer, Point, Rect, Rotation, mm_to_nm};
+    use synth_place::{ComponentPlacement, Placement};
+
+    let file = "keepout.synth".to_string();
+    let parse = synth_parser::parse(
+        r#"board "anchor" { layers 2
+            component U1: mcu "rp2350"
+            component U2: connector "header_1x4"
+            component R1: resistor "r_generic_0603" value "10k"
+            keepout z { radius 8mm anchor "U2" }
+        }"#,
+        file.clone(),
+    );
+    let registry = synth_registry::load_dir(&workspace_root().join("registry").join("parts"))
+        .expect("registry loads");
+    let board = synth_ir::lower(parse.ast.as_ref().expect("parse ok"), &registry, &file)
+        .board
+        .expect("board lowered");
+    let placed = |refdes: &str, x_mm: f64, y_mm: f64| ComponentPlacement {
+        id: board
+            .components
+            .iter()
+            .find(|component| component.refdes == refdes)
+            .expect("component")
+            .id,
+        center: Point::new(mm_to_nm(x_mm), mm_to_nm(y_mm)),
+        rotation: Rotation::Zero,
+        layer: Layer::Top,
+    };
+    // U2 anchors the zone at (20, 15); U1 seven mm away reaches into its
+    // courtyard. R1 sits on (30, 15), the board centre, which is not the
+    // anchor and must stay clean.
+    let placement = Placement {
+        board_outline: Rect::new(Point::new(0, 0), Point::new(mm_to_nm(60.0), mm_to_nm(30.0))),
+        components: vec![
+            placed("U1", 25.0, 10.0),
+            placed("U2", 20.0, 15.0),
+            placed("R1", 30.0, 15.0),
+        ],
+    };
+
+    let diagnostics = synth_validate::validate_placement(&board, &placement, &file);
+    let hits: Vec<_> = diagnostics
+        .iter()
+        .filter(|diagnostic| diagnostic.code == "E-SYNTH-PLACE-004")
+        .collect();
+    assert_eq!(hits.len(), 1, "only U1 is inside the zone: {diagnostics:?}");
+    assert!(
+        hits[0].title.contains("U1"),
+        "the diagnostic must name U1, not the board centre: {:?}",
+        hits[0]
+    );
+}
+
 /// The decoupling warning uses the fitness pad-to-pad limit (3 mm), not the
 /// old 15 mm centre-to-centre default: a capacitor 8 mm away must warn.
 #[test]
