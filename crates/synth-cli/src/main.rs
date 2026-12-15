@@ -4789,7 +4789,8 @@ fn requirements(
         }
         return Ok(1);
     };
-    let (report, findings) = synth_validate::requirements::assess(&board, &file, exported);
+    let (mut report, findings) = synth_validate::requirements::assess(&board, &file, exported);
+    synth_validate::requirements::bind_source(&mut report, &source);
     if json {
         let mut out = serde_json::to_value(&report)?;
         out["status"] = serde_json::json!("ok");
@@ -4828,7 +4829,11 @@ fn requirements(
             println!("brief: incomplete ({})", gaps.join("; "));
         }
     }
-    Ok(u8::from(report.violated > 0))
+    Ok(u8::from(
+        report.violated > 0
+            || report.system.iter().any(|r| r.status != "satisfied")
+            || diagnostics.iter().any(|d| d.severity.is_blocking()),
+    ))
 }
 
 fn read_source(input: &Path) -> anyhow::Result<(String, String)> {

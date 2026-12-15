@@ -12,6 +12,7 @@ description = "ERC engine for the Synth EDA compiler. Consumes the IR; emits mac
 workspace = true
 
 [dependencies]
+sha2 = { workspace = true }
 synth-diagnostics = { workspace = true }
 synth-geometry = { workspace = true }
 synth-knowledge = { workspace = true }

@@ -2643,6 +2643,7 @@ dependencies = [
  "insta",
  "serde",
  "serde_json",
+ "sha2",
  "synth-diagnostics",
  "synth-drc",
  "synth-geometry",

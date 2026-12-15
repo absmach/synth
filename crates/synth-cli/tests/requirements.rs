@@ -117,3 +117,99 @@ fn a_design_without_the_block_is_unstated() {
     assert_eq!(json["stated"], false, "{json}");
     assert_eq!(code, Some(0));
 }
+
+#[test]
+fn system_requirements_follow_real_components_and_nets() {
+    let dir = scratch("system");
+    let source = r#"board "system" {
+      layers 2
+      requirements {
+        device "resistors" "resistor" "r_generic_0603" 2
+        link "signal" "R1.p1" "R2.p1"
+        must "legacy claim"
+      }
+      component R1: resistor "r_generic_0603" value "10k"
+      component R2: resistor "r_generic_0603" value "10k"
+      connect R1.p1 -> R2.p1
+      connect R1.p2 -> R2.p2
+    }"#;
+    let (good, code) = report(&dir, source, &[]);
+    assert_eq!(code, Some(0), "{good}");
+    assert_eq!(good["system"][0]["status"], "satisfied");
+    assert_eq!(good["system"][1]["status"], "satisfied");
+    assert_eq!(status_of(&good, "must"), "unverified");
+    let disconnected = source.replace("connect R1.p1 -> R2.p1", "");
+    let (bad, code) = report(&dir, &disconnected, &[]);
+    assert_eq!(code, Some(1), "{bad}");
+    assert_eq!(bad["system"][1]["status"], "violated");
+    assert_ne!(
+        good["evidence_binding"]["graph_sha256"],
+        bad["evidence_binding"]["graph_sha256"]
+    );
+    assert_ne!(
+        good["evidence_binding"]["source_sha256"],
+        bad["evidence_binding"]["source_sha256"]
+    );
+    let wrong = source.replace(
+        "\"resistor\" \"r_generic_0603\"",
+        "\"mcu\" \"r_generic_0603\"",
+    );
+    let (bad, code) = report(&dir, &wrong, &[]);
+    assert_eq!(code, Some(1), "{bad}");
+    assert_ne!(bad["system"][0]["status"], "satisfied");
+    let duplicate = source.replace("link \"signal\"", "link \"resistors\"");
+    let (bad, code) = report(&dir, &duplicate, &[]);
+    assert_eq!(code, Some(1), "{bad}");
+    assert!(
+        bad["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["code"] == "E-SYNTH-REQ-002"
+                || d["title"].as_str().unwrap_or("").contains("duplicate")),
+        "{bad}"
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn exported_board_and_requirements_share_the_connected_design() {
+    let dir = scratch("export_system");
+    let source = r#"board "system" {
+      layers 2
+      requirements {
+        device "resistors" "resistor" "r_generic_0603" 2
+        link "signal" "R1.p1" "R2.p1"
+      }
+      component R1: resistor "r_generic_0603" value "10k"
+      component R2: resistor "r_generic_0603" value "10k"
+      connect R1.p1 -> R2.p1 as "SIGNAL"
+      connect R1.p2 -> R2.p2 as "RETURN"
+    }"#;
+    let input = dir.join("board.synth");
+    std::fs::write(&input, source).unwrap();
+    let out = dir.join("export");
+    // Routing may be unavailable. The exporter still writes explicitly
+    // untrusted artifacts for inspection in that case.
+    let output = registry_isolation::synth()
+        .arg("export-kicad")
+        .arg(&input)
+        .arg("--out")
+        .arg(&out)
+        .arg("--pcb-only")
+        .output()
+        .unwrap();
+    let pcb = std::fs::read_to_string(out.join("system.kicad_pcb"))
+        .unwrap_or_else(|e| panic!("{e}: {output:?}"));
+    assert!(pcb.contains("SIGNAL") && pcb.contains("RETURN"));
+    let (report, code) = report(&dir, source, &[]);
+    assert_eq!(code, Some(0), "{report}");
+    assert_eq!(report["system"][1]["status"], "satisfied");
+    assert!(
+        report["system"][1]["evidence"][0]
+            .as_str()
+            .unwrap()
+            .contains("SIGNAL")
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}

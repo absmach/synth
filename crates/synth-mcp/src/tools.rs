@@ -1834,6 +1834,11 @@ fn execute_validate(args: &Value, default_registry: Option<&Path>) -> Result<Val
         "error_count": diagnostics.iter().filter(|d| d.severity.is_blocking()).count(),
         "warning_count": diagnostics.iter().filter(|d| d.severity == synth_diagnostics::Severity::Warning).count()
     });
+    if let Some(board) = board_for_hash.as_ref() {
+        let mut report = synth_validate::requirements::report(board, file_name, None);
+        synth_validate::requirements::bind_source(&mut report, &source);
+        payload["requirements_report"] = serde_json::to_value(report).map_err(|e| e.to_string())?;
+    }
     let hash = design_hash_for(args, file_name, &source, board_for_hash.as_ref());
     attach_gates(&mut payload, gates, &hash);
     Ok(payload)

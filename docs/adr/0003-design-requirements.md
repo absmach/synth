@@ -83,3 +83,20 @@ assumed.
   stress per pin reads `supply`, and netlist proofs read `must`.
 - The registry has no temperature ranges yet, so every `ambient` starts
   unverified. Filling them is datasheet work, part by part.
+
+### Typed system requirements (v1)
+
+Inside the requirements block, `device "cpu" "processor" "part_a|part_b" 1`
+requires at least one fitted, resolved part of the specified kind and one of
+the explicitly allowed registry IDs. Separate alternatives with `|`. The
+allowlist is authored by the designer and does not establish electrical
+interchangeability. `link "data" "U1.pin" "J1.pin"` requires both named
+pins to share a net. IDs must be unique within the block. Both forms accept
+the trailing `assumed` marker.
+
+The CLI JSON report and MCP validation response include system results and
+SHA-256 bindings for the root source, serialized elaborated board and resolved
+registry parts. Recompute after changes. A satisfied link establishes logical
+connectivity only. It does not prove physical routing or signal integrity.
+Missing parts or pins are unknown, failed checks are violated, and unsupported
+predicate versions cannot pass. Legacy `must` text remains unverified.

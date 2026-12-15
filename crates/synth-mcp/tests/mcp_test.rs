@@ -1511,3 +1511,50 @@ fn test_mcp_instructions_forbid_guessed_outlines_and_span_fixing_hard_hints() {
         );
     }
 }
+
+#[test]
+fn system_requirement_evidence_is_bound_in_mcp_responses() {
+    let source = r#"board "system" {
+      layers 2
+      requirements {
+        device "resistors" "resistor" "r_generic_0603|r_generic_0805" 2
+        link "signal" "R1.p1" "R2.p1"
+      }
+      component R1: resistor "r_generic_0603" value "10k"
+      component R2: resistor "r_generic_0603" value "10k"
+      connect R1.p1 -> R2.p1
+      connect R1.p2 -> R2.p2
+    }"#;
+    let call = |source: &str| {
+        handle_jsonrpc_request(
+            json!({
+                "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                "params": {"name": "synth_validate", "arguments": {"source": source}}
+            }),
+            None,
+        )
+    };
+    let response = call(source);
+    let body: serde_json::Value =
+        serde_json::from_str(response["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        body["requirements_report"]["system"][0]["status"], "satisfied",
+        "{body}"
+    );
+    assert_eq!(
+        body["requirements_report"]["system"][1]["status"],
+        "satisfied"
+    );
+    let changed = call(&source.replace("connect R1.p1 -> R2.p1", ""));
+    let changed: serde_json::Value =
+        serde_json::from_str(changed["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(
+        changed["requirements_report"]["system"][1]["status"],
+        "violated"
+    );
+    assert_ne!(
+        body["requirements_report"]["evidence_binding"]["graph_sha256"],
+        changed["requirements_report"]["evidence_binding"]["graph_sha256"]
+    );
+    assert_eq!(changed["verdict"], "NOT_READY", "{changed}");
+}

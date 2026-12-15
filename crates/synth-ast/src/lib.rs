@@ -383,6 +383,24 @@ pub enum RequirementAst {
         assumed: bool,
         span: Span,
     },
+    /// A v1 device requirement with an explicit stable ID.
+    Device {
+        id: String,
+        #[serde(rename = "device_kind")]
+        kind: String,
+        part: String,
+        count: u32,
+        assumed: bool,
+        span: Span,
+    },
+    /// Direct electrical connectivity between two named pins.
+    Link {
+        id: String,
+        from: String,
+        to: String,
+        assumed: bool,
+        span: Span,
+    },
     /// `must "<text>"`: a requirement Synth cannot express as a number yet.
     Must {
         text: String,
@@ -400,6 +418,8 @@ impl RequirementAst {
             | Self::Size { span, .. }
             | Self::SizeFit { span, .. }
             | Self::Layers { span, .. }
+            | Self::Device { span, .. }
+            | Self::Link { span, .. }
             | Self::Must { span, .. } => *span,
         }
     }
