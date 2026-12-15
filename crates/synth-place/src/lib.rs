@@ -5850,6 +5850,22 @@ fn place_with_outline_impl<S: ::std::hash::BuildHasher>(
             board_outline.max.y_nm - margin_nm,
         ),
     );
+    // A canvas the perimeter margin leaves no room inside — the envelope a
+    // narrow board shrinks to can be — has no legal position for any part.
+    // Returning it keeps that shrink step a failed solve instead of an
+    // inverted usable rect reaching the solver's clamps (BUG-006).
+    if usable.is_empty() {
+        return Err(PlaceError::NoLegalPosition {
+            refdes: board
+                .components
+                .first()
+                .map_or_else(|| "board".to_string(), |component| component.refdes.clone()),
+            board_w_mm,
+            board_h_mm,
+            tried: 0,
+            retry_refdes: None,
+        });
+    }
 
     // Ordering: Keepout anchors first, then net-graph degree descending.
     // Highly-connected anchors (MCU, USB-C connector) and keepout anchors
