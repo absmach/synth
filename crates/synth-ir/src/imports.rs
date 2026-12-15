@@ -134,6 +134,11 @@ pub struct ResolveResult {
     /// Every diagnostic emitted during resolution, anchored to the
     /// `import "..."` source span that triggered it.
     pub diagnostics: Vec<Diagnostic>,
+    /// Top-level statements contributed by imported files, with the file
+    /// they were parsed from. Their spans are byte offsets into that file,
+    /// not the root, so a consumer that rewrites source must not apply them
+    /// to the root (see `synth_diagnostics::Patch`).
+    pub imported_spans: Vec<(String, Span)>,
 }
 
 /// Recursively resolve every import in `program` using `loader`,
@@ -151,6 +156,7 @@ pub struct ResolveResult {
 /// (typically the path the user passed to `synth validate`).
 pub fn resolve(program: &ProgramAst, loader: &dyn ImportLoader, file: &str) -> ResolveResult {
     let mut diagnostics = Vec::new();
+    let mut imported_spans = Vec::new();
     let mut active = HashSet::new();
     let mut emitted: HashSet<String> = HashSet::new();
     let resolved_program = resolve_inner(
@@ -161,13 +167,16 @@ pub fn resolve(program: &ProgramAst, loader: &dyn ImportLoader, file: &str) -> R
         &mut active,
         &mut emitted,
         &mut diagnostics,
+        &mut imported_spans,
     );
     ResolveResult {
         program: resolved_program,
         diagnostics,
+        imported_spans,
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn resolve_inner(
     program: &ProgramAst,
     loader: &dyn ImportLoader,
@@ -176,14 +185,31 @@ fn resolve_inner(
     active: &mut HashSet<String>,
     emitted: &mut HashSet<String>,
     diagnostics: &mut Vec<Diagnostic>,
+    imported_spans: &mut Vec<(String, Span)>,
 ) -> ProgramAst {
     let mut imported_statements: Vec<synth_ast::StatementAst> = Vec::new();
 
     for import in &program.imports {
-        if let Some(stmts) =
-            load_one_import(import, loader, file, depth, active, emitted, diagnostics)
-        {
+        if let Some(stmts) = load_one_import(
+            import,
+            loader,
+            file,
+            depth,
+            active,
+            emitted,
+            diagnostics,
+            imported_spans,
+        ) {
             imported_statements.extend(stmts);
+        }
+    }
+
+    // This file's own statements carry offsets into this file. The root's
+    // are indexed by the root id; record the rest so a rewriter can tell
+    // whose bytes a merged span means.
+    if depth > 0 {
+        for statement in &program.board.statements {
+            imported_spans.push((file.to_string(), statement.span()));
         }
     }
 
@@ -212,6 +238,7 @@ fn load_one_import(
     active: &mut HashSet<String>,
     emitted: &mut HashSet<String>,
     diagnostics: &mut Vec<Diagnostic>,
+    imported_spans: &mut Vec<(String, Span)>,
 ) -> Option<Vec<synth_ast::StatementAst>> {
     let path = import.path.clone();
 
@@ -330,6 +357,7 @@ fn load_one_import(
         active,
         emitted,
         diagnostics,
+        imported_spans,
     );
     active.remove(&path);
     emitted.insert(path.clone());
