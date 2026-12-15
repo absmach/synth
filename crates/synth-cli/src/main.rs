@@ -6786,6 +6786,21 @@ fn part_resolve_footprint(
     Ok(u8::from(unresolvable != 0))
 }
 
+/// Delete `release.json` and `evidence.json` from `out_dir`, so a reader of the
+/// directory cannot see a clean release left by an earlier run.
+fn withdraw_release_record(out_dir: &Path) {
+    for name in [
+        release::MANIFEST_FILENAME,
+        synth_mcp::evidence::EVIDENCE_FILE,
+    ] {
+        if let Err(e) = std::fs::remove_file(out_dir.join(name))
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            warn!("could not remove stale {name}: {e}");
+        }
+    }
+}
+
 // strict_registry/validate_erc/force/allow_unverified_parts/repair_footprints
 // are independent, non-exclusive CLI toggles (`--strict-registry`,
 // `--validate-erc`, `--force`, `--allow-unverified-parts`,
@@ -6863,6 +6878,12 @@ fn export_kicad(
              again without --allow-incomplete to produce the manufacturing package."
         );
     }
+
+    // An earlier run's release record must not outlive this one. A successful
+    // export writes both files again at the end; any refusal or failure on the
+    // way (parse error, missing registry, a design that drops parts) leaves
+    // the directory without a READY verdict for a package it no longer matches.
+    withdraw_release_record(out_dir);
 
     let (source, file) = read_source(input)?;
     let parse = synth_parser::parse(&source, file.clone());
