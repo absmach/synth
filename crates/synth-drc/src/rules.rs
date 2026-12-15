@@ -846,41 +846,128 @@ pub fn check_silkscreen_overlap(board: &synth_ir::Board, placement: &Placement) 
     violations
 }
 
-/// Soldermask sliver check — minimum soldermask bridge between adjacent pads.
+/// Solder-mask sliver check — adjacent mask openings on the same side of the
+/// board closer than the profile's `min_solder_mask_opening_nm`. The openings
+/// are the placed pads' copper grown by the profile's board mask clearance
+/// (`pad_to_mask_clearance`) and each pad's own `solder_mask_margin`, sourced
+/// from the same footprint geometry the export writes. Traces carry no mask
+/// opening; copper clearance between them is `E-SYNTH-DRC-002`.
 /// Code: `E-SYNTH-DRC-010`.
 #[must_use]
-pub fn check_soldermask_sliver(routing: &Routing, profile: &ManufacturerProfile) -> Vec<Violation> {
-    let clearance = profile.min_copper_clearance_nm;
-    routing
-        .segments
-        .windows(2)
-        .filter_map(|w| {
-            let (a, b) = (&w[0], &w[1]);
-            if a.net == b.net || a.layer != b.layer {
-                return None;
-            }
-            let dist = (a.start.x_nm - b.start.x_nm).abs() + (a.start.y_nm - b.start.y_nm).abs();
-            if dist > 0 && dist < clearance / 2 {
-                Some(Violation {
-                    code: "E-SYNTH-DRC-010".to_string(),
-                    message: format!(
-                        "soldermask sliver between nets {} and {} ({:.3} mm < {:.3} mm min)",
-                        a.net.0,
-                        b.net.0,
-                        nm_to_mm(dist),
-                        nm_to_mm(clearance / 2),
-                    ),
-                    witness: vec![a.start, b.start],
-                    nets: vec![a.net, b.net],
-                    components: Vec::new(),
-                    pos_mm: Some((nm_to_mm(a.start.x_nm), nm_to_mm(a.start.y_nm))),
-                    suggested_override: None,
-                })
-            } else {
-                None
-            }
+#[allow(clippy::cast_precision_loss)]
+pub fn check_soldermask_sliver(
+    board: &synth_ir::Board,
+    placement: &Placement,
+    profile: &ManufacturerProfile,
+) -> Vec<Violation> {
+    if profile.min_solder_mask_opening_nm <= 0 {
+        return Vec::new();
+    }
+    let pads = placed_mask_pads(board, placement);
+    let pad_refs: Vec<&crate::pcb_read::Pad> = pads.iter().collect();
+    let required_nm = profile.min_solder_mask_opening_nm as f64;
+    crate::dfm::mask_slivers(&pad_refs, profile.pad_to_mask_clearance_nm(), required_nm)
+        .into_iter()
+        .map(|sliver| Violation {
+            code: "E-SYNTH-DRC-010".to_string(),
+            message: format!(
+                "solder-mask openings of pads {} and {} leave a {:.3} mm sliver, \
+             under the {:.3} mm minimum",
+                sliver.first,
+                sliver.second,
+                sliver.gap_nm / crate::pcb_read::NM_PER_MM,
+                required_nm / crate::pcb_read::NM_PER_MM,
+            ),
+            witness: vec![Point::new(sliver.at.x_nm, sliver.at.y_nm)],
+            nets: Vec::new(),
+            components: Vec::new(),
+            pos_mm: Some((sliver.at.x_mm(), sliver.at.y_mm())),
+            suggested_override: None,
         })
         .collect()
+}
+
+/// The placed pads as the exported board draws them, with the mask sides,
+/// shape and mask margin the DFM reader would see back from `.kicad_pcb`.
+fn placed_mask_pads(board: &synth_ir::Board, placement: &Placement) -> Vec<crate::pcb_read::Pad> {
+    let mut out = Vec::new();
+    for cp in &placement.components {
+        let Some(component) = board.component(cp.id) else {
+            continue;
+        };
+        let Some(part) = component.part.as_ref() else {
+            continue;
+        };
+        let Some(pads) = part
+            .kicad_footprint
+            .as_deref()
+            .and_then(synth_layout::kicad_footprint_loader::pads)
+            .filter(|pads| !pads.is_empty())
+            .or_else(|| synth_layout::kicad_footprint_loader::synth_part_pads(part))
+        else {
+            continue;
+        };
+        let ((court_cx_mm, court_cy_mm), _) = synth_layout::pcb_courtyard_geometry_for_part(part);
+        let (court_dx, court_dy) =
+            synth_place::footprint_board_offset((court_cx_mm, court_cy_mm), cp);
+        let bottom = cp.layer == synth_geometry::Layer::Bottom;
+        let rotation_deg = f64::from(cp.rotation.degrees());
+        for pad in pads {
+            let (mask_front, mask_back) = if bottom {
+                (pad.mask_back, pad.mask_front)
+            } else {
+                (pad.mask_front, pad.mask_back)
+            };
+            if !mask_front && !mask_back {
+                continue;
+            }
+            let (rot_x, rot_y) = synth_place::footprint_board_offset(pad.center_mm, cp);
+            let at_x = cp.center.x_nm - court_dx + rot_x;
+            let at_y = cp.center.y_nm - court_dy + rot_y;
+            let mut layers = Vec::new();
+            if mask_front {
+                layers.push("F.Mask".to_string());
+            }
+            if mask_back {
+                layers.push("B.Mask".to_string());
+            }
+            let angle_deg = if bottom {
+                -(pad.angle_deg + rotation_deg)
+            } else {
+                pad.angle_deg + rotation_deg
+            };
+            let kind = if pad.is_npth {
+                "np_thru_hole"
+            } else if matches!(
+                pad.copper_layers,
+                synth_layout::kicad_footprint_loader::PadCopperLayers::Both
+            ) {
+                "thru_hole"
+            } else {
+                "smd"
+            };
+            out.push(crate::pcb_read::Pad {
+                footprint: component.refdes.clone(),
+                number: pad.number.clone(),
+                kind: kind.to_string(),
+                shape: pad.shape.clone(),
+                at: crate::pcb_read::Point::new(at_x, at_y),
+                size_nm: (mm_to_nm(pad.size_mm.0), mm_to_nm(pad.size_mm.1)),
+                angle_deg,
+                corner_ratio: pad.corner_ratio,
+                drill_nm: (0, 0),
+                drill_offset_nm: (0, 0),
+                solder_mask_margin_nm: mm_to_nm(pad.solder_mask_margin_mm),
+                kept_off_zones: false,
+                bbox: None,
+                layers,
+                zone_connect: None,
+                net: None,
+                net_name: None,
+            });
+        }
+    }
+    out
 }
 
 fn via_to_segment_violation(v: &Via, s: &Segment, edge_dist: i64, clearance: i64) -> Violation {

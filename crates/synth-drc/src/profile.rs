@@ -707,6 +707,20 @@ impl ManufacturerProfile {
         )
     }
 
+    /// The `pad_to_mask_clearance` the KiCad export writes on the board's
+    /// `(setup ...)`: JLCPCB's standard process asks for 0.05 mm expansion;
+    /// the other tiers keep 0 until their own figures are sourced. Shared so
+    /// the native mask-opening rule judges the openings the export writes,
+    /// the same ones the DFM rule reads back.
+    #[must_use]
+    pub fn pad_to_mask_clearance_nm(&self) -> i64 {
+        if self.name.contains("jlc") {
+            mm_to_nm(0.05)
+        } else {
+            0
+        }
+    }
+
     /// The narrowest trace and the smallest gap, in nm, that an impedance
     /// target's derived geometry may use on `board`: the stricter of
     /// `jlc-standard`'s floors and the board's own profile's.
