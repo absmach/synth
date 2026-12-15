@@ -24,8 +24,9 @@
 
 mod capability;
 mod kicad_pin_check;
-pub use kicad_pin_check::{kicad_pin_names, kicad_pin_numbers};
+pub use kicad_pin_check::{kicad_pin_names, kicad_pin_numbers, kicad_symbol_lookup};
 mod loader;
+pub mod package;
 mod part;
 pub mod qualify;
 pub mod reference_modules;
@@ -39,9 +40,9 @@ pub use loader::{
     write_embedded_seed,
 };
 pub use part::{
-    FootprintDimensions, FootprintMount, LabelSide, Lifecycle, MatingFace, OperatingConditions,
-    Part, PartId, Pin, PinDrive, PinGate, PinNumber, PinPwm, Provenance, ProvenanceSource,
-    RequiredDecoupling, SpiceDialect, SpiceModel,
+    FootprintDimensions, FootprintMount, InternalPull, LabelSide, Lifecycle, MatingFace,
+    OperatingConditions, Part, PartId, Pin, PinDrive, PinGate, PinNumber, PinPwm, Provenance,
+    ProvenanceSource, RequiredDecoupling, SpiceDialect, SpiceModel,
 };
 
 /// Clean-room EasyEDA → KiCad footprint converter (Phase 15, R15.4).
@@ -56,8 +57,9 @@ pub use footprint_svg::{
 };
 pub use overlay::{part_to_toml, quoted};
 pub use qualify::{
-    Check, CheckStatus, Finding, FindingLevel, FootprintFacts, PadFacts, PadSide,
-    PartQualification, QualificationReport, SymbolFacts, qualify_part, qualify_registry,
+    Check, CheckStatus, Finding, FindingLevel, FootprintFacts, LcscLookup, LcscRecord, NameLookup,
+    PadFacts, PadSide, PartQualification, QualificationReport, SymbolFacts, check_lcsc_record,
+    nearest_names, qualify_part, qualify_registry, with_lcsc_checks,
 };
 pub use registry::Registry;
 pub use vector_search::{VectorSearchIndex, VectorSearchResult};

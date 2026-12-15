@@ -11,7 +11,20 @@ board "din_io" {
   layers 4
   manufacturer "jlcpcb"
   revision "A"
+  company "Synth QualiBoard"
   outline 90mm x 36mm reason "DIN-rail module face"
+
+  // JLCPCB 4-layer 1.6 mm stackup (JLC04161H-3313): 1 oz outer copper,
+  // 3313 prepreg 0.0994 mm er 4.1, 1.265 mm core er 4.6.
+  stackup {
+    copper 0.035mm
+    insulator 0.0994mm er 4.1 material "FR4 3313 prepreg"
+    copper 0.0152mm
+    insulator 1.265mm er 4.6 material "FR4 core"
+    copper 0.0152mm
+    insulator 0.0994mm er 4.1 material "FR4 3313 prepreg"
+    copper 0.035mm
+  }
 
   netclass "PWR" {
     trace_width 0.5mm
@@ -24,15 +37,15 @@ board "din_io" {
 
   placement { spacing = 1.0mm }
 
-  power "V24" 24v
-  power "V5" 5v
-  power "+3V3" 3.3v
+  power "V24" 24v class "PWR"
+  power "V5" 5v class "PWR"
+  power "+3V3" 3.3v class "PWR"
 
   component H1: mounting_hole "mounting_hole_m2_5"
   component H2: mounting_hole "mounting_hole_m2_5"
 
   group "24 V ENTRY" color "#c2410c" {
-    component J1: connector "jst_b2b_xh_a_2pin" value "24V_IN"
+    component J1: connector "jst_b2b_xh_a_2pin" value "24V_IN" { escape { off } }
     component F1: fuse "mf_msmf110_33x" value "1.1A_PTC"
     component D1: diode "ss36" value "SS36"
     component D2: diode "smbj30a" value "SMBJ30A"
@@ -57,7 +70,7 @@ board "din_io" {
     component R_FB_T: resistor "r_generic_0603" value "100k" tolerance "1%"
     component R_FB_B: resistor "r_generic_0603" value "24.9k" tolerance "1%"
     component C_FB: capacitor "c_generic_0603" value "100pF" dielectric "C0G" voltage "50V"
-    component R_PG: resistor "r_generic_0603" value "100k"
+    component R_PG: resistor "r_generic_0603" value "100k" tolerance "5%"
     notes "" {
       "LMR38010: 24 V to 5.0 V at up to 1 A, 800 kHz. Feedback taps the output side of L1, never SW."
       "EN divider 1.37M/100k starts at about 18 V. C_FB feed-forward is a first-order estimate, not a stability measurement."
@@ -67,8 +80,8 @@ board "din_io" {
 
   group "3V3 LDO" color "#0a7d4a" {
     component U2: regulator "lp5907_3v3" { escape { off } } value "LDO"
-    component C7: capacitor "c_generic_0603" value "2.2uF" dielectric "X7R" voltage "16V"
-    component C8: capacitor "c_generic_0603" value "2.2uF" dielectric "X7R" voltage "16V"
+    component C7: capacitor "c_generic_0603" value "2.2uF" { placement_hint { near: "U2" priority: hard } } dielectric "X7R" voltage "16V"
+    component C8: capacitor "c_generic_0603" value "2.2uF" { placement_hint { near: "U2" priority: hard } } dielectric "X7R" voltage "16V"
     notes "" {
       "LP5907-3.3 makes the 3.3 V logic and transceiver rail from 5 V. EN is tied to VIN."
     }
@@ -76,9 +89,9 @@ board "din_io" {
 
   group "MCU" color "#9333ea" {
     component U3: ic "stm32g030k8_lqfp32" { escape { off } }
-    component C9: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
-    component C10: capacitor "c_generic_0603" value "1uF" dielectric "X7R" voltage "16V"
-    component R_RST: resistor "r_generic_0603" value "10k"
+    component C9: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U3" priority: hard } } dielectric "X7R" voltage "16V"
+    component C10: capacitor "c_generic_0603" value "1uF" { placement_hint { near: "U3" priority: hard } } dielectric "X7R" voltage "16V"
+    component R_RST: resistor "r_generic_0603" value "10k" tolerance "5%"
     component C_RST: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
     component SW1: switch "spst_tactile" value "RESET"
     notes "" {
@@ -89,69 +102,69 @@ board "din_io" {
 
   // 8 digital inputs: 20k series, 6.8k to GND, 100nF and a 3.3 V zener clamp.
   group "FIELD CONNECTORS" color "#0d9488" {
-    component J2: connector "header_1x8" value "DI1..DI8"
-    component J3: connector "header_1x2" value "FIELD_GND"
-    component J4: connector "header_1x4" value "DO1..DO4"
+    component J2: connector "header_1x8" value "DI1..DI8" { escape { off } }
+    component J3: connector "header_1x2" value "FIELD_GND" { escape { off } }
+    component J4: connector "header_1x4" value "DO1..DO4" { escape { off } }
     notes "" {
       "Field terminals: J2 is DI1..DI8, J3 is the field ground return."
     }
   }
   group "DI 1-2" color "#0d9488" {
-    component R_DI1_A: resistor "r_generic_0603" value "20k"
-    component R_DI1_B: resistor "r_generic_0603" value "6.8k"
+    component R_DI1_A: resistor "r_generic_0603" value "20k" tolerance "1%"
+    component R_DI1_B: resistor "r_generic_0603" value "6.8k" tolerance "1%"
     component C_DI1: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
     component D_DI1: diode "bzt52c3v3" value "3V3"
-    component R_DI1_S: resistor "r_generic_0603" value "1k"
-    component R_DI2_A: resistor "r_generic_0603" value "20k"
-    component R_DI2_B: resistor "r_generic_0603" value "6.8k"
+    component R_DI1_S: resistor "r_generic_0603" value "1k" tolerance "5%"
+    component R_DI2_A: resistor "r_generic_0603" value "20k" tolerance "1%"
+    component R_DI2_B: resistor "r_generic_0603" value "6.8k" tolerance "1%"
     component C_DI2: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
     component D_DI2: diode "bzt52c3v3" value "3V3"
-    component R_DI2_S: resistor "r_generic_0603" value "1k"
+    component R_DI2_S: resistor "r_generic_0603" value "1k" tolerance "5%"
     notes "" {
       "DI1/DI2: 20k series, 6.8k to GND, 100nF and a 3.3 V zener clamp."
     }
   }
   group "DI 3-4" color "#0d9488" {
-    component R_DI3_A: resistor "r_generic_0603" value "20k"
-    component R_DI3_B: resistor "r_generic_0603" value "6.8k"
+    component R_DI3_A: resistor "r_generic_0603" value "20k" tolerance "1%"
+    component R_DI3_B: resistor "r_generic_0603" value "6.8k" tolerance "1%"
     component C_DI3: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
     component D_DI3: diode "bzt52c3v3" value "3V3"
-    component R_DI3_S: resistor "r_generic_0603" value "1k"
-    component R_DI4_A: resistor "r_generic_0603" value "20k"
-    component R_DI4_B: resistor "r_generic_0603" value "6.8k"
+    component R_DI3_S: resistor "r_generic_0603" value "1k" tolerance "5%"
+    component R_DI4_A: resistor "r_generic_0603" value "20k" tolerance "1%"
+    component R_DI4_B: resistor "r_generic_0603" value "6.8k" tolerance "1%"
     component C_DI4: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
     component D_DI4: diode "bzt52c3v3" value "3V3"
-    component R_DI4_S: resistor "r_generic_0603" value "1k"
+    component R_DI4_S: resistor "r_generic_0603" value "1k" tolerance "5%"
     notes "" {
       "DI3/DI4: 20k series, 6.8k to GND, 100nF and a 3.3 V zener clamp."
     }
   }
   group "DI 5-6" color "#0d9488" {
-    component R_DI5_A: resistor "r_generic_0603" value "20k"
-    component R_DI5_B: resistor "r_generic_0603" value "6.8k"
+    component R_DI5_A: resistor "r_generic_0603" value "20k" tolerance "1%"
+    component R_DI5_B: resistor "r_generic_0603" value "6.8k" tolerance "1%"
     component C_DI5: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
     component D_DI5: diode "bzt52c3v3" value "3V3"
-    component R_DI5_S: resistor "r_generic_0603" value "1k"
-    component R_DI6_A: resistor "r_generic_0603" value "20k"
-    component R_DI6_B: resistor "r_generic_0603" value "6.8k"
+    component R_DI5_S: resistor "r_generic_0603" value "1k" tolerance "5%"
+    component R_DI6_A: resistor "r_generic_0603" value "20k" tolerance "1%"
+    component R_DI6_B: resistor "r_generic_0603" value "6.8k" tolerance "1%"
     component C_DI6: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
     component D_DI6: diode "bzt52c3v3" value "3V3"
-    component R_DI6_S: resistor "r_generic_0603" value "1k"
+    component R_DI6_S: resistor "r_generic_0603" value "1k" tolerance "5%"
     notes "" {
       "DI5/DI6: 20k series, 6.8k to GND, 100nF and a 3.3 V zener clamp."
     }
   }
   group "DI 7-8" color "#0d9488" {
-    component R_DI7_A: resistor "r_generic_0603" value "20k"
-    component R_DI7_B: resistor "r_generic_0603" value "6.8k"
+    component R_DI7_A: resistor "r_generic_0603" value "20k" tolerance "1%"
+    component R_DI7_B: resistor "r_generic_0603" value "6.8k" tolerance "1%"
     component C_DI7: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
     component D_DI7: diode "bzt52c3v3" value "3V3"
-    component R_DI7_S: resistor "r_generic_0603" value "1k"
-    component R_DI8_A: resistor "r_generic_0603" value "20k"
-    component R_DI8_B: resistor "r_generic_0603" value "6.8k"
+    component R_DI7_S: resistor "r_generic_0603" value "1k" tolerance "5%"
+    component R_DI8_A: resistor "r_generic_0603" value "20k" tolerance "1%"
+    component R_DI8_B: resistor "r_generic_0603" value "6.8k" tolerance "1%"
     component C_DI8: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
     component D_DI8: diode "bzt52c3v3" value "3V3"
-    component R_DI8_S: resistor "r_generic_0603" value "1k"
+    component R_DI8_S: resistor "r_generic_0603" value "1k" tolerance "5%"
     notes "" {
       "DI7/DI8: 20k series, 6.8k to GND, 100nF and a 3.3 V zener clamp."
     }
@@ -159,8 +172,8 @@ board "din_io" {
   group "DO 1" color "#b45309" {
     component Q_DO1_P: transistor "p_mosfet_dmp3098l" value "DMP3098L"
     component Q_DO1_N: transistor "mmbt3904" value "MMBT3904"
-    component R_DO1_B: resistor "r_generic_0603" value "10k"
-    component R_DO1_PU: resistor "r_generic_0603" value "100k"
+    component R_DO1_B: resistor "r_generic_0603" value "10k" tolerance "5%"
+    component R_DO1_PU: resistor "r_generic_0603" value "100k" tolerance "5%"
     component D_DO1_Z: diode "d_zener_12v" value "12V"
     component F_DO1: fuse "mf_msmf110_33x" value "1.1A_PTC"
     component D_DO1_FLY: diode "ss36" value "SS36"
@@ -171,8 +184,8 @@ board "din_io" {
   group "DO 2" color "#b45309" {
     component Q_DO2_P: transistor "p_mosfet_dmp3098l" value "DMP3098L"
     component Q_DO2_N: transistor "mmbt3904" value "MMBT3904"
-    component R_DO2_B: resistor "r_generic_0603" value "10k"
-    component R_DO2_PU: resistor "r_generic_0603" value "100k"
+    component R_DO2_B: resistor "r_generic_0603" value "10k" tolerance "5%"
+    component R_DO2_PU: resistor "r_generic_0603" value "100k" tolerance "5%"
     component D_DO2_Z: diode "d_zener_12v" value "12V"
     component F_DO2: fuse "mf_msmf110_33x" value "1.1A_PTC"
     component D_DO2_FLY: diode "ss36" value "SS36"
@@ -183,8 +196,8 @@ board "din_io" {
   group "DO 3" color "#b45309" {
     component Q_DO3_P: transistor "p_mosfet_dmp3098l" value "DMP3098L"
     component Q_DO3_N: transistor "mmbt3904" value "MMBT3904"
-    component R_DO3_B: resistor "r_generic_0603" value "10k"
-    component R_DO3_PU: resistor "r_generic_0603" value "100k"
+    component R_DO3_B: resistor "r_generic_0603" value "10k" tolerance "5%"
+    component R_DO3_PU: resistor "r_generic_0603" value "100k" tolerance "5%"
     component D_DO3_Z: diode "d_zener_12v" value "12V"
     component F_DO3: fuse "mf_msmf110_33x" value "1.1A_PTC"
     component D_DO3_FLY: diode "ss36" value "SS36"
@@ -195,8 +208,8 @@ board "din_io" {
   group "DO 4" color "#b45309" {
     component Q_DO4_P: transistor "p_mosfet_dmp3098l" value "DMP3098L"
     component Q_DO4_N: transistor "mmbt3904" value "MMBT3904"
-    component R_DO4_B: resistor "r_generic_0603" value "10k"
-    component R_DO4_PU: resistor "r_generic_0603" value "100k"
+    component R_DO4_B: resistor "r_generic_0603" value "10k" tolerance "5%"
+    component R_DO4_PU: resistor "r_generic_0603" value "100k" tolerance "5%"
     component D_DO4_Z: diode "d_zener_12v" value "12V"
     component F_DO4: fuse "mf_msmf110_33x" value "1.1A_PTC"
     component D_DO4_FLY: diode "ss36" value "SS36"
@@ -205,21 +218,21 @@ board "din_io" {
     }
   }
   group "ANALOG INPUTS" color "#7c3aed" {
-    component J6: connector "header_1x4" value "AI1+ AI1- AI2+ AI2-"
+    component J6: connector "header_1x4" value "AI1+ AI1- AI2+ AI2-" { escape { off } }
     component U4: opamp "mcp6022_sn" value "MCP6022" { escape { off } }
     component R_AI1_S: resistor "r_generic_0603" value "250" tolerance "0.1%"
-    component R_AI1_F: resistor "r_generic_0603" value "1k"
-    component C_AI1_F: capacitor "c_generic_0603" value "100nF" dielectric "C0G" voltage "16V"
-    component R_AI1_D1: resistor "r_generic_0603" value "10k"
-    component R_AI1_D2: resistor "r_generic_0603" value "10k"
-    component C_AI1_D: capacitor "c_generic_0603" value "100nF" dielectric "C0G" voltage "16V"
+    component R_AI1_F: resistor "r_generic_0603" value "1k" tolerance "5%"
+    component C_AI1_F: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U4" priority: hard } } dielectric "C0G" voltage "16V"
+    component R_AI1_D1: resistor "r_generic_0603" value "10k" tolerance "1%"
+    component R_AI1_D2: resistor "r_generic_0603" value "10k" tolerance "1%"
+    component C_AI1_D: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U3" priority: hard } } dielectric "C0G" voltage "16V"
     component R_AI2_S: resistor "r_generic_0603" value "250" tolerance "0.1%"
-    component R_AI2_F: resistor "r_generic_0603" value "1k"
-    component C_AI2_F: capacitor "c_generic_0603" value "100nF" dielectric "C0G" voltage "16V"
-    component R_AI2_D1: resistor "r_generic_0603" value "10k"
-    component R_AI2_D2: resistor "r_generic_0603" value "10k"
-    component C_AI2_D: capacitor "c_generic_0603" value "100nF" dielectric "C0G" voltage "16V"
-    component C_U4: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
+    component R_AI2_F: resistor "r_generic_0603" value "1k" tolerance "5%"
+    component C_AI2_F: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U4" priority: hard } } dielectric "C0G" voltage "16V"
+    component R_AI2_D1: resistor "r_generic_0603" value "10k" tolerance "1%"
+    component R_AI2_D2: resistor "r_generic_0603" value "10k" tolerance "1%"
+    component C_AI2_D: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U3" priority: hard } } dielectric "C0G" voltage "16V"
+    component C_U4: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U4" priority: hard } } dielectric "X7R" voltage "16V"
     notes "" {
       "4-20 mA through 250 ohm gives 1-5 V. The MCP6022 buffers it on the 5 V rail; a 2:1 divider keeps the MCU pin below 3.3 V."
       "The 0.1% shunt and the divider tolerance set the gain error; neither was measured. Loop compliance and isolation are not provided."
@@ -228,10 +241,10 @@ board "din_io" {
 
   group "RS-485" color "#be123c" {
     component U5: ic "thvd1450d" { escape { off } }
-    component C11: capacitor "c_generic_0603" value "100nF" dielectric "X7R" voltage "16V"
+    component C11: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U5" priority: hard } } dielectric "X7R" voltage "16V"
     component R_TERM: resistor "r_generic_0603" value "120" tolerance "1%"
-    component J7: connector "header_1x3" value "A B GND"
-    component J10: connector "header_1x2" value "TERM"
+    component J7: connector "header_1x3" value "A B GND" { escape { off } }
+    component J10: connector "header_1x2" value "TERM" { escape { off } }
     component D_RS: diode "tvs_array_5v" value "TVS"
     notes "" {
       "THVD1450 at 3.3 V. A/B go to J7 with a TVS array. J10 closes the 120 ohm termination when a jumper is fitted."
@@ -240,12 +253,12 @@ board "din_io" {
   }
 
   group "SERVICE" color "#475569" {
-    component J8: connector "header_1x3" value "UART"
-    component J9: connector "header_1x5" value "SWD"
+    component J8: connector "header_1x3" value "UART" { escape { off } }
+    component J9: connector "header_1x5" value "SWD" { escape { off } }
     component D_PWR: led "ltst_c190kgkt" value "PWR"
-    component R_LED_PWR: resistor "r_generic_0603" value "1k"
+    component R_LED_PWR: resistor "r_generic_0603" value "1k" tolerance "5%"
     component D_RUN: led "ltst_c190kgkt" value "RUN"
-    component R_LED_RUN: resistor "r_generic_0603" value "1k"
+    component R_LED_RUN: resistor "r_generic_0603" value "1k" tolerance "5%"
     component TP1: testpoint "testpoint_pad_1_5" value "V24"
     component TP2: testpoint "testpoint_pad_1_5" value "V5"
     component TP3: testpoint "testpoint_pad_1_5" value "3V3"

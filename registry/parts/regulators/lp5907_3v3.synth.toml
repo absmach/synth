@@ -2,7 +2,7 @@ id = "lp5907_3v3"
 kind = "regulator"
 description = "TI LP5907 3.3V low-noise LDO, 250mA, SOT-23-5"
 mpn = "LP5907MFX-3.3"
-lcsc_pn = "C83437"
+lcsc_pn = "C80670"
 kicad_symbol = "Regulator_Linear:LP5907MFX-3.3"
 kicad_footprint = "Package_TO_SOT_SMD:SOT-23-5"
 

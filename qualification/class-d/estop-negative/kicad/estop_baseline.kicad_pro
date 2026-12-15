@@ -25,7 +25,7 @@
   "meta": {
     "filename": "estop_baseline.kicad_pro",
     "uuid": "740c3f62-3861-5af8-a3ec-ded7b561cad7",
-    "version": 1
+    "version": 3
   },
   "net_settings": {
     "classes": [

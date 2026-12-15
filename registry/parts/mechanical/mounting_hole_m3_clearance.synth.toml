@@ -1,0 +1,21 @@
+id = "mounting_hole_m3_clearance"
+kind = "mounting_hole"
+version = 0
+lifecycle = "active"
+description = "M3 clearance mounting hole (3.2 mm NPTH) for a screw that passes through the board"
+kicad_symbol = "Mechanical:MountingHole"
+kicad_footprint = "MountingHole:MountingHole_3.2mm_M3"
+
+# MountingHole_3.2mm_M3.kicad_mod has one unnumbered 3.2 mm NPTH and no pins.
+# Its F.CrtYd circle has radius 3.45 mm, so the margin is 3.45 - 1.6 = 1.85 mm.
+# KiCad marks the hole exclude_from_bom. No MPN or LCSC number applies.
+[footprint_dimensions]
+width_mm = 3.2
+height_mm = 3.2
+courtyard_margin_mm = 1.85
+# KiCad gives this footprint no type, only flags.
+mount = "unspecified"
+
+[provenance]
+source = "authored"
+datasheet_url = "https://gitlab.com/kicad/libraries/kicad-footprints/-/blob/master/MountingHole.pretty/MountingHole_3.2mm_M3.kicad_mod"
