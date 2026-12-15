@@ -1218,6 +1218,52 @@ mod tests {
     }
 
     #[test]
+    fn crosstalk_highlights_only_the_overlap_regardless_of_segment_order() {
+        use synth_geometry::Point;
+
+        let stackup = StackupProfile::default_for_layers(2);
+        let profile = ManufacturerProfile::jlc_standard();
+        for vertical in [false, true] {
+            let at = |along, across| {
+                if vertical {
+                    Point::new(across, along)
+                } else {
+                    Point::new(along, across)
+                }
+            };
+            let mut a = straight(NetId(10), 250_000, 0, 0);
+            a.start = at(39_685_000, 35_975_000);
+            a.end = at(17_576_532, 35_975_000);
+            let mut b = straight(NetId(12), 250_000, 0, 0);
+            b.start = at(16_795_000, 37_400_000);
+            b.end = at(36_575_000, 37_400_000);
+            for segments in [vec![b, a], vec![a, b]] {
+                let routing = Routing {
+                    segments,
+                    ..Routing::default()
+                };
+                let warnings =
+                    super::signal_integrity::check_edge_coupling(&routing, &profile, &stackup);
+                assert_eq!(warnings.len(), 1);
+                let warning = &warnings[0];
+                assert_eq!(warning.nets, [NetId(10), NetId(12)]);
+                assert!(
+                    warning.message.contains("19.0 mm") && warning.message.contains("1.175 mm")
+                );
+                let start = at(17_576_532, 35_975_000);
+                assert_eq!(warning.witness, [start, at(36_575_000, 35_975_000)]);
+                assert_eq!(
+                    warning.pos_mm,
+                    Some((
+                        synth_geometry::nm_to_mm(start.x_nm),
+                        synth_geometry::nm_to_mm(start.y_nm)
+                    ))
+                );
+            }
+        }
+    }
+
+    #[test]
     fn iot_sensor_board_drc() {
         let board = load_board("../../fixtures/designs/iot_sensor_board.synth");
         let placement = synth_place::place(&board).expect("place");
