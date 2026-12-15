@@ -1414,6 +1414,17 @@ fn a_validated_board_is_delivered_with_its_zones_filled() {
 
     let delivered = std::fs::read_to_string(scratch.file("demo.kicad_pcb")).expect("delivered");
     assert_eq!(delivered.matches("(filled_polygon").count(), 1);
+    let copper = synth_router::pcb_read::PcbBoard::parse(&delivered).unwrap();
+    let measured = &report.validation.as_ref().unwrap().connectivity;
+    assert_eq!(measured.reference_planes.len(), 1);
+    assert_eq!(
+        measured.reference_planes,
+        synth_router::validate::plane_coverage(&copper)
+    );
+    assert_eq!(
+        measured.plane_splits,
+        synth_router::validate::check_plane_splits(&copper)
+    );
     // Only the fill is added: the router's net table and copper are as written.
     assert!(delivered.contains(r#"(net 1 "SIG")"#));
     assert!(delivered.contains("(segment (start 9.175 20)"));
