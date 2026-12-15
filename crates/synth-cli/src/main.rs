@@ -2441,23 +2441,25 @@ fn run_mcp(stdio: bool, sse: bool, port: u16, registry: Option<PathBuf>) -> anyh
 /// humans, but captures their machine-readable results into one deterministic
 /// report. No model, network, or project mutation is involved.
 /// Design claims Synth cannot verify, read from the same board the gates see.
-fn unverified_claims(source: &[u8], input: &Path, registry: Option<&Path>) -> Vec<String> {
+fn unverified_claims(
+    source: &[u8],
+    input: &Path,
+    registry: Option<&Path>,
+) -> anyhow::Result<Vec<String>> {
     let Ok(text) = std::str::from_utf8(source) else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
     let file = input.display().to_string();
     let parse = synth_parser::parse(text, file.clone());
     let Some(ast) = parse.ast.as_ref() else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
-    let Some(registry) = load_registry(registry) else {
-        return Vec::new();
-    };
+    let registry = load_registry(registry)?;
     let lowered = synth_ir::lower(ast, &registry, &file);
-    lowered
+    Ok(lowered
         .board
         .as_ref()
-        .map_or_else(Vec::new, release::unverified_claims)
+        .map_or_else(Vec::new, release::unverified_claims))
 }
 
 fn check(
@@ -2758,7 +2760,7 @@ fn check(
     stages.insert("requirements".into(), requirements_stage);
 
     let pass = validate_pass && sim_pass && drc_pass && (!fab || fab_pass) && requirements_pass;
-    let unverified = unverified_claims(&source, input, registry);
+    let unverified = unverified_claims(&source, input, registry)?;
     let gates = check_gates(design_empty, &stages, &drc_json);
     let gate_report = synth_diagnostics::GateReport::new(gates);
     let mut report = serde_json::json!({
@@ -3832,8 +3834,7 @@ fn part_search(
     user_registry: Option<&Path>,
 ) -> anyhow::Result<u8> {
     let limit = limit.clamp(1, 100);
-    let registry = load_registry_strict(registry_dir, user_registry, false)
-        .ok_or_else(|| anyhow::anyhow!("could not load the component registry"))?;
+    let registry = load_registry_strict(registry_dir, user_registry, false)?;
     let local: Vec<serde_json::Value> =
         synth_registry::search_parts(&registry, query, kind.unwrap_or(""))
             .into_iter()
@@ -4281,8 +4282,7 @@ fn import_kicad_board(
     user_registry: Option<&Path>,
     json: bool,
 ) -> anyhow::Result<u8> {
-    let registry = load_registry_strict(registry, user_registry, false)
-        .ok_or_else(|| anyhow::anyhow!("component registry could not be loaded"))?;
+    let registry = load_registry_strict(registry, user_registry, false)?;
     let user = user_registry
         .map(PathBuf::from)
         .or_else(synth_registry::user_registry_dir);
@@ -4752,8 +4752,7 @@ fn requirements(
         let loader = synth_ir::FsImportLoader { root: import_root };
         let resolved = synth_ir::resolve_imports(ast, &loader, &file);
         diagnostics.extend(resolved.diagnostics);
-        let registry = load_registry(registry_dir)
-            .ok_or_else(|| anyhow::anyhow!("could not load the component registry"))?;
+        let registry = load_registry(registry_dir)?;
         let lowered = synth_ir::lower(&resolved.program, &registry, &file);
         diagnostics.extend(lowered.diagnostics);
         board = lowered.board;
@@ -4946,18 +4945,20 @@ fn emit_registry_warnings(warnings: &[synth_registry::LoadWarning]) {
 /// on top of the shipped Tier-1 directory when one is present (Phase 15,
 /// R15.1). Shadowing is non-fatal here; pass `strict` via
 /// [`load_registry_strict`] to promote it to an error.
-fn load_registry(registry_dir: Option<&Path>) -> Option<synth_registry::Registry> {
+fn load_registry(registry_dir: Option<&Path>) -> anyhow::Result<synth_registry::Registry> {
     load_registry_strict(registry_dir, None, false)
 }
 
 /// Like [`load_registry`] but honours an explicit `--user-registry` path
-/// and `--strict-registry` (shadows become load errors). Returns `None`
-/// on any load failure.
+/// and `--strict-registry` (shadows become load errors). A registry that
+/// cannot be loaded is an error, never an empty one: a failed load used to
+/// read as "no parts to check against", which turned a typo in `--registry`
+/// into a clean `ok:`.
 fn load_registry_strict(
     registry_dir: Option<&Path>,
     user_dir: Option<&Path>,
     strict: bool,
-) -> Option<synth_registry::Registry> {
+) -> anyhow::Result<synth_registry::Registry> {
     // A reload (including the automatic footprint repair below) may follow a
     // Tier-2 footprint edit, so no value read before it may be reused.
     synth_layout::kicad_footprint_loader::clear_cache();
@@ -4987,8 +4988,10 @@ fn load_registry_strict(
                         res.registry
                     }
                     Err(e) => {
-                        error!("registry load failed (strict): {e}");
-                        return None;
+                        return Err(anyhow::anyhow!(
+                            "could not load registry from {}: {e}",
+                            dir.display()
+                        ));
                     }
                 };
                 return match user {
@@ -4996,39 +4999,38 @@ fn load_registry_strict(
                         match synth_registry::load_user_overlay(base, &u, strict) {
                             Ok(res) => {
                                 emit_registry_warnings(&res.warnings);
-                                Some(res.registry)
+                                Ok(res.registry)
                             }
-                            Err(e) => {
-                                error!("registry load failed (strict): {e}");
-                                None
-                            }
+                            Err(e) => Err(anyhow::anyhow!(
+                                "could not load user registry from {}: {e}",
+                                u.display()
+                            )),
                         }
                     }
-                    _ => Some(base),
+                    _ => Ok(base),
                 };
             }
             match user {
                 Some(u) if u.exists() => match synth_registry::load_tiered(&dir, &u, strict) {
                     Ok(res) => {
                         emit_registry_warnings(&res.warnings);
-                        Some(res.registry)
+                        Ok(res.registry)
                     }
                     Err(e) => {
-                        error!("registry load failed (strict): {e}");
                         info!(
                             "hint: check --registry, set SYNTH_REGISTRY, or run from a \
                              synth checkout"
                         );
-                        None
+                        Err(anyhow::anyhow!(
+                            "could not load registry {} with user registry {}: {e}",
+                            dir.display(),
+                            u.display()
+                        ))
                     }
                 },
-                _ => match synth_registry::load_dir(&dir) {
-                    Ok(r) => Some(r),
-                    Err(e) => {
-                        error!("could not load registry from {}: {e}", dir.display());
-                        None
-                    }
-                },
+                _ => synth_registry::load_dir(&dir).map_err(|e| {
+                    anyhow::anyhow!("could not load registry from {}: {e}", dir.display())
+                }),
             }
         }
         Tier1Source::Embedded => {
@@ -5046,15 +5048,15 @@ fn load_registry_strict(
                     ) {
                         Ok(res) => {
                             emit_registry_warnings(&res.warnings);
-                            Some(res.registry)
+                            Ok(res.registry)
                         }
-                        Err(e) => {
-                            error!("registry load failed (strict): {e}");
-                            None
-                        }
+                        Err(e) => Err(anyhow::anyhow!(
+                            "could not load user registry from {}: {e}",
+                            u.display()
+                        )),
                     }
                 }
-                _ => Some(synth_registry::embedded_registry().clone()),
+                _ => Ok(synth_registry::embedded_registry().clone()),
             }
         }
     }
@@ -5140,12 +5142,14 @@ fn sim(
         return finish_error(&all_diagnostics);
     }
 
-    let Some(registry) = load_registry(registry_dir) else {
-        let message = "could not load the component registry";
-        if json {
-            write_sim_error_message_json(message)?;
+    let registry = match load_registry(registry_dir) {
+        Ok(registry) => registry,
+        Err(e) => {
+            if json {
+                write_sim_error_message_json(&format!("{e}"))?;
+            }
+            return Err(e);
         }
-        anyhow::bail!("{message}");
     };
     let lowered = synth_ir::lower(&resolved.program, &registry, &file);
     all_diagnostics.extend(lowered.diagnostics.iter().cloned());
@@ -5338,59 +5342,54 @@ fn validate(
         let resolved = synth_ir::resolve_imports(ast, &loader, &file);
         diagnostics.extend(resolved.diagnostics);
 
-        if let Some(registry) = load_registry_strict(registry_dir, user_registry, strict_registry) {
-            let lowered = synth_ir::lower(&resolved.program, &registry, &file);
-            diagnostics.extend(lowered.diagnostics);
-            if let Some(board) = lowered.board.as_ref() {
-                // Per-design ERC config (`<design>.synth.erc.toml`),
-                // when present, overrides the pin-conflict table and
-                // the deeper-check thresholds.
-                let erc_config = synth_validate::ErcConfig::load_for_design(input)
-                    .map_err(|e| anyhow::anyhow!("ERC config: {e}"))?
-                    .unwrap_or_default();
-                diagnostics.extend(synth_validate::run_erc_with_config(
+        let registry = load_registry_strict(registry_dir, user_registry, strict_registry)?;
+        let lowered = synth_ir::lower(&resolved.program, &registry, &file);
+        diagnostics.extend(lowered.diagnostics);
+        if let Some(board) = lowered.board.as_ref() {
+            // Per-design ERC config (`<design>.synth.erc.toml`),
+            // when present, overrides the pin-conflict table and
+            // the deeper-check thresholds.
+            let erc_config = synth_validate::ErcConfig::load_for_design(input)
+                .map_err(|e| anyhow::anyhow!("ERC config: {e}"))?
+                .unwrap_or_default();
+            diagnostics.extend(synth_validate::run_erc_with_config(
+                board,
+                &file,
+                &erc_config,
+            ));
+            // The placer is the only thing that knows whether the parts
+            // actually pack, and it costs minutes on a dense board. It is
+            // opt-in; the cheap run points at the flag instead.
+            if placement_preflight {
+                diagnostics.extend(synth_validate::placement_preflight(
                     board,
                     &file,
-                    &erc_config,
+                    input,
+                    &synth_validate::PreflightOptions::default(),
                 ));
-                // The placer is the only thing that knows whether the parts
-                // actually pack, and it costs minutes on a dense board. It is
-                // opt-in; the cheap run points at the flag instead.
-                if placement_preflight {
-                    diagnostics.extend(synth_validate::placement_preflight(
-                        board,
-                        &file,
-                        input,
-                        &synth_validate::PreflightOptions::default(),
-                    ));
-                } else if let Some(hint) = synth_validate::preflight_hint(board, &file) {
-                    diagnostics.push(hint);
-                }
-                // Aesthetic schematic ERC (E-SYNTH-SCHEM-*): advisory
-                // warnings; never blocking. Per-sheet on §P26 split
-                // boards so findings attribute to their page (and the
-                // split itself clears the single-sheet overflow).
-                //
-                // Over the *schematic sidecar* layout, not the bare
-                // auto-layout: the sheet these rules judge is the one
-                // `synth render` and `synth_export` produce, and on the
-                // auto-layout a tuned design reports sheet overflow and
-                // low fill for a drawing that is fine.
-                let global =
-                    synth_layout::layout_with_sidecar(board, schematic_sidecar.as_deref())?;
-                let sheets = synth_layout::sheets::layout_sheets(
-                    board,
-                    global,
-                    schematic_sidecar.as_deref(),
-                );
-                let mut schem = synth_kicad::check_schem_erc_sheets(board, &sheets);
-                synth_kicad::attach_schem_erc_locations(&mut schem, board, &file);
-                diagnostics.extend(schem);
-                // Recorded waivers turn an accepted warning into a `waived`
-                // finding with its reason. They never suppress a blocking
-                // error or a human-sign-off warning.
-                synth_validate::apply_waivers(board, &file, &mut diagnostics);
+            } else if let Some(hint) = synth_validate::preflight_hint(board, &file) {
+                diagnostics.push(hint);
             }
+            // Aesthetic schematic ERC (E-SYNTH-SCHEM-*): advisory
+            // warnings; never blocking. Per-sheet on §P26 split
+            // boards so findings attribute to their page (and the
+            // split itself clears the single-sheet overflow).
+            //
+            // Over the *schematic sidecar* layout, not the bare
+            // auto-layout: the sheet these rules judge is the one
+            // `synth render` and `synth_export` produce, and on the
+            // auto-layout a tuned design reports sheet overflow and
+            // low fill for a drawing that is fine.
+            let global = synth_layout::layout_with_sidecar(board, schematic_sidecar.as_deref())?;
+            let sheets =
+                synth_layout::sheets::layout_sheets(board, global, schematic_sidecar.as_deref());
+            let mut schem = synth_kicad::check_schem_erc_sheets(board, &sheets);
+            synth_kicad::attach_schem_erc_locations(&mut schem, board, &file);
+            diagnostics.extend(schem);
+            // Recorded waivers turn an accepted warning into a `waived`
+            // finding with its reason. They never suppress a blocking
+            // error or a human-sign-off warning.
+            synth_validate::apply_waivers(board, &file, &mut diagnostics);
         }
     }
 
@@ -5585,16 +5584,13 @@ fn dump_ir(input: &Path, registry_dir: Option<&Path>, pretty: bool) -> anyhow::R
         {
             has_errors = true;
         }
-        if let Some(registry) = load_registry(registry_dir) {
-            let lowered = synth_ir::lower(&resolved.program, &registry, &file);
-            write_diagnostics_to_stderr(&lowered.diagnostics)?;
-            if lowered.has_errors() {
-                has_errors = true;
-            }
-            lowered.board
-        } else {
-            None
+        let registry = load_registry(registry_dir)?;
+        let lowered = synth_ir::lower(&resolved.program, &registry, &file);
+        write_diagnostics_to_stderr(&lowered.diagnostics)?;
+        if lowered.has_errors() {
+            has_errors = true;
         }
+        lowered.board
     } else {
         None
     };
@@ -5642,41 +5638,36 @@ fn dump_layout(
         {
             has_errors = true;
         }
-        if let Some(registry) = load_registry(registry_dir) {
-            let lowered = synth_ir::lower(&resolved.program, &registry, &file);
-            write_diagnostics_to_stderr(&lowered.diagnostics)?;
-            if lowered.has_errors() {
-                has_errors = true;
-            }
-            lowered
-                .board
-                .as_ref()
-                .map(|board| {
-                    // Honour `<design>.schematic.layout.toml` like every other
-                    // consumer (preview, export) — `synth layout` is what an
-                    // agent inspects, so it must reflect persisted refinements.
-                    let layout = synth_layout::layout_with_sidecar(
-                        board,
-                        sidecar_path_for(input).as_deref(),
-                    )?;
-                    let layout_score = score.then(|| {
-                        let mut s = synth_layout::score::score(&layout, board);
-                        s.aesthetic_violations = synth_kicad::check_schem_erc_with_config(
-                            &layout,
-                            board,
-                            schem_erc_config_for(input),
-                        )
-                        .into_iter()
-                        .map(|d| d.code)
-                        .collect();
-                        s
-                    });
-                    Ok::<_, synth_layout::sidecar::SidecarError>((layout, layout_score))
-                })
-                .transpose()?
-        } else {
-            None
+        let registry = load_registry(registry_dir)?;
+        let lowered = synth_ir::lower(&resolved.program, &registry, &file);
+        write_diagnostics_to_stderr(&lowered.diagnostics)?;
+        if lowered.has_errors() {
+            has_errors = true;
         }
+        lowered
+            .board
+            .as_ref()
+            .map(|board| {
+                // Honour `<design>.schematic.layout.toml` like every other
+                // consumer (preview, export) — `synth layout` is what an
+                // agent inspects, so it must reflect persisted refinements.
+                let layout =
+                    synth_layout::layout_with_sidecar(board, sidecar_path_for(input).as_deref())?;
+                let layout_score = score.then(|| {
+                    let mut s = synth_layout::score::score(&layout, board);
+                    s.aesthetic_violations = synth_kicad::check_schem_erc_with_config(
+                        &layout,
+                        board,
+                        schem_erc_config_for(input),
+                    )
+                    .into_iter()
+                    .map(|d| d.code)
+                    .collect();
+                    s
+                });
+                Ok::<_, synth_layout::sidecar::SidecarError>((layout, layout_score))
+            })
+            .transpose()?
     } else {
         None
     };
@@ -5737,87 +5728,84 @@ fn dump_place(
         {
             has_errors = true;
         }
-        if let Some(registry) = load_registry(registry_dir) {
-            let lowered = synth_ir::lower(&resolved.program, &registry, &file);
-            write_diagnostics_to_stderr(&lowered.diagnostics)?;
-            if lowered.has_errors() {
-                has_errors = true;
-            }
-            // Surface placement failures as structured
-            // `E-SYNTH-PLACE-*` diagnostics (slice 5).
-            let family_dimensions = board_family
-                .map(|name| {
-                    synth_place::board_family::get(name)
-                        .ok_or_else(|| anyhow::anyhow!("unsupported board family: {name}"))
-                        .map(|profile| (profile.width_mm, profile.height_mm))
-                })
-                .transpose()?;
-            if let Some(name) = board_family {
-                let profile =
-                    synth_place::board_family::get(name).expect("board family was resolved above");
-                let layers = lowered.board.as_ref().map_or(0, |board| board.layers);
-                if !synth_place::board_family::supports_layers(profile, layers) {
-                    anyhow::bail!("board family {name} does not support {layers} board layers")
-                }
-            }
-            if family_dimensions.is_some() && (width.is_some() || height.is_some()) {
-                anyhow::bail!("--board-family cannot be combined with --width/--height")
-            }
-            if let Some(board) = lowered.board.as_ref()
-                && let Some(mm) = synth_validate::placement_spacing_out_of_range(board)
-            {
-                anyhow::bail!(
-                    "placement spacing {mm} mm is outside the supported 1.0 mm to 5.0 mm range"
-                );
-            }
-            let requested_dimensions = match (width, height, family_dimensions) {
-                (Some(w), Some(h), None) => Some((w, h)),
-                (None, None, family) => family,
-                _ => {
-                    anyhow::bail!("--width and --height must be supplied together")
-                }
-            };
-            lowered.board.as_ref().and_then(|b| {
-                let result = match requested_dimensions {
-                    Some((w, h)) => synth_place::place_with_dimensions(b, w, h),
-                    // The ladder is the fallback, not the path: a board that
-                    // places normally returns on the first attempt and never
-                    // pays for the hint levels or the canvas growth.
-                    None => synth_place::place(b).or_else(|normal| {
-                        // The same policy as the export fallback: a declared
-                        // outline is kept and never grown (ADR 0001), but its
-                        // hints may be relaxed. A relaxed hard hint is a
-                        // broken contract, so it fails the exit code.
-                        synth_place::fallback_placement(b, false)
-                            .ok_or(normal)
-                            .map(|legal| {
-                                if let Some(warning) = legal.relaxation_warning() {
-                                    eprintln!("note: {warning}");
-                                }
-                                if let Some(diagnostic) = legal.hard_hint_diagnostic(b, &file) {
-                                    let _ = write_diagnostics_to_stderr(&[diagnostic]);
-                                    hard_hint_dropped = true;
-                                }
-                                legal.placement
-                            })
-                    }),
-                };
-                match result {
-                    // Publish the external coordinate space (footprint origin),
-                    // not the internal courtyard centre, so `synth place` and
-                    // the exported PCB agree. See `synth_place::to_external`.
-                    Ok(p) => Some(synth_place::to_external(b, &p)),
-                    Err(e) => {
-                        let diags = e.to_diagnostics(b, &file);
-                        let _ = write_diagnostics_to_stderr(&diags);
-                        has_errors = true;
-                        None
-                    }
-                }
-            })
-        } else {
-            None
+        let registry = load_registry(registry_dir)?;
+        let lowered = synth_ir::lower(&resolved.program, &registry, &file);
+        write_diagnostics_to_stderr(&lowered.diagnostics)?;
+        if lowered.has_errors() {
+            has_errors = true;
         }
+        // Surface placement failures as structured
+        // `E-SYNTH-PLACE-*` diagnostics (slice 5).
+        let family_dimensions = board_family
+            .map(|name| {
+                synth_place::board_family::get(name)
+                    .ok_or_else(|| anyhow::anyhow!("unsupported board family: {name}"))
+                    .map(|profile| (profile.width_mm, profile.height_mm))
+            })
+            .transpose()?;
+        if let Some(name) = board_family {
+            let profile =
+                synth_place::board_family::get(name).expect("board family was resolved above");
+            let layers = lowered.board.as_ref().map_or(0, |board| board.layers);
+            if !synth_place::board_family::supports_layers(profile, layers) {
+                anyhow::bail!("board family {name} does not support {layers} board layers")
+            }
+        }
+        if family_dimensions.is_some() && (width.is_some() || height.is_some()) {
+            anyhow::bail!("--board-family cannot be combined with --width/--height")
+        }
+        if let Some(board) = lowered.board.as_ref()
+            && let Some(mm) = synth_validate::placement_spacing_out_of_range(board)
+        {
+            anyhow::bail!(
+                "placement spacing {mm} mm is outside the supported 1.0 mm to 5.0 mm range"
+            );
+        }
+        let requested_dimensions = match (width, height, family_dimensions) {
+            (Some(w), Some(h), None) => Some((w, h)),
+            (None, None, family) => family,
+            _ => {
+                anyhow::bail!("--width and --height must be supplied together")
+            }
+        };
+        lowered.board.as_ref().and_then(|b| {
+            let result = match requested_dimensions {
+                Some((w, h)) => synth_place::place_with_dimensions(b, w, h),
+                // The ladder is the fallback, not the path: a board that
+                // places normally returns on the first attempt and never
+                // pays for the hint levels or the canvas growth.
+                None => synth_place::place(b).or_else(|normal| {
+                    // The same policy as the export fallback: a declared
+                    // outline is kept and never grown (ADR 0001), but its
+                    // hints may be relaxed. A relaxed hard hint is a
+                    // broken contract, so it fails the exit code.
+                    synth_place::fallback_placement(b, false)
+                        .ok_or(normal)
+                        .map(|legal| {
+                            if let Some(warning) = legal.relaxation_warning() {
+                                eprintln!("note: {warning}");
+                            }
+                            if let Some(diagnostic) = legal.hard_hint_diagnostic(b, &file) {
+                                let _ = write_diagnostics_to_stderr(&[diagnostic]);
+                                hard_hint_dropped = true;
+                            }
+                            legal.placement
+                        })
+                }),
+            };
+            match result {
+                // Publish the external coordinate space (footprint origin),
+                // not the internal courtyard centre, so `synth place` and
+                // the exported PCB agree. See `synth_place::to_external`.
+                Ok(p) => Some(synth_place::to_external(b, &p)),
+                Err(e) => {
+                    let diags = e.to_diagnostics(b, &file);
+                    let _ = write_diagnostics_to_stderr(&diags);
+                    has_errors = true;
+                    None
+                }
+            }
+        })
     } else {
         None
     };
@@ -6033,8 +6021,7 @@ fn lower_design(input: &Path, registry_dir: Option<&Path>) -> anyhow::Result<syn
         .ok_or_else(|| anyhow::anyhow!("parse failed; nothing to route"))?;
     let resolved = synth_ir::resolve_imports(ast, &loader, &file);
     write_diagnostics_to_stderr(&resolved.diagnostics)?;
-    let registry = load_registry(registry_dir)
-        .ok_or_else(|| anyhow::anyhow!("registry could not be loaded"))?;
+    let registry = load_registry(registry_dir)?;
     let lowered = synth_ir::lower(&resolved.program, &registry, &file);
     write_diagnostics_to_stderr(&lowered.diagnostics)?;
     refuse_compile_errors(
@@ -6710,8 +6697,7 @@ fn part_resolve_footprint(
 ) -> anyhow::Result<u8> {
     use synth_layout::footprint_resolve as fr;
 
-    let registry = load_registry_strict(registry_dir, user_registry, false)
-        .ok_or_else(|| anyhow::anyhow!("registry could not be loaded"))?;
+    let registry = load_registry_strict(registry_dir, user_registry, false)?;
     let index = fr::FootprintIndex::load();
     if index.is_empty() {
         eprintln!(
@@ -6878,8 +6864,7 @@ fn export_kicad(
     let loader = synth_ir::FsImportLoader { root: import_root };
     let resolved = synth_ir::resolve_imports(ast, &loader, &file);
     write_diagnostics_to_stderr(&resolved.diagnostics)?;
-    let registry = load_registry_strict(registry_dir, user_registry, strict_registry)
-        .ok_or_else(|| anyhow::anyhow!("registry could not be loaded"))?;
+    let registry = load_registry_strict(registry_dir, user_registry, strict_registry)?;
     let lowered = synth_ir::lower(&resolved.program, &registry, &file);
     write_diagnostics_to_stderr(&lowered.diagnostics)?;
 
@@ -6914,9 +6899,7 @@ fn export_kicad(
             // shadows the entry the repair just corrected, then re-lower so
             // every later stage sees the fixed footprint.
             let repaired_registry =
-                load_registry_strict(registry_dir, user_registry, strict_registry).ok_or_else(
-                    || anyhow::anyhow!("registry could not be reloaded after footprint repair"),
-                )?;
+                load_registry_strict(registry_dir, user_registry, strict_registry)?;
             let lowered = synth_ir::lower(&resolved.program, &repaired_registry, &file);
             write_diagnostics_to_stderr(&lowered.diagnostics)?;
             lowered
@@ -8902,12 +8885,11 @@ fn collect_diagnostics(input: &Path, registry_dir: Option<&Path>) -> anyhow::Res
         let resolved = synth_ir::resolve_imports(ast, &loader, &file);
         imported_spans = resolved.imported_spans;
         diagnostics.extend(resolved.diagnostics);
-        if let Some(registry) = load_registry(registry_dir) {
-            let lowered = synth_ir::lower(&resolved.program, &registry, &file);
-            diagnostics.extend(lowered.diagnostics);
-            if let Some(board) = lowered.board.as_ref() {
-                diagnostics.extend(synth_validate::run_erc(board, &file));
-            }
+        let registry = load_registry(registry_dir)?;
+        let lowered = synth_ir::lower(&resolved.program, &registry, &file);
+        diagnostics.extend(lowered.diagnostics);
+        if let Some(board) = lowered.board.as_ref() {
+            diagnostics.extend(synth_validate::run_erc(board, &file));
         }
     }
     Ok(Collected {
@@ -9176,8 +9158,7 @@ fn supply_chain(input: &Path, registry_dir: Option<&Path>, format: Format) -> an
         .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
     let loader = synth_ir::FsImportLoader { root: import_root };
     let resolved = synth_ir::resolve_imports(ast, &loader, &file);
-    let registry = load_registry(registry_dir)
-        .ok_or_else(|| anyhow::anyhow!("registry could not be loaded"))?;
+    let registry = load_registry(registry_dir)?;
     let lowered = synth_ir::lower(&resolved.program, &registry, &file);
     let board = lowered
         .board
@@ -9311,8 +9292,7 @@ fn procurement_lock(
     {
         anyhow::bail!("import errors prevent procurement locking");
     }
-    let registry = load_registry(registry_dir)
-        .ok_or_else(|| anyhow::anyhow!("registry could not be loaded"))?;
+    let registry = load_registry(registry_dir)?;
     let lowered = synth_ir::lower(&resolved.program, &registry, &file);
     write_diagnostics_to_stderr(&lowered.diagnostics)?;
     if lowered.has_errors() {
@@ -9405,8 +9385,7 @@ fn render(
     let loader = synth_ir::FsImportLoader { root: import_root };
     let resolved = synth_ir::resolve_imports(ast, &loader, &file);
     write_diagnostics_to_stderr(&resolved.diagnostics)?;
-    let registry = load_registry(registry_dir)
-        .ok_or_else(|| anyhow::anyhow!("registry could not be loaded"))?;
+    let registry = load_registry(registry_dir)?;
     let lowered = synth_ir::lower(&resolved.program, &registry, &file);
     write_diagnostics_to_stderr(&lowered.diagnostics)?;
     let board = lowered
