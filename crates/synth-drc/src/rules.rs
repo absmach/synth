@@ -349,9 +349,9 @@ pub fn check_min_copper_clearance(
 /// the same clearance from a foreign trace, and from a foreign via, that two
 /// traces keep from each other. The distance model matches
 /// `check_min_drill_to_copper` with the pad radius in place of the drill
-/// radius: Manhattan, so exact for the axis-aligned geometry the router emits.
-/// At a diagonal approach Manhattan distance exceeds the true distance, so this
-/// check under-reports a diagonal near miss (by up to ~41%).
+/// radius. A via pad is round, so distances are Euclidean: Manhattan distance
+/// overstates a diagonal gap by up to ~41%, enough to pass two foreign vias
+/// whose pads physically overlap.
 fn via_clearance_violations(routing: &Routing, clearance: i64) -> Vec<Violation> {
     let mut violations = Vec::new();
     for (i, v) in routing.vias.iter().enumerate() {
@@ -360,9 +360,8 @@ fn via_clearance_violations(routing: &Routing, clearance: i64) -> Vec<Violation>
             if s.net == v.net {
                 continue;
             }
-            let edge_dist = manhattan(closest_point_on_segment(s.start, s.end, v.at), v.at)
-                - pad_r
-                - s.width_nm / 2;
+            let edge_dist =
+                point_to_segment_euclidean(v.at, s.start, s.end) - pad_r - s.width_nm / 2;
             if edge_dist < clearance {
                 violations.push(Violation {
                     code: "E-SYNTH-DRC-002".to_string(),
@@ -388,7 +387,7 @@ fn via_clearance_violations(routing: &Routing, clearance: i64) -> Vec<Violation>
             if w.net == v.net {
                 continue;
             }
-            let edge_dist = manhattan(v.at, w.at) - pad_r - w.pad_diameter_nm / 2;
+            let edge_dist = euclidean(v.at, w.at) - pad_r - w.pad_diameter_nm / 2;
             if edge_dist < clearance {
                 violations.push(Violation {
                     code: "E-SYNTH-DRC-002".to_string(),
@@ -913,6 +912,28 @@ fn closest_point_on_segment(s: Point, e: Point, q: Point) -> Point {
 
 fn manhattan(a: Point, b: Point) -> i64 {
     (a.x_nm - b.x_nm).abs() + (a.y_nm - b.y_nm).abs()
+}
+
+#[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+fn euclidean(a: Point, b: Point) -> i64 {
+    ((a.x_nm - b.x_nm) as f64)
+        .hypot((a.y_nm - b.y_nm) as f64)
+        .round() as i64
+}
+
+/// True distance from `q` to the segment `s`–`e`, at any segment angle.
+#[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+fn point_to_segment_euclidean(q: Point, s: Point, e: Point) -> i64 {
+    let (dx, dy) = ((e.x_nm - s.x_nm) as f64, (e.y_nm - s.y_nm) as f64);
+    let len2 = dx.mul_add(dx, dy * dy);
+    let t = if len2 == 0.0 {
+        0.0
+    } else {
+        (((q.x_nm - s.x_nm) as f64).mul_add(dx, (q.y_nm - s.y_nm) as f64 * dy) / len2)
+            .clamp(0.0, 1.0)
+    };
+    let (cx, cy) = (t.mul_add(dx, s.x_nm as f64), t.mul_add(dy, s.y_nm as f64));
+    (q.x_nm as f64 - cx).hypot(q.y_nm as f64 - cy).round() as i64
 }
 
 fn sort_pair(a: i64, b: i64) -> (i64, i64) {

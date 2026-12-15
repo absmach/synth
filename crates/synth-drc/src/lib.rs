@@ -2052,6 +2052,45 @@ mod tests {
 
     /// 0.6 mm pads 0.73 mm apart leave 0.13 mm of copper gap, just over the
     /// 0.127 mm the profile requires: legal, and unchanged by the fix.
+    /// Pads 0.6 mm wide, centres offset (0.4, 0.4) mm: the true gap is
+    /// -0.034 mm (the rings overlap), though the Manhattan gap is +0.2 mm.
+    #[test]
+    fn two_diagonal_vias_with_overlapping_rings_are_flagged() {
+        let (board, placement, vbus, gnd) = via_fixture();
+        let routing = Routing {
+            vias: vec![
+                via(vbus, Point::new(mm(30.0), mm(30.0))),
+                via(gnd, Point::new(mm(30.4), mm(30.4))),
+            ],
+            ..Routing::default()
+        };
+        assert_eq!(
+            drc_codes(&board, &placement, &routing),
+            vec!["E-SYNTH-DRC-002".to_string()]
+        );
+    }
+
+    /// A 45-degree foreign trace passing 0.45 mm (centre to centreline) from
+    /// a via: 0.45 - 0.3 - 0.1 = 0.05 mm, under the profile clearance.
+    #[test]
+    fn a_via_near_a_diagonal_foreign_trace_is_flagged() {
+        let (board, placement, vbus, gnd) = via_fixture();
+        let off = 0.45 / std::f64::consts::SQRT_2;
+        let routing = Routing {
+            segments: vec![synth_pcb::Segment {
+                net: gnd,
+                layer: synth_geometry::Layer::Top,
+                start: Point::new(mm(20.0), mm(20.0)),
+                end: Point::new(mm(40.0), mm(40.0)),
+                width_nm: mm(0.2),
+            }],
+            vias: vec![via(vbus, Point::new(mm(30.0 + off), mm(30.0 - off)))],
+            ..Routing::default()
+        };
+        let codes = drc_codes(&board, &placement, &routing);
+        assert!(codes.iter().any(|c| c == "E-SYNTH-DRC-002"), "{codes:?}");
+    }
+
     #[test]
     fn two_vias_at_the_profile_clearance_pass() {
         let (board, placement, vbus, gnd) = via_fixture();
