@@ -387,6 +387,7 @@ fn via_as_pad(via: &Via) -> Pad {
         drill_offset_nm: (0, 0),
         solder_mask_margin_nm: 0,
         kept_off_zones: false,
+        copper_extensions: Vec::new(),
         bbox: None,
         layers: via.layers.clone(),
         zone_connect: None,
