@@ -201,6 +201,40 @@ fn silk_to_pad(board: &PcbBoard, profile: &ManufacturerProfile) -> Vec<DfmFindin
     findings
 }
 
+fn silk_hole_gap_nm(shape: &crate::pcb_read::SilkShape, hole: &Hole) -> Option<f64> {
+    let half_width = shape.width_nm as f64 / 2.0;
+    let closest = shape
+        .strokes
+        .iter()
+        .map(|stroke| segment_distance_nm((hole.a, hole.b), *stroke))
+        .min_by(f64::total_cmp);
+    if !shape.fill.is_empty()
+        && shape.covers(hole_probes(hole), |p| {
+            distance_to_segment_nm(p, &(hole.a, hole.b)) <= hole.radius_nm
+        })
+    {
+        return Some(0.0);
+    }
+    closest.map(|distance| (distance - hole.radius_nm - half_width).max(0.0))
+}
+
+/// Test a proposed through drill against the same board-space ink on both
+/// faces that the final DFM check measures. Text has no stroke geometry.
+#[must_use]
+pub fn via_clears_silk(board: &PcbBoard, at: Point, drill_nm: i64, required_nm: i64) -> bool {
+    if required_nm <= 0 {
+        return true;
+    }
+    let hole = Hole {
+        a: at,
+        b: at,
+        radius_nm: drill_nm as f64 / 2.0,
+    };
+    board
+        .silk_shapes()
+        .all(|shape| silk_hole_gap_nm(shape, &hole).is_none_or(|gap| gap >= required_nm as f64))
+}
+
 /// Silkscreen printed too close to a drilled hole, on either side: a hole
 /// goes through the board, so ink on the back reaches it too. A slot is the
 /// stadium around its long axis, not a circle of its longer dimension. One
@@ -230,23 +264,9 @@ fn silk_to_hole(board: &PcbBoard, profile: &ManufacturerProfile) -> Vec<DfmFindi
         .collect();
     let mut findings = Vec::new();
     for shape in board.silk_shapes() {
-        let half_width = shape.width_nm as f64 / 2.0;
         for (hole, label) in &holes {
-            let closest = shape
-                .strokes
-                .iter()
-                .map(|stroke| segment_distance_nm((hole.a, hole.b), *stroke))
-                .min_by(f64::total_cmp);
-            let covered = shape.covers(hole_probes(hole), |p| {
-                distance_to_segment_nm(p, &(hole.a, hole.b)) <= hole.radius_nm
-            });
-            let Some(distance) = closest.or(covered.then_some(0.0)) else {
+            let Some(gap_nm) = silk_hole_gap_nm(shape, hole) else {
                 continue;
-            };
-            let gap_nm = if covered {
-                0.0
-            } else {
-                (distance - hole.radius_nm - half_width).max(0.0)
             };
             if gap_nm < required_nm {
                 findings.push(DfmFinding {
@@ -909,6 +929,22 @@ mod tests {
 
     /// A 0.2 mm via at (12, 20), well away from the board's one pad.
     const VIA: &str = r#"(via (at 12 20) (size 0.4) (drill 0.2) (layers "F.Cu" "B.Cu") (net 1))"#;
+
+    #[test]
+    fn proposed_drill_uses_the_same_inclusive_gap_as_finished_holes() {
+        for layer in ["F.SilkS", "B.SilkS"] {
+            let line = silk(layer, 12.3, 19.0, 12.3, 21.0);
+            let text = format!("(kicad_pcb {VIA} {line})");
+            let board = PcbBoard::parse(&text).unwrap();
+            let via = &board.vias[0];
+            for (gap, clear) in [(0, true), (125_000, true), (125_001, false)] {
+                let mut profile = ManufacturerProfile::jlc_standard();
+                profile.min_silk_to_hole_nm = gap;
+                assert_eq!(via_clears_silk(&board, via.at, via.drill_nm, gap), clear);
+                assert_eq!(silk_to_hole(&board, &profile).is_empty(), clear);
+            }
+        }
+    }
 
     #[test]
     fn silk_too_close_to_a_via_drill_is_a_danger() {

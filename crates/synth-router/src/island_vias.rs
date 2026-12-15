@@ -747,6 +747,8 @@ pub fn plan_all_with(
 /// lists them. The name rule is always applied as well.
 #[derive(Debug, Clone, Default)]
 pub struct Ground {
+    /// Resolve fabrication limits against the actual number of copper layers.
+    manufacturer: String,
     named: BTreeSet<String>,
     /// The nets that must keep a return via. `None` is every signal net, which
     /// is the strict reading; `Some` lets any other net go without one as an
@@ -775,6 +777,7 @@ impl Ground {
     #[must_use]
     pub fn new(names: &[String]) -> Self {
         Self {
+            manufacturer: String::new(),
             named: names.iter().cloned().collect(),
             critical: None,
             in_pad_via: None,
@@ -782,6 +785,12 @@ impl Ground {
             medium: BTreeSet::new(),
             fine_pitch_advisory: false,
         }
+    }
+
+    #[must_use]
+    pub(crate) fn with_manufacturer(mut self, name: &str) -> Self {
+        self.manufacturer = name.into();
+        self
     }
 
     /// Nets that declare `edge_rate medium`: their return via may sit in the wider
@@ -2109,6 +2118,19 @@ fn stitch(
     if copper.len() < 2 {
         return none();
     }
+    let silk_gap = synth_drc::ManufacturerProfile::for_layers(
+        &ground_nets.manufacturer,
+        u32::try_from(copper.len()).unwrap_or(u32::MAX),
+    )
+    .min_silk_to_hole_nm;
+    let clear_ink = |p: (f64, f64), drill| {
+        synth_drc::dfm::via_clears_silk(
+            board,
+            Point::new(mm_to_nm(p.0), mm_to_nm(p.1)),
+            drill,
+            silk_gap,
+        )
+    };
     let first = &copper[0];
     // Each layer's fill bounds are read once, not for every point searched.
     let bounds: Vec<(&String, Bounds)> = copper
@@ -2160,9 +2182,10 @@ fn stitch(
     // A via in a ground pad joins a plane only where a layer other than the pad's
     // own holds ground fill under it.
     let filled_under = |pad: &GroundPad| {
-        copper
-            .iter()
-            .any(|layer| !pad.layers.contains(layer) && room(layer, pad.at))
+        clear_ink(pad.at, in_pad.1)
+            && copper
+                .iter()
+                .any(|layer| !pad.layers.contains(layer) && room(layer, pad.at))
     };
     let fine_pads = fine_pitch_pads(board);
     let compact_gap = declared.clearance_mm.unwrap_or(COMPACT_GAP_MM);
@@ -2198,7 +2221,7 @@ fn stitch(
             offsets,
             apart,
             &ground,
-            &room_both,
+            &|p| room_both(p) && clear_ink(p, drill_nm),
             &keepout,
             radius,
         )
@@ -2212,7 +2235,7 @@ fn stitch(
                 offsets,
                 compact_apart,
                 &ground,
-                &room_both,
+                &|p| room_both(p) && clear_ink(p, compact_drill),
                 &compact_keepout,
                 nm_to_mm(compact_size) / 2.0,
             )
@@ -3991,6 +4014,33 @@ mod tests {
 
     fn at_mm(via: &TieVia) -> (f64, f64) {
         (via.at.x_mm(), via.at.y_mm())
+    }
+
+    #[test]
+    fn return_via_skips_ink_and_reports_when_no_clear_site_remains() {
+        let ground = Ground::default().with_manufacturer("jlc-standard");
+        let plan = |board: &PcbBoard| stitch(board, REACH, &[], &ground, &ViaDeclarations::new());
+        let first = &plan(&stitched_board("")).vias[0];
+        let (x, y) = at_mm(first);
+        let board = stitched_board(&format!(
+            r#"(gr_line (start {} {y}) (end {} {y}) (stroke (width 0.15) (type solid)) (layer "B.SilkS"))"#,
+            x - 0.1,
+            x + 0.1
+        ));
+        let profile = synth_drc::ManufacturerProfile::jlc_standard();
+        let clears = |v: &TieVia| {
+            synth_drc::dfm::via_clears_silk(&board, v.at, v.drill_nm, profile.min_silk_to_hole_nm)
+        };
+        assert!(!clears(first));
+        let next = plan(&board);
+        assert_eq!(next.vias.len(), 1);
+        assert!(clears(&next.vias[0]));
+        let blocked = stitched_board(
+            r#"(gr_rect (start 5 5) (end 15 15) (stroke (width 0.1) (type solid)) (fill yes) (layer "F.SilkS"))"#,
+        );
+        let unavailable = plan(&blocked);
+        assert!(unavailable.vias.is_empty());
+        assert_eq!(unavailable.advisory.len(), 1);
     }
 
     /// The land of a return via may reach into the clearance the fill keeps from
