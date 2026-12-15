@@ -80,7 +80,7 @@ filled from the diagnostics index, not from reading the rule's code; confirm bef
 | - | -------- | ------ | ------ | ------------- | ----- |
 | MF-1 | Silk away from pads and holes; minimum silk width | FAB | Covered | `check_dfm` in `crates/synth-drc/src/dfm.rs` (silk_to_pad, silk_to_hole, silk_line_width) | |
 | MF-2 | Pad-to-pad, PTH-to-trace, THT-to-SMD spacing | FAB | Covered | `check_dfm` (pad_to_pad, pth_to_trace, tht_to_smd) | |
-| MF-3 | Solder mask opening size | FAB | Covered | `check_dfm` (solder_mask_opening) | |
+| MF-3 | Solder mask opening size | FAB | Covered | `check_dfm` (solder_mask_opening), [E-SYNTH-DRC-010](diagnostics/E-SYNTH-DRC-010.md) | |
 | MF-4 | Via geometry above the process floor | FAB | Covered | [E-SYNTH-PROCESS-003](diagnostics/E-SYNTH-PROCESS-003.md) | |
 | MF-5 | Fab offers the required process / stackup | FAB | Covered | [E-SYNTH-PROCESS-002](diagnostics/E-SYNTH-PROCESS-002.md), [E-SYNTH-PROCESS-006](diagnostics/E-SYNTH-PROCESS-006.md) | |
 | MF-6 | Parts in stock and not obsolete | OWN | Partial | [E-SYNTH-COMP-005](diagnostics/E-SYNTH-COMP-005.md), [W-SYNTH-SUPPLY-002](diagnostics/W-SYNTH-SUPPLY-002.md) | Obsolete flag and distributor identity are checked. Live stock and lifecycle at order time: unverified. |

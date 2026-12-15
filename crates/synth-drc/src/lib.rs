@@ -325,7 +325,7 @@ fn evaluate(
     violations.extend(rules::check_edge_mount(board, placement));
     violations.extend(rules::check_antenna_edge(board, placement));
     violations.extend(rules::check_silkscreen_overlap(board, placement));
-    violations.extend(rules::check_soldermask_sliver(routing, profile));
+    violations.extend(rules::check_soldermask_sliver(board, placement, profile));
     violations.extend(geometry::check_copper_to_component_clearance(
         board, placement, routing, profile,
     ));
@@ -370,6 +370,7 @@ fn evaluate(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use synth_geometry::mm_to_nm;
     use synth_ir::Board;
 
     /// A wire that carries a signal: neither ground nor a DC rail, which the
@@ -2241,6 +2242,131 @@ mod tests {
             drc_codes(&board, &placement, &routing).is_empty(),
             "{:?}",
             drc_codes(&board, &placement, &routing)
+        );
+    }
+
+    #[test]
+    fn route_starts_alone_are_not_a_soldermask_sliver() {
+        use synth_pcb::Segment;
+        let board = board_from_source("board \"starts\" { layers 2 }");
+        let placement = synth_place::Placement {
+            board_outline: synth_geometry::Rect::new(
+                synth_geometry::Point::new(0, 0),
+                synth_geometry::Point::new(mm_to_nm(40.0), mm_to_nm(40.0)),
+            ),
+            components: Vec::new(),
+        };
+        let routing = Routing {
+            segments: vec![
+                Segment {
+                    net: NetId(1),
+                    layer: synth_geometry::Layer::Top,
+                    start: synth_geometry::Point::new(mm_to_nm(15.0), mm_to_nm(10.0)),
+                    end: synth_geometry::Point::new(mm_to_nm(15.0), mm_to_nm(15.0)),
+                    width_nm: mm_to_nm(0.2),
+                },
+                Segment {
+                    net: NetId(2),
+                    layer: synth_geometry::Layer::Top,
+                    start: synth_geometry::Point::new(mm_to_nm(15.05), mm_to_nm(10.0)),
+                    end: synth_geometry::Point::new(mm_to_nm(15.05), mm_to_nm(15.0)),
+                    width_nm: mm_to_nm(0.2),
+                },
+            ],
+            ..Routing::default()
+        };
+        let report = check(
+            &board,
+            &placement,
+            &routing,
+            &ManufacturerProfile::jlc_standard(),
+        );
+        let slivers: Vec<_> = report
+            .violations
+            .iter()
+            .filter(|v| v.code == "E-SYNTH-DRC-010")
+            .collect();
+        assert!(
+            slivers.is_empty(),
+            "traces have no solder-mask opening: {slivers:?}"
+        );
+    }
+
+    fn two_0603s(second_x_mm: f64) -> (Board, synth_place::Placement) {
+        use synth_place::{ComponentPlacement, Placement};
+        let board = board_from_source(
+            r#"board "mask" { layers 2
+                component R1: resistor "r_generic_0603" value "10k"
+                component R2: resistor "r_generic_0603" value "10k"
+            }"#,
+        );
+        let place = |refdes: &str, x: f64| {
+            let component = board
+                .components
+                .iter()
+                .find(|c| c.refdes == refdes)
+                .expect("component");
+            ComponentPlacement {
+                id: component.id,
+                center: synth_geometry::Point::new(mm_to_nm(x), mm_to_nm(20.0)),
+                rotation: synth_geometry::Rotation::Zero,
+                layer: synth_geometry::Layer::Top,
+            }
+        };
+        let placement = Placement {
+            board_outline: synth_geometry::Rect::new(
+                synth_geometry::Point::new(0, 0),
+                synth_geometry::Point::new(mm_to_nm(40.0), mm_to_nm(40.0)),
+            ),
+            components: vec![place("R1", 10.0), place("R2", second_x_mm)],
+        };
+        (board, placement)
+    }
+
+    #[test]
+    fn adjacent_mask_openings_under_the_floor_are_a_sliver() {
+        // R_0603 pads reach 1.225 mm from the origin; at 12.60 their nearest
+        // edges are 0.15 mm apart, and the 0.05 mm board mask expansion on
+        // each leaves a 0.05 mm mask sliver under JLC's 0.1 mm floor.
+        let (board, placement) = two_0603s(12.60);
+        let report = check(
+            &board,
+            &placement,
+            &Routing::default(),
+            &ManufacturerProfile::jlc_standard(),
+        );
+        let slivers: Vec<_> = report
+            .violations
+            .iter()
+            .filter(|v| v.code == "E-SYNTH-DRC-010")
+            .collect();
+        assert_eq!(slivers.len(), 1, "{:?}", report.violations);
+        assert!(
+            slivers[0].message.contains("0.050 mm"),
+            "{}",
+            slivers[0].message
+        );
+        assert!(
+            slivers[0].message.contains("0.100 mm"),
+            "{}",
+            slivers[0].message
+        );
+        // A 0.15 mm mask gap meets the floor: 0.25 mm copper less 0.1 mm
+        // total expansion leaves 0.15 mm.
+        let (board, placement) = two_0603s(12.70);
+        let report = check(
+            &board,
+            &placement,
+            &Routing::default(),
+            &ManufacturerProfile::jlc_standard(),
+        );
+        assert!(
+            report
+                .violations
+                .iter()
+                .all(|v| v.code != "E-SYNTH-DRC-010"),
+            "{:?}",
+            report.violations
         );
     }
 }

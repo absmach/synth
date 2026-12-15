@@ -570,6 +570,21 @@ fn mask_sides(layers: &[String]) -> (bool, bool) {
     (front, back)
 }
 
+/// How far under a floor a measured gap may read and still meet it. Rotated
+/// pads and sampled outlines put float error of a fraction of a nanometre
+/// into a gap that is exactly the floor by construction; 1 nm is far below
+/// any fab's resolution, so it absorbs that error and nothing else.
+const MEASURE_TOLERANCE_NM: f64 = 1.0;
+
+/// One pair of adjacent solder-mask openings on the same side of the board
+/// whose positive gap is under the profile's floor.
+pub(crate) struct MaskSliver {
+    pub gap_nm: f64,
+    pub at: Point,
+    pub first: String,
+    pub second: String,
+}
+
 /// A sliver of solder mask left between two openings on the same side:
 /// JLCDFM's solder-mask-opening Danger. The opening is the pad's copper grown
 /// by the board's `pad_to_mask_clearance` and the pad's own
@@ -577,18 +592,17 @@ fn mask_sides(layers: &[String]) -> (bool, bool) {
 /// not a sliver, so only a positive gap under the floor is reported. Unlike
 /// `pad_to_pad`, same-net copper is not merged: the mask openings stay apart
 /// even when the copper under them runs together.
-/// How far under a floor a measured gap may read and still meet it. Rotated
-/// pads and sampled outlines put float error of a fraction of a nanometre
-/// into a gap that is exactly the floor by construction; 1 nm is far below
-/// any fab's resolution, so it absorbs that error and nothing else.
-const MEASURE_TOLERANCE_NM: f64 = 1.0;
-
-fn solder_mask_opening(board: &PcbBoard, profile: &ManufacturerProfile) -> Vec<DfmFinding> {
-    let required_nm = profile.min_solder_mask_opening_nm as f64;
-    let expansion_nm =
-        |pad: &Pad| (board.pad_to_mask_clearance_nm + pad.solder_mask_margin_nm) as f64;
-    let pads: Vec<&Pad> = board.pads().collect();
-    let mut findings = Vec::new();
+///
+/// Shared by the DFM `solder_mask_opening` rule and the native
+/// `E-SYNTH-DRC-010` check so both grade the same geometry with the same
+/// tolerance.
+pub(crate) fn mask_slivers(
+    pads: &[&Pad],
+    board_clearance_nm: i64,
+    required_nm: f64,
+) -> Vec<MaskSliver> {
+    let expansion_nm = |pad: &Pad| (board_clearance_nm + pad.solder_mask_margin_nm) as f64;
+    let mut slivers = Vec::new();
     for (i, a) in pads.iter().enumerate() {
         let (a_front, a_back) = mask_sides(&a.layers);
         if !a_front && !a_back {
@@ -613,24 +627,38 @@ fn solder_mask_opening(board: &PcbBoard, profile: &ManufacturerProfile) -> Vec<D
             if gap_nm <= 0.0 || gap_nm >= required_nm - MEASURE_TOLERANCE_NM {
                 continue;
             }
-            findings.push(DfmFinding {
-                rule: "solder_mask_opening",
-                severity: DfmSeverity::Danger,
-                message: format!(
-                    "solder-mask openings of pads {} and {} leave a {:.3} mm sliver, \
-                     under the {:.3} mm minimum",
-                    a.id(),
-                    b.id(),
-                    gap_nm / NM_PER_MM,
-                    required_nm / NM_PER_MM
-                ),
-                at_mm: (at.x_mm(), at.y_mm()),
-                measured_mm: gap_nm / NM_PER_MM,
-                required_mm: required_nm / NM_PER_MM,
+            slivers.push(MaskSliver {
+                gap_nm,
+                at,
+                first: a.id(),
+                second: b.id(),
             });
         }
     }
-    findings
+    slivers
+}
+
+fn solder_mask_opening(board: &PcbBoard, profile: &ManufacturerProfile) -> Vec<DfmFinding> {
+    let required_nm = profile.min_solder_mask_opening_nm as f64;
+    let pads: Vec<&Pad> = board.pads().collect();
+    mask_slivers(&pads, board.pad_to_mask_clearance_nm, required_nm)
+        .into_iter()
+        .map(|sliver| DfmFinding {
+            rule: "solder_mask_opening",
+            severity: DfmSeverity::Danger,
+            message: format!(
+                "solder-mask openings of pads {} and {} leave a {:.3} mm sliver, \
+                 under the {:.3} mm minimum",
+                sliver.first,
+                sliver.second,
+                sliver.gap_nm / NM_PER_MM,
+                required_nm / NM_PER_MM
+            ),
+            at_mm: (sliver.at.x_mm(), sliver.at.y_mm()),
+            measured_mm: sliver.gap_nm / NM_PER_MM,
+            required_mm: required_nm / NM_PER_MM,
+        })
+        .collect()
 }
 
 /// Most samples taken along one stroke, so a malformed huge stroke cannot loop forever.

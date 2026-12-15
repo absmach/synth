@@ -2978,11 +2978,9 @@ fn build_setup(profile: &synth_drc::ManufacturerProfile) -> Sexp {
             // their conservative zero until their own figures are sourced.
             Sexp::list(
                 "pad_to_mask_clearance",
-                vec![num(if profile.name.contains("jlc") {
-                    0.05
-                } else {
-                    0.0
-                })],
+                vec![num(synth_geometry::nm_to_mm(
+                    profile.pad_to_mask_clearance_nm(),
+                ))],
             ),
             Sexp::list(
                 "solder_mask_min_width",

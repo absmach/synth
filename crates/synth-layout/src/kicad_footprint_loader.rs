@@ -820,8 +820,10 @@ impl PadCopperLayers {
 /// A single pad on a footprint. Slice 1C carries the minimum the
 /// router needs: pad number (matches `Pin::number` in the
 /// registry), centre offset relative to the footprint origin,
-/// pad rectangle size, and the copper layer set. Drill diameter,
-/// shape variants, and solder-mask expansions land in later slices.
+/// pad rectangle size, and the copper layer set. The mask fields carry
+/// what the DFM and native DRC rules need to reconstruct the pad's
+/// solder-mask opening.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Pad {
     pub number: String,
@@ -838,6 +840,18 @@ pub struct Pad {
     /// direction. A ball-grid ball is one; judging it as its bounding square
     /// puts its corner 0.07 mm closer to a dog-bone via than the copper is.
     pub round: bool,
+    /// KiCad pad shape token (`rect`, `roundrect`, `circle`, `oval`, ...).
+    pub shape: String,
+    /// `roundrect_rratio`: corner radius as a share of the shorter side.
+    pub corner_ratio: f64,
+    /// Pad orientation in the footprint frame, degrees.
+    pub angle_deg: f64,
+    /// Whether the pad's layers carry a front solder-mask opening.
+    pub mask_front: bool,
+    /// Whether the pad's layers carry a back solder-mask opening.
+    pub mask_back: bool,
+    /// The footprint's `solder_mask_margin` plus the pad's own, in millimetres.
+    pub solder_mask_margin_mm: f64,
 }
 
 /// A parsed footprint.
@@ -857,11 +871,13 @@ pub fn pads(lib_id: &str) -> Option<Vec<Pad>> {
 
 fn parse_pads(text: &str) -> Option<Vec<Pad>> {
     let mut out = Vec::new();
+    let mut pad_ranges = Vec::new();
     let mut pos = 0;
     while let Some(block_start) = find_next_block(text, pos, &["(pad "]) {
         let Some(block_end) = balanced_paren_end(text, block_start) else {
             break;
         };
+        pad_ranges.push((block_start, block_end));
         let block = &text[block_start..block_end];
         if let Some(pad) = parse_pad(block) {
             out.push(pad);
@@ -870,6 +886,25 @@ fn parse_pads(text: &str) -> Option<Vec<Pad>> {
     }
     if out.is_empty() {
         return None;
+    }
+    // KiCad puts the footprint-wide mask expansion at footprint level; the
+    // DFM rule sums it with the pad's own, so every pad carries the sum.
+    let mut footprint_margin = 0.0;
+    let mut search = 0;
+    while let Some(idx) = find_next_block(text, search, &["(solder_mask_margin "]) {
+        if !pad_ranges
+            .iter()
+            .any(|&(start, end)| start <= idx && idx < end)
+        {
+            footprint_margin = value_after(&text[idx..], "(solder_mask_margin ").unwrap_or(0.0);
+            break;
+        }
+        search = idx + 1;
+    }
+    if footprint_margin != 0.0 {
+        for pad in &mut out {
+            pad.solder_mask_margin_mm += footprint_margin;
+        }
     }
     Some(out)
 }
@@ -933,6 +968,12 @@ fn parse_pad(block: &str) -> Option<Pad> {
     let center = xy_after(block, "(at ").unwrap_or((0.0, 0.0));
     let size = xy_after(block, "(size ").unwrap_or((0.0, 0.0));
     let round = shape == "circle" || (shape == "oval" && (size.0 - size.1).abs() < 1e-9);
+    let (mask_front, mask_back) = parse_mask_layers(block);
+    let corner_ratio = if shape == "roundrect" {
+        value_after(block, "(roundrect_rratio ").unwrap_or(0.25)
+    } else {
+        0.0
+    };
     Some(Pad {
         number,
         center_mm: center,
@@ -940,7 +981,42 @@ fn parse_pad(block: &str) -> Option<Pad> {
         copper_layers,
         is_npth,
         round,
+        shape: shape.to_string(),
+        corner_ratio,
+        angle_deg: pad_angle_deg(block),
+        mask_front,
+        mask_back,
+        solder_mask_margin_mm: value_after(block, "(solder_mask_margin ").unwrap_or(0.0),
     })
+}
+
+/// The sides of a pad block that carry solder-mask openings.
+fn parse_mask_layers(block: &str) -> (bool, bool) {
+    let Some(field) = layers_field(block) else {
+        return (false, false);
+    };
+    (
+        field.contains("\"F.Mask\"") || field.contains("\"*.Mask\""),
+        field.contains("\"B.Mask\"") || field.contains("\"*.Mask\""),
+    )
+}
+
+fn layers_field(block: &str) -> Option<&str> {
+    let layers_idx = block.find("(layers ")?;
+    let after = &block[layers_idx..];
+    let close = after.find(')').unwrap_or(after.len());
+    Some(&after[..close])
+}
+
+/// The first numeric value after `key` in `text`.
+fn value_after(text: &str, key: &str) -> Option<f64> {
+    let idx = text.find(key)?;
+    text[idx + key.len()..]
+        .split_whitespace()
+        .next()?
+        .trim_end_matches(')')
+        .parse::<f64>()
+        .ok()
 }
 
 /// Derive the copper layer set from a pad block's `(layers ...)`
@@ -1111,6 +1187,12 @@ pub fn synth_part_pads(part: &synth_registry::Part) -> Option<Vec<Pad>> {
             copper_layers: PadCopperLayers::Front,
             is_npth: false,
             round: false,
+            shape: "rect".to_string(),
+            corner_ratio: 0.0,
+            angle_deg: 0.0,
+            mask_front: true,
+            mask_back: false,
+            solder_mask_margin_mm: 0.0,
         });
     }
     Some(pads)
@@ -1234,6 +1316,37 @@ electrical_type = "passive""#
         assert_eq!(pad.size_mm, (0.8, 0.95));
         assert_eq!(pad.copper_layers, PadCopperLayers::Front);
         assert!(!pad.round, "a rounded rectangle is not a circle");
+    }
+
+    #[test]
+    fn parse_pad_reads_mask_geometry_and_margin() {
+        let block = r#"(pad "1" smd roundrect
+    (at 1 2 90)
+    (size 0.8 0.95)
+    (layers "F.Cu" "F.Mask")
+    (roundrect_rratio 0.25)
+    (solder_mask_margin 0.03)
+)"#;
+        let pad = parse_pad(block).unwrap();
+        assert_eq!(pad.shape, "roundrect");
+        assert_eq!(pad.corner_ratio, 0.25);
+        assert_eq!(pad.angle_deg, 90.0);
+        assert!(pad.mask_front);
+        assert!(!pad.mask_back);
+        assert!((pad.solder_mask_margin_mm - 0.03).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_footprint_mask_margin_adds_to_each_pad_margin() {
+        let text = r#"(footprint "MarginPart"
+    (layer "F.Cu")
+    (solder_mask_margin 0.05)
+    (pad "1" smd rect (at 0 0) (size 1 1)
+        (layers "F.Cu" "F.Mask") (solder_mask_margin 0.02))
+)"#;
+        let pads = parse_pads(text).unwrap();
+        assert_eq!(pads.len(), 1);
+        assert!((pads[0].solder_mask_margin_mm - 0.07).abs() < 1e-9);
     }
 
     #[test]
