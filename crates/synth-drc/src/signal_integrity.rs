@@ -116,6 +116,38 @@ fn dominant_routing(routing: &Routing, net: NetId) -> Option<(Layer, i64)> {
     entries.first().map(|(key, _)| *key)
 }
 
+/// The routed segment of `net` that falls furthest below the width its layer
+/// needs, with the width that layer requires: `(segment, required_nm)`.
+///
+/// Ampacity is a per-cross-section limit, so a net is judged by its narrowest
+/// segment: the neck sets the current density and the temperature rise however
+/// much copper runs beside it. Each segment is compared against the width its
+/// **own** layer's copper needs, not against the layer that carries most of the
+/// net, so a thin inner layer is not measured at an outer layer's thickness.
+///
+/// No length allowance: a short neck reaches the same equilibrium temperature
+/// as a long one, and there is no length at which IPC-2221 excuses it.
+fn worst_shortfall(
+    routing: &Routing,
+    net: NetId,
+    current_ua: i64,
+    delta_t_c: f64,
+    stackup: Option<&StackupProfile>,
+) -> Option<(Segment, i64)> {
+    routing
+        .segments
+        .iter()
+        .filter(|segment| segment.net == net)
+        .filter_map(|segment| {
+            let thickness_nm = stackup
+                .and_then(|s| s.geometry(segment.layer))
+                .map_or_else(|| mm_to_nm(0.035), |g| g.copper_thickness.0);
+            let required_nm = required_width_nm(current_ua, thickness_nm, delta_t_c);
+            (segment.width_nm < required_nm).then_some((*segment, required_nm))
+        })
+        .max_by_key(|(segment, required_nm)| required_nm - segment.width_nm)
+}
+
 fn segments_for_net(routing: &Routing, net: NetId) -> Vec<synth_geometry::Point> {
     routing
         .segments
@@ -281,6 +313,12 @@ fn member_nets<'a>(
 /// through the rail ([`synth_ir::current::rail_currents`]): so a rail is
 /// judged by what it feeds without the design having to say. A rail flooded as
 /// a `plane` carries its current in the plane, so its tracks are not judged.
+///
+/// The verdict is the net's **narrowest** routed segment, not the width that
+/// carries most of its length: a 0.2 mm neck on a 3 mm rail is where the
+/// temperature rise is set. The violation names that segment, its layer, its
+/// length and its position. A via is copper too, but a narrower via is
+/// [`check_via_current`]'s finding, not a trace neck's.
 #[must_use]
 pub fn check_ampacity(
     board: &Board,
@@ -315,37 +353,32 @@ pub fn check_ampacity(
                 None => continue,
             },
         };
-        let Some((layer, width_nm)) = dominant_routing(routing, net.id) else {
+        let Some((neck, required_nm)) =
+            worst_shortfall(routing, net.id, current_ua, delta_t_c, stackup)
+        else {
             continue;
         };
-        let thickness_nm = stackup
-            .and_then(|s| s.geometry(layer))
-            .map_or_else(|| mm_to_nm(0.035), |g| g.copper_thickness.0);
-        let required_nm = required_width_nm(current_ua, thickness_nm, delta_t_c);
-        if width_nm >= required_nm {
-            continue;
-        }
         #[allow(clippy::cast_precision_loss)] // µA → A
         let amps = current_ua as f64 / 1e6;
+        #[allow(clippy::cast_precision_loss)] // nm → mm; board coordinates are far below 2^53
+        let run_mm = ((neck.end.x_nm - neck.start.x_nm) as f64)
+            .hypot((neck.end.y_nm - neck.start.y_nm) as f64)
+            / 1e6;
         violations.push(Violation {
             code: "E-SYNTH-DRC-015".to_string(),
             message: format!(
-                "net `{}` is routed {:.3} mm wide on {}; carrying {amps:.2} A{why} needs \
-                 about {:.3} mm at a {} C rise{fix}",
+                "net `{}` is routed {:.3} mm wide on {} over a {run_mm:.3} mm run; carrying \
+                 {amps:.2} A{why} needs about {:.3} mm at a {} C rise{fix}",
                 net.name,
-                nm_to_mm(width_nm),
-                layer.name(),
+                nm_to_mm(neck.width_nm),
+                neck.layer.name(),
                 nm_to_mm(required_nm),
                 delta_t_c,
             ),
-            witness: segments_for_net(routing, net.id),
+            witness: vec![neck.start, neck.end],
             nets: vec![net.id],
             components: Vec::new(),
-            pos_mm: routing
-                .segments
-                .iter()
-                .find(|s| s.net == net.id)
-                .map(|s| (nm_to_mm(s.start.x_nm), nm_to_mm(s.start.y_nm))),
+            pos_mm: Some((nm_to_mm(neck.start.x_nm), nm_to_mm(neck.start.y_nm))),
             suggested_override: None,
         });
     }

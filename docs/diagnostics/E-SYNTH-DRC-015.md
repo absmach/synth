@@ -27,8 +27,10 @@ known to carry. A rail in a `plane` class carries its current in the plane and
 is not judged.
 
 The estimate is a conservative sizing aid, not a thermal simulation: it
-judges the width that carries most of the net's copper, and ignores copper
-planes, thermal vias and neighbouring heat sources.
+judges the narrowest routed segment on the net — a neck sets the temperature
+rise however much copper runs beside it, and there is no length allowance —
+and ignores copper planes, thermal vias and neighbouring heat sources. A
+narrow via is `W-SYNTH-DRC-020`'s finding, not this one's.
 
 ## Minimal reproduction
 
