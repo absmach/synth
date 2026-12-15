@@ -7215,13 +7215,15 @@ fn merge_candidates(
     direct: Vec<synth_supply::PartCandidate>,
     pcbparts: Vec<synth_supply::PartCandidate>,
 ) -> Vec<Value> {
-    fn key(c: &synth_supply::PartCandidate) -> String {
+    fn key(c: &synth_supply::PartCandidate, ordinal: usize) -> String {
         if let Some(code) = &c.lcsc_pn {
             format!("lcsc:{}", code.to_uppercase())
         } else if let Some(mpn) = &c.mpn {
             format!("mpn:{}", mpn.trim().to_uppercase())
         } else {
-            format!("distributor:{}", c.distributor)
+            // No identity at all: two distinct unidentifiable
+            // candidates must not collapse into one another.
+            format!("unidentified:{ordinal}")
         }
     }
     fn fill_from(base: &mut synth_supply::PartCandidate, extra: &synth_supply::PartCandidate) {
@@ -7275,8 +7277,8 @@ fn merge_candidates(
 
     let mut merged: Vec<synth_supply::PartCandidate> = Vec::new();
     let mut index: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
-    for candidate in direct.into_iter().chain(pcbparts) {
-        let key = key(&candidate);
+    for (ordinal, candidate) in direct.into_iter().chain(pcbparts).enumerate() {
+        let key = key(&candidate, ordinal);
         if let Some(&at) = index.get(&key) {
             let mut extra = candidate;
             extra.sources = vec![extra.distributor.clone()];
@@ -7314,7 +7316,7 @@ fn execute_search_registry_web(
     // Local registry (never fatal: an explicit bad path is the only
     // load failure, and even then the web sources may still answer).
     let registry = load_registry_tiered(args, default_registry);
-    let (local_parts, local_by_lcsc, local_by_mpn, local_error) = match &registry {
+    let (local_parts, local_total, local_by_lcsc, local_by_mpn, local_error) = match &registry {
         Ok(reg) => {
             let mut by_lcsc = std::collections::HashMap::new();
             let mut by_mpn = std::collections::HashMap::new();
@@ -7327,11 +7329,13 @@ fn execute_search_registry_web(
                 }
             }
             let mut hits = filter_registry_matches(reg, query, "", include_pins);
+            let total = hits.len();
             hits.truncate(limit);
-            (hits, by_lcsc, by_mpn, None)
+            (hits, total, by_lcsc, by_mpn, None)
         }
         Err(e) => (
             Vec::new(),
+            0,
             std::collections::HashMap::new(),
             std::collections::HashMap::new(),
             Some(format!("Could not load registry: {e}")),
@@ -7351,6 +7355,7 @@ fn execute_search_registry_web(
     let direct_count = direct_parts.len();
     let pcb_count = pcb_parts.len();
     let mut merged = merge_candidates(direct_parts, pcb_parts);
+    let merged_total = merged.len();
     merged.truncate(limit);
     // Cross-reference: a web candidate the local registries already
     // carry (same LCSC number or MPN) names its local part id, so the
@@ -7390,7 +7395,7 @@ fn execute_search_registry_web(
     let mut resp = serde_json::json!({
         "status": if merged.is_empty() && local_parts.is_empty() { "no_results" } else { "ok" },
         "query": query,
-        "total_matches": merged.len() + local_parts.len(),
+        "total_matches": merged_total + local_total,
         "parts": merged,
         "local_parts": local_parts,
         "sources": {
@@ -8432,6 +8437,59 @@ electrical_type = "input"
         assert_eq!(merged["local_part_id"], json!("stm32f103c8"));
         assert_eq!(res["sources"]["jlcpcb_direct"]["count"], json!(1));
         assert_eq!(res["sources"]["pcbparts"]["count"], json!(2));
+    }
+
+    #[test]
+    fn search_registry_web_keeps_unidentifiable_candidates_separate() {
+        fn bare(distributor: &str, desc: &str) -> synth_supply::PartCandidate {
+            let mut c = synth_supply::PartCandidate::new(distributor);
+            c.description = Some(desc.into());
+            c
+        }
+        let res = with_web_stand_in(
+            |_, _| Ok(vec![bare("JLCPCB", "first"), bare("JLCPCB", "second")]),
+            |_, _| Ok(Vec::new()),
+            || {
+                call_tool(
+                    "synth_search_registry_web",
+                    &json!({ "query": "esp32" }),
+                    None,
+                )
+                .expect("merged search")
+            },
+        );
+        let parts = res["parts"].as_array().expect("parts array");
+        assert_eq!(
+            parts.len(),
+            2,
+            "candidates with no LCSC/MPN must not collapse into one: {res}"
+        );
+    }
+
+    #[test]
+    fn search_registry_web_total_matches_counts_before_truncation() {
+        let res = with_web_stand_in(
+            |_, _| {
+                Ok(vec![
+                    candidate("C11111", "AAA111", "JLCPCB"),
+                    candidate("C22222", "BBB222", "JLCPCB"),
+                ])
+            },
+            |_, _| Ok(Vec::new()),
+            || {
+                call_tool(
+                    "synth_search_registry_web",
+                    &json!({ "query": "esp32", "limit": 1 }),
+                    None,
+                )
+                .expect("merged search")
+            },
+        );
+        assert_eq!(res["parts"].as_array().unwrap().len(), 1, "{res}");
+        assert!(
+            res["total_matches"].as_u64().unwrap_or(0) >= 3,
+            "total_matches must count pre-truncation web (2) + local hits: {res}"
+        );
     }
 
     #[test]

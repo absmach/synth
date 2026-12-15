@@ -26,8 +26,20 @@ use crate::registry::Registry;
 #[must_use]
 pub fn normalize_kind(kind: &str) -> String {
     let lowered = kind.trim().to_lowercase();
-    let singular = if lowered.len() > 3 && lowered.ends_with('s') {
-        lowered.trim_end_matches('s')
+    // Singularize one trailing plural marker: `-es` after s/x/z/ch/sh
+    // (`switches` → `switch`, `classes` → `class`), otherwise a single
+    // trailing `s` that is not part of a double `s` (`diodes` → `diode`,
+    // `glass` stays `glass`). Stripping every trailing `s` broke both
+    // `switches` (→ `switche`) and double-`s` kinds.
+    let singular: &str = if lowered.len() > 3 && lowered.ends_with("es") {
+        let stem = &lowered[..lowered.len() - 2];
+        if stem.ends_with(['s', 'x', 'z']) || stem.ends_with("ch") || stem.ends_with("sh") {
+            stem
+        } else {
+            &lowered[..lowered.len() - 1]
+        }
+    } else if lowered.len() > 3 && lowered.ends_with('s') && !lowered.ends_with("ss") {
+        &lowered[..lowered.len() - 1]
     } else {
         &lowered
     };
@@ -88,7 +100,12 @@ pub fn search<'a>(registry: &'a Registry, query: &str, kind_filter: &str) -> Vec
         ));
         let haystack_compact = compact(&haystack);
         let matches = tokens.iter().all(|token| {
-            haystack.contains(token.as_str()) || haystack_compact.contains(&compact(token))
+            // An all-punctuation token (`+`, `.`) compacts to "" and
+            // `contains("")` is always true — it must match literally
+            // or not at all, never match the whole registry.
+            let token_compact = compact(token);
+            haystack.contains(token.as_str())
+                || (!token_compact.is_empty() && haystack_compact.contains(&token_compact))
         });
         if matches {
             scored.push((score(part, &tokens, &query_compact), part));
@@ -171,6 +188,30 @@ mod tests {
         assert!(!search(&reg, "", "microcontroller").is_empty());
         assert!(!search(&reg, "", "connectors").is_empty());
         assert!(search(&reg, "", "mcu").iter().all(|p| p.kind == "mcu"));
+        // `-es` plurals of kinds the registry actually carries.
+        assert_eq!(normalize_kind("switches"), "switch");
+        assert_eq!(normalize_kind("diodes"), "diode");
+        assert_eq!(normalize_kind("classes"), "class");
+        assert_eq!(normalize_kind("glass"), "glass");
+        assert!(
+            search(&reg, "", "switches")
+                .iter()
+                .all(|p| p.kind == "switch"),
+            "switches filter must find switch parts"
+        );
+        assert!(!search(&reg, "", "switches").is_empty());
+    }
+
+    #[test]
+    fn punctuation_only_query_does_not_match_everything() {
+        let reg = registry();
+        let total = reg.iter().count();
+        let hits = search(&reg, "+", "");
+        assert!(
+            hits.len() < total,
+            "'+' compacted to empty and matched the whole registry ({} hits)",
+            hits.len()
+        );
     }
 
     #[test]

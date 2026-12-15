@@ -68,6 +68,31 @@ fn part_search_outside_a_checkout_uses_the_embedded_registry() {
 }
 
 #[test]
+fn part_search_empty_query_never_reaches_the_web_sources() {
+    // `--web` with no words lists local parts by kind. pcbparts
+    // answers an empty `jlc_search` with an arbitrary catalogue page,
+    // so the CLI must not call it (or the direct search) at all: point
+    // pcbparts at an unreachable endpoint and require no `errors`.
+    let mut command = registry_isolation::synth();
+    command.env_remove("SYNTH_PCBPARTS_DISABLED");
+    command.env("SYNTH_PCBPARTS_MCP_URL", "http://127.0.0.1:9/mcp");
+    let output = command
+        .args([
+            "part", "search", "--kind", "mcu", "--web", "--json", "--limit", "2",
+        ])
+        .output()
+        .expect("spawn synth part search");
+    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
+    assert!(output.status.success(), "search failed: {stdout}");
+    let doc: serde_json::Value = serde_json::from_str(&stdout).expect("json output");
+    assert!(doc.get("errors").is_none(), "web sources ran: {doc}");
+    assert_eq!(doc["web_parts"].as_array().unwrap().len(), 0, "{doc}");
+    let parts = doc["local_parts"].as_array().expect("local_parts");
+    assert_eq!(parts.len(), 2, "{doc}");
+    assert!(parts.iter().all(|p| p["kind"] == "mcu"), "{doc}");
+}
+
+#[test]
 fn part_search_human_output_is_one_line_per_part() {
     let (ok, stdout) = run(&["part", "search", "esp32", "--limit", "2"], None);
     assert!(ok, "search failed: {stdout}");

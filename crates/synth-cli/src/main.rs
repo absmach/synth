@@ -1258,7 +1258,8 @@ enum PartCommand {
         #[arg(value_name = "QUERY")]
         query: Vec<String>,
 
-        /// Only parts of this kind (aliases work: `microcontroller`).
+        /// Only local parts of this kind (aliases work:
+        /// `microcontroller`); `--web` candidates are not kind-filtered.
         #[arg(long, value_name = "KIND")]
         kind: Option<String>,
 
@@ -3833,7 +3834,14 @@ fn part_search(
 
     let mut web_parts: Vec<synth_supply::PartCandidate> = Vec::new();
     let mut errors = serde_json::Map::new();
-    if web {
+    // An empty query lists local parts by kind; it must not reach the
+    // web sources — pcbparts answers an empty `jlc_search` with an
+    // arbitrary first page of its catalogue (resistors), which would
+    // print as if it matched the requested kind.
+    if web && query.trim().is_empty() {
+        warn!("--web needs a search query; skipping web sources");
+    }
+    if web && !query.trim().is_empty() {
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()?;
@@ -3864,16 +3872,24 @@ fn part_search(
         }
         match pcbparts {
             Ok(parts) => {
-                // Dedupe against the direct hits by LCSC number, the
-                // same merge the MCP web search performs.
+                // Dedupe against the direct hits by LCSC number or
+                // MPN, the same merge the MCP web search performs.
                 for part in parts {
-                    let known = part.lcsc_pn.as_ref().is_some_and(|code| {
+                    let by_lcsc = part.lcsc_pn.as_ref().is_some_and(|code| {
                         web_parts.iter().any(|seen| {
                             seen.lcsc_pn
                                 .as_deref()
                                 .is_some_and(|c| c.eq_ignore_ascii_case(code))
                         })
                     });
+                    let by_mpn = part.mpn.as_ref().is_some_and(|mpn| {
+                        web_parts.iter().any(|seen| {
+                            seen.mpn
+                                .as_deref()
+                                .is_some_and(|m| m.trim().eq_ignore_ascii_case(mpn.trim()))
+                        })
+                    });
+                    let known = by_lcsc || by_mpn;
                     if !known {
                         web_parts.push(part);
                     }
