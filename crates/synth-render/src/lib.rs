@@ -10,8 +10,8 @@
 //! - The rendering stack is pinned exactly in the workspace manifest, and
 //!   [`RENDERER_ID`] records it in every baseline so a renderer bump is
 //!   detected instead of being mistaken for design drift.
-//! - No system font is ever consulted. [`usvg::Options::default`] starts
-//!   with an empty font database, so a schematic SVG that depends on
+//! - No system font is ever consulted. [`usvg::Resolvers::default`] resolves
+//!   no fonts, so a schematic SVG that depends on
 //!   `<text>` glyphs renders them as nothing on every machine instead of
 //!   differently on each one. KiCad's schematic exporter draws its visible
 //!   text as stroke-font path data, so this is not a practical limitation;
@@ -31,7 +31,7 @@ use thiserror::Error;
 /// compared before a baseline diff is trusted. The version half must move
 /// with the exact pins in the workspace manifest — a resvg bump that moves
 /// one antialiased edge by an ulp would otherwise read as design drift.
-pub const RENDERER_ID: &str = "synth-render/resvg-0.48.1";
+pub const RENDERER_ID: &str = "synth-render/resvg-0.51.0";
 
 /// Per-channel-max luminance delta under which a pixel difference is
 /// treated as noise rather than change (8/255).
@@ -71,8 +71,8 @@ pub fn svg_to_png(svg: &[u8], width_px: u32) -> Result<Rendered, RenderError> {
     }
 
     let options = usvg::Options::default();
-    let tree =
-        usvg::Tree::from_data(svg, &options).map_err(|e| RenderError::Parse(e.to_string()))?;
+    let tree = usvg::Tree::from_data(svg, &options, &usvg::Resolvers::default())
+        .map_err(|e| RenderError::Parse(e.to_string()))?;
 
     let size = tree.size();
     if size.width() <= 0.0 || size.height() <= 0.0 {

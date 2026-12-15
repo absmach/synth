@@ -1635,6 +1635,8 @@ mod tests {
             capabilities: Vec::new(),
             required: false,
             footprint_only: false,
+            internal_pull: None,
+            joins: None,
             unit: None,
             voltage_max_v: None,
             voltage_min_v: None,
@@ -1725,6 +1727,7 @@ mod tests {
             modules: vec![],
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: Span::new(0, 0),
         };
         let layout = layout(
@@ -1819,6 +1822,7 @@ mod tests {
             modules: vec![],
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: Span::new(0, 0),
         };
         let layout = layout(
@@ -2256,6 +2260,7 @@ mod tests {
             modules: vec![],
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: Span::new(0, 0),
         }
     }
@@ -2695,6 +2700,7 @@ mod tests {
             modules: vec![],
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: Span::new(0, 0),
         };
         let mut layout = layout(
@@ -2818,6 +2824,7 @@ mod tests {
             modules: vec![],
             variants: vec![],
             required_processes: std::collections::BTreeSet::new(),
+            requirements: None,
             source_span: Span::new(0, 0),
         };
         let l = layout(

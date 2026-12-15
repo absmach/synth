@@ -25,3 +25,8 @@ board "x" {
 Add a `connect` statement to each floating required pin. The rule
 does not yet emit automatic patches because the choice of net
 (decoupling cap, power rail, ground plane) is a design decision.
+
+When the part's registry entry says which of its pins this one shares a net
+with (`joins`, from the datasheet: a thermal pad that is ground, a second pad
+of one supply rail), and that pin is wired, the diagnostic carries a fix that
+connects the two, and `synth fix` applies it.

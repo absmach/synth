@@ -1,0 +1,72 @@
+id = "nanosim_gct_sim8060_6_0_14_00"
+kind = "connector"
+version = 0
+lifecycle = "active"
+description = "GCT SIM8060-6-0-14-00 hinged nano SIM holder, 6 contacts, surface mount, without card detect"
+mpn = "SIM8060-6-0-14-00"
+kicad_symbol = "Connector:SIM_Card_Shielded"
+kicad_footprint = "Connector_Card:nanoSIM_GCT_SIM8060-6-0-14-00"
+
+[footprint_dimensions]
+# Bound the KiCad courtyard about the origin (x +/-7.3, y -7.9 to 7.5 mm).
+width_mm = 13.6
+height_mm = 14.8
+courtyard_margin_mm = 0.5
+mount = "smd"
+
+# GCT SIM8060 drawing A6, sheet 1, specifies a hinged holder without a switch
+# for option 0. DigiKey lists the tape-and-reel ordering code ending in -A
+# as active. The MPN above omits that packing suffix. No LCSC number verified.
+# The drawing and nanoSIM_GCT_SIM8060-6-0-14-00.kicad_mod agree on contact
+# order C1, C5, C2, C6, C3, C7. Connector:SIM_Card_Shielded supplies the
+# contact names. All four shell lands share SH in the footprint.
+# A6 rates the connector at 5 V and 0.5 A. These are connector limits only.
+# RST, CLK and I/O are required: a card does not answer without all three.
+[operating_conditions]
+max_voltage_v = 5.0
+max_current_ma = 500.0
+
+[[pins]]
+name = "vcc"
+number = "1"
+electrical_type = "power_input"
+required = true
+
+[[pins]]
+name = "rst"
+number = "2"
+electrical_type = "input"
+required = true
+
+[[pins]]
+name = "clk"
+number = "3"
+electrical_type = "input"
+required = true
+
+[[pins]]
+name = "gnd"
+number = "5"
+electrical_type = "ground_reference"
+required = true
+
+[[pins]]
+name = "vpp"
+number = "6"
+electrical_type = "passive"
+
+[[pins]]
+name = "io"
+number = "7"
+electrical_type = "bidirectional"
+required = true
+
+[[pins]]
+name = "sh"
+number = "SH"
+electrical_type = "ground_reference"
+
+[provenance]
+source = "authored"
+datasheet_url = "https://www.mouser.com/datasheet/2/837/SIM8060-2888366.pdf"
+revision = "GCT SIM8060 drawing A6, 2025-01-21"

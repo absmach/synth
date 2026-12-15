@@ -3,8 +3,8 @@
 
 id = "atecc608"
 kind = "secure_element"
-description = "Microchip ATECC608 crypto authentication IC, UDFN-8"
-kicad_symbol = "Security:ATECC608A-SSH"
+description = "Microchip ATECC608 crypto authentication IC, SOIC-8"
+kicad_symbol = "Security:ATECC608A-SSHDA"
 kicad_footprint = "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm"
 
 # --- Power ---

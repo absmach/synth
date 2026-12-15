@@ -12,7 +12,10 @@ not built or measured.
 **Status: routed engineering draft.** `synth check` returns `READY`: the
 source passes, all 76 nets are connected and the DRC gate passes. KiCad DRC
 reports 0 errors, 0 unconnected items and 4 silkscreen warnings; KiCad ERC
-reports 0 errors and 13 warnings. The Gerbers, drill files, CPL and STEP are
+reports 0 errors and 11 warnings. Re-exported 2026-12-10 on current main at
+KiCadRoutingTools `ebc832a` (the CI pin) with the working-tree source updates
+(company, 4-layer stackup, power classes, tolerances, placement hints) and
+notable-only silkscreen (passive refdes hidden). The Gerbers, drill files, CPL and STEP are
 generated. The board is **not fabricated or tested**, the DFM run has 495
 findings and a part-review override is recorded, and every human gate is
 open. Do not submit this revision to a fab.
@@ -81,7 +84,7 @@ The bottom-side support depends on #544.
 | `synth check --json`                          | `READY`                                  | source pass, DRC pass                                                                               |
 | Routing                                       | 76 connected / 0 open                    | 893 segments, 242 vias                                                                              |
 | KiCad PCB DRC                                 | 0 errors, 0 unconnected, 4 silk warnings | `kicad-cli pcb drc --severity-all --refill-zones`                                                   |
-| KiCad schematic ERC                           | 0 errors, 13 warnings                    | 4 `lib_symbol_issues`, 7 `lib_symbol_mismatch`, 2 `label_multiple_wires`                            |
+| KiCad schematic ERC                           | 0 errors, 11 warnings                    | re-checked on the re-export; see the ERC report |                            |
 | Through-hole keepout                          | 0 `pth_inside_courtyard`, 0 shorts       | no bottom part crosses a THT pad                                                                    |
 | 3D models                                     | 134 / 134                                | every footprint has a model; 0 unresolved files                                                     |
 | DFM                                           | 502 findings, not a pass                 | 419 silk-line-width warnings, 60 silk-to-hole, 10 silk-to-pad, 13 THT-to-SMD dangers; no JLCDFM run |
