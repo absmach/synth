@@ -2,7 +2,7 @@ id = "max30102_pulse"
 kind = "sensor"
 description = "Maxim MAX30102 pulse oximeter / heart-rate sensor, I²C"
 kicad_symbol = "Sensor:MAX30102"
-kicad_footprint = "Package_OLGA:OLGA-14_3.3x5.6mm_P0.8mm"
+kicad_footprint = "OptoDevice:Maxim_OLGA-14_3.3x5.6mm_P0.8mm"
 
 [footprint_dimensions]
 width_mm = 3.3
@@ -39,6 +39,59 @@ number = "2"
 electrical_type = "bidirectional"
 capabilities = ["i2c_scl"]
 required = true
+
+[[pins]]
+name = "pgnd"
+number = "4"
+electrical_type = "power_input"
+required = true
+
+[[pins]]
+name = "vled"
+number = "9"
+electrical_type = "power_input"
+required = true
+
+[[pins]]
+name = "vled_2"
+number = "10"
+electrical_type = "power_input"
+required = true
+
+[[pins]]
+name = "int_n"
+number = "13"
+electrical_type = "open_drain_low"
+
+[[pins]]
+name = "nc1"
+number = "1"
+electrical_type = "do_not_connect"
+
+[[pins]]
+name = "nc5"
+number = "5"
+electrical_type = "do_not_connect"
+
+[[pins]]
+name = "nc6"
+number = "6"
+electrical_type = "do_not_connect"
+
+[[pins]]
+name = "nc7"
+number = "7"
+electrical_type = "do_not_connect"
+
+[[pins]]
+name = "nc8"
+number = "8"
+electrical_type = "do_not_connect"
+
+[[pins]]
+name = "nc14"
+number = "14"
+electrical_type = "do_not_connect"
 
 [[required_decoupling]]
 net = "vdd"

@@ -1,0 +1,23 @@
+(version 1)
+(rule "manufacturer copper to board edge"
+  (constraint edge_clearance (min 0.3mm)))
+(rule "manufacturer copper to NPTH hole"
+  (constraint edge_clearance (min 0.2mm))
+  (condition "A.Pad_Type == 'NPTH, mechanical'"))
+(rule "manufacturer copper to hole"
+  (constraint hole_clearance (min 0.2mm)))
+(rule "netclass SDDATA length"
+  (constraint length (min 0mm) (max 60mm))
+  (condition "A.NetClass == 'SDDATA'"))
+(rule "netclass SDDATA skew"
+  (constraint skew (max 10mm))
+  (condition "A.NetClass == 'SDDATA'"))
+(rule "netclass SDADDR length"
+  (constraint length (min 0mm) (max 80mm))
+  (condition "A.NetClass == 'SDADDR'"))
+(rule "netclass SDADDR skew"
+  (constraint skew (max 60mm))
+  (condition "A.NetClass == 'SDADDR'"))
+(rule "netclass SDCLK length"
+  (constraint length (min 0mm) (max 40mm))
+  (condition "A.NetClass == 'SDCLK'"))

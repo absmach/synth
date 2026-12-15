@@ -1278,6 +1278,8 @@ fn multi_unit_rails_split_is_an_error() {
             capabilities: Vec::new(),
             required: false,
             footprint_only: false,
+            internal_pull: None,
+            joins: None,
             unit: unit.map(str::to_string),
             voltage_max_v: None,
             voltage_min_v: None,
@@ -1378,6 +1380,7 @@ fn multi_unit_rails_split_is_an_error() {
         modules: vec![],
         variants: vec![],
         required_processes: std::collections::BTreeSet::new(),
+        requirements: None,
         source_span: Span::new(0, 0),
     };
     let diags = synth_validate::run_erc(&board, "t.synth");
