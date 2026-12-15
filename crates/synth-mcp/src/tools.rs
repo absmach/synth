@@ -8,7 +8,6 @@ use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 use synth_diagnostics::{Gate, GateReport};
-use synth_supply::Distributor;
 
 use crate::outcome::{Outcome, hash_written, refusal, write_verified};
 
@@ -49,12 +48,14 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_search_registry".into(),
-            description: "Search the Synth component registry by keyword, kind (mcu, sensor, regulator, connector, resistor, capacitor, ...), or MPN. Returns matching part IDs, descriptions, pin names, LCSC part numbers, and required decoupling — everything an agent needs to write correct SynthSpec component declarations.".into(),
+            description: "Search the Synth component registry by keyword, kind (mcu, sensor, regulator, connector, resistor, capacitor, ...), MPN or LCSC number. Every word of the query must match somewhere (multi-word queries like \"32.768 crystal\" work; \"C8734\" finds the part by its LCSC number); kind accepts plurals and aliases (\"microcontroller\" → mcu). Works from any working directory — falls back to the registry embedded in the binary plus the per-user Tier-2 overlay. Returns matching part IDs, descriptions, pin names, LCSC part numbers, and required decoupling — everything an agent needs to write correct SynthSpec component declarations.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
-                    "query": { "type": "string", "description": "Free-text search against part ID, description, or MPN" },
+                    "query": { "type": "string", "description": "Free-text search against part ID, description, MPN or LCSC number; every word must match" },
                     "kind": { "type": "string", "description": "Filter by component kind: mcu, sensor, regulator, connector, resistor, capacitor, switch, etc." },
+                    "limit": { "type": "integer", "description": "Maximum parts to return (default 30, max 100)" },
+                    "include_pins": { "type": "boolean", "description": "Include each part's pin list (default true; set false for a compact candidate list — pin_count is always present)" },
                     "registry_path": { "type": "string", "description": "Optional custom component registry path" },
                     "workspace_root": { "type": "string", "description": "Optional workspace root path for auto-resolving registry" }
                 }
@@ -697,14 +698,52 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_search_registry_web".into(),
-            description: "Keyword search LCSC/EasyEDA for candidate parts and live stock/price. Best-effort network call; when the network is unavailable (or returns nothing) it falls back to searching the local Tier-1 + Tier-2 registries, so an agent always gets candidates. Returns `source: \"lcsc\"` with stock/price on a live hit, or `source: \"local_registry\"` with matched parts offline.".into(),
+            description: "Keyword-search every part source at once and merge the answers: the local registries (`local_parts`), a direct keyword search of the JLCPCB/LCSC catalogue, and pcbparts' parametric JLCPCB search (`parts`, deduplicated by LCSC number with stock, price tiers, library class basic/preferred/extended, package, MPN and datasheet). A candidate the local registry already carries gains `local_part_id`. Plain words work — \"SAMD21\", \"32.768 crystal\", \"micro usb\" — not just exact C-numbers. A source that cannot be reached is reported under `sources`/`errors`; the tool returns what the other sources found instead of erroring, so offline it still answers from the local registry.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
-                    "query": { "type": "string", "description": "Keyword or part number to search, e.g. 'AMS1117' or 'C2040'" },
-                    "registry_path": { "type": "string", "description": "Optional custom component registry path for offline fallback" },
-                    "workspace_root": { "type": "string", "description": "Optional workspace root for offline registry fallback" }
+                    "query": { "type": "string", "description": "Keyword or part number to search, e.g. 'AMS1117', 'C2040' or '32.768 crystal'" },
+                    "limit": { "type": "integer", "description": "Maximum candidates per source (default 20, max 100)" },
+                    "include_pins": { "type": "boolean", "description": "Include pin lists on local_parts (default false here; the web candidates never carry pins)" },
+                    "registry_path": { "type": "string", "description": "Optional custom component registry path for the local search" },
+                    "workspace_root": { "type": "string", "description": "Optional workspace root for the local search" }
                 }
+            }),
+        },
+        McpToolInfo {
+            name: "synth_get_part_web".into(),
+            description: "Look up ONE part live by LCSC/JLCPCB number (`lcsc_pn`) or manufacturer part number (`mpn`). Default distributor \"jlcpcb\" searches the JLCPCB/LCSC catalogue directly and enriches the hit with pcbparts detail (price tiers, datasheet, specs). `distributor: \"mouser\"` or `\"digikey\"` (needs an MPN) returns that distributor's live price/stock/datasheet via pcbparts, whose hosted Mouser/DigiKey quotas are shared across users. Not-found is a structured `status: \"not_found\"` with per-source errors, not a tool error.".into(),
+            input_schema: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "lcsc_pn": { "type": "string", "description": "LCSC/JLCPCB part number, e.g. \"C8734\"" },
+                    "mpn": { "type": "string", "description": "Manufacturer part number, e.g. \"STM32F103C8T6\" (required for mouser/digikey)" },
+                    "distributor": { "type": "string", "description": "\"jlcpcb\" (default), \"lcsc\", \"mouser\" or \"digikey\"" }
+                }
+            }),
+        },
+        McpToolInfo {
+            name: "synth_find_alternatives_web".into(),
+            description: "Find compatibility-checked replacement parts for an LCSC/JLCPCB number via pcbparts `jlc_find_alternatives` (same-package, in-stock candidates first, no-assembly-fee parts preferred). Use before giving up on an out-of-stock or extended-type part.".into(),
+            input_schema: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "lcsc_pn": { "type": "string", "description": "LCSC/JLCPCB part number, e.g. \"C8734\"" },
+                    "limit": { "type": "integer", "description": "Maximum alternatives (default 20, max 100)" }
+                },
+                "required": ["lcsc_pn"]
+            }),
+        },
+        McpToolInfo {
+            name: "synth_part_pinout_web".into(),
+            description: "Get a part's pin names/numbers from its EasyEDA symbol via pcbparts `jlc_get_pinout` — what to author/import against before guessing a pinout. `footprint: true` adds the footprint pad list.".into(),
+            input_schema: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "lcsc_pn": { "type": "string", "description": "LCSC/JLCPCB part number, e.g. \"C8734\"" },
+                    "footprint": { "type": "boolean", "description": "Also return footprint pads (default false)" }
+                },
+                "required": ["lcsc_pn"]
             }),
         },
         McpToolInfo {
@@ -767,7 +806,10 @@ pub fn tool_group(name: &str) -> &'static str {
         | "synth_cost_budget_plan"
         | "synth_live_supply_chain"
         | "synth_search_registry_vector"
-        | "synth_search_registry_web" => "sourcing",
+        | "synth_search_registry_web"
+        | "synth_get_part_web"
+        | "synth_find_alternatives_web"
+        | "synth_part_pinout_web" => "sourcing",
         "synth_simulate"
         | "synth_evaluate_thermal_si"
         | "synth_export_multiboard"
@@ -928,6 +970,9 @@ fn dispatch_tool(
         "synth_import_project" => execute_import_project(args, default_registry),
         "synth_author_part" => execute_author_part(args, default_registry),
         "synth_search_registry_web" => execute_search_registry_web(args, default_registry),
+        "synth_get_part_web" => execute_get_part_web(args),
+        "synth_find_alternatives_web" => execute_find_alternatives_web(args),
+        "synth_part_pinout_web" => execute_part_pinout_web(args),
         "synth_export_multiboard" => execute_export_multiboard(args),
         "synth_simulate" => execute_simulate(args, default_registry),
         "synth_multi_agent_synthesize" => Ok(serde_json::json!({
@@ -1104,9 +1149,21 @@ fn find_workspace_root() -> Option<PathBuf> {
 }
 
 /// Resolve the registry path from args, default_registry, or workspace_root.
+/// Mirrors the CLI's `resolve_tier1` order minus the embedded seed (the
+/// caller falls back to it when the returned directory does not exist):
+/// `registry_path` arg, `SYNTH_REGISTRY`, server `--registry`, an explicit
+/// `workspace_root`, a checkout found from the executable or cwd, then the
+/// installed XDG seed. The returned path may not exist — distinguishing
+/// "explicitly given" from "guessed" is `load_registry_tiered`'s job.
 fn resolve_registry(args: &Value, default_registry: Option<&Path>) -> PathBuf {
     if let Some(p) = args["registry_path"].as_str() {
         return PathBuf::from(p);
+    }
+
+    if let Ok(env) = std::env::var("SYNTH_REGISTRY")
+        && !env.is_empty()
+    {
+        return PathBuf::from(env);
     }
 
     if let Some(p) = default_registry {
@@ -1127,7 +1184,46 @@ fn resolve_registry(args: &Value, default_registry: Option<&Path>) -> PathBuf {
         }
     }
 
+    if let Some(shipped) = synth_registry::shipped_registry_dir()
+        && shipped.join("parts").is_dir()
+    {
+        return shipped.join("parts");
+    }
+
     PathBuf::from("registry").join("parts")
+}
+
+/// Whether the tier-1 path was given explicitly (tool argument, server
+/// flag or `SYNTH_REGISTRY`) rather than guessed. An explicit path that
+/// does not exist is a hard error — a typo must fail loudly instead of
+/// silently searching the embedded seed — while a guessed path that
+/// misses falls back to the seed the binary ships.
+fn registry_path_is_explicit(args: &Value, default_registry: Option<&Path>) -> bool {
+    args["registry_path"].as_str().is_some()
+        || default_registry.is_some()
+        || std::env::var("SYNTH_REGISTRY").is_ok_and(|v| !v.is_empty())
+}
+
+/// A flat directory of bare `*.synth.toml` files (no subdirectories) is
+/// a Tier-2 user registry being passed where Tier-1 was expected —
+/// agent harnesses do this habitually. The CLI treats that shape as an
+/// overlay over the embedded seed so ordinary shipped parts stay
+/// visible; mirror it here. (Same heuristic as `synth-cli`.)
+fn is_flat_user_registry(dir: &Path) -> bool {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    let mut has_toml = false;
+    let mut has_subdirectory = false;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            has_subdirectory = true;
+        } else if path.extension().is_some_and(|ext| ext == "toml") {
+            has_toml = true;
+        }
+    }
+    has_toml && !has_subdirectory
 }
 
 /// Resolve the Tier-2 (per-user) registry directory from args or
@@ -1148,103 +1244,132 @@ fn resolve_user_registry_opt(args: &Value) -> Option<PathBuf> {
 /// (Tier-2) is invisible to the very next `synth_validate` call, breaking
 /// the unknown-part design loop (§18.8.4). Falls back to Tier-1-only when
 /// no Tier-2 dir is configured or it doesn't exist yet.
+///
+/// When no Tier-1 directory can be found (the MCP server launched from
+/// outside a synth checkout — the normal agent-harness case, where the
+/// executable and cwd have no `registry/parts` ancestor) the embedded
+/// seed registry is used instead of erroring, with the Tier-2 overlay
+/// on top. Before this fallback every registry search failed outright
+/// in that configuration. An *explicitly given* registry path still
+/// errors when missing.
 fn load_registry_tiered(
     args: &Value,
     default_registry: Option<&Path>,
 ) -> Result<synth_registry::Registry, synth_registry::LoadError> {
     synth_layout::kicad_footprint_loader::clear_cache();
     let tier1 = resolve_registry(args, default_registry);
-    match resolve_user_registry_opt(args) {
-        Some(tier2) if tier2.exists() => {
-            synth_layout::kicad_footprint_loader::register_user_footprint_dir(
-                tier2.join("footprints"),
-            );
-            synth_registry::load_tiered(&tier1, &tier2, false).map(|r| r.registry)
-        }
-        _ => synth_registry::load_dir(&tier1),
+    let tier2 = resolve_user_registry_opt(args);
+    let explicit = registry_path_is_explicit(args, default_registry);
+    load_registry_from(&tier1, explicit, tier2.as_deref())
+}
+
+/// Load the merged registry from already-resolved paths: on-disk
+/// Tier-1 (or a flat Tier-2 handed over as Tier-1) when present, an
+/// explicit-but-missing Tier-1 as an error, otherwise the embedded
+/// seed with the Tier-2 overlay. Split from `load_registry_tiered` so
+/// the fallback decision is unit-testable without depending on where
+/// the test binary happens to sit.
+fn load_registry_from(
+    tier1: &Path,
+    explicit: bool,
+    tier2: Option<&Path>,
+) -> Result<synth_registry::Registry, synth_registry::LoadError> {
+    if let Some(user) = tier2 {
+        synth_layout::kicad_footprint_loader::register_user_footprint_dir(user.join("footprints"));
     }
+    let overlay = |base: synth_registry::Registry| match tier2 {
+        Some(user) if user.exists() => {
+            synth_registry::load_user_overlay(base, user, false).map(|res| res.registry)
+        }
+        _ => Ok(base),
+    };
+
+    if tier1.is_dir() {
+        if is_flat_user_registry(tier1) {
+            // A Tier-2 directory handed over as Tier-1: overlay it (and
+            // the configured Tier-2, when different) on the seed.
+            let seeded = overlay(
+                synth_registry::load_user_overlay(
+                    synth_registry::embedded_registry().clone(),
+                    tier1,
+                    false,
+                )?
+                .registry,
+            )?;
+            return Ok(seeded);
+        }
+        return match tier2 {
+            Some(user) if user.exists() => {
+                synth_registry::load_tiered(tier1, user, false).map(|r| r.registry)
+            }
+            _ => synth_registry::load_dir(tier1),
+        };
+    }
+
+    if explicit {
+        // Honoured verbatim: surface the read-directory error.
+        return synth_registry::load_dir(tier1);
+    }
+
+    overlay(synth_registry::embedded_registry().clone())
 }
 
-/// Keyword search a single registry directory (Tier-1 or Tier-2) and return
-/// the matching parts as JSON. Used by both `synth_search_registry` and the
-/// offline fallback of `synth_search_registry_web`.
-fn search_registry_dir(
-    registry_dir: &Path,
-    query: &str,
-    kind_filter: &str,
-) -> Result<Vec<serde_json::Value>, String> {
-    let registry = synth_registry::load_dir(registry_dir).map_err(|e| {
-        format!(
-            "Could not load registry from '{}': {e}",
-            registry_dir.display()
-        )
-    })?;
-    Ok(filter_registry_matches(&registry, query, kind_filter))
+/// Serialize one registry part for search results. `include_pins`
+/// trades size for completeness: a 200-pin FPGA's pin list dwarfs the
+/// rest of a search page, so callers picking candidates can drop it
+/// and re-search with the id to get pins.
+fn part_summary_json(part: &synth_registry::Part, include_pins: bool) -> serde_json::Value {
+    let mut value = serde_json::json!({
+        "id": part.id.as_str(),
+        "kind": part.kind,
+        "description": part.description,
+        "mpn": part.mpn,
+        "lcsc_pn": part.lcsc_pn,
+        "kicad_symbol": part.kicad_symbol,
+        "kicad_footprint": part.kicad_footprint,
+        "pin_count": part.pins.len(),
+        "required_decoupling": part.required_decoupling
+    });
+    if include_pins {
+        let pins: Vec<serde_json::Value> = part
+            .pins
+            .iter()
+            .map(|p| {
+                serde_json::json!({
+                    "name": p.name,
+                    "number": p.number.0,
+                    "electrical_type": format!("{:?}", p.electrical_type),
+                    "required": p.required
+                })
+            })
+            .collect();
+        value["pins"] = serde_json::json!(pins);
+    }
+    value
 }
 
-/// Filter an already-loaded registry by keyword/kind. Split out of
-/// `search_registry_dir` so `execute_search_registry` can search the
-/// merged Tier-1 + Tier-2 registry (via `load_registry_tiered`) instead
-/// of a single directory.
+/// Filter an already-loaded registry by keyword/kind. Matching and
+/// ranking live in `synth_registry::search_parts` (tokenized,
+/// LCSC-number aware, deterministic) so the CLI's `part search` and
+/// this tool agree.
 fn filter_registry_matches(
     registry: &synth_registry::Registry,
     query: &str,
     kind_filter: &str,
+    include_pins: bool,
 ) -> Vec<serde_json::Value> {
-    let query = query.to_lowercase();
-    let kind_filter = kind_filter.to_lowercase();
-    let mut matches = Vec::new();
+    synth_registry::search_parts(registry, query, kind_filter)
+        .into_iter()
+        .map(|part| part_summary_json(part, include_pins))
+        .collect()
+}
 
-    for (_id, part) in registry.iter() {
-        if !kind_filter.is_empty() && part.kind.to_lowercase() != kind_filter {
-            continue;
-        }
-
-        let matches_query = query.is_empty()
-            || part.id.as_str().to_lowercase().contains(&query)
-            || part.kind.to_lowercase().contains(&query)
-            || part
-                .description
-                .as_deref()
-                .unwrap_or("")
-                .to_lowercase()
-                .contains(&query)
-            || part
-                .mpn
-                .as_deref()
-                .unwrap_or("")
-                .to_lowercase()
-                .contains(&query);
-
-        if matches_query {
-            let pins: Vec<serde_json::Value> = part
-                .pins
-                .iter()
-                .map(|p| {
-                    serde_json::json!({
-                        "name": p.name,
-                        "number": p.number.0,
-                        "electrical_type": format!("{:?}", p.electrical_type),
-                        "required": p.required
-                    })
-                })
-                .collect();
-
-            matches.push(serde_json::json!({
-                "id": part.id.as_str(),
-                "kind": part.kind,
-                "description": part.description,
-                "mpn": part.mpn,
-                "lcsc_pn": part.lcsc_pn,
-                "kicad_symbol": part.kicad_symbol,
-                "kicad_footprint": part.kicad_footprint,
-                "pins": pins,
-                "required_decoupling": part.required_decoupling
-            }));
-        }
-    }
-
-    matches
+/// Clamp an agent-supplied `limit` to 1..=100, defaulting when absent
+/// or not a number.
+fn search_limit(args: &Value, default: usize) -> usize {
+    args["limit"].as_u64().map_or(default, |n| {
+        usize::try_from(n).unwrap_or(default).clamp(1, 100)
+    })
 }
 
 /// Static SynthSpec grammar reference + worked examples, for
@@ -1462,16 +1587,17 @@ fn execute_language_reference(_args: &Value) -> Value {
 fn execute_search_registry(args: &Value, default_registry: Option<&Path>) -> Result<Value, String> {
     let registry = load_registry_tiered(args, default_registry)
         .map_err(|e| format!("Could not load registry: {e}"))?;
+    let include_pins = args["include_pins"].as_bool().unwrap_or(true);
     let mut matches = filter_registry_matches(
         &registry,
         args["query"].as_str().unwrap_or(""),
         args["kind"].as_str().unwrap_or(""),
+        include_pins,
     );
 
     let total_matches = matches.len();
-    if matches.len() > 30 {
-        matches.truncate(30);
-    }
+    let limit = search_limit(args, 30);
+    matches.truncate(limit);
 
     Ok(serde_json::json!({
         "total_matches": total_matches,
@@ -7001,9 +7127,179 @@ fn lcsc_note(check: &synth_registry::Check) -> Value {
     }
 }
 
-/// Best-effort keyword search of LCSC for candidate parts with live stock/price.
-/// Degrades gracefully: if the network is unavailable (or returns nothing), it
-/// falls back to searching the local Tier-1 + Tier-2 registries.
+thread_local! {
+    /// Test stand-in for the two network search sources, mirroring
+    /// `LCSC_STAND_IN`: `(direct JLC/LCSC search, pcbparts search)`.
+    /// Tests never reach the network through this tool.
+    #[allow(clippy::type_complexity)]
+    static WEB_SEARCH_STAND_IN: RefCell<
+        Option<(
+            Box<dyn Fn(&str, usize) -> Result<Vec<synth_supply::PartCandidate>, String>>,
+            Box<dyn Fn(&str, usize) -> Result<Vec<synth_supply::PartCandidate>, String>>,
+        )>,
+    > = const { RefCell::new(None) };
+}
+
+/// Run `fut` to completion from synchronous tool code, whether or not
+/// a tokio runtime is already entered on this thread.
+fn block_on_supply<F>(fut: F) -> Result<F::Output, String>
+where
+    F: std::future::Future,
+{
+    if let Ok(handle) = tokio::runtime::Handle::try_current() {
+        return Ok(tokio::task::block_in_place(|| handle.block_on(fut)));
+    }
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| e.to_string())?;
+    Ok(rt.block_on(fut))
+}
+
+/// The two network keyword-search sources: direct JLCPCB/LCSC and the
+/// pcbparts MCP server's `jlc_search`. Run concurrently; each failure
+/// is reported, never fatal — the caller merges whatever answered
+/// with the local registry.
+fn web_search_sources(
+    query: &str,
+    limit: usize,
+) -> (
+    Result<Vec<synth_supply::PartCandidate>, String>,
+    Result<Vec<synth_supply::PartCandidate>, String>,
+) {
+    if let Some((direct, pcbparts)) = WEB_SEARCH_STAND_IN.with(|s| {
+        s.borrow()
+            .as_ref()
+            .map(|(d, p)| (d(query, limit), p(query, limit)))
+    }) {
+        return (direct, pcbparts);
+    }
+    let run = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        block_on_supply(async {
+            let direct = synth_supply::LcscDistributor::new();
+            let pcbparts = synth_supply::PcbpartsClient::from_env();
+            let direct_fut = direct.search(query, limit);
+            let pcb_fut = async {
+                if synth_supply::pcbparts::env_disabled() {
+                    Err(synth_supply::SupplyError::ProviderUnavailable {
+                        distributor: "pcbparts".to_string(),
+                        reason: "disabled via SYNTH_PCBPARTS_DISABLED".to_string(),
+                    })
+                } else {
+                    pcbparts.search_jlc(query, limit).await
+                }
+            };
+            let (direct_res, pcb_res) = tokio::join!(direct_fut, pcb_fut);
+            (
+                direct_res.map_err(|e| e.to_string()),
+                pcb_res.map_err(|e| e.to_string()),
+            )
+        })
+    }));
+    match run {
+        Ok(Ok(pair)) => pair,
+        Ok(Err(e)) => (Err(e.clone()), Err(e)),
+        Err(_) => (
+            Err("web part search panicked".to_string()),
+            Err("web part search panicked".to_string()),
+        ),
+    }
+}
+
+/// Merge direct-catalogue and pcbparts candidates into one list of
+/// JSON objects. Candidates sold under the same LCSC number (or, when
+/// none, the same MPN) merge — direct-catalogue fields win, gaps are
+/// filled from pcbparts (which adds specs/library class), and
+/// `sources` records who reported the part.
+fn merge_candidates(
+    direct: Vec<synth_supply::PartCandidate>,
+    pcbparts: Vec<synth_supply::PartCandidate>,
+) -> Vec<Value> {
+    fn key(c: &synth_supply::PartCandidate) -> String {
+        if let Some(code) = &c.lcsc_pn {
+            format!("lcsc:{}", code.to_uppercase())
+        } else if let Some(mpn) = &c.mpn {
+            format!("mpn:{}", mpn.trim().to_uppercase())
+        } else {
+            format!("distributor:{}", c.distributor)
+        }
+    }
+    fn fill_from(base: &mut synth_supply::PartCandidate, extra: &synth_supply::PartCandidate) {
+        if base.mpn.is_none() {
+            base.mpn.clone_from(&extra.mpn);
+        }
+        if base.manufacturer.is_none() {
+            base.manufacturer.clone_from(&extra.manufacturer);
+        }
+        if base.package.is_none() {
+            base.package.clone_from(&extra.package);
+        }
+        if base.description.is_none() {
+            base.description.clone_from(&extra.description);
+        }
+        if base.category.is_none() {
+            base.category.clone_from(&extra.category);
+        }
+        if base.subcategory.is_none() {
+            base.subcategory.clone_from(&extra.subcategory);
+        }
+        if base.stock_qty.is_none() {
+            base.stock_qty = extra.stock_qty;
+            base.in_stock = extra.in_stock;
+        }
+        if base.moq.is_none() {
+            base.moq = extra.moq;
+        }
+        if base.price_tiers.is_empty() {
+            base.price_tiers.clone_from(&extra.price_tiers);
+        }
+        if base.unit_price_usd.is_none() {
+            base.unit_price_usd = extra.unit_price_usd;
+        }
+        if base.library_type.is_none() {
+            base.library_type.clone_from(&extra.library_type);
+        }
+        base.preferred |= extra.preferred;
+        if base.datasheet_url.is_none() {
+            base.datasheet_url.clone_from(&extra.datasheet_url);
+        }
+        if base.specs.is_none() {
+            base.specs.clone_from(&extra.specs);
+        }
+        for source in &extra.sources {
+            if !base.sources.contains(source) {
+                base.sources.push(source.clone());
+            }
+        }
+    }
+
+    let mut merged: Vec<synth_supply::PartCandidate> = Vec::new();
+    let mut index: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for candidate in direct.into_iter().chain(pcbparts) {
+        let key = key(&candidate);
+        if let Some(&at) = index.get(&key) {
+            let mut extra = candidate;
+            extra.sources = vec![extra.distributor.clone()];
+            fill_from(&mut merged[at], &extra);
+        } else {
+            index.insert(key, merged.len());
+            merged.push(candidate);
+        }
+    }
+    merged
+        .iter()
+        .map(|c| serde_json::to_value(c).unwrap_or(Value::Null))
+        .collect()
+}
+
+/// Keyword search every part source synth knows about and merge the
+/// answers: the local Tier-1 + Tier-2 registries (embedded-seed
+/// fallback included), a direct keyword search of the JLCPCB/LCSC
+/// catalogue, and pcbparts' parametric `jlc_search` over the same
+/// catalogue plus Mouser/DigiKey-shaped data. Each source failing is
+/// reported under `sources`/`errors`; the tool itself only errors on
+/// an empty query, so an agent always gets candidates or a clear
+/// account of why not — never a bare tool error.
 fn execute_search_registry_web(
     args: &Value,
     default_registry: Option<&Path>,
@@ -7012,74 +7308,272 @@ fn execute_search_registry_web(
     if query.is_empty() {
         return Err("search requires a non-empty 'query'".into());
     }
+    let limit = search_limit(args, 20);
+    let include_pins = args["include_pins"].as_bool().unwrap_or(false);
 
-    let network: Result<Option<synth_supply::types::SupplyStatus>, String> =
-        std::panic::catch_unwind(std::panic::AssertUnwindSafe(
-            || -> Result<Option<synth_supply::types::SupplyStatus>, String> {
-                let rt = tokio::runtime::Builder::new_current_thread()
-                    .enable_all()
-                    .build()
-                    .map_err(|e| e.to_string())?;
-                let dist = synth_supply::lcsc::LcscDistributor::new();
-                rt.block_on(dist.query(query)).map_err(|e| e.to_string())
-            },
-        ))
-        .map_err(|_| "LCSC search panicked; using local registry fallback".to_string())
-        .and_then(std::convert::identity);
+    // Local registry (never fatal: an explicit bad path is the only
+    // load failure, and even then the web sources may still answer).
+    let registry = load_registry_tiered(args, default_registry);
+    let (local_parts, local_by_lcsc, local_by_mpn, local_error) = match &registry {
+        Ok(reg) => {
+            let mut by_lcsc = std::collections::HashMap::new();
+            let mut by_mpn = std::collections::HashMap::new();
+            for (_id, part) in reg.iter() {
+                if let Some(code) = &part.lcsc_pn {
+                    by_lcsc.insert(code.to_uppercase(), part.id.as_str().to_string());
+                }
+                if let Some(mpn) = &part.mpn {
+                    by_mpn.insert(mpn.trim().to_uppercase(), part.id.as_str().to_string());
+                }
+            }
+            let mut hits = filter_registry_matches(reg, query, "", include_pins);
+            hits.truncate(limit);
+            (hits, by_lcsc, by_mpn, None)
+        }
+        Err(e) => (
+            Vec::new(),
+            std::collections::HashMap::new(),
+            std::collections::HashMap::new(),
+            Some(format!("Could not load registry: {e}")),
+        ),
+    };
 
-    let mut network_error: Option<String> = None;
-    let mut network_result: Option<synth_supply::types::SupplyStatus> = None;
-    match network {
-        Ok(opt) => network_result = opt,
-        Err(e) => network_error = Some(e),
+    let (direct, pcbparts) = web_search_sources(query, limit);
+    let (direct_parts, direct_error) = match direct {
+        Ok(parts) => (parts, None),
+        Err(e) => (Vec::new(), Some(e)),
+    };
+    let (pcb_parts, pcb_error) = match pcbparts {
+        Ok(parts) => (parts, None),
+        Err(e) => (Vec::new(), Some(e)),
+    };
+
+    let direct_count = direct_parts.len();
+    let pcb_count = pcb_parts.len();
+    let mut merged = merge_candidates(direct_parts, pcb_parts);
+    merged.truncate(limit);
+    // Cross-reference: a web candidate the local registries already
+    // carry (same LCSC number or MPN) names its local part id, so the
+    // agent can use it in a design without importing anything.
+    for candidate in &mut merged {
+        let local_id = candidate["lcsc_pn"]
+            .as_str()
+            .and_then(|code| local_by_lcsc.get(&code.to_uppercase()))
+            .or_else(|| {
+                candidate["mpn"]
+                    .as_str()
+                    .and_then(|mpn| local_by_mpn.get(&mpn.trim().to_uppercase()))
+            });
+        if let Some(id) = local_id {
+            candidate["local_part_id"] = serde_json::json!(id);
+        }
     }
 
-    if let Some(s) = network_result {
-        return Ok(serde_json::json!({
-            "status": "ok",
-            "source": "lcsc",
-            "query": query,
-            "part_number": s.part_number,
-            "distributor": s.distributor,
-            "in_stock": s.in_stock,
-            "stock_qty": s.stock_qty,
-            "moq": s.moq,
-            "unit_price_usd": s.unit_price_usd,
-            "lifecycle": format!("{:?}", s.lifecycle)
-        }));
+    let source_status = |count: usize, error: &Option<String>| {
+        if let Some(e) = error {
+            serde_json::json!({ "status": "error", "count": count, "error": e })
+        } else {
+            serde_json::json!({ "status": "ok", "count": count })
+        }
+    };
+    let mut errors = serde_json::Map::new();
+    if let Some(e) = &local_error {
+        errors.insert("local_registry".to_string(), serde_json::json!(e));
     }
-
-    // Offline fallback: search local Tier-1 + Tier-2 registries.
-    let mut local = Vec::new();
-    let tier1 = resolve_registry(args, default_registry);
-    if let Ok(m) = search_registry_dir(&tier1, query, "") {
-        local.extend(m);
+    if let Some(e) = &direct_error {
+        errors.insert("jlcpcb_direct".to_string(), serde_json::json!(e));
     }
-    if let Some(tier2) = synth_registry::user_registry_dir()
-        && tier2 != tier1
-        && let Ok(m) = search_registry_dir(&tier2, query, "")
-    {
-        local.extend(m);
-    }
-    local.dedup_by(|a, b| a["id"] == b["id"]);
-    let mut seen = std::collections::HashSet::new();
-    local.retain(|p| seen.insert(p["id"].as_str().unwrap_or("").to_string()));
-    if local.len() > 30 {
-        local.truncate(30);
+    if let Some(e) = &pcb_error {
+        errors.insert("pcbparts".to_string(), serde_json::json!(e));
     }
 
     let mut resp = serde_json::json!({
-        "status": if local.is_empty() { "no_results" } else { "ok" },
-        "source": "local_registry",
+        "status": if merged.is_empty() && local_parts.is_empty() { "no_results" } else { "ok" },
         "query": query,
-        "returned_matches": local.len(),
-        "parts": local
+        "total_matches": merged.len() + local_parts.len(),
+        "parts": merged,
+        "local_parts": local_parts,
+        "sources": {
+            "local_registry": source_status(0, &local_error),
+            "jlcpcb_direct": source_status(0, &direct_error),
+            "pcbparts": source_status(0, &pcb_error),
+        }
     });
-    if let Some(e) = network_error {
-        resp["network_error"] = serde_json::json!(e);
+    resp["sources"]["local_registry"]["count"] =
+        serde_json::json!(resp["local_parts"].as_array().map_or(0, Vec::len));
+    resp["sources"]["jlcpcb_direct"]["count"] = serde_json::json!(direct_count);
+    resp["sources"]["pcbparts"]["count"] = serde_json::json!(pcb_count);
+    if !errors.is_empty() {
+        resp["errors"] = Value::Object(errors);
     }
-
     Ok(resp)
+}
+
+/// Look up one part on the web: by LCSC/JLCPCB number or MPN, on
+/// JLCPCB/LCSC (direct catalogue + pcbparts detail) or — via pcbparts,
+/// whose hosted Mouser/DigiKey quotas are shared — on Mouser/DigiKey.
+/// A not-found answer is a structured `status: "not_found"` with the
+/// per-source errors, not a tool error.
+#[allow(clippy::too_many_lines)]
+fn execute_get_part_web(args: &Value) -> Result<Value, String> {
+    let lcsc = args["lcsc_pn"]
+        .as_str()
+        .or_else(|| args["lcsc"].as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let mpn = args["mpn"]
+        .as_str()
+        .or_else(|| args["part_number"].as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let Some(keyword) = lcsc.or(mpn) else {
+        return Err("synth_get_part_web requires 'lcsc_pn' (e.g. \"C8734\") or 'mpn'".to_string());
+    };
+    let distributor = args["distributor"]
+        .as_str()
+        .unwrap_or("jlcpcb")
+        .trim()
+        .to_lowercase();
+
+    match distributor.as_str() {
+        "mouser" | "digikey" => {
+            let Some(mpn) = mpn else {
+                return Err(format!(
+                    "{distributor} lookup needs a manufacturer part number ('mpn'); an LCSC number only identifies the part at JLCPCB/LCSC"
+                ));
+            };
+            if synth_supply::pcbparts::env_disabled() {
+                return Err(
+                    "pcbparts is disabled (SYNTH_PCBPARTS_DISABLED); Mouser/DigiKey lookup runs through it"
+                        .to_string(),
+                );
+            }
+            let client = synth_supply::PcbpartsClient::from_env();
+            let value = block_on_supply(async {
+                if distributor == "mouser" {
+                    client.mouser_get_part(mpn).await
+                } else {
+                    client.digikey_get_part(mpn).await
+                }
+            })?
+            .map_err(|e| e.to_string())?;
+            Ok(serde_json::json!({
+                "status": "ok",
+                "distributor": distributor,
+                "source": format!("pcbparts ({})", client.endpoint()),
+                "part_number": mpn,
+                "part": value,
+            }))
+        }
+        "jlcpcb" | "lcsc" | "jlc" => {
+            // Direct catalogue search finds the candidate; pcbparts
+            // detail (price tiers, datasheet, specs) joins it when the
+            // LCSC number is known. Both run; either may fail alone.
+            let (direct, detail) = {
+                let direct_client = synth_supply::LcscDistributor::new();
+                let pcb = synth_supply::PcbpartsClient::from_env();
+                let code = lcsc.map(ToString::to_string);
+                let mpn_owned = mpn.map(ToString::to_string);
+                block_on_supply(async move {
+                    let search = direct_client.search(keyword, 10);
+                    let detail = async {
+                        if synth_supply::pcbparts::env_disabled() {
+                            return Err(synth_supply::SupplyError::ProviderUnavailable {
+                                distributor: "pcbparts".to_string(),
+                                reason: "disabled via SYNTH_PCBPARTS_DISABLED".to_string(),
+                            });
+                        }
+                        match (&code, &mpn_owned) {
+                            (Some(code), _) => pcb.get_part(code).await,
+                            (None, Some(mpn)) => pcb.get_part_by_mpn(mpn).await,
+                            (None, None) => unreachable!("keyword checked above"),
+                        }
+                    };
+                    let (search, detail) = tokio::join!(search, detail);
+                    (search, detail)
+                })?
+            };
+            let exact = direct.ok().and_then(|candidates| {
+                candidates.into_iter().find(|c| {
+                    lcsc.is_some_and(|code| {
+                        c.lcsc_pn
+                            .as_deref()
+                            .is_some_and(|found| found.eq_ignore_ascii_case(code))
+                    }) || mpn.is_some_and(|want| {
+                        c.mpn
+                            .as_deref()
+                            .is_some_and(|found| found.trim().eq_ignore_ascii_case(want.trim()))
+                    })
+                })
+            });
+            let mut resp = serde_json::json!({
+                "status": if exact.is_some() || detail.is_ok() { "ok" } else { "not_found" },
+                "distributor": "jlcpcb",
+                "part_number": keyword,
+                "part": exact,
+            });
+            match detail {
+                Ok(value) => resp["pcbparts_detail"] = value,
+                Err(e) => resp["pcbparts_error"] = serde_json::json!(e.to_string()),
+            }
+            Ok(resp)
+        }
+        other => Err(format!(
+            "unknown distributor '{other}'; use \"jlcpcb\" (or \"lcsc\"), \"mouser\" or \"digikey\""
+        )),
+    }
+}
+
+/// Compatibility-checked replacements for an LCSC/JLCPCB number, via
+/// pcbparts `jlc_find_alternatives`.
+fn execute_find_alternatives_web(args: &Value) -> Result<Value, String> {
+    let lcsc = args["lcsc_pn"]
+        .as_str()
+        .or_else(|| args["lcsc"].as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "synth_find_alternatives_web requires 'lcsc_pn'".to_string())?;
+    if synth_supply::pcbparts::env_disabled() {
+        return Err(
+            "pcbparts is disabled (SYNTH_PCBPARTS_DISABLED); alternatives come from it".to_string(),
+        );
+    }
+    let limit = search_limit(args, 20);
+    let client = synth_supply::PcbpartsClient::from_env();
+    let value =
+        block_on_supply(client.find_alternatives(lcsc, limit))?.map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({
+        "status": "ok",
+        "source": format!("pcbparts ({})", client.endpoint()),
+        "lcsc_pn": lcsc,
+        "alternatives": value,
+    }))
+}
+
+/// Pin names/numbers for an LCSC/JLCPCB part from its EasyEDA symbol,
+/// via pcbparts `jlc_get_pinout` — the datasheet-substitute an agent
+/// needs before authoring/importing a part.
+fn execute_part_pinout_web(args: &Value) -> Result<Value, String> {
+    let lcsc = args["lcsc_pn"]
+        .as_str()
+        .or_else(|| args["lcsc"].as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "synth_part_pinout_web requires 'lcsc_pn'".to_string())?;
+    if synth_supply::pcbparts::env_disabled() {
+        return Err(
+            "pcbparts is disabled (SYNTH_PCBPARTS_DISABLED); pinouts come from it".to_string(),
+        );
+    }
+    let footprint = args["footprint"].as_bool().unwrap_or(false);
+    let client = synth_supply::PcbpartsClient::from_env();
+    let value = block_on_supply(client.get_pinout(lcsc, footprint))?.map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({
+        "status": "ok",
+        "source": format!("pcbparts ({})", client.endpoint()),
+        "lcsc_pn": lcsc,
+        "pinout": value,
+    }))
 }
 
 /// Map a KiCad electrical type string to a synth `ElectricalType` variant name.
@@ -7870,10 +8364,174 @@ electrical_type = "input"
             None,
         )
         .expect("search should not hard-fail offline");
-        let source = res["source"].as_str().unwrap_or("");
         assert!(
-            source == "lcsc" || source == "local_registry",
-            "expected a graceful source, got {source:?}"
+            res["sources"]["local_registry"].is_object(),
+            "every source reports its own status: {res}"
+        );
+        assert!(
+            res["status"] == "ok" && !res["local_parts"].as_array().unwrap().is_empty(),
+            "offline answer still carries local matches: {res}"
+        );
+    }
+
+    fn with_web_stand_in<T>(
+        direct: impl Fn(&str, usize) -> Result<Vec<synth_supply::PartCandidate>, String> + 'static,
+        pcbparts: impl Fn(&str, usize) -> Result<Vec<synth_supply::PartCandidate>, String> + 'static,
+        run: impl FnOnce() -> T,
+    ) -> T {
+        WEB_SEARCH_STAND_IN.with(|s| {
+            *s.borrow_mut() = Some((Box::new(direct), Box::new(pcbparts)));
+        });
+        let out = run();
+        WEB_SEARCH_STAND_IN.with(|s| *s.borrow_mut() = None);
+        out
+    }
+
+    fn candidate(lcsc: &str, mpn: &str, distributor: &str) -> synth_supply::PartCandidate {
+        let mut c = synth_supply::PartCandidate::new(distributor);
+        c.lcsc_pn = Some(lcsc.into());
+        c.mpn = Some(mpn.into());
+        c.stock_qty = Some(10);
+        c.in_stock = true;
+        c
+    }
+
+    #[test]
+    fn search_registry_web_merges_direct_and_pcbparts_by_lcsc() {
+        let res = with_web_stand_in(
+            |_, _| Ok(vec![candidate("C8734", "STM32F103C8T6", "JLCPCB")]),
+            |_, _| {
+                Ok(vec![
+                    candidate("C8734", "STM32F103C8T6", "JLCPCB (via pcbparts)"),
+                    candidate("C99999", "OTHER", "JLCPCB (via pcbparts)"),
+                ])
+            },
+            || {
+                call_tool(
+                    "synth_search_registry_web",
+                    &json!({ "query": "stm32f103" }),
+                    None,
+                )
+                .expect("merged search")
+            },
+        );
+        let parts = res["parts"].as_array().expect("parts array");
+        assert_eq!(
+            parts.len(),
+            2,
+            "same LCSC number merges into one candidate: {res}"
+        );
+        let merged = &parts[0];
+        assert_eq!(merged["lcsc_pn"], json!("C8734"));
+        let sources = merged["sources"].as_array().expect("sources");
+        assert!(sources.contains(&json!("JLCPCB")), "{sources:?}");
+        assert!(
+            sources.contains(&json!("JLCPCB (via pcbparts)")),
+            "{sources:?}"
+        );
+        assert_eq!(merged["local_part_id"], json!("stm32f103c8"));
+        assert_eq!(res["sources"]["jlcpcb_direct"]["count"], json!(1));
+        assert_eq!(res["sources"]["pcbparts"]["count"], json!(2));
+    }
+
+    #[test]
+    fn search_registry_web_reports_source_failure_without_erroring() {
+        let res = with_web_stand_in(
+            |_, _| Err("direct down".to_string()),
+            |_, _| Err("pcbparts down".to_string()),
+            || {
+                call_tool(
+                    "synth_search_registry_web",
+                    &json!({ "query": "esp32" }),
+                    None,
+                )
+                .expect("web failures degrade, not error")
+            },
+        );
+        assert_eq!(res["errors"]["jlcpcb_direct"], json!("direct down"));
+        assert_eq!(res["errors"]["pcbparts"], json!("pcbparts down"));
+        assert!(
+            !res["local_parts"].as_array().unwrap().is_empty(),
+            "local registry still answers: {res}"
+        );
+    }
+
+    #[test]
+    fn search_registry_is_tokenized_lcsc_aware_and_limitable() {
+        let by_words = call_tool(
+            "synth_search_registry",
+            &json!({ "query": "stm32 f103", "include_pins": false }),
+            None,
+        )
+        .expect("multi-word search");
+        let ids: Vec<&str> = by_words["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["id"].as_str().unwrap())
+            .collect();
+        assert!(ids.contains(&"stm32f103c8"), "stm32 f103: {ids:?}");
+
+        let by_lcsc = call_tool(
+            "synth_search_registry",
+            &json!({ "query": "C8734", "include_pins": false }),
+            None,
+        )
+        .expect("lcsc search");
+        assert_eq!(by_lcsc["parts"][0]["id"], json!("stm32f103c8"), "{by_lcsc}");
+        assert!(
+            by_lcsc["parts"][0].get("pins").is_none(),
+            "pins omitted on request"
+        );
+        assert!(by_lcsc["parts"][0]["pin_count"].as_u64().is_some());
+
+        let limited = call_tool(
+            "synth_search_registry",
+            &json!({ "kind": "microcontroller", "limit": 2 }),
+            None,
+        )
+        .expect("kind alias + limit");
+        assert_eq!(limited["returned_matches"], json!(2), "{limited}");
+        assert!(limited["total_matches"].as_u64().unwrap() >= 2);
+    }
+
+    #[test]
+    fn missing_guessed_tier1_falls_back_to_embedded_but_explicit_errors() {
+        // The agent-harness configuration: no registry/parts anywhere
+        // the resolver looked. A guessed path must yield the embedded
+        // seed, not the read-directory error every search used to die with.
+        let missing = Path::new("/definitely/not/a/registry/parts");
+        let seeded = load_registry_from(missing, false, None).expect("embedded fallback");
+        assert!(
+            seeded.lookup("stm32f103c8").is_some(),
+            "embedded seed carries shipped parts"
+        );
+        // An explicitly configured path is honoured verbatim.
+        assert!(
+            load_registry_from(missing, true, None).is_err(),
+            "explicit missing registry must error"
+        );
+    }
+
+    #[test]
+    fn get_part_web_validates_its_arguments() {
+        assert!(call_tool("synth_get_part_web", &json!({}), None).is_err());
+        assert!(
+            call_tool(
+                "synth_get_part_web",
+                &json!({ "lcsc_pn": "C8734", "distributor": "arrow" }),
+                None,
+            )
+            .is_err()
+        );
+        assert!(
+            call_tool(
+                "synth_get_part_web",
+                &json!({ "lcsc_pn": "C8734", "distributor": "mouser" }),
+                None,
+            )
+            .is_err(),
+            "mouser/digikey need an MPN, not an LCSC number"
         );
     }
 

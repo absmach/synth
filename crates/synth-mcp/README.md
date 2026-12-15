@@ -86,8 +86,11 @@ testbench sidecar through ngspice.
 
 | Tool                        | Purpose                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `synth_search_registry`     | Keyword search the **local** Tier-1 + Tier-2 registries.                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `synth_search_registry_web` | Keyword search **LCSC/EasyEDA** for live stock/price. Falls back to the local registries when the network is unavailable (`source: "local_registry"`).                                                                                                                                                                                                                                                                                                     |
+| `synth_search_registry`     | Keyword search the **local** Tier-1 + Tier-2 registries. Every word must match (against id, kind, description, MPN or LCSC number), kinds accept plurals/aliases, `limit`/`include_pins` bound the page. Falls back to the **embedded seed** when no on-disk registry is found (e.g. the server launched outside a checkout). |
+| `synth_search_registry_web` | Keyword search **every source at once** and merge: local registries, a direct JLCPCB/LCSC catalogue search, and pcbparts' parametric `jlc_search`. Returns `parts` (stock, price tiers, library class, package, MPN, datasheet; `local_part_id` when the local registry already carries the part) and `local_parts`. A source that cannot be reached is reported under `sources`/`errors` — the call still answers from the rest. |
+| `synth_get_part_web`        | Look up **one** part live by `lcsc_pn` or `mpn`: JLCPCB/LCSC directly plus pcbparts detail, or Mouser/DigiKey via pcbparts (`distributor`). |
+| `synth_find_alternatives_web` | Compatibility-checked replacements for an LCSC number, via pcbparts `jlc_find_alternatives`. |
+| `synth_part_pinout_web`     | Pin names/numbers from the part's EasyEDA symbol, via pcbparts `jlc_get_pinout` (`footprint: true` adds pads). |
 | `synth_import_part`         | Import a part into the Tier-2 registry. `source: "lcsc"` converts an EasyEDA CAD JSON (pass `from_file`; live fetch is best-effort) into a `.kicad_mod` + unverified `.synth.toml`; `source: "kicad"` reads the physical pin inventory of an installed KiCad stock symbol and emits a pre-filled `.synth.toml`; `source: "kicad-zip"` reads a SnapEDA/UltraLibrarian "Export to KiCad" zip already downloaded to disk (pass `zip_path`) and does the same. |
 | `synth_author_part`         | Validate a hand/agent-authored TOML part and persist it to the Tier-2 registry.                                                                                                                                                                                                                                                                                                                                                                            |
 
@@ -102,6 +105,7 @@ pinout.
 | --------------------------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | LCSC / EasyEDA                          | Live fetch or `from_file`                                    | LCSC's product-detail endpoint is publicly reachable; used directly.                                                                                                                                                                                                                                                                                                                                     |
 | JLCPCB Parts Library (jlcpcb.com/parts) | Same as LCSC — use `source: "lcsc"` with the listed C-number | JLCPCB is LCSC's sister company; every JLCPCB Parts Library entry uses the identical C-number ("JLCPCB Part #, formerly also LCSC Part #" per their own docs). No separate API or import path exists or is needed.                                                                                                                                                                                       |
+| pcbparts (pcbparts.dev)                 | Live, via `synth_search_registry_web` / `synth_get_part_web` / `synth_find_alternatives_web` / `synth_part_pinout_web`; CLI: `synth part search --web` | Synth speaks the pcbparts MCP protocol natively (`synth-supply`'s `PcbpartsClient`) instead of vendoring the Python server: parametric search over JLCPCB's catalogue, live stock, pinouts from EasyEDA symbols, compatibility-checked alternatives, and Mouser/DigiKey lookups — no API key against the hosted endpoint (its Mouser/DigiKey daily quota is shared). Point `SYNTH_PCBPARTS_MCP_URL` at a self-hosted instance, or set `SYNTH_PCBPARTS_DISABLED=1` to turn the source off; the direct JLCPCB search still runs. |
 | KiCad stock libraries                   | Local install (`source: "kicad"`)                            | Reads the symbol already on the machine.                                                                                                                                                                                                                                                                                                                                                                 |
 | SnapEDA (snapeda.com)                   | `source: "kicad-zip"`, file only                             | SnapEDA has no public API without a signed partnership, and its Terms of Service explicitly prohibit "any automated means—including robots, scrapers, crawlers, spiders" against the site, plus building "services substantially similar to the Site." Synth never contacts snapeda.com; the user downloads and exports to KiCad format through their own browser, and `kicad-zip` only reads that file. |
 | UltraLibrarian (ultralibrarian.com)     | `source: "kicad-zip"`, file only                             | No public API; ToS: "You may not use any robot or other automated means to access or gather content from the Website." Same file-only path as SnapEDA.                                                                                                                                                                                                                                                   |
@@ -165,12 +169,23 @@ the presence of generated KiCad files is not a successful gate.
                   "arguments": { "query": "AMS1117" } } }
 
 <-- { "jsonrpc": "2.0", "id": 3,
-      "result": { "status": "ok", "source": "lcsc",
-                  "part_number": "C6186", "in_stock": true,
-                  "stock_qty": 12345, "moq": 1,
-                  "unit_price_usd": 0.08, "lifecycle": "Active" } }
+      "result": { "status": "ok", "query": "AMS1117",
+                  "parts": [ { "lcsc_pn": "C6186", "mpn": "AMS1117-3.3",
+                               "stock_qty": 12345, "in_stock": true,
+                               "unit_price_usd": 0.08,
+                               "library_type": "basic",
+                               "sources": ["JLCPCB", "JLCPCB (via pcbparts)"],
+                               "local_part_id": "ams1117_3v3" } ],
+                  "local_parts": [ { "id": "ams1117_3v3", "...": "..." } ],
+                  "sources": { "local_registry": { "status": "ok", "count": 1 },
+                               "jlcpcb_direct": { "status": "ok", "count": 5 },
+                               "pcbparts": { "status": "ok", "count": 5 } } } }
 ```
 
-When the network is unreachable the same call returns
-`"source": "local_registry"` with the matching local parts instead of an
-error.
+Plain words work as queries (`"32.768 crystal"`, `"micro usb"`,
+`"SAMD21"`), not just exact C-numbers. When a network source is
+unreachable the same call still returns the other sources' candidates
+with the failure recorded under `errors`, instead of erroring.
+
+The CLI mirror is `synth part search <words...> [--kind K] [--web]
+[--limit N] [--json]`.

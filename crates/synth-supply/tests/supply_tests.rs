@@ -2,7 +2,7 @@
 
 use chrono::Utc;
 use synth_supply::{
-    LcscDistributor, NexarDistributor, SupplyCache, SupplyEngine,
+    LcscDistributor, NexarDistributor, PcbpartsClient, SupplyCache, SupplyEngine,
     distributor::Distributor,
     env_or_dotenv,
     types::{
@@ -255,6 +255,121 @@ async fn bom_queries_deduplicate_normalized_provider_requests() {
     let result = engine.query_bom(&entries).await.expect("BOM query");
     assert_eq!(result["R1"][0].part_number, "C14663");
     assert_eq!(result["R2"][0].part_number, "C14663");
+}
+
+#[tokio::test]
+async fn lcsc_keyword_search_returns_every_candidate_with_full_fields() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/catalog"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(
+            r#"{"code":200,"data":{"componentPageInfo":{"list":[
+              {"componentCode":"C8734","componentModelEn":"STM32F103C8T6","componentBrandEn":"ST","componentSpecificationEn":"LQFP-48","stockCount":9000,"minPurchaseNum":1,"leastPatchNumber":1,"componentLibraryType":"base","preferredComponentFlag":false,"componentPrices":[{"startNumber":1,"endNumber":99,"productPrice":0.5},{"startNumber":100,"endNumber":-1,"productPrice":0.35}],"describe":"ARM Cortex-M3 MCU","firstSortName":"ICs","secondSortName":"MCUs","dataManualUrl":"https://example/ds.pdf"},
+              {"componentCode":"C99999","componentModelHigh":"STM32-<span class='lucene_highlight_class'>F103</span>RET6","stockCount":0,"componentPrices":[],"componentLibraryType":"expand"}
+            ]}}}"#,
+        ))
+        .mount(&server)
+        .await;
+
+    let distributor = LcscDistributor::with_endpoint(format!("{}/catalog", server.uri()));
+    let hits = distributor
+        .search("stm32f103", 20)
+        .await
+        .expect("keyword search");
+    assert_eq!(
+        hits.len(),
+        2,
+        "keyword search must not demand an exact identity"
+    );
+    let first = &hits[0];
+    assert_eq!(first.lcsc_pn.as_deref(), Some("C8734"));
+    assert_eq!(first.mpn.as_deref(), Some("STM32F103C8T6"));
+    assert_eq!(first.manufacturer.as_deref(), Some("ST"));
+    assert_eq!(first.package.as_deref(), Some("LQFP-48"));
+    assert_eq!(first.stock_qty, Some(9000));
+    assert!(first.in_stock);
+    assert_eq!(first.library_type.as_deref(), Some("basic"));
+    assert_eq!(first.unit_price_usd, Some(0.5));
+    assert_eq!(first.price_tiers.len(), 2);
+    assert_eq!(
+        first.datasheet_url.as_deref(),
+        Some("https://example/ds.pdf")
+    );
+    // Highlight markup is stripped, out-of-stock stays out of stock.
+    assert_eq!(hits[1].mpn.as_deref(), Some("STM32-F103RET6"));
+    assert!(!hits[1].in_stock);
+    assert_eq!(hits[1].library_type.as_deref(), Some("extended"));
+}
+
+#[tokio::test]
+async fn lcsc_keyword_search_empty_result_is_ok_not_error() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/catalog"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_string(r#"{"code":200,"data":{"componentPageInfo":{"list":[]}}}"#),
+        )
+        .mount(&server)
+        .await;
+    let distributor = LcscDistributor::with_endpoint(format!("{}/catalog", server.uri()));
+    assert!(
+        distributor
+            .search("no_such_part_xyz", 20)
+            .await
+            .expect("search")
+            .is_empty()
+    );
+    assert!(
+        distributor
+            .search("  ", 20)
+            .await
+            .expect("blank")
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn pcbparts_client_parses_sse_structured_search() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/mcp"))
+        .respond_with(ResponseTemplate::new(200)
+            .insert_header("Content-Type", "text/event-stream")
+            .set_body_string(
+                "event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{}\"}],\"structuredContent\":{\"results\":[{\"lcsc\":\"C608041\",\"model\":\"102010328\",\"manufacturer\":\"Seeed\",\"package\":\"SMD\",\"stock\":147,\"price\":9.086,\"library_type\":\"extended\",\"category\":\"Boards\",\"description\":\"XIAO SAMD21\"}]}}}\n\n",
+            ))
+        .mount(&server)
+        .await;
+
+    let client = PcbpartsClient::with_endpoint(format!("{}/mcp", server.uri()));
+    let hits = client
+        .search_jlc("SAMD21", 5)
+        .await
+        .expect("pcbparts search");
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].lcsc_pn.as_deref(), Some("C608041"));
+    assert_eq!(hits[0].stock_qty, Some(147));
+    assert_eq!(hits[0].unit_price_usd, Some(9.086));
+}
+
+#[tokio::test]
+async fn pcbparts_client_iserror_is_unavailable() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/mcp"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(
+            r#"{"jsonrpc":"2.0","id":1,"result":{"isError":true,"content":[{"type":"text","text":"no such part"}]}}"#,
+        ))
+        .mount(&server)
+        .await;
+
+    let client = PcbpartsClient::with_endpoint(format!("{}/mcp", server.uri()));
+    let error = client
+        .get_part("C000")
+        .await
+        .expect_err("tool error surfaces");
+    assert!(error.to_string().contains("no such part"), "{error}");
 }
 
 #[test]

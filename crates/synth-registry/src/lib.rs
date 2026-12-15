@@ -31,6 +31,7 @@ mod part;
 pub mod qualify;
 pub mod reference_modules;
 mod registry;
+pub mod search;
 pub mod vector_search;
 
 pub use capability::{ElectricalType, PinCapability};
@@ -62,4 +63,5 @@ pub use qualify::{
     nearest_names, qualify_part, qualify_registry, with_lcsc_checks,
 };
 pub use registry::Registry;
+pub use search::{normalize_kind, search as search_parts};
 pub use vector_search::{VectorSearchIndex, VectorSearchResult};
