@@ -1795,6 +1795,32 @@ fn plane_via_past_tips(
     via: &PlaneVia,
 ) -> Option<synth_geometry::Point> {
     plane_via_search(pad, origin, outline, copper, via, &PLANE_VIA_FAR_NM)
+        .or_else(|| plane_via_past_edge(pad, origin, outline, copper, via))
+}
+
+/// The fixed distances are measured from a pad's centre, so a pad wider
+/// than twice the farthest of them (a DPAK tab, a power-MOSFET drain pad)
+/// holds every one of those candidates inside its own copper. Try once more
+/// on each axis just past that pad's edge, where its via land clears it.
+fn plane_via_past_edge(
+    pad: synth_geometry::Point,
+    origin: synth_geometry::Point,
+    outline: synth_geometry::Rect,
+    copper: &PlaneCopper<'_>,
+    via: &PlaneVia,
+) -> Option<synth_geometry::Point> {
+    let (_, (half_x, half_y)) = copper.pads.iter().find(|(centre, _)| *centre == pad)?;
+    let margin = via.pad_radius_nm + PLANE_VIA_FAB_CLEARANCE_NM;
+    let farthest = PLANE_VIA_FAR_NM.iter().copied().max().unwrap_or(0);
+    let mut beyond: Vec<i64> = [half_x + margin, half_y + margin]
+        .into_iter()
+        .filter(|&d| d > farthest)
+        .collect();
+    beyond.sort_unstable();
+    beyond.dedup();
+    // A distance clears the pad on its own axis only; the shared search
+    // rejects it on the other one.
+    plane_via_search(pad, origin, outline, copper, via, &beyond)
 }
 
 /// The diagonal distances, in nanometres, [`plane_via_dogbone`] tries: half the
@@ -1851,19 +1877,17 @@ fn plane_via_dogbone(
     let copper_gap = (via.pad_radius_nm + rules.clearance_nm) as f64;
     let hole_gap = (via.drill_nm / 2 + rules.drill_to_copper_nm) as f64;
     let clear = |candidate: synth_geometry::Point| -> bool {
-        let pads_clear = rules
-            .pads
-            .iter()
-            .enumerate()
-            .filter(|(_, (centre, _))| *centre != pad)
-            .all(|(i, (centre, half))| {
-                let is_round = round.get(i).copied().unwrap_or(false);
-                let to_pad = point_to_pad_nm(candidate, *centre, *half, is_round);
-                segment_to_pad_nm(pad, candidate, *centre, *half, is_round)
-                    >= (stub_half_nm + rules.clearance_nm) as f64
-                    && to_pad >= copper_gap
-                    && to_pad >= hole_gap
-            });
+        let pads_clear = rules.pads.iter().enumerate().all(|(i, (centre, half))| {
+            let is_round = round.get(i).copied().unwrap_or(false);
+            let to_pad = point_to_pad_nm(candidate, *centre, *half, is_round);
+            // As in `plane_via_search`: the stub may touch its source
+            // pad, the via land may not.
+            (*centre == pad
+                || segment_to_pad_nm(pad, candidate, *centre, *half, is_round)
+                    >= (stub_half_nm + rules.clearance_nm) as f64)
+                && to_pad >= copper_gap
+                && to_pad >= hole_gap
+        });
         // The via and its stub both keep the process clearance from every
         // via already placed: a stub that runs past another via's land shorts
         // it as surely as a via on top of it.
@@ -5522,6 +5546,36 @@ mod tests {
         };
         let via = plane_via_offset(pad, pad, outline, &copper, &default_via()).unwrap();
         assert_eq!(via, Point::new(0, PLANE_VIA_OFFSET_NM));
+    }
+
+    #[test]
+    fn a_tab_wider_than_the_search_gets_its_via_past_its_edge() {
+        // A 6 x 4 mm tab: every fixed candidate lands inside it.
+        let pad = Point::new(0, 0);
+        let outline = synth_geometry::Rect::new(
+            Point::new(-20_000_000, -20_000_000),
+            Point::new(20_000_000, 20_000_000),
+        );
+        let copper = PlaneCopper {
+            pads: &[(pad, (3_000_000, 2_000_000))],
+            vias: &[],
+        };
+        let via = default_via();
+        assert_eq!(plane_via_offset(pad, pad, outline, &copper, &via), None);
+        let at = plane_via_past_tips(pad, pad, outline, &copper, &via).expect("past the edge");
+        let land =
+            f64::from(i32::try_from(via.pad_radius_nm + PLANE_VIA_FAB_CLEARANCE_NM).unwrap());
+        assert!(
+            point_to_rect_nm(at, pad, (3_000_000, 2_000_000)) >= land,
+            "{at:?}"
+        );
+        assert_eq!(
+            at,
+            Point::new(
+                0,
+                2_000_000 + PLANE_VIA_RADIUS_NM + PLANE_VIA_FAB_CLEARANCE_NM
+            )
+        );
     }
 
     fn default_via() -> PlaneVia {
