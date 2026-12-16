@@ -6186,8 +6186,10 @@ fn print_fact(
 /// `synth build-board`: check a model's `placement.toml` and `copper.toml`
 /// against the design, then build the board from Synth's own export at those
 /// positions, with the exporter's outline and copper replaced by the model's.
-/// Prints a JSON report; exit 0 when the board was written, 1 when an input
-/// was refused.
+/// Prints a JSON report; exit 0 when a complete, zone-filled board was
+/// written, 1 when an input was refused or when the board file was written
+/// but its zones could not be refilled (reported as built:false with
+/// board_written:true, since KiCad would show plane pads as unrouted).
 fn build_board(
     input: &Path,
     registry_dir: Option<&Path>,
@@ -6274,8 +6276,17 @@ fn build_board(
             "pads": pads,
         }))?,
     )?;
+    // `built` means KiCad-ready: the file existing is not enough when a
+    // pour zone could not be refilled (KiCad then shows plane pads as
+    // unrouted). A refill failure reports built:false with
+    // board_written:true and exits non-zero so a script never mistakes
+    // "file written" for "connected board".
+    if !zones_filled {
+        eprintln!("warning: {zone_fill} (the board file is written but not KiCad-connected)");
+    }
     let report = serde_json::json!({
-        "built": true,
+        "built": zones_filled,
+        "board_written": true,
         "board": out,
         "pads": pads_path,
         "parts": placement.parts.len(),
@@ -6287,7 +6298,7 @@ fn build_board(
         "next": format!("synth drc {} --board {}", input.display(), out.display()),
     });
     println!("{}", serde_json::to_string_pretty(&report)?);
-    Ok(0)
+    Ok(u8::from(!zones_filled))
 }
 
 /// Compile, place, export, and route a design through the external router.

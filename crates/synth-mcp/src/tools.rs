@@ -596,7 +596,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_build_board".into(),
-            description: "MCP form of `synth build-board`: build .kicad_pcb from placement.toml (+ optional copper.toml), then refill zones so KiCad reports the board connected. Refusals return built:false with per-file errors.".into(),
+            description: "MCP form of `synth build-board`: build .kicad_pcb from placement.toml (+ optional copper.toml), then refill zones so KiCad reports the board connected. Refusals return built:false with per-file errors; a zone-refill failure returns built:false with board_written:true and a partial outcome (the file exists but is not KiCad-connected).".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -6779,7 +6779,6 @@ fn execute_build_board(args: &Value, default_registry: Option<&Path>) -> Result<
             "outcome": outcome.finish().to_value(),
         }));
     }
-    outcome.apply(serde_json::json!({ "board": out.display().to_string() }));
     let _ = std::fs::remove_dir_all(&scratch);
 
     let (zones_filled, zone_fill) =
@@ -6787,18 +6786,57 @@ fn execute_build_board(args: &Value, default_registry: Option<&Path>) -> Result<
             Ok(()) => (true, "zones refilled".to_string()),
             Err(reason) => (false, reason),
         };
+    Ok(build_board_zone_outcome(
+        outcome,
+        out,
+        placement.parts.len(),
+        copper.tracks.len(),
+        copper.vias.len(),
+        copper.zones.len(),
+        zones_filled,
+        &zone_fill,
+    ))
+}
 
-    Ok(serde_json::json!({
-        "built": true,
-        "board": out.display().to_string(),
-        "parts": placement.parts.len(),
-        "tracks": copper.tracks.len(),
-        "vias": copper.vias.len(),
-        "zones": copper.zones.len(),
+/// Final report for a board file that was written. `built` means the
+/// board is KiCad-ready: the file existing is not enough when a pour
+/// zone could not be refilled, because KiCad then shows plane pads as
+/// unrouted. A refill failure is reported as `built: false` with
+/// `board_written: true` and a partial outcome whose failed item names
+/// the zone-fill error, so callers never mistake "file written" for
+/// "connected board".
+#[allow(clippy::too_many_arguments)]
+fn build_board_zone_outcome(
+    mut outcome: Outcome,
+    out: &Path,
+    parts: usize,
+    tracks: usize,
+    vias: usize,
+    zones: usize,
+    zones_filled: bool,
+    zone_fill: &str,
+) -> Value {
+    let board = out.display().to_string();
+    if zones_filled {
+        outcome.apply(serde_json::json!({ "board": board }));
+    } else {
+        outcome.fail(
+            serde_json::json!({ "board": board }),
+            format!("zones were not refilled: {zone_fill}"),
+        );
+    }
+    serde_json::json!({
+        "built": zones_filled,
+        "board_written": true,
+        "board": board,
+        "parts": parts,
+        "tracks": tracks,
+        "vias": vias,
+        "zones": zones,
         "zones_filled": zones_filled,
         "zone_fill": zone_fill,
         "outcome": outcome.finish().to_value(),
-    }))
+    })
 }
 
 /// Replace (or insert) the `layers <n>` statement in source text, for a
@@ -6931,23 +6969,6 @@ fn build_attempts(
         synth_router::RouterEngine::default(),
     );
     apply_tool_args(&mut request.tools, args);
-    let capabilities = synth_router::capability::discover_all(&request);
-    let available: Vec<String> = capabilities
-        .iter()
-        .filter(|c| c.available)
-        .map(|c| c.engine.as_str().to_string())
-        .collect();
-    let unavailable: Vec<Value> = capabilities
-        .iter()
-        .filter(|c| !c.available)
-        .map(|c| {
-            serde_json::json!({
-                "router": c.engine.as_str(),
-                "detail": c.detail.as_deref().unwrap_or("unavailable"),
-            })
-        })
-        .collect();
-
     // Selection order: an explicit `router` argument always leads. Without
     // one, the design's recommended engine leads (FastRoute by default;
     // KiCadRoutingTools for via-in-pad/escape designs), then every other
@@ -6959,6 +6980,41 @@ fn build_attempts(
         "reason": recommendation_reason,
         "explicit": preferred.is_some(),
     });
+
+    let probe_available = |request: &synth_router::RouteRequest| -> (Vec<String>, Vec<Value>) {
+        let capabilities = synth_router::capability::discover_all(request);
+        let available = capabilities
+            .iter()
+            .filter(|c| c.available)
+            .map(|c| c.engine.as_str().to_string())
+            .collect();
+        let unavailable = capabilities
+            .iter()
+            .filter(|c| !c.available)
+            .map(|c| {
+                serde_json::json!({
+                    "router": c.engine.as_str(),
+                    "detail": c.detail.as_deref().unwrap_or("unavailable"),
+                })
+            })
+            .collect();
+        (available, unavailable)
+    };
+    let (mut available, mut unavailable) = probe_available(&request);
+    // Fresh install with nothing routeable yet: provision the engine this
+    // build would lead with — the explicit `router` when named, else the
+    // design's recommendation — then re-probe so the ladder below actually
+    // runs it. Without provisioning first, the draft export's own router
+    // auto-setup could provision and route successfully while this function
+    // threw that result away and reported INCOMPLETE.
+    if available.is_empty() {
+        let lead_engine = preferred
+            .as_deref()
+            .and_then(synth_router::RouterEngine::parse)
+            .unwrap_or(recommended);
+        let _provisioning = synth_router::setup::ensure_engine(&request.tools, lead_engine);
+        (available, unavailable) = probe_available(&request);
+    }
     let mut order: Vec<String> = Vec::new();
     let lead = preferred
         .clone()
@@ -7048,13 +7104,28 @@ fn build_attempts(
     };
 
     if order.is_empty() {
-        // No engine can route here: one labelled draft export is still a
-        // deliverable an agent can inspect, and INCOMPLETE says plainly
-        // that it is not routed.
+        // No engine could be provisioned or is configured here: one
+        // labelled draft export is still a deliverable an agent can
+        // inspect, and INCOMPLETE says plainly that it is not routed —
+        // unless that export itself reached READY (its router's own
+        // auto-setup succeeded), in which case report the routed board.
         let draft_dir = base_out.join("draft");
         let router = preferred.unwrap_or_else(|| recommended_name.clone());
         let mut draft_attempts = Vec::new();
-        let _ = run_attempt(start, &router, &draft_dir, true, &mut draft_attempts)?;
+        let draft = run_attempt(start, &router, &draft_dir, true, &mut draft_attempts)?;
+        if let Some(result) = draft {
+            let (_, unavailable) = probe_available(&request);
+            return Ok(serde_json::json!({
+                "verdict": "READY",
+                "layers": start,
+                "router": router,
+                "out_dir": draft_dir.display().to_string(),
+                "attempts": draft_attempts,
+                "recommended_router": recommended_report,
+                "unavailable": unavailable,
+                "export": result,
+            }));
+        }
         return Ok(serde_json::json!({
             "verdict": "INCOMPLETE",
             "state": "router_unavailable",
@@ -13929,6 +14000,46 @@ mod gate_outcome_tests {
         assert_eq!(v["validation"]["valid"], false, "{v:#}");
         let diags = v["validation"]["diagnostics"].as_array().unwrap();
         assert!(!diags.is_empty(), "{v:#}");
+    }
+
+    #[test]
+    fn a_zone_refill_failure_is_not_reported_as_a_built_board() {
+        let out = Path::new("/tmp/demo/board.kicad_pcb");
+        let written = || {
+            let mut outcome = Outcome::new();
+            outcome.wrote(crate::outcome::WrittenPath {
+                path: out.display().to_string(),
+                sha256: "abc".to_string(),
+            });
+            outcome
+        };
+        let failed = super::build_board_zone_outcome(
+            written(),
+            out,
+            3,
+            0,
+            0,
+            1,
+            false,
+            "kicad-cli could not refill zones",
+        );
+        assert_eq!(failed["built"], false, "{failed:#}");
+        assert_eq!(failed["board_written"], true, "{failed:#}");
+        assert_eq!(failed["zones_filled"], false, "{failed:#}");
+        assert_eq!(failed["outcome"]["kind"], "partial", "{failed:#}");
+        assert!(
+            failed["outcome"]["failed"][0]["reason"]
+                .as_str()
+                .is_some_and(|r| r.contains("zones")),
+            "{failed:#}"
+        );
+
+        let ok =
+            super::build_board_zone_outcome(written(), out, 3, 0, 0, 1, true, "zones refilled");
+        assert_eq!(ok["built"], true, "{ok:#}");
+        assert_eq!(ok["board_written"], true, "{ok:#}");
+        assert_eq!(ok["zones_filled"], true, "{ok:#}");
+        assert_eq!(ok["outcome"]["kind"], "complete", "{ok:#}");
     }
 
     #[test]

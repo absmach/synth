@@ -196,3 +196,49 @@ fn build_board_draws_every_part_exactly_where_the_placement_puts_it() {
         );
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn build_board_fails_when_zone_refill_fails_instead_of_reporting_built() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = scratch("zone_fail");
+    let placement = dir.join("placement.toml");
+    std::fs::write(
+        &placement,
+        "version = 1\noutline_mm = [[0, 0], [30, 0], [30, 20], [0, 20]]\n\n\
+         [[part]]\nref = \"R1\"\nx_mm = 8\ny_mm = 10\nrotation_deg = 0\nside = \"top\"\n\n\
+         [[part]]\nref = \"LED1\"\nx_mm = 20\ny_mm = 10\nrotation_deg = 0\nside = \"top\"\n",
+    )
+    .expect("write");
+    let copper = dir.join("copper.toml");
+    std::fs::write(
+        &copper,
+        "version = 1\n\n[[zone]]\nnet = \"GND\"\nlayer = \"B.Cu\"\n\
+         outline_mm = [[1, 1], [29, 1], [29, 19], [1, 19]]\n",
+    )
+    .expect("write");
+    // A kicad-cli that cannot refill zones.
+    let failing = dir.join("kicad-cli-failing");
+    std::fs::write(&failing, "#!/bin/sh\nexit 1\n").expect("write stub");
+    std::fs::set_permissions(&failing, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    let out = dir.join("board.kicad_pcb");
+    let led = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/led/led.synth");
+    let output = registry_isolation::synth()
+        .arg("build-board")
+        .arg(&led)
+        .arg("--placement")
+        .arg(&placement)
+        .arg("--copper")
+        .arg(&copper)
+        .arg("--out")
+        .arg(&out)
+        .env("KICAD_CLI", &failing)
+        .output()
+        .expect("run synth");
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).expect("json");
+    assert_eq!(report["built"], false, "{report:#}");
+    assert_eq!(report["board_written"], true, "{report:#}");
+    assert_eq!(report["zones_filled"], false, "{report:#}");
+    assert!(out.exists(), "the board file is still written");
+}
