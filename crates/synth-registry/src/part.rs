@@ -132,6 +132,33 @@ pub struct Provenance {
     #[serde(default)]
     pub datasheet_url: Option<String>,
 
+    /// Revision or issue of the source used to derive this registry entry.
+    #[serde(default, alias = "revision", skip_serializing_if = "Option::is_none")]
+    pub datasheet_revision: Option<String>,
+
+    /// Declared license identifier or SPDX license expression for the
+    /// source material. This records source terms and does not grant rights.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub license: Option<String>,
+
+    /// Manufacturer named by the exact orderable identity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manufacturer: Option<String>,
+
+    /// Manufacturer package or mating format associated with the evidence.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package: Option<String>,
+
+    /// Explicit platform roles and interface capabilities. Generic keyword
+    /// matches never imply platform compatibility.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub platform: Option<crate::platform::PlatformPart>,
+
+    /// Other primary sources used to establish distinct facts such as
+    /// connector ratings or footprint geometry.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub references: Vec<ProvenanceReference>,
+
     /// Reviewer identity. Empty ⇒ unverified (emits
     /// `W-SYNTH-PART-UNVERIFIED` at export).
     #[serde(default)]
@@ -144,6 +171,16 @@ pub struct Provenance {
     /// Upstream LCSC part number when the part came from EasyEDA/LCSC.
     #[serde(default)]
     pub upstream_lcsc_pn: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ProvenanceReference {
+    pub purpose: String,
+    pub url: String,
+    pub revision: String,
+    /// A declared source license or SPDX `NOASSERTION` when the source does
+    /// not state its terms.
+    pub license: String,
 }
 
 /// Origin of a registry part (Phase 15, R15.3).

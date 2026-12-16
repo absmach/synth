@@ -62,6 +62,25 @@ pub fn list_tools() -> Vec<McpToolInfo> {
             }),
         },
         McpToolInfo {
+            name: "synth_search_platform_capabilities".into(),
+            description: "Search only explicit platform-role metadata: compute-module or processor socket, installed processor or memory, DIMM socket, expansion-card slot, or off-board device. Returns a revisioned, digest-bearing manifest with exact part identity, package pins for each interface, evidence completeness and actionable gaps; ordinary keyword matches never count as compatible platform hardware.".into(),
+            input_schema: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "role": { "type": "string", "enum": ["compute_module_socket", "processor_socket", "installed_processor", "dimm_socket", "installed_memory", "expansion_card_slot", "off_board_device"] },
+                    "family": { "type": "string", "description": "Platform or interface family, such as raspberry_pi_cm4 or pcie_gen2" },
+                    "lanes": { "type": "integer", "minimum": 1, "description": "Minimum number of lanes for a declared interface" },
+                    "package": { "type": "string", "description": "Exact package/mating format or KiCad footprint identifier" },
+                    "pitch_mm": { "type": "number", "exclusiveMinimum": 0, "description": "Exact contact pitch in millimetres" },
+                    "min_evidence": { "type": "string", "enum": ["unverified", "reviewed", "datasheet_backed"] },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": 100 },
+                    "registry_path": { "type": "string" },
+                    "user_registry": { "type": "string", "description": "Optional private Tier-2 overlay; overrides shipped parts by ID" },
+                    "workspace_root": { "type": "string" }
+                }
+            }),
+        },
+        McpToolInfo {
             name: "synth_search_modules".into(),
             description: "Search the vetted reference-subcircuit library (registry/modules): circuits copied 1:1 from a data sheet or application note, each with provenance and a fixture that validates clean. Returns id, title, tags and the reference each one copies. Prefer a reference module over drawing a power stage, USB port or crystal circuit by hand.".into(),
             input_schema: serde_json::json!({
@@ -930,6 +949,9 @@ fn dispatch_tool(
     match name {
         "synth_language_reference" => Ok(execute_language_reference(args)),
         "synth_search_registry" => execute_search_registry(args, default_registry),
+        "synth_search_platform_capabilities" => {
+            execute_search_platform_capabilities(args, default_registry)
+        }
         "synth_validate" => execute_validate(args, default_registry),
         "synth_search_modules" => execute_search_modules(args, default_registry),
         "synth_get_module" => execute_get_module(args, default_registry),
@@ -1604,6 +1626,42 @@ fn execute_search_registry(args: &Value, default_registry: Option<&Path>) -> Res
         "returned_matches": matches.len(),
         "parts": matches
     }))
+}
+
+fn execute_search_platform_capabilities(
+    args: &Value,
+    default_registry: Option<&Path>,
+) -> Result<Value, String> {
+    let registry = load_registry_tiered(args, default_registry)
+        .map_err(|e| format!("Could not load registry: {e}"))?;
+    let role = args["role"]
+        .as_str()
+        .map(str::parse::<synth_registry::PlatformRole>)
+        .transpose()?;
+    let min_evidence = args["min_evidence"]
+        .as_str()
+        .map(str::parse::<synth_registry::EvidenceLevel>)
+        .transpose()?;
+    let lanes = args["lanes"].as_u64();
+    if lanes.is_some_and(|value| value == 0 || value > u64::from(u16::MAX)) {
+        return Err("lanes must be between 1 and 65535".into());
+    }
+    let pitch_mm = args["pitch_mm"].as_f64();
+    if pitch_mm.is_some_and(|value| !value.is_finite() || value <= 0.0) {
+        return Err("pitch_mm must be a finite positive number".into());
+    }
+    let query = synth_registry::PlatformQuery {
+        role,
+        family: args["family"].as_str().map(str::to_owned),
+        min_lanes: lanes.map(|n| n as u16),
+        package: args["package"].as_str().map(str::to_owned),
+        pitch_mm,
+        min_evidence,
+    };
+    let limit = search_limit(args, 30);
+    let manifest = synth_registry::search_platform_capabilities(&registry, query, limit);
+    serde_json::to_value(manifest)
+        .map_err(|e| format!("Could not serialize platform manifest: {e}"))
 }
 
 /// The reference-module library: `modules_path`, else `modules/` beside the
@@ -8574,6 +8632,40 @@ electrical_type = "input"
         .expect("kind alias + limit");
         assert_eq!(limited["returned_matches"], json!(2), "{limited}");
         assert!(limited["total_matches"].as_u64().unwrap() >= 2);
+    }
+
+    #[test]
+    fn platform_capability_mcp_tool_returns_qualified_matches_and_explicit_gaps() {
+        let registry = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../registry/parts");
+        let result = call_tool(
+            "synth_search_platform_capabilities",
+            &json!({
+                "role": "compute_module_socket",
+                "family": "pcie_gen2",
+                "lanes": 1,
+                "package": "DF40C-100DS-0.4V(51) pair",
+                "pitch_mm": 0.4,
+                "min_evidence": "datasheet_backed"
+            }),
+            Some(&registry),
+        )
+        .expect("capability query");
+        assert_eq!(result["schema_version"], "synth.platform-capabilities.v1");
+        assert_eq!(result["matches"].as_array().unwrap().len(), 1, "{result}");
+        assert_eq!(
+            result["matches"][0]["platform"]["interfaces"][0]["signals"][0]["signal"],
+            "PCIe_CLK_nREQ"
+        );
+        assert!(result["digest"].as_str().unwrap().starts_with("sha256:"));
+
+        let gap = call_tool(
+            "synth_search_platform_capabilities",
+            &json!({ "role": "processor_socket", "family": "amd_am5", "package": "AM5" }),
+            Some(&registry),
+        )
+        .expect("missing platform returns a manifest gap");
+        assert_eq!(gap["status"], "gap");
+        assert_eq!(gap["gaps"][0]["code"], "PLATFORM-CAPABILITY-MISSING");
     }
 
     #[test]

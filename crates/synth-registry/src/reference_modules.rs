@@ -34,6 +34,12 @@ pub struct ModuleProvenance {
     pub reference_design: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
+    /// Exact document revision used for this module's values and topology.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_revision: Option<String>,
+    /// Source license identifier/expression; this records terms, not rights.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub license: Option<String>,
 }
 
 /// One port of a reference module.
@@ -188,6 +194,16 @@ pub fn load_module(dir: &Path) -> Result<ReferenceModule, ModuleLoadError> {
     if module.provenance.source.trim().is_empty() || module.provenance.section.trim().is_empty() {
         return Err(invalid(
             "provenance needs a source and a section".to_string(),
+        ));
+    }
+    if module.provenance.license.as_deref().is_some_and(|license| {
+        license.trim().is_empty()
+            || license
+                .chars()
+                .any(|ch| !(ch.is_ascii_alphanumeric() || "-._:+() ".contains(ch)))
+    }) {
+        return Err(invalid(
+            "provenance license must be a non-empty SPDX-style identifier or expression".into(),
         ));
     }
     Ok(module)

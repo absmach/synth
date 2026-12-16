@@ -28,6 +28,7 @@ pub use kicad_pin_check::{kicad_pin_names, kicad_pin_numbers, kicad_symbol_looku
 mod loader;
 pub mod package;
 mod part;
+pub mod platform;
 pub mod qualify;
 pub mod reference_modules;
 mod registry;
@@ -43,7 +44,12 @@ pub use loader::{
 pub use part::{
     FootprintDimensions, FootprintMount, InternalPull, LabelSide, Lifecycle, MatingFace,
     OperatingConditions, Part, PartId, Pin, PinDrive, PinGate, PinNumber, PinPwm, Provenance,
-    ProvenanceSource, RequiredDecoupling, SpiceDialect, SpiceModel,
+    ProvenanceReference, ProvenanceSource, RequiredDecoupling, SpiceDialect, SpiceModel,
+};
+pub use platform::{
+    CapabilityGap, EvidenceLevel, PlatformCapabilityManifest, PlatformCapabilityMatch,
+    PlatformInterface, PlatformKeepout, PlatformPart, PlatformQuery, PlatformRole, PlatformSignal,
+    search_platform_capabilities,
 };
 
 /// Clean-room EasyEDA → KiCad footprint converter (Phase 15, R15.4).
