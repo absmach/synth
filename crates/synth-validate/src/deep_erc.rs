@@ -687,8 +687,9 @@ impl OperatingEnvelopeRule {
             // declared maximum. The budget is the netclass `current` the
             // board declares for the rail's nets; a rail without one has no
             // budget to exceed.
+            let current_capacity_ma = part_current_capacity_ma(board, component, part, net_id);
             if let Some(budget_ma) = current_budget_ma(board, net)
-                && exceeds_current(part, budget_ma)
+                && current_capacity_ma.is_some_and(|capacity| budget_ma > capacity + 1e-6)
             {
                 return Some(format!("a rail with a {budget_ma:.0}mA budget"));
             }
@@ -696,16 +697,35 @@ impl OperatingEnvelopeRule {
             // expected to carry. Also compare its rating with the demand
             // calculated from the populated downstream power tree so an
             // omitted netclass budget cannot hide a proven overload.
-            if let (Some(max_ma), Some(current)) = (
-                part.operating_conditions
-                    .as_ref()
-                    .and_then(|conditions| conditions.max_current_ma),
-                currents.get(&net_id),
-            ) && current.ma > max_ma + 1e-6
+            if let (Some(max_ma), Some(current)) = (current_capacity_ma, currents.get(&net_id))
+                && current.ma > max_ma + 1e-6
             {
+                let rating_basis = part
+                    .provenance
+                    .as_ref()
+                    .and_then(|provenance| provenance.platform.as_ref())
+                    .and_then(|platform| platform.contact_current_max_ma)
+                    .map_or_else(
+                        || format!("a {max_ma:.0}mA part rating"),
+                        |per_contact| {
+                            let contacts = part
+                                .pins
+                                .iter()
+                                .enumerate()
+                                .filter(|(index, pin)| {
+                                    matches!(
+                                        pin.electrical_type,
+                                        ElectricalType::PowerInput | ElectricalType::PowerOutput
+                                    ) && pin_net(board, component.id, PinId(*index as u32))
+                                        == Some(net_id)
+                                })
+                                .count();
+                            format!("{contacts} parallel contacts rated {per_contact:.0}mA each")
+                        },
+                    );
                 return Some(format!(
-                    "a rail carrying {:.0}mA against a {max_ma:.0}mA part rating",
-                    current.ma
+                    "a rail carrying {:.0}mA against a {max_ma:.0}mA capacity from {rating_basis}",
+                    current.ma,
                 ));
             }
         }
@@ -725,12 +745,50 @@ fn current_budget_ma(board: &Board, net: &synth_ir::Net) -> Option<f64> {
         .map(|amps| amps * 1000.0)
 }
 
-/// Whether a declared budget is above the part's own `max_current_ma`.
-fn exceeds_current(part: &Part, budget_ma: f64) -> bool {
-    part.operating_conditions
+/// The current limit for a component on one rail. A registry-level part
+/// maximum is an overall limit; a platform contact rating scales with the
+/// number of its explicitly power-typed contacts connected in parallel on
+/// this rail. When both are present, the lower evidenced limit applies.
+fn part_current_capacity_ma(
+    board: &Board,
+    component: &synth_ir::Component,
+    part: &Part,
+    net: NetId,
+) -> Option<f64> {
+    let overall = part
+        .operating_conditions
         .as_ref()
-        .and_then(|oc| oc.max_current_ma)
-        .is_some_and(|max_ma| budget_ma > max_ma + 1e-6)
+        .and_then(|conditions| conditions.max_current_ma);
+    let per_contact = part
+        .provenance
+        .as_ref()
+        .and_then(|provenance| provenance.platform.as_ref())
+        .and_then(|platform| platform.contact_current_max_ma);
+    let contact_count = part
+        .pins
+        .iter()
+        .enumerate()
+        .filter(|(index, pin)| {
+            matches!(
+                pin.electrical_type,
+                ElectricalType::PowerInput | ElectricalType::PowerOutput
+            ) && pin_net(board, component.id, PinId(*index as u32)) == Some(net)
+        })
+        .count();
+    let contact_capacity = if contact_count == 0 {
+        None
+    } else {
+        per_contact.and_then(|rating| {
+            u32::try_from(contact_count)
+                .ok()
+                .map(|count| rating * f64::from(count))
+        })
+    };
+    match (overall, contact_capacity) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (Some(a), None) | (None, Some(a)) => Some(a),
+        (None, None) => None,
+    }
 }
 
 impl ErcRule for OperatingEnvelopeRule {
@@ -747,28 +805,36 @@ impl ErcRule for OperatingEnvelopeRule {
         let currents = rail_currents(board);
         let mut out = Vec::new();
         for component in &board.components {
+            if component.dnp {
+                continue;
+            }
             let Some(part) = component.part.as_ref() else {
                 continue;
             };
-            if !Self::in_scope(part) || part.operating_conditions.is_none() {
+            let has_contact_rating = part
+                .provenance
+                .as_ref()
+                .and_then(|provenance| provenance.platform.as_ref())
+                .and_then(|platform| platform.contact_current_max_ma)
+                .is_some();
+            if !Self::in_scope(part) || (part.operating_conditions.is_none() && !has_contact_rating)
+            {
                 continue;
             }
             let Some(what) = Self::overstressed(board, &domains, &currents, component, part) else {
                 continue;
             };
-            let Some(conditions) = part.operating_conditions.as_ref() else {
-                continue;
-            };
+            let conditions = part.operating_conditions.as_ref();
             let declared = format!(
                 "{}–{}V, {}mA",
                 conditions
-                    .min_voltage_v
+                    .and_then(|conditions| conditions.min_voltage_v)
                     .map_or("?".to_string(), |v| format!("{v:.1}")),
                 conditions
-                    .max_voltage_v
+                    .and_then(|conditions| conditions.max_voltage_v)
                     .map_or("?".to_string(), |v| format!("{v:.1}")),
                 conditions
-                    .max_current_ma
+                    .and_then(|conditions| conditions.max_current_ma)
                     .map_or("?".to_string(), |ma| format!("{ma:.0}"))
             );
             let mut b = DiagnosticBuilder::new(
@@ -1093,6 +1159,12 @@ impl ErcRule for PowerSequenceRule {
             let mut power_good = BTreeSet::new();
             let mut enables = BTreeSet::new();
             for endpoint in &net.endpoints {
+                if board
+                    .component(endpoint.component)
+                    .is_none_or(|component| component.dnp)
+                {
+                    continue;
+                }
                 let Some(pin) = board.pin(endpoint.component, endpoint.pin) else {
                     continue;
                 };
@@ -1185,6 +1257,9 @@ impl ErcRule for PowerBudgetRule {
         let mut out = Vec::new();
         let currents = rail_currents(board);
         for regulator in &board.components {
+            if regulator.dnp {
+                continue;
+            }
             let Some(part) = regulator.part.as_ref() else {
                 continue;
             };
