@@ -586,3 +586,128 @@ fn three_declared_rails_do_not_share_an_inner_layer() {
         "three rails over four inner layers must use all four exactly once"
     );
 }
+
+#[test]
+fn assigned_supply_layers_are_declared_as_power() {
+    for count in [6, 8] {
+        let source = PLANE_PRIORITY_SOURCE.replace("layers 4", &format!("layers {count}"));
+        let pcb = export_pcb(&source, &format!("power-type-{count}"));
+        let read = synth_drc::pcb_read::PcbBoard::parse(&pcb).unwrap();
+        let supply = zone_layers(&pcb, "VBUS");
+        assert_eq!(supply.len(), count - 2);
+        for layer in supply {
+            assert!(
+                read.plane_layers.iter().any(|name| name == layer),
+                "VBUS zone on {layer} was exported as a signal layer"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_single_rail_pin_reserves_just_the_selected_inner_layer() {
+    for (count, power) in [(4, "In1.Cu"), (4, "In2.Cu"), (6, "In2.Cu"), (8, "In6.Cu")] {
+        let source = PLANE_PRIORITY_SOURCE
+            .replace("layers 4", &format!("layers {count}"))
+            .replace(
+                "    plane",
+                &format!(
+                    r#"    plane
+    layers "F.Cu" "{power}" "B.Cu""#
+                ),
+            );
+        let result = export_board(&source, &format!("pin-{count}-{power}"));
+        let pcb = fs::read_to_string(&result.pcb_path).unwrap();
+        let read = synth_drc::pcb_read::PcbBoard::parse(&pcb).unwrap();
+        assert_eq!(zone_layers(&pcb, "VBUS"), [power]);
+        let mut ground = read.copper_layers();
+        ground.retain(|name| name != power);
+        assert_eq!(zone_layers(&pcb, "GND"), ground);
+        assert!(read.plane_layers.iter().any(|name| name == power));
+        if count > 4 {
+            assert!(!read.plane_layers.iter().any(|name| name == "In3.Cu"));
+        }
+
+        let outcome = synth_drc::run_kicad_cli_drc(&result.pcb_path);
+        if outcome.evidence.reason.is_none() {
+            assert_eq!(
+                outcome.counts.unconnected,
+                0,
+                "{}",
+                outcome.evidence.summary_line()
+            );
+        }
+        let _ = fs::remove_dir_all(&result.out_dir);
+    }
+}
+
+#[test]
+fn a_single_rail_pinned_to_two_inner_layers_floods_just_those() {
+    let source = PLANE_PRIORITY_SOURCE
+        .replace("layers 4", "layers 6")
+        .replace(
+            "    plane",
+            r#"    plane
+    layers "F.Cu" "In2.Cu" "In3.Cu" "B.Cu""#,
+        );
+    let pcb = export_pcb(&source, "pin-6-two");
+    let read = synth_drc::pcb_read::PcbBoard::parse(&pcb).unwrap();
+    assert_eq!(zone_layers(&pcb, "VBUS"), ["In2.Cu", "In3.Cu"]);
+    let ground = zone_layers(&pcb, "GND");
+    for layer in ["In2.Cu", "In3.Cu"] {
+        assert!(
+            !ground.contains(&layer),
+            "ground must leave {layer} to the supply"
+        );
+        assert!(read.plane_layers.iter().any(|name| name == layer));
+    }
+    assert!(ground.contains(&"In1.Cu") && ground.contains(&"In4.Cu"));
+}
+
+/// With several supplies the pins still hold: a rail whose class names inner
+/// layers floods exactly those, an unpinned rail takes what is left, and a
+/// layer no rail claims goes back to ground instead of a power layer with
+/// nothing on it.
+#[test]
+fn pinned_rails_keep_their_layers_among_several_supplies() {
+    let six = TWO_RAIL_SOURCE.replace("layers 4", "layers 6");
+    let core_on = |layer: &str| {
+        six.replace(
+            "netclass \"CORE\" {\n    plane",
+            &format!("netclass \"CORE\" {{\n    plane\n    layers \"F.Cu\" \"{layer}\" \"B.Cu\""),
+        )
+    };
+
+    // CORE pinned to In3, IO unpinned: the stride alone would give CORE In1.
+    let pcb = export_pcb(&core_on("In3.Cu"), "pin-one-of-two");
+    let core = zone_layers(&pcb, "V1P2");
+    let io = zone_layers(&pcb, "V3P3");
+    assert_eq!(core, ["In3.Cu"], "the pinned rail floods only its layer");
+    assert!(!io.is_empty() && !io.contains(&"In3.Cu"), "io {io:?}");
+
+    // Both pinned: In1 and In4 belong to no rail, so ground keeps them.
+    let both = core_on("In2.Cu").replace(
+        "netclass \"IO\" {\n    plane",
+        "netclass \"IO\" {\n    plane\n    layers \"F.Cu\" \"In3.Cu\" \"B.Cu\"",
+    );
+    let pcb = export_pcb(&both, "pin-both-of-two");
+    assert_eq!(zone_layers(&pcb, "V1P2"), ["In2.Cu"]);
+    assert_eq!(zone_layers(&pcb, "V3P3"), ["In3.Cu"]);
+    let ground = zone_layers(&pcb, "GND");
+    for layer in ["In1.Cu", "In4.Cu"] {
+        assert!(
+            ground.contains(&layer),
+            "ground must keep {layer}: {ground:?}"
+        );
+    }
+    for layer in ["In2.Cu", "In3.Cu"] {
+        assert!(
+            !ground.contains(&layer),
+            "ground must leave {layer}: {ground:?}"
+        );
+    }
+    let read = synth_drc::pcb_read::PcbBoard::parse(&pcb).unwrap();
+    for layer in ["In2.Cu", "In3.Cu"] {
+        assert!(read.plane_layers.iter().any(|name| name == layer));
+    }
+}
