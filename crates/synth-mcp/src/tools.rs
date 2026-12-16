@@ -807,14 +807,14 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "project_name": { "type": "string", "description": "Multi-board system project name (default: 'multi_board_system')" },
                     "boards": {
                         "type": "array",
-                        "description": "Boards to load before checking the mappings. Each entry needs a name (the value mappings use in from_board/to_board) and either a path or an inline source. Omit boards only when every mapping is expected to fail as an unknown board.",
+                        "description": "Boards the mappings name: each a name (as used in from_board/to_board, default the board's own) and a .synth path or inline source.",
                         "items": {
                             "type": "object",
                             "properties": {
-                                "name":      { "type": "string", "description": "Board name used by from_board/to_board (defaults to the board's own name)" },
-                                "path":      { "type": "string", "description": "Path to the .synth source" },
+                                "name":      { "type": "string" },
+                                "path":      { "type": "string" },
                                 "file_path": { "type": "string", "description": "Alias for path" },
-                                "source":    { "type": "string", "description": "Inline .synth source (alternative to path)" }
+                                "source":    { "type": "string" }
                             }
                         }
                     },
