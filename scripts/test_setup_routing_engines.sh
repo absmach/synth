@@ -67,4 +67,42 @@ fi
 printf 'ok: bogus SYNTH_TROUTING_PYTHON falls through (rc=%s, got %s)\n' \
   "${rc}" "${got:-<none>}"
 
+# 4. The FreeRouting JAR is mirrored to the conventional data directory
+# resolve_jar searches, so a fresh worktree finds it with no env set.
+extracted_jar="${tmp}/ensure_conventional_jar.sh"
+sed -n '/^ensure_conventional_jar() {/,/^}/p' "${SETUP}" > "${extracted_jar}"
+grep -q "cmp -s" "${extracted_jar}" \
+  || fail "ensure_conventional_jar does not compare before copying"
+# The extracted function reports through info/warn, defined by the setup
+# script itself; stub them so the extraction can run standalone.
+info() { printf '  %s\n' "$*"; }
+warn() { printf 'warning: %s\n' "$*" >&2; }
+# shellcheck disable=SC1090
+source "${extracted_jar}"
+mkdir -p "${tmp}/checkout" "${tmp}/data/freerouting"
+printf 'PKfake-jar' > "${tmp}/checkout/freerouting-2.6.0.jar"
+ensure_conventional_jar "${tmp}/checkout/freerouting-2.6.0.jar" \
+  "${tmp}/data/freerouting/freerouting-2.6.0.jar"
+cmp -s "${tmp}/checkout/freerouting-2.6.0.jar" \
+  "${tmp}/data/freerouting/freerouting-2.6.0.jar" \
+  || fail "the conventional JAR copy does not match the checkout JAR"
+# And the reverse direction (conventional -> checkout) used when only the
+# data directory has the JAR.
+rm -f "${tmp}/checkout/freerouting-2.6.0.jar"
+ensure_conventional_jar "${tmp}/data/freerouting/freerouting-2.6.0.jar" \
+  "${tmp}/checkout/freerouting-2.6.0.jar"
+[ -f "${tmp}/checkout/freerouting-2.6.0.jar" ] \
+  || fail "the checkout JAR was not restored from the conventional copy"
+printf 'ok: FreeRouting JAR mirrors between checkout and conventional dir\n'
+
+# 5. The mirrored helper set is closed under sibling references: the SES
+# pipeline shells out to freeroute_postprocess.py beside the entry helper,
+# so a mirror without it routes the board and then crashes on the
+# post-process step (seen live with fastroute/oxitrace/freerouting).
+grep -q 'SYNTH_HELPER_SCRIPTS="[^"]*freeroute_postprocess\.py' "${SETUP}" \
+  || fail "SYNTH_HELPER_SCRIPTS does not mirror freeroute_postprocess.py"
+grep -q 'SYNTH_HELPER_SCRIPTS="[^"]*import_freerouting_ses_text\.py' "${SETUP}" \
+  || fail "SYNTH_HELPER_SCRIPTS does not mirror import_freerouting_ses_text.py"
+printf 'ok: helper mirror set includes the SES pipeline siblings\n'
+
 printf 'setup-routing-engines interpreter discovery: ok\n'
