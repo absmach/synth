@@ -432,11 +432,14 @@ pub fn repacked_placement_candidates(
 
 /// Build a placement directly from every absolute entry in the placement
 /// sidecar. No solver runs: the caller has already decided where every part
-/// goes. The outline is the board envelope the sidecar was written against.
+/// goes. The outline is the board envelope the sidecar was written against;
+/// `None` when neither the design nor the sidecar gives one, because an edge
+/// still has to be fitted round the parts and that is the placer's work.
 fn placement_from_sidecar(
     board: &Board,
     sidecar: &synth_layout::sidecar::SidecarLayout,
 ) -> Option<synth_place::Placement> {
+    let board_outline = sidecar_envelope(board, sidecar)?;
     let mut components = Vec::with_capacity(board.components.len());
     for comp in &board.components {
         let sc = sidecar.components.get(&comp.refdes)?;
@@ -468,7 +471,7 @@ fn placement_from_sidecar(
         });
     }
     Some(synth_place::Placement {
-        board_outline: sidecar_envelope(board, sidecar, &components),
+        board_outline,
         components,
     })
 }
@@ -498,33 +501,29 @@ fn effective_outline_points(
 }
 
 /// The board envelope for a sidecar-driven placement: the declared `outline`
-/// first, then the extent of the sidecar's outline polygon, then the extent of
-/// the placed part centres.
-fn sidecar_envelope(
-    board: &Board,
-    sidecar: &synth_layout::sidecar::SidecarLayout,
-    components: &[synth_place::ComponentPlacement],
-) -> Rect {
+/// first, then the extent of the sidecar's outline polygon. `None` without
+/// either: the extent of the part centres would leave the parts at the rim
+/// hanging over the edge.
+fn sidecar_envelope(board: &Board, sidecar: &synth_layout::sidecar::SidecarLayout) -> Option<Rect> {
     if let Some(outline) = board.outline.as_ref() {
-        return Rect::new(
+        return Some(Rect::new(
             Point::new(0, 0),
             Point::new(outline.width.0, outline.height.0),
-        );
+        ));
     }
-    let points: Vec<Point> = if sidecar.outline.is_empty() {
-        components.iter().map(|c| c.center).collect()
-    } else {
-        sidecar
-            .outline
-            .iter()
-            .map(|p| Point::new(mm_to_nm(p.x), mm_to_nm(p.y)))
-            .collect()
-    };
-    let min_x = points.iter().map(|p| p.x_nm).min().unwrap_or(0);
-    let min_y = points.iter().map(|p| p.y_nm).min().unwrap_or(0);
-    let max_x = points.iter().map(|p| p.x_nm).max().unwrap_or(0);
-    let max_y = points.iter().map(|p| p.y_nm).max().unwrap_or(0);
-    Rect::new(Point::new(min_x, min_y), Point::new(max_x, max_y))
+    let points: Vec<Point> = sidecar
+        .outline
+        .iter()
+        .map(|p| Point::new(mm_to_nm(p.x), mm_to_nm(p.y)))
+        .collect();
+    let min_x = points.iter().map(|p| p.x_nm).min()?;
+    let min_y = points.iter().map(|p| p.y_nm).min()?;
+    let max_x = points.iter().map(|p| p.x_nm).max()?;
+    let max_y = points.iter().map(|p| p.y_nm).max()?;
+    Some(Rect::new(
+        Point::new(min_x, min_y),
+        Point::new(max_x, max_y),
+    ))
 }
 
 /// Write the PCB-side artifacts only: project, DRC rules, `.kicad_pcb` and
@@ -3017,9 +3016,13 @@ mod tests {
             synth_geometry::mm_to_nm(25.0)
         );
         // Without the sidecar layer the test point stays on top.
-        let top = placement_from_sidecar(&board, &sidecar_for(&board, None)).unwrap();
+        let mut on_top = sidecar_for(&board, None);
+        on_top.outline = sidecar.outline;
+        let top = placement_from_sidecar(&board, &on_top).unwrap();
         let tp_top = top.components.iter().find(|c| c.id == tp.id).unwrap();
         assert_eq!(tp_top.layer, synth_geometry::Layer::Top);
+        // With no outline anywhere the placer has to fit one.
+        assert!(placement_from_sidecar(&board, &sidecar_for(&board, None)).is_none());
     }
 
     /// A pinned sidecar entry is a footprint origin: a part whose origin is
@@ -3058,7 +3061,7 @@ mod tests {
     #[test]
     fn a_fully_pinned_part_lands_on_the_origin_its_layout_file_names() {
         let board = board_from(
-            "board \"hdr\" {\n  layers 2\n  component J1: connector \"header_1x8\"\n}\n",
+            "board \"hdr\" {\n  layers 2\n  outline 60mm x 40mm\n  component J1: connector \"header_1x8\"\n}\n",
         );
         let part = board.components[0].part.as_ref();
         let offset = synth_layout::pcb_courtyard_geometry_for_part(part.expect("part")).0;
