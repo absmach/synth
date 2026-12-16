@@ -1191,18 +1191,51 @@ impl ErcRule for PowerBudgetRule {
             if !part.kind.eq_ignore_ascii_case("regulator") && !part_supplies_a_rail(part) {
                 continue;
             }
-            let Some(max_ma) = part
+            let max_ma = part
                 .operating_conditions
                 .as_ref()
-                .and_then(|c| c.max_current_ma)
-            else {
-                continue;
-            };
+                .and_then(|conditions| conditions.max_current_ma);
             for rail in regulator_output_nets(board, regulator.id) {
                 let Some(current) = currents.get(&rail) else {
                     continue;
                 };
                 let total_ma = current.ma;
+                let Some(max_ma) = max_ma else {
+                    let Some(net) = board.net(rail) else { continue };
+                    let breakdown = current
+                        .draws
+                        .iter()
+                        .map(|(who, ma)| format!("{who} {ma:.0}mA"))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    out.push(
+                        DiagnosticBuilder::new(
+                            self.code(),
+                            Severity::Warning,
+                            "regulator current capability is unknown",
+                        )
+                        .location(Location::from_span(file.to_string(), regulator.source_span))
+                        .expected(format!(
+                            "a qualified current rating for {}",
+                            regulator.describe()
+                        ))
+                        .found(format!(
+                            "{total_ma:.0}mA known demand on `{}`: {breakdown}",
+                            net.name
+                        ))
+                        .message(format!(
+                            "the downstream power tree draws {total_ma:.0}mA from `{}`, but {} has no declared maximum current; this load is unverified",
+                            net.name,
+                            regulator.describe()
+                        ))
+                        .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
+                        .entity(synth_diagnostics::EntityRef::Component {
+                            id: regulator.refdes.clone(),
+                        })
+                        .build(),
+                    );
+                    continue;
+                };
                 let budget = max_ma * (1.0 - self.headroom_pct / 100.0);
                 if total_ma <= budget + 1e-6 {
                     continue;

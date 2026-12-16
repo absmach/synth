@@ -1989,6 +1989,34 @@ number = "2"
 electrical_type = "power_input"
 "#,
     ),
+    (
+        "regulator_unrated.synth.toml",
+        r#"
+id = "regulator_unrated"
+kind = "regulator"
+kicad_symbol = "Regulator_Linear:AMS1117-3.3"
+kicad_footprint = "Package_TO_SOT_SMD:SOT-223-3_TabPin2"
+
+[operating_conditions]
+min_voltage_v = 4.5
+max_voltage_v = 12.0
+
+[[pins]]
+name = "vin"
+number = "3"
+electrical_type = "power_input"
+
+[[pins]]
+name = "gnd"
+number = "1"
+electrical_type = "power_input"
+
+[[pins]]
+name = "vout"
+number = "2"
+electrical_type = "power_output"
+"#,
+    ),
 ];
 
 fn validate_envelope(src: &str) -> Vec<Diagnostic> {
@@ -2139,6 +2167,41 @@ fn connector_rating_is_checked_against_calculated_downstream_demand() {
             .as_deref()
             .is_some_and(|found| found.contains("1500mA")),
         "report the calculated load, not just the connector's declared rating: {connector:?}"
+    );
+}
+
+#[test]
+fn known_demand_on_a_regulator_without_a_current_rating_is_unverified() {
+    let src = r#"board "t" {
+      layers 2
+      power "VIN" 5v
+      power "VOUT" 3v3
+      component J1: connector "conn_envelope"
+      component U1: regulator "regulator_unrated"
+      component U2: ic "load_envelope"
+      connect J1.p1 -> U1.vin as "VIN"
+      connect J1.p2 -> U1.gnd as "GND"
+      connect U1.vout -> U2.vdd as "VOUT"
+      connect U1.gnd -> U2.gnd
+    }"#;
+    let diags = validate_envelope(src);
+    let finding = codes(&diags, "E-SYNTH-POWER-010")
+        .into_iter()
+        .find(|diagnostic| diagnostic.severity == Severity::Warning)
+        .expect("unrated regulator must be unverified, not silently treated as safe");
+    assert!(
+        finding
+            .message
+            .as_deref()
+            .is_some_and(|message| message.contains("unverified")),
+        "finding should preserve uncertainty: {finding:?}"
+    );
+    assert!(
+        finding
+            .found
+            .as_deref()
+            .is_some_and(|found| found.contains("1500mA")),
+        "finding should include the known downstream demand: {finding:?}"
     );
 }
 
