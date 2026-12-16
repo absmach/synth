@@ -1,6 +1,6 @@
 id = "hirose_df40c_100ds_0v4_51"
 kind = "connector"
-version = 0
+version = 1
 lifecycle = "active"
 description = "Hirose DF40C-100DS-0.4V(51) 100-pin 0.4 mm board-to-board receptacle, CM4 pins 1-100 side. Pin names pN are the connector pad numbers; pad N is CM4 pin N."
 mpn = "DF40C-100DS-0.4V(51)"
@@ -565,7 +565,25 @@ electrical_type = "output"
 
 [provenance]
 source = "authored"
+manufacturer = "Hirose Electric"
+package = "DF40C-100DS-0.4V(51)"
 datasheet_url = "https://www.hirose.com/en/product/p/CL0684-4033-4-51"
-revision = "DF40 series catalogue, checked 2026-11-03"
+datasheet_revision = "DF40 series product specification, checked 2026-11-03"
+license = "NOASSERTION"
 reviewed_by = "Steve Munene"
 reviewed_at = "2026-12-04"
+
+[[provenance.references]]
+purpose = "CM4 pin assignment for the platform interface map"
+url = "https://pip-assets.raspberrypi.com/categories/634-raspberry-pi-compute-module-4/documents/RP-008168-DS-4-cm4-datasheet.pdf"
+revision = "RP-008168-DS-4 (build 30/06/2026)"
+license = "CC-BY-ND-4.0"
+
+[provenance.platform]
+roles = ["compute_module_socket"]
+families = ["raspberry_pi_cm4"]
+package = "DF40C-100DS-0.4V(51) pair"
+pitch_mm = 0.4
+contact_count = 100
+contact_current_max_ma = 300.0
+contact_voltage_max_v = 50.0

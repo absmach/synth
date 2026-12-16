@@ -1077,6 +1077,24 @@ enum RegistryCommand {
     List,
     /// Health check: report shadowed parts and unverified parts.
     Doctor,
+    /// Search explicit platform roles and interfaces. Always emits a
+    /// versioned JSON manifest, including an actionable gap when absent.
+    Capabilities {
+        #[arg(long)]
+        role: Option<String>,
+        #[arg(long)]
+        family: Option<String>,
+        #[arg(long)]
+        lanes: Option<u16>,
+        #[arg(long)]
+        package: Option<String>,
+        #[arg(long)]
+        pitch_mm: Option<f64>,
+        #[arg(long, value_name = "LEVEL")]
+        min_evidence: Option<String>,
+        #[arg(long, default_value_t = 30)]
+        limit: usize,
+    },
     /// Qualify every part against its KiCad footprint and symbol:
     /// pin-to-pad coverage both ways, mirrored footprints, package
     /// dimensions, pin classification, and provenance. A check that
@@ -3624,6 +3642,74 @@ fn registry_cmd(
                      seed was found; run from a synth checkout or pass --registry"
             ),
         },
+        RegistryCommand::Capabilities {
+            role,
+            family,
+            lanes,
+            package,
+            pitch_mm,
+            min_evidence,
+            limit,
+        } => {
+            if lanes == Some(0) {
+                anyhow::bail!("--lanes must be greater than zero");
+            }
+            if pitch_mm.is_some_and(|pitch| !pitch.is_finite() || pitch <= 0.0) {
+                anyhow::bail!("--pitch-mm must be a finite number greater than zero");
+            }
+            let res = match (resolve_tier1(registry), user.as_deref()) {
+                (Tier1Source::Dir(dir), Some(u)) if u.exists() => {
+                    synth_registry::load_tiered(&dir, u, strict)
+                        .map_err(|e| anyhow::anyhow!("registry load failed: {e}"))?
+                }
+                (Tier1Source::Dir(dir), _) => synth_registry::LoadResult {
+                    registry: synth_registry::load_dir(&dir)
+                        .map_err(|e| anyhow::anyhow!("registry load failed: {e}"))?,
+                    warnings: Vec::new(),
+                },
+                (Tier1Source::Embedded, Some(u)) if u.exists() => {
+                    synth_registry::load_user_overlay(
+                        synth_registry::embedded_registry().clone(),
+                        u,
+                        strict,
+                    )
+                    .map_err(|e| anyhow::anyhow!("registry load failed: {e}"))?
+                }
+                (Tier1Source::Embedded, _) => synth_registry::LoadResult {
+                    registry: synth_registry::embedded_registry().clone(),
+                    warnings: Vec::new(),
+                },
+            };
+            emit_registry_warnings(&res.warnings);
+            let role = role
+                .map(|value| {
+                    value
+                        .parse::<synth_registry::PlatformRole>()
+                        .map_err(anyhow::Error::msg)
+                })
+                .transpose()?;
+            let min_evidence = min_evidence
+                .map(|value| {
+                    value
+                        .parse::<synth_registry::EvidenceLevel>()
+                        .map_err(anyhow::Error::msg)
+                })
+                .transpose()?;
+            let manifest = synth_registry::search_platform_capabilities(
+                &res.registry,
+                synth_registry::PlatformQuery {
+                    role,
+                    family,
+                    min_lanes: lanes,
+                    package,
+                    pitch_mm,
+                    min_evidence,
+                },
+                limit,
+            );
+            println!("{}", serde_json::to_string_pretty(&manifest)?);
+            Ok(EXIT_SUCCESS)
+        }
         RegistryCommand::Qualify { .. } => {
             let res = match (resolve_tier1(registry), user.as_deref()) {
                 (Tier1Source::Dir(dir), Some(u)) if u.exists() => {
@@ -3693,6 +3779,7 @@ fn registry_cmd(
             };
             match cmd {
                 RegistryCommand::List => {
+                    emit_registry_warnings(&res.warnings);
                     for id in res.registry.ids() {
                         println!("{id}");
                     }
@@ -3700,11 +3787,21 @@ fn registry_cmd(
                 RegistryCommand::Doctor => {
                     let mut problems = 0;
                     for w in &res.warnings {
-                        let synth_registry::LoadWarning::Shadow { id, user_path } = w;
-                        println!(
-                            "W-SYNTH-REG-001: user part `{id}` shadows shipped (at {})",
-                            user_path.display()
-                        );
+                        match w {
+                            synth_registry::LoadWarning::Shadow { id, user_path } => println!(
+                                "W-SYNTH-REG-001: user part `{id}` shadows shipped (at {})",
+                                user_path.display()
+                            ),
+                            synth_registry::LoadWarning::StaleOverlay {
+                                id,
+                                overlay_revision,
+                                shipped_revision,
+                                user_path,
+                            } => println!(
+                                "W-SYNTH-REG-002: ignoring stale user part `{id}` revision {overlay_revision}; shipped revision {shipped_revision} remains active (at {})",
+                                user_path.display()
+                            ),
+                        }
                         problems += 1;
                     }
                     for (_, part) in res.registry.iter() {
@@ -4980,12 +5077,22 @@ fn discover_registry_dir() -> Option<PathBuf> {
 /// stderr so divergence stays visible without failing the load.
 fn emit_registry_warnings(warnings: &[synth_registry::LoadWarning]) {
     for w in warnings {
-        let synth_registry::LoadWarning::Shadow { id, user_path } = w;
-        warn!(
-            "W-SYNTH-REG-001: user part `{}` (at {}) shadows a shipped part",
-            id,
-            user_path.display()
-        );
+        match w {
+            synth_registry::LoadWarning::Shadow { id, user_path } => warn!(
+                "W-SYNTH-REG-001: user part `{}` (at {}) shadows a shipped part",
+                id,
+                user_path.display()
+            ),
+            synth_registry::LoadWarning::StaleOverlay {
+                id,
+                overlay_revision,
+                shipped_revision,
+                user_path,
+            } => warn!(
+                "W-SYNTH-REG-002: ignoring stale user part `{id}` revision {overlay_revision}; shipped revision {shipped_revision} remains active (at {})",
+                user_path.display()
+            ),
+        }
     }
 }
 
@@ -6758,6 +6865,7 @@ fn write_user_part_overlay(
             "`provenance.reviewed_by` is empty, so the part still reports",
             "W-SYNTH-PART-UNVERIFIED: set it once a human has checked the package.",
         ],
+        synth_registry::PartTomlMode::GeneratedOverlay,
     );
     std::fs::write(&path, text)?;
     Ok(path)

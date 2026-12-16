@@ -62,6 +62,16 @@ pub enum LoadError {
     DuplicatePartId { id: String, path: PathBuf },
 
     #[error(
+        "user overlay part `{id}` revision {overlay_revision} is older than shipped revision {shipped_revision} at {path}; refresh the overlay before using it"
+    )]
+    StaleOverlay {
+        id: String,
+        overlay_revision: u32,
+        shipped_revision: u32,
+        path: PathBuf,
+    },
+
+    #[error(
         "part {path}: kicad_symbol `{kicad_symbol}` does not declare \
          pin number `{registry_number}` (registry pin `{registry_pin}`). \
          Schematic and PCB would talk to different physical pins."
@@ -109,6 +119,9 @@ pub enum LoadError {
 
     #[error("part {path}: invalid [spice] model ({message})")]
     InvalidSpiceModel { path: PathBuf, message: String },
+
+    #[error("part {path}: invalid platform or provenance metadata ({message})")]
+    InvalidPlatformMetadata { path: PathBuf, message: String },
 
     #[error("part {path}: invalid [pins.drive] on pin `{pin}` ({message})")]
     InvalidPinDrive {
@@ -251,6 +264,13 @@ pub enum LoadWarning {
     /// `id`. The user entry wins, but the divergence is always reported
     /// so it stays visible. Maps to diagnostic code `W-SYNTH-REG-001`.
     Shadow { id: String, user_path: PathBuf },
+    /// A stale Tier-2 revision was ignored; the shipped part remains active.
+    StaleOverlay {
+        id: String,
+        overlay_revision: u32,
+        shipped_revision: u32,
+        user_path: PathBuf,
+    },
 }
 
 /// Outcome of [`load_tiered`]: the merged registry plus any warnings
@@ -334,8 +354,9 @@ pub fn write_embedded_seed(target: &Path) -> std::io::Result<usize> {
 /// followed by Tier 2 (per-user). All existing per-file validation runs
 /// identically on both tiers. An `id` collision resolves to the **user**
 /// entry shadowing the shipped one; the divergence is recorded as a
-/// [`LoadWarning::Shadow`] (`W-SYNTH-REG-001`) instead of failing, so
-/// local extensions stay usable while divergence is always visible.
+/// [`LoadWarning::Shadow`] (`W-SYNTH-REG-001`) and stale overlay warnings
+/// instead of failing, so local extensions stay usable while divergence is
+/// visible. Stale overlays are ignored and leave the shipped part active.
 ///
 /// Pass `strict = true` to promote shadowing into a hard error (CI /
 /// production exports via `--strict-registry`).
@@ -350,6 +371,10 @@ pub fn load_tiered(
     // Remember shipped `id`s so we can flag user shadowing.
     let shipped_ids: std::collections::HashSet<String> =
         registry.ids().map(|id| id.as_str().to_string()).collect();
+    let shipped_versions: std::collections::HashMap<String, u32> = registry
+        .iter()
+        .map(|(id, part)| (id.as_str().to_string(), part.version))
+        .collect();
 
     if user_dir.exists() {
         // Track user-internal `id`s to surface intra-tier collisions.
@@ -363,6 +388,25 @@ pub fn load_tiered(
             validate_part(&path, &part)?;
 
             let is_shadow = shipped_ids.contains(part.id.as_str());
+            if let Some(&shipped_revision) = shipped_versions.get(part.id.as_str())
+                && part.version < shipped_revision
+            {
+                if strict {
+                    return Err(LoadError::StaleOverlay {
+                        id: part.id.as_str().to_string(),
+                        overlay_revision: part.version,
+                        shipped_revision,
+                        path: user_path,
+                    });
+                }
+                warnings.push(LoadWarning::StaleOverlay {
+                    id: part.id.as_str().to_string(),
+                    overlay_revision: part.version,
+                    shipped_revision,
+                    user_path,
+                });
+                continue;
+            }
             let dupe_user = !seen_user.insert(part.id.as_str().to_string());
             if is_shadow {
                 if strict {
@@ -401,6 +445,10 @@ pub fn load_user_overlay(
 ) -> Result<LoadResult, LoadError> {
     let shipped_ids: std::collections::HashSet<String> =
         global.ids().map(|id| id.as_str().to_string()).collect();
+    let shipped_versions: std::collections::HashMap<String, u32> = global
+        .iter()
+        .map(|(id, part)| (id.as_str().to_string(), part.version))
+        .collect();
     let mut registry = global;
     let mut warnings = Vec::new();
     let mut seen_user: std::collections::HashSet<String> = std::collections::HashSet::new();
@@ -415,6 +463,25 @@ pub fn load_user_overlay(
             validate_part(&path, &part)?;
 
             let is_shadow = shipped_ids.contains(part.id.as_str());
+            if let Some(&shipped_revision) = shipped_versions.get(part.id.as_str())
+                && part.version < shipped_revision
+            {
+                if strict {
+                    return Err(LoadError::StaleOverlay {
+                        id: part.id.as_str().to_string(),
+                        overlay_revision: part.version,
+                        shipped_revision,
+                        path: user_path,
+                    });
+                }
+                warnings.push(LoadWarning::StaleOverlay {
+                    id: part.id.as_str().to_string(),
+                    overlay_revision: part.version,
+                    shipped_revision,
+                    user_path,
+                });
+                continue;
+            }
             let dupe_user = !seen_user.insert(part.id.as_str().to_string());
             if is_shadow || dupe_user {
                 if strict && is_shadow {
@@ -516,6 +583,125 @@ fn validate_part(path: &Path, part: &Part) -> Result<(), LoadError> {
             found: part.id.as_str().to_string(),
             expected: expected_id.to_string(),
         });
+    }
+
+    if let Some(provenance) = part.provenance.as_ref()
+        && let Some(license) = provenance.license.as_deref()
+        && (license.trim().is_empty()
+            || license
+                .chars()
+                .any(|ch| !(ch.is_ascii_alphanumeric() || "-._:+() ".contains(ch))))
+    {
+        return Err(LoadError::InvalidPlatformMetadata {
+            path: path.to_path_buf(),
+            message: "license must be a non-empty SPDX-style identifier or expression".into(),
+        });
+    }
+    if let Some(provenance) = part.provenance.as_ref() {
+        for reference in &provenance.references {
+            if reference.purpose.trim().is_empty()
+                || reference.url.trim().is_empty()
+                || reference.revision.trim().is_empty()
+                || reference.license.trim().is_empty()
+                || reference
+                    .license
+                    .chars()
+                    .any(|ch| !(ch.is_ascii_alphanumeric() || "-._:+() ".contains(ch)))
+            {
+                return Err(LoadError::InvalidPlatformMetadata {
+                    path: path.to_path_buf(),
+                    message: "each provenance reference needs purpose, URL, revision and a license identifier".into(),
+                });
+            }
+        }
+    }
+    if let Some(platform) = part
+        .provenance
+        .as_ref()
+        .and_then(|provenance| provenance.platform.as_ref())
+    {
+        if platform.roles.is_empty()
+            || platform.families.is_empty()
+            || platform
+                .families
+                .iter()
+                .any(|family| family.trim().is_empty())
+        {
+            return Err(LoadError::InvalidPlatformMetadata {
+                path: path.to_path_buf(),
+                message: "platform profiles need at least one role and one named family".into(),
+            });
+        }
+        if platform
+            .contact_count
+            .is_some_and(|expected| usize::from(expected) != part.pins.len())
+        {
+            return Err(LoadError::InvalidPlatformMetadata {
+                path: path.to_path_buf(),
+                message: format!(
+                    "declared package contact count does not match the {} pin-to-pad entries",
+                    part.pins.len()
+                ),
+            });
+        }
+        if platform
+            .contact_current_max_ma
+            .is_some_and(|value| !value.is_finite() || value <= 0.0)
+            || platform
+                .contact_voltage_max_v
+                .is_some_and(|value| !value.is_finite() || value <= 0.0)
+            || platform
+                .pitch_mm
+                .is_some_and(|value| !value.is_finite() || value <= 0.0)
+        {
+            return Err(LoadError::InvalidPlatformMetadata {
+                path: path.to_path_buf(),
+                message: "contact ratings must be finite positive values".into(),
+            });
+        }
+        if platform.mating_keepout.as_ref().is_some_and(|keepout| {
+            [
+                keepout.width_mm,
+                keepout.height_mm,
+                keepout.offset_x_mm,
+                keepout.offset_y_mm,
+            ]
+            .iter()
+            .any(|value| !value.is_finite())
+                || keepout.width_mm <= 0.0
+                || keepout.height_mm <= 0.0
+        }) {
+            return Err(LoadError::InvalidPlatformMetadata {
+                path: path.to_path_buf(),
+                message:
+                    "mating keepout dimensions and offsets must be finite and dimensions positive"
+                        .into(),
+            });
+        }
+        let mut interface_names = HashSet::new();
+        for interface in &platform.interfaces {
+            if interface.name.trim().is_empty()
+                || interface.family.trim().is_empty()
+                || !interface_names.insert(interface.name.to_ascii_lowercase())
+                || interface.lanes == Some(0)
+                || interface
+                    .pins
+                    .iter()
+                    .any(|name| !part.pins.iter().any(|pin| pin.name == *name))
+                || interface.signals.iter().any(|signal| {
+                    signal.signal.trim().is_empty()
+                        || !part.pins.iter().any(|pin| pin.name == signal.pin)
+                })
+            {
+                return Err(LoadError::InvalidPlatformMetadata {
+                    path: path.to_path_buf(),
+                    message: format!(
+                        "interface `{}` has a duplicate/empty name, invalid lane count, or pin not present in the part map",
+                        interface.name
+                    ),
+                });
+            }
+        }
     }
 
     let mut seen_names = HashSet::new();
@@ -1453,6 +1639,7 @@ label_side = "inside"
                     "the warning must name the user file that shadows the shipped part"
                 );
             }
+            LoadWarning::StaleOverlay { .. } => panic!("no stale overlay expected"),
         }
         // User entry wins: pin name should be the override's `b`.
         let rp = res.registry.lookup("rp2350").expect("rp2350 present");

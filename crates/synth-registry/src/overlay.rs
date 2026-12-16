@@ -17,12 +17,24 @@ use std::fmt::Write as _;
 
 use crate::{ElectricalType, Part, Pin, PinCapability, ProvenanceSource};
 
+/// Whether registry TOML preserves provenance or creates an unverified overlay.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PartTomlMode {
+    /// Preserve the part's recorded origin and reviewer metadata.
+    Snapshot,
+    /// Mark the entry generated and clear its reviewer to retain the
+    /// unverified gate for machine-written overlays.
+    GeneratedOverlay,
+}
+
 /// Render `part` as a complete registry TOML document.
 ///
 /// `header` is prepended as `#` comments; callers use it to record what
 /// produced the file, which is the first thing a reviewer wants to know.
+/// `mode` distinguishes evidence snapshots, which preserve provenance, from
+/// generated overlays, which must remain unverified.
 #[allow(clippy::too_many_lines)]
-pub fn part_to_toml(part: &Part, header: &[&str]) -> String {
+pub fn part_to_toml(part: &Part, header: &[&str], mode: PartTomlMode) -> String {
     let mut out = String::new();
     for line in header {
         let _ = writeln!(out, "# {line}");
@@ -122,24 +134,105 @@ pub fn part_to_toml(part: &Part, header: &[&str]) -> String {
     let _ = writeln!(out);
     let _ = writeln!(out, "[provenance]");
     let prov = part.provenance.as_ref();
-    let _ = writeln!(
-        out,
-        "source = {}",
-        quoted(
-            prov.map_or(ProvenanceSource::Generated, |p| p.source.clone())
-                .name(),
-        )
-    );
+    let source = match mode {
+        PartTomlMode::Snapshot => prov.map_or_default(|provenance| provenance.source.clone()),
+        PartTomlMode::GeneratedOverlay => ProvenanceSource::Generated,
+    };
+    let _ = writeln!(out, "source = {}", quoted(source.name()));
     if let Some(g) = prov.and_then(|p| p.generator.as_deref()) {
         let _ = writeln!(out, "generator = {}", quoted(g));
     }
     if let Some(u) = prov.and_then(|p| p.datasheet_url.as_deref()) {
         let _ = writeln!(out, "datasheet_url = {}", quoted(u));
     }
-    // Empty `reviewed_by` is what keeps `W-SYNTH-PART-UNVERIFIED` firing: a
-    // machine-written entry must not be able to clear the review gate by
-    // existing.
-    let _ = writeln!(out, "reviewed_by = \"\"");
+    if let Some(revision) = prov.and_then(|p| p.datasheet_revision.as_deref()) {
+        let _ = writeln!(out, "datasheet_revision = {}", quoted(revision));
+    }
+    if let Some(license) = prov.and_then(|p| p.license.as_deref()) {
+        let _ = writeln!(out, "license = {}", quoted(license));
+    }
+    if let Some(manufacturer) = prov.and_then(|p| p.manufacturer.as_deref()) {
+        let _ = writeln!(out, "manufacturer = {}", quoted(manufacturer));
+    }
+    if let Some(package) = prov.and_then(|p| p.package.as_deref()) {
+        let _ = writeln!(out, "package = {}", quoted(package));
+    }
+    // A generated overlay must not be able to clear the review gate. A
+    // snapshot instead records the original reviewer identity, if any.
+    let reviewed_by = match mode {
+        PartTomlMode::Snapshot => prov.and_then(|provenance| provenance.reviewed_by.as_deref()),
+        PartTomlMode::GeneratedOverlay => None,
+    };
+    let _ = writeln!(
+        out,
+        "reviewed_by = {}",
+        quoted(reviewed_by.unwrap_or_default())
+    );
+    if let Some(provenance) = prov {
+        for reference in &provenance.references {
+            let _ = writeln!(out);
+            let _ = writeln!(out, "[[provenance.references]]");
+            let _ = writeln!(out, "purpose = {}", quoted(&reference.purpose));
+            let _ = writeln!(out, "url = {}", quoted(&reference.url));
+            let _ = writeln!(out, "revision = {}", quoted(&reference.revision));
+            let _ = writeln!(out, "license = {}", quoted(&reference.license));
+        }
+    }
+    if let Some(platform) = prov.and_then(|provenance| provenance.platform.as_ref()) {
+        let _ = writeln!(out);
+        let _ = writeln!(out, "[provenance.platform]");
+        let roles: Vec<String> = platform
+            .roles
+            .iter()
+            .map(|role| quoted(role.as_str()))
+            .collect();
+        let families: Vec<String> = platform
+            .families
+            .iter()
+            .map(|family| quoted(family))
+            .collect();
+        let _ = writeln!(out, "roles = [{}]", roles.join(", "));
+        let _ = writeln!(out, "families = [{}]", families.join(", "));
+        if let Some(package) = platform.package.as_deref() {
+            let _ = writeln!(out, "package = {}", quoted(package));
+        }
+        if let Some(pitch) = platform.pitch_mm {
+            let _ = writeln!(out, "pitch_mm = {pitch}");
+        }
+        if let Some(count) = platform.contact_count {
+            let _ = writeln!(out, "contact_count = {count}");
+        }
+        if let Some(rating) = platform.contact_current_max_ma {
+            let _ = writeln!(out, "contact_current_max_ma = {rating}");
+        }
+        if let Some(rating) = platform.contact_voltage_max_v {
+            let _ = writeln!(out, "contact_voltage_max_v = {rating}");
+        }
+        if let Some(keepout) = platform.mating_keepout.as_ref() {
+            let _ = writeln!(out, "\n[provenance.platform.mating_keepout]");
+            let _ = writeln!(out, "width_mm = {}", keepout.width_mm);
+            let _ = writeln!(out, "height_mm = {}", keepout.height_mm);
+            let _ = writeln!(out, "offset_x_mm = {}", keepout.offset_x_mm);
+            let _ = writeln!(out, "offset_y_mm = {}", keepout.offset_y_mm);
+        }
+        for interface in &platform.interfaces {
+            let _ = writeln!(out);
+            let _ = writeln!(out, "[[provenance.platform.interfaces]]");
+            let _ = writeln!(out, "name = {}", quoted(&interface.name));
+            let _ = writeln!(out, "family = {}", quoted(&interface.family));
+            if let Some(lanes) = interface.lanes {
+                let _ = writeln!(out, "lanes = {lanes}");
+            }
+            let pins: Vec<String> = interface.pins.iter().map(|pin| quoted(pin)).collect();
+            let _ = writeln!(out, "pins = [{}]", pins.join(", "));
+            for signal in &interface.signals {
+                let _ = writeln!(out);
+                let _ = writeln!(out, "[[provenance.platform.interfaces.signals]]");
+                let _ = writeln!(out, "signal = {}", quoted(&signal.signal));
+                let _ = writeln!(out, "pin = {}", quoted(&signal.pin));
+            }
+        }
+    }
     out
 }
 
@@ -345,7 +438,41 @@ mod tests {
                 params: [("rout".to_string(), "100m".to_string())].into(),
                 dialect: Some(SpiceDialect::Lt),
             }),
-            provenance: None,
+            provenance: Some(crate::Provenance {
+                datasheet_revision: Some("rev 2".into()),
+                license: Some("Apache-2.0".into()),
+                manufacturer: Some("Example Corp".into()),
+                package: Some("QFN-16".into()),
+                platform: Some(crate::PlatformPart {
+                    roles: vec![crate::PlatformRole::ExpansionCardSlot],
+                    families: vec!["example_bus".into()],
+                    package: Some("example_socket".into()),
+                    pitch_mm: Some(0.5),
+                    contact_count: Some(1),
+                    mating_keepout: Some(crate::PlatformKeepout {
+                        width_mm: 12.0,
+                        height_mm: 10.0,
+                        offset_x_mm: 0.5,
+                        offset_y_mm: -1.0,
+                    }),
+                    contact_current_max_ma: None,
+                    contact_voltage_max_v: None,
+                    interfaces: vec![crate::PlatformInterface {
+                        name: "data".into(),
+                        family: "example_bus".into(),
+                        lanes: Some(4),
+                        pins: vec!["vdd".into()],
+                        signals: vec![],
+                    }],
+                }),
+                references: vec![crate::ProvenanceReference {
+                    purpose: "package mechanical data".into(),
+                    url: "https://example.invalid/ds".into(),
+                    revision: "rev 2".into(),
+                    license: "Apache-2.0".into(),
+                }],
+                ..crate::Provenance::default()
+            }),
         }
     }
 
@@ -355,10 +482,38 @@ mod tests {
     #[test]
     fn round_trips_through_the_loader() {
         let part = sample();
-        let text = part_to_toml(&part, &["generated by test"]);
+        let text = part_to_toml(
+            &part,
+            &["generated by test"],
+            PartTomlMode::GeneratedOverlay,
+        );
         let back: Part = toml::from_str(&text).expect("emitted TOML must parse");
         assert_eq!(back.id, part.id);
         assert_eq!(back.mpn, part.mpn);
+        assert_eq!(
+            back.provenance.as_ref().unwrap().manufacturer,
+            part.provenance.as_ref().unwrap().manufacturer
+        );
+        assert_eq!(
+            back.provenance.as_ref().unwrap().package,
+            part.provenance.as_ref().unwrap().package
+        );
+        assert_eq!(
+            back.provenance.as_ref().unwrap().platform,
+            part.provenance.as_ref().unwrap().platform
+        );
+        assert_eq!(
+            back.provenance.as_ref().unwrap().datasheet_revision,
+            part.provenance.as_ref().unwrap().datasheet_revision
+        );
+        assert_eq!(
+            back.provenance.as_ref().unwrap().license,
+            part.provenance.as_ref().unwrap().license
+        );
+        assert_eq!(
+            back.provenance.as_ref().unwrap().references,
+            part.provenance.as_ref().unwrap().references
+        );
         assert_eq!(back.lcsc_pn, part.lcsc_pn);
         assert_eq!(back.kicad_footprint, part.kicad_footprint);
         assert_eq!(back.kicad_symbol, part.kicad_symbol);
@@ -375,7 +530,7 @@ mod tests {
     fn quotes_and_escapes_are_survivable() {
         let mut part = sample();
         part.description = Some("has \"quotes\" and \\ backslash".into());
-        let text = part_to_toml(&part, &[]);
+        let text = part_to_toml(&part, &[], PartTomlMode::GeneratedOverlay);
         let back: Part = toml::from_str(&text).expect("escaped TOML must parse");
         assert_eq!(back.description, part.description);
     }
@@ -383,9 +538,20 @@ mod tests {
     /// A machine-written entry must never be able to clear the review gate.
     #[test]
     fn provenance_is_written_unverified() {
-        let text = part_to_toml(&sample(), &[]);
+        let text = part_to_toml(&sample(), &[], PartTomlMode::GeneratedOverlay);
         assert!(text.contains("source = \"generated\""), "{text}");
         assert!(text.contains("reviewed_by = \"\""), "{text}");
+    }
+
+    #[test]
+    fn caller_selected_provenance_source_is_preserved() {
+        let mut part = sample();
+        let provenance = part.provenance.as_mut().unwrap();
+        provenance.source = ProvenanceSource::Authored;
+        provenance.reviewed_by = Some("reviewer".into());
+        let text = part_to_toml(&part, &[], PartTomlMode::Snapshot);
+        assert!(text.contains("source = \"authored\""), "{text}");
+        assert!(text.contains("reviewed_by = \"reviewer\""), "{text}");
     }
 
     #[test]
@@ -395,7 +561,7 @@ mod tests {
             power_budget: Some(false),
             ..Default::default()
         });
-        let text = part_to_toml(&part, &[]);
+        let text = part_to_toml(&part, &[], PartTomlMode::GeneratedOverlay);
         assert!(text.contains("power_budget = false"), "{text}");
         let back: Part = toml::from_str(&text).expect("emitted TOML must parse");
         assert_eq!(
@@ -422,14 +588,18 @@ mod tests {
             pg_rds_on_typ_ohm: Some(140.0),
             ..Default::default()
         });
-        let text = part_to_toml(&part, &[]);
+        let text = part_to_toml(&part, &[], PartTomlMode::GeneratedOverlay);
         let back: Part = toml::from_str(&text).expect("emitted TOML must parse");
         assert_eq!(back.operating_conditions, part.operating_conditions);
     }
 
     #[test]
     fn header_lines_become_comments() {
-        let text = part_to_toml(&sample(), &["first", "second"]);
+        let text = part_to_toml(
+            &sample(),
+            &["first", "second"],
+            PartTomlMode::GeneratedOverlay,
+        );
         assert!(text.starts_with("# first\n# second\n"), "{text}");
     }
 }

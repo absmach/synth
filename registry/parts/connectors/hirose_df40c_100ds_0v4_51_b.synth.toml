@@ -1,6 +1,6 @@
 id = "hirose_df40c_100ds_0v4_51_b"
 kind = "connector"
-version = 0
+version = 1
 lifecycle = "active"
 description = "Hirose DF40C-100DS-0.4V(51) 100-pin 0.4 mm board-to-board receptacle, CM4 pins 101-200 side. Pin names pN are the connector pad numbers; pad N is CM4 pin 100+N."
 mpn = "DF40C-100DS-0.4V(51)"
@@ -613,7 +613,63 @@ capabilities = ["i2c_scl"]
 
 [provenance]
 source = "authored"
+manufacturer = "Hirose Electric"
+package = "DF40C-100DS-0.4V(51)"
 datasheet_url = "https://www.hirose.com/en/product/p/CL0684-4033-4-51"
-revision = "DF40 series catalogue, checked 2026-11-03"
+datasheet_revision = "DF40 series product specification, checked 2026-11-03"
+license = "NOASSERTION"
 reviewed_by = "Steve Munene"
 reviewed_at = "2026-12-04"
+
+[[provenance.references]]
+purpose = "CM4 pin assignment for the platform interface map"
+url = "https://pip-assets.raspberrypi.com/categories/634-raspberry-pi-compute-module-4/documents/RP-008168-DS-4-cm4-datasheet.pdf"
+revision = "RP-008168-DS-4 (build 30/06/2026)"
+license = "CC-BY-ND-4.0"
+
+[provenance.platform]
+roles = ["compute_module_socket"]
+families = ["raspberry_pi_cm4"]
+package = "DF40C-100DS-0.4V(51) pair"
+pitch_mm = 0.4
+contact_count = 100
+contact_current_max_ma = 300.0
+contact_voltage_max_v = 50.0
+
+[[provenance.platform.interfaces]]
+name = "PCI Express"
+family = "pcie_gen2"
+lanes = 1
+pins = ["p2", "p9", "p10", "p12", "p16", "p18", "p22", "p24"]
+
+[[provenance.platform.interfaces.signals]]
+signal = "PCIe_CLK_nREQ"
+pin = "p2"
+
+[[provenance.platform.interfaces.signals]]
+signal = "PCIe_nRST"
+pin = "p9"
+
+[[provenance.platform.interfaces.signals]]
+signal = "PCIe_CLK_P"
+pin = "p10"
+
+[[provenance.platform.interfaces.signals]]
+signal = "PCIe_CLK_N"
+pin = "p12"
+
+[[provenance.platform.interfaces.signals]]
+signal = "PCIe_RX_P"
+pin = "p16"
+
+[[provenance.platform.interfaces.signals]]
+signal = "PCIe_RX_N"
+pin = "p18"
+
+[[provenance.platform.interfaces.signals]]
+signal = "PCIe_TX_P"
+pin = "p22"
+
+[[provenance.platform.interfaces.signals]]
+signal = "PCIe_TX_N"
+pin = "p24"
