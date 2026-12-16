@@ -148,12 +148,15 @@ individual lanes can be bound separately. Roles include `input`, `output`,
 accept `_in` and `_out` suffixes. Differential halves share a pair name
 after `@`. Power and ground domain names after `@` distinguish rails
 that must not be tied. An output driver may share a net with inputs, but two
-independent output drivers may not share one. Compatible supply pins may
-share a rail, and inputs may be strapped to a rail. Clock and differential
-ports and driving outputs may not be strapped to a rail.
+independent output drivers may not share one. Supply pins on the same instance
+may share a rail when they declare the same explicit domain. Inputs may be
+strapped to a rail, while bidirectional and passive ports may not. Clock and
+differential ports and driving outputs may not be strapped to a rail.
 
 Lowering checks every required binding and internal lane use, rejects
 conflicting port ownership and checks roles against the realized nets.
+Expansion stops with `E-SYNTH-MODULE-015` when a design would exceed 1024
+module instances.
 Parameters with recognized unit dimensions are checked on defaults and
 overrides. Other parameter types retain their existing behavior.
 The checks establish declared logical connectivity. Electrical ratings,

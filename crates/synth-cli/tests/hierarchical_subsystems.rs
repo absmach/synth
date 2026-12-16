@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -320,5 +321,48 @@ fn shared_rails_straps_and_legacy_global_names_remain_compatible() {
             .diagnostics
             .iter()
             .any(|d| d.code == "E-SYNTH-MODULE-011")
+    );
+
+    let bidirectional = source.replace("en: input", "en: bidirectional");
+    assert!(
+        lower(&bidirectional)
+            .diagnostics
+            .iter()
+            .any(|d| d.code == "E-SYNTH-MODULE-011")
+    );
+
+    let supply_short = r#"board "supply_short" {
+      module "Regulator" (vin: power, vout: power) {}
+      use "Regulator" as U { vin -> "5V" vout -> "5V" }
+    }"#;
+    assert!(
+        lower(supply_short)
+            .diagnostics
+            .iter()
+            .any(|d| d.code == "E-SYNTH-MODULE-011")
+    );
+}
+
+#[test]
+fn hierarchical_expansion_has_a_total_instance_limit() {
+    let mut source = String::from("board \"expansion_limit\" {\n");
+    for level in 0..14 {
+        writeln!(
+            source,
+            "module \"M{level}\" () {{ use \"M{}\" as L {{}} use \"M{}\" as R {{}} }}",
+            level + 1,
+            level + 1
+        )
+        .unwrap();
+    }
+    source.push_str("module \"M14\" () {}\nuse \"M0\" as ROOT {}\n}");
+
+    let diagnostics = lower(&source).diagnostics;
+    assert_eq!(
+        diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.code == "E-SYNTH-MODULE-015")
+            .count(),
+        1
     );
 }

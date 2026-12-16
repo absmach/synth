@@ -388,20 +388,22 @@ pub(crate) fn check_contracts(
             let Some((ar, ad, _)) = port_type(&a.ty) else {
                 continue;
             };
+            let ar_role = ar;
             let (ar, a_driver) = role_parts(ar);
             for b in &members[i + 1..] {
                 let Some((br, bd, _)) = port_type(&b.ty) else {
                     continue;
                 };
+                let br_role = br;
                 let (br, b_driver) = role_parts(br);
                 // A parent and its child describe the same boundary, not two drivers.
                 let related = a.owner.starts_with(&format!("{}.", b.owner))
                     || b.owner.starts_with(&format!("{}.", a.owner));
                 let rail = |role: &str| matches!(role, "power" | "ground");
-                let (signal, signal_drives) = if rail(ar) {
-                    (br, b_driver)
+                let (signal_role, signal_drives) = if rail(ar) {
+                    (br_role, b_driver)
                 } else {
-                    (ar, a_driver)
+                    (ar_role, a_driver)
                 };
                 // Supply pins can share a rail, and inputs can be strapped to it.
                 // Distinct signal ports of one instance still require separate nets.
@@ -409,12 +411,13 @@ pub(crate) fn check_contracts(
                     || (a_driver && b_driver && !related)
                     || (rail(ar)
                         && rail(br)
-                        && (ar != br || (ad.is_some() && bd.is_some() && ad != bd)))
+                        && (ar != br
+                            || (ad.is_some() && bd.is_some() && ad != bd)
+                            || (a.owner == b.owner && (ad.is_none() || ad != bd))))
                     || matches!((ar, br), ("diff_p", "diff_n") | ("diff_n", "diff_p"))
                     || matches!((ar, br), ("clock", "reset") | ("reset", "clock"))
                     || (rail(ar) != rail(br)
-                        && signal != "passive"
-                        && (signal_drives || matches!(signal, "clock" | "diff_p" | "diff_n")));
+                        && (signal_drives || !matches!(signal_role, "input" | "input_in")));
                 if conflict {
                     diagnostics.push(
                         diag(
@@ -498,6 +501,8 @@ pub struct Expansion {
     pub(crate) contracts: Vec<PortContract>,
 }
 
+const MAX_EXPANDED_INSTANCES: usize = 1024;
+
 /// Declarations collected from anywhere in the program (they may be
 /// declared in an imported library file, and order does not matter).
 #[derive(Default)]
@@ -519,6 +524,8 @@ pub fn expand(statements: &[StatementAst], file: &str) -> Expansion {
     let deviations = collect_deviations(statements, &tables, file, &mut diagnostics);
     let mut references = BTreeMap::new();
     let mut contracts = Vec::new();
+    let mut expanded_instances = 0;
+    let mut expansion_limit_reported = false;
     let expanded = rewrite(
         statements,
         &tables,
@@ -527,6 +534,8 @@ pub fn expand(statements: &[StatementAst], file: &str) -> Expansion {
         &mut seen_labels,
         &mut references,
         &mut contracts,
+        &mut expanded_instances,
+        &mut expansion_limit_reported,
     );
 
     Expansion {
@@ -742,6 +751,7 @@ fn collect<'a>(statements: &'a [StatementAst], tables: &mut Tables<'a>) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn rewrite(
     statements: &[StatementAst],
     tables: &Tables<'_>,
@@ -750,6 +760,8 @@ fn rewrite(
     seen_labels: &mut HashSet<String>,
     references: &mut BTreeMap<String, (String, String)>,
     contracts: &mut Vec<PortContract>,
+    expanded_instances: &mut usize,
+    expansion_limit_reported: &mut bool,
 ) -> Vec<StatementAst> {
     let mut out = Vec::new();
     for stmt in statements {
@@ -767,6 +779,8 @@ fn rewrite(
                     contracts,
                     None,
                     &mut Vec::new(),
+                    expanded_instances,
+                    expansion_limit_reported,
                 ) {
                     out.push(StatementAst::Sheet(synth_ast::SheetStmt {
                         name: u.label.clone(),
@@ -788,6 +802,8 @@ fn rewrite(
                     seen_labels,
                     references,
                     contracts,
+                    expanded_instances,
+                    expansion_limit_reported,
                 );
                 out.push(StatementAst::Group(g));
             }
@@ -801,6 +817,8 @@ fn rewrite(
                     seen_labels,
                     references,
                     contracts,
+                    expanded_instances,
+                    expansion_limit_reported,
                 );
                 out.push(StatementAst::Sheet(s));
             }
@@ -824,6 +842,8 @@ fn expand_use(
     contracts: &mut Vec<PortContract>,
     parent: Option<&InstanceCtx<'_>>,
     stack: &mut Vec<String>,
+    expanded_instances: &mut usize,
+    expansion_limit_reported: &mut bool,
 ) -> Option<Vec<StatementAst>> {
     let Some(module) = tables.modules.get(u.module.as_str()) else {
         diagnostics.push(
@@ -874,6 +894,24 @@ fn expand_use(
         );
         return None;
     }
+    if *expanded_instances >= MAX_EXPANDED_INSTANCES {
+        if !*expansion_limit_reported {
+            diagnostics.push(
+                diag(
+                    "E-SYNTH-MODULE-015",
+                    "module expansion limit exceeded",
+                    u.span,
+                    file,
+                    format!("{path} exceeds {MAX_EXPANDED_INSTANCES} expanded instances"),
+                    "a design with at most 1024 module instances",
+                )
+                .build(),
+            );
+            *expansion_limit_reported = true;
+        }
+        return None;
+    }
+    *expanded_instances += 1;
     let local_prefix = u.prefix.clone().unwrap_or_else(|| format!("{}_", u.label));
     let prefix = parent.map_or_else(
         || local_prefix.clone(),
@@ -955,6 +993,8 @@ fn expand_use(
             references,
             contracts,
             stack,
+            expanded_instances,
+            expansion_limit_reported,
         );
     }
     stack.pop();
@@ -1341,6 +1381,8 @@ fn lower_body_stmt(
     references: &mut BTreeMap<String, (String, String)>,
     contracts: &mut Vec<PortContract>,
     stack: &mut Vec<String>,
+    expanded_instances: &mut usize,
+    expansion_limit_reported: &mut bool,
 ) {
     match stmt {
         StatementAst::Component(c) => {
@@ -1447,6 +1489,8 @@ fn lower_body_stmt(
                 contracts,
                 Some(ctx),
                 stack,
+                expanded_instances,
+                expansion_limit_reported,
             ) {
                 out.push(StatementAst::Sheet(synth_ast::SheetStmt {
                     name: format!("{}.{}", ctx.instance, u.label),
@@ -1469,6 +1513,8 @@ fn lower_body_stmt(
                     references,
                     contracts,
                     stack,
+                    expanded_instances,
+                    expansion_limit_reported,
                 );
             }
             g.statements = inner;
@@ -1488,6 +1534,8 @@ fn lower_body_stmt(
                     references,
                     contracts,
                     stack,
+                    expanded_instances,
+                    expansion_limit_reported,
                 );
             }
             s.statements = inner;
