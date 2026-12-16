@@ -68,7 +68,7 @@ both faces in board coordinates. Tau checks the gap from the through drill
 to the printed graphic. Text and unreadable curves remain outside this check.
 The adapter starts at 0.235 mm pitch. If the first search leaves opens
 or refill cuts an existing connection, Synth can retry once. The retry
-uses 0.228 mm for finer access. Above eight copper layers, a search
+uses 0.228 mm for finer access. On `jlc-hdi` boards and above eight copper layers, a search
 that exhausts its work budget retries at 0.25 mm to reduce the number
 of grid points. Each attempt starts from the original board, with
 the same rules, adaptive routing, optimization and a 0.25 mm hole spacing
