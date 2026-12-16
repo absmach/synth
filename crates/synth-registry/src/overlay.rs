@@ -380,6 +380,8 @@ impl PinCapability {
             Self::Rs485B => "rs485_b",
             Self::SwitchNode => "switch_node",
             Self::Feedback => "feedback",
+            Self::PowerEnable => "power_enable",
+            Self::PowerGood => "power_good",
         }
     }
 }

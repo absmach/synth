@@ -17,7 +17,9 @@
 //! the rule declines to fire rather than guessing.
 
 use std::collections::{BTreeMap, BTreeSet};
-use synth_ir::current::{is_protection_part, max_current_is_a_rating, part_supplies_a_rail};
+use synth_ir::current::{
+    is_protection_part, part_supplies_a_rail, rail_currents, regulator_output_nets,
+};
 
 use synth_diagnostics::{Diagnostic, DiagnosticBuilder, Location, Severity};
 use synth_ir::{Board, ComponentId, NetId, PinId};
@@ -1039,8 +1041,8 @@ impl ErcRule for RegulatorInputRangeRule {
 // E-SYNTH-POWER-010 — load current above the regulator's maximum
 // -----------------------------------------------------------------------------
 
-/// Sums the declared `max_current_ma` of every load on a regulator's
-/// output rail and compares it with the regulator's own maximum.
+/// Compares each regulator output with the known demand across its complete
+/// downstream power tree, including child regulator loads and conversion loss.
 pub(crate) struct PowerBudgetRule {
     headroom_pct: f64,
 }
@@ -1052,6 +1054,103 @@ impl PowerBudgetRule {
             headroom_pct: config.power_budget_headroom_pct,
         }
     }
+}
+
+/// Rejects circular startup dependencies declared by typed power-good and
+/// enable pins. Timing and signal polarity still require electrical data.
+pub(crate) struct PowerSequenceRule;
+
+impl ErcRule for PowerSequenceRule {
+    fn code(&self) -> &'static str {
+        "E-SYNTH-POWER-019"
+    }
+
+    fn category(&self) -> ErcCategory {
+        ErcCategory::Power
+    }
+
+    fn check(&self, board: &Board, file: &str) -> Vec<Diagnostic> {
+        let mut graph: BTreeMap<ComponentId, BTreeSet<ComponentId>> = BTreeMap::new();
+        for net in &board.nets {
+            let mut power_good = BTreeSet::new();
+            let mut enables = BTreeSet::new();
+            for endpoint in &net.endpoints {
+                let Some(pin) = board.pin(endpoint.component, endpoint.pin) else {
+                    continue;
+                };
+                if pin.capabilities.contains(&PinCapability::PowerGood) {
+                    power_good.insert(endpoint.component);
+                }
+                if pin.capabilities.contains(&PinCapability::PowerEnable) {
+                    enables.insert(endpoint.component);
+                }
+            }
+            for source in &power_good {
+                graph
+                    .entry(*source)
+                    .or_default()
+                    .extend(enables.iter().copied());
+            }
+        }
+
+        let mut visited = BTreeSet::new();
+        let mut active = BTreeSet::new();
+        let mut path = Vec::new();
+        for node in graph.keys().copied() {
+            if let Some(cycle) = sequence_cycle(node, &graph, &mut visited, &mut active, &mut path)
+            {
+                let refs = cycle
+                    .iter()
+                    .filter_map(|id| board.component(*id).map(|c| c.refdes.as_str()))
+                    .collect::<Vec<_>>();
+                let Some(first) = cycle.first().and_then(|id| board.component(*id)) else {
+                    continue;
+                };
+                return vec![
+                    DiagnosticBuilder::new(
+                        self.code(),
+                        Severity::Error,
+                        "power-good and enable pins form a startup cycle",
+                    )
+                    .location(Location::from_span(file.to_string(), first.source_span))
+                    .expected("a directed acyclic power startup dependency")
+                    .found(refs.join(" -> "))
+                    .message("each regulator in the cycle waits for another rail that cannot become good until it is enabled")
+                    .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
+                    .build(),
+                ];
+            }
+        }
+        Vec::new()
+    }
+}
+
+fn sequence_cycle(
+    node: ComponentId,
+    graph: &BTreeMap<ComponentId, BTreeSet<ComponentId>>,
+    visited: &mut BTreeSet<ComponentId>,
+    active: &mut BTreeSet<ComponentId>,
+    path: &mut Vec<ComponentId>,
+) -> Option<Vec<ComponentId>> {
+    if active.contains(&node) {
+        let start = path.iter().position(|item| *item == node)?;
+        let mut cycle = path[start..].to_vec();
+        cycle.push(node);
+        return Some(cycle);
+    }
+    if !visited.insert(node) {
+        return None;
+    }
+    active.insert(node);
+    path.push(node);
+    for next in graph.get(&node).into_iter().flatten() {
+        if let Some(cycle) = sequence_cycle(*next, graph, visited, active, path) {
+            return Some(cycle);
+        }
+    }
+    path.pop();
+    active.remove(&node);
+    None
 }
 
 impl ErcRule for PowerBudgetRule {
@@ -1066,11 +1165,12 @@ impl ErcRule for PowerBudgetRule {
     #[allow(clippy::too_many_lines)]
     fn check(&self, board: &Board, file: &str) -> Vec<Diagnostic> {
         let mut out = Vec::new();
+        let currents = rail_currents(board);
         for regulator in &board.components {
             let Some(part) = regulator.part.as_ref() else {
                 continue;
             };
-            if !part_supplies_a_rail(part) {
+            if !part.kind.eq_ignore_ascii_case("regulator") && !part_supplies_a_rail(part) {
                 continue;
             }
             let Some(max_ma) = part
@@ -1080,95 +1180,49 @@ impl ErcRule for PowerBudgetRule {
             else {
                 continue;
             };
-            let Some(out_idx) = part
-                .pins
-                .iter()
-                .position(|p| p.electrical_type == ElectricalType::PowerOutput)
-            else {
-                continue;
-            };
-            let Some(rail) = pin_net(board, regulator.id, PinId(out_idx as u32)) else {
-                continue;
-            };
-            let Some(net) = board.net(rail) else {
-                continue;
-            };
-            // Sum declared draw over the *other* components on the rail.
-            let mut total_ma = 0.0_f64;
-            let mut counted: BTreeSet<ComponentId> = BTreeSet::new();
-            let mut loads: Vec<(String, f64)> = Vec::new();
-            for ep in &net.endpoints {
-                if ep.component == regulator.id || !counted.insert(ep.component) {
-                    continue;
-                }
-                let Some(load) = board.component(ep.component) else {
+            for rail in regulator_output_nets(board, regulator.id) {
+                let Some(current) = currents.get(&rail) else {
                     continue;
                 };
-                let Some(load_part) = load.part.as_ref() else {
-                    continue;
-                };
-                if max_current_is_a_rating(load_part) {
-                    continue;
-                }
-                // A connector's `max_current_ma` is the contact rating, not a
-                // draw the rail must supply. Counting it charged a 3 A header
-                // as a 3 A load on a 250 mA regulator.
-                if matches!(
-                    load_part.kind.as_str(),
-                    "connector" | "jack" | "test_point" | "mounting_hole" | "fiducial"
-                ) {
+                let total_ma = current.ma;
+                let budget = max_ma * (1.0 - self.headroom_pct / 100.0);
+                if total_ma <= budget + 1e-6 {
                     continue;
                 }
-                let Some(draw) = load_part
-                    .operating_conditions
-                    .as_ref()
-                    .and_then(|c| c.max_current_ma)
-                else {
-                    continue;
-                };
-                total_ma += draw;
-                loads.push((load.refdes.clone(), draw));
+                let Some(net) = board.net(rail) else { continue };
+                let breakdown = current
+                    .draws
+                    .iter()
+                    .map(|(who, ma)| format!("{who} {ma:.0}mA"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let mut b = DiagnosticBuilder::new(
+                    self.code(),
+                    Severity::Error,
+                    "rail load exceeds the regulator's current limit",
+                )
+                .location(Location::from_span(file.to_string(), regulator.source_span))
+                .expected(format!(
+                    "the load on `{}` to stay at or below {max_ma:.0}mA ({}'s maximum)",
+                    net.name,
+                    regulator.describe()
+                ))
+                .found(format!(
+                    "{total_ma:.0}mA drawn on `{}` across the downstream power tree: {breakdown}",
+                    net.name
+                ))
+                .message(format!(
+                    "the downstream loads on `{}` require {total_ma:.0}mA against a {max_ma:.0}mA regulator; add \
+                     headroom, split the rail, or choose a higher-current regulator",
+                    net.name
+                ))
+                .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
+                .smt_constraint(format!("(assert (<= rail_current_ma {max_ma:.0}))"));
+                b = b.entity(synth_diagnostics::EntityRef::Component {
+                    id: regulator.refdes.clone(),
+                });
+                out.push(b.build());
             }
-            if loads.is_empty() {
-                continue;
-            }
-            let budget = max_ma * (1.0 - self.headroom_pct / 100.0);
-            if total_ma <= budget + 1e-6 {
-                continue;
-            }
-            loads.sort_by(|a, b| a.0.cmp(&b.0));
-            let breakdown: Vec<String> = loads
-                .iter()
-                .map(|(refdes, ma)| format!("{refdes} {ma:.0}mA"))
-                .collect();
-            let mut b = DiagnosticBuilder::new(
-                self.code(),
-                Severity::Error,
-                "rail load exceeds the regulator's current limit",
-            )
-            .location(Location::from_span(file.to_string(), regulator.source_span))
-            .expected(format!(
-                "the load on `{}` to stay at or below {max_ma:.0}mA ({}'s maximum)",
-                net.name,
-                regulator.describe()
-            ))
-            .found(format!(
-                "{total_ma:.0}mA drawn on `{}` by {} load(s): {}",
-                net.name,
-                loads.len(),
-                breakdown.join(", ")
-            ))
-            .message(format!(
-                "the loads on `{}` total {total_ma:.0}mA against a {max_ma:.0}mA regulator; add \
-                 headroom, split the rail, or choose a higher-current regulator",
-                net.name
-            ))
-            .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
-            .smt_constraint(format!("(assert (<= rail_current_ma {max_ma:.0}))"));
-            b = b.entity(synth_diagnostics::EntityRef::Component {
-                id: regulator.refdes.clone(),
-            });
-            out.push(b.build());
         }
         out
     }

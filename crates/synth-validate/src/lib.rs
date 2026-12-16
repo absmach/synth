@@ -405,6 +405,7 @@ fn all_rules(config: &ErcConfig) -> Vec<Box<dyn ErcRule>> {
         Box::new(deep_erc::RegulatorInputRangeRule),
         Box::new(deep_erc::ChipSupplyRangeRule),
         Box::new(deep_erc::PowerBudgetRule::new(config)),
+        Box::new(deep_erc::PowerSequenceRule),
         Box::new(deep_erc::OperatingEnvelopeRule),
         Box::new(deep_erc::FloatingCmosInputRule),
         Box::new(deep_erc::DanglingPassiveRule),

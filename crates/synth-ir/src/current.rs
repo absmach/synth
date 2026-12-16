@@ -29,7 +29,7 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use serde::Serialize;
-use synth_registry::ElectricalType;
+use synth_registry::{ElectricalType, PinCapability};
 
 use crate::board::{Board, ComponentId, NetId};
 use crate::power_domains::{PowerDomainKind, infer_power_domains};
@@ -156,6 +156,53 @@ pub fn rail_currents(board: &Board) -> BTreeMap<NetId, RailCurrent> {
     found
 }
 
+/// The output rails made by a regulator instance, including a switching
+/// regulator whose output is reached through its inductor or diode.
+#[must_use]
+pub fn regulator_output_nets(board: &Board, regulator: ComponentId) -> BTreeSet<NetId> {
+    let domains = infer_power_domains(board);
+    let Some(component) = board.component(regulator) else {
+        return BTreeSet::new();
+    };
+    if component.part.is_none() {
+        return BTreeSet::new();
+    }
+    let pins: Vec<_> = board
+        .nets
+        .iter()
+        .flat_map(|net| {
+            net.endpoints
+                .iter()
+                .filter(move |endpoint| endpoint.component == regulator)
+                .filter_map(move |endpoint| {
+                    board
+                        .pin(regulator, endpoint.pin)
+                        .map(|pin| (net.id, pin.electrical_type))
+                })
+        })
+        .collect();
+    let rail = |net: NetId| {
+        board
+            .net(net)
+            .is_some_and(|net| is_supply(board, net, &domains))
+    };
+    let inputs: BTreeSet<_> = pins
+        .iter()
+        .filter(|(_, kind)| *kind == ElectricalType::PowerInput)
+        .map(|(net, _)| *net)
+        .collect();
+    let mut outputs: BTreeSet<_> = pins
+        .iter()
+        .filter(|(_, kind)| *kind == ElectricalType::PowerOutput)
+        .map(|(net, _)| *net)
+        .collect();
+    if outputs.is_empty() {
+        outputs = behind_a_coil(board, regulator, &rail);
+    }
+    outputs.retain(|net| !inputs.contains(net));
+    outputs
+}
+
 /// How a regulator passes current from its input rails to its output rails.
 fn regulated(
     board: &Board,
@@ -177,7 +224,7 @@ fn regulated(
         .map(|(net, _)| *net)
         .collect();
     if outputs.is_empty() {
-        outputs = behind_a_coil(board, pins, rail);
+        outputs = behind_a_coil(board, regulator, rail);
     }
     outputs.retain(|net| !inputs.contains(net));
     let switching = is_switching(part);
@@ -299,14 +346,25 @@ fn is_switching(part: &synth_registry::Part) -> bool {
     .any(|word| hay.contains(word))
 }
 
-/// The rails one inductor or diode away from a regulator's pins: where a
-/// switching regulator without a power output pin puts its output.
+/// The rails one inductor or diode away from a regulator's typed switch node.
 fn behind_a_coil(
     board: &Board,
-    pins: &[(NetId, ElectricalType)],
+    regulator: ComponentId,
     rail: &impl Fn(NetId) -> bool,
 ) -> BTreeSet<NetId> {
-    let own: BTreeSet<NetId> = pins.iter().map(|(net, _)| *net).collect();
+    let own: BTreeSet<NetId> = board
+        .nets
+        .iter()
+        .filter(|net| {
+            net.endpoints.iter().any(|endpoint| {
+                endpoint.component == regulator
+                    && board
+                        .pin(regulator, endpoint.pin)
+                        .is_some_and(|pin| pin.capabilities.contains(&PinCapability::SwitchNode))
+            })
+        })
+        .map(|net| net.id)
+        .collect();
     let mut found = BTreeSet::new();
     for component in &board.components {
         let Some(part) = component.part.as_ref() else {

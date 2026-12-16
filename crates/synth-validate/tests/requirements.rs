@@ -420,3 +420,29 @@ fn only_unresolved_fitted_components_of_the_requested_kind_make_devices_unknown(
     let (report, _) = assess(&board, "brief.synth", None);
     assert_eq!(report.system[0].status, "violated");
 }
+
+#[test]
+fn a_desktop_boot_flash_obligation_is_evaluated_from_the_fitted_system() {
+    let source = r#"layers 4
+        requirements {
+            device "boot flash" "memory" "w25q128_flash" 1
+        }"#;
+    let (board, diagnostics) = lower(source, None);
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    let board = board.expect("board lowers");
+
+    let (report, _) = assess(&board, "desktop.synth", None);
+    assert_eq!(report.system[0].status, "violated");
+
+    let (board, diagnostics) = lower(
+        r#"layers 4
+        component U1: memory "w25q128_flash"
+        requirements {
+            device "boot flash" "memory" "w25q128_flash" 1
+        }"#,
+        None,
+    );
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    let (report, _) = assess(&board.expect("board lowers"), "desktop.synth", None);
+    assert_eq!(report.system[0].status, "satisfied");
+}

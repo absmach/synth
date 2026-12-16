@@ -5,6 +5,7 @@
 //! rules. Each test drives the real pipeline (parse → lower → run_erc)
 //! so registry data is exercised, not stubs.
 
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use synth_diagnostics::{Diagnostic, Severity};
@@ -517,6 +518,121 @@ fn power_budget_over_limit_is_an_error() {
     assert_eq!(hits.len(), 1);
     let found = hits[0].found.clone().unwrap_or_default();
     assert!(found.contains("1000mA"), "sums the loads: {found}");
+}
+
+#[test]
+fn power_budget_counts_demand_behind_a_downstream_regulator() {
+    // U1 appears to see only U2 on +5V. The 3.3V rail behind U2 draws
+    // 1.2A, so both U2 and the upstream 1A regulator are overloaded.
+    let src = r#"board "cascade" {
+      layers 4
+      component J1: connector "header_1x4"
+      component U1: regulator "ams1117_5v"
+      component U2: regulator "ams1117_3v3"
+      component U3: mcu "atmega328p"
+      component U4: mcu "atmega328p"
+      component U5: mcu "atmega328p"
+      component U6: mcu "atmega328p"
+      component U7: mcu "atmega328p"
+      component U8: mcu "atmega328p"
+      power "+5V" 5v
+      power "+3V3" 3.3v
+      connect J1.p1 -> U1.vin
+      connect J1.p2 -> U1.gnd
+      connect U1.vout -> U2.vin as "+5V"
+      connect J1.p2 -> U2.gnd
+      connect U2.vout -> U3.vcc as "+3V3"
+      connect U2.vout -> U4.vcc
+      connect U2.vout -> U5.vcc
+      connect U2.vout -> U6.vcc
+      connect U2.vout -> U7.vcc
+      connect U2.vout -> U8.vcc
+    }"#;
+    let diags = validate(src);
+    let hits = codes(&diags, "E-SYNTH-POWER-010");
+    assert_eq!(
+        hits.len(),
+        2,
+        "each overloaded rail should be reported: {hits:?}"
+    );
+    let findings = hits
+        .iter()
+        .map(|d| d.found.as_deref().unwrap_or_default())
+        .collect::<Vec<_>>();
+    assert!(
+        findings
+            .iter()
+            .any(|f| f.contains("+3V3") && f.contains("1200mA")),
+        "{findings:?}"
+    );
+    assert!(
+        findings
+            .iter()
+            .any(|f| f.contains("+5V") && f.contains("1200mA")),
+        "{findings:?}"
+    );
+}
+
+#[test]
+fn power_good_enable_dependencies_must_not_cycle() {
+    let cyclic = r#"board "sequence_cycle" {
+      layers 4
+      component U1: regulator "lmr33640"
+      component U2: regulator "lmr38010"
+      connect U1.pg -> U2.en
+      connect U2.pg -> U1.en
+    }"#;
+    let diags = validate(cyclic);
+    let cycles = codes(&diags, "E-SYNTH-POWER-019");
+    assert_eq!(cycles.len(), 1, "{diags:?}");
+    let found = cycles[0].found.as_deref().unwrap_or_default();
+    assert!(found.contains("U1") && found.contains("U2"), "{found}");
+
+    let ordered = r#"board "sequence_ordered" {
+      layers 4
+      component U1: regulator "lmr33640"
+      component U2: regulator "lmr38010"
+      connect U1.pg -> U2.en
+    }"#;
+    assert!(
+        codes(&validate(ordered), "E-SYNTH-POWER-019").is_empty(),
+        "an acyclic dependency is valid"
+    );
+}
+
+#[test]
+fn switching_regulator_budget_is_checked_on_the_rail_after_its_inductor() {
+    let mut components = String::new();
+    for index in 2..=17 {
+        writeln!(components, "component U{index}: mcu \"atmega328p\"")
+            .expect("writing to a String succeeds");
+        writeln!(components, "connect L1.p2 -> U{index}.vcc as \"+3V3\"")
+            .expect("writing to a String succeeds");
+    }
+    let src = format!(
+        r#"board "buck_budget" {{
+          layers 4
+          component J1: connector "header_1x4"
+          component U1: regulator "mp2307_buck"
+          component L1: inductor "l_1210_6r8uh"
+          power "+5V" 5v
+          power "+3V3" 3.3v
+          connect J1.p1 -> U1.in as "+5V"
+          connect J1.p2 -> U1.gnd
+          connect J1.p2 -> U1.ep
+          connect U1.sw -> L1.p1
+          connect L1.p2 -> U1.fb as "+3V3"
+          {components}
+        }}"#
+    );
+    let diags = validate(&src);
+    let hits = codes(&diags, "E-SYNTH-POWER-010");
+    assert_eq!(hits.len(), 1, "{diags:?}");
+    let found = hits[0].found.as_deref().unwrap_or_default();
+    assert!(
+        found.contains("+3V3") && found.contains("3200mA"),
+        "{found}"
+    );
 }
 
 #[test]
