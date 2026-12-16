@@ -2142,6 +2142,36 @@ fn a_rail_budget_above_the_part_maximum_is_an_error() {
 }
 
 #[test]
+fn a_coin_cell_holder_cannot_supply_a_fitted_processor_rail() {
+    let src = r#"board "coin_cell_processor" {
+      layers 2
+      power "VBAT" 3v
+      component J1: connector "coin_cell_keystone_1058"
+      component U1: mcu "atmega328p"
+      connect J1.plus -> U1.vcc as "VBAT"
+      connect J1.plus -> U1.avcc
+      connect J1.minus -> U1.gnd as "GND"
+      connect J1.minus -> U1.gnd_2
+    }"#;
+    let diags = validate(src);
+    let connector = codes(&diags, "E-SYNTH-POWER-012")
+        .into_iter()
+        .find(|diagnostic| {
+            diagnostic.entities.iter().any(
+                |entity| matches!(entity, synth_diagnostics::EntityRef::Component { id } if id == "J1"),
+            )
+        })
+        .expect("the holder's 10mA rating must reject the fitted processor demand");
+    assert!(
+        connector
+            .found
+            .as_deref()
+            .is_some_and(|found| found.contains("200mA")),
+        "report the fitted load against the holder rating: {connector:?}"
+    );
+}
+
+#[test]
 fn connector_rating_is_checked_against_calculated_downstream_demand() {
     let src = r#"board "t" {
       layers 2

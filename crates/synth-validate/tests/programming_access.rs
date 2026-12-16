@@ -125,6 +125,22 @@ electrical_type = "ground_reference"
 }
 
 #[test]
+fn an_unpopulated_avr_does_not_create_a_programming_obligation() {
+    let board = board(
+        r#"board "optional_mcu" {
+            layers 2
+            component U1: mcu "atmega328p" dnp
+        }"#,
+        "optional_mcu.synth",
+    );
+    let diagnostics = diagnostics(&board);
+    assert!(
+        hits(&diagnostics, "E-SYNTH-PROG-001").is_empty(),
+        "unpopulated MCU must not require an on-board provisioning path: {diagnostics:?}"
+    );
+}
+
+#[test]
 fn a_battery_atmega_board_with_only_a_probe_header_is_unprogrammable() {
     let board = board(
         r#"board "soil_sensor" {
