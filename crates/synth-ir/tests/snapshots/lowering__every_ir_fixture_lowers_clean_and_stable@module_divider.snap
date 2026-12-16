@@ -505,7 +505,13 @@ expression: board
           "r_bot",
           "4.7kohm"
         ]
-      ]
+      ],
+      "references": {
+        "D1.R1": "D1_R1",
+        "D1.R2": "D1_R2",
+        "D2.R1": "D2_R1",
+        "D2.R2": "D2_R2"
+      }
     }
   ],
   "source_span": {

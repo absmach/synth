@@ -3279,6 +3279,12 @@ impl Parser {
                     // direction words (`power`) are lexer keywords, so
                     // those are accepted by keyword as well.
                     let ty = match self.peek_kind() {
+                        TokenKind::StringLit(_) => {
+                            match self.expect_string("E-SYNTH-PARSE-010", "expected port type") {
+                                Some(t) => t,
+                                None => continue,
+                            }
+                        }
                         TokenKind::KwPower => {
                             self.bump();
                             "power".to_string()

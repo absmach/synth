@@ -1,0 +1,49 @@
+// Two instances of an I/O subsystem, each containing a reusable lane block.
+board "hierarchical_io" {
+  layers 2
+  bus "DATA" (l0, l1)
+  module "Lane" (data: "input[2]", vdd: "power@VDD", gnd: "ground@GND",
+                 p: "diff_p@TX", n: "diff_n@TX") {
+    param r: resistance = 10kohm
+    component R1: resistor "r_generic_0603" value $r
+    component R2: resistor "r_generic_0603" value $r
+    component R3: resistor "r_generic_0603" value $r
+    component R4: resistor "r_generic_0603" value $r
+    component R5: resistor "r_generic_0603" value $r
+    component R6: resistor "r_generic_0603" value $r
+    connect R1.p1 -> data.l0
+    connect R1.p2 -> data.l1
+    connect R2.p1 -> vdd
+    connect R2.p2 -> gnd
+    connect R3.p1 -> p
+    connect R3.p2 -> n
+    diff_pair p n { impedance 90ohm }
+    connect R4.p1 -> gnd
+    connect R5.p1 -> R6.p1
+    no_connect R4.p2, R5.p2, R6.p2
+  }
+  module "Channel" (data: "input[2]", vdd: "power@VDD", gnd: "ground@GND",
+                    p: "diff_p@TX", n: "diff_n@TX") {
+    use "Lane" as INNER {
+      data -> data
+      vdd -> vdd
+      gnd -> gnd
+      p -> p
+      n -> n
+    }
+  }
+  use "Channel" as A {
+    data -> "DATA"
+    vdd -> "VDD"
+    gnd -> "GND"
+    p -> "A_TX_P"
+    n -> "A_TX_N"
+  }
+  use "Channel" as B {
+    data -> "DATA"
+    vdd -> "VDD"
+    gnd -> "GND"
+    p -> "B_TX_P"
+    n -> "B_TX_N"
+  }
+}

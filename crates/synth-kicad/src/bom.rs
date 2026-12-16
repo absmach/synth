@@ -12,7 +12,7 @@
 //! order a part the build must not place. (ERC still checks DNP
 //! parts; the KiCad schematic still draws them with `(dnp yes)`.)
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use synth_ir::{Board, Variant};
@@ -103,11 +103,24 @@ fn build_bom_csv_filtered(board: &Board, extra_dnp: &BTreeSet<&str>) -> String {
         .collect();
     rows.sort();
 
+    let paths: BTreeMap<&str, &str> = board
+        .modules
+        .iter()
+        .flat_map(|m| {
+            m.references
+                .iter()
+                .map(|(path, reference)| (reference.as_str(), path.as_str()))
+        })
+        .collect();
     let mut out = String::new();
     out.push_str(
         "refdes,value,kind,description,kicad_symbol,kicad_footprint,lcsc_pn,mpn,\
-         dielectric,voltage,tolerance,power\n",
+         dielectric,voltage,tolerance,power",
     );
+    if !paths.is_empty() {
+        out.push_str(",hierarchy_path");
+    }
+    out.push('\n');
     for (
         refdes,
         value,
@@ -146,6 +159,13 @@ fn build_bom_csv_filtered(board: &Board, extra_dnp: &BTreeSet<&str>) -> String {
         write_field(&mut out, &tolerance);
         out.push(',');
         write_field(&mut out, &power);
+        if !paths.is_empty() {
+            out.push(',');
+            write_field(
+                &mut out,
+                paths.get(refdes.as_str()).copied().unwrap_or_default(),
+            );
+        }
         out.push('\n');
     }
     out
