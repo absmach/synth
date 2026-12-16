@@ -1337,3 +1337,39 @@ hide = true
 
 [labels.R_VBUS_S2]
 hide = true
+
+# Shunt-current stitching: a via touching the edge of each low-side FET's
+# middle source pad and each shunt's high-current pad ties the pour on the
+# outer layers and In2.Cu together and keeps the FET-source-to-shunt path low
+# whatever the router does with the rest of the copper. The board declares
+# `requires via_in_pad` and the fab fills these vias where one lands in a
+# pad opening.
+[[vias]]
+x = 26.4375
+y = 30.4542
+net = "SHUNT_U"
+
+[[vias]]
+x = 18.6525
+y = 36.8492
+net = "SHUNT_U"
+
+[[vias]]
+x = 43.7575
+y = 30.4808
+net = "SHUNT_V"
+
+[[vias]]
+x = 35.9725
+y = 36.8758
+net = "SHUNT_V"
+
+[[vias]]
+x = 61.0775
+y = 30.7453
+net = "SHUNT_W"
+
+[[vias]]
+x = 53.2925
+y = 36.8758
+net = "SHUNT_W"

@@ -145,7 +145,7 @@ path = "qualification/class-d/bldc-stack/power/power.synth"
 class = "D"
 status = "experimental"
 skip_reason = "not run by this job: the layout is pinned by a complete imported placement sidecar and routed with KiCadRoutingTools, and the route takes longer than the CI budget. The committed package is the author's routed board: `kicad-cli pcb drc --refill-zones` reports 0 errors and 0 unconnected."
-rationale = "BLDC stack power stage (SYN-408): 24 V / 10 A three-phase half bridge (BSC030N08NS5 + IR2101), P-FET reverse protection, 5 mOhm shunts with a diode-OR overcurrent comparator and a 12 V buck, 90 x 66 mm on 4 layers. The cross-board mapping to bldc-control is checked by `crates/synth-cli/tests/bldc_stack_board.rs`. Open: the V and W FET-to-shunt copper exceeds the 2 mOhm limit of `shunt_path_check.py`; not fabricated or powered."
+rationale = "BLDC stack power stage (SYN-408): 24 V / 10 A three-phase half bridge (BSC030N08NS5 + IR2101), P-FET reverse protection, 5 mOhm shunts with a diode-OR overcurrent comparator and a 12 V buck, 90 x 66 mm on 4 layers. The cross-board mapping to bldc-control is checked by `crates/synth-cli/tests/bldc_stack_board.rs`. All three FET-to-shunt paths are under the 2 mOhm limit of `shunt_path_check.py` (U 1.63, V 0.81, W 1.47 mOhm); not fabricated or powered."
 
 [[board]]
 id = "bldc-control"

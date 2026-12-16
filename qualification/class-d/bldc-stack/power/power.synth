@@ -30,7 +30,7 @@ board "bldc_power" {
   }
 
   netclass "RAIL12" {
-    trace_width 2mm
+    trace_width 0.4mm
     clearance 0.3mm
   }
 
@@ -391,6 +391,17 @@ board "bldc_power" {
     Q_WL.source, Q_WL.source_2, Q_WL.source_3,
     R_GS_WL.p2, R_SH_W.p1, R_CS_W_IN.p1
   }
+
+  // The FET source to shunt path carries the full phase current, and the
+  // router necks a 2 mm track down to fit between the FET pads. Each phase
+  // gets a fill round its low-side FET's source pads and its shunt's pad 1
+  // on both outer layers and In2.Cu: other tracks cut the outer fills, and
+  // the inner one carries the current round them through the net's vias.
+  // In1.Cu stays a continuous ground plane and the margin stays clear of the
+  // gate drivers' VCC pads.
+  pour "SHUNT_U" { around Q_UL, R_SH_U layers "F.Cu", "B.Cu", "In2.Cu" margin 1.5mm }
+  pour "SHUNT_V" { around Q_VL, R_SH_V layers "F.Cu", "B.Cu", "In2.Cu" margin 1.5mm }
+  pour "SHUNT_W" { around Q_WL, R_SH_W layers "F.Cu", "B.Cu", "In2.Cu" margin 1.5mm }
 
   connect U_GD_U.ho -> R_GH_U.p1 as "HO_U"
   connect R_GH_U.p2 -> Q_UH.gate as "GH_U"
