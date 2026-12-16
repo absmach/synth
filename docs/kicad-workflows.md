@@ -149,7 +149,11 @@ netclass "PWR" {
 
 This places the supply zone on `In2.Cu` and keeps the remaining ground
 pours separate. Naming two inner layers (`"In2.Cu" "In3.Cu"`) floods the
-supply on both and on no other inner layer. The KiCad layer table marks each assigned supply layer
+supply on both and on no other inner layer. With several supplies, each
+class that names inner layers floods exactly those, unpinned supplies
+share the inner layers left over, and a layer no supply takes goes back
+to ground. Inner layers reserved for a package's escape routing are never
+given to a supply, pinned or not. The KiCad layer table marks each assigned supply layer
 as `power`, so tools reading the board can identify it as a plane.
 
 ---

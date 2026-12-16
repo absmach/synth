@@ -663,3 +663,51 @@ fn a_single_rail_pinned_to_two_inner_layers_floods_just_those() {
     }
     assert!(ground.contains(&"In1.Cu") && ground.contains(&"In4.Cu"));
 }
+
+/// With several supplies the pins still hold: a rail whose class names inner
+/// layers floods exactly those, an unpinned rail takes what is left, and a
+/// layer no rail claims goes back to ground instead of a power layer with
+/// nothing on it.
+#[test]
+fn pinned_rails_keep_their_layers_among_several_supplies() {
+    let six = TWO_RAIL_SOURCE.replace("layers 4", "layers 6");
+    let core_on = |layer: &str| {
+        six.replace(
+            "netclass \"CORE\" {\n    plane",
+            &format!("netclass \"CORE\" {{\n    plane\n    layers \"F.Cu\" \"{layer}\" \"B.Cu\""),
+        )
+    };
+
+    // CORE pinned to In3, IO unpinned: the stride alone would give CORE In1.
+    let pcb = export_pcb(&core_on("In3.Cu"), "pin-one-of-two");
+    let core = zone_layers(&pcb, "V1P2");
+    let io = zone_layers(&pcb, "V3P3");
+    assert_eq!(core, ["In3.Cu"], "the pinned rail floods only its layer");
+    assert!(!io.is_empty() && !io.contains(&"In3.Cu"), "io {io:?}");
+
+    // Both pinned: In1 and In4 belong to no rail, so ground keeps them.
+    let both = core_on("In2.Cu").replace(
+        "netclass \"IO\" {\n    plane",
+        "netclass \"IO\" {\n    plane\n    layers \"F.Cu\" \"In3.Cu\" \"B.Cu\"",
+    );
+    let pcb = export_pcb(&both, "pin-both-of-two");
+    assert_eq!(zone_layers(&pcb, "V1P2"), ["In2.Cu"]);
+    assert_eq!(zone_layers(&pcb, "V3P3"), ["In3.Cu"]);
+    let ground = zone_layers(&pcb, "GND");
+    for layer in ["In1.Cu", "In4.Cu"] {
+        assert!(
+            ground.contains(&layer),
+            "ground must keep {layer}: {ground:?}"
+        );
+    }
+    for layer in ["In2.Cu", "In3.Cu"] {
+        assert!(
+            !ground.contains(&layer),
+            "ground must leave {layer}: {ground:?}"
+        );
+    }
+    let read = synth_drc::pcb_read::PcbBoard::parse(&pcb).unwrap();
+    for layer in ["In2.Cu", "In3.Cu"] {
+        assert!(read.plane_layers.iter().any(|name| name == layer));
+    }
+}

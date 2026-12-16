@@ -172,7 +172,11 @@ pub fn build_pcb_with(
         .map(|(idx, net)| (net.id, (idx as u32) + 1))
         .collect();
     let rails = plane_rails(board, &net_id_lookup);
-    let (gnd_layers, power_layers) = plane_layers(board, &rails);
+    let PlaneLayers {
+        ground: gnd_layers,
+        power: power_layers,
+        per_rail: rail_plane_layers,
+    } = plane_layers(board, &rails);
 
     let mut children = vec![
         pair("version", Sexp::atom("20260206")),
@@ -676,7 +680,7 @@ pub fn build_pcb_with(
     let mut plane_stub_index = 0usize;
     if !power_layers.is_empty() {
         for (rail_index, (pcb_net, net)) in rails.iter().copied().enumerate() {
-            let rail_layers = plane_rail_layers(&power_layers, rails.len(), rail_index);
+            let rail_layers = rail_plane_layers[rail_index].clone();
             // A microvia can reach one plane layer. A rail that owns more than
             // one layer keeps the through via so every layer it pours is tied.
             let rail_microvia_layer = (rail_layers.len() == 1).then_some(rail_layers[0]);
@@ -853,45 +857,69 @@ fn inner_plane_layers(layer_count: u32) -> Vec<&'static str> {
     }
 }
 
+/// The copper each plane net floods: ground's layers, the supply layers, and
+/// for each rail (in `plane_rails` order) the supply layers it owns.
+struct PlaneLayers {
+    ground: Vec<&'static str>,
+    power: Vec<&'static str>,
+    per_rail: Vec<Vec<&'static str>>,
+}
+
 /// Keep the layer table, zone assignment and stitching plan in agreement.
 /// A full-board ground flood and a rail flood on the same layer would
 /// compete for the same copper and starve the lower-priority zone.
-fn plane_layers(
-    board: &Board,
-    rails: &[(u32, &synth_ir::Net)],
-) -> (Vec<&'static str>, Vec<&'static str>) {
+fn plane_layers(board: &Board, rails: &[(u32, &synth_ir::Net)]) -> PlaneLayers {
     let ground = || ground_plane_layers(board.layers, hdi_signal_inners(board));
     if board.layers < 4 || rails.is_empty() {
-        return (ground(), Vec::new());
+        return PlaneLayers {
+            ground: ground(),
+            power: Vec::new(),
+            per_rail: vec![Vec::new(); rails.len()],
+        };
     }
+    // The inner layers each rail's class names in `layers`, among `among`.
+    let pins = |among: &[&'static str]| -> Vec<Vec<&'static str>> {
+        rails
+            .iter()
+            .map(|(_, net)| {
+                board
+                    .netclasses
+                    .iter()
+                    .find(|class| net.netclass.as_ref() == Some(&class.name))
+                    .map_or_else(Vec::new, |class| {
+                        among
+                            .iter()
+                            .copied()
+                            .filter(|layer| class.layers.iter().any(|name| name == layer))
+                            .collect()
+                    })
+            })
+            .collect()
+    };
     // A single supply may name its inner planes alongside the faces used
-    // for fanout. Package escape reservations take precedence.
-    if let [(_, net)] = rails
+    // for fanout. Package escape reservations take precedence. Every inner
+    // layer the class names counts, not only a lone one: falling back to the
+    // full allocation for two pinned layers would flood the inner layers the
+    // class keeps its copper off.
+    if rails.len() == 1
         && board
             .components
             .iter()
             .all(|c| c.escape.as_ref().is_none_or(|e| e.off))
-        && let Some(class) = board
-            .netclasses
-            .iter()
-            .find(|class| net.netclass.as_ref() == Some(&class.name))
     {
-        // Every inner layer the class names, not only a lone one: falling
-        // back to the full allocation for two pinned layers would flood the
-        // inner layers the class keeps its copper off.
-        let selected: Vec<&'static str> = inner_plane_layers(board.layers)
-            .into_iter()
-            .filter(|layer| class.layers.iter().any(|name| name == layer))
-            .collect();
+        let selected = pins(&inner_plane_layers(board.layers)).remove(0);
         if !selected.is_empty() {
             let mut other = ground();
             other.retain(|name| !selected.contains(name));
-            return (other, selected);
+            return PlaneLayers {
+                ground: other,
+                power: selected.clone(),
+                per_rail: vec![selected],
+            };
         }
     }
 
-    // Keep the existing allocation for unpinned rails, multiple supplies
-    // and packages that reserve inner layers for escape.
+    // Several supplies, or packages that reserve inner layers for escape.
     let reserved: std::collections::BTreeSet<&str> = board
         .components
         .iter()
@@ -916,7 +944,63 @@ fn plane_layers(
     if escape_declared && free.len() > plane_classes && free.len() > 1 {
         free.pop();
     }
-    (vec!["F.Cu", "B.Cu"], free)
+    if free.is_empty() {
+        return PlaneLayers {
+            ground: vec!["F.Cu", "B.Cu"],
+            power: Vec::new(),
+            per_rail: vec![Vec::new(); rails.len()],
+        };
+    }
+    // A rail whose class names free inner layers takes exactly those; the
+    // rest are dealt across what the pins leave, so no unpinned rail lands
+    // on a pinned rail's layer while another is free. With no pins this is
+    // the stride allocation over every free layer, as before.
+    let pinned = pins(&free);
+    let taken: Vec<&'static str> = free
+        .iter()
+        .copied()
+        .filter(|layer| pinned.iter().any(|pin| pin.contains(layer)))
+        .collect();
+    let remaining: Vec<&'static str> = free
+        .iter()
+        .copied()
+        .filter(|layer| !taken.contains(layer))
+        .collect();
+    let pool = if remaining.is_empty() {
+        &free
+    } else {
+        &remaining
+    };
+    let unpinned = pinned.iter().filter(|pin| pin.is_empty()).count();
+    let mut dealt = 0usize;
+    let per_rail: Vec<Vec<&'static str>> = pinned
+        .into_iter()
+        .map(|pin| {
+            if pin.is_empty() {
+                dealt += 1;
+                plane_rail_layers(pool, unpinned, dealt - 1)
+            } else {
+                pin
+            }
+        })
+        .collect();
+    let power: Vec<&'static str> = free
+        .iter()
+        .copied()
+        .filter(|layer| per_rail.iter().any(|layers| layers.contains(layer)))
+        .collect();
+    // A free layer no rail took goes back to ground, where ground pours it.
+    let ground = ground()
+        .into_iter()
+        .filter(|layer| {
+            matches!(*layer, "F.Cu" | "B.Cu") || (free.contains(layer) && !power.contains(layer))
+        })
+        .collect();
+    PlaneLayers {
+        ground,
+        power,
+        per_rail,
+    }
 }
 
 /// Emit a single `(via ...)` block.
@@ -1304,8 +1388,8 @@ fn plane_pads_stitched(board: &Board, placement: &Placement, dogbone: bool) -> b
         .map(|(idx, net)| (net.id, (idx as u32) + 1))
         .collect();
     let rails = plane_rails(board, &net_id_lookup);
-    let (_, power_layers) = plane_layers(board, &rails);
-    if power_layers.is_empty() {
+    let planes = plane_layers(board, &rails);
+    if planes.power.is_empty() {
         return true;
     }
     let pad_rects = all_pad_rects(board, placement);
@@ -1316,7 +1400,7 @@ fn plane_pads_stitched(board: &Board, placement: &Placement, dogbone: bool) -> b
     }
     let mut placed_vias: Vec<(synth_geometry::Point, i64)> = Vec::new();
     for (rail_index, (_, net)) in rails.iter().copied().enumerate() {
-        let rail_layers = plane_rail_layers(&power_layers, rails.len(), rail_index);
+        let rail_layers = planes.per_rail[rail_index].clone();
         let rail_microvia_layer = (rail_layers.len() == 1).then_some(rail_layers[0]);
         for target in plane_pad_targets(board, placement, net) {
             let plan = stitching.plan(
