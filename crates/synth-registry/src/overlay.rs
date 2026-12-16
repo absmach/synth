@@ -135,9 +135,7 @@ pub fn part_to_toml(part: &Part, header: &[&str], mode: PartTomlMode) -> String 
     let _ = writeln!(out, "[provenance]");
     let prov = part.provenance.as_ref();
     let source = match mode {
-        PartTomlMode::Snapshot => prov
-            .map(|provenance| provenance.source.clone())
-            .unwrap_or_default(),
+        PartTomlMode::Snapshot => prov.map_or_default(|provenance| provenance.source.clone()),
         PartTomlMode::GeneratedOverlay => ProvenanceSource::Generated,
     };
     let _ = writeln!(out, "source = {}", quoted(source.name()));
