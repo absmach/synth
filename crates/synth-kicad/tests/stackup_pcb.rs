@@ -203,3 +203,23 @@ fn an_eight_layer_stackup_names_every_inner_layer_in_the_layer_table() {
     }
     assert!(!flat.contains("In7.Cu"));
 }
+
+#[test]
+fn explicit_deep_stack_preserves_each_named_copper_and_dielectric() {
+    for count in [16_u32, 24, 32] {
+        let pairs = "    copper 0.015mm\n    insulator 0.065mm er 4.3\n".repeat(count as usize - 1);
+        let declared = format!("  stackup {{\n{pairs}    copper 0.015mm\n  }}\n");
+        let text = squashed(&export_pcb(&format!("explicit_{count}"), count, &declared));
+        let (_, stack) = text.split_once("(stackup").expect("stackup");
+        assert_eq!(stack.matches("(type \"copper\")").count(), count as usize);
+        assert_eq!(
+            stack.matches("(type \"dielectric\")").count(),
+            count as usize - 1
+        );
+        for i in 1..count - 1 {
+            assert!(stack.contains(&format!(
+                "(layer \"In{i}.Cu\" (type \"copper\") (thickness 0.015))"
+            )));
+        }
+    }
+}

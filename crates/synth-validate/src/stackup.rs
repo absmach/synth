@@ -43,15 +43,15 @@ impl ErcRule for StackupLayerCountRule {
     fn check(&self, board: &Board, file: &str) -> Vec<Diagnostic> {
         let stackup = board.stackup.as_ref();
         let mut out = Vec::new();
-        if !matches!(board.layers, 2 | 4 | 6 | 8) {
+        if !synth_geometry::valid_copper_count(board.layers) {
             out.push(
                 error(
                     self.code(),
-                    "a board must have 2, 4, 6 or 8 layers",
+                    "a board needs an even copper layer count from 2 through 32",
                     file,
                     stackup.map_or(board.source_span, |stackup| stackup.source_span),
                 )
-                .expected("`layers` of 2, 4, 6 or 8, the layer counts the exporter writes")
+                .expected("an even number of copper layers from 2 through 32")
                 .found(format!("layers {}", board.layers))
                 .build(),
             );

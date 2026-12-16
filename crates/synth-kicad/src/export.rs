@@ -60,7 +60,9 @@ pub enum ExportError {
     PlaneFanout { net: String, detail: String },
     #[error("keepout export failed: keepout `{name}`: {detail}")]
     Keepout { name: String, detail: String },
-    #[error("the board declares {count} layers; the exporter writes 2, 4, 6 or 8 copper layers")]
+    #[error(
+        "the board declares {count} layers; the exporter supports even copper counts from 2 through 32"
+    )]
     UnsupportedLayers { count: u32 },
     #[error("placement validation failed: {}", summarize_diagnostics(.diagnostics))]
     PlacementValidation {

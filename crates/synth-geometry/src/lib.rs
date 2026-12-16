@@ -283,32 +283,43 @@ impl Rotation {
     }
 }
 
-/// PCB copper / silk layer identity. Phase 7 supports Top and
-/// Bottom for component placement; inner layers (signal routing)
-/// land in Phase 8.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-pub enum Layer {
-    Top,
-    Inner1,
-    Inner2,
-    Inner3,
-    Inner4,
-    Inner5,
-    Inner6,
-    Bottom,
+/// Supported KiCad copper stacks have two faces and pairs of inner layers.
+#[must_use]
+pub const fn valid_copper_count(count: u32) -> bool {
+    count >= 2 && count <= 32 && count.is_multiple_of(2)
+}
+
+// Keep the serialized variant names while deriving the ordered list and
+// KiCad names from the same numbering.
+macro_rules! copper_layers {
+    ($($inner:ident => $index:literal),+ $(,)?) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+        pub enum Layer { Top, $($inner,)+ Bottom }
+        impl Layer {
+            pub const INNER: [Self; 30] = [$(Self::$inner,)+];
+
+            #[must_use]
+            pub fn name(self) -> &'static str {
+                match self {
+                    Self::Top => "F.Cu",
+                    $(Self::$inner => concat!("In", $index, ".Cu"),)+
+                    Self::Bottom => "B.Cu",
+                }
+            }
+        }
+    };
+}
+
+copper_layers! {
+    Inner1 => 1, Inner2 => 2, Inner3 => 3, Inner4 => 4, Inner5 => 5,
+    Inner6 => 6, Inner7 => 7, Inner8 => 8, Inner9 => 9, Inner10 => 10,
+    Inner11 => 11, Inner12 => 12, Inner13 => 13, Inner14 => 14, Inner15 => 15,
+    Inner16 => 16, Inner17 => 17, Inner18 => 18, Inner19 => 19, Inner20 => 20,
+    Inner21 => 21, Inner22 => 22, Inner23 => 23, Inner24 => 24, Inner25 => 25,
+    Inner26 => 26, Inner27 => 27, Inner28 => 28, Inner29 => 29, Inner30 => 30,
 }
 
 impl Layer {
-    /// The inner layers, top to bottom.
-    pub const INNER: [Self; 6] = [
-        Self::Inner1,
-        Self::Inner2,
-        Self::Inner3,
-        Self::Inner4,
-        Self::Inner5,
-        Self::Inner6,
-    ];
-
     /// The inner layer number (1 for `In1.Cu`), or `None` for an outer layer.
     #[must_use]
     pub fn inner_number(self) -> Option<usize> {
@@ -333,7 +344,7 @@ impl Layer {
     /// The layer at copper index `idx` of a board of `total_layers`.
     ///
     /// Index 0 is the top and the last index the bottom; everything between
-    /// is an inner layer in order, up to the six inner layers of an 8-layer
+    /// is an inner layer in order, up to the 30 inner layers of a 32-layer
     /// board. An index past the stack is the bottom.
     #[must_use]
     pub fn from_index(idx: usize, total_layers: usize) -> Self {
@@ -355,20 +366,6 @@ impl Layer {
             .into_iter()
             .chain(Self::INNER)
             .find(|layer| layer.name() == name)
-    }
-
-    #[must_use]
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Top => "F.Cu",
-            Self::Inner1 => "In1.Cu",
-            Self::Inner2 => "In2.Cu",
-            Self::Inner3 => "In3.Cu",
-            Self::Inner4 => "In4.Cu",
-            Self::Inner5 => "In5.Cu",
-            Self::Inner6 => "In6.Cu",
-            Self::Bottom => "B.Cu",
-        }
     }
 
     #[must_use]
@@ -544,11 +541,12 @@ mod tests {
 
     #[test]
     fn from_name_inverts_name_for_every_layer() {
-        for i in 0..8 {
-            let layer = Layer::from_index(i, 8);
+        for i in 0..32 {
+            let layer = Layer::from_index(i, 32);
+            assert_eq!(layer.index(32), i);
             assert_eq!(Layer::from_name(layer.name()), Some(layer));
         }
-        assert_eq!(Layer::from_name("In7.Cu"), None);
+        assert_eq!(Layer::from_name("In31.Cu"), None);
         assert_eq!(Layer::from_name("F.SilkS"), None);
     }
 }

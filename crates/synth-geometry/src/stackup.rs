@@ -19,8 +19,8 @@
 //!   only ever described the top layer; a [`StackupProfile`] describes all of
 //!   them.
 //! - **A default when none is declared.** Most boards declare no `stackup`.
-//!   [`StackupProfile::for_board`] falls back to a standard 2-, 4- or
-//!   6-layer FR-4 stack so downstream physics has something finite to work
+//!   [`StackupProfile::for_board`] falls back to nominal FR-4
+//!   geometry for the copper count so downstream physics has something finite to work
 //!   with. [`StackupProfile::declared`] returns `None` in that case, which is
 //!   what preserves the existing contract that a board without a stackup is
 //!   not impedance-checked.
@@ -155,12 +155,9 @@ impl StackupProfile {
         Some(profile)
     }
 
-    /// A standard FR-4 stack for a 2-, 4-, 6- or 8-layer board.
-    ///
-    /// Values follow the JLC standard process the registry profiles already
-    /// assume: 1 oz outer copper, 0.5 oz inner copper, εr ≈ 4.3–4.6. Layer
-    /// counts outside `{2, 4, 6, 8}` are clamped to the nearest supported
-    /// count, since that is the set the exporter writes layer names for.
+    /// Nominal FR-4 geometry when the design omits a stackup. Deep stacks
+    /// share the exporter's 1.6 mm nominal thickness and use uniform spacing.
+    /// Use a declared stackup for process-specific layer heights.
     ///
     /// # Panics
     /// Never: the default stacks are well-formed by construction.
@@ -170,7 +167,8 @@ impl StackupProfile {
             0..=2 => default_two_layer(),
             3..=4 => default_four_layer(),
             5..=6 => default_six_layer(),
-            _ => default_eight_layer(),
+            7..=8 => default_eight_layer(),
+            _ => return nominal_deep_stack(layers.min(32).next_multiple_of(2) as usize),
         };
         let total = raw.len();
         Self::assemble(&raw, total, StackupSource::Default)
@@ -499,6 +497,35 @@ fn default_eight_layer() -> Vec<RawLayer> {
         .collect()
 }
 
+// Distribute the residual nanometres symmetrically around the centre.
+// The two outer foils and inner foil weights match the eight-layer model.
+fn nominal_deep_stack(count: usize) -> StackupProfile {
+    let outer = Length::from_mm(0.035);
+    let inner = Length::from_mm(0.0152);
+    let total = Length::from_mm(1.6);
+    let dielectric = total.0 - 2 * outer.0 - (count as i64 - 2) * inner.0;
+    let gaps = count as i64 - 1;
+    let gap = |i: usize| {
+        let start = |k: usize| (dielectric * k as i64 + gaps / 2) / gaps;
+        (Length(start(i + 1) - start(i)), er(4.3))
+    };
+    let raw: Vec<_> = (0..count)
+        .map(|k| RawLayer {
+            copper: if k == 0 || k + 1 == count {
+                outer
+            } else {
+                inner
+            },
+            below: (k + 1 < count).then(|| gap(k)),
+            above: k.checked_sub(1).map(gap),
+        })
+        .collect();
+    let mut profile = StackupProfile::assemble(&raw, count, StackupSource::Default)
+        .expect("bounded nominal stack");
+    profile.total_thickness = total;
+    profile
+}
+
 fn er(value: f64) -> DielectricConstant {
     DielectricConstant((value * 1_000_000.0) as i64)
 }
@@ -507,6 +534,19 @@ fn er(value: f64) -> DielectricConstant {
 mod tests {
     use super::*;
     use synth_diagnostics::Span;
+
+    #[test]
+    fn deep_stacks_keep_distinct_inner_layers_and_nominal_height() {
+        for n in (10..=32).step_by(2) {
+            let profile = StackupProfile::default_for_layers(n);
+            assert_eq!(profile.copper_count(), n as usize);
+            assert_eq!(profile.total_thickness, Length::from_mm(1.6));
+            for (i, l) in profile.layers.iter().enumerate() {
+                assert_eq!(l.layer.index(n as usize), i);
+                assert!(l.dielectric_height.0 > 0);
+            }
+        }
+    }
 
     fn copper(thickness_mm: f64) -> StackupLayer {
         StackupLayer::Copper {
