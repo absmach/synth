@@ -86,6 +86,61 @@ fn the_atmega_flash_board_has_no_isp_or_uart_access() {
 }
 
 #[test]
+fn a_processor_without_programming_capabilities_does_not_request_an_isp_header() {
+    const PROCESSOR: &str = r#"
+id = "host_processor_fixture"
+kind = "processor"
+description = "A host processor with no board-level programming pins"
+
+[[pins]]
+name = "vcc"
+number = "1"
+electrical_type = "power_input"
+
+[[pins]]
+name = "gnd"
+number = "2"
+electrical_type = "ground_reference"
+"#;
+    let mut registry = registry();
+    let extra = synth_registry::load_from_strs(&[("host_processor_fixture.synth.toml", PROCESSOR)])
+        .expect("processor fixture loads");
+    for (_, part) in extra.iter() {
+        registry.insert(part.clone());
+    }
+    let source = r#"board "host_cpu" {
+        layers 2
+        component U1: processor "host_processor_fixture"
+    }"#;
+    let parse = synth_parser::parse(source, "host_cpu.synth".to_string());
+    let ast = parse.ast.as_ref().expect("source parses");
+    let board = synth_ir::lower(ast, &registry, "host_cpu.synth")
+        .board
+        .expect("source lowers");
+    let diagnostics = diagnostics(&board);
+    assert!(
+        hits(&diagnostics, "E-SYNTH-PROG-001").is_empty(),
+        "a processor with no declared programming capability cannot be assumed to need ISP: {diagnostics:?}"
+    );
+}
+
+#[test]
+fn an_unpopulated_avr_does_not_create_a_programming_obligation() {
+    let board = board(
+        r#"board "optional_mcu" {
+            layers 2
+            component U1: mcu "atmega328p" dnp
+        }"#,
+        "optional_mcu.synth",
+    );
+    let diagnostics = diagnostics(&board);
+    assert!(
+        hits(&diagnostics, "E-SYNTH-PROG-001").is_empty(),
+        "unpopulated MCU must not require an on-board provisioning path: {diagnostics:?}"
+    );
+}
+
+#[test]
 fn a_battery_atmega_board_with_only_a_probe_header_is_unprogrammable() {
     let board = board(
         r#"board "soil_sensor" {

@@ -189,6 +189,11 @@ pub enum PinCapability {
     BootUsbDp,
     BootUsbDn,
 
+    // Power sequencing. These identify the direction of a declared startup
+    // dependency; they do not by themselves imply a voltage or timing limit.
+    PowerEnable,
+    PowerGood,
+
     // Analog
     AnalogInput,
     AnalogOutput,
@@ -302,6 +307,8 @@ impl PinCapability {
             PinCapability::Rs485B => "RS485_B",
             PinCapability::SwitchNode => "SW",
             PinCapability::Feedback => "FB",
+            PinCapability::PowerEnable => "POWER_EN",
+            PinCapability::PowerGood => "POWER_GOOD",
         }
     }
 

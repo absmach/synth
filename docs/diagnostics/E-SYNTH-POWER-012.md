@@ -17,6 +17,10 @@ Class-A board review carries current and voltage ratings for.
 A part without `[operating_conditions]` has nothing declared to violate,
 so it is not checked.
 
+Calculated downstream demand is a conservative estimate and uses
+[`W-SYNTH-POWER-020`](W-SYNTH-POWER-020.md), not this blocking code. This
+error remains for declared voltage and current-budget violations.
+
 ## Minimal reproduction
 
 ```synth

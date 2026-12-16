@@ -51,12 +51,14 @@ name = "en"
 number = "3"
 # SNVSB99C Table 6-1, page 4: "Can be connected directly to VIN; Do not float."
 electrical_type = "input"
+capabilities = ["power_enable"]
 required = true
 
 [[pins]]
 name = "pg"
 number = "4"
 electrical_type = "open_drain_low"
+capabilities = ["power_good"]
 
 # Low-level drive for `synth sim`: 0.2 V max at 50 uA is 4 kohm, so 0 V behind
 # 4 kohm bounds the pulled-low level at any load. The pin is open drain and has

@@ -17,7 +17,7 @@
 //! the rule declines to fire rather than guessing.
 
 use std::collections::{BTreeMap, BTreeSet};
-use synth_ir::current::{is_protection_part, max_current_is_a_rating, part_supplies_a_rail};
+use synth_ir::current::{is_protection_part, part_supplies_a_rail, power_tree};
 
 use synth_diagnostics::{Diagnostic, DiagnosticBuilder, Location, Severity};
 use synth_ir::{Board, ComponentId, NetId, PinId};
@@ -654,9 +654,10 @@ impl OperatingEnvelopeRule {
     fn overstressed(
         board: &Board,
         domains: &Domains,
+        currents: &BTreeMap<NetId, synth_ir::current::RailCurrent>,
         component: &synth_ir::Component,
         part: &Part,
-    ) -> Option<String> {
+    ) -> Option<(String, bool)> {
         for (idx, _pin) in part.pins.iter().enumerate() {
             // One floating pin must not end the scan: a later connected pin
             // can still be overstressed.
@@ -678,16 +679,37 @@ impl OperatingEnvelopeRule {
                     .and_then(|oc| oc.max_voltage_v)
                 && rail_v > max_v + 1e-6
             {
-                return Some(format!("a {rail_v:.1}V rail"));
+                return Some((format!("a {rail_v:.1}V rail"), false));
             }
             // Current: a rail whose declared budget exceeds the part's
             // declared maximum. The budget is the netclass `current` the
             // board declares for the rail's nets; a rail without one has no
             // budget to exceed.
+            let current_capacity = part_current_capacity_ma(board, component, part, net_id);
+            let current_capacity_ma = current_capacity.map(|capacity| capacity.ma);
             if let Some(budget_ma) = current_budget_ma(board, net)
-                && exceeds_current(part, budget_ma)
+                && current_capacity_ma.is_some_and(|capacity| budget_ma > capacity + 1e-6)
             {
-                return Some(format!("a rail with a {budget_ma:.0}mA budget"));
+                return Some((format!("a rail with a {budget_ma:.0}mA budget"), false));
+            }
+            // A declared budget describes what the copper/connector is
+            // expected to carry. Also compare its rating with the demand
+            // calculated from the populated downstream power tree so an
+            // omitted netclass budget cannot hide a proven overload.
+            if let (Some(max_ma), Some(current)) = (current_capacity_ma, currents.get(&net_id))
+                && current.ma > max_ma + 1e-6
+            {
+                let rating_basis = current_capacity.map_or_else(
+                    || format!("a {max_ma:.0}mA part rating"),
+                    |capacity| capacity.basis(part),
+                );
+                return Some((
+                    format!(
+                        "a rail carrying {:.0}mA against a {max_ma:.0}mA capacity from {rating_basis}",
+                        current.ma,
+                    ),
+                    true,
+                ));
             }
         }
         None
@@ -706,12 +728,89 @@ fn current_budget_ma(board: &Board, net: &synth_ir::Net) -> Option<f64> {
         .map(|amps| amps * 1000.0)
 }
 
-/// Whether a declared budget is above the part's own `max_current_ma`.
-fn exceeds_current(part: &Part, budget_ma: f64) -> bool {
-    part.operating_conditions
+/// The current limit for a component on one rail. A registry-level part
+/// maximum is an overall limit; a platform contact rating scales with the
+/// number of its explicitly power-typed contacts connected in parallel on
+/// this rail. When both are present, the lower evidenced limit applies.
+#[derive(Clone, Copy)]
+struct CurrentCapacity {
+    ma: f64,
+    contacts: usize,
+    uses_contact_rating: bool,
+}
+
+impl CurrentCapacity {
+    fn basis(self, part: &Part) -> String {
+        let per_contact = part
+            .provenance
+            .as_ref()
+            .and_then(|provenance| provenance.platform.as_ref())
+            .and_then(|platform| platform.contact_current_max_ma)
+            .unwrap_or_default();
+        if self.uses_contact_rating {
+            format!(
+                "{} parallel contacts rated {per_contact:.0}mA each",
+                self.contacts
+            )
+        } else {
+            format!("a {:.0}mA part rating", self.ma)
+        }
+    }
+}
+
+fn part_current_capacity_ma(
+    board: &Board,
+    component: &synth_ir::Component,
+    part: &Part,
+    net: NetId,
+) -> Option<CurrentCapacity> {
+    let overall = part
+        .operating_conditions
         .as_ref()
-        .and_then(|oc| oc.max_current_ma)
-        .is_some_and(|max_ma| budget_ma > max_ma + 1e-6)
+        .and_then(|conditions| conditions.max_current_ma);
+    let per_contact = part
+        .provenance
+        .as_ref()
+        .and_then(|provenance| provenance.platform.as_ref())
+        .and_then(|platform| platform.contact_current_max_ma);
+    let contact_count = part
+        .pins
+        .iter()
+        .enumerate()
+        .filter(|(index, pin)| {
+            matches!(
+                pin.electrical_type,
+                ElectricalType::PowerInput | ElectricalType::PowerOutput
+            ) && pin_net(board, component.id, PinId(*index as u32)) == Some(net)
+        })
+        .count();
+    let contact_capacity = if contact_count == 0 {
+        None
+    } else {
+        per_contact.and_then(|rating| {
+            u32::try_from(contact_count)
+                .ok()
+                .map(|count| rating * f64::from(count))
+        })
+    };
+    match (overall, contact_capacity) {
+        (Some(a), Some(b)) => Some(CurrentCapacity {
+            ma: a.min(b),
+            contacts: contact_count,
+            uses_contact_rating: b <= a,
+        }),
+        (Some(a), None) => Some(CurrentCapacity {
+            ma: a,
+            contacts: contact_count,
+            uses_contact_rating: false,
+        }),
+        (None, Some(b)) => Some(CurrentCapacity {
+            ma: b,
+            contacts: contact_count,
+            uses_contact_rating: true,
+        }),
+        (None, None) => None,
+    }
 }
 
 impl ErcRule for OperatingEnvelopeRule {
@@ -725,35 +824,54 @@ impl ErcRule for OperatingEnvelopeRule {
 
     fn check(&self, board: &Board, file: &str) -> Vec<Diagnostic> {
         let domains = domains(board);
+        let currents = power_tree(board).currents;
         let mut out = Vec::new();
         for component in &board.components {
+            if component.dnp {
+                continue;
+            }
             let Some(part) = component.part.as_ref() else {
                 continue;
             };
-            if !Self::in_scope(part) || part.operating_conditions.is_none() {
+            let has_contact_rating = part
+                .provenance
+                .as_ref()
+                .and_then(|provenance| provenance.platform.as_ref())
+                .and_then(|platform| platform.contact_current_max_ma)
+                .is_some();
+            if !Self::in_scope(part) || (part.operating_conditions.is_none() && !has_contact_rating)
+            {
                 continue;
             }
-            let Some(what) = Self::overstressed(board, &domains, component, part) else {
+            let Some((what, estimated)) =
+                Self::overstressed(board, &domains, &currents, component, part)
+            else {
                 continue;
             };
-            let Some(conditions) = part.operating_conditions.as_ref() else {
-                continue;
-            };
+            let conditions = part.operating_conditions.as_ref();
             let declared = format!(
                 "{}–{}V, {}mA",
                 conditions
-                    .min_voltage_v
+                    .and_then(|conditions| conditions.min_voltage_v)
                     .map_or("?".to_string(), |v| format!("{v:.1}")),
                 conditions
-                    .max_voltage_v
+                    .and_then(|conditions| conditions.max_voltage_v)
                     .map_or("?".to_string(), |v| format!("{v:.1}")),
                 conditions
-                    .max_current_ma
+                    .and_then(|conditions| conditions.max_current_ma)
                     .map_or("?".to_string(), |ma| format!("{ma:.0}"))
             );
             let mut b = DiagnosticBuilder::new(
-                self.code(),
-                Severity::Error,
+                if estimated {
+                    "W-SYNTH-POWER-020"
+                } else {
+                    self.code()
+                },
+                if estimated {
+                    Severity::Warning
+                } else {
+                    Severity::Error
+                },
                 "part operated outside its declared operating envelope",
             )
             .location(Location::from_span(file.to_string(), component.source_span))
@@ -770,7 +888,14 @@ impl ErcRule for OperatingEnvelopeRule {
                  move the part to a rail inside its envelope or pick a part rated for it",
                 component.describe()
             ))
-            .explanation_url(format!("synth.docs/diagnostics/{}", self.code()));
+            .explanation_url(format!(
+                "synth.docs/diagnostics/{}",
+                if estimated {
+                    "W-SYNTH-POWER-020"
+                } else {
+                    self.code()
+                }
+            ));
             b = b.entity(synth_diagnostics::EntityRef::Component {
                 id: component.refdes.clone(),
             });
@@ -1039,8 +1164,8 @@ impl ErcRule for RegulatorInputRangeRule {
 // E-SYNTH-POWER-010 — load current above the regulator's maximum
 // -----------------------------------------------------------------------------
 
-/// Sums the declared `max_current_ma` of every load on a regulator's
-/// output rail and compares it with the regulator's own maximum.
+/// Compares each regulator output with the known demand across its complete
+/// downstream power tree, including child regulator loads and conversion loss.
 pub(crate) struct PowerBudgetRule {
     headroom_pct: f64,
 }
@@ -1052,6 +1177,109 @@ impl PowerBudgetRule {
             headroom_pct: config.power_budget_headroom_pct,
         }
     }
+}
+
+/// Rejects circular startup dependencies declared by typed power-good and
+/// enable pins. Timing and signal polarity still require electrical data.
+pub(crate) struct PowerSequenceRule;
+
+impl ErcRule for PowerSequenceRule {
+    fn code(&self) -> &'static str {
+        "E-SYNTH-POWER-019"
+    }
+
+    fn category(&self) -> ErcCategory {
+        ErcCategory::Power
+    }
+
+    fn check(&self, board: &Board, file: &str) -> Vec<Diagnostic> {
+        let mut graph: BTreeMap<ComponentId, BTreeSet<ComponentId>> = BTreeMap::new();
+        for net in &board.nets {
+            let mut power_good = BTreeSet::new();
+            let mut enables = BTreeSet::new();
+            for endpoint in &net.endpoints {
+                if board
+                    .component(endpoint.component)
+                    .is_none_or(|component| component.dnp)
+                {
+                    continue;
+                }
+                let Some(pin) = board.pin(endpoint.component, endpoint.pin) else {
+                    continue;
+                };
+                if pin.capabilities.contains(&PinCapability::PowerGood) {
+                    power_good.insert(endpoint.component);
+                }
+                if pin.capabilities.contains(&PinCapability::PowerEnable) {
+                    enables.insert(endpoint.component);
+                }
+            }
+            for source in &power_good {
+                graph
+                    .entry(*source)
+                    .or_default()
+                    .extend(enables.iter().copied());
+            }
+        }
+
+        let mut visited = BTreeSet::new();
+        let mut active = BTreeSet::new();
+        let mut path = Vec::new();
+        for node in graph.keys().copied() {
+            if let Some(cycle) = sequence_cycle(node, &graph, &mut visited, &mut active, &mut path)
+            {
+                let refs = cycle
+                    .iter()
+                    .filter_map(|id| board.component(*id).map(|c| c.refdes.as_str()))
+                    .collect::<Vec<_>>();
+                let Some(first) = cycle.first().and_then(|id| board.component(*id)) else {
+                    continue;
+                };
+                return vec![
+                    DiagnosticBuilder::new(
+                        self.code(),
+                        Severity::Error,
+                        "power-good and enable pins form a startup cycle",
+                    )
+                    .location(Location::from_span(file.to_string(), first.source_span))
+                    .expected("a directed acyclic power startup dependency")
+                    .found(refs.join(" -> "))
+                    .message("each regulator in the cycle waits for another rail that cannot become good until it is enabled")
+                    .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
+                    .build(),
+                ];
+            }
+        }
+        Vec::new()
+    }
+}
+
+fn sequence_cycle(
+    node: ComponentId,
+    graph: &BTreeMap<ComponentId, BTreeSet<ComponentId>>,
+    visited: &mut BTreeSet<ComponentId>,
+    active: &mut BTreeSet<ComponentId>,
+    path: &mut Vec<ComponentId>,
+) -> Option<Vec<ComponentId>> {
+    if active.contains(&node) {
+        let start = path.iter().position(|item| *item == node)?;
+        let mut cycle = path[start..].to_vec();
+        cycle.push(node);
+        return Some(cycle);
+    }
+    if !visited.insert(node) {
+        return None;
+    }
+    active.insert(node);
+    path.push(node);
+    for next in graph.get(&node).into_iter().flatten() {
+        if let Some(cycle) = sequence_cycle(*next, graph, visited, active, path) {
+            return Some(cycle);
+        }
+    }
+    path.pop();
+    active.remove(&node);
+    None
 }
 
 impl ErcRule for PowerBudgetRule {
@@ -1066,109 +1294,118 @@ impl ErcRule for PowerBudgetRule {
     #[allow(clippy::too_many_lines)]
     fn check(&self, board: &Board, file: &str) -> Vec<Diagnostic> {
         let mut out = Vec::new();
+        let tree = power_tree(board);
         for regulator in &board.components {
+            if regulator.dnp {
+                continue;
+            }
             let Some(part) = regulator.part.as_ref() else {
                 continue;
             };
-            if !part_supplies_a_rail(part) {
+            if !part.kind.eq_ignore_ascii_case("regulator") && !part_supplies_a_rail(part) {
                 continue;
             }
-            let Some(max_ma) = part
+            let max_ma = part
                 .operating_conditions
                 .as_ref()
-                .and_then(|c| c.max_current_ma)
-            else {
-                continue;
-            };
-            let Some(out_idx) = part
-                .pins
-                .iter()
-                .position(|p| p.electrical_type == ElectricalType::PowerOutput)
-            else {
-                continue;
-            };
-            let Some(rail) = pin_net(board, regulator.id, PinId(out_idx as u32)) else {
-                continue;
-            };
-            let Some(net) = board.net(rail) else {
-                continue;
-            };
-            // Sum declared draw over the *other* components on the rail.
-            let mut total_ma = 0.0_f64;
-            let mut counted: BTreeSet<ComponentId> = BTreeSet::new();
-            let mut loads: Vec<(String, f64)> = Vec::new();
-            for ep in &net.endpoints {
-                if ep.component == regulator.id || !counted.insert(ep.component) {
-                    continue;
-                }
-                let Some(load) = board.component(ep.component) else {
+                .and_then(|conditions| conditions.max_current_ma);
+            for rail in tree
+                .regulator_outputs
+                .get(&regulator.id)
+                .into_iter()
+                .flatten()
+            {
+                let Some(current) = tree.currents.get(rail) else {
                     continue;
                 };
-                let Some(load_part) = load.part.as_ref() else {
+                let total_ma = current.ma;
+                let Some(max_ma) = max_ma else {
+                    // A missing current rating is actionable only when the
+                    // topology confirms this part sources an output rail.
+                    let has_output_capability = part.pins.iter().any(|pin| {
+                        pin.electrical_type == ElectricalType::PowerOutput
+                            || pin.capabilities.contains(&PinCapability::SwitchNode)
+                    });
+                    if !part.kind.eq_ignore_ascii_case("regulator") || !has_output_capability {
+                        continue;
+                    }
+                    let Some(net) = board.net(*rail) else {
+                        continue;
+                    };
+                    let breakdown = current
+                        .draws
+                        .iter()
+                        .map(|(who, ma)| format!("{who} {ma:.0}mA"))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    out.push(
+                        DiagnosticBuilder::new(
+                            "W-SYNTH-POWER-021",
+                            Severity::Warning,
+                            "regulator current capability is unknown",
+                        )
+                        .location(Location::from_span(file.to_string(), regulator.source_span))
+                        .expected(format!(
+                            "a qualified current rating for {}",
+                            regulator.describe()
+                        ))
+                        .found(format!(
+                            "{total_ma:.0}mA known demand on `{}`: {breakdown}",
+                            net.name
+                        ))
+                        .message(format!(
+                            "the downstream power tree draws {total_ma:.0}mA from `{}`, but {} has no declared maximum current; this load is unverified",
+                            net.name,
+                            regulator.describe()
+                        ))
+                        .explanation_url("synth.docs/diagnostics/W-SYNTH-POWER-021")
+                        .entity(synth_diagnostics::EntityRef::Component {
+                            id: regulator.refdes.clone(),
+                        })
+                        .build(),
+                    );
                     continue;
                 };
-                if max_current_is_a_rating(load_part) {
+                let budget = max_ma * (1.0 - self.headroom_pct / 100.0);
+                if total_ma <= budget + 1e-6 {
                     continue;
                 }
-                // A connector's `max_current_ma` is the contact rating, not a
-                // draw the rail must supply. Counting it charged a 3 A header
-                // as a 3 A load on a 250 mA regulator.
-                if matches!(
-                    load_part.kind.as_str(),
-                    "connector" | "jack" | "test_point" | "mounting_hole" | "fiducial"
-                ) {
-                    continue;
-                }
-                let Some(draw) = load_part
-                    .operating_conditions
-                    .as_ref()
-                    .and_then(|c| c.max_current_ma)
-                else {
+                let Some(net) = board.net(*rail) else {
                     continue;
                 };
-                total_ma += draw;
-                loads.push((load.refdes.clone(), draw));
+                let breakdown = current
+                    .draws
+                    .iter()
+                    .map(|(who, ma)| format!("{who} {ma:.0}mA"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                let mut b = DiagnosticBuilder::new(
+                    self.code(),
+                    Severity::Error,
+                    "rail load exceeds the regulator's current limit",
+                )
+                .location(Location::from_span(file.to_string(), regulator.source_span))
+                .expected(format!(
+                    "the load on `{}` to stay at or below {max_ma:.0}mA ({}'s maximum)",
+                    net.name,
+                    regulator.describe()
+                ))
+                .found(format!(
+                    "{total_ma:.0}mA drawn on `{}` across the downstream power tree: {breakdown}",
+                    net.name
+                ))
+                .message(format!(
+                    "the downstream loads on `{}` require {total_ma:.0}mA against a {max_ma:.0}mA regulator; add \
+                     headroom, split the rail, or choose a higher-current regulator",
+                    net.name
+                ))
+                .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
+                .smt_constraint(format!("(assert (<= rail_current_ma {max_ma:.0}))"));
+                b = b.entity(synth_diagnostics::EntityRef::Component {
+                    id: regulator.refdes.clone(),
+                });
+                out.push(b.build());
             }
-            if loads.is_empty() {
-                continue;
-            }
-            let budget = max_ma * (1.0 - self.headroom_pct / 100.0);
-            if total_ma <= budget + 1e-6 {
-                continue;
-            }
-            loads.sort_by(|a, b| a.0.cmp(&b.0));
-            let breakdown: Vec<String> = loads
-                .iter()
-                .map(|(refdes, ma)| format!("{refdes} {ma:.0}mA"))
-                .collect();
-            let mut b = DiagnosticBuilder::new(
-                self.code(),
-                Severity::Error,
-                "rail load exceeds the regulator's current limit",
-            )
-            .location(Location::from_span(file.to_string(), regulator.source_span))
-            .expected(format!(
-                "the load on `{}` to stay at or below {max_ma:.0}mA ({}'s maximum)",
-                net.name,
-                regulator.describe()
-            ))
-            .found(format!(
-                "{total_ma:.0}mA drawn on `{}` by {} load(s): {}",
-                net.name,
-                loads.len(),
-                breakdown.join(", ")
-            ))
-            .message(format!(
-                "the loads on `{}` total {total_ma:.0}mA against a {max_ma:.0}mA regulator; add \
-                 headroom, split the rail, or choose a higher-current regulator",
-                net.name
-            ))
-            .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
-            .smt_constraint(format!("(assert (<= rail_current_ma {max_ma:.0}))"));
-            b = b.entity(synth_diagnostics::EntityRef::Component {
-                id: regulator.refdes.clone(),
-            });
-            out.push(b.build());
         }
         out
     }

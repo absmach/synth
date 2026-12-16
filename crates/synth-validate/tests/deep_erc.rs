@@ -5,6 +5,7 @@
 //! rules. Each test drives the real pipeline (parse → lower → run_erc)
 //! so registry data is exercised, not stubs.
 
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use synth_diagnostics::{Diagnostic, Severity};
@@ -517,6 +518,133 @@ fn power_budget_over_limit_is_an_error() {
     assert_eq!(hits.len(), 1);
     let found = hits[0].found.clone().unwrap_or_default();
     assert!(found.contains("1000mA"), "sums the loads: {found}");
+}
+
+#[test]
+fn power_budget_counts_demand_behind_a_downstream_regulator() {
+    // U1 appears to see only U2 on +5V. The 3.3V rail behind U2 draws
+    // 1.2A, so both U2 and the upstream 1A regulator are overloaded.
+    let src = r#"board "cascade" {
+      layers 4
+      component J1: connector "header_1x4"
+      component U1: regulator "ams1117_5v"
+      component U2: regulator "ams1117_3v3"
+      component U3: mcu "atmega328p"
+      component U4: mcu "atmega328p"
+      component U5: mcu "atmega328p"
+      component U6: mcu "atmega328p"
+      component U7: mcu "atmega328p"
+      component U8: mcu "atmega328p"
+      power "+5V" 5v
+      power "+3V3" 3.3v
+      connect J1.p1 -> U1.vin
+      connect J1.p2 -> U1.gnd
+      connect U1.vout -> U2.vin as "+5V"
+      connect J1.p2 -> U2.gnd
+      connect U2.vout -> U3.vcc as "+3V3"
+      connect U2.vout -> U4.vcc
+      connect U2.vout -> U5.vcc
+      connect U2.vout -> U6.vcc
+      connect U2.vout -> U7.vcc
+      connect U2.vout -> U8.vcc
+    }"#;
+    let diags = validate(src);
+    let hits = codes(&diags, "E-SYNTH-POWER-010");
+    assert_eq!(
+        hits.len(),
+        2,
+        "each overloaded rail should be reported: {hits:?}"
+    );
+    let findings = hits
+        .iter()
+        .map(|d| d.found.as_deref().unwrap_or_default())
+        .collect::<Vec<_>>();
+    assert!(
+        findings
+            .iter()
+            .any(|f| f.contains("+3V3") && f.contains("1200mA")),
+        "{findings:?}"
+    );
+    assert!(
+        findings
+            .iter()
+            .any(|f| f.contains("+5V") && f.contains("1200mA")),
+        "{findings:?}"
+    );
+}
+
+#[test]
+fn power_good_enable_dependencies_must_not_cycle() {
+    let cyclic = r#"board "sequence_cycle" {
+      layers 4
+      component U1: regulator "lmr33640"
+      component U2: regulator "lmr38010"
+      connect U1.pg -> U2.en
+      connect U2.pg -> U1.en
+    }"#;
+    let diags = validate(cyclic);
+    let cycles = codes(&diags, "E-SYNTH-POWER-019");
+    assert_eq!(cycles.len(), 1, "{diags:?}");
+    let found = cycles[0].found.as_deref().unwrap_or_default();
+    assert!(found.contains("U1") && found.contains("U2"), "{found}");
+
+    let optional_regulator = r#"board "sequence_optional" {
+      layers 4
+      component U1: regulator "lmr33640"
+      component U2: regulator "lmr38010" dnp
+      connect U1.pg -> U2.en
+      connect U2.pg -> U1.en
+    }"#;
+    assert!(
+        codes(&validate(optional_regulator), "E-SYNTH-POWER-019").is_empty(),
+        "a do-not-populate regulator must not participate in the active startup graph"
+    );
+
+    let ordered = r#"board "sequence_ordered" {
+      layers 4
+      component U1: regulator "lmr33640"
+      component U2: regulator "lmr38010"
+      connect U1.pg -> U2.en
+    }"#;
+    assert!(
+        codes(&validate(ordered), "E-SYNTH-POWER-019").is_empty(),
+        "an acyclic dependency is valid"
+    );
+}
+
+#[test]
+fn switching_regulator_budget_is_checked_on_the_rail_after_its_inductor() {
+    let mut components = String::new();
+    for index in 2..=17 {
+        writeln!(components, "component U{index}: mcu \"atmega328p\"")
+            .expect("writing to a String succeeds");
+        writeln!(components, "connect L1.p2 -> U{index}.vcc as \"+3V3\"")
+            .expect("writing to a String succeeds");
+    }
+    let src = format!(
+        r#"board "buck_budget" {{
+          layers 4
+          component J1: connector "header_1x4"
+          component U1: regulator "mp2307_buck"
+          component L1: inductor "l_1210_6r8uh"
+          power "+5V" 5v
+          power "+3V3" 3.3v
+          connect J1.p1 -> U1.in as "+5V"
+          connect J1.p2 -> U1.gnd
+          connect J1.p2 -> U1.ep
+          connect U1.sw -> L1.p1
+          connect L1.p2 -> U1.fb as "+3V3"
+          {components}
+        }}"#
+    );
+    let diags = validate(&src);
+    let hits = codes(&diags, "E-SYNTH-POWER-010");
+    assert_eq!(hits.len(), 1, "{diags:?}");
+    let found = hits[0].found.as_deref().unwrap_or_default();
+    assert!(
+        found.contains("+3V3") && found.contains("3200mA"),
+        "{found}"
+    );
 }
 
 #[test]
@@ -1850,6 +1978,110 @@ electrical_type = "passive"
 "#,
     ),
     ("dz_envelope.synth.toml", ENVELOPE_DIODE_TOML),
+    (
+        "load_envelope.synth.toml",
+        r#"
+id = "load_envelope"
+kind = "ic"
+kicad_symbol = "Device:U"
+kicad_footprint = "Package_TO_SOT_SMD:SOT-23"
+
+[operating_conditions]
+min_voltage_v = 4.5
+max_voltage_v = 5.5
+max_current_ma = 1500.0
+
+[[pins]]
+name = "vdd"
+number = "1"
+electrical_type = "power_input"
+
+[[pins]]
+name = "gnd"
+number = "2"
+electrical_type = "power_input"
+"#,
+    ),
+    (
+        "regulator_unrated.synth.toml",
+        r#"
+id = "regulator_unrated"
+kind = "regulator"
+kicad_symbol = "Regulator_Linear:AMS1117-3.3"
+kicad_footprint = "Package_TO_SOT_SMD:SOT-223-3_TabPin2"
+
+[operating_conditions]
+min_voltage_v = 4.5
+max_voltage_v = 12.0
+
+[[pins]]
+name = "vin"
+number = "3"
+electrical_type = "power_input"
+
+[[pins]]
+name = "gnd"
+number = "1"
+electrical_type = "power_input"
+
+[[pins]]
+name = "vout"
+number = "2"
+electrical_type = "power_output"
+"#,
+    ),
+    (
+        "offboard_gpu_fixture.synth.toml",
+        r#"
+id = "offboard_gpu_fixture"
+kind = "platform_device"
+description = "External PCIe accelerator powered by its own PSU feed"
+
+[operating_conditions]
+max_current_ma = 2500.0
+
+[[pins]]
+name = "vin"
+number = "1"
+electrical_type = "power_input"
+
+[[pins]]
+name = "ground"
+number = "2"
+electrical_type = "ground_reference"
+
+[provenance.platform]
+roles = ["off_board_device"]
+families = ["PCIe"]
+"#,
+    ),
+    (
+        "parallel_contact_connector.synth.toml",
+        r#"
+id = "parallel_contact_connector"
+kind = "connector"
+
+[[pins]]
+name = "v1"
+number = "1"
+electrical_type = "power_output"
+
+[[pins]]
+name = "v2"
+number = "2"
+electrical_type = "power_output"
+
+[[pins]]
+name = "gnd"
+number = "3"
+electrical_type = "ground_reference"
+
+[provenance.platform]
+roles = ["compute_module_socket"]
+families = ["test-power-connector"]
+contact_current_max_ma = 500.0
+"#,
+    ),
 ];
 
 fn validate_envelope(src: &str) -> Vec<Diagnostic> {
@@ -1971,6 +2203,245 @@ fn a_rail_budget_above_the_part_maximum_is_an_error() {
     assert!(
         found.contains("1500"),
         "the finding quotes the budget the rail carries: {found}"
+    );
+}
+
+#[test]
+fn a_coin_cell_holder_cannot_supply_a_fitted_processor_rail() {
+    let src = r#"board "coin_cell_processor" {
+      layers 2
+      power "VBAT" 3v
+      component J1: connector "coin_cell_keystone_1058"
+      component U1: mcu "atmega328p"
+      connect J1.plus -> U1.vcc as "VBAT"
+      connect J1.plus -> U1.avcc
+      connect J1.minus -> U1.gnd as "GND"
+      connect J1.minus -> U1.gnd_2
+    }"#;
+    let diags = validate(src);
+    let connector = codes(&diags, "W-SYNTH-POWER-020")
+        .into_iter()
+        .find(|diagnostic| {
+            diagnostic.entities.iter().any(
+                |entity| matches!(entity, synth_diagnostics::EntityRef::Component { id } if id == "J1"),
+            )
+        })
+        .expect("the estimated processor demand must warn against the holder's 10mA rating");
+    assert!(
+        connector
+            .found
+            .as_deref()
+            .is_some_and(|found| found.contains("200mA")),
+        "report the estimated fitted load against the holder rating: {connector:?}"
+    );
+}
+
+#[test]
+fn a_dnp_coin_cell_holder_does_not_create_a_rating_finding() {
+    let src = r#"board "optional_coin_cell" {
+      layers 2
+      power "VBAT" 3v
+      component J1: connector "coin_cell_keystone_1058" dnp
+      component U1: mcu "atmega328p"
+      connect J1.plus -> U1.vcc as "VBAT"
+      connect J1.plus -> U1.avcc
+      connect J1.minus -> U1.gnd as "GND"
+      connect J1.minus -> U1.gnd_2
+    }"#;
+    let diags = validate(src);
+    assert!(
+        codes(&diags, "E-SYNTH-POWER-012").is_empty()
+            && codes(&diags, "W-SYNTH-POWER-020").is_empty(),
+        "an unpopulated holder has no operating envelope to violate: {diags:?}"
+    );
+}
+
+#[test]
+fn ideal_diode_controller_is_not_a_regulator_current_source() {
+    let src = r#"board "ideal_diode" {
+      layers 2
+      power "VIN" 12v
+      component J1: connector "micro_usb_b"
+      component U1: regulator "lm74700_q1"
+      component U2: mcu "stm32f103c8"
+      connect J1.vbus -> U1.anode as "VIN"
+      connect U1.cathode -> U2.vdd
+      connect J1.gnd -> U1.gnd as "GND"
+      connect J1.gnd -> U2.vss
+    }"#;
+    let diags = validate(src);
+    assert!(
+        codes(&diags, "W-SYNTH-POWER-021").is_empty(),
+        "an ideal-diode controller has no regulator output-current rating to verify: {diags:?}"
+    );
+}
+
+#[test]
+fn multi_rail_tree_keeps_an_external_gpu_on_its_separate_psu_feed() {
+    let src = r#"board "multi_rail_host" {
+      layers 4
+      power "BOARD_IN" 12v
+      power "BOARD_3V3" 3.3v
+      power "GPU_PSU" 12v
+      component J1: connector "header_1x4"
+      component J2: connector "header_1x4"
+      component U1: regulator "mp2307_buck"
+      component L1: inductor "l_1210_6r8uh"
+      component U2: ic "load_envelope"
+      component GPU1: platform_device "offboard_gpu_fixture"
+      connect J1.p1 -> U1.in as "BOARD_IN"
+      connect U1.sw -> L1.p1
+      connect L1.p2 -> U2.vdd as "BOARD_3V3"
+      connect J1.p2 -> U1.gnd as "GND"
+      connect J1.p2 -> U2.gnd
+      connect J2.p1 -> GPU1.vin as "GPU_PSU"
+      connect J2.p2 -> GPU1.ground
+      connect J2.p2 -> J1.p2
+    }"#;
+    let mut registry = synth_registry::load_dir(&workspace_root().join("registry/parts"))
+        .expect("seed registry loads");
+    let fixtures = synth_registry::load_from_strs(ENVELOPE_REGISTRY)
+        .expect("reviewed power and external-device fixtures load");
+    for (_, part) in fixtures.iter() {
+        registry.insert(part.clone());
+    }
+    let filename = "multi_rail_host.synth".to_string();
+    let parse = synth_parser::parse(src, filename.clone());
+    let ast = parse.ast.as_ref().expect("golden design parses");
+    let lowered = synth_ir::lower(ast, &registry, &filename);
+    assert!(lowered.diagnostics.is_empty(), "{:?}", lowered.diagnostics);
+    let board = lowered.board.expect("golden design lowers");
+    let currents = synth_ir::current::rail_currents(&board);
+    let current_on = |name: &str| {
+        let net = board
+            .nets
+            .iter()
+            .find(|net| net.name == name)
+            .unwrap_or_else(|| panic!("missing {name} rail"));
+        currents
+            .get(&net.id)
+            .unwrap_or_else(|| {
+                panic!(
+                    "no current calculated for {name}: {currents:?}; nets: {:?}",
+                    board
+                        .nets
+                        .iter()
+                        .map(|net| (&net.name, &net.endpoints))
+                        .collect::<Vec<_>>()
+                )
+            })
+            .ma
+    };
+
+    let board_output_ma = current_on("BOARD_3V3");
+    let board_input_ma = current_on("BOARD_IN");
+    let gpu_input_ma = current_on("GPU_PSU");
+    assert!((board_output_ma - 1500.0).abs() < 1e-6, "{currents:?}");
+    let expected_board_input_ma = 1500.0 * 3.3 / (12.0 * synth_ir::current::SWITCHING_EFFICIENCY);
+    assert!(
+        (board_input_ma - expected_board_input_ma).abs() < 1e-6,
+        "conversion loss should be charged to the board input: {currents:?}"
+    );
+    assert!((gpu_input_ma - 2500.0).abs() < 1e-6, "{currents:?}");
+    assert!(
+        board_input_ma < 500.0,
+        "external GPU draw must not be added to the motherboard regulator input: {currents:?}"
+    );
+}
+
+#[test]
+fn connector_capacity_counts_only_power_contacts_tied_in_parallel() {
+    let src = r#"board "parallel_power_contacts" {
+      layers 2
+      power "V5" 5v
+      component J1: connector "parallel_contact_connector"
+      component U1: ic "load_envelope"
+      connect J1.v1 -> U1.vdd as "V5"
+      connect J1.v2 -> U1.vdd
+      connect J1.gnd -> U1.gnd as "GND"
+    }"#;
+    let diags = validate_envelope(src);
+    let finding = codes(&diags, "W-SYNTH-POWER-020")
+        .into_iter()
+        .find(|diagnostic| {
+            diagnostic.entities.iter().any(
+                |entity| matches!(entity, synth_diagnostics::EntityRef::Component { id } if id == "J1"),
+            )
+        })
+        .expect("estimated 1500mA demand exceeds two 500mA parallel contacts");
+    let found = finding.found.as_deref().unwrap_or_default();
+    assert!(
+        found.contains("1000mA") && found.contains("2 parallel contacts"),
+        "report the contact count and resulting capacity: {finding:?}"
+    );
+    assert_eq!(
+        finding.severity,
+        Severity::Warning,
+        "estimated demand is advisory"
+    );
+}
+
+#[test]
+fn connector_rating_is_checked_against_calculated_downstream_demand() {
+    let src = r#"board "t" {
+      layers 2
+      power "V5" 5v
+      component J1: connector "conn_envelope"
+      component U1: ic "load_envelope"
+      connect J1.p1 -> U1.vdd as "V5"
+      connect J1.p2 -> U1.gnd as "GND"
+    }"#;
+    let diags = validate_envelope(src);
+    let hits = codes(&diags, "W-SYNTH-POWER-020");
+    let connector = hits
+        .iter()
+        .find(|diagnostic| {
+            diagnostic.entities.iter().any(
+                |entity| matches!(entity, synth_diagnostics::EntityRef::Component { id } if id == "J1"),
+            )
+        })
+        .expect("the 1A connector must be judged against the 1.5A downstream load");
+    assert!(
+        connector
+            .found
+            .as_deref()
+            .is_some_and(|found| found.contains("1500mA")),
+        "report the calculated load, not just the connector's declared rating: {connector:?}"
+    );
+}
+
+#[test]
+fn known_demand_on_a_regulator_without_a_current_rating_is_unverified() {
+    let src = r#"board "t" {
+      layers 2
+      power "VIN" 5v
+      power "VOUT" 3v3
+      component J1: connector "conn_envelope"
+      component U1: regulator "regulator_unrated"
+      component U2: ic "load_envelope"
+      connect J1.p1 -> U1.vin as "VIN"
+      connect J1.p2 -> U1.gnd as "GND"
+      connect U1.vout -> U2.vdd as "VOUT"
+      connect U1.gnd -> U2.gnd
+    }"#;
+    let diags = validate_envelope(src);
+    let finding = codes(&diags, "W-SYNTH-POWER-021")
+        .into_iter()
+        .find(|diagnostic| diagnostic.severity == Severity::Warning)
+        .expect("unrated regulator must be unverified, not silently treated as safe");
+    assert!(
+        finding
+            .message
+            .as_deref()
+            .is_some_and(|message| message.contains("unverified")),
+        "finding should preserve uncertainty: {finding:?}"
+    );
+    assert!(
+        finding
+            .found
+            .as_deref()
+            .is_some_and(|found| found.contains("1500mA")),
+        "finding should include the known downstream demand: {finding:?}"
     );
 }
 

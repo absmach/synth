@@ -43,6 +43,7 @@ required = true
 name = "en"
 number = "2"
 electrical_type = "input"
+capabilities = ["power_enable"]
 required = true
 
 [[pins]]
@@ -70,6 +71,7 @@ required = true
 name = "pg"
 number = "6"
 electrical_type = "open_drain_low"
+capabilities = ["power_good"]
 
 [[pins]]
 name = "boot"

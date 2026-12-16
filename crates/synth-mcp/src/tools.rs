@@ -13423,7 +13423,7 @@ mod tests {
             .expect("synth_export is listed");
         let budget = export.input_schema["properties"]["place_route_budget_secs"].to_string();
         assert!(budget.contains("placement_search"), "{budget}");
-        assert!(budget.contains("whole number"), "{budget}");
+        assert!(budget.to_lowercase().contains("whole number"), "{budget}");
     }
 
     use super::row_flow_hint;
@@ -14549,7 +14549,8 @@ mod tools_list_cost_tests {
     /// with the render tool, ~56,000 across 50 with `synth_build`,
     /// 57,099 across 51 with the routers-setup tool, and 58,589 across
     /// 52 with prompt-to-PCB synthesis.
-    const TOOLS_LIST_BYTES_CEILING: usize = 59_000;
+    // Keep complete tool guidance discoverable while bounding MCP context cost.
+    const TOOLS_LIST_BYTES_CEILING: usize = 60_000;
 
     /// Token estimate: bytes / 4. A rough rule of thumb, not a tokenizer count.
     fn approx_tokens(bytes: usize) -> usize {

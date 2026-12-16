@@ -5,10 +5,13 @@
 
 ## What this means
 
-The declared maximum current draw of every load on a regulator's output
-rail, summed, exceeds the regulator's own maximum
-(`operating_conditions.max_current_ma`). The rail will sag or the
-regulator will enter thermal shutdown under worst-case load.
+The estimated known demand across a regulator's complete downstream power
+tree exceeds its declared current limit after configured headroom. The
+estimate follows series protection parts and child regulators, applies a
+nominal 85% efficiency to switching converters when both rail voltages are
+known, and reports only loads with declared current draws. An unrated output
+regulator with known demand is reported separately as
+[`W-SYNTH-POWER-021`](W-SYNTH-POWER-021.md).
 
 ## Minimal reproduction
 
@@ -19,7 +22,7 @@ board "x" {
   component U3: mcu "atmega328p"
   component U4: mcu "atmega328p"
   component U5: mcu "atmega328p"
-  component U6: mcu "atmega328p"          // 5 × 200mA = 1000mA > 800mA
+  component U6: mcu "atmega328p"          // Total downstream known demand: 1000mA
   connect U1.vout -> U2.vcc
   connect U1.vout -> U3.vcc
   connect U1.vout -> U4.vcc
@@ -30,6 +33,8 @@ board "x" {
 
 ## Suggested fix
 
-Split the rail across two regulators, choose a higher-current regulator,
-or reduce the load. Require engineering headroom with
+The estimate is deliberately a blocking check because it compares downstream
+load capability against the regulator's qualified maximum. Split the rail,
+choose a higher-current regulator, reduce the load, or provide better load
+data. Require engineering headroom with
 `power_budget_headroom_pct` (e.g. `20.0`) in `<design>.synth.erc.toml`.

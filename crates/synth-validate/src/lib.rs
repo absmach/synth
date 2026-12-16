@@ -406,6 +406,7 @@ fn all_rules(config: &ErcConfig) -> Vec<Box<dyn ErcRule>> {
         Box::new(deep_erc::RegulatorInputRangeRule),
         Box::new(deep_erc::ChipSupplyRangeRule),
         Box::new(deep_erc::PowerBudgetRule::new(config)),
+        Box::new(deep_erc::PowerSequenceRule),
         Box::new(deep_erc::OperatingEnvelopeRule),
         Box::new(deep_erc::FloatingCmosInputRule),
         Box::new(deep_erc::DanglingPassiveRule),
@@ -2591,6 +2592,13 @@ impl ErcRule for ProgrammingAccessRule {
         let mut out = Vec::new();
 
         for component in &board.components {
+            // Programming access is a provisioning obligation for parts that
+            // will be fitted. A DNI MCU has no on-board programming path to
+            // validate in this population; the named variant remains subject
+            // to the ordinary checks when that MCU is populated.
+            if component.dnp {
+                continue;
+            }
             let Some(part) = component.part.as_ref() else {
                 continue;
             };
