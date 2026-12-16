@@ -84,11 +84,11 @@ jobs:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc --workspace --no-deps --locked
 
+      - name: Install cargo-deny
+        run: cargo install cargo-deny --locked --version 0.22.2
+
       - name: Check dependencies
-        uses: EmbarkStudios/cargo-deny-action@v2
-        with:
-          command: check
-          arguments: --locked
+        run: cargo deny --locked check
 
   round-trip-gate:
     name: KiCad round-trip gate
