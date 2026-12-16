@@ -103,16 +103,12 @@ fn cost(problem: &Problem, (w, h): (f64, f64), weight: f64) -> (f64, f64) {
     let penalty = problem.layout_penalty(envelope) + problem.near_hard_penalty();
     // A support part past its reach costs as much board as a strip of its own
     // length: strong enough that the search keeps it close, never a rule.
-    let support =
-        SUPPORT_WEIGHT * problem.support_excess() + pull_weight() * problem.support_pull();
+    let support = SUPPORT_WEIGHT * problem.support_excess() + PULL_WEIGHT * problem.support_pull();
     let wire = problem.wire_weight
         * (0..problem.nets.len())
             .map(|n| problem.net_length(n))
             .sum::<f64>();
-    (
-        area_cost(w, h) + wire + problem.shape_cost() + support + weight * penalty,
-        penalty,
-    )
+    (area_cost(w, h) + wire + support + weight * penalty, penalty)
 }
 
 /// Square millimetres a support part's millimetre past its reach costs.
@@ -120,15 +116,7 @@ const SUPPORT_WEIGHT: f64 = 30.0;
 
 /// What a millimetre between a support part's pad and its pin costs, against
 /// a millimetre of wire (1.0) and a square millimetre of board.
-fn pull_weight() -> f64 {
-    static WEIGHT: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
-    *WEIGHT.get_or_init(|| {
-        std::env::var("SYNTH_EXP_PULL")
-            .ok()
-            .and_then(|v| v.parse::<f64>().ok())
-            .unwrap_or(2.0)
-    })
-}
+const PULL_WEIGHT: f64 = 2.0;
 
 /// A random change to `pair` (or a part's rotation); returns the part turned
 /// and the rotation it had, if one was, so the caller can turn it back.

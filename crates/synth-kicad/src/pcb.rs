@@ -2581,11 +2581,6 @@ fn stitch_via_size(board: &Board, class_name: Option<&str>) -> (f64, f64) {
         )
 }
 
-/// The via of the board's `Default` net class (diameter, drill) in mm.
-pub(crate) fn default_via_size_mm(board: &Board) -> (f64, f64) {
-    stitch_via_size(board, None)
-}
-
 fn build_ground_stitch_via(
     x_nm: i64,
     y_nm: i64,
