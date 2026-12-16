@@ -292,18 +292,19 @@ impl<'a> Work<'a> {
                 radius: v.size_nm as f64 / 2.0,
             });
         }
+        let copper = board.copper_layers();
         for fp in &board.footprints {
             for pad in &fp.pads {
-                let layers: Vec<String> = [
-                    "F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "B.Cu",
-                ]
-                .iter()
-                .filter(|l| pad.copper_on(l) || pad.hole().is_some())
-                .map(ToString::to_string)
-                .collect();
+                let layers = pad.hole().is_none().then(|| {
+                    copper
+                        .iter()
+                        .filter(|layer| pad.copper_on(layer))
+                        .cloned()
+                        .collect()
+                });
                 discs.push(Disc {
                     net: net_name(board, pad.net, pad.net_name.as_ref()),
-                    layer: Some(layers),
+                    layer: layers,
                     at: p(pad.at),
                     radius: pad.reach_nm(),
                 });
@@ -1162,6 +1163,28 @@ mod tests {
             "  (gr_line (start 0 0) (end 60 0) (layer \"Edge.Cuts\") (width 0.1))\n  (gr_line (start 60 0) (end 60 60) (layer \"Edge.Cuts\") (width 0.1))\n  (gr_line (start 60 60) (end 0 60) (layer \"Edge.Cuts\") (width 0.1))\n  (gr_line (start 0 60) (end 0 0) (layer \"Edge.Cuts\") (width 0.1))\n)\n",
         );
         text
+    }
+
+    #[test]
+    fn through_pad_blocks_tuning_on_the_deepest_inner_layer() {
+        use std::fmt::Write as _;
+        let mut inner = String::new();
+        for i in 1..=30 {
+            write!(inner, r#"({} "In{i}.Cu" signal)"#, 2 * i + 2).unwrap();
+        }
+        let text = format!(
+            r#"(kicad_pcb (version 20260206)
+            (layers (0 "F.Cu" signal) {inner} (2 "B.Cu" signal))
+            (net 1 "A") (net 2 "B")
+            (segment (start 5 10) (end 25 10) (width 0.15) (layer "In30.Cu") (net 1))
+            (footprint "T:P" (layer "F.Cu") (at 15 11)
+              (pad "1" thru_hole circle (at 0 0) (size 1 1) (drill 0.4) (layers "*.Cu") (net 2 "B"))))"#
+        );
+        let board = PcbBoard::parse(&text).unwrap();
+        let rules = TuneRules::default();
+        let work = Work::new(&board, &rules);
+        assert!(!work.clear(0, 8e6, 12e6, 2e6, 1.0));
+        assert!(work.clear(0, 8e6, 12e6, 2e6, -1.0));
     }
 
     fn lengths(text: &str, nets: &[&str]) -> Vec<f64> {

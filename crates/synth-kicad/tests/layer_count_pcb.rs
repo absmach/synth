@@ -43,7 +43,7 @@ fn copper_layers(text: &str) -> usize {
 
 #[test]
 fn a_supported_layer_count_is_written_unchanged() {
-    for layers in [2, 4, 6, 8] {
+    for layers in (2..=32).step_by(2) {
         let text = synth_kicad::build_pcb(
             &board(layers),
             &placement(),
@@ -61,7 +61,7 @@ fn a_supported_layer_count_is_written_unchanged() {
 
 #[test]
 fn a_layer_count_the_exporter_cannot_write_is_refused() {
-    for layers in [1, 3, 5, 7, 9, 10, 12, 33, 64] {
+    for layers in [1, 3, 5, 7, 9, 11, 31, 33, 34, 64] {
         let error = synth_kicad::build_pcb(
             &board(layers),
             &placement(),

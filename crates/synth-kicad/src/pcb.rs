@@ -151,7 +151,7 @@ pub fn build_pcb_with(
     outline: &[synth_layout::sidecar::SidecarPoint],
     auto_planes: bool,
 ) -> Result<Sexp, PcbBuildError> {
-    if !matches!(board.layers, 2 | 4 | 6 | 8) {
+    if !synth_geometry::valid_copper_count(board.layers) {
         return Err(PcbBuildError::UnsupportedLayers(board.layers));
     }
     let placements_by_id: HashMap<ComponentId, &ComponentPlacement> =
@@ -815,7 +815,7 @@ fn ground_plane_layers(layer_count: u32, hdi: bool) -> Vec<&'static str> {
         // above: In1/In4 are ground, and In2/In3/In5/In6 stay free for
         // signals. Any other 8-layer board floods every layer, as a 6-layer
         // one does.
-        8 => copper_layers(8),
+        8..=32 => copper_layers(layer_count),
         _ => vec!["F.Cu", "B.Cu"],
     }
 }
@@ -832,29 +832,18 @@ fn hdi_signal_inners(board: &Board) -> bool {
 /// Every copper layer, for rules that must apply to signal inner layers too
 /// (the mounting-hole keepout is the one that matters).
 fn copper_layers(layer_count: u32) -> Vec<&'static str> {
-    match layer_count {
-        4 => vec!["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"],
-        6 => vec!["F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "B.Cu"],
-        8 => vec![
-            "F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "B.Cu",
-        ],
-        _ => vec!["F.Cu", "B.Cu"],
-    }
+    let n = layer_count.clamp(2, 32) as usize;
+    (0..n).map(|i| Layer::from_index(i, n).name()).collect()
 }
 
 /// The inner layers a declared power plane floods: the layers ground gives up
 /// when a power plane is declared. Empty for a board with no inner layer.
 fn inner_plane_layers(layer_count: u32) -> Vec<&'static str> {
-    match layer_count {
-        // A declared power plane takes the inner layers; a board with no
-        // power plane keeps In2/In3 free for signal (see
-        // `ground_plane_layers`). A 6-layer board with three rails needs three
-        // distinct inner layers, so all four are offered here.
-        8 => vec!["In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu"],
-        6 => vec!["In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu"],
-        4 => vec!["In1.Cu", "In2.Cu"],
-        _ => Vec::new(),
-    }
+    Layer::INNER
+        .iter()
+        .take(layer_count.saturating_sub(2) as usize)
+        .map(|l| l.name())
+        .collect()
 }
 
 /// The copper each plane net floods: ground's layers, the supply layers, and
@@ -3124,7 +3113,7 @@ fn paper_for(placement: &Placement) -> &'static str {
     }
 }
 
-/// Canonical KiCad 10 layer stackup for 2-, 4-, 6- and 8-layer boards with
+/// Canonical KiCad 10 stackup for even counts from 2 through 32 with
 /// strictly unique layer IDs.
 fn build_layers(layer_count: u32, power_layers: &[&str]) -> Sexp {
     let mut layers = vec![layer(0, "F.Cu", "signal", None)];
@@ -3143,25 +3132,35 @@ fn build_layers(layer_count: u32, power_layers: &[&str]) -> Sexp {
     }
     let bottom = if layer_count == 2 { 31 } else { 2 };
     layers.push(layer(bottom, "B.Cu", "signal", None));
+    // Preserve shallow project bytes. For deeper stacks legacy technical
+    // IDs starting at 32 would collide with In15.Cu and later layers.
+    let technical = |legacy: i32, modern: i32, name, alias| {
+        layer(
+            if layer_count > 8 { modern } else { legacy },
+            name,
+            "user",
+            alias,
+        )
+    };
     layers.extend(vec![
-        layer(32, "B.Adhes", "user", Some("B.Adhesive")),
-        layer(33, "F.Adhes", "user", Some("F.Adhesive")),
-        layer(34, "B.Paste", "user", None),
-        layer(35, "F.Paste", "user", None),
-        layer(36, "B.SilkS", "user", Some("B.Silkscreen")),
-        layer(37, "F.SilkS", "user", Some("F.Silkscreen")),
-        layer(38, "B.Mask", "user", None),
-        layer(39, "F.Mask", "user", None),
-        layer(40, "Dwgs.User", "user", Some("User.Drawings")),
-        layer(41, "Cmts.User", "user", Some("User.Comments")),
-        layer(42, "Eco1.User", "user", Some("User.Eco1")),
-        layer(43, "Eco2.User", "user", Some("User.Eco2")),
-        layer(44, "Edge.Cuts", "user", None),
-        layer(45, "Margin", "user", None),
-        layer(46, "B.CrtYd", "user", Some("B.Courtyard")),
-        layer(47, "F.CrtYd", "user", Some("F.Courtyard")),
-        layer(48, "B.Fab", "user", None),
-        layer(49, "F.Fab", "user", None),
+        technical(32, 11, "B.Adhes", Some("B.Adhesive")),
+        technical(33, 9, "F.Adhes", Some("F.Adhesive")),
+        technical(34, 15, "B.Paste", None),
+        technical(35, 13, "F.Paste", None),
+        technical(36, 7, "B.SilkS", Some("B.Silkscreen")),
+        technical(37, 5, "F.SilkS", Some("F.Silkscreen")),
+        technical(38, 3, "B.Mask", None),
+        technical(39, 1, "F.Mask", None),
+        technical(40, 17, "Dwgs.User", Some("User.Drawings")),
+        technical(41, 19, "Cmts.User", Some("User.Comments")),
+        technical(42, 21, "Eco1.User", Some("User.Eco1")),
+        technical(43, 23, "Eco2.User", Some("User.Eco2")),
+        technical(44, 25, "Edge.Cuts", None),
+        technical(45, 27, "Margin", None),
+        technical(46, 31, "B.CrtYd", Some("B.Courtyard")),
+        technical(47, 29, "F.CrtYd", Some("F.Courtyard")),
+        technical(48, 35, "B.Fab", None),
+        technical(49, 33, "F.Fab", None),
     ]);
     Sexp::list("layers", layers)
 }
@@ -6269,7 +6268,7 @@ mod tests {
 
     #[test]
     fn canonical_layers_have_unique_ids_and_names() {
-        for layer_count in [2, 4, 6, 8] {
+        for layer_count in (2..=32).step_by(2) {
             let layers_sexp = build_layers(layer_count, &[]);
             let mut ids = std::collections::HashSet::new();
             let mut names = std::collections::HashSet::new();
@@ -6319,8 +6318,8 @@ mod tests {
                 );
                 assert_eq!(
                     names.contains("In5.Cu") && names.contains("In6.Cu"),
-                    layer_count == 8,
-                    "In5/In6 belong to the 8-layer stack only"
+                    layer_count >= 8,
+                    "In5/In6 require at least eight copper layers"
                 );
             }
             // Every copper layer the helpers name is in the table.
