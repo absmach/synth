@@ -85,6 +85,13 @@ fn policy(request: &RouteRequest, planes: &[String]) -> Result<Value, RouterFail
         ))
         .with_remediation("select a router that supports the requested package escape method"));
     }
+    // Tau reports one pair skew and one A/B orientation set, so a second
+    // reversible pair could never be verified after a complete route.
+    if rules.planar_usb.len() > 1 {
+        return Err(unsupported(
+            "Tau verifies one reversible USB pair; this board declares more",
+        ));
+    }
     let mut rules = rules.clone();
     let mut seen = std::collections::BTreeSet::new();
     for pin in &request.net_layers {

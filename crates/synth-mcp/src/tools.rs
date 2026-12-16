@@ -2393,7 +2393,11 @@ fn execute_routers_setup(args: &Value) -> Result<Value, String> {
     Ok(serde_json::json!({
         "setup": report,
         "engines": capabilities,
-        "all_available": capabilities.iter().all(|c| c.available),
+        // Tau is experimental and never provisioned, so it is not counted.
+        "all_available": capabilities
+            .iter()
+            .filter(|c| synth_router::RouterEngine::portfolio().contains(&c.engine))
+            .all(|c| c.available),
     }))
 }
 
@@ -7066,8 +7070,16 @@ fn build_attempts(
         "explicit": preferred.is_some(),
     });
 
+    // Experimental engines (Tau) join the fallback only when named.
+    let portfolio = synth_router::RouterEngine::portfolio();
+    let eligible = |engine: synth_router::RouterEngine| {
+        portfolio.contains(&engine) || preferred.as_deref() == Some(engine.as_str())
+    };
     let probe_available = |request: &synth_router::RouteRequest| -> (Vec<String>, Vec<Value>) {
-        let capabilities = synth_router::capability::discover_all(request);
+        let capabilities: Vec<_> = synth_router::capability::discover_all(request)
+            .into_iter()
+            .filter(|c| eligible(c.engine))
+            .collect();
         let available = capabilities
             .iter()
             .filter(|c| c.available)
