@@ -2008,3 +2008,149 @@ fn incomplete_export_stops_repairs_before_touching_candidate() {
     assert_board(&request.candidate_path(), PARTIAL_BOARD);
     assert_board(&request.board_path, PARTIAL_BOARD);
 }
+
+fn tau_request(scratch: &Scratch, bin: PathBuf) -> Option<RouteRequest> {
+    make_executable(&bin);
+    let mut request = request_for_engine(
+        scratch,
+        RouterEngine::Tau,
+        ToolPaths {
+            tau_bin: Some(bin),
+            ..ToolPaths::default()
+        },
+    );
+    // Tau probes KiCad's 10.0 CLI before attempting a project.
+    if !synth_router::discover(&request).available {
+        return None;
+    }
+    request.routing_rules = Some(
+        serde_json::from_value(serde_json::json!({
+            "schema":"synth.routing-rules.v1","layers":2,"return_metric":"per_axis",
+            "dielectric_nm":1_530_000,"medium_nm":6_000_000,"via_clearance_nm":200_000,
+            "nets":{"GND":{"id":1,"role":"ground"},"SIG":{"id":2,"role":"signal"}}
+        }))
+        .unwrap(),
+    );
+    Some(request)
+}
+
+#[test]
+fn tau_success_claim_cannot_promote_an_open_board() {
+    let scratch = Scratch::new("tau_open");
+    let bin = scratch.write(
+        "bin/tau",
+        r#"#!/bin/sh
+set -eu
+if [ "$1" = --version ]; then echo "tau 0.1-stub"; exit 0; fi
+mkdir "$6"
+cp "$2" "$6/"
+echo '{"status":"complete_verified","scope_complete":true,"saved":true,"verification":{"opens":0},"reopened":{"opens":0},"synth_returns":{"code":"W-SYNTH-DRC-016","warnings":[]}}'
+"#,
+    );
+    let Some(request) = tau_request(&scratch, bin) else {
+        return;
+    };
+    let report = synth_router::route(&request);
+    assert_eq!(report.state, RouteState::ValidationFailed);
+    assert_eq!(report.statistics.open_nets, 1);
+    assert!(!report.is_fabrication_ready());
+    assert_board(&request.board_path, PARTIAL_BOARD);
+}
+
+/// An engine that actually started must stop on the calling thread's token.
+/// The marker keeps cancellation out of the discovery/version probes.
+#[test]
+fn tau_cancellation_keeps_the_baseline_and_discards_stale_output() {
+    use synth_router::process::{CancelToken, set_ambient_cancel};
+    let scratch = Scratch::new("tau_cancel");
+    let bin = scratch.write(
+        "bin/tau",
+        r#"#!/bin/sh
+if [ "$1" = --version ]; then echo "tau 0.1-stub"; exit 0; fi
+touch "$2.started"
+sleep 30
+"#,
+    );
+    let Some(mut request) = tau_request(&scratch, bin) else {
+        return;
+    };
+    request.limits.wall_clock = std::time::Duration::from_secs(8);
+    let stale = scratch.write("demo.tau.work/routed/demo.synth.kicad_pcb", ROUTED_BOARD);
+    let started = scratch.file("demo.synth.kicad_pcb.started");
+    let token = CancelToken::new();
+    set_ambient_cancel(Some(token.clone()));
+    let watcher = std::thread::spawn(move || {
+        // The second capability probe can take up to 30 seconds on a busy runner.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(35);
+        while std::time::Instant::now() < deadline {
+            if started.is_file() {
+                token.cancel();
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        panic!("Tau never started");
+    });
+    let report = synth_router::route(&request);
+    set_ambient_cancel(None);
+    watcher.join().unwrap();
+    assert_eq!(
+        report.failure_reason(),
+        Some(synth_router::RouterFailureReason::Cancelled)
+    );
+    assert_eq!(
+        std::fs::read_to_string(&request.board_path).unwrap(),
+        PARTIAL_BOARD
+    );
+    assert!(!stale.exists());
+    assert!(!request.candidate_path().exists());
+}
+
+#[test]
+fn tau_retries_only_an_unsaved_open_or_refill_cut_with_remaining_passes() {
+    for (mode, passes, attempts) in [
+        ("open", 17, 2),
+        ("cut", 40, 2),
+        ("spent", 16, 1),
+        ("unexpected_output", 40, 1),
+        ("invalid", 40, 1),
+        ("malformed", 40, 1),
+    ] {
+        let scratch = Scratch::new(&format!("tau_retry_{mode}"));
+        let bin = scratch.write(
+            "bin/tau",
+            r#"#!/bin/sh
+set -eu
+if [ "$1" = --version ]; then echo "tau 0.1-stub"; exit 0; fi
+echo "$8 ${11}" >> "$2.attempts"
+case "$(cat "$2.mode")" in
+    unexpected_output) mkdir "$6" ;;
+    invalid) echo '{"exit":4,"error":"source project changed during routing"}' >&2; exit 4 ;;
+    malformed) echo '{}'; exit 0 ;;
+    cut) echo '{"exit":4,"error":"refill disconnected existing terminals on GND"}' >&2; exit 4 ;;
+esac
+echo '{"status":"partial_legal","saved":false,"scope_complete":false,"verification":{"opens":1}}'
+exit 3
+"#,
+        );
+        let Some(mut req) = tau_request(&scratch, bin) else {
+            return;
+        };
+        req.limits.max_passes = passes;
+        scratch.write("demo.synth.kicad_pcb.mode", mode);
+        let report = synth_router::route(&req);
+        let log = std::fs::read_to_string(scratch.file("demo.synth.kicad_pcb.attempts")).unwrap();
+        let mut expected = "235000 16\n".to_string();
+        if attempts == 2 {
+            use std::fmt::Write as _;
+            writeln!(expected, "228000 {}", (passes - 16).min(16)).unwrap();
+        }
+        assert_eq!(log, expected, "{mode}");
+        assert_ne!(report.state, RouteState::Routed);
+        assert!(!req.candidate_path().exists());
+        assert_eq!(
+            std::fs::read_to_string(&req.board_path).unwrap(),
+            PARTIAL_BOARD
+        );
+    }
+}

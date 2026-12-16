@@ -276,6 +276,7 @@ fn default_remediation(engine: RouterEngine, reason: RouterFailureReason) -> Str
                  pcbnew plus numpy, scipy, shapely and Pillow"
                     .to_string()
             }
+            RouterEngine::Tau => "install Tau and kicad-cli on PATH, or select the Tau binary with --tau-binary or SYNTH_TAU_BIN".to_string(),
             RouterEngine::PcbRouter => {
                 "install pcb-router (scripts/setup-routing-engines.sh installs the pinned \
                  venv) and pass --pcb-router-binary, or set SYNTH_PCB_ROUTER_BIN"
@@ -297,6 +298,9 @@ fn default_remediation(engine: RouterEngine, reason: RouterFailureReason) -> Str
         }
         RouterFailureReason::JavaMissing => {
             "install a Java runtime (17+) or pass --freerouting-java".to_string()
+        }
+        RouterFailureReason::Unsupported if engine == RouterEngine::Tau => {
+            "check the reported Tau limitation against the compiled rules and KiCad stack, or select a router that supports the required features".to_string()
         }
         RouterFailureReason::Unsupported => {
             "route this board with KiCadRoutingTools, which honours netclass layer pins, or              remove the `layers` constraint from the class"

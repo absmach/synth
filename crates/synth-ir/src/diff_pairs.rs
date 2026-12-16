@@ -25,6 +25,60 @@ use synth_registry::{ElectricalType, PinCapability};
 
 use crate::board::{Board, ComponentId, NetId, PinId};
 
+/// Physical pad numbers for one polarity of a reversible USB connector,
+/// a protection diode and the receiving device. Resolve by the registry
+/// roles, never by net spelling, endpoint order or board coordinates.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct UsbLeg {
+    pub net: String,
+    pub connector: String,
+    pub primary: String,
+    pub alternate: String,
+    pub tap: (String, String),
+    pub sink: (String, String),
+}
+
+impl UsbLeg {
+    #[must_use]
+    pub fn resolve(board: &Board, net: &crate::Net, positive: bool) -> Option<Self> {
+        if net.endpoints.len() != 4 {
+            return None;
+        }
+        let (cap, primary, alternate) = if positive {
+            (PinCapability::UsbDp, "A6", "B6")
+        } else {
+            (PinCapability::UsbDn, "A7", "B7")
+        };
+        let (mut front, mut back, mut tap, mut sink) = (None, None, None, None);
+        for endpoint in &net.endpoints {
+            let component = board.component(endpoint.component)?;
+            let pin = board.pin(endpoint.component, endpoint.pin)?;
+            let number = &pin.number.0;
+            let pad = || (component.refdes.clone(), number.clone());
+            match component.kind.as_str() {
+                "diode" => tap = Some(pad()),
+                _ if !pin.capabilities.contains(&cap) => return None,
+                "connector" if number == primary => front = Some(&component.refdes),
+                "connector" if number == alternate => back = Some(&component.refdes),
+                "ic" | "mcu" => sink = Some(pad()),
+                _ => return None,
+            }
+        }
+        let connector = front?;
+        if connector != back? {
+            return None;
+        }
+        Some(Self {
+            net: net.name.clone(),
+            connector: connector.clone(),
+            primary: primary.into(),
+            alternate: alternate.into(),
+            tap: tap?,
+            sink: sink?,
+        })
+    }
+}
+
 /// The two nets of a differential pair, and the pins they leave from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ResolvedPair {
@@ -408,6 +462,32 @@ mod tests {
                 ],
             ),
         )
+    }
+
+    #[test]
+    fn reversible_usb_uses_physical_pins_and_requires_the_receiver_role() {
+        let mut j = usb_connector();
+        let pins = &mut j.part.as_mut().unwrap().pins;
+        pins[1].number.0 = "A6".into();
+        let mut alt = pins[1].clone();
+        alt.number.0 = "B6".into();
+        pins.push(alt);
+        let mut receiver = mcu_with_usb();
+        receiver.part.as_mut().unwrap().pins[1].number.0 = "18".into();
+        let mut pad = passive_pin("io");
+        pad.number.0 = "2".into();
+        let diode = component(2, "D7", part("diode", vec![pad]));
+        let mut board = test_support::board(
+            vec![j, receiver, diode],
+            vec![net(0, "custom_data", &[(1, 1), (0, 4), (2, 0), (0, 1)])],
+            vec![],
+        );
+        let leg = UsbLeg::resolve(&board, &board.nets[0], true).unwrap();
+        assert_eq!(leg.tap, ("D7".into(), "2".into()));
+        assert_eq!(leg.sink, ("U1".into(), "18".into()));
+        assert!(UsbLeg::resolve(&board, &board.nets[0], false).is_none());
+        board.components[1].kind = "resistor".into();
+        assert!(UsbLeg::resolve(&board, &board.nets[0], true).is_none());
     }
 
     fn usb_board() -> Board {

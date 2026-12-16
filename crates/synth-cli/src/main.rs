@@ -164,6 +164,13 @@ enum Command {
         pretty: bool,
     },
 
+    /// Compile net widths and return-via rules to JSON for an external router.
+    RoutingRules {
+        input: PathBuf,
+        #[arg(long, value_name = "DIR")]
+        registry: Option<PathBuf>,
+    },
+
     /// Read a routed `.kicad_pcb` and print its copper as the circuit it
     /// adds, as JSON: a node for each pad, each track and via as its
     /// resistance and inductance, each piece of a pour as one node, and the
@@ -270,8 +277,8 @@ enum Command {
         /// External router that generates the copper. `fastroute`
         /// (default) is a single managed binary; `kicad-routing-tools` needs an installed checkout; `freerouting` uses the
         /// managed JAR, `fastroute` and `oxitrace` the managed Java-free
-        /// binaries, and `trouting`/`pcb-router` installed checkouts. A missing engine
-        /// is a capability error, never a silent fallback. See
+        /// binaries, `tau` a local CLI, and `trouting`/`pcb-router` installed checkouts.
+        /// A missing engine is a capability error. See
         /// docs/autorouters.md.
         #[arg(long, value_enum)]
         router: Option<ExternalRouter>,
@@ -290,6 +297,9 @@ enum Command {
         /// SYNTH_OXITRACE_BIN or `oxt` on PATH.
         #[arg(long, value_name = "BIN")]
         oxitrace_binary: Option<PathBuf>,
+        /// Tau CLI. Defaults to SYNTH_TAU_BIN or `tau` on PATH.
+        #[arg(long, value_name = "BIN")]
+        tau_binary: Option<PathBuf>,
         /// Trouting checkout, required with `--router trouting`. Defaults to
         /// SYNTH_TROUTING_REPO or the setup script's install location.
         #[arg(long, value_name = "DIR")]
@@ -341,7 +351,7 @@ enum Command {
         /// `review_required`, never fabrication-ready.
         #[arg(long)]
         krt_fast: bool,
-        /// Try every installed engine and keep the best attempt, judged by
+        /// Try every eligible installed engine and keep the best attempt, judged by
         /// the independent checks rather than by either engine's own report.
         #[arg(long)]
         best_of: bool,
@@ -490,7 +500,7 @@ enum Command {
 
         /// External router to use. `fastroute` (default) is a single
         /// managed binary; `kicad-routing-tools` requires
-        /// an installed checkout; `freerouting`, `oxitrace` and
+        /// an installed checkout; `freerouting`, `oxitrace`, `tau`,
         /// `trouting` and `pcb-router` are the alternatives. With `--placement`
         /// and no `--router`, FastRoute routes the board, and FreeRouting only
         /// when FastRoute does not finish it. See docs/autorouters.md.
@@ -511,6 +521,9 @@ enum Command {
         /// SYNTH_OXITRACE_BIN or `oxt` on PATH.
         #[arg(long, value_name = "BIN")]
         oxitrace_binary: Option<PathBuf>,
+        /// Tau CLI. Defaults to SYNTH_TAU_BIN or `tau` on PATH.
+        #[arg(long, value_name = "BIN")]
+        tau_binary: Option<PathBuf>,
         /// Trouting checkout, required with `--router trouting`. Defaults to
         /// SYNTH_TROUTING_REPO or the setup script's install location.
         #[arg(long, value_name = "DIR")]
@@ -565,7 +578,7 @@ enum Command {
         /// Wall-clock budget for the whole external run, in seconds.
         #[arg(long, value_name = "SECS")]
         router_timeout: Option<u64>,
-        /// Try every installed engine and keep the best attempt, judged by
+        /// Try every eligible installed engine and keep the best attempt, judged by
         /// the independent checks rather than by either engine's own report.
         #[arg(long)]
         best_of: bool,
@@ -623,7 +636,7 @@ enum Command {
 
         /// External router to use. `fastroute` (default) is a single
         /// managed binary; `kicad-routing-tools` requires
-        /// an installed checkout; `freerouting`, `oxitrace` and
+        /// an installed checkout; `freerouting`, `oxitrace`, `tau`,
         /// `trouting` and `pcb-router` are the alternatives. See docs/autorouters.md.
         #[arg(long, value_enum)]
         router: Option<ExternalRouter>,
@@ -642,6 +655,9 @@ enum Command {
         /// SYNTH_OXITRACE_BIN or `oxt` on PATH.
         #[arg(long, value_name = "BIN")]
         oxitrace_binary: Option<PathBuf>,
+        /// Tau CLI. Defaults to SYNTH_TAU_BIN or `tau` on PATH.
+        #[arg(long, value_name = "BIN")]
+        tau_binary: Option<PathBuf>,
         /// Trouting checkout, required with `--router trouting`. Defaults to
         /// SYNTH_TROUTING_REPO or the setup script's install location.
         #[arg(long, value_name = "DIR")]
@@ -1365,6 +1381,7 @@ enum ExternalRouter {
     Oxitrace,
     Trouting,
     PcbRouter,
+    Tau,
 }
 
 impl From<ExternalRouter> for synth_router::RouterEngine {
@@ -1376,6 +1393,7 @@ impl From<ExternalRouter> for synth_router::RouterEngine {
             ExternalRouter::Oxitrace => Self::Oxitrace,
             ExternalRouter::Trouting => Self::Trouting,
             ExternalRouter::PcbRouter => Self::PcbRouter,
+            ExternalRouter::Tau => Self::Tau,
         }
     }
 }
@@ -1407,7 +1425,7 @@ fn validate_stdout_passed(stdout: &[u8]) -> bool {
 enum Engines {
     /// The engine named, or the default one.
     One,
-    /// Every installed engine; the best attempt wins (`--best-of`).
+    /// Every eligible installed engine; the best attempt wins (`--best-of`).
     BestOf,
     /// These in order; the first that routes the board wins, and the engines
     /// after it do not run.
@@ -1415,7 +1433,7 @@ enum Engines {
 }
 
 impl Engines {
-    /// `synth route`'s choice: `--best-of` runs every engine, a named
+    /// `synth route`'s choice: `--best-of` runs the portfolio, a named
     /// `--router` runs alone, and a layout author's placement with neither is
     /// routed by [`synth_router::PLACEMENT_ENGINES`].
     fn for_route(router: Option<ExternalRouter>, best_of: bool, placement: bool) -> Self {
@@ -1447,6 +1465,7 @@ fn recommended_external(board: &synth_ir::Board) -> (ExternalRouter, &'static st
         synth_router::RouterEngine::Oxitrace => ExternalRouter::Oxitrace,
         synth_router::RouterEngine::Trouting => ExternalRouter::Trouting,
         synth_router::RouterEngine::PcbRouter => ExternalRouter::PcbRouter,
+        synth_router::RouterEngine::Tau => ExternalRouter::Tau,
         // recommended_for_board never returns these two.
         synth_router::RouterEngine::Internal | synth_router::RouterEngine::Imported => {
             ExternalRouter::Fastroute
@@ -1470,11 +1489,12 @@ fn pinned_engine(selected: ExternalRouter) -> ExternalRouter {
         Some(synth_router::RouterEngine::Oxitrace) => ExternalRouter::Oxitrace,
         Some(synth_router::RouterEngine::Trouting) => ExternalRouter::Trouting,
         Some(synth_router::RouterEngine::PcbRouter) => ExternalRouter::PcbRouter,
+        Some(synth_router::RouterEngine::Tau) => ExternalRouter::Tau,
         Some(synth_router::RouterEngine::Internal | synth_router::RouterEngine::Imported)
         | None => {
             warn!(
                 "SYNTH_QUALIFY_ROUTER={value} names no external router (kicad-routing-tools, \
-                 freerouting, fastroute, oxitrace, trouting or pcb-router); the pin is ignored"
+                 freerouting, fastroute, oxitrace, trouting, tau or pcb-router); the pin is ignored"
             );
             selected
         }
@@ -1620,6 +1640,9 @@ fn main() -> ExitCode {
             registry,
             pretty,
         } => dump_ir(&input, registry.as_deref(), pretty),
+        Command::RoutingRules { input, registry } => {
+            dump_routing_rules(&input, registry.as_deref())
+        }
         Command::Copper { board, pretty } => copper(&board, pretty),
         Command::ExportKicad {
             input,
@@ -1649,6 +1672,7 @@ fn main() -> ExitCode {
             freerouting_java,
             fastroute_binary,
             oxitrace_binary,
+            tau_binary,
             trouting_repo,
             trouting_python,
             pcb_router_binary,
@@ -1697,6 +1721,7 @@ fn main() -> ExitCode {
             freerouting_java.as_deref(),
             fastroute_binary.as_deref(),
             oxitrace_binary.as_deref(),
+            tau_binary.as_deref(),
             trouting_repo.as_deref(),
             trouting_python.as_deref(),
             pcb_router_binary.as_deref(),
@@ -1770,6 +1795,7 @@ fn main() -> ExitCode {
             freerouting_java,
             fastroute_binary,
             oxitrace_binary,
+            tau_binary,
             trouting_repo,
             trouting_python,
             pcb_router_binary,
@@ -1800,6 +1826,7 @@ fn main() -> ExitCode {
                     freerouting_java.as_deref(),
                     fastroute_binary.as_deref(),
                     oxitrace_binary.as_deref(),
+                    tau_binary.as_deref(),
                     trouting_repo.as_deref(),
                     trouting_python.as_deref(),
                     pcb_router_binary.as_deref(),
@@ -1836,6 +1863,7 @@ fn main() -> ExitCode {
             freerouting_java,
             fastroute_binary,
             oxitrace_binary,
+            tau_binary,
             trouting_repo,
             trouting_python,
             pcb_router_binary,
@@ -1862,6 +1890,7 @@ fn main() -> ExitCode {
                 freerouting_java.as_deref(),
                 fastroute_binary.as_deref(),
                 oxitrace_binary.as_deref(),
+                tau_binary.as_deref(),
                 trouting_repo.as_deref(),
                 trouting_python.as_deref(),
                 pcb_router_binary.as_deref(),
@@ -6193,6 +6222,14 @@ fn lower_design(input: &Path, registry_dir: Option<&Path>) -> anyhow::Result<syn
     Ok(board)
 }
 
+fn dump_routing_rules(input: &Path, registry_dir: Option<&Path>) -> anyhow::Result<u8> {
+    let board = lower_design(input, registry_dir)?;
+    let mut out = std::io::stdout().lock();
+    serde_json::to_writer_pretty(&mut out, &synth_router::RoutingRules::for_board(&board))?;
+    writeln!(&mut out)?;
+    Ok(EXIT_SUCCESS)
+}
+
 /// Export a lowered design to KiCad in a scratch folder, either where
 /// Synth's placer puts the parts or, with `positions`, exactly there.
 ///
@@ -6437,6 +6474,13 @@ fn route_design(
         }
     };
     let board = &lowered;
+    let missing = synth_layout::kicad_footprint_loader::parts_without_real_footprint(board);
+    if !missing.is_empty() {
+        warn!(
+            "routing with synthesized pads for {}. This check covers preview geometry only. Install the matching KiCad footprints before fabrication.",
+            missing.join(", ")
+        );
+    }
 
     // No named router: the design selects (FastRoute by default,
     // KiCadRoutingTools for via-in-pad/escape designs). A placement
@@ -7020,6 +7064,7 @@ fn export_kicad(
     freerouting_java: Option<&Path>,
     fastroute_binary: Option<&Path>,
     oxitrace_binary: Option<&Path>,
+    tau_binary: Option<&Path>,
     trouting_repo: Option<&Path>,
     trouting_python: Option<&Path>,
     pcb_router_binary: Option<&Path>,
@@ -7272,6 +7317,7 @@ fn export_kicad(
         freerouting_java,
         fastroute_binary,
         oxitrace_binary,
+        tau_binary,
         trouting_repo,
         trouting_python,
         pcb_router_binary,
@@ -8224,6 +8270,7 @@ struct RouterOptions {
     freerouting_java: Option<PathBuf>,
     fastroute_binary: Option<PathBuf>,
     oxitrace_binary: Option<PathBuf>,
+    tau_binary: Option<PathBuf>,
     trouting_repo: Option<PathBuf>,
     trouting_python: Option<PathBuf>,
     pcb_router_binary: Option<PathBuf>,
@@ -8264,6 +8311,7 @@ fn router_options(
     freerouting_java: Option<&Path>,
     fastroute_binary: Option<&Path>,
     oxitrace_binary: Option<&Path>,
+    tau_binary: Option<&Path>,
     trouting_repo: Option<&Path>,
     trouting_python: Option<&Path>,
     pcb_router_binary: Option<&Path>,
@@ -8284,6 +8332,7 @@ fn router_options(
         freerouting_java: freerouting_java.map(Path::to_path_buf),
         fastroute_binary: fastroute_binary.map(Path::to_path_buf),
         oxitrace_binary: oxitrace_binary.map(Path::to_path_buf),
+        tau_binary: tau_binary.map(Path::to_path_buf),
         trouting_repo: trouting_repo.map(Path::to_path_buf),
         trouting_python: trouting_python.map(Path::to_path_buf),
         pcb_router_binary: pcb_router_binary.map(Path::to_path_buf),
@@ -8315,6 +8364,7 @@ fn apply_tool_flags(tools: &mut synth_router::ToolPaths, options: &RouterOptions
     overlay(&mut tools.freerouting_java, &options.freerouting_java);
     overlay(&mut tools.fastroute_bin, &options.fastroute_binary);
     overlay(&mut tools.oxitrace_bin, &options.oxitrace_binary);
+    overlay(&mut tools.tau_bin, &options.tau_binary);
     overlay(&mut tools.trouting_repo, &options.trouting_repo);
     overlay(&mut tools.trouting_python, &options.trouting_python);
     overlay(&mut tools.pcb_router_bin, &options.pcb_router_binary);
@@ -8359,6 +8409,7 @@ fn build_route_request(
     request.use_board_escapes(board);
     request.use_board_layer_pins(board);
     request.use_board_diff_pairs(board);
+    request.routing_rules = Some(synth_router::RoutingRules::for_board(board));
     request.use_profile_floor(
         &board
             .manufacturer
@@ -8690,7 +8741,7 @@ fn evaluate_candidate(
     // Best-of-N per candidate when asked: the winner is the best engine's
     // attempt, judged by the same independent checks.
     let report = if best_of {
-        synth_router::route_best_of(&request, &synth_router::RouterEngine::all())
+        synth_router::route_best_of(&request, &synth_router::RouterEngine::portfolio())
             .report()
             .clone()
     } else {
@@ -8851,7 +8902,7 @@ fn route_externally(
         request.router_input_path().display(),
         match engines {
             Engines::One => engine.as_str().to_string(),
-            Engines::BestOf => "every installed engine".to_string(),
+            Engines::BestOf => "every eligible installed engine".to_string(),
             Engines::FirstRouted(order) => order
                 .iter()
                 .map(|engine| engine.as_str())
@@ -8869,7 +8920,7 @@ fn route_externally(
         Engines::One => None,
         Engines::BestOf => Some(synth_router::route_best_of(
             &request,
-            &synth_router::RouterEngine::all(),
+            &synth_router::RouterEngine::portfolio(),
         )),
         Engines::FirstRouted(order) => Some(synth_router::route_first_routed(&request, order)),
     };
@@ -9901,6 +9952,7 @@ mod tests {
             freerouting_java: None,
             fastroute_binary: None,
             oxitrace_binary: None,
+            tau_binary: None,
             trouting_repo: None,
             trouting_python: None,
             pcb_router_binary: None,
@@ -9944,6 +9996,7 @@ mod tests {
             None,
             None,
             None,
+            None,
             KrtEscalation::Board,
             KrtFabTier::Auto,
             None,
@@ -9957,6 +10010,7 @@ mod tests {
         assert!(
             !router_options(
                 ExternalRouter::KicadRoutingTools,
+                None,
                 None,
                 None,
                 None,
@@ -10001,6 +10055,11 @@ mod tests {
         let board = synth_ir::lower(&resolved.program, &registry, "returns.synth")
             .board
             .expect("board");
+        let contract = serde_json::json!(synth_router::RoutingRules::for_board(&board));
+        assert_eq!(contract["schema"], "synth.routing-rules.v1");
+        assert_eq!(contract["return_metric"], "per_axis");
+        assert_eq!(contract["nets"]["POWER_RETURN"]["role"], "ground");
+        assert_eq!(contract["nets"]["SIGNAL"]["role"], "signal");
         let dir = std::env::temp_dir().join(format!("synth-ground-request-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("dir");
         let pcb = dir.join("returns.kicad_pcb");
@@ -10019,6 +10078,7 @@ mod tests {
             freerouting_java: None,
             fastroute_binary: None,
             oxitrace_binary: None,
+            tau_binary: None,
             trouting_repo: None,
             trouting_python: None,
             pcb_router_binary: None,
@@ -10044,6 +10104,7 @@ mod tests {
         )
         .expect("request");
         let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(serde_json::json!(request.routing_rules), contract);
         assert_eq!(request.ground_nets, vec!["POWER_RETURN".to_string()]);
         // SIGNAL is in no netclass and its GPIO pin could carry any edge rate,
         // so the request holds it to a return via rather than downgrading it.

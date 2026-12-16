@@ -125,6 +125,7 @@ pub fn discover(request: &RouteRequest) -> RouterCapability {
         RouterEngine::Oxitrace => oxitrace_capability(request),
         RouterEngine::Trouting => trouting_capability(request),
         RouterEngine::PcbRouter => pcb_router_capability(request),
+        RouterEngine::Tau => crate::tau::capability(&request.tools),
         // The internal router is compiled in, so there is nothing to
         // discover: it is always runnable, and the version it routes with is
         // this crate's own.

@@ -575,6 +575,56 @@ pub fn return_via_window_nm(stackup_reach_nm: i64, via_pad_nm: i64) -> i64 {
     stackup_reach_nm.max(via_pad_nm + RETURN_VIA_CLEARANCE_NM)
 }
 
+/// Return-via treatment shared by pre-route consumers and W-SYNTH-DRC-016.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReturnViaRole {
+    Ground,
+    DcRail,
+    /// DRC still reports a missing return on a slow net. Repair skips it.
+    Slow,
+    Medium,
+    Signal,
+}
+
+/// Classify from the compiled topology, including fast-edge evidence.
+#[must_use]
+pub fn return_via_roles(board: &Board) -> BTreeMap<NetId, ReturnViaRole> {
+    let ground = ground_net_ids(board);
+    let (critical, proven_fast) = return_path_net_classes(board);
+    let rails = dc_rail_net_ids(board, &proven_fast);
+    let medium = medium_net_ids(board);
+    board
+        .nets
+        .iter()
+        .map(|net| {
+            let role = if ground.contains(&net.id) {
+                ReturnViaRole::Ground
+            } else if rails.contains(&net.id) {
+                ReturnViaRole::DcRail
+            } else if medium.contains(&net.id) {
+                ReturnViaRole::Medium
+            } else if critical.contains(&net.id) {
+                ReturnViaRole::Signal
+            } else {
+                ReturnViaRole::Slow
+            };
+            (net.id, role)
+        })
+        .collect()
+}
+
+/// Base reach before applying the manufactured via diameter and clearance floor.
+#[must_use]
+pub fn return_via_dielectric_nm(stackup: &StackupProfile) -> i64 {
+    stackup
+        .layers
+        .iter()
+        .map(|layer| layer.dielectric_height.0)
+        .max()
+        .unwrap_or_else(|| mm_to_nm(1.6))
+}
+
 /// Return-path via check. Code: `W-SYNTH-DRC-016` — a **warning**.
 ///
 /// A via that takes a signal to another layer needs a ground return via close
@@ -596,8 +646,8 @@ pub fn check_return_path_vias(
     routing: &Routing,
     stackup: &StackupProfile,
 ) -> Vec<Violation> {
-    let ground = ground_net_ids(board);
-    let is_ground = |net_id: NetId| ground.contains(&net_id);
+    let roles = return_via_roles(board);
+    let is_ground = |net_id: NetId| roles.get(&net_id) == Some(&ReturnViaRole::Ground);
     if !board.nets.iter().any(|net| is_ground(net.id)) {
         // No ground net at all: the discontinuity is the missing plane, which
         // is the design's, not this via's.
@@ -609,12 +659,7 @@ pub fn check_return_path_vias(
         .filter(|via| is_ground(via.net))
         .map(|via| via.at)
         .collect();
-    let radius_nm = stackup
-        .layers
-        .iter()
-        .map(|layer| layer.dielectric_height.0)
-        .max()
-        .unwrap_or_else(|| mm_to_nm(1.6));
+    let radius_nm = return_via_dielectric_nm(stackup);
     let via_pad_nm = routing
         .vias
         .iter()
@@ -622,20 +667,12 @@ pub fn check_return_path_vias(
         .max()
         .unwrap_or_else(|| mm_to_nm(0.6));
     let radius_nm = return_via_window_nm(radius_nm, via_pad_nm);
-    let medium = medium_net_ids(board);
-    let (_, proven_fast) = return_path_net_classes(board);
-    let rails = dc_rail_net_ids(board, &proven_fast);
     let mut out = Vec::new();
     for via in &routing.vias {
-        // A DC rail's layer change is not a signal's: its return is the
-        // decoupling, not a via beside it (absmach/synth#280).
-        if is_ground(via.net) || rails.contains(&via.net) {
-            continue;
-        }
-        let radius_nm = if medium.contains(&via.net) {
-            radius_nm.max(MEDIUM_EDGE_WINDOW_NM)
-        } else {
-            radius_nm
+        let radius_nm = match roles.get(&via.net) {
+            Some(ReturnViaRole::Ground | ReturnViaRole::DcRail) => continue,
+            Some(ReturnViaRole::Medium) => radius_nm.max(MEDIUM_EDGE_WINDOW_NM),
+            _ => radius_nm,
         };
         let has_return = ground_vias.iter().any(|ground| {
             (ground.x_nm - via.at.x_nm).abs() <= radius_nm

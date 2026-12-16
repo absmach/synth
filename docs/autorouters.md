@@ -15,12 +15,12 @@ Select an engine with `--router <name>` on `synth route`, `synth drc` and
 `synth export-kicad`, with the `router` argument of the MCP `synth_route` /
 `synth_export` tools, or with `SYNTH_QUALIFY_ROUTER` for qualification runs.
 `synth routers` reports which engines are installed and usable on the
-machine. `--best-of` runs every installed engine and keeps the attempt that
+machine. `--best-of` runs every eligible installed engine and keeps the attempt that
 passes independent validation with the best cost. `synth route --placement`
 with no `--router` (a layout author's placement, see docs/layout-pack.md) tries
 FastRoute and then FreeRouting, and stops at the first that routes the board.
 
-Install everything with `scripts/setup-routing-engines.sh` (see
+Install the managed engines with `scripts/setup-routing-engines.sh` (see
 `scripts/README.md`), or point Synth at engines you already have with the
 flags and environment variables listed below.
 
@@ -36,6 +36,72 @@ and the MCP `synth_route`/`synth_export` tools run the single selected
 engine. The first routing command on a fresh install provisions a
 missing engine automatically (`SYNTH_NO_AUTO_SETUP=1` disables that).
 
+## Route with Tau (experimental)
+
+Build the Tau CLI in a separate checkout and put KiCad 10.0.x's `kicad-cli` on
+`PATH`. From Synth with the checkouts side by side, run
+
+```bash
+cargo build --release --locked -p synth-cli
+(cd ../tau && cargo build --release --locked -p tau-cli)
+export SYNTH_TAU_BIN="$(realpath ../tau/target/release/tau)"
+target/release/synth routers
+target/release/synth route examples/divider/divider.synth --router tau
+```
+
+The CLI option `--tau-binary` takes precedence over `SYNTH_TAU_BIN`, then Synth
+looks for `tau` on `PATH`. MCP calls can pass `tau_binary`. Select Tau explicitly.
+Automatic placement routing, the default engine and the `--best-of` portfolio
+keep their existing choices during qualification.
+
+Synth builds the same rules as `routing-rules`, combines them with the
+fabrication profile, and passes the preserved KiCad project to `tau route-project`.
+Tau applies the profile's pad spacing to the gap from a via land to a pad,
+including on the same net. For profiles with a positive silk-to-hole minimum,
+Synth also sends the measured silkscreen strokes and filled outlines from
+both faces in board coordinates. Tau checks the gap from the through drill
+to the printed graphic. Text and unreadable curves remain outside this check.
+The adapter starts at 0.235 mm pitch. If the first search leaves opens
+or refill cuts an existing connection, Synth can retry once. The retry
+uses 0.228 mm for finer access. Above eight copper layers, a search
+that exhausts its work budget retries at 0.25 mm to reduce the number
+of grid points. Each attempt starts from the original board, with
+the same rules, adaptive routing, optimization and a 0.25 mm hole spacing
+floor. Each gets up to 16 repair rounds within the shared pass and time
+limits. The session log records both attempts and
+`provenance.settings.attempted_pitches_nm` records their order. A filled ground plane
+enables repouring. Tau supports even copper counts from 2 through 32
+with through vias and one ground net. Beyond eight layers the default
+stack distributes dielectrics within a nominal 1.6 mm board. Supply the
+actual stackup for fabrication and electrical analysis. The adapter reserves declared power layers and
+intersects each netclass layer pin with the remaining signal layers. A
+single-layer pin also prohibits vias. An empty intersection, a stack
+mismatch or a package escape request stops the route.
+
+On a multilayer board a single rail with `plane` and an explicit
+`layers "F.Cu" "In2.Cu" "B.Cu"` gets In2.Cu, leaving In1.Cu for ground
+when there are no package escapes. The outer ground pours stay in place.
+A four-layer board with an unpinned rail still uses both inner planes.
+Synth labels supply planes as power in the exported copper table. The reversible USB plan is
+limited to two layers. Plane coverage describes the refilled geometry and
+does not establish impedance or coupling.
+
+The JSON run record identifies the baseline, the delivered board and the
+Tau report. The generated policy lives at `provenance.settings.policy`.
+The adjacent `routed/` directory holds Tau's original project. Synth can add
+ground vias and move labels on a separate copy before validating it, so
+compare the engine report with the actual delivered board. The delivered
+board's `signal_integrity` findings are authoritative. A partial route,
+malformed report, timeout or failed independent check prevents promotion.
+
+## Compile rules for a separate router
+
+Use `synth routing-rules design.synth --registry registry > rules.json` before routing. This command resolves the design without invoking a router. After routing, run `synth drc design.synth --registry registry --board routed.kicad_pcb`. The latter reads the design and finished copper independently. Regenerate the JSON when the design or registry changes.
+
+The `synth.routing-rules.v1` document covers trace widths and return vias. It accompanies the exported board, project constraints and manufacturer rules. Each entry in `nets` is keyed by the exact net name and contains its numeric IR ID, its return role, the declared class trace width and the width derived from a declared class current. Widths are in nm. A null value means no such declaration. The ID lets consumers compare predicted warnings with the `nets` and `witness` fields of the finished-board diagnostics.
+
+For [W-SYNTH-DRC-016](diagnostics/W-SYNTH-DRC-016.md), use the larger of `dielectric_nm` and the widest routed via pad diameter plus `via_clearance_nm`. Apply this window inclusively along each axis. A `medium` net uses at least `medium_nm`. Seek ground vias for `signal` and `medium` nets. A `slow` net is still checked but skips repair. `ground` and `dc_rail` are exempt. The classifier accounts for switching nodes and other evidence of fast edges before exporting the roles.
+
 ## The engines
 
 | Engine | `--router` | Pinned version | Licence | Runtime | Contract |
@@ -45,6 +111,7 @@ missing engine automatically (`SYNTH_NO_AUTO_SETUP=1` disables that).
 | [FastRoute](https://github.com/parisxmas/fastroute) (default) | `fastroute` | 0.1.16 | GPL-3.0 | native binary | Specctra DSN → SES |
 | [Oxitrace](https://github.com/pleahmacaka/oxitrace) | `oxitrace` | commit `852b64c` (no releases yet) | GPL-3.0-only | native binary (`oxt`) | Specctra DSN → SES |
 | [Trouting](https://github.com/TommyHolt/trouting) | `trouting` | v0.4.9 | MIT | Python, KiCad `pcbnew` | reads/writes `.kicad_pcb` directly |
+| [Tau](https://github.com/drasko/tau) | `tau` | local build, experimental | Apache-2.0 | native binary, KiCad 10.0.x CLI | KiCad project and compiled Synth rules |
 | [pcb-router](https://github.com/embeddedci-com/pcb-router) | `pcb-router` | v0.1.0a1 (pre-release) | Apache-2.0 | Python (numba kernels), KiCad `pcbnew` | reads/writes `.kicad_pcb` via its `route.json` config |
 
 The workspace also ships its own deterministic router (`internal`), which is
@@ -268,4 +335,5 @@ synth export-kicad board.synth --router fastroute --best-of
 | Oxitrace | `--oxitrace-binary` | `SYNTH_OXITRACE_BIN`, `SYNTH_OXITRACE_DETERMINISTIC` |
 | KiCadRoutingTools | `--kicad-routing-tools-repo`, `--kicad-routing-tools-python` | `KICAD_ROUTING_TOOLS_REPO`, `SYNTH_KRT_PYTHON` |
 | Trouting | `--trouting-repo`, `--trouting-python` | `SYNTH_TROUTING_REPO`, `SYNTH_TROUTING_PYTHON`, `SYNTH_TROUTING_PLANE_COST`, `SYNTH_TROUTING_TRIES` |
+| Tau | `--tau-binary` | `SYNTH_TAU_BIN` |
 | pcb-router | `--pcb-router-binary`, `--pcb-router-python` | `SYNTH_PCB_ROUTER_BIN`, `SYNTH_PCB_ROUTER_PYTHON`, `SYNTH_PCB_ROUTER_FINISH_ROUNDS` |
