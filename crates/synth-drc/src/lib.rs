@@ -2123,6 +2123,62 @@ mod tests {
         );
     }
 
+    /// Courtyards are per-side: a bottom part under a top part overlaps in
+    /// plan but not in copper, and must not be reported; the same pair on
+    /// one side must.
+    #[test]
+    fn courtyards_on_opposite_sides_may_overlap() {
+        let board = board_from_source(
+            r#"board "sides" { layers 2
+                component R1: resistor "r_generic_0603" value "10k"
+                component R2: resistor "r_generic_0603" value "10k"
+                net "A" { R1.p1 R2.p1 }
+                net "B" { R1.p2 R2.p2 }
+            }"#,
+        );
+        let place = |refdes: &str, x_mm: f64, layer: synth_geometry::Layer| {
+            let component = board
+                .components
+                .iter()
+                .find(|c| c.refdes == refdes)
+                .unwrap_or_else(|| panic!("{refdes}"));
+            synth_place::ComponentPlacement {
+                id: component.id,
+                center: Point::new(mm(x_mm), mm(10.0)),
+                rotation: synth_geometry::Rotation::Zero,
+                layer,
+            }
+        };
+        let placement = |layer_j: synth_geometry::Layer| synth_place::Placement {
+            board_outline: synth_geometry::Rect::new(
+                Point::new(0, 0),
+                Point::new(mm(60.0), mm(60.0)),
+            ),
+            components: vec![
+                place("R1", 10.0, synth_geometry::Layer::Top),
+                place("R2", 10.4, layer_j),
+            ],
+        };
+        let same_side =
+            crate::rules::check_courtyard_overlap(&board, &placement(synth_geometry::Layer::Top));
+        assert!(
+            same_side
+                .iter()
+                .any(|v| v.message.contains("courtyards overlap")),
+            "same-side overlap is reported: {same_side:?}"
+        );
+        let opposite = crate::rules::check_courtyard_overlap(
+            &board,
+            &placement(synth_geometry::Layer::Bottom),
+        );
+        assert!(
+            opposite
+                .iter()
+                .all(|v| !v.message.contains("courtyards overlap")),
+            "opposite-side overlap is board-separated, not a violation: {opposite:?}"
+        );
+    }
+
     /// A via ring that stops short of a foreign pad, but inside the clearance,
     /// is a copper-to-copper clearance violation, not a short.
     #[test]

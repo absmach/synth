@@ -681,6 +681,13 @@ pub fn check_min_drill_to_copper(
 
 /// Courtyard overlap check — no two placed components' courtyard
 /// rectangles may intersect on the PCB. Code: `E-SYNTH-DRC-008`.
+///
+/// The pair is judged per board side, as KiCad judges it: a part on the
+/// bottom and a part on the top may share a courtyard footprint without
+/// interfering — the board itself is between them — so only same-layer
+/// pairs (and the pad-clearance pair check below) are reported. Counting
+/// cross-layer pairs made a bottom test point under a top part a blocking
+/// error no legalization could clear without moving one of them.
 #[must_use]
 #[allow(clippy::too_many_lines)]
 pub fn check_courtyard_overlap(board: &synth_ir::Board, placement: &Placement) -> Vec<Violation> {
@@ -709,6 +716,9 @@ pub fn check_courtyard_overlap(board: &synth_ir::Board, placement: &Placement) -
             let Some(rect_j) = courtyard_rect(comp_j, cp_j) else {
                 continue;
             };
+            if cp_i.layer != cp_j.layer {
+                continue;
+            }
             if rect_i.intersects(&rect_j) {
                 violations.push(Violation {
                     code: "E-SYNTH-DRC-008".to_string(),

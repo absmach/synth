@@ -556,7 +556,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "rotation":         { "type": "integer", "description": "Rotation in degrees (0, 90, 180, 270)" },
                     "layer":            { "type": "string", "enum": ["top", "bottom"], "description": "Board side, placement sidecar only. Only a single-pad part on its origin (a test point) can go on the bottom; any other part stays on top. Omit to keep the side the entry already has" },
                     "sheet":            { "type": "string", "description": "Optional sheet the component was placed on; recorded so a later sheet move invalidates the stale override" },
-                    "source":           { "type": "string", "enum": ["human_drag", "agent"], "description": "Provenance tag" },
+                    "source":           { "type": "string", "enum": ["human_drag", "agent", "imported"], "description": "Provenance tag. 'imported' pins a part exactly: legalization never slides it (the whole sidecar is transcribed verbatim only when every part carries it)" },
                     "priority":         { "type": "string", "enum": ["soft", "hard"], "description": "Override priority" }
                 },
                 "required": ["layout_file_path", "refdes"]
@@ -597,6 +597,31 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "workspace_root":{ "type": "string", "description": "Optional workspace root" }
                 },
                 "required": ["file_path", "placement_path", "out_path"]
+            }),
+        },
+        McpToolInfo {
+            name: "synth_build".into(),
+            description: "Autonomous design-to-PCB: compile gate, then full release export falling back across installed routing engines and climbing layers (declared,+2,..max_layers) until fabrication-ready or max_attempts. Every attempt (layers/router/verdict/error) is reported; an unavailable preferred router is named, not silently swapped — fallback happens only inside this tool where it is explicit. No engine available: one labelled draft export + INCOMPLETE.".into(),
+            input_schema: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "file_path":     { "type": "string", "description": ".synth path (or source)" },
+                    "source":        { "type": "string", "description": "SynthSpec source (layers ladder rewrites its layers statement per attempt)" },
+                    "out_dir":       { "type": "string", "description": "Base output dir; attempts land in L<layers>-<router> subdirs" },
+                    "router":        { "type": "string", "description": "Preferred engine; tried first when available" },
+                    "max_layers":  { "type": "integer", "description": "Layer ladder ceiling, snapped to 2/4/6/8 (default 8)" },
+                    "max_attempts":{ "type": "integer", "description": "Attempt budget across ladder x routers (default 6, max 12)" },
+                    "place_route_iterate": { "type": "boolean", "description": "Pass through to synth_export placement search" },
+                    "router_timeout_secs": { "type": "integer", "description": "Per-attempt router budget seconds" },
+                    "layout_file_path": { "type": "string", "description": "Placement sidecar (board mm)" },
+                    "schematic_layout_file_path": { "type": "string", "description": "Schematic sidecar (sheet mm)" },
+                    "registry_path": { "type": "string", "description": "Optional custom registry" },
+                    "workspace_root":{ "type": "string", "description": "Optional workspace root" },
+                    "freerouting_jar": { "type": "string", "description": "FreeRouting JAR path" },
+                    "fastroute_binary": { "type": "string", "description": "FastRoute binary path" },
+                    "oxitrace_binary": { "type": "string", "description": "Oxitrace binary path" }
+                },
+                "required": ["out_dir"]
             }),
         },
         McpToolInfo {
@@ -1016,6 +1041,7 @@ fn dispatch_tool(
         "synth_write_layout_override" => execute_write_layout_override(args),
         "synth_set_board_shape" => execute_set_board_shape(args),
         "synth_build_board" => execute_build_board(args, default_registry),
+        "synth_build" => execute_build(args, default_registry),
         "synth_render_board" => execute_render_board(args),
         "synth_route_with_constraints" => execute_route_with_constraints(args, default_registry),
         "synth_search_registry_vector" => execute_search_registry_vector(args, default_registry),
@@ -6101,10 +6127,11 @@ fn execute_write_layout_override(args: &Value) -> Result<Value, String> {
         v => match v.as_str() {
             Some("human_drag") => synth_layout::sidecar::OverrideSource::HumanDrag,
             Some("agent") => synth_layout::sidecar::OverrideSource::Agent,
+            Some("imported") => synth_layout::sidecar::OverrideSource::Imported,
             _ => {
                 return Err(refusal(
                     Some("source"),
-                    format!("'source' must be \"agent\" or \"human_drag\", got {v}"),
+                    format!("'source' must be \"agent\", \"human_drag\" or \"imported\", got {v}"),
                 ));
             }
         },
@@ -6667,6 +6694,285 @@ fn execute_build_board(args: &Value, default_registry: Option<&Path>) -> Result<
         "zones_filled": zones_filled,
         "zone_fill": zone_fill,
         "outcome": outcome.finish().to_value(),
+    }))
+}
+
+/// Replace (or insert) the `layers <n>` statement in source text, for a
+/// layer-ladder attempt. The statement span comes from the parsed AST, so
+/// only that statement's bytes change.
+fn splice_layers(source: &str, file_name: &str, layers: u32) -> String {
+    let replacement = format!("layers {layers}");
+    let parsed = synth_parser::parse(source, file_name.to_string());
+    let Some(ast) = parsed.ast.as_ref() else {
+        return source.to_string();
+    };
+    for stmt in &ast.board.statements {
+        if let synth_ast::StatementAst::Layers(stmt) = stmt {
+            let start = usize::try_from(stmt.span.byte_start).unwrap_or(0);
+            let end = usize::try_from(stmt.span.byte_end).unwrap_or(start);
+            let mut out = String::with_capacity(source.len() + replacement.len());
+            out.push_str(&source[..start]);
+            out.push_str(&replacement);
+            out.push_str(&source[end..]);
+            return out;
+        }
+    }
+    match source.find('{') {
+        Some(brace) => {
+            let mut out = String::with_capacity(source.len() + replacement.len() + 2);
+            out.push_str(&source[..=brace]);
+            out.push_str("\n  ");
+            out.push_str(&replacement);
+            out.push_str(&source[brace + 1..]);
+            out
+        }
+        None => source.to_string(),
+    }
+}
+
+fn export_is_ready(result: &Value) -> bool {
+    result["verdict"].as_str() == Some("READY")
+        || result["validation"]["fabrication_ready"].as_bool() == Some(true)
+}
+
+/// `synth_build`: design-to-PCB with minimal interaction. Compiles once,
+/// then runs the full release export, falling back across the routing
+/// engines that capability discovery says are actually installed and
+/// climbing the layer ladder (declared, +2, …) when routing or placement
+/// does not close — the manual 2L→4L→6L, engine-hunting loop an agent
+/// otherwise performs by hand, recorded attempt by attempt instead of
+/// hidden. A preferred `router` that is unavailable is skipped loudly
+/// (named in `unavailable`), never silently: the fallback is the point
+/// of this tool, and every attempt's engine and layer count are reported.
+/// With no engine available it writes one explicitly-draft unrouted
+/// export and returns INCOMPLETE, never a fabricated READY.
+#[allow(clippy::too_many_lines)]
+fn execute_build(args: &Value, default_registry: Option<&Path>) -> Result<Value, String> {
+    let out_dir_str = args["out_dir"]
+        .as_str()
+        .or_else(|| args["out"].as_str())
+        .ok_or_else(|| refusal(Some("out_dir"), "Missing required parameter 'out_dir'"))?
+        .to_string();
+    let base_out = PathBuf::from(&out_dir_str);
+    let source = get_source_from_args(args).map_err(|e| refusal(Some("source"), e))?;
+    let file_name = args["file_path"]
+        .as_str()
+        .unwrap_or("board.synth")
+        .to_string();
+
+    // Compile gate first: a design that does not compile gets one clear
+    // NOT_READY answer, not a ladder of doomed export attempts.
+    match compile_design(args, default_registry) {
+        Ok(compiled) => {
+            let blocking: Vec<Value> = compiled
+                .diagnostics
+                .iter()
+                .filter(|d| d.severity.is_blocking())
+                .map(|d| {
+                    serde_json::json!({
+                        "code": d.code,
+                        "message": d.message.as_deref().unwrap_or(""),
+                    })
+                })
+                .collect();
+            if !blocking.is_empty() {
+                return Ok(serde_json::json!({
+                    "verdict": "NOT_READY",
+                    "state": "compile_failed",
+                    "blocking_diagnostics": blocking,
+                    "attempts": [],
+                }));
+            }
+            build_attempts(
+                args,
+                default_registry,
+                &source,
+                &file_name,
+                &base_out,
+                compiled.board.layers,
+            )
+        }
+        Err(error) => Ok(serde_json::json!({
+            "verdict": "NOT_READY",
+            "state": "compile_failed",
+            "error": error,
+            "attempts": [],
+        })),
+    }
+}
+
+/// The attempt loop behind [`execute_build`], split out so the compile
+/// gate above stays readable.
+#[allow(clippy::too_many_lines)]
+fn build_attempts(
+    args: &Value,
+    default_registry: Option<&Path>,
+    source: &str,
+    file_name: &str,
+    base_out: &Path,
+    declared_layers: u32,
+) -> Result<Value, String> {
+    // Which engines can actually run here, honouring any explicit binary
+    // paths in the arguments (the same ToolPaths every routing tool uses).
+    let probe_dir = std::env::temp_dir().join(format!("synth-build-probe-{}", std::process::id()));
+    let mut request = synth_router::RouteRequest::new(
+        Path::new("board.kicad_pcb"),
+        &probe_dir,
+        synth_router::RouterEngine::default(),
+    );
+    apply_tool_args(&mut request.tools, args);
+    let capabilities = synth_router::capability::discover_all(&request);
+    let available: Vec<String> = capabilities
+        .iter()
+        .filter(|c| c.available)
+        .map(|c| c.engine.as_str().to_string())
+        .collect();
+    let unavailable: Vec<Value> = capabilities
+        .iter()
+        .filter(|c| !c.available)
+        .map(|c| {
+            serde_json::json!({
+                "router": c.engine.as_str(),
+                "detail": c.detail.as_deref().unwrap_or("unavailable"),
+            })
+        })
+        .collect();
+
+    let preferred = args["router"].as_str().map(str::to_string);
+    let mut order: Vec<String> = Vec::new();
+    if let Some(p) = &preferred
+        && available.iter().any(|a| a == p)
+    {
+        order.push(p.clone());
+    }
+    for engine in &available {
+        if !order.contains(engine) {
+            order.push(engine.clone());
+        }
+    }
+
+    // Layer ladder over the counts the PCB exporter supports.
+    let supported = [2_u32, 4, 6, 8];
+    let start = supported
+        .iter()
+        .copied()
+        .find(|n| *n >= declared_layers)
+        .unwrap_or(8);
+    let requested_max = args["max_layers"].as_u64().unwrap_or(8);
+    let ceiling = requested_max.max(2);
+    let snapped = supported
+        .iter()
+        .copied()
+        .filter(|n| u64::from(*n) <= ceiling)
+        .fold(2, std::cmp::max);
+    let max_layers = snapped.max(start);
+    let ladder: Vec<u32> = supported
+        .into_iter()
+        .filter(|n| *n >= start && *n <= max_layers)
+        .collect();
+    let max_attempts = args["max_attempts"].as_u64().unwrap_or(6).clamp(1, 12) as usize;
+
+    let mut attempts: Vec<Value> = Vec::new();
+
+    let run_attempt = |layers: u32,
+                       router: &str,
+                       attempt_out: &Path,
+                       allow_incomplete: bool,
+                       attempts: &mut Vec<Value>|
+     -> Result<Option<Value>, String> {
+        let mut attempt_args = args.clone();
+        let obj = attempt_args.as_object_mut().expect("args object");
+        obj.insert(
+            "source".to_string(),
+            Value::String(splice_layers(source, file_name, layers)),
+        );
+        obj.insert("router".to_string(), Value::String(router.to_string()));
+        obj.insert(
+            "out_dir".to_string(),
+            Value::String(attempt_out.display().to_string()),
+        );
+        obj.insert(
+            "allow_incomplete".to_string(),
+            Value::Bool(allow_incomplete),
+        );
+        obj.remove("out");
+        match execute_export(&attempt_args, default_registry) {
+            Ok(result) => {
+                let ready = export_is_ready(&result);
+                attempts.push(serde_json::json!({
+                    "layers": layers,
+                    "router": router,
+                    "verdict": result["verdict"],
+                    "state": result["state"],
+                    "out_dir": attempt_out.display().to_string(),
+                    "design_hash": result["design_hash"],
+                }));
+                Ok(ready.then_some(result))
+            }
+            Err(error) => {
+                attempts.push(serde_json::json!({
+                    "layers": layers,
+                    "router": router,
+                    "error": error.chars().take(600).collect::<String>(),
+                    "out_dir": attempt_out.display().to_string(),
+                }));
+                Ok(None)
+            }
+        }
+    };
+
+    if order.is_empty() {
+        // No engine can route here: one labelled draft export is still a
+        // deliverable an agent can inspect, and INCOMPLETE says plainly
+        // that it is not routed.
+        let draft_dir = base_out.join("draft");
+        let router =
+            preferred.unwrap_or_else(|| synth_router::RouterEngine::default().as_str().to_string());
+        let mut draft_attempts = Vec::new();
+        let _ = run_attempt(start, &router, &draft_dir, true, &mut draft_attempts)?;
+        return Ok(serde_json::json!({
+            "verdict": "INCOMPLETE",
+            "state": "router_unavailable",
+            "attempts": draft_attempts,
+            "unavailable": unavailable,
+            "draft_dir": draft_dir.display().to_string(),
+            "hint": "No routing engine is available on this machine; the draft is unrouted. \
+                     Install one (scripts/setup-routing-engines.sh) or point the \
+                     *_binary/*_repo/*_python arguments at an existing install.",
+        }));
+    }
+
+    for layers in &ladder {
+        for router in &order {
+            if attempts.len() >= max_attempts {
+                break;
+            }
+            let attempt_out = base_out.join(format!("L{layers}-{router}"));
+            let ready = run_attempt(*layers, router, &attempt_out, false, &mut attempts)?;
+            if let Some(result) = ready {
+                return Ok(serde_json::json!({
+                    "verdict": "READY",
+                    "layers": layers,
+                    "router": router,
+                    "out_dir": attempt_out.display().to_string(),
+                    "attempts": attempts,
+                    "unavailable": unavailable,
+                    "export": result,
+                }));
+            }
+        }
+        if attempts.len() >= max_attempts {
+            break;
+        }
+    }
+
+    Ok(serde_json::json!({
+        "verdict": "NOT_READY",
+        "attempts": attempts,
+        "unavailable": unavailable,
+        "hint": "No attempt reached a fabrication-ready verdict. Raise max_layers, \
+                 enable place_route_iterate, or inspect the last attempt's export \
+                 diagnostics (out_dir/evidence.json per attempt).",
     }))
 }
 
@@ -12867,6 +13173,74 @@ mod gate_outcome_tests {
         assert_eq!(refusal_of(&err)["field"], "points", "{err}");
     }
 
+    fn no_engine_available() -> Value {
+        json!({
+            "freerouting_jar": "/nonexistent/synth-test/freerouting.jar",
+            "freerouting_java": "/nonexistent/synth-test/java",
+            "kicad_routing_tools_repo": "/nonexistent/synth-test/krt",
+            "kicad_routing_tools_python": "/nonexistent/synth-test/python",
+            "fastroute_binary": "/nonexistent/synth-test/fastroute",
+            "oxitrace_binary": "/nonexistent/synth-test/oxitrace",
+            "trouting_repo": "/nonexistent/synth-test/trouting",
+            "trouting_python": "/nonexistent/synth-test/python",
+            "pcb_router_binary": "/nonexistent/synth-test/pcb-router",
+            "pcb_router_python": "/nonexistent/synth-test/python",
+        })
+    }
+
+    #[test]
+    fn build_refuses_an_uncompilable_design_without_attempts() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = call_tool(
+            "synth_build",
+            &json!({
+                "source": "board \"b\" {\n  layers 2\n  component R1: resistor \"no_such_part_xyz\"\n}\n",
+                "out_dir": dir.path().join("out").to_str().unwrap(),
+            }),
+            None,
+        )
+        .unwrap();
+        assert_eq!(v["verdict"], "NOT_READY", "{v:#}");
+        assert_eq!(v["state"], "compile_failed", "{v:#}");
+        assert!(
+            v["blocking_diagnostics"]
+                .as_array()
+                .is_some_and(|d| !d.is_empty()),
+            "{v:#}"
+        );
+        assert_eq!(v["attempts"], json!([]), "{v:#}");
+    }
+
+    #[test]
+    fn build_without_any_engine_writes_one_draft_and_says_incomplete() {
+        let dir = tempfile::tempdir().unwrap();
+        let args = merge(
+            json!({
+                "source": LED,
+                "out_dir": dir.path().join("out").to_str().unwrap(),
+                "router": "fastroute",
+            }),
+            &no_engine_available(),
+        );
+        let v = call_tool("synth_build", &args, None).unwrap();
+        assert_eq!(v["verdict"], "INCOMPLETE", "{v:#}");
+        assert_eq!(v["state"], "router_unavailable", "{v:#}");
+        // The unavailable preferred engine is named, with its reason.
+        let unavailable = v["unavailable"].as_array().unwrap();
+        assert!(
+            unavailable.iter().any(|u| u["router"] == "fastroute"),
+            "{v:#}"
+        );
+        // Exactly one draft attempt, at the declared layer count.
+        let attempts = v["attempts"].as_array().unwrap();
+        assert_eq!(attempts.len(), 1, "{v:#}");
+        assert_eq!(attempts[0]["layers"], json!(2), "{v:#}");
+        assert!(
+            Path::new(v["draft_dir"].as_str().unwrap()).exists(),
+            "{v:#}"
+        );
+    }
+
     #[test]
     #[allow(clippy::cast_precision_loss)]
     fn build_board_assembles_exact_placement_without_the_cli() {
@@ -13163,12 +13537,13 @@ mod tools_list_cost_tests {
     /// and their descriptions were tightened to fit. 52,000 (about 13k
     /// tokens) leaves 616 bytes of edit room.
     ///
-    /// Raised on purpose to 55,000 for the board-shape tools
-    /// (`synth_set_board_shape`, `synth_build_board`, `synth_render_board`):
-    /// the board-shape pair landed at 53,659 bytes across 48 tools after
-    /// tightening, and the render tool takes the catalogue to ~54,400
-    /// across 49.
-    const TOOLS_LIST_BYTES_CEILING: usize = 55_000;
+    /// Raised on purpose to 57,000 for the board-shape tools
+    /// (`synth_set_board_shape`, `synth_build_board`, `synth_render_board`)
+    /// and then `synth_build`: the board-shape tools landed at 53,659
+    /// bytes across 48 tools after tightening, the render tool took the
+    /// catalogue to ~54,400 across 49, and the autonomous build tool
+    /// takes it to ~56,000 across 50.
+    const TOOLS_LIST_BYTES_CEILING: usize = 57_000;
 
     /// Token estimate: bytes / 4. A rough rule of thumb, not a tokenizer count.
     fn approx_tokens(bytes: usize) -> usize {
