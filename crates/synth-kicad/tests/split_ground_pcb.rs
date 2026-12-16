@@ -586,3 +586,57 @@ fn three_declared_rails_do_not_share_an_inner_layer() {
         "three rails over four inner layers must use all four exactly once"
     );
 }
+
+#[test]
+fn assigned_supply_layers_are_declared_as_power() {
+    for count in [6, 8] {
+        let source = PLANE_PRIORITY_SOURCE.replace("layers 4", &format!("layers {count}"));
+        let pcb = export_pcb(&source, &format!("power-type-{count}"));
+        let read = synth_drc::pcb_read::PcbBoard::parse(&pcb).unwrap();
+        let supply = zone_layers(&pcb, "VBUS");
+        assert_eq!(supply.len(), count - 2);
+        for layer in supply {
+            assert!(
+                read.plane_layers.iter().any(|name| name == layer),
+                "VBUS zone on {layer} was exported as a signal layer"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_single_rail_pin_reserves_just_the_selected_inner_layer() {
+    for (count, power) in [(4, "In1.Cu"), (4, "In2.Cu"), (6, "In2.Cu"), (8, "In6.Cu")] {
+        let source = PLANE_PRIORITY_SOURCE
+            .replace("layers 4", &format!("layers {count}"))
+            .replace(
+                "    plane",
+                &format!(
+                    r#"    plane
+    layers "F.Cu" "{power}" "B.Cu""#
+                ),
+            );
+        let result = export_board(&source, &format!("pin-{count}-{power}"));
+        let pcb = fs::read_to_string(&result.pcb_path).unwrap();
+        let read = synth_drc::pcb_read::PcbBoard::parse(&pcb).unwrap();
+        assert_eq!(zone_layers(&pcb, "VBUS"), [power]);
+        let mut ground = read.copper_layers();
+        ground.retain(|name| name != power);
+        assert_eq!(zone_layers(&pcb, "GND"), ground);
+        assert!(read.plane_layers.iter().any(|name| name == power));
+        if count > 4 {
+            assert!(!read.plane_layers.iter().any(|name| name == "In3.Cu"));
+        }
+
+        let outcome = synth_drc::run_kicad_cli_drc(&result.pcb_path);
+        if outcome.evidence.reason.is_none() {
+            assert_eq!(
+                outcome.counts.unconnected,
+                0,
+                "{}",
+                outcome.evidence.summary_line()
+            );
+        }
+        let _ = fs::remove_dir_all(&result.out_dir);
+    }
+}

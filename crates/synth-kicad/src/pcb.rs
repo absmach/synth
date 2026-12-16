@@ -165,6 +165,15 @@ pub fn build_pcb_with(
     // "rubber band" connectivity hints.
     let (net_table, pad_net_lookup) = build_net_assignments(board);
 
+    let net_id_lookup: HashMap<synth_ir::NetId, u32> = board
+        .nets
+        .iter()
+        .enumerate()
+        .map(|(idx, net)| (net.id, (idx as u32) + 1))
+        .collect();
+    let rails = plane_rails(board, &net_id_lookup);
+    let (gnd_layers, power_layers) = plane_layers(board, &rails);
+
     let mut children = vec![
         pair("version", Sexp::atom("20260206")),
         str_pair("generator", "synth-eda"),
@@ -199,7 +208,7 @@ pub fn build_pcb_with(
                 ),
             ],
         ),
-        build_layers(board.layers),
+        build_layers(board.layers, &power_layers),
         build_setup_with(
             board.stackup.as_ref(),
             &synth_drc::ManufacturerProfile::for_layers(
@@ -263,12 +272,6 @@ pub fn build_pcb_with(
     // after every footprint. Each segment carries the same
     // PCB net id stamped on the pads it connects, so KiCad's
     // ratsnest contracts as routed nets get traces.
-    let net_id_lookup: HashMap<synth_ir::NetId, u32> = board
-        .nets
-        .iter()
-        .enumerate()
-        .map(|(idx, net)| (net.id, (idx as u32) + 1))
-        .collect();
     // Emit in a stable order. A router is free to return the same copper in a
     // different order each run; sorting here keeps a re-export byte-identical
     // and keeps the derived UUIDs stable.
@@ -351,24 +354,6 @@ pub fn build_pcb_with(
                 .map(|pcb_net| (pcb_net, net.name.as_str(), net.id))
         })
         .collect();
-
-    // Ground and a declared power plane cannot both be a full-board flood on
-    // one layer: KiCad fills the higher-priority zone across the whole layer
-    // and starves the other. So on a board with inner layers the two are put on
-    // disjoint layers — ground on the outer copper, power on the inner — and
-    // each gets a plane of its own. Without a declared power plane, ground
-    // keeps every layer exactly as before. On a board with no inner layers a
-    // declared power plane has nowhere to go and is not emitted.
-    let has_power_plane = board.netclasses.iter().any(|class| class.plane);
-    let (gnd_layers, power_layers): (Vec<&'static str>, Vec<&'static str>) =
-        if has_power_plane && board.layers >= 4 {
-            (vec!["F.Cu", "B.Cu"], power_plane_layers(board))
-        } else {
-            (
-                ground_plane_layers(board.layers, hdi_signal_inners(board)),
-                Vec::new(),
-            )
-        };
 
     for (plane_index, (pcb_net, net_name, net_id)) in plane_nets.iter().enumerate() {
         if !auto_planes {
@@ -616,9 +601,7 @@ pub fn build_pcb_with(
             // region kept its ground) while DRC reports it clean.
             let pours_allowed = keepout.allowed_nets.iter().any(|allowed| {
                 plane_nets.iter().any(|(_, name, _)| name == allowed)
-                    || plane_rails(board, &net_id_lookup)
-                        .iter()
-                        .any(|(_, net)| &net.name == allowed)
+                    || rails.iter().any(|(_, net)| &net.name == allowed)
             });
             children.push(build_named_rule_area(
                 centre,
@@ -649,7 +632,7 @@ pub fn build_pcb_with(
     // Every pad on the board, so a generated stitching via can be kept clear of
     // one: a via dropped on another net's pad is a short. Computed once, and
     // only when a plane is actually going to be emitted.
-    let plane_wanted = board.netclasses.iter().any(|class| class.plane) && !power_layers.is_empty();
+    let plane_wanted = !power_layers.is_empty();
     let pad_rects = if plane_wanted {
         all_pad_rects(board, placement)
     } else {
@@ -688,7 +671,6 @@ pub fn build_pcb_with(
     // With a stride they take In1/In4, In2 and In3. Only when the rails
     // outnumber the layers does a layer carry two, and then each rail still
     // gets exactly one.
-    let rails = plane_rails(board, &net_id_lookup);
 
     let mut plane_via_index = 0usize;
     let mut plane_stub_index = 0usize;
@@ -871,11 +853,41 @@ fn inner_plane_layers(layer_count: u32) -> Vec<&'static str> {
     }
 }
 
-/// Inner layers a declared rail may flood. A package that declares its escape
-/// layers keeps them for signals, and if the declared rails would consume every
-/// remaining inner layer, one is left for BGA escape rather than making a board
-/// that cannot be routed.
-fn power_plane_layers(board: &Board) -> Vec<&'static str> {
+/// Keep the layer table, zone assignment and stitching plan in agreement.
+/// A full-board ground flood and a rail flood on the same layer would
+/// compete for the same copper and starve the lower-priority zone.
+fn plane_layers(
+    board: &Board,
+    rails: &[(u32, &synth_ir::Net)],
+) -> (Vec<&'static str>, Vec<&'static str>) {
+    let ground = || ground_plane_layers(board.layers, hdi_signal_inners(board));
+    if board.layers < 4 || rails.is_empty() {
+        return (ground(), Vec::new());
+    }
+    // A single supply may name one inner plane alongside the faces used
+    // for fanout. Package escape reservations take precedence.
+    if let [(_, net)] = rails
+        && board
+            .components
+            .iter()
+            .all(|c| c.escape.as_ref().is_none_or(|e| e.off))
+        && let Some(class) = board
+            .netclasses
+            .iter()
+            .find(|class| net.netclass.as_ref() == Some(&class.name))
+    {
+        let mut selected = inner_plane_layers(board.layers)
+            .into_iter()
+            .filter(|layer| class.layers.iter().any(|name| name == layer));
+        if let (Some(layer), None) = (selected.next(), selected.next()) {
+            let mut other = ground();
+            other.retain(|name| *name != layer);
+            return (other, vec![layer]);
+        }
+    }
+
+    // Keep the existing allocation for unpinned rails, multiple supplies
+    // and packages that reserve inner layers for escape.
     let reserved: std::collections::BTreeSet<&str> = board
         .components
         .iter()
@@ -887,7 +899,7 @@ fn power_plane_layers(board: &Board) -> Vec<&'static str> {
         .into_iter()
         .filter(|layer| !reserved.contains(layer))
         .collect();
-    let rails = board
+    let plane_classes = board
         .netclasses
         .iter()
         .filter(|class| class.plane)
@@ -897,10 +909,10 @@ fn power_plane_layers(board: &Board) -> Vec<&'static str> {
     // layer, and the old allocation is preserved exactly. When one did, leave
     // a layer for it only if every rail still gets one of its own.
     let escape_declared = !reserved.is_empty();
-    if escape_declared && free.len() > rails && free.len() > 1 {
+    if escape_declared && free.len() > plane_classes && free.len() > 1 {
         free.pop();
     }
-    free
+    (vec!["F.Cu", "B.Cu"], free)
 }
 
 /// Emit a single `(via ...)` block.
@@ -1281,16 +1293,17 @@ fn plane_pads_stitched(board: &Board, placement: &Placement, dogbone: bool) -> b
     if board.layers < 4 || !board.netclasses.iter().any(|class| class.plane) {
         return true;
     }
-    let power_layers = power_plane_layers(board);
-    if power_layers.is_empty() {
-        return true;
-    }
     let net_id_lookup: HashMap<synth_ir::NetId, u32> = board
         .nets
         .iter()
         .enumerate()
         .map(|(idx, net)| (net.id, (idx as u32) + 1))
         .collect();
+    let rails = plane_rails(board, &net_id_lookup);
+    let (_, power_layers) = plane_layers(board, &rails);
+    if power_layers.is_empty() {
+        return true;
+    }
     let pad_rects = all_pad_rects(board, placement);
     let pad_round = all_pad_round(board, placement);
     let mut stitching = PlaneStitching::new(board);
@@ -1298,7 +1311,6 @@ fn plane_pads_stitched(board: &Board, placement: &Placement, dogbone: bool) -> b
         stitching.compact_via = None;
     }
     let mut placed_vias: Vec<(synth_geometry::Point, i64)> = Vec::new();
-    let rails = plane_rails(board, &net_id_lookup);
     for (rail_index, (_, net)) in rails.iter().copied().enumerate() {
         let rail_layers = plane_rail_layers(&power_layers, rails.len(), rail_index);
         let rail_microvia_layer = (rail_layers.len() == 1).then_some(rail_layers[0]);
@@ -3026,34 +3038,23 @@ fn paper_for(placement: &Placement) -> &'static str {
 
 /// Canonical KiCad 10 layer stackup for 2-, 4-, 6- and 8-layer boards with
 /// strictly unique layer IDs.
-fn build_layers(layer_count: u32) -> Sexp {
+fn build_layers(layer_count: u32, power_layers: &[&str]) -> Sexp {
     let mut layers = vec![layer(0, "F.Cu", "signal", None)];
-    if layer_count >= 8 {
-        // KiCad 10's ids for In5/In6 are 12 and 14, as pcbnew writes them.
-        // In1/In4 are the ground planes, as on six layers.
-        layers.push(layer(4, "In1.Cu", "power", None));
-        layers.push(layer(6, "In2.Cu", "signal", None));
-        layers.push(layer(8, "In3.Cu", "signal", None));
-        layers.push(layer(10, "In4.Cu", "power", None));
-        layers.push(layer(12, "In5.Cu", "signal", None));
-        layers.push(layer(14, "In6.Cu", "signal", None));
-        layers.push(layer(2, "B.Cu", "signal", None));
-    } else if layer_count >= 6 {
-        // KiCad 10 uses even IDs for copper layers in this stack model.
-        // In1/In4 carry the ground planes; In2/In3 are signal layers so a
-        // 0.4 mm-pitch package has somewhere to escape.
-        layers.push(layer(4, "In1.Cu", "power", None));
-        layers.push(layer(6, "In2.Cu", "signal", None));
-        layers.push(layer(8, "In3.Cu", "signal", None));
-        layers.push(layer(10, "In4.Cu", "power", None));
-        layers.push(layer(2, "B.Cu", "signal", None));
-    } else if layer_count == 4 {
-        layers.push(layer(4, "In1.Cu", "power", None));
-        layers.push(layer(6, "In2.Cu", "power", None));
-        layers.push(layer(2, "B.Cu", "signal", None));
-    } else {
-        layers.push(layer(31, "B.Cu", "signal", None));
+    // KiCad 10 uses even copper IDs. Preserve the existing ground planes,
+    // and reserve every additional layer assigned to a supply.
+    for (id, name) in (4..).step_by(2).zip(inner_plane_layers(layer_count)) {
+        let kind = if layer_count == 4
+            || matches!(name, "In1.Cu" | "In4.Cu")
+            || power_layers.contains(&name)
+        {
+            "power"
+        } else {
+            "signal"
+        };
+        layers.push(layer(id, name, kind, None));
     }
+    let bottom = if layer_count == 2 { 31 } else { 2 };
+    layers.push(layer(bottom, "B.Cu", "signal", None));
     layers.extend(vec![
         layer(32, "B.Adhes", "user", Some("B.Adhesive")),
         layer(33, "F.Adhes", "user", Some("F.Adhesive")),
@@ -6181,7 +6182,7 @@ mod tests {
     #[test]
     fn canonical_layers_have_unique_ids_and_names() {
         for layer_count in [2, 4, 6, 8] {
-            let layers_sexp = build_layers(layer_count);
+            let layers_sexp = build_layers(layer_count, &[]);
             let mut ids = std::collections::HashSet::new();
             let mut names = std::collections::HashSet::new();
             if let Sexp::List {
