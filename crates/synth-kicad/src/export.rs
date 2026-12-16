@@ -1460,18 +1460,10 @@ fn finish_best_candidate(
         // eat that on a small board, so keep the uncompacted fit rather than
         // export a plane no via can reach.
         if !pcb::plane_pad_rim_kept(&source, &best) {
-            best = placed;
-            synth_place::fit_outline_with_passive_margin_mm(
-                &source,
-                &mut best,
-                synth_place::tight_edge_margin_mm(&source),
-                synth_place::passive_edge_margin_mm(&source),
-            );
-            synth_place::trim_outline_to_grid(&source, &mut best);
-            // The fitted outline is the same placement the export would have
-            // written before compaction, so a plane pad it blocks fails the
-            // export with its own PlaneFanoutError. Say so here, so that error
-            // is not read as a compaction regression.
+            best = uncompacted_plane_fit(&source, &placed);
+            // A plane pad that a rim this wide still blocks fails the export
+            // with its own PlaneFanoutError. Say so here, so that error is not
+            // read as a compaction regression.
             if !pcb::plane_pads_stitchable(&source, &best) {
                 eprintln!(
                     "note: a plane pad has no stitching-via room even on the uncompacted \
@@ -1481,6 +1473,46 @@ fn finish_best_candidate(
         }
     }
     best
+}
+
+/// How far, in mm, [`uncompacted_plane_fit`] widens the rim at each step.
+const PLANE_RIM_STEP_MM: f64 = 0.5;
+/// How many steps [`uncompacted_plane_fit`] takes at most: 2 mm in all, a
+/// full plane via and its clearance past a pad.
+const PLANE_RIM_STEPS: u32 = 4;
+
+/// Fit the outline round `placed` with the export's usual rim, widened in
+/// steps until every plane pad has a legal stitching via beside it. The
+/// usual rim is sized for parts, not for a via past a part's outer pads, and
+/// the only spot it leaves on a small board can be inside the pad itself.
+/// A declared outline is never widened.
+fn uncompacted_plane_fit(
+    board: &Board,
+    placed: &synth_place::Placement,
+) -> synth_place::Placement {
+    let tight = synth_place::tight_edge_margin_mm(board);
+    let passive = synth_place::passive_edge_margin_mm(board);
+    let steps = if board.outline.is_none() {
+        PLANE_RIM_STEPS
+    } else {
+        0
+    };
+    let mut fitted = placed.clone();
+    for step in 0..=steps {
+        let extra = f64::from(step) * PLANE_RIM_STEP_MM;
+        fitted = placed.clone();
+        synth_place::fit_outline_with_passive_margin_mm(
+            board,
+            &mut fitted,
+            tight + extra,
+            passive + extra,
+        );
+        synth_place::trim_outline_to_grid(board, &mut fitted);
+        if pcb::plane_pads_stitchable(board, &fitted) {
+            break;
+        }
+    }
+    fitted
 }
 
 /// Whether `after` is at least as good as `before` on everything the candidate
