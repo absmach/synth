@@ -102,7 +102,8 @@ impl Item<'_> {
 /// else the footprint's pads decide, so an SMD USB-C, FPC or JST connector does
 /// not block the other side. The kind is only a fallback for a footprint that
 /// cannot be read.
-fn drilled_through(component: &Component) -> bool {
+#[must_use]
+pub fn drilled_through(component: &Component) -> bool {
     if matches!(component.kind.as_str(), "mounting_hole" | "fiducial") {
         return true;
     }
