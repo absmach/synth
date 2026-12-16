@@ -264,6 +264,13 @@ pub enum LoadWarning {
     /// `id`. The user entry wins, but the divergence is always reported
     /// so it stays visible. Maps to diagnostic code `W-SYNTH-REG-001`.
     Shadow { id: String, user_path: PathBuf },
+    /// A stale Tier-2 revision was ignored; the shipped part remains active.
+    StaleOverlay {
+        id: String,
+        overlay_revision: u32,
+        shipped_revision: u32,
+        user_path: PathBuf,
+    },
 }
 
 /// Outcome of [`load_tiered`]: the merged registry plus any warnings
@@ -347,8 +354,9 @@ pub fn write_embedded_seed(target: &Path) -> std::io::Result<usize> {
 /// followed by Tier 2 (per-user). All existing per-file validation runs
 /// identically on both tiers. An `id` collision resolves to the **user**
 /// entry shadowing the shipped one; the divergence is recorded as a
-/// [`LoadWarning::Shadow`] (`W-SYNTH-REG-001`) instead of failing, so
-/// local extensions stay usable while divergence is always visible.
+/// [`LoadWarning::Shadow`] (`W-SYNTH-REG-001`) and stale overlay warnings
+/// instead of failing, so local extensions stay usable while divergence is
+/// visible. Stale overlays are ignored and leave the shipped part active.
 ///
 /// Pass `strict = true` to promote shadowing into a hard error (CI /
 /// production exports via `--strict-registry`).
@@ -383,12 +391,21 @@ pub fn load_tiered(
             if let Some(&shipped_revision) = shipped_versions.get(part.id.as_str())
                 && part.version < shipped_revision
             {
-                return Err(LoadError::StaleOverlay {
+                if strict {
+                    return Err(LoadError::StaleOverlay {
+                        id: part.id.as_str().to_string(),
+                        overlay_revision: part.version,
+                        shipped_revision,
+                        path: user_path,
+                    });
+                }
+                warnings.push(LoadWarning::StaleOverlay {
                     id: part.id.as_str().to_string(),
                     overlay_revision: part.version,
                     shipped_revision,
-                    path: user_path,
+                    user_path,
                 });
+                continue;
             }
             let dupe_user = !seen_user.insert(part.id.as_str().to_string());
             if is_shadow {
@@ -449,12 +466,21 @@ pub fn load_user_overlay(
             if let Some(&shipped_revision) = shipped_versions.get(part.id.as_str())
                 && part.version < shipped_revision
             {
-                return Err(LoadError::StaleOverlay {
+                if strict {
+                    return Err(LoadError::StaleOverlay {
+                        id: part.id.as_str().to_string(),
+                        overlay_revision: part.version,
+                        shipped_revision,
+                        path: user_path,
+                    });
+                }
+                warnings.push(LoadWarning::StaleOverlay {
                     id: part.id.as_str().to_string(),
                     overlay_revision: part.version,
                     shipped_revision,
-                    path: user_path,
+                    user_path,
                 });
+                continue;
             }
             let dupe_user = !seen_user.insert(part.id.as_str().to_string());
             if is_shadow || dupe_user {
@@ -1613,6 +1639,7 @@ label_side = "inside"
                     "the warning must name the user file that shadows the shipped part"
                 );
             }
+            LoadWarning::StaleOverlay { .. } => panic!("no stale overlay expected"),
         }
         // User entry wins: pin name should be the override's `b`.
         let rp = res.registry.lookup("rp2350").expect("rp2350 present");

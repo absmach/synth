@@ -75,3 +75,20 @@ fn registry_capabilities_cli_emits_match_and_actionable_gap_manifests() {
             .is_empty()
     );
 }
+
+#[test]
+fn registry_capabilities_cli_rejects_zero_lanes_and_nonpositive_pitch() {
+    for args in [
+        ["registry", "capabilities", "--lanes", "0"],
+        ["registry", "capabilities", "--pitch-mm", "0"],
+        ["registry", "capabilities", "--pitch-mm", "NaN"],
+    ] {
+        let output = registry_isolation::synth()
+            .args(args)
+            .output()
+            .expect("spawn invalid registry capability query");
+        assert!(!output.status.success(), "{args:?} unexpectedly succeeded");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("must be"), "{args:?}: {stderr}");
+    }
+}

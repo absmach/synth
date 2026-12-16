@@ -125,10 +125,7 @@ pub fn part_to_toml(part: &Part, header: &[&str]) -> String {
     let _ = writeln!(
         out,
         "source = {}",
-        quoted(
-            prov.map_or(ProvenanceSource::Generated, |p| p.source.clone())
-                .name(),
-        )
+        quoted(ProvenanceSource::Generated.name())
     );
     if let Some(g) = prov.and_then(|p| p.generator.as_deref()) {
         let _ = writeln!(out, "generator = {}", quoted(g));

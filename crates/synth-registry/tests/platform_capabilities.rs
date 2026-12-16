@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use synth_registry::{
-    EvidenceLevel, PlatformQuery, PlatformRole, load_dir, load_from_strs, load_tiered,
-    overlay::part_to_toml, search_platform_capabilities,
+    EvidenceLevel, LoadWarning, PartId, PlatformQuery, PlatformRole, Registry, load_dir,
+    load_from_strs, load_tiered, overlay::part_to_toml, search_platform_capabilities,
 };
 
 fn parts_dir() -> PathBuf {
@@ -201,6 +201,38 @@ fn family_and_lane_constraints_apply_to_the_same_interface() {
 }
 
 #[test]
+fn total_matches_counts_qualified_candidates_before_the_result_limit() {
+    let loaded = load_dir(&parts_dir()).unwrap();
+    let source = loaded
+        .lookup("hirose_df40c_100ds_0v4_51_b")
+        .unwrap()
+        .clone();
+    let mut registry = Registry::new();
+    for index in 0..3 {
+        let mut part = source.clone();
+        part.id = PartId(format!("test_cm4_{index}"));
+        if index == 2 {
+            let provenance = part.provenance.as_mut().unwrap();
+            provenance.reviewed_by = None;
+            provenance.reviewed_at = None;
+        }
+        registry.insert(part);
+    }
+
+    let manifest = search_platform_capabilities(
+        &registry,
+        PlatformQuery {
+            family: Some("raspberry_pi_cm4".into()),
+            min_evidence: Some(EvidenceLevel::Reviewed),
+            ..PlatformQuery::default()
+        },
+        1,
+    );
+    assert_eq!(manifest.total_matches, 2);
+    assert_eq!(manifest.matches.len(), 1);
+}
+
+#[test]
 fn loader_rejects_invented_signal_aliases_and_mismatched_contact_counts() {
     let registry = load_dir(&parts_dir()).unwrap();
     let mut part = registry
@@ -246,7 +278,7 @@ fn loader_rejects_invented_signal_aliases_and_mismatched_contact_counts() {
 }
 
 #[test]
-fn tier_two_override_wins_but_stale_override_is_rejected() {
+fn tier_two_override_wins_but_stale_override_warns_and_keeps_shipped_part() {
     let shipped = parts_dir();
     let overlay = scratch_dir("overlay");
     let file = shipped.join("connectors/hirose_df40c_100ds_0v4_51_b.synth.toml");
@@ -278,10 +310,50 @@ fn tier_two_override_wins_but_stale_override_is_rejected() {
         contents,
     )
     .unwrap();
-    let error = load_tiered(&shipped, &overlay, false).unwrap_err();
+    let stale = load_tiered(&shipped, &overlay, false).unwrap();
+    assert!(matches!(
+        &stale.warnings[0],
+        LoadWarning::StaleOverlay {
+            id,
+            overlay_revision: 0,
+            shipped_revision: 1,
+            ..
+        } if id == "hirose_df40c_100ds_0v4_51_b"
+    ));
+    let cm4 = search_platform_capabilities(
+        &stale.registry,
+        PlatformQuery {
+            family: Some("raspberry_pi_cm4".into()),
+            ..PlatformQuery::default()
+        },
+        10,
+    );
+    assert_eq!(cm4.matches.len(), 2, "shipped records remain available");
+    let private = search_platform_capabilities(
+        &stale.registry,
+        PlatformQuery {
+            family: Some("private_cm4".into()),
+            ..PlatformQuery::default()
+        },
+        10,
+    );
+    assert!(private.matches.is_empty(), "stale overlay must be ignored");
+    let error = load_tiered(&shipped, &overlay, true).unwrap_err();
+    assert!(error.to_string().contains("older than shipped revision"));
+
+    let stale_memory =
+        synth_registry::load_user_overlay(load_dir(&shipped).unwrap(), &overlay, false).unwrap();
+    assert_eq!(stale_memory.warnings.len(), 1);
+    assert_eq!(
+        stale_memory
+            .registry
+            .lookup("hirose_df40c_100ds_0v4_51_b")
+            .unwrap()
+            .version,
+        1
+    );
     assert!(
-        error.to_string().contains("older than shipped revision"),
-        "{error}"
+        synth_registry::load_user_overlay(load_dir(&shipped).unwrap(), &overlay, true).is_err()
     );
     std::fs::remove_dir_all(overlay).unwrap();
 }

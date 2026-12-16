@@ -63,20 +63,19 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_search_platform_capabilities".into(),
-            description: "Search only explicit platform-role metadata: compute-module or processor socket, installed processor or memory, DIMM socket, expansion-card slot, or off-board device. Returns a revisioned, digest-bearing manifest with exact part identity, package pins for each interface, evidence completeness and actionable gaps; ordinary keyword matches never count as compatible platform hardware.".into(),
+            description: "Explicit matches and evidence gaps.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
                     "role": { "type": "string", "enum": ["compute_module_socket", "processor_socket", "installed_processor", "dimm_socket", "installed_memory", "expansion_card_slot", "off_board_device"] },
-                    "family": { "type": "string", "description": "Platform or interface family, such as raspberry_pi_cm4 or pcie_gen2" },
-                    "lanes": { "type": "integer", "minimum": 1, "description": "Minimum number of lanes for a declared interface" },
-                    "package": { "type": "string", "description": "Exact package/mating format or KiCad footprint identifier" },
-                    "pitch_mm": { "type": "number", "exclusiveMinimum": 0, "description": "Exact contact pitch in millimetres" },
+                    "family": { "type": "string" },
+                    "lanes": { "type": "integer" },
+                    "package": { "type": "string" },
+                    "pitch_mm": { "type": "number" },
                     "min_evidence": { "type": "string", "enum": ["unverified", "reviewed", "datasheet_backed"] },
-                    "limit": { "type": "integer", "minimum": 1, "maximum": 100 },
+                    "limit": { "type": "integer" },
                     "registry_path": { "type": "string" },
-                    "user_registry": { "type": "string", "description": "Optional private Tier-2 overlay; overrides shipped parts by ID" },
-                    "workspace_root": { "type": "string" }
+                    "user_registry": { "type": "string" }
                 }
             }),
         },

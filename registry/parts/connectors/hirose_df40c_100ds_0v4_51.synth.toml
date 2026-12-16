@@ -567,17 +567,17 @@ electrical_type = "output"
 source = "authored"
 manufacturer = "Hirose Electric"
 package = "DF40C-100DS-0.4V(51)"
-datasheet_url = "https://pip-assets.raspberrypi.com/categories/634-raspberry-pi-compute-module-4/documents/RP-008168-DS-4-cm4-datasheet.pdf"
-datasheet_revision = "RP-008168-DS-4 (build 30/06/2026)"
-license = "CC-BY-ND-4.0"
+datasheet_url = "https://www.hirose.com/en/product/p/CL0684-4033-4-51"
+datasheet_revision = "DF40 series product specification, checked 2026-11-03"
+license = "NOASSERTION"
 reviewed_by = "Steve Munene"
 reviewed_at = "2026-12-04"
 
 [[provenance.references]]
-purpose = "connector contact rating and package mechanical data"
-url = "https://www.hirose.com/en/product/p/CL0684-4033-4-51"
-revision = "DF40 series product specification, checked 2026-11-03"
-license = "NOASSERTION"
+purpose = "CM4 pin assignment for the platform interface map"
+url = "https://pip-assets.raspberrypi.com/categories/634-raspberry-pi-compute-module-4/documents/RP-008168-DS-4-cm4-datasheet.pdf"
+revision = "RP-008168-DS-4 (build 30/06/2026)"
+license = "CC-BY-ND-4.0"
 
 [provenance.platform]
 roles = ["compute_module_socket"]

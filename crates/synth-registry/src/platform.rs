@@ -312,6 +312,14 @@ pub fn search_platform_capabilities(
     } else {
         Vec::new()
     };
+    let total_matches = candidates
+        .iter()
+        .filter(|part| {
+            query
+                .min_evidence
+                .is_none_or(|minimum| evidence_level(part) >= minimum)
+        })
+        .count();
     let matches: Vec<PlatformCapabilityMatch> = candidates
         .iter()
         .filter(|part| {
@@ -365,7 +373,7 @@ pub fn search_platform_capabilities(
         digest: String::new(),
         query,
         status: status.into(),
-        total_matches: matches.len(),
+        total_matches,
         matches,
         gaps,
     };
