@@ -138,7 +138,7 @@ Errors and unconnected pads both make the `kicad_drc` stage `fail`, with the cou
 That stub is the one signal-layer trace the exporter draws. It is a plane connection, it is regenerated on every export, and it is **not** signal routing for you to "fix" by hand. Change the plane at the source — `netclass "PWR" { plane }` — never in the generated `.kicad_pcb`. 8. **The exporter emits plane copper, and it is not a layering violation.** For every ground net it floods a zone on the plane layers, and for a `netclass` that declares `plane` it floods the power net too, adding a stitching via beside each of that net's pads reached by a short fanout stub. That stub is the one signal-layer trace the exporter draws; it is a plane connection, it is regenerated on every export, and it is not signal routing to be "fixed" by hand. Change the plane at the source — `netclass "PWR" { plane }` — not in the generated `.kicad_pcb`.
 
 On a multilayer board with a single supply plane and no package escape
-request, list one inner layer alongside the fanout faces to select it.
+request, list its inner layers alongside the fanout faces to select them.
 
 ```synth
 netclass "PWR" {
@@ -148,7 +148,8 @@ netclass "PWR" {
 ```
 
 This places the supply zone on `In2.Cu` and keeps the remaining ground
-pours separate. The KiCad layer table marks each assigned supply layer
+pours separate. Naming two inner layers (`"In2.Cu" "In3.Cu"`) floods the
+supply on both and on no other inner layer. The KiCad layer table marks each assigned supply layer
 as `power`, so tools reading the board can identify it as a plane.
 
 ---

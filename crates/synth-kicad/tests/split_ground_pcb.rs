@@ -640,3 +640,26 @@ fn a_single_rail_pin_reserves_just_the_selected_inner_layer() {
         let _ = fs::remove_dir_all(&result.out_dir);
     }
 }
+
+#[test]
+fn a_single_rail_pinned_to_two_inner_layers_floods_just_those() {
+    let source = PLANE_PRIORITY_SOURCE
+        .replace("layers 4", "layers 6")
+        .replace(
+            "    plane",
+            r#"    plane
+    layers "F.Cu" "In2.Cu" "In3.Cu" "B.Cu""#,
+        );
+    let pcb = export_pcb(&source, "pin-6-two");
+    let read = synth_drc::pcb_read::PcbBoard::parse(&pcb).unwrap();
+    assert_eq!(zone_layers(&pcb, "VBUS"), ["In2.Cu", "In3.Cu"]);
+    let ground = zone_layers(&pcb, "GND");
+    for layer in ["In2.Cu", "In3.Cu"] {
+        assert!(
+            !ground.contains(&layer),
+            "ground must leave {layer} to the supply"
+        );
+        assert!(read.plane_layers.iter().any(|name| name == layer));
+    }
+    assert!(ground.contains(&"In1.Cu") && ground.contains(&"In4.Cu"));
+}

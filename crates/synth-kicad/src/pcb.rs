@@ -864,7 +864,7 @@ fn plane_layers(
     if board.layers < 4 || rails.is_empty() {
         return (ground(), Vec::new());
     }
-    // A single supply may name one inner plane alongside the faces used
+    // A single supply may name its inner planes alongside the faces used
     // for fanout. Package escape reservations take precedence.
     if let [(_, net)] = rails
         && board
@@ -876,13 +876,17 @@ fn plane_layers(
             .iter()
             .find(|class| net.netclass.as_ref() == Some(&class.name))
     {
-        let mut selected = inner_plane_layers(board.layers)
+        // Every inner layer the class names, not only a lone one: falling
+        // back to the full allocation for two pinned layers would flood the
+        // inner layers the class keeps its copper off.
+        let selected: Vec<&'static str> = inner_plane_layers(board.layers)
             .into_iter()
-            .filter(|layer| class.layers.iter().any(|name| name == layer));
-        if let (Some(layer), None) = (selected.next(), selected.next()) {
+            .filter(|layer| class.layers.iter().any(|name| name == layer))
+            .collect();
+        if !selected.is_empty() {
             let mut other = ground();
-            other.retain(|name| *name != layer);
-            return (other, vec![layer]);
+            other.retain(|name| !selected.contains(name));
+            return (other, selected);
         }
     }
 
