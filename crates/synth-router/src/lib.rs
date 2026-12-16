@@ -1294,7 +1294,7 @@ pub fn embedded_helper(name: &str) -> Option<&'static str> {
 /// Write the embedded helper `name` into the conventional install
 /// directory (`<data_dir>/synth/<name>`) if it is missing or differs, and
 /// return its path. A checkout's own copy always wins over this mirror
-/// (see [`repo_tool`]), so a stale mirror cannot shadow the tree the
+/// (see `repo_tool`), so a stale mirror cannot shadow the tree the
 /// binary was built from; it only serves installs that have no tree.
 pub fn materialize_helper(tools: &crate::tools::ToolPaths, name: &str) -> Option<PathBuf> {
     let source = embedded_helper(name)?;

@@ -882,7 +882,7 @@ pub(crate) fn pcbnew_python_candidates() -> Vec<PathBuf> {
 /// that can import KiCad's `pcbnew`, for setup flows that must build a
 /// venv layered over it. `PATH` entries are never executed to test the
 /// import; the versioned system interpreters in
-/// [`pcbnew_python_candidates`] are probed in order.
+/// `pcbnew_python_candidates` are probed in order.
 #[must_use]
 pub fn find_pcbnew_python(tools: &ToolPaths) -> Option<PathBuf> {
     for configured in [

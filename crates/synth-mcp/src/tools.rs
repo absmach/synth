@@ -243,11 +243,12 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_routers_setup".into(),
-            description: "Provision routing engines into ~/.local/share/synth (embedded helpers, pinned FreeRouting JAR, KRT/Trouting checkouts+venvs, FastRoute binary, Oxitrace build, pcb-router wheel) so routing works out of the box for any install. Idempotent; long on a fresh machine (clones + builds). Optional engine filter. Then synth_router_capabilities should report available.".into(),
+            description: "Provision routing engines into ~/.local/share/synth (embedded helpers, pinned FreeRouting JAR, KRT/Trouting checkouts+venvs, FastRoute binary, Oxitrace build, pcb-router wheel) so routing works out of the box for any install. Idempotent; long on a fresh machine (clones + builds). Pass engine for one, or confirm=true for all (bare call refuses). Then synth_router_capabilities reports available.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
-                    "engine": { "type": "string", "enum": ["freerouting", "kicad-routing-tools", "fastroute", "oxitrace", "trouting", "pcb-router"], "description": "Only this engine (default: all)" }
+                    "engine": { "type": "string", "enum": ["freerouting", "kicad-routing-tools", "fastroute", "oxitrace", "trouting", "pcb-router"], "description": "Provision only this engine" },
+                    "confirm": { "type": "boolean", "description": "Required (true) to provision every engine when no engine is named" }
                 }
             }),
         },
@@ -2269,7 +2270,21 @@ fn execute_router_capabilities(args: &Value) -> Result<Value, String> {
 /// `synth_router::setup`), then report fresh capability discovery so the
 /// caller sees the solved state, not just the install log.
 fn execute_routers_setup(args: &Value) -> Result<Value, String> {
-    let only = match args["engine"].as_str() {
+    // Provisioning downloads, clones and builds — never something a bare
+    // tool dispatch (or an accidental empty call) should trigger. Require
+    // either a named engine or an explicit `confirm: true` for all.
+    let engine_arg = args["engine"].as_str();
+    if engine_arg.is_none() && args["confirm"].as_bool() != Some(true) {
+        return Err(refusal(
+            Some("engine"),
+            "Refusing to provision all routing engines without confirmation. \
+             Pass 'engine' to install one (freerouting, kicad-routing-tools, \
+             fastroute, oxitrace, trouting, pcb-router), or 'confirm': true to \
+             install every engine (downloads/clones/builds pinned revisions into \
+             ~/.local/share/synth).",
+        ));
+    }
+    let only = match engine_arg {
         None => None,
         Some(name) => Some(match name {
             "freerouting" => synth_router::RouterEngine::Freerouting,
@@ -13779,6 +13794,13 @@ mod gate_outcome_tests {
             "pcb_router_binary": "/nonexistent/synth-test/pcb-router",
             "pcb_router_python": "/nonexistent/synth-test/python",
         })
+    }
+
+    #[test]
+    fn routers_setup_without_confirmation_is_refused() {
+        // A bare dispatch must not download/clone/build engines.
+        let err = call_tool("synth_routers_setup", &json!({}), None).unwrap_err();
+        assert!(err.contains("without confirmation"), "{err}");
     }
 
     #[test]
