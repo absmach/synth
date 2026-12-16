@@ -62,7 +62,7 @@ pub use easyeda::{
 pub use footprint_svg::{
     Pad, ParsedFootprint, parse_component_svg, to_kicad_mod as svg_to_kicad_mod,
 };
-pub use overlay::{part_to_toml, quoted};
+pub use overlay::{PartTomlMode, part_to_toml, quoted};
 pub use qualify::{
     Check, CheckStatus, Finding, FindingLevel, FootprintFacts, LcscLookup, LcscRecord, NameLookup,
     PadFacts, PadSide, PartQualification, QualificationReport, SymbolFacts, check_lcsc_record,

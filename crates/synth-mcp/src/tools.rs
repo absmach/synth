@@ -48,22 +48,22 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_search_registry".into(),
-            description: "Search the Synth registry by keyword, kind, MPN, or LCSC number. Every query word must match (\"32.768 crystal\" and \"C8734\" both work); kind accepts plurals/aliases. Any cwd works (embedded registry + per-user Tier-2 overlay fallback). Returns part IDs, descriptions, pins, LCSC numbers, and required decoupling.".into(),
+            description: "Search by keyword, kind, MPN or LCSC; all query words must match. Uses embedded and per-user registries. Returns IDs, descriptions, pins and decoupling.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
-                    "query": { "type": "string", "description": "Free text vs part ID, description, MPN/LCSC; every word must match" },
-                    "kind": { "type": "string", "description": "Filter by kind: mcu, sensor, regulator, connector, resistor, capacitor, etc." },
-                    "limit": { "type": "integer", "description": "Max parts to return (default 30, max 100)" },
-                    "include_pins": { "type": "boolean", "description": "Include pins (default true; false = compact list, pin_count always present)" },
-                    "registry_path": { "type": "string", "description": "Optional custom registry path" },
-                    "workspace_root": { "type": "string", "description": "Optional workspace root for registry resolution" }
+                    "query": { "type": "string", "description": "Part ID, description, MPN or LCSC; all words must match" },
+                    "kind": { "type": "string", "description": "Part kind (mcu, sensor, regulator, connector, etc.)" },
+                    "limit": { "type": "integer", "description": "Max results; default 30, max 100" },
+                    "include_pins": { "type": "boolean", "description": "Include pins (default true); false returns pin_count only" },
+                    "registry_path": { "type": "string", "description": "Optional registry path" },
+                    "workspace_root": { "type": "string", "description": "Optional workspace root" }
                 }
             }),
         },
         McpToolInfo {
             name: "synth_search_platform_capabilities".into(),
-            description: "Explicit matches and evidence gaps.".into(),
+            description: "Find parts by explicit platform role (compute-module/processor/DIMM socket, card slot, off-board device); returns a revisioned manifest with interface pins and evidence gaps. Keyword matches never count.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -75,7 +75,8 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "min_evidence": { "type": "string", "enum": ["unverified", "reviewed", "datasheet_backed"] },
                     "limit": { "type": "integer" },
                     "registry_path": { "type": "string" },
-                    "user_registry": { "type": "string" }
+                    "user_registry": { "type": "string" },
+                    "workspace_root": { "type": "string", "description": "Optional workspace root" }
                 }
             }),
         },
@@ -5927,6 +5928,7 @@ fn execute_resolve_footprints(
                     "`provenance.reviewed_by` is empty, so the part still reports",
                     "W-SYNTH-PART-UNVERIFIED: set it once a human has checked the package.",
                 ],
+                synth_registry::PartTomlMode::GeneratedOverlay,
             );
             let _ = std::fs::create_dir_all(&target);
             let path = target.join(format!("{}.synth.toml", part.id));
@@ -8656,6 +8658,19 @@ electrical_type = "input"
             "PCIe_CLK_nREQ"
         );
         assert!(result["digest"].as_str().unwrap().starts_with("sha256:"));
+
+        let workspace_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let workspace_result = call_tool(
+            "synth_search_platform_capabilities",
+            &json!({
+                "role": "compute_module_socket",
+                "workspace_root": workspace_root.to_string_lossy()
+            }),
+            None,
+        )
+        .expect("workspace_root resolves the registry");
+        assert_eq!(workspace_result["status"], "partial", "{workspace_result}");
+        assert!(!workspace_result["matches"].as_array().unwrap().is_empty());
 
         let gap = call_tool(
             "synth_search_platform_capabilities",
@@ -12497,6 +12512,12 @@ mod tools_list_cost_tests {
     fn tools_list_payload_stays_within_budget() {
         let payload = serde_json::json!({ "tools": list_tools() });
         let bytes = serde_json::to_string(&payload).expect("serialise").len();
+        let platform_tool = list_tools()
+            .into_iter()
+            .find(|tool| tool.name == "synth_search_platform_capabilities")
+            .expect("platform capability tool is listed");
+        assert!(platform_tool.description.contains("explicit platform role"));
+        assert!(platform_tool.input_schema["properties"]["workspace_root"].is_object());
         println!(
             "tools/list: {} tools, {bytes} bytes, about {} tokens (bytes/4 estimate)",
             list_tools().len(),

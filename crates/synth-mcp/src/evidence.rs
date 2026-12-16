@@ -174,6 +174,10 @@ fn relative_key(design_dir: &Path, path: &Path) -> String {
     relative.to_string_lossy().replace('\\', "/")
 }
 
+fn registry_part_snapshot(part: &synth_registry::Part) -> Vec<u8> {
+    synth_registry::part_to_toml(part, &[], synth_registry::PartTomlMode::Snapshot).into_bytes()
+}
+
 /// Compute the design-state hash of a design.
 ///
 /// `file_name` is the design's path (it need not exist when `source` was
@@ -235,7 +239,7 @@ pub fn design_hash(
             {
                 entries.push((
                     format!("registry/{}.synth.toml", part.id.as_str()),
-                    synth_registry::part_to_toml(part, &[]).into_bytes(),
+                    registry_part_snapshot(part),
                 ));
             }
         }
@@ -407,6 +411,28 @@ mod tests {
     use super::*;
 
     const DESIGN: &str = "board \"demo\" {\n  layers 2\n}\n";
+
+    #[test]
+    fn registry_snapshot_preserves_part_provenance() {
+        let registry_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../registry/parts");
+        let registry = synth_registry::load_dir(&registry_dir).expect("shipped registry loads");
+        let mut part = registry
+            .iter()
+            .next()
+            .expect("shipped part exists")
+            .1
+            .clone();
+        let provenance = part.provenance.get_or_insert_with(Default::default);
+        provenance.source = synth_registry::ProvenanceSource::Authored;
+        provenance.reviewed_by = Some("evidence-test".into());
+
+        let snapshot = String::from_utf8(registry_part_snapshot(&part)).expect("TOML is UTF-8");
+        assert!(snapshot.contains("source = \"authored\""), "{snapshot}");
+        assert!(
+            snapshot.contains("reviewed_by = \"evidence-test\""),
+            "{snapshot}"
+        );
+    }
 
     #[test]
     fn crlf_and_lf_hash_identically() {

@@ -6778,6 +6778,7 @@ fn write_user_part_overlay(
             "`provenance.reviewed_by` is empty, so the part still reports",
             "W-SYNTH-PART-UNVERIFIED: set it once a human has checked the package.",
         ],
+        synth_registry::PartTomlMode::GeneratedOverlay,
     );
     std::fs::write(&path, text)?;
     Ok(path)

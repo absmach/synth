@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use synth_registry::{
-    EvidenceLevel, LoadWarning, PartId, PlatformQuery, PlatformRole, Registry, load_dir,
-    load_from_strs, load_tiered, overlay::part_to_toml, search_platform_capabilities,
+    EvidenceLevel, LoadWarning, PartId, PartTomlMode, PlatformQuery, PlatformRole, Registry,
+    load_dir, load_from_strs, load_tiered, overlay::part_to_toml, search_platform_capabilities,
 };
 
 fn parts_dir() -> PathBuf {
@@ -248,7 +248,7 @@ fn loader_rejects_invented_signal_aliases_and_mismatched_contact_counts() {
         .interfaces[0]
         .signals[0]
         .pin = "p101".into();
-    let text = part_to_toml(&part, &[]);
+    let text = part_to_toml(&part, &[], PartTomlMode::GeneratedOverlay);
     let error = load_from_strs(&[("hirose_df40c_100ds_0v4_51_b.synth.toml", &text)]).unwrap_err();
     assert!(error.to_string().contains("pin not present"), "{error}");
 
@@ -263,7 +263,7 @@ fn loader_rejects_invented_signal_aliases_and_mismatched_contact_counts() {
         .as_mut()
         .unwrap()
         .contact_count = Some(99);
-    let text = part_to_toml(&part, &[]);
+    let text = part_to_toml(&part, &[], PartTomlMode::GeneratedOverlay);
     let error = load_from_strs(&[("hirose_df40c_100ds_0v4_51_b.synth.toml", &text)]).unwrap_err();
     assert!(error.to_string().contains("contact count"), "{error}");
 
@@ -272,7 +272,7 @@ fn loader_rejects_invented_signal_aliases_and_mismatched_contact_counts() {
         .unwrap()
         .clone();
     part.provenance.as_mut().unwrap().license = Some("invalid/license?".into());
-    let text = part_to_toml(&part, &[]);
+    let text = part_to_toml(&part, &[], PartTomlMode::GeneratedOverlay);
     let error = load_from_strs(&[("hirose_df40c_100ds_0v4_51_b.synth.toml", &text)]).unwrap_err();
     assert!(error.to_string().contains("SPDX-style"), "{error}");
 }
