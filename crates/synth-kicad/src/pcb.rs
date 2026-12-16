@@ -359,11 +359,16 @@ pub fn build_pcb_with(
         })
         .collect();
 
+    // Pours and the fence vias that tie them share one edge, the delivered
+    // outline's: a sidecar outline can reach past the placer's rectangle or
+    // stop short of it, and a via outside its pour ties nothing.
+    let board_edge = delivered_edge(outline, placement);
+
     for (plane_index, (pcb_net, net_name, net_id)) in plane_nets.iter().enumerate() {
         if !auto_planes {
             break;
         }
-        let region = ground_zone_region(board, placement, *net_id, &plane_nets);
+        let region = ground_zone_region(board, placement, board_edge, *net_id, &plane_nets);
         for layer in &gnd_layers {
             // The first plane keeps the layer-only key so single-ground uuids stay unchanged.
             let zone_key = if plane_index == 0 {
@@ -372,7 +377,7 @@ pub fn build_pcb_with(
                 format!("{net_name}/{layer}")
             };
             children.push(build_zone(
-                placement,
+                board_edge,
                 layer,
                 *pcb_net,
                 net_name,
@@ -390,26 +395,6 @@ pub fn build_pcb_with(
         // Each ground fences only the corners inside its own pour region: a corner via
         // in another split ground's half is a dangling island of the wrong net.
         if board.layers >= 4 {
-            // The source fence follows the delivered outline, not the placer's
-            // fitted rectangle: a sidecar notch moves the edge inward and
-            // would leave these vias on (or outside) Edge.Cuts.
-            let outline_points = outline;
-            let fence_outline = if outline_points.len() >= 3 {
-                let (mut min_x, mut min_y) = (i64::MAX, i64::MAX);
-                let (mut max_x, mut max_y) = (i64::MIN, i64::MIN);
-                for point in outline_points {
-                    let x = mm_to_nm(point.x);
-                    let y = mm_to_nm(point.y);
-                    min_x = min_x.min(x);
-                    min_y = min_y.min(y);
-                    max_x = max_x.max(x);
-                    max_y = max_y.max(y);
-                }
-                synth_geometry::Rect::new(Point::new(min_x, min_y), Point::new(max_x, max_y))
-            } else {
-                placement.board_outline
-            };
-            let outline = fence_outline;
             let inset = mm_to_nm(1.5);
             let holes: Vec<(Point, i64)> = board
                 .components
@@ -427,9 +412,9 @@ pub fn build_pcb_with(
                 })
                 .collect();
             let fence_pads = all_pad_rects(board, placement);
-            for (stitch_index, point) in ground_fence_points(outline, inset, &holes)
+            for (stitch_index, point) in ground_fence_points(board_edge, inset, &holes)
                 .into_iter()
-                .map(|point| clear_of_pads(point, outline, inset, &fence_pads))
+                .map(|point| clear_of_pads(point, board_edge, inset, &fence_pads))
                 .enumerate()
             {
                 if region
@@ -438,7 +423,7 @@ pub fn build_pcb_with(
                 {
                     continue;
                 }
-                if !outline_points.is_empty() && !custom_outline_contains(outline_points, point) {
+                if !outline.is_empty() && !custom_outline_contains(outline, point) {
                     continue;
                 }
                 children.push(build_ground_stitch_via(
@@ -622,7 +607,13 @@ pub fn build_pcb_with(
     // Declared copper fills (`pour "NET" { around … }`): one zone per layer
     // round the named parts' pads on the net, above the ground pours so the
     // fill wins where the two overlap.
-    children.extend(pour_zones(board, placement, &net_id_lookup, project));
+    children.extend(pour_zones(
+        board,
+        placement,
+        board_edge,
+        &net_id_lookup,
+        project,
+    ));
 
     // Declared planes (`netclass "PWR" { plane }`): flood a zone for each
     // member net on the dedicated power layers, so a rail gets a low-impedance
@@ -687,7 +678,7 @@ pub fn build_pcb_with(
             for &layer in &rail_layers {
                 let zone_key = format!("plane/{}/{layer}", net.name);
                 children.push(build_zone(
-                    placement,
+                    board_edge,
                     layer,
                     pcb_net,
                     net.name.as_str(),
@@ -2452,6 +2443,25 @@ fn build_named_rule_area(
         ],
     )
 }
+
+/// The rectangle round the outline the board is delivered with: the sidecar's
+/// or the design's own when there is one, else the placer's fitted rectangle.
+fn delivered_edge(outline: &[synth_layout::sidecar::SidecarPoint], placement: &Placement) -> Rect {
+    if outline.len() < 3 {
+        return placement.board_outline;
+    }
+    let (mut min, mut max) = (
+        Point::new(i64::MAX, i64::MAX),
+        Point::new(i64::MIN, i64::MIN),
+    );
+    for point in outline {
+        let (x, y) = (mm_to_nm(point.x), mm_to_nm(point.y));
+        min = Point::new(min.x_nm.min(x), min.y_nm.min(y));
+        max = Point::new(max.x_nm.max(x), max.y_nm.max(y));
+    }
+    Rect::new(min, max)
+}
+
 /// The through vias that stitch the ground planes into one network: one at
 /// the midpoint of the top edge and one at the midpoint of the bottom edge,
 /// inset 1.5 mm. Ground and a plane zone meet at these points, so removing the
@@ -2624,13 +2634,13 @@ const POUR_REGION_MARGIN_MM: f64 = 8.0;
 fn ground_zone_region(
     board: &Board,
     placement: &Placement,
+    outline: Rect,
     net_id: synth_ir::NetId,
     grounds: &[(u32, &str, synth_ir::NetId)],
 ) -> Option<Vec<synth_geometry::Point>> {
     if grounds.len() < 2 {
         return None;
     }
-    let outline = placement.board_outline;
     let inset = mm_to_nm(0.5);
     let board_polygon = vec![
         synth_geometry::Point::new(outline.min.x_nm + inset, outline.min.y_nm + inset),
@@ -2804,6 +2814,7 @@ const POUR_DEFAULT_MARGIN_MM: f64 = 0.4;
 fn pour_zones(
     board: &Board,
     placement: &Placement,
+    board_edge: Rect,
     net_id_lookup: &HashMap<synth_ir::NetId, u32>,
     project: &Uuid,
 ) -> Vec<Sexp> {
@@ -2825,7 +2836,7 @@ fn pour_zones(
         };
         for layer in layers {
             out.push(build_zone(
-                placement,
+                board_edge,
                 layer,
                 pcb_net,
                 &net.name,
@@ -2933,7 +2944,7 @@ const PLANE_STUB_WIDTH_NM: i64 = 250_000; // 0.25 mm
 /// its own side — and defaults to the whole board rectangle.
 #[allow(clippy::too_many_arguments)] // a zone is a wide record; its fields are read in order
 fn build_zone(
-    placement: &Placement,
+    board_edge: Rect,
     layer_name: &str,
     net_id: u32,
     net_name: &str,
@@ -2951,7 +2962,7 @@ fn build_zone(
     let vertices: Vec<synth_geometry::Point> = if let Some(points) = region {
         points.to_vec()
     } else {
-        let r = placement.board_outline;
+        let r = board_edge;
         let (min_x, min_y) = (r.min.x_nm + inset_nm, r.min.y_nm + inset_nm);
         let (max_x, max_y) = (r.max.x_nm - inset_nm, r.max.y_nm - inset_nm);
         vec![
@@ -5455,6 +5466,54 @@ mod tests {
         let points = ground_fence_points(outline, mm_to_nm(1.5), &[]);
         assert_eq!(points[0], Point::new(mm_to_nm(30.0), mm_to_nm(1.5)));
         assert_eq!(points[1], Point::new(mm_to_nm(30.0), mm_to_nm(28.5)));
+    }
+
+    /// A layout file's outline can reach past the placer's rectangle. The
+    /// fence vias follow the outline, so the pours they tie must too: a via
+    /// outside its pour is an open ground connection no router can close.
+    #[test]
+    fn the_pours_reach_the_fence_vias_of_a_larger_delivered_outline() {
+        let mm = |x: f64, y: f64| Point::new(mm_to_nm(x), mm_to_nm(y));
+        let placement = Placement {
+            board_outline: Rect::new(mm(2.0, 1.3), mm(42.0, 43.5)),
+            components: vec![],
+        };
+        let corner = |x, y| synth_layout::sidecar::SidecarPoint { x, y };
+        let outline = [
+            corner(2.5, 0.0),
+            corner(42.5, 0.0),
+            corner(42.5, 44.2),
+            corner(2.5, 44.2),
+        ];
+        let edge = delivered_edge(&outline, &placement);
+        assert_eq!(edge, Rect::new(mm(2.5, 0.0), mm(42.5, 44.2)));
+        assert_eq!(delivered_edge(&[], &placement), placement.board_outline);
+
+        let zone =
+            build_zone(edge, "F.Cu", 1, "GND", &Uuid::nil(), "F.Cu", 0, None).to_string_pretty();
+        let ys: Vec<f64> = zone
+            .split("(xy ")
+            .skip(1)
+            .filter_map(|xy| {
+                xy.split(')')
+                    .next()?
+                    .split_whitespace()
+                    .nth(1)?
+                    .parse()
+                    .ok()
+            })
+            .collect();
+        let (top, bottom) = (
+            ys.iter().copied().fold(f64::MAX, f64::min),
+            ys.iter().copied().fold(f64::MIN, f64::max),
+        );
+        for via in ground_fence_points(edge, mm_to_nm(1.5), &[]) {
+            let y = nm_to_mm(via.y_nm);
+            assert!(
+                y - GROUND_VIA_RADIUS_MM >= top && y + GROUND_VIA_RADIUS_MM <= bottom,
+                "via at y {y} leaves its pour {top}..{bottom}"
+            );
+        }
     }
 
     #[test]
