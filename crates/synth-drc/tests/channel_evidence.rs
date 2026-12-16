@@ -28,14 +28,15 @@ fn board() -> synth_ir::Board {
     .expect("example lowers")
 }
 
-#[test]
-fn routed_pair_report_is_reproducible_and_keeps_unmodeled_data_unknown() {
+fn routed_pair() -> (synth_ir::Board, Routing, String, String) {
     let mut board = board();
     board.diff_pairs[0].max_skew = Some(synth_ir::Length::from_mm(0.5));
     let pair = &board.diff_pairs[0];
     let [(_, Some(pos)), (_, Some(neg))] = board.diff_pair_legs(pair) else {
         panic!("example pair resolves");
     };
+    let positive = pos.name.clone();
+    let negative = neg.name.clone();
     let routing = Routing {
         segments: vec![
             Segment {
@@ -61,6 +62,47 @@ fn routed_pair_report_is_reproducible_and_keeps_unmodeled_data_unknown() {
         }],
         ..Routing::default()
     };
+    (board, routing, positive, negative)
+}
+
+fn kicad_pair(positive: &str, negative: &str) -> String {
+    format!(
+        r#"(kicad_pcb
+          (version 20260206)
+          (layers (0 "F.Cu" signal) (44 "Edge.Cuts" user))
+          (net 1 "{positive}") (net 2 "{negative}")
+          (segment (start 0 0) (end 10 0) (width 0.2) (layer "F.Cu") (net 1))
+          (segment (start 0 1) (end 11 1) (width 0.2) (layer "F.Cu") (net 2))
+          (via (at 5 0) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1))
+        )"#
+    )
+}
+
+fn add_intended_stackup(board: &mut synth_ir::Board) {
+    board.stackup = Some(synth_ir::Stackup {
+        layers: vec![
+            synth_ir::StackupLayer::Copper {
+                thickness: synth_ir::Length::from_mm(0.035),
+                source_span: synth_diagnostics::Span::new(0, 0),
+            },
+            synth_ir::StackupLayer::Insulator {
+                thickness: synth_ir::Length::from_mm(0.2),
+                er: synth_ir::DielectricConstant::parse("4.2").expect("valid dielectric"),
+                material: Some("FR4".into()),
+                source_span: synth_diagnostics::Span::new(0, 0),
+            },
+            synth_ir::StackupLayer::Copper {
+                thickness: synth_ir::Length::from_mm(0.035),
+                source_span: synth_diagnostics::Span::new(0, 0),
+            },
+        ],
+        source_span: synth_diagnostics::Span::new(0, 0),
+    });
+}
+
+#[test]
+fn routed_pair_report_keeps_unmodeled_data_unknown() {
+    let (board, routing, _, _) = routed_pair();
     let report = channels::report(&board, &routing, None, "test-profile-v1");
     let channel = &report.channels[0];
     assert_eq!(report.model_version, "synth-channel-v1");
@@ -82,20 +124,14 @@ fn routed_pair_report_is_reproducible_and_keeps_unmodeled_data_unknown() {
             .iter()
             .any(|item| item.contains("3D electromagnetic"))
     );
+}
 
-    // Re-import a KiCad board with the same routed lengths and via and prove
-    // the report is derived from its copper, not from router-side metrics.
-    let pcb_text = format!(
-        r#"(kicad_pcb
-          (version 20260206)
-          (layers (0 "F.Cu" signal) (44 "Edge.Cuts" user))
-          (net 1 "{}") (net 2 "{}")
-          (segment (start 0 0) (end 10 0) (width 0.2) (layer "F.Cu") (net 1))
-          (segment (start 0 1) (end 11 1) (width 0.2) (layer "F.Cu") (net 2))
-          (via (at 5 0) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1))
-        )"#,
-        pos.name, neg.name
-    );
+#[test]
+fn kicad_readback_reproduces_geometry_and_qualifies_declared_stackup() {
+    let (mut board, routing, positive, negative) = routed_pair();
+    let expected = channels::report(&board, &routing, None, "test-profile-v1");
+    let channel = &expected.channels[0];
+    let pcb_text = kicad_pair(&positive, &negative);
     let pcb = synth_drc::pcb_read::PcbBoard::parse(&pcb_text).expect("KiCad fixture parses");
     let imported = channels::report_from_kicad(&board, &pcb, "test-profile-v1")
         .expect("all routed copper maps to declared nets");
@@ -106,33 +142,14 @@ fn routed_pair_report_is_reproducible_and_keeps_unmodeled_data_unknown() {
     assert_eq!(imported.channels[0].via_count, channel.via_count);
     assert_eq!(imported.channels[0].skew_margin_mm, channel.skew_margin_mm);
 
-    let mut intended_board = board.clone();
-    intended_board.stackup = Some(synth_ir::Stackup {
-        layers: vec![
-            synth_ir::StackupLayer::Copper {
-                thickness: synth_ir::Length::from_mm(0.035),
-                source_span: synth_diagnostics::Span::new(0, 0),
-            },
-            synth_ir::StackupLayer::Insulator {
-                thickness: synth_ir::Length::from_mm(0.2),
-                er: synth_ir::DielectricConstant::parse("4.2").expect("valid dielectric"),
-                material: Some("FR4".into()),
-                source_span: synth_diagnostics::Span::new(0, 0),
-            },
-            synth_ir::StackupLayer::Copper {
-                thickness: synth_ir::Length::from_mm(0.035),
-                source_span: synth_diagnostics::Span::new(0, 0),
-            },
-        ],
-        source_span: synth_diagnostics::Span::new(0, 0),
-    });
+    add_intended_stackup(&mut board);
     let imported_stackup = channels::stackup_from_kicad(&pcb);
     assert!(
         imported_stackup.is_none(),
         "KiCad omitted all dielectric data"
     );
     let readback_findings = synth_drc::check_signal_integrity(
-        &intended_board,
+        &board,
         &routing,
         &synth_drc::ManufacturerProfile::jlc_standard(),
         imported_stackup.as_ref(),
@@ -159,7 +176,12 @@ fn routed_pair_report_is_reproducible_and_keeps_unmodeled_data_unknown() {
         Some(synth_geometry::StackupSource::Declared)
     );
     assert!(imported.channels[0].estimated_delay_ps[0].is_some());
+}
 
+#[test]
+fn channel_evidence_round_trips_through_json() {
+    let (board, routing, _, _) = routed_pair();
+    let report = channels::report(&board, &routing, None, "test-profile-v1");
     let encoded = serde_json::to_vec(&report).expect("report serializes");
     let decoded: channels::ChannelReport = serde_json::from_slice(&encoded).expect("report reads");
     assert_eq!(
