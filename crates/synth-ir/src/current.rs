@@ -46,6 +46,16 @@ pub struct RailCurrent {
     pub draws: Vec<(String, f64)>,
 }
 
+/// Current carried by each rail and the output rails identified for each
+/// regulator, derived from one power-domain inference pass.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PowerTree {
+    /// The calculated known current on each rail.
+    pub currents: BTreeMap<NetId, RailCurrent>,
+    /// Output rails made by each regulator component.
+    pub regulator_outputs: BTreeMap<ComponentId, BTreeSet<NetId>>,
+}
+
 impl RailCurrent {
     /// The draws as words: `U1 300 mA, U2 for +3V3 450 mA`.
     #[must_use]
@@ -71,6 +81,13 @@ struct Feed {
 /// draw from. Ground is not a rail: its current comes back through its pour.
 #[must_use]
 pub fn rail_currents(board: &Board) -> BTreeMap<NetId, RailCurrent> {
+    power_tree(board).currents
+}
+
+/// Analyze rail current and regulator outputs together so consumers do not
+/// independently infer the same power domains or regulator pin split.
+#[must_use]
+pub fn power_tree(board: &Board) -> PowerTree {
     let domains = infer_power_domains(board);
     let supplies: BTreeSet<NetId> = board
         .nets
@@ -96,6 +113,7 @@ pub fn rail_currents(board: &Board) -> BTreeMap<NetId, RailCurrent> {
     let mut feeds: BTreeMap<NetId, Vec<Feed>> = BTreeMap::new();
     let mut series: Vec<(ComponentId, NetId, NetId)> = Vec::new();
     let mut sources: BTreeSet<NetId> = BTreeSet::new();
+    let mut regulator_outputs = BTreeMap::new();
     for component in board.components.iter().filter(|c| !c.dnp) {
         let Some(part) = component.part.as_ref() else {
             continue;
@@ -112,7 +130,17 @@ pub fn rail_currents(board: &Board) -> BTreeMap<NetId, RailCurrent> {
             continue;
         }
         if kind == "regulator" || part_supplies_a_rail(part) {
-            regulated(board, component.id, part, &pins, &rail, &volts, &mut feeds);
+            let outputs = regulator_output_nets_in_domains(board, component.id, &domains);
+            regulator_outputs.insert(component.id, outputs.clone());
+            regulated(
+                component.id,
+                part,
+                &pins,
+                &outputs,
+                &rail,
+                &volts,
+                &mut feeds,
+            );
             continue;
         }
         if let Some(draw) = draw_ma(part) {
@@ -153,7 +181,10 @@ pub fn rail_currents(board: &Board) -> BTreeMap<NetId, RailCurrent> {
         }
     }
     found.retain(|_, current: &mut RailCurrent| current.ma > 0.0);
-    found
+    PowerTree {
+        currents: found,
+        regulator_outputs,
+    }
 }
 
 /// The output rails made by a regulator instance, including a switching
@@ -161,6 +192,14 @@ pub fn rail_currents(board: &Board) -> BTreeMap<NetId, RailCurrent> {
 #[must_use]
 pub fn regulator_output_nets(board: &Board, regulator: ComponentId) -> BTreeSet<NetId> {
     let domains = infer_power_domains(board);
+    regulator_output_nets_in_domains(board, regulator, &domains)
+}
+
+fn regulator_output_nets_in_domains(
+    board: &Board,
+    regulator: ComponentId,
+    domains: &crate::power_domains::PowerDomainMap,
+) -> BTreeSet<NetId> {
     let Some(component) = board.component(regulator) else {
         return BTreeSet::new();
     };
@@ -184,7 +223,7 @@ pub fn regulator_output_nets(board: &Board, regulator: ComponentId) -> BTreeSet<
     let rail = |net: NetId| {
         board
             .net(net)
-            .is_some_and(|net| is_supply(board, net, &domains))
+            .is_some_and(|net| is_supply(board, net, domains))
     };
     let inputs: BTreeSet<_> = pins
         .iter()
@@ -205,10 +244,10 @@ pub fn regulator_output_nets(board: &Board, regulator: ComponentId) -> BTreeSet<
 
 /// How a regulator passes current from its input rails to its output rails.
 fn regulated(
-    board: &Board,
     regulator: ComponentId,
     part: &synth_registry::Part,
     pins: &[(NetId, ElectricalType)],
+    outputs: &BTreeSet<NetId>,
     rail: &impl Fn(NetId) -> bool,
     volts: &impl Fn(NetId) -> Option<f64>,
     feeds: &mut BTreeMap<NetId, Vec<Feed>>,
@@ -218,18 +257,12 @@ fn regulated(
         .filter(|(net, kind)| *kind == ElectricalType::PowerInput && rail(*net))
         .map(|(net, _)| *net)
         .collect();
-    let mut outputs: BTreeSet<NetId> = pins
-        .iter()
-        .filter(|(net, kind)| *kind == ElectricalType::PowerOutput && rail(*net))
-        .map(|(net, _)| *net)
-        .collect();
-    if outputs.is_empty() {
-        outputs = behind_a_coil(board, regulator, rail);
-    }
-    outputs.retain(|net| !inputs.contains(net));
     let switching = is_switching(part);
     for &input in &inputs {
-        for &output in &outputs {
+        for &output in outputs
+            .iter()
+            .filter(|net| rail(**net) && !inputs.contains(net))
+        {
             let ratio = match (switching, volts(input), volts(output)) {
                 (true, Some(v_in), Some(v_out)) if v_in > 0.0 => {
                     v_out / (v_in * SWITCHING_EFFICIENCY)
@@ -352,7 +385,7 @@ fn behind_a_coil(
     regulator: ComponentId,
     rail: &impl Fn(NetId) -> bool,
 ) -> BTreeSet<NetId> {
-    let own: BTreeSet<NetId> = board
+    let typed_switch: BTreeSet<NetId> = board
         .nets
         .iter()
         .filter(|net| {
@@ -365,6 +398,26 @@ fn behind_a_coil(
         })
         .map(|net| net.id)
         .collect();
+    // Older or imported manifests may not classify a switch pin. Fall back
+    // only to non-input regulator pins; a ferrite on VIN can never become the
+    // guessed output rail.
+    let own = if typed_switch.is_empty() {
+        board
+            .nets
+            .iter()
+            .filter(|net| {
+                net.endpoints.iter().any(|endpoint| {
+                    endpoint.component == regulator
+                        && board
+                            .pin(regulator, endpoint.pin)
+                            .is_some_and(|pin| pin.electrical_type != ElectricalType::PowerInput)
+                })
+            })
+            .map(|net| net.id)
+            .collect()
+    } else {
+        typed_switch
+    };
     let mut found = BTreeSet::new();
     for component in &board.components {
         let Some(part) = component.part.as_ref() else {
@@ -626,6 +679,41 @@ mod tests {
             input.described().starts_with("U1 for +5V 74 mA"),
             "{input:?}"
         );
+    }
+
+    #[test]
+    fn a_switching_regulator_without_a_typed_switch_node_keeps_its_output_rail() {
+        let mut board = board(
+            r#"board "buck" { layers 2
+                component J1: connector "micro_usb_b"
+                component U1: regulator "mp2307_buck"
+                component L1: inductor "l_power_10uh_6045"
+                component U2: mcu "stm32f103c8"
+                power "+12V" 12v
+                power "+5V" 5v
+                net "+12V" { J1.vbus U1.in }
+                net "SW" { U1.sw L1.p1 }
+                net "+5V" { L1.p2 U2.vdd }
+                net "GND" { J1.gnd U1.gnd U2.vss }
+            }"#,
+        );
+        let regulator = board
+            .components
+            .iter_mut()
+            .find(|component| component.refdes == "U1")
+            .expect("regulator exists");
+        let switch_pin = regulator
+            .part
+            .as_mut()
+            .expect("regulator part")
+            .pins
+            .iter_mut()
+            .find(|pin| pin.name == "sw")
+            .expect("switch pin exists");
+        switch_pin.capabilities.clear();
+
+        let output = carried(&board, "+5V").expect("fallback preserves output rail");
+        assert!((output.ma - 150.0).abs() < 1e-6, "{output:?}");
     }
 
     #[test]

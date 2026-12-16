@@ -17,9 +17,7 @@
 //! the rule declines to fire rather than guessing.
 
 use std::collections::{BTreeMap, BTreeSet};
-use synth_ir::current::{
-    is_protection_part, part_supplies_a_rail, rail_currents, regulator_output_nets,
-};
+use synth_ir::current::{is_protection_part, part_supplies_a_rail, power_tree};
 
 use synth_diagnostics::{Diagnostic, DiagnosticBuilder, Location, Severity};
 use synth_ir::{Board, ComponentId, NetId, PinId};
@@ -659,7 +657,7 @@ impl OperatingEnvelopeRule {
         currents: &BTreeMap<NetId, synth_ir::current::RailCurrent>,
         component: &synth_ir::Component,
         part: &Part,
-    ) -> Option<String> {
+    ) -> Option<(String, bool)> {
         for (idx, _pin) in part.pins.iter().enumerate() {
             // One floating pin must not end the scan: a later connected pin
             // can still be overstressed.
@@ -681,17 +679,18 @@ impl OperatingEnvelopeRule {
                     .and_then(|oc| oc.max_voltage_v)
                 && rail_v > max_v + 1e-6
             {
-                return Some(format!("a {rail_v:.1}V rail"));
+                return Some((format!("a {rail_v:.1}V rail"), false));
             }
             // Current: a rail whose declared budget exceeds the part's
             // declared maximum. The budget is the netclass `current` the
             // board declares for the rail's nets; a rail without one has no
             // budget to exceed.
-            let current_capacity_ma = part_current_capacity_ma(board, component, part, net_id);
+            let current_capacity = part_current_capacity_ma(board, component, part, net_id);
+            let current_capacity_ma = current_capacity.map(|capacity| capacity.ma);
             if let Some(budget_ma) = current_budget_ma(board, net)
                 && current_capacity_ma.is_some_and(|capacity| budget_ma > capacity + 1e-6)
             {
-                return Some(format!("a rail with a {budget_ma:.0}mA budget"));
+                return Some((format!("a rail with a {budget_ma:.0}mA budget"), false));
             }
             // A declared budget describes what the copper/connector is
             // expected to carry. Also compare its rating with the demand
@@ -700,32 +699,16 @@ impl OperatingEnvelopeRule {
             if let (Some(max_ma), Some(current)) = (current_capacity_ma, currents.get(&net_id))
                 && current.ma > max_ma + 1e-6
             {
-                let rating_basis = part
-                    .provenance
-                    .as_ref()
-                    .and_then(|provenance| provenance.platform.as_ref())
-                    .and_then(|platform| platform.contact_current_max_ma)
-                    .map_or_else(
-                        || format!("a {max_ma:.0}mA part rating"),
-                        |per_contact| {
-                            let contacts = part
-                                .pins
-                                .iter()
-                                .enumerate()
-                                .filter(|(index, pin)| {
-                                    matches!(
-                                        pin.electrical_type,
-                                        ElectricalType::PowerInput | ElectricalType::PowerOutput
-                                    ) && pin_net(board, component.id, PinId(*index as u32))
-                                        == Some(net_id)
-                                })
-                                .count();
-                            format!("{contacts} parallel contacts rated {per_contact:.0}mA each")
-                        },
-                    );
-                return Some(format!(
-                    "a rail carrying {:.0}mA against a {max_ma:.0}mA capacity from {rating_basis}",
-                    current.ma,
+                let rating_basis = current_capacity.map_or_else(
+                    || format!("a {max_ma:.0}mA part rating"),
+                    |capacity| capacity.basis(part),
+                );
+                return Some((
+                    format!(
+                        "a rail carrying {:.0}mA against a {max_ma:.0}mA capacity from {rating_basis}",
+                        current.ma,
+                    ),
+                    true,
                 ));
             }
         }
@@ -749,12 +732,38 @@ fn current_budget_ma(board: &Board, net: &synth_ir::Net) -> Option<f64> {
 /// maximum is an overall limit; a platform contact rating scales with the
 /// number of its explicitly power-typed contacts connected in parallel on
 /// this rail. When both are present, the lower evidenced limit applies.
+#[derive(Clone, Copy)]
+struct CurrentCapacity {
+    ma: f64,
+    contacts: usize,
+    uses_contact_rating: bool,
+}
+
+impl CurrentCapacity {
+    fn basis(self, part: &Part) -> String {
+        let per_contact = part
+            .provenance
+            .as_ref()
+            .and_then(|provenance| provenance.platform.as_ref())
+            .and_then(|platform| platform.contact_current_max_ma)
+            .unwrap_or_default();
+        if self.uses_contact_rating {
+            format!(
+                "{} parallel contacts rated {per_contact:.0}mA each",
+                self.contacts
+            )
+        } else {
+            format!("a {:.0}mA part rating", self.ma)
+        }
+    }
+}
+
 fn part_current_capacity_ma(
     board: &Board,
     component: &synth_ir::Component,
     part: &Part,
     net: NetId,
-) -> Option<f64> {
+) -> Option<CurrentCapacity> {
     let overall = part
         .operating_conditions
         .as_ref()
@@ -785,8 +794,21 @@ fn part_current_capacity_ma(
         })
     };
     match (overall, contact_capacity) {
-        (Some(a), Some(b)) => Some(a.min(b)),
-        (Some(a), None) | (None, Some(a)) => Some(a),
+        (Some(a), Some(b)) => Some(CurrentCapacity {
+            ma: a.min(b),
+            contacts: contact_count,
+            uses_contact_rating: b <= a,
+        }),
+        (Some(a), None) => Some(CurrentCapacity {
+            ma: a,
+            contacts: contact_count,
+            uses_contact_rating: false,
+        }),
+        (None, Some(b)) => Some(CurrentCapacity {
+            ma: b,
+            contacts: contact_count,
+            uses_contact_rating: true,
+        }),
         (None, None) => None,
     }
 }
@@ -802,7 +824,7 @@ impl ErcRule for OperatingEnvelopeRule {
 
     fn check(&self, board: &Board, file: &str) -> Vec<Diagnostic> {
         let domains = domains(board);
-        let currents = rail_currents(board);
+        let currents = power_tree(board).currents;
         let mut out = Vec::new();
         for component in &board.components {
             if component.dnp {
@@ -821,7 +843,9 @@ impl ErcRule for OperatingEnvelopeRule {
             {
                 continue;
             }
-            let Some(what) = Self::overstressed(board, &domains, &currents, component, part) else {
+            let Some((what, estimated)) =
+                Self::overstressed(board, &domains, &currents, component, part)
+            else {
                 continue;
             };
             let conditions = part.operating_conditions.as_ref();
@@ -838,8 +862,16 @@ impl ErcRule for OperatingEnvelopeRule {
                     .map_or("?".to_string(), |ma| format!("{ma:.0}"))
             );
             let mut b = DiagnosticBuilder::new(
-                self.code(),
-                Severity::Error,
+                if estimated {
+                    "W-SYNTH-POWER-020"
+                } else {
+                    self.code()
+                },
+                if estimated {
+                    Severity::Warning
+                } else {
+                    Severity::Error
+                },
                 "part operated outside its declared operating envelope",
             )
             .location(Location::from_span(file.to_string(), component.source_span))
@@ -856,7 +888,14 @@ impl ErcRule for OperatingEnvelopeRule {
                  move the part to a rail inside its envelope or pick a part rated for it",
                 component.describe()
             ))
-            .explanation_url(format!("synth.docs/diagnostics/{}", self.code()));
+            .explanation_url(format!(
+                "synth.docs/diagnostics/{}",
+                if estimated {
+                    "W-SYNTH-POWER-020"
+                } else {
+                    self.code()
+                }
+            ));
             b = b.entity(synth_diagnostics::EntityRef::Component {
                 id: component.refdes.clone(),
             });
@@ -1255,7 +1294,7 @@ impl ErcRule for PowerBudgetRule {
     #[allow(clippy::too_many_lines)]
     fn check(&self, board: &Board, file: &str) -> Vec<Diagnostic> {
         let mut out = Vec::new();
-        let currents = rail_currents(board);
+        let tree = power_tree(board);
         for regulator in &board.components {
             if regulator.dnp {
                 continue;
@@ -1270,13 +1309,29 @@ impl ErcRule for PowerBudgetRule {
                 .operating_conditions
                 .as_ref()
                 .and_then(|conditions| conditions.max_current_ma);
-            for rail in regulator_output_nets(board, regulator.id) {
-                let Some(current) = currents.get(&rail) else {
+            for rail in tree
+                .regulator_outputs
+                .get(&regulator.id)
+                .into_iter()
+                .flatten()
+            {
+                let Some(current) = tree.currents.get(rail) else {
                     continue;
                 };
                 let total_ma = current.ma;
                 let Some(max_ma) = max_ma else {
-                    let Some(net) = board.net(rail) else { continue };
+                    // A missing current rating is actionable only when the
+                    // topology confirms this part sources an output rail.
+                    let has_output_capability = part.pins.iter().any(|pin| {
+                        pin.electrical_type == ElectricalType::PowerOutput
+                            || pin.capabilities.contains(&PinCapability::SwitchNode)
+                    });
+                    if !part.kind.eq_ignore_ascii_case("regulator") || !has_output_capability {
+                        continue;
+                    }
+                    let Some(net) = board.net(*rail) else {
+                        continue;
+                    };
                     let breakdown = current
                         .draws
                         .iter()
@@ -1285,7 +1340,7 @@ impl ErcRule for PowerBudgetRule {
                         .join(", ");
                     out.push(
                         DiagnosticBuilder::new(
-                            self.code(),
+                            "W-SYNTH-POWER-021",
                             Severity::Warning,
                             "regulator current capability is unknown",
                         )
@@ -1303,7 +1358,7 @@ impl ErcRule for PowerBudgetRule {
                             net.name,
                             regulator.describe()
                         ))
-                        .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
+                        .explanation_url("synth.docs/diagnostics/W-SYNTH-POWER-021")
                         .entity(synth_diagnostics::EntityRef::Component {
                             id: regulator.refdes.clone(),
                         })
@@ -1315,7 +1370,9 @@ impl ErcRule for PowerBudgetRule {
                 if total_ma <= budget + 1e-6 {
                     continue;
                 }
-                let Some(net) = board.net(rail) else { continue };
+                let Some(net) = board.net(*rail) else {
+                    continue;
+                };
                 let breakdown = current
                     .draws
                     .iter()

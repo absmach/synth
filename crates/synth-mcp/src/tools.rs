@@ -315,7 +315,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_export".into(),
-            description: "Export a validated design to KiCad schematic/PCB and BOM CSV (fab_outputs=true also writes Gerbers and drill files for a release-ready export). Copper comes from the `router` engine (default fastroute) and installs only on independent validation; an imported project's `<design>.copper.toml` is merged and validated the same way instead of routing (the result's `copper` object reports kept/dropped); the un-routed export is kept as <design>.synth.kicad_pcb. Release export by default; allow_incomplete=true makes explicitly draft artifacts, never release-ready. Sidecars: layout_file_path = board mm, schematic_layout_file_path = sheet mm — not interchangeable. Schematic findings return as aesthetic_violations (40-sample) with aesthetic_violation_counts, aesthetic_violations_truncated, aesthetic_violations_omitted and aesthetic_findings_path (JSON with all of them).".into(),
+            description: "Export a validated design to KiCad schematic/PCB and BOM; fab_outputs=true also writes Gerbers and drill files. Copper comes from the router (fastroute by default) and is installed only after independent validation; imported-project copper sidecars are validated instead. Release export is the default; allow_incomplete=true yields draft-only artifacts. layout_file_path uses board mm; schematic_layout_file_path uses sheet mm. Schematic findings include a 40-item sample, counts/truncation, and a JSON path to the full set.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -323,9 +323,9 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "file_path": { "type": "string", "description": "Path to source file" },
                     "out_dir": { "type": "string", "description": "Output directory path (accepts 'out' or 'out_dir')" },
                     "out": { "type": "string", "description": "Alias for out_dir" },
-                    "layout_file_path": { "type": "string", "description": "Optional agent or human PCB placement sidecar (<design>.placement.layout.toml; board millimetres); exact component positions and rotations are applied to placement and routing. Omit for auto-placement." },
-                    "schematic_layout_file_path": { "type": "string", "description": "Optional schematic layout sidecar (<design>.schematic.layout.toml; sheet mm). Omit for auto-layout. Not interchangeable with layout_file_path: the wrong file silently misplaces parts." },
-                    "allow_incomplete": { "type": "boolean", "description": "Export a clearly labelled draft even when routing is incomplete or DRC has violations. Defaults to false; never use this output for fabrication." },
+                    "layout_file_path": { "type": "string", "description": "Placement sidecar in board mm; applies exact positions and rotations. Omit for auto-placement." },
+                    "schematic_layout_file_path": { "type": "string", "description": "Schematic layout sidecar in sheet mm; not interchangeable with the PCB placement sidecar." },
+                    "allow_incomplete": { "type": "boolean", "description": "Allow draft export with routing or DRC issues; never fabrication-ready." },
                     "fab_outputs": { "type": "boolean", "description": "Gerbers and drill files too (release-ready only)" },
                     "allow_unverified_parts": { "type": "boolean", "description": "fab_outputs despite unreviewed parts" },
                     "place_route_budget_secs": { "type": "integer", "minimum": 0, "description": "Wall-clock budget for place_route_iterate (0 or absent: 900). Each run is capped at what is left, and a share is kept for the final route. placement_search in the result reports candidates routed and whether the budget cut the search short. A router_timeout_secs under 30 starts no candidate run. A budget that is not a whole number of seconds is refused." },

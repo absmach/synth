@@ -2218,20 +2218,20 @@ fn a_coin_cell_holder_cannot_supply_a_fitted_processor_rail() {
       connect J1.minus -> U1.gnd_2
     }"#;
     let diags = validate(src);
-    let connector = codes(&diags, "E-SYNTH-POWER-012")
+    let connector = codes(&diags, "W-SYNTH-POWER-020")
         .into_iter()
         .find(|diagnostic| {
             diagnostic.entities.iter().any(
                 |entity| matches!(entity, synth_diagnostics::EntityRef::Component { id } if id == "J1"),
             )
         })
-        .expect("the holder's 10mA rating must reject the fitted processor demand");
+        .expect("the estimated processor demand must warn against the holder's 10mA rating");
     assert!(
         connector
             .found
             .as_deref()
             .is_some_and(|found| found.contains("200mA")),
-        "report the fitted load against the holder rating: {connector:?}"
+        "report the estimated fitted load against the holder rating: {connector:?}"
     );
 }
 
@@ -2249,8 +2249,29 @@ fn a_dnp_coin_cell_holder_does_not_create_a_rating_finding() {
     }"#;
     let diags = validate(src);
     assert!(
-        codes(&diags, "E-SYNTH-POWER-012").is_empty(),
+        codes(&diags, "E-SYNTH-POWER-012").is_empty()
+            && codes(&diags, "W-SYNTH-POWER-020").is_empty(),
         "an unpopulated holder has no operating envelope to violate: {diags:?}"
+    );
+}
+
+#[test]
+fn ideal_diode_controller_is_not_a_regulator_current_source() {
+    let src = r#"board "ideal_diode" {
+      layers 2
+      power "VIN" 12v
+      component J1: connector "micro_usb_b"
+      component U1: regulator "lm74700_q1"
+      component U2: mcu "stm32f103c8"
+      connect J1.vbus -> U1.anode as "VIN"
+      connect U1.cathode -> U2.vdd
+      connect J1.gnd -> U1.gnd as "GND"
+      connect J1.gnd -> U2.vss
+    }"#;
+    let diags = validate(src);
+    assert!(
+        codes(&diags, "W-SYNTH-POWER-021").is_empty(),
+        "an ideal-diode controller has no regulator output-current rating to verify: {diags:?}"
     );
 }
 
@@ -2339,18 +2360,23 @@ fn connector_capacity_counts_only_power_contacts_tied_in_parallel() {
       connect J1.gnd -> U1.gnd as "GND"
     }"#;
     let diags = validate_envelope(src);
-    let finding = codes(&diags, "E-SYNTH-POWER-012")
+    let finding = codes(&diags, "W-SYNTH-POWER-020")
         .into_iter()
         .find(|diagnostic| {
             diagnostic.entities.iter().any(
                 |entity| matches!(entity, synth_diagnostics::EntityRef::Component { id } if id == "J1"),
             )
         })
-        .expect("1500mA demand exceeds two 500mA parallel contacts");
+        .expect("estimated 1500mA demand exceeds two 500mA parallel contacts");
     let found = finding.found.as_deref().unwrap_or_default();
     assert!(
         found.contains("1000mA") && found.contains("2 parallel contacts"),
         "report the contact count and resulting capacity: {finding:?}"
+    );
+    assert_eq!(
+        finding.severity,
+        Severity::Warning,
+        "estimated demand is advisory"
     );
 }
 
@@ -2365,7 +2391,7 @@ fn connector_rating_is_checked_against_calculated_downstream_demand() {
       connect J1.p2 -> U1.gnd as "GND"
     }"#;
     let diags = validate_envelope(src);
-    let hits = codes(&diags, "E-SYNTH-POWER-012");
+    let hits = codes(&diags, "W-SYNTH-POWER-020");
     let connector = hits
         .iter()
         .find(|diagnostic| {
@@ -2398,7 +2424,7 @@ fn known_demand_on_a_regulator_without_a_current_rating_is_unverified() {
       connect U1.gnd -> U2.gnd
     }"#;
     let diags = validate_envelope(src);
-    let finding = codes(&diags, "E-SYNTH-POWER-010")
+    let finding = codes(&diags, "W-SYNTH-POWER-021")
         .into_iter()
         .find(|diagnostic| diagnostic.severity == Severity::Warning)
         .expect("unrated regulator must be unverified, not silently treated as safe");
