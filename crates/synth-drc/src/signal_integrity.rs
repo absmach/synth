@@ -19,7 +19,7 @@
 
 use std::collections::BTreeMap;
 
-use synth_geometry::{Layer, Point, StackupProfile, mm_to_nm, nm_to_mm};
+use synth_geometry::{Layer, Point, StackupProfile, StackupSource, mm_to_nm, nm_to_mm};
 use synth_ir::{Board, Length, Net, NetId};
 use synth_pcb::{Routing, Segment};
 
@@ -214,6 +214,87 @@ pub fn check_controlled_impedance(
         }
     }
     violations
+}
+
+/// A controlled-impedance channel must carry an explicit fabrication
+/// stackup. A standard/default stack can support an estimate, but cannot
+/// qualify a channel and must not silently turn an omitted dielectric into a
+/// pass. Code: `E-SYNTH-DRC-033`.
+#[must_use]
+pub fn check_channel_stackup(
+    board: &Board,
+    routing: &Routing,
+    stackup: Option<&StackupProfile>,
+) -> Vec<Violation> {
+    if stackup.is_some_and(|profile| profile.source == StackupSource::Declared) {
+        return Vec::new();
+    }
+    let mut violations = Vec::new();
+    for (positive, negative, _, _) in board.impedance_legs() {
+        if positive.id == negative.id {
+            push_stackup_finding(board, routing, &mut violations, &[positive]);
+        } else {
+            push_stackup_finding(board, routing, &mut violations, &[positive, negative]);
+        }
+    }
+    for class in &board.netclasses {
+        if class.impedance.is_none() {
+            continue;
+        }
+        for net in member_nets(board, class) {
+            push_stackup_finding(board, routing, &mut violations, &[net]);
+        }
+    }
+    violations
+}
+
+fn push_stackup_finding(
+    board: &Board,
+    routing: &Routing,
+    violations: &mut Vec<Violation>,
+    nets: &[&Net],
+) {
+    if nets.is_empty()
+        || !nets
+            .iter()
+            .any(|net| routing.segments.iter().any(|segment| segment.net == net.id))
+    {
+        return;
+    }
+    let net_names = nets.iter().map(|net| net.name.as_str()).collect::<Vec<_>>();
+    let endpoint_names = nets
+        .iter()
+        .flat_map(|net| {
+            net.endpoints.iter().filter_map(|endpoint| {
+                board
+                    .components
+                    .iter()
+                    .find(|component| component.id == endpoint.component)
+                    .map(|component| format!("{}.{}", component.refdes, endpoint.pin.0))
+            })
+        })
+        .collect::<Vec<_>>();
+    let routed_nm: i64 = nets.iter().map(|net| routing.length_for_net(net.id)).sum();
+    violations.push(Violation {
+        code: "E-SYNTH-DRC-033".to_string(),
+        message: format!(
+            "controlled-impedance channel {} has no declared fabrication dielectric stackup; endpoints [{}], evidence: {} nm routed copper",
+            net_names.join(" / "),
+            endpoint_names.join(", "),
+            routed_nm
+        ),
+        witness: nets
+            .iter()
+            .flat_map(|net| segments_for_net(routing, net.id))
+            .collect(),
+        nets: nets.iter().map(|net| net.id).collect(),
+        components: endpoint_names
+            .iter()
+            .filter_map(|endpoint| endpoint.split('.').next().map(str::to_owned))
+            .collect(),
+        pos_mm: None,
+        suggested_override: None,
+    });
 }
 
 /// One controlled net's routed impedance check, or `None` when it is on

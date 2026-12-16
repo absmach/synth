@@ -60,6 +60,7 @@
 #![allow(clippy::cast_possible_wrap, clippy::similar_names)]
 
 pub mod assembly;
+pub mod channels;
 pub mod copper;
 pub mod dfm;
 mod emc;
@@ -164,10 +165,14 @@ pub struct DrcReport {
     pub profile_name: String,
     /// The board's physical stack the report was evaluated against, when the
     /// caller supplied one ([`check_with_stackup`]). `None` from the plain
-    /// [`check`], whose output is therefore byte-identical to before stackup
-    /// awareness existed.
+    /// [`check`]. The channel evidence is still present and records the
+    /// missing physical profile as unknown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stackup: Option<StackupProfile>,
+    /// Routed channel timing and geometry evidence. Estimates deliberately
+    /// preserve unknown package, reference-plane and external analysis data.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channels: Option<channels::ChannelReport>,
 }
 
 impl Violation {
@@ -267,6 +272,9 @@ pub fn check_signal_integrity(
             board, routing, profile, stackup,
         ));
     }
+    violations.extend(signal_integrity::check_channel_stackup(
+        board, routing, stackup,
+    ));
     violations.extend(signal_integrity::check_diff_pair_skew(board, routing));
     violations.extend(signal_integrity::check_ampacity(
         board, routing, profile, stackup,
@@ -335,9 +343,8 @@ fn evaluate(
     violations.extend(geometry::check_shorts(board, placement, routing));
     violations.extend(emc::check_emc_placement(board, placement));
     // Routed signal integrity (E-SYNTH-DRC-012 / 014). The impedance rule
-    // needs a stackup and is skipped without one, preserving the documented
-    // "no stackup, impedance not verified" contract; the skew rule is
-    // geometry-only.
+    // needs a declared stackup; a default stack cannot establish fabrication
+    // feasibility and is reported as a blocking channel-evidence gap.
     if let Some(stackup) = stackup.as_ref() {
         violations.extend(signal_integrity::check_controlled_impedance(
             board, routing, profile, stackup,
@@ -352,6 +359,11 @@ fn evaluate(
             board, routing, profile, stackup,
         ));
     }
+    violations.extend(signal_integrity::check_channel_stackup(
+        board,
+        routing,
+        stackup.as_ref(),
+    ));
     violations.extend(signal_integrity::check_diff_pair_skew(board, routing));
     violations.extend(signal_integrity::check_net_length(board, routing));
     violations.extend(signal_integrity::check_group_skew(board, routing));
@@ -363,10 +375,12 @@ fn evaluate(
         profile,
         stackup.as_ref(),
     ));
+    let channel_report = channels::report(board, routing, stackup.as_ref(), &profile.name);
     DrcReport {
         violations,
         profile_name: profile.name.clone(),
         stackup,
+        channels: Some(channel_report),
     }
 }
 
@@ -874,7 +888,7 @@ mod tests {
     }
 
     #[test]
-    fn impedance_is_not_checked_without_a_stackup() {
+    fn controlled_channels_without_a_declared_stackup_block_with_endpoint_evidence() {
         let mut board = board_with_controlled_pair();
         board.stackup = None;
         let (positive, negative, _, _) = board.impedance_legs().next().expect("a controlled pair");
@@ -885,9 +899,6 @@ mod tests {
             ],
             ..Routing::default()
         };
-        // `check` is the documented "no stackup, not verified" path: it never
-        // runs the impedance rule, so a board that declares no stackup cannot
-        // be blocked by it.
         let report = check(
             &board,
             &synth_place::place(&board).expect("place"),
@@ -895,13 +906,13 @@ mod tests {
             &ManufacturerProfile::jlc_standard(),
         );
         assert!(report.stackup.is_none());
-        assert!(
-            !report
-                .violations
-                .iter()
-                .any(|v| v.code == "E-SYNTH-DRC-012"),
-            "impedance must not be checked without a stackup"
-        );
+        let missing = report
+            .violations
+            .iter()
+            .find(|v| v.code == "E-SYNTH-DRC-033")
+            .expect("missing declared stackup blocks the controlled channel");
+        assert!(missing.message.contains("endpoints ["), "{missing:?}");
+        assert!(missing.message.contains("routed copper"), "{missing:?}");
     }
 
     #[test]
@@ -1218,6 +1229,7 @@ mod tests {
             violations: warnings,
             profile_name: "test".to_string(),
             stackup: None,
+            channels: None,
         };
         assert!(report.is_clean());
         assert_eq!(report.blocking_count(), 0);

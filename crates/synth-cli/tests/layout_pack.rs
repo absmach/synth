@@ -100,6 +100,40 @@ fn the_pack_binds_each_decoupling_cap_with_the_limit_the_check_uses() {
 }
 
 #[test]
+fn the_pack_documents_missing_channel_stackup_without_reusing_connector_code() {
+    let rule = |code: &str| {
+        let output = registry_isolation::synth()
+            .arg("facts")
+            .arg(example())
+            .arg("rule")
+            .arg(code)
+            .output()
+            .expect("run synth");
+        assert!(output.status.success(), "{output:?}");
+        serde_json::from_slice::<serde_json::Value>(&output.stdout).expect("json")
+    };
+
+    let stackup = rule("E-SYNTH-DRC-033");
+    assert_eq!(stackup["level"], "must");
+    assert!(
+        stackup["page"]
+            .as_str()
+            .unwrap_or("")
+            .contains("declared fabrication stackup"),
+        "{stackup}"
+    );
+
+    let connector = rule("E-SYNTH-DRC-024");
+    assert!(
+        connector["page"]
+            .as_str()
+            .unwrap_or("")
+            .contains("connector mating plane"),
+        "existing connector diagnostic remains intact: {connector}"
+    );
+}
+
+#[test]
 fn the_pack_lists_every_part_and_net_and_its_schemas() {
     let dir = scratch("brief");
     let output = registry_isolation::synth()
