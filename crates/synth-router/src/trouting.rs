@@ -76,6 +76,7 @@ pub fn build_command(request: &RouteRequest, script: &Path) -> Vec<String> {
 #[allow(clippy::too_many_lines)]
 pub fn route(request: &RouteRequest) -> Result<Candidate, RouterFailure> {
     let engine = RouterEngine::Trouting;
+    request.check_package_escapes(engine)?;
     // Trouting reads the board's own rules but exposes no net-to-layer pin,
     // so a pinned board would be routed without the guarantee its design
     // declared. Refuse, as the Specctra engines do, rather than report a

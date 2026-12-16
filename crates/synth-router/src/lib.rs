@@ -425,6 +425,15 @@ fn route_once(request: &RouteRequest) -> RouteReport {
         return report;
     }
 
+    // Reject unsupported intent before provisioning an engine. The public
+    // adapters also check direct calls that bypass this dispatcher.
+    if let Err(failure) = request.check_package_escapes(request.engine) {
+        let mut report = RouteReport::failed(request, &None, failure);
+        report.escape = escape::analyse_baseline(request);
+        write_report(&mut report, request);
+        return report;
+    }
+
     let mut capability = capability::discover(request);
     if capability.failure().is_some() {
         // First routing use on a fresh install: provision the missing
@@ -2067,6 +2076,40 @@ mod order_tests {
         request.stem = "demo".to_string();
         request.limits.wall_clock = std::time::Duration::from_secs(3600);
         (request, dir)
+    }
+
+    #[test]
+    fn explicit_fastroute_rejects_package_constraints_before_engine_setup() {
+        let (mut request, dir) = budgeted_request("package-escape");
+        request.engine = RouterEngine::Fastroute;
+        request.tools.fastroute_bin = Some(dir.join("missing-fastroute"));
+        request.escapes.push(crate::contract::EscapeRequest {
+            refdes: "J1".into(),
+            method: Some("underpad".into()),
+            layers: vec!["In2.Cu".into(), "In3.Cu".into()],
+        });
+        let board = r#"(kicad_pcb
+            (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+            (net 0 "") (net 1 "SIG")
+            (footprint "J" (at 10 10) (layer "F.Cu") (property "Reference" "J1")
+                (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "SIG"))
+                (pad "2" smd rect (at 2 0) (size 1 1) (layers "F.Cu") (net 1 "SIG"))))"#;
+        std::fs::write(&request.board_path, board).expect("board");
+        let report = route(&request);
+        assert_eq!(
+            report.failure_reason(),
+            Some(RouterFailureReason::Unsupported)
+        );
+        let failure = report.failure.expect("package constraint failure");
+        for value in ["J1", "underpad", "In2.Cu", "In3.Cu"] {
+            assert!(failure.detail.contains(value));
+        }
+        assert!(!request.candidate_path().exists());
+        assert_eq!(
+            std::fs::read_to_string(request.baseline_path()).unwrap(),
+            board
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
