@@ -580,8 +580,12 @@ fn install_fastroute(root: &Path) -> StepReport {
         if let Some(parent) = bin.parent() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        std::fs::copy(&unpacked, &bin).map_err(|e| e.to_string())?;
-        make_executable(&bin);
+        // Moved into place whole: another process may look for the binary
+        // while this one installs it.
+        let staged = bin.with_extension(format!("partial-{}", std::process::id()));
+        std::fs::copy(&unpacked, &staged).map_err(|e| e.to_string())?;
+        make_executable(&staged);
+        std::fs::rename(&staged, &bin).map_err(|e| e.to_string())?;
         Ok(format!("{} (sha256 verified)", bin.display()))
     })();
     let _ = std::fs::remove_dir_all(&tmp);
@@ -732,6 +736,18 @@ fn capability_for(tools: &ToolPaths, engine: RouterEngine) -> crate::capability:
 const TAU_NOT_PROVISIONED: &str = "Tau is optional and not provisioned automatically; build it \
      and pass --tau-binary or set SYNTH_TAU_BIN";
 
+/// Hold the install directory for this process until the file is dropped.
+/// An export runs several board sizes as processes of their own, and on a
+/// fresh install each finds the engine missing: the first installs it, the
+/// others wait and then find it there. `None` (no lock to be had) installs
+/// unguarded rather than not at all.
+fn lock_install(root: &Path) -> Option<std::fs::File> {
+    std::fs::create_dir_all(root).ok()?;
+    let file = std::fs::File::create(root.join(".setup.lock")).ok()?;
+    file.lock().ok()?;
+    Some(file)
+}
+
 /// Provision one engine if (and only if) it is currently unavailable —
 /// the first-routing-command path: a fresh install routes without the
 /// operator first running `synth routers --setup` by hand. Guardrails:
@@ -748,6 +764,7 @@ pub fn ensure_engine(tools: &ToolPaths, engine: RouterEngine) -> SetupReport {
     ensure_engine_with(tools, engine, !auto_setup_disabled())
 }
 
+#[allow(clippy::too_many_lines)]
 fn ensure_engine_with(tools: &ToolPaths, engine: RouterEngine, auto: bool) -> SetupReport {
     let step_name = engine.as_str().to_string();
     let Some(root) = install_root(tools) else {
@@ -759,6 +776,7 @@ fn ensure_engine_with(tools: &ToolPaths, engine: RouterEngine, auto: bool) -> Se
             )],
         };
     };
+    let _lock = lock_install(&root);
     let mut steps = vec![install_helpers(tools, &root)];
     if capability_for(tools, engine).available {
         steps.push(StepReport::ok(
@@ -869,6 +887,7 @@ pub fn install_all(tools: &ToolPaths, only: Option<RouterEngine>) -> SetupReport
             )],
         };
     };
+    let _lock = lock_install(&root);
     let mut steps = vec![install_helpers(tools, &root)];
     let wanted = |engine: RouterEngine| only.is_none_or(|o| o == engine);
     if wanted(RouterEngine::Freerouting) {
@@ -980,6 +999,18 @@ mod tests {
             !dir.join("synth/freerouting").exists(),
             "nothing downloaded"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_second_install_waits_for_the_first() {
+        let dir = std::env::temp_dir().join(format!("synth-setup-lock-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let held = lock_install(&dir).expect("lock a fresh directory");
+        let other = std::fs::File::open(dir.join(".setup.lock")).unwrap();
+        assert!(other.try_lock().is_err(), "the directory is held");
+        drop(held);
+        assert!(other.try_lock().is_ok(), "released with the install");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

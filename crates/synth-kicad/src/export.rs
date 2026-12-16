@@ -1189,6 +1189,8 @@ fn place_for_export_warned(
     sidecar: Option<&Path>,
     allow_replace: bool,
 ) -> Result<(synth_place::Placement, Vec<synth_diagnostics::Diagnostic>), synth_place::PlaceError> {
+    // No footprint changes while a board is being placed.
+    let _footprints = synth_layout::kicad_footprint_loader::hold();
     let (mut placement, warnings) = place_unseated(board, sidecar, allow_replace)?;
     let fixed = sidecar_parts(board, sidecar).map_err(synth_place::PlaceError::Sidecar)?;
     synth_place::floorplan::seat_connectors(board, &mut placement, &fixed);
@@ -1215,11 +1217,45 @@ fn sidecar_parts(
 }
 
 /// The export placement before its connectors are seated on the finished edge.
+/// Tell the placer the escape band the board's fab rules ask for round a part
+/// with many pins: one via of the board's own size and the copper clearance
+/// either side of it, and the copper-to-edge rule on the outer side.
+fn set_escape_band(board: &Board) {
+    let profile = manufacturer_profile(board);
+    let (class_via, _) = pcb::default_via_size_mm(board);
+    let profile_via =
+        synth_geometry::nm_to_mm(profile.min_drill_diameter_nm + 2 * profile.min_annular_ring_nm);
+    let via = class_via.max(profile_via);
+    let clearance = synth_geometry::nm_to_mm(profile.min_copper_clearance_nm);
+    let edge = synth_geometry::nm_to_mm(profile.min_copper_to_edge_nm);
+    // Towards another part, room for one track of the board's own width
+    // between the pads (Astra keeps 0.5 mm, pad to pad); towards the edge,
+    // one track's lane: a pin turns along the edge, clear of its pad and of
+    // Edge.Cuts. A fenced ground pin takes its via inward under the body, so
+    // the lane needs no via ring (EXPERIMENT switch SYNTH_EXP_EDGE_VIA_BAND=1
+    // keeps the via-sized band).
+    let track = board
+        .netclasses
+        .iter()
+        .find(|class| class.name == "Default")
+        .and_then(|class| class.trace_width)
+        .map_or(0.25, synth_ir::Length::to_mm);
+    synth_place::set_escape_band(synth_place::EscapeBand {
+        to_part_mm: track + 2.0 * clearance,
+        to_edge_mm: if std::env::var("SYNTH_EXP_EDGE_VIA_BAND").is_ok_and(|v| v == "1") {
+            via + clearance + edge
+        } else {
+            track + clearance + edge
+        },
+    });
+}
+
 fn place_unseated(
     board: &Board,
     sidecar: Option<&Path>,
     allow_replace: bool,
 ) -> Result<(synth_place::Placement, Vec<synth_diagnostics::Diagnostic>), synth_place::PlaceError> {
+    set_escape_band(board);
     let has_sidecar = sidecar.is_some_and(Path::exists);
     let sidecar_layout = match sidecar.filter(|path| path.exists()) {
         Some(path) => synth_layout::sidecar::SidecarLayout::load_from_file(path)
@@ -1363,6 +1399,7 @@ fn place_for_export_default_warned(
     board: &Board,
     sidecar: Option<&Path>,
 ) -> Result<(synth_place::Placement, Vec<synth_diagnostics::Diagnostic>), synth_place::PlaceError> {
+    set_escape_band(board);
     let has_sidecar = sidecar.is_some_and(Path::exists);
     // An auto-sized board without an author's floorplan is the margin/seed
     // sweep. The rules do the same work for every candidate, so generate the
@@ -1414,9 +1451,11 @@ fn place_for_export_default_warned(
     // A sidecar is the author's own floorplan.
     if !has_sidecar {
         let unseated = best.components.clone();
+        exp_outline("before seating", &best);
         synth_place::seat_support_parts(board, &mut best, |before, after| {
             no_less_sound(board, before, after)
         });
+        exp_outline("after seating", &best);
         // Seating takes parts away from where the outline was fitted round
         // them: fit an auto-sized outline again round where they are now, so
         // an edge they left is not exported as an empty band. A refit that
@@ -1429,6 +1468,167 @@ fn place_for_export_default_warned(
             }
         }
     }
+    // EXPERIMENT (place-compaction): anneal the finished layout, with the
+    // docked connectors on their edges, and keep it when it is no less sound.
+    let final_seeds: u64 =
+        if !has_sidecar && board.outline.is_none() && synth_place::anneal_enabled() {
+            std::env::var("SYNTH_EXP_FINAL_SEEDS")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(12)
+        } else {
+            0
+        };
+    // The seeds run four at a time, each round from the best kept so far, so
+    // a later round can only improve on it; one that is no smaller or less
+    // sound is dropped. Within a round they are judged in seed order, so the
+    // result is the same on any number of cores.
+    let anneal_seed = |from: &synth_place::Placement, seed: u64| {
+        let mut annealed = synth_place::anneal_compact(
+            board,
+            from,
+            synth_place::exp_anneal_gaps(),
+            synth_place::compaction_seed(0xF1A1 + seed * 0x9E37),
+        )?;
+        synth_place::fit_outline_with_passive_margin_mm(
+            board,
+            &mut annealed,
+            synth_place::tight_edge_margin_mm(board),
+            synth_place::passive_edge_margin_mm(board),
+        );
+        synth_place::trim_outline_to_grid(board, &mut annealed);
+        let origin = annealed.board_outline.min;
+        for placed in &mut annealed.components {
+            placed.center = synth_geometry::Point::new(
+                placed.center.x_nm - origin.x_nm,
+                placed.center.y_nm - origin.y_nm,
+            );
+        }
+        annealed.board_outline = synth_geometry::Rect::new(
+            synth_geometry::Point::new(0, 0),
+            synth_geometry::Point::new(
+                annealed.board_outline.width_nm(),
+                annealed.board_outline.height_nm(),
+            ),
+        );
+        synth_place::floorplan::seat_connector_depth(board, &mut annealed);
+        Some(annealed)
+    };
+    let seeds: Vec<u64> = (0..final_seeds).collect();
+    for round in seeds.chunks(4) {
+        use rayon::prelude::*;
+        let from = best.clone();
+        let annealed_round: Vec<Option<synth_place::Placement>> = round
+            .par_iter()
+            .map(|seed| anneal_seed(&from, *seed))
+            .collect();
+        for annealed in annealed_round.into_iter().flatten() {
+            let area = |p: &synth_place::Placement| {
+                synth_geometry::nm_to_mm(p.board_outline.width_nm())
+                    * synth_geometry::nm_to_mm(p.board_outline.height_nm())
+            };
+            // Area and wire together, as the anneal and the ranking weigh them.
+            let cost = |p: &synth_place::Placement| {
+                area(p) + synth_place::wire_weight() * synth_place::signal_wire_mm(board, p)
+            };
+            // A pad pair the fab's solder-mask web cannot separate bridges once
+            // the mask is opened: no smaller board is worth one more of those.
+            let mask_web = |placement: &synth_place::Placement| {
+                synth_drc::check_soldermask_sliver(board, placement, &manufacturer_profile(board))
+                    .len()
+            };
+            let sound = no_less_sound(board, &best, &annealed)
+                && synth_place::support_reach(board, &annealed).too_far
+                    <= synth_place::support_reach(board, &best).too_far
+                && mask_web(&annealed) <= mask_web(&best);
+            let rim = pcb::plane_pad_rim_kept(board, &annealed);
+            if std::env::var("SYNTH_EXP_ANNEAL_DEBUG").is_ok() {
+                let list = |p: &synth_place::Placement| {
+                    synth_drc::check_with_stackup(
+                        board,
+                        p,
+                        &synth_pcb::Routing::default(),
+                        &synth_drc::ManufacturerProfile::jlc_standard(),
+                        &synth_geometry::StackupProfile::for_board(board),
+                    )
+                    .violations
+                    .iter()
+                    .map(|v| format!("{} {}", v.code, v.message))
+                    .collect::<Vec<_>>()
+                };
+                eprintln!(
+                    "final anneal violations before: {:#?}\nafter: {:#?}",
+                    list(&best),
+                    list(&annealed)
+                );
+                eprintln!(
+                    "final anneal: {:.0} -> {:.0} mm2, sound {sound}, rim {rim}, key before {:?} after {:?}",
+                    area(&best),
+                    area(&annealed),
+                    placement_key(board, &best),
+                    placement_key(board, &annealed)
+                );
+                eprintln!(
+                    "final anneal checks: reach {} -> {}, mask web {} -> {}, stitchable {} -> {}",
+                    synth_place::support_reach(board, &best).too_far,
+                    synth_place::support_reach(board, &annealed).too_far,
+                    mask_web(&best),
+                    mask_web(&annealed),
+                    pcb::plane_pads_stitchable(board, &best),
+                    pcb::plane_pads_stitchable(board, &annealed)
+                );
+            }
+            // Correctness before size: a layout that breaks fewer rules and none
+            // more is taken even when it is larger. A smaller one is taken only
+            // when it breaks no rule more.
+            let breaks = |placement: &synth_place::Placement| {
+                let (violations, contracts, ..) = placement_key(board, placement);
+                [
+                    violations,
+                    contracts,
+                    mask_web(placement),
+                    synth_place::support_reach(board, placement).too_far,
+                    synth_place::tht_smd_too_close(board, placement).len(),
+                ]
+            };
+            let (after, before) = (breaks(&annealed), breaks(&best));
+            // And each DRC rule by its code, so fixing one finding never pays
+            // for a new one of another kind.
+            let (after_codes, before_codes) =
+                (rule_breaks(board, &annealed), rule_breaks(board, &best));
+            let no_code_more = after_codes
+                .iter()
+                .all(|(code, n)| *n <= before_codes.get(code).copied().unwrap_or(0));
+            let fewer =
+                no_code_more && after != before && after.iter().zip(before).all(|(a, b)| *a <= b);
+            if rim && (fewer || (sound && no_code_more && cost(&annealed) < cost(&best))) {
+                best = annealed;
+            }
+        }
+    }
+    if std::env::var("SYNTH_EXP_ANNEAL_DEBUG").is_ok() {
+        let web = synth_drc::check_soldermask_sliver(board, &best, &manufacturer_profile(board));
+        eprintln!(
+            "exported placement: mask web violations {}: {:?}",
+            web.len(),
+            web.iter().map(|v| v.message.clone()).collect::<Vec<_>>()
+        );
+        eprintln!(
+            "exported placement: boxed pads {:?}",
+            synth_place::boxed_pads(board, &best)
+        );
+        eprintln!(
+            "exported placement: tht-smd {:?}",
+            synth_place::tht_smd_too_close(board, &best)
+        );
+        eprintln!(
+            "exported placement: outline {:.2} x {:.2} = {:.0} mm2",
+            synth_geometry::nm_to_mm(best.board_outline.width_nm()),
+            synth_geometry::nm_to_mm(best.board_outline.height_nm()),
+            synth_geometry::nm_to_mm(best.board_outline.width_nm())
+                * synth_geometry::nm_to_mm(best.board_outline.height_nm())
+        );
+    }
     // A hard sidecar entry legalisation had to move is a conflict in the
     // author's floorplan; say so rather than export it somewhere else.
     let warnings = sidecar
@@ -1439,39 +1639,177 @@ fn place_for_export_default_warned(
     Ok((best, warnings))
 }
 
+fn exp_outline(stage: &str, p: &synth_place::Placement) {
+    if std::env::var("SYNTH_EXP_ANNEAL_DEBUG").is_ok() {
+        eprintln!(
+            "export stage {stage}: outline {:.1} x {:.1}",
+            synth_geometry::nm_to_mm(p.board_outline.width_nm()),
+            synth_geometry::nm_to_mm(p.board_outline.height_nm())
+        );
+    }
+}
+
 /// Choose among the sweep's candidates and finish the chosen one.
 fn finish_best_candidate(
     candidates: Vec<(Board, synth_place::Placement)>,
     finish_after: bool,
     has_sidecar: bool,
 ) -> synth_place::Placement {
-    let (source, mut best) = candidates
-        .into_iter()
-        .min_by_key(|(source, placement)| placement_key(source, placement))
-        .expect("the hinted placement is always a candidate");
-    if finish_after {
-        synth_place::finish_default_placement(&source, &mut best, has_sidecar);
-        let placed = best.clone();
-        // finish_outline runs the same tight/passive rim fit and grid trim as
-        // the export's other candidates, then the refine loop and compaction.
-        synth_place::finish_outline(&source, &mut best);
-        // A plane pad needs 1 mm of rim for its stitching via. Compaction can
-        // eat that on a small board, so keep the uncompacted fit rather than
-        // export a plane no via can reach.
-        if !pcb::plane_pad_rim_kept(&source, &best) {
-            best = uncompacted_plane_fit(&source, &placed);
-            // A plane pad that a rim this wide still blocks fails the export
-            // with its own PlaneFanoutError. Say so here, so that error is not
-            // read as a compaction regression.
-            if !pcb::plane_pads_stitchable(&source, &best) {
-                eprintln!(
-                    "note: a plane pad has no stitching-via room even on the uncompacted \
-                     outline; the export will report the pad"
-                );
-            }
+    if std::env::var("SYNTH_EXP_ANNEAL_DEBUG").is_ok() {
+        for (source, placement) in &candidates {
+            let key = placement_key(source, placement);
+            let mut docked = placement.clone();
+            synth_place::fit_outline_with_passive_margin_mm(
+                source,
+                &mut docked,
+                synth_place::tight_edge_margin_mm(source),
+                synth_place::passive_edge_margin_mm(source),
+            );
+            let placement = &docked;
+            let list: Vec<String> = synth_drc::check_with_stackup(
+                source,
+                placement,
+                &synth_pcb::Routing::default(),
+                &synth_drc::ManufacturerProfile::jlc_standard(),
+                &synth_geometry::StackupProfile::for_board(source),
+            )
+            .violations
+            .iter()
+            .map(|v| v.message.chars().take(70).collect())
+            .collect();
+            eprintln!(
+                "candidate {:.1} x {:.1}: key {:?} {:?}",
+                synth_geometry::nm_to_mm(placement.board_outline.width_nm()),
+                synth_geometry::nm_to_mm(placement.board_outline.height_nm()),
+                key,
+                list
+            );
         }
     }
-    best
+    // EXPERIMENT (place-compaction): a candidate the finish will dock is
+    // ranked on its docked outline, the edge it will be exported with. Ranked
+    // on the undocked fit, a wired connector with no edge hint reads as short
+    // of its edge (E-SYNTH-DRC-024) on every compact candidate, and only a
+    // layout that happens to leave it outermost escapes that.
+    let docked_key = |source: &Board, placement: &synth_place::Placement| {
+        let key = placement_key(source, placement);
+        if !finish_after || std::env::var("SYNTH_EXP_DOCKED_KEY").is_ok_and(|v| v == "0") {
+            return key;
+        }
+        let docked: std::collections::HashSet<String> = synth_place::wired_free_connectors(source)
+            .into_iter()
+            .filter_map(|id| source.component(id).map(|c| c.refdes.clone()))
+            .collect();
+        let undocked_depth = synth_drc::check_with_stackup(
+            source,
+            placement,
+            &synth_pcb::Routing::default(),
+            &synth_drc::ManufacturerProfile::jlc_standard(),
+            &synth_geometry::StackupProfile::for_board(source),
+        )
+        .violations
+        .iter()
+        .filter(|v| {
+            v.code == "E-SYNTH-DRC-024"
+                && !v.components.is_empty()
+                && v.components.iter().all(|c| docked.contains(c))
+        })
+        .count();
+        (
+            key.0.saturating_sub(undocked_depth),
+            key.1,
+            key.2,
+            key.3,
+            key.4,
+            key.5,
+        )
+    };
+    let finish = |source: &Board, mut best: synth_place::Placement| {
+        if finish_after {
+            synth_place::finish_default_placement(source, &mut best, has_sidecar);
+            exp_outline("finish_default_placement", &best);
+            let placed = best.clone();
+            // finish_outline runs the same tight/passive rim fit and grid trim as
+            // the export's other candidates, then the refine loop and compaction.
+            synth_place::finish_outline(source, &mut best);
+            exp_outline("finish_outline", &best);
+            // A plane pad needs 1 mm of rim for its stitching via. Compaction can
+            // eat that on a small board, so keep the uncompacted fit rather than
+            // export a plane no via can reach.
+            if !pcb::plane_pad_rim_kept(source, &best) {
+                best = uncompacted_plane_fit(source, &placed);
+                // A plane pad that a rim this wide still blocks fails the
+                // export with its own PlaneFanoutError. Say so here, so that
+                // error is not read as a compaction regression.
+                if !pcb::plane_pads_stitchable(source, &best) {
+                    eprintln!(
+                        "note: a plane pad has no stitching-via room even on the uncompacted \
+                         outline; the export will report the pad"
+                    );
+                }
+            }
+        }
+        best
+    };
+    // Ranked as they will be finished, not as they stand: the finish docks
+    // and seats connectors, and a seat can carry a pad into a rule its
+    // neighbour keeps (a through-hole shell an SMD pad 2.1 mm off). Take the
+    // first, in ranked order, that the finish breaks no rule more on; when
+    // none, the best finished.
+    let mut ranked: Vec<(Board, synth_place::Placement)> = candidates;
+    ranked.sort_by_cached_key(|(source, placement)| docked_key(source, placement));
+    #[allow(clippy::type_complexity)]
+    let mut fallback: Option<(
+        (usize, usize, usize, usize, u64, u64),
+        Board,
+        synth_place::Placement,
+    )> = None;
+    for (source, placement) in ranked {
+        let predicted = docked_key(&source, &placement);
+        exp_outline("chosen", &placement);
+        let finished = finish(&source, placement);
+        let key = placement_key(&source, &finished);
+        if !finish_after || key.0 <= predicted.0 {
+            return finished;
+        }
+        if std::env::var("SYNTH_EXP_ANNEAL_DEBUG").is_ok() {
+            eprintln!(
+                "finish broke a rule the ranking did not see: key {predicted:?} -> {key:?}; next candidate"
+            );
+            let profile = synth_drc::ManufacturerProfile::jlc_standard();
+            let stackup = synth_geometry::StackupProfile::for_board(&source);
+            let found: Vec<String> = synth_drc::check_with_stackup(
+                &source,
+                &finished,
+                &synth_pcb::Routing::default(),
+                &profile,
+                &stackup,
+            )
+            .violations
+            .iter()
+            .map(|v| v.message.chars().take(150).collect())
+            .collect();
+            eprintln!(
+                "  finished breaks: {found:?} mask-web {} tht {:?}",
+                synth_drc::check_soldermask_sliver(
+                    &source,
+                    &finished,
+                    &manufacturer_profile(&source)
+                )
+                .len(),
+                synth_place::tht_smd_too_close(&source, &finished)
+            );
+        }
+        if fallback
+            .as_ref()
+            .is_none_or(|(best_key, ..)| key < *best_key)
+        {
+            fallback = Some((key, source, finished));
+        }
+    }
+    fallback
+        .map(|(_, _, placement)| placement)
+        .expect("the hinted placement is always a candidate")
 }
 
 /// How far, in mm, [`uncompacted_plane_fit`] widens the rim at each step.
@@ -1518,9 +1856,17 @@ fn no_less_sound(
     before: &synth_place::Placement,
     after: &synth_place::Placement,
 ) -> bool {
+    // Each rule on its own: a layout that trades one break for another is not
+    // as sound, even when the totals match.
     let sound = |placement| {
         let (violations, contracts, crowding, overlong, ..) = placement_key(board, placement);
-        [violations, contracts, crowding, overlong]
+        [
+            violations,
+            contracts,
+            crowding,
+            overlong,
+            synth_place::tht_smd_too_close(board, placement).len(),
+        ]
     };
     sound(after)
         .iter()
@@ -1630,12 +1976,18 @@ fn place_candidates_with_margins(
     // the hinted pass could not pack was rejected even when one of the others
     // would have placed it, and a complete floorplan could not rescue it.
     // Keep the error instead, and report it only if nothing places at all.
-    let mut candidates = Vec::new();
-    let mut first_error = None;
-    match place(board, margin, 0) {
-        Ok(hinted) => candidates.push((board.clone(), hinted)),
-        Err(error) => first_error = Some(error),
-    }
+    // Each candidate is a full solve that depends on no other, so they are
+    // listed first and solved side by side; the results are taken in the
+    // order listed, so the choice is the same on any number of cores.
+    let unhinted = {
+        let mut unhinted = board.clone();
+        for component in &mut unhinted.components {
+            component.placement_hint = None;
+        }
+        unhinted
+    };
+    // (the board without its hints?, margin, seed)
+    let mut jobs: Vec<(bool, f64, u64)> = vec![(false, margin, 0)];
 
     // A declared outline fixes the frame and, in the sidecar-driven flow, the
     // floorplan too. Margin and seed sweeps only repack an auto-sized board,
@@ -1647,28 +1999,18 @@ fn place_candidates_with_margins(
         // it decides on legality first and on the route-aware estimate second.
         // Only a candidate that is no less legal is allowed to win.
         if hints_are_all_soft(board) {
-            let mut unhinted = board.clone();
-            for component in &mut unhinted.components {
-                component.placement_hint = None;
-            }
-            if let Ok(candidate) = place(&unhinted, margin, 0) {
-                candidates.push((unhinted.clone(), candidate));
-            }
+            jobs.push((true, margin, 0));
         }
 
         for &extra in extra_margins {
-            if let Ok(candidate) = place(board, extra, 0) {
-                candidates.push((board.clone(), candidate));
-            }
+            jobs.push((false, extra, 0));
         }
 
         for &seed in extra_seeds {
             if seed == 0 {
                 continue;
             }
-            if let Ok(candidate) = place(board, margin, seed) {
-                candidates.push((board.clone(), candidate));
-            }
+            jobs.push((false, margin, seed));
         }
 
         // A seeded tight-margin arrangement only helps a board whose parts have
@@ -1685,10 +2027,31 @@ fn place_candidates_with_margins(
                 if seed == 0 {
                     continue;
                 }
-                if let Ok(candidate) = place(board, relative_margin(-0.6), seed) {
-                    candidates.push((board.clone(), candidate));
-                }
+                jobs.push((false, relative_margin(-0.6), seed));
             }
+        }
+    }
+
+    let mut candidates = Vec::new();
+    let mut first_error = None;
+    let solved: Vec<_> = {
+        use rayon::prelude::*;
+        jobs.par_iter()
+            .map(|&(without_hints, margin, seed)| {
+                place(if without_hints { &unhinted } else { board }, margin, seed)
+            })
+            .collect()
+    };
+    for (index, (&(without_hints, ..), result)) in jobs.iter().zip(solved).enumerate() {
+        match result {
+            Ok(candidate) => {
+                let source = if without_hints { &unhinted } else { board };
+                candidates.push((source.clone(), candidate));
+            }
+            // Only the hinted pass's error is reported, and only when
+            // nothing places at all.
+            Err(error) if index == 0 => first_error = Some(error),
+            Err(_) => {}
         }
     }
 
@@ -1773,17 +2136,51 @@ fn placement_key(
     board: &Board,
     placement: &synth_place::Placement,
 ) -> (usize, usize, usize, usize, u64, u64) {
-    let violations = placement_score(board, placement);
-    let contracts = hard_edge_contract_violations(board, placement);
+    let mut violations = placement_score(board, placement);
+    // EXPERIMENT (place-compaction): with compaction on, pads whose mask
+    // openings would bridge are a placement violation too; a tight layout
+    // that clears its courtyards can still put two parts' pads that close.
+    if synth_place::anneal_enabled() {
+        violations +=
+            synth_drc::check_soldermask_sliver(board, placement, &manufacturer_profile(board))
+                .len();
+        // And a through-hole pad inside the fab's DFM distance of another
+        // part's SMD pad, measured pad to pad as the fab measures it.
+        violations += synth_place::tht_smd_too_close(board, placement).len();
+        // And a part inside a keepout that shuts it out: it has a pad in
+        // there that no track may reach.
+        violations += synth_place::keepout_overlap_count(board, placement);
+        // And a pad its neighbours leave no channel out of for a track of
+        // its own net's width: no router connects it.
+        violations += synth_place::boxed_pads(board, placement).len();
+    }
+    let mut contracts = hard_edge_contract_violations(board, placement);
+    // EXPERIMENT (place-compaction): a part a hard `near:` hint binds to an
+    // anchor and the layout leaves outside its halo breaks the author's
+    // contract as an edge part off its edge does. Compaction moved a buck's
+    // output capacitors 13 mm from their inductor and still ranked first.
+    if synth_place::anneal_enabled() {
+        contracts += synth_place::hard_near_breaches(board, placement);
+    }
     let estimate = synth_place::routability(board, placement);
     let area_nm2 = u64::try_from(placement.board_outline.width_nm().max(0)).unwrap_or(0)
         * u64::try_from(placement.board_outline.height_nm().max(0)).unwrap_or(0);
+    // EXPERIMENT (place-compaction): the wire a layout asks for counts with
+    // its area, at the rate the anneal trades them. Ranked on area alone, the
+    // smallest candidate won with half as much wire again as its neighbours,
+    // and the router paid for it in vias and a cut-up ground pour.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let wire_mm2 = if synth_place::anneal_enabled() {
+        (synth_place::wire_weight() * synth_place::signal_wire_mm(board, placement)).max(0.0) as u64
+    } else {
+        0
+    };
     let size = if board.components.len() >= synth_place::DENSE_BOARD_COMPONENTS
         && has_hard_edge_hint(board)
     {
-        synth_place::dead_cells(board, placement) * 4 + area_nm2 / 1_000_000_000_000
+        synth_place::dead_cells(board, placement) * 4 + area_nm2 / 1_000_000_000_000 + wire_mm2
     } else {
-        area_nm2
+        area_nm2 + wire_mm2 * 1_000_000_000_000
     };
     (
         violations,
@@ -1972,6 +2369,28 @@ fn hints_are_all_soft(board: &Board) -> bool {
 /// Evaluated against an empty copper set, so only the rules that do not
 /// depend on traces can fire — which is exactly the set the export path
 /// can act on before a router has run.
+/// How many findings the placement DRC makes of each rule, by code.
+fn rule_breaks(
+    board: &Board,
+    placement: &synth_place::Placement,
+) -> std::collections::BTreeMap<String, usize> {
+    let profile = synth_drc::ManufacturerProfile::jlc_standard();
+    let stackup = synth_geometry::StackupProfile::for_board(board);
+    let mut codes = std::collections::BTreeMap::new();
+    for violation in synth_drc::check_with_stackup(
+        board,
+        placement,
+        &synth_pcb::Routing::default(),
+        &profile,
+        &stackup,
+    )
+    .violations
+    {
+        *codes.entry(violation.code.clone()).or_insert(0) += 1;
+    }
+    codes
+}
+
 fn placement_score(board: &Board, placement: &synth_place::Placement) -> usize {
     let profile = synth_drc::ManufacturerProfile::jlc_standard();
     let stackup = synth_geometry::StackupProfile::for_board(board);

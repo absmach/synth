@@ -762,6 +762,25 @@ fn hug_supports(board: &Board, placement: &mut Placement) {
 /// (ADR 0002) into the judge; the default placement paths pass `false`.
 pub(crate) fn close_edges(board: &Board, placement: &mut Placement, allow_usb_move: bool) {
     let input = placement.clone();
+    close_edges_unguarded(board, placement, allow_usb_move);
+    // Folding and settling may not buy a tighter edge with a through-hole
+    // breach either. Nor may they grow the board: this stage pulls the edges
+    // in. Its group push-apart keeps a review spacing between group boxes, and
+    // on a packed layout whose groups interleave it shoved them apart until
+    // the board was four times larger (rtd_afe: 1350 -> 5472 mm2).
+    let area =
+        |p: &Placement| p.board_outline.width_nm() as f64 * p.board_outline.height_nm() as f64;
+    if crate::anneal_enabled() {
+        let before = crate::tht_breach_pairs(board, &input);
+        let after = crate::tht_breach_pairs(board, placement);
+        if after.iter().any(|pair| !before.contains(pair)) || area(placement) > area(&input) {
+            *placement = input;
+        }
+    }
+}
+
+fn close_edges_unguarded(board: &Board, placement: &mut Placement, allow_usb_move: bool) {
+    let input = placement.clone();
     let fold_start = std::time::Instant::now();
     let folded = crate::fold::fold_groups_pack(board, placement);
     crate::stage_trace::record("fold_groups_pack", board, placement, fold_start.elapsed());
@@ -2873,6 +2892,11 @@ impl State<'_> {
     fn try_rule(&mut self, rule: fn(&mut Self)) {
         let before = (self.placed.clone(), self.anchored.clone());
         let (overlaps, flush) = (self.overlaps(), self.flush_gaps());
+        let tht = if crate::anneal_enabled() {
+            self.tht_breaks()
+        } else {
+            std::collections::BTreeSet::new()
+        };
         rule(self);
         let slack = mm_to_nm(FLUSH_SLACK_MM);
         let flush_lost = self
@@ -2880,9 +2904,25 @@ impl State<'_> {
             .iter()
             .zip(&flush)
             .any(|(after, before)| after > &(before + slack));
-        if self.overlaps() > overlaps || flush_lost {
+        // A rule may not buy its arrangement with a fab rule: a docked
+        // header or a USB group pulled within the through-hole-to-SMD
+        // distance of a neighbour's pad is undone like an overlap.
+        let tht_broken =
+            crate::anneal_enabled() && self.tht_breaks().iter().any(|pair| !tht.contains(pair));
+        if self.overlaps() > overlaps || flush_lost || tht_broken {
             (self.placed, self.anchored) = before;
         }
+    }
+
+    /// Through-hole pads within the DFM distance of another part's SMD pad.
+    fn tht_breaks(&self) -> std::collections::BTreeSet<(String, String)> {
+        crate::tht_breach_pairs(
+            self.board,
+            &Placement {
+                board_outline: self.outline,
+                components: self.placed.clone(),
+            },
+        )
     }
 
     /// The outline fitted round every part for which `keep` holds.

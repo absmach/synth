@@ -71,8 +71,8 @@ pub(crate) struct Seat {
     pub(crate) anchor: ComponentId,
     pub(crate) anchor_pin: PinId,
     pub(crate) role: synth_ir::MemberRole,
-    anchor_pad: (i64, i64),
-    own_pad: (i64, i64),
+    pub(crate) anchor_pad: (i64, i64),
+    pub(crate) own_pad: (i64, i64),
     pub(crate) limit_mm: f64,
 }
 
@@ -127,17 +127,21 @@ pub(crate) fn support_seats(board: &Board) -> Vec<Seat> {
     let pads = build_pad_offset_lookup(board);
     let pad = |id, pin: PinId| pads.lookup(id, pin.0 as usize).unwrap_or((0, 0));
     let mut seats = Vec::new();
+    let mut pinned_by_hint = std::collections::BTreeSet::new();
     for cluster in synth_ir::recognize_clusters(board) {
         for member in &cluster.members {
             if !is_support_part(board, member.component) {
                 continue;
             }
-            let (anchor, anchor_pin, own_pin) = hinted_pin(board, member.component, cluster.anchor)
-                .unwrap_or((
-                    cluster.anchor,
-                    member.binding.anchor_pin,
-                    member.binding.member_pin,
-                ));
+            let hinted = hinted_pin(board, member.component, cluster.anchor);
+            if hinted.is_some() {
+                pinned_by_hint.insert(member.component);
+            }
+            let (anchor, anchor_pin, own_pin) = hinted.unwrap_or((
+                cluster.anchor,
+                member.binding.anchor_pin,
+                member.binding.member_pin,
+            ));
             seats.push(Seat {
                 part: member.component,
                 anchor,
@@ -149,7 +153,69 @@ pub(crate) fn support_seats(board: &Board) -> Vec<Seat> {
             });
         }
     }
+    spread_decoupling(board, &mut seats, &pinned_by_hint, &pad);
     seats
+}
+
+/// Deal the decoupling caps an anchor's rail shares out over that rail's
+/// supply pins, one cap per pin before any pin gets a second.
+///
+/// The cluster binds every cap on a rail to the same anchor pin, so on an MCU
+/// with several supply pins seven caps crowd one pin and the others get none
+/// (Astra's reviewer called the multirail board's U6.24, 10.5 mm from its
+/// nearest cap, blocking). Caps go out in refdes order to pins in pin order:
+/// deterministic. A cap a hard `near:` hint seats keeps the pin it names, and
+/// bulk and rail caps keep the binding they had.
+fn spread_decoupling(
+    board: &Board,
+    seats: &mut [Seat],
+    pinned_by_hint: &std::collections::BTreeSet<ComponentId>,
+    pad: &dyn Fn(ComponentId, PinId) -> (i64, i64),
+) {
+    if std::env::var("SYNTH_EXP_SPREAD_CAPS").is_ok_and(|v| v == "0") {
+        return;
+    }
+    let net_of = |component: ComponentId, pin: PinId| {
+        board.nets.iter().position(|net| {
+            net.endpoints
+                .iter()
+                .any(|e| e.component == component && e.pin == pin)
+        })
+    };
+    let mut groups: std::collections::BTreeMap<(ComponentId, usize), Vec<usize>> =
+        std::collections::BTreeMap::new();
+    for (i, seat) in seats.iter().enumerate() {
+        if seat.role != synth_ir::MemberRole::DecouplingCap || pinned_by_hint.contains(&seat.part) {
+            continue;
+        }
+        if let Some(net) = net_of(seat.anchor, seat.anchor_pin) {
+            groups.entry((seat.anchor, net)).or_default().push(i);
+        }
+    }
+    for ((anchor, net), mut members) in groups {
+        let mut pins: Vec<PinId> = board.nets[net]
+            .endpoints
+            .iter()
+            .filter(|e| e.component == anchor)
+            .map(|e| e.pin)
+            .collect();
+        pins.sort_by_key(|pin| pin.0);
+        pins.dedup();
+        if pins.len() < 2 || members.len() < 2 {
+            continue;
+        }
+        let refdes = |i: &usize| {
+            board
+                .component(seats[*i].part)
+                .map_or_default(|c| c.refdes.clone())
+        };
+        members.sort_by_key(refdes);
+        for (k, i) in members.into_iter().enumerate() {
+            let pin = pins[k % pins.len()];
+            seats[i].anchor_pin = pin;
+            seats[i].anchor_pad = pad(anchor, pin);
+        }
+    }
 }
 
 /// The anchor, its pin and the part's own pin a hard `near:` hint names, or

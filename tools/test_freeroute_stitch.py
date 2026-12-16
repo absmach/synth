@@ -26,7 +26,7 @@ def point(x, y):
     return pcbnew.VECTOR2I(mm(x), mm(y))
 
 
-def build_board(path, boxed_pad=False):
+def build_board(path, boxed_pad=False, boxed_pad_mm=1.8):
     board = pcbnew.BOARD()
     gnd = pcbnew.NETINFO_ITEM(board, "GND")
     sig = pcbnew.NETINFO_ITEM(board, "SIG")
@@ -82,7 +82,11 @@ def build_board(path, boxed_pad=False):
         pad.SetShape(pcbnew.PAD_SHAPE_RECT)
         pad.SetAttribute(pcbnew.PAD_ATTRIB_SMD)
         pad.SetLayerSet(pad.SMDMask())
-        pad.SetSize(point(1.8, 1.8) if boxed_pad and ref == "R1" else point(1, 1))
+        pad.SetSize(
+            point(boxed_pad_mm, boxed_pad_mm)
+            if boxed_pad and ref == "R1"
+            else point(1, 1)
+        )
         pad.SetPosition(point(x, 10))
         pad.SetNet(gnd)
         footprint.Add(pad)
@@ -200,10 +204,310 @@ class RerouteTime(unittest.TestCase):
         self.assertEqual(reroute_timeout(10, 5, 20, 1200), 60)
         # 110 s of 300 s went into the first route: 220 s more would be killed.
         self.assertEqual(reroute_timeout(110, 5, 120, 300), 160)
-        # Less time left than the first route took, or a slow board.
+        # Less time left than the first route took, or a slow board: one
+        # past three minutes and past half of what the caller allows.
         self.assertEqual(reroute_timeout(70, 5, 80, 150), 0)
-        self.assertEqual(reroute_timeout(170, 5, 181, 1200), 0)
+        self.assertEqual(reroute_timeout(170, 5, 181, 300), 0)
+        self.assertEqual(reroute_timeout(170, 5, 601, 1200), 0)
+        # A large board under a long limit is routed again.
+        self.assertEqual(reroute_timeout(170, 5, 181, 1200), 340)
         self.assertEqual(reroute_timeout(1, 5, 149, 150), 0)
+
+
+@unittest.skipIf(pcbnew is None, "pcbnew not available")
+class OpenPads(unittest.TestCase):
+    def build(self, path, joined):
+        """Three SMD pads of net SIG in a row, 4 mm apart; a track joins the
+        first two, and the third too when `joined`."""
+        board = pcbnew.BOARD()
+        sig = pcbnew.NETINFO_ITEM(board, "SIG")
+        board.Add(sig)
+        for ref, x in (("A1", 2), ("A2", 6), ("A3", 10)):
+            footprint = pcbnew.FOOTPRINT(board)
+            footprint.SetReference(ref)
+            footprint.SetPosition(point(x, 5))
+            pad = pcbnew.PAD(footprint)
+            pad.SetNumber("1")
+            pad.SetShape(pcbnew.PAD_SHAPE_RECT)
+            pad.SetAttribute(pcbnew.PAD_ATTRIB_SMD)
+            pad.SetLayerSet(pad.SMDMask())
+            pad.SetSize(point(1, 1))
+            pad.SetPosition(point(x, 5))
+            pad.SetNet(sig)
+            footprint.Add(pad)
+            board.Add(footprint)
+        for x1, x2 in ((2, 6), (6, 10))[: 2 if joined else 1]:
+            track = pcbnew.PCB_TRACK(board)
+            track.SetLayer(pcbnew.F_Cu)
+            track.SetNet(sig)
+            track.SetWidth(mm(0.2))
+            track.SetStart(point(x1, 5))
+            track.SetEnd(point(x2, 5))
+            board.Add(track)
+        edge = pcbnew.PCB_SHAPE(board)
+        edge.SetShape(pcbnew.SHAPE_T_RECT)
+        edge.SetLayer(pcbnew.Edge_Cuts)
+        edge.SetStart(point(0, 0))
+        edge.SetEnd(point(12, 10))
+        board.Add(edge)
+        pcbnew.SaveBoard(str(path), board)
+
+    def test_a_pad_the_router_left_off_its_net_is_named(self):
+        import freeroute_autoroute as router
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "board.kicad_pcb"
+            self.build(path, joined=False)
+            self.assertEqual(router.open_pads(str(path)), ["A3.1"])
+            self.build(path, joined=True)
+            self.assertEqual(router.open_pads(str(path)), [])
+
+    def test_an_open_pad_gets_its_way_out_before_the_next_route(self):
+        import freeroute_autoroute as router
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "board.kicad_pcb"
+            self.build(path, joined=False)
+            board = pcbnew.LoadBoard(str(path))
+            self.assertEqual(router.fan_out_open_pads(board, {"A3.1"}), 1)
+            vias = [t for t in router.all_tracks(board) if t.GetClass().endswith("VIA")]
+            self.assertEqual(len(vias), 1)
+            self.assertEqual(vias[0].GetNetname(), "SIG")
+            # Clear of the pad it serves, and tied to it by a track.
+            at = vias[0].GetPosition()
+            self.assertGreater(abs(at.x - mm(10)) + abs(at.y - mm(5)), mm(0.5))
+
+
+class BoardRuleGap(unittest.TestCase):
+    def test_the_helpers_own_copper_keeps_the_widest_clearance_the_rules_ask(self):
+        import freeroute_autoroute as router
+
+        with tempfile.TemporaryDirectory() as tmp:
+            board = Path(tmp) / "buck.fastroute.kicad_pcb"
+            self.assertEqual(router.board_rule_gap(str(board)), router.STITCH_CLEARANCE_MM)
+            (Path(tmp) / "buck.kicad_dru").write_text(
+                "(version 1)\n"
+                "(rule \"voltage GND to PG clearance outer\"\n  (layer outer)\n"
+                "  (constraint clearance (min 0.3mm))\n"
+                "  (condition \"A.NetName == 'GND' && B.NetName == 'PG'\"))\n"
+                "(rule \"voltage GND clearance outer\"\n  (layer outer)\n"
+                "  (constraint clearance (min 0.15mm))\n"
+                "  (condition \"A.NetName == 'GND' && B.NetName != 'PG'\"))\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(router.board_rule_gap(str(board)), 0.3)
+            self.assertEqual(router.use_board_rules(str(board)), 0.3)
+            self.assertEqual(router._own_gap_mm(), 0.3)
+            router._OWN_GAP_MM[0] = 0.0
+            # A scratch copy has no rule file beside it: the caller says.
+            scratch = Path(tmp) / "work" / "retry-0.kicad_pcb"
+            self.assertEqual(router.use_board_rules(str(scratch), 0.3), 0.3)
+            router._OWN_GAP_MM[0] = 0.0
+
+    def test_of_two_nets_a_pair_rule_names_the_one_more_rules_are_about_is_raised(self):
+        import freeroute_autoroute as router
+
+        rules = "".join(
+            f"(rule \"voltage {a} to {b}\"\n  (constraint clearance (min 0.3mm))\n"
+            f"  (condition \"A.NetName == '{a}' && B.NetName == '{b}'\"))\n"
+            for a, b in (("+3V3", "PG"), ("GND", "PG"), ("PG", "VIN"))
+        )
+        self.assertEqual(router.rule_clearances(rules), {"PG": 0.3})
+
+
+class NoViaClasses(unittest.TestCase):
+    def test_a_class_the_rules_keep_on_one_layer_is_read_from_the_rule_file(self):
+        import freeroute_autoroute as router
+
+        with tempfile.TemporaryDirectory() as tmp:
+            board = Path(tmp) / "board.kicad_pcb"
+            self.assertEqual(router.no_via_classes(str(board)), set())
+            board.with_suffix(".kicad_dru").write_text(
+                "(version 1)\n"
+                "(rule \"netclass BUCK_SW stays off B.Cu\"\n  (layer \"B.Cu\")\n"
+                "  (condition \"A.NetClass == 'BUCK_SW'\")\n  (constraint disallow track))\n"
+                "(rule \"netclass BUCK_SW changes no layer\"\n"
+                "  (condition \"A.NetClass == 'BUCK_SW'\")\n  (constraint disallow via))\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(router.no_via_classes(str(board)), {"BUCK_SW"})
+
+
+class ClearanceMargin(unittest.TestCase):
+    def test_the_router_is_asked_for_a_little_more_than_the_rule(self):
+        import freeroute_autoroute as router
+
+        dsn = "(rule\n (width 200)\n (clearance 127)\n (clearance 31.75 (type smd_smd))\n)\n(clearance 300)"
+        out = router.with_clearance_margin(dsn, 5.0)
+        self.assertIn("(clearance 132)", out)
+        self.assertIn("(clearance 305)", out)
+        # Between a footprint's own pads nothing is asked that the part lacks.
+        self.assertIn("(clearance 31.75 (type smd_smd))", out)
+        self.assertIn("(width 200)", out)
+
+
+@unittest.skipIf(pcbnew is None, "pcbnew not available")
+class LocalRepair(unittest.TestCase):
+    def board(self, routed):
+        """Pads of nets A, B and FAR in a row; with `routed`, a track of B
+        passes 1 mm from A's pad, FAR's runs 20 mm off, and A has a via."""
+        board = pcbnew.BOARD()
+        nets = {}
+        for name in ("A", "B", "FAR"):
+            nets[name] = pcbnew.NETINFO_ITEM(board, name)
+            board.Add(nets[name])
+        for ref, name, x in (("P1", "A", 5), ("P2", "B", 9), ("P3", "FAR", 30)):
+            footprint = pcbnew.FOOTPRINT(board)
+            footprint.SetReference(ref)
+            footprint.SetPosition(point(x, 5))
+            pad = pcbnew.PAD(footprint)
+            pad.SetNumber("1")
+            pad.SetShape(pcbnew.PAD_SHAPE_RECT)
+            pad.SetAttribute(pcbnew.PAD_ATTRIB_SMD)
+            pad.SetLayerSet(pad.SMDMask())
+            pad.SetSize(point(1, 1))
+            pad.SetPosition(point(x, 5))
+            pad.SetNet(nets[name])
+            footprint.Add(pad)
+            board.Add(footprint)
+        if routed:
+            for name, (x1, y1, x2, y2) in (("B", (3, 6.5, 9, 6.5)), ("FAR", (28, 25, 32, 25))):
+                track = pcbnew.PCB_TRACK(board)
+                track.SetLayer(pcbnew.F_Cu)
+                track.SetNet(nets[name])
+                track.SetWidth(mm(0.2))
+                track.SetStart(point(x1, y1))
+                track.SetEnd(point(x2, y2))
+                board.Add(track)
+            via = pcbnew.PCB_VIA(board)
+            via.SetPosition(point(30, 8))
+            via.SetViaType(pcbnew.VIATYPE_THROUGH)
+            via.SetWidth(pcbnew.F_Cu, mm(0.6))
+            via.SetDrill(mm(0.3))
+            via.SetNet(nets["FAR"])
+            board.Add(via)
+        return board
+
+    def test_the_nets_beside_a_faulty_pad_are_taken_up_and_the_rest_kept(self):
+        import freeroute_autoroute as router
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "routed.kicad_pcb"
+            pcbnew.SaveBoard(str(path), self.board(routed=True))
+            routed = pcbnew.LoadBoard(str(path))
+            taken_up = router.fencing_nets(routed, {"P1.1"})
+            self.assertEqual(taken_up, {"A", "B"})
+            self.assertEqual(router.fencing_nets(routed, {"P1.1"}, skip={"B"}), {"A"})
+
+            bare = self.board(routed=False)
+            kept = router.keep_copper(bare, routed, taken_up)
+            names = sorted((item.GetClass(), item.GetNetname()) for item in kept)
+            self.assertEqual(names, [("PCB_TRACK", "FAR"), ("PCB_VIA", "FAR")])
+            via = next(item for item in kept if item.GetClass() == "PCB_VIA")
+            self.assertEqual(via.GetDrill(), mm(0.3))
+            # Copying again adds nothing; dropping leaves the board bare.
+            self.assertEqual(router.keep_copper(bare, routed, taken_up), [])
+            router.drop_copper(bare, kept)
+            self.assertEqual(len(list(bare.GetTracks())), 0)
+
+
+@unittest.skipIf(pcbnew is None, "pcbnew not available")
+class StaggeredEscape(unittest.TestCase):
+    def test_an_open_pin_steps_past_the_via_of_the_pin_beside_it(self):
+        """Five pins at 0.5 mm pitch; the pin beside the open one already has
+        its via in under the body, where the open pin's own would go."""
+        import freeroute_autoroute as router
+
+        board = pcbnew.BOARD()
+        footprint = pcbnew.FOOTPRINT(board)
+        footprint.SetReference("U1")
+        footprint.SetPosition(point(5, 5))
+        nets = []
+        for index, y in enumerate((4.0, 4.5, 5.0, 5.5, 6.0)):
+            net = pcbnew.NETINFO_ITEM(board, f"N{index}")
+            board.Add(net)
+            nets.append(net)
+            pad = pcbnew.PAD(footprint)
+            pad.SetNumber(str(index + 1))
+            pad.SetShape(pcbnew.PAD_SHAPE_RECT)
+            pad.SetAttribute(pcbnew.PAD_ATTRIB_SMD)
+            pad.SetLayerSet(pad.SMDMask())
+            pad.SetSize(point(1.475, 0.3))
+            pad.SetPosition(point(10, y))
+            pad.SetNet(net)
+            footprint.Add(pad)
+        board.Add(footprint)
+        # A part seated against the pin row closes the way out.
+        seated = pcbnew.FOOTPRINT(board)
+        seated.SetReference("R1")
+        seated.SetPosition(point(12.5, 5))
+        wall = pcbnew.PAD(seated)
+        wall.SetNumber("1")
+        wall.SetShape(pcbnew.PAD_SHAPE_RECT)
+        wall.SetAttribute(pcbnew.PAD_ATTRIB_SMD)
+        wall.SetLayerSet(wall.SMDMask())
+        wall.SetSize(point(2.5, 9))
+        wall.SetPosition(point(12.5, 5))
+        wall.SetNet(nets[0])
+        seated.Add(wall)
+        board.Add(seated)
+        beside = pcbnew.PCB_VIA(board)
+        beside.SetPosition(point(8.7, 5.5))
+        beside.SetWidth(pcbnew.F_Cu, mm(0.6))
+        beside.SetDrill(mm(0.3))
+        beside.SetNet(nets[3])
+        board.Add(beside)
+        edge = pcbnew.PCB_SHAPE(board)
+        edge.SetShape(pcbnew.SHAPE_T_RECT)
+        edge.SetLayer(pcbnew.Edge_Cuts)
+        edge.SetStart(point(0, 0))
+        edge.SetEnd(point(14, 10))
+        board.Add(edge)
+
+        self.assertEqual(router.fan_out_open_pads(board, {"U1.3"}), 1)
+        laid = [
+            t for t in router.all_tracks(board)
+            if t.GetClass().endswith("VIA") and t.GetNetname() == "N2"
+        ]
+        self.assertEqual(len(laid), 1)
+        apart = (laid[0].GetPosition() - beside.GetPosition()).EuclideanNorm()
+        self.assertGreaterEqual(apart, mm(0.6 + 0.2))
+        self.assertLess(laid[0].GetPosition().x, mm(10))
+
+
+@unittest.skipIf(pcbnew is None, "pcbnew not available")
+class StripCopper(unittest.TestCase):
+    def test_pads_read_after_stripping_tracks_are_whole(self):
+        # Run in a child: the freed tracks crashed the interpreter outright.
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "board.kicad_pcb"
+            build_board(path)
+            board = pcbnew.LoadBoard(str(path))
+            sig = board.FindNet("SIG")
+            for i in range(40):
+                track = pcbnew.PCB_TRACK(board)
+                track.SetLayer(pcbnew.B_Cu)
+                track.SetNet(sig)
+                track.SetWidth(mm(0.2))
+                track.SetStart(point(1 + i * 0.4, 18))
+                track.SetEnd(point(1 + i * 0.4, 19))
+                board.Add(track)
+            pcbnew.SaveBoard(str(path), board)
+            script = (
+                "import sys, pcbnew\n"
+                f"sys.path.insert(0, {str(Path(__file__).parent)!r})\n"
+                "import freeroute_autoroute as router\n"
+                f"board = pcbnew.LoadBoard({str(path)!r})\n"
+                "router.strip_copper(board)\n"
+                "router.keep_out_netless_pad_clearances(board)\n"
+                "print(len(router.all_tracks(board)), sorted(p.GetNumber() for p in board.GetPads()))\n"
+            )
+            run = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True)
+            self.assertEqual(run.returncode, 0, run.stderr[-500:])
+            # The ground via stays; the 40 signal tracks and the wall go.
+            self.assertIn("1 ['1', '1']", run.stdout)
 
 
 @unittest.skipIf(pcbnew is None, "pcbnew not available")
@@ -223,6 +527,36 @@ class StitchFloatingPour(unittest.TestCase):
             self.assertGreater(added[0][0], 10)  # inside the right-hand piece
             self.assertEqual(unconnected(path), 0)
 
+    def test_a_via_onto_a_cut_off_scrap_of_the_other_layer_ties_nothing(self):
+        import freeroute_autoroute as router
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "board.kicad_pcb"
+            build_board(path)
+            # Wall the B.Cu pour off along the same line, and give the right
+            # F.Cu piece a via: it lands on the right B.Cu piece, which is cut
+            # off too, so R1 still has no way to the net's main pour.
+            board = pcbnew.LoadBoard(str(path))
+            gnd = board.FindNet("GND")
+            sig = board.FindNet("SIG")
+            wall = pcbnew.PCB_TRACK(board)
+            wall.SetLayer(pcbnew.B_Cu)
+            wall.SetNet(sig)
+            wall.SetWidth(mm(0.5))
+            wall.SetStart(point(10, -1))
+            wall.SetEnd(point(10, 21))
+            board.Add(wall)
+            via = pcbnew.PCB_VIA(board)
+            via.SetPosition(point(16, 14))
+            via.SetViaType(pcbnew.VIATYPE_THROUGH)
+            via.SetWidth(pcbnew.F_Cu, mm(0.6))
+            via.SetDrill(mm(0.3))
+            via.SetNet(gnd)
+            board.Add(via)
+            pcbnew.SaveBoard(str(path), board)
+
+            self.assertEqual(router.cut_off_pads(str(path)), ["R1.1"])
+
     def test_big_pad_takes_the_via_only_when_approved(self):
         import freeroute_autoroute as router
 
@@ -241,6 +575,58 @@ class StitchFloatingPour(unittest.TestCase):
             self.assertEqual(unresolved, 0)
             self.assertEqual(unconnected(path), 0)
 
+    def test_a_small_pad_takes_the_via_only_when_the_process_fills_it(self):
+        import freeroute_autoroute as router
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "board.kicad_pcb"
+            # A capacitor-sized ground pad in the same box: no room beside it,
+            # and the pad is narrower than an open via may sit in.
+            build_board(path, boxed_pad=True, boxed_pad_mm=0.9)
+
+            self.assertEqual(
+                router.stitch_floating_pour(str(path), allow_via_in_pad=True),
+                ([], 1),
+            )
+            router.use_filled_via_in_pad(True)
+            try:
+                # Filled, but not approved for this board: still nothing.
+                self.assertEqual(router.stitch_floating_pour(str(path)), ([], 1))
+                added, unresolved = router.stitch_floating_pour(
+                    str(path), allow_via_in_pad=True
+                )
+            finally:
+                router.use_filled_via_in_pad(False)
+
+            self.assertEqual(len(added), 1)
+            self.assertEqual(unresolved, 0)
+            self.assertEqual(unconnected(path), 0)
+
+    def test_an_escape_via_sits_in_its_pad_only_when_the_process_fills_it(self):
+        import freeroute_autoroute as router
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "board.kicad_pcb"
+            build_board(path, boxed_pad=True, boxed_pad_mm=0.9)
+            board = pcbnew.LoadBoard(str(path))
+            pads = list(board.GetPads())
+            tracks = router.all_tracks(board)
+            pad = next(
+                p for p in pads if p.GetParentFootprint().GetReference() == "R1"
+            )
+
+            self.assertIsNone(router._in_pad_spot(tracks, pads, pad))
+            router.use_filled_via_in_pad(True)
+            try:
+                self.assertEqual(
+                    router._in_pad_spot(tracks, pads, pad), pad.GetPosition()
+                )
+                # A pad narrower than the via holds none, filled or not.
+                pad.SetSize(point(0.5, 0.9))
+                self.assertIsNone(router._in_pad_spot(tracks, pads, pad))
+            finally:
+                router.use_filled_via_in_pad(False)
+
     def test_same_input_gives_the_same_bytes(self):
         import freeroute_autoroute as router
 
@@ -254,6 +640,113 @@ class StitchFloatingPour(unittest.TestCase):
                 router.stitch_floating_pour(str(path))
                 outputs.append(path.read_bytes())
             self.assertEqual(outputs[0], outputs[1])
+
+    def test_a_via_keeps_clear_of_a_bare_hole(self):
+        """A locating peg's hole has no copper, and is in the way all the same."""
+        import freeroute_autoroute as router
+
+        board = pcbnew.CreateEmptyBoard()
+        footprint = pcbnew.FOOTPRINT(board)
+        board.Add(footprint)
+        peg = pcbnew.PAD(footprint)
+        peg.SetAttribute(pcbnew.PAD_ATTRIB_NPTH)
+        peg.SetLayerSet(pcbnew.PAD.UnplatedHoleMask())
+        peg.SetSize(point(0.65, 0.65))
+        peg.SetDrillSize(point(0.65, 0.65))
+        peg.SetPosition(point(5, 5))
+        footprint.Add(peg)
+        pads = router._pads_in_the_way(board)
+        self.assertFalse(router._via_fits([], pads, 1, point(5.1, 5.1)))
+        self.assertTrue(router._via_fits([], pads, 1, point(7, 5)))
+
+    def test_a_thin_track_is_a_fault_only_where_its_full_width_does_not_fit(self):
+        import freeroute_autoroute as router
+
+        def crowded(gap_mm):
+            board = pcbnew.CreateEmptyBoard()
+            board.GetDesignSettings().m_MinClearance = pcbnew.FromMM(0.127)
+            board.GetAllNetClasses()["Default"].SetClearance(pcbnew.FromMM(0.127))
+            # Two tracks as the import leaves them, the first one widened.
+            for i, (y, width) in enumerate(
+                [(5.0, router.MIN_TRACK_MM), (5.0 + router.MIN_TRACK_MM / 2 + gap_mm + 0.1, 0.2)]
+            ):
+                net = pcbnew.NETINFO_ITEM(board, f"N{i}")
+                board.Add(net)
+                track = pcbnew.PCB_TRACK(board)
+                track.SetStart(point(5, y))
+                track.SetEnd(point(8, y))
+                track.SetWidth(pcbnew.FromMM(width))
+                track.SetLayer(pcbnew.F_Cu)
+                track.SetNet(net)
+                board.Add(track)
+            with tempfile.TemporaryDirectory() as work:
+                path = str(Path(work) / "b.kicad_pcb")
+                board.Save(path)
+                return router.crowded_thin_tracks(path)
+
+        self.assertEqual(crowded(0.2), 0)
+        self.assertEqual(crowded(0.05), 1)
+
+    def test_a_ball_takes_the_smaller_via_its_net_class_asks_for(self):
+        import freeroute_autoroute as router
+
+        def ball(via_mm, pitch_mm=0.5, filled=True, below_mm=0.0, hole_mm=None):
+            """The vias given to the middle of a 3 x 3 grid of 0.25 mm pads."""
+            board = pcbnew.CreateEmptyBoard()
+            board.GetDesignSettings().m_MinClearance = pcbnew.FromMM(0.127)
+            default = board.GetAllNetClasses()["Default"]
+            default.SetClearance(pcbnew.FromMM(0.127))
+            default.SetViaDiameter(pcbnew.FromMM(via_mm))
+            default.SetViaDrill(pcbnew.FromMM(0.2))
+            footprint = pcbnew.FOOTPRINT(board)
+            footprint.SetReference("U1")
+            board.Add(footprint)
+            for i in range(9):
+                net = pcbnew.NETINFO_ITEM(board, f"N{i}")
+                board.Add(net)
+                pad = pcbnew.PAD(footprint)
+                pad.SetNumber(str(i))
+                pad.SetAttribute(pcbnew.PAD_ATTRIB_SMD)
+                pad.SetShape(pcbnew.F_Cu, pcbnew.PAD_SHAPE_RECTANGLE)
+                layers = pcbnew.LSET()
+                layers.AddLayer(pcbnew.F_Cu)
+                pad.SetLayerSet(layers)
+                pad.SetSize(point(0.25, 0.25))
+                y = 5 + pitch_mm * (i // 3) - (below_mm if i == 7 else 0)
+                pad.SetPosition(point(5 + pitch_mm * (i % 3), y))
+                pad.SetNet(net)
+                footprint.Add(pad)
+            pad = next(p for p in board.GetPads() if p.GetNumber() == "4")
+            if hole_mm:
+                # A via of the same net this far off: only its hole counts.
+                router._add_via(board, pad.GetNetCode(), point(5.5 + hole_mm, 5.5), (
+                    pcbnew.FromMM(0.46), pcbnew.FromMM(0.2)))
+            router.use_filled_via_in_pad(filled)
+            try:
+                laid = router._lay_via_in_pad(
+                    board, router.all_tracks(board), list(board.GetPads()), pad
+                )
+            finally:
+                router.use_filled_via_in_pad(False)
+            vias = [t for t in board.GetTracks() if t.GetClass() == "PCB_VIA"]
+            self.assertEqual(int(laid) + bool(hole_mm), len(vias))
+            return [
+                (
+                    pcbnew.ToMM(v.GetPosition().x),
+                    pcbnew.ToMM(v.GetPosition().y),
+                    pcbnew.ToMM(v.GetWidth(pcbnew.F_Cu)),
+                    pcbnew.ToMM(v.GetDrill()),
+                )
+                for v in vias
+            ]
+
+        self.assertEqual(ball(0.46), [(5.5, 5.5, 0.46, 0.2)])
+        # One neighbour 0.01 mm nearer: the via moves as far the other way.
+        self.assertEqual(ball(0.46, below_mm=0.02), [(5.5, 5.49, 0.46, 0.2)])
+        self.assertEqual(len(ball(0.46, hole_mm=0.2)), 1, "two holes run together")
+        self.assertEqual(ball(0.46, filled=False), [], "an open via in a pad")
+        self.assertEqual(ball(0.5), [], "0.125 mm to the next pad, 0.127 asked")
+        self.assertEqual(ball(0.46, pitch_mm=0.48), [], "a tighter pitch")
 
     def test_numbered_nets_are_written_the_way_synth_numbers_them(self):
         import freeroute_autoroute as router
