@@ -455,6 +455,18 @@ enum Command {
     Routers {
         #[arg(long)]
         pretty: bool,
+        /// Provision every routing engine into the conventional install
+        /// directory (~/.local/share/synth): embedded helper scripts, the
+        /// pinned FreeRouting JAR, and pinned checkouts/builds of the
+        /// other engines. Idempotent; this is the step that makes routing
+        /// work out of the box for a binary installed without a checkout
+        /// (prebuilt release, `cargo install`, copied binary). Takes
+        /// minutes on a truly fresh machine (clones + one Rust build).
+        #[arg(long)]
+        setup: bool,
+        /// With `--setup`: provision only this engine.
+        #[arg(long)]
+        engine: Option<String>,
     },
 
     /// Route a design and dump the routing run record — router identity and
@@ -1831,7 +1843,17 @@ fn main() -> ExitCode {
             board.as_deref(),
             pretty,
         ),
-        Command::Routers { pretty } => dump_routers(pretty),
+        Command::Routers {
+            pretty,
+            setup,
+            engine,
+        } => {
+            if setup {
+                setup_routers(engine.as_deref())
+            } else {
+                dump_routers(pretty)
+            }
+        }
         Command::Brief {
             input,
             out,
@@ -8891,6 +8913,41 @@ fn request_run_record_path(board: &synth_ir::Board, result: &synth_kicad::Export
 /// This is the command's result, not a log record: it goes straight to
 /// stderr (stdout is reserved for machine-readable output) and is never
 /// filtered, so `-q` cannot hide an answer the operator asked for.
+/// `synth routers --setup`: provision the routing engines into the
+/// conventional install directory, then report what discovery now sees.
+/// This is the out-of-the-box step for binaries installed without a
+/// checkout (prebuilt release, `cargo install`, copied binary): the
+/// helpers and JAR land where the resolvers already look, with no
+/// environment to configure.
+fn setup_routers(engine: Option<&str>) -> anyhow::Result<u8> {
+    let only = match engine {
+        None => None,
+        Some(name) => Some(match name {
+            "freerouting" => synth_router::RouterEngine::Freerouting,
+            "kicad-routing-tools" | "kicadroutingtools" => {
+                synth_router::RouterEngine::KiCadRoutingTools
+            }
+            "fastroute" | "fast-route" => synth_router::RouterEngine::Fastroute,
+            "oxitrace" => synth_router::RouterEngine::Oxitrace,
+            "trouting" => synth_router::RouterEngine::Trouting,
+            "pcb-router" | "pcb_router" => synth_router::RouterEngine::PcbRouter,
+            other => anyhow::bail!(
+                "unknown engine '{other}'; expected one of freerouting, \
+                 kicad-routing-tools, fastroute, oxitrace, trouting, pcb-router"
+            ),
+        }),
+    };
+    let tools = synth_router::ToolPaths::from_env();
+    let report = synth_router::setup::install_all(&tools, only);
+    eprintln!("install directory: {}", report.data_dir);
+    for step in &report.steps {
+        eprintln!("{:>10}  {} — {}", step.status, step.step, step.detail);
+    }
+    let failed = report.steps.iter().any(|s| s.status == "failed");
+    let code = dump_routers(false)?;
+    Ok(if failed { 1 } else { code })
+}
+
 fn dump_routers(pretty: bool) -> anyhow::Result<u8> {
     let out_dir = std::env::temp_dir().join(format!("synth-routers-{}", std::process::id()));
     std::fs::create_dir_all(&out_dir).map_err(|e| anyhow::anyhow!("{e}"))?;

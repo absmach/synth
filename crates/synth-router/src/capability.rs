@@ -23,6 +23,20 @@ use crate::tools::ToolPaths;
 /// FreeRouting JAR filename the project pins by default.
 pub const PINNED_FREEROUTING_JAR: &str = "freerouting-2.6.0.jar";
 
+/// Pinned engine revisions for `synth routers setup` (see `crate::setup`).
+/// `scripts/setup-routing-engines.sh` pins the same revisions; bump both
+/// together, and re-check `KRT_REQUIRED_CAPABILITIES` below when the KRT
+/// tag moves.
+pub const PINNED_KRT_VERSION: &str = "v0.24.5";
+/// Trouting checkout tag the setup installs.
+pub const PINNED_TROUTING_VERSION: &str = "v0.4.9";
+/// FastRoute release the setup downloads (per-platform tarball + sums).
+pub const PINNED_FASTROUTE_VERSION: &str = "0.1.16";
+/// Oxitrace commit the setup builds (it publishes no releases yet).
+pub const PINNED_OXITRACE_COMMIT: &str = "852b64cc985868f7eb40d274b50376ed88a11c1e";
+/// pcb-router wheel the setup installs into its venv.
+pub const PINNED_PCB_ROUTER_WHEEL: &str = "https://github.com/embeddedci-com/pcb-router/releases/download/v0.1.0a1/pcb_router-0.1.0a1-py3-none-any.whl";
+
 /// Directory name of the bundled JRE, tried before falling back to `java`.
 pub const BUNDLED_JRE_DIR: &str = "tools/jre25";
 
@@ -864,8 +878,33 @@ pub(crate) fn pcbnew_python_candidates() -> Vec<PathBuf> {
     candidates
 }
 
+/// The first well-known interpreter (or configured override via `tools`)
+/// that can import KiCad's `pcbnew`, for setup flows that must build a
+/// venv layered over it. `PATH` entries are never executed to test the
+/// import; the versioned system interpreters in
+/// [`pcbnew_python_candidates`] are probed in order.
+#[must_use]
+pub fn find_pcbnew_python(tools: &ToolPaths) -> Option<PathBuf> {
+    for configured in [
+        &tools.krt_python,
+        &tools.freerouting_python,
+        &tools.trouting_python,
+        &tools.pcb_router_python,
+    ] {
+        if let Some(python) = configured
+            && python.is_file()
+            && imports_pcbnew(python)
+        {
+            return Some(python.clone());
+        }
+    }
+    pcbnew_python_candidates()
+        .into_iter()
+        .find(|candidate| candidate.is_file() && imports_pcbnew(candidate))
+}
+
 /// Whether `python` can `import pcbnew`.
-pub(crate) fn imports_pcbnew(python: &Path) -> bool {
+pub fn imports_pcbnew(python: &Path) -> bool {
     std::process::Command::new(python)
         .args(["-c", "import pcbnew"])
         .stdout(std::process::Stdio::null())

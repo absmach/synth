@@ -242,6 +242,16 @@ pub fn list_tools() -> Vec<McpToolInfo> {
             }),
         },
         McpToolInfo {
+            name: "synth_routers_setup".into(),
+            description: "Provision routing engines into ~/.local/share/synth (embedded helpers, pinned FreeRouting JAR, KRT/Trouting checkouts+venvs, FastRoute binary, Oxitrace build, pcb-router wheel) so routing works out of the box for any install. Idempotent; long on a fresh machine (clones + builds). Optional engine filter. Then synth_router_capabilities should report available.".into(),
+            input_schema: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "engine": { "type": "string", "enum": ["freerouting", "kicad-routing-tools", "fastroute", "oxitrace", "trouting", "pcb-router"], "description": "Only this engine (default: all)" }
+                }
+            }),
+        },
+        McpToolInfo {
             name: "synth_preview_schematic".into(),
             description: "Generate auto-layout and visual schematic placement for a SynthSpec design.".into(),
             input_schema: serde_json::json!({
@@ -1021,6 +1031,7 @@ fn dispatch_tool(
         "synth_apply_patch" => execute_apply_patch(args, default_registry),
         "synth_route" => execute_route(args, default_registry),
         "synth_router_capabilities" => execute_router_capabilities(args),
+        "synth_routers_setup" => execute_routers_setup(args),
         "synth_preview_schematic" => execute_preview_schematic(args, default_registry),
         "synth_mutate_layout" => execute_mutate_layout(args, default_registry),
         "synth_render_schematic" => execute_render_schematic(args, default_registry),
@@ -2216,6 +2227,42 @@ fn execute_router_capabilities(args: &Value) -> Result<Value, String> {
         "engines": capabilities,
         "default_engine": synth_router::RouterEngine::default().as_str(),
         "hint": "Select an engine with the `router` argument on synth_route and synth_export. An unavailable engine is reported as router_unavailable; it is never silently replaced."
+    }))
+}
+
+/// `synth_routers_setup`: provision the engines (see
+/// `synth_router::setup`), then report fresh capability discovery so the
+/// caller sees the solved state, not just the install log.
+fn execute_routers_setup(args: &Value) -> Result<Value, String> {
+    let only = match args["engine"].as_str() {
+        None => None,
+        Some(name) => Some(match name {
+            "freerouting" => synth_router::RouterEngine::Freerouting,
+            "kicad-routing-tools" => synth_router::RouterEngine::KiCadRoutingTools,
+            "fastroute" => synth_router::RouterEngine::Fastroute,
+            "oxitrace" => synth_router::RouterEngine::Oxitrace,
+            "trouting" => synth_router::RouterEngine::Trouting,
+            "pcb-router" => synth_router::RouterEngine::PcbRouter,
+            other => {
+                return Err(refusal(Some("engine"), format!("unknown engine '{other}'")));
+            }
+        }),
+    };
+    let mut tools = synth_router::ToolPaths::from_env();
+    apply_tool_args(&mut tools, args);
+    let report = synth_router::setup::install_all(&tools, only);
+    let out_dir = std::env::temp_dir().join(format!("synth-routers-{}", std::process::id()));
+    let mut request = synth_router::RouteRequest::new(
+        Path::new("board.kicad_pcb"),
+        &out_dir,
+        synth_router::RouterEngine::default(),
+    );
+    request.tools = tools;
+    let capabilities = synth_router::capability::discover_all(&request);
+    Ok(serde_json::json!({
+        "setup": report,
+        "engines": capabilities,
+        "all_available": capabilities.iter().all(|c| c.available),
     }))
 }
 
@@ -13537,13 +13584,13 @@ mod tools_list_cost_tests {
     /// and their descriptions were tightened to fit. 52,000 (about 13k
     /// tokens) leaves 616 bytes of edit room.
     ///
-    /// Raised on purpose to 57,000 for the board-shape tools
-    /// (`synth_set_board_shape`, `synth_build_board`, `synth_render_board`)
-    /// and then `synth_build`: the board-shape tools landed at 53,659
-    /// bytes across 48 tools after tightening, the render tool took the
-    /// catalogue to ~54,400 across 49, and the autonomous build tool
-    /// takes it to ~56,000 across 50.
-    const TOOLS_LIST_BYTES_CEILING: usize = 57_000;
+    /// Raised on purpose to 58,000 for the board-shape tools
+    /// (`synth_set_board_shape`, `synth_build_board`, `synth_render_board`),
+    /// then `synth_build`, then `synth_routers_setup`: 53,659 bytes
+    /// across 48 tools after tightening, ~54,400 across 49 with the
+    /// render tool, ~56,000 across 50 with `synth_build`, and 57,099
+    /// across 51 with the routers-setup tool.
+    const TOOLS_LIST_BYTES_CEILING: usize = 58_000;
 
     /// Token estimate: bytes / 4. A rough rule of thumb, not a tokenizer count.
     fn approx_tokens(bytes: usize) -> usize {

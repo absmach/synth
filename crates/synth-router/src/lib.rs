@@ -64,6 +64,7 @@ pub mod quality;
 pub mod readback;
 pub mod result;
 pub mod search_budget;
+pub mod setup;
 pub mod tools;
 pub mod trouting;
 pub mod validate;
@@ -1226,11 +1227,64 @@ pub(crate) fn write_json<T: serde::Serialize>(path: &Path, value: &T) -> std::io
 /// Returns `None` rather than erroring when the tool is absent so that a
 /// binary with no helper reports "unavailable", which is actionable,
 /// instead of an opaque I/O failure.
+/// Synth's own router adapter scripts, embedded so a `synth` installed
+/// without a checkout (prebuilt binary, `cargo install`) still routes:
+/// the checkout's `tools/` copy wins when present, and these are the
+/// fallback the setup script mirrors into the conventional directory.
+/// The set is closed under sibling references — `freeroute_autoroute.py`
+/// imports `import_freerouting_ses_text` and shells out to
+/// `freeroute_postprocess.py` beside itself.
+pub const EMBEDDED_HELPERS: &[(&str, &str)] = &[
+    (
+        "kicad_routing_tools_route.py",
+        include_str!("../../../tools/kicad_routing_tools_route.py"),
+    ),
+    (
+        "freeroute_autoroute.py",
+        include_str!("../../../tools/freeroute_autoroute.py"),
+    ),
+    (
+        "freeroute_postprocess.py",
+        include_str!("../../../tools/freeroute_postprocess.py"),
+    ),
+    (
+        "import_freerouting_ses_text.py",
+        include_str!("../../../tools/import_freerouting_ses_text.py"),
+    ),
+];
+
+/// The embedded copy of a helper script, when this build carries one.
+#[must_use]
+pub fn embedded_helper(name: &str) -> Option<&'static str> {
+    EMBEDDED_HELPERS
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, source)| *source)
+}
+
+/// Write the embedded helper `name` into the conventional install
+/// directory (`<data_dir>/synth/<name>`) if it is missing or differs, and
+/// return its path. A checkout's own copy always wins over this mirror
+/// (see [`repo_tool`]), so a stale mirror cannot shadow the tree the
+/// binary was built from; it only serves installs that have no tree.
+pub fn materialize_helper(tools: &crate::tools::ToolPaths, name: &str) -> Option<PathBuf> {
+    let source = embedded_helper(name)?;
+    let dir = tools.data_dir.as_ref()?.join("synth");
+    let path = dir.join(name);
+    if std::fs::read_to_string(&path).is_ok_and(|existing| existing == source) {
+        return Some(path);
+    }
+    std::fs::create_dir_all(&dir).ok()?;
+    std::fs::write(&path, source).ok()?;
+    Some(path)
+}
+
 pub(crate) fn repo_tool(tools: &crate::tools::ToolPaths, name: &str) -> Option<PathBuf> {
-    freerouting::tool_roots(tools)
+    let found = freerouting::tool_roots(tools)
         .into_iter()
         .map(|root| root.join(name))
-        .find(|candidate| candidate.is_file())
+        .find(|candidate| candidate.is_file());
+    found.or_else(|| materialize_helper(tools, name))
 }
 
 /// Resolve a file relative to the repository, preferring the first candidate
