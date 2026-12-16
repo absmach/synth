@@ -140,7 +140,7 @@ fn policy(request: &RouteRequest, planes: &[String]) -> Result<Value, RouterFail
         .unwrap_or_default()
         .max(floor.min_track_width_nm)
         .max(1_000_000);
-    Ok(json!({
+    let mut config = json!({
         "process": {
             "min_width": floor.min_track_width_nm, "clearance": floor.min_clearance_nm,
             "edge": floor.min_copper_to_edge_nm, "min_drill": floor.min_drill_diameter_nm,
@@ -157,7 +157,43 @@ fn policy(request: &RouteRequest, planes: &[String]) -> Result<Value, RouterFail
         },
         "editable": rules.nets.keys().collect::<Vec<_>>(),
         "synth_rules": rules
-    }))
+    });
+    apply_span_grant(&mut config, request, &profile, rules.layers)?;
+    Ok(config)
+}
+
+fn apply_span_grant(
+    config: &mut Value,
+    request: &RouteRequest,
+    profile: &synth_drc::ManufacturerProfile,
+    layers: u32,
+) -> Result<(), RouterFailure> {
+    if let Some(grant) = &request.tau_span_vias {
+        if profile.name != "jlc-hdi"
+            || !profile.supported_layers.contains(&layers)
+            || !(1..=64).contains(&grant.types.len())
+        {
+            return Err(unsupported(
+                "Tau span vias require 1 to 64 explicit types on a supported jlc-hdi stack",
+            ));
+        }
+        // Tau checks the exact family, layer order, dimensions and KiCad
+        // project floors. Keep the profile's laser minima independent.
+        for via in &grant.types {
+            if via.kind == crate::contract::TauDrillKind::Micro
+                && (via.span.drill < profile.microvia_drill_nm
+                    || via.span.diameter < profile.microvia_diameter_nm)
+            {
+                return Err(unsupported("microvia below profile minima"));
+            }
+        }
+        // KiCad 10.0.8 enforces 0.10 mm on ordinary drills even when
+        // the HDI profile writes a 0.075 mm ring. Tau shares the ring
+        // floor across drill families, so use the stricter floor here.
+        config["process"]["ring"] = json!(request.policy.min_annular_ring_nm.max(100_000));
+        config["span_vias"] = json!(grant);
+    }
+    Ok(())
 }
 
 // Use the very same transformed strokes and filled areas as native DFM.
@@ -549,6 +585,21 @@ mod tests {
             }
         })).unwrap());
         req
+    }
+
+    #[test]
+    fn tau_hdi_requires_a_schedule_and_a_compatible_stack() {
+        let mut req = request();
+        assert!(policy(&req, &[]).unwrap().get("span_vias").is_none());
+        let schedule = json!({"through":true,"types":[{"kind":"micro",
+            "span":{"from":"F.Cu","to":"In1.Cu","diameter":300_000,"drill":100_000}}]});
+        req.tau_span_vias = Some(serde_json::from_value(schedule.clone()).unwrap());
+        req.routing_rules.as_mut().unwrap().layers = 6;
+        assert!(policy(&req, &[]).is_err());
+        req.use_profile_floor("jlc-hdi", 6);
+        assert_eq!(policy(&req, &[]).unwrap()["span_vias"], schedule);
+        req.tau_span_vias.as_mut().unwrap().types[0].span.drill -= 1;
+        assert!(policy(&req, &[]).is_err());
     }
 
     #[test]
