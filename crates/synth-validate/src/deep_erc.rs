@@ -656,6 +656,7 @@ impl OperatingEnvelopeRule {
     fn overstressed(
         board: &Board,
         domains: &Domains,
+        currents: &BTreeMap<NetId, synth_ir::current::RailCurrent>,
         component: &synth_ir::Component,
         part: &Part,
     ) -> Option<String> {
@@ -690,6 +691,22 @@ impl OperatingEnvelopeRule {
                 && exceeds_current(part, budget_ma)
             {
                 return Some(format!("a rail with a {budget_ma:.0}mA budget"));
+            }
+            // A declared budget describes what the copper/connector is
+            // expected to carry. Also compare its rating with the demand
+            // calculated from the populated downstream power tree so an
+            // omitted netclass budget cannot hide a proven overload.
+            if let (Some(max_ma), Some(current)) = (
+                part.operating_conditions
+                    .as_ref()
+                    .and_then(|conditions| conditions.max_current_ma),
+                currents.get(&net_id),
+            ) && current.ma > max_ma + 1e-6
+            {
+                return Some(format!(
+                    "a rail carrying {:.0}mA against a {max_ma:.0}mA part rating",
+                    current.ma
+                ));
             }
         }
         None
@@ -727,6 +744,7 @@ impl ErcRule for OperatingEnvelopeRule {
 
     fn check(&self, board: &Board, file: &str) -> Vec<Diagnostic> {
         let domains = domains(board);
+        let currents = rail_currents(board);
         let mut out = Vec::new();
         for component in &board.components {
             let Some(part) = component.part.as_ref() else {
@@ -735,7 +753,7 @@ impl ErcRule for OperatingEnvelopeRule {
             if !Self::in_scope(part) || part.operating_conditions.is_none() {
                 continue;
             }
-            let Some(what) = Self::overstressed(board, &domains, component, part) else {
+            let Some(what) = Self::overstressed(board, &domains, &currents, component, part) else {
                 continue;
             };
             let Some(conditions) = part.operating_conditions.as_ref() else {

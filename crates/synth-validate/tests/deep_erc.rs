@@ -1965,6 +1965,30 @@ electrical_type = "passive"
 "#,
     ),
     ("dz_envelope.synth.toml", ENVELOPE_DIODE_TOML),
+    (
+        "load_envelope.synth.toml",
+        r#"
+id = "load_envelope"
+kind = "ic"
+kicad_symbol = "Device:U"
+kicad_footprint = "Package_TO_SOT_SMD:SOT-23"
+
+[operating_conditions]
+min_voltage_v = 4.5
+max_voltage_v = 5.5
+max_current_ma = 1500.0
+
+[[pins]]
+name = "vdd"
+number = "1"
+electrical_type = "power_input"
+
+[[pins]]
+name = "gnd"
+number = "2"
+electrical_type = "power_input"
+"#,
+    ),
 ];
 
 fn validate_envelope(src: &str) -> Vec<Diagnostic> {
@@ -2086,6 +2110,35 @@ fn a_rail_budget_above_the_part_maximum_is_an_error() {
     assert!(
         found.contains("1500"),
         "the finding quotes the budget the rail carries: {found}"
+    );
+}
+
+#[test]
+fn connector_rating_is_checked_against_calculated_downstream_demand() {
+    let src = r#"board "t" {
+      layers 2
+      power "V5" 5v
+      component J1: connector "conn_envelope"
+      component U1: ic "load_envelope"
+      connect J1.p1 -> U1.vdd as "V5"
+      connect J1.p2 -> U1.gnd as "GND"
+    }"#;
+    let diags = validate_envelope(src);
+    let hits = codes(&diags, "E-SYNTH-POWER-012");
+    let connector = hits
+        .iter()
+        .find(|diagnostic| {
+            diagnostic.entities.iter().any(
+                |entity| matches!(entity, synth_diagnostics::EntityRef::Component { id } if id == "J1"),
+            )
+        })
+        .expect("the 1A connector must be judged against the 1.5A downstream load");
+    assert!(
+        connector
+            .found
+            .as_deref()
+            .is_some_and(|found| found.contains("1500mA")),
+        "report the calculated load, not just the connector's declared rating: {connector:?}"
     );
 }
 
