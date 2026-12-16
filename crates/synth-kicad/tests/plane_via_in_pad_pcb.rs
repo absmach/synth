@@ -449,3 +449,38 @@ fn the_default_install_directory_is_searched_when_the_variable_is_unset() {
         "the variable wins, and the default install directory is still tried"
     );
 }
+
+#[test]
+fn plated_connector_pads_reach_a_plane_without_extra_drills() {
+    if !kicad_ready(
+        "Connector_JST.pretty/JST_PH_S2B-PH-K_1x02_P2.00mm_Horizontal.kicad_mod",
+        true,
+    ) {
+        return;
+    }
+    let board = lower(
+        r#"board "header_plane" {
+        layers 4
+        netclass "RAIL" {
+            plane
+        }
+        component J1: connector "jst_ph_2pin"
+        component J2: connector "jst_ph_2pin"
+        connect J1.p1 -> J2.p1 as "VBUS" class "RAIL"
+    }"#,
+    );
+    let out = std::env::temp_dir().join(format!("synth-header-plane-{}", std::process::id()));
+    let result = synth_kicad::export(&board, &out).expect("connector plane");
+    let pcb = fs::read_to_string(&result.pcb_path).unwrap();
+    assert!(pcb.contains("net_name \"VBUS\""));
+    assert!(pcb.contains("thru_hole"));
+    assert!(vias_in(&pcb).is_empty());
+    let drc = synth_drc::run_kicad_cli_drc(&result.pcb_path);
+    assert!(
+        drc.evidence.reason.is_none(),
+        "{}",
+        drc.evidence.summary_line()
+    );
+    assert_eq!(drc.counts.unconnected, 0, "{}", drc.evidence.summary_line());
+    let _ = fs::remove_dir_all(out);
+}

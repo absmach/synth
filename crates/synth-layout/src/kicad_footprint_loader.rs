@@ -835,6 +835,8 @@ pub struct Pad {
     pub copper_layers: PadCopperLayers,
     /// True when this pad is a non-plated through hole (NPTH mechanical mounting hole).
     pub is_npth: bool,
+    /// A drilled, plated barrel joins copper across the stack.
+    pub is_plated_through: bool,
     /// True when the copper is a circle (`circle`, or an `oval` as wide as it is
     /// tall), so its edge is `size_mm.0 / 2` from the centre in every
     /// direction. A ball-grid ball is one; judging it as its bounding square
@@ -980,6 +982,7 @@ fn parse_pad(block: &str) -> Option<Pad> {
         size_mm: size,
         copper_layers,
         is_npth,
+        is_plated_through: pad_type == "thru_hole" && block.contains("(drill "),
         round,
         shape: shape.to_string(),
         corner_ratio,
@@ -1186,6 +1189,7 @@ pub fn synth_part_pads(part: &synth_registry::Part) -> Option<Vec<Pad>> {
             size_mm: (pad_w, pad_h),
             copper_layers: PadCopperLayers::Front,
             is_npth: false,
+            is_plated_through: false,
             round: false,
             shape: "rect".to_string(),
             corner_ratio: 0.0,
@@ -1544,6 +1548,14 @@ electrical_type = "passive""#
     (size 1 1)
     (layers "F.Mask")
 )"#;
+        assert!(parse_pad(tht).unwrap().is_plated_through);
+        assert!(!parse_pad(smd_front).unwrap().is_plated_through);
+        assert!(!parse_pad(no_layers_field).unwrap().is_plated_through);
+        assert!(
+            !parse_pad(&tht.replace("thru_hole", "np_thru_hole"))
+                .unwrap()
+                .is_plated_through
+        );
         assert_eq!(
             parse_pad(smd_front).unwrap().copper_layers,
             PadCopperLayers::Front

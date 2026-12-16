@@ -627,7 +627,7 @@ pub fn build_pcb_with(
     // Declared planes (`netclass "PWR" { plane }`): flood a zone for each
     // member net on the dedicated power layers, so a rail gets a low-impedance
     // path of its own. The plane sits on the inner layers, away from ground, so
-    // each of the net's own pads gets a stitching via reached by a short
+    // each surface pad gets a stitching via reached by a short
     // fanout stub: without one the plane exists but connects nothing, because
     // the pads are on the outer copper and the plane is not. The via is placed
     // beside the pad, not in it, so the board does not silently depend on
@@ -697,7 +697,7 @@ pub fn build_pcb_with(
                     None,
                 ));
             }
-            for target in plane_pad_targets(board, placement, net) {
+            for target in plane_stitch_targets(board, placement, net) {
                 let (pad, pad_layer) = (target.centre, target.layer);
                 let plan = stitching.plan(
                     board.layers,
@@ -1046,8 +1046,9 @@ fn part_pads(
         .or_else(|| synth_layout::kicad_footprint_loader::synth_part_pads(part))
 }
 
-/// One pad a power plane must be stitched to.
+/// Board-space geometry of a pad on a plane net.
 struct PlanePad {
+    plated_through: bool,
     centre: synth_geometry::Point,
     origin: synth_geometry::Point,
     layer: Layer,
@@ -1059,12 +1060,23 @@ struct PlanePad {
     underpad: bool,
 }
 
+// A plated barrel already connects to the inner plane. Keep these pads
+// in the pour geometry and clearance checks, but skip a second drill in
+// both the placement check and the final export.
+fn plane_stitch_targets(
+    board: &Board,
+    placement: &Placement,
+    net: &synth_ir::Net,
+) -> impl Iterator<Item = PlanePad> {
+    plane_pad_targets(board, placement, net)
+        .into_iter()
+        .filter(|target| !target.plated_through)
+}
+
 /// Board-space targets for a declared power plane: one [`PlanePad`] per pad the
 /// net connects.
 ///
-/// The plane is on the inner layers while its pads are on the outer copper, so
-/// each pad needs a via through the plane, reached by a short stub. This
-/// resolves a pad's board position the same way the exporter places the
+/// Resolve a pad's board position the same way the exporter places the
 /// footprint: the pad's local offset, rotated by the placement and translated
 /// by the footprint origin.
 #[allow(clippy::similar_names)] // dx_nm/dy_nm are the natural names for an axis pair
@@ -1099,6 +1111,7 @@ fn plane_pad_targets(board: &Board, placement: &Placement, net: &synth_ir::Net) 
             let center = synth_geometry::Point::new(origin.x_nm + offset_x, origin.y_nm + offset_y);
             let (w_nm, h_nm) = (mm_to_nm(pad.size_mm.0), mm_to_nm(pad.size_mm.1));
             out.push(PlanePad {
+                plated_through: pad.is_plated_through,
                 centre: center,
                 origin,
                 layer: placed.layer,
@@ -1391,7 +1404,7 @@ fn plane_pads_stitched(board: &Board, placement: &Placement, dogbone: bool) -> b
     for (rail_index, (_, net)) in rails.iter().copied().enumerate() {
         let rail_layers = planes.per_rail[rail_index].clone();
         let rail_microvia_layer = (rail_layers.len() == 1).then_some(rail_layers[0]);
-        for target in plane_pad_targets(board, placement, net) {
+        for target in plane_stitch_targets(board, placement, net) {
             let plan = stitching.plan(
                 board.layers,
                 &target,
@@ -1954,17 +1967,15 @@ fn plane_via_search(
     // its end to the via radius, each against the pads' real rectangles.
     let stub_half_nm = PLANE_STUB_WIDTH_NM / 2;
     let clear_of_copper = |candidate: synth_geometry::Point| -> bool {
-        let pads_clear =
-            copper
-                .pads
-                .iter()
-                .filter(|(centre, _)| *centre != pad)
-                .all(|(centre, half)| {
-                    segment_to_rect_nm(pad, candidate, *centre, *half)
-                        >= (stub_half_nm + PLANE_VIA_FAB_CLEARANCE_NM) as f64
-                        && point_to_rect_nm(candidate, *centre, *half)
-                            >= (via.pad_radius_nm + PLANE_VIA_FAB_CLEARANCE_NM) as f64
-                });
+        let pads_clear = copper.pads.iter().all(|(centre, half)| {
+            // Only the stub is meant to touch its source pad. Keep
+            // the offset via land clear even on its own net.
+            (*centre == pad
+                || segment_to_rect_nm(pad, candidate, *centre, *half)
+                    >= (stub_half_nm + PLANE_VIA_FAB_CLEARANCE_NM) as f64)
+                && point_to_rect_nm(candidate, *centre, *half)
+                    >= (via.pad_radius_nm + PLANE_VIA_FAB_CLEARANCE_NM) as f64
+        });
         let vias_clear = copper.vias.iter().all(|(other, radius)| {
             let (vx, vy) = (
                 (candidate.x_nm - other.x_nm) as f64,
@@ -5498,6 +5509,21 @@ mod tests {
         assert_eq!(via, Point::new(0, PLANE_VIA_OFFSET_NM));
     }
 
+    #[test]
+    fn plane_via_land_clears_its_own_long_pad() {
+        let pad = Point::new(0, 0);
+        let outline = synth_geometry::Rect::new(
+            Point::new(-10_000_000, -10_000_000),
+            Point::new(10_000_000, 10_000_000),
+        );
+        let copper = PlaneCopper {
+            pads: &[(pad, (750_000, 250_000))],
+            vias: &[],
+        };
+        let via = plane_via_offset(pad, pad, outline, &copper, &default_via()).unwrap();
+        assert_eq!(via, Point::new(0, PLANE_VIA_OFFSET_NM));
+    }
+
     fn default_via() -> PlaneVia {
         PlaneVia {
             pad_radius_nm: PLANE_VIA_RADIUS_NM,
@@ -7432,6 +7458,7 @@ mod plane_via_in_pad_tests {
 
     fn pad_at(size_nm: i64) -> PlanePad {
         PlanePad {
+            plated_through: false,
             centre: Point::new(50_000_000, 50_000_000),
             origin: Point::new(47_000_000, 47_000_000),
             layer: Layer::Top,
