@@ -1486,10 +1486,7 @@ const PLANE_RIM_STEPS: u32 = 4;
 /// usual rim is sized for parts, not for a via past a part's outer pads, and
 /// the only spot it leaves on a small board can be inside the pad itself.
 /// A declared outline is never widened.
-fn uncompacted_plane_fit(
-    board: &Board,
-    placed: &synth_place::Placement,
-) -> synth_place::Placement {
+fn uncompacted_plane_fit(board: &Board, placed: &synth_place::Placement) -> synth_place::Placement {
     let tight = synth_place::tight_edge_margin_mm(board);
     let passive = synth_place::passive_edge_margin_mm(board);
     let steps = if board.outline.is_none() {
