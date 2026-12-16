@@ -328,7 +328,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "allow_incomplete": { "type": "boolean", "description": "Export a clearly labelled draft even when routing is incomplete or DRC has violations. Defaults to false; never use this output for fabrication." },
                     "fab_outputs": { "type": "boolean", "description": "Gerbers and drill files too (release-ready only)" },
                     "allow_unverified_parts": { "type": "boolean", "description": "fab_outputs despite unreviewed parts" },
-                    "place_route_budget_secs": { "type": "integer", "minimum": 0, "description": "A whole number of seconds for place_route_iterate (0 or absent: 900); a share is kept for the final route. placement_search reports whether the budget was exhausted. router_timeout_secs under 30 starts no candidate." },
+                    "place_route_budget_secs": { "type": "integer", "minimum": 0, "description": "Wall-clock budget for place_route_iterate (0 or absent: 900). Each run is capped at what is left, and a share is kept for the final route. placement_search in the result reports candidates routed and whether the budget cut the search short. A router_timeout_secs under 30 starts no candidate run. A budget that is not a whole number of seconds is refused." },
                     "place_route_iterate": { "type": "boolean", "description": "Route each placement candidate and keep the best, instead of the route-free estimate. Opt-in: one extra route per candidate. Falls back to the normal choice with one candidate or no engine." },
                     "router": { "type": "string", "description": "External engine: fastroute (default), kicad-routing-tools, freerouting, oxitrace, trouting, pcb-router" },
                     "freerouting_jar": { "type": "string", "description": "Path to the FreeRouting JAR" },
@@ -13338,7 +13338,7 @@ mod tests {
             .expect("synth_export is listed");
         let budget = export.input_schema["properties"]["place_route_budget_secs"].to_string();
         assert!(budget.contains("placement_search"), "{budget}");
-        assert!(budget.contains("whole number"), "{budget}");
+        assert!(budget.to_lowercase().contains("whole number"), "{budget}");
     }
 
     use super::row_flow_hint;
