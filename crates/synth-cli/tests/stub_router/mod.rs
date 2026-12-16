@@ -75,8 +75,21 @@ pub fn install(out_dir: &Path) -> StubRouter {
     }
     std::fs::write(&java, b"stub java").expect("write stub java");
 
-    // KiCadRoutingTools is the default engine, so give it a checkout to be
-    // available at. The stub interpreter runs in place of both engines'
+    // FastRoute is the default engine, so give it a binary to be available
+    // at. The stub interpreter replaces the SES helper the FastRoute
+    // adapter drives (the binary itself is only invoked by the real
+    // helper, which the stub stands in for), so a dummy that answers
+    // `--version` is enough for capability discovery.
+    let fastroute = bin_dir.join("fastroute");
+    std::fs::write(
+        &fastroute,
+        "#!/bin/sh\nif [ \"$1\" = \"--version\" ]; then echo \"fastroute 0.1.16\"; fi\nexit 0\n",
+    )
+    .expect("write stub fastroute");
+    make_executable(&fastroute);
+
+    // KiCadRoutingTools is also stubbed, for tests that select it
+    // explicitly. The stub interpreter runs in place of both engines'
     // helpers, so an empty `py_router/route.py` is enough to pass the
     // entrypoint check; `SYNTH_KRT_PYTHON` points the adapter at the stub.
     let krt_repo = out_dir.join("krt-stub-repo");
@@ -112,9 +125,18 @@ pub fn install(out_dir: &Path) -> StubRouter {
         ("PATH", path),
         ("SYNTH_FREEROUTING_JAR", jar.into_os_string()),
         ("SYNTH_FREEROUTING_JAVA", java.into_os_string()),
+        ("SYNTH_FASTROUTE_BIN", fastroute.into_os_string()),
+        // Pin the SES helper interpreter explicitly: helper resolution
+        // probes well-known absolute interpreters before PATH, so the
+        // stub python3 first on PATH is no longer guaranteed to be the
+        // interpreter the adapter picks up.
+        (
+            "SYNTH_FREEROUTING_PYTHON",
+            interpreter.clone().into_os_string(),
+        ),
         // Keep the KiCadRoutingTools checkout the run path resolves equal to
-        // the one capability discovery reports, so the default engine is the
-        // stub whichever surface is asked.
+        // the one capability discovery reports, so an explicit KRT choice
+        // is the stub whichever surface is asked.
         ("KICAD_ROUTING_TOOLS_REPO", krt_repo.into_os_string()),
         ("SYNTH_KRT_PYTHON", interpreter.into_os_string()),
     ];

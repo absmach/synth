@@ -267,14 +267,14 @@ enum Command {
         /// external router; there is no Synth-native route to enable.
         #[arg(long, hide = true)]
         autoroute: bool,
-        /// External router that generates the copper. `kicad-routing-tools`
-        /// (default) needs an installed checkout; `freerouting` uses the
+        /// External router that generates the copper. `fastroute`
+        /// (default) is a single managed binary; `kicad-routing-tools` needs an installed checkout; `freerouting` uses the
         /// managed JAR, `fastroute` and `oxitrace` the managed Java-free
         /// binaries, and `trouting`/`pcb-router` installed checkouts. A missing engine
         /// is a capability error, never a silent fallback. See
         /// docs/autorouters.md.
-        #[arg(long, value_enum, default_value_t = ExternalRouter::KicadRoutingTools)]
-        router: ExternalRouter,
+        #[arg(long, value_enum)]
+        router: Option<ExternalRouter>,
         /// FreeRouting JAR. Defaults to tools/freerouting/freerouting-2.6.0.jar.
         #[arg(long, value_name = "JAR")]
         freerouting_jar: Option<PathBuf>,
@@ -488,8 +488,9 @@ enum Command {
         #[arg(long, value_name = "DIR")]
         registry: Option<PathBuf>,
 
-        /// External router to use. `kicad-routing-tools` (default) requires
-        /// an installed checkout; `freerouting`, `fastroute`, `oxitrace` and
+        /// External router to use. `fastroute` (default) is a single
+        /// managed binary; `kicad-routing-tools` requires
+        /// an installed checkout; `freerouting`, `oxitrace` and
         /// `trouting` and `pcb-router` are the alternatives. With `--placement`
         /// and no `--router`, FastRoute routes the board, and FreeRouting only
         /// when FastRoute does not finish it. See docs/autorouters.md.
@@ -620,11 +621,12 @@ enum Command {
         #[arg(long, value_name = "DIR")]
         registry: Option<PathBuf>,
 
-        /// External router to use. `kicad-routing-tools` (default) requires
-        /// an installed checkout; `freerouting`, `fastroute`, `oxitrace` and
+        /// External router to use. `fastroute` (default) is a single
+        /// managed binary; `kicad-routing-tools` requires
+        /// an installed checkout; `freerouting`, `oxitrace` and
         /// `trouting` and `pcb-router` are the alternatives. See docs/autorouters.md.
-        #[arg(long, value_enum, default_value_t = ExternalRouter::KicadRoutingTools)]
-        router: ExternalRouter,
+        #[arg(long, value_enum)]
+        router: Option<ExternalRouter>,
         /// FreeRouting JAR. Defaults to tools/freerouting/freerouting-2.6.0.jar.
         #[arg(long, value_name = "JAR")]
         freerouting_jar: Option<PathBuf>,
@@ -1333,7 +1335,7 @@ enum Format {
 
 /// The external router an operator selected.
 ///
-/// KiCadRoutingTools is the default; FreeRouting and FastRoute are the
+/// FastRoute is the default; KiCadRoutingTools and FreeRouting are the
 /// alternatives and therefore always an explicit choice. There is no
 /// Synth-native route: a missing engine is an unavailable run, not copper
 /// from another engine.
@@ -1411,6 +1413,28 @@ impl From<bool> for Engines {
     fn from(best_of: bool) -> Self {
         if best_of { Self::BestOf } else { Self::One }
     }
+}
+
+/// The CLI spelling of the engine a design selects for itself (see
+/// `synth_router::RouterEngine::recommended_for_board`): FastRoute by
+/// default, KiCadRoutingTools when the design requires via-in-pad or
+/// declares an escape intent. Used only when no `--router` was named;
+/// an explicit choice always wins.
+fn recommended_external(board: &synth_ir::Board) -> (ExternalRouter, &'static str) {
+    let (engine, reason) = synth_router::RouterEngine::recommended_for_board(board);
+    let external = match engine {
+        synth_router::RouterEngine::Freerouting => ExternalRouter::FreeRouting,
+        synth_router::RouterEngine::KiCadRoutingTools => ExternalRouter::KicadRoutingTools,
+        synth_router::RouterEngine::Fastroute => ExternalRouter::Fastroute,
+        synth_router::RouterEngine::Oxitrace => ExternalRouter::Oxitrace,
+        synth_router::RouterEngine::Trouting => ExternalRouter::Trouting,
+        synth_router::RouterEngine::PcbRouter => ExternalRouter::PcbRouter,
+        // recommended_for_board never returns these two.
+        synth_router::RouterEngine::Internal | synth_router::RouterEngine::Imported => {
+            ExternalRouter::Fastroute
+        }
+    };
+    (external, reason)
 }
 
 fn pinned_engine(selected: ExternalRouter) -> ExternalRouter {
@@ -1748,16 +1772,12 @@ fn main() -> ExitCode {
             pretty,
         } => {
             let engines = Engines::for_route(router, best_of, placement.is_some());
-            let router = router.unwrap_or(match engines {
-                Engines::FirstRouted(_) => ExternalRouter::Fastroute,
-                Engines::One | Engines::BestOf => ExternalRouter::KicadRoutingTools,
-            });
             dump_route(
                 &input,
                 registry.as_deref(),
                 router,
                 &router_options(
-                    router,
+                    router.unwrap_or(ExternalRouter::Fastroute),
                     freerouting_jar.as_deref(),
                     freerouting_java.as_deref(),
                     fastroute_binary.as_deref(),
@@ -1819,7 +1839,7 @@ fn main() -> ExitCode {
             registry.as_deref(),
             router,
             &router_options(
-                router,
+                router.unwrap_or(ExternalRouter::Fastroute),
                 freerouting_jar.as_deref(),
                 freerouting_java.as_deref(),
                 fastroute_binary.as_deref(),
@@ -5864,7 +5884,7 @@ fn dump_place(
 fn dump_route(
     input: &Path,
     registry_dir: Option<&Path>,
-    engine: ExternalRouter,
+    engine: Option<ExternalRouter>,
     options: &RouterOptions,
     engines: Engines,
     placement_path: Option<&Path>,
@@ -6278,7 +6298,7 @@ fn build_board(
 fn route_design(
     input: &Path,
     registry_dir: Option<&Path>,
-    engine: ExternalRouter,
+    engine: Option<ExternalRouter>,
     options: &RouterOptions,
     engines: Engines,
     placement: Option<&synth_kicad::model_layout::ModelPlacement>,
@@ -6299,6 +6319,20 @@ fn route_design(
         }
     };
     let board = &lowered;
+
+    // No named router: the design selects (FastRoute by default,
+    // KiCadRoutingTools for via-in-pad/escape designs). A placement
+    // author's board keeps its FirstRouted portfolio either way.
+    let engine = engine.unwrap_or_else(|| {
+        let (recommended, reason) = recommended_external(board);
+        if recommended != ExternalRouter::Fastroute {
+            warn!(
+                "no --router named; this design selects {}: {reason}",
+                recommended.as_str()
+            );
+        }
+        recommended
+    });
 
     let missing = synth_layout::kicad_footprint_loader::parts_without_real_footprint(board);
     if !missing.is_empty() {
@@ -6352,13 +6386,22 @@ fn route_design(
 fn dump_drc(
     input: &Path,
     registry_dir: Option<&Path>,
-    engine: ExternalRouter,
+    engine: Option<ExternalRouter>,
     options: &RouterOptions,
     finished_board: Option<&Path>,
     pretty: bool,
 ) -> anyhow::Result<u8> {
     if let Some(finished_board) = finished_board {
-        return dump_finished_board(input, registry_dir, engine, options, finished_board, pretty);
+        // A finished board is judged, not routed; the engine name only
+        // labels the imported-copper report.
+        return dump_finished_board(
+            input,
+            registry_dir,
+            engine.unwrap_or(ExternalRouter::Fastroute),
+            options,
+            finished_board,
+            pretty,
+        );
     }
     let (report, signal_integrity) =
         route_design(input, registry_dir, engine, options, Engines::One, None)?;
@@ -6853,7 +6896,7 @@ fn export_kicad(
     safe: bool,
     allow_unverified_parts: bool,
     autoroute: bool,
-    router: ExternalRouter,
+    router: Option<ExternalRouter>,
     freerouting_jar: Option<&Path>,
     freerouting_java: Option<&Path>,
     fastroute_binary: Option<&Path>,
@@ -6883,8 +6926,8 @@ fn export_kicad(
         // actionable instead of "unexpected argument".
         anyhow::bail!(
             "--autoroute was removed: Synth no longer routes copper itself. Every export \\
-             now runs --router <engine> (default: kicad-routing-tools) and validates the result \\
-             independently. Drop the flag, or pass --router kicad-routing-tools to select \\
+             now runs --router <engine> (default: fastroute) and validates the result \\
+             independently. Drop the flag, or pass --router fastroute to select \\
              an external checkout."
         );
     }
@@ -6988,6 +7031,18 @@ fn export_kicad(
         }
         None => board,
     };
+    // No named router: the design selects (FastRoute by default,
+    // KiCadRoutingTools for via-in-pad/escape designs).
+    let router = router.unwrap_or_else(|| {
+        let (recommended, reason) = recommended_external(board);
+        if recommended != ExternalRouter::Fastroute {
+            warn!(
+                "no --router named; this design selects {}: {reason}",
+                recommended.as_str()
+            );
+        }
+        recommended
+    });
 
     let mut overrides: Vec<release::OverrideRecord> = Vec::new();
 

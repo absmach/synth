@@ -202,7 +202,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "file_path": { "type": "string", "description": "Optional path to .synth source file on disk" },
                     "layout_file_path": { "type": "string", "description": "Optional agent or human placement sidecar" },
                     "allow_placement_warnings": { "type": "boolean", "description": "Route despite visual-review findings; use only for deliberate manual/debug routing (default false)" },
-                    "router": { "type": "string", "description": "External engine: kicad-routing-tools (default), freerouting, fastroute, oxitrace, trouting, pcb-router" },
+                    "router": { "type": "string", "description": "External engine: fastroute (default), kicad-routing-tools, freerouting, oxitrace, trouting, pcb-router" },
                     "freerouting_jar": { "type": "string", "description": "Path to the FreeRouting JAR" },
                     "freerouting_java": { "type": "string", "description": "Java executable for FreeRouting" },
                     "fastroute_binary": { "type": "string", "description": "FastRoute binary" },
@@ -295,7 +295,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_export".into(),
-            description: "Export a validated design to KiCad schematic/PCB and BOM CSV (fab_outputs=true also writes Gerbers and drill files for a release-ready export). Copper comes from the `router` engine (default kicad-routing-tools) and installs only on independent validation; an imported project's `<design>.copper.toml` is merged and validated the same way instead of routing (the result's `copper` object reports kept/dropped); the un-routed export is kept as <design>.synth.kicad_pcb. Release export by default; allow_incomplete=true makes explicitly draft artifacts, never release-ready. Sidecars: layout_file_path = board mm, schematic_layout_file_path = sheet mm — not interchangeable. Schematic findings return as aesthetic_violations (40-sample) with aesthetic_violation_counts, aesthetic_violations_truncated, aesthetic_violations_omitted and aesthetic_findings_path (JSON with all of them).".into(),
+            description: "Export a validated design to KiCad schematic/PCB and BOM CSV (fab_outputs=true also writes Gerbers and drill files for a release-ready export). Copper comes from the `router` engine (default fastroute) and installs only on independent validation; an imported project's `<design>.copper.toml` is merged and validated the same way instead of routing (the result's `copper` object reports kept/dropped); the un-routed export is kept as <design>.synth.kicad_pcb. Release export by default; allow_incomplete=true makes explicitly draft artifacts, never release-ready. Sidecars: layout_file_path = board mm, schematic_layout_file_path = sheet mm — not interchangeable. Schematic findings return as aesthetic_violations (40-sample) with aesthetic_violation_counts, aesthetic_violations_truncated, aesthetic_violations_omitted and aesthetic_findings_path (JSON with all of them).".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -310,7 +310,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "allow_unverified_parts": { "type": "boolean", "description": "fab_outputs despite unreviewed parts" },
                     "place_route_budget_secs": { "type": "integer", "minimum": 0, "description": "Wall-clock budget for place_route_iterate (0 or absent: 900). Each run is capped at what is left, and a share is kept for the final route. placement_search in the result reports candidates routed and whether the budget cut the search short. A router_timeout_secs under 30 starts no candidate run. A budget that is not a whole number of seconds is refused." },
                     "place_route_iterate": { "type": "boolean", "description": "Route each placement candidate and keep the best, instead of the route-free estimate. Opt-in: one extra route per candidate. Falls back to the normal choice with one candidate or no engine." },
-                    "router": { "type": "string", "description": "External engine: kicad-routing-tools (default), freerouting, fastroute, oxitrace, trouting, pcb-router" },
+                    "router": { "type": "string", "description": "External engine: fastroute (default), kicad-routing-tools, freerouting, oxitrace, trouting, pcb-router" },
                     "freerouting_jar": { "type": "string", "description": "Path to the FreeRouting JAR" },
                     "freerouting_java": { "type": "string", "description": "Java executable for FreeRouting" },
                     "fastroute_binary": { "type": "string", "description": "FastRoute binary" },
@@ -632,6 +632,26 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "oxitrace_binary": { "type": "string", "description": "Oxitrace binary path" }
                 },
                 "required": ["out_dir"]
+            }),
+        },
+        McpToolInfo {
+            name: "synth_synthesize".into(),
+            description: "Prompt-to-PCB in one call: translate the brief into spec {name,layers,manufacturer,outline?,power?,components:[{refdes?,kind,part_id,value?,near?}],nets?/connections?} using real registry part_ids/pins (synth_search_registry first; never invent pins), then Synth generates+validates the .synth and runs synth_build (router fallback + layer ladder + provisioning). dry_run stops after validation. Compile failures return diagnostics for spec revision.".into(),
+            input_schema: serde_json::json!({
+                "type": "object",
+                "properties": {
+                    "prompt":    { "type": "string", "description": "Design brief, recorded verbatim in the generated design" },
+                    "spec":      { "type": "object", "description": "Structured design: name, layers, manufacturer, outline, power, components, nets/connections" },
+                    "out_dir":   { "type": "string", "description": "Design written to <out_dir>/<name>.synth; build under <out_dir>/build" },
+                    "file_path": { "type": "string", "description": "Explicit design path (overrides out_dir naming)" },
+                    "dry_run":   { "type": "boolean", "description": "Generate+validate only, no build, nothing written" },
+                    "router":    { "type": "string", "description": "Preferred router passed to synth_build" },
+                    "max_layers": { "type": "integer", "description": "Layer ladder ceiling for the build" },
+                    "max_attempts": { "type": "integer", "description": "Attempt budget for the build" },
+                    "registry_path": { "type": "string", "description": "Optional custom registry" },
+                    "workspace_root": { "type": "string", "description": "Optional workspace root" }
+                },
+                "required": ["prompt", "spec"]
             }),
         },
         McpToolInfo {
@@ -1053,6 +1073,7 @@ fn dispatch_tool(
         "synth_set_board_shape" => execute_set_board_shape(args),
         "synth_build_board" => execute_build_board(args, default_registry),
         "synth_build" => execute_build(args, default_registry),
+        "synth_synthesize" => execute_synthesize(args, default_registry),
         "synth_render_board" => execute_render_board(args),
         "synth_route_with_constraints" => execute_route_with_constraints(args, default_registry),
         "synth_search_registry_vector" => execute_search_registry_vector(args, default_registry),
@@ -2130,6 +2151,20 @@ fn resolve_router(args: &Value) -> Result<synth_router::RouterEngine, String> {
     })
 }
 
+/// Router selection for a compiled board: an explicit `router` argument
+/// always wins; without one, the design chooses — FastRoute by default,
+/// KiCadRoutingTools when the design requires via-in-pad or declares an
+/// escape intent (the capabilities only KRT honours end to end).
+fn resolve_router_for(
+    args: &Value,
+    board: &synth_ir::Board,
+) -> Result<synth_router::RouterEngine, String> {
+    if args["router"].as_str().is_some() {
+        return resolve_router(args);
+    }
+    Ok(synth_router::RouterEngine::recommended_for_board(board).0)
+}
+
 /// Read the routing arguments a tool accepts.
 ///
 /// The explicit arguments win because they arrive from the caller; the
@@ -2608,7 +2643,6 @@ fn route_design_externally_with(
 ) -> Result<ExternalRoute, String> {
     let source = get_source_from_args(args)?;
     let file_name = args["file_path"].as_str().unwrap_or("board.synth");
-    let engine = resolve_router(args)?;
 
     let parse = synth_parser::parse(&source, file_name.to_string());
     let ast = parse.ast.ok_or("Parse failed")?;
@@ -2631,6 +2665,14 @@ fn route_design_externally_with(
         return Err("Compilation produced blocking diagnostics; routing aborted".into());
     }
     let board = lowered.board.ok_or("Lowering failed")?;
+
+    // A prepared request (synth_route_with_constraints) already resolved
+    // its engine against this board; otherwise resolve now that the
+    // design is known, so an unnamed router follows the design.
+    let engine = match &prepared {
+        Some(request) => request.engine,
+        None => resolve_router_for(args, &board)?,
+    };
 
     let placement_sidecar = resolve_placement_sidecar(args, file_name);
     let placement = synth_place::place_with_sidecar(&board, placement_sidecar.as_deref())
@@ -4621,7 +4663,7 @@ fn execute_export(args: &Value, default_registry: Option<&Path>) -> Result<Value
         placement: placement_sidecar.clone(),
         copper: copper_path.is_file().then_some(copper_path.clone()),
     };
-    let engine = resolve_router(args).map_err(|e| refusal(Some("router"), e))?;
+    let engine = resolve_router_for(args, &board).map_err(|e| refusal(Some("router"), e))?;
 
     // Opt-in place→route→re-place: route the candidate placements and keep the
     // one that routes best, then install it for the real export. Falls back to
@@ -6830,6 +6872,8 @@ fn execute_build(args: &Value, default_registry: Option<&Path>) -> Result<Value,
                     "attempts": [],
                 }));
             }
+            let (recommended, reason) =
+                synth_router::RouterEngine::recommended_for_board(&compiled.board);
             build_attempts(
                 args,
                 default_registry,
@@ -6837,6 +6881,8 @@ fn execute_build(args: &Value, default_registry: Option<&Path>) -> Result<Value,
                 &file_name,
                 &base_out,
                 compiled.board.layers,
+                recommended,
+                reason,
             )
         }
         Err(error) => Ok(serde_json::json!({
@@ -6850,7 +6896,7 @@ fn execute_build(args: &Value, default_registry: Option<&Path>) -> Result<Value,
 
 /// The attempt loop behind [`execute_build`], split out so the compile
 /// gate above stays readable.
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 fn build_attempts(
     args: &Value,
     default_registry: Option<&Path>,
@@ -6858,6 +6904,8 @@ fn build_attempts(
     file_name: &str,
     base_out: &Path,
     declared_layers: u32,
+    recommended: synth_router::RouterEngine,
+    recommendation_reason: &'static str,
 ) -> Result<Value, String> {
     // Which engines can actually run here, honouring any explicit binary
     // paths in the arguments (the same ToolPaths every routing tool uses).
@@ -6885,12 +6933,28 @@ fn build_attempts(
         })
         .collect();
 
+    // Selection order: an explicit `router` argument always leads. Without
+    // one, the design's recommended engine leads (FastRoute by default;
+    // KiCadRoutingTools for via-in-pad/escape designs), then every other
+    // available engine in discovery order as fallback.
     let preferred = args["router"].as_str().map(str::to_string);
+    let recommended_name = recommended.as_str().to_string();
+    let recommended_report = serde_json::json!({
+        "router": recommended_name,
+        "reason": recommendation_reason,
+        "explicit": preferred.is_some(),
+    });
     let mut order: Vec<String> = Vec::new();
-    if let Some(p) = &preferred
-        && available.iter().any(|a| a == p)
-    {
-        order.push(p.clone());
+    let lead = preferred
+        .clone()
+        .filter(|p| available.iter().any(|a| a == p))
+        .or_else(|| {
+            available
+                .contains(&recommended_name)
+                .then(|| recommended_name.clone())
+        });
+    if let Some(p) = lead {
+        order.push(p);
     }
     for engine in &available {
         if !order.contains(engine) {
@@ -6973,14 +7037,14 @@ fn build_attempts(
         // deliverable an agent can inspect, and INCOMPLETE says plainly
         // that it is not routed.
         let draft_dir = base_out.join("draft");
-        let router =
-            preferred.unwrap_or_else(|| synth_router::RouterEngine::default().as_str().to_string());
+        let router = preferred.unwrap_or_else(|| recommended_name.clone());
         let mut draft_attempts = Vec::new();
         let _ = run_attempt(start, &router, &draft_dir, true, &mut draft_attempts)?;
         return Ok(serde_json::json!({
             "verdict": "INCOMPLETE",
             "state": "router_unavailable",
             "attempts": draft_attempts,
+            "recommended_router": recommended_report,
             "unavailable": unavailable,
             "draft_dir": draft_dir.display().to_string(),
             "hint": "No routing engine is available on this machine; the draft is unrouted. \
@@ -7003,6 +7067,7 @@ fn build_attempts(
                     "router": router,
                     "out_dir": attempt_out.display().to_string(),
                     "attempts": attempts,
+                    "recommended_router": recommended_report,
                     "unavailable": unavailable,
                     "export": result,
                 }));
@@ -7016,11 +7081,492 @@ fn build_attempts(
     Ok(serde_json::json!({
         "verdict": "NOT_READY",
         "attempts": attempts,
+        "recommended_router": recommended_report,
         "unavailable": unavailable,
         "hint": "No attempt reached a fabrication-ready verdict. Raise max_layers, \
                  enable place_route_iterate, or inspect the last attempt's export \
                  diagnostics (out_dir/evidence.json per attempt).",
     }))
+}
+
+/// (refdes, kind, part_id, value, near) for a spec component during
+/// design generation.
+type SynthesizedComponent = (String, String, String, Option<String>, Option<String>);
+
+fn synth_token_ok(token: &str) -> bool {
+    !token.is_empty()
+        && token
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
+}
+
+fn refdes_prefix(kind: &str) -> &'static str {
+    match kind {
+        "resistor" => "R",
+        "capacitor" => "C",
+        "inductor" => "L",
+        "diode" | "led" => "D",
+        "connector" | "jack" => "J",
+        "crystal" | "oscillator" => "Y",
+        "switch" => "SW",
+        "battery" => "BT",
+        "fuse" => "F",
+        "test_point" | "testpoint" => "TP",
+        _ => "U",
+    }
+}
+
+fn spec_positive(spec: &Value, key: &str, shape: &str) -> Result<f64, String> {
+    spec[key]
+        .as_f64()
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .ok_or_else(|| {
+            refusal(
+                Some("spec"),
+                format!("outline shape '{shape}' needs a positive '{key}' in mm"),
+            )
+        })
+}
+
+/// Generate `.synth` source from a structured brief: the deterministic
+/// half of prompt-to-PCB. The calling agent turns the free-text prompt
+/// into this spec (real registry part ids and pin names — discovered
+/// with `synth_search_registry`); Synth then owns everything mechanical:
+/// refdes assignment, source emission, compilation, and the build.
+#[allow(clippy::too_many_lines)]
+fn generate_design_source(prompt: &str, spec: &Value) -> Result<(String, String), String> {
+    use std::fmt::Write as _;
+    let board_name = spec["name"]
+        .as_str()
+        .filter(|n| synth_token_ok(n))
+        .ok_or_else(|| {
+            refusal(
+                Some("spec.name"),
+                "spec.name is required and must be a plain identifier ([A-Za-z0-9_-]+)",
+            )
+        })?
+        .to_string();
+    let layers = spec["layers"].as_u64().unwrap_or(2);
+    if !(1..=64).contains(&layers) {
+        return Err(refusal(Some("spec.layers"), "layers must be in 1..=64"));
+    }
+    let manufacturer = spec["manufacturer"].as_str().unwrap_or("jlcpcb");
+
+    let mut out = String::from("// Generated by synth_synthesize from the brief below.\n");
+    for line in prompt.lines() {
+        out.push_str("// ");
+        out.push_str(line);
+        out.push('\n');
+    }
+    let _ = writeln!(out, "board \"{board_name}\" {{");
+    let _ = writeln!(out, "  layers {layers}");
+    let _ = writeln!(out, "  manufacturer \"{}\"", escape_reason(manufacturer));
+
+    // Outline (same statement forms synth_set_board_shape writes).
+    if let Some(outline) = spec.get("outline").filter(|o| !o.is_null()) {
+        let shape = outline["shape"].as_str().unwrap_or("");
+        let reason = outline["reason"]
+            .as_str()
+            .map_or_default(|r| format!(" reason \"{}\"", escape_reason(r)));
+        let statement = match shape {
+            "rectangle" => format!(
+                "outline {}mm x {}mm{reason}",
+                fmt_mm(spec_positive(outline, "width_mm", shape)?),
+                fmt_mm(spec_positive(outline, "height_mm", shape)?)
+            ),
+            "circle" => format!(
+                "outline circle {}mm{reason}",
+                fmt_mm(spec_positive(outline, "diameter_mm", shape)?)
+            ),
+            "rounded_rect" => format!(
+                "outline rounded_rect {}mm x {}mm radius {}mm{reason}",
+                fmt_mm(spec_positive(outline, "width_mm", shape)?),
+                fmt_mm(spec_positive(outline, "height_mm", shape)?),
+                fmt_mm(spec_positive(outline, "radius_mm", shape)?)
+            ),
+            "polygon" => {
+                let points = outline["points"].as_array().ok_or_else(|| {
+                    refusal(
+                        Some("spec.outline.points"),
+                        "polygon outline needs points [[x,y],...]",
+                    )
+                })?;
+                if points.len() < 3 {
+                    return Err(refusal(
+                        Some("spec.outline.points"),
+                        "polygon outline needs at least three vertices",
+                    ));
+                }
+                let mut vertices = Vec::new();
+                for vertex in points {
+                    let pair = vertex.as_array().filter(|p| p.len() == 2).ok_or_else(|| {
+                        refusal(
+                            Some("spec.outline.points"),
+                            "each point must be [x_mm, y_mm]",
+                        )
+                    })?;
+                    let (x, y) = (
+                        pair[0].as_f64().filter(|v| v.is_finite()),
+                        pair[1].as_f64().filter(|v| v.is_finite()),
+                    );
+                    let (Some(x), Some(y)) = (x, y) else {
+                        return Err(refusal(
+                            Some("spec.outline.points"),
+                            "polygon coordinates must be finite numbers",
+                        ));
+                    };
+                    vertices.push(format!("({}mm, {}mm)", fmt_mm(x), fmt_mm(y)));
+                }
+                format!("outline polygon {}{reason}", vertices.join(" "))
+            }
+            other => {
+                return Err(refusal(
+                    Some("spec.outline.shape"),
+                    format!(
+                        "unknown outline shape '{other}' (rectangle|circle|rounded_rect|polygon)"
+                    ),
+                ));
+            }
+        };
+        let _ = writeln!(out, "  {statement}");
+    }
+
+    // Power rail declarations.
+    if let Some(power) = spec["power"].as_array() {
+        for rail in power {
+            let (Some(name), Some(voltage)) = (rail["name"].as_str(), rail["voltage"].as_str())
+            else {
+                return Err(refusal(
+                    Some("spec.power"),
+                    "each power rail needs name and voltage strings, e.g. {\"name\":\"VBAT\",\"voltage\":\"3.3v\"}",
+                ));
+            };
+            if !synth_token_ok(name)
+                || !synth_token_ok(voltage.trim_end_matches(['v', 'V'])) && voltage.is_empty()
+            {
+                return Err(refusal(
+                    Some("spec.power"),
+                    format!("bad power rail '{name}'"),
+                ));
+            }
+            let _ = writeln!(out, "  power \"{}\" {}", escape_reason(name), voltage);
+        }
+    }
+
+    // Components with refdes assignment.
+    let components = spec["components"]
+        .as_array()
+        .ok_or_else(|| refusal(Some("spec.components"), "spec.components must be an array"))?;
+    let mut used: Vec<String> = components
+        .iter()
+        .filter_map(|c| c["refdes"].as_str().map(str::to_string))
+        .collect();
+    let mut counters: std::collections::HashMap<&'static str, u32> =
+        std::collections::HashMap::new();
+    let mut assigned: Vec<SynthesizedComponent> = Vec::new();
+    for comp in components {
+        let kind = comp["kind"]
+            .as_str()
+            .filter(|k| synth_token_ok(k))
+            .ok_or_else(|| {
+                refusal(
+                    Some("spec.components.kind"),
+                    "every component needs a kind token, e.g. \"resistor\"",
+                )
+            })?;
+        let part_id = comp["part_id"]
+            .as_str()
+            .filter(|p| synth_token_ok(p))
+            .ok_or_else(|| {
+                refusal(
+                    Some("spec.components.part_id"),
+                    "every component needs a registry part_id (synth_search_registry finds real ones)",
+                )
+            })?;
+        let refdes = match comp["refdes"].as_str() {
+            Some(r) if synth_token_ok(r) => r.to_string(),
+            _ => {
+                let prefix = refdes_prefix(kind);
+                let next = counters.entry(prefix).or_insert(0);
+                loop {
+                    *next += 1;
+                    let candidate = format!("{prefix}{next}");
+                    if !used.contains(&candidate) {
+                        used.push(candidate.clone());
+                        break candidate;
+                    }
+                }
+            }
+        };
+        if assigned
+            .iter()
+            .any(|(existing, _, _, _, _)| existing == &refdes)
+        {
+            return Err(refusal(
+                Some("spec.components.refdes"),
+                format!("duplicate refdes '{refdes}' in spec"),
+            ));
+        }
+        let value = comp["value"].as_str().map(str::to_string);
+        let near = comp["near"]
+            .as_str()
+            .filter(|n| synth_token_ok(n))
+            .map(str::to_string);
+        assigned.push((refdes, kind.to_string(), part_id.to_string(), value, near));
+    }
+    for (refdes, kind, part_id, value, near) in &assigned {
+        let _ = write!(out, "  component {refdes}: {kind} \"{part_id}\"");
+        if let Some(v) = value {
+            let _ = write!(out, " value \"{}\"", escape_reason(v));
+        }
+        if let Some(near) = near {
+            let _ = write!(
+                out,
+                " {{ placement_hint {{ near: \"{near}\" priority: hard }} }}"
+            );
+        }
+        out.push('\n');
+    }
+
+    let pin_ref = |text: &str| -> Result<String, String> {
+        let (head, pin) = text.split_once('.').ok_or_else(|| {
+            refusal(
+                Some("spec.connections"),
+                format!("'{text}' must be a REF.PIN reference, e.g. \"R1.p1\""),
+            )
+        })?;
+        if !synth_token_ok(head) || !synth_token_ok(pin) {
+            return Err(refusal(
+                Some("spec.connections"),
+                format!("'{text}' is not a plain REF.PIN reference"),
+            ));
+        }
+        Ok(text.to_string())
+    };
+
+    if let Some(nets) = spec["nets"].as_array() {
+        for net in nets {
+            let name = net["name"]
+                .as_str()
+                .ok_or_else(|| refusal(Some("spec.nets.name"), "every net needs a name"))?;
+            let pins = net["pins"].as_array().ok_or_else(|| {
+                refusal(
+                    Some("spec.nets.pins"),
+                    format!("net '{name}' needs a pins array"),
+                )
+            })?;
+            if pins.len() < 2 {
+                return Err(refusal(
+                    Some("spec.nets.pins"),
+                    format!("net '{name}' needs at least two pins"),
+                ));
+            }
+            let mut refs = Vec::new();
+            for pin in pins {
+                let text = pin.as_str().ok_or_else(|| {
+                    refusal(Some("spec.nets.pins"), "pins must be REF.PIN strings")
+                })?;
+                refs.push(pin_ref(text)?);
+            }
+            for (i, pair) in refs.windows(2).enumerate() {
+                if i == 0 {
+                    let _ = writeln!(
+                        out,
+                        "  connect {} -> {} as \"{}\"",
+                        pair[0],
+                        pair[1],
+                        escape_reason(name)
+                    );
+                } else {
+                    let _ = writeln!(out, "  connect {} -> {}", pair[0], pair[1]);
+                }
+            }
+        }
+    }
+    if let Some(connections) = spec["connections"].as_array() {
+        for conn in connections {
+            let from = conn["from"].as_str().ok_or_else(|| {
+                refusal(
+                    Some("spec.connections"),
+                    "each connection needs from/to REF.PIN strings",
+                )
+            })?;
+            let to = conn["to"].as_str().ok_or_else(|| {
+                refusal(
+                    Some("spec.connections"),
+                    "each connection needs from/to REF.PIN strings",
+                )
+            })?;
+            let (from, to) = (pin_ref(from)?, pin_ref(to)?);
+            match conn["net"].as_str() {
+                Some(net) => {
+                    let _ = writeln!(
+                        out,
+                        "  connect {from} -> {to} as \"{}\"",
+                        escape_reason(net)
+                    );
+                }
+                None => {
+                    let _ = writeln!(out, "  connect {from} -> {to}");
+                }
+            }
+        }
+    }
+    out.push_str("}\n");
+    Ok((board_name, out))
+}
+
+/// `synth_synthesize`: prompt-to-PCB in one call. The caller (an agent)
+/// translates the free-text brief into the structured `spec` — real
+/// registry part ids and pin names, discovered with
+/// `synth_search_registry` — and Synth does the deterministic rest:
+/// generate the `.synth`, compile-gate it, write it beside the build,
+/// and run the autonomous `synth_build` pipeline (router fallback +
+/// layer ladder + first-use provisioning). `dry_run` stops after
+/// generation+validation. A spec that does not compile returns the
+/// diagnostics instead of a build, so the agent can revise and retry.
+#[allow(clippy::too_many_lines)]
+fn execute_synthesize(args: &Value, default_registry: Option<&Path>) -> Result<Value, String> {
+    let prompt = args["prompt"]
+        .as_str()
+        .filter(|p| !p.trim().is_empty())
+        .ok_or_else(|| {
+            refusal(
+                Some("prompt"),
+                "Missing required 'prompt' (the design brief, recorded in the generated design)",
+            )
+        })?
+        .to_string();
+    let spec = args["spec"].clone();
+    if spec.is_null() {
+        return Err(refusal(
+            Some("spec"),
+            "Missing required 'spec': the structured brief (name, components, nets/connections) \
+             derived from the prompt with real registry part ids",
+        ));
+    }
+    let (name, source) = generate_design_source(&prompt, &spec)?;
+    let dry_run = args["dry_run"].as_bool().unwrap_or(false);
+    let out_dir = args["out_dir"]
+        .as_str()
+        .or_else(|| args["out"].as_str())
+        .map(PathBuf::from);
+    let design_path: Option<PathBuf> = match (args["file_path"].as_str(), &out_dir) {
+        (Some(p), _) => Some(PathBuf::from(p)),
+        (None, Some(dir)) => Some(dir.join(format!("{name}.synth"))),
+        (None, None) if dry_run => None,
+        (None, None) => {
+            return Err(refusal(
+                Some("out_dir"),
+                "Missing required 'out_dir' (or 'file_path') for the generated design",
+            ));
+        }
+    };
+
+    // Compile gate on the generated source, exactly as synth_validate sees it.
+    let mut compile_args = serde_json::json!({ "source": source.clone() });
+    if let Some(path) = &design_path {
+        compile_args["file_path"] = Value::String(path.display().to_string());
+    }
+    if let Some(r) = args["registry_path"].as_str() {
+        compile_args["registry_path"] = Value::String(r.to_string());
+    }
+    if let Some(w) = args["workspace_root"].as_str() {
+        compile_args["workspace_root"] = Value::String(w.to_string());
+    }
+    let (validation, blocking) = match compile_design(&compile_args, default_registry) {
+        Ok(compiled) => {
+            let diags: Vec<Value> = compiled
+                .diagnostics
+                .iter()
+                .map(|d| {
+                    serde_json::json!({
+                        "code": d.code,
+                        "severity": format!("{:?}", d.severity),
+                        "message": d.message.as_deref().unwrap_or(""),
+                    })
+                })
+                .collect();
+            let blocking = compiled
+                .diagnostics
+                .iter()
+                .any(|d| d.severity.is_blocking());
+            (
+                serde_json::json!({ "valid": !blocking, "diagnostics": diags }),
+                blocking,
+            )
+        }
+        Err(error) => (serde_json::json!({ "valid": false, "error": error }), true),
+    };
+
+    let mut outcome = Outcome::new();
+    let mut written: Vec<Value> = Vec::new();
+    if !dry_run
+        && let Some(path) = &design_path
+        && write_verified(&mut outcome, path, source.as_bytes())
+    {
+        outcome.apply(serde_json::json!({ "design": path.display().to_string() }));
+        written.push(serde_json::json!({ "path": path.display().to_string() }));
+    }
+
+    let mut result = serde_json::json!({
+        "synthesized": !blocking,
+        "design_path": design_path.as_ref().map(|p| p.display().to_string()),
+        "written_paths": written,
+        "source": source,
+        "validation": validation,
+    });
+    if blocking {
+        result["outcome"] = outcome.finish().to_value();
+        return Ok(result);
+    }
+    if dry_run {
+        result["dry_run"] = Value::Bool(true);
+        result["outcome"] = outcome.finish().to_value();
+        return Ok(result);
+    }
+
+    // Design -> PCB through the autonomous pipeline.
+    let build_out = out_dir.unwrap_or_else(|| {
+        design_path
+            .as_ref()
+            .and_then(|p| p.parent().map(Path::to_path_buf))
+            .unwrap_or_else(|| PathBuf::from("."))
+    });
+    let mut build_args = serde_json::json!({
+        "file_path": design_path.as_ref().expect("non-dry-run has a path").display().to_string(),
+        "out_dir": build_out.join("build").display().to_string(),
+    });
+    for key in [
+        "router",
+        "max_layers",
+        "max_attempts",
+        "place_route_iterate",
+        "router_timeout_secs",
+        "layout_file_path",
+        "schematic_layout_file_path",
+        "registry_path",
+        "workspace_root",
+        "freerouting_jar",
+        "freerouting_java",
+        "fastroute_binary",
+        "oxitrace_binary",
+        "trouting_repo",
+        "trouting_python",
+        "pcb_router_binary",
+        "pcb_router_python",
+        "kicad_routing_tools_repo",
+        "kicad_routing_tools_python",
+    ] {
+        if !args[key].is_null() {
+            build_args[key] = args[key].clone();
+        }
+    }
+    let build_result = execute_build(&build_args, default_registry)?;
+    result["verdict"] = build_result["verdict"].clone();
+    result["build"] = build_result;
+    result["outcome"] = outcome.finish().to_value();
+    Ok(result)
 }
 
 /// `synth_render_board`: plot a `.kicad_pcb` with `kicad-cli pcb export
@@ -7205,7 +7751,7 @@ fn execute_route_with_constraints(
 
     let (min_width_nm, min_clearance_nm, diagnostics) = collect_route_constraints(args, &board);
 
-    let engine = resolve_router(args)?;
+    let engine = resolve_router_for(args, &board)?;
     let mut routed = routing_request(args, engine);
     routed.ground_nets = synth_drc::ground_net_names(&board);
     routed.return_via_critical_nets = Some(synth_drc::return_path_critical_net_names(&board));
@@ -13272,6 +13818,11 @@ mod gate_outcome_tests {
         let v = call_tool("synth_build", &args, None).unwrap();
         assert_eq!(v["verdict"], "INCOMPLETE", "{v:#}");
         assert_eq!(v["state"], "router_unavailable", "{v:#}");
+        // No via-in-pad/escape demand in this design: the recommendation
+        // is the default engine, and the caller's explicit choice is
+        // recorded as such.
+        assert_eq!(v["recommended_router"]["router"], "fastroute", "{v:#}");
+        assert_eq!(v["recommended_router"]["explicit"], true, "{v:#}");
         // The unavailable preferred engine is named, with its reason.
         let unavailable = v["unavailable"].as_array().unwrap();
         assert!(
@@ -13286,6 +13837,76 @@ mod gate_outcome_tests {
             Path::new(v["draft_dir"].as_str().unwrap()).exists(),
             "{v:#}"
         );
+    }
+
+    fn led_spec() -> Value {
+        json!({
+            "name": "led_indicator",
+            "layers": 2,
+            "manufacturer": "jlcpcb",
+            "power": [{ "name": "VBUS", "voltage": "5v" }],
+            "components": [
+                { "kind": "connector", "part_id": "jst_ph_2pin" },
+                { "kind": "diode", "part_id": "led_red_0603" },
+                { "kind": "resistor", "part_id": "r_generic_0603", "value": "330" }
+            ],
+            "connections": [
+                { "from": "J1.p1", "to": "R1.p1" },
+                { "from": "R1.p2", "to": "D1.anode" },
+                { "from": "D1.cathode", "to": "J1.p2" }
+            ]
+        })
+    }
+
+    #[test]
+    fn synthesize_generates_and_validates_a_design_from_a_brief() {
+        let v = call_tool(
+            "synth_synthesize",
+            &json!({
+                "prompt": "LED indicator on a JST connector, current-limited",
+                "spec": led_spec(),
+                "dry_run": true,
+            }),
+            None,
+        )
+        .unwrap();
+        assert_eq!(v["synthesized"], true, "{v:#}");
+        assert_eq!(v["validation"]["valid"], true, "{v:#}");
+        let source = v["source"].as_str().unwrap();
+        assert!(
+            source.contains("LED indicator on a JST connector"),
+            "{source}"
+        );
+        assert!(
+            source.contains("component J1: connector \"jst_ph_2pin\""),
+            "{source}"
+        );
+        assert!(
+            source.contains("component R1: resistor \"r_generic_0603\" value \"330\""),
+            "{source}"
+        );
+        assert!(source.contains("connect D1.cathode -> J1.p2"), "{source}");
+        assert!(source.contains("power \"VBUS\" 5v"), "{source}");
+    }
+
+    #[test]
+    fn synthesize_reports_compile_diagnostics_for_an_unknown_part() {
+        let mut spec = led_spec();
+        spec["components"][2]["part_id"] = json!("no_such_part_anywhere");
+        let v = call_tool(
+            "synth_synthesize",
+            &json!({
+                "prompt": "broken brief",
+                "spec": spec,
+                "dry_run": true,
+            }),
+            None,
+        )
+        .unwrap();
+        assert_eq!(v["synthesized"], false, "{v:#}");
+        assert_eq!(v["validation"]["valid"], false, "{v:#}");
+        let diags = v["validation"]["diagnostics"].as_array().unwrap();
+        assert!(!diags.is_empty(), "{v:#}");
     }
 
     #[test]
@@ -13584,13 +14205,14 @@ mod tools_list_cost_tests {
     /// and their descriptions were tightened to fit. 52,000 (about 13k
     /// tokens) leaves 616 bytes of edit room.
     ///
-    /// Raised on purpose to 58,000 for the board-shape tools
+    /// Raised on purpose to 59,000 for the board-shape tools
     /// (`synth_set_board_shape`, `synth_build_board`, `synth_render_board`),
-    /// then `synth_build`, then `synth_routers_setup`: 53,659 bytes
-    /// across 48 tools after tightening, ~54,400 across 49 with the
-    /// render tool, ~56,000 across 50 with `synth_build`, and 57,099
-    /// across 51 with the routers-setup tool.
-    const TOOLS_LIST_BYTES_CEILING: usize = 58_000;
+    /// then `synth_build`, `synth_routers_setup`, and `synth_synthesize`:
+    /// 53,659 bytes across 48 tools after tightening, ~54,400 across 49
+    /// with the render tool, ~56,000 across 50 with `synth_build`,
+    /// 57,099 across 51 with the routers-setup tool, and 58,589 across
+    /// 52 with prompt-to-PCB synthesis.
+    const TOOLS_LIST_BYTES_CEILING: usize = 59_000;
 
     /// Token estimate: bytes / 4. A rough rule of thumb, not a tokenizer count.
     fn approx_tokens(bytes: usize) -> usize {
