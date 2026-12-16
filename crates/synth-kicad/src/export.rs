@@ -441,16 +441,28 @@ fn placement_from_sidecar(
         if sc.relative_to.is_some() {
             return None;
         }
+        let rotation = match sc.rotation {
+            synth_layout::Rotation::Zero => Rotation::Zero,
+            synth_layout::Rotation::Ninety => Rotation::Ninety,
+            synth_layout::Rotation::OneEighty => Rotation::OneEighty,
+            synth_layout::Rotation::TwoSeventy => Rotation::TwoSeventy,
+        };
+        let layer = synth_place::sidecar_layer(comp, sc.layer.as_deref());
+        // The sidecar's x/y is the footprint origin (KiCad's `at`), the same
+        // space `apply_sidecar_overrides` reads; a placement holds the
+        // courtyard centre. Storing the origin as the centre shifted every
+        // part whose origin is off its centre (a pin-1 origin header, a
+        // radial capacitor) by that offset.
         components.push(synth_place::ComponentPlacement {
             id: comp.id,
-            center: Point::new(mm_to_nm(sc.x), mm_to_nm(sc.y)),
-            rotation: match sc.rotation {
-                synth_layout::Rotation::Zero => Rotation::Zero,
-                synth_layout::Rotation::Ninety => Rotation::Ninety,
-                synth_layout::Rotation::OneEighty => Rotation::OneEighty,
-                synth_layout::Rotation::TwoSeventy => Rotation::TwoSeventy,
-            },
-            layer: synth_place::sidecar_layer(comp, sc.layer.as_deref()),
+            center: synth_place::courtyard_center_from_origin_on_layer(
+                comp.part.as_ref(),
+                Point::new(mm_to_nm(sc.x), mm_to_nm(sc.y)),
+                rotation,
+                layer,
+            ),
+            rotation,
+            layer,
         });
     }
     Some(synth_place::Placement {
@@ -2977,6 +2989,36 @@ mod tests {
         let top = placement_from_sidecar(&board, &sidecar_for(&board, None)).unwrap();
         let tp_top = top.components.iter().find(|c| c.id == tp.id).unwrap();
         assert_eq!(tp_top.layer, synth_geometry::Layer::Top);
+    }
+
+    /// A pinned sidecar entry is a footprint origin: a part whose origin is
+    /// off its courtyard centre (a 2x10 socket's origin is pin 1) exports at
+    /// exactly the sidecar's coordinate, as `apply_sidecar_overrides` places
+    /// it, not shifted by the origin-to-centre offset.
+    #[test]
+    fn sidecar_placement_reads_the_sidecar_as_the_footprint_origin() {
+        let board = board_from(
+            "board \"hdr\" {\n  layers 2\n  \
+             component J1: connector \"header_2x10_socket\"\n}\n",
+        );
+        let mut sidecar = synth_layout::sidecar::SidecarLayout::default();
+        sidecar
+            .components
+            .insert("J1".into(), sidecar_entry(30.0, 20.0, None));
+        let placement = placement_from_sidecar(&board, &sidecar).expect("every part is pinned");
+        let j1 = &board.components[0];
+        let placed = &placement.components[0];
+        let origin = synth_place::footprint_origin(j1.part.as_ref(), placed);
+        assert_eq!(
+            (origin.x_nm, origin.y_nm),
+            (mm_to_nm(30.0), mm_to_nm(20.0)),
+            "the footprint origin must be the sidecar coordinate"
+        );
+        assert_ne!(
+            (placed.center.x_nm, placed.center.y_nm),
+            (origin.x_nm, origin.y_nm),
+            "a 2x10 socket's courtyard centre is off its pin-1 origin"
+        );
     }
 
     fn outline_area_nm2(placement: &synth_place::Placement) -> u64 {
