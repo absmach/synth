@@ -3052,6 +3052,33 @@ mod tests {
         );
     }
 
+    /// A layout file that places every part names footprint origins, as one
+    /// that places some does: a header whose origin is pin 1 is exported where
+    /// the file puts it, not half its length away.
+    #[test]
+    fn a_fully_pinned_part_lands_on_the_origin_its_layout_file_names() {
+        let board = board_from(
+            "board \"hdr\" {\n  layers 2\n  component J1: connector \"header_1x8\"\n}\n",
+        );
+        let part = board.components[0].part.as_ref();
+        let offset = synth_layout::pcb_courtyard_geometry_for_part(part.expect("part")).0;
+        for rotation in [synth_layout::Rotation::Zero, synth_layout::Rotation::Ninety] {
+            for layer in [None, Some("bottom")] {
+                let mut sidecar = synth_layout::sidecar::SidecarLayout::default();
+                let mut entry = sidecar_entry(30.0, 20.0, layer);
+                entry.rotation = rotation;
+                sidecar.components.insert("J1".to_string(), entry);
+                let placement =
+                    placement_from_sidecar(&board, &sidecar).expect("every part is pinned");
+                assert_eq!(
+                    synth_place::footprint_origin(part, &placement.components[0]),
+                    Point::new(mm_to_nm(30.0), mm_to_nm(20.0)),
+                    "courtyard offset {offset:?}, {rotation:?}, {layer:?}"
+                );
+            }
+        }
+    }
+
     fn outline_area_nm2(placement: &synth_place::Placement) -> u64 {
         u64::try_from(placement.board_outline.width_nm().max(0)).unwrap()
             * u64::try_from(placement.board_outline.height_nm().max(0)).unwrap()
