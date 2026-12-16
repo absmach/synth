@@ -7015,23 +7015,27 @@ fn build_attempts(
         let _provisioning = synth_router::setup::ensure_engine(&request.tools, lead_engine);
         (available, unavailable) = probe_available(&request);
     }
-    let mut order: Vec<String> = Vec::new();
-    let lead = preferred
-        .clone()
-        .filter(|p| available.iter().any(|a| a == p))
-        .or_else(|| {
-            available
-                .contains(&recommended_name)
-                .then(|| recommended_name.clone())
-        });
-    if let Some(p) = lead {
-        order.push(p);
-    }
-    for engine in &available {
-        if !order.contains(engine) {
-            order.push(engine.clone());
+    let build_order = |available: &[String]| -> Vec<String> {
+        let mut order = Vec::new();
+        let lead = preferred
+            .clone()
+            .filter(|p| available.iter().any(|a| a == p))
+            .or_else(|| {
+                available
+                    .contains(&recommended_name)
+                    .then(|| recommended_name.clone())
+            });
+        if let Some(p) = lead {
+            order.push(p);
         }
-    }
+        for engine in available {
+            if !order.contains(engine) {
+                order.push(engine.clone());
+            }
+        }
+        order
+    };
+    let mut order = build_order(&available);
 
     // Layer ladder over the counts the PCB exporter supports.
     let supported = [2_u32, 4, 6, 8];
@@ -7104,13 +7108,13 @@ fn build_attempts(
     };
 
     if order.is_empty() {
-        // No engine could be provisioned or is configured here: one
-        // labelled draft export is still a deliverable an agent can
-        // inspect, and INCOMPLETE says plainly that it is not routed —
-        // unless that export itself reached READY (its router's own
-        // auto-setup succeeded), in which case report the routed board.
+        // Nothing was available up front: one labelled draft export is
+        // still a deliverable an agent can inspect, and it gives the
+        // router's own auto-setup a chance to provision the engine.
         let draft_dir = base_out.join("draft");
-        let router = preferred.unwrap_or_else(|| recommended_name.clone());
+        let router = preferred
+            .clone()
+            .unwrap_or_else(|| recommended_name.clone());
         let mut draft_attempts = Vec::new();
         let draft = run_attempt(start, &router, &draft_dir, true, &mut draft_attempts)?;
         if let Some(result) = draft {
@@ -7126,17 +7130,26 @@ fn build_attempts(
                 "export": result,
             }));
         }
-        return Ok(serde_json::json!({
-            "verdict": "INCOMPLETE",
-            "state": "router_unavailable",
-            "attempts": draft_attempts,
-            "recommended_router": recommended_report,
-            "unavailable": unavailable,
-            "draft_dir": draft_dir.display().to_string(),
-            "hint": "No routing engine is available on this machine; the draft is unrouted. \
-                     Install one (scripts/setup-routing-engines.sh) or point the \
-                     *_binary/*_repo/*_python arguments at an existing install.",
-        }));
+        // The draft did not finish, but its router's auto-setup may have
+        // provisioned an engine. Re-probe and continue through the normal
+        // router/layer ladder with what is now available; return
+        // INCOMPLETE only if nothing became available to try.
+        attempts.extend(draft_attempts);
+        (available, unavailable) = probe_available(&request);
+        order = build_order(&available);
+        if order.is_empty() {
+            return Ok(serde_json::json!({
+                "verdict": "INCOMPLETE",
+                "state": "router_unavailable",
+                "attempts": attempts,
+                "recommended_router": recommended_report,
+                "unavailable": unavailable,
+                "draft_dir": draft_dir.display().to_string(),
+                "hint": "No routing engine is available on this machine; the draft is unrouted. \
+                         Install one (scripts/setup-routing-engines.sh) or point the \
+                         *_binary/*_repo/*_python arguments at an existing install.",
+            }));
+        }
     }
 
     for layers in &ladder {
