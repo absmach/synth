@@ -336,6 +336,7 @@ fn retry_has_budget(
         && remaining >= previous_attempt_duration
 }
 
+#[allow(clippy::too_many_lines)] // guard, trivial-route exit, capability, dispatch
 fn route_once(request: &RouteRequest) -> RouteReport {
     // The internal router is not driven through the request-only contract:
     // it needs the compiled board, which only the compiling surface has. A
@@ -424,7 +425,35 @@ fn route_once(request: &RouteRequest) -> RouteReport {
         return report;
     }
 
-    let capability = capability::discover(request);
+    let mut capability = capability::discover(request);
+    if capability.failure().is_some() {
+        // First routing use on a fresh install: provision the missing
+        // engine into the conventional directory, then look again. This
+        // is the single choke point every surface (CLI route, MCP
+        // synth_route/synth_export/synth_build) passes through, which is
+        // what makes "install synth, run a routing command" work with no
+        // separate setup step on any install channel. Explicitly
+        // configured missing paths and SYNTH_NO_AUTO_SETUP are respected
+        // inside `ensure_engine`; a still-unavailable engine falls
+        // through to the same structured report as before.
+        let provisioning = setup::ensure_engine(&request.tools, request.engine);
+        if provisioning
+            .steps
+            .iter()
+            .any(|s| s.status == "installed" || s.status == "failed")
+        {
+            info!(
+                "provisioned missing router {}: {:?}",
+                request.engine,
+                provisioning
+                    .steps
+                    .iter()
+                    .map(|s| format!("{}={}", s.step, s.status))
+                    .collect::<Vec<_>>()
+            );
+            capability = capability::discover(request);
+        }
+    }
     if let Some(failure) = capability.failure() {
         let mut report = RouteReport::unavailable(request, &Some(capability.clone()), failure);
         report.escape = escape::analyse_baseline(request);

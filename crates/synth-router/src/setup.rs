@@ -704,6 +704,148 @@ fn install_pcb_router(tools: &ToolPaths, root: &Path) -> StepReport {
     }
 }
 
+/// Whether first-use auto-provisioning is disabled by
+/// `SYNTH_NO_AUTO_SETUP` (any of `1`, `true`, `yes`, `on`, case-insensitive).
+#[must_use]
+pub fn auto_setup_disabled() -> bool {
+    auto_setup_disabled_from(std::env::var("SYNTH_NO_AUTO_SETUP").ok().as_deref())
+}
+
+fn auto_setup_disabled_from(value: Option<&str>) -> bool {
+    value.is_some_and(|v| {
+        matches!(
+            v.trim().to_ascii_lowercase().as_str(),
+            "1" | "true" | "yes" | "on"
+        )
+    })
+}
+
+fn capability_for(tools: &ToolPaths, engine: RouterEngine) -> crate::capability::RouterCapability {
+    let out_dir = std::env::temp_dir().join(format!("synth-auto-probe-{}", std::process::id()));
+    let mut request = crate::RouteRequest::new(Path::new("board.kicad_pcb"), &out_dir, engine);
+    request.tools = tools.clone();
+    crate::capability::discover(&request)
+}
+
+/// Provision one engine if (and only if) it is currently unavailable —
+/// the first-routing-command path: a fresh install routes without the
+/// operator first running `synth routers --setup` by hand. Guardrails:
+///
+/// - helpers are always materialized (local files, no network);
+/// - an engine available already is left untouched;
+/// - an explicitly configured path that does not exist is the caller's
+///   stated choice and is never silently replaced by a conventional
+///   install — the caller reports the original unavailable reason;
+/// - `SYNTH_NO_AUTO_SETUP` disables provisioning entirely (except the
+///   local helper materialization above).
+#[must_use]
+pub fn ensure_engine(tools: &ToolPaths, engine: RouterEngine) -> SetupReport {
+    ensure_engine_with(tools, engine, !auto_setup_disabled())
+}
+
+fn ensure_engine_with(tools: &ToolPaths, engine: RouterEngine, auto: bool) -> SetupReport {
+    let step_name = engine.as_str().to_string();
+    let Some(root) = install_root(tools) else {
+        return SetupReport {
+            data_dir: String::new(),
+            steps: vec![StepReport::fail(
+                &step_name,
+                "no data directory (set XDG_DATA_HOME or HOME)",
+            )],
+        };
+    };
+    let mut steps = vec![install_helpers(tools, &root)];
+    if capability_for(tools, engine).available {
+        steps.push(StepReport::ok(
+            &step_name,
+            "present",
+            "already available; nothing to provision",
+        ));
+        return SetupReport {
+            data_dir: root.display().to_string(),
+            steps,
+        };
+    }
+    if !auto {
+        steps.push(StepReport::ok(
+            &step_name,
+            "skipped",
+            "auto-provisioning disabled (SYNTH_NO_AUTO_SETUP)",
+        ));
+        return SetupReport {
+            data_dir: root.display().to_string(),
+            steps,
+        };
+    }
+    // An explicitly configured-but-missing path is a stated choice (and
+    // how tests stub unavailable engines): respect it, never override.
+    let configured_missing = match engine {
+        RouterEngine::Freerouting => tools.freerouting_jar.as_ref().is_some_and(|p| !p.is_file()),
+        RouterEngine::KiCadRoutingTools => tools
+            .krt_repo
+            .as_ref()
+            .is_some_and(|p| !p.join(".git").exists()),
+        RouterEngine::Trouting => tools
+            .trouting_repo
+            .as_ref()
+            .is_some_and(|p| !p.join(".git").exists()),
+        RouterEngine::Fastroute => tools.fastroute_bin.as_ref().is_some_and(|p| !p.is_file()),
+        RouterEngine::Oxitrace => tools.oxitrace_bin.as_ref().is_some_and(|p| !p.is_file()),
+        RouterEngine::PcbRouter => tools.pcb_router_bin.as_ref().is_some_and(|p| !p.is_file()),
+        RouterEngine::Internal | RouterEngine::Imported => false,
+    };
+    if configured_missing {
+        steps.push(StepReport::ok(
+            &step_name,
+            "skipped",
+            "an explicitly configured tool path does not exist; respecting it \
+             instead of installing over it",
+        ));
+        return SetupReport {
+            data_dir: root.display().to_string(),
+            steps,
+        };
+    }
+    let report = match engine {
+        RouterEngine::Freerouting => install_freerouting(tools, &root),
+        RouterEngine::KiCadRoutingTools => install_krt(tools, &root),
+        RouterEngine::Fastroute => install_fastroute(&root),
+        RouterEngine::Oxitrace => install_oxitrace(&root),
+        RouterEngine::Trouting => install_trouting(tools, &root),
+        RouterEngine::PcbRouter => install_pcb_router(tools, &root),
+        RouterEngine::Internal | RouterEngine::Imported => StepReport::ok(
+            &step_name,
+            "skipped",
+            "not an external engine; nothing to provision",
+        ),
+    };
+    if report.status == "failed" {
+        steps.push(report);
+    } else {
+        let after = capability_for(tools, engine);
+        steps.push(if after.available {
+            StepReport::ok(
+                &step_name,
+                "installed",
+                format!("{}; now available", report.detail),
+            )
+        } else {
+            StepReport::fail(
+                &step_name,
+                format!(
+                    "{}; still unavailable after provisioning: {}",
+                    report.detail,
+                    after.detail.as_deref().unwrap_or("unknown reason")
+                ),
+            )
+        });
+    }
+    SetupReport {
+        data_dir: root.display().to_string(),
+        steps,
+    }
+}
+
 /// Provision every engine (or only `only`) into the conventional
 /// directory. Idempotent: engines already present at their pinned
 /// revision are reported `present` and left alone. Each step is
@@ -769,6 +911,58 @@ mod tests {
         assert!(crate::materialize_helper(&tools, "no_such_helper.py").is_none());
         assert!(
             crate::materialize_helper(&ToolPaths::default(), "freeroute_autoroute.py").is_none()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn auto_setup_opt_out_parses_the_documented_spellings() {
+        for on in [None, Some(""), Some("0"), Some("false"), Some("off")] {
+            assert!(!auto_setup_disabled_from(on), "{on:?} must not disable");
+        }
+        for off in [
+            Some("1"),
+            Some("true"),
+            Some("TRUE"),
+            Some(" yes "),
+            Some("on"),
+        ] {
+            assert!(auto_setup_disabled_from(off), "{off:?} must disable");
+        }
+    }
+
+    #[test]
+    fn ensure_engine_respects_the_opt_out_and_explicit_paths() {
+        let dir = std::env::temp_dir().join(format!("synth-setup-ensure-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // pcb-router with an explicitly configured missing binary is
+        // unavailable on every machine (the configured path blocks the
+        // conventional/PATH fallbacks), which makes both guard rails
+        // below deterministic without any network.
+        let tools = ToolPaths {
+            data_dir: Some(dir.clone()),
+            pcb_router_bin: Some(dir.join("does-not-exist")),
+            ..Default::default()
+        };
+        // Opt-out: helpers still materialize (local only), engine skipped.
+        let report = ensure_engine_with(&tools, RouterEngine::PcbRouter, false);
+        assert_eq!(report.steps[0].step, "helpers");
+        assert_eq!(report.steps[0].status, "present", "{report:?}");
+        assert_eq!(report.steps[1].status, "skipped", "{report:?}");
+
+        // Explicitly configured missing binary with auto-setup on:
+        // respected, never installed over — this is also the shape
+        // unavailable-engine tests use.
+        let configured = ToolPaths { ..tools.clone() };
+        let report = ensure_engine_with(&configured, RouterEngine::PcbRouter, true);
+        assert_eq!(report.steps[1].status, "skipped", "{report:?}");
+        assert!(
+            report.steps[1].detail.contains("explicitly configured"),
+            "{report:?}"
+        );
+        assert!(
+            !dir.join("synth/freerouting").exists(),
+            "nothing downloaded"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
