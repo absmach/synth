@@ -3032,7 +3032,7 @@ mod tests {
     #[test]
     fn sidecar_placement_reads_the_sidecar_as_the_footprint_origin() {
         let board = board_from(
-            "board \"hdr\" {\n  layers 2\n  \
+            "board \"hdr\" {\n  layers 2\n  outline 60mm x 40mm\n  \
              component J1: connector \"header_2x10_socket\"\n}\n",
         );
         let mut sidecar = synth_layout::sidecar::SidecarLayout::default();
