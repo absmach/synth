@@ -135,6 +135,7 @@ fn board() -> Board {
         keepouts: Vec::new(),
         no_connects: Vec::new(),
         ground_domains: Vec::new(),
+        pours: Vec::new(),
         stackup: None,
         netclasses: vec![],
         buses: vec![],

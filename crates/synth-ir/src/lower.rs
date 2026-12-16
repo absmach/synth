@@ -172,6 +172,7 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
     let mut keepouts: Vec<Keepout> = Vec::new();
     let mut no_connects: Vec<NoConnect> = Vec::new();
     let mut ground_domains: Vec<crate::board::GroundDomain> = Vec::new();
+    let mut pours: Vec<crate::board::Pour> = Vec::new();
     let mut stackup: Option<Stackup> = None;
     let mut outline: Option<BoardOutline> = None;
     let mut netclasses: Vec<NetClass> = Vec::new();
@@ -339,6 +340,19 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
                     })
                     .collect(),
                 source_span: d.span,
+            }),
+            StatementAst::Pour(p) => pours.push(crate::board::Pour {
+                net: p.net.clone(),
+                around: p.around.clone(),
+                layers: p.layers.clone(),
+                margin: p.margin.as_ref().and_then(|v| match Length::try_from(v) {
+                    Ok(length) => Some(length),
+                    Err(e) => {
+                        ctx.emit_unit_error(&e, "pour margin");
+                        None
+                    }
+                }),
+                source_span: p.span,
             }),
             StatementAst::Stackup(st) => stackup = Some(ctx.lower_stackup(st)),
             StatementAst::Outline(st) => {
@@ -573,6 +587,7 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
         keepouts,
         no_connects,
         ground_domains,
+        pours,
         stackup,
         outline,
         netclasses,

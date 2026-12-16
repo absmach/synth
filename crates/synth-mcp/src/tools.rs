@@ -1606,6 +1606,11 @@ fn execute_language_reference(_args: &Value) -> Value {
                     "example": "ground_domain AGND { join R_GND crossing ADC_SCLK stitch C20 }"
                 },
                 {
+                    "form": "pour \"<net>\" { around <REFDES>, ... [layers \"<copper layer>\", ...] [margin <length>] }",
+                    "description": "A copper fill on one net, for a high-current path the router would otherwise neck down (a FET source to its current-sense shunt). The fill covers the bounding box of the named parts' pads on that net, grown by `margin` (default 0.4 mm), on each listed layer (default F.Cu). It is poured after routing, solidly connected to every pad of the net inside it, at a priority above the ground pours. Board level only. Validation reports an unknown net, a part that is missing or has no pin on the net, or a layer the board lacks as E-SYNTH-POUR-001.",
+                    "example": "pour \"SHUNT_V\" { around Q_VL, R_SH_V layers \"F.Cu\" margin 0.4mm }"
+                },
+                {
                     "form": "stackup { copper <thickness><unit> | insulator <thickness><unit> er <number> [material \"<name>\"] ... }",
                     "description": "Declares the board's physical layers from the top of the board to the bottom: copper and insulator entries that alternate, starting and ending with copper. The number of copper entries must equal `layers`, and `layers` must be 2, 4, 6 or 8 (E-SYNTH-STACKUP-001). Thicknesses are lengths (mm or mil); `er` is the insulator's dielectric constant, a plain number. The exporter writes it to the .kicad_pcb stackup section and sets the board thickness to the stack total. Synth has no fabricator presets and no default stack: omit the block and the board exports the exporter's default thickness with no stackup section.",
                     "example": "stackup { copper 0.035mm insulator 1.5mm er 4.4 material \"FR4\" copper 0.035mm }"

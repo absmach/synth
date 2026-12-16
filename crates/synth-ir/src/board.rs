@@ -96,6 +96,11 @@ pub struct Board {
     /// join and the signals that cross it (absmach/synth#464).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ground_domains: Vec<GroundDomain>,
+    /// Copper fills on one net round the parts it joins
+    /// (`pour "SHUNT_V" { around Q_VL, R_SH_V }`). Names stay unresolved
+    /// here; validation resolves them and the PCB exporter draws the zones.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pours: Vec<Pour>,
     /// Declared physical layer stack (`stackup { … }`). `None` when the
     /// design does not declare one; the exported board then keeps its fixed
     /// default thickness and carries no stackup section.
@@ -753,6 +758,24 @@ pub struct GroundDomain {
     pub join: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub crossings: Vec<GroundCrossing>,
+    pub source_span: Span,
+}
+
+/// A copper fill on one net, bounded to the pads of the parts it names.
+///
+/// The region is the bounding box of the `around` parts' pads on `net`, grown
+/// by `margin`, on each of `layers` (empty means the top copper). It is
+/// poured after routing and connects solidly to every pad of the net inside
+/// it, so the copper between those pads keeps its width wherever the router
+/// necked a track down.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Pour {
+    pub net: String,
+    pub around: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub layers: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub margin: Option<Length>,
     pub source_span: Span,
 }
 

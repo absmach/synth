@@ -78,6 +78,7 @@ fn board(name: &str, component: Component, nets: Vec<(&str, Option<f64>, Vec<Pin
         placement_spacing_nm: None,
         no_connects: vec![],
         ground_domains: vec![],
+        pours: Vec::new(),
         name: name.to_string(),
         layers: 2,
         manufacturer: None,

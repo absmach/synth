@@ -152,6 +152,7 @@ pub fn board(
         keepouts: Vec::new(),
         no_connects: Vec::new(),
         ground_domains: Vec::new(),
+        pours: Vec::new(),
         stackup: None,
         outline: None,
         netclasses: Vec::new(),

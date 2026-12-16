@@ -632,6 +632,11 @@ pub fn build_pcb_with(
         }
     }
 
+    // Declared copper fills (`pour "NET" { around … }`): one zone per layer
+    // round the named parts' pads on the net, above the ground pours so the
+    // fill wins where the two overlap.
+    children.extend(pour_zones(board, placement, &net_id_lookup, project));
+
     // Declared planes (`netclass "PWR" { plane }`): flood a zone for each
     // member net on the dedicated power layers, so a rail gets a low-impedance
     // path of its own. The plane sits on the inner layers, away from ground, so
@@ -1001,8 +1006,8 @@ fn plane_pad_targets(board: &Board, placement: &Placement, net: &synth_ir::Net) 
             .iter()
             .filter(|pad| !pad.is_npth && pad.number == pin.number.0)
         {
-            let (dx_nm, dy_nm) = synth_place::footprint_board_offset(pad.center_mm, placed);
-            let center = synth_geometry::Point::new(origin.x_nm + dx_nm, origin.y_nm + dy_nm);
+            let (offset_x, offset_y) = synth_place::footprint_board_offset(pad.center_mm, placed);
+            let center = synth_geometry::Point::new(origin.x_nm + offset_x, origin.y_nm + offset_y);
             let (w_nm, h_nm) = (mm_to_nm(pad.size_mm.0), mm_to_nm(pad.size_mm.1));
             out.push(PlanePad {
                 centre: center,
@@ -1497,7 +1502,7 @@ fn all_pad_rects(board: &Board, placement: &Placement) -> Vec<(synth_geometry::P
         };
         let origin = synth_place::footprint_origin(Some(part), placed);
         for pad in pads.iter().filter(|pad| !pad.is_npth) {
-            let (dx_nm, dy_nm) = synth_place::footprint_board_offset(pad.center_mm, placed);
+            let (offset_x, offset_y) = synth_place::footprint_board_offset(pad.center_mm, placed);
             let (w_nm, h_nm) = (mm_to_nm(pad.size_mm.0), mm_to_nm(pad.size_mm.1));
             let half = if placed.rotation.swaps_extents() {
                 (h_nm / 2, w_nm / 2)
@@ -1505,7 +1510,7 @@ fn all_pad_rects(board: &Board, placement: &Placement) -> Vec<(synth_geometry::P
                 (w_nm / 2, h_nm / 2)
             };
             out.push((
-                synth_geometry::Point::new(origin.x_nm + dx_nm, origin.y_nm + dy_nm),
+                synth_geometry::Point::new(origin.x_nm + offset_x, origin.y_nm + offset_y),
                 half,
             ));
         }
@@ -2618,6 +2623,135 @@ fn clip_half_plane(
         }
     }
     out
+}
+
+/// Priority of a declared `pour`: above every ground pour, which number from
+/// one up to the count of ground nets.
+const POUR_ZONE_PRIORITY: u8 = 100;
+
+/// Margin round a `pour`'s pads when the declaration gives none, in mm.
+const POUR_DEFAULT_MARGIN_MM: f64 = 0.4;
+
+/// The zones every declared `pour` draws: the bounding box of the `around`
+/// parts' pads on the net, grown by the margin and kept inside the board
+/// edge, on each listed layer (the top copper when none is listed).
+///
+/// A pour that does not resolve (an unknown net, no placed pad on it) draws
+/// nothing; `E-SYNTH-POUR-001` has already refused the design at validate.
+fn pour_zones(
+    board: &Board,
+    placement: &Placement,
+    net_id_lookup: &HashMap<synth_ir::NetId, u32>,
+    project: &Uuid,
+) -> Vec<Sexp> {
+    let mut out = Vec::new();
+    for (index, pour) in board.pours.iter().enumerate() {
+        let Some(net) = board.nets.iter().find(|net| net.name == pour.net) else {
+            continue;
+        };
+        let Some(&pcb_net) = net_id_lookup.get(&net.id) else {
+            continue;
+        };
+        let Some(region) = pour_region(board, placement, net, pour) else {
+            continue;
+        };
+        let layers: Vec<&str> = if pour.layers.is_empty() {
+            vec!["F.Cu"]
+        } else {
+            pour.layers.iter().map(String::as_str).collect()
+        };
+        for layer in layers {
+            out.push(build_zone(
+                placement,
+                layer,
+                pcb_net,
+                &net.name,
+                project,
+                &format!("pour/{index}/{}/{layer}", net.name),
+                POUR_ZONE_PRIORITY,
+                Some(&region),
+            ));
+        }
+    }
+    out
+}
+
+/// The rectangle a `pour` covers, or `None` when none of its parts has a
+/// placed pad on the net.
+fn pour_region(
+    board: &Board,
+    placement: &Placement,
+    net: &synth_ir::Net,
+    pour: &synth_ir::Pour,
+) -> Option<Vec<synth_geometry::Point>> {
+    let (mut min_x, mut min_y) = (i64::MAX, i64::MAX);
+    let (mut max_x, mut max_y) = (i64::MIN, i64::MIN);
+    for endpoint in &net.endpoints {
+        let Some(component) = board.component(endpoint.component) else {
+            continue;
+        };
+        if !pour.around.contains(&component.refdes) {
+            continue;
+        }
+        let Some(part) = component.part.as_ref() else {
+            continue;
+        };
+        let Some(placed) = placement
+            .components
+            .iter()
+            .find(|placed| placed.id == component.id)
+        else {
+            continue;
+        };
+        let Some(pin) = part.pins.get(endpoint.pin.0 as usize) else {
+            continue;
+        };
+        let Some(pads) = part_pads(part) else {
+            continue;
+        };
+        let origin = synth_place::footprint_origin(Some(part), placed);
+        for pad in pads
+            .iter()
+            .filter(|pad| !pad.is_npth && pad.number == pin.number.0)
+        {
+            let (offset_x, offset_y) = synth_place::footprint_board_offset(pad.center_mm, placed);
+            let (w_nm, h_nm) = (mm_to_nm(pad.size_mm.0), mm_to_nm(pad.size_mm.1));
+            let (half_x, half_y) = if placed.rotation.swaps_extents() {
+                (h_nm / 2, w_nm / 2)
+            } else {
+                (w_nm / 2, h_nm / 2)
+            };
+            let (cx, cy) = (origin.x_nm + offset_x, origin.y_nm + offset_y);
+            min_x = min_x.min(cx - half_x);
+            max_x = max_x.max(cx + half_x);
+            min_y = min_y.min(cy - half_y);
+            max_y = max_y.max(cy + half_y);
+        }
+    }
+    if min_x > max_x {
+        return None;
+    }
+    let margin = mm_to_nm(
+        pour.margin
+            .map_or(POUR_DEFAULT_MARGIN_MM, synth_ir::Length::to_mm),
+    );
+    // Inside Edge.Cuts by the same inset the ground pours keep.
+    let outline = placement.board_outline;
+    let inset = mm_to_nm(0.5);
+    let (min_x, min_y) = (
+        (min_x - margin).max(outline.min.x_nm + inset),
+        (min_y - margin).max(outline.min.y_nm + inset),
+    );
+    let (max_x, max_y) = (
+        (max_x + margin).min(outline.max.x_nm - inset),
+        (max_y + margin).min(outline.max.y_nm - inset),
+    );
+    Some(vec![
+        synth_geometry::Point::new(min_x, min_y),
+        synth_geometry::Point::new(max_x, min_y),
+        synth_geometry::Point::new(max_x, max_y),
+        synth_geometry::Point::new(min_x, max_y),
+    ])
 }
 
 /// Priority of a declared power plane (`netclass "PWR" { plane }`).
@@ -6272,6 +6406,7 @@ mod tests {
             keepouts: vec![],
             no_connects: Vec::new(),
             ground_domains: Vec::new(),
+            pours: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],
@@ -6396,6 +6531,7 @@ mod tests {
             keepouts: vec![],
             no_connects: Vec::new(),
             ground_domains: Vec::new(),
+            pours: Vec::new(),
             stackup: None,
             netclasses: vec![synth_ir::NetClass {
                 name: "PWR".to_string(),
@@ -6475,6 +6611,7 @@ mod tests {
             keepouts: vec![],
             no_connects: Vec::new(),
             ground_domains: Vec::new(),
+            pours: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],
@@ -6905,6 +7042,7 @@ mod tests {
             labels: true,
             no_connects: Vec::new(),
             ground_domains: Vec::new(),
+            pours: Vec::new(),
             placement_spacing_nm: None,
             name: "revision_board".to_string(),
             layers: 2,
@@ -6977,6 +7115,7 @@ mod tests {
             keepouts: vec![],
             no_connects: Vec::new(),
             ground_domains: Vec::new(),
+            pours: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],

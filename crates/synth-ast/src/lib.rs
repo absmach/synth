@@ -77,6 +77,7 @@ pub enum StatementAst {
     Requirements(RequirementsStmt),
     NoConnect(NoConnectStmt),
     GroundDomain(GroundDomainStmt),
+    Pour(PourStmt),
 }
 
 impl StatementAst {
@@ -114,6 +115,7 @@ impl StatementAst {
             StatementAst::Requirements(s) => s.span,
             StatementAst::NoConnect(s) => s.span,
             StatementAst::GroundDomain(s) => s.span,
+            StatementAst::Pour(s) => s.span,
         }
     }
 }
@@ -889,6 +891,31 @@ pub struct GroundDomainStmt {
     pub join: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub crossings: Vec<GroundCrossingAst>,
+    pub span: Span,
+}
+
+/// A copper fill on one net, bounded to the parts it joins:
+///
+/// ```synth
+/// pour "SHUNT_V" {
+///   around Q_VL, R_SH_V
+///   layers "F.Cu"
+///   margin 0.4mm
+/// }
+/// ```
+///
+/// The fill covers the bounding box of the named parts' pads on that net,
+/// grown by `margin`, on each listed copper layer. It gives a high-current
+/// path a width the router cannot neck down: the router draws tracks, and the
+/// fill is poured after it, solid-connected to every pad of the net inside it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PourStmt {
+    pub net: String,
+    pub around: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub layers: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub margin: Option<ValueWithUnit>,
     pub span: Span,
 }
 

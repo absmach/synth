@@ -42,6 +42,7 @@ fn create_dummy_board(name: &str, connector_refdes: &str) -> Board {
         keepouts: Vec::new(),
         no_connects: Vec::new(),
         ground_domains: Vec::new(),
+        pours: Vec::new(),
         stackup: None,
         outline: None,
         netclasses: vec![],
