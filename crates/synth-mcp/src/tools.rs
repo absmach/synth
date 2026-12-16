@@ -131,8 +131,8 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                 "properties": {
                     "source": { "type": "string", "description": "SynthSpec source code string" },
                     "file_path": { "type": "string", "description": "Optional path to .synth source file on disk" },
-                    "registry_path": { "type": "string", "description": "Optional custom component registry path" },
-                    "workspace_root": { "type": "string", "description": "Optional workspace root path for auto-resolving registry" },
+                    "registry_path": { "type": "string", "description": "Custom component registry" },
+                    "workspace_root": { "type": "string", "description": "Workspace root; locates the registry" },
                     "placement_preflight": { "type": "boolean", "description": "Run the real placer through its bounded ladder and report the board (minutes on a dense board; default false)" }
                 }
             }),
@@ -145,8 +145,8 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                 "properties": {
                     "source": { "type": "string", "description": "SynthSpec source code string" },
                     "file_path": { "type": "string", "description": "Optional path to .synth source file on disk" },
-                    "registry_path": { "type": "string", "description": "Optional custom component registry path" },
-                    "workspace_root": { "type": "string", "description": "Optional workspace root path for auto-resolving registry" }
+                    "registry_path": { "type": "string", "description": "Custom component registry" },
+                    "workspace_root": { "type": "string", "description": "Workspace root; locates the registry" }
                 }
             }),
         },
@@ -159,8 +159,8 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "kind": { "type": "string", "description": "Optional component kind (e.g. 'switch', 'led', 'relay') to list applicable templates for" },
                     "source": { "type": "string", "description": "Optional SynthSpec source code string to check against the knowledge graph" },
                     "file_path": { "type": "string", "description": "Optional path to .synth source file on disk to check" },
-                    "registry_path": { "type": "string", "description": "Optional custom component registry path" },
-                    "workspace_root": { "type": "string", "description": "Optional workspace root path for auto-resolving registry" }
+                    "registry_path": { "type": "string", "description": "Custom component registry" },
+                    "workspace_root": { "type": "string", "description": "Workspace root; locates the registry" }
                 }
             }),
         },
@@ -175,8 +175,8 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "layout_file_path": { "type": "string", "description": "Optional agent or human placement sidecar" },
                     "allow_placement_warnings": { "type": "boolean", "description": "Allow DRC routing despite visual-review findings; use only for deliberate manual/debug validation (default false)" },
                     "profile": { "type": "string", "description": "Manufacturer profile name ('jlcpcb_standard', 'jlcpcb_advanced') or path to custom .toml profile" },
-                    "registry_path": { "type": "string", "description": "Optional custom component registry path" },
-                    "workspace_root": { "type": "string", "description": "Optional workspace root path for auto-resolving registry" }
+                    "registry_path": { "type": "string", "description": "Custom component registry" },
+                    "workspace_root": { "type": "string", "description": "Workspace root; locates the registry" }
                 }
             }),
         },
@@ -189,8 +189,8 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "source": { "type": "string", "description": "SynthSpec source code string" },
                     "file_path": { "type": "string", "description": "Optional path to .synth source file on disk" },
                     "enable_smt": { "type": "boolean", "description": "If true, solve SolveSmt quantitative constraint patches using the built-in SMT solver (default: false)" },
-                    "registry_path": { "type": "string", "description": "Optional custom component registry path" },
-                    "workspace_root": { "type": "string", "description": "Optional workspace root path for auto-resolving registry" }
+                    "registry_path": { "type": "string", "description": "Custom component registry" },
+                    "workspace_root": { "type": "string", "description": "Workspace root; locates the registry" }
                 }
             }),
         },
@@ -234,10 +234,10 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "kicad_routing_tools_python": { "type": "string", "description": "Python interpreter with KiCadRoutingTools dependencies" },
                     "router_timeout_secs": { "type": "number", "description": "Wall-clock budget for the whole external run" },
                     "allow_via_in_pad": { "type": "boolean", "description": "Permit via-in-pad in the fabrication gate (default false)" },
-                    "fine_pitch_return_via_advisory": { "type": "boolean", "description": "List a missing return via beside a fine-pitch pad row with the breakout wording (default false). Every missing return via is an advisory, so this selects the wording only" },
-                    "log_routing_outcomes": { "type": "string", "description": "Optional directory to append a Dataset 6 routing outcome record to; a later run on the same board reads it back as retry advice" },
-                    "registry_path": { "type": "string", "description": "Optional custom component registry path" },
-                    "workspace_root": { "type": "string", "description": "Optional workspace root path for auto-resolving registry" }
+                    "fine_pitch_return_via_advisory": { "type": "boolean", "description": "Breakout wording for a missing return via by a fine-pitch pad row (wording only; default false)" },
+                    "log_routing_outcomes": { "type": "string", "description": "Directory to append a routing outcome record to; later runs read it as retry advice" },
+                    "registry_path": { "type": "string", "description": "Custom component registry" },
+                    "workspace_root": { "type": "string", "description": "Workspace root; locates the registry" }
                 }
             }),
         },
@@ -279,8 +279,8 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                 "properties": {
                     "source": { "type": "string", "description": "SynthSpec source code" },
                     "file_path": { "type": "string", "description": "Path to source file" },
-                    "registry_path": { "type": "string", "description": "Optional custom component registry path" },
-                    "workspace_root": { "type": "string", "description": "Optional workspace root path for auto-resolving registry" }
+                    "registry_path": { "type": "string", "description": "Custom component registry" },
+                    "workspace_root": { "type": "string", "description": "Workspace root; locates the registry" }
                 }
             }),
         },
@@ -292,8 +292,8 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                 "properties": {
                     "source": { "type": "string", "description": "SynthSpec source code" },
                     "file_path": { "type": "string", "description": "Path to source file" },
-                    "registry_path": { "type": "string", "description": "Optional custom component registry path" },
-                    "workspace_root": { "type": "string", "description": "Optional workspace root path for auto-resolving registry" },
+                    "registry_path": { "type": "string", "description": "Custom component registry" },
+                    "workspace_root": { "type": "string", "description": "Workspace root; locates the registry" },
                     "layout_file_path": { "type": "string", "description": "Sidecar TOML to persist into (implies persist=true)" },
                     "persist": { "type": "boolean", "description": "Write the op's effect through to the sidecar (default false unless layout_file_path is given)" },
                     "op": {
@@ -328,7 +328,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "allow_incomplete": { "type": "boolean", "description": "Export a clearly labelled draft even when routing is incomplete or DRC has violations. Defaults to false; never use this output for fabrication." },
                     "fab_outputs": { "type": "boolean", "description": "Gerbers and drill files too (release-ready only)" },
                     "allow_unverified_parts": { "type": "boolean", "description": "fab_outputs despite unreviewed parts" },
-                    "place_route_budget_secs": { "type": "integer", "minimum": 0, "description": "Wall-clock budget for place_route_iterate (0 or absent: 900). Each run is capped at what is left, and a share is kept for the final route. placement_search in the result reports candidates routed and whether the budget cut the search short. A router_timeout_secs under 30 starts no candidate run. A budget that is not a whole number of seconds is refused." },
+                    "place_route_budget_secs": { "type": "integer", "minimum": 0, "description": "Whole number of seconds for place_route_iterate (0 or absent: 900), a share kept for the final route; placement_search reports whether it ran out. router_timeout_secs under 30 starts no candidate." },
                     "place_route_iterate": { "type": "boolean", "description": "Route each placement candidate and keep the best, instead of the route-free estimate. Opt-in: one extra route per candidate. Falls back to the normal choice with one candidate or no engine." },
                     "router": { "type": "string", "description": "External engine: fastroute (default), kicad-routing-tools, freerouting, oxitrace, trouting, pcb-router" },
                     "freerouting_jar": { "type": "string", "description": "Path to the FreeRouting JAR" },
@@ -343,10 +343,10 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "kicad_routing_tools_python": { "type": "string", "description": "Python interpreter with KiCadRoutingTools dependencies" },
                     "router_timeout_secs": { "type": "number", "description": "Wall-clock budget for the whole external run" },
                     "allow_via_in_pad": { "type": "boolean", "description": "Permit via-in-pad in the fabrication gate (default false)" },
-                    "fine_pitch_return_via_advisory": { "type": "boolean", "description": "List a missing return via beside a fine-pitch pad row with the breakout wording (default false). Every missing return via is an advisory, so this selects the wording only" },
-                    "log_routing_outcomes": { "type": "string", "description": "Optional directory to append a Dataset 6 routing outcome record to; a later run on the same board reads it back as retry advice" },
-                    "registry_path": { "type": "string", "description": "Optional custom component registry path" },
-                    "workspace_root": { "type": "string", "description": "Optional workspace root path for auto-resolving registry" }
+                    "fine_pitch_return_via_advisory": { "type": "boolean", "description": "Breakout wording for a missing return via by a fine-pitch pad row (wording only; default false)" },
+                    "log_routing_outcomes": { "type": "string", "description": "Directory to append a routing outcome record to; later runs read it as retry advice" },
+                    "registry_path": { "type": "string", "description": "Custom component registry" },
+                    "workspace_root": { "type": "string", "description": "Workspace root; locates the registry" }
                 }
             }),
         },
@@ -362,8 +362,8 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "width_px": { "type": "integer", "description": "Rendered image width in pixels (default 1600, range 1..=8192)" },
                     "inline": { "type": "boolean", "description": "Return each sheet as an MCP image content block (default true)" },
                     "out_dir": { "type": "string", "description": "Optional directory to write the PNG files into (default: alongside file_path)" },
-                    "registry_path": { "type": "string", "description": "Optional custom component registry path" },
-                    "workspace_root": { "type": "string", "description": "Optional workspace root path for auto-resolving registry" }
+                    "registry_path": { "type": "string", "description": "Custom component registry" },
+                    "workspace_root": { "type": "string", "description": "Workspace root; locates the registry" }
                 }
             }),
         },
@@ -380,8 +380,8 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "baseline_path": { "type": "string", "description": "Optional explicit baseline PNG path (required when file_path is absent)" },
                     "width_px": { "type": "integer", "description": "Rendered image width in pixels (default 1600, range 1..=8192)" },
                     "inline_diff": { "type": "boolean", "description": "For compare: also return the current render as an MCP image content block" },
-                    "registry_path": { "type": "string", "description": "Optional custom component registry path" },
-                    "workspace_root": { "type": "string", "description": "Optional workspace root path for auto-resolving registry" }
+                    "registry_path": { "type": "string", "description": "Custom component registry" },
+                    "workspace_root": { "type": "string", "description": "Workspace root; locates the registry" }
                 }
             }),
         },
@@ -397,8 +397,8 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "width_px": { "type": "integer", "description": "Rendered image width in pixels (default 1600, range 1..=8192)" },
                     "inline": { "type": "boolean", "description": "Return each sheet as an MCP image content block (default true)" },
                     "compare_baseline": { "type": "boolean", "description": "Also diff against the stored visual baseline if one exists (default false)" },
-                    "registry_path": { "type": "string", "description": "Optional custom component registry path" },
-                    "workspace_root": { "type": "string", "description": "Optional workspace root path for auto-resolving registry" }
+                    "registry_path": { "type": "string", "description": "Custom component registry" },
+                    "workspace_root": { "type": "string", "description": "Workspace root; locates the registry" }
                 }
             }),
         },
@@ -411,7 +411,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "source": { "type": "string", "description": "SynthSpec source code string" },
                     "file_path": { "type": "string", "description": "Optional path to .synth source file on disk" },
                     "diagnostic_code": { "type": "string", "description": "Optional ERC diagnostic code filter (e.g. 'E-SYNTH-POWER-001')" },
-                    "registry_path": { "type": "string", "description": "Optional custom component registry path" }
+                    "registry_path": { "type": "string", "description": "Custom component registry" }
                 }
             }),
         },
@@ -431,7 +431,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "lcsc_pn": { "type": "string", "description": "Alias for part_number" },
                     "source": { "type": "string", "description": "SynthSpec source code string to query entire BOM" },
                     "file_path": { "type": "string", "description": "Optional path to .synth source file on disk" },
-                    "registry_path": { "type": "string", "description": "Optional custom component registry path" }
+                    "registry_path": { "type": "string", "description": "Custom component registry" }
                 }
             }),
         },
@@ -508,7 +508,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "board_height_mm":  { "type": "number", "description": "Optional explicit board height in millimetres; must be provided with board_width_mm" },
                     "board_family":    { "type": "string", "description": "Optional compiler-owned fixed-form-factor profile; cannot be combined with explicit dimensions" },
                     "allow_placement_warnings": { "type": "boolean", "description": "Allow combined routing despite visual-review findings; use only for deliberate manual/debug routing (default false)" },
-                    "registry_path":    { "type": "string", "description": "Optional custom component registry path" },
+                    "registry_path":    { "type": "string", "description": "Custom component registry" },
                     "workspace_root":   { "type": "string", "description": "Optional workspace root path" },
                     "hints": {
                         "type": "array",
@@ -540,8 +540,8 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "file_path":     { "type": "string", "description": "Optional path to .synth source file on disk" },
                     "apply":         { "type": "boolean", "description": "Write confident, unambiguous matches into the Tier-2 user registry (default false: report only)" },
                     "part_id":       { "type": "string", "description": "Restrict to a single part id; default every part the design uses" },
-                    "registry_path": { "type": "string", "description": "Optional custom component registry path" },
-                    "workspace_root":{ "type": "string", "description": "Optional workspace root path for auto-resolving registry" }
+                    "registry_path": { "type": "string", "description": "Custom component registry" },
+                    "workspace_root":{ "type": "string", "description": "Workspace root; locates the registry" }
                 }
             }),
         },
@@ -554,7 +554,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "source":        { "type": "string", "description": "SynthSpec source code string" },
                     "file_path":     { "type": "string", "description": "Optional path to .synth source file on disk" },
                     "layout_file_path": { "type": "string", "description": "Optional placement sidecar; review the overridden arrangement when provided" },
-                    "registry_path": { "type": "string", "description": "Optional custom component registry path" },
+                    "registry_path": { "type": "string", "description": "Custom component registry" },
                     "workspace_root":{ "type": "string", "description": "Optional workspace root path" }
                 }
             }),
@@ -700,8 +700,8 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "layout_file_path": { "type": "string", "description": "Optional path to the PCB placement sidecar (<design>.placement.layout.toml; board millimetres). Do not point this at the schematic sidecar — its coordinates are sheet millimetres." },
                     "allow_placement_warnings": { "type": "boolean", "description": "Allow routing despite visual-review findings; use only for deliberate manual/debug routing (default false)" },
                     "profile":          { "type": "string", "description": "Optional manufacturer DRC profile ('jlcpcb_standard' or path to toml)" },
-                    "log_routing_outcomes": { "type": "string", "description": "Optional directory to append a Dataset 6 routing outcome record to; a later run on the same board reads it back as retry advice" },
-                    "registry_path":    { "type": "string", "description": "Optional custom component registry path" },
+                    "log_routing_outcomes": { "type": "string", "description": "Directory to append a routing outcome record to; later runs read it as retry advice" },
+                    "registry_path":    { "type": "string", "description": "Custom component registry" },
                     "workspace_root":   { "type": "string", "description": "Optional workspace root path" },
                     "net_constraints": {
                         "type": "array",
@@ -766,7 +766,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                 "properties": {
                     "query":        { "type": "string", "description": "Natural language intent query (e.g., '3.3V LDO regulator with enable pin in SOT-23')" },
                     "top_k":        { "type": "integer", "description": "Number of top matching results to return (default: 5)" },
-                    "registry_path":{ "type": "string", "description": "Optional custom component registry path" },
+                    "registry_path":{ "type": "string", "description": "Custom component registry" },
                     "workspace_root":{ "type": "string", "description": "Optional workspace root path" }
                 },
                 "required": ["query"]
@@ -805,6 +805,18 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                 "type": "object",
                 "properties": {
                     "project_name": { "type": "string", "description": "Multi-board system project name (default: 'multi_board_system')" },
+                    "boards": {
+                        "type": "array",
+                        "description": "Boards the mappings name: {name (default: its own), path or inline source}",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "name":   { "type": "string" },
+                                "path":   { "type": "string" },
+                                "source": { "type": "string" }
+                            }
+                        }
+                    },
                     "interboard_mappings": {
                         "type": "array",
                         "description": "List of inter-board header pin mappings",
@@ -881,8 +893,8 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                 "properties": {
                     "file_path": { "type": "string", "description": "Path to the .synth design file; its testbench sidecar is `<design>.sim.toml` beside it" },
                     "testbench_path": { "type": "string", "description": "Optional explicit testbench sidecar path (defaults to `<design>.sim.toml`)" },
-                    "registry_path": { "type": "string", "description": "Optional custom component registry path" },
-                    "workspace_root": { "type": "string", "description": "Optional workspace root path for auto-resolving registry" }
+                    "registry_path": { "type": "string", "description": "Custom component registry" },
+                    "workspace_root": { "type": "string", "description": "Workspace root; locates the registry" }
                 },
                 "required": ["file_path"]
             }),
@@ -1109,7 +1121,7 @@ fn dispatch_tool(
         "synth_get_part_web" => execute_get_part_web(args),
         "synth_find_alternatives_web" => execute_find_alternatives_web(args),
         "synth_part_pinout_web" => execute_part_pinout_web(args),
-        "synth_export_multiboard" => execute_export_multiboard(args),
+        "synth_export_multiboard" => execute_export_multiboard(args, default_registry),
         "synth_simulate" => execute_simulate(args, default_registry),
         "synth_multi_agent_synthesize" => Ok(serde_json::json!({
             "status": "dev_stub",
@@ -1591,6 +1603,11 @@ fn execute_language_reference(_args: &Value) -> Value {
                     "form": "ground_domain <net> { [join <REFDES>] [crossing <net> stitch <join | REFDES>]* }",
                     "description": "Declares a ground domain of a split ground: the domain is its ground net, `join` names the one net tie or 0 ohm link that bridges it to another ground, and each `crossing` names a signal that runs to another domain and how its return current crosses, over the join or through a stitching capacitor between the two grounds. Copper is unchanged. Validation reports a declaration that does not hold together, or two or more domains not joined into one ground, as E-SYNTH-POWER-016, and a signal between parts on two domains with no declared crossing as E-SYNTH-POWER-017.",
                     "example": "ground_domain AGND { join R_GND crossing ADC_SCLK stitch C20 }"
+                },
+                {
+                    "form": "pour \"<net>\" { around <REFDES>, ... [layers \"<copper layer>\", ...] [margin <length>] }",
+                    "description": "A copper fill on one net, for a high-current path the router would otherwise neck down (a FET source to its current-sense shunt). The fill covers the bounding box of the named parts' pads on that net, grown by `margin` (default 0.4 mm), on each listed layer (default F.Cu). It is poured after routing, solidly connected to every pad of the net inside it, at a priority above the ground pours. Board level only. Validation reports an unknown net, a part that is missing or has no pin on the net, or a layer the board lacks as E-SYNTH-POUR-001.",
+                    "example": "pour \"SHUNT_V\" { around Q_VL, R_SH_V layers \"F.Cu\" margin 0.4mm }"
                 },
                 {
                     "form": "stackup { copper <thickness><unit> | insulator <thickness><unit> er <number> [material \"<name>\"] ... }",
@@ -7991,15 +8008,21 @@ fn execute_evaluate_thermal_si(args: &Value) -> Result<Value, String> {
     }))
 }
 
-// Kept as `Result<Value, String>` to match every other tool handler's
-// signature in the `call_tool` dispatch table, even though this one
-// never fails.
-#[allow(dead_code, clippy::unnecessary_wraps)]
-fn execute_export_multiboard(args: &Value) -> Result<Value, String> {
+fn execute_export_multiboard(
+    args: &Value,
+    default_registry: Option<&Path>,
+) -> Result<Value, String> {
     let name = args["project_name"]
         .as_str()
         .unwrap_or("multi_board_system");
     let mut project = synth_ir::MultiBoardProject::new(name);
+
+    if let Some(boards) = args["boards"].as_array() {
+        for entry in boards {
+            let board = load_multiboard_board(entry, args, default_registry)?;
+            project.add_board(board);
+        }
+    }
 
     if let Some(mappings) = args["interboard_mappings"].as_array() {
         for m in mappings {
@@ -8028,11 +8051,73 @@ fn execute_export_multiboard(args: &Value) -> Result<Value, String> {
     Ok(serde_json::json!({
         "status": if validation.is_clean { "ok" } else { "warning" },
         "project_name": name,
+        "boards": project.boards.iter().map(|b| b.name.clone()).collect::<Vec<_>>(),
         "total_mappings": validation.total_mappings,
         "matched_pins": validation.matched_pins,
         "matching_percentage": validation.matching_percentage,
         "diagnostics": validation.diagnostics
     }))
+}
+
+/// Load one board for `synth_export_multiboard` from `path`/`file_path` or an
+/// inline `source`. The optional `name` overrides the board's own name so the
+/// mapping's `from_board`/`to_board` values can be short and stable.
+fn load_multiboard_board(
+    entry: &Value,
+    args: &Value,
+    default_registry: Option<&Path>,
+) -> Result<synth_ir::Board, String> {
+    let path = entry["path"].as_str().or(entry["file_path"].as_str());
+    let (source, file_name) = match (entry["source"].as_str(), path) {
+        (Some(source), _) => (
+            source.to_string(),
+            entry["file_path"]
+                .as_str()
+                .unwrap_or("board.synth")
+                .to_string(),
+        ),
+        (None, Some(path)) => (
+            std::fs::read_to_string(path)
+                .map_err(|e| format!("Could not read board source '{path}': {e}"))?,
+            path.to_string(),
+        ),
+        (None, None) => {
+            return Err("Each board needs a 'path', 'file_path', or inline 'source'".to_string());
+        }
+    };
+
+    let parse = synth_parser::parse(&source, file_name.clone());
+    let ast = parse
+        .ast
+        .ok_or_else(|| format!("Parse failed for board '{file_name}'"))?;
+    let import_root = Path::new(&file_name)
+        .parent()
+        .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
+    let loader = synth_ir::FsImportLoader { root: import_root };
+    let resolved = synth_ir::resolve_imports(&ast, &loader, &file_name);
+    let registry = load_registry_tiered(args, default_registry)
+        .map_err(|e| format!("Could not load registry: {e}"))?;
+    let lowered = synth_ir::lower(&resolved.program, &registry, &file_name);
+    let blocking: Vec<_> = resolved
+        .diagnostics
+        .iter()
+        .chain(lowered.diagnostics.iter())
+        .filter(|d| d.severity.is_blocking())
+        .map(|d| format!("[{}] {}", d.code, d.message.as_deref().unwrap_or("")))
+        .collect();
+    if !blocking.is_empty() {
+        return Err(format!(
+            "Board '{file_name}' has blocking diagnostics: {}",
+            blocking.join("; ")
+        ));
+    }
+    let mut board = lowered
+        .board
+        .ok_or_else(|| format!("Lowering failed for board '{file_name}'"))?;
+    if let Some(name) = entry["name"].as_str() {
+        board.name = name.to_string();
+    }
+    Ok(board)
 }
 
 fn execute_cloud_mcp_endpoint(args: &Value) -> Result<Value, String> {

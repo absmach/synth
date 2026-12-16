@@ -54,6 +54,7 @@ pub mod deep_erc;
 pub mod divider_tolerance;
 pub mod ground_domains;
 mod module_deviations;
+pub mod pours;
 pub use anomaly::{BoardFeatureVec, GraphAnomalyDetectorRule, extract_features};
 pub use config::{ErcConfig, PinConflictTable};
 
@@ -422,6 +423,7 @@ fn all_rules(config: &ErcConfig) -> Vec<Box<dyn ErcRule>> {
         Box::new(RegulatorFeedbackOnSwitchNodeRule),
         Box::new(divider_tolerance::FeedbackDividerToleranceRule),
         Box::new(ground_domains::GroundDomainRule),
+        Box::new(pours::PourRule),
         Box::new(module_deviations::ModuleDeviationsRule),
     ]
 }
@@ -5872,6 +5874,7 @@ mod tests {
             keepouts: vec![],
             no_connects: Vec::new(),
             ground_domains: Vec::new(),
+            pours: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],
@@ -6318,6 +6321,7 @@ mod tests {
             keepouts: vec![],
             no_connects: Vec::new(),
             ground_domains: Vec::new(),
+            pours: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],
@@ -6496,6 +6500,7 @@ mod tests {
             keepouts: vec![],
             no_connects: Vec::new(),
             ground_domains: Vec::new(),
+            pours: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],
@@ -6611,6 +6616,7 @@ mod tests {
             keepouts: vec![],
             no_connects: Vec::new(),
             ground_domains: Vec::new(),
+            pours: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],
@@ -6686,6 +6692,7 @@ mod tests {
             keepouts: vec![],
             no_connects: Vec::new(),
             ground_domains: Vec::new(),
+            pours: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],
@@ -6857,6 +6864,7 @@ mod tests {
             keepouts: vec![],
             no_connects: Vec::new(),
             ground_domains: Vec::new(),
+            pours: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],
@@ -7009,6 +7017,7 @@ mod tests {
             keepouts: vec![],
             no_connects: Vec::new(),
             ground_domains: Vec::new(),
+            pours: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],
@@ -7089,6 +7098,7 @@ mod tests {
             keepouts: vec![],
             no_connects: Vec::new(),
             ground_domains: Vec::new(),
+            pours: Vec::new(),
             stackup: None,
             netclasses: vec![],
             buses: vec![],

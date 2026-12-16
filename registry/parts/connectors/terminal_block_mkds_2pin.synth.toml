@@ -1,0 +1,42 @@
+id = "terminal_block_mkds_2pin"
+kind = "connector"
+version = 0
+lifecycle = "active"
+description = "Phoenix Contact MKDS 1,5/2-5,08 screw terminal block, 2 positions, 5.08 mm pitch, 17.5 A, 400 V, 1.5 mm2, horizontal through-hole. No LCSC listing found; DigiKey 277-1263-ND"
+mpn = "1715721"
+kicad_symbol = "Connector:Screw_Terminal_01x02"
+kicad_footprint = "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal"
+
+[footprint_dimensions]
+width_mm = 10.16
+height_mm = 10.0
+courtyard_margin_mm = 0.25
+# Wire-entry (horizontal) footprint: the housing extends toward +y from the
+# pad row and the wire enters from that end, read from the KiCad
+# TerminalBlock_Phoenix MKDS-1,5 footprint (F.Fab front edge at y = 4.6).
+mating_face = "bottom"
+# Mating plane: the housing front on F.Fab, 4.6 mm from the footprint origin
+# along the mating face, with the same 0.5 mm recess or overhang the JST
+# parts allow.
+mating_plane_offset_mm = 4.6
+mating_overhang_mm = [-0.5, 0.5]
+
+[operating_conditions]
+max_voltage_v = 400.0
+max_current_ma = 17500.0
+
+[[pins]]
+name = "p1"
+number = "1"
+electrical_type = "passive"
+[[pins]]
+name = "p2"
+number = "2"
+electrical_type = "passive"
+
+[provenance]
+source = "authored"
+generator = "hand-written from the Phoenix Contact MKDS 1,5/2-5,08 datasheet"
+datasheet_url = "https://www.phoenixcontact.com/us/products/1715721/pdf"
+reviewed_by = "SYN-408"
+reviewed_at = "2026-12-07"

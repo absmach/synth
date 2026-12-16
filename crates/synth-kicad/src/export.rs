@@ -441,16 +441,28 @@ fn placement_from_sidecar(
         if sc.relative_to.is_some() {
             return None;
         }
+        let rotation = match sc.rotation {
+            synth_layout::Rotation::Zero => Rotation::Zero,
+            synth_layout::Rotation::Ninety => Rotation::Ninety,
+            synth_layout::Rotation::OneEighty => Rotation::OneEighty,
+            synth_layout::Rotation::TwoSeventy => Rotation::TwoSeventy,
+        };
+        let layer = synth_place::sidecar_layer(comp, sc.layer.as_deref());
+        // The sidecar's x/y is the footprint origin (KiCad's `at`), the same
+        // space `apply_sidecar_overrides` reads; a placement holds the
+        // courtyard centre. Storing the origin as the centre shifted every
+        // part whose origin is off its centre (a pin-1 origin header, a
+        // radial capacitor) by that offset.
         components.push(synth_place::ComponentPlacement {
             id: comp.id,
-            center: Point::new(mm_to_nm(sc.x), mm_to_nm(sc.y)),
-            rotation: match sc.rotation {
-                synth_layout::Rotation::Zero => Rotation::Zero,
-                synth_layout::Rotation::Ninety => Rotation::Ninety,
-                synth_layout::Rotation::OneEighty => Rotation::OneEighty,
-                synth_layout::Rotation::TwoSeventy => Rotation::TwoSeventy,
-            },
-            layer: synth_place::sidecar_layer(comp, sc.layer.as_deref()),
+            center: synth_place::courtyard_center_from_origin_on_layer(
+                comp.part.as_ref(),
+                Point::new(mm_to_nm(sc.x), mm_to_nm(sc.y)),
+                rotation,
+                layer,
+            ),
+            rotation,
+            layer,
         });
     }
     Some(synth_place::Placement {
@@ -1207,16 +1219,63 @@ fn place_unseated(
     sidecar: Option<&Path>,
     allow_replace: bool,
 ) -> Result<(synth_place::Placement, Vec<synth_diagnostics::Diagnostic>), synth_place::PlaceError> {
+    let has_sidecar = sidecar.is_some_and(Path::exists);
+    let sidecar_layout = match sidecar.filter(|path| path.exists()) {
+        Some(path) => synth_layout::sidecar::SidecarLayout::load_from_file(path)
+            .map_err(synth_place::PlaceError::Sidecar)?,
+        None => None,
+    };
+    let complete_imported = sidecar_layout.as_ref().is_some_and(|layout| {
+        !board.components.is_empty()
+            && board.components.iter().all(|component| {
+                layout
+                    .components
+                    .get(&component.refdes)
+                    .is_some_and(|entry| {
+                        entry.priority == synth_layout::sidecar::OverridePriority::Hard
+                            && entry.relative_to.is_none()
+                            && entry.source == synth_layout::sidecar::OverrideSource::Imported
+                    })
+            })
+    });
+    // A complete imported layout is a transcription: every position is in the
+    // sidecar, so no placer runs. This is deterministic, needs no route budget,
+    // and skips the seeded solver that cannot pack some dense boards. A partial
+    // sidecar still goes through the sidecar-aware solver, so its unpinned
+    // parts keep the solver's arrangement. The export's keepout check and the
+    // DRC still judge the transcribed positions.
+    if complete_imported
+        && let (Some(outline), Some(layout)) = (board.outline.as_ref(), sidecar_layout.as_ref())
+    {
+        let mut placement = synth_place::Placement {
+            board_outline: Rect::new(
+                Point::new(0, 0),
+                Point::new(outline.width.0, outline.height.0),
+            ),
+            components: board
+                .components
+                .iter()
+                .map(|component| synth_place::ComponentPlacement {
+                    id: component.id,
+                    center: Point::new(0, 0),
+                    rotation: Rotation::Zero,
+                    layer: synth_geometry::Layer::Top,
+                })
+                .collect(),
+        };
+        synth_place::apply_sidecar_overrides(board, &mut placement, layout);
+        return Ok((placement, Vec::new()));
+    }
     // Local experiment seam for the RePlAce params loop; production never sets
     // it. The route-free export still validates and fits the outline below.
-    if allow_replace && synth_place::replace_enabled() && sidecar.is_none_or(|path| !path.exists())
-    {
+    if allow_replace && synth_place::replace_enabled() && !has_sidecar {
         match synth_place::place_with_replace_warned(board) {
             Ok((mut placement, false, warnings)) => {
                 // Match the export candidate set: fit the tight rim before the
                 // PCB is serialized, or the score compares different outlines.
-                // A declared outline is the author's board and is never refit.
-                if board.outline.is_none() {
+                // A declared outline is the author's board and is never refit;
+                // with a spacing, `finish_outline` only holds it.
+                if board.outline.is_none() || board.placement_spacing_nm.is_some() {
                     synth_place::finish_outline(board, &mut placement);
                 }
                 synth_place::finish_layout(board, &mut placement);
@@ -1230,7 +1289,38 @@ fn place_unseated(
             }
         }
     }
-    place_for_export_default_warned(board, sidecar)
+    match place_for_export_default_warned(board, sidecar) {
+        Ok(result) => Ok(result),
+        // The sidecar-aware placer seeds the solver with the pinned parts. On
+        // a dense board that seed can be unplaceable even though the tuned
+        // placement packs the same source. Run the tuned pass and move the
+        // sidecar's parts onto its result, so a sidecar pins parts instead of
+        // disabling the only placer that can place the board.
+        Err(error) if allow_replace && synth_place::replace_enabled() && has_sidecar => {
+            match synth_place::place_with_replace_warned(board) {
+                Ok((mut placement, false, warnings)) => {
+                    synth_place::finish_outline(board, &mut placement);
+                    synth_place::finish_layout(board, &mut placement);
+                    if let Some(layout) = sidecar_layout.as_ref() {
+                        synth_place::apply_sidecar_overrides(board, &mut placement, layout);
+                    }
+                    eprintln!(
+                        "REPLACE fallback: the sidecar placement failed ({error}); \
+                         used the tuned placement with the sidecar applied after it"
+                    );
+                    Ok((placement, warnings))
+                }
+                Ok((_, true, _)) => Err(error),
+                Err(replace_error) => {
+                    eprintln!(
+                        "REPLACE fallback: {replace_error}; the sidecar placement failed ({error})"
+                    );
+                    Err(error)
+                }
+            }
+        }
+        Err(error) => Err(error),
+    }
 }
 
 /// The export's own route-free winner, ignoring the RePlAce seam.
@@ -2899,6 +2989,36 @@ mod tests {
         let top = placement_from_sidecar(&board, &sidecar_for(&board, None)).unwrap();
         let tp_top = top.components.iter().find(|c| c.id == tp.id).unwrap();
         assert_eq!(tp_top.layer, synth_geometry::Layer::Top);
+    }
+
+    /// A pinned sidecar entry is a footprint origin: a part whose origin is
+    /// off its courtyard centre (a 2x10 socket's origin is pin 1) exports at
+    /// exactly the sidecar's coordinate, as `apply_sidecar_overrides` places
+    /// it, not shifted by the origin-to-centre offset.
+    #[test]
+    fn sidecar_placement_reads_the_sidecar_as_the_footprint_origin() {
+        let board = board_from(
+            "board \"hdr\" {\n  layers 2\n  \
+             component J1: connector \"header_2x10_socket\"\n}\n",
+        );
+        let mut sidecar = synth_layout::sidecar::SidecarLayout::default();
+        sidecar
+            .components
+            .insert("J1".into(), sidecar_entry(30.0, 20.0, None));
+        let placement = placement_from_sidecar(&board, &sidecar).expect("every part is pinned");
+        let j1 = &board.components[0];
+        let placed = &placement.components[0];
+        let origin = synth_place::footprint_origin(j1.part.as_ref(), placed);
+        assert_eq!(
+            (origin.x_nm, origin.y_nm),
+            (mm_to_nm(30.0), mm_to_nm(20.0)),
+            "the footprint origin must be the sidecar coordinate"
+        );
+        assert_ne!(
+            (placed.center.x_nm, placed.center.y_nm),
+            (origin.x_nm, origin.y_nm),
+            "a 2x10 socket's courtyard centre is off its pin-1 origin"
+        );
     }
 
     fn outline_area_nm2(placement: &synth_place::Placement) -> u64 {

@@ -19,10 +19,10 @@ use synth_ast::{
     GroupAttr, GroupStmt, ImportAst, InterfaceDeclStmt, KeepoutAttr, KeepoutStmt, LabelsStmt,
     LayersStmt, LegendsStmt, ManufacturerStmt, ModuleDeclStmt, NetDeclAst, NetclassAttr,
     NetclassStmt, NoConnectStmt, NotesDeclAst, OutlineKindAst, OutlineStmt, ParamDeclAst,
-    PlacementHintAst, PlacementHintAttr, PlacementStmt, PortBindingAst, PortDeclAst, PowerDeclAst,
-    ProgramAst, RequirementAst, RequirementsStmt, RequiresStmt, RevisionStmt, SchematicOverflowAst,
-    SchematicPaperAst, SchematicStmt, SheetStmt, StackupLayerAst, StackupStmt, StatementAst,
-    UseStmt, ValueWithUnit, VariantDeclStmt, WaiveStmt,
+    PlacementHintAst, PlacementHintAttr, PlacementStmt, PortBindingAst, PortDeclAst, PourStmt,
+    PowerDeclAst, ProgramAst, RequirementAst, RequirementsStmt, RequiresStmt, RevisionStmt,
+    SchematicOverflowAst, SchematicPaperAst, SchematicStmt, SheetStmt, StackupLayerAst,
+    StackupStmt, StatementAst, UseStmt, ValueWithUnit, VariantDeclStmt, WaiveStmt,
 };
 
 use synth_diagnostics::{
@@ -372,12 +372,14 @@ impl Parser {
             TokenKind::Ident(name) if name == "ground_domain" => {
                 self.parse_ground_domain().map(StatementAst::GroundDomain)
             }
+            // Contextual, like `ground_domain`: `pour` stays usable as a name.
+            TokenKind::Ident(name) if name == "pour" => self.parse_pour().map(StatementAst::Pour),
             _ => {
                 self.emit(
                     self.peek().span,
                     "E-SYNTH-PARSE-011",
                     "expected statement keyword",
-                    "one of: layers, manufacturer, revision, company, legends, labels, schematic, stackup, component, variant, connect, net, power, notes, module, interface, bus, use, bind, diff_pair, netclass, keepout, group, sheet, requires, requirements",
+                    "one of: layers, manufacturer, revision, company, legends, labels, schematic, stackup, component, variant, connect, net, power, notes, module, interface, bus, use, bind, diff_pair, netclass, keepout, group, sheet, requires, requirements, ground_domain, pour",
                     self.describe_current(),
                     None,
                 );
@@ -2889,6 +2891,95 @@ impl Parser {
             pins,
             span: Span::new(start, end),
         }
+    }
+
+    /// `pour "NET" { around REF, REF  layers "F.Cu", …  margin 0.4mm }`.
+    fn parse_pour(&mut self) -> Option<PourStmt> {
+        let start = self.peek().span.byte_start;
+        self.bump(); // consume `pour`
+        let net = self.expect_net_ref("expected the net to pour")?;
+        if !matches!(self.peek_kind(), TokenKind::LBrace) {
+            self.emit(
+                self.peek().span,
+                "E-SYNTH-PARSE-003",
+                "expected `{` to open pour body",
+                "`{`",
+                self.describe_current(),
+                None,
+            );
+            return None;
+        }
+        self.bump();
+        let mut around = Vec::new();
+        let mut layers = Vec::new();
+        let mut margin = None;
+        loop {
+            self.skip_error_tokens();
+            match self.peek_kind().clone() {
+                TokenKind::RBrace | TokenKind::Eof => break,
+                TokenKind::Ident(word) if word == "around" => {
+                    self.bump();
+                    while let Some(refdes) = self
+                        .expect_ident("E-SYNTH-PARSE-056", "expected a part refdes after `around`")
+                    {
+                        around.push(refdes);
+                        if matches!(self.peek_kind(), TokenKind::Comma) {
+                            self.bump();
+                        } else {
+                            break;
+                        }
+                    }
+                }
+                TokenKind::KwLayers => {
+                    self.bump();
+                    while let Some(layer) = self.expect_string_optional() {
+                        layers.push(layer);
+                        if matches!(self.peek_kind(), TokenKind::Comma) {
+                            self.bump();
+                        } else {
+                            break;
+                        }
+                    }
+                }
+                TokenKind::Ident(word) if word == "margin" => {
+                    self.bump();
+                    margin = self.expect_value();
+                }
+                _ => {
+                    self.emit(
+                        self.peek().span,
+                        "E-SYNTH-PARSE-056",
+                        "unexpected attribute inside pour",
+                        "`around REF, …`, `layers \"F.Cu\", …` or `margin <length>`",
+                        self.describe_current(),
+                        None,
+                    );
+                    self.bump();
+                }
+            }
+        }
+        if matches!(self.peek_kind(), TokenKind::RBrace) {
+            self.bump();
+        }
+        let end = self.last_offset();
+        if around.is_empty() {
+            self.emit(
+                Span::new(start, end),
+                "E-SYNTH-PARSE-056",
+                "pour names no part to pour around",
+                "`around REF, …` with at least one part on the net",
+                "no `around` list".to_string(),
+                None,
+            );
+            return None;
+        }
+        Some(PourStmt {
+            net,
+            around,
+            layers,
+            margin,
+            span: Span::new(start, end),
+        })
     }
 
     fn parse_keepout(&mut self) -> Option<KeepoutStmt> {

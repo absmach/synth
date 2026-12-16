@@ -41,7 +41,7 @@ pub use board::{
     Board, BoardOutline, BoardOutlineShape, Claim, Component, ComponentId, Couple, DiffPair,
     EdgeRate, EscapeIntent, EscapeMethod, GroundCrossing, GroundDomain, GroundStitch, Group,
     Keepout, Net, NetClass, NetEndpoint, NetId, Note, PinId, PlacementConstraint, PlacementEdge,
-    PlacementPriority, PlacementRegion, PlacementSide, ProcessRequirement, SchematicOverflow,
+    PlacementPriority, PlacementRegion, PlacementSide, Pour, ProcessRequirement, SchematicOverflow,
     SchematicPaper, Stackup, StackupLayer, Variant, Waiver,
 };
 pub use clusters::{

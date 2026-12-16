@@ -1,0 +1,40 @@
+* BLDC power board: GATE_EN fault clamp (PB9 high, FAULT_N asserted vs not)
+* Run: ngspice -b gate_en_fault.cir
+* Values from power.synth (DRIVER and FAULT groups). With the fault asserted
+* and PB9 still high, GE_IN must sit low enough that Q_GE_CTRL is off and
+* Q_GE removes the 12 V driver supply (VDRV), with PB9 sourcing under 1 mA.
+.param fault=0
+V12   P12  0 12
+V3V3  P3V3 0 3.3
+* PB9 push-pull high: 3.3 V behind ~50 ohm (STM32G0, ~8 mA at 0.4 V)
+VPB9  PB9I 0 3.3
+RPB9  PB9I GATE_EN 50
+R_GE_SER GATE_EN GE_IN 4.7k
+D_GE_FAULT GE_IN FAULT_N D1N5819
+R_GE_B  GE_IN GE_DRIVE 10k
+R_GE_BD GE_DRIVE 0 10k
+Q_GE_CTRL GE_GATE GE_DRIVE 0 Q2N3904
+R_GE_PU P12 GE_GATE 10k
+* IRF4905 approximated as a -4 V threshold PMOS; load = driver supply
+M_GE VDRV GE_GATE P12 P12 PIRF W=1 L=1
+R_LOAD VDRV 0 100
+* Fault comparator: U_CS2.out_b at 3.3 V on overcurrent, 0 V otherwise
+VCMP FAULT_DRIVE_I 0 {fault*3.3}
+R_FAULT_B FAULT_DRIVE_I QFB 10k
+Q_FAULT FAULT_N QFB 0 Q2N3904
+R_FAULT_PU P3V3 FAULT_N 10k
+R_FAULT_PD FAULT_N 0 100k
+.model Q2N3904 NPN(IS=6.734f XTI=3 EG=1.11 VAF=74.03 BF=416.4 NE=1.259 ISE=6.734f IKF=66.78m XTB=1.5 BR=.7371 NC=2 ISC=0 IKR=0 RC=1 CJC=3.638p MJC=.3085 VJC=.75 FC=.5 CJE=4.493p MJE=.2593 VJE=.75 TR=239.5n TF=301.2p ITF=.4 VTF=4 XTF=2 RB=10)
+.model D1N5819 D(IS=31.7u RS=0.051 N=1.373 CJO=110p M=0.35 VJ=0.3 BV=40 IBV=1m)
+.model PIRF PMOS(LEVEL=1 VTO=-4 KP=20)
+.control
+foreach f 0 1
+  alterparam fault = $f
+  reset
+  op
+  echo "fault=$f"
+  print v(gate_en) v(ge_in) v(fault_n) v(ge_drive) v(ge_gate) v(vdrv)
+  print -i(vpb9)
+end
+.endc
+.end
