@@ -18,8 +18,10 @@ use crate::failure::RouterFailure;
 ///
 /// FreeRouting is the managed JAR path, FastRoute the managed Java-free
 /// binary with the same DSN→SES contract, and KiCadRoutingTools an external
-/// checkout with its own Python environment. KiCadRoutingTools is the
-/// default because it is the one the setup script installs. There is no
+/// checkout with its own Python environment. FastRoute is the default: a
+/// single binary with no checkout or Python environment to provision, and
+/// the engine Synth's own placement routing already preferred for finishing
+/// boards. There is no
 /// built-in fallback: if the selected engine cannot run, the run fails
 /// (see [`crate::RouterFailure`]).
 /// [`Self::Internal`] is the workspace's own deterministic router: it is
@@ -31,13 +33,13 @@ use crate::failure::RouterFailure;
 pub enum RouterEngine {
     /// FreeRouting, driven through the managed JAR + Java runtime.
     Freerouting,
-    /// KiCadRoutingTools, driven from an external checkout. The default
-    /// engine: it is the one `scripts/setup-routing-engines.sh` installs.
-    #[default]
+    /// KiCadRoutingTools, driven from an external checkout.
     #[serde(rename = "kicad-routing-tools", alias = "kicadroutingtools")]
     KiCadRoutingTools,
     /// FastRoute, a Java-free Rust port of FreeRouting speaking the same
-    /// Specctra DSN→SES contract. Driven as an optional external binary.
+    /// Specctra DSN→SES contract. The default engine: one binary, no
+    /// checkout or Python environment to provision.
+    #[default]
     #[serde(rename = "fastroute", alias = "fast-route")]
     Fastroute,
     /// Oxitrace, a Rust port of FreeRouting speaking the same Specctra
@@ -122,6 +124,40 @@ impl RouterEngine {
         }
     }
 
+    /// The engine a design with no explicit `--router` choice should route
+    /// with, and why. FastRoute is the default for ordinary boards (one
+    /// managed binary, nothing to provision), but two capabilities are
+    /// KiCadRoutingTools-only end to end — honouring a declared
+    /// `requires via_in_pad` process and a component `escape` intent — so
+    /// a design that declares either selects KRT automatically instead of
+    /// failing validation against an engine that cannot honour it. An
+    /// explicit operator/agent choice always outranks this recommendation;
+    /// callers that accept one must check it first.
+    #[must_use]
+    pub fn recommended_for_board(board: &synth_ir::Board) -> (Self, &'static str) {
+        if board
+            .required_processes
+            .contains(&synth_ir::ProcessRequirement::ViaInPad)
+        {
+            return (
+                Self::KiCadRoutingTools,
+                "design requires via_in_pad; KiCadRoutingTools is the only engine \
+                 that honours via-in-pad end to end",
+            );
+        }
+        if board.components.iter().any(|c| c.escape.is_some()) {
+            return (
+                Self::KiCadRoutingTools,
+                "a component declares an escape intent; KiCadRoutingTools is the \
+                 only engine that honours escape requests end to end",
+            );
+        }
+        (
+            Self::Fastroute,
+            "default engine (single managed binary, nothing to provision)",
+        )
+    }
+
     /// All external engines, in the order capability discovery reports them.
     ///
     /// The default engine leads, so a caller reading the first entry gets the
@@ -129,9 +165,9 @@ impl RouterEngine {
     #[must_use]
     pub fn all() -> [Self; 6] {
         [
+            Self::Fastroute,
             Self::KiCadRoutingTools,
             Self::Freerouting,
-            Self::Fastroute,
             Self::Oxitrace,
             Self::Trouting,
             Self::PcbRouter,
@@ -1317,11 +1353,43 @@ mod tests {
     }
 
     #[test]
-    fn kicad_routing_tools_is_the_default_engine() {
-        assert_eq!(RouterEngine::default(), RouterEngine::KiCadRoutingTools);
+    fn fastroute_is_the_default_engine() {
+        assert_eq!(RouterEngine::default(), RouterEngine::Fastroute);
         // Discovery leads with the default, so the first entry an operator
         // sees is the engine an unconfigured run would use.
         assert_eq!(RouterEngine::all()[0], RouterEngine::default());
+    }
+
+    fn lowered(source: &str) -> synth_ir::Board {
+        let parsed = synth_parser::parse(source, "recommend.synth");
+        let ast = parsed.ast.expect("parses");
+        synth_ir::lower(
+            &ast,
+            &synth_registry::Registry::default(),
+            "recommend.synth",
+        )
+        .board
+        .expect("lowers")
+    }
+
+    #[test]
+    fn an_ordinary_design_recommends_the_default_engine() {
+        let board =
+            lowered("board \"b\" {\n  layers 2\n  component R1: resistor \"r_generic_0603\"\n}\n");
+        let (engine, reason) = RouterEngine::recommended_for_board(&board);
+        assert_eq!(engine, RouterEngine::Fastroute);
+        assert!(!reason.is_empty());
+    }
+
+    #[test]
+    fn a_via_in_pad_design_recommends_kicad_routing_tools() {
+        let board = lowered(
+            "board \"b\" {\n  layers 4\n  requires via_in_pad\n  \
+             component R1: resistor \"r_generic_0603\"\n}\n",
+        );
+        let (engine, reason) = RouterEngine::recommended_for_board(&board);
+        assert_eq!(engine, RouterEngine::KiCadRoutingTools);
+        assert!(reason.contains("via_in_pad"), "{reason}");
     }
 
     #[test]

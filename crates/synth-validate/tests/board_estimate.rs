@@ -185,6 +185,7 @@ fn a_tight_outline_is_not_warned_about() {
         width: Length::from_mm(estimate.est_w_mm * 1.2),
         height: Length::from_mm(estimate.est_h_mm * 1.2),
         reason: None,
+        shape: synth_ir::BoardOutlineShape::Rect,
         source_span: board.source_span,
     });
 
@@ -395,6 +396,7 @@ fn a_zero_height_outline_falls_back_to_a_square_estimate() {
         width: Length::from_mm(60.0),
         height: Length(0),
         reason: None,
+        shape: synth_ir::BoardOutlineShape::Rect,
         source_span: board.source_span,
     });
     let estimate = estimate_board_size(&board);

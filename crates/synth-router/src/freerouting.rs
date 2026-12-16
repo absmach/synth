@@ -692,13 +692,16 @@ pub fn tool_roots(tools: &ToolPaths) -> Vec<PathBuf> {
 /// been exported, into a capability answer that says what to install.
 /// The interpreter that runs the FreeRouting helper.
 ///
-/// Chosen by preference rather than probed. The helper is invoked *through*
-/// this interpreter — `python3 tools/freeroute_autoroute.py …` — so an
-/// interpreter that only stands in for one (as the tests install) is a valid
-/// answer, and probing it for KiCad's `pcbnew` module would reject the very
-/// substitution the checks need. Whether the chosen interpreter can actually
-/// import `pcbnew` is answered at the route stage, where a failure names the
-/// module and the fix.
+/// The configured interpreter wins outright. Otherwise a well-known system
+/// interpreter that actually imports `pcbnew` is preferred over whatever
+/// `python3` happens to be first on `PATH` (often a version-manager shim
+/// that cannot see KiCad's bindings, while a versioned
+/// `/usr/bin/python3.<minor>` can). The `PATH` fallback is unprobed: the
+/// helper is invoked *through* this interpreter — `python3
+/// tools/freeroute_autoroute.py …` — so an interpreter that only stands in
+/// for one (as the tests install) remains a valid final answer, and
+/// whether it can import `pcbnew` is answered at the route stage, where a
+/// failure names the module and the fix.
 ///
 /// [`ToolPaths::freerouting_python`] (`SYNTH_FREEROUTING_PYTHON`) overrides
 /// the search outright.
@@ -706,6 +709,11 @@ pub fn tool_roots(tools: &ToolPaths) -> Vec<PathBuf> {
 pub fn resolve_helper_python(tools: &ToolPaths) -> Option<PathBuf> {
     if let Some(configured) = &tools.freerouting_python {
         return Some(configured.clone());
+    }
+    for candidate in crate::capability::pcbnew_python_candidates() {
+        if candidate.is_file() && crate::capability::imports_pcbnew(&candidate) {
+            return Some(candidate);
+        }
     }
     which("python3").or_else(|| which("python"))
 }

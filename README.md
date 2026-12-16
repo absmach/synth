@@ -103,6 +103,19 @@ cargo build -p synth-cli --release
 
 The repository pins its toolchain in `rust-toolchain.toml`, so rustup fetches the right version automatically.
 
+### Routing engines
+
+Synth routes through external engines (FastRoute by default, KiCadRoutingTools automatically for designs that require via-in-pad or declare escape intents, plus FreeRouting, Oxitrace, Trouting and pcb-router on request) and validates their copper independently. Whichever way you installed `synth` — prebuilt binary, `cargo install`, or from source — provision them once:
+
+```bash
+synth routers --setup   # downloads/clones/builds pinned engines into ~/.local/share/synth
+synth routers           # verify: every engine should report "available"
+```
+
+`--setup` is idempotent, needs no environment configured afterwards, and `--engine <name>` provisions a single engine. Inside a checkout, `scripts/setup-routing-engines.sh` does the same job and also mirrors engines into the checkout where its resolvers look first. A Java runtime on `PATH` is required for FreeRouting only.
+
+You do not have to run it first: the first routing command provisions a missing engine automatically (and says so in its log), whichever way `synth` was installed. Set `SYNTH_NO_AUTO_SETUP=1` to disable that — e.g. in CI images that provision engines deliberately, or offline sandboxes where a missing engine must fail fast with its unavailable report instead of a download attempt.
+
 ## Quick Start
 
 Validate the minimal example and export a KiCad project. The example designs come from a checkout, so clone the repository (or `cd` into it) first:

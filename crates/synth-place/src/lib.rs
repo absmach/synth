@@ -108,7 +108,7 @@ use std::collections::BTreeMap;
 use synth_diagnostics::{Diagnostic, DiagnosticBuilder, Location, Severity, Span};
 use synth_geometry::{Layer, Point, Rect, Rotation, mm_to_nm};
 
-use synth_ir::{Board, ComponentId, PinId};
+use synth_ir::{Board, BoardOutline, BoardOutlineShape, ComponentId, Length, PinId};
 use thiserror::Error;
 
 pub mod flow;
@@ -503,10 +503,11 @@ impl PlaceError {
                     format!("{refdes} is outside the declared outline"),
                 )
                 .message(format!(
-                    "The sidecar places `{refdes}` outside the declared \
-                     {width_mm:.1} × {height_mm:.1} mm outline. A declared \
-                     outline is authoritative: move the part inside it or \
-                     enlarge the outline."
+                    "The sidecar places `{refdes}` outside the declared {} \
+                     outline ({width_mm:.1} × {height_mm:.1} mm bounding box). \
+                     A declared outline is authoritative: move the part inside \
+                     it or enlarge the outline.",
+                    board.outline.as_ref().map_or("board", |o| o.shape.name())
                 ));
                 if let Some(span) = component_span(board, refdes) {
                     builder = builder.location(Location::from_span(file, span));
@@ -2217,6 +2218,49 @@ fn sidecar_courtyard_rect(
     rotated_courtyard_rect(placement, size)
 }
 
+/// The outline a sidecar placement is judged against: the sidecar's own
+/// `[[outline]]` polygon when it carries one (the exact-placement flow —
+/// the exporter draws that polygon, so the placer must judge against it,
+/// not against the rectangle it happens to sit in; this is what kept a
+/// 25 mm square canvas placing parts in the corners of a round board),
+/// else the shape the design declares.
+fn effective_outline(
+    board: &Board,
+    sidecar: Option<&synth_layout::sidecar::SidecarLayout>,
+) -> Option<(BoardOutline, i64, i64)> {
+    if let Some(points) = sidecar.filter(|s| s.outline.len() >= 3) {
+        let converted: Vec<(Length, Length)> = points
+            .outline
+            .iter()
+            .map(|p| (Length(mm_to_nm(p.x)), Length(mm_to_nm(p.y))))
+            .collect();
+        let min_x = converted.iter().map(|(x, _)| x.0).min().unwrap_or(0);
+        let min_y = converted.iter().map(|(_, y)| y.0).min().unwrap_or(0);
+        let max_x = converted.iter().map(|(x, _)| x.0).max().unwrap_or(0);
+        let max_y = converted.iter().map(|(_, y)| y.0).max().unwrap_or(0);
+        // Shift to a bbox origin: `rect_inside` judges in outline space, so
+        // callers translate board bounds by the returned offset.
+        let shifted = converted
+            .iter()
+            .map(|(x, y)| (Length(x.0 - min_x), Length(y.0 - min_y)))
+            .collect();
+        return Some((
+            BoardOutline {
+                width: Length(max_x - min_x),
+                height: Length(max_y - min_y),
+                reason: None,
+                shape: BoardOutlineShape::Polygon { points: shifted },
+                source_span: board.source_span,
+            },
+            min_x,
+            min_y,
+        ));
+    }
+    // A declared outline's frame is the board frame itself (its bounding
+    // box sits at the origin), so no translation is needed.
+    board.outline.clone().map(|outline| (outline, 0, 0))
+}
+
 /// A declared outline is a contract: a sidecar coordinate whose part does not
 /// fit inside it is reported, not silently slid inward by legalisation.
 ///
@@ -2227,12 +2271,20 @@ fn validate_sidecar_inside_outline(
     board: &Board,
     sidecar: &synth_layout::sidecar::SidecarLayout,
 ) -> Result<(), PlaceError> {
-    let Some(outline) = board.outline.as_ref() else {
+    // Only a DSL-declared outline (or a sidecar polygon beside one) is a
+    // contract placed parts are judged against. An imported board carries
+    // its exact outline in the sidecar with no DSL outline: its parts are
+    // the board's own, courtyards and all, and judging them against the
+    // exact Edge.Cuts with a courtyard inset would refuse real boards.
+    if board.outline.is_none() {
+        return Ok(());
+    }
+    let Some((outline, offset_x, offset_y)) = effective_outline(board, Some(sidecar)) else {
         return Ok(());
     };
     let board_rect = Rect::new(
-        Point::new(0, 0),
-        Point::new(outline.width.0, outline.height.0),
+        Point::new(offset_x, offset_y),
+        Point::new(offset_x + outline.width.0, offset_y + outline.height.0),
     );
     for component in &board.components {
         let Some(entry) = sidecar.components.get(&component.refdes) else {
@@ -2259,11 +2311,24 @@ fn validate_sidecar_inside_outline(
         let courtyard = sidecar_courtyard_rect(board, component, &placed);
         let bounds = component_edge_bounds(component, &placed, courtyard);
         let inset = courtyard_edge_inset_nm(component);
-        if bounds.min.x_nm < board_rect.min.x_nm + inset
-            || bounds.min.y_nm < board_rect.min.y_nm + inset
-            || bounds.max.x_nm > board_rect.max.x_nm - inset
-            || bounds.max.y_nm > board_rect.max.y_nm - inset
-        {
+        // A shaped outline judges by the shape, not its bounding box: a
+        // part in the corner of a round board's square is outside the
+        // board the fab will cut.
+        let outside = if outline.shape.is_rect() {
+            bounds.min.x_nm < board_rect.min.x_nm + inset
+                || bounds.min.y_nm < board_rect.min.y_nm + inset
+                || bounds.max.x_nm > board_rect.max.x_nm - inset
+                || bounds.max.y_nm > board_rect.max.y_nm - inset
+        } else {
+            !outline.rect_inside(
+                bounds.min.x_nm - offset_x,
+                bounds.min.y_nm - offset_y,
+                bounds.max.x_nm - offset_x,
+                bounds.max.y_nm - offset_y,
+                inset,
+            )
+        };
+        if outside {
             return Err(PlaceError::OutsideOutline {
                 refdes: component.refdes.clone(),
                 width_mm: outline.width.to_mm(),
@@ -2298,6 +2363,20 @@ fn sidecar_position_is_legal(
         || edge_bounds.max.y_nm > placement.board_outline.max.y_nm - edge_inset_nm
     {
         return false;
+    }
+    // The bounding-box check above passes a round board's corners; the
+    // shape does not.
+    if let Some(outline) = board.outline.as_ref().filter(|o| !o.shape.is_rect()) {
+        let origin = placement.board_outline.min;
+        if !outline.rect_inside(
+            edge_bounds.min.x_nm - origin.x_nm,
+            edge_bounds.min.y_nm - origin.y_nm,
+            edge_bounds.max.x_nm - origin.x_nm,
+            edge_bounds.max.y_nm - origin.y_nm,
+            edge_inset_nm,
+        ) {
+            return false;
+        }
     }
     placement.components.iter().all(|other| {
         if other.id == candidate.id {
@@ -11929,8 +12008,34 @@ fn legalize_continuous(
             break;
         }
     }
-    if legalizer_overlaps(&placement, &sizes).is_some() {
-        greedy_legalize(&mut placement, &sizes, frozen, usable);
+    // A shaped outline: the clamp above only knows the bounding box, so a
+    // free part can sit legally-in-the-square yet outside the disc. The
+    // greedy pass (shape-aware candidate test) is also the repair.
+    let shape_outline = board
+        .outline
+        .as_ref()
+        .filter(|outline| !outline.shape.is_rect());
+    let outside_shape = shape_outline.is_some_and(|outline| {
+        let origin = placement.board_outline.min;
+        placement
+            .components
+            .iter()
+            .enumerate()
+            .any(|(index, placed)| {
+                !frozen[index] && {
+                    let rect = rotated_courtyard_rect(placed, sizes[index]);
+                    !outline.rect_inside(
+                        rect.min.x_nm - origin.x_nm,
+                        rect.min.y_nm - origin.y_nm,
+                        rect.max.x_nm - origin.x_nm,
+                        rect.max.y_nm - origin.y_nm,
+                        0,
+                    )
+                }
+            })
+    });
+    if legalizer_overlaps(&placement, &sizes).is_some() || outside_shape {
+        greedy_legalize(&mut placement, &sizes, frozen, usable, shape_outline);
     }
     if let Some((first, _)) = legalizer_overlaps(&placement, &sizes) {
         let refdes = board
@@ -12090,7 +12195,13 @@ fn clamp_free(placement: &mut Placement, sizes: &[(f64, f64)], frozen: &[bool], 
 }
 
 /// Place the remaining free parts one at a time at the nearest legal slot.
-fn greedy_legalize(placement: &mut Placement, sizes: &[(f64, f64)], frozen: &[bool], usable: Rect) {
+fn greedy_legalize(
+    placement: &mut Placement,
+    sizes: &[(f64, f64)],
+    frozen: &[bool],
+    usable: Rect,
+    shape_outline: Option<&BoardOutline>,
+) {
     let mut placed = frozen.to_vec();
     let mut free: Vec<usize> = (0..placement.components.len())
         .filter(|&index| !frozen[index])
@@ -12103,11 +12214,21 @@ fn greedy_legalize(placement: &mut Placement, sizes: &[(f64, f64)], frozen: &[bo
     });
     for index in free {
         let current = placement.components[index].center;
-        if candidate_is_legal(placement, index, &placed, sizes, usable, current) {
+        if candidate_is_legal(
+            placement,
+            index,
+            &placed,
+            sizes,
+            usable,
+            current,
+            shape_outline,
+        ) {
             placed[index] = true;
             continue;
         }
-        if let Some(center) = nearest_legal_center(placement, index, &placed, sizes, usable) {
+        if let Some(center) =
+            nearest_legal_center(placement, index, &placed, sizes, usable, shape_outline)
+        {
             placement.components[index].center = center;
         }
         placed[index] = true;
@@ -12120,6 +12241,7 @@ fn nearest_legal_center(
     placed: &[bool],
     sizes: &[(f64, f64)],
     usable: Rect,
+    shape_outline: Option<&BoardOutline>,
 ) -> Option<Point> {
     const MAX_STEPS: i64 = 80;
     let step_nm = mm_to_nm(0.5);
@@ -12133,7 +12255,16 @@ fn nearest_legal_center(
     offsets.sort_by_key(|(dx, dy)| (dx * dx + dy * dy, *dx, *dy));
     offsets.into_iter().find_map(|(dx, dy)| {
         let center = Point::new(base.x_nm + dx * step_nm, base.y_nm + dy * step_nm);
-        candidate_is_legal(placement, index, placed, sizes, usable, center).then_some(center)
+        candidate_is_legal(
+            placement,
+            index,
+            placed,
+            sizes,
+            usable,
+            center,
+            shape_outline,
+        )
+        .then_some(center)
     })
 }
 
@@ -12144,6 +12275,7 @@ fn candidate_is_legal(
     sizes: &[(f64, f64)],
     usable: Rect,
     center: Point,
+    shape_outline: Option<&BoardOutline>,
 ) -> bool {
     let candidate = ComponentPlacement {
         center,
@@ -12156,6 +12288,21 @@ fn candidate_is_legal(
         || rect.max.y_nm > usable.max.y_nm
     {
         return false;
+    }
+    // A shaped board's bounding box is not the board: on a disc the
+    // corners of the square are air, and a part legalised into one would
+    // be cut away with the waste.
+    if let Some(outline) = shape_outline {
+        let origin = placement.board_outline.min;
+        if !outline.rect_inside(
+            rect.min.x_nm - origin.x_nm,
+            rect.min.y_nm - origin.y_nm,
+            rect.max.x_nm - origin.x_nm,
+            rect.max.y_nm - origin.y_nm,
+            0,
+        ) {
+            return false;
+        }
     }
     placement
         .components
@@ -13171,6 +13318,75 @@ mod tests {
             "the mirrored bottom courtyard crosses the top edge"
         );
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// A round board's corners are air: a sidecar part in the corner of the
+    /// bounding square is outside the declared circle even though it fits
+    /// the square, and the same part at the centre fits.
+    #[test]
+    fn the_sidecar_outline_check_judges_a_circle_by_the_circle() {
+        let board = board_from_source(
+            r#"board "watch" {
+                layers 2
+                outline circle 25mm reason "fits the watch case"
+                component R1: resistor "r_generic_0603"
+            }"#,
+            "round_outline.synth",
+        );
+        let dir = std::env::temp_dir().join(format!("synth-round-outline-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let check = |xy: &str| {
+            let path = dir.join("round.toml");
+            std::fs::write(&path, format!("[components.R1]\nx = {xy}\nrotation = 0\n"))
+                .expect("write sidecar");
+            let sidecar = synth_layout::sidecar::SidecarLayout::load_from_file(&path)
+                .expect("sidecar")
+                .expect("present");
+            validate_sidecar_inside_outline(&board, &sidecar)
+        };
+        assert!(
+            matches!(
+                check("0.5\ny = 0.5"),
+                Err(PlaceError::OutsideOutline { .. })
+            ),
+            "the bounding square's corner is outside the disc"
+        );
+        assert!(check("12.5\ny = 12.5").is_ok(), "the centre fits");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Automatic placement on a disc keeps every part inside the disc, not
+    /// merely inside its bounding square.
+    #[test]
+    fn auto_placement_stays_inside_a_declared_circle() {
+        let board = board_from_source(
+            r#"board "watch" {
+                layers 4
+                outline circle 30mm reason "fits the watch case"
+                component R1: resistor "r_generic_0603"
+                component R2: resistor "r_generic_0603"
+                component C1: capacitor "c_generic_0603"
+                component C2: capacitor "c_generic_0603"
+                component C3: capacitor "c_generic_0603"
+                component C4: capacitor "c_generic_0603"
+            }"#,
+            "round_auto.synth",
+        );
+        let placement = place(&board).expect("place");
+        for placed in &placement.components {
+            let (x_mm, y_mm) = (
+                synth_geometry::nm_to_mm(placed.center.x_nm),
+                synth_geometry::nm_to_mm(placed.center.y_nm),
+            );
+            let dist = ((x_mm - 15.0).powi(2) + (y_mm - 15.0).powi(2)).sqrt();
+            let refdes = board
+                .component(placed.id)
+                .map_or("?", |c| c.refdes.as_str());
+            assert!(
+                dist < 15.0,
+                "{refdes} centre at ({x_mm}, {y_mm}) is {dist:.2} mm from the disc centre"
+            );
+        }
     }
 
     #[test]

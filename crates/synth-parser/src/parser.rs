@@ -18,9 +18,9 @@ use synth_ast::{
     DiffPairAttr, DiffPairStmt, EndpointAst, EscapeAst, GroundCrossingAst, GroundDomainStmt,
     GroupAttr, GroupStmt, ImportAst, InterfaceDeclStmt, KeepoutAttr, KeepoutStmt, LabelsStmt,
     LayersStmt, LegendsStmt, ManufacturerStmt, ModuleDeclStmt, NetDeclAst, NetclassAttr,
-    NetclassStmt, NoConnectStmt, NotesDeclAst, OutlineStmt, ParamDeclAst, PlacementHintAst,
-    PlacementHintAttr, PlacementStmt, PortBindingAst, PortDeclAst, PowerDeclAst, ProgramAst,
-    RequirementAst, RequirementsStmt, RequiresStmt, RevisionStmt, SchematicOverflowAst,
+    NetclassStmt, NoConnectStmt, NotesDeclAst, OutlineKindAst, OutlineStmt, ParamDeclAst,
+    PlacementHintAst, PlacementHintAttr, PlacementStmt, PortBindingAst, PortDeclAst, PowerDeclAst,
+    ProgramAst, RequirementAst, RequirementsStmt, RequiresStmt, RevisionStmt, SchematicOverflowAst,
     SchematicPaperAst, SchematicStmt, SheetStmt, StackupLayerAst, StackupStmt, StatementAst,
     UseStmt, ValueWithUnit, VariantDeclStmt, WaiveStmt,
 };
@@ -453,26 +453,103 @@ impl Parser {
     }
 
     /// `outline <width> x <height> [reason "<text>"]` — a fixed board
-    /// rectangle whose bottom-left corner is the board origin.
+    /// rectangle whose bottom-left corner is the board origin — and its
+    /// shaped forms: `outline circle <diameter>`, `outline rounded_rect
+    /// <width> x <height> radius <r>`, and `outline polygon (<x>, <y>) …`.
+    /// A non-rectangular board used to be expressible only as a polygon
+    /// hand-written into the placement sidecar, which the placer never
+    /// saw; all three forms are statements of the source instead.
+    #[allow(clippy::too_many_lines)] // one arm per outline shape
     fn parse_outline(&mut self) -> Option<OutlineStmt> {
         let start = self.peek().span.byte_start;
         self.bump(); // consume `outline`
-        let width = self.expect_value()?;
-        let width = self.outline_dimension(width, "width")?;
-        if !matches!(self.peek_kind(), TokenKind::Ident(name) if name == "x") {
-            self.emit(
-                self.peek().span,
-                "E-SYNTH-PARSE-041",
-                "expected `x` between the outline width and height",
-                "`x`, e.g. `outline 60mm x 30mm`",
-                self.describe_current(),
-                None,
-            );
-            return None;
-        }
-        self.bump();
-        let height = self.expect_value()?;
-        let height = self.outline_dimension(height, "height")?;
+        let shape_word = match self.peek_kind() {
+            TokenKind::Ident(name) => Some(name.clone()),
+            _ => None,
+        };
+        let kind = match shape_word.as_deref() {
+            Some("circle" | "round") => {
+                self.bump();
+                let diameter = self.expect_value()?;
+                let diameter = self.outline_dimension(diameter, "diameter")?;
+                OutlineKindAst::Circle { diameter }
+            }
+            Some("rounded_rect" | "rounded") => {
+                self.bump();
+                let (width, height) = self.parse_outline_pair()?;
+                if !matches!(self.peek_kind(), TokenKind::KwRadius)
+                    && !matches!(self.peek_kind(), TokenKind::Ident(name) if name == "radius")
+                {
+                    self.emit(
+                        self.peek().span,
+                        "E-SYNTH-PARSE-052",
+                        "expected `radius` after a rounded_rect outline",
+                        "`radius <r>`, e.g. `outline rounded_rect 60mm x 30mm radius 3mm`",
+                        self.describe_current(),
+                        None,
+                    );
+                    return None;
+                }
+                self.bump();
+                let radius = self.expect_value()?;
+                let radius = self.outline_dimension(radius, "corner radius")?;
+                OutlineKindAst::RoundedRect {
+                    width,
+                    height,
+                    radius,
+                }
+            }
+            Some("polygon") => {
+                self.bump();
+                let mut points = Vec::new();
+                while matches!(self.peek_kind(), TokenKind::LParen) {
+                    self.bump();
+                    let x = self.expect_value()?;
+                    if !matches!(self.peek_kind(), TokenKind::Comma) {
+                        self.emit(
+                            self.peek().span,
+                            "E-SYNTH-PARSE-053",
+                            "expected `,` between a polygon vertex's coordinates",
+                            "`(<x>, <y>)`, e.g. `(40mm, 20mm)`",
+                            self.describe_current(),
+                            None,
+                        );
+                        return None;
+                    }
+                    self.bump();
+                    let y = self.expect_value()?;
+                    if !matches!(self.peek_kind(), TokenKind::RParen) {
+                        self.emit(
+                            self.peek().span,
+                            "E-SYNTH-PARSE-054",
+                            "expected `)` after a polygon vertex",
+                            "`(<x>, <y>)`, e.g. `(40mm, 20mm)`",
+                            self.describe_current(),
+                            None,
+                        );
+                        return None;
+                    }
+                    self.bump();
+                    points.push((x, y));
+                }
+                if points.len() < 3 {
+                    self.emit(
+                        self.peek().span,
+                        "E-SYNTH-PARSE-055",
+                        "a polygon outline needs at least three vertices",
+                        "`outline polygon (0mm, 0mm) (40mm, 0mm) (40mm, 20mm)`",
+                        format!("{} vertex(es)", points.len()),
+                        None,
+                    );
+                    return None;
+                }
+                OutlineKindAst::Polygon { points }
+            }
+            _ => {
+                let (width, height) = self.parse_outline_pair()?;
+                OutlineKindAst::Rect { width, height }
+            }
+        };
         let mut reason = None;
         if matches!(self.peek_kind(), TokenKind::Ident(name) if name == "reason") {
             self.bump();
@@ -503,11 +580,32 @@ impl Parser {
         }
         let end = self.last_offset();
         Some(OutlineStmt {
-            width,
-            height,
+            kind,
             reason,
             span: Span::new(start, end),
         })
+    }
+
+    /// `<width> x <height>` — the dimension pair a rectangle or rounded
+    /// rectangle outline is written with.
+    fn parse_outline_pair(&mut self) -> Option<(ValueWithUnit, ValueWithUnit)> {
+        let width = self.expect_value()?;
+        let width = self.outline_dimension(width, "width")?;
+        if !matches!(self.peek_kind(), TokenKind::Ident(name) if name == "x") {
+            self.emit(
+                self.peek().span,
+                "E-SYNTH-PARSE-041",
+                "expected `x` between the outline width and height",
+                "`x`, e.g. `outline 60mm x 30mm`",
+                self.describe_current(),
+                None,
+            );
+            return None;
+        }
+        self.bump();
+        let height = self.expect_value()?;
+        let height = self.outline_dimension(height, "height")?;
+        Some((width, height))
     }
 
     /// Reject a non-positive outline dimension where it was written; the
@@ -4187,9 +4285,12 @@ mod tests {
         let StatementAst::Outline(outline) = &ast.board.statements[0] else {
             panic!("expected an outline statement")
         };
-        assert_eq!(outline.width.literal, "60");
-        assert_eq!(outline.width.unit, synth_ast::Unit::Mm);
-        assert_eq!(outline.height.literal, "30");
+        let synth_ast::OutlineKindAst::Rect { width, height } = &outline.kind else {
+            panic!("a bare dimension pair is a rectangle outline");
+        };
+        assert_eq!(width.literal, "60");
+        assert_eq!(width.unit, synth_ast::Unit::Mm);
+        assert_eq!(height.literal, "30");
     }
 
     #[test]

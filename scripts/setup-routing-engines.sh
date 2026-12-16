@@ -72,6 +72,12 @@ PCB_ROUTER_BIN="${PCB_ROUTER_VENV_DIR}/bin/pcb-router"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 JAR_DIR="${REPO_ROOT}/tools/freerouting"
 JAR_PATH="${JAR_DIR}/freerouting-${FREEROUTING_VERSION}.jar"
+# `resolve_jar` in crates/synth-router/src/freerouting.rs also searches
+# $XDG_DATA_HOME/synth/freerouting (tool_roots' last entry), so a copy
+# there makes FreeRouting work from any worktree or a copied binary with
+# no environment configured. Keep the two in step.
+FREEROUTING_DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/synth/freerouting"
+FREEROUTING_DATA_JAR="${FREEROUTING_DATA_DIR}/freerouting-${FREEROUTING_VERSION}.jar"
 
 DO_FREEROUTING=1
 DO_KRT=1
@@ -113,14 +119,36 @@ is_zip() {
   [ -f "$1" ] && [ "$(head -c 2 "$1" 2>/dev/null)" = "PK" ]
 }
 
+# Mirror the checkout JAR into the conventional data directory (and the
+# reverse), so Synth finds it with no SYNTH_FREEROUTING_JAR set, from any
+# worktree. Best-effort: a read-only home must not fail the install.
+ensure_conventional_jar() {
+  local src="$1" dst="$2"
+  [ -f "${src}" ] || return 0
+  if [ "${src}" != "${dst}" ] && ! cmp -s "${src}" "${dst}" 2>/dev/null; then
+    mkdir -p "$(dirname "${dst}")" 2>/dev/null || return 0
+    if cp "${src}" "${dst}" 2>/dev/null; then
+      info "mirrored to the conventional location: ${dst}"
+    else
+      warn "could not mirror the JAR to ${dst} (Synth will still find ${src})"
+    fi
+  fi
+}
+
 install_freerouting() {
   say "FreeRouting ${FREEROUTING_VERSION}"
   if is_zip "${JAR_PATH}"; then
     info "already installed: ${JAR_PATH}"
+    ensure_conventional_jar "${JAR_PATH}" "${FREEROUTING_DATA_JAR}"
+    return 0
+  fi
+  if is_zip "${FREEROUTING_DATA_JAR}"; then
+    info "already installed: ${FREEROUTING_DATA_JAR}"
+    ensure_conventional_jar "${FREEROUTING_DATA_JAR}" "${JAR_PATH}"
     return 0
   fi
   if [ "${CHECK_ONLY}" = 1 ]; then
-    warn "not installed: ${JAR_PATH}"
+    warn "not installed: looked for ${JAR_PATH} and ${FREEROUTING_DATA_JAR}"
     return 0
   fi
   mkdir -p "${JAR_DIR}"
@@ -136,6 +164,7 @@ install_freerouting() {
   is_zip "${tmp}" || die "downloaded file is not a JAR (bad URL or truncated download?)"
   mv "${tmp}" "${JAR_PATH}"
   info "installed ${JAR_PATH}"
+  ensure_conventional_jar "${JAR_PATH}" "${FREEROUTING_DATA_JAR}"
   if ! command -v java >/dev/null 2>&1; then
     warn "no java on PATH; FreeRouting needs a Java runtime (25+)"
   fi
@@ -511,6 +540,54 @@ install_pcb_router() {
   info "version:  $("${PCB_ROUTER_BIN}" --version 2>/dev/null)"
 }
 
+# ── Synth's own router helpers ───────────────────────────────────────────────
+#
+# `repo_tool` in synth-router searches SYNTH_TOOLS_DIR, the checkout's
+# tools/ and finally $XDG_DATA_HOME/synth — in that order — for the KRT and
+# FreeRouting adapter scripts. Mirroring them (and their sibling modules:
+# freeroute_autoroute.py imports import_freerouting_ses_text and shells out
+# to freeroute_postprocess.py beside itself) into the conventional
+# directory is what
+# lets a copied `synth` binary run routing outside any checkout: without
+# it, KRT reports unavailable from a copied binary even with its checkout
+# installed. A checkout's own tools/ still wins when present, so a stale
+# mirror never shadows the tree the binary was built from.
+
+SYNTH_HELPER_SCRIPTS="kicad_routing_tools_route.py freeroute_autoroute.py freeroute_postprocess.py import_freerouting_ses_text.py"
+SYNTH_HELPER_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/synth"
+
+install_synth_helpers() {
+  say "Synth router helpers"
+  local missing="" script
+  for script in ${SYNTH_HELPER_SCRIPTS}; do
+    if [ ! -f "${SYNTH_HELPER_DIR}/${script}" ]; then
+      missing="${missing} ${script}"
+    fi
+  done
+  if [ "${CHECK_ONLY}" = 1 ]; then
+    if [ -n "${missing}" ]; then
+      warn "helpers not mirrored to ${SYNTH_HELPER_DIR}:${missing}"
+    else
+      info "helpers mirrored in ${SYNTH_HELPER_DIR}"
+    fi
+    return 0
+  fi
+  mkdir -p "${SYNTH_HELPER_DIR}" || die "could not create ${SYNTH_HELPER_DIR}"
+  local copied=0
+  for script in ${SYNTH_HELPER_SCRIPTS}; do
+    if ! cmp -s "${REPO_ROOT}/tools/${script}" "${SYNTH_HELPER_DIR}/${script}" 2>/dev/null; then
+      cp "${REPO_ROOT}/tools/${script}" "${SYNTH_HELPER_DIR}/${script}" \
+        || die "could not mirror ${script} to ${SYNTH_HELPER_DIR}"
+      copied=$((copied + 1))
+    fi
+  done
+  if [ "${copied}" = 0 ]; then
+    info "helpers already mirrored in ${SYNTH_HELPER_DIR}"
+  else
+    info "mirrored ${copied} helper(s) to ${SYNTH_HELPER_DIR}"
+  fi
+}
+
 # ── Report ───────────────────────────────────────────────────────────────────
 
 report() {
@@ -579,4 +656,5 @@ if [ "${DO_PCB_ROUTER}" = 1 ]; then
 else
   say "(skipping pcb-router)"
 fi
+install_synth_helpers || true
 report

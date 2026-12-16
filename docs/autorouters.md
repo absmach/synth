@@ -24,13 +24,25 @@ Install everything with `scripts/setup-routing-engines.sh` (see
 `scripts/README.md`), or point Synth at engines you already have with the
 flags and environment variables listed below.
 
+**Selection when no router is named.** FastRoute is the default. Two
+design features select KiCadRoutingTools automatically instead, because
+it is the only engine that honours them end to end: a declared
+`requires via_in_pad`, and any component `escape { … }` intent. An
+explicit `--router` / `router` argument always wins over the
+recommendation. `synth_build` (MCP) tries the recommended engine first
+and then falls back across the installed engines and the layer ladder,
+reporting every attempt; `synth route`/`synth export-kicad`/`synth drc`
+and the MCP `synth_route`/`synth_export` tools run the single selected
+engine. The first routing command on a fresh install provisions a
+missing engine automatically (`SYNTH_NO_AUTO_SETUP=1` disables that).
+
 ## The engines
 
 | Engine | `--router` | Pinned version | Licence | Runtime | Contract |
 |---|---|---|---|---|---|
-| [KiCadRoutingTools](https://github.com/drandyhaas/KiCadRoutingTools) (default) | `kicad-routing-tools` | v0.24.5 | MIT | Python + compiled Rust core, KiCad `pcbnew` | reads/writes `.kicad_pcb` via its helper chain |
+| [KiCadRoutingTools](https://github.com/drandyhaas/KiCadRoutingTools) | `kicad-routing-tools` | v0.24.5 | MIT | Python + compiled Rust core, KiCad `pcbnew` | reads/writes `.kicad_pcb` via its helper chain |
 | [FreeRouting](https://github.com/freerouting/freerouting) | `freerouting` | 2.6.0 | GPL-3.0 | JVM (Java 25 recommended) | Specctra DSN → SES |
-| [FastRoute](https://github.com/parisxmas/fastroute) | `fastroute` | 0.1.16 | GPL-3.0 | native binary | Specctra DSN → SES |
+| [FastRoute](https://github.com/parisxmas/fastroute) (default) | `fastroute` | 0.1.16 | GPL-3.0 | native binary | Specctra DSN → SES |
 | [Oxitrace](https://github.com/pleahmacaka/oxitrace) | `oxitrace` | commit `852b64c` (no releases yet) | GPL-3.0-only | native binary (`oxt`) | Specctra DSN → SES |
 | [Trouting](https://github.com/TommyHolt/trouting) | `trouting` | v0.4.9 | MIT | Python, KiCad `pcbnew` | reads/writes `.kicad_pcb` directly |
 | [pcb-router](https://github.com/embeddedci-com/pcb-router) | `pcb-router` | v0.1.0a1 (pre-release) | Apache-2.0 | Python (numba kernels), KiCad `pcbnew` | reads/writes `.kicad_pcb` via its `route.json` config |
@@ -53,12 +65,14 @@ pcb-router) are driven the same way, from external checkouts or venvs, for
 the same reproducibility reasons — the pinned version is part of the run
 record either way.
 
-### KiCadRoutingTools (default)
+### KiCadRoutingTools
 
 A Python/Rust A* router with rip-up/reroute, plane handling, BGA/QFN escape
 fanout and a fabrication-floor escalation policy. It is the only engine that
-honours Synth's escape requests and via-in-pad policy end to end, which is why
-it is the default. Netclass **layer pins** (`netclass { layers … }`) it shares
+honours Synth's escape requests and via-in-pad policy end to end, which is
+why a design that declares either (`requires via_in_pad`, an `escape { … }`
+block) selects it automatically when no `--router` is named — see the
+selection rules below. Netclass **layer pins** (`netclass { layers … }`) it shares
 with the Specctra engines.
 Its own knobs (`--krt-escalation`, `--krt-fab-tier`, `--krt-via-cost`,
 `--krt-fast`, …) stay in `KiCadRoutingToolsOptions` and never leak into
@@ -78,9 +92,11 @@ carries separately (the copper-to-edge floor is forwarded explicitly since
 total time, because boards that used to stop early now run on until they
 are clean.
 
-### FastRoute
+### FastRoute (default)
 
-A Rust port of the FreeRouting 2.4.x line with bug fixes, differential-pair
+The default engine for an ordinary board: one managed binary, no checkout
+or Python environment to provision, and the engine Synth's placement
+routing already preferred. A Rust port of the FreeRouting 2.4.x line with bug fixes, differential-pair
 and length-matching support, a Java-free binary, and opt-in enhancements
 that `--parity` can switch off to reproduce FreeRouting bit for bit. Same
 DSN→SES path as FreeRouting, so results are directly comparable;

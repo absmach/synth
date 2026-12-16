@@ -17,20 +17,23 @@ expression: ast
       },
       {
         "stmt": "outline",
-        "width": {
-          "literal": "180",
-          "unit": "mm",
-          "span": {
-            "byte_start": 540,
-            "byte_end": 545
-          }
-        },
-        "height": {
-          "literal": "120",
-          "unit": "mm",
-          "span": {
-            "byte_start": 548,
-            "byte_end": 553
+        "kind": {
+          "kind": "rect",
+          "width": {
+            "literal": "180",
+            "unit": "mm",
+            "span": {
+              "byte_start": 540,
+              "byte_end": 545
+            }
+          },
+          "height": {
+            "literal": "120",
+            "unit": "mm",
+            "span": {
+              "byte_start": 548,
+              "byte_end": 553
+            }
           }
         },
         "span": {

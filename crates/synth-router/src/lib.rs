@@ -64,6 +64,7 @@ pub mod quality;
 pub mod readback;
 pub mod result;
 pub mod search_budget;
+pub mod setup;
 pub mod tools;
 pub mod trouting;
 pub mod validate;
@@ -335,6 +336,7 @@ fn retry_has_budget(
         && remaining >= previous_attempt_duration
 }
 
+#[allow(clippy::too_many_lines)] // guard, trivial-route exit, capability, dispatch
 fn route_once(request: &RouteRequest) -> RouteReport {
     // The internal router is not driven through the request-only contract:
     // it needs the compiled board, which only the compiling surface has. A
@@ -423,7 +425,35 @@ fn route_once(request: &RouteRequest) -> RouteReport {
         return report;
     }
 
-    let capability = capability::discover(request);
+    let mut capability = capability::discover(request);
+    if capability.failure().is_some() {
+        // First routing use on a fresh install: provision the missing
+        // engine into the conventional directory, then look again. This
+        // is the single choke point every surface (CLI route, MCP
+        // synth_route/synth_export/synth_build) passes through, which is
+        // what makes "install synth, run a routing command" work with no
+        // separate setup step on any install channel. Explicitly
+        // configured missing paths and SYNTH_NO_AUTO_SETUP are respected
+        // inside `ensure_engine`; a still-unavailable engine falls
+        // through to the same structured report as before.
+        let provisioning = setup::ensure_engine(&request.tools, request.engine);
+        if provisioning
+            .steps
+            .iter()
+            .any(|s| s.status == "installed" || s.status == "failed")
+        {
+            info!(
+                "provisioned missing router {}: {:?}",
+                request.engine,
+                provisioning
+                    .steps
+                    .iter()
+                    .map(|s| format!("{}={}", s.step, s.status))
+                    .collect::<Vec<_>>()
+            );
+            capability = capability::discover(request);
+        }
+    }
     if let Some(failure) = capability.failure() {
         let mut report = RouteReport::unavailable(request, &Some(capability.clone()), failure);
         report.escape = escape::analyse_baseline(request);
@@ -1226,11 +1256,64 @@ pub(crate) fn write_json<T: serde::Serialize>(path: &Path, value: &T) -> std::io
 /// Returns `None` rather than erroring when the tool is absent so that a
 /// binary with no helper reports "unavailable", which is actionable,
 /// instead of an opaque I/O failure.
+/// Synth's own router adapter scripts, embedded so a `synth` installed
+/// without a checkout (prebuilt binary, `cargo install`) still routes:
+/// the checkout's `tools/` copy wins when present, and these are the
+/// fallback the setup script mirrors into the conventional directory.
+/// The set is closed under sibling references — `freeroute_autoroute.py`
+/// imports `import_freerouting_ses_text` and shells out to
+/// `freeroute_postprocess.py` beside itself.
+pub const EMBEDDED_HELPERS: &[(&str, &str)] = &[
+    (
+        "kicad_routing_tools_route.py",
+        include_str!("../../../tools/kicad_routing_tools_route.py"),
+    ),
+    (
+        "freeroute_autoroute.py",
+        include_str!("../../../tools/freeroute_autoroute.py"),
+    ),
+    (
+        "freeroute_postprocess.py",
+        include_str!("../../../tools/freeroute_postprocess.py"),
+    ),
+    (
+        "import_freerouting_ses_text.py",
+        include_str!("../../../tools/import_freerouting_ses_text.py"),
+    ),
+];
+
+/// The embedded copy of a helper script, when this build carries one.
+#[must_use]
+pub fn embedded_helper(name: &str) -> Option<&'static str> {
+    EMBEDDED_HELPERS
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, source)| *source)
+}
+
+/// Write the embedded helper `name` into the conventional install
+/// directory (`<data_dir>/synth/<name>`) if it is missing or differs, and
+/// return its path. A checkout's own copy always wins over this mirror
+/// (see `repo_tool`), so a stale mirror cannot shadow the tree the
+/// binary was built from; it only serves installs that have no tree.
+pub fn materialize_helper(tools: &crate::tools::ToolPaths, name: &str) -> Option<PathBuf> {
+    let source = embedded_helper(name)?;
+    let dir = tools.data_dir.as_ref()?.join("synth");
+    let path = dir.join(name);
+    if std::fs::read_to_string(&path).is_ok_and(|existing| existing == source) {
+        return Some(path);
+    }
+    std::fs::create_dir_all(&dir).ok()?;
+    std::fs::write(&path, source).ok()?;
+    Some(path)
+}
+
 pub(crate) fn repo_tool(tools: &crate::tools::ToolPaths, name: &str) -> Option<PathBuf> {
-    freerouting::tool_roots(tools)
+    let found = freerouting::tool_roots(tools)
         .into_iter()
         .map(|root| root.join(name))
-        .find(|candidate| candidate.is_file())
+        .find(|candidate| candidate.is_file());
+    found.or_else(|| materialize_helper(tools, name))
 }
 
 /// Resolve a file relative to the repository, preferring the first candidate
