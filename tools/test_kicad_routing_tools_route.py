@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Run: python3 tools/test_kicad_routing_tools_route.py
 
-The adapter routes at a high via cost first and retries a named set of open
-nets on the partial board before using its default-cost fallback. A controlled
-stub stands in for KiCadRoutingTools: it logs each invocation and answers with
-the next summary from a script.
+The adapter routes at a high via cost first, then gives named open nets one
+bounded retry on the partial board. A controlled stub stands in for
+KiCadRoutingTools: it logs each invocation and answers with the next summary
+from a script.
 """
 
 import json
@@ -134,7 +134,7 @@ def run_perimeter(plan=None, summaries=None, extra=()):
         return done.returncode, Path(routed).name, log.read_text().splitlines() if log.exists() else []
 
 
-FAILED = {"summary": {"successful": 1, "failed": 1}}
+FAILED = {"summary": {"successful": 1, "failed": 1, "failed_single": ["N1"]}}
 
 
 class PerimeterTest(unittest.TestCase):
@@ -159,7 +159,7 @@ class PerimeterTest(unittest.TestCase):
         code, routed, calls = run_perimeter({"exit": 1}, summaries=[FAILED])
         self.assertNotEqual(code, 0)
         self.assertEqual(len(calls), 1)
-        self.assertEqual(routed, "in.kicad_pcb")
+        self.assertEqual(routed, "out.kicad_pcb", "keep the first partial route for diagnosis")
 
 
 # The defect this class reproduces: a package mistaken for a grid array (a
@@ -540,31 +540,31 @@ class RetryTest(unittest.TestCase):
         self.assertEqual(costs, ["1000", "default"])
         self.assertIn("--nets N1 N2", calls[1])
 
-    def test_a_count_only_failure_retries_at_the_default_cost(self):
+    def test_a_count_only_failure_is_returned_without_a_full_board_retry(self):
         code, costs = run_adapter([{"successful": 0, "failed": 1}, CLEAN])
-        self.assertEqual(costs, ["1000", "default"])
-        self.assertEqual(code, 0)
+        self.assertEqual(costs, ["1000"])
+        self.assertNotEqual(code, 0)
 
     def test_a_count_only_failure_that_persists_is_rejected(self):
         code, costs = run_adapter([{"successful": 0, "failed": 1}])
-        self.assertEqual(costs, ["1000", "default"])
+        self.assertEqual(costs, ["1000"])
         self.assertNotEqual(code, 0)
 
     def test_a_failed_high_cost_attempt_retries_and_the_retry_is_judged(self):
         code, costs = run_adapter([{"summary": CLEAN, "exit": 1}, CLEAN])
-        self.assertEqual(costs, ["1000", "default"])
-        self.assertEqual(code, 0)
+        self.assertEqual(costs, ["1000"])
+        self.assertNotEqual(code, 0)
 
     def test_a_retry_without_a_fresh_summary_is_not_judged_on_the_first_one(self):
         code, costs = run_adapter(
             [{"summary": {"successful": 0, "failed": 1}}, {"summary": None}]
         )
-        self.assertEqual(costs, ["1000", "default"])
+        self.assertEqual(costs, ["1000"])
         self.assertNotEqual(code, 0)
 
     def test_a_retry_that_follows_a_failed_attempt_needs_its_own_summary(self):
         code, costs = run_adapter([{"summary": CLEAN, "exit": 1}, {"summary": None}])
-        self.assertEqual(costs, ["1000", "default"])
+        self.assertEqual(costs, ["1000"])
         self.assertNotEqual(code, 0)
 
     def test_a_retry_without_a_fresh_board_is_not_judged_on_the_first_one(self):
@@ -574,8 +574,22 @@ class RetryTest(unittest.TestCase):
                 {"summary": CLEAN, "board": False},
             ]
         )
+        self.assertEqual(costs, ["1000"])
+        self.assertNotEqual(code, 0)
+
+    def test_a_failed_targeted_retry_keeps_the_first_partial_report(self):
+        stats = []
+        code, costs = run_adapter(
+            [
+                {"successful": 1, "failed": 1, "open_single": ["N1"]},
+                {"successful": 1, "failed": 1, "open_single": ["N1"]},
+            ],
+            stats_out=stats,
+        )
         self.assertEqual(costs, ["1000", "default"])
         self.assertNotEqual(code, 0)
+        self.assertEqual(stats[0]["open_single"], ["N1"])
+        self.assertEqual(stats[0]["retry_result"], "failed_with_exit_0")
 
 
 FANOUT_STUB = """\
@@ -1221,13 +1235,14 @@ class FastModeTest(unittest.TestCase):
         self.assertEqual(routed, "in.kicad_pcb")
         self.assertEqual(calls, [], "no second pass after the failed route")
 
-    def test_a_shipping_route_is_unchanged(self):
+    def test_a_named_shipping_failure_is_retried_without_rerouting_other_nets(self):
         calls = []
         code, costs = run_adapter([FAILED, CLEAN], calls_out=calls)
         self.assertEqual(code, 0)
-        self.assertEqual(len(calls), 2, "the via-cost ladder still runs")
+        self.assertEqual(len(calls), 2, "only the named net gets one retry")
         self.assertEqual(costs, ["1000", "default"])
         self.assertNotIn("--quick", calls[0])
+        self.assertIn("--nets N1", calls[1])
 
 
 if __name__ == "__main__":

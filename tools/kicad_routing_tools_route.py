@@ -935,11 +935,10 @@ def main() -> int:
             # ask it to route only those nets. This keeps a retry local to the
             # congestion that caused the first pass to fail. The temporary
             # candidate is promoted only when KRT writes a fresh, clean report
-            # and board; otherwise the established default-cost fallback below
-            # remains available for summaries that cannot localize failures.
+            # and board. Exhausting this one bounded attempt leaves the first
+            # partial board and its failure summary for the caller's checks.
             pinned_names = {spec.rpartition("=")[0] for spec in args.net_layers}
             retry_nets = [name for name in failed_names if name not in pinned_names]
-            targeted_retry_succeeded = False
             if retry_nets:
                 retry_board = args.output_board.with_name(
                     args.output_board.stem + ".targeted-retry" + args.output_board.suffix
@@ -980,17 +979,22 @@ def main() -> int:
                     retry_stats.unlink(missing_ok=True)
                     via_cost = "default"
                     completed = targeted
-                    targeted_retry_succeeded = True
                 else:
                     retry_board.unlink(missing_ok=True)
+                    # Keep the first route's report as the authoritative
+                    # unresolved-net evidence, while recording why the bounded
+                    # retry was not promoted.
+                    report = _load_summary(stats)
+                    report["retry_scope"] = "unresolved_nets"
+                    report["retried_nets"] = retry_nets
+                    report["retry_budget_seconds"] = 120
+                    report["retry_result"] = (
+                        "timed_out" if targeted is None
+                        else f"failed_with_exit_{targeted.returncode}"
+                    )
+                    stats.write_text(json.dumps(report, indent=2))
                     retry_stats.unlink(missing_ok=True)
-
-            if not targeted_retry_succeeded:
-                print("retrying KiCadRoutingTools at its default via cost", flush=True)
-                stats.unlink(missing_ok=True)
-                args.output_board.unlink(missing_ok=True)
-                via_cost = "default"
-                completed = subprocess.run(command, check=False)
+                    completed = targeted or completed
     # A fine-pitch package whose pads the maze router could not leave is given
     # a stub on every pad and the board is routed once more. Only after a plain
     # route has failed: a stub commits each pad's first lane, and a board that
