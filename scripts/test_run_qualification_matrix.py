@@ -42,8 +42,13 @@ class ResourceMetricTests(unittest.TestCase):
         self.assertGreater(result["peak_rss_bytes"], 20 * 1024 * 1024)
 
     def test_command_timeout_kills_the_process_group(self):
+        child = "import time; time.sleep(5)"
+        parent = (
+            "import subprocess, sys; "
+            f"subprocess.run([sys.executable, '-c', {child!r}], check=True)"
+        )
         result = run_monitored_command(
-            [sys.executable, "-c", "import time; time.sleep(5)"],
+            [sys.executable, "-c", parent],
             0.1,
             os.environ.copy(),
         )
