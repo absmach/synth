@@ -172,9 +172,6 @@ fn spread_decoupling(
     pinned_by_hint: &std::collections::BTreeSet<ComponentId>,
     pad: &dyn Fn(ComponentId, PinId) -> (i64, i64),
 ) {
-    if std::env::var("SYNTH_EXP_SPREAD_CAPS").is_ok_and(|v| v == "0") {
-        return;
-    }
     let net_of = |component: ComponentId, pin: PinId| {
         board.nets.iter().position(|net| {
             net.endpoints

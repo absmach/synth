@@ -660,7 +660,7 @@ const TINY_BOARD_COMPONENTS: usize = 5;
 /// take the tighter rim.
 #[must_use]
 pub fn passive_edge_margin_mm(board: &Board) -> f64 {
-    if let Some(rim) = exp_rim_mm() {
+    if let Some(rim) = size_rim_mm() {
         return rim;
     }
     if board.components.len() >= DENSE_BOARD_COMPONENTS {
@@ -1169,14 +1169,13 @@ fn tighten_outline_after_sidecar(board: &Board, placement: &mut Placement) {
 /// The edge margin to fit round an automatic placement: a dense board keeps
 /// the full perimeter channel, a sparse one takes the tight rim.
 fn fitted_edge_margin_nm(board: &Board) -> i64 {
-    // EXPERIMENT (place-compaction): with compaction on, the rules dock
+    // With the anneal on, the rules dock
     // against the rim the export will fit, not the 4 mm one the built-in
     // router needed: docked against the wide one, a connector was moved
     // millimetres away from the circuit and the compaction after could not
     // win it back.
     if anneal_enabled()
-        && std::env::var("SYNTH_EXP_RULE_RIM").map_or(true, |v| v != "0")
-        && let Some(rim) = exp_rim_mm()
+        && let Some(rim) = size_rim_mm()
     {
         return mm_to_nm(rim);
     }
@@ -1192,8 +1191,8 @@ fn fitted_edge_margin_nm(board: &Board) -> i64 {
 /// perimeter than the default placer keeps for the built-in router.
 #[must_use]
 pub fn tight_edge_margin_mm(board: &Board) -> f64 {
-    // EXPERIMENT (place-compaction): the rim, from the environment.
-    if let Some(rim) = exp_rim_mm() {
+    // the rim, from the environment.
+    if let Some(rim) = size_rim_mm() {
         return rim;
     }
     match board.components.len() {
@@ -1925,22 +1924,6 @@ fn docked_side_and_reach(
         Some(floorplan::BoardEdge::Bottom) => 3,
         None => (0..4).max_by_key(|&side| reaches[side])?,
     };
-    if std::env::var("SYNTH_EXP_DOCK_DEBUG").is_ok() {
-        eprintln!(
-            "docked {}: side {side} flush {:?} real {:?} others {:?}",
-            component.refdes,
-            flush.map(synth_geometry::nm_to_mm),
-            [real.min.x_nm, real.min.y_nm, real.max.x_nm, real.max.y_nm]
-                .map(synth_geometry::nm_to_mm),
-            [
-                others.min.x_nm,
-                others.min.y_nm,
-                others.max.x_nm,
-                others.max.y_nm
-            ]
-            .map(synth_geometry::nm_to_mm)
-        );
-    }
     Some((side, flush))
 }
 
@@ -2001,7 +1984,6 @@ fn flush_sides_and_reach(
     // rim the rest of the board keeps. Short of it, the neighbours' rim owns
     // the edge and the connector keeps the small gap instead of pulling the
     // edge out with its own margin (#500).
-    let considered = sides.clone();
     let sides: Vec<usize> = sides
         .into_iter()
         .filter(|&side| match side {
@@ -2009,16 +1991,6 @@ fn flush_sides_and_reach(
             _ => flush[side] >= body_rim[side],
         })
         .collect();
-    if std::env::var("SYNTH_EXP_DOCK_DEBUG").is_ok() {
-        eprintln!(
-            "dock {}: considered {considered:?} docked {sides:?} flush {:?} body_rim {:?} real {:?}",
-            component.refdes,
-            flush.map(synth_geometry::nm_to_mm),
-            body_rim.map(synth_geometry::nm_to_mm),
-            [real.min.x_nm, real.min.y_nm, real.max.x_nm, real.max.y_nm]
-                .map(synth_geometry::nm_to_mm)
-        );
-    }
     Some((sides, flush, candidate))
 }
 
@@ -3093,7 +3065,6 @@ pub fn finish_default_placement(board: &Board, placement: &mut Placement, has_si
         return;
     }
     let rules_start = std::time::Instant::now();
-    exp_debug_box("finish: before rules", board, placement);
     let unruled = placement.clone();
     default_rules::apply(board, placement, true);
     // The rules may not buy their arrangement with a through-hole breach,
@@ -3107,18 +3078,15 @@ pub fn finish_default_placement(board: &Board, placement: &mut Placement, has_si
             *placement = unruled;
         }
     }
-    exp_debug_box("finish: after rules", board, placement);
     crate::stage_trace::record_time("apply_rules", rules_start.elapsed());
     if !has_sidecar {
         let edges_start = std::time::Instant::now();
         default_rules::close_edges(board, placement, false);
-        exp_debug_box("finish: after close_edges", board, placement);
         crate::stage_trace::record_time("close_edges_total", edges_start.elapsed());
     }
     // Seat a connector the fit left short of its edge, by the least move.
     if anneal_enabled() {
         floorplan::seat_connector_depth(board, placement);
-        exp_debug_box("finish: seated", board, placement);
     }
 }
 
@@ -4787,16 +4755,8 @@ fn place_with_tuning_pass<S: ::std::hash::BuildHasher>(
             seed_mode,
             wrap_rings,
         );
-        // EXPERIMENT (place-compaction): when the packer finds no slot in the
+        // when the packer finds no slot in the
         // declared outline, place the board without it and anneal it in.
-        if declared.is_err() && std::env::var("SYNTH_EXP_ANNEAL_DEBUG").is_ok() {
-            eprintln!(
-                "declared outline failed: pinned {} anneal {} error {:?}",
-                pinned.len(),
-                anneal_enabled(),
-                declared.as_ref().err().map(ToString::to_string)
-            );
-        }
         return match declared {
             Err(error @ PlaceError::NoLegalPosition { .. })
                 if pinned.is_empty()
@@ -4821,8 +4781,8 @@ fn place_with_tuning_pass<S: ::std::hash::BuildHasher>(
                     anneal::anneal_into(
                         board,
                         &loose,
-                        exp_anneal_gaps(),
-                        compaction_seed(0x5EED),
+                        anneal_gaps(),
+                        placement_seed(0x5EED),
                         (
                             synth_geometry::nm_to_mm(outline.width.0),
                             synth_geometry::nm_to_mm(outline.height.0),
@@ -4834,8 +4794,8 @@ fn place_with_tuning_pass<S: ::std::hash::BuildHasher>(
                     // the packer's error says why the board has none.
                     .filter(|annealed| {
                         keepout_overlap_count(board, annealed) == 0
-                            && exp_overlaps(board, annealed).len()
-                                <= exp_overlaps(board, &loose).len()
+                            && courtyard_overlaps(board, annealed).len()
+                                <= courtyard_overlaps(board, &loose).len()
                     })
                 })
                 .ok_or(error)
@@ -4913,9 +4873,7 @@ fn place_with_tuning_pass<S: ::std::hash::BuildHasher>(
                 } else {
                     p
                 };
-                exp_debug_box("after compact_and_fit", board, &packed);
                 let candidate = refine_placement(board, &packed, rotation_overrides, pinned);
-                exp_debug_box("after refine", board, &candidate);
                 successes.push((square_family, candidate));
                 filled += 1;
                 if !compact || filled >= CANVAS_SHAPES_TRIED {
@@ -4926,7 +4884,6 @@ fn place_with_tuning_pass<S: ::std::hash::BuildHasher>(
         }
     }
     if let Some(best) = choose_canvas(successes) {
-        exp_debug_box("chosen canvas", board, &best);
         return Ok(best);
     }
     Err(last_err.unwrap_or(PlaceError::AreaInsufficient {
@@ -11562,13 +11519,9 @@ fn refine_placement<S: ::std::hash::BuildHasher>(
             best_review = review.clone();
         }
     }
-    exp_debug_box("refine: after review moves", board, &best);
     let shortened = shorten_wires(board, best.clone());
-    exp_debug_box("refine: shortened", board, &shortened);
     let mut chosen = keep_unless_worse(board, best, shortened);
-    exp_debug_box("refine: kept", board, &chosen);
     clamp_to_edge_clearance(board, &mut chosen, pinned);
-    exp_debug_box("refine: clamped", board, &chosen);
     chosen
 }
 
@@ -11786,40 +11739,40 @@ fn separate_overlaps_with(
 /// Compact the finished placement and fit the outline round the result, with
 /// the origin back at the corner. A placement compaction cannot improve comes
 /// back untouched, outline included.
-/// One step of the compaction ladder: the gaps the anneal keeps and the rim
+/// One size the export tries: the gaps the anneal keeps and the rim
 /// the outline keeps round the parts.
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct CompactionRung {
+pub struct PlacementSize {
     pub gaps: anneal::AnnealGaps,
     pub rim_mm: f64,
 }
 
-/// The rung the export is working at, set by the caller that routes each try:
-/// `None` reads the environment (the experiment's switches).
-static COMPACTION_RUNG: std::sync::RwLock<Option<CompactionRung>> = std::sync::RwLock::new(None);
-/// Set when the ladder has run out and the export falls back to the placer
+/// The size the export is working at, set by the caller that routes each try;
+/// `None` keeps the anneal's own gaps.
+static PLACEMENT_SIZE: std::sync::RwLock<Option<PlacementSize>> = std::sync::RwLock::new(None);
+/// Set when no size has routed clean and the export falls back to the placer
 /// without the anneal.
-static COMPACTION_OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static ANNEAL_OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Work at `rung` from now on (`None`: back to the environment's switches).
-pub fn set_compaction_rung(rung: Option<CompactionRung>) {
-    *COMPACTION_RUNG
+/// Place at `size` from now on (`None`: the anneal's own gaps).
+pub fn set_placement_size(size: Option<PlacementSize>) {
+    *PLACEMENT_SIZE
         .write()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = rung;
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = size;
 }
 
-static COMPACTION_SEED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static PLACEMENT_SEED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-/// Vary the anneal's seeds: the ladder tries several and keeps the smallest
+/// Vary the anneal's seeds: the export tries several and keeps the smallest
 /// board that routes.
-pub fn set_compaction_seed(seed: u64) {
-    COMPACTION_SEED.store(seed, std::sync::atomic::Ordering::SeqCst);
+pub fn set_placement_seed(seed: u64) {
+    PLACEMENT_SEED.store(seed, std::sync::atomic::Ordering::SeqCst);
 }
 
-/// `seed` varied by the ladder's current try.
+/// `seed` varied by the export's current try.
 #[must_use]
-pub fn compaction_seed(seed: u64) -> u64 {
-    seed ^ COMPACTION_SEED
+pub fn placement_seed(seed: u64) -> u64 {
+    seed ^ PLACEMENT_SEED
         .load(std::sync::atomic::Ordering::SeqCst)
         .wrapping_mul(0x9E37_79B9_7F4A_7C15)
 }
@@ -11856,7 +11809,7 @@ pub fn set_escape_band(band: EscapeBand) {
 /// The band in force: only while the compacting placer runs, whose gaps are
 /// tight enough to need it.
 pub(crate) fn escape_band() -> EscapeBand {
-    if !anneal_enabled() || std::env::var("SYNTH_EXP_ESCAPE").is_ok_and(|v| v == "0") {
+    if !anneal_enabled() {
         return EscapeBand::default();
     }
     *ESCAPE_BAND
@@ -11932,76 +11885,52 @@ pub(crate) fn keeps_escape_band(board: &Board, component: &synth_ir::Component) 
         && !is_edge_flush_connector(component)
 }
 
-/// Turn the anneal off (the ladder's last resort) or back on.
-pub fn set_compaction_off(off: bool) {
-    COMPACTION_OFF.store(off, std::sync::atomic::Ordering::SeqCst);
+/// Turn the anneal off (the export's last resort) or back on.
+pub fn set_anneal_off(off: bool) {
+    ANNEAL_OFF.store(off, std::sync::atomic::Ordering::SeqCst);
 }
 
-static COMPACTION_DEFAULT: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
+static ANNEAL_DEFAULT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Make compaction what a placement does unless told otherwise. The programs
+/// Make the anneal part of every placement unless told otherwise. The programs
 /// people run (`synth`) turn it on as they start; the library by itself
 /// places as it always did, so a caller that asks for a placement and nothing
 /// more gets the quick one.
-pub fn set_compaction_default(on: bool) {
-    COMPACTION_DEFAULT.store(on, std::sync::atomic::Ordering::SeqCst);
+pub fn set_anneal_default(on: bool) {
+    ANNEAL_DEFAULT.store(on, std::sync::atomic::Ordering::SeqCst);
 }
 
-/// Whether the anneal runs: `SYNTH_EXP_ANNEAL` decides when set (`0` for the
-/// placer as it was), else [`set_compaction_default`]; never when the caller
-/// turned compaction off for this run.
+/// Whether the anneal runs: [`set_anneal_default`] decides, and never when
+/// the caller turned it off for this run.
 #[must_use]
 pub fn anneal_enabled() -> bool {
-    !COMPACTION_OFF.load(std::sync::atomic::Ordering::SeqCst)
-        && std::env::var("SYNTH_EXP_ANNEAL").map_or_else(
-            |_| COMPACTION_DEFAULT.load(std::sync::atomic::Ordering::SeqCst),
-            |v| v != "0",
-        )
+    !ANNEAL_OFF.load(std::sync::atomic::Ordering::SeqCst)
+        && ANNEAL_DEFAULT.load(std::sync::atomic::Ordering::SeqCst)
 }
 
-fn exp_rim_mm() -> Option<f64> {
+/// The rim of the size being tried, if one is and the anneal runs.
+fn size_rim_mm() -> Option<f64> {
     if !anneal_enabled() {
         return None;
     }
-    if let Some(rung) = *COMPACTION_RUNG
+    PLACEMENT_SIZE
         .read()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-    {
-        return Some(rung.rim_mm);
-    }
-    std::env::var("SYNTH_EXP_RIM")
-        .ok()
-        .and_then(|v| v.parse::<f64>().ok())
+        .map(|size| size.rim_mm)
 }
 
-/// EXPERIMENT (place-compaction): the anneal gaps, from the environment.
+/// The gaps of the size being tried, else the anneal's own.
 #[must_use]
-pub fn exp_anneal_gaps() -> anneal::AnnealGaps {
-    if let Some(rung) = *COMPACTION_RUNG
+pub fn anneal_gaps() -> anneal::AnnealGaps {
+    PLACEMENT_SIZE
         .read()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-    {
-        return rung.gaps;
-    }
-    let env = |name: &str, default: f64| {
-        std::env::var(name)
-            .ok()
-            .and_then(|v| v.parse::<f64>().ok())
-            .unwrap_or(default)
-    };
-    let base = anneal::AnnealGaps::default();
-    anneal::AnnealGaps {
-        passive_mm: env("SYNTH_EXP_GAP_PASSIVE", base.passive_mm),
-        part_mm: env("SYNTH_EXP_GAP_PART", base.part_mm),
-        dense_mm: env("SYNTH_EXP_GAP_DENSE", base.dense_mm),
-    }
+        .map_or_else(anneal::AnnealGaps::default, |size| size.gaps)
 }
 
-/// EXPERIMENT (place-compaction): the pairs whose courtyard rectangles
-/// overlap by more than 0.01 mm both ways, for stage debugging.
-#[must_use]
-pub fn exp_overlaps(board: &Board, placement: &Placement) -> Vec<String> {
+/// The pairs whose courtyard rectangles overlap by more than 0.01 mm both
+/// ways.
+fn courtyard_overlaps(board: &Board, placement: &Placement) -> Vec<String> {
     let rects: Vec<(String, Rect)> = placement
         .components
         .iter()
@@ -12031,18 +11960,8 @@ pub fn exp_overlaps(board: &Board, placement: &Placement) -> Vec<String> {
 }
 
 /// Square millimetres of board a millimetre of signal wire is worth, to the
-/// anneal and to the ranking of its candidates. EXPERIMENT switch
-/// `SYNTH_EXP_WIRE`.
-#[must_use]
-pub fn wire_weight() -> f64 {
-    static WEIGHT: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
-    *WEIGHT.get_or_init(|| {
-        std::env::var("SYNTH_EXP_WIRE")
-            .ok()
-            .and_then(|v| v.parse::<f64>().ok())
-            .unwrap_or(4.0)
-    })
-}
+/// anneal and to the ranking of its candidates.
+pub const WIRE_WEIGHT: f64 = 4.0;
 
 /// The wire a placement asks for, pad to pad: the half-perimeter of each
 /// signal net's pads, summed. Nets on more parts than the wire passes weigh
@@ -12079,63 +11998,14 @@ pub fn signal_wire_mm(board: &Board, placement: &Placement) -> f64 {
     synth_geometry::nm_to_mm(total)
 }
 
-fn exp_debug_box(stage: &str, board: &Board, placement: &Placement) {
-    if std::env::var("SYNTH_EXP_ANNEAL_DEBUG").is_ok() {
-        let overlaps = exp_overlaps(board, placement);
-        eprintln!(
-            "stage {stage}: {} overlaps {:?}",
-            overlaps.len(),
-            overlaps.iter().take(6).collect::<Vec<_>>()
-        );
-        let tht = tht_smd_too_close(board, placement);
-        eprintln!(
-            "stage {stage}: {} tht-smd {:?}",
-            tht.len(),
-            tht.iter().take(4).collect::<Vec<_>>()
-        );
-        let depth: Vec<String> = floorplan::connector_depth_issues(
-            board,
-            placement.board_outline,
-            &placement.components,
-        )
-        .iter()
-        .map(|issue| {
-            format!(
-                "{} {:.2}",
-                issue.refdes,
-                synth_geometry::nm_to_mm(issue.offset_nm)
-            )
-        })
-        .collect();
-        eprintln!("stage {stage}: depth {depth:?}");
-        eprintln!(
-            "stage {stage}: signal wire {:.0} mm",
-            signal_wire_mm(board, placement)
-        );
-        let sizes = courtyard_sizes(board, placement);
-        if let Some(e) = courtyard_envelope(placement, &sizes) {
-            eprintln!(
-                "stage {stage}: parts box {:.1} x {:.1} mm, outline {:.1} x {:.1} mm",
-                synth_geometry::nm_to_mm(e.width_nm()),
-                synth_geometry::nm_to_mm(e.height_nm()),
-                synth_geometry::nm_to_mm(placement.board_outline.width_nm()),
-                synth_geometry::nm_to_mm(placement.board_outline.height_nm())
-            );
-        }
-    }
-}
-
 fn compact_and_fit(board: &Board, placement: Placement) -> Placement {
     let mut packed = compact_placement(board, placement.clone());
-    exp_debug_box("after compact_placement", board, &packed);
-    // EXPERIMENT (place-compaction): anneal the packed layout.
-    if anneal_enabled() {
-        if let Some(annealed) =
-            anneal::anneal_compact(board, &packed, exp_anneal_gaps(), compaction_seed(0x5EED))
-        {
-            packed = annealed;
-        }
-        exp_debug_box("after anneal", board, &packed);
+    // anneal the packed layout.
+    if anneal_enabled()
+        && let Some(annealed) =
+            anneal::anneal_compact(board, &packed, anneal_gaps(), placement_seed(0x5EED))
+    {
+        packed = annealed;
     }
     if packed.components == placement.components {
         return placement;
@@ -13907,17 +13777,15 @@ fn clamp_to_edge_clearance(board: &Board, placement: &mut Placement, pinned: &Pi
         let rect = rotated_courtyard_rect(&placed, size);
         // The rule is the copper's: pads the edge clearance in from Edge.Cuts,
         // the courtyard inside the board. Holding the courtyard the copper
-        // clearance in (EXPERIMENT switch SYNTH_EXP_CLAMP_COURTYARD=1) undid
-        // the rim the packer kept and pushed docked connectors off their edge.
-        let (held, held_inset) = if !anneal_enabled()
-            || std::env::var("SYNTH_EXP_CLAMP_COURTYARD").is_ok_and(|v| v == "1")
-        {
-            (rect, inset)
-        } else {
+        // clearance in undid the rim the packer kept and pushed docked
+        // connectors off their edge.
+        let (held, held_inset) = if anneal_enabled() {
             (
                 exported_pad_bounds(component, &placed).unwrap_or(rect),
                 inset,
             )
+        } else {
+            (rect, inset)
         };
         let shift = |low: i64, high: i64, edge_low: i64, edge_high: i64, margin: i64| {
             (edge_low + margin - low).max(0) - (high - (edge_high - margin)).max(0)

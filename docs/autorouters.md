@@ -24,11 +24,11 @@ Install the managed engines with `scripts/setup-routing-engines.sh` (see
 `scripts/README.md`), or point Synth at engines you already have with the
 flags and environment variables listed below.
 
-**Selection when no router is named.** FastRoute routes every design. It
-honours `requires via_in_pad`, and it has no separate escape stage, so
-`escape { off }` asks nothing of it. It does not follow a requested escape
-`method` or `layers`: Synth says so and still routes with FastRoute. Pass
-`--router kicad-routing-tools` when the escape matters. An explicit
+**Selection when no router is named.** FastRoute routes every design that
+asks for no escape. It honours `requires via_in_pad`, and it has no separate
+escape stage, so `escape { off }` asks nothing of it. A component that asks
+for an escape `method` or `layers` selects KiCadRoutingTools, the only
+engine that follows one. An explicit
 `--router` / `router` argument always wins. `synth_build` (MCP) tries the default engine first
 and then falls back across the installed engines and the layer ladder,
 reporting every attempt; `synth route`/`synth export-kicad`/`synth drc`
