@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+import os
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from run_qualification_matrix import (
+    process_tree_rss_bytes,
+    run_monitored_command,
+    select_rows,
+)
+
+
+class ResourceMetricTests(unittest.TestCase):
+    def test_samples_current_process_tree_rss(self):
+        self.assertGreater(process_tree_rss_bytes(os.getpid()), 0)
+
+    def test_missing_process_has_no_rss_sample(self):
+        self.assertIsNone(process_tree_rss_bytes(2**30))
+
+    def test_command_records_runtime_and_peak_tree_rss(self):
+        result = run_monitored_command(
+            [sys.executable, "-c", "import time; print('ready', flush=True); time.sleep(.2)"],
+            3,
+            os.environ.copy(),
+        )
+        self.assertEqual(result["exit"], 0)
+        self.assertEqual(result["stdout"], "ready\n")
+        self.assertGreater(result["runtime_seconds"], 0)
+        self.assertGreater(result["peak_rss_bytes"], 0)
+
+    def test_command_timeout_kills_the_process_group(self):
+        result = run_monitored_command(
+            [sys.executable, "-c", "import time; time.sleep(5)"],
+            0.1,
+            os.environ.copy(),
+        )
+        self.assertIsNone(result["exit"])
+        self.assertIn("timed out", result["stderr"])
+        self.assertLess(result["runtime_seconds"], 3)
+
+
+class RowSelectionTests(unittest.TestCase):
+    def setUp(self):
+        self.boards = [
+            {"id": "ordinary"},
+            {"id": "dense", "skip_reason": "long route"},
+            {"id": "memory", "skip_reason": "long route"},
+        ]
+
+    def test_release_matrix_keeps_declared_skips(self):
+        runnable, skipped = select_rows(self.boards, None, [], False)
+        self.assertEqual([row["id"] for row in runnable], ["ordinary"])
+        self.assertEqual([row["id"] for row in skipped], ["dense", "memory"])
+
+    def test_focused_run_executes_only_selected_skipped_rows(self):
+        runnable, skipped = select_rows(self.boards, ["memory"], [], True)
+        self.assertEqual([row["id"] for row in runnable], ["memory"])
+        self.assertEqual(skipped, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
