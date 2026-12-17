@@ -6047,7 +6047,7 @@ fn dump_route(
         }
         None => None,
     };
-    let (report, signal_integrity) = route_design(
+    let (report, signal_integrity, channel_evidence) = route_design(
         input,
         registry_dir,
         engine,
@@ -6092,6 +6092,7 @@ fn dump_route(
     let mut out = stdout.lock();
     let mut value = serde_json::to_value(&report)?;
     value["signal_integrity"] = serde_json::json!(signal_integrity);
+    attach_channel_evidence(&mut value, channel_evidence);
     if si_blocking > 0 {
         value["drc_clean"] = serde_json::json!(false);
     }
@@ -6122,6 +6123,16 @@ fn print_signal_integrity(violations: &[synth_drc::Violation]) -> usize {
         }
     }
     blocking
+}
+
+fn attach_channel_evidence(
+    value: &mut serde_json::Value,
+    evidence: Result<synth_drc::channels::ChannelReport, Vec<String>>,
+) {
+    match evidence {
+        Ok(report) => value["channel_evidence"] = serde_json::json!(report),
+        Err(errors) => value["channel_evidence_error"] = serde_json::json!(errors),
+    }
 }
 
 /// Compile, place, export, and route a design through the external router.
@@ -6450,6 +6461,12 @@ fn build_board(
 /// The un-routed export lands in a scratch directory rather than over the
 /// operator's own output tree, so inspecting a route never disturbs a
 /// previous package.
+type RouteDesignOutput = (
+    synth_router::RouteReport,
+    Vec<synth_drc::Violation>,
+    Result<synth_drc::channels::ChannelReport, Vec<String>>,
+);
+
 fn route_design(
     input: &Path,
     registry_dir: Option<&Path>,
@@ -6457,7 +6474,7 @@ fn route_design(
     options: &RouterOptions,
     engines: Engines,
     placement: Option<&synth_kicad::model_layout::ModelPlacement>,
-) -> anyhow::Result<(synth_router::RouteReport, Vec<synth_drc::Violation>)> {
+) -> anyhow::Result<RouteDesignOutput> {
     let (lowered, result) = match placement {
         None => lower_and_export_baseline(input, registry_dir, None)?,
         Some(placement) => {
@@ -6538,7 +6555,14 @@ fn route_design(
         })
         .unwrap_or_else(|| result.pcb_path.clone());
     let signal_integrity = synth_drc_on_routed(board, &si_board, &profile);
-    Ok((report, signal_integrity))
+    let channel_evidence = match std::fs::read_to_string(&si_board) {
+        Ok(text) => match synth_router::pcb_read::PcbBoard::parse(&text) {
+            Ok(routed) => synth_drc::channels::report_from_kicad(board, &routed, &profile.name),
+            Err(error) => Err(vec![format!("routed board could not be read: {error}")]),
+        },
+        Err(error) => Err(vec![format!("{}: {error}", si_board.display())]),
+    };
+    Ok((report, signal_integrity, channel_evidence))
 }
 
 /// Report the physical state of a design after routing it externally.
@@ -6565,7 +6589,7 @@ fn dump_drc(
             pretty,
         );
     }
-    let (report, signal_integrity) =
+    let (report, signal_integrity, channel_evidence) =
         route_design(input, registry_dir, engine, options, Engines::One, None)?;
     print_route_report(&report);
     let si_blocking = print_signal_integrity(&signal_integrity);
@@ -6574,6 +6598,7 @@ fn dump_drc(
     let mut out = stdout.lock();
     let mut value = serde_json::to_value(&report)?;
     value["signal_integrity"] = serde_json::json!(signal_integrity);
+    attach_channel_evidence(&mut value, channel_evidence);
     if si_blocking > 0 {
         value["drc_clean"] = serde_json::json!(false);
     }
@@ -6626,6 +6651,8 @@ fn dump_finished_board(
         board.manufacturer.as_deref().unwrap_or("jlc-standard"),
         board.layers,
     );
+    let channel_evidence =
+        synth_drc::channels::report_from_kicad(&board, &candidate, &profile.name);
     let signal_integrity = synth_drc_on_routed(&board, &result.pcb_path, &profile);
     let si_blocking = print_signal_integrity(&signal_integrity);
 
@@ -6673,6 +6700,7 @@ fn dump_finished_board(
 
     let mut value = serde_json::to_value(&report)?;
     value["signal_integrity"] = serde_json::json!(signal_integrity);
+    attach_channel_evidence(&mut value, channel_evidence);
     value["placement"] = serde_json::json!(placement_findings);
     value["placement_diagnostics"] = serde_json::to_value(&placement_diagnostics)?;
     value["off_quarter_turn"] = serde_json::json!(
@@ -8790,9 +8818,9 @@ fn synth_drc_on_routed(
         }
     };
     let routing = routing_from_routed(board, &routed);
-    let stackup = synth_geometry::StackupProfile::for_board(board);
+    let stackup = synth_drc::channels::stackup_from_kicad(&routed);
     let mut violations =
-        synth_drc::check_signal_integrity(board, &routing, profile, Some(&stackup));
+        synth_drc::check_signal_integrity(board, &routing, profile, stackup.as_ref());
     // Voltage-aware clearance reads zones, inner layers and hole walls, which
     // only the board file has.
     violations.extend(synth_drc::voltage_clearance::check_voltage_clearance(

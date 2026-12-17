@@ -367,6 +367,11 @@ const RULES: &[(&str, &str, &str)] = &[
         include_str!("../../../docs/diagnostics/E-SYNTH-DRC-023.md"),
     ),
     (
+        "E-SYNTH-DRC-033",
+        "routing",
+        include_str!("../../../docs/diagnostics/E-SYNTH-DRC-033.md"),
+    ),
+    (
         "W-SYNTH-DRC-013",
         "routing",
         include_str!("../../../docs/diagnostics/W-SYNTH-DRC-013.md"),

@@ -211,7 +211,9 @@ impl Routing {
                 if from == to {
                     continue;
                 }
+                #[allow(clippy::cast_precision_loss)]
                 let dx = (to.0 - from.0) as f64;
+                #[allow(clippy::cast_precision_loss)]
                 let dy = (to.1 - from.1) as f64;
                 let length = dx.hypot(dy).round() as i64;
                 graph.entry(from).or_default().push((to, length));
@@ -239,6 +241,77 @@ impl Routing {
             .map(|node| longest_from(&graph, node))
             .max()
             .unwrap_or(0)
+    }
+
+    /// Longest routed path on `net`, using a caller supplied integer weight
+    /// for each Euclidean segment piece. This follows the same split-point,
+    /// branch and loop handling as [`Self::length_for_net`], so derived timing
+    /// metrics can use the same copper path while assigning different weights
+    /// to layers. Returns `None` when the caller cannot weight any routed piece.
+    #[must_use]
+    pub fn weighted_length_for_net(
+        &self,
+        net: NetId,
+        mut piece_weight: impl FnMut(&Segment, i64) -> Option<i64>,
+    ) -> Option<i64> {
+        let segments: Vec<_> = self.segments.iter().filter(|s| s.net == net).collect();
+        let endpoints: Vec<(i64, i64)> = segments
+            .iter()
+            .flat_map(|s| [(s.start.x_nm, s.start.y_nm), (s.end.x_nm, s.end.y_nm)])
+            .collect();
+        let mut graph: CopperGraph = std::collections::BTreeMap::new();
+        for segment in segments {
+            let a = (segment.start.x_nm, segment.start.y_nm);
+            let b = (segment.end.x_nm, segment.end.y_nm);
+            let mut breaks: Vec<(i64, i64)> = endpoints
+                .iter()
+                .copied()
+                .filter(|point| point_lies_on_segment(*point, a, b))
+                .collect();
+            breaks.sort_by_key(|point| {
+                let dx = point.0 - a.0;
+                let dy = point.1 - a.1;
+                dx.saturating_mul(dx).saturating_add(dy.saturating_mul(dy))
+            });
+            breaks.dedup();
+            for pair in breaks.windows(2) {
+                let (from, to) = (pair[0], pair[1]);
+                if from == to {
+                    continue;
+                }
+                #[allow(clippy::cast_precision_loss)]
+                let dx = (to.0 - from.0) as f64;
+                #[allow(clippy::cast_precision_loss)]
+                let dy = (to.1 - from.1) as f64;
+                #[allow(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_precision_loss,
+                    clippy::cast_sign_loss
+                )]
+                let distance_nm = dx.hypot(dy).round() as i64;
+                let weight = piece_weight(segment, distance_nm)?;
+                graph.entry(from).or_default().push((to, weight));
+                graph.entry(to).or_default().push((from, weight));
+            }
+        }
+        let Some(start) = graph.keys().next().copied() else {
+            return Some(0);
+        };
+        let nodes = graph.len();
+        let edges = graph.values().map(Vec::len).sum::<usize>() / 2;
+        let reached = distances(&graph, start).len();
+        if edges == nodes.saturating_sub(1) && reached == nodes {
+            let far = farthest_node(&graph, start);
+            return Some(longest_from(&graph, far));
+        }
+        Some(
+            graph
+                .keys()
+                .copied()
+                .map(|node| longest_from(&graph, node))
+                .max()
+                .unwrap_or(0),
+        )
     }
 
     /// Convert every [`UnroutedNet`] into an `E-SYNTH-ROUTE-001` diagnostic.
@@ -328,6 +401,11 @@ mod tests {
             ..Routing::default()
         };
         assert_eq!(routing.length_for_net(NetId(1)), 20_000_000);
+        assert_eq!(
+            routing.weighted_length_for_net(NetId(1), |_, length| Some(length * 2)),
+            Some(40_000_000),
+            "weighted timing follows the same path and excludes the spur"
+        );
     }
 
     #[test]
