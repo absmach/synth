@@ -111,7 +111,7 @@ print("JSON_SUMMARY: " + json.dumps({
 """
 
 
-def run_perimeter(plan=None, summaries=None, extra=()):
+def run_perimeter(plan=None, summaries=None, extra=(), route_calls_out=None):
     """Run the adapter with one perimeter package; return (exit code, last route input, qfn calls)."""
     with tempfile.TemporaryDirectory() as tmp:
         repo = Path(tmp) / "krt"
@@ -131,6 +131,8 @@ def run_perimeter(plan=None, summaries=None, extra=()):
             capture_output=True, text=True, check=False,
         )
         routed = (repo / "py_router" / "calls.log").read_text().splitlines()[-1].split()[0]
+        if route_calls_out is not None:
+            route_calls_out.extend((repo / "py_router" / "calls.log").read_text().splitlines())
         log = repo / "py_router" / "perimeter.log"
         return done.returncode, Path(routed).name, log.read_text().splitlines() if log.exists() else []
 
@@ -146,9 +148,16 @@ class PerimeterTest(unittest.TestCase):
         self.assertEqual(routed, "in.kicad_pcb")
 
     def test_a_board_that_fails_plainly_is_routed_again_with_the_stubs(self):
-        code, routed, calls = run_perimeter(summaries=[FAILED, FAILED, {"summary": CLEAN}])
+        route_calls = []
+        code, routed, calls = run_perimeter(
+            summaries=[FAILED, FAILED, {"summary": CLEAN}],
+            route_calls_out=route_calls,
+        )
         self.assertEqual(code, 0)
         self.assertEqual(len(calls), 1)
+        self.assertEqual(len(route_calls), 3)
+        self.assertIn("--nets N1", route_calls[-1])
+        self.assertNotIn("--nets *", route_calls[-1])
         self.assertIn("--component U2", calls[0])
         self.assertNotEqual(routed, "in.kicad_pcb", "the retry must route the fanned board")
 

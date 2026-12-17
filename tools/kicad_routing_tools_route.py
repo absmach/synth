@@ -694,6 +694,25 @@ def _run_bounded(command: list[str], timeout: int) -> subprocess.CompletedProces
     return subprocess.CompletedProcess(command, returncode)
 
 
+def _select_nets(command: list[str], source: Path, output: Path,
+                 stats: Path, nets: list[str]) -> list[str]:
+    """Copy a route command to operate on only `nets`, preserving exclusions."""
+    selected = command.copy()
+    selected[2] = str(source)
+    selected[3] = str(output)
+    nets_at = selected.index("--nets")
+    end = next(
+        (index for index in range(nets_at + 1, len(selected))
+         if selected[index].startswith("--")),
+        len(selected),
+    )
+    exclusions = [arg for arg in selected[nets_at + 1:end] if arg.startswith("!")]
+    selected[nets_at + 1:end] = [*nets, *exclusions]
+    if "--json-out" in selected:
+        selected[selected.index("--json-out") + 1] = str(stats)
+    return selected
+
+
 def _policy_findings(report: dict, allow_via_in_pad: bool) -> list[str]:
     """Everything the engine's own summary says is wrong with the route."""
     findings: list[str] = []
@@ -971,14 +990,9 @@ def main() -> int:
                 retry_stats = stats.with_name(stats.stem + ".targeted-retry" + stats.suffix)
                 retry_board.unlink(missing_ok=True)
                 retry_stats.unlink(missing_ok=True)
-                retry_command = command.copy()
-                retry_command[2] = str(args.output_board)
-                retry_command[3] = str(retry_board)
-                retry_command[5:6] = retry_nets
-                retry_command = [
-                    str(retry_stats) if arg == str(stats) else arg
-                    for arg in retry_command
-                ]
+                retry_command = _select_nets(
+                    command, args.output_board, retry_board, retry_stats, retry_nets
+                )
                 print(
                     "retrying KiCadRoutingTools for unresolved nets:",
                     ", ".join(retry_nets), flush=True,
@@ -1028,19 +1042,63 @@ def main() -> int:
     # a pad.
     if (not args.fast and (completed.returncode or _failed_nets(stats))
             and args.perimeter_component):
-        fanned = _perimeter(
-            args.python, args.repo, board_to_route, args.perimeter_component,
-            args.escape_clearance, args.escape_track_width,
-        )
-        if fanned != board_to_route:
-            print("retrying KiCadRoutingTools with the perimeter packages fanned out",
-                  flush=True)
-            stats.unlink(missing_ok=True)
-            args.output_board.unlink(missing_ok=True)
-            command[2] = str(fanned)
-            if args.via_cost is None:
-                via_cost = "default"
-            completed = subprocess.run(command, check=False)
+        try:
+            unresolved = _failed_net_names(_load_summary(stats))
+        except RuntimeError:
+            unresolved = []
+        pinned_names = {spec.rpartition("=")[0] for spec in args.net_layers}
+        unresolved = [name for name in unresolved if name not in pinned_names]
+        if unresolved:
+            fanned = _perimeter(
+                args.python, args.repo, args.output_board, args.perimeter_component,
+                args.escape_clearance, args.escape_track_width,
+            )
+            if fanned != args.output_board:
+                retry_board = args.output_board.with_name(
+                    args.output_board.stem + ".perimeter-retry" + args.output_board.suffix
+                )
+                retry_stats = stats.with_name(stats.stem + ".perimeter-retry" + stats.suffix)
+                retry_board.unlink(missing_ok=True)
+                retry_stats.unlink(missing_ok=True)
+                retry_command = _select_nets(
+                    command, fanned, retry_board, retry_stats, unresolved
+                )
+                print(
+                    "retrying unresolved nets after perimeter escape:",
+                    ", ".join(unresolved), flush=True,
+                )
+                try:
+                    targeted = _run_bounded(
+                        retry_command, TARGETED_RETRY_BUDGET_SECONDS
+                    )
+                except OSError as error:
+                    print(f"could not start perimeter retry: {error}", file=sys.stderr)
+                    targeted = None
+                if (
+                    targeted is not None
+                    and targeted.returncode == 0
+                    and retry_board.is_file()
+                    and retry_stats.is_file()
+                    and not _failed_nets(retry_stats)
+                ):
+                    report = _load_summary(retry_stats)
+                    report["retry_scope"] = "perimeter_unresolved_nets"
+                    report["retried_nets"] = unresolved
+                    stats.write_text(json.dumps(report, indent=2))
+                    shutil.move(retry_board, args.output_board)
+                    via_cost = "default"
+                    completed = targeted
+                else:
+                    report = _load_summary(stats)
+                    report["perimeter_retry_result"] = (
+                        "timed_out" if targeted is None
+                        else f"failed_with_exit_{targeted.returncode}"
+                    )
+                    report["perimeter_retry_nets"] = unresolved
+                    stats.write_text(json.dumps(report, indent=2))
+                    completed = targeted or completed
+                    retry_board.unlink(missing_ok=True)
+                retry_stats.unlink(missing_ok=True)
 
     policy_ok = completed.returncode == 0
     if completed.returncode:
