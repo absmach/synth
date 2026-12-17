@@ -223,6 +223,7 @@ fn via_mm(request: &RouteRequest) -> (f64, f64) {
 #[allow(clippy::too_many_lines)]
 pub fn route(request: &RouteRequest) -> Result<Candidate, RouterFailure> {
     let engine = RouterEngine::PcbRouter;
+    request.check_package_escapes(engine)?;
     // pcb-router's layer pins are netclass-shaped stage keys whose exact
     // matching this adapter has not verified; refusing keeps a pinned
     // board from being reported as routed without its pin honoured.

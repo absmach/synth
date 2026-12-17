@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::failure::RouterFailure;
+use crate::failure::{RouterFailure, RouterFailureReason, RouterStage};
 
 /// Which engine generates the copper.
 ///
@@ -662,6 +662,36 @@ impl RouteRequest {
             }
         }
         unmet
+    }
+
+    /// An explicit engine selection must still honour the package contract.
+    /// Net-wide layer pins cannot express the first transition from a pad.
+    pub(crate) fn check_package_escapes(&self, engine: RouterEngine) -> Result<(), RouterFailure> {
+        if engine == RouterEngine::KiCadRoutingTools {
+            return Ok(());
+        }
+        if let Some(escape) = self.escapes.iter().find(|e| {
+            (e.method.is_some() || !e.layers.is_empty()) && !self.escapes_off.contains(&e.refdes)
+        }) {
+            return Err(RouterFailure::for_stage(
+                engine,
+                RouterStage::Capability,
+                RouterFailureReason::Unsupported,
+                format!(
+                    "{} cannot enforce the requested package escape for {} (method {}, layers {})",
+                    engine.as_str(),
+                    escape.refdes,
+                    escape.method.as_deref().unwrap_or("automatic"),
+                    if escape.layers.is_empty() {
+                        "automatic".to_string()
+                    } else {
+                        escape.layers.join(", ")
+                    },
+                ),
+            )
+            .with_remediation("select --router kicad-routing-tools to honour the package escape"));
+        }
+        Ok(())
     }
 
     /// Take the per-package escape intent the board declared.

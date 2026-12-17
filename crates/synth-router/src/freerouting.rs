@@ -260,6 +260,7 @@ pub fn route_engine(
     request: &RouteRequest,
     engine: RouterEngine,
 ) -> Result<Candidate, RouterFailure> {
+    request.check_package_escapes(engine)?;
     let prerequisites = Prerequisite::resolve(request, engine)?;
     run_with(request, &prerequisites)
 }
@@ -791,6 +792,59 @@ mod tests {
             Path::new("/opt/java/bin/java"),
         )
         .join(" ")
+    }
+
+    #[test]
+    fn explicit_escapes_require_a_capable_engine_even_when_selected_manually() {
+        for engine in [
+            RouterEngine::Fastroute,
+            RouterEngine::Freerouting,
+            RouterEngine::Oxitrace,
+            RouterEngine::Trouting,
+            RouterEngine::PcbRouter,
+        ] {
+            for (method, layers) in [(Some("channel"), vec![]), (None, vec!["In2.Cu"])] {
+                let mut req = request();
+                req.engine = engine;
+                req.tools.fastroute_bin = Some(PathBuf::from("/nonexistent/absent-fastroute"));
+                req.escapes.push(crate::contract::EscapeRequest {
+                    refdes: "J1".into(),
+                    method: method.map(str::to_owned),
+                    layers: layers.into_iter().map(str::to_owned).collect(),
+                });
+                let failure = match engine {
+                    RouterEngine::Trouting => crate::trouting::route(&req),
+                    RouterEngine::PcbRouter => crate::pcb_router::route(&req),
+                    _ => route_engine(&req, engine),
+                }
+                .expect_err("cannot encode package exits");
+                assert_eq!(failure.stage, RouterStage::Capability);
+                assert!(
+                    req.check_package_escapes(RouterEngine::KiCadRoutingTools)
+                        .is_ok()
+                );
+                req.escapes_off.push("J1".into());
+                assert!(req.check_package_escapes(engine).is_ok());
+                assert_eq!(failure.reason, RouterFailureReason::Unsupported);
+                assert_eq!(failure.engine, engine);
+                assert!(failure.detail.contains("J1"));
+                assert!(failure.remediation.contains("kicad-routing-tools"));
+            }
+        }
+    }
+
+    #[test]
+    fn no_explicit_package_constraints_leave_engine_discovery_alone() {
+        let mut req = request();
+        req.engine = RouterEngine::Fastroute;
+        req.tools.fastroute_bin = Some(PathBuf::from("/nonexistent/absent-fastroute"));
+        req.escapes.push(crate::contract::EscapeRequest {
+            refdes: "J1".into(),
+            method: None,
+            layers: Vec::new(),
+        });
+        let failure = route_engine(&req, req.engine).expect_err("absent engine");
+        assert_eq!(failure.reason, RouterFailureReason::NotInstalled);
     }
 
     #[test]
