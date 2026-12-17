@@ -727,6 +727,11 @@ fn capability_for(tools: &ToolPaths, engine: RouterEngine) -> crate::capability:
     crate::capability::discover(&request)
 }
 
+/// Tau is optional and experimental, built from its own checkout, so it is
+/// never provisioned automatically.
+const TAU_NOT_PROVISIONED: &str = "Tau is optional and not provisioned automatically; build it \
+     and pass --tau-binary or set SYNTH_TAU_BIN";
+
 /// Provision one engine if (and only if) it is currently unavailable —
 /// the first-routing-command path: a fresh install routes without the
 /// operator first running `synth routers --setup` by hand. Guardrails:
@@ -792,6 +797,7 @@ fn ensure_engine_with(tools: &ToolPaths, engine: RouterEngine, auto: bool) -> Se
         RouterEngine::Fastroute => tools.fastroute_bin.as_ref().is_some_and(|p| !p.is_file()),
         RouterEngine::Oxitrace => tools.oxitrace_bin.as_ref().is_some_and(|p| !p.is_file()),
         RouterEngine::PcbRouter => tools.pcb_router_bin.as_ref().is_some_and(|p| !p.is_file()),
+        RouterEngine::Tau => tools.tau_bin.as_ref().is_some_and(|p| !p.is_file()),
         RouterEngine::Internal | RouterEngine::Imported => false,
     };
     if configured_missing {
@@ -813,6 +819,7 @@ fn ensure_engine_with(tools: &ToolPaths, engine: RouterEngine, auto: bool) -> Se
         RouterEngine::Oxitrace => install_oxitrace(&root),
         RouterEngine::Trouting => install_trouting(tools, &root),
         RouterEngine::PcbRouter => install_pcb_router(tools, &root),
+        RouterEngine::Tau => StepReport::fail(&step_name, TAU_NOT_PROVISIONED),
         RouterEngine::Internal | RouterEngine::Imported => StepReport::ok(
             &step_name,
             "skipped",
@@ -881,6 +888,15 @@ pub fn install_all(tools: &ToolPaths, only: Option<RouterEngine>) -> SetupReport
     }
     if wanted(RouterEngine::PcbRouter) {
         steps.push(install_pcb_router(tools, &root));
+    }
+    // Tau is optional: a setup of every engine leaves it out and stays
+    // successful without it. Asked for by name, say why nothing was done.
+    if only == Some(RouterEngine::Tau) {
+        steps.push(StepReport::ok(
+            RouterEngine::Tau.as_str(),
+            "skipped",
+            TAU_NOT_PROVISIONED,
+        ));
     }
     SetupReport {
         data_dir: root.display().to_string(),

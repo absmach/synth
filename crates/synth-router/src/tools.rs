@@ -31,6 +31,8 @@ pub struct ToolPaths {
     /// Oxitrace binary (`oxt`), used instead of a JAR + Java runtime.
     /// Environment: `SYNTH_OXITRACE_BIN`.
     pub oxitrace_bin: Option<PathBuf>,
+    /// Tau CLI. Environment: `SYNTH_TAU_BIN`.
+    pub tau_bin: Option<PathBuf>,
     /// Trouting checkout. Environment: `SYNTH_TROUTING_REPO`.
     pub trouting_repo: Option<PathBuf>,
     /// Interpreter that runs Trouting (must import KiCad's `pcbnew` and
@@ -82,6 +84,7 @@ impl ToolPaths {
             freerouting_java: path("SYNTH_FREEROUTING_JAVA"),
             fastroute_bin: path("SYNTH_FASTROUTE_BIN"),
             oxitrace_bin: path("SYNTH_OXITRACE_BIN"),
+            tau_bin: path("SYNTH_TAU_BIN"),
             trouting_repo: path("SYNTH_TROUTING_REPO"),
             trouting_python: path("SYNTH_TROUTING_PYTHON"),
             pcb_router_bin: path("SYNTH_PCB_ROUTER_BIN"),
@@ -126,6 +129,7 @@ mod tests {
             ("SYNTH_FREEROUTING_PYTHON", "/t/py"),
             ("SYNTH_FASTROUTE_BIN", "/t/fastroute"),
             ("SYNTH_OXITRACE_BIN", "/t/oxt"),
+            ("SYNTH_TAU_BIN", "/t/tau"),
             ("SYNTH_TROUTING_REPO", "/t/trouting"),
             ("SYNTH_TROUTING_PYTHON", "/t/trouting-py"),
             ("SYNTH_PCB_ROUTER_BIN", "/t/pcb-router"),
@@ -141,6 +145,7 @@ mod tests {
         assert_eq!(tools.freerouting_python, Some(PathBuf::from("/t/py")));
         assert_eq!(tools.fastroute_bin, Some(PathBuf::from("/t/fastroute")));
         assert_eq!(tools.oxitrace_bin, Some(PathBuf::from("/t/oxt")));
+        assert_eq!(tools.tau_bin, Some(PathBuf::from("/t/tau")));
         assert_eq!(tools.trouting_repo, Some(PathBuf::from("/t/trouting")));
         assert_eq!(tools.trouting_python, Some(PathBuf::from("/t/trouting-py")));
         assert_eq!(tools.pcb_router_bin, Some(PathBuf::from("/t/pcb-router")));

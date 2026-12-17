@@ -65,6 +65,7 @@ pub mod readback;
 pub mod result;
 pub mod search_budget;
 pub mod setup;
+mod tau;
 pub mod tools;
 pub mod trouting;
 pub mod validate;
@@ -78,7 +79,7 @@ pub use capability::{RouterCapability, discover};
 pub use contract::{
     DiffPairRequest, FabricationPolicy, FastrouteOptions, FreeroutingOptions,
     KiCadRoutingToolsOptions, KrtEscalation, NetLayers, OxitraceOptions, PcbRouterOptions,
-    RouteRequest, RouterEngine, RouterLimits, TroutingOptions,
+    RouteRequest, RouterEngine, RouterLimits, RoutingRules, TroutingOptions,
 };
 pub use failure::{RouterFailure, RouterFailureReason, RouterStage};
 pub use quality::RouteQuality;
@@ -477,6 +478,7 @@ fn route_once(request: &RouteRequest) -> RouteReport {
         RouterEngine::Oxitrace => freerouting::route_engine(request, RouterEngine::Oxitrace),
         RouterEngine::Trouting => trouting::route(request),
         RouterEngine::PcbRouter => pcb_router::route(request),
+        RouterEngine::Tau => tau::route(request, &capability),
         RouterEngine::Internal | RouterEngine::Imported => {
             unreachable!("handled above, before the guard")
         }

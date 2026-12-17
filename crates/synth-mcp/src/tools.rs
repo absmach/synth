@@ -221,11 +221,12 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "file_path": { "type": "string", "description": "Optional path to .synth source file on disk" },
                     "layout_file_path": { "type": "string", "description": "Optional agent or human placement sidecar" },
                     "allow_placement_warnings": { "type": "boolean", "description": "Route despite visual-review findings; use only for deliberate manual/debug routing (default false)" },
-                    "router": { "type": "string", "description": "External engine: fastroute (default), kicad-routing-tools, freerouting, oxitrace, trouting, pcb-router" },
+                    "router": { "type": "string", "description": "External engine: fastroute (default), kicad-routing-tools, freerouting, oxitrace, trouting, tau, pcb-router" },
                     "freerouting_jar": { "type": "string", "description": "Path to the FreeRouting JAR" },
                     "freerouting_java": { "type": "string", "description": "Java executable for FreeRouting" },
                     "fastroute_binary": { "type": "string", "description": "FastRoute binary" },
                     "oxitrace_binary": { "type": "string", "description": "Oxitrace binary" },
+                    "tau_binary": { "type": "string", "description": "Tau binary" },
                     "trouting_repo": { "type": "string", "description": "Trouting checkout" },
                     "trouting_python": { "type": "string", "description": "Trouting Python (pcbnew)" },
                     "pcb_router_binary": { "type": "string", "description": "pcb-router binary" },
@@ -251,6 +252,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "freerouting_java": { "type": "string", "description": "Java executable to probe" },
                     "fastroute_binary": { "type": "string", "description": "FastRoute binary" },
                     "oxitrace_binary": { "type": "string", "description": "Oxitrace binary" },
+                    "tau_binary": { "type": "string", "description": "Tau binary" },
                     "trouting_repo": { "type": "string", "description": "Trouting checkout" },
                     "trouting_python": { "type": "string", "description": "Trouting Python" },
                     "pcb_router_binary": { "type": "string", "description": "pcb-router binary" },
@@ -330,11 +332,12 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "allow_unverified_parts": { "type": "boolean", "description": "fab_outputs despite unreviewed parts" },
                     "place_route_budget_secs": { "type": "integer", "minimum": 0, "description": "Whole number of seconds for place_route_iterate (0 or absent: 900), a share kept for the final route; placement_search reports whether it ran out. router_timeout_secs under 30 starts no candidate." },
                     "place_route_iterate": { "type": "boolean", "description": "Route each placement candidate and keep the best, instead of the route-free estimate. Opt-in: one extra route per candidate. Falls back to the normal choice with one candidate or no engine." },
-                    "router": { "type": "string", "description": "External engine: fastroute (default), kicad-routing-tools, freerouting, oxitrace, trouting, pcb-router" },
+                    "router": { "type": "string", "description": "External engine: fastroute (default), kicad-routing-tools, freerouting, oxitrace, trouting, tau, pcb-router" },
                     "freerouting_jar": { "type": "string", "description": "Path to the FreeRouting JAR" },
                     "freerouting_java": { "type": "string", "description": "Java executable for FreeRouting" },
                     "fastroute_binary": { "type": "string", "description": "FastRoute binary" },
                     "oxitrace_binary": { "type": "string", "description": "Oxitrace binary" },
+                    "tau_binary": { "type": "string", "description": "Tau binary" },
                     "trouting_repo": { "type": "string", "description": "Trouting checkout" },
                     "trouting_python": { "type": "string", "description": "Trouting Python (pcbnew)" },
                     "pcb_router_binary": { "type": "string", "description": "pcb-router binary" },
@@ -2221,7 +2224,7 @@ fn resolve_router(args: &Value) -> Result<synth_router::RouterEngine, String> {
         .unwrap_or_else(|| synth_router::RouterEngine::default().as_str());
     synth_router::RouterEngine::parse(requested).ok_or_else(|| {
         format!(
-            "unknown router `{requested}`; expected `freerouting`, `fastroute`, `oxitrace`, `trouting`, `pcb-router` or `kicad-routing-tools`. \
+            "unknown router `{requested}`; expected `freerouting`, `fastroute`, `oxitrace`, `trouting`, `tau`, `pcb-router` or `kicad-routing-tools`. \
              Call synth_router_capabilities to see which engines are installed."
         )
     })
@@ -2287,6 +2290,9 @@ fn apply_tool_args(tools: &mut synth_router::ToolPaths, args: &Value) {
     }
     if let Some(binary) = arg("fastroute_binary") {
         tools.fastroute_bin = Some(binary);
+    }
+    if let Some(binary) = arg("tau_binary") {
+        tools.tau_bin = Some(binary);
     }
     if let Some(binary) = arg("oxitrace_binary") {
         tools.oxitrace_bin = Some(binary);
@@ -2387,7 +2393,11 @@ fn execute_routers_setup(args: &Value) -> Result<Value, String> {
     Ok(serde_json::json!({
         "setup": report,
         "engines": capabilities,
-        "all_available": capabilities.iter().all(|c| c.available),
+        // Tau is experimental and never provisioned, so it is not counted.
+        "all_available": capabilities
+            .iter()
+            .filter(|c| synth_router::RouterEngine::portfolio().contains(&c.engine))
+            .all(|c| c.available),
     }))
 }
 
@@ -2836,6 +2846,7 @@ fn route_design_externally_with(
     request.use_board_escapes(&board);
     request.use_board_layer_pins(&board);
     request.use_board_diff_pairs(&board);
+    request.routing_rules = Some(synth_router::RoutingRules::for_board(&board));
     let process_warnings = grant_processes(&mut request, &board);
     request.input_hash = sha256_of(&res.pcb_path);
     request.preserve_baseline().map_err(|f| f.to_string())?;
@@ -4509,6 +4520,7 @@ fn evaluate_candidate_mcp(
     request.use_board_escapes(board);
     request.use_board_layer_pins(board);
     request.use_board_diff_pairs(board);
+    request.routing_rules = Some(synth_router::RoutingRules::for_board(board));
     // Granting only. Reporting belongs to the run the caller keeps: this is
     // reached from `select_placement_by_route` inside `execute_export`, which
     // grants again for the chosen placement and puts any unmet requirement in
@@ -4840,6 +4852,7 @@ fn execute_export(args: &Value, default_registry: Option<&Path>) -> Result<Value
     request.use_board_escapes(&board);
     request.use_board_layer_pins(&board);
     request.use_board_diff_pairs(&board);
+    request.routing_rules = Some(synth_router::RoutingRules::for_board(&board));
     let process_warnings = grant_processes(&mut request, &board);
     request.input_hash = sha256_of(&res.pcb_path);
     let mut copper_report = None;
@@ -7057,8 +7070,16 @@ fn build_attempts(
         "explicit": preferred.is_some(),
     });
 
+    // Experimental engines (Tau) join the fallback only when named.
+    let portfolio = synth_router::RouterEngine::portfolio();
+    let eligible = |engine: synth_router::RouterEngine| {
+        portfolio.contains(&engine) || preferred.as_deref() == Some(engine.as_str())
+    };
     let probe_available = |request: &synth_router::RouteRequest| -> (Vec<String>, Vec<Value>) {
-        let capabilities = synth_router::capability::discover_all(request);
+        let capabilities: Vec<_> = synth_router::capability::discover_all(request)
+            .into_iter()
+            .filter(|c| eligible(c.engine))
+            .collect();
         let available = capabilities
             .iter()
             .filter(|c| c.available)
@@ -9438,7 +9459,7 @@ mod tool_path_tests {
     fn a_calls_tool_paths_stay_on_that_calls_request() {
         let engine = synth_router::RouterEngine::Freerouting;
         let first = routing_request(
-            &json!({ "freerouting_jar": "/call-one/freerouting.jar", "kicad_routing_tools_repo": "/call-one/krt" }),
+            &json!({ "freerouting_jar": "/call-one/freerouting.jar", "kicad_routing_tools_repo": "/call-one/krt", "tau_binary": "/call-one/tau" }),
             engine,
         );
         assert_eq!(
@@ -9446,6 +9467,7 @@ mod tool_path_tests {
             Some(PathBuf::from("/call-one/freerouting.jar"))
         );
         assert_eq!(first.tools.krt_repo, Some(PathBuf::from("/call-one/krt")));
+        assert_eq!(first.tools.tau_bin, Some(PathBuf::from("/call-one/tau")));
 
         // A later call that names nothing sees the environment, not the
         // previous call's paths.

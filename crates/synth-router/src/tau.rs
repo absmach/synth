@@ -1,0 +1,747 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Tau takes the preserved KiCad project and the compiler's routing rules.
+//! Keep its verified project separate from the candidate Synth may repair.
+
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use crate::capability::{probe_version, which};
+use crate::freerouting::Candidate;
+use crate::result::RouteArtifacts;
+use crate::{
+    RouteRequest, RouteStatistics, RouterCapability, RouterEngine, RouterFailure,
+    RouterFailureReason as Reason, RouterProvenance, RouterStage, ToolPaths,
+};
+
+const ENGINE: RouterEngine = RouterEngine::Tau;
+const PITCH_NM: i64 = 235_000;
+const RETRY_PITCH_NM: i64 = 228_000;
+const REPAIR_ROUNDS: u32 = 16;
+
+fn binary(tools: &ToolPaths) -> Option<PathBuf> {
+    match &tools.tau_bin {
+        Some(path) => path.is_file().then(|| path.clone()),
+        None => which("tau"),
+    }
+}
+
+pub(crate) fn capability(tools: &ToolPaths) -> RouterCapability {
+    let Some(version) = binary(tools)
+        .and_then(|path| probe_version(&path, &["--version"]))
+        .filter(|v| v.starts_with("tau "))
+    else {
+        return RouterCapability::unavailable(
+            ENGINE,
+            Reason::NotInstalled,
+            "optional engine not installed: no usable Tau CLI found, set SYNTH_TAU_BIN or pass \
+             --tau-binary",
+        );
+    };
+    // Tau itself invokes kicad-cli by name for refill and reopen.
+    let Some(runtime) = which("kicad-cli")
+        .and_then(|path| probe_version(&path, &["version"]))
+        .filter(|v| v.starts_with("10.0."))
+    else {
+        return RouterCapability::unavailable(
+            ENGINE,
+            Reason::NotInstalled,
+            "optional engine: Tau needs KiCad 10.0.x kicad-cli on PATH",
+        );
+    };
+    RouterCapability::available(ENGINE, Some(version), Some(runtime))
+}
+
+fn unsupported(detail: &str) -> RouterFailure {
+    RouterFailure::for_stage(ENGINE, RouterStage::Capability, Reason::Unsupported, detail)
+}
+
+fn io(error: impl std::fmt::Display) -> RouterFailure {
+    RouterFailure::io(ENGINE, format!("Tau project I/O failed: {error}"))
+}
+
+fn policy(request: &RouteRequest, planes: &[String]) -> Result<Value, RouterFailure> {
+    let rules = request
+        .routing_rules
+        .as_ref()
+        .ok_or_else(|| unsupported("Tau requires routing rules from a compiled Synth design"))?;
+    if !synth_geometry::valid_copper_count(rules.layers)
+        || rules
+            .nets
+            .values()
+            .filter(|n| n.role == synth_drc::ReturnViaRole::Ground)
+            .count()
+            != 1
+    {
+        return Err(unsupported(
+            "Tau requires an even copper layer count from 2 to 32 and one ground net",
+        ));
+    }
+    if let Some(escape) = request.escapes.first() {
+        return Err(unsupported(&format!(
+            "Tau cannot honour the package escape request for {}",
+            escape.refdes
+        ))
+        .with_remediation("select a router that supports the requested package escape method"));
+    }
+    // Tau reports one pair skew and one A/B orientation set, so a second
+    // reversible pair could never be verified after a complete route.
+    if rules.planar_usb.len() > 1 {
+        return Err(unsupported(
+            "Tau verifies one reversible USB pair; this board declares more",
+        ));
+    }
+    let mut rules = rules.clone();
+    let mut seen = std::collections::BTreeSet::new();
+    for pin in &request.net_layers {
+        let rule = rules
+            .nets
+            .get_mut(&pin.net)
+            .ok_or_else(|| unsupported("Tau layer pin names an unknown net"))?;
+        if pin.layers.is_empty()
+            || !seen.insert(&pin.net)
+            || (!rule.track_layers.is_empty() && rule.track_layers != pin.layers)
+        {
+            return Err(unsupported("empty, duplicate or conflicting Tau layer pin"));
+        }
+        rule.track_layers.clone_from(&pin.layers);
+    }
+    let floor = &request.policy;
+    let profile = synth_drc::ManufacturerProfile::for_layers(&request.profile_name, rules.layers);
+    let mut layers = vec!["F.Cu".to_string()];
+    layers.extend((1..rules.layers - 1).map(|i| format!("In{i}.Cu")));
+    layers.push("B.Cu".to_string());
+    let signal: Vec<_> = layers.iter().filter(|l| !planes.contains(l)).collect();
+    if signal.is_empty() {
+        return Err(unsupported("Tau requires a signal layer"));
+    }
+    for net in rules.nets.values() {
+        let pins = &net.track_layers;
+        if !pins.is_empty()
+            && (pins.iter().any(|p| !layers.contains(p))
+                || !pins.iter().any(|p| signal.contains(&p))
+                || pins.iter().collect::<std::collections::BTreeSet<_>>().len() != pins.len())
+        {
+            return Err(unsupported(
+                "invalid Tau layer pin or pin confined to planes",
+            ));
+        }
+    }
+    // KiCad sidecars can only tighten these floors. Synth has no separate
+    // hole-to-hole setting, so use a conservative 0.25 mm routing gap.
+    let max_width = rules
+        .nets
+        .values()
+        .flat_map(|net| [net.trace_width_nm, net.ampacity_width_nm])
+        .flatten()
+        .max()
+        .unwrap_or_default()
+        .max(floor.min_track_width_nm)
+        .max(1_000_000);
+    Ok(json!({
+        "process": {
+            "min_width": floor.min_track_width_nm, "clearance": floor.min_clearance_nm,
+            "edge": floor.min_copper_to_edge_nm, "min_drill": floor.min_drill_diameter_nm,
+            "ring": floor.min_annular_ring_nm, "hole_gap": 250_000,
+            "hole_copper": profile.min_drill_to_copper_nm,
+            "npth_clearance": profile.min_drill_to_copper_nm,
+            // DFM grades the gap to a via land even on the pad's own net.
+            "via_pad_clearance": profile.min_pad_to_pad_nm
+        },
+        "class": {
+            "min_width": floor.min_track_width_nm, "max_width": max_width,
+            "clearance": floor.min_clearance_nm, "track_layers": signal, "vias": true,
+            "fixed_tracks": {"max_width": max_width.max(2_000_000), "track_layers": signal}
+        },
+        "editable": rules.nets.keys().collect::<Vec<_>>(),
+        "synth_rules": rules
+    }))
+}
+
+// Use the very same transformed strokes and filled areas as native DFM.
+// A through hole reaches ink on either face. Text has no measured strokes.
+fn via_silk(board: &crate::pcb_read::PcbBoard, gap: i64) -> Option<Value> {
+    if gap <= 0 {
+        return None;
+    }
+    let mut strokes = Vec::new();
+    let mut fills = Vec::new();
+    for shape in board.silk_shapes() {
+        for (a, b) in &shape.strokes {
+            strokes.push(([a.x_nm, a.y_nm], [b.x_nm, b.y_nm], shape.width_nm));
+        }
+        if !shape.fill.is_empty() {
+            fills.push(
+                shape
+                    .fill
+                    .iter()
+                    .map(|p| [p.x_nm, p.y_nm])
+                    .collect::<Vec<_>>(),
+            );
+        }
+    }
+    (!strokes.is_empty() || !fills.is_empty()).then(|| {
+        json!({
+            "gap_nm":gap,"strokes":strokes,"fills":fills
+        })
+    })
+}
+
+fn project_policy(request: &RouteRequest) -> Result<(Value, bool), RouterFailure> {
+    let source = fs::read_to_string(request.baseline_path()).map_err(io)?;
+    let board = crate::pcb_read::PcbBoard::parse(&source)
+        .map_err(|e| unsupported(&format!("cannot read Tau baseline: {e}")))?;
+    let mut config = policy(request, &board.plane_layers)?;
+    let count = request
+        .routing_rules
+        .as_ref()
+        .ok_or_else(|| unsupported("missing routing rules"))?
+        .layers;
+    let layers = board.copper_layers();
+    if layers.len() != count as usize
+        || layers.first().is_none_or(|l| l != "F.Cu")
+        || layers.last().is_none_or(|l| l != "B.Cu")
+        || (1..layers.len() - 1).any(|i| layers[i] != format!("In{i}.Cu"))
+    {
+        return Err(unsupported(
+            "Tau baseline copper stack differs from compiled layers",
+        ));
+    }
+    let profile = synth_drc::ManufacturerProfile::for_layers(&request.profile_name, count);
+    if let Some(silk) = via_silk(&board, profile.min_silk_to_hole_nm) {
+        config["process"]["via_silk"] = silk;
+    }
+    let repour = board
+        .zones
+        .iter()
+        .any(|zone| zone.keepout.is_empty() && zone.filled);
+    Ok((config, repour))
+}
+
+fn check_result(run: &crate::process::Invocation) -> Result<Value, RouterFailure> {
+    let fail = |reason, message: String| {
+        RouterFailure::for_stage(ENGINE, RouterStage::Route, reason, message)
+            .with_exit_code(run.exit_code)
+    };
+    if run.timed_out {
+        return Err(fail(
+            Reason::Timeout,
+            "Tau exceeded its wall-clock budget".into(),
+        ));
+    }
+    if run.cancelled {
+        return Err(fail(Reason::Cancelled, "Tau was cancelled".into()));
+    }
+    let parsed = serde_json::from_str::<Value>(&run.stdout);
+    if !run.succeeded() {
+        let detail = match &parsed {
+            Ok(report) if run.exit_code == Some(3) => format!(
+                "{} open connections, stop reason {}",
+                report["verification"]["opens"], report["stop_reason"]
+            ),
+            _ => crate::freerouting::first_line(&run.combined_output())
+                .chars()
+                .take(500)
+                .collect(),
+        };
+        let reason = match run.exit_code {
+            Some(2 | 5) => Reason::Unsupported,
+            Some(3 | 4) => Reason::Rejected,
+            _ => Reason::Crashed,
+        };
+        return Err(fail(reason, format!("Tau failed: {detail}")));
+    }
+    let report =
+        parsed.map_err(|e| fail(Reason::MalformedOutput, format!("invalid Tau report: {e}")))?;
+    if run.output_truncated
+        || report["status"] != "complete_verified"
+        || report["saved"] != true
+        || report["scope_complete"] != true
+        || report["verification"]["opens"] != 0
+        || report["reopened"]["opens"] != 0
+        || report["synth_returns"]["code"] != "W-SYNTH-DRC-016"
+        || !report["synth_returns"]["warnings"].is_array()
+    {
+        return Err(fail(
+            Reason::MalformedOutput,
+            "Tau did not confirm a complete, verified and reopened project".into(),
+        ));
+    }
+    Ok(report)
+}
+
+// A legacy router can claim completion without measuring the compiled
+// paths. Require both orientations and the independent whole-net budget.
+fn check_usb(report: &Value, pair: &crate::contract::PlanarUsb) -> Result<(), RouterFailure> {
+    let net = &report["pair_skew"];
+    let signals = &report["signals"];
+    let within = |v: &Value, limit: i64| v.as_i64().is_some_and(|n| (0..=limit).contains(&n));
+    if net["passed"] != true
+        || net["positive"] != pair.legs[0].net
+        || net["negative"] != pair.legs[1].net
+        || net["max_skew_nm"] != pair.max_skew_nm
+        || !within(&net["skew_nm"], pair.max_skew_nm)
+        || signals["passed"] != true
+        || !["USB_A", "USB_B"].iter().all(|&id| {
+            let path = &signals["pairs"][id];
+            path["skew"]["max_skew_nm"] == pair.max_skew_nm
+                && path["max_uncoupled_nm"] == pair.max_uncoupled_nm
+                && within(&path["skew"]["skew_nm"], pair.max_skew_nm)
+                && within(&path["positive_uncoupled_nm"], pair.max_uncoupled_nm)
+                && within(&path["negative_uncoupled_nm"], pair.max_uncoupled_nm)
+        })
+    {
+        return Err(RouterFailure::for_stage(
+            ENGINE,
+            RouterStage::Route,
+            Reason::MalformedOutput,
+            "Tau did not verify both USB orientations and net skew",
+        ));
+    }
+    Ok(())
+}
+
+// A different grid may close an open or avoid cutting a poured connection.
+// Never retry a timeout, cancellation, malformed success or unrelated error.
+fn retry_pitch(layers: u32, run: &crate::process::Invocation) -> Option<i64> {
+    if run.timed_out || run.cancelled || run.output_truncated {
+        return None;
+    }
+    match run.exit_code {
+        Some(3) => {
+            let report: Value = serde_json::from_str(&run.stdout).ok()?;
+            if !(report["status"] == "partial_legal"
+                && report["saved"] == false
+                && report["scope_complete"] == false
+                && report["verification"]["opens"]
+                    .as_u64()
+                    .is_some_and(|n| n > 0))
+            {
+                return None;
+            }
+            // More grid points make a work-limited deep search more expensive.
+            // A geometrically blocked branch still benefits from finer access.
+            Some(if layers > 8 && report["stop_reason"] == "work_budget" {
+                250_000
+            } else {
+                RETRY_PITCH_NM
+            })
+        }
+        Some(4) if run.stdout.trim().is_empty() => {
+            let error: Value = serde_json::from_str(&run.stderr).ok()?;
+            (error["exit"] == 4
+                && error["error"]
+                    .as_str()
+                    .is_some_and(|s| s.starts_with("refill disconnected existing terminals on ")))
+            .then_some(RETRY_PITCH_NM)
+        }
+        _ => None,
+    }
+}
+
+fn arguments(
+    baseline: &Path,
+    config: &Path,
+    output: &Path,
+    repour: bool,
+    rounds: u32,
+    pitch: i64,
+) -> Vec<String> {
+    let mut args = vec![
+        "route-project".into(),
+        baseline.display().to_string(),
+        "--policy".into(),
+        config.display().to_string(),
+        "--output".into(),
+        output.display().to_string(),
+        "--pitch-nm".into(),
+        pitch.to_string(),
+        "--adaptive".into(),
+        "--repair-rounds".into(),
+        rounds.to_string(),
+        "--optimize".into(),
+    ];
+    if repour {
+        args.push("--repour".into());
+    }
+    args
+}
+
+fn search(
+    request: &RouteRequest,
+    bin: &Path,
+    config: &Path,
+    output: &Path,
+    repour: bool,
+    start: std::time::Instant,
+) -> Result<(crate::process::Invocation, i64, u32), RouterFailure> {
+    use std::fmt::Write as _;
+    let baseline = request.baseline_path();
+    let mut rounds = REPAIR_ROUNDS.min(request.limits.max_passes);
+    let mut pitch = PITCH_NM;
+    let rounds_left = request.limits.max_passes - rounds;
+    let mut history = String::new();
+    let run = loop {
+        let args = arguments(&baseline, config, output, repour, rounds, pitch);
+        let budget = request.limits.wall_clock.saturating_sub(start.elapsed());
+        if budget.is_zero() {
+            return Err(RouterFailure::for_stage(
+                ENGINE,
+                RouterStage::Route,
+                Reason::Timeout,
+                "Tau exhausted the shared routing budget",
+            ));
+        }
+        let run = crate::process::run_in_process_group(
+            bin,
+            &args,
+            budget,
+            request
+                .limits
+                .max_output_bytes
+                .min(usize::try_from(request.limits.max_report_bytes).unwrap_or(usize::MAX)),
+        )
+        .map_err(|e| {
+            RouterFailure::for_stage(
+                ENGINE,
+                RouterStage::Route,
+                if e.not_found {
+                    Reason::NotInstalled
+                } else {
+                    Reason::SpawnFailed
+                },
+                e.detail,
+            )
+        })?;
+        let _ = writeln!(
+            history,
+            "pitch_nm={pitch} repair_rounds={rounds}\n{}",
+            run.combined_output()
+        );
+        fs::write(request.session_log_path(), &history).map_err(io)?;
+        // Both searches start from the preserved export with the same
+        // process limits. A failed trial must never leave a board to import.
+        if pitch != PITCH_NM || rounds_left == 0 || output.try_exists().map_err(io)? {
+            break run;
+        }
+        let layers = request
+            .routing_rules
+            .as_ref()
+            .map_or(2, |rules| rules.layers);
+        let Some(next) = retry_pitch(layers, &run) else {
+            break run;
+        };
+        pitch = next;
+        rounds = rounds_left.min(REPAIR_ROUNDS);
+    };
+    Ok((run, pitch, rounds))
+}
+
+pub(crate) fn route(
+    request: &RouteRequest,
+    capability: &RouterCapability,
+) -> Result<Candidate, RouterFailure> {
+    let (policy, repour) = project_policy(request)?;
+    let bin = binary(&request.tools).ok_or_else(|| {
+        RouterFailure::for_stage(
+            ENGINE,
+            RouterStage::Capability,
+            Reason::NotInstalled,
+            "Tau binary disappeared",
+        )
+    })?;
+    let work = request.work_dir();
+    fs::create_dir_all(&work).map_err(io)?;
+    let config = work.join("policy.json");
+    crate::write_artifact(&config, &policy).map_err(io)?;
+    let output = work.join("routed");
+    // route-project requires an absent destination. Never import an earlier run.
+    if output.try_exists().map_err(io)? {
+        fs::remove_dir_all(&output).map_err(io)?;
+    }
+    for path in [request.candidate_path(), request.router_report_path()] {
+        if path.try_exists().map_err(io)? {
+            fs::remove_file(path).map_err(io)?;
+        }
+    }
+    let baseline = request.baseline_path();
+    let start = std::time::Instant::now();
+    let (run, pitch, rounds) = search(request, &bin, &config, &output, repour, start)?;
+    let duration_ms = start.elapsed().as_millis() as u64;
+    let report = check_result(&run)?;
+    if let Some(rules) = &request.routing_rules {
+        for pair in &rules.planar_usb {
+            check_usb(&report, pair)?;
+        }
+    }
+    crate::write_artifact(&request.router_report_path(), &report).map_err(io)?;
+    let routed = output.join(baseline.file_name().expect("baseline filename"));
+    if !routed.is_file() {
+        return Err(RouterFailure::for_stage(
+            ENGINE,
+            RouterStage::Import,
+            Reason::NoOutput,
+            format!("Tau did not write {}", routed.display()),
+        ));
+    }
+    fs::copy(routed, request.candidate_path()).map_err(io)?;
+    let mut statistics = RouteStatistics::default();
+    statistics.engine_findings.insert(
+        "tau_synth_returns".into(),
+        report["synth_returns"].to_string(),
+    );
+    Ok(Candidate {
+        candidate_path: request.candidate_path(),
+        artifacts: RouteArtifacts {
+            baseline: request.baseline_path(),
+            candidate: Some(request.candidate_path()),
+            delivered: Some(request.board_path.clone()),
+            session_log: Some(request.session_log_path()),
+            router_report: Some(request.router_report_path()),
+            ..RouteArtifacts::default()
+        }
+        .resolved(),
+        provenance: RouterProvenance {
+            engine: ENGINE.as_str().into(),
+            engine_version: capability.version.clone(),
+            runtime_version: capability.runtime_version.clone(),
+            profile: request.profile_name.clone(),
+            command: run.command,
+            settings: BTreeMap::from([
+                ("pitch_nm".into(), pitch.to_string()),
+                (
+                    "attempted_pitches_nm".into(),
+                    if pitch == PITCH_NM {
+                        pitch.to_string()
+                    } else {
+                        format!("{PITCH_NM},{pitch}")
+                    },
+                ),
+                ("repair_rounds".into(), rounds.to_string()),
+                ("repour".into(), repour.to_string()),
+                ("policy".into(), config.display().to_string()),
+            ]),
+            input_hash: request.input_hash.clone(),
+            output_hash: String::new(),
+            source_revision: request.source_revision.clone(),
+            duration_ms,
+        },
+        statistics,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::process::Invocation;
+
+    fn request() -> RouteRequest {
+        let mut req = RouteRequest::new(Path::new("test.kicad_pcb"), Path::new("out"), ENGINE);
+        req.use_profile_floor("jlcpcb", 2);
+        req.routing_rules = Some(serde_json::from_value(json!({
+            "schema":"synth.routing-rules.v1", "layers":2, "return_metric":"per_axis",
+            "dielectric_nm":1_530_000, "medium_nm":6_000_000, "via_clearance_nm":200_000,
+            "nets":{
+                "REF":{"id":8,"role":"ground"},
+                "VBUS":{"id":9,"role":"dc_rail","trace_width_nm":500_000,"ampacity_width_nm":700_000}
+            }
+        })).unwrap());
+        req
+    }
+
+    #[test]
+    fn only_a_work_limited_deep_stack_uses_the_coarser_retry() {
+        let mut run = crate::process::Invocation {
+            command: vec![],
+            cwd: PathBuf::default(),
+            stderr: String::new(),
+            exit_code: Some(3),
+            timed_out: false,
+            cancelled: false,
+            output_truncated: false,
+            stdout: json!({"status":"partial_legal","saved":false,"scope_complete":false,
+                "verification":{"opens":1},"stop_reason":"work_budget"})
+            .to_string(),
+        };
+        assert_eq!(retry_pitch(8, &run), Some(228_000));
+        for count in (10..=32).step_by(2) {
+            assert_eq!(retry_pitch(count, &run), Some(250_000));
+        }
+        run.stdout = run.stdout.replace("work_budget", "blocked");
+        assert_eq!(retry_pitch(32, &run), Some(228_000));
+        run.output_truncated = true;
+        assert_eq!(retry_pitch(32, &run), None);
+    }
+
+    #[test]
+    fn tau_uses_board_space_ink_on_both_faces_when_the_profile_sets_a_gap() {
+        let board = crate::pcb_read::PcbBoard::parse(
+            r#"(kicad_pcb
+          (gr_line (start 1 2) (end 3 4) (stroke (width 0.12)) (layer "B.SilkS"))
+          (footprint "demo" (layer "F.Cu") (at 7 11)
+            (fp_rect (start 1 2) (end 2 3) (stroke (width 0.1)) (fill solid) (layer "F.SilkS")))
+          (gr_line (start 1 2) (end 3 4) (stroke (width 0.1)) (layer "F.Fab")))"#,
+        )
+        .unwrap();
+        assert!(via_silk(&board, 0).is_none());
+        let ink = via_silk(&board, 150_000).unwrap();
+        assert_eq!(ink["gap_nm"], 150_000);
+        assert_eq!(ink["strokes"].as_array().unwrap().len(), 5);
+        assert_eq!(
+            ink["strokes"][0],
+            json!([[1_000_000, 2_000_000], [3_000_000, 4_000_000], 120_000])
+        );
+        assert_eq!(ink["fills"][0][0], json!([8_000_000, 13_000_000]));
+    }
+
+    #[test]
+    fn tau_preserves_compiler_roles_widths_and_process_floors() {
+        let req = request();
+        let data = policy(&req, &[]).unwrap();
+        assert_eq!(data["synth_rules"], json!(req.routing_rules));
+        assert_eq!(data["editable"], json!(["REF", "VBUS"]));
+        assert_eq!(data["process"]["clearance"], req.policy.min_clearance_nm);
+        let profile = synth_drc::ManufacturerProfile::for_layers(&req.profile_name, 2);
+        assert!(profile.min_pad_to_pad_nm > 0);
+        assert_eq!(
+            data["process"]["via_pad_clearance"],
+            profile.min_pad_to_pad_nm
+        );
+        assert_eq!(data["class"]["min_width"], req.policy.min_track_width_nm);
+    }
+
+    #[test]
+    fn tau_preserves_pins_and_refuses_missing_rules_or_unsupported_stacks() {
+        let mut req = request();
+        req.net_layers.push(crate::NetLayers {
+            net: "VBUS".into(),
+            layers: vec!["F.Cu".into()],
+        });
+        assert_eq!(
+            policy(&req, &[]).unwrap()["synth_rules"]["nets"]["VBUS"]["track_layers"],
+            json!(["F.Cu"])
+        );
+        req.net_layers.push(req.net_layers[0].clone());
+        assert_eq!(policy(&req, &[]).unwrap_err().reason, Reason::Unsupported);
+        req.net_layers.clear();
+        for n in (4..=32).step_by(2) {
+            req.routing_rules.as_mut().unwrap().layers = n;
+            assert_eq!(
+                policy(&req, &[]).unwrap()["class"]["track_layers"]
+                    .as_array()
+                    .unwrap()
+                    .len(),
+                n as usize
+            );
+        }
+        req.routing_rules.as_mut().unwrap().layers = 33;
+        assert_eq!(policy(&req, &[]).unwrap_err().reason, Reason::Unsupported);
+        req.routing_rules = None;
+        assert_eq!(policy(&req, &[]).unwrap_err().reason, Reason::Unsupported);
+    }
+
+    #[test]
+    fn tau_reports_the_required_package_escape_without_suggesting_a_layer_change() {
+        let mut req = request();
+        req.escapes.push(crate::contract::EscapeRequest {
+            refdes: "U1".into(),
+            method: Some("underpad".into()),
+            layers: Vec::new(),
+        });
+        let error = policy(&req, &[]).unwrap_err();
+        assert_eq!(error.reason, Reason::Unsupported);
+        assert!(error.detail.contains("U1"));
+        assert!(error.remediation.contains("escape"));
+        assert!(!error.remediation.contains("layers"));
+    }
+
+    #[test]
+    fn tau_excludes_plane_layers_and_refuses_impossible_pins() {
+        let mut req = request();
+        req.routing_rules.as_mut().unwrap().layers = 6;
+        let planes = ["In1.Cu".to_string(), "In4.Cu".to_string()];
+        let data = policy(&req, &planes).unwrap();
+        let layers = json!(["F.Cu", "In2.Cu", "In3.Cu", "B.Cu"]);
+        assert_eq!(data["class"]["track_layers"], layers);
+        assert_eq!(data["class"]["fixed_tracks"]["track_layers"], layers);
+        for layer in ["In1.Cu", "In5.Cu"] {
+            req.net_layers = vec![crate::NetLayers {
+                net: "VBUS".into(),
+                layers: vec![layer.into()],
+            }];
+            assert_eq!(
+                policy(&req, &planes).unwrap_err().reason,
+                Reason::Unsupported
+            );
+        }
+    }
+
+    #[test]
+    fn tau_requires_a_verified_complete_report_even_after_a_zero_exit() {
+        let mut data = json!({
+            "status":"complete_verified","scope_complete":true,"saved":true,
+            "verification":{"opens":0},"reopened":{"opens":0},
+            "synth_returns":{"code":"W-SYNTH-DRC-016","warnings":[]}
+        });
+        let mut run = Invocation {
+            command: vec![],
+            stdout: data.to_string(),
+            stderr: String::new(),
+            exit_code: Some(0),
+            timed_out: false,
+            cancelled: false,
+            output_truncated: false,
+            cwd: PathBuf::new(),
+        };
+        assert_eq!(check_result(&run).unwrap(), data);
+        data["reopened"]["opens"] = json!(1);
+        run.stdout = data.to_string();
+        assert_eq!(
+            check_result(&run).unwrap_err().reason,
+            Reason::MalformedOutput
+        );
+        run.stdout = "{}".into();
+        assert_eq!(
+            check_result(&run).unwrap_err().reason,
+            Reason::MalformedOutput
+        );
+        run.exit_code = Some(3);
+        assert_eq!(check_result(&run).unwrap_err().reason, Reason::Rejected);
+        run.timed_out = true;
+        assert_eq!(check_result(&run).unwrap_err().reason, Reason::Timeout);
+    }
+
+    #[test]
+    fn tau_missing_explicit_binary_never_falls_back_to_path() {
+        let tools = ToolPaths {
+            tau_bin: Some(PathBuf::from("/missing-tau-bin/tau")),
+            ..Default::default()
+        };
+        assert_eq!(
+            capability(&tools).failure().unwrap().reason,
+            Reason::NotInstalled
+        );
+    }
+
+    #[test]
+    fn tau_requires_both_orientations_and_net_skew() {
+        let pair = serde_json::from_value(json!({
+            "legs":[
+                {"net":"P","connector":"J","primary":"A6","alternate":"B6","tap":["D","1"],"sink":["U","1"]},
+                {"net":"N","connector":"J","primary":"A7","alternate":"B7","tap":["D","2"],"sink":["U","2"]}],
+            "max_skew_nm":10,"max_uncoupled_nm":20,"min_gap_nm":3,"max_gap_nm":4
+        })).unwrap();
+        let path = json!({"skew":{"skew_nm":10,"max_skew_nm":10},"max_uncoupled_nm":20,
+            "positive_uncoupled_nm":20,"negative_uncoupled_nm":4});
+        let mut report = json!({"signals":{"passed":true,"pairs":{"USB_A":path,"USB_B":path}},
+            "pair_skew":{"positive":"P","negative":"N","skew_nm":8,"max_skew_nm":10,"passed":true}});
+        check_usb(&report, &pair).unwrap();
+        report["pair_skew"]["skew_nm"] = json!(11);
+        assert!(check_usb(&report, &pair).is_err());
+        report["pair_skew"]["skew_nm"] = json!(8);
+        report["signals"]["pairs"]["USB_B"] = Value::Null;
+        assert!(check_usb(&report, &pair).is_err());
+    }
+}

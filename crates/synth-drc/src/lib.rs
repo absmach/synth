@@ -80,7 +80,10 @@ pub use signal_integrity::{
     MEDIUM_EDGE_WINDOW_NM, ground_net_names, is_ground_name, return_path_critical_net_names,
     return_path_medium_net_names,
 };
-pub use signal_integrity::{RETURN_VIA_CLEARANCE_NM, return_via_window_nm};
+pub use signal_integrity::{
+    RETURN_VIA_CLEARANCE_NM, ReturnViaRole, return_via_dielectric_nm, return_via_roles,
+    return_via_window_nm,
+};
 /// The widths a netclass's `impedance` target and declared `current` need,
 /// shared by the exporter and `E-SYNTH-NETCLASS-002`.
 pub use signal_integrity::{class_ampacity_width_nm, class_impedance_width_nm, current_width_nm};
@@ -454,6 +457,26 @@ mod tests {
                 net "SIGNAL" { U1.gp0 R1.p1 }
             }"#,
         );
+        let stackup = StackupProfile::for_board(&board);
+        let id = |name: &str| board.nets.iter().find(|n| n.name == name).unwrap().id;
+        let roles = super::return_via_roles(&board);
+        assert_eq!(roles[&id("V5")], super::ReturnViaRole::DcRail);
+        assert_eq!(roles[&id("SIGNAL")], super::ReturnViaRole::Signal);
+        let routing = Routing {
+            vias: ["V5", "SIGNAL"]
+                .into_iter()
+                .map(|name| synth_pcb::Via {
+                    net: id(name),
+                    at: synth_geometry::Point::new(0, 0),
+                    drill_nm: 300_000,
+                    pad_diameter_nm: 600_000,
+                })
+                .collect(),
+            ..Routing::default()
+        };
+        let warnings = super::signal_integrity::check_return_path_vias(&board, &routing, &stackup);
+        assert_eq!(warnings.len(), 1);
+        assert_eq!(warnings[0].nets, [id("SIGNAL")]);
         let critical = return_path_critical_net_names(&board);
         assert!(!critical.iter().any(|n| n == "V5"), "{critical:?}");
         assert!(critical.iter().any(|n| n == "SIGNAL"), "{critical:?}");

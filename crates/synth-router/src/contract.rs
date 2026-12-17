@@ -56,6 +56,8 @@ pub enum RouterEngine {
     /// KiCadRoutingTools' checkout but with no Specctra round trip.
     #[serde(rename = "pcb-router", alias = "pcb_router")]
     PcbRouter,
+    /// Tau routes a KiCad project using the compiler’s net and process rules.
+    Tau,
     /// The workspace's own deterministic router (`synth-route`).
     ///
     /// Not driven through the request-only contract — it needs the compiled
@@ -80,6 +82,7 @@ impl RouterEngine {
             Self::Oxitrace => "oxitrace",
             Self::Trouting => "trouting",
             Self::PcbRouter => "pcb-router",
+            Self::Tau => "tau",
             Self::Internal => "internal",
             Self::Imported => "imported",
         }
@@ -99,6 +102,7 @@ impl RouterEngine {
             "oxitrace" | "oxi-trace" | "oxt" => Some(Self::Oxitrace),
             "trouting" => Some(Self::Trouting),
             "pcb-router" | "pcb_router" | "pcbrouter" => Some(Self::PcbRouter),
+            "tau" => Some(Self::Tau),
             "internal" | "synth-route" => Some(Self::Internal),
             "imported" => Some(Self::Imported),
             _ => None,
@@ -119,6 +123,7 @@ impl RouterEngine {
             Self::Oxitrace => "oxitrace",
             Self::Trouting => "trouting",
             Self::PcbRouter => "pcbrouter",
+            Self::Tau => "tau",
             Self::Internal => "internal",
             Self::Imported => "imported",
         }
@@ -158,12 +163,21 @@ impl RouterEngine {
         )
     }
 
+    /// Engines eligible for automatic selection. Tau remains explicit during qualification.
+    #[must_use]
+    pub fn portfolio() -> Vec<Self> {
+        Self::all()
+            .into_iter()
+            .filter(|engine| *engine != Self::Tau)
+            .collect()
+    }
+
     /// All external engines, in the order capability discovery reports them.
     ///
     /// The default engine leads, so a caller reading the first entry gets the
     /// engine an unconfigured run would use.
     #[must_use]
-    pub fn all() -> [Self; 6] {
+    pub fn all() -> [Self; 7] {
         [
             Self::Fastroute,
             Self::KiCadRoutingTools,
@@ -171,6 +185,7 @@ impl RouterEngine {
             Self::Oxitrace,
             Self::Trouting,
             Self::PcbRouter,
+            Self::Tau,
         ]
     }
 }
@@ -814,6 +829,123 @@ impl RouteRequest {
     }
 }
 
+/// Experimental two-layer profile for an explicitly tight reversible USB pair.
+/// The design supplies skew, clearance and trace width. The profile uses one
+/// width as the largest coupled gap and caps exposed runs at 3 mm per path.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlanarUsb {
+    pub legs: [synth_ir::UsbLeg; 2],
+    pub max_skew_nm: i64,
+    pub min_gap_nm: i64,
+    pub max_gap_nm: i64,
+    pub max_uncoupled_nm: i64,
+}
+
+impl PlanarUsb {
+    fn resolve(board: &synth_ir::Board, pair: &synth_ir::DiffPair) -> Option<Self> {
+        if board.layers != 2
+            || pair.couple != Some(synth_ir::Couple::Tight)
+            || pair.impedance.is_some()
+        {
+            return None;
+        }
+        let [(p, Some(a)), (n, Some(b))] = board.diff_pair_legs(pair) else {
+            return None;
+        };
+        let width = board.declared_trace_width(a)?;
+        if p != a.name || n != b.name || a.id == b.id || width != board.declared_trace_width(b)? {
+            return None;
+        }
+        let positive = synth_ir::UsbLeg::resolve(board, a, true)?;
+        let negative = synth_ir::UsbLeg::resolve(board, b, false)?;
+        if positive.connector != negative.connector
+            || positive.tap.0 != negative.tap.0
+            || positive.sink.0 != negative.sink.0
+        {
+            return None;
+        }
+        Some(Self {
+            legs: [positive, negative],
+            max_skew_nm: pair.max_skew?.0,
+            min_gap_nm: board
+                .declared_clearance(a)?
+                .0
+                .max(board.declared_clearance(b)?.0),
+            max_gap_nm: width.0,
+            max_uncoupled_nm: 3_000_000,
+        })
+    }
+}
+
+/// The pre-route contract shared by `synth routing-rules` and router requests.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RoutingRules {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub planar_usb: Vec<PlanarUsb>,
+    pub dielectric_nm: i64,
+    pub layers: u32,
+    pub medium_nm: i64,
+    pub nets: std::collections::BTreeMap<String, NetRule>,
+    pub return_metric: String,
+    pub schema: String,
+    pub via_clearance_nm: i64,
+}
+
+/// Design minima in addition to the fabrication and KiCad project floors.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NetRule {
+    /// Explicit track permissions. An absent pin inherits the project layers.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub track_layers: Vec<String>,
+    pub ampacity_width_nm: Option<i64>,
+    pub id: u32,
+    pub role: synth_drc::ReturnViaRole,
+    pub trace_width_nm: Option<i64>,
+}
+
+impl RoutingRules {
+    #[must_use]
+    pub fn for_board(board: &synth_ir::Board) -> Self {
+        let stackup = synth_geometry::StackupProfile::for_board(board);
+        let roles = synth_drc::return_via_roles(board);
+        let nets = board
+            .nets
+            .iter()
+            .map(|net| {
+                let class = board
+                    .netclasses
+                    .iter()
+                    .find(|class| Some(&class.name) == net.netclass.as_ref());
+                (
+                    net.name.clone(),
+                    NetRule {
+                        track_layers: class.map_or_default(|c| c.layers.clone()),
+                        id: net.id.0,
+                        role: roles[&net.id],
+                        trace_width_nm: class.and_then(|c| c.trace_width).map(|w| w.0),
+                        ampacity_width_nm: class
+                            .and_then(|c| synth_drc::class_ampacity_width_nm(board, c)),
+                    },
+                )
+            })
+            .collect();
+        Self {
+            planar_usb: board
+                .diff_pairs
+                .iter()
+                .filter_map(|p| PlanarUsb::resolve(board, p))
+                .collect(),
+            schema: "synth.routing-rules.v1".into(),
+            layers: board.layers,
+            return_metric: "per_axis".into(),
+            dielectric_nm: synth_drc::return_via_dielectric_nm(&stackup),
+            via_clearance_nm: synth_drc::RETURN_VIA_CLEARANCE_NM,
+            medium_nm: synth_drc::MEDIUM_EDGE_WINDOW_NM,
+            nets,
+        }
+    }
+}
+
 /// One routing request: a board on disk, an engine, and the bounds to run
 /// it under.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -835,6 +967,9 @@ pub struct RouteRequest {
     pub trouting: TroutingOptions,
     #[serde(default)]
     pub pcb_router: PcbRouterOptions,
+    /// Compiler output for engines that consume net-specific routing rules.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routing_rules: Option<RoutingRules>,
     pub kicad_routing_tools: KiCadRoutingToolsOptions,
     /// Fabrication policy applied during independent validation.
     pub policy: FabricationPolicy,
@@ -1170,6 +1305,7 @@ impl RouteRequest {
             oxitrace: OxitraceOptions::default(),
             trouting: TroutingOptions::default(),
             pcb_router: PcbRouterOptions::default(),
+            routing_rules: None,
             kicad_routing_tools: KiCadRoutingToolsOptions::default(),
             escapes: Vec::new(),
             escapes_off: Vec::new(),
@@ -1371,7 +1507,9 @@ mod tests {
             assert!(identifiers.insert(engine.as_str()));
             assert!(tags.insert(engine.artifact_tag()));
         }
-        assert_eq!(RouterEngine::all().len(), 6);
+        assert_eq!(RouterEngine::all().len(), 7);
+        assert!(RouterEngine::all().contains(&RouterEngine::Tau));
+        assert!(!RouterEngine::portfolio().contains(&RouterEngine::Tau));
     }
 
     #[test]
