@@ -130,24 +130,24 @@ impl RouterEngine {
     }
 
     /// The engine a design with no explicit `--router` choice should route
-    /// with, and why: FastRoute, for every design. It honours the
-    /// via-in-pad policy, and it has no separate escape stage, so
-    /// `escape { off }` asks nothing of it. It does not follow a requested
-    /// escape method or layer; the reason says so (see
-    /// [`Self::escape_request_ignored`]) rather than another engine being
-    /// chosen behind the operator's back. An explicit operator/agent choice
-    /// always outranks this recommendation; callers that accept one must
-    /// check it first.
+    /// with, and why: FastRoute, unless a component asks for an escape
+    /// method or layers. FastRoute honours the via-in-pad policy, and it has
+    /// no separate escape stage, so `escape { off }` asks nothing of it. A
+    /// requested method or layer it cannot follow (see
+    /// [`Self::escape_request_ignored`]), so such a design selects
+    /// KiCadRoutingTools. An explicit operator/agent choice always
+    /// outranks this recommendation; callers that accept one must check it
+    /// first.
     #[must_use]
     pub fn recommended_for_board(board: &synth_ir::Board) -> (Self, &'static str) {
-        let engine = Self::default();
-        let reason = if engine.escape_request_ignored(board) {
-            "default engine; it does not follow the escape method or layers this design \
-             asks for, which only kicad-routing-tools does"
-        } else {
-            "default engine (single managed binary)"
-        };
-        (engine, reason)
+        if Self::default().escape_request_ignored(board) {
+            return (
+                Self::KiCadRoutingTools,
+                "a component asks for an escape method or layers, which only \
+                 kicad-routing-tools follows",
+            );
+        }
+        (Self::default(), "default engine (single managed binary)")
     }
 
     /// Whether the design asks for an escape (a method or layers, not
@@ -1586,24 +1586,37 @@ mod tests {
     }
 
     #[test]
-    fn via_in_pad_and_escapes_keep_the_default_engine() {
+    fn only_an_escape_request_leaves_the_default_engine() {
         let design = |process: &str, escape: &str| {
             lowered(&format!(
                 "board \"b\" {{\n  layers 4\n{process}  \
                  component R1: resistor \"r_generic_0603\" {escape}\n}}\n"
             ))
         };
-        for (process, escape, ignored) in [
+        for (process, escape, requested) in [
             ("  requires via_in_pad\n", "", false),
             ("", "{ escape { off } }", false),
             ("", "{ escape { method underpad } }", true),
         ] {
             let board = design(process, escape);
             let (engine, reason) = RouterEngine::recommended_for_board(&board);
-            assert_eq!(engine, RouterEngine::Fastroute, "{process}{escape}");
-            assert_eq!(engine.escape_request_ignored(&board), ignored, "{escape}");
-            assert_eq!(reason.contains("kicad-routing-tools"), ignored, "{reason}");
-            assert!(!RouterEngine::KiCadRoutingTools.escape_request_ignored(&board));
+            let expected = if requested {
+                RouterEngine::KiCadRoutingTools
+            } else {
+                RouterEngine::Fastroute
+            };
+            assert_eq!(engine, expected, "{process}{escape}");
+            assert!(!engine.escape_request_ignored(&board), "{escape}");
+            assert_eq!(
+                RouterEngine::Fastroute.escape_request_ignored(&board),
+                requested,
+                "{escape}"
+            );
+            assert_eq!(
+                reason.contains("kicad-routing-tools"),
+                requested,
+                "{reason}"
+            );
         }
     }
 

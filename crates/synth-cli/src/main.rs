@@ -1455,8 +1455,9 @@ impl From<bool> for Engines {
 }
 
 /// The CLI spelling of the engine that routes when none is named (see
-/// `synth_router::RouterEngine::recommended_for_board`): FastRoute, with
-/// a note when the design asks for an escape it does not follow. Used only when no `--router` was named;
+/// `synth_router::RouterEngine::recommended_for_board`): FastRoute, or
+/// KiCadRoutingTools when a component asks for an escape method or layers.
+/// Used only when no `--router` was named;
 /// an explicit choice always wins.
 fn recommended_external(board: &synth_ir::Board) -> (ExternalRouter, &'static str) {
     let (engine, reason) = synth_router::RouterEngine::recommended_for_board(board);
@@ -1717,6 +1718,15 @@ fn main() -> ExitCode {
                 // of its own files to lose.
                 _ => out.canonicalize().unwrap_or(out),
             };
+            // A size run as a process of its own writes its verification
+            // report into its own folder: every size writing the one path
+            // would leave whichever finished last, kept or not. The parent
+            // hands the kept size's report to the path asked for.
+            let verification_report = if child.is_some() {
+                verification_report.map(|_| out.join(TRY_VERIFICATION_REPORT))
+            } else {
+                verification_report
+            };
             let (sizes, seed_base) = match child {
                 Some((tier, seed)) => (vec![sizes[tier]], seed),
                 None => (sizes, 0),
@@ -1755,7 +1765,14 @@ fn main() -> ExitCode {
             // slowest try. When no size routed clean, the loop below starts at
             // its last step, the placer without the anneal.
             let at_once = if child.is_none() {
-                export_sizes_at_once(&out, &stem, sizes.len(), tries, NEAR_MISS)
+                export_sizes_at_once(
+                    &out,
+                    &stem,
+                    sizes.len(),
+                    tries,
+                    NEAR_MISS,
+                    verification_report.as_deref(),
+                )
             } else {
                 SizesAtOnce::NotRun
             };
@@ -1869,18 +1886,12 @@ fn main() -> ExitCode {
                         if !clean && (attempt + 1 == attempts || far) && best.is_none() {
                             final_outcome = Some(outcome);
                         }
-                        // Keep a try that was not kept, to examine why.
-                        if child.is_none() {
-                            let failed = next_to(&out, &format!(".try{tier}-{attempt}-fail"));
-                            let _ = std::fs::remove_dir_all(&failed);
-                            let _ = copy_dir(&out, &failed);
-                        }
                         if far {
                             break;
                         }
                     }
                     if let Some((area, keep, outcome)) = best {
-                        if let Err(error) = deliver(&keep, &out, &stem) {
+                        if let Err(error) = deliver(&keep, &out, &stem, None) {
                             break Err(anyhow::anyhow!(
                                 "could not write {}: {error}",
                                 out.display()
@@ -6661,13 +6672,14 @@ fn route_design(
         );
     }
 
-    // No named router: the default engine routes. A placement
+    // No named router: the design selects (FastRoute, or KiCadRoutingTools
+    // for an escape request). A placement
     // author's board keeps its FirstRouted portfolio either way.
     let engine = engine.unwrap_or_else(|| {
         let (recommended, reason) = recommended_external(board);
-        if synth_router::RouterEngine::from(recommended).escape_request_ignored(board) {
+        if recommended != ExternalRouter::Fastroute {
             warn!(
-                "no --router named; routing with {}: {reason}",
+                "no --router named; this design selects {}: {reason}",
                 recommended.as_str()
             );
         }
@@ -7261,7 +7273,24 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
 /// itself, with `--out .`), so it is written into, never removed or replaced.
 /// Only the files an export itself drops when a run does not write them are
 /// taken away, so an earlier run's cannot pass for this one's.
-fn deliver(from: &Path, out: &Path, stem: &str) -> std::io::Result<()> {
+///
+/// `report_to` is where the operator asked for the verification report: a
+/// size run as a process of its own wrote it into its folder, and it goes
+/// there instead of into `out`. `None` leaves the folder's files as they are.
+fn deliver(from: &Path, out: &Path, stem: &str, report_to: Option<&Path>) -> std::io::Result<()> {
+    if let Some(path) = report_to {
+        let tried = from.join(TRY_VERIFICATION_REPORT);
+        if tried.exists() {
+            std::fs::copy(&tried, path)?;
+            std::fs::remove_file(&tried)?;
+        } else {
+            // This run wrote none: an earlier run's must not pass for it.
+            match std::fs::remove_file(path) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+                _ => {}
+            }
+        }
+    }
     for name in [
         release::MANIFEST_FILENAME.to_owned(),
         synth_mcp::evidence::EVIDENCE_FILE.to_owned(),
@@ -7308,6 +7337,10 @@ fn kicad_pcb_area_mm2(path: &Path) -> Option<f64> {
     (x1 > x0 && y1 > y0).then_some((x1 - x0) * (y1 - y0))
 }
 
+/// The verification report a size run as a process of its own writes into
+/// its folder, for the parent to hand on; see [`deliver`].
+const TRY_VERIFICATION_REPORT: &str = ".synth-try-verification.json";
+
 /// A try this close to clean is worth another seed at the same size. One
 /// further off is a board too tight to route: the next size is tried at once.
 const NEAR_MISS: u64 = 3;
@@ -7339,6 +7372,7 @@ fn export_sizes_at_once(
     sizes: usize,
     tries: u64,
     near_miss: u64,
+    verification_report: Option<&Path>,
 ) -> SizesAtOnce {
     use std::os::unix::process::CommandExt;
     use std::process::{Command, Stdio};
@@ -7452,10 +7486,8 @@ fn export_sizes_at_once(
                 .as_u64()
                 .zip(drc["unconnected"].as_u64())
                 .is_some_and(|(errors, open)| errors + open <= near_miss);
-            // Keep a try that was not kept, to examine why.
-            let failed = next_to(out, &format!(".try{tier}-{seed}-fail"));
-            let _ = std::fs::remove_dir_all(&failed);
-            let _ = std::fs::rename(&dir, &failed);
+            // A try that was not kept leaves nothing beside the output folder.
+            let _ = std::fs::remove_dir_all(&dir);
             tidy(tier, seed);
             states[tier] = match (near && seed + 1 < tries).then(|| start(tier, seed + 1)) {
                 Some(Some(next)) => State::Running(seed + 1, next),
@@ -7473,7 +7505,7 @@ fn export_sizes_at_once(
         if let Some((tier, seed, code)) = refused {
             let written = folder(tier, seed);
             if written.is_dir()
-                && let Err(error) = deliver(&written, out, stem)
+                && let Err(error) = deliver(&written, out, stem, verification_report)
             {
                 eprintln!("could not write {}: {error}", out.display());
                 break SizesAtOnce::Done(1);
@@ -7489,7 +7521,8 @@ fn export_sizes_at_once(
             None => break SizesAtOnce::NoneClean,
             Some(tier) => {
                 if let State::Clean(seed, code) = states[tier] {
-                    if let Err(error) = deliver(&folder(tier, seed), out, stem) {
+                    if let Err(error) = deliver(&folder(tier, seed), out, stem, verification_report)
+                    {
                         eprintln!("could not write {}: {error}", out.display());
                         break SizesAtOnce::Done(1);
                     }
@@ -7518,7 +7551,14 @@ fn export_sizes_at_once(
 }
 
 #[cfg(not(unix))]
-fn export_sizes_at_once(_: &Path, _: &str, _: usize, _: u64, _: u64) -> SizesAtOnce {
+fn export_sizes_at_once(
+    _: &Path,
+    _: &str,
+    _: usize,
+    _: u64,
+    _: u64,
+    _: Option<&Path>,
+) -> SizesAtOnce {
     SizesAtOnce::NotRun
 }
 
@@ -7702,12 +7742,13 @@ fn export_kicad(
         }
         None => board,
     };
-    // No named router: the default engine routes.
+    // No named router: the design selects (FastRoute, or KiCadRoutingTools
+    // for an escape request).
     let router = router.unwrap_or_else(|| {
         let (recommended, reason) = recommended_external(board);
-        if synth_router::RouterEngine::from(recommended).escape_request_ignored(board) {
+        if recommended != ExternalRouter::Fastroute {
             warn!(
-                "no --router named; routing with {}: {reason}",
+                "no --router named; this design selects {}: {reason}",
                 recommended.as_str()
             );
         }

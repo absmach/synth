@@ -2231,7 +2231,8 @@ fn resolve_router(args: &Value) -> Result<synth_router::RouterEngine, String> {
 }
 
 /// Router selection for a compiled board: an explicit `router` argument
-/// always wins; without one, the default engine (FastRoute) routes.
+/// always wins; without one, the design chooses — FastRoute by default,
+/// KiCadRoutingTools when a component asks for an escape method or layers.
 fn resolve_router_for(
     args: &Value,
     board: &synth_ir::Board,
@@ -7057,7 +7058,8 @@ fn build_attempts(
     );
     apply_tool_args(&mut request.tools, args);
     // Selection order: an explicit `router` argument always leads. Without
-    // one, the default engine (FastRoute) leads, then every other
+    // one, the design's recommended engine leads (FastRoute by default;
+    // KiCadRoutingTools for an escape request), then every other
     // available engine in discovery order as fallback.
     let preferred = args["router"].as_str().map(str::to_string);
     let recommended_name = recommended.as_str().to_string();
