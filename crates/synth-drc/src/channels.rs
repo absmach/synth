@@ -310,17 +310,7 @@ fn readback_net(
 }
 
 fn readback_layer(name: &str) -> Option<Layer> {
-    match name {
-        "F.Cu" => Some(Layer::Top),
-        "B.Cu" => Some(Layer::Bottom),
-        "In1.Cu" => Some(Layer::Inner1),
-        "In2.Cu" => Some(Layer::Inner2),
-        "In3.Cu" => Some(Layer::Inner3),
-        "In4.Cu" => Some(Layer::Inner4),
-        "In5.Cu" => Some(Layer::Inner5),
-        "In6.Cu" => Some(Layer::Inner6),
-        _ => None,
-    }
+    Layer::from_name(name)
 }
 
 fn evidence(
@@ -420,12 +410,11 @@ fn evidence(
 }
 
 fn estimated_delay_ps(stackup: &StackupProfile, routing: &Routing, net: NetId) -> Option<f64> {
-    let mut delay = 0.0;
-    let mut found = false;
-    for segment in routing.segments.iter().filter(|s| s.net == net) {
+    if !routing.segments.iter().any(|segment| segment.net == net) {
+        return None;
+    }
+    let delay_micro_ps = routing.weighted_length_for_net(net, |segment, distance_nm| {
         let layer = stackup.geometry(segment.layer)?;
-        let distance_nm = (segment.end.x_nm - segment.start.x_nm).abs()
-            + (segment.end.y_nm - segment.start.y_nm).abs();
         // First-order quasi-TEM estimate: ~3.336 ps/mm * sqrt(Er).
         #[allow(clippy::cast_precision_loss)]
         let er = layer.er.0 as f64 / 1_000_000.0;
@@ -433,8 +422,10 @@ fn estimated_delay_ps(stackup: &StackupProfile, routing: &Routing, net: NetId) -
             TraceModel::Microstrip => f64::midpoint(er, 1.0),
             TraceModel::Stripline => er,
         };
-        delay += nm_to_mm(distance_nm) * 3.336 * effective_er.sqrt();
-        found = true;
-    }
-    found.then_some(delay)
+        let delay_ps = nm_to_mm(distance_nm) * 3.336 * effective_er.sqrt();
+        #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+        Some((delay_ps * 1_000_000.0).round() as i64)
+    })?;
+    #[allow(clippy::cast_precision_loss)]
+    Some(delay_micro_ps as f64 / 1_000_000.0)
 }

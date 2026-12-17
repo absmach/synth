@@ -78,6 +78,16 @@ fn kicad_pair(positive: &str, negative: &str) -> String {
     )
 }
 
+fn kicad_pair_with_deep_inner_trace(positive: &str, negative: &str) -> String {
+    kicad_pair(positive, negative).replace(
+        "(layers (0 \"F.Cu\" signal) (44 \"Edge.Cuts\" user))",
+        "(layers (0 \"F.Cu\" signal) (7 \"In7.Cu\" signal) (44 \"Edge.Cuts\" user))",
+    ).replace(
+        "(via (at 5 0)",
+        "(segment (start 2 2) (end 3 2) (width 0.2) (layer \"In7.Cu\") (net 1))\n          (via (at 5 0)",
+    )
+}
+
 fn add_intended_stackup(board: &mut synth_ir::Board) {
     board.stackup = Some(synth_ir::Stackup {
         layers: vec![
@@ -127,8 +137,27 @@ fn routed_pair_report_keeps_unmodeled_data_unknown() {
 }
 
 #[test]
+fn diagonal_trace_delay_uses_euclidean_routed_length() {
+    let (board, mut routing, _, _) = routed_pair();
+    routing.segments[0].end = Point::new(3_000_000, 4_000_000);
+    let stackup = StackupProfile::default_for_layers(4);
+    let report = channels::report(&board, &routing, Some(&stackup), "test-profile-v1");
+    let channel = &report.channels[0];
+    assert_eq!(channel.routed_length_mm[0], 5.0);
+    let geometry = stackup.geometry(Layer::Top).expect("top layer geometry");
+    #[allow(clippy::cast_precision_loss)]
+    let er = geometry.er.0 as f64 / 1_000_000.0;
+    let effective_er = match geometry.trace_model {
+        synth_geometry::TraceModel::Microstrip => f64::midpoint(er, 1.0),
+        synth_geometry::TraceModel::Stripline => er,
+    };
+    let expected_delay = 5.0 * 3.336 * effective_er.sqrt();
+    assert!((channel.estimated_delay_ps[0].expect("delay estimate") - expected_delay).abs() < 1e-6);
+}
+
+#[test]
 fn kicad_readback_reproduces_geometry_and_qualifies_declared_stackup() {
-    let (mut board, routing, positive, negative) = routed_pair();
+    let (mut board, mut routing, positive, negative) = routed_pair();
     let expected = channels::report(&board, &routing, None, "test-profile-v1");
     let channel = &expected.channels[0];
     let pcb_text = kicad_pair(&positive, &negative);
@@ -159,6 +188,26 @@ fn kicad_readback_reproduces_geometry_and_qualifies_declared_stackup() {
         .find(|finding| finding.code == "E-SYNTH-DRC-033")
         .expect("a KiCad stackup omission blocks the controlled channel");
     assert!(missing_dielectric.message.contains("endpoints ["));
+    routing.segments[1].start.y_nm = 300_000;
+    routing.segments[1].end.y_nm = 300_000;
+    let estimated_findings = synth_drc::check_signal_integrity(
+        &board,
+        &routing,
+        &synth_drc::ManufacturerProfile::jlc_standard(),
+        imported_stackup.as_ref(),
+    );
+    assert!(
+        estimated_findings
+            .iter()
+            .any(|finding| finding.code == "W-SYNTH-DRC-013"),
+        "estimated stackup must retain edge-coupling checks"
+    );
+    assert!(
+        !estimated_findings
+            .iter()
+            .any(|finding| finding.code == "E-SYNTH-DRC-012"),
+        "an omitted routed stackup cannot qualify controlled impedance"
+    );
 
     let with_stackup = pcb_text.replace(
         "(net 1",
@@ -176,6 +225,18 @@ fn kicad_readback_reproduces_geometry_and_qualifies_declared_stackup() {
         Some(synth_geometry::StackupSource::Declared)
     );
     assert!(imported.channels[0].estimated_delay_ps[0].is_some());
+}
+
+#[test]
+fn kicad_readback_accepts_copper_layers_beyond_in6() {
+    let (board, _, positive, negative) = routed_pair();
+    let pcb = synth_drc::pcb_read::PcbBoard::parse(&kicad_pair_with_deep_inner_trace(
+        &positive, &negative,
+    ))
+    .expect("deep inner layer fixture parses");
+    let imported = channels::report_from_kicad(&board, &pcb, "test-profile-v1")
+        .expect("all supported copper layers map into the routing model");
+    assert!(imported.channels[0].evidence[0].contains("2 routed copper layer(s)"));
 }
 
 #[test]
@@ -250,4 +311,71 @@ fn stackup_estimate_is_available_without_claiming_signoff() {
         .expect("default FR-4 is not fabrication evidence");
     assert!(missing_stackup.message.contains("endpoints ["));
     assert!(missing_stackup.message.contains("routed copper"));
+}
+
+#[test]
+fn drc_omits_empty_channel_evidence() {
+    let mut board = board();
+    board.diff_pairs.clear();
+    board.netclasses.clear();
+    let report = synth_drc::check(
+        &board,
+        &synth_place::Placement {
+            board_outline: synth_geometry::Rect::new(
+                Point::new(0, 0),
+                Point::new(20_000_000, 20_000_000),
+            ),
+            components: Vec::new(),
+        },
+        &Routing::default(),
+        &ManufacturerProfile::jlc_standard(),
+    );
+    assert!(report.channels.is_none());
+    let json = serde_json::to_value(report).expect("DRC report serializes");
+    assert!(json.get("channels").is_none());
+}
+
+#[test]
+fn missing_stackup_reports_a_pair_once_even_when_its_legs_have_a_netclass() {
+    let (mut board, routing, _, _) = routed_pair();
+    let class_name = "high_speed";
+    for net in &mut board.nets {
+        if board.diff_pairs[0].positive == net.name || board.diff_pairs[0].negative == net.name {
+            net.netclass = Some(class_name.into());
+        }
+    }
+    board.netclasses.push(synth_ir::NetClass {
+        name: class_name.into(),
+        trace_width: None,
+        clearance: None,
+        color: None,
+        impedance: Some(synth_ir::Impedance(50_000_000)),
+        current: None,
+        via_diameter: None,
+        via_drill: None,
+        plane: false,
+        max_length: None,
+        max_skew: None,
+        edge_rate: None,
+        layers: Vec::new(),
+        voltage: None,
+        protected: None,
+        target_length: None,
+        length_reference: None,
+        source_span: synth_diagnostics::Span::new(0, 0),
+    });
+    let findings = synth_drc::check_signal_integrity(
+        &board,
+        &routing,
+        &ManufacturerProfile::jlc_standard(),
+        None,
+    );
+    assert_eq!(
+        findings
+            .iter()
+            .filter(|finding| finding.code == "E-SYNTH-DRC-033")
+            .count(),
+        1,
+        "the pair and its impedance netclass describe the same copper"
+    );
 }

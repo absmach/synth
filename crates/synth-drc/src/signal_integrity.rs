@@ -230,11 +230,15 @@ pub fn check_channel_stackup(
         return Vec::new();
     }
     let mut violations = Vec::new();
+    let mut covered = std::collections::BTreeSet::new();
     for (positive, negative, _, _) in board.impedance_legs() {
         if positive.id == negative.id {
             push_stackup_finding(board, routing, &mut violations, &[positive]);
+            covered.insert(positive.id);
         } else {
             push_stackup_finding(board, routing, &mut violations, &[positive, negative]);
+            covered.insert(positive.id);
+            covered.insert(negative.id);
         }
     }
     for class in &board.netclasses {
@@ -242,6 +246,9 @@ pub fn check_channel_stackup(
             continue;
         }
         for net in member_nets(board, class) {
+            if !covered.insert(net.id) {
+                continue;
+            }
             push_stackup_finding(board, routing, &mut violations, &[net]);
         }
     }

@@ -169,8 +169,9 @@ pub struct DrcReport {
     /// missing physical profile as unknown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stackup: Option<StackupProfile>,
-    /// Routed channel timing and geometry evidence. Estimates deliberately
-    /// preserve unknown package, reference-plane and external analysis data.
+    /// Routed channel timing and geometry evidence, omitted when there are no
+    /// channels or read-back plane findings. Estimates deliberately preserve
+    /// unknown package, reference-plane and external analysis data.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub channels: Option<channels::ChannelReport>,
 }
@@ -258,26 +259,41 @@ pub fn check_signal_integrity(
     stackup: Option<&StackupProfile>,
 ) -> Vec<Violation> {
     let mut violations = Vec::new();
-    if let Some(stackup) = stackup {
+    let estimated_stackup = stackup
+        .cloned()
+        .unwrap_or_else(|| StackupProfile::for_board(board));
+    if let Some(stackup) =
+        stackup.filter(|profile| profile.source == synth_geometry::StackupSource::Declared)
+    {
         violations.extend(signal_integrity::check_controlled_impedance(
             board, routing, profile, stackup,
         ));
-        violations.extend(signal_integrity::check_edge_coupling(
-            routing, profile, stackup,
-        ));
-        violations.extend(signal_integrity::check_return_path_vias(
-            board, routing, stackup,
-        ));
-        violations.extend(signal_integrity::check_ir_drop(
-            board, routing, profile, stackup,
-        ));
     }
+    violations.extend(signal_integrity::check_edge_coupling(
+        routing,
+        profile,
+        &estimated_stackup,
+    ));
+    violations.extend(signal_integrity::check_return_path_vias(
+        board,
+        routing,
+        &estimated_stackup,
+    ));
+    violations.extend(signal_integrity::check_ir_drop(
+        board,
+        routing,
+        profile,
+        &estimated_stackup,
+    ));
     violations.extend(signal_integrity::check_channel_stackup(
         board, routing, stackup,
     ));
     violations.extend(signal_integrity::check_diff_pair_skew(board, routing));
     violations.extend(signal_integrity::check_ampacity(
-        board, routing, profile, stackup,
+        board,
+        routing,
+        profile,
+        Some(&estimated_stackup),
     ));
     violations.extend(signal_integrity::check_net_length(board, routing));
     violations.extend(signal_integrity::check_group_skew(board, routing));
@@ -376,11 +392,14 @@ fn evaluate(
         stackup.as_ref(),
     ));
     let channel_report = channels::report(board, routing, stackup.as_ref(), &profile.name);
+    let channel_report = (!channel_report.channels.is_empty()
+        || !channel_report.reference_plane_findings.is_empty())
+    .then_some(channel_report);
     DrcReport {
         violations,
         profile_name: profile.name.clone(),
         stackup,
-        channels: Some(channel_report),
+        channels: channel_report,
     }
 }
 
