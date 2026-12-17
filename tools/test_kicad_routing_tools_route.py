@@ -547,6 +547,7 @@ class RetryTest(unittest.TestCase):
         self.assertIn("out.kicad_pcb", calls[1])
         self.assertEqual(stats[0]["retry_scope"], "unresolved_nets")
         self.assertEqual(stats[0]["retried_nets"], ["net_3"])
+        self.assertEqual(stats[0]["retry_budget_seconds"], 120)
 
     def test_targeted_retry_is_bounded_to_one_attempt(self):
         calls = []
@@ -562,9 +563,14 @@ class RetryTest(unittest.TestCase):
         self.assertIn("--nets N1 N2", calls[1])
 
     def test_a_count_only_failure_is_returned_without_a_full_board_retry(self):
-        code, costs = run_adapter([{"successful": 0, "failed": 1}, CLEAN])
+        stats = []
+        code, costs = run_adapter(
+            [{"successful": 0, "failed": 1}, CLEAN], stats_out=stats
+        )
         self.assertEqual(costs, ["1000"])
         self.assertNotEqual(code, 0)
+        self.assertEqual(stats[0]["retry_scope"], "none")
+        self.assertEqual(stats[0]["retry_result"], "no_named_unresolved_nets")
 
     def test_a_count_only_failure_that_persists_is_rejected(self):
         code, costs = run_adapter([{"successful": 0, "failed": 1}])

@@ -1014,6 +1014,7 @@ def main() -> int:
                     report = _load_summary(retry_stats)
                     report["retry_scope"] = "unresolved_nets"
                     report["retried_nets"] = retry_nets
+                    report["retry_budget_seconds"] = TARGETED_RETRY_BUDGET_SECONDS
                     stats.write_text(json.dumps(report, indent=2))
                     shutil.move(retry_board, args.output_board)
                     retry_stats.unlink(missing_ok=True)
@@ -1084,6 +1085,7 @@ def main() -> int:
                     report = _load_summary(retry_stats)
                     report["retry_scope"] = "perimeter_unresolved_nets"
                     report["retried_nets"] = unresolved
+                    report["retry_budget_seconds"] = TARGETED_RETRY_BUDGET_SECONDS
                     stats.write_text(json.dumps(report, indent=2))
                     shutil.move(retry_board, args.output_board)
                     via_cost = "default"
@@ -1099,6 +1101,13 @@ def main() -> int:
                     completed = targeted or completed
                     retry_board.unlink(missing_ok=True)
                 retry_stats.unlink(missing_ok=True)
+
+    if _failed_nets(stats):
+        report = _load_summary(stats)
+        if not report.get("retry_scope"):
+            report["retry_scope"] = "none"
+            report["retry_result"] = "no_named_unresolved_nets"
+        stats.write_text(json.dumps(report, indent=2))
 
     policy_ok = completed.returncode == 0
     if completed.returncode:
