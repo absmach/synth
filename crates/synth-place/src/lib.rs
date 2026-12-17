@@ -4229,9 +4229,12 @@ fn place_with_export_winner(
     let mut best = candidates
         .into_iter()
         .min_by_key(|placement| {
+            let estimate = routability(board, placement);
             (
-                routability(board, placement).overlong_nets,
+                estimate.overlong_nets,
                 area_nm2(placement),
+                estimate.peak_net_span_overlap,
+                estimate.copper_length_nm,
             )
         })
         .ok_or_else(|| first_error.expect("a failed solve records its error"))?;
@@ -13763,6 +13766,23 @@ mod tests {
         assert!(
             routability(&board, &stretched).key() > baseline.key(),
             "a part dragged off its nets must not score better"
+        );
+    }
+
+    #[test]
+    fn co_located_net_spans_raise_the_pre_route_congestion_estimate() {
+        let board = load_board("../../examples/sensor_logger/sensor_logger.synth");
+        let placement = place(&board).expect("place");
+        let baseline = routability(&board, &placement);
+        let anchor = placement.components[0].center;
+        let mut clustered = placement.clone();
+        for component in &mut clustered.components {
+            component.center = anchor;
+        }
+        let crowded = routability(&board, &clustered);
+        assert!(
+            crowded.peak_net_span_overlap > baseline.peak_net_span_overlap,
+            "packing every connected endpoint into one cell must expose more estimated crowding: baseline={baseline:?}, clustered={crowded:?}"
         );
     }
 
