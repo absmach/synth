@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -506,6 +507,17 @@ class BgaZonesTest(unittest.TestCase):
 
 
 class RetryTest(unittest.TestCase):
+    def test_retry_timeout_terminates_the_router_process_group(self):
+        adapter = load_adapter()
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "slow_route.py"
+            script.write_text("import time; time.sleep(5)\n")
+            started = time.monotonic()
+            result = adapter._run_bounded([sys.executable, str(script)], 0.05)
+            elapsed = time.monotonic() - started
+        self.assertIsNone(result)
+        self.assertLess(elapsed, 3, "the retry must stop at its bounded budget")
+
     def test_a_clean_high_via_cost_attempt_is_not_retried(self):
         code, costs = run_adapter([CLEAN])
         self.assertEqual(costs, ["1000"])

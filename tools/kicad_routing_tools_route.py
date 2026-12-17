@@ -27,7 +27,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import signal
 import shutil
 import subprocess
 import sys
@@ -49,6 +51,7 @@ KEEP_LAYER_VIA_COST = 1000
 # which Synth's own helper places (#432); a wider drill is a mechanical via and
 # the engine's under-pad fanout's to make.
 LASER_DRILL_MAX_MM = 0.15
+TARGETED_RETRY_BUDGET_SECONDS = 120
 
 
 
@@ -669,6 +672,28 @@ def _failed_net_names(report: dict) -> list[str]:
     return names
 
 
+def _run_bounded(command: list[str], timeout: int) -> subprocess.CompletedProcess | None:
+    """Run a router attempt with a process-tree timeout; return None on expiry."""
+    process = subprocess.Popen(command, start_new_session=True)
+    try:
+        returncode = process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            process.wait()
+        return None
+    return subprocess.CompletedProcess(command, returncode)
+
+
 def _policy_findings(report: dict, allow_via_in_pad: bool) -> list[str]:
     """Everything the engine's own summary says is wrong with the route."""
     findings: list[str] = []
@@ -959,10 +984,11 @@ def main() -> int:
                     ", ".join(retry_nets), flush=True,
                 )
                 try:
-                    targeted = subprocess.run(
-                        retry_command, check=False, timeout=120
+                    targeted = _run_bounded(
+                        retry_command, TARGETED_RETRY_BUDGET_SECONDS
                     )
-                except subprocess.TimeoutExpired:
+                except OSError as error:
+                    print(f"could not start targeted retry: {error}", file=sys.stderr)
                     targeted = None
                 if (
                     targeted is not None
@@ -987,7 +1013,7 @@ def main() -> int:
                     report = _load_summary(stats)
                     report["retry_scope"] = "unresolved_nets"
                     report["retried_nets"] = retry_nets
-                    report["retry_budget_seconds"] = 120
+                    report["retry_budget_seconds"] = TARGETED_RETRY_BUDGET_SECONDS
                     report["retry_result"] = (
                         "timed_out" if targeted is None
                         else f"failed_with_exit_{targeted.returncode}"
