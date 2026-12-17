@@ -41,6 +41,7 @@ import hashlib
 import json
 import os
 import signal
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -132,6 +133,36 @@ def select_rows(
     skipped = [row for row in selected if row.get("skip_reason") and not run_skipped]
     runnable = [row for row in selected if run_skipped or not row.get("skip_reason")]
     return runnable, skipped
+
+
+def preserve_route_debug_artifacts(stages: dict, out_dir: Path, row_id: str) -> dict[str, str]:
+    """Copy small router diagnostics out of synth's temporary route directory."""
+    artifacts = (stages.get("drc", {}).get("result") or {}).get("artifacts") or {}
+    preserved = {}
+    max_bytes = 5 * 1024 * 1024
+    for name in ("session_log", "quality_report", "router_report"):
+        source_text = artifacts.get(name)
+        if not source_text:
+            continue
+        source = Path(source_text)
+        if not source.is_file():
+            preserved[name] = "not present after check"
+            continue
+        size = source.stat().st_size
+        if size <= max_bytes:
+            suffix = source.suffix or ".log"
+            target = out_dir / f"{row_id}.{name}{suffix}"
+            shutil.copyfile(source, target)
+            preserved[name] = target.name
+        elif name == "session_log":
+            target = out_dir / f"{row_id}.{name}.tail.log"
+            with source.open("rb") as stream:
+                stream.seek(-max_bytes, os.SEEK_END)
+                target.write_bytes(stream.read(max_bytes))
+            preserved[name] = f"{target.name} (last 5 MiB of {size} bytes)"
+        else:
+            preserved[name] = f"not copied: {size} bytes exceeds 5 MiB cap"
+    return preserved
 
 
 def run_monitored_command(args: list[str], timeout: float, env: dict[str, str]) -> dict:
@@ -241,7 +272,12 @@ def verify_declared_sources(row: dict) -> dict:
 
 
 def run_row(
-    row: dict, synth: Path, out_dir: Path, qualify_router: str, stage_budget_secs: int
+    row: dict,
+    synth: Path,
+    out_dir: Path,
+    qualify_router: str,
+    stage_budget_secs: int,
+    preserve_route_debug: bool,
 ) -> dict:
     """Run one row and compare what came back against what it declares."""
     board = REPO_ROOT / row["path"]
@@ -283,6 +319,11 @@ def run_row(
     except json.JSONDecodeError:
         report = {}
     stages = report.get("stages", {})
+    route_debug_artifacts = (
+        preserve_route_debug_artifacts(stages, out_dir, row["id"])
+        if preserve_route_debug
+        else {}
+    )
 
     record = {
         "id": row["id"],
@@ -301,6 +342,7 @@ def run_row(
         "peak_rss_bytes": started["peak_rss_bytes"],
         "declared_skip_reason": row.get("skip_reason"),
         "python_hash_seed": environment["PYTHONHASHSEED"],
+        "route_debug_artifacts": route_debug_artifacts,
         "source_status": stages.get("source", {}).get("status"),
         "drc_status": stages.get("drc", {}).get("status"),
         "drc_state": (stages.get("drc", {}).get("result") or {}).get("state"),
@@ -401,6 +443,11 @@ def main() -> int:
         help="run selected rows even when the matrix declares a skip reason",
     )
     parser.add_argument(
+        "--preserve-route-debug",
+        action="store_true",
+        help="copy bounded session and route reports beside the JSON result",
+    )
+    parser.add_argument(
         "--qualify-router",
         default="kicad-routing-tools",
         help="value recorded in SYNTH_QUALIFY_ROUTER for every row",
@@ -450,7 +497,14 @@ def main() -> int:
         for row in skipped_rows
     ]
     records = [
-        run_row(row, synth, out_dir, args.qualify_router, args.stage_budget_secs)
+        run_row(
+            row,
+            synth,
+            out_dir,
+            args.qualify_router,
+            args.stage_budget_secs,
+            args.preserve_route_debug,
+        )
         for row in runnable
     ]
 

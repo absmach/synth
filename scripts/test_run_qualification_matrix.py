@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from run_qualification_matrix import (
+    preserve_route_debug_artifacts,
     process_tree_rss_bytes,
     run_monitored_command,
     select_rows,
@@ -74,6 +76,24 @@ class RowSelectionTests(unittest.TestCase):
         runnable, skipped = select_rows(self.boards, ["memory"], [], True)
         self.assertEqual([row["id"] for row in runnable], ["memory"])
         self.assertEqual(skipped, [])
+
+
+class RouteDebugArtifactTests(unittest.TestCase):
+    def test_preserves_route_session_log(self):
+        with tempfile.TemporaryDirectory() as source_dir, tempfile.TemporaryDirectory() as out:
+            source = Path(source_dir) / "session.log"
+            source.write_text("router rejected the declared under-pad escape\n")
+            stages = {
+                "drc": {
+                    "result": {"artifacts": {"session_log": str(source)}}
+                }
+            }
+            copied = preserve_route_debug_artifacts(stages, Path(out), "carrier")
+            self.assertEqual(copied["session_log"], "carrier.session_log.log")
+            self.assertIn(
+                "rejected the declared under-pad escape",
+                (Path(out) / copied["session_log"]).read_text(),
+            )
 
 
 if __name__ == "__main__":

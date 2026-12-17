@@ -337,6 +337,7 @@ jobs:
             --synth target/release/synth \
             --only cm4-carrier ice40-sdram-node \
             --run-skipped \
+            --preserve-route-debug \
             --stage-budget-secs 3600 \
             --out c6-acceptance-results
 
