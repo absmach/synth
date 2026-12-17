@@ -338,3 +338,72 @@ fn a_decoupling_capacitor_eight_mm_away_warns() {
         "{diagnostics:?}"
     );
 }
+
+#[test]
+fn courtyard_collisions_follow_the_occupied_faces_in_both_checks() {
+    use synth_drc::finished::{FinishedPlacement, check_finished_placement};
+    use synth_geometry::{Layer, Point, Rect, Rotation, mm_to_nm};
+    use synth_place::{ComponentPlacement, Placement};
+
+    let source = r#"board "faces" {
+        layers 2
+        requires double_sided_assembly
+        component R1: resistor "r_generic_0603" value "10k"
+        component R2: resistor "r_generic_0603" value "10k"
+        component J1: connector "header_1x20"
+    }"#;
+    let file = "faces.synth";
+    let parse = synth_parser::parse(source, file.to_owned());
+    let registry = synth_registry::load_dir(&workspace_root().join("registry").join("parts"))
+        .expect("registry loads");
+    let board = synth_ir::lower(parse.ast.as_ref().expect("parse ok"), &registry, file)
+        .board
+        .expect("board lowered");
+    let check = |other: &str, a: Layer, b: Layer, expected: bool| {
+        let placed = |name: &str, layer, x| ComponentPlacement {
+            id: board
+                .components
+                .iter()
+                .find(|c| c.refdes == name)
+                .expect("component")
+                .id,
+            center: Point::new(mm_to_nm(x), mm_to_nm(30.0)),
+            rotation: Rotation::Zero,
+            layer,
+        };
+        let placement = Placement {
+            board_outline: Rect::new(
+                Point::new(0, 0),
+                Point::new(mm_to_nm(120.0), mm_to_nm(60.0)),
+            ),
+            components: vec![
+                placed("R1", a, 30.0),
+                placed(other, b, 30.0),
+                placed(if other == "R2" { "J1" } else { "R2" }, Layer::Top, 90.0),
+            ],
+        };
+        let independent = synth_validate::validate_placement(&board, &placement, file);
+        let finished = FinishedPlacement {
+            placement,
+            off_quarter: Vec::new(),
+        };
+        let findings = check_finished_placement(&board, &finished);
+        assert_eq!(
+            independent
+                .iter()
+                .any(|d| d.title.starts_with("Courtyard collision")),
+            expected,
+            "{other} {a:?} {b:?}"
+        );
+        assert_eq!(
+            findings.iter().any(|v| v.code == "E-SYNTH-DRC-008"),
+            expected,
+            "{other} {a:?} {b:?}"
+        );
+    };
+    for (a, b) in [(Layer::Top, Layer::Bottom), (Layer::Bottom, Layer::Top)] {
+        check("R2", a, a, true);
+        check("R2", a, b, false);
+        check("J1", a, b, true);
+    }
+}

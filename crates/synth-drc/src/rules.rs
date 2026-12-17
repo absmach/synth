@@ -684,14 +684,24 @@ pub fn check_min_drill_to_copper(
 ///
 /// The pair is judged per board side, as KiCad judges it: a part on the
 /// bottom and a part on the top may share a courtyard footprint without
-/// interfering — the board itself is between them — so only same-layer
-/// pairs (and the pad-clearance pair check below) are reported. Counting
-/// cross-layer pairs made a bottom test point under a top part a blocking
-/// error no legalization could clear without moving one of them.
+/// interfering — the board itself is between them. A part whose leads go
+/// through the board (or one whose footprint cannot be read) occupies both
+/// faces, so it still collides with a part on the other side, as the
+/// two-sided placer treats it.
 #[must_use]
 #[allow(clippy::too_many_lines)]
 pub fn check_courtyard_overlap(board: &synth_ir::Board, placement: &Placement) -> Vec<Violation> {
     let mut violations = Vec::new();
+    // Resolve each footprint once, outside the pairwise geometry checks.
+    let drilled: Vec<_> = placement
+        .components
+        .iter()
+        .map(|p| {
+            board
+                .component(p.id)
+                .is_none_or(synth_place::two_sided::drilled_through)
+        })
+        .collect();
     for i in 0..placement.components.len() {
         for j in (i + 1)..placement.components.len() {
             let cp_i = &placement.components[i];
@@ -708,6 +718,11 @@ pub fn check_courtyard_overlap(board: &synth_ir::Board, placement: &Placement) -
             let Some(part_j) = comp_j.part.as_ref() else {
                 continue;
             };
+            // Match the two-sided placer for both the courtyard and pad checks.
+            // A through drill can collide with a part on the opposite face.
+            if cp_i.layer != cp_j.layer && !drilled[i] && !drilled[j] {
+                continue;
+            }
             let ref_i = &comp_i.refdes;
             let ref_j = &comp_j.refdes;
             let Some(rect_i) = courtyard_rect(comp_i, cp_i) else {
@@ -716,9 +731,6 @@ pub fn check_courtyard_overlap(board: &synth_ir::Board, placement: &Placement) -
             let Some(rect_j) = courtyard_rect(comp_j, cp_j) else {
                 continue;
             };
-            if cp_i.layer != cp_j.layer {
-                continue;
-            }
             if rect_i.intersects(&rect_j) {
                 violations.push(Violation {
                     code: "E-SYNTH-DRC-008".to_string(),

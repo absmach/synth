@@ -340,6 +340,22 @@ mod tests {
     }
 
     #[test]
+    fn courtyards_need_a_shared_face_but_drilled_parts_block_both() {
+        let board = design("  requires double_sided_assembly");
+        let overlaps = |position, layer| {
+            let placed = finished(&board, &[("R1", position, Rotation::Zero, layer)]);
+            check_finished_placement(&board, &placed)
+                .iter()
+                .any(|v| v.code == "E-SYNTH-DRC-008")
+        };
+        // Directly over the module on the same and opposite faces.
+        assert!(overlaps((20.0, 12.75), Layer::Top));
+        assert!(!overlaps((20.0, 12.75), Layer::Bottom));
+        // J1 has no pad data, so keep the placer's conservative connector fallback.
+        assert!(overlaps((20.0, 36.5), Layer::Bottom));
+    }
+
+    #[test]
     fn a_part_on_the_bottom_needs_double_sided_assembly_but_a_test_point_does_not() {
         let single = design("");
         let moves = [

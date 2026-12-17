@@ -4,10 +4,9 @@
 //!
 //! Validates `synth_place::Placement` against `synth_ir::Board`. The
 //! structural checks (bounds, overlap, pin-to-pad distance) are local and
-//! share no logic with `synth-place`, except the keepout circles, which come from
-//! `synth_place::keepout_circles`, so the verdict agrees with the placer and
-//! the exporter. W-SYNTH-PLACE-003 is not independent
-//! of `synth-place`: the IC/capacitor pairing and each pair's limit come from
+//! use the same drill classification and keepout circles as `synth-place`
+//! (`two_sided::drilled_through` and `keepout_circles`).
+//! W-SYNTH-PLACE-003 also uses the IC/capacitor pairing and limits from
 //! `synth_place::fitness::support_pairs` (the cluster recogniser's bindings),
 //! so it agrees with the fitness support-distance reading, and a recogniser
 //! bug shows up in both. Emits stable `E-SYNTH-PLACE-*` and
@@ -137,6 +136,18 @@ pub fn validate_placement(board: &Board, placement: &Placement, file: &str) -> V
             let (_, refdes2, r2) = &component_rects[j];
 
             if r1.intersects(r2) {
+                // A projected overlap can be harmless on opposite faces.
+                // Keep reporting it for unknown parts and through drills.
+                let a = &placement.components[i];
+                let b = &placement.components[j];
+                let single_sided = |id| {
+                    board.component(id).is_some_and(|c| {
+                        c.part.is_some() && !synth_place::two_sided::drilled_through(c)
+                    })
+                };
+                if a.layer != b.layer && single_sided(a.id) && single_sided(b.id) {
+                    continue;
+                }
                 let span = board
                     .components
                     .iter()
