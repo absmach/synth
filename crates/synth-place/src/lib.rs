@@ -74,6 +74,8 @@
 )]
 
 pub mod advisor;
+mod anneal;
+pub use anneal::{AnnealGaps, anneal_compact};
 mod compact_gaps;
 pub use compact_gaps::{GapSpacing, compact_by_gaps, courtyard_rect_probe, hpwl_probe};
 mod alignment;
@@ -658,6 +660,9 @@ const TINY_BOARD_COMPONENTS: usize = 5;
 /// take the tighter rim.
 #[must_use]
 pub fn passive_edge_margin_mm(board: &Board) -> f64 {
+    if let Some(rim) = exp_rim_mm() {
+        return rim;
+    }
     if board.components.len() >= DENSE_BOARD_COMPONENTS {
         return tight_edge_margin_mm(board);
     }
@@ -1164,6 +1169,17 @@ fn tighten_outline_after_sidecar(board: &Board, placement: &mut Placement) {
 /// The edge margin to fit round an automatic placement: a dense board keeps
 /// the full perimeter channel, a sparse one takes the tight rim.
 fn fitted_edge_margin_nm(board: &Board) -> i64 {
+    // EXPERIMENT (place-compaction): with compaction on, the rules dock
+    // against the rim the export will fit, not the 4 mm one the built-in
+    // router needed: docked against the wide one, a connector was moved
+    // millimetres away from the circuit and the compaction after could not
+    // win it back.
+    if anneal_enabled()
+        && std::env::var("SYNTH_EXP_RULE_RIM").map_or(true, |v| v != "0")
+        && let Some(rim) = exp_rim_mm()
+    {
+        return mm_to_nm(rim);
+    }
     if board.components.len() >= DENSE_BOARD_COMPONENTS {
         mm_to_nm(DENSE_EDGE_MARGIN_MM)
     } else {
@@ -1176,6 +1192,10 @@ fn fitted_edge_margin_nm(board: &Board) -> i64 {
 /// perimeter than the default placer keeps for the built-in router.
 #[must_use]
 pub fn tight_edge_margin_mm(board: &Board) -> f64 {
+    // EXPERIMENT (place-compaction): the rim, from the environment.
+    if let Some(rim) = exp_rim_mm() {
+        return rim;
+    }
     match board.components.len() {
         n if n >= WIDEST_BOARD_COMPONENTS => TIGHT_WIDEST_EDGE_MARGIN_MM,
         n if n >= DENSE_BOARD_COMPONENTS => TIGHT_EDGE_MARGIN_MM,
@@ -1749,7 +1769,8 @@ fn padded_courtyard_rect(
 
 /// Connectors with no hint that a net reaches: the default rules dock these
 /// on an edge, and the outline fit keeps them flush there.
-pub(crate) fn wired_free_connectors(board: &Board) -> std::collections::HashSet<ComponentId> {
+#[must_use]
+pub fn wired_free_connectors(board: &Board) -> std::collections::HashSet<ComponentId> {
     board
         .nets
         .iter()
@@ -1815,7 +1836,7 @@ fn connector_reach(real: Rect, copper: Rect) -> Rect {
 /// in range. That is what lets a mid-mount receptacle hang past the edge by
 /// the amount its footprint asks for instead of being recessed behind its
 /// courtyard rim.
-fn mating_reach(
+pub(crate) fn mating_reach(
     component: &synth_ir::Component,
     placed: &ComponentPlacement,
     real: Rect,
@@ -1892,7 +1913,34 @@ fn docked_side_and_reach(
         real.max.x_nm - others.max.x_nm,
         real.max.y_nm - others.max.y_nm,
     ];
-    let side = (0..4).max_by_key(|&side| reaches[side])?;
+    // A connector that declares its mating face docks on the side the face
+    // opens to: docked on the side it happened to stick out of most (in a
+    // corner of a tight layout, the wrong one), the face side kept the
+    // ordinary rim and the face ended up inside the board, past its overhang
+    // range (E-SYNTH-DRC-024).
+    let side = match floorplan::mating_plane(component, placed).map(|plane| plane.side) {
+        Some(floorplan::BoardEdge::Left) => 0,
+        Some(floorplan::BoardEdge::Top) => 1,
+        Some(floorplan::BoardEdge::Right) => 2,
+        Some(floorplan::BoardEdge::Bottom) => 3,
+        None => (0..4).max_by_key(|&side| reaches[side])?,
+    };
+    if std::env::var("SYNTH_EXP_DOCK_DEBUG").is_ok() {
+        eprintln!(
+            "docked {}: side {side} flush {:?} real {:?} others {:?}",
+            component.refdes,
+            flush.map(synth_geometry::nm_to_mm),
+            [real.min.x_nm, real.min.y_nm, real.max.x_nm, real.max.y_nm]
+                .map(synth_geometry::nm_to_mm),
+            [
+                others.min.x_nm,
+                others.min.y_nm,
+                others.max.x_nm,
+                others.max.y_nm
+            ]
+            .map(synth_geometry::nm_to_mm)
+        );
+    }
     Some((side, flush))
 }
 
@@ -1953,6 +2001,7 @@ fn flush_sides_and_reach(
     // rim the rest of the board keeps. Short of it, the neighbours' rim owns
     // the edge and the connector keeps the small gap instead of pulling the
     // edge out with its own margin (#500).
+    let considered = sides.clone();
     let sides: Vec<usize> = sides
         .into_iter()
         .filter(|&side| match side {
@@ -1960,6 +2009,16 @@ fn flush_sides_and_reach(
             _ => flush[side] >= body_rim[side],
         })
         .collect();
+    if std::env::var("SYNTH_EXP_DOCK_DEBUG").is_ok() {
+        eprintln!(
+            "dock {}: considered {considered:?} docked {sides:?} flush {:?} body_rim {:?} real {:?}",
+            component.refdes,
+            flush.map(synth_geometry::nm_to_mm),
+            body_rim.map(synth_geometry::nm_to_mm),
+            [real.min.x_nm, real.min.y_nm, real.max.x_nm, real.max.y_nm]
+                .map(synth_geometry::nm_to_mm)
+        );
+    }
     Some((sides, flush, candidate))
 }
 
@@ -2018,7 +2077,7 @@ fn outline_with_flush_connectors(
     // The rim the parts that are not flush connectors keep. A flush connector
     // is measured against this: only past it does it set the edge.
     let mut body_rim = [i64::MAX, i64::MAX, i64::MIN, i64::MIN];
-    for (component, _, rect, copper) in &parts {
+    for (component, placed, rect, copper) in &parts {
         if is_flush(component) || synth_layout::is_board_feature_kind(&component.kind) {
             continue;
         }
@@ -2034,10 +2093,13 @@ fn outline_with_flush_connectors(
             rect.max.y_nm + rim_nm,
         ];
         if let Some(copper) = copper {
-            reach[0] = reach[0].min(copper.min.x_nm - rim_nm);
-            reach[1] = reach[1].min(copper.min.y_nm - rim_nm);
-            reach[2] = reach[2].max(copper.max.x_nm + rim_nm);
-            reach[3] = reach[3].max(copper.max.y_nm + rim_nm);
+            // A part with many pins keeps its escape band from the edge on
+            // each side that has pins to route out.
+            let pad_rim = escape_rims(board, component, placed, [rim_nm; 4]);
+            reach[0] = reach[0].min(copper.min.x_nm - pad_rim[0]);
+            reach[1] = reach[1].min(copper.min.y_nm - pad_rim[1]);
+            reach[2] = reach[2].max(copper.max.x_nm + pad_rim[2]);
+            reach[3] = reach[3].max(copper.max.y_nm + pad_rim[3]);
         }
         body_rim = [
             body_rim[0].min(reach[0]),
@@ -2178,10 +2240,23 @@ fn outline_with_flush_connectors(
                         margin_nm
                     }
                 };
-                reach[0] = reach[0].min(copper.min.x_nm - copper_margin(0));
-                reach[1] = reach[1].min(copper.min.y_nm - copper_margin(1));
-                reach[2] = reach[2].max(copper.max.x_nm + copper_margin(2));
-                reach[3] = reach[3].max(copper.max.y_nm + copper_margin(3));
+                // The escape band holds on the final outline too, not only on
+                // the rim the flush connectors are judged against.
+                let margins = escape_rims(
+                    board,
+                    component,
+                    placed,
+                    [
+                        copper_margin(0),
+                        copper_margin(1),
+                        copper_margin(2),
+                        copper_margin(3),
+                    ],
+                );
+                reach[0] = reach[0].min(copper.min.x_nm - margins[0]);
+                reach[1] = reach[1].min(copper.min.y_nm - margins[1]);
+                reach[2] = reach[2].max(copper.max.x_nm + margins[2]);
+                reach[3] = reach[3].max(copper.max.y_nm + margins[3]);
             }
         }
         reaches.push(reach);
@@ -2203,7 +2278,28 @@ fn outline_with_flush_connectors(
     })
 }
 
-fn sidecar_courtyard_rect(
+/// `base`, the copper-to-edge margin on each board side (left, top, right,
+/// bottom), raised to the escape band on the sides of a many-pin part whose
+/// pins are routed out ([`EscapeBand`]).
+fn escape_rims(
+    board: &Board,
+    component: &synth_ir::Component,
+    placed: &ComponentPlacement,
+    mut base: [i64; 4],
+) -> [i64; 4] {
+    if keeps_escape_band(board, component) {
+        let band = mm_to_nm(escape_band().to_edge_mm);
+        for (local, routed) in routed_sides(board, component).into_iter().enumerate() {
+            if routed {
+                let side = board_side(placed.rotation, placed.layer, local);
+                base[side] = base[side].max(band);
+            }
+        }
+    }
+    base
+}
+
+pub(crate) fn sidecar_courtyard_rect(
     _board: &Board,
     component: &synth_ir::Component,
     placement: &ComponentPlacement,
@@ -2997,12 +3093,32 @@ pub fn finish_default_placement(board: &Board, placement: &mut Placement, has_si
         return;
     }
     let rules_start = std::time::Instant::now();
+    exp_debug_box("finish: before rules", board, placement);
+    let unruled = placement.clone();
     default_rules::apply(board, placement, true);
+    // The rules may not buy their arrangement with a through-hole breach,
+    // whichever of their steps made it.
+    if anneal_enabled() {
+        let before = tht_breach_pairs(board, &unruled);
+        if tht_breach_pairs(board, placement)
+            .iter()
+            .any(|pair| !before.contains(pair))
+        {
+            *placement = unruled;
+        }
+    }
+    exp_debug_box("finish: after rules", board, placement);
     crate::stage_trace::record_time("apply_rules", rules_start.elapsed());
     if !has_sidecar {
         let edges_start = std::time::Instant::now();
         default_rules::close_edges(board, placement, false);
+        exp_debug_box("finish: after close_edges", board, placement);
         crate::stage_trace::record_time("close_edges_total", edges_start.elapsed());
+    }
+    // Seat a connector the fit left short of its edge, by the least move.
+    if anneal_enabled() {
+        floorplan::seat_connector_depth(board, placement);
+        exp_debug_box("finish: seated", board, placement);
     }
 }
 
@@ -4656,7 +4772,7 @@ fn place_with_tuning_pass<S: ::std::hash::BuildHasher>(
     // fitting or compaction afterwards. Everything else keeps the historical
     // auto-sized path.
     if let Some(outline) = board.outline.as_ref() {
-        return place_with_outline(
+        let declared = place_with_outline(
             board,
             Rect::new(
                 Point::new(0, 0),
@@ -4671,6 +4787,61 @@ fn place_with_tuning_pass<S: ::std::hash::BuildHasher>(
             seed_mode,
             wrap_rings,
         );
+        // EXPERIMENT (place-compaction): when the packer finds no slot in the
+        // declared outline, place the board without it and anneal it in.
+        if declared.is_err() && std::env::var("SYNTH_EXP_ANNEAL_DEBUG").is_ok() {
+            eprintln!(
+                "declared outline failed: pinned {} anneal {} error {:?}",
+                pinned.len(),
+                anneal_enabled(),
+                declared.as_ref().err().map(ToString::to_string)
+            );
+        }
+        return match declared {
+            Err(error @ PlaceError::NoLegalPosition { .. })
+                if pinned.is_empty()
+                    && anneal_enabled()
+                    && !keepout_covers_outline(board, (outline.width.0, outline.height.0)) =>
+            {
+                let mut free = board.clone();
+                free.outline = None;
+                place_with_tuning_pass(
+                    &free,
+                    extra_margin_mm,
+                    rotation_overrides,
+                    seed,
+                    false,
+                    pinned,
+                    pinned_layers,
+                    seed_mode,
+                    wrap_rings,
+                )
+                .ok()
+                .and_then(|loose| {
+                    anneal::anneal_into(
+                        board,
+                        &loose,
+                        exp_anneal_gaps(),
+                        compaction_seed(0x5EED),
+                        (
+                            synth_geometry::nm_to_mm(outline.width.0),
+                            synth_geometry::nm_to_mm(outline.height.0),
+                            COPPER_EDGE_CLEARANCE_MM,
+                        ),
+                    )
+                    // The anneal weighs these rules, it does not promise
+                    // them: a layout that breaks one is not a placement, and
+                    // the packer's error says why the board has none.
+                    .filter(|annealed| {
+                        keepout_overlap_count(board, annealed) == 0
+                            && exp_overlaps(board, annealed).len()
+                                <= exp_overlaps(board, &loose).len()
+                    })
+                })
+                .ok_or(error)
+            }
+            other => other,
+        };
     }
 
     let total_courtyard_mm2: f64 = courtyards_mm.iter().map(|(_, _, (w, h))| w * h).sum();
@@ -4742,7 +4913,9 @@ fn place_with_tuning_pass<S: ::std::hash::BuildHasher>(
                 } else {
                     p
                 };
+                exp_debug_box("after compact_and_fit", board, &packed);
                 let candidate = refine_placement(board, &packed, rotation_overrides, pinned);
+                exp_debug_box("after refine", board, &candidate);
                 successes.push((square_family, candidate));
                 filled += 1;
                 if !compact || filled >= CANVAS_SHAPES_TRIED {
@@ -4753,6 +4926,7 @@ fn place_with_tuning_pass<S: ::std::hash::BuildHasher>(
         }
     }
     if let Some(best) = choose_canvas(successes) {
+        exp_debug_box("chosen canvas", board, &best);
         return Ok(best);
     }
     Err(last_err.unwrap_or(PlaceError::AreaInsufficient {
@@ -7520,9 +7694,282 @@ fn turn_stays_inside(board: &Board, outline: Rect, turned: &ComponentPlacement) 
         && exported_pad_bounds(component, turned).is_none_or(|pads| within(pads, copper_area))
 }
 
-fn exported_pad_bounds(
+pub(crate) fn exported_pad_bounds(
     component: &synth_ir::Component,
     placement: &ComponentPlacement,
+) -> Option<Rect> {
+    exported_pad_bounds_where(component, placement, |_| true)
+}
+
+/// Where a pad sits for the through-hole-to-SMD DFM rule: a plated pad on
+/// both sides is through-hole, any other copper pad SMD (as
+/// [`compact_gaps::pad_kinds`] reads them; an NPTH hole is neither).
+pub(crate) fn pad_is_through_hole(pad: &synth_layout::kicad_footprint_loader::Pad) -> bool {
+    matches!(
+        pad.copper_layers,
+        synth_layout::kicad_footprint_loader::PadCopperLayers::Both
+    )
+}
+
+/// Every copper pad of `component` where `placement` puts it, as a board
+/// rectangle, with whether it is through-hole (NPTH holes left out).
+pub(crate) fn placed_pad_rects(
+    component: &synth_ir::Component,
+    placement: &ComponentPlacement,
+) -> Vec<(Rect, bool)> {
+    let Some(part) = component.part.as_ref() else {
+        return Vec::new();
+    };
+    let Some(pads) = part
+        .kicad_footprint
+        .as_deref()
+        .and_then(synth_layout::kicad_footprint_loader::pads)
+        .or_else(|| synth_layout::kicad_footprint_loader::synth_part_pads(part))
+    else {
+        return Vec::new();
+    };
+    let origin = footprint_origin(Some(part), placement);
+    pads.iter()
+        .filter(|pad| !pad.is_npth)
+        .map(|pad| {
+            let local = footprint_board_offset(pad.center_mm, placement);
+            let center = Point::new(origin.x_nm + local.0, origin.y_nm + local.1);
+            let (w, h) = if placement.rotation.swaps_extents() {
+                (mm_to_nm(pad.size_mm.1), mm_to_nm(pad.size_mm.0))
+            } else {
+                (mm_to_nm(pad.size_mm.0), mm_to_nm(pad.size_mm.1))
+            };
+            (
+                Rect::new(
+                    Point::new(center.x_nm - w / 2, center.y_nm - h / 2),
+                    Point::new(center.x_nm + w / 2, center.y_nm + h / 2),
+                ),
+                pad_is_through_hole(pad),
+            )
+        })
+        .collect()
+}
+
+/// Through-hole pads closer than the DFM distance
+/// (`compact_gaps::THT_SMD_GAP_MM`) to an SMD pad of another part, pad
+/// rectangle to pad rectangle, as `(through-hole part, SMD part, mm)`: the
+/// rule the fab checks, so a placement step that moves parts after the
+/// search is held to it too.
+pub fn tht_smd_too_close(board: &Board, placement: &Placement) -> Vec<(String, String, f64)> {
+    let pads: Vec<(String, Vec<(Rect, bool)>)> = placement
+        .components
+        .iter()
+        .filter_map(|placed| {
+            let component = board.component(placed.id)?;
+            Some((
+                component.refdes.clone(),
+                placed_pad_rects(component, placed),
+            ))
+        })
+        .collect();
+    let limit = compact_gaps::THT_SMD_GAP_MM - 1e-6;
+    let mut found = Vec::new();
+    for (i, (a, a_pads)) in pads.iter().enumerate() {
+        for (j, (b, b_pads)) in pads.iter().enumerate() {
+            if i == j {
+                continue;
+            }
+            let closest = a_pads
+                .iter()
+                .filter(|(_, tht)| *tht)
+                .flat_map(|(ta, _)| {
+                    b_pads
+                        .iter()
+                        .filter(|(_, tht)| !*tht)
+                        .map(move |(sb, _)| courtyard_gap_mm(*ta, *sb))
+                })
+                .fold(f64::INFINITY, f64::min);
+            if closest < limit {
+                found.push((a.clone(), b.clone(), closest));
+            }
+        }
+    }
+    found
+}
+
+/// The (through-hole part, SMD part) pairs a placement puts within the fab's
+/// through-hole-to-SMD distance, as a set so a move that trades one breach
+/// for another is not mistaken for a fix.
+pub(crate) fn tht_breach_pairs(
+    board: &Board,
+    placement: &Placement,
+) -> std::collections::BTreeSet<(String, String)> {
+    tht_smd_too_close(board, placement)
+        .into_iter()
+        .map(|(a, b, _)| (a, b))
+        .collect()
+}
+
+/// The track and gap a net is routed with when its class names none.
+const DEFAULT_TRACK_MM: f64 = 0.2;
+const DEFAULT_TRACK_GAP_MM: f64 = 0.127;
+
+/// Surface pads no track of their own net can leave, as `(pad, net)`.
+///
+/// A track leaving a pad needs a channel as wide as itself and its clearance
+/// on both sides. A pad is boxed in when, on each of its four sides, a pad of
+/// another net (or the board edge) stands in that channel wherever along the
+/// side it is tried. No router connects such a pad: a wide power class makes
+/// it common between parts packed at the fab's part-to-part gap, which is a
+/// rule about assembly and knows nothing of the copper that has to pass.
+/// Ground is left out (it reaches its pour through a via under solder mask
+/// the router lays), and so is a through-hole pad, which leaves on the far
+/// side.
+#[must_use]
+pub fn boxed_pads(board: &Board, placement: &Placement) -> Vec<(String, String)> {
+    struct Entry {
+        rect: Rect,
+        net: Option<usize>,
+        surface: bool,
+        name: String,
+    }
+    let domains = synth_ir::infer_power_domains(board);
+    let mut net_of: std::collections::HashMap<(ComponentId, u32), usize> =
+        std::collections::HashMap::new();
+    for (index, net) in board.nets.iter().enumerate() {
+        for endpoint in &net.endpoints {
+            net_of.insert((endpoint.component, endpoint.pin.0), index);
+        }
+    }
+    let mut entries: Vec<Entry> = Vec::new();
+    for placed in &placement.components {
+        let Some(component) = board.component(placed.id) else {
+            continue;
+        };
+        let Some(part) = component.part.as_ref() else {
+            continue;
+        };
+        let Some(pads) = part
+            .kicad_footprint
+            .as_deref()
+            .and_then(synth_layout::kicad_footprint_loader::pads)
+            .or_else(|| synth_layout::kicad_footprint_loader::synth_part_pads(part))
+        else {
+            continue;
+        };
+        let origin = footprint_origin(Some(part), placed);
+        for pad in pads.iter().filter(|pad| !pad.is_npth) {
+            let local = footprint_board_offset(pad.center_mm, placed);
+            let center = Point::new(origin.x_nm + local.0, origin.y_nm + local.1);
+            let (w, h) = if placed.rotation.swaps_extents() {
+                (mm_to_nm(pad.size_mm.1), mm_to_nm(pad.size_mm.0))
+            } else {
+                (mm_to_nm(pad.size_mm.0), mm_to_nm(pad.size_mm.1))
+            };
+            let net = part
+                .pins
+                .iter()
+                .position(|pin| pin.number.0 == pad.number)
+                .and_then(|pin| net_of.get(&(component.id, pin as u32)).copied());
+            entries.push(Entry {
+                rect: Rect::new(
+                    Point::new(center.x_nm - w / 2, center.y_nm - h / 2),
+                    Point::new(center.x_nm + w / 2, center.y_nm + h / 2),
+                ),
+                net,
+                surface: !pad_is_through_hole(pad),
+                name: format!("{}.{}", component.refdes, pad.number),
+            });
+        }
+    }
+    let outline = placement.board_outline;
+    let overlaps = |a: &Rect, b: &Rect| {
+        a.min.x_nm < b.max.x_nm
+            && a.max.x_nm > b.min.x_nm
+            && a.min.y_nm < b.max.y_nm
+            && a.max.y_nm > b.min.y_nm
+    };
+    let mut boxed = Vec::new();
+    for (index, pad) in entries.iter().enumerate() {
+        let Some(net_index) = pad.net.filter(|_| pad.surface) else {
+            continue;
+        };
+        let net = &board.nets[net_index];
+        let leaves_part = net
+            .endpoints
+            .iter()
+            .map(|endpoint| endpoint.component)
+            .collect::<std::collections::BTreeSet<_>>()
+            .len()
+            > 1;
+        if !leaves_part
+            || domains
+                .get(net.id)
+                .is_some_and(synth_ir::PowerDomainKind::is_ground)
+        {
+            continue;
+        }
+        let class = net
+            .netclass
+            .as_ref()
+            .and_then(|name| board.netclasses.iter().find(|class| &class.name == name));
+        let track = class
+            .and_then(|class| class.trace_width)
+            .map_or(DEFAULT_TRACK_MM, synth_ir::Length::to_mm);
+        let gap = class
+            .and_then(|class| class.clearance)
+            .map_or(DEFAULT_TRACK_GAP_MM, synth_ir::Length::to_mm);
+        let need = mm_to_nm(track + 2.0 * gap);
+        let r = pad.rect;
+        // Where along a side of length `low..high` the channel is tried: the
+        // middle, and flush with either end when the side is longer than it.
+        let spots = |low: i64, high: i64| {
+            let middle = (low + high - need) / 2;
+            if high - low > need {
+                vec![middle, low, high - need]
+            } else {
+                vec![middle]
+            }
+        };
+        let mut channels: Vec<Rect> = Vec::new();
+        for x in spots(r.min.x_nm, r.max.x_nm) {
+            channels.push(Rect::new(
+                Point::new(x, r.min.y_nm - need),
+                Point::new(x + need, r.min.y_nm),
+            ));
+            channels.push(Rect::new(
+                Point::new(x, r.max.y_nm),
+                Point::new(x + need, r.max.y_nm + need),
+            ));
+        }
+        for y in spots(r.min.y_nm, r.max.y_nm) {
+            channels.push(Rect::new(
+                Point::new(r.min.x_nm - need, y),
+                Point::new(r.min.x_nm, y + need),
+            ));
+            channels.push(Rect::new(
+                Point::new(r.max.x_nm, y),
+                Point::new(r.max.x_nm + need, y + need),
+            ));
+        }
+        let open = channels.iter().any(|channel| {
+            channel.min.x_nm >= outline.min.x_nm
+                && channel.min.y_nm >= outline.min.y_nm
+                && channel.max.x_nm <= outline.max.x_nm
+                && channel.max.y_nm <= outline.max.y_nm
+                && entries.iter().enumerate().all(|(other_index, other)| {
+                    other_index == index
+                        || other.net == Some(net_index)
+                        || !overlaps(channel, &other.rect)
+                })
+        });
+        if !open {
+            boxed.push((pad.name.clone(), net.name.clone()));
+        }
+    }
+    boxed
+}
+
+/// [`exported_pad_bounds`] over only the pads `keep` takes.
+pub(crate) fn exported_pad_bounds_where(
+    component: &synth_ir::Component,
+    placement: &ComponentPlacement,
+    keep: impl Fn(&synth_layout::kicad_footprint_loader::Pad) -> bool,
 ) -> Option<Rect> {
     let part = component.part.as_ref()?;
     let pads = part
@@ -7535,7 +7982,7 @@ fn exported_pad_bounds(
     let mut max_x = i64::MIN;
     let mut min_y = i64::MAX;
     let mut max_y = i64::MIN;
-    for pad in pads {
+    for pad in pads.iter().filter(|pad| keep(pad)) {
         let local = footprint_board_offset(pad.center_mm, placement);
         let center = Point::new(origin.x_nm + local.0, origin.y_nm + local.1);
         let (w, h) = if placement.rotation.swaps_extents() {
@@ -7589,6 +8036,30 @@ fn enforce_edge_copper_clearance(
             placement.center.x_nm -= (max_x - (outline.max.x_nm - margin)).max(0);
         }
     }
+}
+
+/// Whether a keepout shuts component `id` out. One that lets nets through
+/// (`allow`) is a corridor for those nets: a part with every connected pin on
+/// them belongs inside, and any other part would have a pad in there that no
+/// track may reach.
+pub fn keepout_bars(board: &Board, keepout: &synth_ir::Keepout, id: ComponentId) -> bool {
+    if keepout.allowed_nets.is_empty() {
+        return true;
+    }
+    let mut connected = false;
+    for net in &board.nets {
+        if net.endpoints.iter().any(|e| e.component == id) {
+            connected = true;
+            if !keepout
+                .allowed_nets
+                .iter()
+                .any(|allowed| allowed.eq_ignore_ascii_case(&net.name))
+            {
+                return true;
+            }
+        }
+    }
+    !connected
 }
 
 /// One declared keepout resolved to a board-space circle.
@@ -7701,9 +8172,31 @@ fn keepout_circles_for(
 ) -> Vec<(Point, i64)> {
     keepout_circles(board, lookup)
         .into_iter()
-        .filter(|circle| circle.anchor != Some(id))
+        .filter(|circle| {
+            circle.anchor != Some(id) && keepout_bars(board, &board.keepouts[circle.keepout], id)
+        })
         .map(|circle| (circle.center, circle.radius_nm))
         .collect()
+}
+
+/// Whether a part's keepout reaches across the whole declared outline from
+/// wherever that part stands, and bars another part: no arrangement can keep
+/// it, so there is nothing to search for.
+fn keepout_covers_outline(board: &Board, (w, h): (i64, i64)) -> bool {
+    let centre = Point::new(w / 2, h / 2);
+    let diagonal_sq = i128::from(w) * i128::from(w) + i128::from(h) * i128::from(h);
+    keepout_circles(board, |_| Some(Rect::new(centre, centre)))
+        .into_iter()
+        .filter(|circle| {
+            circle.anchor.is_some()
+                && i128::from(circle.radius_nm) * i128::from(circle.radius_nm) >= diagonal_sq
+        })
+        .any(|circle| {
+            board.components.iter().any(|component| {
+                circle.anchor != Some(component.id)
+                    && keepout_bars(board, &board.keepouts[circle.keepout], component.id)
+            })
+        })
 }
 
 /// True when `candidate` falls inside any keepout circle.
@@ -8625,6 +9118,31 @@ fn board_with_external_hints(board: &Board, external_hints: &[ExternalHint]) -> 
 }
 
 #[allow(clippy::cast_precision_loss)]
+/// Reach of a hard `near:` hint past the anchor's courtyard, in mm: the halo
+/// the solver seats the part in and the report judges it by.
+pub const HARD_NEAR_HALO_MM: f64 = 8.0;
+
+/// The parts a hard `near:` hint binds to an anchor that sit outside that
+/// anchor's halo: an author's contract the layout does not keep.
+#[must_use]
+pub fn hard_near_breaches(board: &Board, placement: &Placement) -> usize {
+    let near_only = |refdes: &str| {
+        board.components.iter().any(|c| {
+            c.refdes == refdes
+                && c.placement_hint.as_ref().is_some_and(|h| {
+                    h.priority == synth_ir::PlacementPriority::Hard
+                        && h.near.is_some()
+                        && h.region.is_none()
+                })
+        })
+    };
+    hint_satisfaction(board, placement)
+        .hints
+        .iter()
+        .filter(|o| o.status == HintStatus::RelaxedToSoft && near_only(&o.component))
+        .count()
+}
+
 fn hint_satisfaction(board: &Board, placement: &Placement) -> HintSatisfactionReport {
     let mut outcomes = Vec::new();
     let margin_nm = mm_to_nm(board_margin_mm());
@@ -8693,7 +9211,7 @@ fn hint_satisfaction(board: &Board, placement: &Placement) -> HintSatisfactionRe
                                 None,
                                 0,
                             );
-                            let margin = mm_to_nm(8.0);
+                            let margin = mm_to_nm(HARD_NEAR_HALO_MM);
                             let halo = Rect::new(
                                 Point::new(
                                     courtyard.min.x_nm - margin,
@@ -11044,9 +11562,13 @@ fn refine_placement<S: ::std::hash::BuildHasher>(
             best_review = review.clone();
         }
     }
+    exp_debug_box("refine: after review moves", board, &best);
     let shortened = shorten_wires(board, best.clone());
+    exp_debug_box("refine: shortened", board, &shortened);
     let mut chosen = keep_unless_worse(board, best, shortened);
+    exp_debug_box("refine: kept", board, &chosen);
     clamp_to_edge_clearance(board, &mut chosen, pinned);
+    exp_debug_box("refine: clamped", board, &chosen);
     chosen
 }
 
@@ -11264,13 +11786,368 @@ fn separate_overlaps_with(
 /// Compact the finished placement and fit the outline round the result, with
 /// the origin back at the corner. A placement compaction cannot improve comes
 /// back untouched, outline included.
+/// One step of the compaction ladder: the gaps the anneal keeps and the rim
+/// the outline keeps round the parts.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CompactionRung {
+    pub gaps: anneal::AnnealGaps,
+    pub rim_mm: f64,
+}
+
+/// The rung the export is working at, set by the caller that routes each try:
+/// `None` reads the environment (the experiment's switches).
+static COMPACTION_RUNG: std::sync::RwLock<Option<CompactionRung>> = std::sync::RwLock::new(None);
+/// Set when the ladder has run out and the export falls back to the placer
+/// without the anneal.
+static COMPACTION_OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Work at `rung` from now on (`None`: back to the environment's switches).
+pub fn set_compaction_rung(rung: Option<CompactionRung>) {
+    *COMPACTION_RUNG
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = rung;
+}
+
+static COMPACTION_SEED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Vary the anneal's seeds: the ladder tries several and keeps the smallest
+/// board that routes.
+pub fn set_compaction_seed(seed: u64) {
+    COMPACTION_SEED.store(seed, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// `seed` varied by the ladder's current try.
+#[must_use]
+pub fn compaction_seed(seed: u64) -> u64 {
+    seed ^ COMPACTION_SEED
+        .load(std::sync::atomic::Ordering::SeqCst)
+        .wrapping_mul(0x9E37_79B9_7F4A_7C15)
+}
+
+/// The clear band a part with many pins keeps round its pads, from the fab's
+/// via and clearance rules: room for one via ring and the clearance either
+/// side of it, so a ground or supply pin can always reach its net.
+///
+/// A fine-pitch row packed against its neighbours, or against the board
+/// edge, leaves a ground pin fenced in by its neighbours' tracks: its sliver
+/// of pour is cut off and no via fits. Astra's layouts keep 1.1 to 1.5 mm
+/// round the MCU and still come out smaller, by packing the passives instead.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct EscapeBand {
+    /// Pad edge to another part's pad edge.
+    pub to_part_mm: f64,
+    /// Pad edge to the board edge.
+    pub to_edge_mm: f64,
+}
+
+static ESCAPE_BAND: std::sync::RwLock<EscapeBand> = std::sync::RwLock::new(EscapeBand {
+    to_part_mm: 0.0,
+    to_edge_mm: 0.0,
+});
+
+/// The band the export's fab rules ask for (zero: none). The export sets it
+/// before it places: the fab profile lives above this crate.
+pub fn set_escape_band(band: EscapeBand) {
+    *ESCAPE_BAND
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = band;
+}
+
+/// The band in force: only while the compacting placer runs, whose gaps are
+/// tight enough to need it.
+pub(crate) fn escape_band() -> EscapeBand {
+    if !anneal_enabled() || std::env::var("SYNTH_EXP_ESCAPE").is_ok_and(|v| v == "0") {
+        return EscapeBand::default();
+    }
+    *ESCAPE_BAND
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Which sides of `component`, in its own unturned frame (left, top, right,
+/// bottom), carry a pin that has to be routed out: one on a net that is not
+/// ground and reaches another part. A side of only ground and unconnected
+/// pins needs no escape room; Astra packs those sides tight.
+pub(crate) fn routed_sides(board: &Board, component: &synth_ir::Component) -> [bool; 4] {
+    let pads = build_pad_offset_lookup(board);
+    let domains = synth_ir::infer_power_domains(board);
+    let mut pins: Vec<((i64, i64), bool)> = Vec::new();
+    for net in &board.nets {
+        let routed = !domains
+            .get(net.id)
+            .is_some_and(synth_ir::PowerDomainKind::is_ground)
+            && net.endpoints.iter().any(|e| e.component != component.id);
+        for endpoint in net.endpoints.iter().filter(|e| e.component == component.id) {
+            if let Some(offset) = pads.lookup(component.id, endpoint.pin.0 as usize) {
+                pins.push((offset, routed));
+            }
+        }
+    }
+    let (hx, hy) = pins.iter().fold((1_i64, 1_i64), |(hx, hy), ((dx, dy), _)| {
+        (hx.max(dx.abs()), hy.max(dy.abs()))
+    });
+    let mut sides = [false; 4];
+    for ((dx, dy), routed) in pins {
+        if !routed {
+            continue;
+        }
+        #[allow(clippy::cast_precision_loss)]
+        let (nx, ny) = (dx.abs() as f64 / hx as f64, dy.abs() as f64 / hy as f64);
+        let side = if nx >= ny {
+            if dx < 0 { 0 } else { 2 }
+        } else if dy < 0 {
+            1
+        } else {
+            3
+        };
+        sides[side] = true;
+    }
+    sides
+}
+
+/// The board side a part's own side `local` faces when the part is turned
+/// `rotation` on `layer`.
+pub(crate) fn board_side(rotation: Rotation, layer: synth_geometry::Layer, local: usize) -> usize {
+    let (vx, vy) = match local {
+        0 => (-1_000_000, 0),
+        1 => (0, -1_000_000),
+        2 => (1_000_000, 0),
+        _ => (0, 1_000_000),
+    };
+    let (x, y) = rotation.rotate_offset_on(layer, vx, vy);
+    if x.abs() >= y.abs() {
+        if x < 0 { 0 } else { 2 }
+    } else if y < 0 {
+        1
+    } else {
+        3
+    }
+}
+
+/// Whether `component` keeps the escape band: a part with many pins that no
+/// edge holds (a connector docks on its edge instead).
+pub(crate) fn keeps_escape_band(board: &Board, component: &synth_ir::Component) -> bool {
+    is_dense_part(board, component.id)
+        && !matches!(component.kind.as_str(), "connector" | "jack")
+        && !is_edge_flush_connector(component)
+}
+
+/// Turn the anneal off (the ladder's last resort) or back on.
+pub fn set_compaction_off(off: bool) {
+    COMPACTION_OFF.store(off, std::sync::atomic::Ordering::SeqCst);
+}
+
+static COMPACTION_DEFAULT: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+/// Make compaction what a placement does unless told otherwise. The programs
+/// people run (`synth`) turn it on as they start; the library by itself
+/// places as it always did, so a caller that asks for a placement and nothing
+/// more gets the quick one.
+pub fn set_compaction_default(on: bool) {
+    COMPACTION_DEFAULT.store(on, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Whether the anneal runs: `SYNTH_EXP_ANNEAL` decides when set (`0` for the
+/// placer as it was), else [`set_compaction_default`]; never when the caller
+/// turned compaction off for this run.
+#[must_use]
+pub fn anneal_enabled() -> bool {
+    !COMPACTION_OFF.load(std::sync::atomic::Ordering::SeqCst)
+        && std::env::var("SYNTH_EXP_ANNEAL").map_or_else(
+            |_| COMPACTION_DEFAULT.load(std::sync::atomic::Ordering::SeqCst),
+            |v| v != "0",
+        )
+}
+
+fn exp_rim_mm() -> Option<f64> {
+    if !anneal_enabled() {
+        return None;
+    }
+    if let Some(rung) = *COMPACTION_RUNG
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+    {
+        return Some(rung.rim_mm);
+    }
+    std::env::var("SYNTH_EXP_RIM")
+        .ok()
+        .and_then(|v| v.parse::<f64>().ok())
+}
+
+/// EXPERIMENT (place-compaction): the anneal gaps, from the environment.
+#[must_use]
+pub fn exp_anneal_gaps() -> anneal::AnnealGaps {
+    if let Some(rung) = *COMPACTION_RUNG
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+    {
+        return rung.gaps;
+    }
+    let env = |name: &str, default: f64| {
+        std::env::var(name)
+            .ok()
+            .and_then(|v| v.parse::<f64>().ok())
+            .unwrap_or(default)
+    };
+    let base = anneal::AnnealGaps::default();
+    anneal::AnnealGaps {
+        passive_mm: env("SYNTH_EXP_GAP_PASSIVE", base.passive_mm),
+        part_mm: env("SYNTH_EXP_GAP_PART", base.part_mm),
+        dense_mm: env("SYNTH_EXP_GAP_DENSE", base.dense_mm),
+    }
+}
+
+/// EXPERIMENT (place-compaction): the pairs whose courtyard rectangles
+/// overlap by more than 0.01 mm both ways, for stage debugging.
+#[must_use]
+pub fn exp_overlaps(board: &Board, placement: &Placement) -> Vec<String> {
+    let rects: Vec<(String, Rect)> = placement
+        .components
+        .iter()
+        .filter_map(|placed| {
+            let component = board.component(placed.id)?;
+            Some((
+                component.refdes.clone(),
+                sidecar_courtyard_rect(board, component, placed),
+            ))
+        })
+        .collect();
+    let mut out = Vec::new();
+    for (i, (a, ra)) in rects.iter().enumerate() {
+        for (b, rb) in &rects[i + 1..] {
+            let w = ra.max.x_nm.min(rb.max.x_nm) - ra.min.x_nm.max(rb.min.x_nm);
+            let h = ra.max.y_nm.min(rb.max.y_nm) - ra.min.y_nm.max(rb.min.y_nm);
+            if w > 10_000 && h > 10_000 {
+                out.push(format!(
+                    "{a}/{b} {:.2}x{:.2}",
+                    synth_geometry::nm_to_mm(w),
+                    synth_geometry::nm_to_mm(h)
+                ));
+            }
+        }
+    }
+    out
+}
+
+/// Square millimetres of board a millimetre of signal wire is worth, to the
+/// anneal and to the ranking of its candidates. EXPERIMENT switch
+/// `SYNTH_EXP_WIRE`.
+#[must_use]
+pub fn wire_weight() -> f64 {
+    static WEIGHT: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
+    *WEIGHT.get_or_init(|| {
+        std::env::var("SYNTH_EXP_WIRE")
+            .ok()
+            .and_then(|v| v.parse::<f64>().ok())
+            .unwrap_or(4.0)
+    })
+}
+
+/// The wire a placement asks for, pad to pad: the half-perimeter of each
+/// signal net's pads, summed. Nets on more parts than the wire passes weigh
+/// (the poured ground and the rails) are left out, as the anneal leaves them.
+#[must_use]
+pub fn signal_wire_mm(board: &Board, placement: &Placement) -> f64 {
+    let pads = build_pad_offset_lookup(board);
+    let by_id: std::collections::HashMap<ComponentId, &ComponentPlacement> =
+        placement.components.iter().map(|p| (p.id, p)).collect();
+    let mut total = 0_i64;
+    for net in &board.nets {
+        let mut members: Vec<ComponentId> = net.endpoints.iter().map(|e| e.component).collect();
+        members.sort_unstable();
+        members.dedup();
+        if members.len() < 2 || members.len() > HPWL_MAX_NET_MEMBERS {
+            continue;
+        }
+        let (mut x0, mut y0, mut x1, mut y1) = (i64::MAX, i64::MAX, i64::MIN, i64::MIN);
+        for e in &net.endpoints {
+            let Some(placed) = by_id.get(&e.component) else {
+                continue;
+            };
+            let offset = pads.lookup(e.component, e.pin.0 as usize).unwrap_or((0, 0));
+            let at = apply_rotation(**placed, offset);
+            x0 = x0.min(at.x_nm);
+            y0 = y0.min(at.y_nm);
+            x1 = x1.max(at.x_nm);
+            y1 = y1.max(at.y_nm);
+        }
+        if x1 >= x0 {
+            total = total.saturating_add((x1 - x0) + (y1 - y0));
+        }
+    }
+    synth_geometry::nm_to_mm(total)
+}
+
+fn exp_debug_box(stage: &str, board: &Board, placement: &Placement) {
+    if std::env::var("SYNTH_EXP_ANNEAL_DEBUG").is_ok() {
+        let overlaps = exp_overlaps(board, placement);
+        eprintln!(
+            "stage {stage}: {} overlaps {:?}",
+            overlaps.len(),
+            overlaps.iter().take(6).collect::<Vec<_>>()
+        );
+        let tht = tht_smd_too_close(board, placement);
+        eprintln!(
+            "stage {stage}: {} tht-smd {:?}",
+            tht.len(),
+            tht.iter().take(4).collect::<Vec<_>>()
+        );
+        let depth: Vec<String> = floorplan::connector_depth_issues(
+            board,
+            placement.board_outline,
+            &placement.components,
+        )
+        .iter()
+        .map(|issue| {
+            format!(
+                "{} {:.2}",
+                issue.refdes,
+                synth_geometry::nm_to_mm(issue.offset_nm)
+            )
+        })
+        .collect();
+        eprintln!("stage {stage}: depth {depth:?}");
+        eprintln!(
+            "stage {stage}: signal wire {:.0} mm",
+            signal_wire_mm(board, placement)
+        );
+        let sizes = courtyard_sizes(board, placement);
+        if let Some(e) = courtyard_envelope(placement, &sizes) {
+            eprintln!(
+                "stage {stage}: parts box {:.1} x {:.1} mm, outline {:.1} x {:.1} mm",
+                synth_geometry::nm_to_mm(e.width_nm()),
+                synth_geometry::nm_to_mm(e.height_nm()),
+                synth_geometry::nm_to_mm(placement.board_outline.width_nm()),
+                synth_geometry::nm_to_mm(placement.board_outline.height_nm())
+            );
+        }
+    }
+}
+
 fn compact_and_fit(board: &Board, placement: Placement) -> Placement {
-    let packed = compact_placement(board, placement.clone());
+    let mut packed = compact_placement(board, placement.clone());
+    exp_debug_box("after compact_placement", board, &packed);
+    // EXPERIMENT (place-compaction): anneal the packed layout.
+    if anneal_enabled() {
+        if let Some(annealed) =
+            anneal::anneal_compact(board, &packed, exp_anneal_gaps(), compaction_seed(0x5EED))
+        {
+            packed = annealed;
+        }
+        exp_debug_box("after anneal", board, &packed);
+    }
     if packed.components == placement.components {
         return placement;
     }
     let mut fitted = packed;
     tighten_outline_to_hints(board, &mut fitted);
+    // The fit can leave a docked connector's face a rim short of its edge:
+    // seat it by the least move (never into another part or the
+    // through-hole rule), so every later step sees it where it will be.
+    if anneal_enabled() {
+        floorplan::seat_connector_depth(board, &mut fitted);
+    }
     let origin = fitted.board_outline.min;
     for placed in &mut fitted.components {
         placed.center = Point::new(
@@ -12989,7 +13866,35 @@ fn clamp_to_edge_clearance(board: &Board, placement: &mut Placement, pinned: &Pi
     let inset = mm_to_nm(COPPER_EDGE_CLEARANCE_MM);
     let sizes = courtyard_sizes(board, placement);
     let outline = placement.board_outline;
-    for (placed, size) in placement.components.iter_mut().zip(sizes) {
+    let overlaps = |a: Rect, b: Rect| {
+        a.min.x_nm < b.max.x_nm
+            && b.min.x_nm < a.max.x_nm
+            && a.min.y_nm < b.max.y_nm
+            && b.min.y_nm < a.max.y_nm
+    };
+    let mut others: Vec<(ComponentId, Rect)> = placement
+        .components
+        .iter()
+        .zip(&sizes)
+        .map(|(placed, size)| (placed.id, rotated_courtyard_rect(placed, *size)))
+        .collect();
+    let mut grow = [
+        outline.min.x_nm,
+        outline.min.y_nm,
+        outline.max.x_nm,
+        outline.max.y_nm,
+    ];
+    // The fab's through-hole-to-SMD distance holds pad to pad; a clamp that
+    // nudges a header or a socket a few tenths in may not break it either.
+    let guard_tht = anneal_enabled();
+    let mut tht_breaks = if guard_tht {
+        tht_breach_pairs(board, placement)
+    } else {
+        std::collections::BTreeSet::new()
+    };
+    for index in 0..placement.components.len() {
+        let size = sizes[index];
+        let placed = placement.components[index];
         let Some(component) = board.component(placed.id) else {
             continue;
         };
@@ -12999,14 +13904,97 @@ fn clamp_to_edge_clearance(board: &Board, placement: &mut Placement, pinned: &Pi
         {
             continue;
         }
-        let rect = rotated_courtyard_rect(placed, size);
-        let dx = (outline.min.x_nm + inset - rect.min.x_nm).max(0)
-            - (rect.max.x_nm - (outline.max.x_nm - inset)).max(0);
-        let dy = (outline.min.y_nm + inset - rect.min.y_nm).max(0)
-            - (rect.max.y_nm - (outline.max.y_nm - inset)).max(0);
-        placed.center.x_nm += dx;
-        placed.center.y_nm += dy;
+        let rect = rotated_courtyard_rect(&placed, size);
+        // The rule is the copper's: pads the edge clearance in from Edge.Cuts,
+        // the courtyard inside the board. Holding the courtyard the copper
+        // clearance in (EXPERIMENT switch SYNTH_EXP_CLAMP_COURTYARD=1) undid
+        // the rim the packer kept and pushed docked connectors off their edge.
+        let (held, held_inset) = if !anneal_enabled()
+            || std::env::var("SYNTH_EXP_CLAMP_COURTYARD").is_ok_and(|v| v == "1")
+        {
+            (rect, inset)
+        } else {
+            (
+                exported_pad_bounds(component, &placed).unwrap_or(rect),
+                inset,
+            )
+        };
+        let shift = |low: i64, high: i64, edge_low: i64, edge_high: i64, margin: i64| {
+            (edge_low + margin - low).max(0) - (high - (edge_high - margin)).max(0)
+        };
+        let pick = |a: i64, b: i64| if a.abs() >= b.abs() { a } else { b };
+        let dx = pick(
+            shift(
+                held.min.x_nm,
+                held.max.x_nm,
+                outline.min.x_nm,
+                outline.max.x_nm,
+                held_inset,
+            ),
+            shift(
+                rect.min.x_nm,
+                rect.max.x_nm,
+                outline.min.x_nm,
+                outline.max.x_nm,
+                0,
+            ),
+        );
+        let dy = pick(
+            shift(
+                held.min.y_nm,
+                held.max.y_nm,
+                outline.min.y_nm,
+                outline.max.y_nm,
+                held_inset,
+            ),
+            shift(
+                rect.min.y_nm,
+                rect.max.y_nm,
+                outline.min.y_nm,
+                outline.max.y_nm,
+                0,
+            ),
+        );
+        if dx == 0 && dy == 0 {
+            continue;
+        }
+        let moved = Rect::new(
+            Point::new(rect.min.x_nm + dx, rect.min.y_nm + dy),
+            Point::new(rect.max.x_nm + dx, rect.max.y_nm + dy),
+        );
+        // Moving a part onto its neighbour trades an edge margin for a
+        // courtyard overlap: a smaller board bought with a broken rule. Where
+        // the move would land on another part, the outline makes the room.
+        let lands_on_a_part = others.iter().any(|&(id, other)| {
+            id != placed.id && overlaps(moved, other) && !overlaps(rect, other)
+        });
+        let breaks_tht = guard_tht && !lands_on_a_part && {
+            placement.components[index].center.x_nm += dx;
+            placement.components[index].center.y_nm += dy;
+            let after = tht_breach_pairs(board, placement);
+            placement.components[index].center = placed.center;
+            if after.iter().all(|pair| tht_breaks.contains(pair)) {
+                tht_breaks = after;
+                false
+            } else {
+                true
+            }
+        };
+        if lands_on_a_part || breaks_tht {
+            // Grow only the sides the part is short of, by what it is short.
+            grow[0] = grow[0].min(outline.min.x_nm - dx.max(0));
+            grow[1] = grow[1].min(outline.min.y_nm - dy.max(0));
+            grow[2] = grow[2].max(outline.max.x_nm - dx.min(0));
+            grow[3] = grow[3].max(outline.max.y_nm - dy.min(0));
+            continue;
+        }
+        placement.components[index].center.x_nm += dx;
+        placement.components[index].center.y_nm += dy;
+        if let Some(entry) = others.iter_mut().find(|(id, _)| *id == placed.id) {
+            entry.1 = moved;
+        }
     }
+    placement.board_outline = Rect::new(Point::new(grow[0], grow[1]), Point::new(grow[2], grow[3]));
 }
 
 /// Parts whose centre lies inside a keepout circle. Tests use it to tell a
@@ -14267,6 +15255,162 @@ board "near" {
     }
 
     #[test]
+    fn a_part_outside_its_hard_near_halo_is_a_breach_and_a_soft_one_is_not() {
+        let hinted = |priority, c1_at_mm| {
+            let mut board = near_report_board();
+            let c1 = board
+                .components
+                .iter_mut()
+                .find(|c| c.refdes == "C1")
+                .expect("C1");
+            c1.placement_hint = Some(synth_ir::PlacementConstraint {
+                near: Some("U1.vcc".to_string()),
+                priority,
+                ..synth_ir::PlacementConstraint::default()
+            });
+            let placement = hand_near_placement(&board, c1_at_mm);
+            hard_near_breaches(&board, &placement)
+        };
+        // The halo reaches 14 mm from the anchor's centre.
+        assert_eq!(hinted(synth_ir::PlacementPriority::Hard, (35.0, 25.0)), 0);
+        assert_eq!(hinted(synth_ir::PlacementPriority::Hard, (45.0, 25.0)), 1);
+        assert_eq!(hinted(synth_ir::PlacementPriority::Soft, (45.0, 25.0)), 0);
+    }
+
+    #[test]
+    fn a_pad_with_no_channel_out_for_its_own_track_is_boxed_in() {
+        let source = r#"
+board "boxed" {
+  layers 2
+  netclass "PWR" {
+    trace_width 0.5mm
+    clearance 0.2mm
+  }
+  component C1: capacitor "c_generic_0603" value "100nF"
+  component R1: resistor "r_generic_0603" value "10k"
+  component R2: resistor "r_generic_0603" value "10k"
+  component R3: resistor "r_generic_0603" value "10k"
+  component R4: resistor "r_generic_0603" value "10k"
+  net "VIN" class "PWR" {
+    C1.p1
+    R4.p1
+  }
+  connect C1.p2 -> R1.p1 as "A"
+  connect R1.p2 -> R2.p1 as "B"
+  connect R2.p2 -> R3.p1 as "C"
+  connect R3.p2 -> R4.p2 as "D"
+}
+"#;
+        let board = board_from_source(source, "boxed.synth");
+        let id = |refdes: &str| {
+            board
+                .components
+                .iter()
+                .find(|c| c.refdes == refdes)
+                .expect("part")
+                .id
+        };
+        // C1's VIN pad is its left one. R1 to its left, R2 above and R3
+        // below stand 0.25 to 0.45 mm off it; its own other pad is to the
+        // right. A 0.5 mm track with 0.2 mm each side needs 0.9 mm.
+        let layout = |r1_x_mm: f64| Placement {
+            board_outline: Rect::new(Point::new(0, 0), Point::new(mm_to_nm(60.0), mm_to_nm(60.0))),
+            components: [
+                ("C1", (30.0, 30.0)),
+                ("R1", (r1_x_mm, 30.0)),
+                ("R2", (30.0, 28.6)),
+                ("R3", (30.0, 31.4)),
+                ("R4", (10.0, 10.0)),
+            ]
+            .iter()
+            .map(|(refdes, at)| ComponentPlacement {
+                id: id(refdes),
+                center: Point::new(mm_to_nm(at.0), mm_to_nm(at.1)),
+                rotation: Rotation::Zero,
+                layer: Layer::Top,
+            })
+            .collect(),
+        };
+        let boxed = boxed_pads(&board, &layout(27.3));
+        assert!(
+            boxed
+                .iter()
+                .any(|(pad, net)| pad.starts_with("C1.") && net == "VIN"),
+            "C1's VIN pad has no way out: {boxed:?}"
+        );
+        // With R1 a millimetre further off the track leaves to the left.
+        let freed = boxed_pads(&board, &layout(26.0));
+        assert!(
+            !freed.iter().any(|(pad, _)| pad.starts_with("C1.")),
+            "the left side is open: {freed:?}"
+        );
+    }
+
+    #[test]
+    fn a_keepout_rings_the_part_it_names_and_lets_its_own_nets_parts_in() {
+        let source = r#"
+board "ring" {
+  layers 2
+  component U1: ic "sn74hc595_shift"
+  component C1: capacitor "c_generic_0603" value "100nF"
+  component C2: capacitor "c_generic_0603" value "100nF"
+  component R1: resistor "r_generic_0603" value "10k"
+  connect U1.vcc -> C1.p1 as "V3V3"
+  connect U1.gnd -> C1.p2 as "GND"
+  connect C1.p1 -> C2.p1 as "V3V3"
+  connect C2.p2 -> R1.p1 as "MID"
+  connect R1.p2 -> C1.p2 as "GND"
+  keepout hot { radius 5mm anchor "U1" allow "V3V3", "GND" }
+}
+"#;
+        let board = board_from_source(source, "ring.synth");
+        let id = |refdes: &str| {
+            board
+                .components
+                .iter()
+                .find(|c| c.refdes == refdes)
+                .expect("part")
+                .id
+        };
+        let keepout = &board.keepouts[0];
+        assert_eq!(
+            keepout_anchor(&board, keepout),
+            Some(id("U1")),
+            "the zone is where the export draws it, not at a part named `hot`"
+        );
+        assert!(
+            !keepout_bars(&board, keepout, id("C1")),
+            "all its pins are let through"
+        );
+        assert!(
+            keepout_bars(&board, keepout, id("C2")),
+            "MID is not let through"
+        );
+        assert!(keepout_bars(&board, keepout, id("R1")));
+
+        // U1 well off the board's centre; the resistor beside it or far away.
+        let layout = |r1_mm: (f64, f64)| Placement {
+            board_outline: Rect::new(Point::new(0, 0), Point::new(mm_to_nm(60.0), mm_to_nm(60.0))),
+            components: [
+                ("U1", (45.0, 45.0)),
+                ("C1", (45.0, 48.0)),
+                ("C2", (10.0, 10.0)),
+                ("R1", r1_mm),
+            ]
+            .iter()
+            .map(|(refdes, at)| ComponentPlacement {
+                id: id(refdes),
+                center: Point::new(mm_to_nm(at.0), mm_to_nm(at.1)),
+                rotation: Rotation::Zero,
+                layer: Layer::Top,
+            })
+            .collect(),
+        };
+        assert_eq!(keepout_overlap_count(&board, &layout((45.0, 42.0))), 1);
+        assert_eq!(keepout_overlap_count(&board, &layout((30.0, 30.0))), 0);
+    }
+
+    #[test]
     fn a_soft_near_hint_is_not_reported_as_fallback_when_it_is_far() {
         let mut board = near_report_board();
         let c1_id = board
@@ -15391,6 +16535,39 @@ board "near" {
             &std::collections::HashMap::new(),
             &PinnedPlacements::new(),
         )
+    }
+
+    /// A part short of the edge margin is not pushed onto its neighbour: the
+    /// outline grows to give it the margin instead.
+    #[test]
+    fn the_edge_clamp_never_pushes_a_part_onto_its_neighbour() {
+        let (board, mut placement) = row_board(TWO_LOOSE_RESISTORS, &[10.0, 50.0]);
+        let sizes = courtyard_sizes(&board, &placement);
+        let width = sizes[0].0;
+        // R1 0.1 mm in from the left edge, R2 touching R1's right side.
+        move_part(&mut placement, &board, "R1", 0.1 + width / 2.0, 15.0);
+        move_part(&mut placement, &board, "R2", 0.1 + width * 1.5 + 0.01, 15.0);
+        clamp_to_edge_clearance(&board, &mut placement, &PinnedPlacements::new());
+        let sizes = courtyard_sizes(&board, &placement);
+        let r1 = rotated_courtyard_rect(&placement.components[0], sizes[0]);
+        let r2 = rotated_courtyard_rect(&placement.components[1], sizes[1]);
+        assert!(
+            r1.max.x_nm <= r2.min.x_nm,
+            "R1 was pushed onto R2: {r1:?} {r2:?}"
+        );
+        // The rule is the copper's: R1's pads keep the edge clearance and
+        // its courtyard stays on the board.
+        let pads = exported_pad_bounds(
+            board.component(placement.components[0].id).unwrap(),
+            &placement.components[0],
+        )
+        .expect("R1 has pads");
+        assert!(
+            placement.board_outline.min.x_nm <= pads.min.x_nm - mm_to_nm(COPPER_EDGE_CLEARANCE_MM)
+                && placement.board_outline.min.x_nm <= r1.min.x_nm,
+            "the outline did not make the margin: {:?} vs pads {pads:?}, courtyard {r1:?}",
+            placement.board_outline
+        );
     }
 
     const TWO_LOOSE_RESISTORS: &str = r#"

@@ -24,12 +24,12 @@ Install the managed engines with `scripts/setup-routing-engines.sh` (see
 `scripts/README.md`), or point Synth at engines you already have with the
 flags and environment variables listed below.
 
-**Selection when no router is named.** FastRoute is the default. Two
-design features select KiCadRoutingTools automatically instead, because
-it is the only engine that honours them end to end: a declared
-`requires via_in_pad`, and any component `escape { … }` intent. An
-explicit `--router` / `router` argument always wins over the
-recommendation. `synth_build` (MCP) tries the recommended engine first
+**Selection when no router is named.** FastRoute routes every design. It
+honours `requires via_in_pad`, and it has no separate escape stage, so
+`escape { off }` asks nothing of it. It does not follow a requested escape
+`method` or `layers`: Synth says so and still routes with FastRoute. Pass
+`--router kicad-routing-tools` when the escape matters. An explicit
+`--router` / `router` argument always wins. `synth_build` (MCP) tries the default engine first
 and then falls back across the installed engines and the layer ladder,
 reporting every attempt; `synth route`/`synth export-kicad`/`synth drc`
 and the MCP `synth_route`/`synth_export` tools run the single selected
@@ -166,14 +166,15 @@ pcb-router) are driven the same way, from external checkouts or venvs, for
 the same reproducibility reasons — the pinned version is part of the run
 record either way.
 
+**FastRoute is Synth's main router and the default** for `export-kicad`,
+`route` and `drc`. The others are alternatives, chosen with `--router`.
+
 ### KiCadRoutingTools
 
 A Python/Rust A* router with rip-up/reroute, plane handling, BGA/QFN escape
 fanout and a fabrication-floor escalation policy. It is the only engine that
-honours Synth's escape requests and via-in-pad policy end to end, which is
-why a design that declares either (`requires via_in_pad`, an `escape { … }`
-block) selects it automatically when no `--router` is named — see the
-selection rules below. Netclass **layer pins** (`netclass { layers … }`) it shares
+follows a requested escape method or layers (`escape { … }`), which makes it
+the alternative for escape-heavy boards. Netclass **layer pins** (`netclass { layers … }`) it shares
 with the Specctra engines.
 Its own knobs (`--krt-escalation`, `--krt-fab-tier`, `--krt-via-cost`,
 `--krt-fast`, …) stay in `KiCadRoutingToolsOptions` and never leak into

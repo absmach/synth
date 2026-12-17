@@ -1533,6 +1533,55 @@ mod tests {
         assert!(usb_c_at_bottom_edge(1.71, Rotation::OneEighty).is_empty());
     }
 
+    /// Two 0603 resistors turned a quarter, side by side with their courtyards
+    /// 0.05 mm apart, have no pad near another: each one's pads run along y.
+    /// The check placed them unturned, along x, past the courtyard, and
+    /// reported a pad clash that is not there.
+    #[test]
+    fn turned_passives_with_clear_courtyards_have_no_pad_clash() {
+        use synth_place::{ComponentPlacement, Placement};
+        let registry = synth_registry::load_dir(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("..")
+                .join("..")
+                .join("registry")
+                .join("parts"),
+        )
+        .expect("seed registry must load");
+        let source = "board \"b\" {\n  layers 2\n  \
+                      component R1: resistor \"r_generic_0603\"\n  \
+                      component R2: resistor \"r_generic_0603\"\n}\n";
+        let parsed = synth_parser::parse(source, "pads.synth");
+        let board = synth_ir::lower(&parsed.ast.expect("ast"), &registry, "pads.synth")
+            .board
+            .expect("board");
+        let part = board.components[0].part.as_ref().expect("part");
+        // Skipped when KiCad's bundled libraries are not installed.
+        if synth_layout::kicad_footprint_loader::pads(part.kicad_footprint.as_deref().unwrap_or(""))
+            .is_none()
+        {
+            return;
+        }
+        let (_, (_, courtyard_h)) = synth_layout::pcb_courtyard_geometry_for_part(part);
+        // Turned a quarter, the courtyard's height is its width along x.
+        let pitch = mm_to_nm(courtyard_h + 0.05);
+        let placed = |index: usize, x_nm: i64| ComponentPlacement {
+            id: board.components[index].id,
+            center: Point::new(x_nm, mm_to_nm(20.0)),
+            rotation: Rotation::Ninety,
+            layer: Layer::Top,
+        };
+        let placement = Placement {
+            board_outline: Rect::new(Point::new(0, 0), Point::new(mm_to_nm(40.0), mm_to_nm(40.0))),
+            components: vec![placed(0, mm_to_nm(20.0)), placed(1, mm_to_nm(20.0) + pitch)],
+        };
+        let found = check_courtyard_overlap(&board, &placement);
+        assert!(
+            found.is_empty(),
+            "no clash between clear turned passives, got {found:?}"
+        );
+    }
+
     /// The ring exemption belongs to a via in a pad of a component that declares the
     /// under-pad escape, on a board that requires via-in-pad: the same 0.35/0.2 mm via
     /// between the balls, or on a board that never asked for via-in-pad, keeps the floor.

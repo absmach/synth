@@ -1085,6 +1085,103 @@ fn inset_from(rect: Rect, outline: Rect, edge: BoardEdge) -> i64 {
     }
 }
 
+/// Move every connector whose declared mating plane is outside its overhang
+/// range to the middle of that range, along the normal of its edge, unless
+/// the move would put its courtyard over another part's. Returns how many
+/// moved.
+///
+/// A compacted layout can leave a connector a fraction of a millimetre short
+/// of its edge: its neighbours' rim sets the outline, and the plane ends up
+/// inside the board past the range (E-SYNTH-DRC-024). Moving the connector
+/// outward, onto the edge, is the fix the rule itself names, and it never
+/// moves the outline or another part.
+pub fn seat_connector_depth(board: &Board, placement: &mut crate::Placement) -> usize {
+    let outline = placement.board_outline;
+    let mut moved = 0;
+    for issue in connector_depth_issues(board, outline, &placement.components) {
+        let Some(index) = placement.components.iter().position(|placed| {
+            board
+                .component(placed.id)
+                .is_some_and(|c| c.refdes == issue.refdes)
+        }) else {
+            continue;
+        };
+        let placed = placement.components[index];
+        let Some(component) = board.component(placed.id) else {
+            continue;
+        };
+        let Some(plane) = mating_plane(component, &placed) else {
+            continue;
+        };
+        // Into the range by the least move, a tenth of a millimetre (or a
+        // quarter of the range) inside it: the middle carried a USB-C shell
+        // 0.6 mm towards the part beside it, into the through-hole rule.
+        // EXPERIMENT switch SYNTH_EXP_SEAT_MIDDLE=1 restores the middle.
+        let (lo, hi) = plane.overhang_nm;
+        let now = plane.overhang_past(outline);
+        let target = if !crate::anneal_enabled()
+            || std::env::var("SYNTH_EXP_SEAT_MIDDLE").is_ok_and(|v| v == "1")
+            || hi < lo
+        {
+            i64::midpoint(lo, hi)
+        } else {
+            let tolerance = (synth_geometry::mm_to_nm(0.1)).min((hi - lo) / 4);
+            now.clamp(lo + tolerance, hi - tolerance)
+        };
+        let out = target - now;
+        let (dx, dy) = match plane.side {
+            BoardEdge::Top => (0, -out),
+            BoardEdge::Bottom => (0, out),
+            BoardEdge::Left => (-out, 0),
+            BoardEdge::Right => (out, 0),
+        };
+        let mut trial = placed;
+        trial.center = synth_geometry::Point::new(placed.center.x_nm + dx, placed.center.y_nm + dy);
+        let mine = crate::sidecar_courtyard_rect(board, component, &trial);
+        let trial_drilled = crate::two_sided::drilled_through(component);
+        let clashes = placement
+            .components
+            .iter()
+            .enumerate()
+            .any(|(other_index, other)| {
+                if other_index == index {
+                    return false;
+                }
+                let Some(other_component) = board.component(other.id) else {
+                    return false;
+                };
+                // Parts on opposite sides of the board only collide when one
+                // of them goes through it, as the DRC courtyard rule judges.
+                if other.layer != trial.layer
+                    && !trial_drilled
+                    && !crate::two_sided::drilled_through(other_component)
+                {
+                    return false;
+                }
+                let theirs = crate::sidecar_courtyard_rect(board, other_component, other);
+                mine.min.x_nm < theirs.max.x_nm
+                    && theirs.min.x_nm < mine.max.x_nm
+                    && mine.min.y_nm < theirs.max.y_nm
+                    && theirs.min.y_nm < mine.max.y_nm
+            });
+        if !clashes && !crate::anneal_enabled() {
+            placement.components[index] = trial;
+            moved += 1;
+        } else if !clashes {
+            let before = crate::tht_breach_pairs(board, placement);
+            let kept = placement.components[index];
+            placement.components[index] = trial;
+            let after = crate::tht_breach_pairs(board, placement);
+            if after.iter().any(|pair| !before.contains(pair)) {
+                placement.components[index] = kept;
+            } else {
+                moved += 1;
+            }
+        }
+    }
+    moved
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

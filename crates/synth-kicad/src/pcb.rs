@@ -1058,6 +1058,9 @@ struct PlanePad {
     /// only place the filled and capped via, sized to the process's land, is
     /// allowed.
     underpad: bool,
+    /// The via the rail's net class declares, where it is smaller than the
+    /// usual plane via: the author's own choice for a pad too small for that.
+    declared: Option<PlaneVia>,
 }
 
 // A plated barrel already connects to the inner plane. Keep these pads
@@ -1082,6 +1085,15 @@ fn plane_stitch_targets(
 #[allow(clippy::similar_names)] // dx_nm/dy_nm are the natural names for an axis pair
 fn plane_pad_targets(board: &Board, placement: &Placement, net: &synth_ir::Net) -> Vec<PlanePad> {
     let mut out = Vec::new();
+    let declared = net
+        .netclass
+        .as_deref()
+        .and_then(|name| board.netclasses.iter().find(|class| class.name == name))
+        .filter(|class| class.via_diameter.is_some() && class.via_drill.is_some())
+        .map(|class| PlaneVia {
+            pad_radius_nm: mm_to_nm(class.effective_via_diameter().to_mm()) / 2,
+            drill_nm: mm_to_nm(class.effective_via_drill().to_mm()),
+        });
     for endpoint in &net.endpoints {
         let Some(component) = board.component(endpoint.component) else {
             continue;
@@ -1123,6 +1135,7 @@ fn plane_pad_targets(board: &Board, placement: &Placement, net: &synth_ir::Net) 
                 } else {
                     (w_nm, h_nm)
                 },
+                declared,
             });
         }
     }
@@ -1166,6 +1179,14 @@ struct PlannedVia {
 }
 
 impl PlaneStitching {
+    /// Whether `via` is smaller than the plane via and within the process's
+    /// minimum drill and annular ring.
+    fn builds_smaller(&self, via: &PlaneVia) -> bool {
+        via.pad_radius_nm < self.plane_via.pad_radius_nm
+            && via.drill_nm >= self.process.min_drill_diameter_nm
+            && 2 * via.pad_radius_nm >= via.drill_nm + 2 * self.process.min_annular_ring_nm
+    }
+
     fn new(board: &Board) -> Self {
         let process = synth_drc::ManufacturerProfile::from_name(
             board.manufacturer.as_deref().unwrap_or("jlc-standard"),
@@ -1243,6 +1264,19 @@ impl PlaneStitching {
                 )
             },
         );
+        // A pad too small for the plane via takes the smaller one the rail's
+        // net class declares, when the process builds it and fills it there.
+        let (chosen, land) = match (chosen, target.declared) {
+            (Err(refusal), Some(declared))
+                if self.via_in_pad_allowed && self.builds_smaller(&declared) =>
+            {
+                match in_pad(&declared) {
+                    Ok(at) => (Ok(at), declared),
+                    Err(_) => (Err(refusal), land),
+                }
+            }
+            (chosen, _) => (chosen, land),
+        };
         // The last resort for a pad nothing above could stitch: the process's
         // smallest through via between the pad and its neighbours, held to the
         // process's own clearances (#512).
@@ -2535,6 +2569,11 @@ fn stitch_via_size(board: &Board, class_name: Option<&str>) -> (f64, f64) {
                 )
             },
         )
+}
+
+/// The via of the board's `Default` net class (diameter, drill) in mm.
+pub(crate) fn default_via_size_mm(board: &Board) -> (f64, f64) {
+    stitch_via_size(board, None)
 }
 
 fn build_ground_stitch_via(
@@ -7518,6 +7557,7 @@ mod plane_via_in_pad_tests {
             layer: Layer::Top,
             size_nm: (size_nm, size_nm),
             underpad: true,
+            declared: None,
         }
     }
 
@@ -7997,6 +8037,48 @@ mod plane_via_in_pad_tests {
                 drill_nm: 400_000
             }
         );
+    }
+
+    /// A 0402 capacitor's pad, 0.62 x 0.56 mm, is too small for the 0.6 mm
+    /// plane via but holds the 0.46 mm one its rail's class declares. The
+    /// export refused the board instead (ice40_bga_node).
+    #[test]
+    fn a_small_pad_takes_the_via_its_rail_declares() {
+        let process = synth_drc::ManufacturerProfile::jlc_advanced();
+        let mut stitching = PlaneStitching {
+            via_in_pad_allowed: true,
+            plane_via: PlaneVia::for_process(&process),
+            pad_via: None,
+            filled_via: None,
+            compact_via: None,
+            process,
+        };
+        let declared = PlaneVia {
+            pad_radius_nm: 230_000,
+            drill_nm: 200_000,
+        };
+        let mut pad = pad_at(560_000);
+        pad.size_nm = (620_000, 560_000);
+        // Neighbours all round, so there is no room beside the pad.
+        let rects = ring(pad.centre, 560_000);
+        let outline = Rect::new(Point::new(0, 0), Point::new(100_000_000, 100_000_000));
+        let plan = |stitching: &PlaneStitching, pad: &PlanePad| {
+            let planned = stitching.plan(6, pad, outline, &rects, &[], &[], None);
+            (planned.chosen, planned.used)
+        };
+
+        assert!(plan(&stitching, &pad).0.is_err(), "nothing declared");
+        pad.declared = Some(declared);
+        assert_eq!(plan(&stitching, &pad), (Ok(pad.centre), declared));
+        // A ring under the process's minimum is not built, declared or not.
+        pad.declared = Some(PlaneVia {
+            pad_radius_nm: 150_000,
+            drill_nm: 200_000,
+        });
+        assert!(plan(&stitching, &pad).0.is_err(), "an unbuildable via");
+        pad.declared = Some(declared);
+        stitching.via_in_pad_allowed = false;
+        assert!(plan(&stitching, &pad).0.is_err(), "via-in-pad not allowed");
     }
 
     /// The via the exporter writes decides the radius the rim check records: on
