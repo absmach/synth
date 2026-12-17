@@ -1455,8 +1455,9 @@ impl From<bool> for Engines {
 }
 
 /// The CLI spelling of the engine that routes when none is named (see
-/// `synth_router::RouterEngine::recommended_for_board`): FastRoute, with
-/// a note when the design asks for an escape it does not follow. Used only when no `--router` was named;
+/// `synth_router::RouterEngine::recommended_for_board`): FastRoute, or
+/// KiCadRoutingTools when a component asks for an escape method or layers.
+/// Used only when no `--router` was named;
 /// an explicit choice always wins.
 fn recommended_external(board: &synth_ir::Board) -> (ExternalRouter, &'static str) {
     let (engine, reason) = synth_router::RouterEngine::recommended_for_board(board);
@@ -1581,9 +1582,8 @@ enum SchemaKind {
 }
 
 fn main() -> ExitCode {
-    // Compact placement is what `synth` does; `SYNTH_EXP_ANNEAL=0` asks for
-    // the placer as it was.
-    synth_place::set_compaction_default(true);
+    // The library alone places with the quick placer; `synth` anneals.
+    synth_place::set_anneal_default(true);
     let cli = Cli::parse();
     logging::init(cli.verbose, cli.quiet);
     let fine_pitch_advisory = cli.fine_pitch_return_via_advisory
@@ -1697,31 +1697,39 @@ fn main() -> ExitCode {
             place_route_budget_secs,
             dfm_gate,
         } => {
-            // EXPERIMENT (place-compaction): the compaction ladder. Route at
-            // the tightest rung; a board that does not route clean is exported
-            // again one rung wider, and past the last rung without the anneal,
-            // so compaction never leaves a board worse off than the placer.
-            let ladder = compaction_ladder();
-            // One size and seed of the ladder, run by `export_sizes_at_once`
-            // as a process of its own: `rung,seed`, written to the folder the
+            // Place at the smallest size and route; a board that does not route
+            // clean is exported again at the next size, and past the last size
+            // without the anneal, so a board is never worse off for it.
+            let sizes = placement_sizes();
+            // One size and seed, run by `export_sizes_at_once`
+            // as a process of its own: `tier,seed`, written to the folder the
             // parent names.
-            let child: Option<(usize, u64)> = std::env::var("SYNTH_LADDER_CHILD")
+            let child: Option<(usize, u64)> = std::env::var("SYNTH_PLACEMENT_TRY")
                 .ok()
                 .and_then(|spec| {
-                    let (rung, seed) = spec.split_once(',')?;
-                    Some((rung.parse().ok()?, seed.parse().ok()?))
+                    let (tier, seed) = spec.split_once(',')?;
+                    Some((tier.parse().ok()?, seed.parse().ok()?))
                 })
-                .filter(|(rung, _)| *rung < ladder.len());
-            let out = match (&child, std::env::var_os("SYNTH_LADDER_CHILD_OUT")) {
+                .filter(|(tier, _)| *tier < sizes.len());
+            let out = match (&child, std::env::var_os("SYNTH_PLACEMENT_TRY_OUT")) {
                 (Some(_), Some(dir)) => PathBuf::from(dir),
                 // `.` and `..` have no file name, so a folder named after one
                 // would be that same folder. A folder yet to be made has none
                 // of its own files to lose.
                 _ => out.canonicalize().unwrap_or(out),
             };
-            let (ladder, seed_base) = match child {
-                Some((rung, seed)) => (vec![ladder[rung]], seed),
-                None => (ladder, 0),
+            // A size run as a process of its own writes its verification
+            // report into its own folder: every size writing the one path
+            // would leave whichever finished last, kept or not. The parent
+            // hands the kept size's report to the path asked for.
+            let verification_report = if child.is_some() {
+                verification_report.map(|_| out.join(TRY_VERIFICATION_REPORT))
+            } else {
+                verification_report
+            };
+            let (sizes, seed_base) = match child {
+                Some((tier, seed)) => (vec![sizes[tier]], seed),
+                None => (sizes, 0),
             };
             let stem = export_stem_for(&input).unwrap_or_else(|| {
                 input
@@ -1731,7 +1739,7 @@ fn main() -> ExitCode {
                     .to_owned()
             });
             let report = out.join(format!("{stem}.routing.json"));
-            // A rung is judged by its routing report, not the exit code: a
+            // A size is judged by its routing report, not the exit code: a
             // design with an advisory error (an obsolete part) exits non-zero
             // on a board that routed clean.
             let routed_clean = || {
@@ -1749,60 +1757,47 @@ fn main() -> ExitCode {
                 let drc = &json["validation"]["kicad_drc"];
                 Some(drc["errors"].as_u64()? + drc["unconnected"].as_u64()?)
             };
-            let all_tries = std::env::var("SYNTH_EXP_ALL_TRIES").is_ok_and(|v| v == "1");
-            let tries: u64 = std::env::var("SYNTH_EXP_TRIES")
-                .ok()
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(3);
             let pcb = out.join(format!("{stem}.kicad_pcb"));
-            let tries = if child.is_some() { 1 } else { tries };
+            let tries: u64 = if child.is_some() { 1 } else { 3 };
             // The sizes are tried side by side, each in a process of its own,
             // and the smallest that routes clean is kept: the same board the
-            // one-after-another ladder below ends on, in the time of its
-            // slowest try. `None`: no size routed clean, so the ladder below
-            // is entered at its last step, the placer without compaction.
-            let at_once = if child.is_none()
-                && !ladder.is_empty()
-                && !all_tries
-                && std::env::var("SYNTH_EXP_PARALLEL").map_or(true, |v| v != "0")
-            {
-                export_sizes_at_once(&out, &stem, ladder.len(), tries.max(1), NEAR_MISS)
+            // one-after-another loop below ends on, in the time of its
+            // slowest try. When no size routed clean, the loop below starts at
+            // its last step, the placer without the anneal.
+            let at_once = if child.is_none() {
+                export_sizes_at_once(
+                    &out,
+                    &stem,
+                    sizes.len(),
+                    tries,
+                    NEAR_MISS,
+                    verification_report.as_deref(),
+                )
             } else {
                 SizesAtOnce::NotRun
             };
             if let SizesAtOnce::Done(code) = at_once {
                 Ok(code)
             } else {
-                let mut rung = if matches!(at_once, SizesAtOnce::NoneClean) {
-                    ladder.len()
+                let mut tier = if matches!(at_once, SizesAtOnce::NoneClean) {
+                    sizes.len()
                 } else {
                     0
                 };
                 loop {
-                    match ladder.get(rung) {
-                        Some(size) => {
-                            synth_place::set_compaction_rung(Some(*size));
-                            synth_place::set_compaction_off(false);
-                        }
-                        // No ladder: run once as configured.
-                        None if ladder.is_empty() => {}
-                        None => {
-                            synth_place::set_compaction_rung(None);
-                            synth_place::set_compaction_off(true);
-                        }
-                    }
-                    let last = rung >= ladder.len();
-                    // Several seeds per rung, each routed until one is clean;
+                    let size = sizes.get(tier).copied();
+                    synth_place::set_placement_size(size);
+                    synth_place::set_anneal_off(size.is_none());
+                    let last = tier >= sizes.len();
+                    // Several seeds per size, each routed until one is clean;
                     // its folder is put back where the export writes.
-                    let attempts = if last { 1 } else { tries.max(1) };
+                    let attempts = if last { 1 } else { tries };
                     let mut best: Option<(f64, std::path::PathBuf, anyhow::Result<u8>)> = None;
                     let mut final_outcome = None;
                     let mut refused = false;
                     for attempt in 0..attempts {
-                        synth_place::set_compaction_seed(attempt + seed_base);
-                        if !ladder.is_empty() {
-                            let _ = std::fs::remove_file(&report);
-                        }
+                        synth_place::set_placement_seed(attempt + seed_base);
+                        let _ = std::fs::remove_file(&report);
                         let outcome = export_kicad(
                             &input,
                             registry.as_deref(),
@@ -1858,7 +1853,7 @@ fn main() -> ExitCode {
                         // No routing report: the export was refused before it
                         // routed, or was asked not to route. Another size changes
                         // neither, and a refusal is the answer.
-                        if !ladder.is_empty() && !report.exists() {
+                        if !report.exists() {
                             final_outcome = Some(outcome);
                             refused = true;
                             break;
@@ -1869,12 +1864,12 @@ fn main() -> ExitCode {
                         }
                         let area = kicad_pcb_area_mm2(&pcb).unwrap_or(f64::MAX);
                         eprintln!(
-                            "compaction: rung {rung} try {attempt}: {} {:.0} mm2",
+                            "placement: size {tier}, try {attempt}: {} {:.0} mm2",
                             if clean { "routed clean" } else { "not clean" },
                             area
                         );
                         if clean && best.as_ref().is_none_or(|(kept, _, _)| area < *kept) {
-                            let keep = next_to(&out, &format!(".try{rung}-{attempt}"));
+                            let keep = next_to(&out, &format!(".try{tier}-{attempt}"));
                             let _ = std::fs::remove_dir_all(&keep);
                             if copy_dir(&out, &keep).is_ok() {
                                 if let Some((_, old, _)) = best.take() {
@@ -1883,37 +1878,26 @@ fn main() -> ExitCode {
                                 best = Some((area, keep, outcome));
                             }
                             // The first clean board is the answer: the other
-                            // seeds of the rung came within a percent of it and
-                            // tripled the time. `SYNTH_EXP_ALL_TRIES=1` runs
-                            // them all and keeps the smallest.
-                            if !all_tries {
-                                break;
-                            }
-                        } else {
-                            let far =
-                                !clean && !all_tries && problems().is_none_or(|n| n > NEAR_MISS);
-                            if !clean && (attempt + 1 == attempts || far) && best.is_none() {
-                                final_outcome = Some(outcome);
-                            }
-                            // Keep a try that was not kept, to examine why.
-                            if child.is_none() {
-                                let failed = next_to(&out, &format!(".try{rung}-{attempt}-fail"));
-                                let _ = std::fs::remove_dir_all(&failed);
-                                let _ = copy_dir(&out, &failed);
-                            }
-                            if far {
-                                break;
-                            }
+                            // seeds of the size came within a percent of it and
+                            // tripled the time.
+                            break;
+                        }
+                        let far = !clean && problems().is_none_or(|n| n > NEAR_MISS);
+                        if !clean && (attempt + 1 == attempts || far) && best.is_none() {
+                            final_outcome = Some(outcome);
+                        }
+                        if far {
+                            break;
                         }
                     }
                     if let Some((area, keep, outcome)) = best {
-                        if let Err(error) = deliver(&keep, &out, &stem) {
+                        if let Err(error) = deliver(&keep, &out, &stem, None) {
                             break Err(anyhow::anyhow!(
                                 "could not write {}: {error}",
                                 out.display()
                             ));
                         }
-                        eprintln!("compaction: kept rung {rung}, {area:.0} mm2");
+                        eprintln!("placement: kept size {tier}, {area:.0} mm2");
                         break outcome;
                     }
                     let outcome = final_outcome.unwrap_or(Ok(1));
@@ -1921,10 +1905,10 @@ fn main() -> ExitCode {
                         break outcome;
                     }
                     eprintln!(
-                        "compaction: rung {} (gaps {:?}, rim {} mm) gave no clean board in {attempts} tries; trying the next",
-                        rung, ladder[rung].gaps, ladder[rung].rim_mm
+                        "placement: size {} (gaps {:?}, rim {} mm) gave no clean board in {attempts} tries; trying the next",
+                        tier, sizes[tier].gaps, sizes[tier].rim_mm
                     );
-                    rung += 1;
+                    tier += 1;
                 }
             }
         }
@@ -6688,13 +6672,14 @@ fn route_design(
         );
     }
 
-    // No named router: the default engine routes. A placement
+    // No named router: the design selects (FastRoute, or KiCadRoutingTools
+    // for an escape request). A placement
     // author's board keeps its FirstRouted portfolio either way.
     let engine = engine.unwrap_or_else(|| {
         let (recommended, reason) = recommended_external(board);
-        if synth_router::RouterEngine::from(recommended).escape_request_ignored(board) {
+        if recommended != ExternalRouter::Fastroute {
             warn!(
-                "no --router named; routing with {}: {reason}",
+                "no --router named; this design selects {}: {reason}",
                 recommended.as_str()
             );
         }
@@ -7250,7 +7235,7 @@ fn withdraw_release_record(out_dir: &Path) {
 
 /// A sibling path of `path` with `suffix` appended to its last component.
 /// Unlike `Path::with_extension`, this never eats a dot in a directory name:
-/// the ladder's child folders end in `.size0-0`, which `with_extension`
+/// the export's child folders end in `.size0-0`, which `with_extension`
 /// would strip and so give every child the same temporary folder.
 fn next_to(path: &Path, suffix: &str) -> PathBuf {
     let mut name = path.as_os_str().to_os_string();
@@ -7267,7 +7252,7 @@ fn export_stem_for(input: &Path) -> Option<String> {
     Some(synth_router::sanitize_stem(&ast.board.name))
 }
 
-/// Copy a directory tree (the ladder keeps every try's output).
+/// Copy a directory tree (the export keeps every try's output).
 fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
     for entry in std::fs::read_dir(from)? {
@@ -7288,7 +7273,24 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
 /// itself, with `--out .`), so it is written into, never removed or replaced.
 /// Only the files an export itself drops when a run does not write them are
 /// taken away, so an earlier run's cannot pass for this one's.
-fn deliver(from: &Path, out: &Path, stem: &str) -> std::io::Result<()> {
+///
+/// `report_to` is where the operator asked for the verification report: a
+/// size run as a process of its own wrote it into its folder, and it goes
+/// there instead of into `out`. `None` leaves the folder's files as they are.
+fn deliver(from: &Path, out: &Path, stem: &str, report_to: Option<&Path>) -> std::io::Result<()> {
+    if let Some(path) = report_to {
+        let tried = from.join(TRY_VERIFICATION_REPORT);
+        if tried.exists() {
+            std::fs::copy(&tried, path)?;
+            std::fs::remove_file(&tried)?;
+        } else {
+            // This run wrote none: an earlier run's must not pass for it.
+            match std::fs::remove_file(path) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+                _ => {}
+            }
+        }
+    }
     for name in [
         release::MANIFEST_FILENAME.to_owned(),
         synth_mcp::evidence::EVIDENCE_FILE.to_owned(),
@@ -7335,13 +7337,17 @@ fn kicad_pcb_area_mm2(path: &Path) -> Option<f64> {
     (x1 > x0 && y1 > y0).then_some((x1 - x0) * (y1 - y0))
 }
 
+/// The verification report a size run as a process of its own writes into
+/// its folder, for the parent to hand on; see [`deliver`].
+const TRY_VERIFICATION_REPORT: &str = ".synth-try-verification.json";
+
 /// A try this close to clean is worth another seed at the same size. One
 /// further off is a board too tight to route: the next size is tried at once.
 const NEAR_MISS: u64 = 3;
 
-/// What trying the ladder's sizes side by side came to.
+/// What trying the sizes side by side came to.
 enum SizesAtOnce {
-    /// Not attempted: the ladder runs one size after another.
+    /// Not attempted: the export runs one size after another.
     NotRun,
     /// A board was kept, or the export was refused: the exit code to end on.
     Done(u8),
@@ -7349,8 +7355,8 @@ enum SizesAtOnce {
     NoneClean,
 }
 
-/// Export every size of the ladder at the same time, each as this program run
-/// again for one size (`SYNTH_LADDER_CHILD`) into a folder of its own, and
+/// Export every size at the same time, each as this program run
+/// again for one size (`SYNTH_PLACEMENT_TRY`) into a folder of its own, and
 /// keep the smallest that routes clean in `out`.
 ///
 /// The answer does not depend on which finishes first: a size is kept only
@@ -7366,6 +7372,7 @@ fn export_sizes_at_once(
     sizes: usize,
     tries: u64,
     near_miss: u64,
+    verification_report: Option<&Path>,
 ) -> SizesAtOnce {
     use std::os::unix::process::CommandExt;
     use std::process::{Command, Stdio};
@@ -7380,18 +7387,18 @@ fn export_sizes_at_once(
     let Ok(program) = std::env::current_exe() else {
         return SizesAtOnce::NotRun;
     };
-    let folder = |rung: usize, seed: u64| next_to(out, &format!(".size{rung}-{seed}"));
-    let log = |rung: usize, seed: u64, stream: &str| {
-        next_to(out, &format!(".size{rung}-{seed}.{stream}"))
+    let folder = |tier: usize, seed: u64| next_to(out, &format!(".size{tier}-{seed}"));
+    let log = |tier: usize, seed: u64, stream: &str| {
+        next_to(out, &format!(".size{tier}-{seed}.{stream}"))
     };
-    let start = |rung: usize, seed: u64| -> Option<std::process::Child> {
-        let _ = std::fs::remove_dir_all(folder(rung, seed));
+    let start = |tier: usize, seed: u64| -> Option<std::process::Child> {
+        let _ = std::fs::remove_dir_all(folder(tier, seed));
         if let Some(parent) = out.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
         // The smallest size is the one wanted; the larger ones run at low
         // priority so that trying them costs it nothing on a busy machine.
-        let mut command = if rung == 0 {
+        let mut command = if tier == 0 {
             Command::new(&program)
         } else {
             let mut nice = Command::new("nice");
@@ -7400,11 +7407,11 @@ fn export_sizes_at_once(
         };
         command
             .args(std::env::args_os().skip(1))
-            .env("SYNTH_LADDER_CHILD", format!("{rung},{seed}"))
-            .env("SYNTH_LADDER_CHILD_OUT", folder(rung, seed))
+            .env("SYNTH_PLACEMENT_TRY", format!("{tier},{seed}"))
+            .env("SYNTH_PLACEMENT_TRY_OUT", folder(tier, seed))
             .stdin(Stdio::null())
-            .stdout(std::fs::File::create(log(rung, seed, "stdout")).ok()?)
-            .stderr(std::fs::File::create(log(rung, seed, "stderr")).ok()?)
+            .stdout(std::fs::File::create(log(tier, seed, "stdout")).ok()?)
+            .stderr(std::fs::File::create(log(tier, seed, "stderr")).ok()?)
             // A group of its own, so the router and KiCad it starts are
             // stopped with it.
             .process_group(0)
@@ -7417,18 +7424,18 @@ fn export_sizes_at_once(
             .status();
         let _ = child.wait();
     };
-    let replay = |rung: usize, seed: u64| {
+    let replay = |tier: usize, seed: u64| {
         use std::io::Write;
-        if let Ok(text) = std::fs::read(log(rung, seed, "stdout")) {
+        if let Ok(text) = std::fs::read(log(tier, seed, "stdout")) {
             let _ = std::io::stdout().write_all(&text);
         }
-        if let Ok(text) = std::fs::read(log(rung, seed, "stderr")) {
+        if let Ok(text) = std::fs::read(log(tier, seed, "stderr")) {
             let _ = std::io::stderr().write_all(&text);
         }
     };
-    let tidy = |rung: usize, seed: u64| {
-        let _ = std::fs::remove_file(log(rung, seed, "stdout"));
-        let _ = std::fs::remove_file(log(rung, seed, "stderr"));
+    let tidy = |tier: usize, seed: u64| {
+        let _ = std::fs::remove_file(log(tier, seed, "stdout"));
+        let _ = std::fs::remove_file(log(tier, seed, "stderr"));
     };
 
     // The smallest size goes first and alone: most boards route clean at it,
@@ -7445,8 +7452,8 @@ fn export_sizes_at_once(
     let result = loop {
         std::thread::sleep(std::time::Duration::from_millis(200));
         let mut refused = None;
-        for rung in 0..sizes {
-            let State::Running(seed, child) = &mut states[rung] else {
+        for tier in 0..sizes {
+            let State::Running(seed, child) = &mut states[tier] else {
                 continue;
             };
             let seed = *seed;
@@ -7456,22 +7463,22 @@ fn export_sizes_at_once(
             let code = exit
                 .code()
                 .map_or(1, |code| u8::try_from(code).unwrap_or(1));
-            let dir = folder(rung, seed);
+            let dir = folder(tier, seed);
             let report = std::fs::read_to_string(dir.join(format!("{stem}.routing.json")))
                 .ok()
                 .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
             let Some(report) = report else {
-                refused = Some((rung, seed, code));
+                refused = Some((tier, seed, code));
                 break;
             };
             let clean = report["state"] == "routed";
             let area = kicad_pcb_area_mm2(&dir.join(format!("{stem}.kicad_pcb"))).unwrap_or(0.0);
             eprintln!(
-                "compaction: rung {rung} try {seed}: {} {area:.0} mm2",
+                "placement: size {tier}, try {seed}: {} {area:.0} mm2",
                 if clean { "routed clean" } else { "not clean" }
             );
             if clean {
-                states[rung] = State::Clean(seed, code);
+                states[tier] = State::Clean(seed, code);
                 continue;
             }
             let drc = &report["validation"]["kicad_drc"];
@@ -7479,12 +7486,10 @@ fn export_sizes_at_once(
                 .as_u64()
                 .zip(drc["unconnected"].as_u64())
                 .is_some_and(|(errors, open)| errors + open <= near_miss);
-            // Keep a try that was not kept, to examine why.
-            let failed = next_to(out, &format!(".try{rung}-{seed}-fail"));
-            let _ = std::fs::remove_dir_all(&failed);
-            let _ = std::fs::rename(&dir, &failed);
-            tidy(rung, seed);
-            states[rung] = match (near && seed + 1 < tries).then(|| start(rung, seed + 1)) {
+            // A try that was not kept leaves nothing beside the output folder.
+            let _ = std::fs::remove_dir_all(&dir);
+            tidy(tier, seed);
+            states[tier] = match (near && seed + 1 < tries).then(|| start(tier, seed + 1)) {
                 Some(Some(next)) => State::Running(seed + 1, next),
                 _ => State::Failed,
             };
@@ -7497,15 +7502,15 @@ fn export_sizes_at_once(
                 }
             }
         }
-        if let Some((rung, seed, code)) = refused {
-            let written = folder(rung, seed);
+        if let Some((tier, seed, code)) = refused {
+            let written = folder(tier, seed);
             if written.is_dir()
-                && let Err(error) = deliver(&written, out, stem)
+                && let Err(error) = deliver(&written, out, stem, verification_report)
             {
                 eprintln!("could not write {}: {error}", out.display());
                 break SizesAtOnce::Done(1);
             }
-            replay(rung, seed);
+            replay(tier, seed);
             break SizesAtOnce::Done(code);
         }
         // The smallest size still in play decides.
@@ -7514,29 +7519,30 @@ fn export_sizes_at_once(
             .position(|state| !matches!(state, State::Failed))
         {
             None => break SizesAtOnce::NoneClean,
-            Some(rung) => {
-                if let State::Clean(seed, code) = states[rung] {
-                    if let Err(error) = deliver(&folder(rung, seed), out, stem) {
+            Some(tier) => {
+                if let State::Clean(seed, code) = states[tier] {
+                    if let Err(error) = deliver(&folder(tier, seed), out, stem, verification_report)
+                    {
                         eprintln!("could not write {}: {error}", out.display());
                         break SizesAtOnce::Done(1);
                     }
-                    replay(rung, seed);
-                    eprintln!("compaction: kept rung {rung}");
+                    replay(tier, seed);
+                    eprintln!("placement: kept size {tier}");
                     break SizesAtOnce::Done(code);
                 }
             }
         }
     };
-    for (rung, state) in states.iter_mut().enumerate() {
+    for (tier, state) in states.iter_mut().enumerate() {
         match state {
             State::Running(seed, child) => {
                 stop(child);
-                let _ = std::fs::remove_dir_all(folder(rung, *seed));
-                tidy(rung, *seed);
+                let _ = std::fs::remove_dir_all(folder(tier, *seed));
+                tidy(tier, *seed);
             }
             State::Clean(seed, _) => {
-                let _ = std::fs::remove_dir_all(folder(rung, *seed));
-                tidy(rung, *seed);
+                let _ = std::fs::remove_dir_all(folder(tier, *seed));
+                tidy(tier, *seed);
             }
             State::Failed | State::Waiting => {}
         }
@@ -7545,18 +7551,20 @@ fn export_sizes_at_once(
 }
 
 #[cfg(not(unix))]
-fn export_sizes_at_once(_: &Path, _: &str, _: usize, _: u64, _: u64) -> SizesAtOnce {
+fn export_sizes_at_once(
+    _: &Path,
+    _: &str,
+    _: usize,
+    _: u64,
+    _: u64,
+    _: Option<&Path>,
+) -> SizesAtOnce {
     SizesAtOnce::NotRun
 }
 
-/// The rungs the export tries, tightest
-/// first. Empty when `SYNTH_EXP_ANNEAL=0` or `SYNTH_EXP_LADDER=0`, so the
-/// export runs once.
-fn compaction_ladder() -> Vec<synth_place::CompactionRung> {
-    if !synth_place::anneal_enabled() || std::env::var("SYNTH_EXP_LADDER").is_ok_and(|v| v == "0") {
-        return Vec::new();
-    }
-    let rung = |passive_mm, part_mm, dense_mm, rim_mm| synth_place::CompactionRung {
+/// The sizes the export tries, smallest first.
+fn placement_sizes() -> Vec<synth_place::PlacementSize> {
+    let size = |passive_mm, part_mm, dense_mm, rim_mm| synth_place::PlacementSize {
         gaps: synth_place::AnnealGaps {
             passive_mm,
             part_mm,
@@ -7565,9 +7573,9 @@ fn compaction_ladder() -> Vec<synth_place::CompactionRung> {
         rim_mm,
     };
     vec![
-        rung(0.1, 0.15, 0.3, 0.1),
-        rung(0.2, 0.3, 0.6, 0.2),
-        rung(0.35, 0.5, 1.0, 0.3),
+        size(0.1, 0.15, 0.3, 0.1),
+        size(0.2, 0.3, 0.6, 0.2),
+        size(0.35, 0.5, 1.0, 0.3),
     ]
 }
 
@@ -7734,12 +7742,13 @@ fn export_kicad(
         }
         None => board,
     };
-    // No named router: the default engine routes.
+    // No named router: the design selects (FastRoute, or KiCadRoutingTools
+    // for an escape request).
     let router = router.unwrap_or_else(|| {
         let (recommended, reason) = recommended_external(board);
-        if synth_router::RouterEngine::from(recommended).escape_request_ignored(board) {
+        if recommended != ExternalRouter::Fastroute {
             warn!(
-                "no --router named; routing with {}: {reason}",
+                "no --router named; this design selects {}: {reason}",
                 recommended.as_str()
             );
         }

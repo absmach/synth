@@ -87,11 +87,13 @@ jobs:
           RUSTDOCFLAGS: -D warnings
         run: cargo doc --workspace --no-deps --locked
 
-      - name: Check dependencies
-        uses: EmbarkStudios/cargo-deny-action@v2
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@v2
         with:
-          command: check
-          arguments: --locked
+          tool: cargo-deny@0.22.2
+
+      - name: Check dependencies
+        run: cargo deny --locked check
 
   round-trip-gate:
     name: KiCad round-trip gate

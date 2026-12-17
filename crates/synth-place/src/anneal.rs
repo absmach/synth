@@ -174,23 +174,11 @@ fn pair_gap(a: &Part, b: &Part) -> f64 {
         base = base.max(crate::escape_band().to_part_mm - a.inset - b.inset);
     }
     if (a.through_hole && b.smd) || (a.smd && b.through_hole) {
-        // EXPERIMENT: the courtyard-to-courtyard stand-in for the pad-to-pad
-        // DFM limit.
-        static THT: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
-        let tht = *THT.get_or_init(|| {
-            std::env::var("SYNTH_EXP_GAP_THT")
-                .ok()
-                .and_then(|v| v.parse::<f64>().ok())
-                .unwrap_or(crate::compact_gaps::THT_SMD_GAP_MM)
-        });
+        let tht = crate::compact_gaps::THT_SMD_GAP_MM;
         // The fab measures from a through-hole pad to an SMD pad: the
         // courtyards may come as close as that less how far each sits inside
         // its courtyard (the least inset on any side, so it holds however the
-        // pair faces). EXPERIMENT switch: SYNTH_EXP_THT_PADS=0 keeps the
-        // courtyard-to-courtyard proxy.
-        if std::env::var("SYNTH_EXP_THT_PADS").is_ok_and(|v| v == "0") {
-            return base.max(tht);
-        }
+        // pair faces).
         let mut need: f64 = 0.0;
         if a.through_hole && b.smd {
             need = need.max(tht - a.tht_inset - b.smd_inset);
@@ -364,9 +352,6 @@ struct Problem {
     /// measured as `W-SYNTH-PLACE-008` measures it: part centre to pad.
     reach: Vec<Reach>,
     wire_weight: f64,
-    /// What makes a layout routable beyond short wire: routed rails as
-    /// compact chains, clear paths between connected pins, passives at the
-    /// pin they serve.
     shape: Shape,
     /// A declared outline the parts must fit, as the box they may fill, and
     /// whether they must fill it exactly (they must when a part is held to an
@@ -374,100 +359,13 @@ struct Problem {
     box_limit: Option<BoxLimit>,
 }
 
-/// A pin: part, pad offset from the part's centre unturned (nm), layer.
-type Pin = (usize, (i64, i64), synth_geometry::Layer);
-
 /// The routability terms of the cost, in square millimetres of board, at the
 /// weights the LLM layouts' author gave for them (starting values).
 #[derive(Debug, Clone, Default)]
 struct Shape {
-    /// Routed nets too large for the half-perimeter term (a rail of 8 to 26
-    /// pads that is not poured): charged by their spanning tree, and by each
-    /// branch past a chain.
-    rails: Vec<Vec<Pin>>,
-    /// A two-pin passive's pad and the one chip pin its net serves.
-    seats: Vec<(Pin, Pin)>,
     /// Keepouts and the parts they shut out, which have a pad no track may
     /// reach in there.
     keepouts: Vec<KeepoutZone>,
-    /// mm2 per mm of a rail's spanning tree; 0 turns the term off.
-    rail_weight: f64,
-    /// A multiplier on the charge for a courtyard standing between two
-    /// connected pins (8 mm2 and 2 mm2 per mm crossed); 0 turns it off.
-    block_weight: f64,
-    /// mm2 per mm2 of a seat's distance past its free 1.5 mm; 0 turns it off.
-    seat_weight: f64,
-}
-
-/// A rail branch past a chain costs this much board (mm2).
-const RAIL_BRANCH_MM2: f64 = 10.0;
-/// A courtyard between two connected pins costs this (mm2), and this per
-/// millimetre of the straight path it covers.
-const BLOCK_MM2: f64 = 8.0;
-const BLOCK_PER_MM: f64 = 2.0;
-/// A passive within this of the pin it serves is seated (mm).
-const SEAT_FREE_MM: f64 = 1.5;
-
-/// The length of segment `a`-`b` inside the open rectangle `r`
-/// (`x0, y0, x1, y1`), by Liang-Barsky clipping.
-fn length_inside(a: (f64, f64), b: (f64, f64), r: (f64, f64, f64, f64)) -> f64 {
-    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
-    let (mut t0, mut t1) = (0.0_f64, 1.0_f64);
-    for (p, q) in [
-        (-dx, a.0 - r.0),
-        (dx, r.2 - a.0),
-        (-dy, a.1 - r.1),
-        (dy, r.3 - a.1),
-    ] {
-        if p.abs() < 1e-12 {
-            if q <= 0.0 {
-                return 0.0;
-            }
-        } else {
-            let t = q / p;
-            if p < 0.0 {
-                t0 = t0.max(t);
-            } else {
-                t1 = t1.min(t);
-            }
-        }
-    }
-    if t1 <= t0 {
-        0.0
-    } else {
-        (t1 - t0) * dx.hypot(dy)
-    }
-}
-
-/// The edges of a Manhattan minimum spanning tree over `points` (Prim), as
-/// index pairs.
-fn spanning_tree(points: &[(f64, f64)]) -> Vec<(usize, usize)> {
-    let n = points.len();
-    let mut edges = Vec::with_capacity(n.saturating_sub(1));
-    if n < 2 {
-        return edges;
-    }
-    let dist =
-        |i: usize, j: usize| (points[i].0 - points[j].0).abs() + (points[i].1 - points[j].1).abs();
-    let mut best: Vec<(f64, usize)> = (0..n).map(|j| (dist(0, j), 0)).collect();
-    let mut inside = vec![false; n];
-    inside[0] = true;
-    for _ in 1..n {
-        let Some(next) = (0..n)
-            .filter(|&j| !inside[j])
-            .min_by(|&x, &y| best[x].0.total_cmp(&best[y].0))
-        else {
-            break;
-        };
-        inside[next] = true;
-        edges.push((best[next].1, next));
-        for j in 0..n {
-            if !inside[j] && dist(next, j) < best[j].0 {
-                best[j] = (dist(next, j), next);
-            }
-        }
-    }
-    edges
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -475,13 +373,6 @@ struct BoxLimit {
     w: f64,
     h: f64,
     exact: bool,
-}
-
-#[derive(Debug, Clone, Copy, Default)]
-struct Score {
-    area: f64,
-    wire: f64,
-    penalty: f64,
 }
 
 impl Problem {
@@ -493,68 +384,6 @@ impl Problem {
                 (x0.min(a), y0.min(b), x1.max(c), y1.max(d))
             },
         )
-    }
-
-    /// Where a pin is, with its part turned as it is now.
-    fn pin_at(&self, (i, (dx, dy), layer): Pin) -> (f64, f64) {
-        let p = &self.parts[i];
-        let (ox, oy) = p.rotation.rotate_offset_on(layer, dx, dy);
-        (p.x + nm_to_mm(ox), p.y + nm_to_mm(oy))
-    }
-
-    /// The routability terms, in square millimetres: see [`Shape`].
-    fn shape_cost(&self) -> f64 {
-        let shape = &self.shape;
-        let mut cost = 0.0;
-        if shape.rail_weight > 0.0 {
-            for rail in &shape.rails {
-                let points: Vec<(f64, f64)> = rail.iter().map(|&pin| self.pin_at(pin)).collect();
-                let mut degree = vec![0_u32; points.len()];
-                let mut length = 0.0;
-                for (a, b) in spanning_tree(&points) {
-                    length += (points[a].0 - points[b].0).abs() + (points[a].1 - points[b].1).abs();
-                    degree[a] += 1;
-                    degree[b] += 1;
-                }
-                let branches: u32 = degree.iter().map(|d| d.saturating_sub(2)).sum();
-                cost += shape.rail_weight * length
-                    + shape.rail_weight / 2.0 * RAIL_BRANCH_MM2 * f64::from(branches);
-            }
-        }
-        if shape.seat_weight > 0.0 {
-            for &(passive, pin) in &shape.seats {
-                let (a, b) = (self.pin_at(passive), self.pin_at(pin));
-                let past = ((a.0 - b.0).hypot(a.1 - b.1) - SEAT_FREE_MM).max(0.0);
-                cost += shape.seat_weight * past * past;
-            }
-        }
-        if shape.block_weight > 0.0 {
-            let bounds: Vec<(f64, f64, f64, f64)> = self.parts.iter().map(Part::bounds).collect();
-            for pins in &self.pins {
-                if pins.len() < 2 {
-                    continue;
-                }
-                let points: Vec<(f64, f64)> = pins.iter().map(|&pin| self.pin_at(pin)).collect();
-                for (a, b) in spanning_tree(&points) {
-                    let (pa, pb) = (points[a], points[b]);
-                    let (x0, x1) = (pa.0.min(pb.0), pa.0.max(pb.0));
-                    let (y0, y1) = (pa.1.min(pb.1), pa.1.max(pb.1));
-                    for (k, r) in bounds.iter().enumerate() {
-                        if k == pins[a].0 || k == pins[b].0 {
-                            continue;
-                        }
-                        if r.2 <= x0 || r.0 >= x1 || r.3 <= y0 || r.1 >= y1 {
-                            continue;
-                        }
-                        let inside = length_inside(pa, pb, *r);
-                        if inside > 1e-6 {
-                            cost += shape.block_weight * (BLOCK_MM2 + BLOCK_PER_MM * inside);
-                        }
-                    }
-                }
-            }
-        }
-        cost
     }
 
     /// Net `n`'s half perimeter, between its pads as each part is turned:
@@ -690,22 +519,6 @@ impl Problem {
             + self.keepout_penalty(Some(part))
     }
 
-    /// How far the hard `near` parts and the support parts are past their
-    /// limits, weighted as a penalty.
-    fn reach_penalty(&self) -> f64 {
-        let near: f64 = self
-            .near
-            .iter()
-            .map(|near| self.near_excess(near) * 4.0)
-            .sum();
-        near + self
-            .reach
-            .iter()
-            .map(|r| self.reach_excess(r) * 4.0)
-            .sum::<f64>()
-            + self.keepout_penalty(None)
-    }
-
     /// The hard `near` hints past their limits, and the parts inside a
     /// keepout that shuts them out: an author's contracts.
     fn near_hard_penalty(&self) -> f64 {
@@ -785,26 +598,6 @@ impl Problem {
         ((part.x - pad.0).hypot(part.y - pad.1) - reach.limit_mm).max(0.0)
     }
 
-    fn score(&self) -> Score {
-        let envelope = self.envelope();
-        let (w, h) = (envelope.2 - envelope.0, envelope.3 - envelope.1);
-        let mut penalty = self.layout_penalty(envelope);
-        for i in 0..self.parts.len() {
-            for j in (i + 1)..self.parts.len() {
-                penalty += intrusion(&self.parts[i], &self.parts[j]);
-            }
-        }
-        penalty += self.reach_penalty();
-        Score {
-            area: area_cost(w, h),
-            wire: self.wire_weight
-                * (0..self.nets.len())
-                    .map(|n| self.net_length(n))
-                    .sum::<f64>(),
-            penalty,
-        }
-    }
-
     /// The part of the score that changes when only `moved` move: their
     /// intrusions, their nets and their `near` limits.
     fn local(&self, moved: &[usize]) -> (f64, f64) {
@@ -837,15 +630,9 @@ impl Problem {
 /// Square to 1.6:1 is free; past that each step of aspect costs a share of
 /// the area, so a strip wins only when it is clearly smaller.
 fn area_cost(w: f64, h: f64) -> f64 {
-    static WEIGHT: std::sync::OnceLock<f64> = std::sync::OnceLock::new();
-    let weight = *WEIGHT.get_or_init(|| {
-        std::env::var("SYNTH_EXP_ASPECT")
-            .ok()
-            .and_then(|v| v.parse().ok())
-            .unwrap_or(0.25)
-    });
+    const ASPECT_WEIGHT: f64 = 0.25;
     let aspect = w.max(h) / w.min(h).max(1e-6);
-    w * h * (1.0 + weight * (aspect / 1.6 - 1.0).max(0.0))
+    w * h * (1.0 + ASPECT_WEIGHT * (aspect / 1.6 - 1.0).max(0.0))
 }
 
 /// How far `envelope` misses `limit`: past it on either axis, or, when the
@@ -901,13 +688,6 @@ fn build(board: &Board, start: &Placement, gaps: AnnealGaps) -> Option<Problem> 
         .collect();
     let docked = crate::wired_free_connectors(board);
     let rim_mm = crate::tight_edge_margin_mm(board).max(crate::passive_edge_margin_mm(board));
-    if std::env::var("SYNTH_EXP_SIZES").is_ok() {
-        for (placed, (w, h)) in start.components.iter().zip(courtyard_sizes(board, start)) {
-            if let Some(c) = board.component(placed.id) {
-                eprintln!("size {} {w:.2} {h:.2}", c.refdes);
-            }
-        }
-    }
     let mut parts = Vec::with_capacity(start.components.len());
     for ((placed, &(w, h)), kind) in start.components.iter().zip(&sizes).zip(&kinds) {
         let component = board.component(placed.id)?;
@@ -1028,21 +808,9 @@ fn build(board: &Board, start: &Placement, gaps: AnnealGaps) -> Option<Problem> 
             h: h.max(0.1),
             rotation: placed.rotation,
             role,
-            // A passive, or a connector no hint orients (a pin header lying
-            // across instead of along is an ordinary layout choice).
             // Every free part: an IC turned to face its partners is the
-            // biggest wire saving there is. EXPERIMENT switch to compare.
-            turnable: role == Role::Free
-                && !hard
-                && if std::env::var("SYNTH_EXP_TURN_ALL").is_ok_and(|v| v == "0") {
-                    {
-                        passive
-                            || (matches!(component.kind.as_str(), "connector" | "jack")
-                                && hint.is_none())
-                    }
-                } else {
-                    true
-                },
+            // biggest wire saving there is.
+            turnable: role == Role::Free,
             gap,
             through_hole: kind.through_hole,
             smd: kind.smd,
@@ -1051,7 +819,6 @@ fn build(board: &Board, start: &Placement, gaps: AnnealGaps) -> Option<Problem> 
         });
     }
     let pad_offsets = crate::build_pad_offset_lookup(board);
-    let pin_aware = !std::env::var("SYNTH_EXP_PIN_WIRE").is_ok_and(|v| v == "0");
     let (nets, pins): (
         Vec<Vec<usize>>,
         Vec<Vec<(usize, (i64, i64), synth_geometry::Layer)>>,
@@ -1066,44 +833,22 @@ fn build(board: &Board, start: &Placement, gaps: AnnealGaps) -> Option<Problem> 
                 .collect();
             members.sort_unstable();
             members.dedup();
-            let pins = if pin_aware {
-                net.endpoints
-                    .iter()
-                    .filter_map(|e| {
-                        let i = *index.get(&e.component)?;
-                        let pad = pad_offsets
-                            .lookup(e.component, e.pin.0 as usize)
-                            .unwrap_or((0, 0));
-                        Some((i, pad, start.components[i].layer))
-                    })
-                    .collect()
-            } else {
-                Vec::new()
-            };
+            let pins = net
+                .endpoints
+                .iter()
+                .filter_map(|e| {
+                    let i = *index.get(&e.component)?;
+                    let pad = pad_offsets
+                        .lookup(e.component, e.pin.0 as usize)
+                        .unwrap_or((0, 0));
+                    Some((i, pad, start.components[i].layer))
+                })
+                .collect();
             (members, pins)
         })
         .filter(|(m, _)| m.len() >= 2 && m.len() <= HPWL_MAX_NET_MEMBERS)
         .unzip();
-    // The routability terms. Ground is poured and costs nothing; every other
-    // net past the half-perimeter term's size is a rail somebody has to
-    // route. A net of one chip pin and one or two two-pin parts seats those
-    // parts at that pin.
-    let weight = |name: &str, default: f64| {
-        std::env::var(name)
-            .ok()
-            .and_then(|v| v.parse::<f64>().ok())
-            .unwrap_or(default)
-    };
-    let domains = synth_ir::infer_power_domains(board);
-    let pin_count = |id| {
-        board
-            .component(id)
-            .and_then(|c| c.part.as_ref())
-            .map_or(0, |part| part.pins.len())
-    };
-    let mut shape = Shape {
-        rails: Vec::new(),
-        seats: Vec::new(),
+    let shape = Shape {
         keepouts: board
             .keepouts
             .iter()
@@ -1143,57 +888,7 @@ fn build(board: &Board, start: &Placement, gaps: AnnealGaps) -> Option<Problem> 
                 })
             })
             .collect(),
-        rail_weight: weight("SYNTH_EXP_RAIL", 0.0),
-        block_weight: weight("SYNTH_EXP_BLOCK", 0.0),
-        seat_weight: weight("SYNTH_EXP_SEAT", 0.0),
     };
-    for net in &board.nets {
-        let domain = domains.get(net.id);
-        if domain.is_some_and(synth_ir::PowerDomainKind::is_ground) {
-            continue;
-        }
-        let ends: Vec<(ComponentId, Pin)> = net
-            .endpoints
-            .iter()
-            .filter_map(|e| {
-                let i = *index.get(&e.component)?;
-                let pad = pad_offsets
-                    .lookup(e.component, e.pin.0 as usize)
-                    .unwrap_or((0, 0));
-                Some((e.component, (i, pad, start.components[i].layer)))
-            })
-            .collect();
-        let mut members: Vec<usize> = ends.iter().map(|(_, pin)| pin.0).collect();
-        members.sort_unstable();
-        members.dedup();
-        if members.len() > HPWL_MAX_NET_MEMBERS {
-            shape.rails.push(ends.iter().map(|(_, pin)| *pin).collect());
-            continue;
-        }
-        if domain.is_some() || !(2..=3).contains(&ends.len()) {
-            continue;
-        }
-        let chips: Vec<Pin> = ends
-            .iter()
-            .filter(|(id, _)| {
-                pin_count(*id) >= 3
-                    && board
-                        .component(*id)
-                        .is_some_and(|c| !matches!(c.kind.as_str(), "connector" | "jack"))
-            })
-            .map(|(_, pin)| *pin)
-            .collect();
-        let passives: Vec<Pin> = ends
-            .iter()
-            .filter(|(id, _)| pin_count(*id) == 2)
-            .map(|(_, pin)| *pin)
-            .collect();
-        if chips.len() == 1 && passives.len() + 1 == ends.len() {
-            shape
-                .seats
-                .extend(passives.into_iter().map(|p| (p, chips[0])));
-        }
-    }
     let mut nets_of = vec![Vec::new(); parts.len()];
     for (n, net) in nets.iter().enumerate() {
         for &i in net {
@@ -1218,14 +913,10 @@ fn build(board: &Board, start: &Placement, gaps: AnnealGaps) -> Option<Problem> 
         if let Some(&anchor) = refdes_index.get(anchor_refdes)
             && anchor != i
         {
-            let slack = std::env::var("SYNTH_EXP_NEAR_SLACK")
-                .ok()
-                .and_then(|v| v.parse::<f64>().ok())
-                .unwrap_or(0.0);
             // Never past the halo the hint is judged by, less the part's own
             // half: a start that left the part far does not make far its limit.
-            let limit = (clear_distance(&parts[i], &parts[anchor]).max(0.5) + slack)
-                .min(crate::HARD_NEAR_HALO_MM - 1.0);
+            let limit = clear_distance(&parts[i], &parts[anchor])
+                .clamp(0.5, crate::HARD_NEAR_HALO_MM - 1.0);
             near.push(Near {
                 part: i,
                 anchor,
@@ -1263,7 +954,7 @@ fn build(board: &Board, start: &Placement, gaps: AnnealGaps) -> Option<Problem> 
         pins,
         near,
         reach,
-        wire_weight: crate::wire_weight(),
+        wire_weight: crate::WIRE_WEIGHT,
         shape,
         box_limit: None,
     };
@@ -1277,88 +968,6 @@ fn build(board: &Board, start: &Placement, gaps: AnnealGaps) -> Option<Problem> 
         p.role = Role::Corner(usize::from(right) | (usize::from(bottom) << 1));
     }
     Some(problem)
-}
-
-/// Scale the layout about its middle to a box of `target_area` and
-/// width-to-height `aspect`, so a run starts near the size and shape it is
-/// after rather than from the packer's spread. Overlaps this makes are what
-/// the search then clears; [`spread_rows`] clears the ones along an edge.
-fn pull_in(problem: &mut Problem, target_area: f64, aspect: f64) {
-    let envelope = problem.envelope();
-    let (w, h) = (envelope.2 - envelope.0, envelope.3 - envelope.1);
-    if w <= 0.0 || h <= 0.0 {
-        return;
-    }
-    let (fx, fy) = (
-        (target_area * aspect).sqrt() / w,
-        (target_area / aspect).sqrt() / h,
-    );
-    let (mx, my) = (
-        f64::midpoint(envelope.0, envelope.2),
-        f64::midpoint(envelope.1, envelope.3),
-    );
-    for p in &mut problem.parts {
-        p.x = mx + (p.x - mx) * fx;
-        p.y = my + (p.y - my) * fy;
-    }
-}
-
-/// Lay each edge's row out again in its order along the edge, each part
-/// clear of the one before by the gap they need. The squeeze in [`pull_in`]
-/// moves a row's parts together with everything else, and parts that may
-/// only slide along their edge cannot then pass through one another to
-/// separate.
-fn spread_rows(problem: &mut Problem) {
-    for edge in 0..4 {
-        let along_x = edge % 2 == 1;
-        let mut row: Vec<usize> = (0..problem.parts.len())
-            .filter(|&i| match problem.parts[i].role {
-                Role::Edge(e) => e == edge,
-                Role::Corner(c) => match edge {
-                    0 => c & 1 == 0,
-                    1 => c & 2 == 0,
-                    2 => c & 1 == 1,
-                    _ => c & 2 == 2,
-                },
-                Role::Free | Role::Quadrant(_) | Role::Centre | Role::AnyEdge => false,
-            })
-            .collect();
-        let key = |p: &Part| if along_x { p.x } else { p.y };
-        row.sort_by(|&a, &b| key(&problem.parts[a]).total_cmp(&key(&problem.parts[b])));
-        // Push apart around the row's middle, so it grows both ways evenly.
-        let mid = row.len() / 2;
-        for k in (mid + 1)..row.len() {
-            let (prev, cur) = (problem.parts[row[k - 1]], problem.parts[row[k]]);
-            let need =
-                half_along(&prev, along_x) + half_along(&cur, along_x) + pair_gap(&prev, &cur);
-            let have = key(&cur) - key(&prev);
-            if have < need {
-                shift_along(&mut problem.parts[row[k]], along_x, need - have);
-            }
-        }
-        for k in (0..mid).rev() {
-            let (next, cur) = (problem.parts[row[k + 1]], problem.parts[row[k]]);
-            let need =
-                half_along(&next, along_x) + half_along(&cur, along_x) + pair_gap(&next, &cur);
-            let have = key(&next) - key(&cur);
-            if have < need {
-                shift_along(&mut problem.parts[row[k]], along_x, -(need - have));
-            }
-        }
-    }
-}
-
-fn half_along(p: &Part, along_x: bool) -> f64 {
-    let (hw, hh) = p.extents();
-    if along_x { hw } else { hh }
-}
-
-fn shift_along(p: &mut Part, along_x: bool, by: f64) {
-    if along_x {
-        p.x += by;
-    } else {
-        p.y += by;
-    }
 }
 
 /// `rotation` turned by one, two or three quarter turns (`steps` 0, 1, 2):
@@ -1418,136 +1027,6 @@ fn polish_rotations(problem: &mut Problem) {
     }
     if !legal(problem) {
         problem.parts = saved;
-    }
-}
-
-/// One annealing run from `problem`'s current layout.
-#[allow(clippy::too_many_lines)]
-fn run(problem: &mut Problem, rng: &mut Rng, moves: usize) {
-    let n = problem.parts.len();
-    let movable: Vec<usize> = (0..n).collect();
-    let envelope = problem.envelope();
-    let span = (envelope.2 - envelope.0)
-        .max(envelope.3 - envelope.1)
-        .max(5.0);
-    let score = problem.score();
-    // Start hot enough that about half the worsening moves pass.
-    let t0 = (score.area * 0.02).max(1.0);
-    // The box and the edge penalties of the accepted layout, kept so each
-    // move computes them once, for the layout it tries.
-    let total_area: f64 = problem.parts.iter().map(|p| p.w * p.h).sum();
-    let mut envelope_now = problem.envelope();
-    let mut layout_now = problem.layout_penalty(envelope_now);
-    let t_end = t0 * 1e-4;
-    for step in 0..moves {
-        #[allow(clippy::cast_precision_loss)]
-        let progress = step as f64 / moves as f64;
-        let temperature = t0 * (t_end / t0).powf(progress);
-        // The rules start soft, so the layout can pass through a crowded
-        // state, and end hard enough that no saving pays for breaking one.
-        let weight = 20.0 * (1000.0_f64).powf(progress);
-        let reach = (span * 0.25 * (1.0 - progress)).max(0.05);
-
-        let choice = rng.unit();
-        // A jump takes a part by its area: the large ones are those that get
-        // boxed in.
-        let i = if (0.22..0.27).contains(&choice) {
-            let pick = rng.unit() * total_area;
-            let mut acc = 0.0;
-            movable
-                .iter()
-                .copied()
-                .find(|&k| {
-                    acc += problem.parts[k].w * problem.parts[k].h;
-                    acc >= pick
-                })
-                .unwrap_or(movable[movable.len() - 1])
-        } else {
-            movable[rng.below(movable.len())]
-        };
-        let mut moved = vec![i];
-        let saved_i = problem.parts[i];
-        let mut saved_j = None;
-        if choice < 0.12 && n > 1 {
-            // Swap two free parts, or two parts on the same edge.
-            let j = movable[rng.below(movable.len())];
-            let same_edge =
-                matches!(saved_i.role, Role::Edge(_)) && problem.parts[j].role == saved_i.role;
-            if j == i
-                || !(same_edge
-                    || (problem.parts[j].role == Role::Free && saved_i.role == Role::Free))
-            {
-                continue;
-            }
-            saved_j = Some((j, problem.parts[j]));
-            moved.push(j);
-        }
-
-        let before_envelope = envelope_now;
-        let before_layout = layout_now;
-        let (before_penalty, before_wire) = problem.local(&moved);
-        let before_area = area_cost(
-            before_envelope.2 - before_envelope.0,
-            before_envelope.3 - before_envelope.1,
-        );
-
-        if let Some((j, pj)) = saved_j {
-            let (xi, yi) = (problem.parts[i].x, problem.parts[i].y);
-            problem.parts[i].x = pj.x;
-            problem.parts[i].y = pj.y;
-            problem.parts[j].x = xi;
-            problem.parts[j].y = yi;
-        } else if choice < 0.22 && saved_i.turnable {
-            problem.parts[i].rotation = any_turn(saved_i.rotation, rng.below(3));
-        } else if choice < 0.27 && saved_i.role == Role::Free {
-            // A jump anywhere in the box: a large part boxed in by others
-            // cannot reach open space by small steps once the run has cooled.
-            let (x0, y0, x1, y1) = envelope_now;
-            let (hw, hh) = saved_i.extents();
-            let p = &mut problem.parts[i];
-            p.x = x0 + hw + rng.unit() * (x1 - x0 - 2.0 * hw).max(0.0);
-            p.y = y0 + hh + rng.unit() * (y1 - y0 - 2.0 * hh).max(0.0);
-        } else {
-            let p = &mut problem.parts[i];
-            let dx = (rng.unit() * 2.0 - 1.0) * reach;
-            let dy = (rng.unit() * 2.0 - 1.0) * reach;
-            match p.role {
-                // An edge connector slides along its edge, and toward or away
-                // from it only a little, so its row keeps its order.
-                Role::Edge(edge) if edge % 2 == 0 => {
-                    p.x += dx * 0.25;
-                    p.y += dy;
-                }
-                Role::Edge(_) => {
-                    p.x += dx;
-                    p.y += dy * 0.25;
-                }
-                _ => {
-                    p.x += dx;
-                    p.y += dy;
-                }
-            }
-        }
-
-        let after_envelope = problem.envelope();
-        let after_layout = problem.layout_penalty(after_envelope);
-        let (after_penalty, after_wire) = problem.local(&moved);
-        let after_area = area_cost(
-            after_envelope.2 - after_envelope.0,
-            after_envelope.3 - after_envelope.1,
-        );
-        let delta = (after_area - before_area)
-            + (after_wire - before_wire)
-            + weight * ((after_penalty + after_layout) - (before_penalty + before_layout));
-        if delta <= 0.0 || rng.unit() < (-delta / temperature).exp() {
-            envelope_now = after_envelope;
-            layout_now = after_layout;
-        } else {
-            problem.parts[i] = saved_i;
-            if let Some((j, pj)) = saved_j {
-                problem.parts[j] = pj;
-            }
-        }
     }
 }
 
@@ -1636,10 +1115,8 @@ pub fn anneal_into(
     Some(out)
 }
 
-/// Each run starts from another board shape, wide and tall: annealing
-/// seldom turns a square into a strip, and a board whose connectors fill
-/// one edge is smallest as one.
-const ASPECTS: [f64; 8] = [1.0, 1.6, 0.625, 2.6, 0.385, 4.0, 0.25, 1.0];
+/// Moves one run tries for each part on the board.
+const MOVES_PER_PART: usize = 5000;
 
 fn anneal_with(
     board: &Board,
@@ -1662,24 +1139,8 @@ fn anneal_with(
         start_envelope.2 - start_envelope.0,
         start_envelope.3 - start_envelope.1,
     );
-    // What the parts need with their gaps: the box can get no smaller.
-    let needed: f64 = base
-        .parts
-        .iter()
-        .map(|p| (p.w + p.gap) * (p.h + p.gap))
-        .sum();
-    let exp = |name: &str, default: usize| {
-        std::env::var(name)
-            .ok()
-            .and_then(|v| v.parse::<usize>().ok())
-            .unwrap_or(default)
-    };
-    // Into a declared outline the runs all start from its shape, so fewer
-    // and shorter ones do.
-    let per_part = if limit.is_some() { 3000 } else { 6000 };
-    let moves = exp("SYNTH_EXP_ANNEAL_MOVES", per_part) * base.parts.len();
-    let default_attempts = if limit.is_some() { 4 } else { ASPECTS.len() };
-    let attempts = exp("SYNTH_EXP_ANNEAL_ATTEMPTS", default_attempts).min(ASPECTS.len()) as u64;
+    // Into a declared outline the runs all start from its shape, so fewer do.
+    let attempts: usize = if limit.is_some() { 4 } else { 8 };
     let mut best: Option<(f64, Problem)> = None;
     for attempt in 0..attempts {
         let mut problem = Problem {
@@ -1693,103 +1154,12 @@ fn anneal_with(
             shape: base.shape.clone(),
             box_limit: base.box_limit,
         };
-        #[allow(clippy::cast_possible_truncation)]
-        let (aspect, area) = if let Some(limit) = problem.box_limit {
-            // Into a declared outline: its shape, filled as it must be.
-            let fill = if limit.exact {
-                1.0
-            } else {
-                #[allow(clippy::cast_precision_loss)]
-                let step = attempt as f64;
-                0.9 + 0.02 * step
-            };
-            (limit.w / limit.h, limit.w * limit.h * fill.min(1.0))
-        } else {
-            // The last run repeats the square a little looser.
-            let squeeze = if attempt + 1 == attempts && attempts > 1 {
-                1.5
-            } else {
-                1.2
-            };
-            (ASPECTS[attempt as usize], needed * squeeze)
-        };
-        let mut rng = Rng(seed ^ (0x9E37_79B9_7F4A_7C15_u64.wrapping_mul(attempt + 1)) | 1);
-        if std::env::var("SYNTH_EXP_ENGINE").is_ok_and(|v| v == "push") {
-            pull_in(&mut problem, area, aspect);
-            spread_rows(&mut problem);
-            run(&mut problem, &mut rng, moves);
-        } else {
-            // Each later run starts from the layout's orderings shuffled a
-            // little more.
-            #[allow(clippy::cast_possible_truncation)]
-            let shuffle = (attempt as usize) * problem.parts.len() / 4;
-            let sp_moves = exp("SYNTH_EXP_SP_MOVES", 5000) * problem.parts.len();
-            seqpair::run(&mut problem, &mut rng, sp_moves, shuffle);
-            let _ = (area, aspect);
-        }
-        if std::env::var("SYNTH_EXP_ANNEAL_DEBUG").is_ok() {
-            let e = problem.envelope();
-            let sc = problem.score();
-            let n = problem.parts.len();
-            let mut worst = Vec::new();
-            for i in 0..n {
-                for j in (i + 1)..n {
-                    let v = intrusion(&problem.parts[i], &problem.parts[j]);
-                    if v > 1e-3 {
-                        worst.push((v, i, j));
-                    }
-                }
-            }
-            worst.sort_by(|a, b| b.0.total_cmp(&a.0));
-            let layout: Vec<String> = problem
-                .parts
-                .iter()
-                .enumerate()
-                .filter_map(|(i, p)| {
-                    let one = Problem {
-                        parts: vec![*p],
-                        nets: vec![],
-                        nets_of: vec![vec![]],
-                        pins: Vec::new(),
-                        near: vec![],
-                        reach: Vec::new(),
-                        wire_weight: 0.0,
-                        shape: Shape::default(),
-                        box_limit: None,
-                    };
-                    let _ = one;
-                    let pen = if p.role == Role::Free {
-                        0.0
-                    } else {
-                        let mut solo = Problem {
-                            parts: problem.parts.clone(),
-                            nets: vec![],
-                            nets_of: vec![vec![]; n],
-                            pins: Vec::new(),
-                            near: vec![],
-                            reach: Vec::new(),
-                            wire_weight: 0.0,
-                            shape: Shape::default(),
-                            box_limit: None,
-                        };
-                        for (k, q) in solo.parts.iter_mut().enumerate() {
-                            if k != i {
-                                q.role = Role::Free;
-                            }
-                        }
-                        solo.layout_penalty(problem.envelope())
-                    };
-                    (pen > 1e-3)
-                        .then(|| format!("{}:{:?}={:.2}", start.components[i].id.0, p.role, pen))
-                })
-                .collect();
-            eprintln!(
-                "anneal attempt {attempt}: {:.1} x {:.1} mm, penalty {:.3}, wire {:.0}, legal {}, needed {:.0} mm2, start {:.0} mm2\n   overlaps {:?}\n   layout {:?}",
-                e.2 - e.0, e.3 - e.1, sc.penalty, sc.wire, legal(&problem), needed, start_area,
-                worst.iter().take(4).map(|(v, i, j)| { let (a, b) = (&problem.parts[*i], &problem.parts[*j]); format!("{}-{}={:.2} [{:.1}x{:.1}@({:.1},{:.1}) {:?} tht{} | {:.1}x{:.1}@({:.1},{:.1}) {:?} tht{}]", start.components[*i].id.0, start.components[*j].id.0, v, a.w, a.h, a.x, a.y, a.role, a.through_hole, b.w, b.h, b.x, b.y, b.role, b.through_hole) }).collect::<Vec<_>>(),
-                layout
-            );
-        }
+        let mut rng = Rng(seed ^ (0x9E37_79B9_7F4A_7C15_u64.wrapping_mul(attempt as u64 + 1)) | 1);
+        // Each later run starts from the layout's orderings shuffled a
+        // little more.
+        let shuffle = attempt * problem.parts.len() / 4;
+        let moves = MOVES_PER_PART * problem.parts.len();
+        seqpair::run(&mut problem, &mut rng, moves, shuffle);
         if !legal(&problem) {
             continue;
         }
@@ -1803,9 +1173,7 @@ fn anneal_with(
     if limit.is_none() && area >= start_area {
         return None;
     }
-    if !std::env::var("SYNTH_EXP_POLISH").is_ok_and(|v| v == "0") {
-        polish_rotations(&mut problem);
-    }
+    polish_rotations(&mut problem);
     let mut out = start.clone();
     for (placed, part) in out.components.iter_mut().zip(&problem.parts) {
         placed.center = Point::new(mm_to_nm(part.x), mm_to_nm(part.y));
@@ -1822,37 +1190,6 @@ fn anneal_with(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_path_is_charged_only_for_the_courtyard_it_crosses() {
-        let courtyard = (2.0, -1.0, 4.0, 1.0);
-        // Straight through: 2 mm inside.
-        assert!((length_inside((0.0, 0.0), (10.0, 0.0), courtyard) - 2.0).abs() < 1e-9);
-        // Past it, along its edge, and stopping short of it: nothing.
-        assert!(length_inside((0.0, 3.0), (10.0, 3.0), courtyard) < 1e-9);
-        assert!(length_inside((0.0, 1.0), (10.0, 1.0), courtyard) < 1e-9);
-        assert!(length_inside((0.0, 0.0), (1.5, 0.0), courtyard) < 1e-9);
-        // Diagonal through a corner region.
-        let d = length_inside((2.0, -1.0), (4.0, 1.0), courtyard);
-        assert!((d - 8.0_f64.sqrt()).abs() < 1e-9);
-    }
-
-    #[test]
-    fn a_rail_in_a_row_is_a_chain_and_a_star_has_branches() {
-        let degrees = |points: &[(f64, f64)]| {
-            let mut degree = vec![0; points.len()];
-            for (a, b) in spanning_tree(points) {
-                degree[a] += 1;
-                degree[b] += 1;
-            }
-            degree
-        };
-        let row = [(0.0, 0.0), (3.0, 0.0), (1.0, 0.0), (2.0, 0.0)];
-        assert_eq!(spanning_tree(&row).len(), 3);
-        assert!(degrees(&row).iter().all(|&d| d <= 2));
-        let star = [(0.0, 0.0), (5.0, 0.0), (-5.0, 0.0), (0.0, 5.0), (0.0, -5.0)];
-        assert_eq!(degrees(&star)[0], 4);
-    }
 
     fn part(x: f64, y: f64, w: f64, h: f64) -> Part {
         Part {

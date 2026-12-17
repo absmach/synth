@@ -1116,17 +1116,14 @@ pub fn seat_connector_depth(board: &Board, placement: &mut crate::Placement) -> 
         // Into the range by the least move, a tenth of a millimetre (or a
         // quarter of the range) inside it: the middle carried a USB-C shell
         // 0.6 mm towards the part beside it, into the through-hole rule.
-        // EXPERIMENT switch SYNTH_EXP_SEAT_MIDDLE=1 restores the middle.
         let (lo, hi) = plane.overhang_nm;
         let now = plane.overhang_past(outline);
-        let target = if !crate::anneal_enabled()
-            || std::env::var("SYNTH_EXP_SEAT_MIDDLE").is_ok_and(|v| v == "1")
-            || hi < lo
-        {
-            i64::midpoint(lo, hi)
-        } else {
+        // An inverted range has no inside to clamp into: take its middle.
+        let target = if crate::anneal_enabled() && hi >= lo {
             let tolerance = (synth_geometry::mm_to_nm(0.1)).min((hi - lo) / 4);
             now.clamp(lo + tolerance, hi - tolerance)
+        } else {
+            i64::midpoint(lo, hi)
         };
         let out = target - now;
         let (dx, dy) = match plane.side {

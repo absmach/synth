@@ -74,14 +74,12 @@ pub fn routability(board: &Board, placement: &Placement) -> RoutabilityEstimate 
     let mut overlong_nets = 0usize;
     let peak_net_span_overlap = net_span_demand(board, placement, &centres);
     // Ground is poured, not routed: its span across the board is the plane
-    // doing its job, never a long route. EXPERIMENT switch to compare.
+    // doing its job, never a long route.
     let domains = synth_ir::infer_power_domains(board);
-    let skip_ground = !std::env::var("SYNTH_EXP_OVERLONG_GROUND").is_ok_and(|v| v == "1");
     for net in &board.nets {
-        let poured = skip_ground
-            && domains
-                .get(net.id)
-                .is_some_and(synth_ir::PowerDomainKind::is_ground);
+        let poured = domains
+            .get(net.id)
+            .is_some_and(synth_ir::PowerDomainKind::is_ground);
         let mut min_x = i64::MAX;
         let mut min_y = i64::MAX;
         let mut max_x = i64::MIN;
