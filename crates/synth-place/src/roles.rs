@@ -360,9 +360,18 @@ pub fn is_crystal(component: &Component) -> bool {
         || id.contains("osc")
 }
 
-/// Whether a component is a switching converter (buck/boost/DC-DC).
+/// Whether a component is a switching converter (buck/boost/DC-DC): one with a
+/// switching-node pin, or one its part id names as such. Most part numbers,
+/// `lmr33640` among them, say nothing, so the pin is asked first.
 #[must_use]
 pub fn is_switching_converter(component: &Component) -> bool {
+    if component.part.as_ref().is_some_and(|part| {
+        part.pins
+            .iter()
+            .any(|pin| pin.capabilities.contains(&PinCapability::SwitchNode))
+    }) {
+        return true;
+    }
     let id = component
         .part
         .as_ref()

@@ -8,7 +8,8 @@
 One of two placement findings: a crystal or oscillator further than 20 mm from
 the part it connects to (its loop is long and its edges radiate), or a switching
 converter with no input capacitor within 12 mm on any of its nets (its hot loop
-is large). Geometry `kicad-cli` does not judge, evaluated on the placement the
+is large). A converter is a part with a `switch_node` pin, or one whose id says
+buck or boost. Geometry `kicad-cli` does not judge, evaluated on the placement the
 export chose.
 
 ## Minimal reproduction
