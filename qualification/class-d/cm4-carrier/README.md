@@ -26,7 +26,7 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | Controls       | `SW1` GLOBAL_EN tactile switch, `J_BOOT` nRPIBOOT jumper, `J_VREF` GPIO_VREF selection (1-2 `CM4_3V3`, 2-3 `CM4_1V8`), a 2-pin fan header with a flyback diode.                                                                                                                                                                                                                                      |
 | Indicators     | Ethernet and Pi activity LEDs driven by the CM4 outputs, and a power LED.                                                                                                                                                                                                                                                                                                                            |
 | Test points | `TP_*`, ten 1.5 mm pads on the **top** side (`F.Cu`), clear of the module: `5V`, `3V3`, `CM4_3V3`, `CM4_1V8`, `RUN_PG`, `nEXTRST`, `GLOBAL_EN`, `PG_5V`, `PG_3V3` and `HDMI_FLT`. |
-| Mechanical | Four M2.5 mounting holes `H1` to `H4` in the corners. The two DF40 receptacles sit 34 mm centre to centre in Y at the same X, per the CM4 datasheet mechanical drawing, with pin 1 of `J_CM4A` towards the outer edge of the module. No part sits under the module. Edge connectors face off the board: `J_USB1`, `J_USB2`, `J_ETH` and `J_HDMI` on the right edge, `J_SD`, `J_DSI` and `J_CAM` on the left. The HDMI shell stands 1 mm past the edge, as its footprint asks. No CM4 was fitted. |
+| Mechanical | Four M2.5 mounting holes `H1` to `H4` in the corners. The two DF40 receptacles sit 34 mm centre to centre in Y at the same X, per the CM4 datasheet mechanical drawing, with pin 1 of `J_CM4A` towards the outer edge of the module. No part sits under the module. All 177 parts are on the top side and spread over the whole board, each block beside the connector it serves: power in a line from `J1` (fuse, polarity switch, clamp, bulk capacitor) to the 5 V converter, the hub between the two USB connectors, the HDMI parts at `J_HDMI`, the SD supply switch at `J_SD`. Edge connectors face off the board: `J_USB1`, `J_USB2`, `J_ETH` and `J_HDMI` on the right edge, `J_SD`, `J_DSI` and `J_CAM` on the left. The HDMI shell stands 1 mm past the edge, as its footprint asks. No CM4 was fitted. |
 
 ### Layout
 
@@ -38,25 +38,25 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | BOM lines | 177: 163 parts plus 4 mounting holes and 10 test points, which are board features with no part |
 | Parts in the CPL | 163, all on the top side |
 | Nets             | 156                                                                                                                                                                                                                                                            |
-| Track segments | 4053, 8155 mm in total |
-| Vias | 536: 500 of 0.46/0.2 mm and 36 of 0.6/0.3 mm |
+| Track segments | 3671, 7270 mm in total |
+| Vias | 434: 396 of 0.46/0.2 mm and 38 of 0.6/0.3 mm |
 | Zones and planes | `GND` on every layer, `+5V` on `In2.Cu` and `+3V3` on `In3.Cu`. |
 | Fab package      | `fab/gerbers.zip` (18 files: 13 Gerber layers, two drill files, two drill maps and the job file), `fab/bom.csv` and `fab/cpl.csv`                                                                                                                              |
 | 3D models        | `models/` holds the board model `cm4_carrier.step` and the five parts KiCad does not ship. The other parts use KiCad's own models through `${KICAD10_3DMODEL_DIR}` and are not vendored. The board file reaches the custom models by `${KIPRJMOD}/../models/`. |
 | Schematic        | `images/schematic.pdf`: 5 vector pages (the root sheet and four sheets), plotted by `kicad-cli sch export pdf`.                                                                                                                                                |
 
-The custom 3D models are `UDE_RB1-125B8G1A.step` (`J_ETH`), `Same_Sky_UJ2-ADH-3-TH.step` (`J_USB1`, `J_USB2`), `Molex_47219-2001_microSD.step` (`J_SD`), `Hirose_DF40C-100DS-0.4V-51.step` (`J_CM4A`, `J_CM4B`) and `DFN-10_PCF85063ATL.step` (`U12`). Four come from EasyEDA/LCSC through `easyeda2kicad` and the USB-A is the manufacturer's. Their offsets and rotations were checked by eye on renders, not measured. The mounting holes and test points have no body. [`models/README.md`](models/README.md) records the source, terms and placement of each.
+The custom 3D models are `UDE_RB1-125B8G1A.step` (`J_ETH`), `Same_Sky_UJ2-ADH-3-TH.step` (`J_USB1`, `J_USB2`), `Molex_47219-2001_microSD.step` (`J_SD`), `Hirose_DF40C-100DS-0.4V-51.step` (`J_CM4A`, `J_CM4B`), `DFN-10_PCF85063ATL.step` (`U12`) and `F1812_SMD1812P260TF.step` (`F1`). Five come from EasyEDA/LCSC and the USB-A is the manufacturer's. Their offsets and rotations were checked by eye on renders, not measured. The mounting holes and test points have no body. [`models/README.md`](models/README.md) records the source, terms and placement of each.
 
 ### Checks
 
 | Check                               | Result                              | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | ----------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| KiCad DRC (10.0.7) | 0 errors, 0 unconnected, 305 warnings | Run with `--severity-all --refill-zones` and the rules Synth exports. The warnings are 128 silkscreen overlaps (77 text on text, 51 text on copper) and 177 `lib_footprint_issues`, which only say that KiCad's footprint libraries were not installed on the machine that ran the check. |
+| KiCad DRC (10.0.7) | 0 errors, 0 unconnected, 209 warnings | Run with `--severity-all --refill-zones` and the rules Synth exports. The warnings are 22 labels under the 0.8 mm text height, 10 labels over copper and 177 `lib_footprint_issues`, which only say that KiCad's footprint libraries were not installed on the machine that ran the check. |
 | KiCad ERC (10.0.7) | 0 errors, 635 warnings | The warnings are 458 `lib_symbol_issues` and 177 `footprint_link_issues`: KiCad's libraries were not installed on the machine that ran the check. Run on the schematic exported from `cm4_carrier.synth`. Every net on the board matches this schematic pad for pad. |
 | Synth ERC | 0 errors, 69 warnings, 1 info | `synth validate`. The counts per code are pinned by a test. |
 | Synth sim (resistor networks)       | 5 PASS, 0 FAIL                      | `synth sim` on `cm4_carrier.sim.toml`: `uvlo_on` 1.22616 V and `uvlo_off` 1.13079 V inside the LMR33640 EN window; `fb_5v` 0.9968 V and `fb_3v3` 0.9955 V inside the 0.985 to 1.015 V feedback windows (nominal resistors, rails held at 5.0 V and 3.3 V); `pg_5v_low` 0.192 V, below the LMR38010 EN falling minimum of 0.95 V, with `U1.pg` modelled as 0 V behind 4 kohm (0.2 V at 50 uA). The deck sources `VIN_PROT` at 9.0 V directly; `Q1` is now the channel drop, not a diode drop, so the buck input sits close to it.                                                                                                                                                                                                           |
 | Routing | All 156 nets routed | KiCadRoutingTools; see Routing. |
-| Synth `drc` | 0 errors | Run on the committed board with `--board`. Warnings: 268 signal vias with no ground via close by, 9 places where a track or pair crosses a gap in the ground plane for 0.4 to 0.8 mm, 4 parallel runs on `In2.Cu`, and capacitors further from their pin than the rule likes. |
+| Synth `drc` | 0 errors | Run on the committed board with `--board`. Warnings: 181 signal vias with no ground via close by, 6 places where a track or pair crosses a gap in the ground plane for 0.4 to 0.8 mm, 2 parallel runs, and 14 capacitors reported far from a chip. Those 14 are measured against the wrong chip: each sits about 2 mm from the pin of the chip beside it. |
 | Synth validate | Finishes, 0 errors | `synth validate` ran to completion (16 s). |
 | Synth check `--fab` | **Not run on this board** | The last run was on the earlier 100 x 80 mm board and returned INCOMPLETE. |
 | Gerbers plotted from refilled zones | Yes                                 | Plotted with `kicad-cli pcb export gerbers` from the committed board.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -71,27 +71,27 @@ The pairs run on `F.Cu` and `B.Cu` only, each over a ground plane 0.1 mm away. S
 
 | Pair | Length | Skew | Coupled |
 | ---- | ------ | ---- | ------- |
-| `CAM_CK` | 45.4 mm | 0.00 mm | 99 % |
-| `CAM_D0` | 56.8 mm | 0.00 mm | 100 % |
-| `CAM_D1` | 57.1 mm | 0.00 mm | 100 % |
-| `DSI_CK` | 43.7 mm | 0.00 mm | 99 % |
-| `DSI_D0` | 48.6 mm | 0.00 mm | 99 % |
-| `DSI_D1` | 47.3 mm | 0.00 mm | 99 % |
-| `ETH0` | 42.5 mm | 0.00 mm | 78 % |
-| `ETH1` | 34.7 mm | 0.22 mm | 16 % |
-| `ETH2` | 35.6 mm | 0.03 mm | 75 % |
-| `ETH3` | 35.5 mm | 0.00 mm | 79 % |
-| `HDMI_CK` | 65.3 mm | 0.61 mm | 83 % |
-| `HDMI_D0` | 62.8 mm | 0.30 mm | 87 % |
-| `HDMI_D1` | 63.1 mm | 0.14 mm | 86 % |
-| `HDMI_D2` | 65.0 mm | 0.38 mm | 95 % |
-| `USB1` | 72.6 mm | 0.38 mm | 59 % |
-| `USB2` | 54.3 mm | 0.08 mm | 91 % |
-| `USB3` | 59.3 mm | 2.13 mm | 53 % |
-| `USB4` | 52.4 mm | 0.04 mm | 92 % |
-| `USB_UP` | 69.7 mm | 0.21 mm | 91 % |
+| `CAM_CK` | 44.2 mm | 0.00 mm | 99 % |
+| `CAM_D0` | 57.8 mm | 0.00 mm | 100 % |
+| `CAM_D1` | 54.0 mm | 0.00 mm | 98 % |
+| `DSI_CK` | 51.8 mm | 0.00 mm | 99 % |
+| `DSI_D0` | 52.2 mm | 0.00 mm | 99 % |
+| `DSI_D1` | 50.8 mm | 0.00 mm | 99 % |
+| `ETH0` | 43.8 mm | 0.00 mm | 79 % |
+| `ETH1` | 48.8 mm | 0.18 mm | 82 % |
+| `ETH2` | 66.2 mm | 1.24 mm | 78 % |
+| `ETH3` | 37.4 mm | 0.42 mm | 80 % |
+| `HDMI_CK` | 82.5 mm | 0.00 mm | 87 % |
+| `HDMI_D0` | 70.4 mm | 0.09 mm | 89 % |
+| `HDMI_D1` | 68.2 mm | 0.14 mm | 87 % |
+| `HDMI_D2` | 65.1 mm | 0.38 mm | 95 % |
+| `USB1` | 52.0 mm | 0.00 mm | 90 % |
+| `USB2` | 40.5 mm | 0.00 mm | 95 % |
+| `USB3` | 25.1 mm | 0.62 mm | 64 % |
+| `USB4` | 21.9 mm | 0.19 mm | 89 % |
+| `USB_UP` | 63.1 mm | 0.01 mm | 91 % |
 
-`ETH1` is mostly not coupled, and `USB3` and `USB1` only about half. Their impedance along the uncoupled parts is not the declared value. They need a signal-integrity review before the board is made.
+`USB3` is coupled for 64 % of its length, the lowest; every other pair is at 78 % or more. `USB_UP` was laid by hand on `B.Cu`, because the hub and the module have its two wires in opposite order and the router could not cross them. These are layout measurements, not a signal-integrity result.
 
 ### Design figures
 
