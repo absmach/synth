@@ -29,12 +29,12 @@ board "cm4_carrier" {
   }
 
   netclass "PWR" { trace_width 0.5mm clearance 0.1mm }
-  netclass "USB" { trace_width 0.2mm clearance 0.1mm }
-  netclass "ETH" { trace_width 0.2mm clearance 0.1mm }
-  netclass "HDMI" { trace_width 0.2mm clearance 0.1mm }
+  netclass "USB" { trace_width 0.1mm clearance 0.1mm }
+  netclass "ETH" { trace_width 0.1mm clearance 0.1mm }
+  netclass "HDMI" { trace_width 0.1mm clearance 0.1mm }
   netclass "SD" { trace_width 0.15mm clearance 0.1mm }
-  netclass "CAM" { trace_width 0.15mm clearance 0.1mm }
-  netclass "DSI" { trace_width 0.15mm clearance 0.1mm }
+  netclass "CAM" { trace_width 0.1mm clearance 0.1mm }
+  netclass "DSI" { trace_width 0.1mm clearance 0.1mm }
   netclass "I2C" { trace_width 0.15mm clearance 0.1mm }
 
   power "VIN_12V" 12v class "PWR"
