@@ -656,6 +656,19 @@ def _failed_nets(stats: Path) -> bool:
     )
 
 
+def _failed_net_names(report: dict) -> list[str]:
+    """Net names the engine identified as open, in stable first-seen order."""
+    names: list[str] = []
+    for key in ("failed_single", "open_single", "failed_multipoint"):
+        values = report.get(key) or []
+        if not isinstance(values, list):
+            continue
+        for value in values:
+            if isinstance(value, str) and value and value not in names:
+                names.append(value)
+    return names
+
+
 def _policy_findings(report: dict, allow_via_in_pad: bool) -> list[str]:
     """Everything the engine's own summary says is wrong with the route."""
     findings: list[str] = []
@@ -912,11 +925,72 @@ def main() -> int:
             [*command, "--via-cost", str(KEEP_LAYER_VIA_COST)], check=False
         )
         if completed.returncode or _failed_nets(stats):
-            print("retrying KiCadRoutingTools at its default via cost", flush=True)
-            stats.unlink(missing_ok=True)
-            args.output_board.unlink(missing_ok=True)
-            via_cost = "default"
-            completed = subprocess.run(command, check=False)
+            failed_names: list[str] = []
+            try:
+                failed_names = _failed_net_names(_load_summary(stats))
+            except RuntimeError:
+                pass
+
+            # When KRT names the open nets, preserve the successful copper and
+            # ask it to route only those nets. This keeps a retry local to the
+            # congestion that caused the first pass to fail. The temporary
+            # candidate is promoted only when KRT writes a fresh, clean report
+            # and board; otherwise the established default-cost fallback below
+            # remains available for summaries that cannot localize failures.
+            pinned_names = {spec.rpartition("=")[0] for spec in args.net_layers}
+            retry_nets = [name for name in failed_names if name not in pinned_names]
+            targeted_retry_succeeded = False
+            if retry_nets:
+                retry_board = args.output_board.with_name(
+                    args.output_board.stem + ".targeted-retry" + args.output_board.suffix
+                )
+                retry_stats = stats.with_name(stats.stem + ".targeted-retry" + stats.suffix)
+                retry_board.unlink(missing_ok=True)
+                retry_stats.unlink(missing_ok=True)
+                retry_command = command.copy()
+                retry_command[2] = str(args.output_board)
+                retry_command[3] = str(retry_board)
+                retry_command[5:6] = retry_nets
+                retry_command = [
+                    str(retry_stats) if arg == str(stats) else arg
+                    for arg in retry_command
+                ]
+                print(
+                    "retrying KiCadRoutingTools for unresolved nets:",
+                    ", ".join(retry_nets), flush=True,
+                )
+                try:
+                    targeted = subprocess.run(
+                        retry_command, check=False, timeout=120
+                    )
+                except subprocess.TimeoutExpired:
+                    targeted = None
+                if (
+                    targeted is not None
+                    and targeted.returncode == 0
+                    and retry_board.is_file()
+                    and retry_stats.is_file()
+                    and not _failed_nets(retry_stats)
+                ):
+                    report = _load_summary(retry_stats)
+                    report["retry_scope"] = "unresolved_nets"
+                    report["retried_nets"] = retry_nets
+                    stats.write_text(json.dumps(report, indent=2))
+                    shutil.move(retry_board, args.output_board)
+                    retry_stats.unlink(missing_ok=True)
+                    via_cost = "default"
+                    completed = targeted
+                    targeted_retry_succeeded = True
+                else:
+                    retry_board.unlink(missing_ok=True)
+                    retry_stats.unlink(missing_ok=True)
+
+            if not targeted_retry_succeeded:
+                print("retrying KiCadRoutingTools at its default via cost", flush=True)
+                stats.unlink(missing_ok=True)
+                args.output_board.unlink(missing_ok=True)
+                via_cost = "default"
+                completed = subprocess.run(command, check=False)
     # A fine-pitch package whose pads the maze router could not leave is given
     # a stub on every pad and the board is routed once more. Only after a plain
     # route has failed: a stub commits each pad's first lane, and a board that

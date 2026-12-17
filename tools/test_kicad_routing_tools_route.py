@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Run: python3 tools/test_kicad_routing_tools_route.py
 
-The adapter routes at a high via cost first and again at the engine's default
-when the first attempt leaves anything open. A controlled stub stands in for
-KiCadRoutingTools: it logs each invocation and answers with the next summary
-from a script.
+The adapter routes at a high via cost first and retries a named set of open
+nets on the partial board before using its default-cost fallback. A controlled
+stub stands in for KiCadRoutingTools: it logs each invocation and answers with
+the next summary from a script.
 """
 
 import json
@@ -512,11 +512,33 @@ class RetryTest(unittest.TestCase):
         self.assertEqual(code, 0)
 
     def test_a_listed_open_group_retries_at_the_default_cost(self):
+        calls = []
+        stats = []
         code, costs = run_adapter(
-            [{"successful": 1, "failed": 1, "failed_single": ["net_3"]}, CLEAN]
+            [{"successful": 1, "failed": 1, "failed_single": ["net_3"]}, CLEAN],
+            calls_out=calls,
+            stats_out=stats,
         )
         self.assertEqual(costs, ["1000", "default"])
         self.assertEqual(code, 0)
+        self.assertIn("--nets net_3", calls[1])
+        self.assertNotIn("--nets *", calls[1])
+        self.assertIn("out.kicad_pcb", calls[1])
+        self.assertEqual(stats[0]["retry_scope"], "unresolved_nets")
+        self.assertEqual(stats[0]["retried_nets"], ["net_3"])
+
+    def test_targeted_retry_is_bounded_to_one_attempt(self):
+        calls = []
+        code, costs = run_adapter(
+            [
+                {"successful": 1, "failed": 1, "open_single": ["N1", "N2"]},
+                {"successful": 2, "failed": 0},
+            ],
+            calls_out=calls,
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(costs, ["1000", "default"])
+        self.assertIn("--nets N1 N2", calls[1])
 
     def test_a_count_only_failure_retries_at_the_default_cost(self):
         code, costs = run_adapter([{"successful": 0, "failed": 1}, CLEAN])
