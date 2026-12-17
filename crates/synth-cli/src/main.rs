@@ -524,6 +524,9 @@ enum Command {
         /// Tau CLI. Defaults to SYNTH_TAU_BIN or `tau` on PATH.
         #[arg(long, value_name = "BIN")]
         tau_binary: Option<PathBuf>,
+        /// Explicit HDI drill schedule (JSON, nanometres). Requires --router tau.
+        #[arg(long, value_name = "FILE", conflicts_with_all = ["best_of", "copper_out"])]
+        tau_span_vias: Option<PathBuf>,
         /// Trouting checkout, required with `--router trouting`. Defaults to
         /// SYNTH_TROUTING_REPO or the setup script's install location.
         #[arg(long, value_name = "DIR")]
@@ -1796,6 +1799,7 @@ fn main() -> ExitCode {
             fastroute_binary,
             oxitrace_binary,
             tau_binary,
+            tau_span_vias,
             trouting_repo,
             trouting_python,
             pcb_router_binary,
@@ -1816,33 +1820,35 @@ fn main() -> ExitCode {
             pretty,
         } => {
             let engines = Engines::for_route(router, best_of, placement.is_some());
+            let mut options = router_options(
+                router.unwrap_or(ExternalRouter::Fastroute),
+                freerouting_jar.as_deref(),
+                freerouting_java.as_deref(),
+                fastroute_binary.as_deref(),
+                oxitrace_binary.as_deref(),
+                tau_binary.as_deref(),
+                trouting_repo.as_deref(),
+                trouting_python.as_deref(),
+                pcb_router_binary.as_deref(),
+                pcb_router_python.as_deref(),
+                kicad_routing_tools_repo.as_deref(),
+                kicad_routing_tools_python.as_deref(),
+                krt_escalation,
+                krt_fab_tier,
+                krt_fab_overrides.as_deref(),
+                krt_same_net_pad_clearance,
+                krt_via_cost,
+                krt_allow_via_in_pad,
+                krt_fast,
+                fine_pitch_advisory,
+            )
+            .with_timeout(router_timeout);
+            options.tau_span_vias = tau_span_vias;
             dump_route(
                 &input,
                 registry.as_deref(),
                 router,
-                &router_options(
-                    router.unwrap_or(ExternalRouter::Fastroute),
-                    freerouting_jar.as_deref(),
-                    freerouting_java.as_deref(),
-                    fastroute_binary.as_deref(),
-                    oxitrace_binary.as_deref(),
-                    tau_binary.as_deref(),
-                    trouting_repo.as_deref(),
-                    trouting_python.as_deref(),
-                    pcb_router_binary.as_deref(),
-                    pcb_router_python.as_deref(),
-                    kicad_routing_tools_repo.as_deref(),
-                    kicad_routing_tools_python.as_deref(),
-                    krt_escalation,
-                    krt_fab_tier,
-                    krt_fab_overrides.as_deref(),
-                    krt_same_net_pad_clearance,
-                    krt_via_cost,
-                    krt_allow_via_in_pad,
-                    krt_fast,
-                    fine_pitch_advisory,
-                )
-                .with_timeout(router_timeout),
+                &options,
                 engines,
                 placement.as_deref(),
                 copper_out.as_deref(),
@@ -8299,6 +8305,7 @@ struct RouterOptions {
     fastroute_binary: Option<PathBuf>,
     oxitrace_binary: Option<PathBuf>,
     tau_binary: Option<PathBuf>,
+    tau_span_vias: Option<PathBuf>,
     trouting_repo: Option<PathBuf>,
     trouting_python: Option<PathBuf>,
     pcb_router_binary: Option<PathBuf>,
@@ -8361,6 +8368,7 @@ fn router_options(
         fastroute_binary: fastroute_binary.map(Path::to_path_buf),
         oxitrace_binary: oxitrace_binary.map(Path::to_path_buf),
         tau_binary: tau_binary.map(Path::to_path_buf),
+        tau_span_vias: None,
         trouting_repo: trouting_repo.map(Path::to_path_buf),
         trouting_python: trouting_python.map(Path::to_path_buf),
         pcb_router_binary: pcb_router_binary.map(Path::to_path_buf),
@@ -8438,6 +8446,20 @@ fn build_route_request(
     request.use_board_layer_pins(board);
     request.use_board_diff_pairs(board);
     request.routing_rules = Some(synth_router::RoutingRules::for_board(board));
+    if let Some(path) = &options.tau_span_vias {
+        anyhow::ensure!(
+            engine == synth_router::RouterEngine::Tau,
+            "--tau-span-vias requires --router tau"
+        );
+        let text = std::fs::read(path)
+            .map_err(|e| anyhow::anyhow!("--tau-span-vias {}: {e}", path.display()))?;
+        request.tau_span_vias = Some(serde_json::from_slice(&text).map_err(|e| {
+            anyhow::anyhow!(
+                "--tau-span-vias {} is not a span schedule: {e}",
+                path.display()
+            )
+        })?);
+    }
     request.use_profile_floor(
         &board
             .manufacturer
@@ -9981,6 +10003,7 @@ mod tests {
             fastroute_binary: None,
             oxitrace_binary: None,
             tau_binary: None,
+            tau_span_vias: None,
             trouting_repo: None,
             trouting_python: None,
             pcb_router_binary: None,
@@ -10107,6 +10130,7 @@ mod tests {
             fastroute_binary: None,
             oxitrace_binary: None,
             tau_binary: None,
+            tau_span_vias: None,
             trouting_repo: None,
             trouting_python: None,
             pcb_router_binary: None,

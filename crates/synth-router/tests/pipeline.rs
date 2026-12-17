@@ -2154,3 +2154,67 @@ exit 3
         );
     }
 }
+
+/// Live project, no stub. With no through option the only way between
+/// the two outer pads is to use each of the three declared barrels.
+#[test]
+#[ignore = "requires SYNTH_TAU_BIN with span support and KiCad CLI 10.0"]
+fn tau_routes_a_micro_buried_blind_chain() {
+    let scratch = Scratch::new("tau_hdi");
+    let board = scratch.write("chain.kicad_pcb", r#"(kicad_pcb (version 20260206) (generator "test")
+ (layers (0 "F.Cu" signal) (4 "In1.Cu" signal) (6 "In2.Cu" signal)
+  (8 "In3.Cu" signal) (10 "In4.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+ (gr_rect (start 0 0) (end 12 8) (stroke (width 0.05) (type default)) (fill no)
+  (layer "Edge.Cuts") (uuid "00000000-0000-4000-8000-000000000001"))
+ (footprint "Test:J1" (layer "F.Cu") (at 2 4) (uuid "00000000-0000-4000-8000-000000000002")
+  (property "Reference" "J1" (at 0 0) (layer "F.SilkS") (hide yes))
+  (pad "1" smd circle (at 0 0) (size 1 1) (layers "F.Cu") (net "DATA") (uuid "00000000-0000-4000-8000-000000000003"))
+  (pad "2" smd circle (at 0 2) (size 1 1) (layers "F.Cu") (net "GND") (uuid "00000000-0000-4000-8000-000000000004")))
+ (footprint "Test:J2" (layer "B.Cu") (at 10 4) (uuid "00000000-0000-4000-8000-000000000005")
+  (property "Reference" "J2" (at 0 0) (layer "B.SilkS") (hide yes))
+  (pad "1" smd circle (at 0 0) (size 1 1) (layers "B.Cu") (net "DATA") (uuid "00000000-0000-4000-8000-000000000006")))
+)"#);
+    scratch.write(
+        "chain.kicad_pro",
+        r#"{
+      "board":{"design_settings":{"meta":{"version":2},"rules":{
+        "min_clearance":0.15,"min_track_width":0.2,"min_via_diameter":0.3,
+        "min_through_hole_diameter":0.1,"min_via_annular_width":0.1,
+        "min_copper_edge_clearance":0.3,"min_hole_clearance":0.2,
+        "min_hole_to_hole":0.25,"min_microvia_diameter":0.3,"min_microvia_drill":0.1}}},
+      "net_settings":{"classes":[{"name":"Default","clearance":0.2,"track_width":0.2}],
+        "meta":{"version":4},"netclass_patterns":[]}
+    }"#,
+    );
+    scratch.write("chain.kicad_dru", "(version 1)\n");
+    let mut request = RouteRequest::new(&board, &scratch.path, RouterEngine::Tau);
+    request.use_profile_floor("jlc-hdi", 6);
+    request.use_board_layers(6);
+    request.ground_nets = vec!["GND".to_string()];
+    request.routing_rules = Some(serde_json::from_value(serde_json::json!({
+        "schema":"synth.routing-rules.v1","layers":6,"return_metric":"per_axis",
+        "dielectric_nm":360_000,"medium_nm":6_000_000,"via_clearance_nm":200_000,
+        "nets":{"GND":{"id":1,"role":"ground"},"DATA":{"id":0,"role":"slow","trace_width_nm":200_000}}
+    })).unwrap());
+    request.tau_span_vias = Some(serde_json::from_value(serde_json::json!({
+        "through":false,"types":[
+            {"kind":"micro","span":{"from":"F.Cu","to":"In1.Cu","diameter":300_000,"drill":100_000}},
+            {"kind":"buried","span":{"from":"In1.Cu","to":"In3.Cu","diameter":400_000,"drill":200_000}},
+            {"kind":"blind","span":{"from":"In3.Cu","to":"B.Cu","diameter":400_000,"drill":200_000}}
+        ]
+    })).unwrap());
+    request.preserve_baseline().unwrap();
+    let report = synth_router::route(&request);
+    assert_eq!(
+        report.state,
+        RouteState::Routed,
+        "{:?} {:?}",
+        report.failure,
+        report.validation
+    );
+    assert_eq!(report.statistics.vias, 3);
+    let delivered = std::fs::read_to_string(board).unwrap();
+    for family in ["micro", "buried", "blind"] {
+        assert_eq!(delivered.matches(&format!("(via {family} ")).count(), 1);
+    }
+}

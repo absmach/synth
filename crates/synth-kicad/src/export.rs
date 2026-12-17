@@ -2251,12 +2251,16 @@ fn design_settings(board: &Board) -> serde_json::Value {
     // legacy setup minima when it first saves a generated board, and an
     // empty `board` object then silently restores its own 0.2 mm
     // clearance, so both are stated.
-    json!({
-        "design_settings": {
-            "defaults": rules.clone(),
-            "rules": rules,
-        }
-    })
+    let mut settings = json!({
+        "defaults": rules.clone(),
+        "rules": rules,
+    });
+    if profile.name == "jlc-hdi" {
+        settings["meta"] = json!({"version": 2});
+        settings["rules"]["min_microvia_diameter"] = json!(mm(profile.microvia_diameter_nm));
+        settings["rules"]["min_microvia_drill"] = json!(mm(profile.microvia_drill_nm));
+    }
+    json!({"design_settings": settings})
 }
 
 /// Build the `.kicad_pro` `net_settings` block (schematic-quality

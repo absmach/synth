@@ -68,7 +68,7 @@ both faces in board coordinates. Tau checks the gap from the through drill
 to the printed graphic. Text and unreadable curves remain outside this check.
 The adapter starts at 0.235 mm pitch. If the first search leaves opens
 or refill cuts an existing connection, Synth can retry once. The retry
-uses 0.228 mm for finer access. Above eight copper layers, a search
+uses 0.228 mm for finer access. On `jlc-hdi` boards and above eight copper layers, a search
 that exhausts its work budget retries at 0.25 mm to reduce the number
 of grid points. Each attempt starts from the original board, with
 the same rules, adaptive routing, optimization and a 0.25 mm hole spacing
@@ -82,6 +82,35 @@ actual stackup for fabrication and electrical analysis. The adapter reserves dec
 intersects each netclass layer pin with the remaining signal layers. A
 single-layer pin also prohibits vias. An empty intersection, a stack
 mismatch or a package escape request stops the route.
+
+For a 4, 6 or 8 layer design using the `jlc-hdi` profile, supply an
+explicit drill schedule with `synth route board.synth --router tau
+--tau-span-vias spans.json`. This CLI option requires a Tau build
+with Synth span support. Omit the option for through holes only.
+The schedule below illustrates the JSON format. Dimensions are in
+nanometres. Confirm every drill family and span with the fabricator.
+
+```json
+{
+  "through": true,
+  "types": [
+    {"kind":"micro", "span":{"from":"F.Cu","to":"In1.Cu","diameter":300000,"drill":100000}},
+    {"kind":"blind", "span":{"from":"F.Cu","to":"In2.Cu","diameter":300000,"drill":100000}},
+    {"kind":"buried","span":{"from":"In2.Cu","to":"In3.Cu","diameter":400000,"drill":200000}}
+  ]
+}
+```
+
+The example targets six layers. Keep `through` enabled when the export
+already contains through ground stitches. Signal tracks still obey
+plane exclusions. The adapter applies a conservative 0.10 mm annular
+ring across all drill families and checks both faces for ink.
+Tau checks the schedule and KiCad project minima before routing, then
+reopens the result. Inspect the saved copper for the chosen drills.
+A grant allows a transition without requiring it. Span mode skips
+automatic return-via repair. Review return warnings and unsupported
+stitches on the delivered board. These checks cover geometry and
+connectivity only. They do not model lamination, stacking or aspect ratios.
 
 On a multilayer board a single rail with `plane` and an explicit
 `layers "F.Cu" "In2.Cu" "B.Cu"` gets In2.Cu, leaving In1.Cu for ground

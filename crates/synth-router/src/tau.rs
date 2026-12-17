@@ -140,7 +140,7 @@ fn policy(request: &RouteRequest, planes: &[String]) -> Result<Value, RouterFail
         .unwrap_or_default()
         .max(floor.min_track_width_nm)
         .max(1_000_000);
-    Ok(json!({
+    let mut config = json!({
         "process": {
             "min_width": floor.min_track_width_nm, "clearance": floor.min_clearance_nm,
             "edge": floor.min_copper_to_edge_nm, "min_drill": floor.min_drill_diameter_nm,
@@ -157,7 +157,45 @@ fn policy(request: &RouteRequest, planes: &[String]) -> Result<Value, RouterFail
         },
         "editable": rules.nets.keys().collect::<Vec<_>>(),
         "synth_rules": rules
-    }))
+    });
+    apply_hdi_rules(&mut config, request, &profile, rules.layers)?;
+    Ok(config)
+}
+
+fn apply_hdi_rules(
+    config: &mut Value,
+    request: &RouteRequest,
+    profile: &synth_drc::ManufacturerProfile,
+    layers: u32,
+) -> Result<(), RouterFailure> {
+    if profile.name == "jlc-hdi" {
+        // KiCad 10.0.8 enforces 0.10 mm on ordinary drills even when
+        // the HDI profile writes a 0.075 mm ring. Tau shares the ring
+        // floor across drill families, so use the stricter floor here.
+        config["process"]["ring"] = json!(request.policy.min_annular_ring_nm.max(100_000));
+    }
+    if let Some(grant) = &request.tau_span_vias {
+        if profile.name != "jlc-hdi"
+            || !profile.supported_layers.contains(&layers)
+            || !(1..=64).contains(&grant.types.len())
+        {
+            return Err(unsupported(
+                "Tau span vias require 1 to 64 explicit types on a supported jlc-hdi stack",
+            ));
+        }
+        // Tau checks the exact family, layer order, dimensions and KiCad
+        // project floors. Keep the profile's laser minima independent.
+        for via in &grant.types {
+            if via.kind == crate::contract::TauDrillKind::Micro
+                && (via.span.drill < profile.microvia_drill_nm
+                    || via.span.diameter < profile.microvia_diameter_nm)
+            {
+                return Err(unsupported("microvia below profile minima"));
+            }
+        }
+        config["span_vias"] = json!(grant);
+    }
+    Ok(())
 }
 
 // Use the very same transformed strokes and filled areas as native DFM.
@@ -305,7 +343,7 @@ fn check_usb(report: &Value, pair: &crate::contract::PlanarUsb) -> Result<(), Ro
 
 // A different grid may close an open or avoid cutting a poured connection.
 // Never retry a timeout, cancellation, malformed success or unrelated error.
-fn retry_pitch(layers: u32, run: &crate::process::Invocation) -> Option<i64> {
+fn retry_pitch(layers: u32, hdi: bool, run: &crate::process::Invocation) -> Option<i64> {
     if run.timed_out || run.cancelled || run.output_truncated {
         return None;
     }
@@ -321,13 +359,15 @@ fn retry_pitch(layers: u32, run: &crate::process::Invocation) -> Option<i64> {
             {
                 return None;
             }
-            // More grid points make a work-limited deep search more expensive.
+            // On deep and HDI boards a finer grid can exhaust the same budget again.
             // A geometrically blocked branch still benefits from finer access.
-            Some(if layers > 8 && report["stop_reason"] == "work_budget" {
-                250_000
-            } else {
-                RETRY_PITCH_NM
-            })
+            Some(
+                if (layers > 8 || hdi) && report["stop_reason"] == "work_budget" {
+                    250_000
+                } else {
+                    RETRY_PITCH_NM
+                },
+            )
         }
         Some(4) if run.stdout.trim().is_empty() => {
             let error: Value = serde_json::from_str(&run.stderr).ok()?;
@@ -430,7 +470,8 @@ fn search(
             .routing_rules
             .as_ref()
             .map_or(2, |rules| rules.layers);
-        let Some(next) = retry_pitch(layers, &run) else {
+        let hdi = request.profile_name.eq_ignore_ascii_case("jlc-hdi");
+        let Some(next) = retry_pitch(layers, hdi, &run) else {
             break run;
         };
         pitch = next;
@@ -552,7 +593,34 @@ mod tests {
     }
 
     #[test]
-    fn only_a_work_limited_deep_stack_uses_the_coarser_retry() {
+    fn tau_hdi_keeps_the_ordinary_drill_floor_without_a_span_grant() {
+        let mut req = request();
+        req.routing_rules.as_mut().unwrap().layers = 6;
+        req.use_profile_floor("jlc-hdi", 6);
+        let config = policy(&req, &[]).unwrap();
+        assert!(config.get("span_vias").is_none());
+        assert_eq!(config["process"]["ring"], 100_000);
+        req.policy.min_annular_ring_nm = 150_000;
+        assert_eq!(policy(&req, &[]).unwrap()["process"]["ring"], 150_000);
+    }
+
+    #[test]
+    fn tau_hdi_requires_a_schedule_and_a_compatible_stack() {
+        let mut req = request();
+        assert!(policy(&req, &[]).unwrap().get("span_vias").is_none());
+        let schedule = json!({"through":true,"types":[{"kind":"micro",
+            "span":{"from":"F.Cu","to":"In1.Cu","diameter":300_000,"drill":100_000}}]});
+        req.tau_span_vias = Some(serde_json::from_value(schedule.clone()).unwrap());
+        req.routing_rules.as_mut().unwrap().layers = 6;
+        assert!(policy(&req, &[]).is_err());
+        req.use_profile_floor("jlc-hdi", 6);
+        assert_eq!(policy(&req, &[]).unwrap()["span_vias"], schedule);
+        req.tau_span_vias.as_mut().unwrap().types[0].span.drill -= 1;
+        assert!(policy(&req, &[]).is_err());
+    }
+
+    #[test]
+    fn tau_retries_work_limited_deep_or_hdi_routes_on_a_coarser_grid() {
         let mut run = crate::process::Invocation {
             command: vec![],
             cwd: PathBuf::default(),
@@ -565,14 +633,16 @@ mod tests {
                 "verification":{"opens":1},"stop_reason":"work_budget"})
             .to_string(),
         };
-        assert_eq!(retry_pitch(8, &run), Some(228_000));
+        assert_eq!(retry_pitch(8, false, &run), Some(228_000));
+        assert_eq!(retry_pitch(6, true, &run), Some(250_000));
         for count in (10..=32).step_by(2) {
-            assert_eq!(retry_pitch(count, &run), Some(250_000));
+            assert_eq!(retry_pitch(count, false, &run), Some(250_000));
         }
         run.stdout = run.stdout.replace("work_budget", "blocked");
-        assert_eq!(retry_pitch(32, &run), Some(228_000));
+        assert_eq!(retry_pitch(32, false, &run), Some(228_000));
+        assert_eq!(retry_pitch(6, true, &run), Some(228_000));
         run.output_truncated = true;
-        assert_eq!(retry_pitch(32, &run), None);
+        assert_eq!(retry_pitch(32, false, &run), None);
     }
 
     #[test]

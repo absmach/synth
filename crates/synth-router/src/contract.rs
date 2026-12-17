@@ -946,6 +946,39 @@ impl RoutingRules {
     }
 }
 
+/// Per-run drill schedule supplied by the operator. Coordinates and
+/// dimensions follow Tau's project contract, in nanometres.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TauSpanVias {
+    pub through: bool,
+    pub types: Vec<TauDrill>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TauDrill {
+    pub kind: TauDrillKind,
+    pub span: TauSpan,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TauDrillKind {
+    Micro,
+    Blind,
+    Buried,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TauSpan {
+    pub from: String,
+    pub to: String,
+    pub diameter: i64,
+    pub drill: i64,
+}
+
 /// One routing request: a board on disk, an engine, and the bounds to run
 /// it under.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -970,6 +1003,9 @@ pub struct RouteRequest {
     /// Compiler output for engines that consume net-specific routing rules.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub routing_rules: Option<RoutingRules>,
+    /// Explicit non-through spans for Tau on a compatible HDI stack.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tau_span_vias: Option<TauSpanVias>,
     pub kicad_routing_tools: KiCadRoutingToolsOptions,
     /// Fabrication policy applied during independent validation.
     pub policy: FabricationPolicy,
@@ -1306,6 +1342,7 @@ impl RouteRequest {
             trouting: TroutingOptions::default(),
             pcb_router: PcbRouterOptions::default(),
             routing_rules: None,
+            tau_span_vias: None,
             kicad_routing_tools: KiCadRoutingToolsOptions::default(),
             escapes: Vec::new(),
             escapes_off: Vec::new(),
