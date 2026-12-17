@@ -99,7 +99,9 @@ pub use profile::{
     ClearanceRow, Coating, ManufacturerProfile, ProfileError, VoltageClearanceRules,
     ipc_2221b_table,
 };
-pub use rules::{DRC_STAGE, DrcCounts, NativeDrcOutcome, replay, run_kicad_cli_drc};
+pub use rules::{
+    DRC_STAGE, DrcCounts, NativeDrcOutcome, check_soldermask_sliver, replay, run_kicad_cli_drc,
+};
 /// Re-exported so a DRC caller can resolve and hand in a board's physical
 /// stack without depending on `synth-geometry` directly.
 pub use synth_geometry::StackupProfile;

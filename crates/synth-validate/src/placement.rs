@@ -203,6 +203,9 @@ pub fn validate_placement(board: &Board, placement: &Placement, file: &str) -> V
             if circle.anchor == Some(*comp_id) {
                 continue; // The anchor component itself is allowed in its keepout
             }
+            if !synth_place::keepout_bars(board, keepout, *comp_id) {
+                continue; // Every net it connects is let through by `allow`
+            }
 
             let center_x = i64::midpoint(r.min.x_nm, r.max.x_nm);
             let center_y = i64::midpoint(r.min.y_nm, r.max.y_nm);

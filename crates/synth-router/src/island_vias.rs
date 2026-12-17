@@ -563,9 +563,16 @@ pub fn plan_ties(board: &PcbBoard, declared: &ViaDeclarations) -> TiePlan {
             });
             if let Some(tie) = tie {
                 plan.vias.push(tie);
-            } else if let Some((tie, stub)) =
-                stub_tie(board, regions, &members, &mains, &via, need, &keepout)
-            {
+            } else if let Some((tie, stub)) = stub_tie(
+                board,
+                regions,
+                &members,
+                &mains,
+                &via,
+                need,
+                &keepout,
+                declared.edge_gap_mm(),
+            ) {
                 plan.vias.push(tie);
                 plan.stubs.push(stub);
             } else {
@@ -1443,7 +1450,7 @@ fn declared_vias(candidate: &Path, board: &PcbBoard) -> ViaDeclarations {
 /// board, in nm; 0 for any it does not state.
 fn declared_via_floors(candidate: &Path) -> ViaDeclarations {
     let mut floors = ViaDeclarations::default();
-    let settings = std::fs::read_to_string(candidate.with_extension("kicad_pro"))
+    let settings = std::fs::read_to_string(beside(candidate, "kicad_pro"))
         .ok()
         .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
         .and_then(|value| {
@@ -1474,7 +1481,7 @@ fn declared_via_floors(candidate: &Path) -> ViaDeclarations {
 /// The copper to board edge clearance the `.kicad_dru` beside a board states, in
 /// mm. None when the file or the rule is missing.
 fn declared_edge_clearance_mm(candidate: &Path) -> Option<f64> {
-    let text = std::fs::read_to_string(candidate.with_extension("kicad_dru")).ok()?;
+    let text = std::fs::read_to_string(beside(candidate, "kicad_dru")).ok()?;
     let rest = text.split("copper to board edge").nth(1)?;
     let rest = rest.split("edge_clearance (min ").nth(1)?;
     rest.split("mm").next()?.trim().parse().ok()
@@ -1483,22 +1490,63 @@ fn declared_edge_clearance_mm(candidate: &Path) -> Option<f64> {
 /// The hole clearance the `.kicad_dru` beside a board states, in mm. None when
 /// the file or the rule is missing.
 fn declared_hole_clearance_mm(candidate: &Path) -> Option<f64> {
-    let text = std::fs::read_to_string(candidate.with_extension("kicad_dru")).ok()?;
+    let text = std::fs::read_to_string(beside(candidate, "kicad_dru")).ok()?;
     let rest = text.split("hole_clearance (min ").nth(1)?;
     rest.split("mm").next()?.trim().parse().ok()
 }
 
-/// The widest copper clearance any net class of the `.kicad_pro` beside a
-/// board declares, in mm. None when the file is missing or unreadable.
+/// The widest copper clearance the files beside a board declare, in mm: any
+/// net class of the `.kicad_pro`, and any clearance rule of the `.kicad_dru`
+/// (a voltage rule holds a rail 0.3 mm off ground where every class says
+/// 0.2, and a tie via laid by the classes alone fails the board). None when
+/// neither file says.
 fn declared_clearance_mm(candidate: &Path) -> Option<f64> {
-    let text = std::fs::read_to_string(candidate.with_extension("kicad_pro")).ok()?;
-    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
-    value
-        .get("net_settings")?
-        .get("classes")?
-        .as_array()?
-        .iter()
-        .filter_map(|class| class.get("clearance").and_then(serde_json::Value::as_f64))
+    let classes = std::fs::read_to_string(beside(candidate, "kicad_pro"))
+        .ok()
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .and_then(|value| {
+            value
+                .get("net_settings")?
+                .get("classes")?
+                .as_array()?
+                .iter()
+                .filter_map(|class| class.get("clearance").and_then(serde_json::Value::as_f64))
+                .reduce(f64::max)
+        });
+    let rules = std::fs::read_to_string(beside(candidate, "kicad_dru"))
+        .ok()
+        .and_then(|text| widest_rule_clearance_mm(&text));
+    match (classes, rules) {
+        (Some(a), Some(b)) => Some(a.max(b)),
+        (a, b) => a.or(b),
+    }
+}
+
+/// The project or rule file that goes with a board: the one of its own name,
+/// or, for a router's candidate (`board.fastroute.kicad_pcb`), the one of the
+/// board it was routed from (`board.kicad_dru`), which is the only one the
+/// export writes.
+fn beside(candidate: &Path, extension: &str) -> std::path::PathBuf {
+    let own = candidate.with_extension(extension);
+    if own.exists() {
+        return own;
+    }
+    let stem = candidate.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+    match stem.rsplit_once('.') {
+        Some((board, _engine)) => {
+            let source = candidate.with_file_name(format!("{board}.{extension}"));
+            if source.exists() { source } else { own }
+        }
+        None => own,
+    }
+}
+
+/// The widest `(constraint clearance (min N mm))` of a rule file's text.
+fn widest_rule_clearance_mm(rules: &str) -> Option<f64> {
+    rules
+        .split("(constraint clearance (min ")
+        .skip(1)
+        .filter_map(|rest| rest.split("mm").next()?.trim().parse::<f64>().ok())
         .reduce(f64::max)
 }
 
@@ -1507,7 +1555,7 @@ fn declared_clearance_mm(candidate: &Path) -> Option<f64> {
 /// the 0.6 / 0.3 mm fallback. The `Default` class answers for a net no class
 /// pattern names. Returns None when the file is missing or unreadable.
 fn declared_via_size(candidate: &Path, net: &str) -> Option<(i64, i64)> {
-    let pro = candidate.with_extension("kicad_pro");
+    let pro = beside(candidate, "kicad_pro");
     let text = std::fs::read_to_string(&pro).ok()?;
     let value: serde_json::Value = serde_json::from_str(&text).ok()?;
     let ns = value.get("net_settings")?;
@@ -1652,6 +1700,7 @@ fn maze_route(
 /// A fine pad is boxed in by its neighbours' tracks, so a straight track from
 /// its centre rarely reaches open copper. The track follows the free corridor
 /// from the pad to the via and bends as often as that corridor does.
+#[allow(clippy::too_many_arguments)]
 fn stub_tie(
     board: &PcbBoard,
     regions: &[Region],
@@ -1660,16 +1709,22 @@ fn stub_tie(
     via: &TieVia,
     need: f64,
     keepout: &Keepout,
+    edge_gap: f64,
 ) -> Option<(TieVia, TieStub)> {
     let radius = need - EDGE_SLACK_MM;
     let layer = regions.get(*island.first()?)?.layer.clone();
     let track_keepout = Keepout::from_board_on_layer(board, &via.net, TIE_STUB_GAP_MM, &layer);
     let half = TIE_STUB_WIDTH_MM / 2.0;
+    // The track keeps the board's copper-to-edge rule as well as its gap to
+    // other nets: the search followed free copper along Edge.Cuts and laid
+    // ground ties 0.07 mm from the edge.
     let leg_clear = |p: (f64, f64), _q: (f64, f64)| -> bool {
         track_keepout.track_clear(p, half, (f64::MAX, f64::MAX))
+            && clear_of_outline(board, p, half, edge_gap)
     };
     let via_spot = |at: (f64, f64)| -> bool {
         keepout.clear(at, radius)
+            && clear_of_outline(board, at, radius, edge_gap)
             && main
                 .iter()
                 .map(|&b| &regions[b])
@@ -3527,6 +3582,16 @@ pub(crate) fn remove_segment_in_text(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_tie_keeps_the_widest_clearance_a_rule_asks_not_only_a_class() {
+        let rules = "(version 1)\n(rule \"voltage GND to PG clearance outer\"\n  (layer outer)\n  \
+                     (constraint clearance (min 0.3mm))\n  (condition \"A.NetName == 'GND'\"))\n\
+                     (rule \"voltage GND clearance inner\"\n  (constraint clearance (min 0.2mm)))\n\
+                     (rule \"hole\"\n  (constraint hole_clearance (min 0.5mm)))\n";
+        assert_eq!(super::widest_rule_clearance_mm(rules), Some(0.3));
+        assert_eq!(super::widest_rule_clearance_mm("(version 1)"), None);
+    }
+
     use super::*;
 
     /// Two layers of GND pour. On F.Cu a track splits it into the main region

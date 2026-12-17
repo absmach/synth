@@ -105,7 +105,7 @@ The repository pins its toolchain in `rust-toolchain.toml`, so rustup fetches th
 
 ### Routing engines
 
-Synth routes through external engines (FastRoute by default, KiCadRoutingTools automatically for designs that require via-in-pad or declare escape intents, plus FreeRouting, Oxitrace, Trouting and pcb-router on request) and validates their copper independently. Whichever way you installed `synth` — prebuilt binary, `cargo install`, or from source — provision them once:
+Synth routes through external engines (FastRoute by default, with KiCadRoutingTools, FreeRouting, Oxitrace, Trouting and pcb-router on request) and validates their copper independently. Whichever way you installed `synth` — prebuilt binary, `cargo install`, or from source — provision them once:
 
 ```bash
 synth routers --setup   # downloads/clones/builds pinned engines into ~/.local/share/synth

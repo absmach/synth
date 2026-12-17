@@ -13,6 +13,7 @@ that was actually written, rather than taking it as the answer.
 from __future__ import annotations
 
 import argparse
+import collections
 import json
 import math
 import os
@@ -119,8 +120,25 @@ STITCH_STEP_MM = 0.1
 STITCH_ROUNDS = 3
 # Gap kept between a stitch via's copper and any other net's copper.
 STITCH_CLEARANCE_MM = 0.2
-# With via-in-pad approved, only pads at least this wide both ways hold a via.
+# With via-in-pad approved by an operator on a process that does not fill the
+# via, only pads at least this wide both ways hold one: solder wicks down an
+# open via, and a big pad can spare it.
 STITCH_BIG_PAD_MM = 1.5
+# Whether the board's process fills and caps a via drilled in a pad
+# (`--filled-via-in-pad`: the board declares the process and its manufacturer
+# offers it). Then the pad's size no longer matters beyond holding the via,
+# so a 0603 capacitor's ground pad, the pad most often fenced in with no room
+# beside it, may hold its own.
+_FILLED_VIA_IN_PAD = [False]
+
+
+def use_filled_via_in_pad(filled: bool) -> None:
+    _FILLED_VIA_IN_PAD[0] = bool(filled)
+
+
+def _in_pad_min_mm() -> float:
+    """The narrowest pad that may hold a via of its own net."""
+    return STITCH_PAD_MM if _FILLED_VIA_IN_PAD[0] else STITCH_BIG_PAD_MM
 # Max error allowed when shrinking a pour piece, in mm.
 STITCH_DEFLATE_ERROR_MM = 0.01
 # A ground pad on an outer pour is tied to the inner planes only if a via or
@@ -178,6 +196,12 @@ def _is_anchored(piece, tracks, pads, net) -> bool:
     )
 
 
+def _pads_in_the_way(board) -> list:
+    """Every pad new copper has to keep clear of: the ones with copper and the
+    bare holes, such as a connector's locating pegs, which have none."""
+    return [pad for pad in board.GetPads() if pad.IsOnCopperLayer() or pad.HasHole()]
+
+
 def _via_fits(tracks, pads, net, point, in_pad=False) -> bool:
     """True if a via at `point` keeps clear of every pad and other nets' tracks.
 
@@ -187,20 +211,20 @@ def _via_fits(tracks, pads, net, point, in_pad=False) -> bool:
     exposed pad, may hold the via.
     """
     via = pcbnew.SHAPE_CIRCLE(point, _mm(STITCH_PAD_MM / 2))
-    clearance = _mm(STITCH_CLEARANCE_MM)
+    clearance = _mm(_own_gap_mm())
     for track in tracks:
         # Never on or against another via, whatever its net: they would be one
         # hole drilled twice.
         if track.GetClass().endswith("VIA") and (
             track.GetPosition() - point
-        ).EuclideanNorm() < _mm(STITCH_PAD_MM + STITCH_CLEARANCE_MM):
+        ).EuclideanNorm() < _mm(STITCH_PAD_MM + _own_gap_mm()):
             return False
         if track.GetNetCode() == net:
             continue
         if track.GetEffectiveShape().Collide(via, clearance):
             return False
     for pad in pads:
-        big = min(pad.GetSizeX(), pad.GetSizeY()) >= _mm(STITCH_BIG_PAD_MM)
+        big = min(pad.GetSizeX(), pad.GetSizeY()) >= _mm(_in_pad_min_mm())
         if in_pad and big and pad.GetNetCode() == net:
             continue
         if pad.GetEffectiveShape(pad.GetLayer()).Collide(via, clearance):
@@ -233,12 +257,15 @@ def _stitch_point(piece, tracks, pads, net, anchor_pads, in_pad=False):
     return None
 
 
-def _add_via(board, net, point):
+def _add_via(board, net, point, size=None):
+    """A through via; `size` is (diameter, drill) in KiCad units, else the
+    helper's usual one."""
+    diameter, drill = size or (_mm(STITCH_PAD_MM), _mm(STITCH_DRILL_MM))
     via = pcbnew.PCB_VIA(board)
     via.SetPosition(point)
     via.SetViaType(pcbnew.VIATYPE_THROUGH)
-    via.SetWidth(pcbnew.F_Cu, _mm(STITCH_PAD_MM))
-    via.SetDrill(_mm(STITCH_DRILL_MM))
+    via.SetWidth(pcbnew.F_Cu, diameter)
+    via.SetDrill(drill)
     via.SetNetCode(net)
     board.Add(via)
     return via
@@ -250,22 +277,81 @@ def _floating_pieces(board, tracks, pads):
     Only a zone's first layer is looked at: Synth writes one zone per layer.
     """
     pcbnew.ZONE_FILLER(board).Fill(board.Zones())
-    found = []
+    # A net poured on an inner layer is reached by any via: a piece holding one
+    # is anchored. With only outer pours, a via is a link between an F.Cu and a
+    # B.Cu piece, and a piece is joined to its net only if the links lead to
+    # the net's main pour (the joined set with the most copper): a ground via
+    # that lands on a B.Cu scrap fenced in by other nets ties nothing.
+    inner = {
+        zone.GetNetCode()
+        for zone in board.Zones()
+        if zone.GetFirstLayer() not in (pcbnew.F_Cu, pcbnew.B_Cu)
+    }
+    pieces = []
     for zone in board.Zones():
         layer = zone.GetFirstLayer()
         if layer not in (pcbnew.F_Cu, pcbnew.B_Cu):
             continue
-        net = zone.GetNetCode()
         for piece in _fragments(zone.GetFilledPolysList(layer)):
-            on_piece = [
-                pad
-                for pad in pads
-                if pad.GetNetCode() == net
-                and pad.IsOnLayer(layer)
-                and piece.PointInside(pad.GetPosition())
-            ]
-            if on_piece and not _is_anchored(piece, tracks, pads, net):
-                found.append((net, board.GetLayerName(layer), piece, on_piece))
+            pieces.append((zone.GetNetCode(), layer, piece))
+    parent = list(range(len(pieces)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    def holding(net, point, layer=None):
+        return [
+            i
+            for i, (n, l, piece) in enumerate(pieces)
+            if n == net and (layer is None or l == layer) and piece.PointInside(point)
+        ]
+
+    links = [
+        (track.GetNetCode(), [track.GetPosition()], None)
+        for track in tracks
+        if track.GetClass().endswith("VIA")
+    ]
+    links += [
+        (track.GetNetCode(), [track.GetStart(), track.GetEnd()], track.GetLayer())
+        for track in tracks
+        if not track.GetClass().endswith("VIA")
+    ]
+    links += [
+        (pad.GetNetCode(), [pad.GetPosition()], None)
+        for pad in pads
+        if pad.GetAttribute() == pcbnew.PAD_ATTRIB_PTH
+    ]
+    for net, points, layer in links:
+        hit = [i for point in points for i in holding(net, point, layer)]
+        for i in hit[1:]:
+            parent[find(i)] = find(hit[0])
+    area = {}
+    for i, (net, _layer, piece) in enumerate(pieces):
+        area[(net, find(i))] = area.get((net, find(i)), 0.0) + piece.Area()
+    main = {}
+    for (net, root), size in area.items():
+        if size > main.get(net, (None, -1.0))[1]:
+            main[net] = (root, size)
+    found = []
+    for i, (net, layer, piece) in enumerate(pieces):
+        on_piece = [
+            pad
+            for pad in pads
+            if pad.GetNetCode() == net
+            and pad.IsOnLayer(layer)
+            and piece.PointInside(pad.GetPosition())
+        ]
+        if not on_piece:
+            continue
+        if net in inner:
+            joined = _is_anchored(piece, tracks, pads, net)
+        else:
+            joined = find(i) == main[net][0]
+        if not joined:
+            found.append((net, board.GetLayerName(layer), piece, on_piece))
     return found
 
 
@@ -284,18 +370,25 @@ def stitch_floating_pour(
 
     Returns the via positions added and the number of pieces left cut off.
     """
+    use_board_rules(board_path)
     board = pcbnew.LoadBoard(board_path)
-    pads = [pad for pad in board.GetPads() if pad.IsOnCopperLayer()]
+    pads = _pads_in_the_way(board)
     tracks = all_tracks(board)
     added: list[tuple[int, float, float]] = []
     pieces = []
     for _ in range(STITCH_ROUNDS):
         pieces = _floating_pieces(board, tracks, pads)
         added_now = 0
+        round_vias = []
         for net, _layer, piece, anchor_pads in pieces:
             # A via added earlier this round may already reach this piece
             # (a through via serves the F.Cu and B.Cu piece at the same spot).
-            if _is_anchored(piece, tracks, pads, net):
+            # A via that was there before does not count: the piece is cut off
+            # with it, its other end landing on a scrap of the other layer.
+            if any(
+                via.GetNetCode() == net and piece.PointInside(via.GetPosition())
+                for via in round_vias
+            ):
                 continue
             point = _stitch_point(piece, tracks, pads, net, anchor_pads)
             if point is None and allow_via_in_pad:
@@ -303,7 +396,9 @@ def stitch_floating_pour(
                     piece, tracks, pads, net, anchor_pads, in_pad=True
                 )
             if point is not None:
-                tracks.append(_add_via(board, net, point))
+                via = _add_via(board, net, point)
+                tracks.append(via)
+                round_vias.append(via)
                 added.append((net, pcbnew.ToMM(point.x), pcbnew.ToMM(point.y)))
                 added_now += 1
         if added_now == 0:
@@ -451,7 +546,7 @@ def tie_distant_ground_pads(board_path: str) -> tuple[list[tuple[float, float]],
     Returns the via positions added and the number of pads left without a tie.
     """
     board = pcbnew.LoadBoard(board_path)
-    pads = [pad for pad in board.GetPads() if pad.IsOnCopperLayer()]
+    pads = _pads_in_the_way(board)
     tracks = all_tracks(board)
     added: list[tuple[int, float, float]] = []
     for _ in range(STITCH_ROUNDS):
@@ -511,8 +606,96 @@ def _append_vias(board_path: str, board, added) -> None:
     )
 
 
-REROUTES = 3
-# A slow board is not routed again.
+# A fault is first repaired where it is: the nets with copper this near the
+# faulty pad are taken up and routed again round its way out, with the rest
+# of the board's copper left in place.
+REPAIRS = int(os.environ.get("SYNTH_ROUTER_REPAIRS", "3"))
+RIP_REACH_MM = 2.5
+# More faulty pads than this is not a local fault: taking up the nets round
+# all of them is most of the board, and the whole-board reroute does that.
+REPAIR_MAX_PADS = 8
+
+
+def fencing_nets(board, pad_names, skip=frozenset()) -> set[str]:
+    """The routed nets with copper within `RIP_REACH_MM` of the pads
+    `pad_names`, and those pads' own nets: what a local repair takes up.
+
+    Never a poured net (its copper is the pour) nor one of `skip`.
+    """
+    poured = {zone.GetNetname() for zone in board.Zones()}
+    pads = [
+        pad for pad in board.GetPads()
+        if pad.IsOnCopperLayer() and _pad_name(pad) in pad_names
+    ]
+    reach = _mm(RIP_REACH_MM)
+    nets = {pad.GetNetname() for pad in pads}
+    for track in all_tracks(board):
+        name = track.GetNetname()
+        if name in nets:
+            continue
+        shape = track.GetEffectiveShape()
+        if any(pad.GetEffectiveShape(pad.GetLayer()).Collide(shape, reach) for pad in pads):
+            nets.add(name)
+    return {name for name in nets if name and name not in poured and name not in skip}
+
+
+def keep_copper(board, routed, taken_up) -> list:
+    """Copy the copper of `routed` onto `board`, all but the nets `taken_up`
+    and what `board` already holds. Returns the items added, for
+    `drop_copper`.
+
+    The router then finds the board routed but for those nets, and routes
+    only them.
+    """
+    def key(item):
+        if item.GetClass().endswith("VIA"):
+            at = item.GetPosition()
+            return ("via", item.GetNetname(), at.x, at.y)
+        a, b = item.GetStart(), item.GetEnd()
+        return ("track", item.GetNetname(), item.GetLayer(), a.x, a.y, b.x, b.y)
+
+    held = {key(item) for item in all_tracks(board)}
+    added = []
+    # The board's own list gives each item as what it is: a via read through
+    # `all_tracks` is a plain track and has no via type or drill to copy.
+    for item in routed.GetTracks():
+        name = item.GetNetname()
+        net = board.FindNet(name) if name else None
+        if net is None or name in taken_up or key(item) in held or item.GetClass().endswith("ARC"):
+            continue
+        if item.GetClass().endswith("VIA"):
+            copy = pcbnew.PCB_VIA(board)
+            copy.SetPosition(item.GetPosition())
+            copy.SetViaType(item.GetViaType())
+            copy.SetLayerPair(item.TopLayer(), item.BottomLayer())
+            copy.SetWidth(pcbnew.F_Cu, item.GetWidth(pcbnew.F_Cu))
+            copy.SetDrill(item.GetDrill())
+        else:
+            copy = pcbnew.PCB_TRACK(board)
+            copy.SetStart(item.GetStart())
+            copy.SetEnd(item.GetEnd())
+            copy.SetWidth(item.GetWidth())
+            copy.SetLayer(item.GetLayer())
+        copy.SetNet(net)
+        board.Add(copy)
+        held.add(key(item))
+        added.append(copy)
+    return added
+
+
+def drop_copper(board, items) -> None:
+    """Take the copper `keep_copper` added off `board` again."""
+    for item in items:
+        board.Remove(item)
+        # As in `strip_copper`: a removed item freed while pads still point
+        # at the board's connectivity crashes the next read.
+        _DETACHED.append(item)
+
+
+REROUTES = int(os.environ.get("SYNTH_ROUTER_REROUTES", "3"))
+# A slow board is not routed again: one that has used this much time, or half
+# of what the caller allows when that is more. A caller that gives a large
+# board a long limit means the reroutes to have their share of it.
 REROUTE_MAX_SPENT_S = 180
 # A second route that takes far longer than the first is not converging.
 REROUTE_SLOWDOWN = 2
@@ -538,7 +721,7 @@ def reroute_timeout(
     allowed_s = min(
         max(REROUTE_MIN_TIMEOUT_S, REROUTE_SLOWDOWN * first_route_s), left_s
     )
-    if spent_s > REROUTE_MAX_SPENT_S or allowed_s < first_route_s:
+    if spent_s > max(REROUTE_MAX_SPENT_S, limit_s / 2) or allowed_s < first_route_s:
         return 0
     return max(allowed_s, 0)
 
@@ -618,10 +801,56 @@ def rule_clearances(rules: str) -> dict[str, float]:
     for mm, net, other in found:
         if not other:
             needs[net] = max(mm, needs.get(net, 0))
+    # Of two nets that need the same, the one more pair rules name is raised:
+    # it is the net the rules are about (a high-voltage rail held off every
+    # other), and the other is often the poured net, whose pads the router
+    # does not hold its class clearance from.
+    named: dict[str, int] = {}
+    for _, net, other in found:
+        if other:
+            named[net] = named.get(net, 0) + 1
+            named[other] = named.get(other, 0) + 1
     for mm, net, other in found:
         if other and max(needs.get(net, 0), needs.get(other, 0)) < mm:
-            needs[max((net, other), key=lambda name: needs.get(name, 0))] = mm
+            raised = max((net, other), key=lambda name: (needs.get(name, 0), named[name]))
+            needs[raised] = mm
     return needs
+
+
+def board_rule_gap(board_path: str) -> float:
+    """The widest copper clearance, in mm, any rule beside the board asks for,
+    and never less than `STITCH_CLEARANCE_MM`.
+
+    Copper this helper lays itself (a stitch via, a pin's way out) keeps it
+    from every other net: a ground via 0.2 mm from a rail the rules hold
+    0.3 mm off ground fails the board that was otherwise whole.
+    """
+    source = Path(board_path)
+    stem = source.name.removesuffix(".kicad_pcb")
+    widest = STITCH_CLEARANCE_MM
+    for cut in ("", ".fastroute", ".freerouting", ".synth"):
+        rules = source.with_name(f"{stem.removesuffix(cut)}.kicad_dru")
+        if rules.exists():
+            for mm in re.findall(r"\(constraint clearance \(min ([\d.]+)mm\)\)", rules.read_text()):
+                widest = max(widest, float(mm))
+    return widest
+
+
+# The clearance this helper's own copper keeps: `board_rule_gap` of the board
+# in hand, set by `use_board_rules`.
+_OWN_GAP_MM = [0.0]
+
+
+def use_board_rules(board_path: str, at_least: float = 0.0) -> float:
+    """Hold this helper's copper to the rules beside `board_path`, and to
+    `at_least`: a board being worked on in a scratch folder has no rule file
+    beside it, and the caller passes what the source board's rules ask."""
+    _OWN_GAP_MM[0] = max(board_rule_gap(board_path), at_least, _OWN_GAP_MM[0])
+    return _OWN_GAP_MM[0]
+
+
+def _own_gap_mm() -> float:
+    return max(_OWN_GAP_MM[0], STITCH_CLEARANCE_MM)
 
 
 def apply_clearances(dsn_text: str, needs: dict[str, float]) -> str:
@@ -748,6 +977,25 @@ def drop_permissive_rule_areas(board) -> list[str]:
     return dropped
 
 
+def strip_copper(board) -> None:
+    """Take every track and via off the board but the poured nets' vias.
+
+    Ground stitching vias are part of the board's plane topology, not the
+    router's candidate geometry: they stay in the clean netlist so the planes
+    remain joined after import.
+    """
+    poured = {zone.GetNetCode() for zone in board.Zones()}
+    for track in all_tracks(board):
+        if track.GetClass() == "PCB_VIA" and track.GetNetCode() in poured:
+            continue
+        board.Remove(track)
+        # Kept alive, as the dropped rule areas are: a removed track nobody
+        # holds is freed under the board, and the pads read next come back as
+        # corrupt wrappers (a board that arrived with fan-out tracks crashed
+        # the helper).
+        _DETACHED.append(track)
+
+
 def keep_out_netless_pad_clearances(board) -> list[str]:
     """Keep the router out of the ring a net-less pad keeps clear, and name the pads.
 
@@ -854,14 +1102,67 @@ def export_dsn(
         return False
     path = Path(dsn)
     text = apply_clearances(path.read_text(), needs)
-    path.write_text(apply_layer_pins(text, pins or {}))
+    path.write_text(with_clearance_margin(apply_layer_pins(text, pins or {})))
     return True
+
+
+# What the router is asked to keep beyond each clearance. It works on its own
+# outline of a rounded or turned pad and on a grid; KiCad then measures the
+# real copper, and a track laid at exactly the rule comes out a few microns
+# inside it.
+CLEARANCE_MARGIN_UM = float(os.environ.get("SYNTH_ROUTER_CLEARANCE_MARGIN_UM", "0"))
+_DSN_PLAIN_CLEARANCE = re.compile(r"\(clearance (\d+(?:\.\d+)?)\)")
+
+
+def with_clearance_margin(dsn_text: str, margin_um: float = CLEARANCE_MARGIN_UM) -> str:
+    """The DSN with every copper-to-copper clearance `margin_um` wider.
+
+    A typed clearance, such as `(clearance 31.75 (type smd_smd))` between the
+    pads of a footprint, is the parts' own geometry and is left as it is.
+    """
+    return _DSN_PLAIN_CLEARANCE.sub(
+        lambda found: f"(clearance {float(found[1]) + margin_um:g})", dsn_text
+    )
+
+
+def crowded_thin_tracks(board_path: str) -> int:
+    """How many tracks of an imported board stand too close to another net now
+    that the import has widened them to the least the fab makes.
+
+    A repair may lay a track thinner than that; it is a fault only where the
+    full width does not fit.
+    """
+    board = pcbnew.LoadBoard(board_path)
+    settings = board.GetDesignSettings()
+    tracks = all_tracks(board)
+    pads = _pads_in_the_way(board)
+
+    def asked(item) -> int:
+        return item.GetNet().GetNetClassSlow().GetClearance() if item.GetNetCode() > 0 else 0
+
+    crowded = 0
+    for track in tracks:
+        if track.GetClass().endswith("VIA") or track.GetWidth() > _mm(MIN_TRACK_MM):
+            continue
+        layer = track.GetLayer()
+        shape = track.GetEffectiveShape()
+        for other in [*tracks, *pads]:
+            if other.GetNetCode() == track.GetNetCode() and other.GetNetCode() > 0:
+                continue
+            if other.HasHole() and other.GetEffectiveHoleShape().Collide(shape, settings.m_HoleClearance):
+                crowded += 1
+                break
+            gap = max(settings.m_MinClearance, asked(track), asked(other))
+            if other.IsOnLayer(layer) and other.GetEffectiveShape(layer).Collide(shape, gap):
+                crowded += 1
+                break
+    return crowded
 
 
 def cut_off_pads(board_path: str) -> list[str]:
     """The pads, as `U2.8`, on a pour piece that is cut off from its net."""
     board = pcbnew.LoadBoard(board_path)
-    pads = [pad for pad in board.GetPads() if pad.IsOnCopperLayer()]
+    pads = _pads_in_the_way(board)
     return sorted(
         {
             _pad_name(pad)
@@ -873,8 +1174,16 @@ def cut_off_pads(board_path: str) -> list[str]:
     )
 
 
-def _fan_out_spot(piece, tracks, pads, pad):
-    """The nearest spot for a via that a straight track from `pad` reaches."""
+def _fan_out_spot(piece, tracks, pads, pad, toward=None, reach=None, gap=None):
+    """The nearest spot for a via that a straight track from `pad` reaches,
+    no farther than `reach` mm from the pad's edge (`STITCH_TIE_MM` when None).
+    The track keeps `gap` mm from other nets (`STITCH_CLEARANCE_MM` when None).
+
+    With `toward` (a point, the part's centre), spots on that side of the pad
+    come first: a fenced-in pin of a chip takes its via in under the body,
+    inside the pin ring, where no neighbour's track has to pass, instead of
+    out in the fan-out its neighbours need.
+    """
     net = pad.GetNetCode()
     layer = pad.GetLayer()
     start = pad.GetPosition()
@@ -889,31 +1198,174 @@ def _fan_out_spot(piece, tracks, pads, pad):
         for item in [*tracks, *pads]
         if item.GetNetCode() != net and item.IsOnLayer(layer)
     ]
-    for dx, dy in _STITCH_OFFSETS:
+    offsets = _STITCH_OFFSETS
+    if toward is not None:
+        ix, iy = toward.x - start.x, toward.y - start.y
+        norm = math.hypot(ix, iy) or 1.0
+
+        def inward(offset):
+            dx, dy = offset
+            length = math.hypot(dx, dy) or 1.0
+            return (dx * ix + dy * iy) / (length * norm) > 0.7
+
+        offsets = [o for o in _STITCH_OFFSETS if inward(o)] + [o for o in _STITCH_OFFSETS if not inward(o)]
+    for dx, dy in offsets:
         point = pcbnew.VECTOR2I(
             start.x + _mm(dx * STITCH_STEP_MM), start.y + _mm(dy * STITCH_STEP_MM)
         )
         if (
             not inner.PointInside(point)
-            or not _near_pad(pad, layer, point, _mm(STITCH_TIE_MM))
+            or not _near_pad(pad, layer, point, _mm(reach or STITCH_TIE_MM))
             or _inside_pad_disc(pads, net, point)
             or not _via_fits(tracks, pads, net, point)
         ):
             continue
         stub = pcbnew.SHAPE_SEGMENT(start, point, _mm(FAN_OUT_WIDTH_MM))
-        if not any(shape.Collide(stub, _mm(STITCH_CLEARANCE_MM)) for shape in others):
+        if not any(shape.Collide(stub, _mm(max(gap or 0, 0) or _own_gap_mm())) for shape in others):
             return point
     return None
 
 
-def fan_out_poured_pads(board, names) -> int:
+# Kept over the board's own clearance by a track laid at that clearance, so
+# rounding in the fab check never reads it as a breach.
+RULE_MARGIN_MM = 0.02
+
+
+# Pads closer than this, centre to centre, leave no room between them for a
+# via with its clearance either side (0.6 mm + 2 x 0.127 mm): a ground pin
+# fenced in by such neighbours cannot be reached from the pour once their
+# tracks leave. 0.65 mm pitch parts measure 0.65-0.66 after rotation, so
+# the limit carries a margin rather than sitting on one package's pitch.
+FINE_PITCH_MM = 0.81
+
+
+def fine_pitch_ground_pads(board, ground_net_codes) -> list[str]:
+    """SMD pads on a poured net with a pad of another net within
+    `FINE_PITCH_MM`, centre to centre, on two opposite sides: the pins whose
+    neighbours' tracks fence their sliver of pour in. A pin at the end of a
+    row keeps open pour past its free side and is left to the engine."""
+    names = []
+    for footprint in board.GetFootprints():
+        pads = [pad for pad in footprint.Pads() if pad.IsOnCopperLayer()]
+        for pad in pads:
+            if pad.GetNetCode() not in ground_net_codes or pad.GetAttribute() != pcbnew.PAD_ATTRIB_SMD:
+                continue
+            here = pad.GetPosition()
+            sides = []
+            for other in pads:
+                if other is pad or other.GetNetCode() in ground_net_codes:
+                    continue
+                dx = pcbnew.ToMM(other.GetPosition().x - here.x)
+                dy = pcbnew.ToMM(other.GetPosition().y - here.y)
+                d = math.hypot(dx, dy)
+                if 0 < d <= FINE_PITCH_MM:
+                    sides.append((dx / d, dy / d))
+            fenced = any(a[0] * b[0] + a[1] * b[1] < -0.7 for i, a in enumerate(sides) for b in sides[i + 1 :])
+            if fenced:
+                names.append(_pad_name(pad))
+    return names
+
+
+def _in_pad_spot(tracks, pads, pad):
+    """The pad's own centre, when the process fills a via there, the via fits
+    inside the pad and it keeps clear of everything else; else None."""
+    if not _FILLED_VIA_IN_PAD[0] or min(pad.GetSizeX(), pad.GetSizeY()) < _mm(
+        STITCH_PAD_MM
+    ):
+        return None
+    point = pad.GetPosition()
+    others = [other for other in pads if other is not pad]
+    return point if _via_fits(tracks, others, pad.GetNetCode(), point) else None
+
+
+# Grid for the spot of a via inside a small pad, in mm.
+IN_PAD_STEP_MM = 0.01
+
+
+def _class_via_in_pad(board, tracks, pads, pad):
+    """The (point, (diameter, drill)) of the pad's net class via in the pad,
+    when the process fills a via there and one fits; else None.
+
+    For a pad too small for the helper's usual via, such as an inner-row ball
+    with a pad on every side. Only a class the design gives a smaller via: that
+    is the author asking for it. Such a via may be wider than the pad, so each
+    neighbour is held to the exact clearance the board's check will ask, and
+    the via moves off the pad's centre, never out of the pad, when one side
+    has less room than the other (a row of pins beside an exposed pad).
+    """
+    if not _FILLED_VIA_IN_PAD[0]:
+        return None
+    net_class = pad.GetNet().GetNetClassSlow()
+    diameter, drill = net_class.GetViaDiameter(), net_class.GetViaDrill()
+    if not 0 < drill < diameter < _mm(STITCH_PAD_MM):
+        return None
+    settings = board.GetDesignSettings()
+    floor = max(settings.m_MinClearance, net_class.GetClearance())
+    # A custom rule wider than the helper's usual gap holds here too.
+    if _own_gap_mm() > STITCH_CLEARANCE_MM:
+        floor = max(floor, _mm(_own_gap_mm()))
+    centre = pad.GetPosition()
+    reach = diameter + floor + _mm(1.0)
+    own = pad.GetEffectiveShape(pad.GetLayer())
+    holes, shapes = [], []
+    for item in [*pads, *tracks]:
+        if item.m_Uuid == pad.m_Uuid:
+            continue
+        box = item.GetBoundingBox()
+        box.Inflate(reach)
+        if not box.Contains(centre):
+            continue
+        if item.HasHole():
+            holes.append(item.GetEffectiveHoleShape())
+        if item.GetNetCode() != pad.GetNetCode():
+            asked = item.GetNet().GetNetClassSlow().GetClearance() if item.GetNetCode() > 0 else 0
+            shapes.append((item.GetEffectiveShape(item.GetLayer()), max(floor, asked)))
+    steps = int(pcbnew.ToMM(max(pad.GetSizeX(), pad.GetSizeY())) / 2 / IN_PAD_STEP_MM)
+    offsets = sorted(
+        ((dx, dy) for dx in range(-steps, steps + 1) for dy in range(-steps, steps + 1)),
+        key=lambda o: (o[0] ** 2 + o[1] ** 2, o),
+    )
+    for dx, dy in offsets:
+        point = pcbnew.VECTOR2I(
+            centre.x + _mm(dx * IN_PAD_STEP_MM), centre.y + _mm(dy * IN_PAD_STEP_MM)
+        )
+        if not own.Collide(point, 0):
+            continue
+        via = pcbnew.SHAPE_CIRCLE(point, diameter // 2)
+        hole = pcbnew.SHAPE_CIRCLE(point, drill // 2)
+        if any(other.Collide(hole, settings.m_HoleToHoleMin) for other in holes):
+            continue
+        if any(
+            shape.Collide(via, gap) or shape.Collide(hole, settings.m_HoleClearance)
+            for shape, gap in shapes
+        ):
+            continue
+        return point, (diameter, drill)
+    return None
+
+
+def _lay_via_in_pad(board, tracks, pads, pad) -> bool:
+    """Give `pad` a via of its own in it, where the process allows; adds it to
+    `tracks`."""
+    point, size = _in_pad_spot(tracks, pads, pad), None
+    if point is None:
+        found = _class_via_in_pad(board, tracks, pads, pad)
+        if found is None:
+            return False
+        point, size = found
+    tracks.append(_add_via(board, pad.GetNetCode(), point, size))
+    return True
+
+
+def fan_out_poured_pads(board, names, inward=False, boxed_only=False) -> int:
     """Give the poured pads `names` a track and a via each before routing.
 
     The router counts a pad on a pour as connected and may then run tracks all
     round it, which cuts its piece of pour off with no room left for a via.
-    Copper laid first keeps the way out open. Returns the number of pads done.
+    Copper laid first keeps the way out open. `boxed_only` leaves alone a pad
+    with room for a via beside it. Returns the number of pads done.
     """
-    pads = [pad for pad in board.GetPads() if pad.IsOnCopperLayer()]
+    pads = _pads_in_the_way(board)
     tracks = all_tracks(board)
     pcbnew.ZONE_FILLER(board).Fill(board.Zones())
     done = 0
@@ -932,8 +1384,13 @@ def fan_out_poured_pads(board, names) -> int:
                     or not piece.PointInside(pad.GetPosition())
                 ):
                     continue
-                point = _fan_out_spot(piece, tracks, pads, pad)
+                toward = pad.GetParentFootprint().GetPosition() if inward else None
+                point = _fan_out_spot(piece, tracks, pads, pad, toward)
                 if point is None:
+                    # No room beside the pad: in it, where the process allows.
+                    done += _lay_via_in_pad(board, tracks, pads, pad)
+                    continue
+                if boxed_only:
                     continue
                 stub = pcbnew.PCB_TRACK(board)
                 stub.SetStart(pad.GetPosition())
@@ -944,6 +1401,187 @@ def fan_out_poured_pads(board, names) -> int:
                 board.Add(stub)
                 tracks += [stub, _add_via(board, net, point)]
                 done += 1
+    return done
+
+
+def open_pads(board_path: str) -> list[str]:
+    """The SMD pads, as `U2.9`, the router left off their net.
+
+    On each routed net (a poured net is `cut_off_pads`' business) the pads are
+    grouped by the copper that joins them. The largest group is the net; a
+    pad in a group of one or two beside it is a pin the router boxed in. Of
+    a larger group the two pads nearest across the gap are named, one on
+    each side.
+    """
+    board = pcbnew.LoadBoard(board_path)
+    poured = {zone.GetNetCode() for zone in board.Zones()}
+    pads_of: dict[int, list] = {}
+    for pad in board.GetPads():
+        if pad.IsOnCopperLayer() and pad.GetNetCode() > 0 and pad.GetNetCode() not in poured:
+            pads_of.setdefault(pad.GetNetCode(), []).append(pad)
+    copper_of: dict[int, list] = {}
+    for track in all_tracks(board):
+        copper_of.setdefault(track.GetNetCode(), []).append(track)
+    names = []
+    for net, pads in pads_of.items():
+        if len(pads) < 2:
+            continue
+        copper = copper_of.get(net, [])
+        items = [*pads, *copper]
+        parent = list(range(len(items)))
+
+        def find(i):
+            while parent[i] != i:
+                parent[i] = parent[parent[i]]
+                i = parent[i]
+            return i
+
+        def touches(item, point, layer):
+            """Whether `item` holds copper at `point` on `layer` (None: any)."""
+            if item.GetClass() == "PAD":
+                on = layer is None or item.IsOnLayer(layer)
+            elif item.GetClass().endswith("VIA"):
+                on = True
+            else:
+                on = layer is None or item.GetLayer() == layer
+            return on and item.HitTest(point)
+
+        # A track joins what lies under either end; a via what lies under it
+        # on any layer.
+        for k, piece in enumerate(copper, start=len(pads)):
+            if piece.GetClass().endswith("VIA"):
+                ends, layer = [piece.GetPosition()], None
+            else:
+                ends, layer = [piece.GetStart(), piece.GetEnd()], piece.GetLayer()
+            for point in ends:
+                for m, other in enumerate(items):
+                    if m != k and touches(other, point, layer):
+                        parent[find(m)] = find(k)
+        groups: dict[int, list] = {}
+        for m, pad in enumerate(pads):
+            groups.setdefault(find(m), []).append(pad)
+        if len(groups) < 2:
+            continue
+        ordered = sorted(groups.values(), key=len, reverse=True)
+        for group in ordered[1:]:
+            if len(group) <= 2:
+                names += [
+                    _pad_name(pad)
+                    for pad in group
+                    if pad.GetAttribute() == pcbnew.PAD_ATTRIB_SMD
+                ]
+            else:
+                # A net left in two halves: the fault is where they come
+                # nearest, so the pad on each side of that gap is named.
+                def apart(pair):
+                    a, b = pair[0].GetPosition(), pair[1].GetPosition()
+                    return math.hypot(a.x - b.x, a.y - b.y)
+
+                near, far = min(
+                    ((a, b) for a in group for b in ordered[0]), key=apart
+                )
+                names += [_pad_name(near), _pad_name(far)]
+    return sorted(set(names))
+
+
+def no_via_classes(board_path: str) -> set[str]:
+    """Net classes the board's own rules forbid a via on.
+
+    Read from the rule file beside the board (`<board>.kicad_dru`): a switch
+    node or a crystal net that must stay on one layer gets no escape via.
+    """
+    rules = Path(board_path).with_suffix(".kicad_dru")
+    try:
+        text = rules.read_text(encoding="utf-8")
+    except OSError:
+        return set()
+    return set(
+        re.findall(
+            r"\(condition \"A\.NetClass == '([^']+)'\"\)\s*\(constraint disallow via\)",
+            text,
+        )
+    )
+
+
+def small_via_pads(board, no_via=frozenset()) -> set[str]:
+    """The surface pads the process may give a via in the pad, on a net whose
+    class declares one smaller than the helper's usual via."""
+    if not _FILLED_VIA_IN_PAD[0]:
+        return set()
+    pads = [pad for pad in board.GetPads() if pad.IsOnCopperLayer() and pad.GetNetCode() > 0]
+    on_net = collections.Counter(pad.GetNetCode() for pad in pads)
+    return {
+        _pad_name(pad)
+        for pad in pads
+        if pad.GetAttribute() == pcbnew.PAD_ATTRIB_SMD
+        and on_net[pad.GetNetCode()] > 1
+        and pad.GetNetClassName() not in no_via
+        and 0 < pad.GetNet().GetNetClassSlow().GetViaDiameter() < _mm(STITCH_PAD_MM)
+    }
+
+
+def fan_out_open_pads(board, names, no_via=frozenset(), boxed_only=False) -> int:
+    """Give the routed-net pads `names` a track and a via each before routing.
+
+    A pin the router boxed in with other nets' tracks is given its way out
+    first, as a fenced ground pin is: the via lands under the part's body
+    when the pin has neighbours either side, and the router then reaches the
+    net from the other layer. `boxed_only` leaves alone a pad with room for a
+    via beside it. Returns the number of pads done.
+    """
+    pads = _pads_in_the_way(board)
+    tracks = all_tracks(board)
+    poured = {zone.GetNetCode() for zone in board.Zones()}
+    rule_gap = pcbnew.ToMM(board.GetDesignSettings().m_MinClearance) + RULE_MARGIN_MM
+    box = board.GetBoardEdgesBoundingBox()
+    area = pcbnew.SHAPE_POLY_SET()
+    area.NewOutline()
+    for x, y in (
+        (box.GetX(), box.GetY()),
+        (box.GetRight(), box.GetY()),
+        (box.GetRight(), box.GetBottom()),
+        (box.GetX(), box.GetBottom()),
+    ):
+        area.Append(x, y)
+    done = 0
+    for pad in pads:
+        if (
+            _pad_name(pad) not in names
+            or pad.GetNetCode() <= 0
+            or pad.GetNetCode() in poured
+            or pad.GetAttribute() != pcbnew.PAD_ATTRIB_SMD
+            or pad.GetNetClassName() in no_via
+        ):
+            continue
+        footprint = pad.GetParentFootprint()
+        many = sum(1 for _ in footprint.Pads()) > 4
+        # Its neighbours' vias may hold the nearest spots, so the track may
+        # run on past them: the vias of a pin row are staggered.
+        # Past them the track runs between pads at the pin pitch, where only
+        # the board's own clearance fits; the usual margin is tried first.
+        toward = footprint.GetPosition() if many else None
+        point = None
+        # A board whose rules ask for more than the usual margin gets no
+        # tighter fallback: the rule is the floor.
+        gaps = (None, rule_gap) if _own_gap_mm() <= STITCH_CLEARANCE_MM else (None,)
+        for gap in gaps:
+            point = _fan_out_spot(area, tracks, pads, pad, toward, STITCH_SEARCH_MM, gap)
+            if point is not None:
+                break
+        if point is None:
+            done += _lay_via_in_pad(board, tracks, pads, pad)
+            continue
+        if boxed_only:
+            continue
+        stub = pcbnew.PCB_TRACK(board)
+        stub.SetStart(pad.GetPosition())
+        stub.SetEnd(point)
+        stub.SetWidth(_mm(FAN_OUT_WIDTH_MM))
+        stub.SetLayer(pad.GetLayer())
+        stub.SetNetCode(pad.GetNetCode())
+        board.Add(stub)
+        tracks += [stub, _add_via(board, pad.GetNetCode(), point)]
+        done += 1
     return done
 
 
@@ -1033,6 +1671,12 @@ def main() -> int:
         help="let a ground stitch via sit inside a big pad of its own net",
     )
     parser.add_argument(
+        "--filled-via-in-pad",
+        action="store_true",
+        help="the process fills and caps a via in a pad: any pad of the via's "
+        "own net that is as wide as the via may hold one",
+    )
+    parser.add_argument(
         "--no-import",
         action="store_true",
         help="stop after routing and SES export",
@@ -1084,14 +1728,8 @@ def main() -> int:
         # objects from `GetTracks()` instead; this works with KiCad 9/10
         # and avoids the `SwigPyObject.thisown` failure.
         export_board = pcbnew.LoadBoard(args.input_board)
+        strip_copper(export_board)
         ground_net_codes = {zone.GetNetCode() for zone in export_board.Zones()}
-        for track in all_tracks(export_board):
-            # Ground stitching vias are part of the board's plane topology,
-            # not FreeRouting's candidate geometry. Keep them in the clean
-            # netlist so the planes remain electrically joined after import.
-            if track.GetClass() == "PCB_VIA" and track.GetNetCode() in ground_net_codes:
-                continue
-            export_board.Remove(track)
         for name in keep_out_netless_pad_clearances(export_board):
             print(f"{name} keeps its own clearance: sent to the router as a keepout", flush=True)
         source = Path(args.input_board)
@@ -1099,16 +1737,60 @@ def main() -> int:
         rules = source.with_name(f"{stem}.kicad_dru")
         rules_text = rules.read_text() if rules.exists() else ""
         needs = rule_clearances(rules_text)
+        use_board_rules(args.input_board)
+        use_filled_via_in_pad(args.allow_via_in_pad and args.filled_via_in_pad)
         pins = parse_net_layers(args.net_layers)
         for name in drop_permissive_rule_areas(export_board):
             print(f"rule area {name!r} keeps nothing out: not sent to the router", flush=True)
+        # A ground pin in a fine-pitch row gets its stub and via before the
+        # engine routes: the engine counts it connected through the pour and
+        # runs its neighbours' tracks round it, which leaves its sliver of
+        # pour cut off with no room for a via (the fault the reroute below
+        # then chases). Laying them first is what a layout engineer does.
+        if os.environ.get("SYNTH_GROUND_FANOUT_FIRST", "1") != "0":
+            fine = fine_pitch_ground_pads(export_board, ground_net_codes)
+            if fine:
+                done = fan_out_poured_pads(export_board, set(fine), inward=True)
+                print(
+                    f"ground vias laid first at {done} of {len(fine)} fine-pitch ground pin(s): "
+                    + ", ".join(sorted(fine)),
+                    flush=True,
+                )
+        # A pad with no room beside it for a via, such as an inner-row ball,
+        # has one way out: the small via its net class declares, in the pad.
+        # Laid after the first route it lands among tracks already there.
+        no_via = no_via_classes(args.input_board)
+        small = small_via_pads(export_board, no_via)
+        if small:
+            done = fan_out_poured_pads(export_board, small, boxed_only=True)
+            done += fan_out_open_pads(export_board, small, no_via, boxed_only=True)
+            print(f"vias laid first in {done} boxed-in pad(s)", flush=True)
+        # The second way to route a board (`SYNTH_GROUND_FANOUT_ALL=1`): every
+        # other surface ground pad gets its via first too, as a layout
+        # engineer gives each decoupling capacitor its own. It costs routing
+        # room, so it is not how a board is first tried.
+        if os.environ.get("SYNTH_GROUND_FANOUT_ALL", "0") == "1":
+            fine_set = set(fine_pitch_ground_pads(export_board, ground_net_codes))
+            rest = {
+                _pad_name(pad)
+                for pad in export_board.GetPads()
+                if pad.GetNetCode() in ground_net_codes
+                and pad.GetAttribute() == pcbnew.PAD_ATTRIB_SMD
+                and _pad_name(pad) not in fine_set
+            }
+            done = fan_out_poured_pads(export_board, rest)
+            print(f"ground vias laid first at {done} of {len(rest)} other ground pad(s)", flush=True)
         # An area that lets only some nets in is a keepout for every net in the
         # DSN. FastRoute routes it in two stages: the nets it lets in first,
         # with no keepout, then everything with the keepout, starting from
         # that wiring.
         allowed = area_allowed_nets(rules_text)
         gated = (
-            [zone for zone in _DETACHED if zone.GetZoneName() in allowed]
+            [
+                zone
+                for zone in _DETACHED
+                if zone.GetClass() == "ZONE" and zone.GetZoneName() in allowed
+            ]
             if engine == "fastroute"
             else []
         )
@@ -1196,6 +1878,18 @@ def main() -> int:
                 )
             if engine == "fastroute":
                 command.extend(fastroute_thread_caps(args.threads))
+                # Where a track does not fit the engine narrows it to 3/4,
+                # which takes one at the fab's minimum below it; the import
+                # widens it back and it then stands too near its neighbour.
+                # FastRoute can be told never to go under the minimum.
+                if os.environ.get("SYNTH_ROUTER_NO_NECK", "1") != "0":
+                    command.append(
+                        f"--router.min_trace_width_um={round(MIN_TRACK_MM * 1000)}"
+                    )
+                # Limits counted in work done, not in seconds: the same board
+                # routes the same on a busy machine as on an idle one.
+                if os.environ.get("SYNTH_ROUTER_COUNT_LIMITS", "1") != "0":
+                    command.append("--time-limit-mode=count")
             # Oxitrace switches, likewise kept off the FastRoute path: its
             # CLI translates the Freerouting flags above, and takes the
             # board-edge floor as a --set setting rather than an argument.
@@ -1297,9 +1991,13 @@ def main() -> int:
                 output,
                 "--report",
                 report,
+                "--own-gap-mm",
+                str(board_rule_gap(args.input_board)),
             ]
             if args.allow_via_in_pad:
                 postprocess.append("--allow-via-in-pad")
+                if args.filled_via_in_pad:
+                    postprocess.append("--filled-via-in-pad")
             subprocess.run(postprocess, check=True)
             return json.loads(Path(report).read_text())
 
@@ -1322,9 +2020,91 @@ def main() -> int:
         notes = []
         best = latest = faults(ses, report)
         best_open = unrouted_after(completed)
+        # A pin the engine left open is a fault with the same cure as a
+        # fenced ground pad: its way out is laid first and the board routed
+        # again.
+        boxed = open_pads(args.output_board) if best_open else []
         widen, fan_out = False, set()
+        # First where the fault is: the nets round each faulty pad are taken
+        # up, the pad's way out laid, and only those nets routed again, with
+        # every other track left where it was. A whole new route moves
+        # everything and trades one fault for another.
+        for repair in range(REPAIRS):
+            faulty = set(best[1]) | set(boxed)
+            if not faulty or len(faulty) > REPAIR_MAX_PADS:
+                break
+            repair_timeout_s = reroute_timeout(
+                first_route_s, finish_s, time.monotonic() - began, args.time_limit_s
+            )
+            if not repair_timeout_s:
+                break
+            routed = pcbnew.LoadBoard(args.output_board)
+            taken_up = fencing_nets(routed, faulty, two_stage)
+            if not taken_up:
+                break
+            kept = keep_copper(export_board, routed, taken_up)
+            fan_out |= faulty
+            fan_out_poured_pads(export_board, faulty)
+            fan_out_open_pads(export_board, faulty, no_via_classes(args.input_board))
+            for zone in gated:
+                export_board.Add(zone)
+            try:
+                exported = export_dsn(export_board, dsn, needs, pins)
+            finally:
+                for zone in gated:
+                    export_board.Remove(zone)
+                drop_copper(export_board, kept)
+            if not exported:
+                break
+            os.remove(ses)
+            os.makedirs(data, exist_ok=True)
+            # The repair may narrow where the first route might not: only
+            # the few nets taken up are laid again, a connection that would
+            # not fit at full width is the fault being repaired, and the
+            # board's DRC still judges every track the import widens back.
+            narrowing = [part for part in command if not part.startswith("--router.min_trace_width_um=")]
+            try:
+                again = subprocess.run(
+                    narrowing, capture_output=True, text=True, timeout=repair_timeout_s
+                )
+            except subprocess.TimeoutExpired:
+                break
+            if again.returncode != 0 or not os.path.exists(ses):
+                break
+            repair_board = os.path.join(work, f"repair-{repair}.kicad_pcb")
+            try:
+                repair_report = finish(ses, repair_board, report_path)
+            except subprocess.CalledProcessError:
+                break
+            latest, still_open = faults(ses, repair_report), unrouted_after(again)
+            if latest[0]:
+                # The import has widened them: only those with no room count.
+                latest = crowded_thin_tracks(repair_board), latest[1]
+            better = (
+                still_open is not None
+                and latest[0] + len(latest[1]) + still_open
+                < best[0] + len(best[1]) + (best_open or 0)
+            )
+            notes.append(
+                f"repaired at {', '.join(sorted(faulty))} by routing "
+                f"{len(taken_up)} net(s) again: {still_open} open (was {best_open}), "
+                f"{latest[0] + len(latest[1])} fault(s) (was {best[0] + len(best[1])}), "
+                f"{'taken' if better else 'not taken'}"
+            )
+            print(notes[-1], flush=True)
+            if not better:
+                latest = best
+                break
+            best, best_open, report = latest, still_open, repair_report
+            shutil.copyfile(repair_board, args.output_board)
+            if args.ses_output:
+                shutil.copyfile(ses, args.ses_output)
+            sys.stdout.write(again.stdout)
+            boxed = open_pads(repair_board) if still_open else []
+        misses = 0
+        ground_everywhere = False
         for attempt in range(REROUTES):
-            if not any(best):
+            if not any(best) and not boxed:
                 break
             reroute_timeout_s = reroute_timeout(
                 first_route_s, finish_s, time.monotonic() - began, args.time_limit_s
@@ -1335,10 +2115,23 @@ def main() -> int:
                 break
             # One change at a time: each takes room from the router, and the
             # first is often enough.
-            added = set(latest[1]) - fan_out
+            added = (set(latest[1]) | set(boxed)) - fan_out
+            # Many pads cut off at once is the board, not the pads: the engine
+            # fenced the ground in all over, and freeing those few fences in
+            # others next time. Every surface ground pad gets its via, as a
+            # layout engineer gives each decoupling capacitor its own.
+            if len(latest[1]) > REPAIR_MAX_PADS and not ground_everywhere and os.environ.get("SYNTH_GROUND_EVERYWHERE", "1") != "0":
+                ground_everywhere = True
+                added |= {
+                    _pad_name(pad)
+                    for pad in export_board.GetPads()
+                    if pad.GetNetCode() in ground_net_codes
+                    and pad.GetAttribute() == pcbnew.PAD_ATTRIB_SMD
+                } - fan_out
             if added:
                 fan_out |= added
                 fan_out_poured_pads(export_board, added)
+                fan_out_open_pads(export_board, added, no_via_classes(args.input_board))
             elif latest[0] and not widen:
                 widen = True
             else:
@@ -1370,19 +2163,27 @@ def main() -> int:
                 print(notes[-1], flush=True)
                 break
             latest, still_open = faults(ses, retry_report), unrouted_after(again)
+            # Taken when it leaves no more connections open and has fewer
+            # faults, an open connection counting as one.
             better = (
                 still_open is not None
                 and (best_open is None or still_open <= best_open)
-                and latest[0] + len(latest[1]) < best[0] + len(best[1])
+                and latest[0] + len(latest[1]) + still_open
+                < best[0] + len(best[1]) + (best_open or 0)
             )
+            boxed = open_pads(retry_board) if still_open else []
             notes.append(
                 f"routed again{' from wider tracks' if widen else ''}"
-                f"{' with ground vias laid first at ' + ', '.join(sorted(fan_out)) if fan_out else ''}"
+                f"{' with escape vias laid first at ' + ', '.join(sorted(fan_out)) if fan_out else ''}"
                 f": {still_open} open (was {best_open}), "
                 f"{latest[0] + len(latest[1])} fault(s) (was {best[0] + len(best[1])}), "
                 f"{'taken' if better else 'not taken'}"
             )
             print(notes[-1], flush=True)
+            # Two in a row that were no better: a third was, once in thirty.
+            misses = 0 if better else misses + 1
+            if misses >= 2:
+                break
             if better:
                 best, best_open, report = latest, still_open, retry_report
                 shutil.copyfile(retry_board, args.output_board)

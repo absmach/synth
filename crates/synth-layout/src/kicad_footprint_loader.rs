@@ -509,11 +509,91 @@ fn should_keep_block(block: &str) -> bool {
 ///
 /// Return `(center_offset_x_mm, center_offset_y_mm, width_mm, height_mm)` of the footprint's courtyard.
 pub fn courtyard_rect(lib_id: &str) -> Option<(f64, f64, f64, f64)> {
-    cached(
+    held(
         lib_id,
-        |entry| &mut entry.courtyard,
-        courtyard_rect_from_text,
+        |held| &mut held.courtyards,
+        || {
+            cached(
+                lib_id,
+                |entry| &mut entry.courtyard,
+                courtyard_rect_from_text,
+            )
+        },
     )
+}
+
+/// What the lookups answered while a [`Hold`] is alive.
+#[derive(Default)]
+struct Held {
+    holds: usize,
+    courtyards: HashMap<String, Option<(f64, f64, f64, f64)>>,
+    pads: HashMap<String, Option<Vec<Pad>>>,
+}
+
+fn held_state() -> &'static std::sync::RwLock<Held> {
+    static HELD: OnceLock<std::sync::RwLock<Held>> = OnceLock::new();
+    HELD.get_or_init(|| std::sync::RwLock::new(Held::default()))
+}
+
+/// While one of these is alive, a footprint is looked up on disk once and
+/// answered from memory after.
+///
+/// Every lookup otherwise asks the file system which directories exist and
+/// whether a user's copy changed, so that a footprint written while the
+/// process runs is seen. A placement search asks for the same few courtyards
+/// millions of times and no footprint changes under it: it holds the answers
+/// for as long as it runs. The last hold dropped forgets them all.
+#[must_use]
+#[derive(Debug)]
+pub struct Hold(());
+
+/// Start holding footprint answers; see [`Hold`].
+pub fn hold() -> Hold {
+    held_state()
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .holds += 1;
+    Hold(())
+}
+
+impl Drop for Hold {
+    fn drop(&mut self) {
+        let mut held = held_state()
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        held.holds -= 1;
+        if held.holds == 0 {
+            held.courtyards.clear();
+            held.pads.clear();
+        }
+    }
+}
+
+fn held<T: Clone>(
+    lib_id: &str,
+    map: fn(&mut Held) -> &mut HashMap<String, Option<T>>,
+    lookup: impl FnOnce() -> Option<T>,
+) -> Option<T> {
+    {
+        let mut state = held_state()
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if state.holds == 0 {
+            drop(state);
+            return lookup();
+        }
+        if let Some(answer) = map(&mut state).get(lib_id) {
+            return answer.clone();
+        }
+    }
+    let answer = lookup();
+    let mut state = held_state()
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if state.holds > 0 {
+        map(&mut state).insert(lib_id.to_owned(), answer.clone());
+    }
+    answer
 }
 
 /// [`courtyard_rect`] for a footprint file's text: `(center_x, center_y, width,
@@ -868,7 +948,11 @@ pub struct Footprint {
 /// order they're listed in the `.kicad_mod` file (matches the
 /// datasheet pin order in KiCad's curated libraries).
 pub fn pads(lib_id: &str) -> Option<Vec<Pad>> {
-    cached(lib_id, |entry| &mut entry.pads, parse_pads)
+    held(
+        lib_id,
+        |held| &mut held.pads,
+        || cached(lib_id, |entry| &mut entry.pads, parse_pads),
+    )
 }
 
 fn parse_pads(text: &str) -> Option<Vec<Pad>> {
@@ -1465,6 +1549,37 @@ electrical_type = "passive""#
             output.status.success() && stdout.contains("1 passed; 0 failed"),
             "child did not run exactly the cache test:\n{stdout}\n{}",
             String::from_utf8_lossy(&output.stderr)
+        );
+    }
+
+    /// A placement search holds the footprint answers: it asks millions of
+    /// times and must not pay the file system for each. The edit is seen
+    /// again once the hold is dropped.
+    #[test]
+    fn a_hold_answers_from_memory_until_it_is_dropped() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let lib = dir.path().join("HoldLib.pretty");
+        std::fs::create_dir(&lib).expect("library dir");
+        let path = lib.join("HoldPart.kicad_mod");
+        std::fs::write(&path, CACHE_FOOTPRINT).expect("footprint");
+        register_user_footprint_dir(dir.path().to_path_buf());
+        let width = || courtyard_rect("HoldLib:HoldPart").expect("read").2;
+
+        let holding = hold();
+        assert!((width() - 2.0).abs() < 1e-9);
+        std::fs::write(&path, CACHE_FOOTPRINT.replace("(end 1 0.5)", "(end 2 1.5)"))
+            .expect("rewrite footprint");
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .expect("open footprint")
+            .set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(5))
+            .expect("bump mtime");
+        assert!((width() - 2.0).abs() < 1e-9, "the hold did not hold");
+        drop(holding);
+        assert!(
+            (width() - 3.0).abs() < 1e-9,
+            "the edit was not seen after the hold"
         );
     }
 

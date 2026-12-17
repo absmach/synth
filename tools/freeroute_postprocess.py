@@ -14,6 +14,8 @@ from freeroute_autoroute import (
     cut_off_pads,
     stitch_floating_pour,
     tie_distant_ground_pads,
+    use_board_rules,
+    use_filled_via_in_pad,
 )
 
 
@@ -21,8 +23,17 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("board")
     parser.add_argument("--allow-via-in-pad", action="store_true")
+    parser.add_argument("--filled-via-in-pad", action="store_true")
     parser.add_argument("--report")
+    parser.add_argument(
+        "--own-gap-mm",
+        type=float,
+        default=0.0,
+        help="clearance the copper added here keeps, when the board's rule file is not beside it",
+    )
     args = parser.parse_args()
+    use_board_rules(args.board, args.own_gap_mm)
+    use_filled_via_in_pad(args.allow_via_in_pad and args.filled_via_in_pad)
 
     stitched, unresolved = stitch_floating_pour(args.board, args.allow_via_in_pad)
     tied, tie_unresolved = tie_distant_ground_pads(args.board)

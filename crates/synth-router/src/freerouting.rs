@@ -122,6 +122,12 @@ fn command_tail(request: &RouteRequest) -> Vec<String> {
     }
     if request.policy.allow_via_in_pad {
         args.push("--allow-via-in-pad".to_string());
+        // An operator's override on a process that leaves the via open keeps
+        // the helper's cautious rule (big pads only). A process that fills
+        // and caps it lets any pad wide enough hold its own via.
+        if request.policy.process_fills_via_in_pad {
+            args.push("--filled-via-in-pad".to_string());
+        }
     }
     // A pinned net reaches the engine as `(use_layer …)` on its DSN class,
     // which FreeRouting and FastRoute both obey. The helper writes it; the
@@ -1109,6 +1115,22 @@ mod tests {
         let mut approved = request();
         approved.policy.allow_via_in_pad = true;
         assert!(argv(&approved).contains("--allow-via-in-pad"));
+    }
+
+    #[test]
+    fn the_helper_is_told_the_via_is_filled_only_when_the_process_fills_it() {
+        let mut overridden = request();
+        overridden.policy.allow_via_in_pad = true;
+        overridden.policy.process_fills_via_in_pad = false;
+        assert!(!argv(&overridden).contains("--filled-via-in-pad"));
+        let mut filled = request();
+        filled.policy.process_fills_via_in_pad = true;
+        assert!(
+            !argv(&filled).contains("--filled-via-in-pad"),
+            "a capable process the board did not ask for grants nothing"
+        );
+        filled.policy.allow_via_in_pad = true;
+        assert!(argv(&filled).contains("--filled-via-in-pad"));
     }
 
     #[test]

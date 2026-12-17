@@ -843,6 +843,67 @@ mod tests {
     /// and KiCad loads the hierarchy with zero ERC violations.
     /// Skips when `kicad-cli` is unavailable so the suite stays green
     /// on machines without KiCad.
+    /// A KiCad configuration home under `dir` whose library tables list the
+    /// stock libraries the environment points at (`KICAD10_SYMBOL_DIR` /
+    /// `KICAD10_FOOTPRINT_DIR`, or the unversioned names). `None` when the
+    /// environment names none, or already names a configuration home.
+    fn stock_library_config(dir: &std::path::Path) -> Option<std::path::PathBuf> {
+        if std::env::var_os("KICAD_CONFIG_HOME").is_some() {
+            return None;
+        }
+        let stock = |names: [&str; 2]| {
+            names
+                .iter()
+                .find_map(std::env::var_os)
+                .map(std::path::PathBuf::from)
+                .filter(|path| path.is_dir())
+        };
+        let symbols = stock(["KICAD10_SYMBOL_DIR", "KICAD_SYMBOL_DIR"])?;
+        let footprints = stock(["KICAD10_FOOTPRINT_DIR", "KICAD_FOOTPRINT_DIR"])?;
+        // KiCad reads `<home>/<major>.<minor>/`.
+        let version = std::process::Command::new("kicad-cli")
+            .arg("version")
+            .output()
+            .ok()?;
+        let version = String::from_utf8_lossy(&version.stdout);
+        let mut numbers = version.trim().split('.');
+        let series = format!("{}.{}", numbers.next()?, numbers.next()?);
+        let home = dir.join("kicad-config");
+        let table = |head: &str, from: &std::path::Path, suffix: &str| {
+            use std::fmt::Write as _;
+            let mut libraries: Vec<_> = std::fs::read_dir(from)
+                .ok()?
+                .filter_map(Result::ok)
+                .map(|entry| entry.path())
+                .filter(|path| path.to_string_lossy().ends_with(suffix))
+                .collect();
+            libraries.sort();
+            let mut text = format!("({head}\n  (version 7)\n");
+            for path in libraries {
+                let name = path.file_stem()?.to_string_lossy().into_owned();
+                let _ = writeln!(
+                    text,
+                    "  (lib (name \"{name}\") (type \"KiCad\") (uri \"{}\") (options \"\") (descr \"\"))",
+                    path.display()
+                );
+            }
+            text.push_str(")\n");
+            Some(text)
+        };
+        std::fs::create_dir_all(home.join(&series)).ok()?;
+        std::fs::write(
+            home.join(&series).join("sym-lib-table"),
+            table("sym_lib_table", &symbols, ".kicad_sym")?,
+        )
+        .ok()?;
+        std::fs::write(
+            home.join(&series).join("fp-lib-table"),
+            table("fp_lib_table", &footprints, ".pretty")?,
+        )
+        .ok()?;
+        Some(home)
+    }
+
     #[test]
     fn multisheet_kicad_loads() {
         use std::fmt::Write as _;
@@ -942,7 +1003,15 @@ mod tests {
              (options \"\")\n    (descr \"Synth synthesized symbol library\")\n  )\n)\n",
         )
         .unwrap();
-        let output = std::process::Command::new("kicad-cli")
+        let mut erc = std::process::Command::new("kicad-cli");
+        // A machine whose own KiCad setup names no stock libraries reports
+        // every stock symbol and footprint as a library issue. Where the
+        // environment says where the stock libraries are, the check runs
+        // against a setup written from them.
+        if let Some(config) = stock_library_config(&dir) {
+            erc.env("KICAD_CONFIG_HOME", config);
+        }
+        let output = erc
             .args(["sch", "erc"])
             .arg(dir.join("multisheet.kicad_sch"))
             .args(["--output"])
