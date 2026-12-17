@@ -236,12 +236,18 @@ Every run writes a record next to the board:
 
 | File                       | Contents                                           |
 | -------------------------- | -------------------------------------------------- |
-| `<name>.routing.json`      | Run record: state, provenance, statistics, verdict |
+| `<name>.routing.json`      | Run record: state, provenance, statistics, verdict and a bounded routed-copper congestion map |
 | `<name>.<engine>.log`      | Engine session log                                 |
 | `<name>.freerouting.json`  | Engine's own provenance report                     |
 | `<name>.freerouting.ses`   | FreeRouting's Specctra session result              |
 | `<name>.connectivity.json` | Independent connectivity and topology findings     |
 | `<name>.drc.json`          | `kicad-cli pcb drc` result over the routed board   |
+
+The route record's optional `congestion_map` divides the board into cells no
+larger than a 64 × 64 grid and reports occupied cells by copper layer, with
+estimated track length, segment count and via count. Its `unresolved_nets`
+matches the route record's retry recommendations. This map is diagnostic
+occupancy evidence; it is not a DRC or signal-integrity verdict.
 
 #### Escape feasibility (before routing)
 

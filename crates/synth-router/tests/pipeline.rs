@@ -987,10 +987,26 @@ fn imported_statistics_follow_the_same_independent_connectivity_as_a_route() {
     let partial = synth_router::route_imported(&request);
     assert_eq!(partial.statistics.open_nets, 1);
     assert_eq!(partial.statistics.open_net_names, ["SIG"]);
+    let congestion = partial.congestion_map.as_ref().expect("partial map");
+    assert_eq!(congestion.unresolved_nets, ["SIG"]);
+    assert!(congestion.columns > 0 && congestion.rows > 0);
+    assert_eq!(
+        partial.recommended_routing_order,
+        congestion.unresolved_nets
+    );
+    let json: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(request.report_path()).expect("imported route report is written"),
+    )
+    .expect("route report JSON parses");
+    assert_eq!(json["congestion_map"]["unresolved_nets"][0], "SIG");
+    assert!(json["congestion_map"]["columns"].as_u64().unwrap_or(0) > 0);
     scratch.write("demo.kicad_pcb", ROUTED_BOARD);
     let routed = synth_router::route_imported(&request);
     assert_eq!(routed.statistics.connected_nets, 1);
     assert_eq!(routed.statistics.open_nets, 0);
+    assert!(routed.congestion_map.as_ref().is_some_and(|map| {
+        map.unresolved_nets.is_empty() && map.cells.iter().any(|cell| cell.segment_count > 0)
+    }));
 }
 
 #[test]
@@ -1008,6 +1024,9 @@ fn a_partial_route_is_never_reported_as_a_success() {
     assert!(!report.is_fabrication_ready());
     assert_eq!(report.statistics.open_nets, 1);
     assert_eq!(report.statistics.connected_nets, 0);
+    let congestion = report.congestion_map.as_ref().expect("partial route map");
+    assert_eq!(congestion.unresolved_nets, ["SIG"]);
+    assert!(congestion.columns > 0 && congestion.rows > 0);
 
     let validation = report.validation.expect("validation ran");
     assert!(

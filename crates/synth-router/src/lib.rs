@@ -47,6 +47,7 @@
 #![forbid(unsafe_code)]
 
 pub mod capability;
+pub mod congestion;
 pub mod contract;
 pub mod drc;
 pub mod escape;
@@ -141,6 +142,7 @@ pub fn route_imported(request: &RouteRequest) -> RouteReport {
         ..RouteStatistics::default()
     };
     adopt_connectivity(&mut statistics, &verdict.connectivity);
+    let recommended_routing_order = recommended_order(&verdict.connectivity.open);
     let mut report = RouteReport {
         schema_version: ROUTE_REPORT_SCHEMA.to_string(),
         state,
@@ -170,7 +172,10 @@ pub fn route_imported(request: &RouteRequest) -> RouteReport {
         }),
         failure: None,
         escape: Vec::new(),
-        recommended_routing_order: Vec::new(),
+        congestion_map: board
+            .as_ref()
+            .map(|board| congestion::map(board, recommended_routing_order.clone())),
+        recommended_routing_order,
         length_tuning: None,
     };
     write_report(&mut report, request);
@@ -1111,6 +1116,9 @@ pub fn finalize_candidate(
         }),
         failure: None,
         escape: Vec::new(),
+        congestion_map: delivered_board
+            .as_ref()
+            .map(|board| congestion::map(board, recommended_routing_order.clone())),
         recommended_routing_order,
         length_tuning,
     }

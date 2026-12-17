@@ -159,6 +159,7 @@ mod tests {
             validation,
             failure: None,
             escape: Vec::new(),
+            congestion_map: None,
             recommended_routing_order: Vec::new(),
             length_tuning: None,
         }
