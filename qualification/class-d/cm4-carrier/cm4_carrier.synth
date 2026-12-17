@@ -6,8 +6,9 @@ board "cm4_carrier" {
   // DF40 is 0.4 mm pitch; two signal layers cannot escape it at the JLCPCB
   // filled-via floor.
   layers 6
-  // JLCPCB's 6-layer filled-via process; the plain jlc-filled-via tier is
-  // offered only on 2- and 4-layer builds.
+  // JLCPCB's 6-layer, second-order HDI process. The two 0.1 mm build-up
+  // dielectrics let stacked 0.1 mm laser vias escape the CM4 connectors to
+  // In2.Cu within the fabricator's 1:1 via aspect-ratio limit.
   manufacturer "jlc-hdi"
   revision "A"
   company "Synth QualiBoard"
@@ -15,15 +16,15 @@ board "cm4_carrier" {
 
   stackup {
     copper 0.035mm
-    insulator 0.2mm er 4.2 material "FR4"
+    insulator 0.1mm er 4.2 material "FR4"
     copper 0.035mm
-    insulator 0.33mm er 4.2 material "FR4"
+    insulator 0.1mm er 4.2 material "FR4"
     copper 0.035mm
-    insulator 0.33mm er 4.2 material "FR4"
+    insulator 0.4mm er 4.2 material "FR4"
     copper 0.035mm
-    insulator 0.33mm er 4.2 material "FR4"
+    insulator 0.1mm er 4.2 material "FR4"
     copper 0.035mm
-    insulator 0.2mm er 4.2 material "FR4"
+    insulator 0.1mm er 4.2 material "FR4"
     copper 0.035mm
   }
 
@@ -116,11 +117,11 @@ board "cm4_carrier" {
     group "CM4 MODULE" color "#334155" {
       component J_CM4A: connector "hirose_df40c_100ds_0v4_51" value "CM4_A" {
         placement_hint { region: centre priority: hard }
-        escape { method underpad layers "In2.Cu", "In3.Cu" }
+        escape { method underpad layers "In1.Cu", "In2.Cu" }
       }
       component J_CM4B: connector "hirose_df40c_100ds_0v4_51_b" value "CM4_B" {
         placement_hint { region: centre priority: hard }
-        escape { method underpad layers "In2.Cu", "In3.Cu" }
+        escape { method underpad layers "In1.Cu", "In2.Cu" }
       }
       component TP_CM4_3V3: testpoint "testpoint_pad_1_5" value "CM4_3V3"
       component TP_CM4_1V8: testpoint "testpoint_pad_1_5" value "CM4_1V8"
