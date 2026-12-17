@@ -271,7 +271,8 @@ def run_row(
         )
     command = [str(synth), "check", str(board), "--json", *flags]
 
-    started = run_monitored_command(command, 60 * 60, environment)
+    check_timeout = max(60 * 60, stage_budget_secs * 2)
+    started = run_monitored_command(command, check_timeout, environment)
     # Everything the row produced, kept for the human reviewing a verdict:
     # the check report, and the bytes around it when the report is not the
     # whole story.
@@ -293,6 +294,8 @@ def run_row(
         if "expect_fab" in row
         else None,
         "command": command,
+        "command_timeout_secs": check_timeout,
+        "stage_budget_secs": stage_budget_secs,
         "exit": started["exit"],
         "runtime_seconds": started["runtime_seconds"],
         "peak_rss_bytes": started["peak_rss_bytes"],

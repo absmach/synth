@@ -80,8 +80,8 @@ parse-and-print budget would report `unknown` for a board that is fine):
   with `--run-skipped`, so both must meet their declared `expect = "pass"`;
 - each command records wall time and sampled peak resident memory (RSS summed
   across its live process tree); the C6 run uses a fixed `PYTHONHASHSEED=701`
-  and a one-hour stage budget per board, and uploads reports even when a route
-  fails;
+  and a one-hour per-stage ceiling, with enough outer command time for the
+  check's later validation stages; reports upload even when a route fails;
 - results land in `qualification-matrix-results/` as one JSON document per
   row plus `results.json`, uploaded as reviewable artifacts on failure;
 - the job runs on pull requests that touch the compiler, registry, layout,
