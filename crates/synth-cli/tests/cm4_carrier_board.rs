@@ -189,32 +189,26 @@ fn the_gpio_header_is_the_raspberry_pi_40_pin_map() {
     assert!(output.status.success(), "dump-ir failed: {output:?}");
     let ir: serde_json::Value = serde_json::from_slice(&output.stdout).expect("JSON output");
 
-    // Physical pin 1/17 are 3V3, 2/4 are 5V, 6/9/14/20/25/30/34/39 are GND.
-    assert_eq!(net_of(&ir, "J_GPIO1", "p1"), "+3V3");
-    assert_eq!(net_of(&ir, "J_GPIO1", "p9"), "+3V3");
-    assert_eq!(net_of(&ir, "J_GPIO2", "p1"), "+5V");
-    assert_eq!(net_of(&ir, "J_GPIO2", "p2"), "+5V");
-    for (refdes, pin) in [
-        ("J_GPIO1", "p5"),
-        ("J_GPIO1", "p13"),
-        ("J_GPIO1", "p20"),
-        ("J_GPIO2", "p3"),
-        ("J_GPIO2", "p7"),
-        ("J_GPIO2", "p10"),
-        ("J_GPIO2", "p15"),
-        ("J_GPIO2", "p17"),
-    ] {
-        assert_eq!(net_of(&ir, refdes, pin), "GND", "{refdes}.{pin}");
+    // One 2x20 header, so each pin name is the physical pin number.
+    // 1/17 are 3V3, 2/4 are 5V, 6/9/14/20/25/30/34/39 are GND.
+    for pin in ["p1", "p17"] {
+        assert_eq!(net_of(&ir, "J_GPIO", pin), "+3V3", "J_GPIO.{pin}");
+    }
+    for pin in ["p2", "p4"] {
+        assert_eq!(net_of(&ir, "J_GPIO", pin), "+5V", "J_GPIO.{pin}");
+    }
+    for pin in ["p6", "p9", "p14", "p20", "p25", "p30", "p34", "p39"] {
+        assert_eq!(net_of(&ir, "J_GPIO", pin), "GND", "J_GPIO.{pin}");
     }
 
-    // Physical pin 3 is GPIO2 (CM4 pin 58) and pin 40 is GPIO21 (CM4 pin 25).
-    assert_eq!(net_of(&ir, "J_GPIO1", "p2"), "GPIO2");
+    // Pin 3 is GPIO2 (CM4 pin 58) and pin 40 is GPIO21 (CM4 pin 25).
+    assert_eq!(net_of(&ir, "J_GPIO", "p3"), "GPIO2");
     assert_eq!(net_of(&ir, "J_CM4A", "p58"), "GPIO2");
-    assert_eq!(net_of(&ir, "J_GPIO2", "p20"), "GPIO21");
+    assert_eq!(net_of(&ir, "J_GPIO", "p40"), "GPIO21");
     assert_eq!(net_of(&ir, "J_CM4A", "p25"), "GPIO21");
 
-    // Physical pin 37 is GPIO26, shared with the RTC interrupt.
-    assert_eq!(net_of(&ir, "J_GPIO1", "p19"), "GPIO26");
+    // Pin 37 is GPIO26, shared with the RTC interrupt.
+    assert_eq!(net_of(&ir, "J_GPIO", "p37"), "GPIO26");
     assert_eq!(net_of(&ir, "J_CM4A", "p24"), "GPIO26");
     assert_eq!(net_of(&ir, "U12", "int"), "GPIO26");
 }
@@ -259,6 +253,9 @@ fn the_qualification_review_defects_stay_fixed() {
     }
     assert_eq!(net_of(&ir, "U10", "en"), "HDMI_5V_EN");
     assert_eq!(net_of(&ir, "R_HDMI_EN", "p1"), "+3V3");
+    // The connector-side DDC pull-ups go to the connector's own 5 V.
+    assert_eq!(net_of(&ir, "R_HDMI_SDA", "p2"), "HDMI_5V");
+    assert_eq!(net_of(&ir, "R_HDMI_SCL", "p2"), "HDMI_5V");
 }
 
 /// `--pcb-only` writes the PCB side without running the schematic layout.
@@ -305,28 +302,30 @@ fn pcb_only_export_writes_the_pcb_without_a_schematic() {
 /// finding fails the test, so the triage cannot go stale without someone
 /// deciding what the new warning means.
 const ERC_TRIAGE: &[(&str, &str, usize)] = &[
-    ("info", "W-SYNTH-BOARD-004", 1),
     ("info", "W-SYNTH-PLACE-004", 1),
     ("warning", "E-SYNTH-CONNECT-009", 3),
-    // R_HDMI_SDA.p2 and R_HDMI_SCL.p2 are on no net: the connector-side DDC
-    // pull-ups go nowhere. A board defect for the CM4 owners to fix, recorded
-    // here so it cannot go unseen.
-    ("warning", "E-SYNTH-CONNECT-010", 2),
     ("warning", "E-SYNTH-KG-001", 2),
     ("warning", "E-SYNTH-POWER-004", 2),
     ("warning", "E-SYNTH-SCHEM-001", 4),
     ("warning", "E-SYNTH-SCHEM-003", 12),
     ("warning", "E-SYNTH-SCHEM-004", 2),
     ("warning", "E-SYNTH-SCHEM-005", 1),
+    ("warning", "E-SYNTH-SCHEM-013", 2),
     ("warning", "W-SYNTH-ANOMALY-001", 1),
     ("warning", "W-SYNTH-BOARD-005", 2),
     ("warning", "W-SYNTH-IMPEDANCE-001", 19),
-    ("warning", "W-SYNTH-SUPPLY-002", 19),
+    ("warning", "W-SYNTH-PART-UNVERIFIED", 1),
+    ("warning", "W-SYNTH-SUPPLY-002", 18),
 ];
 
 /// Defects this file records as fixed. Their return fails the test even if
 /// some other count drops to keep the total.
-const ERC_FIXED: &[&str] = &["E-SYNTH-CONNECT-008", "E-SYNTH-POWER-015"];
+const ERC_FIXED: &[&str] = &[
+    "E-SYNTH-CONNECT-008",
+    // R_HDMI_SDA.p2 and R_HDMI_SCL.p2 were on no net.
+    "E-SYNTH-CONNECT-010",
+    "E-SYNTH-POWER-015",
+];
 
 /// The triage is the board's external behaviour, so the test reads the CLI's
 /// JSON diagnostics. `synth validate` on the 185-component carrier takes

@@ -15,6 +15,11 @@ courtyard_margin_mm = 0.25
 # housing extends forward to y = +5.00, where the plug enters. Read from the
 # footprint, and the same pattern as usb_c_receptacle.
 mating_face = "bottom"
+# The housing front is at y = +4.5 and the footprint's "PCB Edge" line at
+# y = +3.5, so the shell stands 1 mm past the board.
+mating_plane_offset_mm = 4.5
+mating_overhang_mm = [0.75, 1.25]
+mating_seat_mm = 1.0
 # A plug or card reaches it from outside the product: it sits on a board edge.
 edge_mount = true
 

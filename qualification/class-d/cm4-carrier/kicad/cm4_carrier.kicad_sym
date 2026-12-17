@@ -347,7 +347,7 @@
 		(property
 			"Reference"
 			"J"
-			(at 0 7.62 0)
+			(at 0 12.7 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -357,7 +357,7 @@
 		(property
 			"Value"
 			"coin_cell_keystone_1058"
-			(at 0 10.16 0)
+			(at 0 15.24 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -389,8 +389,8 @@
 		(symbol
 			"coin_cell_keystone_1058_0_1"
 			(rectangle
-				(start -7.62 -5.08)
-				(end 7.62 5.08)
+				(start -7.62 -10.16)
+				(end 7.62 10.16)
 				(stroke
 					(width 0.254)
 					(type default)
@@ -405,7 +405,7 @@
 			(pin
 				power_out
 				line
-				(at -5.08 7.62 270)
+				(at -5.08 12.7 270)
 				(length 2.54)
 				(name
 					"plus"
@@ -427,7 +427,7 @@
 			(pin
 				power_in
 				line
-				(at -2.54 7.62 270)
+				(at -2.54 12.7 270)
 				(length 2.54)
 				(name
 					"minus"
@@ -958,7 +958,7 @@
 		(property
 			"Reference"
 			"J"
-			(at 0 33.02 0)
+			(at 0 36.83 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -968,7 +968,7 @@
 		(property
 			"Value"
 			"ffc_22p_hirose_fh12_22s_0_5sh"
-			(at 0 35.56 0)
+			(at 0 39.37 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -1000,8 +1000,8 @@
 		(symbol
 			"ffc_22p_hirose_fh12_22s_0_5sh_0_1"
 			(rectangle
-				(start -7.62 -30.48)
-				(end 7.62 30.48)
+				(start -7.62 -34.29)
+				(end 7.62 34.29)
 				(stroke
 					(width 0.254)
 					(type default)
@@ -1016,7 +1016,7 @@
 			(pin
 				passive
 				line
-				(at -10.16 27.94 0)
+				(at -10.16 26.67 0)
 				(length 2.54)
 				(name
 					"p1"
@@ -1038,7 +1038,7 @@
 			(pin
 				passive
 				line
-				(at -10.16 25.4 0)
+				(at -10.16 24.13 0)
 				(length 2.54)
 				(name
 					"p2"
@@ -1060,7 +1060,7 @@
 			(pin
 				passive
 				line
-				(at -10.16 22.86 0)
+				(at -10.16 21.59 0)
 				(length 2.54)
 				(name
 					"p3"
@@ -1082,7 +1082,7 @@
 			(pin
 				passive
 				line
-				(at -10.16 20.32 0)
+				(at -10.16 19.05 0)
 				(length 2.54)
 				(name
 					"p4"
@@ -1104,7 +1104,7 @@
 			(pin
 				passive
 				line
-				(at -10.16 17.78 0)
+				(at -10.16 16.51 0)
 				(length 2.54)
 				(name
 					"p5"
@@ -1126,7 +1126,7 @@
 			(pin
 				passive
 				line
-				(at -10.16 15.24 0)
+				(at -10.16 13.97 0)
 				(length 2.54)
 				(name
 					"p6"
@@ -1148,7 +1148,7 @@
 			(pin
 				passive
 				line
-				(at -10.16 12.7 0)
+				(at -10.16 11.43 0)
 				(length 2.54)
 				(name
 					"p7"
@@ -1170,7 +1170,7 @@
 			(pin
 				passive
 				line
-				(at -10.16 10.16 0)
+				(at -10.16 8.89 0)
 				(length 2.54)
 				(name
 					"p8"
@@ -1192,7 +1192,7 @@
 			(pin
 				passive
 				line
-				(at -10.16 7.62 0)
+				(at -10.16 6.35 0)
 				(length 2.54)
 				(name
 					"p9"
@@ -1214,7 +1214,7 @@
 			(pin
 				passive
 				line
-				(at -10.16 5.08 0)
+				(at -10.16 3.81 0)
 				(length 2.54)
 				(name
 					"p10"
@@ -1236,7 +1236,7 @@
 			(pin
 				passive
 				line
-				(at -10.16 2.54 0)
+				(at -10.16 1.27 0)
 				(length 2.54)
 				(name
 					"p11"
@@ -1258,7 +1258,7 @@
 			(pin
 				passive
 				line
-				(at -10.16 0 0)
+				(at -10.16 -1.27 0)
 				(length 2.54)
 				(name
 					"p12"
@@ -1280,7 +1280,7 @@
 			(pin
 				passive
 				line
-				(at -10.16 -2.54 0)
+				(at -10.16 -3.81 0)
 				(length 2.54)
 				(name
 					"p13"
@@ -1302,7 +1302,7 @@
 			(pin
 				passive
 				line
-				(at -10.16 -5.08 0)
+				(at -10.16 -6.35 0)
 				(length 2.54)
 				(name
 					"p14"
@@ -1324,7 +1324,7 @@
 			(pin
 				passive
 				line
-				(at -10.16 -7.62 0)
+				(at -10.16 -8.89 0)
 				(length 2.54)
 				(name
 					"p15"
@@ -1346,7 +1346,7 @@
 			(pin
 				passive
 				line
-				(at -10.16 -10.16 0)
+				(at -10.16 -11.43 0)
 				(length 2.54)
 				(name
 					"p16"
@@ -1368,7 +1368,7 @@
 			(pin
 				passive
 				line
-				(at -10.16 -12.7 0)
+				(at -10.16 -13.97 0)
 				(length 2.54)
 				(name
 					"p17"
@@ -1390,7 +1390,7 @@
 			(pin
 				passive
 				line
-				(at -10.16 -15.24 0)
+				(at -10.16 -16.51 0)
 				(length 2.54)
 				(name
 					"p18"
@@ -1412,7 +1412,7 @@
 			(pin
 				passive
 				line
-				(at -10.16 -17.78 0)
+				(at -10.16 -19.05 0)
 				(length 2.54)
 				(name
 					"p19"
@@ -1434,7 +1434,7 @@
 			(pin
 				passive
 				line
-				(at -10.16 -20.32 0)
+				(at -10.16 -21.59 0)
 				(length 2.54)
 				(name
 					"p20"
@@ -1456,7 +1456,7 @@
 			(pin
 				passive
 				line
-				(at -10.16 -22.86 0)
+				(at -10.16 -24.13 0)
 				(length 2.54)
 				(name
 					"p21"
@@ -1478,7 +1478,7 @@
 			(pin
 				passive
 				line
-				(at -10.16 -25.4 0)
+				(at -10.16 -26.67 0)
 				(length 2.54)
 				(name
 					"p22"
@@ -1500,7 +1500,7 @@
 			(pin
 				power_in
 				line
-				(at -2.54 33.02 270)
+				(at -2.54 36.83 270)
 				(length 2.54)
 				(name
 					"mp"
@@ -2217,7 +2217,7 @@
 		)
 		(embedded_fonts no)
 	)
-	(symbol "Connector_Generic:Conn_01x20"
+	(symbol "Connector_Generic:Conn_01x03"
 		(pin_names
 			(offset 1.016)
 			(hide yes)
@@ -2228,7 +2228,7 @@
 		(in_pos_files yes)
 		(duplicate_pin_numbers_are_jumpers no)
 		(property "Reference" "J"
-			(at 0 25.4 0)
+			(at 0 5.08 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -2237,8 +2237,8 @@
 				)
 			)
 		)
-		(property "Value" "Conn_01x20"
-			(at 0 -27.94 0)
+		(property "Value" "Conn_01x03"
+			(at 0 -5.08 0)
 			(show_name no)
 			(do_not_autoplace no)
 			(effects
@@ -2269,7 +2269,7 @@
 				)
 			)
 		)
-		(property "Description" "Generic connector, single row, 01x20, script generated (kicad-library-utils/schlib/autogen/connector/)"
+		(property "Description" "Generic connector, single row, 01x03, script generated (kicad-library-utils/schlib/autogen/connector/)"
 			(at 0 0 0)
 			(show_name no)
 			(do_not_autoplace no)
@@ -2302,10 +2302,197 @@
 				)
 			)
 		)
-		(symbol "Conn_01x20_1_1"
+		(symbol "Conn_01x03_1_1"
+			(rectangle
+				(start -1.27 3.81)
+				(end 1.27 -3.81)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type background)
+				)
+			)
+			(rectangle
+				(start -1.27 2.667)
+				(end 0 2.413)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(rectangle
+				(start -1.27 0.127)
+				(end 0 -0.127)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(rectangle
+				(start -1.27 -2.413)
+				(end 0 -2.667)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(pin passive line
+				(at -5.08 2.54 0)
+				(length 3.81)
+				(name "Pin_1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -5.08 0 0)
+				(length 3.81)
+				(name "Pin_2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -5.08 -2.54 0)
+				(length 3.81)
+				(name "Pin_3"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "3"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+		(embedded_fonts no)
+	)
+	(symbol "Connector_Generic:Conn_02x20_Odd_Even"
+		(pin_names
+			(offset 1.016)
+			(hide yes)
+		)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "J"
+			(at 1.27 25.4 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" "Conn_02x20_Odd_Even"
+			(at 1.27 -27.94 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Footprint" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" "Generic connector, double row, 02x20, odd/even pin numbering scheme (row 1 odd numbers, row 2 even numbers), script generated (kicad-library-utils/schlib/autogen/connector/)"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_keywords" "connector"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "ki_fp_filters" "Connector*:*_2x??_*"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "Conn_02x20_Odd_Even_1_1"
 			(rectangle
 				(start -1.27 24.13)
-				(end 1.27 -26.67)
+				(end 3.81 -26.67)
 				(stroke
 					(width 0.254)
 					(type default)
@@ -2534,6 +2721,226 @@
 					(type none)
 				)
 			)
+			(rectangle
+				(start 3.81 22.987)
+				(end 2.54 22.733)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(rectangle
+				(start 3.81 20.447)
+				(end 2.54 20.193)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(rectangle
+				(start 3.81 17.907)
+				(end 2.54 17.653)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(rectangle
+				(start 3.81 15.367)
+				(end 2.54 15.113)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(rectangle
+				(start 3.81 12.827)
+				(end 2.54 12.573)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(rectangle
+				(start 3.81 10.287)
+				(end 2.54 10.033)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(rectangle
+				(start 3.81 7.747)
+				(end 2.54 7.493)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(rectangle
+				(start 3.81 5.207)
+				(end 2.54 4.953)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(rectangle
+				(start 3.81 2.667)
+				(end 2.54 2.413)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(rectangle
+				(start 3.81 0.127)
+				(end 2.54 -0.127)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(rectangle
+				(start 3.81 -2.413)
+				(end 2.54 -2.667)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(rectangle
+				(start 3.81 -4.953)
+				(end 2.54 -5.207)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(rectangle
+				(start 3.81 -7.493)
+				(end 2.54 -7.747)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(rectangle
+				(start 3.81 -10.033)
+				(end 2.54 -10.287)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(rectangle
+				(start 3.81 -12.573)
+				(end 2.54 -12.827)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(rectangle
+				(start 3.81 -15.113)
+				(end 2.54 -15.367)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(rectangle
+				(start 3.81 -17.653)
+				(end 2.54 -17.907)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(rectangle
+				(start 3.81 -20.193)
+				(end 2.54 -20.447)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(rectangle
+				(start 3.81 -22.733)
+				(end 2.54 -22.987)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(rectangle
+				(start 3.81 -25.273)
+				(end 2.54 -25.527)
+				(stroke
+					(width 0.1524)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
 			(pin passive line
 				(at -5.08 22.86 0)
 				(length 3.81)
@@ -2553,7 +2960,7 @@
 				)
 			)
 			(pin passive line
-				(at -5.08 20.32 0)
+				(at 7.62 22.86 180)
 				(length 3.81)
 				(name "Pin_2"
 					(effects
@@ -2571,7 +2978,7 @@
 				)
 			)
 			(pin passive line
-				(at -5.08 17.78 0)
+				(at -5.08 20.32 0)
 				(length 3.81)
 				(name "Pin_3"
 					(effects
@@ -2589,7 +2996,7 @@
 				)
 			)
 			(pin passive line
-				(at -5.08 15.24 0)
+				(at 7.62 20.32 180)
 				(length 3.81)
 				(name "Pin_4"
 					(effects
@@ -2607,7 +3014,7 @@
 				)
 			)
 			(pin passive line
-				(at -5.08 12.7 0)
+				(at -5.08 17.78 0)
 				(length 3.81)
 				(name "Pin_5"
 					(effects
@@ -2625,7 +3032,7 @@
 				)
 			)
 			(pin passive line
-				(at -5.08 10.16 0)
+				(at 7.62 17.78 180)
 				(length 3.81)
 				(name "Pin_6"
 					(effects
@@ -2643,7 +3050,7 @@
 				)
 			)
 			(pin passive line
-				(at -5.08 7.62 0)
+				(at -5.08 15.24 0)
 				(length 3.81)
 				(name "Pin_7"
 					(effects
@@ -2661,7 +3068,7 @@
 				)
 			)
 			(pin passive line
-				(at -5.08 5.08 0)
+				(at 7.62 15.24 180)
 				(length 3.81)
 				(name "Pin_8"
 					(effects
@@ -2679,7 +3086,7 @@
 				)
 			)
 			(pin passive line
-				(at -5.08 2.54 0)
+				(at -5.08 12.7 0)
 				(length 3.81)
 				(name "Pin_9"
 					(effects
@@ -2697,7 +3104,7 @@
 				)
 			)
 			(pin passive line
-				(at -5.08 0 0)
+				(at 7.62 12.7 180)
 				(length 3.81)
 				(name "Pin_10"
 					(effects
@@ -2715,7 +3122,7 @@
 				)
 			)
 			(pin passive line
-				(at -5.08 -2.54 0)
+				(at -5.08 10.16 0)
 				(length 3.81)
 				(name "Pin_11"
 					(effects
@@ -2733,7 +3140,7 @@
 				)
 			)
 			(pin passive line
-				(at -5.08 -5.08 0)
+				(at 7.62 10.16 180)
 				(length 3.81)
 				(name "Pin_12"
 					(effects
@@ -2751,7 +3158,7 @@
 				)
 			)
 			(pin passive line
-				(at -5.08 -7.62 0)
+				(at -5.08 7.62 0)
 				(length 3.81)
 				(name "Pin_13"
 					(effects
@@ -2769,7 +3176,7 @@
 				)
 			)
 			(pin passive line
-				(at -5.08 -10.16 0)
+				(at 7.62 7.62 180)
 				(length 3.81)
 				(name "Pin_14"
 					(effects
@@ -2787,7 +3194,7 @@
 				)
 			)
 			(pin passive line
-				(at -5.08 -12.7 0)
+				(at -5.08 5.08 0)
 				(length 3.81)
 				(name "Pin_15"
 					(effects
@@ -2805,7 +3212,7 @@
 				)
 			)
 			(pin passive line
-				(at -5.08 -15.24 0)
+				(at 7.62 5.08 180)
 				(length 3.81)
 				(name "Pin_16"
 					(effects
@@ -2823,7 +3230,7 @@
 				)
 			)
 			(pin passive line
-				(at -5.08 -17.78 0)
+				(at -5.08 2.54 0)
 				(length 3.81)
 				(name "Pin_17"
 					(effects
@@ -2841,7 +3248,7 @@
 				)
 			)
 			(pin passive line
-				(at -5.08 -20.32 0)
+				(at 7.62 2.54 180)
 				(length 3.81)
 				(name "Pin_18"
 					(effects
@@ -2859,7 +3266,7 @@
 				)
 			)
 			(pin passive line
-				(at -5.08 -22.86 0)
+				(at -5.08 0 0)
 				(length 3.81)
 				(name "Pin_19"
 					(effects
@@ -2877,7 +3284,7 @@
 				)
 			)
 			(pin passive line
-				(at -5.08 -25.4 0)
+				(at 7.62 0 180)
 				(length 3.81)
 				(name "Pin_20"
 					(effects
@@ -2894,186 +3301,359 @@
 					)
 				)
 			)
-		)
-		(embedded_fonts no)
-	)
-	(symbol "Connector_Generic:Conn_01x03"
-		(pin_names
-			(offset 1.016)
-			(hide yes)
-		)
-		(exclude_from_sim no)
-		(in_bom yes)
-		(on_board yes)
-		(in_pos_files yes)
-		(duplicate_pin_numbers_are_jumpers no)
-		(property "Reference" "J"
-			(at 0 5.08 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Value" "Conn_01x03"
-			(at 0 -5.08 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Footprint" ""
-			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" ""
-			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "Generic connector, single row, 01x03, script generated (kicad-library-utils/schlib/autogen/connector/)"
-			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "ki_keywords" "connector"
-			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "ki_fp_filters" "Connector*:*_1x??_*"
-			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(symbol "Conn_01x03_1_1"
-			(rectangle
-				(start -1.27 3.81)
-				(end 1.27 -3.81)
-				(stroke
-					(width 0.254)
-					(type default)
-				)
-				(fill
-					(type background)
-				)
-			)
-			(rectangle
-				(start -1.27 2.667)
-				(end 0 2.413)
-				(stroke
-					(width 0.1524)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-			(rectangle
-				(start -1.27 0.127)
-				(end 0 -0.127)
-				(stroke
-					(width 0.1524)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-			(rectangle
-				(start -1.27 -2.413)
-				(end 0 -2.667)
-				(stroke
-					(width 0.1524)
-					(type default)
-				)
-				(fill
-					(type none)
-				)
-			)
-			(pin passive line
-				(at -5.08 2.54 0)
-				(length 3.81)
-				(name "Pin_1"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-				(number "1"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-			)
-			(pin passive line
-				(at -5.08 0 0)
-				(length 3.81)
-				(name "Pin_2"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-				(number "2"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-			)
 			(pin passive line
 				(at -5.08 -2.54 0)
 				(length 3.81)
-				(name "Pin_3"
+				(name "Pin_21"
 					(effects
 						(font
 							(size 1.27 1.27)
 						)
 					)
 				)
-				(number "3"
+				(number "21"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 7.62 -2.54 180)
+				(length 3.81)
+				(name "Pin_22"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "22"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -5.08 -5.08 0)
+				(length 3.81)
+				(name "Pin_23"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "23"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 7.62 -5.08 180)
+				(length 3.81)
+				(name "Pin_24"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "24"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -5.08 -7.62 0)
+				(length 3.81)
+				(name "Pin_25"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "25"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 7.62 -7.62 180)
+				(length 3.81)
+				(name "Pin_26"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "26"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -5.08 -10.16 0)
+				(length 3.81)
+				(name "Pin_27"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "27"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 7.62 -10.16 180)
+				(length 3.81)
+				(name "Pin_28"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "28"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -5.08 -12.7 0)
+				(length 3.81)
+				(name "Pin_29"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "29"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 7.62 -12.7 180)
+				(length 3.81)
+				(name "Pin_30"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "30"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -5.08 -15.24 0)
+				(length 3.81)
+				(name "Pin_31"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "31"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 7.62 -15.24 180)
+				(length 3.81)
+				(name "Pin_32"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "32"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -5.08 -17.78 0)
+				(length 3.81)
+				(name "Pin_33"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "33"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 7.62 -17.78 180)
+				(length 3.81)
+				(name "Pin_34"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "34"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -5.08 -20.32 0)
+				(length 3.81)
+				(name "Pin_35"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "35"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 7.62 -20.32 180)
+				(length 3.81)
+				(name "Pin_36"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "36"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -5.08 -22.86 0)
+				(length 3.81)
+				(name "Pin_37"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "37"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 7.62 -22.86 180)
+				(length 3.81)
+				(name "Pin_38"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "38"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at -5.08 -25.4 0)
+				(length 3.81)
+				(name "Pin_39"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "39"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin passive line
+				(at 7.62 -25.4 180)
+				(length 3.81)
+				(name "Pin_40"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number "40"
 					(effects
 						(font
 							(size 1.27 1.27)
@@ -3097,7 +3677,7 @@
 		(property
 			"Reference"
 			"J"
-			(at 0 116.84 0)
+			(at 0 119.38 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3107,7 +3687,7 @@
 		(property
 			"Value"
 			"hirose_df40c_100ds_0v4_51"
-			(at 0 119.38 0)
+			(at 0 121.92 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -3139,8 +3719,8 @@
 		(symbol
 			"hirose_df40c_100ds_0v4_51_0_1"
 			(rectangle
-				(start -13.97 -114.3)
-				(end 13.97 114.3)
+				(start -15.24 -116.84)
+				(end 15.24 116.84)
 				(stroke
 					(width 0.254)
 					(type default)
@@ -3155,7 +3735,7 @@
 			(pin
 				passive
 				line
-				(at -16.51 111.76 0)
+				(at -17.78 106.68 0)
 				(length 2.54)
 				(name
 					"p1"
@@ -3177,7 +3757,7 @@
 			(pin
 				passive
 				line
-				(at -16.51 109.22 0)
+				(at -17.78 104.14 0)
 				(length 2.54)
 				(name
 					"p2"
@@ -3199,7 +3779,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 106.68 0)
+				(at -17.78 101.6 0)
 				(length 2.54)
 				(name
 					"p3"
@@ -3221,7 +3801,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 104.14 0)
+				(at -17.78 99.06 0)
 				(length 2.54)
 				(name
 					"p4"
@@ -3243,7 +3823,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 101.6 0)
+				(at -17.78 96.52 0)
 				(length 2.54)
 				(name
 					"p5"
@@ -3265,7 +3845,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 99.06 0)
+				(at -17.78 93.98 0)
 				(length 2.54)
 				(name
 					"p6"
@@ -3287,7 +3867,7 @@
 			(pin
 				passive
 				line
-				(at -16.51 96.52 0)
+				(at -17.78 91.44 0)
 				(length 2.54)
 				(name
 					"p7"
@@ -3309,7 +3889,7 @@
 			(pin
 				passive
 				line
-				(at -16.51 93.98 0)
+				(at -17.78 88.9 0)
 				(length 2.54)
 				(name
 					"p8"
@@ -3331,7 +3911,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 91.44 0)
+				(at -17.78 86.36 0)
 				(length 2.54)
 				(name
 					"p9"
@@ -3353,7 +3933,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 88.9 0)
+				(at -17.78 83.82 0)
 				(length 2.54)
 				(name
 					"p10"
@@ -3375,7 +3955,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 86.36 0)
+				(at -17.78 81.28 0)
 				(length 2.54)
 				(name
 					"p11"
@@ -3397,7 +3977,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 83.82 0)
+				(at -17.78 78.74 0)
 				(length 2.54)
 				(name
 					"p12"
@@ -3419,7 +3999,7 @@
 			(pin
 				passive
 				line
-				(at -16.51 81.28 0)
+				(at -17.78 76.2 0)
 				(length 2.54)
 				(name
 					"p13"
@@ -3441,7 +4021,7 @@
 			(pin
 				passive
 				line
-				(at -16.51 78.74 0)
+				(at -17.78 73.66 0)
 				(length 2.54)
 				(name
 					"p14"
@@ -3463,7 +4043,7 @@
 			(pin
 				open_collector
 				line
-				(at -16.51 76.2 0)
+				(at -17.78 71.12 0)
 				(length 2.54)
 				(name
 					"p15"
@@ -3485,7 +4065,7 @@
 			(pin
 				input
 				line
-				(at -16.51 73.66 0)
+				(at -17.78 68.58 0)
 				(length 2.54)
 				(name
 					"p16"
@@ -3507,7 +4087,7 @@
 			(pin
 				open_collector
 				line
-				(at -16.51 71.12 0)
+				(at -17.78 66.04 0)
 				(length 2.54)
 				(name
 					"p17"
@@ -3529,7 +4109,7 @@
 			(pin
 				output
 				line
-				(at 16.51 111.76 180)
+				(at 17.78 106.68 180)
 				(length 2.54)
 				(name
 					"p18"
@@ -3551,7 +4131,7 @@
 			(pin
 				open_collector
 				line
-				(at -16.51 68.58 0)
+				(at -17.78 63.5 0)
 				(length 2.54)
 				(name
 					"p19"
@@ -3573,7 +4153,7 @@
 			(pin
 				input
 				line
-				(at -16.51 66.04 0)
+				(at -17.78 60.96 0)
 				(length 2.54)
 				(name
 					"p20"
@@ -3595,7 +4175,7 @@
 			(pin
 				open_collector
 				line
-				(at -16.51 63.5 0)
+				(at -17.78 58.42 0)
 				(length 2.54)
 				(name
 					"p21"
@@ -3617,7 +4197,7 @@
 			(pin
 				passive
 				line
-				(at -16.51 60.96 0)
+				(at -17.78 55.88 0)
 				(length 2.54)
 				(name
 					"p22"
@@ -3639,7 +4219,7 @@
 			(pin
 				passive
 				line
-				(at -16.51 58.42 0)
+				(at -17.78 53.34 0)
 				(length 2.54)
 				(name
 					"p23"
@@ -3661,7 +4241,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 55.88 0)
+				(at -17.78 50.8 0)
 				(length 2.54)
 				(name
 					"p24"
@@ -3683,7 +4263,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 53.34 0)
+				(at -17.78 48.26 0)
 				(length 2.54)
 				(name
 					"p25"
@@ -3705,7 +4285,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 50.8 0)
+				(at -17.78 45.72 0)
 				(length 2.54)
 				(name
 					"p26"
@@ -3727,7 +4307,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 48.26 0)
+				(at -17.78 43.18 0)
 				(length 2.54)
 				(name
 					"p27"
@@ -3749,7 +4329,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 45.72 0)
+				(at -17.78 40.64 0)
 				(length 2.54)
 				(name
 					"p28"
@@ -3771,7 +4351,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 43.18 0)
+				(at -17.78 38.1 0)
 				(length 2.54)
 				(name
 					"p29"
@@ -3793,7 +4373,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 40.64 0)
+				(at -17.78 35.56 0)
 				(length 2.54)
 				(name
 					"p30"
@@ -3815,7 +4395,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 38.1 0)
+				(at -17.78 33.02 0)
 				(length 2.54)
 				(name
 					"p31"
@@ -3837,7 +4417,7 @@
 			(pin
 				passive
 				line
-				(at -16.51 35.56 0)
+				(at -17.78 30.48 0)
 				(length 2.54)
 				(name
 					"p32"
@@ -3859,7 +4439,7 @@
 			(pin
 				passive
 				line
-				(at -16.51 33.02 0)
+				(at -17.78 27.94 0)
 				(length 2.54)
 				(name
 					"p33"
@@ -3881,7 +4461,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 30.48 0)
+				(at -17.78 25.4 0)
 				(length 2.54)
 				(name
 					"p34"
@@ -3903,7 +4483,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 27.94 0)
+				(at -17.78 22.86 0)
 				(length 2.54)
 				(name
 					"p35"
@@ -3925,7 +4505,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 25.4 0)
+				(at -17.78 20.32 0)
 				(length 2.54)
 				(name
 					"p36"
@@ -3947,7 +4527,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 22.86 0)
+				(at -17.78 17.78 0)
 				(length 2.54)
 				(name
 					"p37"
@@ -3969,7 +4549,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 20.32 0)
+				(at -17.78 15.24 0)
 				(length 2.54)
 				(name
 					"p38"
@@ -3991,7 +4571,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 17.78 0)
+				(at -17.78 12.7 0)
 				(length 2.54)
 				(name
 					"p39"
@@ -4013,7 +4593,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 15.24 0)
+				(at -17.78 10.16 0)
 				(length 2.54)
 				(name
 					"p40"
@@ -4035,7 +4615,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 12.7 0)
+				(at -17.78 7.62 0)
 				(length 2.54)
 				(name
 					"p41"
@@ -4057,7 +4637,7 @@
 			(pin
 				passive
 				line
-				(at -16.51 10.16 0)
+				(at -17.78 5.08 0)
 				(length 2.54)
 				(name
 					"p42"
@@ -4079,7 +4659,7 @@
 			(pin
 				passive
 				line
-				(at -16.51 7.62 0)
+				(at -17.78 2.54 0)
 				(length 2.54)
 				(name
 					"p43"
@@ -4101,7 +4681,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 5.08 0)
+				(at -17.78 -0 0)
 				(length 2.54)
 				(name
 					"p44"
@@ -4123,7 +4703,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 2.54 0)
+				(at -17.78 -2.54 0)
 				(length 2.54)
 				(name
 					"p45"
@@ -4145,7 +4725,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 0 0)
+				(at -17.78 -5.08 0)
 				(length 2.54)
 				(name
 					"p46"
@@ -4167,7 +4747,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 -2.54 0)
+				(at -17.78 -7.62 0)
 				(length 2.54)
 				(name
 					"p47"
@@ -4189,7 +4769,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 -5.08 0)
+				(at -17.78 -10.16 0)
 				(length 2.54)
 				(name
 					"p48"
@@ -4211,7 +4791,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 -7.62 0)
+				(at -17.78 -12.7 0)
 				(length 2.54)
 				(name
 					"p49"
@@ -4233,7 +4813,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 -10.16 0)
+				(at -17.78 -15.24 0)
 				(length 2.54)
 				(name
 					"p50"
@@ -4255,7 +4835,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 -12.7 0)
+				(at -17.78 -17.78 0)
 				(length 2.54)
 				(name
 					"p51"
@@ -4277,7 +4857,7 @@
 			(pin
 				passive
 				line
-				(at -16.51 -15.24 0)
+				(at -17.78 -20.32 0)
 				(length 2.54)
 				(name
 					"p52"
@@ -4299,7 +4879,7 @@
 			(pin
 				passive
 				line
-				(at -16.51 -17.78 0)
+				(at -17.78 -22.86 0)
 				(length 2.54)
 				(name
 					"p53"
@@ -4321,7 +4901,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 -20.32 0)
+				(at -17.78 -25.4 0)
 				(length 2.54)
 				(name
 					"p54"
@@ -4343,7 +4923,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 -22.86 0)
+				(at -17.78 -27.94 0)
 				(length 2.54)
 				(name
 					"p55"
@@ -4365,7 +4945,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 -25.4 0)
+				(at -17.78 -30.48 0)
 				(length 2.54)
 				(name
 					"p56"
@@ -4387,7 +4967,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 -27.94 0)
+				(at -17.78 -33.02 0)
 				(length 2.54)
 				(name
 					"p57"
@@ -4409,7 +4989,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 -30.48 0)
+				(at -17.78 -35.56 0)
 				(length 2.54)
 				(name
 					"p58"
@@ -4431,7 +5011,7 @@
 			(pin
 				passive
 				line
-				(at -16.51 -33.02 0)
+				(at -17.78 -38.1 0)
 				(length 2.54)
 				(name
 					"p59"
@@ -4453,7 +5033,7 @@
 			(pin
 				passive
 				line
-				(at -16.51 -35.56 0)
+				(at -17.78 -40.64 0)
 				(length 2.54)
 				(name
 					"p60"
@@ -4475,7 +5055,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 -38.1 0)
+				(at -17.78 -43.18 0)
 				(length 2.54)
 				(name
 					"p61"
@@ -4497,7 +5077,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 -40.64 0)
+				(at -17.78 -45.72 0)
 				(length 2.54)
 				(name
 					"p62"
@@ -4519,7 +5099,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 -43.18 0)
+				(at -17.78 -48.26 0)
 				(length 2.54)
 				(name
 					"p63"
@@ -4541,7 +5121,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 -45.72 0)
+				(at -17.78 -50.8 0)
 				(length 2.54)
 				(name
 					"p64"
@@ -4563,7 +5143,7 @@
 			(pin
 				passive
 				line
-				(at -16.51 -48.26 0)
+				(at -17.78 -53.34 0)
 				(length 2.54)
 				(name
 					"p65"
@@ -4585,7 +5165,7 @@
 			(pin
 				passive
 				line
-				(at -16.51 -50.8 0)
+				(at -17.78 -55.88 0)
 				(length 2.54)
 				(name
 					"p66"
@@ -4607,7 +5187,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 -53.34 0)
+				(at -17.78 -58.42 0)
 				(length 2.54)
 				(name
 					"p67"
@@ -4629,7 +5209,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 -55.88 0)
+				(at -17.78 -60.96 0)
 				(length 2.54)
 				(name
 					"p68"
@@ -4651,7 +5231,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 -58.42 0)
+				(at -17.78 -63.5 0)
 				(length 2.54)
 				(name
 					"p69"
@@ -4673,7 +5253,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 -60.96 0)
+				(at -17.78 -66.04 0)
 				(length 2.54)
 				(name
 					"p70"
@@ -4695,7 +5275,7 @@
 			(pin
 				passive
 				line
-				(at -16.51 -63.5 0)
+				(at -17.78 -68.58 0)
 				(length 2.54)
 				(name
 					"p71"
@@ -4717,7 +5297,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 -66.04 0)
+				(at -17.78 -71.12 0)
 				(length 2.54)
 				(name
 					"p72"
@@ -4739,7 +5319,7 @@
 			(pin
 				input
 				line
-				(at -16.51 -68.58 0)
+				(at -17.78 -73.66 0)
 				(length 2.54)
 				(name
 					"p73"
@@ -4761,7 +5341,7 @@
 			(pin
 				passive
 				line
-				(at -16.51 -71.12 0)
+				(at -17.78 -76.2 0)
 				(length 2.54)
 				(name
 					"p74"
@@ -4783,7 +5363,7 @@
 			(pin
 				output
 				line
-				(at 16.51 109.22 180)
+				(at 17.78 104.14 180)
 				(length 2.54)
 				(name
 					"p75"
@@ -4805,7 +5385,7 @@
 			(pin
 				passive
 				line
-				(at -16.51 -73.66 0)
+				(at -17.78 -78.74 0)
 				(length 2.54)
 				(name
 					"p76"
@@ -4827,7 +5407,7 @@
 			(pin
 				power_in
 				line
-				(at -8.89 116.84 270)
+				(at -10.16 119.38 270)
 				(length 2.54)
 				(name
 					"p77"
@@ -4849,7 +5429,7 @@
 			(pin
 				input
 				line
-				(at -16.51 -76.2 0)
+				(at -17.78 -81.28 0)
 				(length 2.54)
 				(name
 					"p78"
@@ -4871,7 +5451,7 @@
 			(pin
 				power_in
 				line
-				(at -6.35 116.84 270)
+				(at -7.62 119.38 270)
 				(length 2.54)
 				(name
 					"p79"
@@ -4893,7 +5473,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 -78.74 0)
+				(at -17.78 -83.82 0)
 				(length 2.54)
 				(name
 					"p80"
@@ -4915,7 +5495,7 @@
 			(pin
 				power_in
 				line
-				(at -3.81 116.84 270)
+				(at -5.08 119.38 270)
 				(length 2.54)
 				(name
 					"p81"
@@ -4937,7 +5517,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 -81.28 0)
+				(at -17.78 -86.36 0)
 				(length 2.54)
 				(name
 					"p82"
@@ -4959,7 +5539,7 @@
 			(pin
 				power_in
 				line
-				(at -1.27 116.84 270)
+				(at -2.54 119.38 270)
 				(length 2.54)
 				(name
 					"p83"
@@ -4981,7 +5561,7 @@
 			(pin
 				power_out
 				line
-				(at 1.27 116.84 270)
+				(at 0 119.38 270)
 				(length 2.54)
 				(name
 					"p84"
@@ -5003,7 +5583,7 @@
 			(pin
 				power_in
 				line
-				(at 3.81 116.84 270)
+				(at 2.54 119.38 270)
 				(length 2.54)
 				(name
 					"p85"
@@ -5025,7 +5605,7 @@
 			(pin
 				passive
 				line
-				(at -16.51 -83.82 0)
+				(at -17.78 -88.9 0)
 				(length 2.54)
 				(name
 					"p86"
@@ -5047,7 +5627,7 @@
 			(pin
 				power_in
 				line
-				(at 6.35 116.84 270)
+				(at 5.08 119.38 270)
 				(length 2.54)
 				(name
 					"p87"
@@ -5067,9 +5647,9 @@
 				)
 			)
 			(pin
-				passive
+				power_out
 				line
-				(at -16.51 -86.36 0)
+				(at 7.62 119.38 270)
 				(length 2.54)
 				(name
 					"p88"
@@ -5091,7 +5671,7 @@
 			(pin
 				input
 				line
-				(at -16.51 -88.9 0)
+				(at -17.78 -91.44 0)
 				(length 2.54)
 				(name
 					"p89"
@@ -5113,7 +5693,7 @@
 			(pin
 				passive
 				line
-				(at -16.51 -91.44 0)
+				(at -17.78 -93.98 0)
 				(length 2.54)
 				(name
 					"p90"
@@ -5135,7 +5715,7 @@
 			(pin
 				input
 				line
-				(at -16.51 -93.98 0)
+				(at -17.78 -96.52 0)
 				(length 2.54)
 				(name
 					"p91"
@@ -5157,7 +5737,7 @@
 			(pin
 				bidirectional
 				line
-				(at -16.51 -96.52 0)
+				(at -17.78 -99.06 0)
 				(length 2.54)
 				(name
 					"p92"
@@ -5179,7 +5759,7 @@
 			(pin
 				input
 				line
-				(at -16.51 -99.06 0)
+				(at -17.78 -101.6 0)
 				(length 2.54)
 				(name
 					"p93"
@@ -5201,7 +5781,7 @@
 			(pin
 				input
 				line
-				(at -16.51 -101.6 0)
+				(at -17.78 -104.14 0)
 				(length 2.54)
 				(name
 					"p94"
@@ -5223,7 +5803,7 @@
 			(pin
 				output
 				line
-				(at 16.51 106.68 180)
+				(at 17.78 101.6 180)
 				(length 2.54)
 				(name
 					"p95"
@@ -5245,7 +5825,7 @@
 			(pin
 				input
 				line
-				(at -16.51 -104.14 0)
+				(at -17.78 -106.68 0)
 				(length 2.54)
 				(name
 					"p96"
@@ -5267,7 +5847,7 @@
 			(pin
 				output
 				line
-				(at 16.51 104.14 180)
+				(at 17.78 99.06 180)
 				(length 2.54)
 				(name
 					"p97"
@@ -5289,7 +5869,7 @@
 			(pin
 				passive
 				line
-				(at -16.51 -106.68 0)
+				(at -17.78 -109.22 0)
 				(length 2.54)
 				(name
 					"p98"
@@ -5311,7 +5891,7 @@
 			(pin
 				input
 				line
-				(at -16.51 -109.22 0)
+				(at -17.78 -111.76 0)
 				(length 2.54)
 				(name
 					"p99"
@@ -5333,7 +5913,7 @@
 			(pin
 				output
 				line
-				(at 16.51 101.6 180)
+				(at 17.78 96.52 180)
 				(length 2.54)
 				(name
 					"p100"
@@ -8279,7 +8859,7 @@
 		(property
 			"Reference"
 			"U"
-			(at 0 12.7 0)
+			(at 0 20.32 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8289,7 +8869,7 @@
 		(property
 			"Value"
 			"lmr38010"
-			(at 0 15.24 0)
+			(at 0 22.86 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -8321,8 +8901,8 @@
 		(symbol
 			"lmr38010_0_1"
 			(rectangle
-				(start -7.62 -10.16)
-				(end 7.62 10.16)
+				(start -7.62 -17.78)
+				(end 7.62 17.78)
 				(stroke
 					(width 0.254)
 					(type default)
@@ -8337,7 +8917,7 @@
 			(pin
 				power_in
 				line
-				(at -2.54 -12.7 90)
+				(at -2.54 -20.32 90)
 				(length 2.54)
 				(name
 					"gnd"
@@ -8381,7 +8961,7 @@
 			(pin
 				power_in
 				line
-				(at -2.54 12.7 270)
+				(at -2.54 20.32 270)
 				(length 2.54)
 				(name
 					"vin"
@@ -8513,7 +9093,7 @@
 			(pin
 				power_in
 				line
-				(at 0 12.7 270)
+				(at 0 20.32 270)
 				(length 2.54)
 				(name
 					"pad"
@@ -9313,89 +9893,261 @@
 		)
 		(embedded_fonts no)
 	)
-	(symbol
-		"Transistor_FET:Si2301CDS"
+	(symbol "Transistor_FET:Q_PMOS_GSD"
 		(pin_names
-			(offset 0.508)
-		)
-		(pin_numbers
+			(offset 0)
 			(hide yes)
 		)
+		(exclude_from_sim no)
 		(in_bom yes)
 		(on_board yes)
-		(property
-			"Reference"
-			"U"
-			(at 0 8.89 0)
+		(in_pos_files yes)
+		(duplicate_pin_numbers_are_jumpers no)
+		(property "Reference" "Q"
+			(at 5.08 1.905 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "Q_PMOS_GSD"
+			(at 5.08 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" ""
+			(at 5.08 2.54 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
 			)
 		)
-		(property
-			"Value"
-			"p_mosfet_dmp3098l"
-			(at 0 11.43 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property
-			"Footprint"
-			"Package_TO_SOT_SMD:SOT-23"
+		(property "Datasheet" ""
 			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
-				(hide yes)
 			)
 		)
-		(property
-			"Datasheet"
-			"https://www.diodes.com/datasheet/download/DMP3098L.pdf"
+		(property "Description" "P-MOSFET transistor, gate/source/drain"
 			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
-				(hide yes)
 			)
 		)
-		(symbol
-			"Si2301CDS_0_1"
-			(rectangle
-				(start -7.62 -6.35)
-				(end 7.62 6.35)
+		(property "ki_keywords" "transistor PMOS P-MOS P-MOSFET"
+			(at 0 0 0)
+			(show_name no)
+			(do_not_autoplace no)
+			(hide yes)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(symbol "Q_PMOS_GSD_0_1"
+			(polyline
+				(pts
+					(xy 0.254 1.905) (xy 0.254 -1.905)
+				)
 				(stroke
 					(width 0.254)
 					(type default)
 				)
 				(fill
-					(type background)
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 0.254 0) (xy -2.54 0)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 0.762 2.286) (xy 0.762 1.27)
+				)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 0.762 1.778) (xy 3.302 1.778) (xy 3.302 -1.778) (xy 0.762 -1.778)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 0.762 0.508) (xy 0.762 -0.508)
+				)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 0.762 -1.27) (xy 0.762 -2.286)
+				)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(circle
+				(center 1.651 0)
+				(radius 2.794)
+				(stroke
+					(width 0.254)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 2.286 0) (xy 1.27 0.381) (xy 1.27 -0.381) (xy 2.286 0)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type outline)
+				)
+			)
+			(polyline
+				(pts
+					(xy 2.54 2.54) (xy 2.54 1.778)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(circle
+				(center 2.54 1.778)
+				(radius 0.254)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type outline)
+				)
+			)
+			(circle
+				(center 2.54 -1.778)
+				(radius 0.254)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type outline)
+				)
+			)
+			(polyline
+				(pts
+					(xy 2.54 -2.54) (xy 2.54 0) (xy 0.762 0)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 2.921 -0.381) (xy 3.683 -0.381)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+			(polyline
+				(pts
+					(xy 3.302 -0.381) (xy 2.921 0.254) (xy 3.683 0.254) (xy 3.302 -0.381)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
 				)
 			)
 		)
-		(symbol
-			"Si2301CDS_1_1"
-			(pin
-				input
-				line
-				(at -10.16 3.81 0)
+		(symbol "Q_PMOS_GSD_1_1"
+			(pin input line
+				(at -5.08 0 0)
 				(length 2.54)
-				(name
-					"g"
+				(name "G"
 					(effects
 						(font
 							(size 1.27 1.27)
 						)
 					)
 				)
-				(number
-					"1"
+				(number "1"
 					(effects
 						(font
 							(size 1.27 1.27)
@@ -9403,21 +10155,17 @@
 					)
 				)
 			)
-			(pin
-				passive
-				line
-				(at -10.16 1.27 0)
+			(pin passive line
+				(at 2.54 -5.08 90)
 				(length 2.54)
-				(name
-					"s"
+				(name "S"
 					(effects
 						(font
 							(size 1.27 1.27)
 						)
 					)
 				)
-				(number
-					"2"
+				(number "2"
 					(effects
 						(font
 							(size 1.27 1.27)
@@ -9425,21 +10173,17 @@
 					)
 				)
 			)
-			(pin
-				passive
-				line
-				(at -10.16 -1.27 0)
+			(pin passive line
+				(at 2.54 5.08 270)
 				(length 2.54)
-				(name
-					"d"
+				(name "D"
 					(effects
 						(font
 							(size 1.27 1.27)
 						)
 					)
 				)
-				(number
-					"3"
+				(number "3"
 					(effects
 						(font
 							(size 1.27 1.27)
@@ -9448,6 +10192,7 @@
 				)
 			)
 		)
+		(embedded_fonts no)
 	)
 	(symbol
 		"synth:pcf85063atl"
@@ -9462,7 +10207,7 @@
 		(property
 			"Reference"
 			"U"
-			(at 0 13.97 0)
+			(at 0 21.59 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -9472,7 +10217,7 @@
 		(property
 			"Value"
 			"pcf85063atl"
-			(at 0 16.51 0)
+			(at 0 24.13 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -9504,8 +10249,8 @@
 		(symbol
 			"pcf85063atl_0_1"
 			(rectangle
-				(start -7.62 -11.43)
-				(end 7.62 11.43)
+				(start -7.62 -19.05)
+				(end 7.62 19.05)
 				(stroke
 					(width 0.254)
 					(type default)
@@ -9608,7 +10353,7 @@
 			(pin
 				power_in
 				line
-				(at -2.54 -13.97 90)
+				(at -2.54 -21.59 90)
 				(length 2.54)
 				(name
 					"vss"
@@ -9718,7 +10463,7 @@
 			(pin
 				power_in
 				line
-				(at -2.54 13.97 270)
+				(at -2.54 21.59 270)
 				(length 2.54)
 				(name
 					"vdd"
@@ -13671,91 +14416,63 @@
 		)
 		(embedded_fonts no)
 	)
-	(symbol "Power_Management:TPS22917DBV"
-		(exclude_from_sim no)
+	(symbol
+		"synth:tps22918_sot23_6"
+		(pin_names
+			(offset 0.508)
+		)
+		(pin_numbers
+			(hide yes)
+		)
 		(in_bom yes)
 		(on_board yes)
-		(in_pos_files yes)
-		(duplicate_pin_numbers_are_jumpers no)
-		(property "Reference" "U"
-			(at -6.35 6.35 0)
-			(show_name no)
-			(do_not_autoplace no)
+		(property
+			"Reference"
+			"U"
+			(at 0 15.24 0)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
 			)
 		)
-		(property "Value" "TPS22917DBV"
-			(at 2.54 6.35 0)
-			(show_name no)
-			(do_not_autoplace no)
+		(property
+			"Value"
+			"tps22918_sot23_6"
+			(at 0 17.78 0)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
 			)
 		)
-		(property "Footprint" "Package_TO_SOT_SMD:SOT-23-6"
-			(at 0 12.7 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Datasheet" "http://www.ti.com/lit/ds/symlink/tps22917.pdf"
-			(at 1.27 -17.78 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(property "Description" "1V to 5.5V, 2A, 80mΩ Ultra-Low Leakage Load Switch, SOT23-6"
+		(property
+			"Footprint"
+			"Package_TO_SOT_SMD:SOT-23-6"
 			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
+				(hide yes)
 			)
 		)
-		(property "ki_keywords" "high-side power distribution switch"
+		(property
+			"Datasheet"
+			"https://www.ti.com/lit/ds/symlink/tps22918.pdf"
 			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
+				(hide yes)
 			)
 		)
-		(property "ki_fp_filters" "SOT?23*"
-			(at 0 0 0)
-			(show_name no)
-			(do_not_autoplace no)
-			(hide yes)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-		(symbol "TPS22917DBV_0_1"
+		(symbol
+			"tps22918_sot23_6_0_1"
 			(rectangle
-				(start -7.62 5.08)
-				(end 7.62 -5.08)
+				(start -7.62 -12.7)
+				(end 7.62 12.7)
 				(stroke
 					(width 0.254)
 					(type default)
@@ -13765,36 +14482,67 @@
 				)
 			)
 		)
-		(symbol "TPS22917DBV_1_1"
-			(pin power_in line
+		(symbol
+			"tps22918_sot23_6_1_1"
+			(pin
+				power_in
+				line
+				(at -2.54 15.24 270)
+				(length 2.54)
+				(name
+					"vin"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number
+					"1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin
+				power_in
+				line
+				(at -2.54 -15.24 90)
+				(length 2.54)
+				(name
+					"gnd"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number
+					"2"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin
+				input
+				line
 				(at -10.16 2.54 0)
 				(length 2.54)
-				(name "VIN"
+				(name
+					"on"
 					(effects
 						(font
 							(size 1.27 1.27)
 						)
 					)
 				)
-				(number "1"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-			)
-			(pin power_in line
-				(at 0 -7.62 90)
-				(length 2.54)
-				(name "GND"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-				(number "2"
+				(number
+					"3"
 					(effects
 						(font
 							(size 1.27 1.27)
@@ -13802,71 +14550,65 @@
 					)
 				)
 			)
-			(pin input line
-				(at -10.16 -2.54 0)
-				(length 2.54)
-				(name "ON"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-				(number "3"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-			)
-			(pin output line
-				(at -10.16 0 0)
-				(length 2.54)
-				(name "CT"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-				(number "4"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-			)
-			(pin open_collector line
-				(at 10.16 -2.54 180)
-				(length 2.54)
-				(name "QOD"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-				(number "5"
-					(effects
-						(font
-							(size 1.27 1.27)
-						)
-					)
-				)
-			)
-			(pin power_out line
+			(pin
+				output
+				line
 				(at 10.16 2.54 180)
 				(length 2.54)
-				(name "VOUT"
+				(name
+					"ct"
 					(effects
 						(font
 							(size 1.27 1.27)
 						)
 					)
 				)
-				(number "6"
+				(number
+					"4"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin
+				passive
+				line
+				(at -10.16 -0 0)
+				(length 2.54)
+				(name
+					"qod"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number
+					"5"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+			(pin
+				power_out
+				line
+				(at 0 15.24 270)
+				(length 2.54)
+				(name
+					"vout"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number
+					"6"
 					(effects
 						(font
 							(size 1.27 1.27)
@@ -13875,7 +14617,6 @@
 				)
 			)
 		)
-		(embedded_fonts no)
 	)
 	(symbol
 		"synth:tps2553_sot23_6"
@@ -13890,7 +14631,7 @@
 		(property
 			"Reference"
 			"U"
-			(at 0 8.89 0)
+			(at 0 16.51 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -13900,7 +14641,7 @@
 		(property
 			"Value"
 			"tps2553_sot23_6"
-			(at 0 11.43 0)
+			(at 0 19.05 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -13932,8 +14673,8 @@
 		(symbol
 			"tps2553_sot23_6_0_1"
 			(rectangle
-				(start -7.62 -6.35)
-				(end 7.62 6.35)
+				(start -7.62 -13.97)
+				(end 7.62 13.97)
 				(stroke
 					(width 0.254)
 					(type default)
@@ -13948,7 +14689,7 @@
 			(pin
 				power_in
 				line
-				(at -2.54 8.89 270)
+				(at -2.54 16.51 270)
 				(length 2.54)
 				(name
 					"vin"
@@ -13970,7 +14711,7 @@
 			(pin
 				power_in
 				line
-				(at -2.54 -8.89 90)
+				(at -2.54 -16.51 90)
 				(length 2.54)
 				(name
 					"gnd"
@@ -14058,7 +14799,7 @@
 			(pin
 				power_out
 				line
-				(at 0 8.89 270)
+				(at 0 16.51 270)
 				(length 2.54)
 				(name
 					"vout"
@@ -16612,6 +17353,106 @@
 		)
 		(symbol
 			"+5V_AUX_1_1"
+			(pin
+				power_in
+				line
+				(at 0 0 90)
+				(length 0)
+				(name
+					""
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+				(number
+					"1"
+					(effects
+						(font
+							(size 1.27 1.27)
+						)
+					)
+				)
+			)
+		)
+	)
+	(symbol
+		"synth:CM4_1V8"
+		(power global)
+		(pin_numbers
+			(hide yes)
+		)
+		(pin_names
+			(offset 0)
+			(hide yes)
+		)
+		(in_bom no)
+		(on_board no)
+		(property
+			"Reference"
+			"#PWR"
+			(at 0 -6.35 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property
+			"Value"
+			"CM4_1V8"
+			(at 0 3.81 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property
+			"Footprint"
+			""
+			(at 0 0 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property
+			"Datasheet"
+			""
+			(at 0 0 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(symbol
+			"CM4_1V8_0_1"
+			(polyline
+				(pts
+					(xy -0.762 1.27)
+					(xy 0 2.54)
+					(xy 0.762 1.27)
+					(xy 0 0)
+					(xy 0 2.54)
+				)
+				(stroke
+					(width 0)
+					(type default)
+				)
+				(fill
+					(type none)
+				)
+			)
+		)
+		(symbol
+			"CM4_1V8_1_1"
 			(pin
 				power_in
 				line

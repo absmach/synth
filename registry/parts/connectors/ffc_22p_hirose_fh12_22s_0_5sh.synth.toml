@@ -11,7 +11,8 @@ kicad_footprint = "Connector_FFC-FPC:Hirose_FH12-22S-0.5SH_1x22-1MP_P0.50mm_Hori
 width_mm = 15.1
 height_mm = 6.4
 courtyard_margin_mm = 0.25
-mating_face = "top"
+# The solder tails leave at y = -1.85; the flip lock, and the cable, are at +y.
+mating_face = "bottom"
 
 # Reviewed against the Hirose FH12 catalog: 0.5 A DC per contact (70% of that when all
 # contacts carry current), 50 V AC, -40 to +85 C, 0.5 mm pitch, no-letter = bottom contact

@@ -12,7 +12,8 @@ kicad_footprint = "Connector_USB:USB_A_CUI_UJ2-ADH-TH_Horizontal_Stacked"
 width_mm = 14.5
 height_mm = 17.0
 courtyard_margin_mm = 0.25
-mating_face = "top"
+# Pins at x = 0 to 2.6, the two receptacles open at x = -13.
+mating_face = "left"
 # A plug or card reaches it from outside the product: it sits on a board edge.
 edge_mount = true
 # KiCad type of the footprint, which its name does not say.
