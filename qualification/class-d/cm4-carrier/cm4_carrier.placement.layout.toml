@@ -949,8 +949,8 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.U9]
-x = 60.52
-y = 24.00
+x = 88.00
+y = 35.00
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -1928,7 +1928,7 @@ hide = true
 # same X, rotation unchanged) per the CM4 datasheet mechanical drawing
 # (module 40 mm in that axis, connector centres 3 mm from each edge:
 # 40 - 3 - 3 = 34). Previously 6 mm apart, which no CM4 module can mate.
-# 2026-12-17: Move the USB2514B clock/filter cluster clear of J_CM4A's under-pad
-# escape field, and move the CR2032 holder clear of the same escape corridor.
+# 2026-12-17: Move the USB2514B clock/filter cluster, HDMI level shifter U9, and
+# CR2032 holder clear of J_CM4A's under-pad escape field.
 # The connector centres stay at the mechanically required 34 mm spacing.
 # Re-route is pending; the committed routed PCB still reflects earlier positions.
