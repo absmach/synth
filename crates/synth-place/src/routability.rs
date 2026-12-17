@@ -183,8 +183,8 @@ fn net_span_demand(
         let y1 = ((bottom - min_y).div_euclid(cell_height)).clamp(0, rows - 1);
         for y in y0..=y1 {
             for x in x0..=x1 {
-                let index = usize::try_from(y * columns + x)
-                    .expect("clamped grid index is non-negative");
+                let index =
+                    usize::try_from(y * columns + x).expect("clamped grid index is non-negative");
                 demand[index] = demand[index].saturating_add(1);
             }
         }
