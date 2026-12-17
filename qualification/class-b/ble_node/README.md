@@ -368,8 +368,8 @@ kicad-cli sch erc --severity-all qualification/class-b/ble_node/kicad/ble_node.k
 ```
 
 The images use `kicad-cli pcb render` and `sch export pdf`.
-`scripts/run_qualification_matrix.py --only
-ble-node` runs the row in `qualification/matrix.toml`; at `ebc832a` it
+`cargo test --release -p synth-cli --test qualification_matrix -- --ignored`
+runs this row with the rest of `qualification/matrix.toml`; at `ebc832a` it
 returns `pass`, the board routed by kicad-routing-tools with 0 errors, 0
 unconnected and 3 warnings, and the design source verified against
 `SHA256SUMS`.

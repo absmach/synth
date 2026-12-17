@@ -73,20 +73,22 @@ runs the Rust harness `crates/synth-cli/tests/qualification_matrix.rs` over
 `qualification/matrix.toml`, in a KiCad 10 container, on pushes to `main` and on
 pull requests that touch the compiler, registry, qualification corpus, examples,
 fixtures, the router glue under `tools/`, the routing-engine installer or the
-toolchain (a workflow-level path filter). It has two jobs:
+toolchain (a workflow-level path filter). Its one job, `Qualification matrix`,
+runs `synth check <board> --fab --json` (`SYNTH_QUALIFY_FAB`) for every row and
+compares:
 
-- `Qualification matrix` runs `synth check <board> --json` for every row and
-  compares the source/DRC gate with the row's `expect`. A negative row fails at
-  the source gate, so a compiler change cannot silently widen what a board may
+- the source/DRC gate with the row's `expect`. A negative row fails at the
+  source gate, so a compiler change cannot silently widen what a board may
   declare;
-- `Qualification matrix (manufacturing)` also runs the fab command
-  (`SYNTH_QUALIFY_FAB`) and compares the manufacturing stage with `expect_fab`;
-  a row declaring `expect_fab = "unestablished"` is observed and recorded, never
-  compared.
+- the manufacturing stage with `expect_fab`; a row declaring
+  `expect_fab = "unestablished"` is observed and recorded, never compared.
 
-Both jobs set `SYNTH_QUALIFY_ROUTER=kicad-routing-tools`, so each verdict names
+A `--fab` run reports the same source and DRC stages as a plain one, so a
+second, source-only job would only build and route every board again.
+
+The job sets `SYNTH_QUALIFY_ROUTER=kicad-routing-tools`, so each verdict names
 the engine that produced it, with KiCadRoutingTools pinned to the revision the
-corpus was routed with. A corpus route takes minutes, so both raise the check
+corpus was routed with. A corpus route takes minutes, so the job raises the check
 gate's per-stage budget with `SYNTH_CHECK_STAGE_BUDGET_SECS`; a parse-and-print
 budget would report `unknown` for a board that is fine.
 

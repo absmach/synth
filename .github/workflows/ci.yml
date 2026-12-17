@@ -64,7 +64,9 @@ jobs:
       - name: Cache Cargo
         uses: Swatinem/rust-cache@v2
         with:
-          shared-key: ${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+          # The container's cargo home and system libraries differ from the
+          # host runner's, so the round-trip gate (on the host) keeps its own key.
+          shared-key: ${{ runner.os }}-kicad-10.0.8-${{ hashFiles('rust-toolchain.toml') }}
 
       - name: Assert the KiCad version and library tables
         run: |
@@ -183,7 +185,9 @@ jobs:
       - name: Cache Cargo
         uses: Swatinem/rust-cache@v2
         with:
-          shared-key: ${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+          # The container's cargo home and system libraries differ from the
+          # host runner's, so the round-trip gate (on the host) keeps its own key.
+          shared-key: ${{ runner.os }}-kicad-10.0.8-${{ hashFiles('rust-toolchain.toml') }}
 
       - name: Assert the KiCad version and library tables
         run: |
