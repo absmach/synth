@@ -38,6 +38,11 @@ missing engine automatically (`SYNTH_NO_AUTO_SETUP=1` disables that).
 
 ## Route with Tau (experimental)
 
+Tau is optional. Synth builds, routes and passes `synth routers --setup`
+without it: the default engine, automatic placement routing, the `--best-of`
+portfolio and the MCP `synth_build` fallback never pick it, and setup never
+installs it. It runs only when `--router tau` (MCP `router: "tau"`) names it.
+
 Build the Tau CLI in a separate checkout and put KiCad 10.0.x's `kicad-cli` on
 `PATH`. From Synth with the checkouts side by side, run
 

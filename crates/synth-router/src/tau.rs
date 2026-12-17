@@ -36,7 +36,8 @@ pub(crate) fn capability(tools: &ToolPaths) -> RouterCapability {
         return RouterCapability::unavailable(
             ENGINE,
             Reason::NotInstalled,
-            "no usable Tau CLI found, set SYNTH_TAU_BIN or pass --tau-binary",
+            "optional engine not installed: no usable Tau CLI found, set SYNTH_TAU_BIN or pass \
+             --tau-binary",
         );
     };
     // Tau itself invokes kicad-cli by name for refill and reopen.
@@ -47,7 +48,7 @@ pub(crate) fn capability(tools: &ToolPaths) -> RouterCapability {
         return RouterCapability::unavailable(
             ENGINE,
             Reason::NotInstalled,
-            "Tau needs KiCad 10.0.x kicad-cli on PATH",
+            "optional engine: Tau needs KiCad 10.0.x kicad-cli on PATH",
         );
     };
     RouterCapability::available(ENGINE, Some(version), Some(runtime))

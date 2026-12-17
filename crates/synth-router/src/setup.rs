@@ -727,10 +727,10 @@ fn capability_for(tools: &ToolPaths, engine: RouterEngine) -> crate::capability:
     crate::capability::discover(&request)
 }
 
-/// Tau is experimental and built from its own checkout, so it is never
-/// provisioned automatically.
-const TAU_NOT_PROVISIONED: &str =
-    "Tau is not provisioned automatically; build it and pass --tau-binary or set SYNTH_TAU_BIN";
+/// Tau is optional and experimental, built from its own checkout, so it is
+/// never provisioned automatically.
+const TAU_NOT_PROVISIONED: &str = "Tau is optional and not provisioned automatically; build it \
+     and pass --tau-binary or set SYNTH_TAU_BIN";
 
 /// Provision one engine if (and only if) it is currently unavailable —
 /// the first-routing-command path: a fresh install routes without the
@@ -888,6 +888,15 @@ pub fn install_all(tools: &ToolPaths, only: Option<RouterEngine>) -> SetupReport
     }
     if wanted(RouterEngine::PcbRouter) {
         steps.push(install_pcb_router(tools, &root));
+    }
+    // Tau is optional: a setup of every engine leaves it out and stays
+    // successful without it. Asked for by name, say why nothing was done.
+    if only == Some(RouterEngine::Tau) {
+        steps.push(StepReport::ok(
+            RouterEngine::Tau.as_str(),
+            "skipped",
+            TAU_NOT_PROVISIONED,
+        ));
     }
     SetupReport {
         data_dir: root.display().to_string(),
