@@ -8423,7 +8423,14 @@ fn build_route_request(
             engine == synth_router::RouterEngine::Tau,
             "--tau-span-vias requires --router tau"
         );
-        request.tau_span_vias = Some(serde_json::from_slice(&std::fs::read(path)?)?);
+        let text = std::fs::read(path)
+            .map_err(|e| anyhow::anyhow!("--tau-span-vias {}: {e}", path.display()))?;
+        request.tau_span_vias = Some(serde_json::from_slice(&text).map_err(|e| {
+            anyhow::anyhow!(
+                "--tau-span-vias {} is not a span schedule: {e}",
+                path.display()
+            )
+        })?);
     }
     request.use_profile_floor(
         &board
