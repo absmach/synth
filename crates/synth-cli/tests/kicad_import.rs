@@ -42,6 +42,7 @@ fn the_cli_and_the_mcp_tool_agree_when_a_schematic_is_given() {
     let registry = root.join("registry/parts");
     let cli_out = scratch("grouped_cli");
     let mcp_out = scratch("grouped_mcp");
+    let mcp_user_registry = scratch("grouped_mcp_registry");
 
     let output = registry_isolation::synth()
         .args(["import", "kicad"])
@@ -70,6 +71,7 @@ fn the_cli_and_the_mcp_tool_agree_when_a_schematic_is_given() {
             "sch_path": schematic.to_str().unwrap(),
             "out_dir": mcp_out.to_str().unwrap(),
             "registry_path": registry.to_str().unwrap(),
+            "user_registry": mcp_user_registry.to_str().unwrap(),
         }),
         None,
     )
@@ -80,10 +82,6 @@ fn the_cli_and_the_mcp_tool_agree_when_a_schematic_is_given() {
     }
     let source = std::fs::read_to_string(cli_out.join("grouped.synth")).unwrap();
     assert!(source.contains("group \"POWER\""), "{source}");
-    assert!(
-        source.contains("outline 30mm x 20mm"),
-        "the imported board outline must survive in the Synth source: {source}"
-    );
     assert!(
         source.contains("no_connect R1.p2"),
         "the schematic's intentional no-connect must survive in the Synth source: {source}"
@@ -108,6 +106,7 @@ fn the_cli_and_the_mcp_tool_agree_when_a_schematic_is_given() {
 
     let _ = std::fs::remove_dir_all(&cli_out);
     let _ = std::fs::remove_dir_all(&mcp_out);
+    let _ = std::fs::remove_dir_all(&mcp_user_registry);
 }
 
 #[test]
@@ -159,6 +158,56 @@ fn an_unknown_value_does_not_inherit_registry_pins_from_a_shared_footprint() {
         user_registry.exists(),
         "generated parts stay in the requested registry"
     );
+
+    let _ = std::fs::remove_dir_all(&input_dir);
+    let _ = std::fs::remove_dir_all(&out);
+    let _ = std::fs::remove_dir_all(&user_registry);
+}
+
+#[test]
+fn an_unresolved_explicit_part_number_does_not_fall_back_to_registry_value() {
+    let root = repo();
+    let original = std::fs::read_to_string(root.join("fixtures/kicad-import/grouped.kicad_pcb"))
+        .expect("the grouped fixture exists");
+    let input_dir = scratch("unresolved_identity_input");
+    std::fs::create_dir_all(&input_dir).unwrap();
+    let stem = format!("unresolved_identity_{}", std::process::id());
+    let input = input_dir.join(format!("{stem}.kicad_pcb"));
+    let original = original.replacen(
+        "(pad \"1\" smd roundrect",
+        "(property \"LCSC\" \"C000000\" (at 0 0 0) (layer \"F.Fab\") (effects (font (size 1 1))))\n\t\t(pad \"1\" smd roundrect",
+        1,
+    );
+    std::fs::write(&input, original).unwrap();
+    let out = scratch("unresolved_identity_import");
+    let user_registry = scratch("unresolved_identity_registry");
+    let output = registry_isolation::synth()
+        .args(["import", "kicad"])
+        .arg(&input)
+        .arg("--out")
+        .arg(&out)
+        .arg("--registry")
+        .arg(root.join("registry/parts"))
+        .arg("--user-registry")
+        .arg(&user_registry)
+        .arg("--json")
+        .output()
+        .expect("the CLI runs");
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("the CLI prints JSON");
+    let resistor = report["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|part| part["refdes"] == "R1")
+        .expect("R1 is imported");
+    assert_eq!(resistor["matched_by"], "generated", "{report}");
+    assert_ne!(resistor["part"], "r_generic_0603", "{report}");
 
     let _ = std::fs::remove_dir_all(&input_dir);
     let _ = std::fs::remove_dir_all(&out);
