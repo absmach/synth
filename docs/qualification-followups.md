@@ -177,14 +177,17 @@ schematic supplies exact MPN/LCSC metadata, the importer now uses it before a
 generic board value; conflicting board/schematic metadata stays unverified
 with a warning.
 
-The real stdio MCP `synth_synthesize` workflow accepted a motherboard-class
-prompt naming the Intel CPU, FPGA chipset, memory/ROM, ISA slots, and documented
-support circuitry. It regenerated a valid Synth source with matching topology:
-127 components, 204 connected nets, 974 connections, and 131 no-connects. The
-qualification runner now records an independent `synth validate` report as
-well as the MCP summary; this run had zero errors, 310 warnings, and one info
-diagnostic. The input spec was derived from the imported source IR, so this
-verifies vendor-neutral source ingestion, MCP structured synthesis, and graph
+At Synth commit `c867ba51fae10f8c72ba127a67f48aa0f4ae9d62`, the real stdio MCP
+`synth_synthesize` workflow accepted the Intel motherboard-class prompt and
+imported board after a fresh run through the updated KiCad importer. The run
+retained 127 components, 204 connected nets, 974 connections, and 131
+no-connects; all 127 imported parts remain generated/unverified because the
+source has no MPN/LCSC properties. MCP generation and independent
+`synth validate` reported zero errors, 310 warnings, and one info diagnostic,
+with matching input/output topology. The MCP-generated source SHA-256 remains
+`dca7e3fe8a549d5a6b6315477e05a4fd48e98d10164c4becf8d8b06ff7d8eaa3`. The
+input spec was derived from the imported source IR, so this verifies
+vendor-neutral source ingestion, MCP structured synthesis, and graph
 preservation, not natural-language interpretation. It did not regenerate PCB
 placement/copper, route, run KiCad ERC/DRC, produce fabrication outputs, or
 establish reviewed pin maps or hardware operation. This Intel trial is useful
