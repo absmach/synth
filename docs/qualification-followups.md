@@ -155,13 +155,16 @@ qualification open.
 The public [M8SBC-486 project](https://github.com/maniekx86/M8SBC-486) is a
 documented Intel 486 mainboard with a PGA-168 CPU socket, a Spartan II FPGA
 chipset, SRAM/ROM, and two external 16-bit ISA slots. Its PCB source directory
-declares GPL-3.0. At source commit
+declares GPL-3.0; the separately contributed 486 socket library has its own
+GPL-3.0 notice. The pinned board, hierarchical schematics, relevant libraries,
+upstream documentation and both license texts now live in
+`qualification/fixtures/m8sbc-486/`, with per-file hashes in
+`SOURCE.SHA256SUMS`. The fixture remains under its upstream licenses rather
+than the repository's Apache-2.0 license. At source commit
 `9e0c9d987628b49decad9bfa9c32ed7bf34aecee`, the KiCad board SHA-256 is
 `302e4bd6ce02d252c96f1f4a24d9e07da486488afc202f3fa7347bd743974d75` and the
 top-level schematic SHA-256 is
-`af157b6255b6cce71cebfecad03ed0020eca05dbe2ff4b9372243a38ae1d556d`. The
-source was fetched shallowly for a local trial and is not redistributed in this
-Apache-2.0 repository.
+`af157b6255b6cce71cebfecad03ed0020eca05dbe2ff4b9372243a38ae1d556d`.
 
 The current importer produced a 4-layer Synth source with 127 components,
 335 PCB nets (204 connected nets and 131 explicit no-connects), and 974
@@ -192,6 +195,15 @@ preservation, not natural-language interpretation. It did not regenerate PCB
 placement/copper, route, run KiCad ERC/DRC, produce fabrication outputs, or
 establish reviewed pin maps or hardware operation. This Intel trial is useful
 cross-vendor evidence, but it does not satisfy the mainboard release gate.
+
+The importer integration test now runs this pinned board and its hierarchical
+schematic in CI. It verifies the complete source hash manifest, four-layer
+stackup, 335 physical nets, and all 127 parts remaining generated/unverified;
+it separately confirms the 486 socket, FPGA chipset and ATmega configuration
+controller are not confused with one another. Synth validation has zero errors
+and still reports warnings for unresolved parts and power evidence. Its copper
+sidecar preserves the board's 10,279 existing tracks and 1,150 vias; that is
+source-board import fidelity, not Synth routing or release evidence.
 
 AMD's public [AM5 platform overview](https://www.amd.com/en/products/processors/chipsets/am5.html)
 and [Ryzen 7000 platform introduction](https://www.amd.com/en/partner/articles/amd-ryzen-7000-series-desktop-processors.html)
