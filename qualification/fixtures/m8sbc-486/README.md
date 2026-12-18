@@ -1,0 +1,32 @@
+# M8SBC-486 processor-mainboard source fixture
+
+This is a pinned, rights-cleared KiCad source fixture for an Intel 486
+processor mainboard with two 16-bit ISA expansion slots. It comes from
+[`maniekx86/M8SBC-486`](https://github.com/maniekx86/M8SBC-486), commit
+`9e0c9d987628b49decad9bfa9c32ed7bf34aecee`. The upstream project describes a
+5 V PGA-168 486 socket, a Xilinx Spartan II XC2S100 FPGA chipset, SRAM and ROM,
+an 8254 timer, an 8259 PIC, PS/2 keyboard support, an RTC, and two ISA slots.
+The upstream README also says the secondary PIC and DMA are missing; this is
+an experimental homebrew computer, not a complete ATX-compatible PC.
+
+The KiCad board is 150 x 150 mm and 4 layers. This fixture includes the board,
+its hierarchical schematics, the project settings and symbol/footprint
+libraries needed to inspect the source. It does not include the upstream
+Gerber, drill, or ZIP outputs. The imported copper is source-board copper; it
+must never be reported as Synth-generated routing evidence.
+
+The upstream PCB source is GPL-3.0 as recorded by its `pcb/LICENSE`.
+The separately contributed 486 socket symbol, footprint, and 3D model carry
+their own GPL-3.0 license notice. Both license texts and the upstream README
+files are retained here. Source file hashes are recorded in
+[`SOURCE.SHA256SUMS`](SOURCE.SHA256SUMS); CI verifies those hashes.
+
+## Qualification boundary
+
+This fixture lets CI exercise import of a real non-AMD processor mainboard,
+its 4-layer physical-net graph, and its hierarchical schematic. Its source
+does not provide MPN/LCSC properties for the 127 board parts. Synth therefore
+must keep them generated and unverified. A successful import or Synth
+structural validation does not qualify the board: pin maps, power/timing
+margins, a Synth-generated route, independent ERC/DRC, netlist comparison,
+fabrication outputs, and hardware bring-up are still separate requirements.
