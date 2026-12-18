@@ -34,6 +34,7 @@ pub(crate) struct Schematic {
 pub(crate) struct Symbol {
     pub sheet: String,
     pub footprint: Option<String>,
+    pub value: Option<String>,
     pub mpn: Option<String>,
     pub lcsc: Option<String>,
 }
@@ -187,6 +188,7 @@ fn read_file(
         let symbol = Symbol {
             sheet: sheet.to_string(),
             footprint: instance.property("Footprint").map(ToString::to_string),
+            value: instance.property("Value").map(ToString::to_string),
             mpn: instance.property("MPN").map(ToString::to_string),
             lcsc: instance.property("LCSC").map(ToString::to_string),
         };

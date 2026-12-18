@@ -44,3 +44,259 @@ does not have to trust prose.
 
 A qualification record is not a claim that a board is good. It is a list of
 what was checked, on which commit, and what remains unverified.
+
+## Complex-board qualification (#702)
+
+Status: **not ready to close** as of 2026-12-18, Synth revision
+`d0815646d5ddabe2c7932c00112a651fc31e3fc3`.
+
+### Desktop motherboard prompt
+
+The request “design a motherboard to support an AMD Ryzen 7000 processor and
+NVIDIA RTX 4060” cannot yet be qualified by the core registry. Queries to
+`synth registry capabilities` for `processor_socket/AM5`,
+`installed_processor/Ryzen 7000`, `dimm_socket/DDR5`, and
+`expansion_card_slot/PCIe` each return `status: gap` with
+`PLATFORM-CAPABILITY-MISSING`. The missing entries must be for exact,
+orderable, source-backed parts and interfaces; keyword matches are not
+qualification evidence.
+
+This is a gap in the current local platform data, not an AMD-only design
+limit. A platform researcher may go beyond the installed registry: use
+authoritative public sources for any vendor, then import or author exact
+Tier-2 parts and platform mappings with source revisions and access/license
+provenance. The resulting records remain unverified until their pin maps,
+ratings, interfaces, and mechanical data are reviewed. If a vendor source does
+not establish a required fact, report that specific gap rather than guessing
+or substituting a different provider.
+
+### Vendor-neutral source lead for C7
+
+The qualification workflow must not encode AMD as the only supported processor
+provider. The exact desktop Ryzen 7000 prompt is one target; platform
+capabilities and source acquisition are profile-driven so a caller can research
+and author an Intel or other vendor profile when the user asks for it. The MCP
+caller is responsible for that research because `synth_synthesize` does not
+browse. A profile created from external sources must retain source revision,
+license/access notes and exact pin/interface mappings, and remain unverified
+until reviewed. Qualification must show that a non-AMD profile can be added
+and queried through the same workflow; it must not present an incomplete Intel
+candidate as a completed or routable motherboard.
+
+[Antmicro's COM Express 7 Baseboard](https://github.com/antmicro/com-express-7-baseboard)
+is a public KiCad project under Apache-2.0. Its documented external interfaces
+include an OCuLink PCIe x4 connector and two M.2 PCIe x4 sockets; the board file
+identifies revision 1.1.2, dated 2025-02-04. This is a practical source for a
+PCIe-channel fixture and an expanded compute baseboard graph beyond the CM4
+design. A bounded local import of its schematic and 8-layer PCB completed in
+under five seconds and produced 805 components and 1,000 nets, including the
+four-lane OCuLink differential pairs. This confirms that Synth can ingest the
+vendor-neutral source graph for research.
+
+It is a baseboard for COM Express modules, not a complete processor module.
+It does not by itself identify the installed CPU or prove the module's pin map,
+memory topology, power sequencing, or firmware. Pairing it with an exact,
+documented module and its authorized interface data is still required before
+it can serve as the processor-mainboard fixture. Its checked-in routed PCB is
+reference material, not Synth-generated route evidence. The baseline import at
+`d0815646d5ddabe2c7932c00112a651fc31e3fc3` reported 1,003 warnings and no
+errors, including 675 unimported no-connect markers, 288 DNP parts treated as
+populated, an unclosed board outline, and loss of the 8-layer stackup and
+conditional length/skew rules. The current importer preserves no-connects,
+stores exact non-rectangular outlines in the placement sidecar, keeps DNP state
+in Synth source, and imports/re-exports the 8-layer copper/dielectric stackup.
+The DNP/stackup behavior have import/export regressions; no-connect and outline
+preservation are now covered by the CLI+MCP integration test. Scoped length/skew
+rules remain KiCad-only and are reported as unmapped. The Antmicro project has
+not been re-imported against this branch, so it is not yet a qualified fixture.
+Do not route or qualify it until its imported graph and channel constraints have
+been independently reviewed.
+
+[MinnowBoard Turbot B, dual-core F400_R302](https://github.com/MinnowBoard-org/design-files/tree/master/minnowboard-turbot-dual-core/pcb-F400_R302_Turbot-B)
+is a second candidate with a distinct Intel platform. The board-specific
+[license](https://github.com/MinnowBoard-org/design-files/blob/master/minnowboard-turbot-dual-core/pcb-F400_R302_Turbot-B/license.md)
+is CC BY-SA 3.0; the product documentation identifies an Intel Atom E3826,
+2 GB DDR3L memory, and HSE/LSE external expansion connectors. This is useful
+evidence that a vendor-neutral workflow should support Intel parts and
+platform mappings too. It is an embedded SBC, not an AM5/RTX desktop board,
+and the published CAD source is Mentor Graphics Expedition rather than KiCad.
+The source directory publishes a schematic PDF, BOM, Mentor database archive,
+Gerber archive, and mechanical DXF under that board-specific license. Intel's
+[E3826 product specification](https://www.intel.com/content/www/us/en/products/sku/78477/intel-atom-processor-e3826-1m-cache-1-46-ghz/specifications.html)
+identifies the FCBGA1170 package and 25 x 27 mm dimensions. This is a useful
+source lead for an Intel profile, but neither product-level facts nor the
+vendor's pre-routed database establish a reviewed Synth pin map or a
+Synth-generated board.
+
+On 2026-12-18, the live MCP `synth_search_platform_capabilities` tool was
+called for `installed_processor` / `Intel Atom E3826` and for `processor_socket` /
+`FCBGA1170`, each with `min_evidence = datasheet_backed`. Both returned
+`status: gap`, zero matches, and the `PLATFORM-CAPABILITY-MISSING`
+remediation. The release MCP server's `tools/list` advertises the same
+capability search, `synth_author_part`, and `synth_synthesize`; the latter
+instructs its calling agent to consult authoritative external vendor sources,
+author/import exact Tier-2 records with source URL, revision, license, pin map,
+and interface data, and keep incomplete records unverified. It explicitly
+does not browse itself. The tool path therefore permits the caller to go
+beyond the installed registry, while this live Intel query confirms that no
+reviewed Intel processor profile has yet been added. The connector pinout and
+a conversion or re-authored Synth fixture still need independent review before
+the Turbot can count as a C7 generation target.
+
+The Rust test `an_agent_authored_platform_profile_becomes_searchable_without_claiming_review`
+uses a `Fixture Vendor` and `vendor.example` source. It now covers author →
+capability search → `synth_synthesize` with the same explicitly supplied
+Tier-2 directory. The actual stdio MCP server was also called through those
+three tools: the profile was authored, returned as one `partial` /
+`unverified` capability, and compiled by `synth_synthesize` without a
+host-wide `SYNTH_USER_REGISTRY_DIR`; generated source SHA-256 was
+`31c410ce804bec7dc2519319942e13b4e99d145dedc40ce57d617fc6b9411631`.
+This validates the extension path, not external-source acquisition or a real
+Intel profile: the profile and source URL are deliberately synthetic. The
+live Intel gap query and the CM4 MCP run above still leave that cross-vendor
+qualification open.
+
+### Intel processor mainboard source trial
+
+The public [M8SBC-486 project](https://github.com/maniekx86/M8SBC-486) is a
+documented Intel 486 mainboard with a PGA-168 CPU socket, a Spartan II FPGA
+chipset, SRAM/ROM, and two external 16-bit ISA slots. Its PCB source directory
+declares GPL-3.0; the separately contributed 486 socket library has its own
+GPL-3.0 notice. The pinned board, hierarchical schematics, relevant libraries,
+upstream documentation and both license texts now live in
+`qualification/fixtures/m8sbc-486/`, with per-file hashes in
+`SOURCE.SHA256SUMS`. The fixture remains under its upstream licenses rather
+than the repository's Apache-2.0 license. At source commit
+`9e0c9d987628b49decad9bfa9c32ed7bf34aecee`, the KiCad board SHA-256 is
+`302e4bd6ce02d252c96f1f4a24d9e07da486488afc202f3fa7347bd743974d75` and the
+top-level schematic SHA-256 is
+`af157b6255b6cce71cebfecad03ed0020eca05dbe2ff4b9372243a38ae1d556d`.
+
+The current importer produced a 4-layer Synth source with 127 components,
+335 PCB nets (204 connected nets and 131 explicit no-connects), and 974
+connections. The schematic does not provide MPN/LCSC properties for these
+symbols, so all 127 parts were written as generated, unverified Tier-2 parts.
+Independent `synth validate` reported zero errors but hundreds of warnings,
+including unverified part identities and incomplete power evidence; that is a
+structural import result, not a release pass. A regression prevents a TQFP-144
+footprint alone from mapping the board's XC2S100 Spartan II to an unrelated
+iCE40 registry part. Exact identity must include the board's actual footprint,
+and an obsolete part's substitute must preserve that footprint too. When a
+schematic supplies exact MPN/LCSC metadata, the importer now uses it before a
+generic board value; conflicting board/schematic metadata stays unverified
+with a warning.
+
+At Synth commit `c867ba51fae10f8c72ba127a67f48aa0f4ae9d62`, the real stdio MCP
+`synth_synthesize` workflow accepted the Intel motherboard-class prompt and
+imported board after a fresh run through the updated KiCad importer. The run
+retained 127 components, 204 connected nets, 974 connections, and 131
+no-connects; all 127 imported parts remain generated/unverified because the
+source has no MPN/LCSC properties. MCP generation and independent
+`synth validate` reported zero errors, 310 warnings, and one info diagnostic,
+with matching input/output topology. The MCP-generated source SHA-256 remains
+`dca7e3fe8a549d5a6b6315477e05a4fd48e98d10164c4becf8d8b06ff7d8eaa3`. The
+input spec was derived from the imported source IR, so this verifies
+vendor-neutral source ingestion, MCP structured synthesis, and graph
+preservation, not natural-language interpretation. It did not regenerate PCB
+placement/copper, route, run KiCad ERC/DRC, produce fabrication outputs, or
+establish reviewed pin maps or hardware operation. This Intel trial is useful
+cross-vendor evidence, but it does not satisfy the mainboard release gate.
+
+The importer integration test now runs this pinned board and its hierarchical
+schematic in CI. It verifies the complete source hash manifest, four-layer
+stackup, 335 physical nets, and all 127 parts remaining generated/unverified;
+it separately confirms the 486 socket, FPGA chipset and ATmega configuration
+controller are not confused with one another. Synth validation has zero errors
+and still reports warnings for unresolved parts and power evidence. Its copper
+sidecar preserves the board's 10,279 existing tracks and 1,150 vias; that is
+source-board import fidelity, not Synth routing or release evidence.
+
+AMD's public [AM5 platform overview](https://www.amd.com/en/products/processors/chipsets/am5.html)
+and [Ryzen 7000 platform introduction](https://www.amd.com/en/partner/articles/amd-ryzen-7000-series-desktop-processors.html)
+establish family-level socket, DDR5, and PCIe expectations. They do not
+provide the exact socket pin map, board routing constraints, power sequence,
+memory timing budget, or firmware requirements needed to create a qualified
+motherboard graph. The prompt also does not select an exact Ryzen 7000 SKU.
+
+The live MCP `synth_synthesize` tool also requires a structured `spec`. A
+prompt-only call is rejected. The tool contract assigns prompt interpretation
+and spec construction to its caller, so the CM4 MCP fixture demonstrates
+generation and graph preservation from an already structured reference. It
+does not demonstrate that a model inferred a desktop motherboard architecture
+from the prose prompt.
+
+The repository's `scripts/run_mcp_prompt_qualification.py` was rerun against
+the CM4 prompt and reference using the release binary built from Synth commit
+`889d5e599c583c4834eca195ad34f5e708319f3f`. The real stdio MCP server
+accepted the structured spec, generated valid Synth source with no
+diagnostics, and preserved the 178-component, 156-net topology (557
+connections and one no-connect). The reference source SHA-256 was
+`f61e6cd50ee36788533c2609fe23b4d3d0e16a2bed0dc00eba05f71641392c6c`; the
+generated source SHA-256 was
+`17e45b9fe8ccbfc3fc3fba61960a62352b7fbb689dab0de0d71bce536c9d9e24`.
+The script derives the MCP spec from the reference IR, so it verifies the
+MCP generation/compile path and graph preservation, not a model's natural
+language interpretation. This is CM4-carrier evidence only; it deliberately
+does not route the board or assert DRC, fabrication, or hardware behavior.
+
+### Related CM4 route experiment
+
+PR [#728](https://github.com/absmach/synth/pull/728) reworked the CM4 carrier
+placement. With its latest source, placement sidecar, and four connector
+definitions, Synth release validation reported zero errors (70 diagnostics,
+69 warnings), and the current release CLI passed the placement/export gate.
+The latest PR head `fa133faade106ca80e54490c78f1e871e434282c` was tested on
+its 6-layer placement with the production `synth route` command and a temporary
+Tier-2 overlay for the source's otherwise-missing 2x20 GPIO-header part. The
+three locally available routing engines each timed out at 180 seconds with
+zero connected nets, segments, and vias:
+
+| Engine | Version | Peak process-tree RSS | Result |
+| --- | --- | ---: | --- |
+| FastRoute | 0.1.16 | 1.0 GiB | timeout; no copper |
+| FreeRouting | 2.4.1 | 2.0 GiB | timeout; no copper |
+| KiCadRoutingTools | 0.24.5 | 1.9 GiB | timeout; no copper |
+
+KiCadRoutingTools' preserved run log explains one of the breakout failures at
+the 0.4 mm-pitch DF40: its smallest attempted fabrication-floor via is 0.46 mm,
+which cannot fit between those pads, and the attempted inner-ball escape on
+`J_CM4A` failed. It also reports additional fine-pitch FFC and HDMI escape
+warnings. The layout/placement checks do not establish a routable board. The
+manually routed copper in #728 uses a different step-by-step process and is
+not reproduced by this Synth command; it cannot count as Synth-generated route
+evidence. The older 270-second FastRoute experiment likewise ended with zero
+segments and vias. Neither result is a DRC or release pass, and #728's regular
+CI run does not include the scheduled routing acceptance.
+
+This shows the revised placement clears the earlier placement failure; the
+route remains unreproduced. The committed manual route in #728 is not a
+substitute for regenerating copper from the Synth inputs.
+
+### Remaining C7 evidence
+
+- Add rights-cleared, source-backed fixtures for PCIe channels and a complete
+  documented processor mainboard with external expansion. The current CM4
+  carrier is neither fixture.
+- Preserve the remaining KiCad import semantics needed to make external
+  references safe Synth inputs, including no-connects, board outline, and
+  scoped channel constraints; DNP state and 8-layer stackup now have MCP
+  import/export regressions. Alternatively extract and independently review a
+  smaller fixture without relying on imported copper.
+- Add exact platform profile data for the target CPU/socket, memory, and
+  expansion interfaces before asking the planner to instantiate them. Do not
+  invent pins, mappings, clearances, or power requirements to make a prompt
+  compile.
+- Exercise the profile acquisition and capability-search path with a sourced
+  non-AMD processor profile. The Intel M8SBC trial has an actual processor
+  mainboard and prompt, but its 127 generated parts remain unverified and its
+  structured spec came from the imported reference graph. The Intel
+  MinnowBoard candidate also remains incomplete. Keep undocumented pinout,
+  topology, routing, or power requirements as named evidence gaps rather than
+  claiming motherboard support.
+- Reproduce route, KiCad ERC/DRC, netlist comparison, BOM, schematic, and
+  fabrication outputs from those inputs; bind every report to one source
+  revision. Keep external SI/PI analysis and physical bring-up marked
+  unverified until independently evidenced.
+- Preserve negative acceptance cases for a missing subsystem, dummy part,
+  disconnected high-speed lane, and stale report. A generated preview or the
+  CM4 graph-preservation check is not a motherboard qualification pass.

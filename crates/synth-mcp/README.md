@@ -132,6 +132,28 @@ clearly unverified until its datasheet pinout, package, symbol and footprint
 have been checked. A final export still requires zero blocking diagnostics;
 the presence of generated KiCad files is not a successful gate.
 
+### Platform research is not limited to the installed registry
+
+The local capability manifest describes data Synth already knows; it is not a
+vendor allowlist. When a platform query reports a gap, the calling agent can
+use its available browser or research tools to consult official vendor
+datasheets, legally accessible interface specifications, and documented
+reference designs for any provider. Prefer primary sources and record exact
+part numbers, document revisions, source URLs, and whether the data may be
+redistributed. Do not copy restricted documents into a fixture without
+authorization.
+
+For newly researched hardware, author or import exact parts into the Tier-2
+registry with the full package pin map, signal-to-pin mappings, electrical
+limits, platform role and interfaces, and mechanical constraints supported by
+the sources. Validate those records with Synth, then keep them unverified
+until a qualified reviewer checks the mapping. Never infer missing pin maps,
+power sequences, timing limits, or compatibility from a family name. If a
+vendor source does not establish a required value, include it in the blocker
+report and leave that design stage unqualified. Once the evidence-backed parts
+are available, pass their exact IDs in the structured `synth_synthesize`
+spec. That tool does not browse or choose a vendor on the agent's behalf.
+
 ### Example: import an ESP32 module from its KiCad symbol
 
 ```jsonrpc

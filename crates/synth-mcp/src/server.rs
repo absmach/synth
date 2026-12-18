@@ -35,6 +35,9 @@ pub const SERVER_INSTRUCTIONS: &str = "Synth compiles .synth design sources into
 /// Promote any embedded `png_base64` payloads in a tool result into MCP
 /// image content blocks, returning the pruned text value.
 ///
+/// Vendor-neutral guidance for evidence-based platform sourcing.
+pub const PLATFORM_RESEARCH_INSTRUCTIONS: &str = "Platform sourcing is vendor-neutral. When a required processor, socket, memory, module, or expansion capability is absent locally, do not stop at the registry: use the calling agent's available browsing tools to research official vendor datasheets, standards that are legally accessible, and documented reference designs. Import or author exact Tier-2 parts with provenance URLs, document revisions, licensing/access notes, exact package pin maps, interface mappings, electrical limits, and mechanical constraints. Use platform capability fields where applicable. Validate the resulting source with Synth, but do not treat authored or imported data as reviewed merely because it parses. Do not infer undocumented pins, power sequencing, timing, keepouts, or compatibility; state the precise unknowns and block the affected qualification stage. Never substitute another vendor or family without the user's explicit selection. synth_synthesize itself does not browse: the caller researches, authors the evidence-backed parts/profile, then supplies their IDs in the structured spec.";
+
 /// Recognises the shapes the schematic-review tools emit:
 /// `synth_render_schematic`/`synth_review_schematic` put them under
 /// `sheets[]` (and `render.sheets[]`), and `synth_schematic_baseline`
@@ -103,7 +106,7 @@ pub fn handle_jsonrpc_request(req: Value, default_registry: Option<&Path>) -> Va
                     "name": "synth-mcp",
                     "version": "0.1.8"
                 },
-                "instructions": SERVER_INSTRUCTIONS
+                "instructions": format!("{SERVER_INSTRUCTIONS} {PLATFORM_RESEARCH_INSTRUCTIONS}")
             }
         }),
         "tools/list" => {
@@ -670,6 +673,28 @@ pub async fn run_sse_server(port: u16, default_registry: Option<PathBuf>) -> any
 mod heartbeat_tests {
     use super::*;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+    #[test]
+    fn initialize_explains_vendor_neutral_platform_research() {
+        let response = handle_jsonrpc_request(
+            serde_json::json!({"jsonrpc":"2.0", "id":1, "method":"initialize"}),
+            None,
+        );
+        let instructions = response["result"]["instructions"]
+            .as_str()
+            .expect("initialize instructions are published");
+        for phrase in [
+            "Platform sourcing is vendor-neutral",
+            "do not stop at the registry",
+            "official vendor datasheets",
+            "Never substitute another vendor",
+        ] {
+            assert!(
+                instructions.contains(phrase),
+                "initialize instructions omit {phrase}"
+            );
+        }
+    }
 
     #[test]
     fn a_running_call_sends_progress_until_it_returns() {

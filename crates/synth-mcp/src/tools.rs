@@ -649,6 +649,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "layout_file_path": { "type": "string", "description": "Placement sidecar (board mm)" },
                     "schematic_layout_file_path": { "type": "string", "description": "Schematic sidecar (sheet mm)" },
                     "registry_path": { "type": "string", "description": "Optional custom registry" },
+                    "user_registry": { "type": "string", "description": "Optional Tier-2 registry containing externally researched/authored parts" },
                     "workspace_root":{ "type": "string", "description": "Optional workspace root" },
                     "freerouting_jar": { "type": "string", "description": "FreeRouting JAR path" },
                     "fastroute_binary": { "type": "string", "description": "FastRoute binary path" },
@@ -659,19 +660,20 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_synthesize".into(),
-            description: "Prompt-to-PCB in one call: translate the brief into spec {name,layers,manufacturer,outline?,power?,components:[{refdes?,kind,part_id,value?,near?}],nets?/connections?} using real registry part_ids/pins (synth_search_registry first; never invent pins), then Synth generates+validates the .synth and runs synth_build (router fallback + layer ladder + provisioning). dry_run stops after validation. Compile failures return diagnostics for spec revision.".into(),
+            description: "Prompt-to-PCB after evidence-based platform research: translate the brief into spec {name,layers,manufacturer,outline?,power?,components:[{refdes?,kind,part_id,value?,near?}],nets?/connections?,no_connects?}. Search local registry first. If the exact part or platform profile is absent, research authoritative public vendor datasheets/reference designs with the calling agent's available web tools, then import or author exact Tier-2 parts via synth_import_part/synth_author_part with source URLs, revisions, license, complete pin maps and interface data. Never invent pins/ratings or silently substitute a lookalike; keep incomplete data unverified and report specific evidence gaps. This tool does not browse: its caller supplies the researched spec and exact part IDs. Synth generates+validates the .synth and runs synth_build (router fallback + layer ladder + provisioning); dry_run stops after validation. Compile failures return diagnostics for spec revision.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
                     "prompt":    { "type": "string", "description": "Design brief, recorded verbatim in the generated design" },
-                    "spec":      { "type": "object", "description": "Structured design: name, layers, manufacturer, outline, power, components, nets/connections" },
+                    "spec":      { "type": "object", "description": "Structured design: name, layers, manufacturer, outline, power, components, nets/connections, and optional no_connects (REF.PIN strings)" },
                     "out_dir":   { "type": "string", "description": "Design written to <out_dir>/<name>.synth; build under <out_dir>/build" },
                     "file_path": { "type": "string", "description": "Explicit design path (overrides out_dir naming)" },
                     "dry_run":   { "type": "boolean", "description": "Generate+validate only, no build, nothing written" },
                     "router":    { "type": "string", "description": "Preferred router passed to synth_build" },
                     "max_layers": { "type": "integer", "description": "Layer ladder ceiling for the build" },
                     "max_attempts": { "type": "integer", "description": "Attempt budget for the build" },
-                    "registry_path": { "type": "string", "description": "Optional custom registry" },
+                    "registry_path": { "type": "string", "description": "Optional custom Tier-1 registry" },
+                    "user_registry": { "type": "string", "description": "Optional Tier-2 registry for source-backed parts authored/imported during platform research" },
                     "workspace_root": { "type": "string", "description": "Optional workspace root" }
                 },
                 "required": ["prompt", "spec"]
@@ -7607,14 +7609,29 @@ fn generate_design_source(prompt: &str, spec: &Value) -> Result<(String, String)
             }
         }
     }
+    if let Some(no_connects) = spec["no_connects"].as_array() {
+        let mut pins = Vec::with_capacity(no_connects.len());
+        for item in no_connects {
+            let text = item.as_str().ok_or_else(|| {
+                refusal(
+                    Some("spec.no_connects"),
+                    "no_connects entries must be REF.PIN strings",
+                )
+            })?;
+            pins.push(pin_ref(text)?);
+        }
+        if !pins.is_empty() {
+            let _ = writeln!(out, "  no_connect {}", pins.join(", "));
+        }
+    }
     out.push_str("}\n");
     Ok((board_name, out))
 }
 
 /// `synth_synthesize`: prompt-to-PCB in one call. The caller (an agent)
-/// translates the free-text brief into the structured `spec` — real
-/// registry part ids and pin names, discovered with
-/// `synth_search_registry` — and Synth does the deterministic rest:
+/// translates the free-text brief into the structured `spec` — part ids and
+/// pin names discovered in Tier-1/Tier-2, or researched from authoritative
+/// external sources and authored/imported into Tier-2 — and Synth does the rest:
 /// generate the `.synth`, compile-gate it, write it beside the build,
 /// and run the autonomous `synth_build` pipeline (router fallback +
 /// layer ladder + first-use provisioning). `dry_run` stops after
@@ -7637,7 +7654,7 @@ fn execute_synthesize(args: &Value, default_registry: Option<&Path>) -> Result<V
         return Err(refusal(
             Some("spec"),
             "Missing required 'spec': the structured brief (name, components, nets/connections) \
-             derived from the prompt with real registry part ids",
+             derived from the prompt with exact Tier-1 or Tier-2 part ids",
         ));
     }
     let (name, source) = generate_design_source(&prompt, &spec)?;
@@ -7665,6 +7682,9 @@ fn execute_synthesize(args: &Value, default_registry: Option<&Path>) -> Result<V
     }
     if let Some(r) = args["registry_path"].as_str() {
         compile_args["registry_path"] = Value::String(r.to_string());
+    }
+    if let Some(r) = args["user_registry"].as_str() {
+        compile_args["user_registry"] = Value::String(r.to_string());
     }
     if let Some(w) = args["workspace_root"].as_str() {
         compile_args["workspace_root"] = Value::String(w.to_string());
@@ -7741,6 +7761,7 @@ fn execute_synthesize(args: &Value, default_registry: Option<&Path>) -> Result<V
         "layout_file_path",
         "schematic_layout_file_path",
         "registry_path",
+        "user_registry",
         "workspace_root",
         "freerouting_jar",
         "freerouting_java",
@@ -8780,20 +8801,11 @@ fn execute_author_part(args: &Value, _default_registry: Option<&Path>) -> Result
             ));
         }
     }
-    if let Some(provenance) = &part.provenance {
-        if provenance.source == synth_registry::ProvenanceSource::Seed {
-            return Err(refusal(
-                Some("part_toml.provenance.source"),
-                "authored parts cannot claim seed provenance",
-            ));
-        }
-    } else {
-        part.provenance = Some(synth_registry::Provenance {
-            source: synth_registry::ProvenanceSource::Authored,
-            generator: Some("synth_author_part".into()),
-            ..Default::default()
-        });
-    }
+    let provenance = part.provenance.get_or_insert_with(Default::default);
+    // The tool owns the origin fields: callers provide evidence, not a claim
+    // that their record was seeded, imported by another tool, or reviewed.
+    provenance.source = synth_registry::ProvenanceSource::Authored;
+    provenance.generator = Some("synth_author_part".into());
 
     // The registry requires every part to declare its footprint's size, and an
     // author who names a stock footprint has no reason to measure it.
@@ -10422,6 +10434,135 @@ electrical_type = "input"
         .expect("missing platform returns a manifest gap");
         assert_eq!(gap["status"], "gap");
         assert_eq!(gap["gaps"][0]["code"], "PLATFORM-CAPABILITY-MISSING");
+    }
+
+    #[test]
+    fn an_agent_authored_platform_profile_becomes_searchable_without_claiming_review() {
+        let user = scratch("authored_platform_profile");
+        let part = r#"
+id = "fixture_compute_module_socket"
+kind = "connector"
+mpn = "FIXTURE-COM-SOCKET"
+[footprint_dimensions]
+width_mm = 2.0
+height_mm = 1.0
+[[pins]]
+name = "TX_P"
+number = "1"
+electrical_type = "bidirectional"
+[[pins]]
+name = "TX_N"
+number = "2"
+electrical_type = "bidirectional"
+[provenance]
+datasheet_url = "https://vendor.example/module-interface.pdf"
+datasheet_revision = "Revision A"
+license = "NOASSERTION"
+manufacturer = "Fixture Vendor"
+package = "Fixture COM socket"
+[[provenance.references]]
+purpose = "module interface pin map"
+url = "https://vendor.example/module-interface.pdf"
+revision = "Revision A"
+license = "NOASSERTION"
+[provenance.platform]
+roles = ["compute_module_socket"]
+families = ["fixture_com_module"]
+package = "FIXTURE-COM"
+pitch_mm = 0.5
+contact_count = 2
+[[provenance.platform.interfaces]]
+name = "PCIe"
+family = "pcie_gen1"
+lanes = 1
+pins = ["TX_P", "TX_N"]
+[[provenance.platform.interfaces.signals]]
+signal = "TX_P"
+pin = "TX_P"
+[[provenance.platform.interfaces.signals]]
+signal = "TX_N"
+pin = "TX_N"
+"#;
+        let authored = call_tool(
+            "synth_author_part",
+            &json!({"part_toml": part, "user_registry": user.to_str().unwrap()}),
+            None,
+        )
+        .expect("the caller can author a source-backed Tier-2 platform part");
+        assert_eq!(authored["status"], "authored", "{authored}");
+        let authored_toml =
+            std::fs::read_to_string(user.join("fixture_compute_module_socket.synth.toml"))
+                .expect("the Tier-2 part was persisted");
+        assert!(authored_toml.contains("source = \"authored\""));
+        assert!(authored_toml.contains("generator = \"synth_author_part\""));
+
+        let registry = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../registry/parts");
+        let manifest = call_tool(
+            "synth_search_platform_capabilities",
+            &json!({
+                "role": "compute_module_socket",
+                "family": "fixture_com_module",
+                "package": "FIXTURE-COM",
+                "min_evidence": "unverified",
+                "registry_path": registry.to_str().unwrap(),
+                "user_registry": user.to_str().unwrap(),
+            }),
+            Some(&registry),
+        )
+        .expect("the external profile is visible in the platform manifest");
+        assert_eq!(manifest["status"], "partial", "{manifest}");
+        assert_eq!(
+            manifest["matches"].as_array().unwrap().len(),
+            1,
+            "{manifest}"
+        );
+        assert_eq!(
+            manifest["matches"][0]["id"],
+            "fixture_compute_module_socket"
+        );
+        assert_eq!(manifest["matches"][0]["evidence_level"], "unverified");
+        assert!(
+            manifest["matches"][0]["evidence_gaps"]
+                .as_array()
+                .is_some_and(|gaps| gaps.iter().any(|gap| gap == "footprint is not recorded"))
+        );
+        assert_eq!(
+            manifest["matches"][0]["platform"]["interfaces"][0]["signals"][0]["signal"],
+            "TX_P"
+        );
+
+        // The same explicitly supplied Tier-2 directory must feed the
+        // prompt-to-source compile gate; a host-wide environment variable is
+        // not required for an agent to use the profile it just authored.
+        let synthesized = call_tool(
+            "synth_synthesize",
+            &json!({
+                "prompt": "Use the externally researched compute-module socket",
+                "spec": {
+                    "name": "external_platform_probe",
+                    "layers": 2,
+                    "manufacturer": "jlcpcb",
+                    "components": [{
+                        "refdes": "J1",
+                        "kind": "connector",
+                        "part_id": "fixture_compute_module_socket"
+                    }]
+                },
+                "dry_run": true,
+                "registry_path": registry.to_str().unwrap(),
+                "user_registry": user.to_str().unwrap(),
+            }),
+            Some(&registry),
+        )
+        .expect("the caller-authored Tier-2 profile compiles in synthesis");
+        assert_eq!(synthesized["synthesized"], true, "{synthesized:#}");
+        assert_eq!(synthesized["validation"]["valid"], true, "{synthesized:#}");
+        assert!(
+            synthesized["source"].as_str().is_some_and(|source| source
+                .contains("component J1: connector \"fixture_compute_module_socket\"")),
+            "{synthesized:#}"
+        );
+        let _ = std::fs::remove_dir_all(user);
     }
 
     #[test]
@@ -12072,6 +12213,70 @@ mod import_project_tests {
     }
 
     #[test]
+    fn imported_do_not_populate_state_survives_source_and_export() {
+        let dir = scratch("dnp");
+        let board = dir.join("led_dnp.kicad_pcb");
+        let original = std::fs::read_to_string(fixture("led.kicad_pcb")).unwrap();
+        let marked = original.replacen("(attr smd)", "(attr smd dnp)", 1);
+        assert_ne!(
+            marked, original,
+            "the fixture must contain an SMD footprint"
+        );
+        std::fs::write(&board, marked).unwrap();
+
+        let out = dir.join("imported");
+        let registry = repo().join("registry/parts");
+        let imported = call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": board.to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("the DNP board should import");
+        let source = std::fs::read_to_string(out.join("led_dnp.synth")).unwrap();
+        assert!(
+            source
+                .lines()
+                .any(|line| line.contains("component LED1:") && line.ends_with(" dnp")),
+            "the imported source must preserve the LED's DNP disposition:\n{source}"
+        );
+        assert!(
+            imported["skipped"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|item| { !(item["what"] == "footprint" && item["name"] == "LED1") }),
+            "DNP is preserved, not reported as an unsupported lossy import: {imported}"
+        );
+
+        let exported_dir = scratch("dnp_export");
+        let exported = call_tool(
+            "synth_export",
+            &json!({
+                "file_path": out.join("led_dnp.synth").to_str().unwrap(),
+                "out_dir": exported_dir.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+                "allow_incomplete": true,
+            }),
+            None,
+        )
+        .unwrap_or_else(|error| {
+            panic!("the imported DNP source should export: {error}\n{imported}")
+        });
+        let schematic =
+            std::fs::read_to_string(exported["schematic_path"].as_str().unwrap()).unwrap();
+        assert!(schematic.contains("(dnp yes)"), "{schematic}");
+        let bom = std::fs::read_to_string(exported["bom_path"].as_str().unwrap()).unwrap();
+        assert!(
+            !bom.contains("LED1"),
+            "DNP part must be excluded from the BOM: {bom}"
+        );
+    }
+
+    #[test]
     fn without_a_schematic_the_report_says_there_are_no_groups() {
         let board = fixture("placement.kicad_pcb");
         let out = scratch("no_schematic");
@@ -12247,6 +12452,97 @@ mod import_project_tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn an_eight_layer_stackup_survives_kicad_import_and_export() {
+        let dir = scratch("stackup8");
+        let board = dir.join("stackup8.kicad_pcb");
+        let original = std::fs::read_to_string(fixture("stackup4.kicad_pcb")).unwrap();
+        let old_copper_layers = "\t\t(0 \"F.Cu\" signal)\n\t\t(1 \"In1.Cu\" signal)\n\t\t(2 \"In2.Cu\" signal)\n\t\t(3 \"B.Cu\" signal)";
+        let new_copper_layers = "\t\t(0 \"F.Cu\" signal)\n\t\t(1 \"In1.Cu\" signal)\n\t\t(2 \"In2.Cu\" signal)\n\t\t(3 \"In3.Cu\" signal)\n\t\t(4 \"In4.Cu\" signal)\n\t\t(5 \"In5.Cu\" signal)\n\t\t(6 \"In6.Cu\" signal)\n\t\t(31 \"B.Cu\" signal)";
+        let mut eight_layer = original.replace(old_copper_layers, new_copper_layers);
+        assert_ne!(
+            eight_layer, original,
+            "the source fixture must be four-layer"
+        );
+
+        let stackup_start = eight_layer.find("\t\t\t(layer \"F.Cu\"").unwrap();
+        let stackup_end = eight_layer.find("\t\t\t(layer \"B.Mask\"").unwrap();
+        let copper_names = [
+            "F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "B.Cu",
+        ];
+        let mut stackup_layers = String::new();
+        for (index, name) in copper_names.iter().enumerate() {
+            stackup_layers.push_str(&format!(
+                "\t\t\t(layer \"{name}\" (type \"copper\") (thickness 0.035))\n"
+            ));
+            if index + 1 < copper_names.len() {
+                stackup_layers.push_str(&format!(
+                    "\t\t\t(layer \"dielectric {}\" (type \"core\") (thickness 0.2) (material \"FR4\") (epsilon_r 4.2))\n",
+                    index + 1
+                ));
+            }
+        }
+        eight_layer.replace_range(stackup_start..stackup_end, &stackup_layers);
+        eight_layer = eight_layer.replace("(thickness 2.14)", "(thickness 1.68)");
+        std::fs::write(&board, eight_layer).unwrap();
+
+        let parsed = parse_board(&board);
+        assert_eq!(parsed.copper_layers().len(), 8);
+        assert_eq!(
+            parsed
+                .stackup
+                .as_ref()
+                .unwrap()
+                .iter()
+                .filter(|entry| matches!(entry, synth_drc::pcb_read::StackupEntry::Copper { .. }))
+                .count(),
+            8
+        );
+
+        let out = dir.join("imported");
+        let registry = repo().join("registry/parts");
+        let imported = call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": board.to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("the eight-layer board should import");
+        assert_eq!(imported["layers"], 8, "{imported}");
+        assert_eq!(imported["stackup"], true, "{imported}");
+        let source = std::fs::read_to_string(out.join("stackup8.synth")).unwrap();
+        assert_eq!(source.matches("    copper ").count(), 8, "{source}");
+
+        let exported_dir = dir.join("exported");
+        call_tool(
+            "synth_export",
+            &json!({
+                "file_path": out.join("stackup8.synth").to_str().unwrap(),
+                "out_dir": exported_dir.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+                "allow_incomplete": true,
+            }),
+            None,
+        )
+        .expect("the imported eight-layer design should export");
+        let exported_board = parse_board(&exported_dir.join("stackup8.kicad_pcb"));
+        assert_eq!(exported_board.copper_layers().len(), 8);
+        assert_eq!(
+            exported_board
+                .stackup
+                .unwrap()
+                .iter()
+                .filter(|entry| matches!(entry, synth_drc::pcb_read::StackupEntry::Copper { .. }))
+                .count(),
+            8
+        );
+
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -12654,10 +12950,9 @@ mod import_project_tests {
         );
     }
 
-    /// A do-not-populate part has no Synth attribute, so the import must say
-    /// it will be populated rather than drop the mark without a word.
+    /// A do-not-populate part keeps its disposition in the generated source.
     #[test]
-    fn a_do_not_populate_part_is_reported_not_dropped_silently() {
+    fn a_do_not_populate_part_is_preserved_in_generated_source() {
         let dir = scratch("dnp");
         let board = dir.join("dnp.kicad_pcb");
         std::fs::write(
@@ -12684,16 +12979,20 @@ mod import_project_tests {
             None,
         )
         .expect("a board with a DNP part still imports");
+        let source = std::fs::read_to_string(out.join("dnp.synth")).unwrap();
         assert!(
-            imported["skipped"].as_array().unwrap().iter().any(|item| {
-                item["what"] == "footprint"
-                    && item["name"] == "R1"
-                    && item["detail"]
-                        .as_str()
-                        .unwrap_or_default()
-                        .contains("do-not-populate")
-            }),
-            "the DNP mark is reported: {imported}"
+            source
+                .lines()
+                .any(|line| line.contains("component R1:") && line.ends_with(" dnp")),
+            "the DNP disposition must be in Synth source: {source}"
+        );
+        assert!(
+            imported["skipped"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|item| { !(item["what"] == "footprint" && item["name"] == "R1") }),
+            "DNP is not an unsupported import warning: {imported}"
         );
     }
 
@@ -13034,6 +13333,38 @@ mod language_reference_tests {
 #[cfg(test)]
 mod tool_registration_tests {
     use super::*;
+
+    #[test]
+    fn prompt_to_pcb_allows_vendor_neutral_research_beyond_local_registry() {
+        let tool = list_tools()
+            .into_iter()
+            .find(|tool| tool.name == "synth_synthesize")
+            .expect("synth_synthesize is listed");
+        for phrase in [
+            "authoritative public vendor datasheets/reference designs",
+            "Tier-2 parts",
+            "source URLs, revisions, license",
+            "Never invent pins/ratings",
+            "This tool does not browse",
+        ] {
+            assert!(
+                tool.description.contains(phrase),
+                "synth_synthesize must explain external sourcing boundary: missing {phrase}"
+            );
+        }
+        assert!(
+            tool.input_schema["properties"]["user_registry"].is_object(),
+            "synth_synthesize must expose the Tier-2 profile it compiles"
+        );
+        let build = list_tools()
+            .into_iter()
+            .find(|tool| tool.name == "synth_build")
+            .expect("synth_build is listed");
+        assert!(
+            build.input_schema["properties"]["user_registry"].is_object(),
+            "synth_build must expose Tier-2 profiles for its compile and export steps"
+        );
+    }
 
     /// The export description tells an agent that the findings are a sample, and
     /// where the rest is, so a short list is not read as a clean board.
@@ -14166,13 +14497,15 @@ mod gate_outcome_tests {
             "components": [
                 { "kind": "connector", "part_id": "jst_ph_2pin" },
                 { "kind": "diode", "part_id": "led_red_0603" },
-                { "kind": "resistor", "part_id": "r_generic_0603", "value": "330" }
+                { "kind": "resistor", "part_id": "r_generic_0603", "value": "330" },
+                { "refdes": "J2", "kind": "connector", "part_id": "jst_ph_2pin" }
             ],
             "connections": [
                 { "from": "J1.p1", "to": "R1.p1" },
                 { "from": "R1.p2", "to": "D1.anode" },
                 { "from": "D1.cathode", "to": "J1.p2" }
-            ]
+            ],
+            "no_connects": ["J2.p1", "J2.p2"]
         })
     }
 
@@ -14205,6 +14538,7 @@ mod gate_outcome_tests {
         );
         assert!(source.contains("connect D1.cathode -> J1.p2"), "{source}");
         assert!(source.contains("power \"VBUS\" 5v"), "{source}");
+        assert!(source.contains("no_connect J2.p1, J2.p2"), "{source}");
     }
 
     #[test]

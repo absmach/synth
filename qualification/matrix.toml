@@ -27,8 +27,9 @@ schema_version = "synth.qualification.v1"
 # update), KiCad 10.0.8: 2.4.1 still passes that row locally (0/0/0), 2.6.0
 # does not (2 clearance errors, 0 unconnected).
 #
-# Class C and D rows have no boards in the corpus yet; the matrix runs the
-# rows that exist and reports which cannot.
+# Class C and D rows are present in the corpus, but most remain diagnostic
+# until their current route reproduces. The CM4 carrier covers several
+# peripheral interfaces; it is not PCIe or a desktop motherboard evidence.
 
 [matrix]
 release_command = "synth check <board> --json"
