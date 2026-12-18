@@ -79,6 +79,15 @@ jobs:
       - name: Build the release gate binary
         run: cargo build --release -p synth-cli --locked
 
+      - name: Regenerate the CM4 reference brief through Synth MCP
+        run: |
+          python3 scripts/run_mcp_prompt_qualification.py \
+            --synth target/release/synth \
+            --design qualification/class-d/cm4-carrier/cm4_carrier.synth \
+            --prompt qualification/class-d/cm4-carrier/PROMPT.md \
+            --name cm4_carrier_prompt \
+            --out c6-acceptance-results/cm4-carrier/mcp-prompt
+
       - name: Run the selected C6 routing acceptance
         env:
           PYTHONHASHSEED: "701"

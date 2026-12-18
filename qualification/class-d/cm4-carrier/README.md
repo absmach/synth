@@ -174,3 +174,19 @@ kicad-cli sch export pdf -o $B/images/schematic.pdf $B/kicad/cm4_carrier.kicad_s
 kicad-cli pcb export gerbers --no-protel-ext $B/kicad/cm4_carrier.kicad_pcb
 cargo test -p synth-cli --test cm4_carrier_board
 ```
+
+## Independent subsystem graph check
+
+`cargo test -p synth-cli --test cm4_carrier_board the_complex_carrier_graph_rejects_missing_blocks_dummies_and_cut_lanes`
+checks the CM4 connector rails and representative Ethernet, USB, HDMI, SD,
+DSI and RTC paths against the module pin table and the specified connector and
+controller parts. It also mutates the lowered graph to prove that removing the
+USB hub, replacing it with a dummy, or cutting an HDMI lane is rejected. This
+is a structural check of the committed design; it does not establish that the
+board has been independently reviewed, fabricated, or operated.
+
+The carrier is a compute-module board with HDMI, USB, Ethernet, SD, camera,
+display and GPIO expansion. It does not route PCIe from the CM4 and is not an
+ATX or socketed desktop motherboard. PCIe channel and desktop processor
+platform qualification require separate fixtures and evidence; the carrier
+must not be used to claim those capabilities.
