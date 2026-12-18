@@ -5,9 +5,12 @@
 //   The FPGA boots in master SPI mode from a W25Q128 flash that an external programmer writes through the 6-pin header J2.
 board "ice40_bga_node" {
   layers 6
+  outline 42mm x 38mm
   manufacturer "jlc-advanced"
   revision "A"
   company "Synth QualiBoard"
+  // Decoupling and pull-ups sit on the back, under the pins they serve.
+  requires double_sided_assembly
   requires via_in_pad
 
   // F.Cu signal, In1 ground, In2 +3V3, In3 +3V3, In4 ground, B.Cu signal
@@ -90,17 +93,17 @@ board "ice40_bga_node" {
   }
 
   group "FPGA DECOUPLING" color "#7c3aed" {
-    component C9: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vcc" priority: hard } }
-    component C10: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vcc_2" priority: hard } }
-    component C11: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vcc_3" priority: hard } }
-    component C12: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vcc_4" priority: hard } }
-    component C13: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vccio_0" priority: hard } }
-    component C14: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vccio_1" priority: hard } }
-    component C15: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vccio_2" priority: hard } }
-    component C16: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vccio_3" priority: hard } }
-    component C17: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vccio_3_2" priority: hard } }
-    component C18: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vcc_spi" priority: hard } }
-    component C19: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vpp_2v5" priority: hard } }
+    component C9: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { escape { method underpad } placement_hint { near: "U1.vcc" priority: hard } }
+    component C10: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { escape { method underpad } placement_hint { near: "U1.vcc_2" priority: hard } }
+    component C11: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { escape { method underpad } placement_hint { near: "U1.vcc_3" priority: hard } }
+    component C12: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { escape { method underpad } placement_hint { near: "U1.vcc_4" priority: hard } }
+    component C13: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { escape { method underpad } placement_hint { near: "U1.vccio_0" priority: hard } }
+    component C14: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { escape { method underpad } placement_hint { near: "U1.vccio_1" priority: hard } }
+    component C15: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { escape { method underpad } placement_hint { near: "U1.vccio_2" priority: hard } }
+    component C16: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { escape { method underpad } placement_hint { near: "U1.vccio_3" priority: hard } }
+    component C17: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { escape { method underpad } placement_hint { near: "U1.vccio_3_2" priority: hard } }
+    component C18: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { escape { method underpad } placement_hint { near: "U1.vcc_spi" priority: hard } }
+    component C19: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { escape { method underpad } placement_hint { near: "U1.vpp_2v5" priority: hard } }
     notes "" {
       "One 100 nF per supply ball: C9-C12 core, C13-C17 bank VCCIO, C18 VCC_SPI, C19 VPP_2V5."
     }
@@ -108,8 +111,8 @@ board "ice40_bga_node" {
 
   group "PLL FILTER" color "#a21caf" {
     component FB1: inductor "ferrite_bead_0603" { placement_hint { near: "C21" priority: hard } }
-    component C20: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vccpll0" priority: hard } }
-    component C21: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vccpll1" priority: hard } }
+    component C20: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { escape { method underpad } placement_hint { near: "U1.vccpll0" priority: hard } }
+    component C21: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { escape { method underpad } placement_hint { near: "U1.vccpll1" priority: hard } }
     component C22: capacitor "c_generic_0603" value "1uF" dielectric "X7R" voltage "25V" { placement_hint { near: "FB1" priority: hard } }
     notes "" {
       "PLL supply: 1.2 V through a ferrite bead, 100 nF at each PLL ball, 1 uF bulk."
@@ -118,8 +121,8 @@ board "ice40_bga_node" {
 
   // ---- Configuration -------------------------------------------------------
   group "CONFIG" color "#be185d" {
-    component R4: resistor "r_generic_0402" value "10k" tolerance "5%" { placement_hint { near: "U1.cdone" priority: hard } }
-    component R5: resistor "r_generic_0402" value "10k" tolerance "5%" { placement_hint { near: "U1.creset" priority: hard } }
+    component R4: resistor "r_generic_0402" value "10k" tolerance "5%" { escape { method underpad } placement_hint { near: "U1.cdone" priority: hard } }
+    component R5: resistor "r_generic_0402" value "10k" tolerance "5%" { escape { method underpad } placement_hint { near: "U1.creset" priority: hard } }
     notes "" {
       "CDONE and CRESET_B 10k pull-ups to 3V3."
     }
@@ -214,6 +217,8 @@ board "ice40_bga_node" {
   // PLL's DC ground connection is made on the FPGA, so GNDPLL "must NOT be
   // connected to the board's ground". The PLL is not used on this board.
   no_connect U1.gndpll0, U1.gndpll1
+  // VPP_FAST is the factory programming supply; Lattice says to leave it open.
+  no_connect U1.vpp_fast
 
   // ---- Input chain nets ----------------------------------------------------
   net "VBUS" class "PWR_5V" { J1.vbus J1.vbus_a9 J1.vbus_b4 J1.vbus_b9 F1.p1 }

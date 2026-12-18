@@ -20076,127 +20076,6 @@
 		(at 220.98 416.56)
 		(uuid "e61c4ef4-be8f-54cd-9a57-49ea8fe4052d")
 	)
-	(wire
-		(pts
-			(xy 372.11 414.02)
-			(xy 372.11 411.48)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "3c3dc30c-2441-5cd9-a8bd-5e003d4bdb4b")
-	)
-	(symbol
-		(lib_id "power:+3V3")
-		(at 372.11 411.48 0)
-		(unit 1)
-		(in_bom no)
-		(on_board no)
-		(uuid "dd87a82a-d39e-55d6-bd5f-e1bd17a7ade0")
-		(property
-			"Reference"
-			"#PWR8424"
-			(at 372.11 411.48 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property
-			"Value"
-			"+3V3"
-			(at 354.97 408.94 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-	)
-	(wire
-		(pts
-			(xy 389.89 441.96)
-			(xy 392.43 441.96)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "897d2ebf-831c-5d68-9e23-a1b46df0f436")
-	)
-	(symbol
-		(lib_id "power:GND")
-		(at 392.43 441.96 0)
-		(unit 1)
-		(in_bom no)
-		(on_board no)
-		(uuid "c7771992-84a3-5ab6-9707-ee0710f70069")
-		(property
-			"Reference"
-			"#PWR8977"
-			(at 392.43 441.96 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property
-			"Value"
-			"GND"
-			(at 392.43 445.77 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-	)
-	(wire
-		(pts
-			(xy 389.89 431.8)
-			(xy 392.43 431.8)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "86d5733d-6490-5392-8de9-6b84ca0bb6e8")
-	)
-	(symbol
-		(lib_id "power:GND")
-		(at 392.43 431.8 0)
-		(unit 1)
-		(in_bom no)
-		(on_board no)
-		(uuid "9af979f4-8d68-512e-9512-669f124e7d70")
-		(property
-			"Reference"
-			"#PWR5736"
-			(at 392.43 431.8 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property
-			"Value"
-			"GND"
-			(at 392.43 435.61 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-	)
 	(no_connect
 		(at 361.95 149.86)
 		(uuid "d365c74e-5b7b-543d-a56d-5e5c3ae710c3")
@@ -20524,6 +20403,18 @@
 	(no_connect
 		(at 361.95 398.78)
 		(uuid "c48ccfe6-b4ae-50b1-9fca-68bc2d47e682")
+	)
+	(no_connect
+		(at 372.11 414.02)
+		(uuid "694dde3f-3b15-50d7-926d-0f05ccc2c1c0")
+	)
+	(no_connect
+		(at 389.89 441.96)
+		(uuid "37d14d99-8241-5a41-98c8-ec2a4a600ba9")
+	)
+	(no_connect
+		(at 389.89 431.8)
+		(uuid "20b53fd3-e950-5518-a510-a66a10dd0d45")
 	)
 	(no_connect
 		(at 808.99 303.53)
