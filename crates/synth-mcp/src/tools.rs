@@ -659,7 +659,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_synthesize".into(),
-            description: "Prompt-to-PCB in one call: translate the brief into spec {name,layers,manufacturer,outline?,power?,components:[{refdes?,kind,part_id,value?,near?}],nets?/connections?,no_connects?} using real registry part_ids/pins (synth_search_registry first; never invent pins), then Synth generates+validates the .synth and runs synth_build (router fallback + layer ladder + provisioning). dry_run stops after validation. Compile failures return diagnostics for spec revision.".into(),
+            description: "Prompt-to-PCB after evidence-based platform research: translate the brief into spec {name,layers,manufacturer,outline?,power?,components:[{refdes?,kind,part_id,value?,near?}],nets?/connections?,no_connects?}. Search local registry first. If the exact part or platform profile is absent, research authoritative public vendor datasheets/reference designs with the calling agent's available web tools, then import or author exact Tier-2 parts via synth_import_part/synth_author_part with source URLs, revisions, license, complete pin maps and interface data. Never invent pins/ratings or silently substitute a lookalike; keep incomplete data unverified and report specific evidence gaps. This tool does not browse: its caller supplies the researched spec and exact part IDs. Synth generates+validates the .synth and runs synth_build (router fallback + layer ladder + provisioning); dry_run stops after validation. Compile failures return diagnostics for spec revision.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -13049,6 +13049,26 @@ mod language_reference_tests {
 #[cfg(test)]
 mod tool_registration_tests {
     use super::*;
+
+    #[test]
+    fn prompt_to_pcb_allows_vendor_neutral_research_beyond_local_registry() {
+        let tool = list_tools()
+            .into_iter()
+            .find(|tool| tool.name == "synth_synthesize")
+            .expect("synth_synthesize is listed");
+        for phrase in [
+            "authoritative public vendor datasheets/reference designs",
+            "Tier-2 parts",
+            "source URLs, revisions, license",
+            "Never invent pins/ratings",
+            "This tool does not browse",
+        ] {
+            assert!(
+                tool.description.contains(phrase),
+                "synth_synthesize must explain external sourcing boundary: missing {phrase}"
+            );
+        }
+    }
 
     /// The export description tells an agent that the findings are a sample, and
     /// where the rest is, so a short list is not read as a clean board.
