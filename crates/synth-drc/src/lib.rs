@@ -69,6 +69,7 @@ mod geometry;
 pub mod kicad_cli;
 pub mod pcb_read;
 pub mod plane_split;
+pub mod power_layout;
 mod profile;
 mod rules;
 mod signal_integrity;

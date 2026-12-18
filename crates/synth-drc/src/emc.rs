@@ -103,6 +103,7 @@ pub fn check_emc_placement(board: &Board, placement: &Placement) -> Vec<Violatio
             }
         }
     }
+    out.extend(crate::power_layout::check_power_placement(board, placement));
     for warning in synth_place::roles::role_warnings(board, placement) {
         out.push(Violation {
             code: warning.code.to_string(),

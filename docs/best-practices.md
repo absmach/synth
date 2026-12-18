@@ -59,6 +59,9 @@ filled from the diagnostics index, not from reading the rule's code; confirm bef
 | PW-8 | Voltage clearance and creepage | STD (IPC-2221) | Covered | [E-SYNTH-DRC-025](diagnostics/E-SYNTH-DRC-025.md) | Not measured on an unfilled pour ([W-SYNTH-DRC-025](diagnostics/W-SYNTH-DRC-025.md)). |
 | PW-9 | Heat sources away from temperature-sensitive parts | DS | In PR | W-SYNTH-DRC-027 (PR 577) | |
 | PW-10 | Stress-sensitive parts away from edges, holes, connectors | DS | In PR | W-SYNTH-DRC-028 (PR 577) | |
+| PW-11 | Surge clamp at the power input connector | OWN | Covered | [W-SYNTH-DRC-034](diagnostics/W-SYNTH-DRC-034.md) | Through fuses, polarity parts and ferrites. 25 mm is Synth's own limit. |
+| PW-12 | Bulk capacitor near its input or load | OWN | Covered | [W-SYNTH-DRC-035](diagnostics/W-SYNTH-DRC-035.md) | 22 uF and up. 30 mm is Synth's own limit. |
+| PW-13 | Switching node short, wide and on one layer | DS | Covered | [W-SYNTH-DRC-036](diagnostics/W-SYNTH-DRC-036.md) | Vias, inner layers and width; length is not judged. |
 
 ## Interfaces and pin handling
 
