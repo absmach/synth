@@ -121,8 +121,35 @@ is CC BY-SA 3.0; the product documentation identifies an Intel Atom E3826,
 evidence that a vendor-neutral workflow should support Intel parts and
 platform mappings too. It is an embedded SBC, not an AM5/RTX desktop board,
 and the published CAD source is Mentor Graphics Expedition rather than KiCad.
-The connector pinout and a conversion or re-authored Synth fixture still need
-independent review before it can count as a C7 generation target.
+The source directory publishes a schematic PDF, BOM, Mentor database archive,
+Gerber archive, and mechanical DXF under that board-specific license. Intel's
+[E3826 product specification](https://www.intel.com/content/www/us/en/products/sku/78477/intel-atom-processor-e3826-1m-cache-1-46-ghz/specifications.html)
+identifies the FCBGA1170 package and 25 x 27 mm dimensions. This is a useful
+source lead for an Intel profile, but neither product-level facts nor the
+vendor's pre-routed database establish a reviewed Synth pin map or a
+Synth-generated board.
+
+On 2026-12-18, the live MCP `synth_search_platform_capabilities` tool was
+called for `installed_processor` / `Intel Atom E3826` and for `processor_socket` /
+`FCBGA1170`, each with `min_evidence = datasheet_backed`. Both returned
+`status: gap`, zero matches, and the `PLATFORM-CAPABILITY-MISSING`
+remediation. The release MCP server's `tools/list` advertises the same
+capability search, `synth_author_part`, and `synth_synthesize`; the latter
+instructs its calling agent to consult authoritative external vendor sources,
+author/import exact Tier-2 records with source URL, revision, license, pin map,
+and interface data, and keep incomplete records unverified. It explicitly
+does not browse itself. The tool path therefore permits the caller to go
+beyond the installed registry, while this live Intel query confirms that no
+reviewed Intel processor profile has yet been added. The connector pinout and
+a conversion or re-authored Synth fixture still need independent review before
+the Turbot can count as a C7 generation target.
+
+The Rust test `an_agent_authored_platform_profile_becomes_searchable_without_claiming_review`
+uses a `Fixture Vendor` and `vendor.example` source. It proves that a caller can
+author a Tier-2 profile and that the manifest keeps it partial/unverified; it
+does not prove external-source acquisition or a real Intel profile. The live
+Intel gap query and the CM4 MCP run above still leave that cross-vendor
+qualification open.
 
 AMD's public [AM5 platform overview](https://www.amd.com/en/products/processors/chipsets/am5.html)
 and [Ryzen 7000 platform introduction](https://www.amd.com/en/partner/articles/amd-ryzen-7000-series-desktop-processors.html)
@@ -138,14 +165,18 @@ generation and graph preservation from an already structured reference. It
 does not demonstrate that a model inferred a desktop motherboard architecture
 from the prose prompt.
 
-The repository's `scripts/run_mcp_prompt_qualification.py` was run against the
-CM4 prompt and reference at Synth revision
-`172a10f34bb76eecf2583a50f3a56a14deabc593`. The real stdio MCP server accepted
-the structured spec, generated valid Synth source with no diagnostics, and
-preserved the 178-component, 156-net topology (557 connections and one
-no-connect). The generated source SHA-256 was
-`2ffd6c1a7f3c563632f8397fe8b324e6c2d146da93094cfd1e32911554af09b1`.
-This is reproducible MCP structural evidence only; the script deliberately
+The repository's `scripts/run_mcp_prompt_qualification.py` was rerun against
+the CM4 prompt and reference using the release binary built from Synth commit
+`889d5e599c583c4834eca195ad34f5e708319f3f`. The real stdio MCP server
+accepted the structured spec, generated valid Synth source with no
+diagnostics, and preserved the 178-component, 156-net topology (557
+connections and one no-connect). The reference source SHA-256 was
+`f61e6cd50ee36788533c2609fe23b4d3d0e16a2bed0dc00eba05f71641392c6c`; the
+generated source SHA-256 was
+`17e45b9fe8ccbfc3fc3fba61960a62352b7fbb689dab0de0d71bce536c9d9e24`.
+The script derives the MCP spec from the reference IR, so it verifies the
+MCP generation/compile path and graph preservation, not a model's natural
+language interpretation. This is CM4-carrier evidence only; it deliberately
 does not route the board or assert DRC, fabrication, or hardware behavior.
 
 ### Related CM4 route experiment
