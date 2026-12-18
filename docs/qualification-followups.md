@@ -70,6 +70,22 @@ ratings, interfaces, and mechanical data are reviewed. If a vendor source does
 not establish a required fact, report that specific gap rather than guessing
 or substituting a different provider.
 
+### Vendor-neutral source lead for C7
+
+[Antmicro's COM Express 7 Baseboard](https://github.com/antmicro/com-express-7-baseboard)
+is a public KiCad project under Apache-2.0. Its documented external interfaces
+include an OCuLink PCIe x4 connector and two M.2 PCIe x4 sockets; the board file
+identifies revision 1.1.2, dated 2025-02-04. This is a practical source for a
+PCIe-channel fixture and an expanded compute baseboard graph beyond the CM4
+design.
+
+It is a baseboard for COM Express modules, not a complete processor module.
+It does not by itself identify the installed CPU or prove the module's pin map,
+memory topology, power sequencing, or firmware. Pairing it with an exact,
+documented module and its authorized interface data is still required before
+it can serve as the processor-mainboard fixture. Its checked-in routed PCB is
+reference material, not Synth-generated route evidence.
+
 AMD's public [AM5 platform overview](https://www.amd.com/en/products/processors/chipsets/am5.html)
 and [Ryzen 7000 platform introduction](https://www.amd.com/en/partner/articles/amd-ryzen-7000-series-desktop-processors.html)
 establish family-level socket, DDR5, and PCIe expectations. They do not
