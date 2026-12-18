@@ -61,6 +61,13 @@ NVIDIA RTX 4060” cannot yet be qualified by the core registry. Queries to
 orderable, source-backed parts and interfaces; keyword matches are not
 qualification evidence.
 
+AMD's public [AM5 platform overview](https://www.amd.com/en/products/processors/chipsets/am5.html)
+and [Ryzen 7000 platform introduction](https://www.amd.com/en/partner/articles/amd-ryzen-7000-series-desktop-processors.html)
+establish family-level socket, DDR5, and PCIe expectations. They do not
+provide the exact socket pin map, board routing constraints, power sequence,
+memory timing budget, or firmware requirements needed to create a qualified
+motherboard graph. The prompt also does not select an exact Ryzen 7000 SKU.
+
 The live MCP `synth_synthesize` tool also requires a structured `spec`. A
 prompt-only call is rejected. The tool contract assigns prompt interpretation
 and spec construction to its caller, so the CM4 MCP fixture demonstrates
