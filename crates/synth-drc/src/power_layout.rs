@@ -21,7 +21,7 @@ use synth_geometry::{Point, nm_to_mm};
 use synth_ir::current::{is_protection_part, power_tree};
 use synth_ir::{Board, Component, ComponentId, NetId, PowerDomainMap, infer_power_domains};
 use synth_place::Placement;
-use synth_registry::PinCapability;
+use synth_registry::{ElectricalType, PinCapability};
 
 use crate::Violation;
 use crate::pcb_read::PcbBoard;
@@ -309,11 +309,10 @@ fn entry_connectors(
                 if matches!(part.kind.as_str(), "connector" | "jack" | "battery") {
                     found.push(part.id);
                 } else if is_series_part(part) {
+                    let through = series_path_nets(board, part, nets);
                     next.extend(
-                        nets.get(&part.id)
+                        through
                             .into_iter()
-                            .flatten()
-                            .copied()
                             .filter(|other| !is_ground(domains, *other) && seen.insert(*other)),
                     );
                 }
@@ -322,6 +321,38 @@ fn entry_connectors(
         edge = next;
     }
     found
+}
+
+/// The two nets current can pass between through a series part. A transistor's
+/// control pin is not part of that path: following all of its nets can mistake
+/// a connector on the gate/base signal for a power-entry connector.
+fn series_path_nets(
+    board: &Board,
+    component: &Component,
+    nets: &BTreeMap<ComponentId, BTreeSet<NetId>>,
+) -> BTreeSet<NetId> {
+    let connected: BTreeSet<NetId> = if component.kind.as_str() == "transistor" {
+        board
+            .nets
+            .iter()
+            .filter(|net| {
+                net.endpoints.iter().any(|endpoint| {
+                    endpoint.component == component.id
+                        && board
+                            .pin(component.id, endpoint.pin)
+                            .is_some_and(|pin| pin.electrical_type == ElectricalType::Passive)
+                })
+            })
+            .map(|net| net.id)
+            .collect()
+    } else {
+        nets.get(&component.id).cloned().unwrap_or_default()
+    };
+    if connected.len() == 2 {
+        connected
+    } else {
+        BTreeSet::new()
+    }
 }
 
 /// Everything on a rail a bulk capacitor could be there for: not another
@@ -406,10 +437,14 @@ mod tests {
     }"#;
 
     fn supply() -> Board {
+        supply_from(SUPPLY)
+    }
+
+    fn supply_from(source: &str) -> Board {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         let registry = synth_registry::load_dir(&root.join("registry/parts")).expect("registry");
         let file = "supply.synth".to_string();
-        let parse = synth_parser::parse(SUPPLY, file.clone());
+        let parse = synth_parser::parse(source, file.clone());
         synth_ir::lower(parse.ast.as_ref().expect("parses"), &registry, &file)
             .board
             .expect("lowers")
@@ -457,6 +492,28 @@ mod tests {
     #[test]
     fn a_sense_resistor_to_another_connector_is_not_the_way_in() {
         let board = supply();
+        let far = placed(&board, &[("D1", 90.0, 10.0), ("J2", 88.0, 10.0)]);
+        let found = check_power_placement(&board, &far);
+        assert_eq!(codes(&found), [("W-SYNTH-DRC-034", "D1")], "{found:?}");
+        assert!(found[0].message.contains("from J1"), "{found:?}");
+    }
+
+    #[test]
+    fn a_mosfet_gate_connector_is_not_an_input_connector_for_the_clamp_rail() {
+        let input = SUPPLY
+            .replace(
+                "component F1: fuse \"mf_msmf110_33x\"",
+                "component F1: fuse \"mf_msmf110_33x\"\n        component Q1: transistor \"p_mosfet_si2301\"",
+            )
+            .replace(
+                "net \"VIN_F\" { F1.p2 D1.cathode",
+                "net \"VIN_PRE\" { F1.p2 Q1.s }\n        net \"VIN_F\" { Q1.d D1.cathode",
+            )
+            .replace(
+                "net \"SENSE\" { R1.p2 J2.p1 }",
+                "net \"SENSE\" { R1.p2 }\n        net \"GATE\" { Q1.g J2.p1 }",
+            );
+        let board = supply_from(&input);
         let far = placed(&board, &[("D1", 90.0, 10.0), ("J2", 88.0, 10.0)]);
         let found = check_power_placement(&board, &far);
         assert_eq!(codes(&found), [("W-SYNTH-DRC-034", "D1")], "{found:?}");
