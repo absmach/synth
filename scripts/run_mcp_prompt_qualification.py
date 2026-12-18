@@ -56,6 +56,37 @@ def structured_spec(ir: dict, name: str) -> dict:
         "manufacturer": ir.get("manufacturer") or "jlcpcb",
         "components": spec_components,
         "connections": connections,
+        "no_connects": [
+            f"{endpoint['refdes']}.{endpoint['pin']}"
+            for endpoint in ir.get("no_connects", [])
+        ],
+    }
+
+
+def topology_signature(ir: dict) -> dict:
+    components = ir["components"]
+    return {
+        "components": sorted(
+            (item["refdes"], item["kind"], item["part"]["id"])
+            for item in components
+        ),
+        "nets": sorted(
+            (
+                net["name"],
+                sorted(
+                    (
+                        components[endpoint["component"]]["refdes"],
+                        components[endpoint["component"]]["part"]["pins"][endpoint["pin"]]["name"],
+                    )
+                    for endpoint in net["endpoints"]
+                ),
+            )
+            for net in ir["nets"]
+            if len(net["endpoints"]) > 1
+        ),
+        "no_connects": sorted(
+            (item["refdes"], item["pin"]) for item in ir.get("no_connects", [])
+        ),
     }
 
 
@@ -148,18 +179,62 @@ def main() -> int:
 
     generated = synthesis["source"].encode()
     args.out.mkdir(parents=True, exist_ok=True)
-    (args.out / f"{args.name}.synth").write_bytes(generated)
+    generated_path = args.out / f"{args.name}.synth"
+    generated_path.write_bytes(generated)
+    generated_ir_run = subprocess.run(
+        [str(args.synth), "dump-ir", str(generated_path), "--quiet"],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    if generated_ir_run.returncode:
+        raise SystemExit(
+            f"generated source failed to lower ({generated_ir_run.returncode}): "
+            f"{generated_ir_run.stderr[-4000:]}"
+        )
+    generated_ir = json.loads(generated_ir_run.stdout)
+    input_topology = topology_signature(ir)
+    generated_topology = topology_signature(generated_ir)
+    if generated_topology != input_topology:
+        raise SystemExit(
+            "MCP generation changed the reference component/pin graph: "
+            + json.dumps(
+                {
+                    "input": input_topology,
+                    "generated": generated_topology,
+                },
+                indent=2,
+            )[:8000]
+        )
+    revision_run = subprocess.run(
+        ["git", "rev-parse", "HEAD"], capture_output=True, text=True, timeout=10, check=True
+    )
+    dirty_run = subprocess.run(
+        ["git", "status", "--porcelain"], capture_output=True, text=True, timeout=10, check=True
+    )
+    version_run = subprocess.run(
+        [str(args.synth), "--version"], capture_output=True, text=True, timeout=10, check=True
+    )
     evidence = {
         "schema_version": "synth.prompt-qualification.v1",
+        "git_revision": revision_run.stdout.strip(),
+        "git_worktree_dirty": bool(dirty_run.stdout.strip()),
+        "synth_version": version_run.stdout.strip(),
         "design": str(design),
         "design_sha256": sha256(design.read_bytes()),
         "prompt": str(args.prompt.resolve()),
         "prompt_sha256": sha256(prompt.encode()),
         "generated_source": f"{args.name}.synth",
         "generated_source_sha256": sha256(generated),
+        "generated_topology_sha256": sha256(
+            json.dumps(generated_topology, sort_keys=True, separators=(",", ":")).encode()
+        ),
+        "topology_equal": True,
         "components": len(ir["components"]),
         "nets": len(ir["nets"]),
         "connections": len(spec["connections"]),
+        "no_connects": len(spec["no_connects"]),
         "mcp_tool": "synth_synthesize",
         "dry_run": True,
         "validation": synthesis["validation"],

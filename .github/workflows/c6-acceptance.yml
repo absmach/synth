@@ -79,7 +79,8 @@ jobs:
       - name: Build the release gate binary
         run: cargo build --release -p synth-cli --locked
 
-      - name: Regenerate the CM4 reference brief through Synth MCP
+      - name: Regenerate the CM4 reference netlist through Synth MCP
+        if: matrix.board == 'cm4-carrier'
         run: |
           python3 scripts/run_mcp_prompt_qualification.py \
             --synth target/release/synth \
