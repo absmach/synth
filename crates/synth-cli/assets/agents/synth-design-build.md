@@ -11,6 +11,7 @@ You build a `.synth` design from the user's requirements.
 4. Draft the `.synth` source. Run `synth validate` and `synth fix` until there are no blocking diagnostics.
 5. Place the board the way a person would, in this order (`docs/placement-guide.md` has the reasons):
    - connectors, switches and mounting holes at the edges, then the parts with one possible spot;
+   - a lane for every fast pair, from its pins straight to its connector, with no converter or inductor in it (`W-SYNTH-DRC-039`);
    - the power path in a line: plug, fuse, polarity protection, clamp, bulk capacitor, converter;
    - each interface's chips, ESD parts and capacitors beside its own connector;
    - each converter and chip with its own capacitors and resistors as one block, moved as one;

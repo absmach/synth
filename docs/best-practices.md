@@ -46,6 +46,7 @@ filled from the diagnostics index, not from reading the rule's code; confirm bef
 | SI-13 | Noisy parts away from sensitive parts | BOOK | In PR | W-SYNTH-DRC-026 (PR 577) | Centre-to-centre distance, not courtyard clearance (known gap in the PR). |
 | SI-14 | Parts spread over the board, not crammed beside unused area | OWN | Covered | [W-SYNTH-DRC-037](diagnostics/W-SYNTH-DRC-037.md) | Reported, not fixed: the placer does not spread parts by itself yet. |
 | SI-15 | Parts near the connector they serve, `near:` hints honoured | OWN | Covered | [W-SYNTH-DRC-038](diagnostics/W-SYNTH-DRC-038.md) | Capacitors, regulators and level shifters by declared group; any part by hint. |
+| SI-16 | Fast pairs kept clear of a converter's inductor and switching node | OWN | Covered | [W-SYNTH-DRC-039](diagnostics/W-SYNTH-DRC-039.md) | Under the inductor on any layer, or within 1 mm on its own layer. |
 
 ## Power
 

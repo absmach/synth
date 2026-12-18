@@ -10,16 +10,32 @@ Agents that write a `.placement.layout.toml` follow the same list
 | --- | --- | --- |
 | 1 | Connectors, switches, holes and anything the enclosure fixes go to their edge first. | `E-SYNTH-DRC-024`, the `docking` row of the [placement judge](placement-judge.md) |
 | 2 | Mark what is taken: antenna keepouts, and the area under a plug-in module (`covers`, below). | `W-SYNTH-DRC-037` counts it as used |
-| 3 | Power in a line from the plug: fuse, polarity protection, clamp, bulk capacitor, converter. | [`W-SYNTH-DRC-034`](diagnostics/W-SYNTH-DRC-034.md), [`W-SYNTH-DRC-035`](diagnostics/W-SYNTH-DRC-035.md) |
-| 4 | Each converter with its input capacitor, inductor and output capacitor as one tight block. | `W-SYNTH-DRC-021`, [`W-SYNTH-DRC-036`](diagnostics/W-SYNTH-DRC-036.md) |
-| 5 | Each interface beside its own connector: ESD parts nearest the pins, then switch or level shifter, then capacitors. | [`W-SYNTH-DRC-038`](diagnostics/W-SYNTH-DRC-038.md) |
-| 6 | Each chip with its decoupling capacitors, crystal and setting resistors, moved as one. | `W-SYNTH-PLACE-003`, `W-SYNTH-PLACE-008`, `W-SYNTH-DRC-021` |
-| 7 | The rest spread over the free board, with channels left between blocks for routing. | [`W-SYNTH-DRC-037`](diagnostics/W-SYNTH-DRC-037.md) |
-| 8 | Look at the picture before routing. | nothing: look |
+| 3 | Mark a lane for every fast pair, from its pins on the chip or module straight to its connector. Nothing noisy goes in a lane. | [`W-SYNTH-DRC-039`](diagnostics/W-SYNTH-DRC-039.md) |
+| 4 | Power in a line from the plug: fuse, polarity protection, clamp, bulk capacitor, converter, beside the lanes and not across them. | [`W-SYNTH-DRC-034`](diagnostics/W-SYNTH-DRC-034.md), [`W-SYNTH-DRC-035`](diagnostics/W-SYNTH-DRC-035.md) |
+| 5 | Each converter with its input capacitor, inductor and output capacitor as one tight block. | `W-SYNTH-DRC-021`, [`W-SYNTH-DRC-036`](diagnostics/W-SYNTH-DRC-036.md) |
+| 6 | Each interface beside its own connector: ESD parts nearest the pins, then switch or level shifter, then capacitors. | [`W-SYNTH-DRC-038`](diagnostics/W-SYNTH-DRC-038.md) |
+| 7 | Each chip with its decoupling capacitors, crystal and setting resistors, moved as one. | `W-SYNTH-PLACE-003`, `W-SYNTH-PLACE-008`, `W-SYNTH-DRC-021` |
+| 8 | The rest spread over the free board, with channels left between blocks for routing. | [`W-SYNTH-DRC-037`](diagnostics/W-SYNTH-DRC-037.md) |
+| 9 | Look at the picture before routing. | nothing: look |
 
-Steps 3 to 6 come before step 7. Spreading a converter's parts to fill the board
+Steps 3 to 7 come before step 8. Spreading a converter's parts to fill the board
 makes it worse, so the block is spread, never its inside. An empty board is not
 a fault either: `W-SYNTH-DRC-037` needs crowding *and* unused board.
+
+## Lanes for fast pairs
+
+Read where each pair leaves its chip or module, and put its connector on the
+edge that faces those pins. The second CM4 carrier layout had the 3.3 V converter
+between the module's Ethernet pins and the jack: the router took two pairs under
+its inductor and a third the long way round the jack. Moving the power block
+aside fixed all three without touching the router.
+
+- A lane is the straight strip from the source pins to the connector, a few
+  millimetres wider than the pairs in it.
+- ESD parts for the pair sit in the lane, at the connector end. Nothing else does.
+- Converters, inductors and their switching nodes stay out of it on every layer.
+- A connector whose pins are in two rows needs the inner row brought out under
+  its body to vias first; a router will not find that by itself.
 
 ## The area under a module
 
@@ -48,7 +64,7 @@ the two sides weigh the same. A person splits the parts by what they are:
 
 - The back is a set of tight clusters, each under the chip or connector it
   serves, with bare board between them. Do not spread back-side parts to fill it.
-- A cluster on the back still follows steps 5 and 6: it is measured to the pad it
+- A cluster on the back still follows steps 6 and 7: it is measured to the pad it
   serves, through the board.
 - Leave the back clear under a fine-pitch connector or chip that needs its vias
   there, and under every through-hole part.
@@ -62,7 +78,7 @@ side of each part in the placement sidecar (`layer = "bottom"`) to get it.
 
 ## Where this comes from
 
-Steps 1 and 3 to 7 are common advice, for example in
+Steps 1 and 4 to 8 are common advice, for example in
 [JLCPCB's placement guide](https://jlcpcb.com/blog/pcb-component-placement-guide-2026),
 [Cadence's placement guidelines](https://resources.pcb.cadence.com/blog/2022-basic-pcb-component-placement-guidelines)
 and [Altium's](https://resources.altium.com/p/where-do-they-all-go-pcb-layout-component-placement-guidelines).

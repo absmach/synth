@@ -10,6 +10,8 @@
 //!   so it holds up neither the input nor a load.
 //! - `W-SYNTH-DRC-036`: a converter's switching node that changes layer, runs
 //!   on an inner layer, or is too thin for the converter's output current.
+//! - `W-SYNTH-DRC-039`: a fast pair routed under a converter's inductor, or
+//!   beside it on the inductor's own layer.
 //!
 //! The distances are Synth's own limits; they are generous, because the guides
 //! say "close" without a number. A clamp or capacitor whose rail leads to no
@@ -220,6 +222,143 @@ fn far(
         pos_mm: Some((nm_to_mm(here.x_nm), nm_to_mm(here.y_nm))),
         suggested_override: None,
     }
+}
+
+/// How close a fast pair may come to a switching inductor on the inductor's
+/// own layer. Under it, on any layer, is reported whatever the distance.
+const INDUCTOR_KEEP_AWAY_NM: i64 = 1_000_000;
+
+/// Fast pairs routed under or beside a converter's inductor. Code
+/// `W-SYNTH-DRC-039`.
+///
+/// The inductor and the switching node are the noisiest spots on the board: the
+/// node swings the full input voltage in nanoseconds and the inductor's field
+/// leaves its body. A pair that runs through there picks the ripple up on both
+/// wires unequally. A person leaves a lane for each pair, from its source to
+/// its connector, before placing the converters.
+#[must_use]
+pub fn check_pairs_near_inductors(board: &Board, pcb: &PcbBoard) -> Vec<Violation> {
+    // Net name of each half of a pair -> the pair's name.
+    let mut pairs: BTreeMap<&str, &str> = BTreeMap::new();
+    for pair in &board.diff_pairs {
+        pairs.insert(pair.positive.as_str(), pair.positive.as_str());
+        pairs.insert(pair.negative.as_str(), pair.positive.as_str());
+    }
+    if pairs.is_empty() {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for net in &board.nets {
+        let switching = net.endpoints.iter().any(|endpoint| {
+            board
+                .pin(endpoint.component, endpoint.pin)
+                .is_some_and(|pin| pin.capabilities.contains(&PinCapability::SwitchNode))
+        });
+        if !switching {
+            continue;
+        }
+        for endpoint in &net.endpoints {
+            let Some(inductor) = board
+                .component(endpoint.component)
+                .filter(|part| part.kind == "inductor")
+            else {
+                continue;
+            };
+            let Some(footprint) = pcb
+                .footprints
+                .iter()
+                .find(|footprint| footprint.reference == inductor.refdes)
+            else {
+                continue;
+            };
+            let Some(body) = pad_box(footprint) else {
+                continue;
+            };
+            let mut seen = BTreeSet::new();
+            for track in pcb.segments.iter().chain(&pcb.arc_chords) {
+                let Some(pair) = net_name(pcb, track.net, track.net_name.as_ref())
+                    .and_then(|name| pairs.get(name.as_str()).copied())
+                else {
+                    continue;
+                };
+                let beside = track.layer == footprint.layer;
+                let grow = if beside { INDUCTOR_KEEP_AWAY_NM } else { 0 };
+                let Some(at) = crosses(track.start, track.end, body, grow + track.width_nm / 2)
+                else {
+                    continue;
+                };
+                if !seen.insert(pair) {
+                    continue;
+                }
+                out.push(Violation {
+                    code: "W-SYNTH-DRC-039".to_string(),
+                    message: format!(
+                        "pair `{pair}` runs {} inductor {} of switching node `{}` on {}; leave \
+                         the pair a lane clear of the converter",
+                        if beside { "beside" } else { "under" },
+                        inductor.refdes,
+                        net.name,
+                        track.layer,
+                    ),
+                    witness: vec![Point::new(at.x_nm, at.y_nm)],
+                    nets: vec![net.id],
+                    components: vec![inductor.refdes.clone()],
+                    pos_mm: Some((nm_to_mm(at.x_nm), nm_to_mm(at.y_nm))),
+                    suggested_override: None,
+                });
+            }
+        }
+    }
+    out
+}
+
+/// The rectangle around a footprint's pads: `[x0, y0, x1, y1]` in nanometres.
+fn pad_box(footprint: &crate::pcb_read::Footprint) -> Option<[i64; 4]> {
+    let mut found: Option<[i64; 4]> = None;
+    for pad in &footprint.pads {
+        // A quarter-turned pad has its long side the other way; the larger
+        // side both ways covers every angle.
+        let half = pad.size_nm.0.max(pad.size_nm.1) / 2;
+        let one = [
+            pad.at.x_nm - half,
+            pad.at.y_nm - half,
+            pad.at.x_nm + half,
+            pad.at.y_nm + half,
+        ];
+        found = Some(found.map_or(one, |all| {
+            [
+                all[0].min(one[0]),
+                all[1].min(one[1]),
+                all[2].max(one[2]),
+                all[3].max(one[3]),
+            ]
+        }));
+    }
+    found
+}
+
+/// The first point of the line from `start` to `end` that is within `grow` of
+/// the rectangle, walking it in 0.1 mm steps.
+fn crosses(
+    start: crate::pcb_read::Point,
+    end: crate::pcb_read::Point,
+    area: [i64; 4],
+    grow: i64,
+) -> Option<crate::pcb_read::Point> {
+    let (dx, dy) = (end.x_nm - start.x_nm, end.y_nm - start.y_nm);
+    #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+    let steps = (((dx as f64).hypot(dy as f64) / 100_000.0).ceil() as i64).max(1);
+    (0..=steps)
+        .map(|step| crate::pcb_read::Point {
+            x_nm: start.x_nm + dx * step / steps,
+            y_nm: start.y_nm + dy * step / steps,
+        })
+        .find(|at| {
+            at.x_nm >= area[0] - grow
+                && at.x_nm <= area[2] + grow
+                && at.y_nm >= area[1] - grow
+                && at.y_nm <= area[3] + grow
+        })
 }
 
 fn refdes(board: &Board, id: ComponentId) -> String {
@@ -509,5 +648,59 @@ mod tests {
     fn a_short_wide_switching_node_on_one_side_is_clean() {
         let found = routed(r#"(segment (start 0 0) (end 2 0) (width 2) (layer "F.Cu") (net 1))"#);
         assert!(found.is_empty(), "{found:?}");
+    }
+
+    /// The supply with a pair declared, and a board file with its inductor at
+    /// (20, 20) on the top.
+    fn pair_board(copper: &str) -> Vec<Violation> {
+        let source = SUPPLY.replacen(
+            "net \"VIN\"",
+            "component J3: connector \"header_1x2\"\n        component J4: connector \"header_1x2\"\n        \
+             net \"D_P\" { J3.p1 J4.p1 }\n        net \"D_N\" { J3.p2 J4.p2 }\n        \
+             diff_pair D_P D_N { impedance 90ohm }\n        net \"VIN\"",
+            1,
+        );
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let registry = synth_registry::load_dir(&root.join("registry/parts")).expect("registry");
+        let file = "pair.synth".to_string();
+        let parse = synth_parser::parse(&source, file.clone());
+        let board = synth_ir::lower(parse.ast.as_ref().expect("parses"), &registry, &file)
+            .board
+            .expect("lowers");
+        let text = format!(
+            "(kicad_pcb (version 20241229) (generator \"test\")\n  (net 0 \"\")\n  (net 1 \"SW\")\n  \
+             (net 2 \"D_P\")\n  (net 3 \"+5V\")\n  (footprint \"L\" (layer \"F.Cu\") (at 20 20)\n    \
+             (property \"Reference\" \"L1\" (at 0 0) (layer \"F.SilkS\"))\n    \
+             (pad \"1\" smd rect (at -2 0) (size 2 4) (layers \"F.Cu\") (net 1 \"SW\"))\n    \
+             (pad \"2\" smd rect (at 2 0) (size 2 4) (layers \"F.Cu\") (net 3 \"+5V\")))\n{copper}\n)"
+        );
+        let pcb = PcbBoard::parse(&text).expect("board parses");
+        check_pairs_near_inductors(&board, &pcb)
+    }
+
+    #[test]
+    fn a_pair_under_an_inductor_is_reported_once_and_a_clear_lane_is_not() {
+        let under = pair_board(
+            r#"(segment (start 10 20) (end 19 20) (width 0.15) (layer "B.Cu") (net 2))
+               (segment (start 19 20) (end 30 20) (width 0.15) (layer "B.Cu") (net 2))"#,
+        );
+        assert_eq!(codes(&under), [("W-SYNTH-DRC-039", "L1")], "{under:?}");
+        assert!(under[0].message.contains("under inductor L1"), "{under:?}");
+
+        // 0.5 mm from the pads on the inductor's own layer: beside it.
+        let beside = pair_board(
+            r#"(segment (start 10 22.6) (end 30 22.6) (width 0.15) (layer "F.Cu") (net 2))"#,
+        );
+        assert!(
+            beside[0].message.contains("beside inductor L1"),
+            "{beside:?}"
+        );
+
+        // The same line on the far side is not under the body, and 3 mm away is clear.
+        let clear = pair_board(
+            r#"(segment (start 10 22.6) (end 30 22.6) (width 0.15) (layer "B.Cu") (net 2))
+               (segment (start 10 25) (end 30 25) (width 0.15) (layer "F.Cu") (net 2))"#,
+        );
+        assert!(clear.is_empty(), "{clear:?}");
     }
 }
