@@ -109,21 +109,20 @@ const SOURCE: &str = concat!(
 
 /// The name of the net that `pin_name` of `refdes` sits on.
 fn net_of(ir: &serde_json::Value, refdes: &str, pin_name: &str) -> String {
+    net_of_opt(ir, refdes, pin_name).unwrap_or_else(|| panic!("{refdes}.{pin_name} is on a net"))
+}
+
+fn net_of_opt(ir: &serde_json::Value, refdes: &str, pin_name: &str) -> Option<String> {
     let component = ir["components"]
-        .as_array()
-        .expect("components")
+        .as_array()?
         .iter()
-        .find(|c| c["refdes"] == refdes)
-        .unwrap_or_else(|| panic!("{refdes} exists"));
+        .find(|c| c["refdes"] == refdes)?;
     let pin = component["part"]["pins"]
-        .as_array()
-        .expect("pins")
+        .as_array()?
         .iter()
-        .position(|p| p["name"] == pin_name)
-        .unwrap_or_else(|| panic!("{refdes} has a {pin_name} pin"));
+        .position(|p| p["name"] == pin_name)?;
     ir["nets"]
-        .as_array()
-        .expect("nets")
+        .as_array()?
         .iter()
         .find(|n| {
             n["endpoints"]
@@ -132,10 +131,121 @@ fn net_of(ir: &serde_json::Value, refdes: &str, pin_name: &str) -> String {
                 .iter()
                 .any(|e| e["component"] == component["id"] && e["pin"].as_u64() == Some(pin as u64))
         })
-        .map_or_else(
-            || panic!("{refdes}.{pin_name} is on a net"),
-            |n| n["name"].as_str().expect("net name").to_string(),
-        )
+        .and_then(|n| n["name"].as_str())
+        .map(str::to_string)
+}
+
+/// Check the subsystem graph from the carrier brief independently of the
+/// source's own diagnostics. These anchors come from the Compute Module 4
+/// datasheet pin table and the named interface parts on the schematic.
+fn graph_findings(ir: &serde_json::Value) -> Vec<String> {
+    let mut findings = Vec::new();
+    for (refdes, part_id) in [
+        ("J_CM4A", "hirose_df40c_100ds_0v4_51"),
+        ("J_CM4B", "hirose_df40c_100ds_0v4_51_b"),
+        ("U1", "lmr33640"),
+        ("U2", "lmr38010"),
+        ("U4", "usb2514b"),
+        ("J_ETH", "rj45_ude_rb1_125b8g1a"),
+        ("J_HDMI", "hdmi_a_receptacle"),
+        ("J_USB1", "usb_a_stacked_cui_uj2_adh_th"),
+        ("J_USB2", "usb_a_stacked_cui_uj2_adh_th"),
+        ("J_SD", "microsd_molex_47219_2001"),
+        ("J_CAM", "ffc_22p_hirose_fh12_22s_0_5sh"),
+        ("J_DSI", "ffc_22p_hirose_fh12_22s_0_5sh"),
+        ("U12", "pcf85063atl"),
+    ] {
+        let present = ir["components"].as_array().is_some_and(|components| {
+            components.iter().any(|component| {
+                component["refdes"] == refdes && component["part"]["id"] == part_id
+            })
+        });
+        if !present {
+            findings.push(format!(
+                "required component {refdes} ({part_id}) is missing"
+            ));
+        }
+    }
+
+    for (net, endpoints) in [
+        ("ETH0_P", [("J_CM4A", "p12"), ("J_ETH", "td1_p")]),
+        ("ETH0_N", [("J_CM4A", "p10"), ("J_ETH", "td1_n")]),
+        ("USB_UP_P", [("J_CM4B", "p5"), ("U4", "usbdp_up")]),
+        ("USB_UP_N", [("J_CM4B", "p3"), ("U4", "usbdm_up")]),
+        ("USB1_P", [("U4", "usbdp_dn1"), ("J_USB1", "d1_plus")]),
+        ("USB4_N", [("U4", "usbdm_dn4"), ("J_USB2", "d2_minus")]),
+        ("HDMI_D2_P", [("J_CM4B", "p70"), ("J_HDMI", "d2_p")]),
+        ("HDMI_D2_N", [("J_CM4B", "p72"), ("J_HDMI", "d2_n")]),
+        ("SD_CLK", [("J_CM4A", "p57"), ("J_SD", "clk")]),
+        ("DSI_D0_P", [("J_CM4B", "p59"), ("J_DSI", "p3")]),
+        ("RTC_OSC1", [("U12", "osci"), ("Y2", "p1")]),
+        ("+5V", [("L1", "p2"), ("J_CM4A", "p77")]),
+    ] {
+        for (refdes, pin_name) in endpoints {
+            if net_of_opt(ir, refdes, pin_name).as_deref() != Some(net) {
+                findings.push(format!("{refdes}.{pin_name} is disconnected from {net}"));
+            }
+        }
+    }
+    findings
+}
+
+#[test]
+fn the_complex_carrier_graph_rejects_missing_blocks_dummies_and_cut_lanes() {
+    let output = stub_router::registry_isolation::synth()
+        .args(["dump-ir", SOURCE])
+        .output()
+        .expect("run synth dump-ir");
+    assert!(output.status.success(), "dump-ir failed: {output:?}");
+    let ir: serde_json::Value = serde_json::from_slice(&output.stdout).expect("JSON output");
+    assert!(graph_findings(&ir).is_empty(), "{:?}", graph_findings(&ir));
+
+    // The same independent graph check must catch the failure modes called
+    // out by #702, even when the mutated IR would otherwise look plausible.
+    let mut missing_block = ir.clone();
+    missing_block["components"]
+        .as_array_mut()
+        .unwrap()
+        .retain(|component| component["refdes"] != "U4");
+    assert!(
+        graph_findings(&missing_block)
+            .iter()
+            .any(|finding| finding.contains("U4"))
+    );
+
+    let mut dummy_part = ir.clone();
+    dummy_part["components"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|component| component["refdes"] == "U4")
+        .unwrap()["part"]["id"] = serde_json::Value::String("generic_dummy".into());
+    assert!(
+        graph_findings(&dummy_part)
+            .iter()
+            .any(|finding| finding.contains("usb2514b"))
+    );
+
+    let mut cut_lane = ir;
+    let cm4b = cut_lane["components"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|component| component["refdes"] == "J_CM4B")
+        .unwrap()["id"]
+        .clone();
+    let nets = cut_lane["nets"].as_array_mut().unwrap();
+    let lane = nets
+        .iter_mut()
+        .find(|net| net["name"] == "HDMI_D2_P")
+        .unwrap();
+    let endpoints = lane["endpoints"].as_array_mut().unwrap();
+    endpoints.retain(|endpoint| endpoint["component"] != cm4b || endpoint["pin"] != 69);
+    assert!(
+        graph_findings(&cut_lane)
+            .iter()
+            .any(|finding| finding.contains("J_CM4B.p70"))
+    );
 }
 
 #[test]
