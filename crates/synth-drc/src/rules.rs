@@ -494,31 +494,73 @@ fn edge_distance_nm(pt: Point, half_extent: i64, outline: Rect) -> i64 {
 /// `E-SYNTH-DRC-004`. Catches vias the router placed without
 /// regard to the manufacturer tier (e.g., a 0.2 mm drill on
 /// JLC standard, which incurs a surcharge).
+///
+/// A filled and capped via in a pad of a component that declares
+/// `escape { method underpad }`, on a board that `requires via_in_pad`, is held
+/// to the process's via-in-pad hole instead
+/// ([`ManufacturerProfile::via_in_pad_drill_nm`]), which a tier may state finer
+/// than its ordinary one.
 #[must_use]
 pub fn check_min_drill_diameter(
+    board: &synth_ir::Board,
+    placement: &Placement,
     routing: &Routing,
     profile: &ManufacturerProfile,
+) -> Vec<Violation> {
+    let underpad = declared_via_in_pad_pads(board, placement);
+    check_min_drill_diameter_in(routing, profile, |at| {
+        underpad.iter().any(|rect| rect.contains(at))
+    })
+}
+
+/// [`check_min_drill_diameter`] with the via-in-pad test given: `in_declared_pad`
+/// says whether a point lies where a filled and capped via is declared.
+fn check_min_drill_diameter_in(
+    routing: &Routing,
+    profile: &ManufacturerProfile,
+    in_declared_pad: impl Fn(Point) -> bool,
 ) -> Vec<Violation> {
     routing
         .vias
         .iter()
-        .filter(|v| v.drill_nm < profile.min_drill_diameter_nm)
-        .map(|v| Violation {
-            code: "E-SYNTH-DRC-004".to_string(),
-            message: format!(
-                "net {} via at ({:.2}, {:.2}) mm has drill {:.3} mm \
-                 (< {:.3} mm minimum)",
-                v.net.0,
-                nm_to_mm(v.at.x_nm),
-                nm_to_mm(v.at.y_nm),
-                nm_to_mm(v.drill_nm),
-                nm_to_mm(profile.min_drill_diameter_nm),
-            ),
-            witness: vec![v.at],
-            nets: vec![v.net],
-            components: Vec::new(),
-            pos_mm: Some((nm_to_mm(v.at.x_nm), nm_to_mm(v.at.y_nm))),
-            suggested_override: None,
+        .filter_map(|v| {
+            if v.drill_nm >= profile.min_drill_diameter_nm {
+                return None;
+            }
+            // A hole finer than an ordinary via's is one the process drills
+            // only for a filled and capped via: where one is declared, and
+            // with the land the guide gives it. The same hole anywhere else,
+            // or under a land too narrow or too wide to be one, keeps the
+            // ordinary floor.
+            let mut floor_nm = profile.min_drill_diameter_nm;
+            if in_declared_pad(v.at) {
+                if profile.builds_via_in_pad(v.drill_nm, v.pad_diameter_nm) {
+                    return None;
+                }
+                // Finer than even a via-in-pad may be: name that floor. A hole
+                // the process does drill, under a land that is not a
+                // via-in-pad's, is an ordinary via and keeps the ordinary one.
+                if v.drill_nm < profile.via_in_pad_drill_nm() {
+                    floor_nm = profile.via_in_pad_drill_nm();
+                }
+            }
+            Some(Violation {
+                code: "E-SYNTH-DRC-004".to_string(),
+                message: format!(
+                    "net {} via at ({:.2}, {:.2}) mm has drill {:.3} mm \
+                     (< {:.3} mm minimum)",
+                    v.net.0,
+                    nm_to_mm(v.at.x_nm),
+                    nm_to_mm(v.at.y_nm),
+                    nm_to_mm(v.drill_nm),
+                    nm_to_mm(floor_nm),
+                ),
+                witness: vec![v.at],
+                nets: vec![v.net],
+                components: Vec::new(),
+                pos_mm: Some((nm_to_mm(v.at.x_nm), nm_to_mm(v.at.y_nm))),
+                suggested_override: None,
+            })
         })
         .collect()
 }
@@ -536,20 +578,27 @@ pub fn check_min_annular_ring(
     routing: &Routing,
     profile: &ManufacturerProfile,
 ) -> Vec<Violation> {
-    // The filled and capped via is declared by the board's `requires via_in_pad`
-    // as well as by the component's escape: an escape alone buys the process
-    // nothing, and no one fills or caps a via the board did not ask to.
-    let underpad = if board
+    let underpad = declared_via_in_pad_pads(board, placement);
+    check_min_annular_ring_in(routing, profile, |at| {
+        underpad.iter().any(|rect| rect.contains(at))
+    })
+}
+
+/// The pads a filled and capped via is declared in, or none where the board does
+/// not require via-in-pad.
+///
+/// The filled and capped via is declared by the board's `requires via_in_pad` as
+/// well as by the component's escape: an escape alone buys the process nothing,
+/// and no one fills or caps a via the board did not ask to.
+fn declared_via_in_pad_pads(board: &synth_ir::Board, placement: &Placement) -> Vec<Rect> {
+    if board
         .required_processes
         .contains(&synth_ir::ProcessRequirement::ViaInPad)
     {
         underpad_pads(board, placement)
     } else {
         Vec::new()
-    };
-    check_min_annular_ring_in(routing, profile, |at| {
-        underpad.iter().any(|rect| rect.contains(at))
-    })
+    }
 }
 
 /// The pads of the components that declare `escape { method underpad }`: the only
@@ -1586,6 +1635,7 @@ mod tests {
     /// under-pad escape, on a board that requires via-in-pad: the same 0.35/0.2 mm via
     /// between the balls, or on a board that never asked for via-in-pad, keeps the floor.
     #[test]
+    #[allow(clippy::too_many_lines)]
     fn the_ring_exemption_needs_a_via_in_a_declared_pad_on_a_board_that_requires_it() {
         use synth_place::{ComponentPlacement, Placement};
         let registry = synth_registry::load_dir(
@@ -1668,6 +1718,31 @@ mod tests {
             violations(&board_for(""), on_ball),
             1,
             "a board that never required via-in-pad keeps the floor"
+        );
+
+        // A 0.15 mm hole under a 0.30 mm land: both checks accept it in the
+        // pad on `jlc-advanced`, and nowhere else.
+        let fine = |board: &synth_ir::Board, at: Point, profile: &ManufacturerProfile| {
+            let mut routing = empty_routing();
+            routing.vias.push(Via {
+                net: NetId(2),
+                at,
+                drill_nm: mm_to_nm(0.15),
+                pad_diameter_nm: mm_to_nm(0.30),
+            });
+            (
+                check_min_drill_diameter(board, &placement, &routing, profile).len(),
+                check_min_annular_ring(board, &placement, &routing, profile).len(),
+            )
+        };
+        let advanced = ManufacturerProfile::jlc_advanced();
+        assert_eq!(fine(&board, on_ball, &advanced), (0, 0));
+        assert_eq!(fine(&board, between, &advanced), (1, 1));
+        assert_eq!(fine(&board_for(""), on_ball, &advanced), (1, 1));
+        assert_eq!(
+            fine(&board, on_ball, &ManufacturerProfile::jlc_filled_via()).0,
+            1,
+            "the filled-via option alone buys no finer hole"
         );
     }
 
@@ -1765,7 +1840,7 @@ mod tests {
             drill_nm: mm_to_nm(0.15),
             pad_diameter_nm: mm_to_nm(0.5),
         });
-        let vs = check_min_drill_diameter(&r, &jlc());
+        let vs = check_min_drill_diameter_in(&r, &jlc(), |_| false);
         assert_eq!(vs.len(), 1);
         assert_eq!(vs[0].code, "E-SYNTH-DRC-004");
         assert_eq!(vs[0].nets, vec![NetId(7)]);
@@ -1780,7 +1855,7 @@ mod tests {
             drill_nm: mm_to_nm(0.3),
             pad_diameter_nm: mm_to_nm(0.6),
         });
-        assert!(check_min_drill_diameter(&r, &jlc()).is_empty());
+        assert!(check_min_drill_diameter_in(&r, &jlc(), |_| false).is_empty());
     }
 
     #[test]

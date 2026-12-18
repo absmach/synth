@@ -139,6 +139,28 @@ pub struct ManufacturerProfile {
     /// questions, and a via no wider than this land is judged by the guide.
     #[serde(default)]
     pub via_in_pad_land_extra_nm: i64,
+    /// The smallest hole of a filled and capped via-in-pad, in nanometers, or
+    /// `0` where it is the same as [`Self::min_drill_diameter_nm`].
+    ///
+    /// A floor of its own because the two holes are different purchases.
+    /// [`Self::min_drill_diameter_nm`] is the hole of every ordinary via the
+    /// routers place; this one is only the hole a via may have inside a pad
+    /// of a component that declares `escape { method underpad }`, on a board
+    /// that `requires via_in_pad`.
+    ///
+    /// Source: JLCPCB's PCB capabilities
+    /// (<https://jlcpcb.com/capabilities/pcb-capabilities>), "Min. via hole
+    /// size / diameter": on a multilayer board 0.15 mm hole and 0.25 mm via
+    /// diameter; the diameter is to be 0.1 mm larger than the hole, 0.15 mm
+    /// preferred; "0.1mm or 0.15mm hole size with any size via diameter ...
+    /// will cost more". The same page gives via-in-pad, epoxy filled and
+    /// capped, as the default for six layers and above, for via diameters of
+    /// 0.15 to 0.55 mm. With the 0.15 mm land allowance of
+    /// [`Self::via_in_pad_land_extra_nm`] that is a 0.30 mm land on a 0.15 mm
+    /// hole, 0.05 mm narrower than the 0.35 mm land of a 0.2 mm hole, which
+    /// is what a 0.4 mm pad pitch needs.
+    #[serde(default)]
+    pub via_in_pad_min_drill_nm: i64,
     /// Layer counts this process is offered for, or empty for any.
     ///
     /// A surcharged tier is quoted against a stackup, not sold outright:
@@ -303,10 +325,54 @@ impl ManufacturerProfile {
     /// via-in-pad rather than against the plain via ring floor: the minimum
     /// drill plus the process's land allowance. `None` where the process
     /// does not offer via-in-pad.
+    ///
+    /// It is also the land of the via-in-pad Synth itself places, on the
+    /// ordinary [`Self::min_drill_diameter_nm`] hole, so it does not move with
+    /// [`Self::via_in_pad_min_drill_nm`]: a finer hole widens what is
+    /// accepted, down to [`Self::via_in_pad_min_land_nm`], and changes no via
+    /// already on a board.
     #[must_use]
     pub fn via_in_pad_land_nm(&self) -> Option<i64> {
         (self.via_in_pad && self.via_in_pad_land_extra_nm > 0)
             .then_some(self.min_drill_diameter_nm + self.via_in_pad_land_extra_nm)
+    }
+
+    /// The smallest hole, in nanometers, a filled and capped via-in-pad may
+    /// have: [`Self::via_in_pad_min_drill_nm`] where the process states one
+    /// and offers via-in-pad, and never above the ordinary
+    /// [`Self::min_drill_diameter_nm`], which is the answer everywhere else.
+    #[must_use]
+    pub fn via_in_pad_drill_nm(&self) -> i64 {
+        if self.via_in_pad && self.via_in_pad_land_extra_nm > 0 && self.via_in_pad_min_drill_nm > 0
+        {
+            self.via_in_pad_min_drill_nm.min(self.min_drill_diameter_nm)
+        } else {
+            self.min_drill_diameter_nm
+        }
+    }
+
+    /// The narrowest land, in nanometers, a filled and capped via-in-pad may
+    /// have: the via-in-pad drill floor plus the process's land allowance.
+    /// `None` where the process does not offer via-in-pad.
+    #[must_use]
+    pub fn via_in_pad_min_land_nm(&self) -> Option<i64> {
+        self.via_in_pad_land_nm()
+            .map(|_| self.via_in_pad_drill_nm() + self.via_in_pad_land_extra_nm)
+    }
+
+    /// Whether a via of this drill and land is one the process builds as a
+    /// filled and capped via-in-pad: a hole no finer than
+    /// [`Self::via_in_pad_drill_nm`], and a land of at least the hole plus the
+    /// allowance and no wider than [`Self::via_in_pad_land_nm`]. Where the via
+    /// sits, and whether the board asked for the process, is the caller's to
+    /// establish.
+    #[must_use]
+    pub fn builds_via_in_pad(&self, drill_nm: i64, land_nm: i64) -> bool {
+        self.via_in_pad_land_nm().is_some_and(|widest| {
+            drill_nm >= self.via_in_pad_drill_nm()
+                && land_nm >= drill_nm + self.via_in_pad_land_extra_nm
+                && land_nm <= widest
+        })
     }
 }
 
@@ -424,6 +490,7 @@ impl ManufacturerProfile {
             // cannot place both sides. Both pages were read on 2026-12-07.
             double_sided_assembly: true,
             via_in_pad_land_extra_nm: 0,
+            via_in_pad_min_drill_nm: 0,
         }
     }
 
@@ -466,6 +533,7 @@ impl ManufacturerProfile {
             via_in_pad: false,
             double_sided_assembly: false,
             via_in_pad_land_extra_nm: 0,
+            via_in_pad_min_drill_nm: 0,
         }
     }
 
@@ -505,6 +573,7 @@ impl ManufacturerProfile {
             via_in_pad: false,
             double_sided_assembly: false,
             via_in_pad_land_extra_nm: 0,
+            via_in_pad_min_drill_nm: 0,
         }
     }
 
@@ -557,6 +626,16 @@ impl ManufacturerProfile {
     /// names this tier to reach a finer hole is not also granted geometry it
     /// never paid for.
     ///
+    /// A filled and capped via-in-pad may be finer still: 0.15 mm, the
+    /// smallest via hole JLCPCB's capability page
+    /// (<https://jlcpcb.com/capabilities/pcb-capabilities>) gives for a
+    /// multilayer board, with a 0.30 mm land. That is
+    /// [`Self::via_in_pad_min_drill_nm`], and it is a floor of its own: the
+    /// 0.2 mm hole stays the size of every ordinary via, and of the
+    /// via-in-pad Synth places itself. It is what a 0.4 mm-pitch pad row
+    /// needs, such as a micro HDMI socket's, where the 0.35 mm land of a
+    /// 0.2 mm hole is too wide to keep 0.127 mm from the next pad.
+    ///
     /// What needs it: a module whose stock footprint drills its own thermal
     /// vias finer than the standard floor. Every KiCad ESP32-WROOM-32
     /// variant does — twelve 0.2 mm holes in the ground paddle, and because
@@ -573,6 +652,10 @@ impl ManufacturerProfile {
             microvia_drill_nm: mm_to_nm(0.1),
             microvia_diameter_nm: mm_to_nm(0.25),
             min_drill_diameter_nm: mm_to_nm(0.2),
+            // JLCPCB's capability page: 0.15 mm is the smallest via hole on a
+            // multilayer board, and the hole a filled and capped via-in-pad
+            // may have. See the field for the figures.
+            via_in_pad_min_drill_nm: mm_to_nm(0.15),
             // JLCPCB's capability table (https://jlcpcb.com/capabilities/Capabilities)
             // quotes 3.5 mil (0.09 mm) trace and space on 4- and 6-layer
             // boards, against 5 mil (0.127 mm) on 1- and 2-layer boards.
@@ -784,6 +867,7 @@ impl ManufacturerProfile {
             microvia_drill_nm: mm_to_nm(raw.microvia_drill_mm),
             microvia_diameter_nm: mm_to_nm(raw.microvia_diameter_mm),
             via_in_pad_land_extra_nm: mm_to_nm(raw.via_in_pad_land_extra_mm),
+            via_in_pad_min_drill_nm: mm_to_nm(raw.via_in_pad_min_drill_mm),
             voltage_clearance: raw.voltage_clearance.map_or_else(
                 VoltageClearanceRules::default,
                 TomlVoltageClearance::into_rules,
@@ -891,6 +975,9 @@ struct TomlProfile {
     /// Absent means no via-in-pad land allowance.
     #[serde(default)]
     via_in_pad_land_extra_mm: f64,
+    /// Absent means a via-in-pad's hole is held to `min_drill_diameter_mm`.
+    #[serde(default)]
+    via_in_pad_min_drill_mm: f64,
     /// Layer counts the process is offered for; absent means any, which is
     /// what every profile written before this field meant.
     #[serde(default)]
@@ -1224,6 +1311,80 @@ min_drill_to_copper_mm = 0.25
                 profile.name
             );
         }
+    }
+
+    /// JLCPCB's capability page gives 0.15 mm as the smallest via hole on a
+    /// multilayer board. On `jlc-advanced` that is the hole of a filled and
+    /// capped via-in-pad only: the ordinary via hole, and the land of the
+    /// via-in-pad Synth places, stay where they were.
+    #[test]
+    fn jlc_advanced_gives_a_via_in_pad_a_finer_hole_than_an_ordinary_via() {
+        let advanced = ManufacturerProfile::jlc_advanced();
+        assert_eq!(advanced.via_in_pad_drill_nm(), mm_to_nm(0.15));
+        assert_eq!(advanced.min_drill_diameter_nm, mm_to_nm(0.2));
+        assert_eq!(advanced.via_in_pad_land_nm(), Some(mm_to_nm(0.35)));
+        assert_eq!(advanced.via_in_pad_min_land_nm(), Some(mm_to_nm(0.30)));
+        assert!(advanced.builds_via_in_pad(mm_to_nm(0.15), mm_to_nm(0.30)));
+        assert!(advanced.builds_via_in_pad(mm_to_nm(0.2), mm_to_nm(0.35)));
+        assert!(
+            !advanced.builds_via_in_pad(mm_to_nm(0.1), mm_to_nm(0.25)),
+            "finer than the process drills"
+        );
+        assert!(
+            !advanced.builds_via_in_pad(mm_to_nm(0.15), mm_to_nm(0.25)),
+            "less land than the hole plus the allowance"
+        );
+        assert!(
+            !advanced.builds_via_in_pad(mm_to_nm(0.15), mm_to_nm(0.40)),
+            "wider than a via-in-pad: an ordinary via"
+        );
+    }
+
+    /// The filled-via option on the standard tier buys the fill and not a
+    /// finer hole, the stock tiers offer no via-in-pad at all, and the HDI
+    /// tier's own 0.1 mm drill is already finer than the 0.15 mm it inherits.
+    #[test]
+    fn only_jlc_advanced_moves_the_via_in_pad_hole() {
+        let filled = ManufacturerProfile::jlc_filled_via();
+        assert_eq!(filled.via_in_pad_min_drill_nm, 0);
+        assert_eq!(filled.via_in_pad_drill_nm(), mm_to_nm(0.2));
+        assert_eq!(filled.via_in_pad_land_nm(), Some(mm_to_nm(0.35)));
+        assert_eq!(filled.via_in_pad_min_land_nm(), filled.via_in_pad_land_nm());
+        assert!(!filled.builds_via_in_pad(mm_to_nm(0.15), mm_to_nm(0.30)));
+        for profile in [
+            ManufacturerProfile::jlc_standard(),
+            ManufacturerProfile::pcbway_standard(),
+            ManufacturerProfile::oshpark_4layer(),
+        ] {
+            assert_eq!(profile.via_in_pad_min_drill_nm, 0, "{}", profile.name);
+            assert_eq!(
+                profile.via_in_pad_drill_nm(),
+                profile.min_drill_diameter_nm,
+                "{}",
+                profile.name
+            );
+            assert_eq!(profile.via_in_pad_min_land_nm(), None, "{}", profile.name);
+        }
+        let hdi = ManufacturerProfile::jlc_hdi();
+        assert_eq!(hdi.via_in_pad_drill_nm(), mm_to_nm(0.1));
+    }
+
+    /// A profile TOML states the via-in-pad hole in millimetres, and one that
+    /// does not state it holds a via-in-pad to the ordinary hole.
+    #[test]
+    fn a_profile_toml_states_the_via_in_pad_hole_or_inherits_the_ordinary_one() {
+        let base = "name = \"t\"\nmin_trace_width_mm = 0.1\nmin_copper_clearance_mm = 0.1\n\
+                    min_copper_to_edge_mm = 0.3\nmin_drill_diameter_mm = 0.2\n\
+                    min_annular_ring_mm = 0.13\nmin_drill_to_copper_mm = 0.2\n\
+                    via_in_pad = true\nvia_in_pad_land_extra_mm = 0.15\n";
+        let absent = ManufacturerProfile::from_toml_str(base).expect("parses");
+        assert_eq!(absent.via_in_pad_min_drill_nm, 0);
+        assert_eq!(absent.via_in_pad_drill_nm(), mm_to_nm(0.2));
+        let stated =
+            ManufacturerProfile::from_toml_str(&format!("{base}via_in_pad_min_drill_mm = 0.15\n"))
+                .expect("parses");
+        assert_eq!(stated.via_in_pad_drill_nm(), mm_to_nm(0.15));
+        assert_eq!(stated.via_in_pad_land_nm(), Some(mm_to_nm(0.35)));
     }
 
     #[test]
