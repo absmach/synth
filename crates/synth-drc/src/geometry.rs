@@ -40,7 +40,7 @@ use synth_pcb::{Routing, Segment};
 use synth_place::Placement;
 
 use crate::Violation;
-use crate::profile::ManufacturerProfile;
+use synth_geometry::profile::ManufacturerProfile;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ObstacleLayer {

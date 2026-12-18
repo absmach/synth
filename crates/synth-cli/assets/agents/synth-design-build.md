@@ -19,7 +19,7 @@ You build a `.synth` design from the user's requirements.
    On a board with parts on both sides, keep connectors, chips and each whole converter on the top; put decoupling capacitors, setting resistors and test points on the back, in a tight cluster under the chip they serve (`layer = "bottom"` in the sidecar). Do not spread the back to fill it.
    A socket for a plug-in module gets `covers "x0 y0 x1 y1"` (mm from its centre), so nothing is expected there.
    Then look at the rendered board before routing: crowding beside empty board, or a part far from its connector, means place it again. `W-SYNTH-DRC-037` and `W-SYNTH-DRC-038` report both. Render the schematic and review the sheet.
-6. Route and run DRC. Report READY/NOT_READY/INCOMPLETE from the unified verdict; never call an unrun check a pass.
+6. Before routing, lay ground under each converter between its pins and exposed pad (`W-SYNTH-DRC-040`, `W-SYNTH-DRC-041`), and place each pair's ESD part in line, so the pair runs through its pads (`W-SYNTH-DRC-042`). Route and run DRC. Report READY/NOT_READY/INCOMPLETE from the unified verdict; never call an unrun check a pass.
 7. Date every design decision in project notes.
 
 Do not invent pin numbers, part ids, or footprint names. A broken reference is resolved or reported, never guessed.

@@ -75,6 +75,17 @@ place. What the budget cannot see is the pour itself, which does not exist
 until the fill runs after the repair; a missing pour blocks the board later
 for its own reason, the same as it would have without the budget.
 
+### The hole of a filled via
+
+`jlc-advanced` accepts a filled and capped via-in-pad with a hole down to
+0.15 mm and a land down to 0.30 mm (the hole plus 0.15 mm), JLCPCB's smallest
+via hole on a multilayer board
+(<https://jlcpcb.com/capabilities/pcb-capabilities>). That is what a pad row at
+0.4 mm pitch needs, such as the inner row of a micro HDMI socket: stagger the
+vias along their pads, so neighbours keep 0.127 mm. Every other via keeps the
+0.2 mm hole. The component must declare `escape { method underpad }` and the
+board `requires via_in_pad`.
+
 ## Microvia tier
 
 `jlc-advanced` now carries a 0.10 mm laser drill and a 0.25 mm finished

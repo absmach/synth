@@ -33,9 +33,26 @@ aside fixed all three without touching the router.
 - A lane is the straight strip from the source pins to the connector, a few
   millimetres wider than the pairs in it.
 - ESD parts for the pair sit in the lane, at the connector end. Nothing else does.
+- The pair runs through the ESD part's pads, never past them with a branch back
+  ([`W-SYNTH-DRC-042`](diagnostics/W-SYNTH-DRC-042.md)). Pick a part whose
+  channels come in the same order as the pairs at the connector.
 - Converters, inductors and their switching nodes stay out of it on every layer.
 - A connector whose pins are in two rows needs the inner row brought out under
   its body to vias first; a router will not find that by itself.
+
+## Copper to lay before the signals
+
+An autorouter treats every gap as free board. A person lays these first:
+
+- ground between a converter's pins and its exposed pad, on both sides, with the
+  ground pin joined to it. No signal goes under the chip
+  ([`W-SYNTH-DRC-040`](diagnostics/W-SYNTH-DRC-040.md),
+  [`W-SYNTH-DRC-041`](diagnostics/W-SYNTH-DRC-041.md));
+- a ground via or two at each power capacitor's own ground pad;
+- the fast pairs, in their lanes.
+
+After the wide copper areas are drawn, look again: an area drawn over a row of
+pins can leave the ground pin beside it on an island.
 
 ## The area under a module
 

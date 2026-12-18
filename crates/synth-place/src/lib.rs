@@ -108,6 +108,7 @@ pub mod two_sided;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use synth_diagnostics::{Diagnostic, DiagnosticBuilder, Location, Severity, Span};
+use synth_geometry::profile::ManufacturerProfile;
 use synth_geometry::{Layer, Point, Rect, Rotation, mm_to_nm};
 
 use synth_ir::{Board, BoardOutline, BoardOutlineShape, ComponentId, Length, PinId};
@@ -590,6 +591,10 @@ const PLACEMENT_COURTYARD_OFFSET_MM: (f64, f64) = (0.0, 0.0);
 /// component courtyards along the board perimeter.
 const BOARD_MARGIN_MM: f64 = 6.0;
 
+/// The room the placer leaves between copper and the board edge when it picks
+/// a position itself. It is a margin over what the fabs ask (0.2 to 0.3 mm),
+/// not a limit: a position the author chose is judged by the board's own
+/// `ManufacturerProfile::min_copper_to_edge_nm`.
 const COPPER_EDGE_CLEARANCE_MM: f64 = 0.5;
 
 /// How far inside the board edge an external connector's courtyard may sit and
@@ -885,6 +890,17 @@ fn courtyard_edge_inset_nm(component: &synth_ir::Component) -> i64 {
         0
     } else {
         mm_to_nm(COPPER_EDGE_CLEARANCE_MM)
+    }
+}
+
+/// The inset that judges a position the author chose on a declared outline:
+/// [`courtyard_edge_inset_nm`] with the board's own fab limit in place of the
+/// placer's margin, so a position the fab can make is never refused.
+fn author_edge_inset_nm(board: &Board, component: &synth_ir::Component) -> i64 {
+    if courtyard_edge_inset_nm(component) == 0 {
+        0
+    } else {
+        ManufacturerProfile::for_board(board).min_copper_to_edge_nm
     }
 }
 
@@ -2407,7 +2423,7 @@ fn validate_sidecar_inside_outline(
         };
         let courtyard = sidecar_courtyard_rect(board, component, &placed);
         let bounds = component_edge_bounds(component, &placed, courtyard);
-        let inset = courtyard_edge_inset_nm(component);
+        let inset = author_edge_inset_nm(board, component);
         let bounds = if outline.shape.is_rect() {
             bounds_less_overhang(board, board_rect, &placed, bounds, inset)
         } else {
@@ -2441,11 +2457,44 @@ fn validate_sidecar_inside_outline(
     Ok(())
 }
 
+/// Whether `candidate`, a position the placer chose, is legal.
 fn sidecar_position_is_legal(
     board: &Board,
     placement: &Placement,
     component_index: usize,
     candidate: ComponentPlacement,
+) -> bool {
+    let component = &board.components[component_index];
+    let inset = if board.outline.is_none() {
+        auto_fit_courtyard_edge_inset_nm(component)
+    } else {
+        courtyard_edge_inset_nm(component)
+    };
+    position_is_legal(board, placement, component_index, candidate, inset)
+}
+
+/// Whether `requested`, a position the author wrote, is legal.
+fn requested_position_is_legal(
+    board: &Board,
+    placement: &Placement,
+    component_index: usize,
+    requested: ComponentPlacement,
+) -> bool {
+    let component = &board.components[component_index];
+    let inset = if board.outline.is_none() {
+        auto_fit_courtyard_edge_inset_nm(component)
+    } else {
+        author_edge_inset_nm(board, component)
+    };
+    position_is_legal(board, placement, component_index, requested, inset)
+}
+
+fn position_is_legal(
+    board: &Board,
+    placement: &Placement,
+    component_index: usize,
+    candidate: ComponentPlacement,
+    edge_inset_nm: i64,
 ) -> bool {
     let candidate_component = &board.components[component_index];
     let candidate_rect = sidecar_courtyard_rect(board, candidate_component, &candidate);
@@ -2453,11 +2502,6 @@ fn sidecar_position_is_legal(
     // shortening pass otherwise likes to slide a passive flush with the
     // outline, where the pad inside its courtyard is closer to the fab edge
     // rule than the profile allows.
-    let edge_inset_nm = if board.outline.is_none() {
-        auto_fit_courtyard_edge_inset_nm(candidate_component)
-    } else {
-        courtyard_edge_inset_nm(candidate_component)
-    };
     let mut edge_bounds = component_edge_bounds(candidate_component, &candidate, candidate_rect);
     // A declared rectangle lets a connector stand past its edge exactly as far
     // as the depth check does. A fitted outline moves to the connector instead.
@@ -2496,9 +2540,63 @@ fn sidecar_position_is_legal(
             return true;
         }
         board.component(other.id).is_none_or(|other_component| {
-            !candidate_rect.intersects(&sidecar_courtyard_rect(board, other_component, other))
+            let other_rect = sidecar_courtyard_rect(board, other_component, other);
+            !candidate_rect.intersects(&other_rect)
+                || (candidate.layer != other.layer
+                    && !meet_through_the_board(
+                        (candidate_component, &candidate, candidate_rect),
+                        (other_component, other, other_rect),
+                    ))
         })
     })
+}
+
+/// Whether two parts on opposite faces, whose courtyards overlap in plan, get
+/// in each other's way: only where a drilled pad of one comes through inside
+/// the courtyard of the other. The same rule as `E-SYNTH-DRC-008`. A part
+/// whose footprint cannot be read occupies both faces whole.
+fn meet_through_the_board(
+    a: (&synth_ir::Component, &ComponentPlacement, Rect),
+    b: (&synth_ir::Component, &ComponentPlacement, Rect),
+) -> bool {
+    [(a, b.2), (b, a.2)]
+        .into_iter()
+        .any(|((component, placed, _), other_rect)| {
+            component
+                .part
+                .as_ref()
+                .and_then(|part| drilled_pad_rects(part, placed))
+                .is_none_or(|pads| pads.iter().any(|pad| pad.intersects(&other_rect)))
+        })
+}
+
+/// The board-side rectangles of a part's drilled pads, or `None` when its
+/// footprint cannot be read.
+#[must_use]
+pub fn drilled_pad_rects(
+    part: &synth_registry::Part,
+    placed: &ComponentPlacement,
+) -> Option<Vec<Rect>> {
+    use synth_layout::kicad_footprint_loader::{PadCopperLayers, pads};
+    let pads = pads(part.kicad_footprint.as_deref()?)?;
+    let origin = footprint_origin(Some(part), placed);
+    Some(
+        pads.iter()
+            .filter(|pad| pad.is_npth || matches!(pad.copper_layers, PadCopperLayers::Both))
+            .map(|pad| {
+                let (dx, dy) = footprint_board_offset(pad.center_mm, placed);
+                let (w, h) = match placed.rotation {
+                    Rotation::Zero | Rotation::OneEighty => pad.size_mm,
+                    Rotation::Ninety | Rotation::TwoSeventy => (pad.size_mm.1, pad.size_mm.0),
+                };
+                Rect::from_center_half_extents(
+                    Point::new(origin.x_nm + dx, origin.y_nm + dy),
+                    mm_to_nm(w) / 2,
+                    mm_to_nm(h) / 2,
+                )
+            })
+            .collect(),
+    )
 }
 
 fn legalize_sidecar_overrides(
@@ -2592,7 +2690,7 @@ fn legalize_sidecar_overrides(
             .get(&target)
             .copied()
             .unwrap_or(placement.components[placement_index]);
-        if sidecar_position_is_legal(board, placement, component_index, requested) {
+        if requested_position_is_legal(board, placement, component_index, requested) {
             placement.components[placement_index] = requested;
             continue;
         }
@@ -2656,7 +2754,7 @@ fn legalize_sidecar_overrides(
             }
         }
 
-        if sidecar_position_is_legal(board, placement, component_index, requested) {
+        if requested_position_is_legal(board, placement, component_index, requested) {
             placement.components[placement_index] = requested;
             continue;
         }
@@ -14277,6 +14375,110 @@ mod tests {
             floorplan::connector_depth_issues(&board, placement.board_outline, &[j1]).is_empty()
         );
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// A position the author chose is judged by the fab's limit (0.3 mm), not
+    /// by the 0.5 mm margin the placer keeps for itself, and it is kept.
+    #[test]
+    fn a_requested_position_is_judged_by_the_fab_edge_limit() {
+        let mut board = mechanical_board("", false);
+        board.manufacturer = Some("jlc-advanced".to_string());
+        let side = mm_to_nm(20.0);
+        board.outline = Some(BoardOutline {
+            width: Length(side),
+            height: Length(side),
+            reason: None,
+            shape: synth_ir::BoardOutlineShape::default(),
+            source_span: board.components[0].source_span,
+        });
+        let index = board
+            .components
+            .iter()
+            .position(|component| component.refdes == "R1")
+            .expect("R1");
+        let mut placement = mechanical_placement(&board);
+        placement.board_outline = Rect::new(Point::new(0, 0), Point::new(side, side));
+        let current = placement
+            .components
+            .iter()
+            .copied()
+            .find(|placed| placed.id == board.components[index].id)
+            .expect("R1 placed");
+        let half =
+            sidecar_courtyard_rect(&board, &board.components[index], &current).width_nm() / 2;
+        let at = |gap_mm: f64| ComponentPlacement {
+            center: Point::new(half + mm_to_nm(gap_mm), mm_to_nm(3.0)),
+            ..current
+        };
+        assert!(requested_position_is_legal(
+            &board,
+            &placement,
+            index,
+            at(0.35)
+        ));
+        assert!(!requested_position_is_legal(
+            &board,
+            &placement,
+            index,
+            at(0.25)
+        ));
+        assert!(
+            !sidecar_position_is_legal(&board, &placement, index, at(0.35)),
+            "the placer keeps its own margin"
+        );
+    }
+
+    /// Parts pinned back to back both stay: the board is between them. On the
+    /// same face, or with a header's pin coming through, the second gives way.
+    #[test]
+    fn parts_pinned_back_to_back_stay_where_they_are_pinned() {
+        let place = |under: &str, layer: &str| {
+            let board = board_from_source(
+                &format!(
+                    "board \"b\" {{\n layers 2\n outline 30mm x 30mm\n \
+                     requires double_sided_assembly\n component X1: {under}\n \
+                     component R2: resistor \"r_generic_0603\"\n}}\n"
+                ),
+                "back_to_back.synth",
+            );
+            let path = std::env::temp_dir().join(format!(
+                "synth-back-to-back-{}-{}-{layer}.toml",
+                std::process::id(),
+                under.len()
+            ));
+            std::fs::write(
+                &path,
+                format!(
+                    "schema_version = 2\n\n[components.X1]\nx = 15.0\ny = 15.0\nrotation = 0\n\
+                     source = \"agent\"\npriority = \"hard\"\n\n[components.R2]\nx = 15.0\n\
+                     y = 15.0\nrotation = 0\nlayer = \"{layer}\"\nsource = \"agent\"\n\
+                     priority = \"hard\"\n"
+                ),
+            )
+            .expect("write sidecar");
+            let placement = place_with_tuning_and_sidecar(
+                &board,
+                1.5,
+                &std::collections::HashMap::new(),
+                Some(&path),
+            )
+            .expect("place");
+            std::fs::remove_file(&path).ok();
+            let at = |refdes| {
+                let placed = placement
+                    .component_by_refdes(&board, refdes)
+                    .expect("placed");
+                let part = board.component(placed.id).and_then(|c| c.part.as_ref());
+                footprint_origin(part, placed)
+            };
+            let pinned = Point::new(mm_to_nm(15.0), mm_to_nm(15.0));
+            (at("X1") == pinned, at("R2") == pinned)
+        };
+        let resistor = "resistor \"r_generic_0603\"";
+        assert_eq!(place(resistor, "bottom"), (true, true), "back to back");
+        assert_ne!(place(resistor, "top"), (true, true), "on the same face");
+        let header = "connector \"header_1x2\"";
+        assert_ne!(place(header, "bottom"), (true, true), "on a header's pin");
     }
 
     /// A round board's corners are air: a sidecar part in the corner of the

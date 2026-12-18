@@ -1099,12 +1099,8 @@ mod tests {
     fn fake_python(dir: &Path, body: &str) -> PathBuf {
         #[cfg(unix)]
         {
-            use std::os::unix::fs::PermissionsExt as _;
             let script = dir.join("fake-python");
-            std::fs::write(&script, format!("#!/bin/sh\n{body}\n")).expect("write script");
-            let mut permissions = std::fs::metadata(&script).expect("metadata").permissions();
-            permissions.set_mode(0o755);
-            std::fs::set_permissions(&script, permissions).expect("chmod");
+            crate::process::write_test_script(&script, &format!("#!/bin/sh\n{body}\n"));
             script
         }
         #[cfg(not(unix))]

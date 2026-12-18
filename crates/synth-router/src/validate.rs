@@ -715,7 +715,11 @@ fn apply_policy_findings(
     report.undersized_vias = board
         .vias
         .iter()
-        .filter(|via| via.drill_nm > 0 && via.drill_nm < policy.min_drill_diameter_nm)
+        .filter(|via| {
+            via.drill_nm > 0
+                && via.drill_nm < policy.min_drill_diameter_nm
+                && !filled_via_in_pad(board, policy, via)
+        })
         .map(|via| describe_via(board, via))
         .collect();
     report.undersized_annular = board
@@ -753,7 +757,9 @@ fn apply_policy_findings(
 /// A via-in-pad's land is the pad's own copper: drill plus the process's land
 /// allowance. On `jlc-filled-via` that is a 0.35 mm land on a 0.2 mm drill, a
 /// 0.075 mm ring, which is valid even though the tier's through-via floor is
-/// 0.13 mm. The board's DRC makes a similar distinction
+/// 0.13 mm. Its hole may be finer than an ordinary via's too, where the
+/// process states one ([`FabricationPolicy::via_in_pad_drill_nm`]): 0.15 mm on
+/// `jlc-advanced`. The board's DRC makes a similar distinction
 /// (`synth-drc/src/rules.rs`, `check_min_annular_ring_in`), but this check is
 /// broader: the DRC exempts a via only when its centre is inside the pad and
 /// the board declares `requires via_in_pad` and the component an underpad
@@ -772,7 +778,10 @@ fn filled_via_in_pad(
         return false;
     }
     let land = policy.min_drill_diameter_nm + policy.via_in_pad_land_extra_nm;
-    if via.size_nm > land || via.size_nm < via.drill_nm + policy.via_in_pad_land_extra_nm {
+    if via.drill_nm < policy.via_in_pad_drill_nm()
+        || via.size_nm > land
+        || via.size_nm < via.drill_nm + policy.via_in_pad_land_extra_nm
+    {
         return false;
     }
     let Some(net) = via.net else {
@@ -2756,6 +2765,48 @@ mod tests {
         };
         let report = check_connectivity(&board(text), &policy);
         assert!(report.undersized_annular.is_empty(), "{report:?}");
+    }
+
+    /// JLCPCB drills 0.15 mm on a multilayer board, and `jlc-advanced` allows
+    /// it for a filled via-in-pad only: in the pad, with the 0.30 mm land that
+    /// hole needs. The same via on a bare track, a finer hole, and the same via
+    /// on a tier that states no finer hole are all still reported.
+    #[test]
+    fn a_fine_hole_is_accepted_only_in_a_filled_via_in_pad() {
+        let template = r#"(kicad_pcb
+          (version 20260206)
+          (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user))
+          (net 0 "") (net 1 "SIG")
+          (footprint "a:1" (layer "F.Cu") (at 0 0)
+            (property "Reference" "R1" (at 0 0) (layer "F.SilkS"))
+            (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "SIG"))
+          )
+          (footprint "a:1" (layer "F.Cu") (at 10 0)
+            (property "Reference" "R2" (at 0 0) (layer "F.SilkS"))
+            (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "SIG"))
+          )
+          (via (at AT 0) (size SIZE) (drill DRILL) (layers "F.Cu" "B.Cu") (net 1))
+          (segment (start 0 0) (end 5 0) (width 0.25) (layer "F.Cu") (net 1))
+          (segment (start 5 0) (end 10 0) (width 0.25) (layer "F.Cu") (net 1))
+          (gr_line (start 0 0) (end 20 10) (layer "Edge.Cuts") (width 0.1))
+        )"#;
+        let undersized = |profile: &str, at: &str, size: &str, drill: &str| {
+            let mut policy = FabricationPolicy::from_profile_name(profile);
+            policy.allow_via_in_pad = true;
+            let text = template
+                .replace("AT", at)
+                .replace("SIZE", size)
+                .replace("DRILL", drill);
+            let report = check_connectivity(&board(&text), &policy);
+            (
+                report.undersized_vias.len(),
+                report.undersized_annular.len(),
+            )
+        };
+        assert_eq!(undersized("jlc-advanced", "0", "0.30", "0.15"), (0, 0));
+        assert_eq!(undersized("jlc-advanced", "5", "0.30", "0.15"), (1, 1));
+        assert_eq!(undersized("jlc-advanced", "0", "0.25", "0.10"), (1, 1));
+        assert_eq!(undersized("jlc-filled-via", "0", "0.30", "0.15"), (1, 1));
     }
 
     /// The exemption is the land the guide gives, not any via in a pad: a

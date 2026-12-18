@@ -386,7 +386,7 @@ and the default user registry, reported nine `E-SYNTH-COMP-002` and one
   `requires via_in_pad`; this build resolves the name to `jlc-standard` and
   reports the requirement as unsupported. `jlc-hdi` is defined in the carrier
   branches' own code (`crates/synth-validate/src/lib.rs`,
-  `crates/synth-drc/src/profile.rs`, `crates/synth-router/src/contract.rs`),
+  `crates/synth-geometry/src/profile.rs`, `crates/synth-router/src/contract.rs`),
   not in this branch or upstream `31c37393`, so it is the synth build, not the
   registry or the board. A build from `syn-407-clean` carries that code; it
   was not built here.

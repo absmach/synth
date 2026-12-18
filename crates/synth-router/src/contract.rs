@@ -542,6 +542,11 @@ pub struct FabricationPolicy {
     /// not offer via-in-pad.
     #[serde(default)]
     pub via_in_pad_land_extra_nm: i64,
+    /// Minimum acceptable drill of a filled and capped via-in-pad, in
+    /// nanometres, from the manufacturer profile; `0` where it is the same as
+    /// [`Self::min_drill_diameter_nm`].
+    #[serde(default)]
+    pub via_in_pad_min_drill_nm: i64,
     /// Minimum acceptable copper width, in nanometres.
     pub min_track_width_nm: i64,
     /// Minimum acceptable copper clearance between distinct nets, in nm.
@@ -581,6 +586,7 @@ impl Default for FabricationPolicy {
             process_fills_via_in_pad: false,
             process_offers_double_sided_assembly: false,
             via_in_pad_land_extra_nm: 0,
+            via_in_pad_min_drill_nm: 0,
             min_track_width_nm: 127_000,
             min_clearance_nm: 127_000,
             min_drill_diameter_nm: 300_000,
@@ -605,11 +611,24 @@ impl FabricationPolicy {
             process_fills_via_in_pad: profile.via_in_pad,
             process_offers_double_sided_assembly: profile.double_sided_assembly,
             via_in_pad_land_extra_nm: profile.via_in_pad_land_extra_nm,
+            via_in_pad_min_drill_nm: profile.via_in_pad_min_drill_nm,
             min_track_width_nm: profile.min_trace_width_nm,
             min_clearance_nm: profile.min_copper_clearance_nm,
             min_drill_diameter_nm: profile.min_drill_diameter_nm,
             min_annular_ring_nm: profile.min_annular_ring_nm,
             min_copper_to_edge_nm: profile.min_copper_to_edge_nm,
+        }
+    }
+
+    /// The smallest hole a filled and capped via-in-pad may have: the
+    /// process's own floor for one where it states a finer one, and the
+    /// ordinary [`Self::min_drill_diameter_nm`] otherwise.
+    #[must_use]
+    pub fn via_in_pad_drill_nm(&self) -> i64 {
+        if self.via_in_pad_min_drill_nm > 0 {
+            self.via_in_pad_min_drill_nm.min(self.min_drill_diameter_nm)
+        } else {
+            self.min_drill_diameter_nm
         }
     }
 

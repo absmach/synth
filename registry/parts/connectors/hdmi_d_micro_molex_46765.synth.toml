@@ -1,0 +1,168 @@
+id = "hdmi_d_micro_molex_46765"
+kind = "connector"
+description = "HDMI Type-D (micro) receptacle, 19-pin + shield, right angle"
+mpn = "46765-1001"
+kicad_symbol = "Connector:HDMI_D_1.4"
+kicad_footprint = "Connector_Video:HDMI_Micro-D_Molex_46765-1xxx"
+lcsc_pn = "C563878"
+datasheet_url = "https://www.molex.com/pdm_docs/sd/467651301_sd.pdf"
+
+[footprint_dimensions]
+width_mm = 8.3
+height_mm = 8.1
+courtyard_margin_mm = 0.25
+# Right-angle receptacle: the signal pads sit at the rear (y = -4.78 and -3.55)
+# and the housing runs forward to y = +2.4, where the plug enters. Read from the
+# KiCad footprint.
+mating_face = "bottom"
+# The footprint's board-edge line is at y = +1.7 and the housing front at
+# y = +2.4, so the shell stands 0.7 mm past the board.
+mating_plane_offset_mm = 2.4
+mating_overhang_mm = [0.45, 0.95]
+mating_seat_mm = 0.7
+# A plug reaches it from outside the product: it sits on a board edge.
+edge_mount = true
+
+[operating_conditions]
+min_voltage_v = 0.0
+max_voltage_v = 5.5
+max_current_ma = 55.0
+
+# Routing note: the inner pad row (even pins: D1, CK, SDA and three grounds) can only
+# leave through vias in its own pads, 0.4 mm apart. On JLCPCB that is a filled and
+# capped 0.15 mm hole with a 0.30 mm pad: `requires via_in_pad` on the board and
+# `escape { method underpad }` on this part.
+# Type D pin order differs from Type A: hot-plug detect is pin 1 and +5 V is
+# pin 19. Numbers follow KiCad's Connector:HDMI_D_1.4 symbol and the footprint.
+[[pins]]
+name = "hpd"
+number = "1"
+electrical_type = "passive"
+required = true
+
+[[pins]]
+name = "utility"
+number = "2"
+electrical_type = "passive"
+
+[[pins]]
+name = "d2_p"
+number = "3"
+electrical_type = "differential_positive"
+capabilities = ["diff_pair_positive"]
+required = true
+
+[[pins]]
+name = "d2_shield"
+number = "4"
+electrical_type = "ground_reference"
+required = true
+
+[[pins]]
+name = "d2_n"
+number = "5"
+electrical_type = "differential_negative"
+capabilities = ["diff_pair_negative"]
+required = true
+
+[[pins]]
+name = "d1_p"
+number = "6"
+electrical_type = "differential_positive"
+capabilities = ["diff_pair_positive"]
+required = true
+
+[[pins]]
+name = "d1_shield"
+number = "7"
+electrical_type = "ground_reference"
+required = true
+
+[[pins]]
+name = "d1_n"
+number = "8"
+electrical_type = "differential_negative"
+capabilities = ["diff_pair_negative"]
+required = true
+
+[[pins]]
+name = "d0_p"
+number = "9"
+electrical_type = "differential_positive"
+capabilities = ["diff_pair_positive"]
+required = true
+
+[[pins]]
+name = "d0_shield"
+number = "10"
+electrical_type = "ground_reference"
+required = true
+
+[[pins]]
+name = "d0_n"
+number = "11"
+electrical_type = "differential_negative"
+capabilities = ["diff_pair_negative"]
+required = true
+
+[[pins]]
+name = "ck_p"
+number = "12"
+electrical_type = "differential_positive"
+capabilities = ["diff_pair_positive"]
+required = true
+
+[[pins]]
+name = "ck_shield"
+number = "13"
+electrical_type = "ground_reference"
+required = true
+
+[[pins]]
+name = "ck_n"
+number = "14"
+electrical_type = "differential_negative"
+capabilities = ["diff_pair_negative"]
+required = true
+
+[[pins]]
+name = "cec"
+number = "15"
+electrical_type = "bidirectional"
+
+[[pins]]
+name = "gnd"
+number = "16"
+electrical_type = "ground_reference"
+required = true
+
+[[pins]]
+name = "scl"
+number = "17"
+electrical_type = "bidirectional"
+capabilities = ["i2c_scl"]
+required = true
+
+[[pins]]
+name = "sda"
+number = "18"
+electrical_type = "bidirectional"
+capabilities = ["i2c_sda"]
+required = true
+
+[[pins]]
+name = "vcc_5v"
+number = "19"
+electrical_type = "power_input"
+required = true
+
+[[pins]]
+name = "shield"
+number = "SH"
+electrical_type = "passive"
+required = true
+
+[provenance]
+source = "authored"
+datasheet_url = "https://www.molex.com/pdm_docs/sd/467651301_sd.pdf"
+revision = "Pin order and geometry read from KiCad Connector:HDMI_D_1.4 and HDMI_Micro-D_Molex_46765-1xxx on 2026-12-18; the Molex drawing was not opened. LCSC number from a JLCPCB listing, stock not checked."

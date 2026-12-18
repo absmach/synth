@@ -1,0 +1,81 @@
+id = "tpd4e02b04"
+kind = "diode"
+version = 0
+lifecycle = "active"
+description = "Texas Instruments TPD4E02B04 4-channel ESD protection for HDMI 2.0 and USB Type-C, 0.25 pF, flow-through USON-10"
+mpn = "TPD4E02B04DQAR"
+lcsc_pn = "C106794"
+kicad_symbol = "Power_Protection:TPD4E02B04DQA"
+kicad_footprint = "Package_SON:USON-10_2.5x1.0mm_P0.5mm"
+# Pins are the "Pin Functions" table of TI SLVSD85B (July 2016), page 3:
+# 1 IO1, 2 IO2, 3 GND, 4 IO3, 5 IO4, 8 GND; 6, 7, 9 and 10 are not connected
+# inside and are "Used for optional straight-through routing. Can be left
+# floating or grounded". thru1 to thru4 are those pads, named after the channel
+# they sit opposite: wire each to the same net as its channel and the track
+# runs straight through the part, with no stub.
+# The device has no supply pin.
+
+[footprint_dimensions]
+width_mm = 1.82
+height_mm = 3.0
+courtyard_margin_mm = 0.25
+
+# max_voltage_v is the 3.6 V reverse stand-off voltage (VRWM), page 5.
+[operating_conditions]
+max_voltage_v = 3.6
+
+[[pins]]
+name = "io1"
+number = "1"
+electrical_type = "passive"
+
+[[pins]]
+name = "io2"
+number = "2"
+electrical_type = "passive"
+
+[[pins]]
+name = "gnd"
+number = "3"
+electrical_type = "passive"
+required = true
+
+[[pins]]
+name = "io3"
+number = "4"
+electrical_type = "passive"
+
+[[pins]]
+name = "io4"
+number = "5"
+electrical_type = "passive"
+
+[[pins]]
+name = "thru4"
+number = "6"
+electrical_type = "passive"
+
+[[pins]]
+name = "thru3"
+number = "7"
+electrical_type = "passive"
+
+[[pins]]
+name = "gnd2"
+number = "8"
+electrical_type = "passive"
+required = true
+
+[[pins]]
+name = "thru2"
+number = "9"
+electrical_type = "passive"
+
+[[pins]]
+name = "thru1"
+number = "10"
+electrical_type = "passive"
+
+[provenance]
+source = "authored"
+datasheet_url = "https://www.ti.com/lit/ds/symlink/tpd4e02b04.pdf"

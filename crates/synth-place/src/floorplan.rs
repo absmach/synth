@@ -9,6 +9,7 @@
 //! - Sensors are grouped cleanly in peripheral sensor zones.
 
 use std::collections::HashMap;
+use synth_geometry::profile::ManufacturerProfile;
 use synth_geometry::{Point, Rect, Rotation};
 use synth_ir::{Board, ComponentId};
 use synth_registry::MatingFace;
@@ -318,20 +319,23 @@ pub(crate) fn overhang_edge(
         return None;
     }
     let copper = crate::exported_pad_bounds(board.component(placed.id)?, placed);
+    // The fab's own limit: the position is judged here, not chosen, and the
+    // routed-board checks and the exported rules read the same number.
+    let room_nm = ManufacturerProfile::for_board(board).min_copper_to_edge_nm;
     copper
-        .is_none_or(|copper| copper_clears(edge, copper, outline))
+        .is_none_or(|copper| copper_clears(edge, copper, outline, room_nm))
         .then_some(edge)
 }
 
-/// Whether `copper` keeps the copper edge clearance on `edge` of `outline`.
-fn copper_clears(edge: BoardEdge, copper: Rect, outline: Rect) -> bool {
+/// Whether `copper` stays at least `room_nm` inside `edge` of `outline`.
+fn copper_clears(edge: BoardEdge, copper: Rect, outline: Rect, room_nm: i64) -> bool {
     let room = match edge {
         BoardEdge::Top => copper.min.y_nm - outline.min.y_nm,
         BoardEdge::Bottom => outline.max.y_nm - copper.max.y_nm,
         BoardEdge::Left => copper.min.x_nm - outline.min.x_nm,
         BoardEdge::Right => outline.max.x_nm - copper.max.x_nm,
     };
-    room >= synth_geometry::mm_to_nm(crate::COPPER_EDGE_CLEARANCE_MM)
+    room >= room_nm
 }
 
 /// The furthest [`seat_connectors`] slides a connector, in mm. It covers the
@@ -393,8 +397,9 @@ pub fn seat_connectors<S: std::hash::BuildHasher>(
             BoardEdge::Left => seated.center.x_nm -= out,
             BoardEdge::Right => seated.center.x_nm += out,
         }
+        let room_nm = synth_geometry::mm_to_nm(crate::COPPER_EDGE_CLEARANCE_MM);
         let copper_clear = crate::exported_pad_bounds(component, &seated)
-            .is_none_or(|copper| copper_clears(edge, copper, outline));
+            .is_none_or(|copper| copper_clears(edge, copper, outline, room_nm));
         let courtyard = crate::sidecar_courtyard_rect(board, component, &seated);
         // A connector is drilled through, so a part on the other side under
         // its new footprint blocks the move as one on its own side does.

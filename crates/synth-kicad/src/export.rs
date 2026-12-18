@@ -2308,8 +2308,24 @@ fn design_rules(profile: &synth_drc::ManufacturerProfile, board: &Board) -> Stri
     let via_in_pad_required = board
         .required_processes
         .contains(&synth_ir::ProcessRequirement::ViaInPad);
-    if let Some(land_nm) = profile.via_in_pad_land_nm().filter(|_| via_in_pad_required) {
+    if let Some((land_nm, min_land_nm)) = profile
+        .via_in_pad_land_nm()
+        .zip(profile.via_in_pad_min_land_nm())
+        .filter(|_| via_in_pad_required)
+    {
         let land = synth_geometry::nm_to_mm(land_nm);
+        let min_land = synth_geometry::nm_to_mm(min_land_nm);
+        // Where the process drills a via-in-pad finer than an ordinary via, the
+        // rule states that hole too. It overrides the board's own minimum for
+        // these vias alone, so the project keeps stating the ordinary floor.
+        let fine_hole = if profile.via_in_pad_drill_nm() < profile.min_drill_diameter_nm {
+            format!(
+                "\n  (constraint hole_size (min {}mm))",
+                synth_geometry::nm_to_mm(profile.via_in_pad_drill_nm())
+            )
+        } else {
+            String::new()
+        };
         let ring = synth_geometry::nm_to_mm(profile.via_in_pad_land_extra_nm / 2);
         for component in board.components.iter().filter(|c| {
             c.escape
@@ -2319,7 +2335,7 @@ fn design_rules(profile: &synth_drc::ManufacturerProfile, board: &Board) -> Stri
             let refdes = &component.refdes;
             let _ = writeln!(
                 rules,
-                "(rule \"filled and capped via in pad {refdes}\"\n  (constraint annular_width (min {ring}mm))\n  (constraint via_diameter (min {land}mm))\n  (condition \"A.Type == 'Via' && A.Diameter <= {land}mm && A.insideCourtyard('{refdes}')\"))"
+                "(rule \"filled and capped via in pad {refdes}\"\n  (constraint annular_width (min {ring}mm))\n  (constraint via_diameter (min {min_land}mm)){fine_hole}\n  (condition \"A.Type == 'Via' && A.Diameter <= {land}mm && A.insideCourtyard('{refdes}')\"))"
             );
         }
     }
@@ -4009,6 +4025,24 @@ mod tests {
         assert!(
             advanced.contains("A.Type == 'Via' && A.Diameter <= 0.35mm && A.insideCourtyard('U1')"),
             "{advanced}"
+        );
+        assert!(
+            advanced.contains(
+                "(constraint via_diameter (min 0.3mm))\n  (constraint hole_size (min 0.15mm))"
+            ),
+            "JLCPCB's 0.15 mm hole, for the filled via only: {advanced}"
+        );
+        let filled = design_rules(
+            &synth_drc::ManufacturerProfile::jlc_filled_via(),
+            &board_from(source),
+        );
+        assert!(
+            filled.contains("(constraint via_diameter (min 0.35mm))"),
+            "{filled}"
+        );
+        assert!(
+            !filled.contains("hole_size"),
+            "a tier with one hole floor states it once, board-wide: {filled}"
         );
         assert!(
             !advanced.contains("insideCourtyard('U2')"),
