@@ -1,12 +1,19 @@
 # Raspberry Pi CM4 industrial carrier (Class D, board 1)
 
-A carrier for a Raspberry Pi Compute Module 4. The module sits on two Hirose DF40C-100DS-0.4V(51) 100-pin receptacles. The carrier adds Gigabit Ethernet, a four-port USB 2.0 hub on two stacked USB-A receptacles, HDMI0, a microSD socket, two 22-pin FFC connectors (CAM0 and DSI0), a 40-pin GPIO header, an RTC with a coin cell, a fan header and a 12 V input with a 5 V / 3.3 V power chain. The board has six copper layers on JLCPCB's regular process (`jlc-advanced`: through vias only, no laser-drilled holes, no via-in-pad) and measures 101.6 x 108 mm.
+A carrier for a Raspberry Pi Compute Module 4. The module sits on two Hirose DF40C-100DS-0.4V(51) 100-pin receptacles. The carrier adds Gigabit Ethernet, a four-port USB 2.0 hub on two stacked USB-A receptacles, HDMI0, a microSD socket, two 22-pin FFC connectors (CAM0 and DSI0), a 40-pin GPIO header, an RTC with a coin cell, a fan header and a 12 V input with a 5 V / 3.3 V power chain. The board has six copper layers on JLCPCB's regular process (`jlc-advanced`: through vias only, no laser-drilled holes; 17 filled and capped vias in pads at the HDMI connector) and measures 100 x 80 mm, with parts on both sides.
 
 It is Class D board 1 of 4 under #41, specified in #407: a board that tests Synth on a 200-pin module interface, a multi-rail power chain and many high pin-count interfaces. The board is **not fabricated, not powered and not hardware-tested**. It is routed and passes KiCad DRC, but it is not qualified: the simulation, signal-integrity, EMC, thermal, mechanical-fit and fabrication reviews have not been done. The authored parts were reviewed by their author (Steve Munene) against their datasheets (pinout, ratings, LCSC number) on 2026-12-04; this is not an independent review: `tps2553_sot23_6`, `usb2514b`, `pcf85063atl`, `rj45_ude_rb1_125b8g1a`, `microsd_molex_47219_2001`, `usb_a_stacked_cui_uj2_adh_th`, `ffc_22p_hirose_fh12_22s_0_5sh`, `coin_cell_keystone_1058`, `xtal_24mhz_3225`, `xtal_32k768_3215` and the two `hirose_df40c_100ds_0v4_51` parts. See [Not verified by Synth](#not-verified-by-synth).
 
 The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from the finished board.
 
 ## The board
+
+| | Top | Bottom |
+| --- | --- | --- |
+| Parts | ![top](images/top.png) | ![bottom](images/bottom.png) |
+| Tracks | ![top tracks](images/routing-top.png) | ![bottom tracks](images/routing-bottom.png) |
+
+The track pictures leave out the ground areas. The bottom is seen from below.
 
 ### Parts
 
@@ -18,31 +25,31 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 | CM4 interface  | `J_CM4A` (CM4 pins 1 to 100) and `J_CM4B` (pins 101 to 200), Hirose DF40C-100DS-0.4V(51), LCSC C597931. 143 pins are used and 57 are not connected.                                                                                                                                                                                                                                                  |
 | USB hub        | `U4` Microchip USB2514B (self-powered, individual port power and over-current sensing), a 24 MHz crystal `Y1`, four TPS2553 current-limited port switches (`ILIM` 46.4 k, 506 mA minimum and 629 mA maximum limit, `FAULT` to the hub `OCS_N` input with the 10 k pull-ups to `+3V3`), a PRTR5V0U2X ESD array per port, two stacked USB-A receptacles `J_USB1` and `J_USB2` (Same Sky UJ2-ADH-3-TH). |
 | Ethernet       | `J_ETH` UDE RB1-125B8G1A 10/100/1000BASE-T magjack with four PRTR5V0U2X ESD arrays. The four CM4 pairs go to TD1 to TD4, and the centre tap is decoupled with 100 nF (`C_TCT`).                                                                                                                                                                                                                      |
-| HDMI           | `J_HDMI` HDMI-A receptacle for HDMI0, a PRTR5V0U2X on each TMDS pair, `U9` TXS0108E for the DDC level shift, a TPS2553 for the connector 5 V (`ILIM` 60.4 k, 387 mA minimum and 491 mA maximum limit, enabled by CM4 `GPIO5` as `HDMI_5V_EN` with a 100 k pull-up to `+3V3`, `FAULT` pulled up and brought to `TP_HDMI_FLT`). The connector-side DDC pull-ups (`R_HDMI_SDA`, `R_HDMI_SCL`) go to the connector 5 V, `HDMI_5V`. HDMI1 is not connected.                                                |
+| HDMI           | `J_HDMI` Molex 46765-1001 micro HDMI (Type D) receptacle for HDMI0, two TI TPD4E02B04 ESD arrays (`D_HDMI1`, `D_HDMI2`) that the four TMDS pairs run straight through, a PRTR5V0U2X on the DDC lines, `U9` TXS0108E for the DDC level shift, a TPS2553 for the connector 5 V (`ILIM` 60.4 k, 387 mA minimum and 491 mA maximum limit, enabled by CM4 `GPIO5` as `HDMI_5V_EN` with a 100 k pull-up to `+3V3`, `FAULT` pulled up and brought to `TP_HDMI_FLT`). The connector-side DDC pull-ups (`R_HDMI_SDA`, `R_HDMI_SCL`) go to the connector 5 V, `HDMI_5V`. HDMI1 is not connected.                                                |
 | microSD        | `J_SD` Molex 47219-2001 (4-bit, no card-detect), VDD switched by a TPS22918 from `SD_PWR_ON`, 10 k pull-ups, PRTR5V0U2X ESD.                                                                                                                                                                                                                                                                         |
 | Camera/display | `J_CAM` and `J_DSI`, Hirose FH12-22S-0.5SH(55) 22-pin 0.5 mm FFC, 2-lane. They share `SCL0` and `SDA0`.                                                                                                                                                                                                                                                                                              |
 | GPIO | `J_GPIO`, one 2x20 Raspberry Pi header with all 28 CM4 GPIOs. Its pin names are the physical pin numbers. |
-| RTC            | `U12` NXP PCF85063ATL, `Y2` KDS DST310S 32.768 kHz, `J_BT1` Keystone 1058 CR2032 holder. VDD is diode-ORed from +3V3 and the coin cell.                                                                                                                                                                                                                                                              |
+| RTC            | `U12` NXP PCF85063ATL, `Y2` KDS DST310S 32.768 kHz, `J_BT1` Keystone 3000 CR1220 holder. VDD is diode-ORed from +3V3 and the coin cell.                                                                                                                                                                                                                                                              |
 | Controls       | `SW1` GLOBAL_EN tactile switch, `J_BOOT` nRPIBOOT jumper, `J_VREF` GPIO_VREF selection (1-2 `CM4_3V3`, 2-3 `CM4_1V8`), a 2-pin fan header with a flyback diode.                                                                                                                                                                                                                                      |
 | Indicators     | Ethernet and Pi activity LEDs driven by the CM4 outputs, and a power LED.                                                                                                                                                                                                                                                                                                                            |
-| Test points | `TP_*`, ten 1.5 mm pads on the **top** side (`F.Cu`), clear of the module: `5V`, `3V3`, `CM4_3V3`, `CM4_1V8`, `RUN_PG`, `nEXTRST`, `GLOBAL_EN`, `PG_5V`, `PG_3V3` and `HDMI_FLT`. |
-| Mechanical | Four M2.5 mounting holes `H1` to `H4` in the corners. The two DF40 receptacles sit 34 mm centre to centre in Y at the same X, per the CM4 datasheet mechanical drawing, with pin 1 of `J_CM4A` towards the outer edge of the module. No part sits under the module. All 177 parts are on the top side and spread over the whole board, each block beside the connector it serves: power in a line from `J1` (fuse, polarity switch, clamp, bulk capacitor) to the 5 V converter, the hub between the two USB connectors, the HDMI parts at `J_HDMI`, the SD supply switch at `J_SD`. Edge connectors face off the board: `J_USB1`, `J_USB2`, `J_ETH` and `J_HDMI` on the right edge, `J_SD`, `J_DSI` and `J_CAM` on the left. The HDMI shell stands 1 mm past the edge, as its footprint asks. No CM4 was fitted. |
+| Test points | `TP_*`, ten 1.5 mm pads, four on the top (`5V`, `3V3`, `CM4_3V3`, `CM4_1V8`) and six on the back: `5V`, `3V3`, `CM4_3V3`, `CM4_1V8`, `RUN_PG`, `nEXTRST`, `GLOBAL_EN`, `PG_5V`, `PG_3V3` and `HDMI_FLT`. |
+| Mechanical | Four M2.5 mounting holes `H1` to `H4` in the corners. The two DF40 receptacles sit 34 mm centre to centre in Y at the same X, per the CM4 datasheet mechanical drawing, with pin 1 of `J_CM4A` towards the outer edge of the module. No part sits under the module on the top side. The connectors, chips and both converters are on the top; resistors, small capacitors and the small power switches are on the back, under the part they serve. Edge connectors face off the board: `J_USB1`, `J_USB2` and `J_ETH` on the right edge, `J_HDMI`, `J_DSI` and `J_CAM` on the bottom edge, `J_SD` and `J1` on the left. The HDMI shell stands 0.7 mm past the edge, as its footprint asks. No CM4 was fitted. |
 
 ### Layout
 
 | Item             | Value                                                                                                                                                                                                                                                          |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Outline | 101.6 x 108.0 mm |
+| Outline | 100.0 x 80.0 mm |
 | Copper layers | 6: `F.Cu` parts and signals, `In1.Cu` ground, `In2.Cu` signals, the `+5V` area and the 12 V track, `In3.Cu` the `+3V3` plane, `In4.Cu` ground, `B.Cu` signals |
-| Process | `jlc-advanced`: tracks from 0.09 mm, 0.127 mm clearance, 0.46/0.2 mm through vias. No laser-drilled holes and no via in a solder pad. |
-| BOM lines | 177: 163 parts plus 4 mounting holes and 10 test points, which are board features with no part |
-| Parts in the CPL | 163, all on the top side |
+| Process | `jlc-advanced`: tracks from 0.09 mm, 0.127 mm clearance, 0.46/0.2 mm through vias, and 0.30/0.15 mm filled and capped vias in the pads of `J_HDMI`, `D_HDMI1` and `D_HDMI2` (`requires via_in_pad`). No laser-drilled holes. |
+| BOM lines | 175: 161 parts plus 4 mounting holes and 10 test points, which are board features with no part |
+| Parts in the CPL | 161: 82 on the top, 79 on the back |
 | Nets             | 156                                                                                                                                                                                                                                                            |
-| Track segments | 3671, 7270 mm in total |
-| Vias | 434: 396 of 0.46/0.2 mm and 38 of 0.6/0.3 mm |
+| Track segments | 2523, 4784 mm in total |
+| Vias | 358: 299 of 0.46/0.2 mm, 42 of 0.6/0.3 mm and 17 filled ones of 0.30/0.15 mm |
 | Zones and planes | `GND` on every layer, `+5V` on `In2.Cu` and `+3V3` on `In3.Cu`. |
 | Fab package      | `fab/gerbers.zip` (18 files: 13 Gerber layers, two drill files, two drill maps and the job file), `fab/bom.csv` and `fab/cpl.csv`                                                                                                                              |
-| 3D models        | `models/` holds the board model `cm4_carrier.step` and the five parts KiCad does not ship. The other parts use KiCad's own models through `${KICAD10_3DMODEL_DIR}` and are not vendored. The board file reaches the custom models by `${KIPRJMOD}/../models/`. |
+| 3D models        | `models/` holds the board model `cm4_carrier.step` and the six parts KiCad does not ship. The other parts use KiCad's own models through `${KICAD10_3DMODEL_DIR}` and are not vendored. The board file reaches the custom models by `${KIPRJMOD}/../models/`. |
 | Schematic        | `images/schematic.pdf`: 5 vector pages (the root sheet and four sheets), plotted by `kicad-cli sch export pdf`.                                                                                                                                                |
 
 The custom 3D models are `UDE_RB1-125B8G1A.step` (`J_ETH`), `Same_Sky_UJ2-ADH-3-TH.step` (`J_USB1`, `J_USB2`), `Molex_47219-2001_microSD.step` (`J_SD`), `Hirose_DF40C-100DS-0.4V-51.step` (`J_CM4A`, `J_CM4B`), `DFN-10_PCF85063ATL.step` (`U12`) and `F1812_SMD1812P260TF.step` (`F1`). Five come from EasyEDA/LCSC and the USB-A is the manufacturer's. Their offsets and rotations were checked by eye on renders, not measured. The mounting holes and test points have no body. [`models/README.md`](models/README.md) records the source, terms and placement of each.
@@ -51,47 +58,47 @@ The custom 3D models are `UDE_RB1-125B8G1A.step` (`J_ETH`), `Same_Sky_UJ2-ADH-3-
 
 | Check                               | Result                              | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | ----------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| KiCad DRC (10.0.7) | 0 errors, 0 unconnected, 209 warnings | Run with `--severity-all --refill-zones` and the rules Synth exports. The warnings are 22 labels under the 0.8 mm text height, 10 labels over copper and 177 `lib_footprint_issues`, which only say that KiCad's footprint libraries were not installed on the machine that ran the check. |
-| KiCad ERC (10.0.7) | 0 errors, 635 warnings | The warnings are 458 `lib_symbol_issues` and 177 `footprint_link_issues`: KiCad's libraries were not installed on the machine that ran the check. Run on the schematic exported from `cm4_carrier.synth`. Every net on the board matches this schematic pad for pad. |
-| Synth ERC | 0 errors, 69 warnings, 1 info | `synth validate`. The counts per code are pinned by a test. |
+| KiCad DRC (10.0.7) | 0 errors, 0 unconnected, 198 warnings | Run with `--severity-all --refill-zones` and the rules Synth exports. The warnings are 175 `lib_footprint_issues`, which only say that KiCad's footprint libraries were not installed on the machine that ran the check, 11 labels under the 0.8 mm text height, 10 outline marks over a pad and 2 where the `J_HDMI` outline crosses the board edge. |
+| KiCad ERC (10.0.7) | 0 errors, 627 warnings | The warnings are 452 `lib_symbol_issues` and 175 `footprint_link_issues`: KiCad's libraries were not installed on the machine that ran the check. Run on the schematic exported from `cm4_carrier.synth`. Every net on the board matches this schematic pad for pad. |
+| Synth ERC | 0 errors, 73 warnings, 1 info | `synth validate`. The counts per code are pinned by a test. |
 | Synth sim (resistor networks)       | 5 PASS, 0 FAIL                      | `synth sim` on `cm4_carrier.sim.toml`: `uvlo_on` 1.22616 V and `uvlo_off` 1.13079 V inside the LMR33640 EN window; `fb_5v` 0.9968 V and `fb_3v3` 0.9955 V inside the 0.985 to 1.015 V feedback windows (nominal resistors, rails held at 5.0 V and 3.3 V); `pg_5v_low` 0.192 V, below the LMR38010 EN falling minimum of 0.95 V, with `U1.pg` modelled as 0 V behind 4 kohm (0.2 V at 50 uA). The deck sources `VIN_PROT` at 9.0 V directly; `Q1` is now the channel drop, not a diode drop, so the buck input sits close to it.                                                                                                                                                                                                           |
 | Routing | All 156 nets routed | KiCadRoutingTools; see Routing. |
-| Synth `drc` | 0 errors | Run on the committed board with `--board`. Warnings: 181 signal vias with no ground via close by, 6 places where a track or pair crosses a gap in the ground plane for 0.4 to 0.8 mm, 2 parallel runs, and 14 capacitors reported far from a chip. Three of them (`C_USBIN2` to `C_USBIN4`) sit 2 mm from their own switch and are measured against another one (fixed by #730). Eight are output capacitors placed at the connector they feed and measured against the switch. `C_HUB3` and `C_HUB4` are 0.2 and 2.7 mm over the limit, and `C_HDMI_VCCB` sits beside `U9` and is measured against `U10`. |
-| Synth validate | Finishes, 0 errors | `synth validate` ran to completion (16 s). |
-| Synth check `--fab` | **Not run on this board** | The last run was on the earlier 100 x 80 mm board and returned INCOMPLETE. |
+| Synth `drc` | 0 errors | Run on the committed board with `--board`. Warnings: 130 signal vias with no ground via close by, 7 places where a track runs 0.3 to 0.8 mm over a gap in the ground plane, and 6 capacitors over the 5 mm limit: `C_USB1B`, `C_USB3B`, `C_HDMI2` and `C_SD2` are output capacitors that sit at the connector they feed and are measured against the switch, and `C_HUB3` and `C_HUB4` are the farther two of the hub's four. No signal runs under a converter, both converters have their ground pin joined to the exposed pad, and every protection part on a pair is in line. |
+| Synth validate | Finishes, 0 errors | `synth validate` ran to completion. |
+| Synth check `--fab` | **Not run on this board** | The last run was on the first 100 x 80 mm board (HDI) and returned INCOMPLETE. |
 | Gerbers plotted from refilled zones | Yes                                 | Plotted with `kicad-cli pcb export gerbers` from the committed board.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
 #### Routing
 
-KiCadRoutingTools 0.24.5 routed the board, run step by step with a script: power copper and converter nodes first, then the differential pairs with its pair router, then the hub, the module signals and the rest, then local repairs. `synth export-kicad` does not run these steps yet, so **this checkout does not reproduce the route**. The committed `kicad/cm4_carrier.kicad_pcb` is the result. The placement is reproducible: every position is in `cm4_carrier.placement.layout.toml`.
+The power copper, the ground under both converters and the HDMI, USB and Ethernet pairs were laid by script first; KiCadRoutingTools 0.24.5 then routed the DSI and camera pairs, the hub, the module signals and the rest. `synth export-kicad` does not run these steps yet, so **this checkout does not reproduce the route**. The committed `kicad/cm4_carrier.kicad_pcb` is the result. The placement is reproducible: every position is in `cm4_carrier.placement.layout.toml`.
 
-The board replaces an earlier 100 x 80 mm one that used the HDI process, and the 8-layer plan of #432. That board had the two module receptacles 6 mm apart instead of 34 mm and several connectors facing inward, so a CM4 could not have been fitted.
+The board replaces the first 100 x 80 mm one, which used the HDI process and had its two module receptacles 6 mm apart instead of 34 mm, so a CM4 could not have been fitted. It also takes the place of the 8-layer plan of #432.
 
 The pairs run on `F.Cu` and `B.Cu` only, each over a ground plane 0.1 mm away. Skew is the length difference inside the pair. Coupled is the share of its length where the two tracks run side by side.
 
 | Pair | Length | Skew | Coupled |
 | ---- | ------ | ---- | ------- |
-| `CAM_CK` | 44.2 mm | 0.00 mm | 99 % |
-| `CAM_D0` | 57.8 mm | 0.00 mm | 100 % |
-| `CAM_D1` | 54.0 mm | 0.00 mm | 98 % |
-| `DSI_CK` | 51.8 mm | 0.00 mm | 99 % |
-| `DSI_D0` | 52.2 mm | 0.00 mm | 99 % |
-| `DSI_D1` | 50.8 mm | 0.00 mm | 99 % |
-| `ETH0` | 43.8 mm | 0.00 mm | 79 % |
-| `ETH1` | 48.8 mm | 0.18 mm | 82 % |
-| `ETH2` | 66.2 mm | 1.24 mm | 78 % |
-| `ETH3` | 37.4 mm | 0.42 mm | 80 % |
-| `HDMI_CK` | 82.5 mm | 0.00 mm | 87 % |
-| `HDMI_D0` | 70.4 mm | 0.09 mm | 89 % |
-| `HDMI_D1` | 68.2 mm | 0.14 mm | 87 % |
-| `HDMI_D2` | 65.1 mm | 0.38 mm | 95 % |
-| `USB1` | 52.0 mm | 0.00 mm | 90 % |
-| `USB2` | 40.5 mm | 0.00 mm | 95 % |
-| `USB3` | 25.1 mm | 0.62 mm | 64 % |
-| `USB4` | 21.9 mm | 0.19 mm | 89 % |
-| `USB_UP` | 63.1 mm | 0.01 mm | 91 % |
+| `CAM_CK` | 19.9 mm | 0.00 mm | 100 % |
+| `CAM_D0` | 10.9 mm | 0.00 mm | 100 % |
+| `CAM_D1` | 10.5 mm | 0.00 mm | 100 % |
+| `DSI_CK` | 24.5 mm | 0.00 mm | 96 % |
+| `DSI_D0` | 30.8 mm | 0.00 mm | 97 % |
+| `DSI_D1` | 27.6 mm | 0.00 mm | 97 % |
+| `ETH0` | 40.1 mm | 0.01 mm | 79 % |
+| `ETH1` | 38.4 mm | 0.01 mm | 83 % |
+| `ETH2` | 40.9 mm | 0.01 mm | 80 % |
+| `ETH3` | 39.4 mm | 0.01 mm | 84 % |
+| `HDMI_CK` | 7.3 mm | 0.24 mm | 48 % |
+| `HDMI_D0` | 5.3 mm | 0.05 mm | 42 % |
+| `HDMI_D1` | 6.8 mm | 0.24 mm | 28 % |
+| `HDMI_D2` | 5.8 mm | 0.08 mm | 62 % |
+| `USB1` | 19.9 mm | 0.00 mm | 70 % |
+| `USB2` | 14.0 mm | 0.00 mm | 77 % |
+| `USB3` | 16.4 mm | 0.00 mm | 63 % |
+| `USB4` | 12.9 mm | 0.00 mm | 75 % |
+| `USB_UP` | 46.2 mm | 0.00 mm | 95 % |
 
-`USB3` is coupled for 64 % of its length, the lowest; every other pair is at 78 % or more. `USB_UP` was laid by hand on `B.Cu`, because the hub and the module have its two wires in opposite order and the router could not cross them. These are layout measurements, not a signal-integrity result.
+The HDMI pairs are 7 mm long at most, so the short uncoupled parts at their pads are a large share of them. Elsewhere `USB3` is coupled for 63 % of its length, the lowest. These are layout measurements, not a signal-integrity result.
 
 ### Design figures
 
@@ -108,23 +115,24 @@ The pairs run on `F.Cu` and `B.Cu` only, each over a ground plane 0.1 mm away. S
 | Sequencing    | Carrier order        | `PG_5V` (open drain, 100 k to `+5V`) drives `U2.EN`. `PG_3V3` (open drain, 100 k to `+3V3`) is a test point. The 3.3 V rail comes up after `+5V` is good. The `U1` UVLO divider, both feedback dividers and the `PG_5V` pulled-low level are simulated as resistor networks; the released PG level (a 0.5 mV drop at the EN leakage, calculated) and the timing are designed in, not simulated.                                                                           | design, LMR33640 and LMR38010 datasheets                 |
 | CM4 connector | DF40C-100DS-0.4V(51) | 100 positions, 0.4 mm pitch, 0.3 A per contact, 1.5 mm mated height                                                                                                                                                                                                                                                                                                                                                                                                       | Hirose product page                                      |
 | Differential | Declared impedance | 100 ohm for Ethernet, HDMI, CAM and DSI (0.111 mm tracks), 90 ohm for USB (0.138 mm), both at a 0.127 mm gap. See Routing for the measured skew and coupling. | closed-form estimate, not a field solver |
-| Test points | Side | Top side (`F.Cu`), ten pads. All parts are on the top, so the board is assembled from one side. | layout |
+| Test points | Side | Ten pads: four on the top, six on the back. | layout |
 
 ### Sourcing
 
 | Item       | Status                                                          | Notes                                                                                                                                                                                                                    |
 | ---------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| BOM        | 32 lines sourced, 99 generic, 32 not sourced, 14 board features | Status as recorded in `fab/bom.csv`. The 99 generic lines are passives with no fixed part number. The 32 not-sourced lines have no LCSC number in the registry yet (for example `D1` SMAJ15A and the PRTR5V0U2X arrays). |
+| BOM        | 36 lines sourced, 99 generic, 26 not sourced, 14 board features | Status as recorded in `fab/bom.csv`. The 99 generic lines are passives with no fixed part number. The 26 not-sourced lines have no LCSC number in the registry yet (for example `D1` SMAJ15A and the PRTR5V0U2X arrays). |
 | Part pages | Read in 2026-11                                                 | Stock is not firm and was not checked at order time.                                                                                                                                                                     |
-| `J_BT1`    | Keystone 1058, LCSC number not found                            | Alternate QIJEY CR2032-BS-5-1 (C70379) has a different footprint.                                                                                                                                                        |
+| `J_BT1` | Keystone 3000, LCSC C238097 | Takes a CR1220, which is smaller and holds less than the CR2032 of #407. |
 | `Y1`       | ECS-240-12-33Q-JES-TR, LCSC C435181                             | Pad map corrected to the ECS ECX-33Q datasheet: pads 1 and 3 are the crystal, pads 2 and 4 are ground.                                                                                                                   |
 | `J_ETH`    | UDE RB1-125B8G1A, LCSC C363353                                  | Replaces the Pulse JXD6-0001NL, which is 100BASE-TX only.                                                                                                                                                                |
 
 ## Deviations from #407
 
-- **6 layers and `jlc-advanced` instead of 4 layers and `jlc-filled-via`.** The board escapes the 0.4 mm-pitch DF40 with 0.46/0.2 mm through vias beside the pads, so it needs no laser holes and no filled vias.
-- **101.6 x 108 mm.** The module covers 55 x 40 mm that stays free of parts.
-- The CM4 has no VBAT or RTC pin (datasheet Table 6), so the RTC is a standalone PCF85063ATL with a CR2032, not a diode to a CM4 VBAT pin.
+- **6 layers and `jlc-advanced` instead of 4 layers and `jlc-filled-via`.** The board escapes the 0.4 mm-pitch DF40 with 0.46/0.2 mm through vias beside the pads. Only the micro HDMI and its two ESD parts need filled vias.
+- **Micro HDMI and a CR1220 cell**, to fit 100 x 80 mm.
+- **Parts on both sides**, so the board needs two assembly passes.
+- The CM4 has no VBAT or RTC pin (datasheet Table 6), so the RTC is a standalone PCF85063ATL with a CR1220, not a diode to a CM4 VBAT pin.
 - The first Ethernet part (Pulse JXD6-0001NL) is 100BASE-TX. It is replaced by the UDE RB1-125B8G1A (1000BASE-T).
 
 ## Not verified by Synth
@@ -141,10 +149,11 @@ The following is not verified by Synth, and this board has not been powered. The
 | Thermal              | The LMR33640 at the 3 A rail rating and the LMR38010 at 1 A have exposed pads on GND copper, but there is no thermal simulation or measurement. The 4 A figure is the regulator rating, not a measured board limit.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | CM4 compatibility | The pin map is from Table 6 and the receptacle spacing from the mechanical drawing, but no CM4 was fitted. The DF40 rating and the 1.5 mm mated height are from the Hirose page. |
 | Interfaces           | No hub was enumerated and no card, camera, display or battery was fitted. The FFC pinout is the Raspberry Pi 22-pin pinout, not a Synth check.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| Battery life and RTC | The CR2032 life and the 32.768 kHz accuracy are not calculated or measured.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Battery life and RTC | The CR1220 life and the 32.768 kHz accuracy are not calculated or measured.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | Regulators           | The component values follow the datasheet examples. No loop measurement, load transient or efficiency measurement was done.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| 3D models            | `models/` holds the board model `cm4_carrier.step` and the five parts KiCad does not ship. The other parts use KiCad's own models through `${KICAD10_3DMODEL_DIR}` and are not vendored. The board file reaches the custom models by `${KIPRJMOD}/../models/`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| 3D models            | `models/` holds the board model `cm4_carrier.step` and the six parts KiCad does not ship. The other parts use KiCad's own models through `${KICAD10_3DMODEL_DIR}` and are not vendored. The board file reaches the custom models by `${KIPRJMOD}/../models/`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Input protection     | The USB port outputs carry 1 uF and 100 nF, not the 120 uF per hub that the TPS2553 datasheet notes for USB.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| New parts | `hdmi_d_micro_molex_46765`, `coin_cell_keystone_3000`, `tpd4e02b04` and `header_2x20` have had no review. The HDMI and battery holder geometry comes from KiCad's footprints; the makers' drawings were not opened. |
 | Review               | Every part authored for this board was reviewed by its author, not independently, against the document named: `tps2553_sot23_6` (SLVS841G), `usb2514b` (DS00001692C), `pcf85063atl` (NXP Rev. 7.3), `rj45_ude_rb1_125b8g1a` (UDE RB115260-00), `microsd_molex_47219_2001` (Molex 0472192001), `usb_a_stacked_cui_uj2_adh_th` (Same Sky UJ2-ADH-TH), `ffc_22p_hirose_fh12_22s_0_5sh` (Hirose FH12 catalog), `coin_cell_keystone_1058` (Keystone K75p4), `xtal_24mhz_3225` (ECS ECX-33Q) and `xtal_32k768_3215` (Daishinku DST310S) and the two `hirose_df40c_100ds_0v4_51` parts (Hirose specification sheet and CM4 datasheet RP-008168-DS-4), reviewed by the PR author, Steve Munene, on 2026-12-04 against pinout, ratings and LCSC number. No human reviewed the artifacts, and the human review gates (SI/PI, EMC, thermal, mechanical fit, fabrication, component and manufacturer review) are all open. |
 
 ## Commands
@@ -152,7 +161,7 @@ The following is not verified by Synth, and this board has not been powered. The
 ```
 export XDG_DATA_HOME=$(mktemp -d)
 B=qualification/class-d/cm4-carrier
-synth dump-ir $B/cm4_carrier.synth                                   # lowers: 177 components
+synth dump-ir $B/cm4_carrier.synth                                   # lowers: 175 components
 synth sim $B/cm4_carrier.synth                                       # 5 PASS, 0 FAIL (needs ngspice)
 kicad-cli sch erc --severity-all $B/kicad/cm4_carrier.kicad_sch
 kicad-cli sch export netlist --format kicadsexpr -o /tmp/cm4.net $B/kicad/cm4_carrier.kicad_sch   # FB_5V = C_FF.1 R_FB_B.1 R_FB_T.2 U1.5; VCC_5V = C_VCC.1 U1.6; EN_5V = U1.3 R_UV_T.2 R_UV_B.1

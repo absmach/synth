@@ -6,6 +6,21 @@
   (condition "A.Pad_Type == 'NPTH, mechanical'"))
 (rule "manufacturer copper to hole"
   (constraint hole_clearance (min 0.2mm)))
+(rule "filled and capped via in pad J_HDMI"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.3mm))
+  (constraint hole_size (min 0.15mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.35mm && A.insideCourtyard('J_HDMI')"))
+(rule "filled and capped via in pad D_HDMI1"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.3mm))
+  (constraint hole_size (min 0.15mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.35mm && A.insideCourtyard('D_HDMI1')"))
+(rule "filled and capped via in pad D_HDMI2"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.3mm))
+  (constraint hole_size (min 0.15mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.35mm && A.insideCourtyard('D_HDMI2')"))
 (rule "voltage +3V3 to VIN_12V clearance outer"
   (layer outer)
   (constraint clearance (min 0.3mm))

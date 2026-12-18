@@ -39,7 +39,7 @@ fn pairs_after(text: &str, key: &str) -> Vec<(f64, f64)> {
 }
 
 #[test]
-#[ignore = "the 178-component schematic export does not finish in the test budget; run with --ignored on a fast machine"]
+#[ignore = "the 175-component schematic export does not finish in the test budget; run with --ignored on a fast machine"]
 fn mounting_holes_sit_one_per_corner_and_keep_a_rim_inside_edge_cuts() {
     let dir = std::env::temp_dir().join(format!("synth_cm4_board_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -314,7 +314,7 @@ const ERC_TRIAGE: &[(&str, &str, usize)] = &[
     ("warning", "W-SYNTH-ANOMALY-001", 1),
     ("warning", "W-SYNTH-BOARD-005", 2),
     ("warning", "W-SYNTH-IMPEDANCE-001", 19),
-    ("warning", "W-SYNTH-PART-UNVERIFIED", 1),
+    ("warning", "W-SYNTH-PART-UNVERIFIED", 5),
     ("warning", "W-SYNTH-SUPPLY-002", 18),
 ];
 
@@ -328,10 +328,10 @@ const ERC_FIXED: &[&str] = &[
 ];
 
 /// The triage is the board's external behaviour, so the test reads the CLI's
-/// JSON diagnostics. `synth validate` on the 185-component carrier takes
+/// JSON diagnostics. `synth validate` on the 175-component carrier takes
 /// minutes, so it is ignored for a quick local run and CI runs it alone.
 #[test]
-#[ignore = "synth validate on the 185-component carrier takes minutes; CI runs it"]
+#[ignore = "synth validate on the 175-component carrier takes minutes; CI runs it"]
 fn the_synth_erc_triage_is_pinned() {
     let scratch = SimScratch::new("erc-triage");
     let xdg = scratch.join("xdg");

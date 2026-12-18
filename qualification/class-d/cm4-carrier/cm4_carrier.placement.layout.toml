@@ -4,1416 +4,1485 @@ fit_sheet = false
 
 [components.J1]
 x = 2.850
-y = 45.600
+y = 12.995
 rotation = 90
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
 [components.F1]
-x = 9.950
-y = 46.450
+x = 10.595
+y = 9.995
 rotation = 0
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
 [components.Q1]
-x = 14.950
-y = 46.450
+x = 16.375
+y = 9.945
 rotation = 180
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
 [components.R_G1]
-x = 15.900
-y = 42.700
-rotation = 90
+x = 15.850
+y = 7.100
+rotation = 0
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
 [components.D_G1]
-x = 18.400
-y = 44.750
-rotation = 270
+x = 15.050
+y = 4.500
+rotation = 0
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
 [components.D1]
-x = 11.100
-y = 42.100
+x = 11.145
+y = 14.395
 rotation = 180
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
 [components.C1]
-x = 26.500
-y = 44.700
+x = 24.695
+y = 12.045
 rotation = 0
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
 [components.C2]
-x = 47.150
-y = 41.200
+x = 19.500
+y = 19.150
 rotation = 270
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
 [components.C3]
-x = 44.950
-y = 37.000
-rotation = 90
+x = 21.800
+y = 20.100
+rotation = 270
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
 [components.L_FB1]
-x = 34.350
-y = 22.550
+x = 36.350
+y = 10.550
 rotation = 90
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
 [components.C_AUX]
-x = 32.050
-y = 23.150
-rotation = 270
+x = 39.800
+y = 10.750
+rotation = 0
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
 [components.U1]
-x = 48.800
-y = 34.800
-rotation = 90
+x = 26.650
+y = 22.100
+rotation = 0
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
 [components.R_UV_T]
-x = 49.450
-y = 40.400
-rotation = 90
+x = 21.050
+y = 22.750
+rotation = 0
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
 [components.R_UV_B]
-x = 52.050
-y = 39.650
-rotation = 0
+x = 21.800
+y = 25.350
+rotation = 270
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
 [components.C_VCC]
-x = 52.650
-y = 32.850
-rotation = 270
+x = 28.500
+y = 18.250
+rotation = 180
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
 [components.C_BOOT]
-x = 44.200
-y = 32.150
-rotation = 180
+x = 31.500
+y = 20.850
+rotation = 90
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
 [components.L1]
-x = 38.550
-y = 30.050
-rotation = 90
+x = 36.150
+y = 20.700
+rotation = 0
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
 [components.C_OUT1]
-x = 44.500
-y = 26.800
-rotation = 0
+x = 33.900
+y = 15.850
+rotation = 180
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
 [components.C_OUT2]
-x = 38.800
-y = 36.250
-rotation = 270
+x = 37.750
+y = 14.750
+rotation = 90
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
 [components.C_OUT3]
-x = 39.150
-y = 24.650
-rotation = 90
+x = 35.750
+y = 25.850
+rotation = 270
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
 [components.R_FB_T]
-x = 48.800
-y = 29.950
-rotation = 0
+x = 30.100
+y = 25.950
+rotation = 180
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
 [components.R_FB_B]
-x = 49.800
-y = 27.350
-rotation = 90
+x = 24.600
+y = 25.950
+rotation = 180
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
 [components.C_FF]
-x = 52.150
-y = 29.950
-rotation = 0
+x = 27.200
+y = 26.700
+rotation = 270
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
 [components.R_PG]
-x = 52.700
-y = 36.250
-rotation = 90
+x = 19.200
+y = 24.850
+rotation = 0
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
 [components.D_PWR]
-x = 63.000
-y = 14.750
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_PWR]
-x = 63.000
-y = 12.900
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.TP_5V]
-x = 33.650
-y = 34.700
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.U2]
-x = 36.200
-y = 15.100
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_IN2_1]
-x = 34.350
-y = 8.700
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_IN2_2]
-x = 37.400
-y = 10.250
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_RT2]
-x = 31.600
-y = 12.450
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_BOOT2]
-x = 40.050
-y = 17.100
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.L2]
-x = 45.650
-y = 17.800
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_OUT4]
-x = 46.350
-y = 13.000
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_OUT5]
-x = 51.850
-y = 16.900
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_OUT6]
-x = 50.300
-y = 19.950
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_FB2_T]
-x = 35.100
-y = 19.950
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_FB2_B]
-x = 32.350
-y = 17.050
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_FF2]
-x = 31.550
-y = 19.650
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_PG2]
-x = 30.500
-y = 16.750
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.D_3V3]
-x = 65.600
-y = 14.300
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_3V3]
-x = 67.450
-y = 14.300
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.TP_3V3]
-x = 51.950
-y = 14.100
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.J_CM4A]
-x = 44.900
-y = 54.750
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.J_CM4B]
-x = 44.900
-y = 88.750
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.TP_CM4_3V3]
-x = 39.850
-y = 104.500
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.TP_CM4_1V8]
-x = 35.700
-y = 97.350
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.TP_RUN_PG]
-x = 36.950
-y = 46.700
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.TP_NEXTRST]
-x = 36.000
-y = 38.750
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.TP_GLOBAL_EN]
-x = 26.500
-y = 94.100
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.TP_PG5V]
-x = 52.800
-y = 22.300
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.TP_PG3V3]
-x = 31.100
-y = 6.550
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.J_VREF]
-x = 40.650
-y = 101.000
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.J_BOOT]
-x = 37.850
-y = 42.200
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.SW1]
-x = 27.350
-y = 101.400
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_GEN]
-x = 23.250
-y = 96.100
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_GEN]
-x = 27.400
-y = 96.800
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.Q_LED]
-x = 16.600
-y = 84.650
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_LED_PWR]
-x = 15.750
-y = 91.650
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.D_PWR_CM4]
-x = 15.800
-y = 89.800
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.D_ACT]
-x = 56.800
-y = 46.450
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_ACT]
-x = 58.650
-y = 46.450
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.D_ETH]
-x = 52.700
-y = 96.850
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_ETH]
-x = 52.650
-y = 98.700
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.D_ETH2]
-x = 51.500
-y = 44.150
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_ETH2]
-x = 53.400
-y = 44.200
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.H1]
-x = 2.750
-y = 3.500
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.H2]
-x = 98.528
-y = 3.500
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.H3]
-x = 2.750
-y = 104.700
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.H4]
-x = 98.550
-y = 104.688
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.U4]
-x = 65.500
-y = 29.750
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.Y1]
-x = 64.550
-y = 39.700
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_X1]
-x = 64.900
-y = 36.800
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_X2]
-x = 64.250
-y = 42.600
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_RBIAS]
-x = 68.250
-y = 34.500
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_HUB1]
-x = 67.450
-y = 23.450
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_HUB2]
-x = 69.300
-y = 24.250
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_HUB3]
-x = 60.000
-y = 29.800
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_HUB4]
-x = 55.800
-y = 26.900
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_CRFILT]
-x = 65.500
-y = 24.250
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_PLLFILT]
-x = 64.900
-y = 34.500
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_CFG0]
-x = 60.000
-y = 27.350
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_CFG1]
-x = 59.700
-y = 36.750
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_LOCAL]
-x = 62.300
-y = 35.950
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_OCS1]
-x = 72.800
-y = 31.800
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_OCS2]
-x = 68.250
-y = 36.800
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_OCS3]
-x = 62.300
-y = 19.350
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_OCS4]
-x = 63.400
-y = 22.500
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_RESET]
-x = 58.950
-y = 23.200
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_RESET]
-x = 61.550
-y = 22.450
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_VBUS]
-x = 59.250
-y = 32.550
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.U5]
-x = 74.300
-y = 38.400
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.U6]
-x = 69.750
-y = 48.100
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.U7]
-x = 74.300
-y = 16.900
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.U8]
-x = 68.600
-y = 18.550
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_USB1]
-x = 74.300
-y = 43.750
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_USB2]
-x = 73.200
-y = 46.850
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_USB3]
-x = 78.950
-y = 18.200
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_USB4]
-x = 78.250
-y = 29.050
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_USB1B]
-x = 78.450
-y = 43.150
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_USB2B]
-x = 75.300
-y = 46.650
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_USB3B]
-x = 79.200
-y = 24.300
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_USB4B]
-x = 78.450
-y = 26.900
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_USBIN1]
-x = 75.850
-y = 35.200
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_ILIM1]
-x = 73.500
-y = 41.600
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_USBIN2]
-x = 66.550
-y = 48.550
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_ILIM2]
-x = 70.050
-y = 50.950
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_USBIN3]
-x = 77.900
-y = 15.150
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_ILIM3]
-x = 74.800
-y = 20.100
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_USBIN4]
-x = 69.450
-y = 14.550
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_ILIM4]
-x = 71.450
-y = 18.850
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.D_USB1]
-x = 78.200
-y = 40.350
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.D_USB2]
-x = 69.900
-y = 42.300
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.D_USB3]
-x = 74.350
-y = 27.800
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.D_USB4]
-x = 74.350
-y = 23.750
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.D_USB_UP]
-x = 58.050
-y = 41.750
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.J_USB1]
-x = 88.200
-y = 45.800
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.J_USB2]
-x = 88.200
-y = 27.700
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.J_ETH]
-x = 81.400
-y = 66.900
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_TCT]
-x = 78.450
-y = 72.800
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.D_ETH_ESD1]
-x = 77.100
-y = 67.000
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.D_ETH_ESD2]
-x = 77.100
-y = 63.400
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.D_ETH_ESD3]
-x = 77.100
-y = 59.800
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.D_ETH_ESD4]
-x = 77.100
-y = 56.200
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.J_HDMI]
-x = 98.100
-y = 87.438
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.U9]
-x = 78.200
-y = 95.400
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.D_HDMI1]
-x = 87.000
-y = 79.700
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.D_HDMI2]
-x = 87.000
-y = 83.000
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.D_HDMI3]
-x = 87.000
-y = 86.300
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.D_HDMI4]
-x = 87.000
-y = 89.600
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.D_HDMI5]
-x = 92.000
-y = 101.000
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.U10]
-x = 82.250
-y = 83.750
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_HDMI1]
-x = 86.400
-y = 97.050
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_HDMI2]
-x = 87.200
-y = 93.550
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_HDMIIN]
-x = 82.400
-y = 80.550
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_ILIM_HDMI]
-x = 82.250
-y = 87.700
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_FLT_HDMI]
-x = 79.400
-y = 85.700
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_HDMI_EN]
-x = 79.400
-y = 82.350
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.TP_HDMI_FLT]
-x = 77.000
-y = 84.850
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_HDMI_SDA]
-x = 87.250
-y = 100.000
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_HDMI_SCL]
-x = 83.400
-y = 99.900
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_HDMI_SDA_MCU]
-x = 69.000
-y = 93.300
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_HDMI_SCL_MCU]
-x = 66.350
-y = 94.100
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_OE]
-x = 75.250
-y = 100.800
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_HDMI_VCCA]
-x = 72.450
-y = 93.150
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_HDMI_VCCB]
-x = 83.200
-y = 92.250
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.J_SD]
-x = 7.500
-y = 56.900
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.U11]
-x = 13.750
-y = 74.100
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_SD1]
-x = 16.000
-y = 80.200
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_SD_IN]
-x = 12.800
-y = 78.050
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_SD2]
-x = 17.550
-y = 64.800
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_SD_CT]
-x = 17.350
+x = 8.850
 y = 73.200
 rotation = 0
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
-[components.R_SD_CMD]
-x = 17.550
+[components.R_PWR]
+x = 8.850
 y = 71.350
 rotation = 0
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
-[components.R_SD_DAT0]
-x = 13.550
-y = 68.800
+[components.TP_5V]
+x = 16.700
+y = 61.250
 rotation = 0
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
-[components.R_SD_DAT1]
-x = 16.800
-y = 68.750
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_SD_DAT2]
-x = 33.700
-y = 44.000
+[components.U2]
+x = 46.150
+y = 18.850
 rotation = 0
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
-[components.R_SD_DAT3]
-x = 18.650
-y = 68.750
-rotation = 270
+[components.C_IN2_1]
+x = 40.900
+y = 14.750
+rotation = 90
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
-[components.R_SD_PWR]
-x = 17.350
-y = 76.100
+[components.C_IN2_2]
+x = 41.300
+y = 18.950
+rotation = 90
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_RT2]
+x = 42.700
+y = 22.700
 rotation = 180
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
-[components.D_SD1]
-x = 17.200
-y = 50.650
+[components.C_BOOT2]
+x = 51.000
+y = 17.650
+rotation = 90
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.L2]
+x = 53.200
+y = 12.250
+rotation = 90
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_OUT4]
+x = 47.250
+y = 13.250
+rotation = 180
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_OUT5]
+x = 47.250
+y = 10.200
+rotation = 180
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_OUT6]
+x = 52.900
+y = 17.650
 rotation = 270
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
-[components.D_SD2]
-x = 17.200
-y = 59.320
-rotation = 270
+[components.R_FB2_T]
+x = 51.750
+y = 20.800
+rotation = 180
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
-[components.D_SD3]
-x = 17.200
-y = 55.000
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.J_CAM]
-x = 4.900
-y = 92.400
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.J_DSI]
-x = 4.900
-y = 74.300
-rotation = 270
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_CAM]
-x = 13.550
-y = 95.700
+[components.R_FB2_B]
+x = 51.750
+y = 22.650
 rotation = 0
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
-[components.C_DSI]
-x = 12.800
-y = 81.500
+[components.C_FF2]
+x = 49.100
+y = 23.450
 rotation = 270
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_PG2]
+x = 46.500
+y = 22.700
+rotation = 0
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.D_3V3]
+x = 10.150
+y = 65.800
+rotation = 270
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_3V3]
+x = 8.300
+y = 65.750
+rotation = 270
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.TP_3V3]
+x = 61.350
+y = 13.400
+rotation = 0
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.J_CM4A]
+x = 43.000
+y = 33.000
+rotation = 180
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.J_CM4B]
+x = 43.000
+y = 67.000
+rotation = 180
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.TP_CM4_3V3]
+x = 79.250
+y = 69.550
+rotation = 0
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.TP_CM4_1V8]
+x = 76.100
+y = 70.300
+rotation = 0
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.TP_RUN_PG]
+x = 34.750
+y = 38.250
+rotation = 0
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.TP_NEXTRST]
+x = 28.200
+y = 34.450
+rotation = 0
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.TP_GLOBAL_EN]
+x = 47.850
+y = 51.400
+rotation = 0
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.TP_PG5V]
+x = 32.300
+y = 20.100
+rotation = 0
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.TP_PG3V3]
+x = 48.100
+y = 22.100
+rotation = 0
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.J_VREF]
+x = 80.895
+y = 77.415
+rotation = 270
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.J_BOOT]
+x = 83.815
+y = 65.015
+rotation = 90
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.SW1]
+x = 67.095
+y = 76.045
+rotation = 0
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_GEN]
+x = 71.750
+y = 73.200
+rotation = 0
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_GEN]
+x = 67.500
+y = 75.350
+rotation = 270
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.Q_LED]
+x = 4.055
+y = 61.505
+rotation = 270
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_LED_PWR]
+x = 4.000
+y = 67.500
+rotation = 90
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.D_PWR_CM4]
+x = 4.050
+y = 67.450
+rotation = 270
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.D_ACT]
+x = 56.750
+y = 19.100
+rotation = 90
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_ACT]
+x = 56.700
+y = 18.950
+rotation = 270
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.D_ETH]
+x = 58.650
+y = 19.050
+rotation = 90
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_ETH]
+x = 58.700
+y = 19.000
+rotation = 270
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.D_ETH2]
+x = 57.400
+y = 21.700
+rotation = 0
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_ETH2]
+x = 57.350
+y = 21.600
+rotation = 0
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.H1]
+x = 2.800
+y = 3.500
+rotation = 0
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.H2]
+x = 97.200
+y = 3.500
+rotation = 0
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.H3]
+x = 2.800
+y = 76.500
+rotation = 0
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.H4]
+x = 97.200
+y = 76.500
+rotation = 0
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.U4]
+x = 77.000
+y = 44.050
+rotation = 180
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.Y1]
+x = 70.600
+y = 48.900
+rotation = 180
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_X1]
+x = 70.900
+y = 51.800
+rotation = 180
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_X2]
+x = 67.350
+y = 48.800
+rotation = 90
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_RBIAS]
+x = 78.500
+y = 46.150
+rotation = 270
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_HUB1]
+x = 74.500
+y = 43.100
+rotation = 0
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_HUB2]
+x = 74.600
+y = 39.200
+rotation = 180
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_HUB3]
+x = 74.800
+y = 49.550
+rotation = 270
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_HUB4]
+x = 69.650
+y = 42.100
+rotation = 180
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_CRFILT]
+x = 76.200
+y = 41.150
+rotation = 180
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_PLLFILT]
+x = 78.450
+y = 48.800
+rotation = 0
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_CFG0]
+x = 71.850
+y = 45.250
+rotation = 90
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_CFG1]
+x = 74.500
+y = 44.950
+rotation = 0
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_LOCAL]
+x = 75.100
+y = 49.450
+rotation = 90
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_OCS1]
+x = 74.800
+y = 53.400
+rotation = 90
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_OCS2]
+x = 74.450
+y = 52.550
+rotation = 0
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_OCS3]
+x = 68.650
+y = 39.250
+rotation = 0
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_OCS4]
+x = 71.250
+y = 39.050
+rotation = 90
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_RESET]
+x = 68.100
+y = 45.250
+rotation = 90
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_RESET]
+x = 69.950
+y = 45.150
+rotation = 270
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_VBUS]
+x = 74.650
+y = 46.800
+rotation = 180
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.U5]
+x = 73.900
+y = 58.900
+rotation = 0
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.U6]
+x = 76.600
+y = 63.000
+rotation = 0
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.U7]
+x = 70.450
+y = 31.000
+rotation = 270
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.U8]
+x = 73.900
+y = 35.150
+rotation = 0
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_USB1]
+x = 74.550
+y = 60.800
+rotation = 270
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_USB2]
+x = 78.350
+y = 65.400
+rotation = 270
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_USB3]
+x = 74.250
+y = 30.100
+rotation = 0
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_USB4]
+x = 74.250
+y = 38.250
+rotation = 180
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_USB1B]
+x = 79.200
+y = 57.750
+rotation = 270
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_USB2B]
+x = 78.500
+y = 60.700
+rotation = 180
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_USB3B]
+x = 78.400
+y = 35.200
+rotation = 180
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_USB4B]
+x = 75.200
+y = 34.500
+rotation = 90
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_USBIN1]
+x = 69.950
+y = 59.850
+rotation = 180
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_ILIM1]
+x = 74.200
+y = 56.050
+rotation = 180
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_USBIN2]
+x = 74.350
+y = 65.850
+rotation = 180
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_ILIM2]
+x = 78.450
+y = 62.550
+rotation = 0
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_USBIN3]
+x = 67.600
+y = 31.050
+rotation = 270
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_ILIM3]
+x = 69.700
+y = 27.800
+rotation = 180
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_USBIN4]
+x = 70.700
+y = 35.000
+rotation = 270
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_ILIM4]
+x = 74.200
+y = 32.300
+rotation = 180
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.D_USB1]
+x = 89.100
+y = 53.070
+rotation = 270
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.D_USB2]
+x = 81.250
+y = 53.070
+rotation = 90
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.D_USB3]
+x = 89.100
+y = 35.070
+rotation = 270
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.D_USB4]
+x = 81.250
+y = 35.070
+rotation = 90
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.D_USB_UP]
+x = 76.250
+y = 57.000
+rotation = 180
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.J_USB1]
+x = 86.600
+y = 56.570
+rotation = 180
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.J_USB2]
+x = 86.600
+y = 38.570
+rotation = 180
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.J_ETH]
+x = 79.800
+y = 22.085
+rotation = 90
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_TCT]
+x = 75.200
+y = 21.600
+rotation = 270
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.D_ETH_ESD1]
+x = 75.500
+y = 20.185
+rotation = 90
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.D_ETH_ESD2]
+x = 72.000
+y = 17.635
+rotation = 90
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.D_ETH_ESD3]
+x = 75.500
+y = 15.095
+rotation = 90
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.D_ETH_ESD4]
+x = 72.000
+y = 12.565
+rotation = 90
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.J_HDMI]
+x = 37.200
+y = 78.300
+rotation = 0
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.U9]
+x = 37.250
+y = 59.650
+rotation = 0
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.D_HDMI1]
+x = 35.840
+y = 70.980
+rotation = 90
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.D_HDMI2]
+x = 38.860
+y = 70.980
+rotation = 90
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.D_HDMI3]
+x = 43.750
+y = 72.450
+rotation = 270
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.U10]
+x = 27.750
+y = 68.400
+rotation = 90
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_HDMI1]
+x = 27.200
+y = 72.550
+rotation = 90
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_HDMI2]
+x = 30.900
+y = 71.600
+rotation = 180
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_HDMIIN]
+x = 24.150
+y = 67.600
+rotation = 180
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_ILIM_HDMI]
+x = 24.150
+y = 69.550
+rotation = 180
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_FLT_HDMI]
+x = 23.400
+y = 65.650
+rotation = 0
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_HDMI_EN]
+x = 27.800
+y = 63.350
+rotation = 0
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.TP_HDMI_FLT]
+x = 24.500
+y = 62.750
+rotation = 0
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_HDMI_SDA]
+x = 30.900
+y = 75.350
+rotation = 180
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_HDMI_SCL]
+x = 30.900
+y = 73.450
+rotation = 180
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_HDMI_SDA_MCU]
+x = 27.800
+y = 61.500
+rotation = 0
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_HDMI_SCL_MCU]
+x = 30.400
+y = 60.800
+rotation = 90
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_OE]
+x = 34.500
+y = 54.250
+rotation = 90
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_HDMI_VCCA]
+x = 32.250
+y = 60.850
+rotation = 270
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_HDMI_VCCB]
+x = 26.750
+y = 65.200
+rotation = 180
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.J_SD]
+x = 7.500
+y = 25.395
+rotation = 270
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.U11]
+x = 18.550
+y = 28.250
+rotation = 180
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_SD1]
+x = 16.550
+y = 29.650
+rotation = 180
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_SD_IN]
+x = 21.200
+y = 29.300
+rotation = 0
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_SD2]
+x = 10.550
+y = 24.400
+rotation = 270
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_SD_CT]
+x = 17.400
+y = 26.500
+rotation = 270
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_SD_CMD]
+x = 13.400
+y = 27.000
+rotation = 0
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_SD_DAT0]
+x = 10.750
+y = 27.750
+rotation = 90
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_SD_DAT1]
+x = 10.800
+y = 31.150
+rotation = 90
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_SD_DAT2]
+x = 13.150
+y = 25.150
+rotation = 0
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_SD_DAT3]
+x = 13.200
+y = 23.300
+rotation = 0
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_SD_PWR]
+x = 20.800
+y = 27.350
+rotation = 180
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.D_SD1]
+x = 7.800
+y = 25.700
+rotation = 180
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.D_SD2]
+x = 7.900
+y = 29.950
+rotation = 90
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.D_SD3]
+x = 9.250
+y = 20.800
+rotation = 180
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.J_CAM]
+x = 51.195
+y = 75.100
+rotation = 0
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.J_DSI]
+x = 23.195
+y = 75.100
+rotation = 0
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_CAM]
+x = 54.300
+y = 72.400
+rotation = 270
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_DSI]
+x = 25.100
+y = 74.000
+rotation = 90
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
 
 [components.J_GPIO]
-x = 38.948
+x = 22.825
 y = 5.070
 rotation = 90
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
 [components.U12]
-x = 44.750
-y = 100.200
+x = 26.750
+y = 39.600
 rotation = 180
+layer = "bottom"
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"
 
 [components.Y2]
-x = 48.250
-y = 101.950
+x = 31.100
+y = 38.600
+rotation = 180
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.J_BT1]
+x = 8.595
+y = 46.695
+rotation = 90
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.D_RTC1]
+x = 22.050
+y = 38.050
+rotation = 180
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.D_RTC2]
+x = 11.000
+y = 39.100
+rotation = 180
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.C_RTC]
+x = 26.550
+y = 36.900
+rotation = 0
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_RTC_SDA]
+x = 26.350
+y = 42.300
+rotation = 180
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_RTC_SCL]
+x = 22.950
+y = 40.400
+rotation = 0
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.R_RTC_INT]
+x = 61.850
+y = 28.900
+rotation = 90
+layer = "bottom"
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.J_FAN]
+x = 91.815
+y = 65.015
+rotation = 90
+source = "agent"
+priority = "hard"
+timestamp = "2026-12-18T00:00:00+00:00"
+
+[components.D_FAN]
+x = 91.900
+y = 70.450
 rotation = 270
 source = "agent"
 priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.J_BT1]
-x = 11.799
-y = 23.200
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.D_RTC1]
-x = 64.850
-y = 99.450
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.D_RTC2]
-x = 30.450
-y = 30.800
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.C_RTC]
-x = 44.450
-y = 102.900
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_RTC_SDA]
-x = 17.050
-y = 95.500
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_RTC_SCL]
-x = 12.950
-y = 98.750
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.R_RTC_INT]
-x = 59.550
-y = 98.300
-rotation = 90
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.J_FAN]
-x = 70.100
-y = 104.300
-rotation = 180
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
-
-[components.D_FAN]
-x = 74.650
-y = 104.250
-rotation = 0
-source = "agent"
-priority = "hard"
-timestamp = "2026-12-16T00:00:00+00:00"
+timestamp = "2026-12-18T00:00:00+00:00"

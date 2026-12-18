@@ -40,6 +40,10 @@ KiCad's own stock 3D models (resistors, capacitors, ICs, headers, the FFC connec
 - Source: EasyEDA/LCSC 3D model for C438899 (`F1812_L4.5-W3.2-H1.0`), fetched on 2026-12-17. LCSC/EasyEDA terms apply; confirm them before any wider redistribution. 1.3 MB, millimetres.
 - Alignment to KiCad's `Fuse:Fuse_1812_4532Metric` footprint: no offset and no rotation. Checked by rendering the board: the body sits on its two pads. By eye, not measured. KiCad's own library has no model for this footprint.
 
+## From KiCad's library, not vendored
+
+`J_HDMI` (Molex 46765 micro HDMI), `J_BT1` (Keystone 3000) and `D_HDMI1`/`D_HDMI2` (USON-10) use KiCad's own models. Checked by rendering the board: each body sits on its pads, and the HDMI opening faces off the bottom edge. By eye, not measured.
+
 ## Tried and rejected
 
 - GrabCAD `L-KLS12-108-8P8C-1x1-2-YG-0-01`: a different part (no magnetics, other body and pins).

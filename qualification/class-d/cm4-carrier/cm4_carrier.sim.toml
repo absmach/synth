@@ -148,8 +148,6 @@ ignore = [
   "D_HDMI1",
   "D_HDMI2",
   "D_HDMI3",
-  "D_HDMI4",
-  "D_HDMI5",
   "U10",
   "C_HDMI1",
   "C_HDMI2",
