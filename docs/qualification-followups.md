@@ -44,3 +44,59 @@ does not have to trust prose.
 
 A qualification record is not a claim that a board is good. It is a list of
 what was checked, on which commit, and what remains unverified.
+
+## Complex-board qualification (#702)
+
+Status: **not ready to close** as of 2026-12-18, Synth revision
+`f0e52e2d3a41bbc9c75ad0036d23b3f54056cad8`.
+
+### Desktop motherboard prompt
+
+The request “design a motherboard to support an AMD Ryzen 7000 processor and
+NVIDIA RTX 4060” cannot yet be qualified by the core registry. Queries to
+`synth registry capabilities` for `processor_socket/AM5`,
+`installed_processor/Ryzen 7000`, `dimm_socket/DDR5`, and
+`expansion_card_slot/PCIe` each return `status: gap` with
+`PLATFORM-CAPABILITY-MISSING`. The missing entries must be for exact,
+orderable, source-backed parts and interfaces; keyword matches are not
+qualification evidence.
+
+The live MCP `synth_synthesize` tool also requires a structured `spec`. A
+prompt-only call is rejected. The tool contract assigns prompt interpretation
+and spec construction to its caller, so the CM4 MCP fixture demonstrates
+generation and graph preservation from an already structured reference. It
+does not demonstrate that a model inferred a desktop motherboard architecture
+from the prose prompt.
+
+### Related CM4 route experiment
+
+PR [#728](https://github.com/absmach/synth/pull/728) reworked the CM4 carrier
+placement. With its latest source, placement sidecar, and four connector
+definitions, Synth release validation reported zero errors (70 diagnostics,
+69 warnings), and the current release CLI passed the placement/export gate.
+FastRoute started but did not route the board within 270 seconds: the report
+has zero segments and zero vias and records a router timeout. Peak observed
+process-tree RSS was about 0.99 GiB. The route result is not a DRC or release
+pass. PR #728's successful regular CI run does not include this scheduled
+routing acceptance.
+
+This shows the revised placement clears the earlier placement failure; the
+route remains unreproduced. The committed manual route in #728 is not a
+substitute for regenerating copper from the Synth inputs.
+
+### Remaining C7 evidence
+
+- Add rights-cleared, source-backed fixtures for PCIe channels and a complete
+  documented processor mainboard with external expansion. The current CM4
+  carrier is neither fixture.
+- Add exact platform profile data for the target CPU/socket, memory, and
+  expansion interfaces before asking the planner to instantiate them. Do not
+  invent pins, mappings, clearances, or power requirements to make a prompt
+  compile.
+- Reproduce route, KiCad ERC/DRC, netlist comparison, BOM, schematic, and
+  fabrication outputs from those inputs; bind every report to one source
+  revision. Keep external SI/PI analysis and physical bring-up marked
+  unverified until independently evidenced.
+- Preserve negative acceptance cases for a missing subsystem, dummy part,
+  disconnected high-speed lane, and stale report. A generated preview or the
+  CM4 graph-preservation check is not a motherboard qualification pass.
