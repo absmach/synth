@@ -817,6 +817,20 @@ fn validate_part(path: &Path, part: &Part) -> Result<(), LoadError> {
                     .to_string(),
             });
         }
+        // A coin cell goes in from above, anywhere on the board. With a mating
+        // face the holder is judged, and placed, as a socket on a board edge.
+        if dims.mating_face.is_some()
+            && part
+                .kicad_footprint
+                .as_deref()
+                .is_some_and(|footprint| footprint.starts_with("Battery:BatteryHolder_"))
+        {
+            return Err(LoadError::InvalidFootprintDimensions {
+                path: path.to_path_buf(),
+                message: "a battery holder has no mating_face: nothing plugs into it from an edge"
+                    .to_string(),
+            });
+        }
         if dims.edge_mount && dims.mating_face.is_none() {
             return Err(LoadError::InvalidFootprintDimensions {
                 path: path.to_path_buf(),
@@ -2107,6 +2121,22 @@ label_side = "inside"
         assert!(load(&format!("{plane}\nmating_seat_mm = 0.46")));
         assert!(!load(&format!("{plane}\nmating_seat_mm = 0.6")));
         assert!(!load("mating_seat_mm = 0.0"), "needs a plane");
+    }
+
+    #[test]
+    fn a_battery_holder_with_a_mating_face_is_rejected() {
+        let load = |footprint: &str, face: &str| {
+            let toml = format!(
+                "id = \"t_cell\"\nkind = \"connector\"\nkicad_footprint = \"{footprint}\"\n\
+                 [footprint_dimensions]\nwidth_mm = 9.0\nheight_mm = 7.0\n{face}\n\
+                 [[pins]]\nname = \"p1\"\nnumber = \"1\"\nelectrical_type = \"passive\"\n"
+            );
+            load_from_strs(&[("t_cell.synth.toml", toml.as_str())]).is_ok()
+        };
+        let holder = "Battery:BatteryHolder_Keystone_3000_1x12mm";
+        assert!(!load(holder, "mating_face = \"top\""));
+        assert!(load(holder, ""));
+        assert!(load("Connector_USB:USB_A_Test", "mating_face = \"top\""));
     }
 
     /// TOML reads `nan` and `inf` as floats; a mating plane at either is no

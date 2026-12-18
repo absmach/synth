@@ -406,6 +406,21 @@ const RULES: &[(&str, &str, &str)] = &[
         "routing",
         include_str!("../../../docs/diagnostics/W-SYNTH-DRC-036.md"),
     ),
+    (
+        "W-SYNTH-DRC-040",
+        "routing",
+        include_str!("../../../docs/diagnostics/W-SYNTH-DRC-040.md"),
+    ),
+    (
+        "W-SYNTH-DRC-041",
+        "routing",
+        include_str!("../../../docs/diagnostics/W-SYNTH-DRC-041.md"),
+    ),
+    (
+        "W-SYNTH-DRC-042",
+        "routing",
+        include_str!("../../../docs/diagnostics/W-SYNTH-DRC-042.md"),
+    ),
 ];
 
 /// The full documentation page for a rule code, if the pack lists it.
@@ -1083,6 +1098,15 @@ mod tests {
             (
                 "W-SYNTH-DRC-036",
                 "switching node leaves its layer or is too thin",
+            ),
+            ("W-SYNTH-DRC-040", "signal routed under a converter"),
+            (
+                "W-SYNTH-DRC-041",
+                "converter ground pin misses the exposed pad",
+            ),
+            (
+                "W-SYNTH-DRC-042",
+                "protection part on a branch of a fast pair",
             ),
         ] {
             let page = rule_page(code).unwrap_or_else(|| panic!("{code} is missing from RULES"));

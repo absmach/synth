@@ -24,7 +24,7 @@ use synth_ir::{Board, Length, Net, NetId};
 use synth_pcb::{Routing, Segment};
 
 use crate::Violation;
-use crate::profile::ManufacturerProfile;
+use synth_geometry::profile::ManufacturerProfile;
 
 /// The IPC-2221 width a class's declared `current` needs, in nm, or `None`
 /// when the class declares no current.

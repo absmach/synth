@@ -589,6 +589,23 @@ pub fn next_sequence() -> u64 {
     SEQ.fetch_add(1, Ordering::Relaxed)
 }
 
+/// Write an executable script for a test to run.
+///
+/// A child process writes it. Were this process to hold the file open for
+/// writing, a test on another thread that starts a process at that moment
+/// would hand it a copy of the handle, and Linux refuses to run a script that
+/// is open for writing ("text file busy").
+#[cfg(all(test, unix))]
+pub(crate) fn write_test_script(path: &Path, text: &str) {
+    let status = Command::new("/bin/sh")
+        .args(["-c", "printf %s \"$2\" > \"$1\" && chmod 755 \"$1\"", "sh"])
+        .arg(path)
+        .arg(text)
+        .status()
+        .expect("start the script writer");
+    assert!(status.success(), "could not write {}", path.display());
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -649,8 +666,6 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn kill_process_tree_stops_a_wrapper_grandchild() {
-        use std::os::unix::fs::PermissionsExt as _;
-
         let dir = std::env::temp_dir().join(format!("synth_proc_tree_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).expect("scratch");
@@ -660,12 +675,7 @@ mod tests {
             pid_file.display()
         );
         let wrapper = dir.join("wrapper.sh");
-        std::fs::write(&wrapper, script).expect("write wrapper");
-        let mut permissions = std::fs::metadata(&wrapper)
-            .expect("stat wrapper")
-            .permissions();
-        permissions.set_mode(0o755);
-        std::fs::set_permissions(&wrapper, permissions).expect("chmod wrapper");
+        write_test_script(&wrapper, &script);
 
         let started = Instant::now();
         let run = run_cancellable(

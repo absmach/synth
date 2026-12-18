@@ -11,7 +11,6 @@ kicad_footprint = "Battery:BatteryHolder_Keystone_1058_1x2032"
 width_mm = 31.9
 height_mm = 22.4
 courtyard_margin_mm = 0.25
-mating_face = "top"
 
 # Reviewed against Keystone K75p4.pdf: 1058 is the SMT (auto-in) low-profile holder for one
 # CR2032/CR2025, contacts 0.23 mm phosphor bronze, flash gold, LCP UL94V-0, 2 contacts.
