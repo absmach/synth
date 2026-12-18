@@ -8814,20 +8814,11 @@ fn execute_author_part(args: &Value, _default_registry: Option<&Path>) -> Result
             ));
         }
     }
-    if let Some(provenance) = &part.provenance {
-        if provenance.source == synth_registry::ProvenanceSource::Seed {
-            return Err(refusal(
-                Some("part_toml.provenance.source"),
-                "authored parts cannot claim seed provenance",
-            ));
-        }
-    } else {
-        part.provenance = Some(synth_registry::Provenance {
-            source: synth_registry::ProvenanceSource::Authored,
-            generator: Some("synth_author_part".into()),
-            ..Default::default()
-        });
-    }
+    let provenance = part.provenance.get_or_insert_with(Default::default);
+    // The tool owns the origin fields: callers provide evidence, not a claim
+    // that their record was seeded, imported by another tool, or reviewed.
+    provenance.source = synth_registry::ProvenanceSource::Authored;
+    provenance.generator = Some("synth_author_part".into());
 
     // The registry requires every part to declare its footprint's size, and an
     // author who names a stock footprint has no reason to measure it.
@@ -10467,6 +10458,103 @@ electrical_type = "input"
         .expect("missing platform returns a manifest gap");
         assert_eq!(gap["status"], "gap");
         assert_eq!(gap["gaps"][0]["code"], "PLATFORM-CAPABILITY-MISSING");
+    }
+
+    #[test]
+    fn an_agent_authored_platform_profile_becomes_searchable_without_claiming_review() {
+        let user = scratch("authored_platform_profile");
+        let part = r#"
+id = "fixture_compute_module_socket"
+kind = "connector"
+mpn = "FIXTURE-COM-SOCKET"
+[footprint_dimensions]
+width_mm = 2.0
+height_mm = 1.0
+[[pins]]
+name = "TX_P"
+number = "1"
+electrical_type = "bidirectional"
+[[pins]]
+name = "TX_N"
+number = "2"
+electrical_type = "bidirectional"
+[provenance]
+datasheet_url = "https://vendor.example/module-interface.pdf"
+datasheet_revision = "Revision A"
+license = "NOASSERTION"
+manufacturer = "Fixture Vendor"
+package = "Fixture COM socket"
+[[provenance.references]]
+purpose = "module interface pin map"
+url = "https://vendor.example/module-interface.pdf"
+revision = "Revision A"
+license = "NOASSERTION"
+[provenance.platform]
+roles = ["compute_module_socket"]
+families = ["fixture_com_module"]
+package = "FIXTURE-COM"
+pitch_mm = 0.5
+contact_count = 2
+[[provenance.platform.interfaces]]
+name = "PCIe"
+family = "pcie_gen1"
+lanes = 1
+pins = ["TX_P", "TX_N"]
+[[provenance.platform.interfaces.signals]]
+signal = "TX_P"
+pin = "TX_P"
+[[provenance.platform.interfaces.signals]]
+signal = "TX_N"
+pin = "TX_N"
+"#;
+        let authored = call_tool(
+            "synth_author_part",
+            &json!({"part_toml": part, "user_registry": user.to_str().unwrap()}),
+            None,
+        )
+        .expect("the caller can author a source-backed Tier-2 platform part");
+        assert_eq!(authored["status"], "authored", "{authored}");
+        let authored_toml =
+            std::fs::read_to_string(user.join("fixture_compute_module_socket.synth.toml"))
+                .expect("the Tier-2 part was persisted");
+        assert!(authored_toml.contains("source = \"authored\""));
+        assert!(authored_toml.contains("generator = \"synth_author_part\""));
+
+        let registry = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../registry/parts");
+        let manifest = call_tool(
+            "synth_search_platform_capabilities",
+            &json!({
+                "role": "compute_module_socket",
+                "family": "fixture_com_module",
+                "package": "FIXTURE-COM",
+                "min_evidence": "unverified",
+                "registry_path": registry.to_str().unwrap(),
+                "user_registry": user.to_str().unwrap(),
+            }),
+            Some(&registry),
+        )
+        .expect("the external profile is visible in the platform manifest");
+        assert_eq!(manifest["status"], "partial", "{manifest}");
+        assert_eq!(
+            manifest["matches"].as_array().unwrap().len(),
+            1,
+            "{manifest}"
+        );
+        assert_eq!(
+            manifest["matches"][0]["id"],
+            "fixture_compute_module_socket"
+        );
+        assert_eq!(manifest["matches"][0]["evidence_level"], "unverified");
+        assert!(
+            manifest["matches"][0]["evidence_gaps"]
+                .as_array()
+                .is_some_and(|gaps| gaps.iter().any(|gap| gap == "footprint is not recorded"))
+        );
+        assert_eq!(
+            manifest["matches"][0]["platform"]["interfaces"][0]["signals"][0]["signal"],
+            "TX_P"
+        );
+        let _ = std::fs::remove_dir_all(user);
     }
 
     #[test]
