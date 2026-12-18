@@ -405,6 +405,8 @@ struct MatchedPart<'a> {
     part: Option<&'a synth_registry::Part>,
     part_id: String,
     kind: String,
+    /// Preserve KiCad's do-not-populate state in the generated source.
+    dnp: bool,
     /// Pad number to the pin name the source writes.
     pin_names: BTreeMap<String, String>,
     lcsc_pn: Option<String>,
@@ -472,15 +474,6 @@ fn match_parts<'a>(
             );
             continue;
         }
-        if footprint.dnp {
-            report.warn(
-                "W-SYNTH-KICAD-103",
-                "footprint",
-                &refdes,
-                "the footprint is marked do-not-populate (dnp); Synth has no such attribute, so the part is imported as a populated one",
-            );
-        }
-
         // Decided once per footprint id, on its first instance, like the copy.
         let match_result = find_part(footprint, registry).filter(|(_, how)| {
             !(matches!(*how, "footprint" | "footprint_value")
@@ -597,6 +590,7 @@ fn match_parts<'a>(
             part,
             part_id,
             kind,
+            dnp: footprint.dnp,
             pin_names: number_to_name,
             lcsc_pn: property_any(footprint, &["LCSC", "LCSC Part", "LCSC Part #"]),
             mpn: property_any(footprint, &["MPN", "Manufacturer Part Number"]),
@@ -1742,6 +1736,9 @@ fn render_component(out: &mut String, part: &MatchedPart<'_>, indent: &str) {
         && let Some(mpn) = part.mpn.as_deref().filter(|value| !value.is_empty())
     {
         let _ = write!(attributes, " mpn \"{}\"", escape(mpn));
+    }
+    if part.dnp {
+        let _ = write!(attributes, " dnp");
     }
     let _ = writeln!(
         out,
