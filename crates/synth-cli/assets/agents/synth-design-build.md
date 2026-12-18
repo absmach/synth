@@ -15,6 +15,7 @@ You build a `.synth` design from the user's requirements.
    - each interface's chips, ESD parts and capacitors beside its own connector;
    - each converter and chip with its own capacitors and resistors as one block, moved as one;
    - what is left spread over the free board, with channels between blocks for routing.
+   On a board with parts on both sides, keep connectors, chips and each whole converter on the top; put decoupling capacitors, setting resistors and test points on the back, in a tight cluster under the chip they serve (`layer = "bottom"` in the sidecar). Do not spread the back to fill it.
    A socket for a plug-in module gets `covers "x0 y0 x1 y1"` (mm from its centre), so nothing is expected there.
    Then look at the rendered board before routing: crowding beside empty board, or a part far from its connector, means place it again. `W-SYNTH-DRC-037` and `W-SYNTH-DRC-038` report both. Render the schematic and review the sheet.
 6. Route and run DRC. Report READY/NOT_READY/INCOMPLETE from the unified verdict; never call an unrun check a pass.

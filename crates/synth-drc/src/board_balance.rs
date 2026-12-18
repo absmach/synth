@@ -66,6 +66,11 @@ fn lopsided(board: &Board, placement: &Placement) -> Option<Violation> {
     let mut grid = Grid::new(width, height)?;
     let mut small = Vec::new();
     for placed in &placement.components {
+        // The back of a two-sided board is a set of clusters under the chips
+        // they serve, with bare board between them. Only the top is judged.
+        if placed.layer == synth_geometry::Layer::Bottom {
+            continue;
+        }
         let Some(component) = board.component(placed.id) else {
             continue;
         };
@@ -547,5 +552,21 @@ mod tests {
         assert_eq!(parts, ["C1 J1", "R1 J1"], "{found:?}");
         assert!(found.iter().all(|one| one.code == "W-SYNTH-DRC-038"));
         assert!(check_board_balance(&board, &far(&["U1"])).is_empty());
+    }
+
+    /// The same crowded top, with every part of a second, tidy block moved to
+    /// the back: the back neither counts as used board nor as crowding.
+    #[test]
+    fn parts_on_the_back_are_not_judged() {
+        let board = resistors("");
+        let mut placement = place(&board, 60.0, block((3.3, 1.8)));
+        assert!(
+            lopsided(&board, &placement).is_some(),
+            "the fixture must be lopsided on the top"
+        );
+        for placed in &mut placement.components {
+            placed.layer = Layer::Bottom;
+        }
+        assert!(lopsided(&board, &placement).is_none());
     }
 }

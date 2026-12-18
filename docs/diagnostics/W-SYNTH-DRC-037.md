@@ -24,3 +24,7 @@ Move whole blocks, each converter or chip with its own parts, into the unused
 area, nearest the connector they serve ([placement guide](../placement-guide.md)).
 If the area is under a plug-in module, say so on its socket:
 `covers "-30 -37 25 3"`.
+
+On a board with parts on both sides only the top is judged. The back is meant to hold
+tight clusters under the chips they serve, with bare board between them; see the
+[placement guide](../placement-guide.md).

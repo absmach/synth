@@ -34,6 +34,32 @@ component J_CM4A: connector "hirose_df40c_100ds_0v4_51" covers "-30 -37 25 3"
 The area turns and moves with the socket. Today only `W-SYNTH-DRC-037` reads it;
 the placer does not yet keep parts out of it.
 
+## A board with parts on both sides
+
+Use the back when the top cannot hold the parts at a sane density, not to make
+the two sides weigh the same. A person splits the parts by what they are:
+
+| Goes on the top | Goes on the back |
+| --- | --- |
+| Connectors, switches, LEDs: everything a hand or a plug reaches. | Decoupling capacitors, directly under the chip pin they serve. |
+| Chips, crystals, and anything tall or heavy. | Pull-up, pull-down and setting resistors, under the chip they set. |
+| Each converter whole: chip, inductor, input and output capacitors, feedback parts. Its current loop stays on one side. | ESD parts, under the connector pins they protect, when the top beside the connector is full. |
+| | Test points, and a coin cell holder. |
+
+- The back is a set of tight clusters, each under the chip or connector it
+  serves, with bare board between them. Do not spread back-side parts to fill it.
+- A cluster on the back still follows steps 5 and 6: it is measured to the pad it
+  serves, through the board.
+- Leave the back clear under a fine-pitch connector or chip that needs its vias
+  there, and under every through-hole part.
+- Under a plug-in module the top is taken (`covers`) and the back is free: it is
+  the natural place for the module's support parts.
+
+Synth's own split, described in [double-sided assembly](double-sided-assembly.md),
+balances the area of the two sides and does not yet follow this table. Pin the
+side of each part in the placement sidecar (`layer = "bottom"`) to get it.
+`W-SYNTH-DRC-037` judges only the top of such a board.
+
 ## Where this comes from
 
 Steps 1 and 3 to 7 are common advice, for example in
@@ -42,4 +68,6 @@ Steps 1 and 3 to 7 are common advice, for example in
 and [Altium's](https://resources.altium.com/p/where-do-they-all-go-pcb-layout-component-placement-guidelines).
 They give few numbers. The limits in the checks are Synth's own, set against the
 finished boards in `qualification/`. The rule against crowding beside unused
-board is ours, from the first CM4 carrier layout.
+board is ours, from the first CM4 carrier layout. The two-sided split is how
+finished single-board computers are built: the back of a Raspberry Pi 5 carries
+passives in clusters under its chips, test points, and little else.
