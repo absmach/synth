@@ -75,6 +75,14 @@ parse-and-print budget would report `unknown` for a board that is fine):
   instead of quietly changing what a pass means;
 - a row the corpus cannot run on this code declares `skip_reason`: it is
   recorded in the results and named in the job log, never silently dropped;
+- the general matrix keeps long C6 rows skipped; the separate
+  `.github/workflows/c6-acceptance.yml` schedule/manual workflow selects the
+  CM4 dense connector carrier and iCE40 SDRAM board with `--run-skipped`;
+  neither row asserts a pass until its route is reproducible;
+- each command records wall time and sampled peak resident memory (RSS summed
+  across its live process tree) when the host OS exposes RSS; the C6 workflow
+  uses a fixed `PYTHONHASHSEED=701` and a one-hour per-stage ceiling, with
+  reports uploaded even when a route fails;
 - results land in `qualification-matrix-results/` as one JSON document per
   row plus `results.json`, uploaded as reviewable artifacts on failure;
 - the job runs on pull requests that touch the compiler, registry, layout,

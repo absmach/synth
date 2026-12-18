@@ -384,6 +384,10 @@ pub struct RouteReport {
     /// when every package can be fanned out. See [`crate::escape`].
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub escape: Vec<crate::escape::PackageEscape>,
+    /// Spatial density estimate of the delivered candidate's routed copper.
+    /// It is diagnostic evidence, not fabrication or electrical signoff.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub congestion_map: Option<crate::congestion::CongestionMap>,
     /// Net names to try first on a retry, hardest first.
     ///
     /// A router that failed on this board is telling us something: these are
@@ -438,6 +442,7 @@ impl RouteReport {
             .resolved(),
             validation: None,
             escape: Vec::new(),
+            congestion_map: None,
             recommended_routing_order: Vec::new(),
             length_tuning: None,
             failure: Some(failure.clone()),
@@ -482,6 +487,7 @@ impl RouteReport {
             .resolved(),
             validation: None,
             escape: Vec::new(),
+            congestion_map: None,
             recommended_routing_order: Vec::new(),
             length_tuning: None,
             failure: Some(failure),
@@ -745,6 +751,7 @@ mod tests {
             artifacts: RouteArtifacts::default(),
             validation: None,
             escape: Vec::new(),
+            congestion_map: None,
             recommended_routing_order: Vec::new(),
             length_tuning: None,
             failure: Some(
@@ -789,6 +796,7 @@ mod tests {
                 advisories: vec!["net I2C changes layers with no ground return via".into()],
             }),
             escape: Vec::new(),
+            congestion_map: None,
             recommended_routing_order: Vec::new(),
             length_tuning: None,
             failure: None,
@@ -901,6 +909,7 @@ mod portfolio_tests {
             validation: None,
             failure: None,
             escape: Vec::new(),
+            congestion_map: None,
             recommended_routing_order: Vec::new(),
             length_tuning: None,
         }

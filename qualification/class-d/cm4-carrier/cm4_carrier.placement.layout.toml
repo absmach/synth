@@ -224,6 +224,7 @@ layer = "bottom"
 x = 36.00
 y = 58.00
 rotation = 0
+layer = "bottom"
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
@@ -232,6 +233,7 @@ timestamp = "2026-11-03T00:00:00+00:00"
 x = 34.85
 y = 64.63
 rotation = 0
+layer = "bottom"
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
@@ -240,6 +242,7 @@ timestamp = "2026-11-03T00:00:00+00:00"
 x = 33.35
 y = 53.38
 rotation = 270
+layer = "bottom"
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
@@ -248,6 +251,7 @@ timestamp = "2026-11-03T00:00:00+00:00"
 x = 29.10
 y = 63.41
 rotation = 180
+layer = "bottom"
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
@@ -256,6 +260,7 @@ timestamp = "2026-11-03T00:00:00+00:00"
 x = 37.90
 y = 54.12
 rotation = 180
+layer = "bottom"
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
@@ -264,30 +269,34 @@ timestamp = "2026-11-03T00:00:00+00:00"
 x = 44.00
 y = 58.00
 rotation = 0
+layer = "bottom"
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_OUT4]
-x = 71.16
-y = 46.82
+x = 48.00
+y = 58.00
 rotation = 180
+layer = "bottom"
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_OUT5]
-x = 82.80
-y = 47.15
+x = 48.00
+y = 63.00
 rotation = 0
+layer = "bottom"
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_OUT6]
-x = 11.80
-y = 15.40
+x = 48.00
+y = 53.00
 rotation = 0
+layer = "bottom"
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
@@ -296,6 +305,7 @@ timestamp = "2026-11-03T00:00:00+00:00"
 x = 38.65
 y = 65.91
 rotation = 270
+layer = "bottom"
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
@@ -304,6 +314,7 @@ timestamp = "2026-11-03T00:00:00+00:00"
 x = 40.40
 y = 63.16
 rotation = 90
+layer = "bottom"
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
@@ -312,6 +323,7 @@ timestamp = "2026-11-03T00:00:00+00:00"
 x = 38.65
 y = 62.66
 rotation = 90
+layer = "bottom"
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
@@ -320,6 +332,7 @@ timestamp = "2026-11-03T00:00:00+00:00"
 x = 40.40
 y = 52.88
 rotation = 90
+layer = "bottom"
 source = "agent"
 priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
@@ -573,7 +586,7 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.U4]
-x = 52.00
+x = 82.00
 y = 24.00
 rotation = 0
 source = "agent"
@@ -581,7 +594,7 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.Y1]
-x = 52.00
+x = 82.00
 y = 18.00
 rotation = 0
 source = "agent"
@@ -589,7 +602,7 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_X1]
-x = 57.00
+x = 87.00
 y = 18.31
 rotation = 270
 source = "agent"
@@ -597,7 +610,7 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_X2]
-x = 53.75
+x = 83.75
 y = 11.81
 rotation = 0
 source = "agent"
@@ -645,7 +658,7 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_CRFILT]
-x = 48.75
+x = 78.75
 y = 18.44
 rotation = 270
 source = "agent"
@@ -653,7 +666,7 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.C_PLLFILT]
-x = 55.25
+x = 85.25
 y = 18.56
 rotation = 270
 source = "agent"
@@ -949,8 +962,8 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.U9]
-x = 60.52
-y = 24.00
+x = 88.00
+y = 35.00
 rotation = 0
 source = "agent"
 priority = "hard"
@@ -1261,7 +1274,7 @@ priority = "hard"
 timestamp = "2026-11-03T00:00:00+00:00"
 
 [components.J_BT1]
-x = 30.00
+x = 22.00
 y = 23.00
 rotation = 0
 source = "agent"
@@ -1928,6 +1941,8 @@ hide = true
 # same X, rotation unchanged) per the CM4 datasheet mechanical drawing
 # (module 40 mm in that axis, connector centres 3 mm from each edge:
 # 40 - 3 - 3 = 34). Previously 6 mm apart, which no CM4 module can mate.
-# Neighbour re-placement and re-route are pending: KRT currently rejects the
-# DF40 escape on main (see README), so the routed copper still shows the old
-# positions until that is fixed and the board re-exports.
+# 2026-12-17: Move the USB2514B clock/filter cluster, HDMI level shifter U9, and
+# CR2032 holder clear of the CM4 under-pad escape fields. Move the U2/L2 power
+# stage and its local passives to B.Cu, with the output capacitors beside L2.
+# The connector centres stay at the mechanically required 34 mm spacing.
+# Re-route is pending; the committed routed PCB still reflects earlier positions.

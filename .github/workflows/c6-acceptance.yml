@@ -1,0 +1,101 @@
+name: C6 Routing Acceptance
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 2 * * 0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: c6-acceptance-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  route:
+    name: C6 ${{ matrix.board }}
+    runs-on: ubuntu-24.04
+    # C6 is a scheduled/manual diagnostic, not the PR gate. The matrix gives
+    # each route a 2-hour process ceiling plus setup and artifact time.
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        board:
+          - cm4-carrier
+          - ice40-sdram-node
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@1.100.0
+
+      - name: Cache Cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ${{ runner.os }}-c6-${{ hashFiles('rust-toolchain.toml') }}
+
+      - name: Cache KiCad apt packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/synth-apt
+          key: ${{ runner.os }}-kicad-apt-${{ hashFiles('.github/scripts/install-kicad.sh') }}
+          restore-keys: |
+            ${{ runner.os }}-kicad-apt-
+
+      - name: Install kicad-cli and the stock symbol/footprint libraries
+        run: .github/scripts/install-kicad.sh
+
+      - name: Cache routing engines
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.local/share/synth/kicad-routing-tools
+            tools/freerouting
+          key: ${{ runner.os }}-routing-engines-${{ hashFiles('scripts/setup-routing-engines.sh') }}
+          restore-keys: |
+            ${{ runner.os }}-routing-engines-
+
+      - name: Install the Java runtime FreeRouting needs
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Install the routing engines the corpus records
+        run: scripts/setup-routing-engines.sh
+
+      - name: Pin KiCadRoutingTools to the revision the corpus was routed with
+        run: |
+          set -euo pipefail
+          repo="${XDG_DATA_HOME:-$HOME/.local/share}/synth/kicad-routing-tools"
+          git -C "$repo" fetch --depth 1 origin ebc832aba77b44e574bbe093ce35296bd8a9b8b0
+          git -C "$repo" checkout ebc832aba77b44e574bbe093ce35296bd8a9b8b0
+          git -C "$repo" rev-parse HEAD
+
+      - name: Build the release gate binary
+        run: cargo build --release -p synth-cli --locked
+
+      - name: Run the selected C6 routing acceptance
+        env:
+          PYTHONHASHSEED: "701"
+        run: |
+          python3 scripts/run_qualification_matrix.py \
+            --synth target/release/synth \
+            --only "${{ matrix.board }}" \
+            --run-skipped \
+            --preserve-route-debug \
+            --stage-budget-secs 3600 \
+            --out "c6-acceptance-results/${{ matrix.board }}"
+
+      - name: Upload C6 acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: c6-${{ matrix.board }}-acceptance
+          path: c6-acceptance-results/${{ matrix.board }}/
+          if-no-files-found: warn
+          retention-days: 30

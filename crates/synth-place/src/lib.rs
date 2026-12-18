@@ -4313,9 +4313,12 @@ fn place_with_export_winner(
     let mut best = candidates
         .into_iter()
         .min_by_key(|placement| {
+            let estimate = routability(board, placement);
             (
-                routability(board, placement).overlong_nets,
+                estimate.overlong_nets,
                 area_nm2(placement),
+                estimate.peak_net_span_overlap,
+                estimate.copper_length_nm,
             )
         })
         .ok_or_else(|| first_error.expect("a failed solve records its error"))?;
@@ -12677,7 +12680,7 @@ fn compact_placement(board: &Board, placement: Placement) -> Placement {
 /// Nets with more pins than this are power rails or buses. They are
 /// routed as pours or trunks, so pulling parts toward their middle only
 /// scatters everything else.
-const HPWL_MAX_NET_MEMBERS: usize = 6;
+pub(crate) const HPWL_MAX_NET_MEMBERS: usize = 6;
 
 /// Wirelength passes `shorten_wires` may spend.
 const HPWL_PASSES: usize = 3;
@@ -14619,6 +14622,62 @@ mod tests {
         assert!(
             routability(&board, &stretched).key() > baseline.key(),
             "a part dragged off its nets must not score better"
+        );
+    }
+
+    #[test]
+    fn co_located_net_spans_raise_the_pre_route_congestion_estimate() {
+        let board = load_board("../../examples/sensor_logger/sensor_logger.synth");
+        let placement = place(&board).expect("place");
+        let baseline = routability(&board, &placement);
+        let anchor = placement.components[0].center;
+        let mut clustered = placement.clone();
+        for component in &mut clustered.components {
+            component.center = anchor;
+        }
+        let crowded = routability(&board, &clustered);
+        assert!(
+            crowded.peak_net_span_overlap > baseline.peak_net_span_overlap,
+            "packing every connected endpoint into one cell must expose more estimated crowding: baseline={baseline:?}, clustered={crowded:?}"
+        );
+    }
+
+    #[test]
+    fn ground_and_high_fanout_nets_do_not_dominate_span_overlap() {
+        let board = load_board("../../examples/env_logger/env_logger.synth");
+        let placement = place(&board).expect("place");
+        let mut ground = board
+            .nets
+            .iter()
+            .find(|net| net.endpoints.len() >= 2)
+            .cloned()
+            .expect("fixture has a multi-pin net");
+        ground.name = "GND".to_owned();
+        let mut ground_only = board.clone();
+        ground_only.nets = vec![ground];
+        assert_eq!(
+            routability(&ground_only, &placement).peak_net_span_overlap,
+            0,
+            "a poured ground plane is not predicted routed demand"
+        );
+
+        let Some(mut bus) = board
+            .nets
+            .iter()
+            .find(|net| net.endpoints.len() >= 2)
+            .cloned()
+        else {
+            panic!("fixture needs a non-ground net to exercise the high-fanout cap");
+        };
+        while bus.endpoints.len() <= HPWL_MAX_NET_MEMBERS {
+            bus.endpoints.push(bus.endpoints[0].clone());
+        }
+        let mut bus_only = board.clone();
+        bus_only.nets = vec![bus];
+        assert_eq!(
+            routability(&bus_only, &placement).peak_net_span_overlap,
+            0,
+            "a high-fanout bus is not counted as a collection of ordinary routes"
         );
     }
 
