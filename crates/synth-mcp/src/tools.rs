@@ -659,12 +659,12 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_synthesize".into(),
-            description: "Prompt-to-PCB in one call: translate the brief into spec {name,layers,manufacturer,outline?,power?,components:[{refdes?,kind,part_id,value?,near?}],nets?/connections?} using real registry part_ids/pins (synth_search_registry first; never invent pins), then Synth generates+validates the .synth and runs synth_build (router fallback + layer ladder + provisioning). dry_run stops after validation. Compile failures return diagnostics for spec revision.".into(),
+            description: "Prompt-to-PCB in one call: translate the brief into spec {name,layers,manufacturer,outline?,power?,components:[{refdes?,kind,part_id,value?,near?}],nets?/connections?,no_connects?} using real registry part_ids/pins (synth_search_registry first; never invent pins), then Synth generates+validates the .synth and runs synth_build (router fallback + layer ladder + provisioning). dry_run stops after validation. Compile failures return diagnostics for spec revision.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
                     "prompt":    { "type": "string", "description": "Design brief, recorded verbatim in the generated design" },
-                    "spec":      { "type": "object", "description": "Structured design: name, layers, manufacturer, outline, power, components, nets/connections" },
+                    "spec":      { "type": "object", "description": "Structured design: name, layers, manufacturer, outline, power, components, nets/connections, and optional no_connects (REF.PIN strings)" },
                     "out_dir":   { "type": "string", "description": "Design written to <out_dir>/<name>.synth; build under <out_dir>/build" },
                     "file_path": { "type": "string", "description": "Explicit design path (overrides out_dir naming)" },
                     "dry_run":   { "type": "boolean", "description": "Generate+validate only, no build, nothing written" },
@@ -7607,6 +7607,21 @@ fn generate_design_source(prompt: &str, spec: &Value) -> Result<(String, String)
             }
         }
     }
+    if let Some(no_connects) = spec["no_connects"].as_array() {
+        let mut pins = Vec::with_capacity(no_connects.len());
+        for item in no_connects {
+            let text = item.as_str().ok_or_else(|| {
+                refusal(
+                    Some("spec.no_connects"),
+                    "no_connects entries must be REF.PIN strings",
+                )
+            })?;
+            pins.push(pin_ref(text)?);
+        }
+        if !pins.is_empty() {
+            let _ = writeln!(out, "  no_connect {}", pins.join(", "));
+        }
+    }
     out.push_str("}\n");
     Ok((board_name, out))
 }
@@ -14166,13 +14181,15 @@ mod gate_outcome_tests {
             "components": [
                 { "kind": "connector", "part_id": "jst_ph_2pin" },
                 { "kind": "diode", "part_id": "led_red_0603" },
-                { "kind": "resistor", "part_id": "r_generic_0603", "value": "330" }
+                { "kind": "resistor", "part_id": "r_generic_0603", "value": "330" },
+                { "refdes": "J2", "kind": "connector", "part_id": "jst_ph_2pin" }
             ],
             "connections": [
                 { "from": "J1.p1", "to": "R1.p1" },
                 { "from": "R1.p2", "to": "D1.anode" },
                 { "from": "D1.cathode", "to": "J1.p2" }
-            ]
+            ],
+            "no_connects": ["J2.p1", "J2.p2"]
         })
     }
 
@@ -14205,6 +14222,7 @@ mod gate_outcome_tests {
         );
         assert!(source.contains("connect D1.cathode -> J1.p2"), "{source}");
         assert!(source.contains("power \"VBUS\" 5v"), "{source}");
+        assert!(source.contains("no_connect J2.p1, J2.p2"), "{source}");
     }
 
     #[test]
