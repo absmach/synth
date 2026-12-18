@@ -12175,6 +12175,70 @@ mod import_project_tests {
     }
 
     #[test]
+    fn imported_do_not_populate_state_survives_source_and_export() {
+        let dir = scratch("dnp");
+        let board = dir.join("led_dnp.kicad_pcb");
+        let original = std::fs::read_to_string(fixture("led.kicad_pcb")).unwrap();
+        let marked = original.replacen("(attr smd)", "(attr smd dnp)", 1);
+        assert_ne!(
+            marked, original,
+            "the fixture must contain an SMD footprint"
+        );
+        std::fs::write(&board, marked).unwrap();
+
+        let out = dir.join("imported");
+        let registry = repo().join("registry/parts");
+        let imported = call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": board.to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("the DNP board should import");
+        let source = std::fs::read_to_string(out.join("led_dnp.synth")).unwrap();
+        assert!(
+            source
+                .lines()
+                .any(|line| line.contains("component LED1:") && line.ends_with(" dnp")),
+            "the imported source must preserve the LED's DNP disposition:\n{source}"
+        );
+        assert!(
+            imported["skipped"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|item| { !(item["what"] == "footprint" && item["name"] == "LED1") }),
+            "DNP is preserved, not reported as an unsupported lossy import: {imported}"
+        );
+
+        let exported_dir = scratch("dnp_export");
+        let exported = call_tool(
+            "synth_export",
+            &json!({
+                "file_path": out.join("led_dnp.synth").to_str().unwrap(),
+                "out_dir": exported_dir.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+                "allow_incomplete": true,
+            }),
+            None,
+        )
+        .unwrap_or_else(|error| {
+            panic!("the imported DNP source should export: {error}\n{imported}")
+        });
+        let schematic =
+            std::fs::read_to_string(exported["schematic_path"].as_str().unwrap()).unwrap();
+        assert!(schematic.contains("(dnp yes)"), "{schematic}");
+        let bom = std::fs::read_to_string(exported["bom_path"].as_str().unwrap()).unwrap();
+        assert!(
+            !bom.contains("LED1"),
+            "DNP part must be excluded from the BOM: {bom}"
+        );
+    }
+
+    #[test]
     fn without_a_schematic_the_report_says_there_are_no_groups() {
         let board = fixture("placement.kicad_pcb");
         let out = scratch("no_schematic");
@@ -12757,10 +12821,9 @@ mod import_project_tests {
         );
     }
 
-    /// A do-not-populate part has no Synth attribute, so the import must say
-    /// it will be populated rather than drop the mark without a word.
+    /// A do-not-populate part keeps its disposition in the generated source.
     #[test]
-    fn a_do_not_populate_part_is_reported_not_dropped_silently() {
+    fn a_do_not_populate_part_is_preserved_in_generated_source() {
         let dir = scratch("dnp");
         let board = dir.join("dnp.kicad_pcb");
         std::fs::write(
@@ -12787,16 +12850,20 @@ mod import_project_tests {
             None,
         )
         .expect("a board with a DNP part still imports");
+        let source = std::fs::read_to_string(out.join("dnp.synth")).unwrap();
         assert!(
-            imported["skipped"].as_array().unwrap().iter().any(|item| {
-                item["what"] == "footprint"
-                    && item["name"] == "R1"
-                    && item["detail"]
-                        .as_str()
-                        .unwrap_or_default()
-                        .contains("do-not-populate")
-            }),
-            "the DNP mark is reported: {imported}"
+            source
+                .lines()
+                .any(|line| line.contains("component R1:") && line.ends_with(" dnp")),
+            "the DNP disposition must be in Synth source: {source}"
+        );
+        assert!(
+            imported["skipped"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|item| { !(item["what"] == "footprint" && item["name"] == "R1") }),
+            "DNP is not an unsupported import warning: {imported}"
         );
     }
 
