@@ -12417,6 +12417,97 @@ mod import_project_tests {
     }
 
     #[test]
+    fn an_eight_layer_stackup_survives_kicad_import_and_export() {
+        let dir = scratch("stackup8");
+        let board = dir.join("stackup8.kicad_pcb");
+        let original = std::fs::read_to_string(fixture("stackup4.kicad_pcb")).unwrap();
+        let old_copper_layers = "\t\t(0 \"F.Cu\" signal)\n\t\t(1 \"In1.Cu\" signal)\n\t\t(2 \"In2.Cu\" signal)\n\t\t(3 \"B.Cu\" signal)";
+        let new_copper_layers = "\t\t(0 \"F.Cu\" signal)\n\t\t(1 \"In1.Cu\" signal)\n\t\t(2 \"In2.Cu\" signal)\n\t\t(3 \"In3.Cu\" signal)\n\t\t(4 \"In4.Cu\" signal)\n\t\t(5 \"In5.Cu\" signal)\n\t\t(6 \"In6.Cu\" signal)\n\t\t(31 \"B.Cu\" signal)";
+        let mut eight_layer = original.replace(old_copper_layers, new_copper_layers);
+        assert_ne!(
+            eight_layer, original,
+            "the source fixture must be four-layer"
+        );
+
+        let stackup_start = eight_layer.find("\t\t\t(layer \"F.Cu\"").unwrap();
+        let stackup_end = eight_layer.find("\t\t\t(layer \"B.Mask\"").unwrap();
+        let copper_names = [
+            "F.Cu", "In1.Cu", "In2.Cu", "In3.Cu", "In4.Cu", "In5.Cu", "In6.Cu", "B.Cu",
+        ];
+        let mut stackup_layers = String::new();
+        for (index, name) in copper_names.iter().enumerate() {
+            stackup_layers.push_str(&format!(
+                "\t\t\t(layer \"{name}\" (type \"copper\") (thickness 0.035))\n"
+            ));
+            if index + 1 < copper_names.len() {
+                stackup_layers.push_str(&format!(
+                    "\t\t\t(layer \"dielectric {}\" (type \"core\") (thickness 0.2) (material \"FR4\") (epsilon_r 4.2))\n",
+                    index + 1
+                ));
+            }
+        }
+        eight_layer.replace_range(stackup_start..stackup_end, &stackup_layers);
+        eight_layer = eight_layer.replace("(thickness 2.14)", "(thickness 1.68)");
+        std::fs::write(&board, eight_layer).unwrap();
+
+        let parsed = parse_board(&board);
+        assert_eq!(parsed.copper_layers().len(), 8);
+        assert_eq!(
+            parsed
+                .stackup
+                .as_ref()
+                .unwrap()
+                .iter()
+                .filter(|entry| matches!(entry, synth_drc::pcb_read::StackupEntry::Copper { .. }))
+                .count(),
+            8
+        );
+
+        let out = dir.join("imported");
+        let registry = repo().join("registry/parts");
+        let imported = call_tool(
+            "synth_import_project",
+            &json!({
+                "board_path": board.to_str().unwrap(),
+                "out_dir": out.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+            }),
+            None,
+        )
+        .expect("the eight-layer board should import");
+        assert_eq!(imported["layers"], 8, "{imported}");
+        assert_eq!(imported["stackup"], true, "{imported}");
+        let source = std::fs::read_to_string(out.join("stackup8.synth")).unwrap();
+        assert_eq!(source.matches("    copper ").count(), 8, "{source}");
+
+        let exported_dir = dir.join("exported");
+        call_tool(
+            "synth_export",
+            &json!({
+                "file_path": out.join("stackup8.synth").to_str().unwrap(),
+                "out_dir": exported_dir.to_str().unwrap(),
+                "registry_path": registry.to_str().unwrap(),
+                "allow_incomplete": true,
+            }),
+            None,
+        )
+        .expect("the imported eight-layer design should export");
+        let exported_board = parse_board(&exported_dir.join("stackup8.kicad_pcb"));
+        assert_eq!(exported_board.copper_layers().len(), 8);
+        assert_eq!(
+            exported_board
+                .stackup
+                .unwrap()
+                .iter()
+                .filter(|entry| matches!(entry, synth_drc::pcb_read::StackupEntry::Copper { .. }))
+                .count(),
+            8
+        );
+
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn a_board_without_a_stackup_falls_back_and_says_so() {
         let board = fixture("placement.kicad_pcb");
         let out = scratch("no_stackup");
