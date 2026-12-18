@@ -1371,10 +1371,11 @@ fn reconcile(
     matched.no_connects.dedup();
 }
 
-/// The board's stackup, when Synth can express it: 2, 4 or 6 alternating
-/// copper and dielectric layers, each with a thickness, and every dielectric
-/// with a dielectric constant. Anything else is reported and left out rather
-/// than approximated, because a wrong stackup feeds the SI rules.
+/// The board's stackup, when Synth can express it: an even copper count from
+/// 2 through 32 with alternating copper and dielectric layers, each with a
+/// thickness, and every dielectric with a dielectric constant. Anything else
+/// is reported and left out rather than approximated, because a wrong stackup
+/// feeds the SI rules.
 fn import_stackup(board: &PcbBoard, report: &mut ImportReport) -> Option<Vec<StackupEntry>> {
     let board_name = report.board_name.clone();
     let Some(entries) = board.stackup.as_ref() else {
@@ -1390,13 +1391,13 @@ fn import_stackup(board: &PcbBoard, report: &mut ImportReport) -> Option<Vec<Sta
         .iter()
         .filter(|entry| matches!(entry, StackupEntry::Copper { .. }))
         .count();
-    if !matches!(copper, 2 | 4 | 6) {
+    if !(2..=32).contains(&copper) || copper % 2 != 0 {
         report.warn(
             "W-SYNTH-KICAD-103",
             "stackup",
             &board_name,
             format!(
-                "Synth stackups cover 2, 4 or 6 copper layers; this board has {copper}, so its stackup was not imported"
+                "Synth supports even stackups from 2 through 32 copper layers; this board has {copper}, so its stackup was not imported"
             ),
         );
         return None;
