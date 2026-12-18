@@ -61,6 +61,15 @@ NVIDIA RTX 4060” cannot yet be qualified by the core registry. Queries to
 orderable, source-backed parts and interfaces; keyword matches are not
 qualification evidence.
 
+This is a gap in the current local platform data, not an AMD-only design
+limit. A platform researcher may go beyond the installed registry: use
+authoritative public sources for any vendor, then import or author exact
+Tier-2 parts and platform mappings with source revisions and access/license
+provenance. The resulting records remain unverified until their pin maps,
+ratings, interfaces, and mechanical data are reviewed. If a vendor source does
+not establish a required fact, report that specific gap rather than guessing
+or substituting a different provider.
+
 AMD's public [AM5 platform overview](https://www.amd.com/en/products/processors/chipsets/am5.html)
 and [Ryzen 7000 platform introduction](https://www.amd.com/en/partner/articles/amd-ryzen-7000-series-desktop-processors.html)
 establish family-level socket, DDR5, and PCIe expectations. They do not
