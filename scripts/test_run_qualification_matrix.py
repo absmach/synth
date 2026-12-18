@@ -57,11 +57,25 @@ class ResourceMetricTests(unittest.TestCase):
             "source_status": "pass",
             "drc_status": "pass",
             "declared_sources": {"verified": True},
+            "source_hash_matches": True,
             "exit": 0,
             "runtime_seconds": result["runtime_seconds"],
             "peak_rss_bytes": result["peak_rss_bytes"],
         }
         self.assertEqual(judge({"expect": "pass"}, record), "pass")
+
+    def test_mismatched_source_hash_fails_even_when_release_stages_pass(self):
+        record = {
+            "source_status": "pass",
+            "drc_status": "pass",
+            "declared_sources": {"verified": None},
+            "source_hash_matches": False,
+            "exit": 0,
+            "runtime_seconds": 1.0,
+        }
+        verdict = judge({"expect": "pass"}, record)
+        self.assertTrue(verdict.startswith("fail:"))
+        self.assertIn("source hash", verdict)
 
     def test_command_timeout_kills_the_process_group(self):
         child = "import time; time.sleep(5)"
