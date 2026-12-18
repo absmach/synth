@@ -138,6 +138,16 @@ generation and graph preservation from an already structured reference. It
 does not demonstrate that a model inferred a desktop motherboard architecture
 from the prose prompt.
 
+The repository's `scripts/run_mcp_prompt_qualification.py` was run against the
+CM4 prompt and reference at Synth revision
+`172a10f34bb76eecf2583a50f3a56a14deabc593`. The real stdio MCP server accepted
+the structured spec, generated valid Synth source with no diagnostics, and
+preserved the 178-component, 156-net topology (557 connections and one
+no-connect). The generated source SHA-256 was
+`2ffd6c1a7f3c563632f8397fe8b324e6c2d146da93094cfd1e32911554af09b1`.
+This is reproducible MCP structural evidence only; the script deliberately
+does not route the board or assert DRC, fabrication, or hardware behavior.
+
 ### Related CM4 route experiment
 
 PR [#728](https://github.com/absmach/synth/pull/728) reworked the CM4 carrier
