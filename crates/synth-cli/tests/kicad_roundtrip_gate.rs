@@ -51,7 +51,11 @@ fn references(board: &PcbBoard) -> BTreeSet<String> {
         .footprints
         .iter()
         .map(|f| f.reference.trim().to_string())
-        .filter(|refdes| !refdes.is_empty())
+        // KiCad uses wildcard references such as G*** for unannotated
+        // graphical footprints (logos and fab marks). They are not
+        // designators, and Synth intentionally does not round-trip them as
+        // component instances.
+        .filter(|refdes| !refdes.is_empty() && !refdes.contains('*'))
         .collect()
 }
 
