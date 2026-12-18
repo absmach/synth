@@ -63,7 +63,11 @@ fn lopsided(board: &Board, placement: &Placement) -> Option<Violation> {
     let origin = placement.board_outline.min;
     let width = nm_to_mm(placement.board_outline.max.x_nm - origin.x_nm);
     let height = nm_to_mm(placement.board_outline.max.y_nm - origin.y_nm);
-    let mut grid = Grid::new(width, height)?;
+    let mut grid = Grid::new(width, height, board.outline.as_ref())?;
+    let board_area_mm2 = grid.usable_area_mm2();
+    if board_area_mm2 <= 0.0 {
+        return None;
+    }
     let mut small = Vec::new();
     for placed in &placement.components {
         // The back of a two-sided board is a set of clusters under the chips
@@ -104,7 +108,7 @@ fn lopsided(board: &Board, placement: &Placement) -> Option<Violation> {
     let (empty_mm2, largest) = grid.empty();
     #[allow(clippy::cast_precision_loss)]
     let crowded_share = crowded as f64 / small.len() as f64;
-    let empty_share = empty_mm2 / (width * height);
+    let empty_share = empty_mm2 / board_area_mm2;
     if crowded_share < CROWDED_SHARE || empty_share < EMPTY_SHARE || empty_mm2 < EMPTY_MIN_MM2 {
         return None;
     }
@@ -163,6 +167,7 @@ fn turned(at: (f64, f64), rotation: Rotation, [x0, y0, x1, y1]: Area) -> Area {
 struct Grid {
     columns: usize,
     rows: usize,
+    usable: Vec<bool>,
     covered: Vec<bool>,
 }
 
@@ -172,14 +177,34 @@ struct Grid {
     clippy::cast_precision_loss
 )]
 impl Grid {
-    fn new(width: f64, height: f64) -> Option<Self> {
+    fn new(width: f64, height: f64, outline: Option<&synth_ir::BoardOutline>) -> Option<Self> {
         let columns = (width / CELL_MM) as usize;
         let rows = (height / CELL_MM) as usize;
-        (columns > 0 && rows > 0).then(|| Self {
-            columns,
-            rows,
-            covered: vec![false; columns * rows],
+        (columns > 0 && rows > 0).then(|| {
+            let usable: Vec<bool> = (0..rows)
+                .flat_map(|row| {
+                    (0..columns).map(move |column| {
+                        outline.is_none_or(|outline| {
+                            outline.contains_point_mm(
+                                (column as f64 + 0.5) * CELL_MM,
+                                (row as f64 + 0.5) * CELL_MM,
+                                0.0,
+                            )
+                        })
+                    })
+                })
+                .collect();
+            Self {
+                columns,
+                rows,
+                usable,
+                covered: vec![false; columns * rows],
+            }
         })
+    }
+
+    fn usable_area_mm2(&self) -> f64 {
+        self.usable.iter().filter(|inside| **inside).count() as f64 * CELL_MM * CELL_MM
     }
 
     fn cover(&mut self, [x0, y0, x1, y1]: Area) {
@@ -190,7 +215,10 @@ impl Grid {
         };
         for row in span(y0, y1, self.rows) {
             for column in span(x0, x1, self.columns) {
-                self.covered[row * self.columns + column] = true;
+                let index = row * self.columns + column;
+                if self.usable[index] {
+                    self.covered[index] = true;
+                }
             }
         }
     }
@@ -204,12 +232,17 @@ impl Grid {
             first..(first + side).min(end)
         };
         let (rows, columns) = (span(y, self.rows), span(x, self.columns));
-        let cells = (rows.len() * columns.len()).max(1);
-        let full = rows
+        let (full, usable) = rows
             .flat_map(|row| columns.clone().map(move |column| (row, column)))
-            .filter(|(row, column)| self.covered[row * self.columns + column])
-            .count();
-        full as f64 / cells as f64
+            .fold((0_usize, 0_usize), |(full, usable), (row, column)| {
+                let index = row * self.columns + column;
+                if self.usable[index] {
+                    (full + usize::from(self.covered[index]), usable + 1)
+                } else {
+                    (full, usable)
+                }
+            });
+        full as f64 / usable.max(1) as f64
     }
 
     /// Total unused area, as separate rectangles no narrower than
@@ -245,7 +278,9 @@ impl Grid {
         for row in 0..self.rows {
             let mut open: Vec<(usize, usize)> = Vec::new();
             for column in 0..=self.columns {
-                let height = if column == self.columns || self.covered[row * self.columns + column]
+                let height = if column == self.columns
+                    || !self.usable[row * self.columns + column]
+                    || self.covered[row * self.columns + column]
                 {
                     0
                 } else {
@@ -518,6 +553,24 @@ mod tests {
             turned((0.0, 0.0), Rotation::Ninety, area),
             [-37.0, -25.0, 3.0, 30.0]
         );
+    }
+
+    #[test]
+    fn cells_outside_a_shaped_outline_are_not_crowded_or_unused_board() {
+        let board = lower(
+            r#"board "disc" { layers 2 outline circle 60mm
+               component R1: resistor "r_generic_0603" }"#,
+        );
+        let outline = board.outline.as_ref().expect("declared circle");
+        let mut grid = Grid::new(60.0, 60.0, Some(outline)).expect("grid");
+        assert!(grid.usable_area_mm2() < 3_600.0);
+        assert!(grid.usable_area_mm2() > 2_700.0);
+
+        // Cover all of the actual board. Outside cells must not affect either
+        // the empty-area total or the crowding denominator near the edge.
+        grid.cover([0.0, 0.0, 60.0, 60.0]);
+        assert_eq!(grid.fill_around((2.0, 30.0)), 1.0);
+        assert_eq!(grid.empty(), (0.0, [0.0; 4]));
     }
 
     const CARD: &str = r#"board "card" { layers 2
