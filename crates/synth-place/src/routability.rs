@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use synth_geometry::Point;
 use synth_ir::{Board, ComponentId};
 
-use crate::Placement;
+use crate::{HPWL_MAX_NET_MEMBERS, Placement};
 
 /// A net this long is treated as a routing hazard rather than a cost.
 ///
@@ -46,17 +46,18 @@ pub struct RoutabilityEstimate {
 }
 
 impl RoutabilityEstimate {
-    /// Ordering key: fewer hazards first, then less copper.
+    /// Ordering key: fewer hazards first, then less copper, then less local overlap.
     ///
     /// `overlong_nets` leads because one net spanning the board is a routing
-    /// failure waiting to happen, whereas a slightly larger total of short
-    /// nets routes fine.
+    /// failure waiting to happen. Copper length remains the primary cost;
+    /// local overlap only breaks ties between placements with equal hazards
+    /// and copper length.
     #[must_use]
-    pub fn key(&self) -> (usize, u32, u64) {
+    pub fn key(&self) -> (usize, u64, u32) {
         (
             self.overlong_nets,
-            self.peak_net_span_overlap,
             self.copper_length_nm,
+            self.peak_net_span_overlap,
         )
     }
 }
@@ -153,7 +154,16 @@ fn net_span_demand(
     let grid_len = usize::try_from(columns * rows).expect("bounded grid size is positive");
     let mut demand = vec![0_u32; grid_len];
 
+    let domains = synth_ir::infer_power_domains(board);
     for net in &board.nets {
+        // Match `total_hpwl_nm`: poured ground and high-fanout rails/buses
+        // are not ordinary routed spans and otherwise dominate every cell.
+        let poured = domains
+            .get(net.id)
+            .is_some_and(synth_ir::PowerDomainKind::is_ground);
+        if poured || net.endpoints.len() > HPWL_MAX_NET_MEMBERS {
+            continue;
+        }
         let mut seen_components = std::collections::HashSet::new();
         let mut endpoints = Vec::new();
         for endpoint in &net.endpoints {
@@ -197,4 +207,31 @@ fn net_span_demand(
     }
 
     demand.iter().copied().max().unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::RoutabilityEstimate;
+
+    #[test]
+    fn overlap_breaks_ties_after_hazards_and_copper_length() {
+        let shorter = RoutabilityEstimate {
+            overlong_nets: 1,
+            copper_length_nm: 100,
+            peak_net_span_overlap: 20,
+        };
+        let longer = RoutabilityEstimate {
+            overlong_nets: 1,
+            copper_length_nm: 101,
+            peak_net_span_overlap: 1,
+        };
+        assert!(shorter.key() < longer.key());
+
+        let less_overlap = RoutabilityEstimate {
+            copper_length_nm: 100,
+            peak_net_span_overlap: 2,
+            ..shorter
+        };
+        assert!(less_overlap.key() < shorter.key());
+    }
 }

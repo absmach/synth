@@ -16,8 +16,9 @@ and compares the result against the row's expectations:
 
 Each row's record also carries the KiCad version that judged it, the design's
 SHA-256, the artifact hashes the manufacturing package reports, and which
-native reports were present, along with wall time and peak resident memory, so
-a reviewer can see what was actually checked. `--run-skipped` is intended for
+native reports were present, along with wall time and peak resident memory
+when the host OS exposes process RSS, so a reviewer can see what was checked.
+`--run-skipped` is intended for
 focused acceptance runs: selected rows still carry their declared skip reason
 in the result, but the release command is executed and judged against `expect`.
 A row whose directory holds a `SHA256SUMS` covering the design source gets that
@@ -184,6 +185,7 @@ def run_monitored_command(args: list[str], timeout: float, env: dict[str, str]) 
             "stderr": str(error),
             "runtime_seconds": time.monotonic() - began,
             "peak_rss_bytes": None,
+            "peak_rss_status": "unavailable",
         }
 
     deadline = began + timeout
@@ -223,6 +225,7 @@ def run_monitored_command(args: list[str], timeout: float, env: dict[str, str]) 
         "stderr": stderr,
         "runtime_seconds": time.monotonic() - began,
         "peak_rss_bytes": peak_rss_bytes or None,
+        "peak_rss_status": "available" if peak_rss_bytes else "unavailable",
     }
 
 
@@ -340,6 +343,7 @@ def run_row(
         "exit": started["exit"],
         "runtime_seconds": started["runtime_seconds"],
         "peak_rss_bytes": started["peak_rss_bytes"],
+        "peak_rss_status": started["peak_rss_status"],
         "declared_skip_reason": row.get("skip_reason"),
         "python_hash_seed": environment["PYTHONHASHSEED"],
         "route_debug_artifacts": route_debug_artifacts,
@@ -385,6 +389,7 @@ def run_row(
         record["fab_exit"] = fab["exit"]
         record["fab_runtime_seconds"] = fab["runtime_seconds"]
         record["fab_peak_rss_bytes"] = fab["peak_rss_bytes"]
+        record["fab_peak_rss_status"] = fab["peak_rss_status"]
         record["artifacts"] = (
             fab_stages.get("manufacturing", {}).get("artifacts") or record["artifacts"]
         )
@@ -426,8 +431,8 @@ def judge(row: dict, record: dict) -> str:
         reasons.append(f"declared sources drifted: {record['declared_sources']['reason']}")
     if record["exit"] is None:
         reasons.append("the release command timed out")
-    if record.get("runtime_seconds") is None or record.get("peak_rss_bytes") is None:
-        reasons.append("runtime or peak memory metrics are missing")
+    if record.get("runtime_seconds") is None:
+        reasons.append("runtime metric is missing")
     return "pass" if not reasons else "fail: " + "; ".join(reasons)
 
 

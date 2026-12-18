@@ -244,8 +244,10 @@ Every run writes a record next to the board:
 | `<name>.drc.json`          | `kicad-cli pcb drc` result over the routed board   |
 
 The route record's optional `congestion_map` divides the board into cells no
-larger than a 64 × 64 grid and reports occupied cells by copper layer, with
-estimated track length, segment count and via count. Its `unresolved_nets`
+larger than a 64 × 64 grid and reports up to the 4096 most congested occupied
+cells by copper layer, with estimated track length, segment count and via
+count. `omitted_cells` reports how many occupied cells were left out; through
+vias contribute to every copper layer they span. Its `unresolved_nets`
 matches the route record's retry recommendations. This map is diagnostic
 occupancy evidence; it is not a DRC or signal-integrity verdict.
 

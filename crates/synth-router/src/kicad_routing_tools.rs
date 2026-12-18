@@ -257,6 +257,8 @@ pub fn build_command(
         python.display().to_string(),
         "--stats".to_string(),
         request.krt_stats_path().display().to_string(),
+        "--wall-clock-budget-seconds".to_string(),
+        request.limits.wall_clock.as_secs().to_string(),
         "--escalation".to_string(),
         options.escalation.as_str().to_string(),
         "--fab-tier".to_string(),
@@ -922,6 +924,19 @@ mod tests {
             Path::new("/tmp/fab-overrides.txt"),
         )
         .join(" ")
+    }
+
+    #[test]
+    fn adapter_receives_the_shared_router_wall_clock_budget() {
+        let request = request();
+        let joined = argv(&request);
+        assert!(
+            joined.contains(&format!(
+                "--wall-clock-budget-seconds {}",
+                request.limits.wall_clock.as_secs()
+            )),
+            "the helper's recovery budget must match the enclosing router budget: {joined}"
+        );
     }
 
     /// A declared escape is a promise the route has to keep or fail on, so

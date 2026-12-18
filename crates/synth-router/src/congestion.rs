@@ -13,8 +13,9 @@ use std::collections::BTreeMap;
 use synth_drc::pcb_read::{PcbBoard, Point};
 
 /// Version of the deterministic routed-copper occupancy estimate.
-pub const CONGESTION_MODEL_VERSION: &str = "synth-congestion-v1";
+pub const CONGESTION_MODEL_VERSION: &str = "synth-congestion-v2";
 const MAX_AXIS_CELLS: i64 = 64;
+const MAX_SERIALIZED_CELLS: usize = 4096;
 const TARGET_CELL_MM: i64 = 10;
 const NM_PER_MM: i64 = 1_000_000;
 
@@ -31,6 +32,8 @@ pub struct CongestionMap {
     pub columns: u32,
     pub rows: u32,
     pub cells: Vec<CongestionCell>,
+    /// Occupied cells omitted after retaining the 4096 most congested cells.
+    pub omitted_cells: u32,
     /// Nets still open after validation, in the same order used by retry
     /// recommendations. Empty when routing completed cleanly.
     pub unresolved_nets: Vec<String>,
@@ -104,15 +107,8 @@ pub fn map(board: &PcbBoard, unresolved_nets: Vec<String>) -> CongestionMap {
         }
     }
 
-    CongestionMap {
-        model_version: CONGESTION_MODEL_VERSION.to_owned(),
-        cell_width_mm: cell_w as f64 / NM_PER_MM as f64,
-        cell_height_mm: cell_h as f64 / NM_PER_MM as f64,
-        origin_x_mm: min_x as f64 / NM_PER_MM as f64,
-        origin_y_mm: min_y as f64 / NM_PER_MM as f64,
-        columns: columns as u32,
-        rows: rows as u32,
-        cells: cells
+    let (cells, omitted_cells) = bounded_cells(
+        cells
             .into_iter()
             .map(
                 |((column, row, layer), (track, segments, vias))| CongestionCell {
@@ -125,8 +121,45 @@ pub fn map(board: &PcbBoard, unresolved_nets: Vec<String>) -> CongestionMap {
                 },
             )
             .collect(),
+    );
+
+    CongestionMap {
+        model_version: CONGESTION_MODEL_VERSION.to_owned(),
+        cell_width_mm: cell_w as f64 / NM_PER_MM as f64,
+        cell_height_mm: cell_h as f64 / NM_PER_MM as f64,
+        origin_x_mm: min_x as f64 / NM_PER_MM as f64,
+        origin_y_mm: min_y as f64 / NM_PER_MM as f64,
+        columns: columns as u32,
+        rows: rows as u32,
+        cells,
+        omitted_cells,
         unresolved_nets,
     }
+}
+
+fn bounded_cells(mut cells: Vec<CongestionCell>) -> (Vec<CongestionCell>, u32) {
+    let omitted = cells.len().saturating_sub(MAX_SERIALIZED_CELLS);
+    if omitted > 0 {
+        // Retain the densest cells. The stable coordinate tie-breakers make
+        // identical reports serialize identically across runs.
+        cells.sort_by(|a, b| {
+            b.track_length_mm
+                .total_cmp(&a.track_length_mm)
+                .then_with(|| b.via_count.cmp(&a.via_count))
+                .then_with(|| b.segment_count.cmp(&a.segment_count))
+                .then_with(|| a.column.cmp(&b.column))
+                .then_with(|| a.row.cmp(&b.row))
+                .then_with(|| a.layer.cmp(&b.layer))
+        });
+        cells.truncate(MAX_SERIALIZED_CELLS);
+    }
+    cells.sort_by(|a, b| {
+        a.column
+            .cmp(&b.column)
+            .then_with(|| a.row.cmp(&b.row))
+            .then_with(|| a.layer.cmp(&b.layer))
+    });
+    (cells, omitted as u32)
 }
 
 fn board_bounds(board: &PcbBoard) -> Option<(i64, i64, i64, i64)> {
@@ -201,5 +234,52 @@ mod tests {
         assert_eq!(report.columns, MAX_AXIS_CELLS as u32);
         assert_eq!(report.rows, MAX_AXIS_CELLS as u32);
         assert!(report.cells.is_empty());
+    }
+
+    #[test]
+    fn through_via_load_is_counted_on_every_intervening_copper_layer() {
+        let source = r#"(kicad_pcb (version 20260206)
+          (layers (0 "F.Cu" signal) (1 "In1.Cu" signal)
+                  (2 "In2.Cu" signal) (31 "B.Cu" signal)
+                  (44 "Edge.Cuts" user))
+          (net 0 "") (net 1 "SIG")
+          (via (at 5 5) (size 0.6) (drill 0.3)
+               (layers "F.Cu" "B.Cu") (net 1))
+          (gr_line (start 0 0) (end 10 0) (layer "Edge.Cuts") (width 0.1))
+          (gr_line (start 10 0) (end 10 10) (layer "Edge.Cuts") (width 0.1))
+          (gr_line (start 10 10) (end 0 10) (layer "Edge.Cuts") (width 0.1))
+          (gr_line (start 0 10) (end 0 0) (layer "Edge.Cuts") (width 0.1)))"#;
+        let board = PcbBoard::parse(source).expect("board parses");
+        let report = map(&board, Vec::new());
+        for layer in ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"] {
+            assert_eq!(
+                report
+                    .cells
+                    .iter()
+                    .find(|cell| cell.layer == layer)
+                    .map(|cell| cell.via_count),
+                Some(1),
+                "via occupancy must be visible on {layer}"
+            );
+        }
+    }
+
+    #[test]
+    fn congestion_report_caps_cells_and_counts_omissions() {
+        let cells = (0..5000)
+            .map(|index| CongestionCell {
+                column: index,
+                row: 0,
+                layer: "F.Cu".to_owned(),
+                track_length_mm: f64::from(index),
+                segment_count: index,
+                via_count: 0,
+            })
+            .collect();
+        let (bounded, omitted) = bounded_cells(cells);
+        assert_eq!(bounded.len(), MAX_SERIALIZED_CELLS);
+        assert_eq!(omitted, 904);
+        assert!(bounded.iter().any(|cell| cell.column == 4999));
+        assert!(!bounded.iter().any(|cell| cell.column == 0));
     }
 }

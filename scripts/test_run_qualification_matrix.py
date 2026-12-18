@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -12,6 +13,7 @@ from run_qualification_matrix import (
     process_tree_rss_bytes,
     run_monitored_command,
     select_rows,
+    judge,
 )
 
 
@@ -42,6 +44,24 @@ class ResourceMetricTests(unittest.TestCase):
         result = run_monitored_command([sys.executable, "-c", parent], 3, os.environ.copy())
         self.assertEqual(result["exit"], 0)
         self.assertGreater(result["peak_rss_bytes"], 20 * 1024 * 1024)
+
+    @patch("run_qualification_matrix.process_tree_rss_bytes", return_value=None)
+    def test_missing_host_rss_support_is_recorded_without_failing_the_row(self, _rss):
+        result = run_monitored_command(
+            [sys.executable, "-c", "pass"], 3, os.environ.copy()
+        )
+        self.assertEqual(result["exit"], 0)
+        self.assertIsNone(result["peak_rss_bytes"])
+        self.assertEqual(result["peak_rss_status"], "unavailable")
+        record = {
+            "source_status": "pass",
+            "drc_status": "pass",
+            "declared_sources": {"verified": True},
+            "exit": 0,
+            "runtime_seconds": result["runtime_seconds"],
+            "peak_rss_bytes": result["peak_rss_bytes"],
+        }
+        self.assertEqual(judge({"expect": "pass"}, record), "pass")
 
     def test_command_timeout_kills_the_process_group(self):
         child = "import time; time.sleep(5)"

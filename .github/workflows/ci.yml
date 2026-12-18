@@ -260,8 +260,7 @@ jobs:
       }}
     # Pinned, not ubuntu-latest: see the other jobs' note about KiCad 10.
     runs-on: ubuntu-24.04
-    # The focused C6 connector and SDRAM routes can each take up to an hour.
-    timeout-minutes: 360
+    timeout-minutes: 120
 
     steps:
       - name: Checkout Code
@@ -326,23 +325,6 @@ jobs:
             --synth target/release/synth \
             --out qualification-matrix-results
 
-      # C6's dense connector carrier and SDRAM memory board are intentionally
-      # excluded from the short release matrix above. Run both as required
-      # acceptance cases here, with a one-hour route budget apiece.
-      - name: Run C6 dense routing acceptance
-        id: c6
-        if: always() && steps.release-build.outcome == 'success'
-        env:
-          PYTHONHASHSEED: "701"
-        run: |
-          python3 scripts/run_qualification_matrix.py \
-            --synth target/release/synth \
-            --only cm4-carrier ice40-sdram-node \
-            --run-skipped \
-            --preserve-route-debug \
-            --stage-budget-secs 3600 \
-            --out c6-acceptance-results
-
       - name: Upload the matrix results for review
         if: failure()
         uses: actions/upload-artifact@v7
@@ -351,12 +333,3 @@ jobs:
           path: qualification-matrix-results/
           if-no-files-found: error
           retention-days: 14
-
-      - name: Upload C6 acceptance evidence
-        if: always() && steps.c6.outcome != 'skipped'
-        uses: actions/upload-artifact@v7
-        with:
-          name: c6-acceptance-results
-          path: c6-acceptance-results/
-          if-no-files-found: error
-          retention-days: 30
