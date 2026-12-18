@@ -20,7 +20,8 @@
 //!    pin on the referenced symbol that isn't already in the netlist
 //!    is assigned to the matching rail net (the net that carries the
 //!    component's declared VDD/VCC leg for positive rails, or
-//!    GND/VSS for grounds). The schematic renders a power symbol on
+//!    GND/VSS for grounds). A pin the design marks `no_connect` stays
+//!    open. The schematic renders a power symbol on
 //!    each fan-out leg and the PCB stamps its pad with the rail net,
 //!    so KiCad ERC/DRC see a fully-powered part.
 //! 2. **No-connect marking** — every physical non-power pin the
@@ -467,6 +468,20 @@ fn reconcile_component(board: &Board, component: &synth_ir::Component) -> Reconc
         nets.retain(|id| seen.insert(*id));
     }
 
+    // Pins the design marks `no_connect`. Fan-out is for legs a design does not
+    // mention; one it says to leave open must not join a rail.
+    let left_open: HashSet<&str> = board
+        .no_connects
+        .iter()
+        .filter(|declared| declared.refdes == component.refdes)
+        .filter_map(|declared| {
+            part.pins
+                .iter()
+                .find(|pin| pin.name == declared.pin || pin.number.0 == declared.pin)
+        })
+        .map(|pin| pin.number.0.as_str())
+        .collect();
+
     for pin in &physical {
         if netlisted.contains(&pin.number) {
             continue;
@@ -492,6 +507,7 @@ fn reconcile_component(board: &Board, component: &synth_ir::Component) -> Reconc
             "power_in" | "power_input" | "passive"
         );
         if is_connectable_power
+            && !left_open.contains(pin.number.as_str())
             && let Some(family) = RailFamily::for_pin(&pin.electrical_type, &pin.name)
             && let Some(candidates) = rail_nets.get(&family)
             && let Some(net) = pick_rail_net(board, candidates, &pin.name)
