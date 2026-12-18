@@ -72,6 +72,17 @@ or substituting a different provider.
 
 ### Vendor-neutral source lead for C7
 
+The qualification workflow must not encode AMD as the only supported processor
+provider. The exact desktop Ryzen 7000 prompt is one target; platform
+capabilities and source acquisition are profile-driven so a caller can research
+and author an Intel or other vendor profile when the user asks for it. The MCP
+caller is responsible for that research because `synth_synthesize` does not
+browse. A profile created from external sources must retain source revision,
+license/access notes and exact pin/interface mappings, and remain unverified
+until reviewed. Qualification must show that a non-AMD profile can be added
+and queried through the same workflow; it must not present an incomplete Intel
+candidate as a completed or routable motherboard.
+
 [Antmicro's COM Express 7 Baseboard](https://github.com/antmicro/com-express-7-baseboard)
 is a public KiCad project under Apache-2.0. Its documented external interfaces
 include an OCuLink PCIe x4 connector and two M.2 PCIe x4 sockets; the board file
@@ -150,6 +161,10 @@ substitute for regenerating copper from the Synth inputs.
   expansion interfaces before asking the planner to instantiate them. Do not
   invent pins, mappings, clearances, or power requirements to make a prompt
   compile.
+- Exercise the same profile acquisition and capability-search path with a
+  sourced non-AMD processor profile (the Intel MinnowBoard candidate above is
+  still incomplete). Keep any undocumented pinout, topology, routing or power
+  requirement as a named evidence gap rather than claiming motherboard support.
 - Reproduce route, KiCad ERC/DRC, netlist comparison, BOM, schematic, and
   fabrication outputs from those inputs; bind every report to one source
   revision. Keep external SI/PI analysis and physical bring-up marked
