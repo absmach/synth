@@ -144,10 +144,16 @@ a conversion or re-authored Synth fixture still need independent review before
 the Turbot can count as a C7 generation target.
 
 The Rust test `an_agent_authored_platform_profile_becomes_searchable_without_claiming_review`
-uses a `Fixture Vendor` and `vendor.example` source. It proves that a caller can
-author a Tier-2 profile and that the manifest keeps it partial/unverified; it
-does not prove external-source acquisition or a real Intel profile. The live
-Intel gap query and the CM4 MCP run above still leave that cross-vendor
+uses a `Fixture Vendor` and `vendor.example` source. It now covers author →
+capability search → `synth_synthesize` with the same explicitly supplied
+Tier-2 directory. The actual stdio MCP server was also called through those
+three tools: the profile was authored, returned as one `partial` /
+`unverified` capability, and compiled by `synth_synthesize` without a
+host-wide `SYNTH_USER_REGISTRY_DIR`; generated source SHA-256 was
+`31c410ce804bec7dc2519319942e13b4e99d145dedc40ce57d617fc6b9411631`.
+This validates the extension path, not external-source acquisition or a real
+Intel profile: the profile and source URL are deliberately synthetic. The
+live Intel gap query and the CM4 MCP run above still leave that cross-vendor
 qualification open.
 
 ### Intel processor mainboard source trial
