@@ -48,7 +48,7 @@ what was checked, on which commit, and what remains unverified.
 ## Complex-board qualification (#702)
 
 Status: **not ready to close** as of 2026-12-18, Synth revision
-`f0e52e2d3a41bbc9c75ad0036d23b3f54056cad8`.
+`d0815646d5ddabe2c7932c00112a651fc31e3fc3`.
 
 ### Desktop motherboard prompt
 
@@ -77,14 +77,24 @@ is a public KiCad project under Apache-2.0. Its documented external interfaces
 include an OCuLink PCIe x4 connector and two M.2 PCIe x4 sockets; the board file
 identifies revision 1.1.2, dated 2025-02-04. This is a practical source for a
 PCIe-channel fixture and an expanded compute baseboard graph beyond the CM4
-design.
+design. A bounded local import of its schematic and 8-layer PCB completed in
+under five seconds and produced 805 components and 1,000 nets, including the
+four-lane OCuLink differential pairs. This confirms that Synth can ingest the
+vendor-neutral source graph for research.
 
 It is a baseboard for COM Express modules, not a complete processor module.
 It does not by itself identify the installed CPU or prove the module's pin map,
 memory topology, power sequencing, or firmware. Pairing it with an exact,
 documented module and its authorized interface data is still required before
 it can serve as the processor-mainboard fixture. Its checked-in routed PCB is
-reference material, not Synth-generated route evidence.
+reference material, not Synth-generated route evidence. It is not yet a usable
+C7 qualification fixture: the import reported 1,003 warnings and no errors,
+including 675 unimported no-connect markers, 288 DNP parts treated as
+populated, an unclosed board outline, and loss of the 8-layer stackup and
+conditional length/skew rules. Those losses could change the design graph or
+invalidate its constraints. Do not route or qualify the imported project until
+the importer preserves those semantics or a reviewed, rights-cleared reduced
+fixture is prepared from the source schematic.
 
 AMD's public [AM5 platform overview](https://www.amd.com/en/products/processors/chipsets/am5.html)
 and [Ryzen 7000 platform introduction](https://www.amd.com/en/partner/articles/amd-ryzen-7000-series-desktop-processors.html)
@@ -121,6 +131,10 @@ substitute for regenerating copper from the Synth inputs.
 - Add rights-cleared, source-backed fixtures for PCIe channels and a complete
   documented processor mainboard with external expansion. The current CM4
   carrier is neither fixture.
+- Preserve the KiCad import semantics needed to make external references safe
+  Synth inputs, including no-connects, DNP state, board outline, supported layer
+  stackups, and scoped channel constraints; alternatively extract and
+  independently review a smaller fixture without relying on imported copper.
 - Add exact platform profile data for the target CPU/socket, memory, and
   expansion interfaces before asking the planner to instantiate them. Do not
   invent pins, mappings, clearances, or power requirements to make a prompt
