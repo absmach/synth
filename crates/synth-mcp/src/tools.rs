@@ -649,6 +649,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "layout_file_path": { "type": "string", "description": "Placement sidecar (board mm)" },
                     "schematic_layout_file_path": { "type": "string", "description": "Schematic sidecar (sheet mm)" },
                     "registry_path": { "type": "string", "description": "Optional custom registry" },
+                    "user_registry": { "type": "string", "description": "Optional Tier-2 registry containing externally researched/authored parts" },
                     "workspace_root":{ "type": "string", "description": "Optional workspace root" },
                     "freerouting_jar": { "type": "string", "description": "FreeRouting JAR path" },
                     "fastroute_binary": { "type": "string", "description": "FastRoute binary path" },
@@ -671,7 +672,8 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "router":    { "type": "string", "description": "Preferred router passed to synth_build" },
                     "max_layers": { "type": "integer", "description": "Layer ladder ceiling for the build" },
                     "max_attempts": { "type": "integer", "description": "Attempt budget for the build" },
-                    "registry_path": { "type": "string", "description": "Optional custom registry" },
+                    "registry_path": { "type": "string", "description": "Optional custom Tier-1 registry" },
+                    "user_registry": { "type": "string", "description": "Optional Tier-2 registry for source-backed parts authored/imported during platform research" },
                     "workspace_root": { "type": "string", "description": "Optional workspace root" }
                 },
                 "required": ["prompt", "spec"]
@@ -7646,9 +7648,9 @@ fn generate_design_source(prompt: &str, spec: &Value) -> Result<(String, String)
 }
 
 /// `synth_synthesize`: prompt-to-PCB in one call. The caller (an agent)
-/// translates the free-text brief into the structured `spec` — real
-/// registry part ids and pin names, discovered with
-/// `synth_search_registry` — and Synth does the deterministic rest:
+/// translates the free-text brief into the structured `spec` — part ids and
+/// pin names discovered in Tier-1/Tier-2, or researched from authoritative
+/// external sources and authored/imported into Tier-2 — and Synth does the rest:
 /// generate the `.synth`, compile-gate it, write it beside the build,
 /// and run the autonomous `synth_build` pipeline (router fallback +
 /// layer ladder + first-use provisioning). `dry_run` stops after
@@ -7671,7 +7673,7 @@ fn execute_synthesize(args: &Value, default_registry: Option<&Path>) -> Result<V
         return Err(refusal(
             Some("spec"),
             "Missing required 'spec': the structured brief (name, components, nets/connections) \
-             derived from the prompt with real registry part ids",
+             derived from the prompt with exact Tier-1 or Tier-2 part ids",
         ));
     }
     let (name, source) = generate_design_source(&prompt, &spec)?;
@@ -7699,6 +7701,9 @@ fn execute_synthesize(args: &Value, default_registry: Option<&Path>) -> Result<V
     }
     if let Some(r) = args["registry_path"].as_str() {
         compile_args["registry_path"] = Value::String(r.to_string());
+    }
+    if let Some(r) = args["user_registry"].as_str() {
+        compile_args["user_registry"] = Value::String(r.to_string());
     }
     if let Some(w) = args["workspace_root"].as_str() {
         compile_args["workspace_root"] = Value::String(w.to_string());
@@ -7775,6 +7780,7 @@ fn execute_synthesize(args: &Value, default_registry: Option<&Path>) -> Result<V
         "layout_file_path",
         "schematic_layout_file_path",
         "registry_path",
+        "user_registry",
         "workspace_root",
         "freerouting_jar",
         "freerouting_java",
@@ -10553,6 +10559,38 @@ pin = "TX_N"
         assert_eq!(
             manifest["matches"][0]["platform"]["interfaces"][0]["signals"][0]["signal"],
             "TX_P"
+        );
+
+        // The same explicitly supplied Tier-2 directory must feed the
+        // prompt-to-source compile gate; a host-wide environment variable is
+        // not required for an agent to use the profile it just authored.
+        let synthesized = call_tool(
+            "synth_synthesize",
+            &json!({
+                "prompt": "Use the externally researched compute-module socket",
+                "spec": {
+                    "name": "external_platform_probe",
+                    "layers": 2,
+                    "manufacturer": "jlcpcb",
+                    "components": [{
+                        "refdes": "J1",
+                        "kind": "connector",
+                        "part_id": "fixture_compute_module_socket"
+                    }]
+                },
+                "dry_run": true,
+                "registry_path": registry.to_str().unwrap(),
+                "user_registry": user.to_str().unwrap(),
+            }),
+            Some(&registry),
+        )
+        .expect("the caller-authored Tier-2 profile compiles in synthesis");
+        assert_eq!(synthesized["synthesized"], true, "{synthesized:#}");
+        assert_eq!(synthesized["validation"]["valid"], true, "{synthesized:#}");
+        assert!(
+            synthesized["source"].as_str().is_some_and(|source| source
+                .contains("component J1: connector \"fixture_compute_module_socket\"")),
+            "{synthesized:#}"
         );
         let _ = std::fs::remove_dir_all(user);
     }
@@ -13344,6 +13382,18 @@ mod tool_registration_tests {
                 "synth_synthesize must explain external sourcing boundary: missing {phrase}"
             );
         }
+        assert!(
+            tool.input_schema["properties"]["user_registry"].is_object(),
+            "synth_synthesize must expose the Tier-2 profile it compiles"
+        );
+        let build = list_tools()
+            .into_iter()
+            .find(|tool| tool.name == "synth_build")
+            .expect("synth_build is listed");
+        assert!(
+            build.input_schema["properties"]["user_registry"].is_object(),
+            "synth_build must expose Tier-2 profiles for its compile and export steps"
+        );
     }
 
     /// The export description tells an agent that the findings are a sample, and
