@@ -10,3 +10,59 @@
   (constraint annular_width (min 0.075mm))
   (constraint via_diameter (min 0.35mm))
   (condition "A.Type == 'Via' && A.Diameter <= 0.35mm && A.insideCourtyard('U1')"))
+(rule "netclass PWR_5V stays off In1.Cu"
+  (layer "In1.Cu")
+  (condition "A.NetClass == 'PWR_5V'")
+  (constraint disallow track))
+(rule "netclass PWR_5V stays off In4.Cu"
+  (layer "In4.Cu")
+  (condition "A.NetClass == 'PWR_5V'")
+  (constraint disallow track))
+(rule "netclass PWR_3V3 stays off In1.Cu"
+  (layer "In1.Cu")
+  (condition "A.NetClass == 'PWR_3V3'")
+  (constraint disallow track))
+(rule "netclass PWR_3V3 stays off In4.Cu"
+  (layer "In4.Cu")
+  (condition "A.NetClass == 'PWR_3V3'")
+  (constraint disallow track))
+(rule "netclass PWR_CORE stays off In1.Cu"
+  (layer "In1.Cu")
+  (condition "A.NetClass == 'PWR_CORE'")
+  (constraint disallow track))
+(rule "netclass PWR_CORE stays off In4.Cu"
+  (layer "In4.Cu")
+  (condition "A.NetClass == 'PWR_CORE'")
+  (constraint disallow track))
+(rule "netclass PWR_PLL stays off In1.Cu"
+  (layer "In1.Cu")
+  (condition "A.NetClass == 'PWR_PLL'")
+  (constraint disallow track))
+(rule "netclass PWR_PLL stays off In4.Cu"
+  (layer "In4.Cu")
+  (condition "A.NetClass == 'PWR_PLL'")
+  (constraint disallow track))
+(rule "netclass FPGA_IO stays off In1.Cu"
+  (layer "In1.Cu")
+  (condition "A.NetClass == 'FPGA_IO'")
+  (constraint disallow track))
+(rule "netclass FPGA_IO stays off In4.Cu"
+  (layer "In4.Cu")
+  (condition "A.NetClass == 'FPGA_IO'")
+  (constraint disallow track))
+(rule "netclass STATIC stays off In1.Cu"
+  (layer "In1.Cu")
+  (condition "A.NetClass == 'STATIC'")
+  (constraint disallow track))
+(rule "netclass STATIC stays off In4.Cu"
+  (layer "In4.Cu")
+  (condition "A.NetClass == 'STATIC'")
+  (constraint disallow track))
+(rule "netclass CONFIG stays off In1.Cu"
+  (layer "In1.Cu")
+  (condition "A.NetClass == 'CONFIG'")
+  (constraint disallow track))
+(rule "netclass CONFIG stays off In4.Cu"
+  (layer "In4.Cu")
+  (condition "A.NetClass == 'CONFIG'")
+  (constraint disallow track))

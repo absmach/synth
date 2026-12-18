@@ -10,7 +10,7 @@ board "ice40_bga_node" {
   company "Synth QualiBoard"
   requires via_in_pad
 
-  // F.Cu signal, In1 ground, In2 signal, In3 signal, In4 ground, B.Cu signal
+  // F.Cu signal, In1 ground, In2 +3V3, In3 +3V3, In4 ground, B.Cu signal
   stackup {
     copper 0.035mm
     insulator 0.1mm er 4.4 material "FR4"
@@ -26,14 +26,14 @@ board "ice40_bga_node" {
   }
 
   // ---- Net classes ---------------------------------------------------------
-  netclass "PWR_5V"   { trace_width 0.4mm  clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow current 0.5A voltage 5v }
-  netclass "PWR_3V3"  { trace_width 0.2mm  clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow voltage 3.3v plane }
-  netclass "PWR_CORE" { trace_width 0.32mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow current 1A voltage 1.2v }
-  netclass "PWR_PLL"  { trace_width 0.25mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow voltage 1.2v }
+  netclass "PWR_5V"   { trace_width 0.4mm  clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow current 0.5A voltage 5v layers "F.Cu" "In2.Cu" "In3.Cu" "B.Cu" }
+  netclass "PWR_3V3"  { trace_width 0.2mm  clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow layers "F.Cu" "In2.Cu" "In3.Cu" "B.Cu" voltage 3.3v plane }
+  netclass "PWR_CORE" { trace_width 0.32mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow current 0.2A voltage 1.2v layers "F.Cu" "In2.Cu" "In3.Cu" "B.Cu" }
+  netclass "PWR_PLL"  { trace_width 0.25mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow current 0.2A voltage 1.2v layers "F.Cu" "In2.Cu" "In3.Cu" "B.Cu" }
   netclass "GND"      { trace_width 0.2mm  clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow }
-  netclass "FPGA_IO"  { trace_width 0.15mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow }
-  netclass "STATIC"   { trace_width 0.2mm  clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow }
-  netclass "CONFIG"   { trace_width 0.15mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow }
+  netclass "FPGA_IO"  { trace_width 0.15mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow layers "F.Cu" "In2.Cu" "In3.Cu" "B.Cu" }
+  netclass "STATIC"   { trace_width 0.2mm  clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow layers "F.Cu" "In2.Cu" "In3.Cu" "B.Cu" }
+  netclass "CONFIG"   { trace_width 0.15mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow layers "F.Cu" "In2.Cu" "In3.Cu" "B.Cu" }
 
   // ---- Power entry ---------------------------------------------------------
   group "POWER ENTRY" color "#b91c1c" {
