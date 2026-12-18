@@ -70,6 +70,14 @@ parse-and-print budget would report `unknown` for a board that is fine):
   script does;
 - every row records the KiCad version, the design's SHA-256, the artifact
   hashes the package reports and which native reports were present;
+- `results.json` binds the run to the Git revision, tracked working-tree diff,
+  exact Synth executable hash, qualification matrix hash, and every source
+  fixture hash; the run fails if those inputs change before it finishes;
+- each row report carries the same run ID and provenance block, so it remains
+  attributable when reviewed outside the aggregate results file;
+- each `synth check` source hash is compared with the selected `.synth` file,
+  so an old or mismatched report cannot pass even if its stage verdicts say
+  `pass`;
 - a row whose directory holds a `SHA256SUMS` covering the design source has
   that source verified, so an accidental fixture edit fails the matrix
   instead of quietly changing what a pass means;

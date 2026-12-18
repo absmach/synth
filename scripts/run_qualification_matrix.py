@@ -38,6 +38,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import datetime
 import hashlib
 import json
 import os
@@ -99,6 +100,39 @@ def sha256_of(path: Path) -> str:
         for block in iter(lambda: handle.read(1 << 20), b""):
             digest.update(block)
     return digest.hexdigest()
+
+
+def git_output(*args: str) -> str:
+    """Return a git value for the checked-out qualification source tree."""
+    result = subprocess.run(
+        ["git", "-C", str(REPO_ROOT), *args],
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=True,
+    )
+    return result.stdout.strip()
+
+
+def capture_provenance(synth: Path, boards: list[dict]) -> dict:
+    """Capture inputs that identify the code and fixtures judged by this run."""
+    diff = subprocess.run(
+        ["git", "-C", str(REPO_ROOT), "diff", "--binary", "HEAD"],
+        capture_output=True,
+        timeout=30,
+        check=True,
+    ).stdout
+    return {
+        "git_revision": git_output("rev-parse", "HEAD"),
+        "git_worktree_dirty": bool(git_output("status", "--porcelain", "--untracked-files=no")),
+        "git_worktree_diff_sha256": hashlib.sha256(diff).hexdigest(),
+        "synth_binary": str(synth.resolve()),
+        "synth_binary_sha256": sha256_of(synth),
+        "qualification_matrix_sha256": sha256_of(MATRIX_PATH),
+        "source_sha256": {
+            row["id"]: sha256_of(REPO_ROOT / row["path"]) for row in boards
+        },
+    }
 
 
 def process_tree_rss_bytes(root_pid: int) -> int | None:
@@ -281,6 +315,8 @@ def run_row(
     qualify_router: str,
     stage_budget_secs: int,
     preserve_route_debug: bool,
+    run_id: str,
+    provenance: dict,
 ) -> dict:
     """Run one row and compare what came back against what it declares."""
     board = REPO_ROOT / row["path"]
@@ -309,6 +345,7 @@ def run_row(
             (REPO_ROOT / row["path"]).parent / row["user_registry"]
         )
     command = [str(synth), "check", str(board), "--json", *flags]
+    expected_source_sha256 = sha256_of(board)
 
     check_timeout = max(60 * 60, stage_budget_secs * 2)
     started = run_monitored_command(command, check_timeout, environment)
@@ -329,6 +366,8 @@ def run_row(
     )
 
     record = {
+        "run_id": run_id,
+        "provenance": provenance,
         "id": row["id"],
         "class": row.get("class"),
         "declared_status": row.get("status"),
@@ -352,6 +391,8 @@ def run_row(
         "drc_state": (stages.get("drc", {}).get("result") or {}).get("state"),
         "drc_engine": (stages.get("drc", {}).get("result") or {}).get("engine"),
         "source_sha256": report.get("source_sha256"),
+        "expected_source_sha256": expected_source_sha256,
+        "source_hash_matches": report.get("source_sha256") == expected_source_sha256,
         "drc_counts": ((stages.get("drc", {}).get("result") or {}).get("validation") or {}).get(
             "kicad_drc"
         ),
@@ -429,6 +470,8 @@ def judge(row: dict, record: dict) -> str:
             reasons.append(f"manufacturing stage is {manufacturing}, expected {expected}")
     if record["declared_sources"]["verified"] is False:
         reasons.append(f"declared sources drifted: {record['declared_sources']['reason']}")
+    if not record.get("source_hash_matches", False):
+        reasons.append("the check report source hash does not match the selected design source")
     if record["exit"] is None:
         reasons.append("the release command timed out")
     if record.get("runtime_seconds") is None:
@@ -493,6 +536,17 @@ def main() -> int:
                 "or pass --synth"
             )
 
+    synth = synth.resolve()
+    started_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    provenance = capture_provenance(synth, boards)
+    run_id = hashlib.sha256(
+        json.dumps(
+            {"started_at": started_at, "provenance": provenance},
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode()
+    ).hexdigest()
+
     runnable, skipped_rows = select_rows(boards, args.only, args.skip, args.run_skipped)
     # A row the corpus cannot run on this code declares why (`skip_reason`):
     # it is recorded, never silently dropped, and never counted as a matrix
@@ -509,12 +563,21 @@ def main() -> int:
             args.qualify_router,
             args.stage_budget_secs,
             args.preserve_route_debug,
+            run_id,
+            provenance,
         )
         for row in runnable
     ]
 
+    final_provenance = capture_provenance(synth, boards)
+    provenance_stable = provenance == final_provenance
     results = {
         "schema_version": "synth.qualification.v1",
+        "started_at": started_at,
+        "finished_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "run_id": run_id,
+        "provenance": provenance,
+        "provenance_stable": provenance_stable,
         "release_command": matrix["matrix"]["release_command"],
         "fab_command": matrix["matrix"]["fab_command"],
         "qualify_router": args.qualify_router,
@@ -528,10 +591,14 @@ def main() -> int:
     (out_dir / "results.json").write_text(json.dumps(results, indent=2, sort_keys=True))
 
     failed = [record for record in records if not record["verdict"].startswith("pass")]
+    if not provenance_stable:
+        failed.append({"id": "run-provenance", "verdict": "inputs changed during qualification"})
     for record in skipped:
         print(f"{record['id']}: cannot run ({record['reason']})")
     for record in records:
         print(f"{record['id']}: {record['verdict']}")
+    if not provenance_stable:
+        print("run-provenance: failed (revision, executable, matrix, or source inputs changed during run)")
     print(f"results: {out_dir / 'results.json'}")
     return 0 if not failed else 1
 
