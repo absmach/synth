@@ -99,13 +99,19 @@ memory topology, power sequencing, or firmware. Pairing it with an exact,
 documented module and its authorized interface data is still required before
 it can serve as the processor-mainboard fixture. Its checked-in routed PCB is
 reference material, not Synth-generated route evidence. It is not yet a usable
-C7 qualification fixture: the import reported 1,003 warnings and no errors,
-including 675 unimported no-connect markers, 288 DNP parts treated as
+C7 qualification fixture: the baseline import at
+`d0815646d5ddabe2c7932c00112a651fc31e3fc3` reported 1,003 warnings and no
+errors, including 675 unimported no-connect markers, 288 DNP parts treated as
 populated, an unclosed board outline, and loss of the 8-layer stackup and
-conditional length/skew rules. Those losses could change the design graph or
-invalidate its constraints. Do not route or qualify the imported project until
-the importer preserves those semantics or a reviewed, rights-cleared reduced
-fixture is prepared from the source schematic.
+conditional length/skew rules. The current PR preserves a footprint's DNP
+state in Synth source; an MCP import/export regression confirms it remains
+marked DNP in the schematic and is omitted from the BOM. It now also imports
+and re-exports an 8-layer stackup without dropping its copper and dielectric
+entries. The unresolved no-connect markers, outline and scoped channel rules
+could still change the design graph or invalidate its constraints. Do not route
+or qualify the imported project until those remaining semantics are preserved
+or a reviewed, rights-cleared reduced fixture is prepared from the source
+schematic.
 
 [MinnowBoard Turbot B, dual-core F400_R302](https://github.com/MinnowBoard-org/design-files/tree/master/minnowboard-turbot-dual-core/pcb-F400_R302_Turbot-B)
 is a second candidate with a distinct Intel platform. The board-specific
@@ -153,10 +159,11 @@ substitute for regenerating copper from the Synth inputs.
 - Add rights-cleared, source-backed fixtures for PCIe channels and a complete
   documented processor mainboard with external expansion. The current CM4
   carrier is neither fixture.
-- Preserve the KiCad import semantics needed to make external references safe
-  Synth inputs, including no-connects, DNP state, board outline, supported layer
-  stackups, and scoped channel constraints; alternatively extract and
-  independently review a smaller fixture without relying on imported copper.
+- Preserve the remaining KiCad import semantics needed to make external
+  references safe Synth inputs, including no-connects, board outline, and
+  scoped channel constraints; DNP state and 8-layer stackup now have MCP
+  import/export regressions. Alternatively extract and independently review a
+  smaller fixture without relying on imported copper.
 - Add exact platform profile data for the target CPU/socket, memory, and
   expansion interfaces before asking the planner to instantiate them. Do not
   invent pins, mappings, clearances, or power requirements to make a prompt
