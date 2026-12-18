@@ -2397,6 +2397,8 @@ dependencies = [
  "serde_json",
  "synth-diagnostics",
  "synth-ir",
+ "thiserror 2.0.21",
+ "toml",
 ]
 
 [[package]]
