@@ -154,11 +154,28 @@ PR [#728](https://github.com/absmach/synth/pull/728) reworked the CM4 carrier
 placement. With its latest source, placement sidecar, and four connector
 definitions, Synth release validation reported zero errors (70 diagnostics,
 69 warnings), and the current release CLI passed the placement/export gate.
-FastRoute started but did not route the board within 270 seconds: the report
-has zero segments and zero vias and records a router timeout. Peak observed
-process-tree RSS was about 0.99 GiB. The route result is not a DRC or release
-pass. PR #728's successful regular CI run does not include this scheduled
-routing acceptance.
+The latest PR head `fa133faade106ca80e54490c78f1e871e434282c` was tested on
+its 6-layer placement with the production `synth route` command and a temporary
+Tier-2 overlay for the source's otherwise-missing 2x20 GPIO-header part. The
+three locally available routing engines each timed out at 180 seconds with
+zero connected nets, segments, and vias:
+
+| Engine | Version | Peak process-tree RSS | Result |
+| --- | --- | ---: | --- |
+| FastRoute | 0.1.16 | 1.0 GiB | timeout; no copper |
+| FreeRouting | 2.4.1 | 2.0 GiB | timeout; no copper |
+| KiCadRoutingTools | 0.24.5 | 1.9 GiB | timeout; no copper |
+
+KiCadRoutingTools' preserved run log explains one of the breakout failures at
+the 0.4 mm-pitch DF40: its smallest attempted fabrication-floor via is 0.46 mm,
+which cannot fit between those pads, and the attempted inner-ball escape on
+`J_CM4A` failed. It also reports additional fine-pitch FFC and HDMI escape
+warnings. The layout/placement checks do not establish a routable board. The
+manually routed copper in #728 uses a different step-by-step process and is
+not reproduced by this Synth command; it cannot count as Synth-generated route
+evidence. The older 270-second FastRoute experiment likewise ended with zero
+segments and vias. Neither result is a DRC or release pass, and #728's regular
+CI run does not include the scheduled routing acceptance.
 
 This shows the revised placement clears the earlier placement failure; the
 route remains unreproduced. The committed manual route in #728 is not a
