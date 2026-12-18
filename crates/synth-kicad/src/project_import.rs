@@ -1260,7 +1260,22 @@ fn find_part_any<'a>(
             footprint,
         )
     {
+        if lcsc.is_some_and(|lcsc| {
+            !part
+                .lcsc_pn
+                .as_deref()
+                .is_some_and(|candidate| candidate.eq_ignore_ascii_case(lcsc))
+        }) {
+            return None;
+        }
         return Some((part, "mpn"));
+    }
+    // An explicit but unresolved manufacturer identity is evidence that the
+    // board's Value is descriptive, not a safe substitute key. Falling
+    // through to Value here can silently assign an unrelated registry pin
+    // map when a part number is misspelled, obsolete, or for another package.
+    if lcsc.is_some() || mpn.is_some() {
+        return None;
     }
     // The Synth exporter writes the source value into the Value property, and
     // a source that names no value leaves the part id there. That makes
