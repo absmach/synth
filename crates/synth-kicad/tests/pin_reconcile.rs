@@ -140,3 +140,51 @@ fn a_rail_whose_only_power_pins_are_on_generated_symbols_still_gets_a_power_flag
         assert!(driver.anchor_terminal.is_some(), "{rail}: {driver:?}");
     }
 }
+
+#[test]
+fn a_power_pin_marked_no_connect_joins_no_rail() {
+    if synth_layout::kicad_lib_loader::physical_pins("FPGA_Lattice:ICE40HX4K-BG121").is_none() {
+        eprintln!("KiCad symbol library not installed locally; skipping pin reconciliation test");
+        return;
+    }
+
+    // The FPGA's PLL grounds (C5, L6) are `no_connect`: Lattice says they must
+    // not reach the board's ground. The symbol draws them as power inputs.
+    let registry = synth_registry::load_dir(&workspace_root().join("registry").join("parts"))
+        .expect("registry");
+    let filename = "ice40_bga_node.synth";
+    let src = std::fs::read_to_string(
+        workspace_root()
+            .join("qualification/class-c/ice40-bga-node")
+            .join(filename),
+    )
+    .unwrap();
+    let ast = synth_parser::parse(&src, filename.to_string())
+        .ast
+        .expect("ast");
+    let board = synth_ir::lower(&ast, &registry, filename)
+        .board
+        .expect("board");
+    let fpga = board
+        .components
+        .iter()
+        .position(|component| component.refdes == "U1")
+        .expect("U1");
+    let reconciled = &synth_kicad::pin_reconcile::reconcile_all(&board)[fpga];
+    for ball in ["C5", "L6"] {
+        assert!(
+            reconciled
+                .power_legs
+                .iter()
+                .all(|leg| leg.pin_number != ball),
+            "{ball} is tied to a rail"
+        );
+        assert!(
+            reconciled
+                .no_connects
+                .iter()
+                .any(|pin| pin.pin_number == ball),
+            "{ball} has no no-connect marker"
+        );
+    }
+}
