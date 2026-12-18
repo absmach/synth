@@ -96,6 +96,17 @@ invalidate its constraints. Do not route or qualify the imported project until
 the importer preserves those semantics or a reviewed, rights-cleared reduced
 fixture is prepared from the source schematic.
 
+[MinnowBoard Turbot B, dual-core F400_R302](https://github.com/MinnowBoard-org/design-files/tree/master/minnowboard-turbot-dual-core/pcb-F400_R302_Turbot-B)
+is a second candidate with a distinct Intel platform. The board-specific
+[license](https://github.com/MinnowBoard-org/design-files/blob/master/minnowboard-turbot-dual-core/pcb-F400_R302_Turbot-B/license.md)
+is CC BY-SA 3.0; the product documentation identifies an Intel Atom E3826,
+2 GB DDR3L memory, and HSE/LSE external expansion connectors. This is useful
+evidence that a vendor-neutral workflow should support Intel parts and
+platform mappings too. It is an embedded SBC, not an AM5/RTX desktop board,
+and the published CAD source is Mentor Graphics Expedition rather than KiCad.
+The connector pinout and a conversion or re-authored Synth fixture still need
+independent review before it can count as a C7 generation target.
+
 AMD's public [AM5 platform overview](https://www.amd.com/en/products/processors/chipsets/am5.html)
 and [Ryzen 7000 platform introduction](https://www.amd.com/en/partner/articles/amd-ryzen-7000-series-desktop-processors.html)
 establish family-level socket, DDR5, and PCIe expectations. They do not
