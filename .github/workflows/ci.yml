@@ -98,9 +98,9 @@ jobs:
   round-trip-gate:
     name: KiCad round-trip gate
     # Import, export unchanged and compare every checked-in qualification
-    # board. It runs the production import and export paths through the MCP
-    # tools and `kicad-cli pcb drc`, so it needs KiCad installed and takes
-    # minutes; it is a named step rather than part of the sharded test run.
+    # board, including the pinned external Intel processor-board fixture. It
+    # runs production MCP import/export and `kicad-cli pcb drc`, so it needs
+    # KiCad installed and takes minutes; it is separate from test shards.
     runs-on: ubuntu-24.04
 
     steps:
@@ -130,9 +130,6 @@ jobs:
         run: |
           cargo test -p synth-cli --locked --test kicad_roundtrip_gate \
             the_checked_in_qualification_boards_round_trip -- --nocapture
-        # A maintainer can point the same test at boards Synth did not write:
-        # SYNTH_EXTERNAL_BOARDS=/usr/share/kicad/demos cargo test ... \
-        #   external_boards_round_trip_when_configured -- --nocapture
 
   test:
     name: Test shard ${{ matrix.shard }}/3
