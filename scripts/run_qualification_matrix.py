@@ -16,7 +16,11 @@ and compares the result against the row's expectations:
 
 Each row's record also carries the KiCad version that judged it, the design's
 SHA-256, the artifact hashes the manufacturing package reports, and which
-native reports were present, so a reviewer can see what was actually checked.
+native reports were present, along with wall time and peak resident memory
+when the host OS exposes process RSS, so a reviewer can see what was checked.
+`--run-skipped` is intended for
+focused acceptance runs: selected rows still carry their declared skip reason
+in the result, but the release command is executed and judged against `expect`.
 A row whose directory holds a `SHA256SUMS` covering the design source gets that
 source verified too, so an accidental fixture edit fails here rather than
 quietly changing what a "pass" means.
@@ -28,6 +32,7 @@ any unexpected verdict.
 Usage:
     scripts/run_qualification_matrix.py [--out DIR] [--synth PATH]
                                         [--only ID ...] [--skip ID ...]
+                                        [--run-skipped]
 """
 
 from __future__ import annotations
@@ -36,9 +41,12 @@ import argparse
 import hashlib
 import json
 import os
+import signal
+import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 try:
@@ -93,6 +101,134 @@ def sha256_of(path: Path) -> str:
     return digest.hexdigest()
 
 
+def process_tree_rss_bytes(root_pid: int) -> int | None:
+    """Sample the summed RSS of a command and its live descendants on Linux."""
+    pending = [root_pid]
+    visited = set()
+    rss_bytes = 0
+    page_size = os.sysconf("SC_PAGE_SIZE")
+    while pending:
+        pid = pending.pop()
+        if pid in visited:
+            continue
+        visited.add(pid)
+        proc = Path("/proc") / str(pid)
+        try:
+            resident_pages = int((proc / "statm").read_text().split()[1])
+            rss_bytes += resident_pages * page_size
+            children = (proc / "task" / str(pid) / "children").read_text().split()
+            pending.extend(int(child) for child in children)
+        except (FileNotFoundError, IndexError, PermissionError, ProcessLookupError, ValueError):
+            continue
+    return rss_bytes or None
+
+
+def select_rows(
+    boards: list[dict], only: list[str] | None, skip: list[str], run_skipped: bool
+) -> tuple[list[dict], list[dict]]:
+    selected = [
+        row
+        for row in boards
+        if (only is None or row["id"] in only) and row["id"] not in skip
+    ]
+    skipped = [row for row in selected if row.get("skip_reason") and not run_skipped]
+    runnable = [row for row in selected if run_skipped or not row.get("skip_reason")]
+    return runnable, skipped
+
+
+def preserve_route_debug_artifacts(stages: dict, out_dir: Path, row_id: str) -> dict[str, str]:
+    """Copy small router diagnostics out of synth's temporary route directory."""
+    artifacts = (stages.get("drc", {}).get("result") or {}).get("artifacts") or {}
+    preserved = {}
+    max_bytes = 5 * 1024 * 1024
+    for name in ("session_log", "quality_report", "router_report"):
+        source_text = artifacts.get(name)
+        if not source_text:
+            continue
+        source = Path(source_text)
+        if not source.is_file():
+            preserved[name] = "not present after check"
+            continue
+        size = source.stat().st_size
+        if size <= max_bytes:
+            suffix = source.suffix or ".log"
+            target = out_dir / f"{row_id}.{name}{suffix}"
+            shutil.copyfile(source, target)
+            preserved[name] = target.name
+        elif name == "session_log":
+            target = out_dir / f"{row_id}.{name}.tail.log"
+            with source.open("rb") as stream:
+                stream.seek(-max_bytes, os.SEEK_END)
+                target.write_bytes(stream.read(max_bytes))
+            preserved[name] = f"{target.name} (last 5 MiB of {size} bytes)"
+        else:
+            preserved[name] = f"not copied: {size} bytes exceeds 5 MiB cap"
+    return preserved
+
+
+def run_monitored_command(args: list[str], timeout: float, env: dict[str, str]) -> dict:
+    """Run a command in its own process group and sample its peak tree RSS."""
+    began = time.monotonic()
+    try:
+        process = subprocess.Popen(
+            args,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=env,
+            start_new_session=True,
+        )
+    except OSError as error:
+        return {
+            "exit": 127,
+            "stdout": "",
+            "stderr": str(error),
+            "runtime_seconds": time.monotonic() - began,
+            "peak_rss_bytes": None,
+            "peak_rss_status": "unavailable",
+        }
+
+    deadline = began + timeout
+    peak_rss_bytes = 0
+    timed_out = False
+    try:
+        while True:
+            peak_rss_bytes = max(peak_rss_bytes, process_tree_rss_bytes(process.pid) or 0)
+            remaining = deadline - time.monotonic()
+            try:
+                stdout, stderr = process.communicate(timeout=max(0.01, min(0.1, remaining)))
+                break
+            except subprocess.TimeoutExpired:
+                if remaining > 0:
+                    continue
+                timed_out = True
+                try:
+                    os.killpg(process.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+                try:
+                    stdout, stderr = process.communicate(timeout=10)
+                except subprocess.TimeoutExpired:
+                    try:
+                        os.killpg(process.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    stdout, stderr = process.communicate()
+                stderr += f"\ncommand timed out after {timeout}s"
+                break
+    except ProcessLookupError:
+        stdout, stderr = process.communicate()
+
+    return {
+        "exit": None if timed_out else process.returncode,
+        "stdout": stdout,
+        "stderr": stderr,
+        "runtime_seconds": time.monotonic() - began,
+        "peak_rss_bytes": peak_rss_bytes or None,
+        "peak_rss_status": "available" if peak_rss_bytes else "unavailable",
+    }
+
+
 def kicad_cli_version() -> str:
     """The KiCad version the native checks ran under, or a plain note."""
     try:
@@ -139,7 +275,12 @@ def verify_declared_sources(row: dict) -> dict:
 
 
 def run_row(
-    row: dict, synth: Path, out_dir: Path, qualify_router: str, stage_budget_secs: int
+    row: dict,
+    synth: Path,
+    out_dir: Path,
+    qualify_router: str,
+    stage_budget_secs: int,
+    preserve_route_debug: bool,
 ) -> dict:
     """Run one row and compare what came back against what it declares."""
     board = REPO_ROOT / row["path"]
@@ -150,9 +291,11 @@ def run_row(
     router = row.get("router", qualify_router)
     environment = dict(os.environ)
     environment["SYNTH_QUALIFY_ROUTER"] = router
+    environment["PYTHONHASHSEED"] = os.environ.get("PYTHONHASHSEED", "701")
     # Real routes take minutes, so the matrix raises the check gate's own
     # per-stage child budget; the router's wall clock never runs shorter than
     # that stage budget.
+    stage_budget_secs = int(row.get("stage_budget_secs", stage_budget_secs))
     environment["SYNTH_CHECK_STAGE_BUDGET_SECS"] = str(stage_budget_secs)
     existing_router_budget = environment.get("SYNTH_ROUTER_TIMEOUT_SECS") or "0"
     try:
@@ -167,20 +310,8 @@ def run_row(
         )
     command = [str(synth), "check", str(board), "--json", *flags]
 
-    def invoke(args: list[str], timeout: int, env: dict[str, str]) -> dict:
-        try:
-            done = subprocess.run(
-                args, capture_output=True, text=True, timeout=timeout, env=env
-            )
-            return {"exit": done.returncode, "stdout": done.stdout, "stderr": done.stderr}
-        except subprocess.TimeoutExpired as error:
-            return {
-                "exit": None,
-                "stdout": error.stdout or "",
-                "stderr": (error.stderr or "") + f"\ncommand timed out after {timeout}s",
-            }
-
-    started = invoke(command, 60 * 60, environment)
+    check_timeout = max(60 * 60, stage_budget_secs * 2)
+    started = run_monitored_command(command, check_timeout, environment)
     # Everything the row produced, kept for the human reviewing a verdict:
     # the check report, and the bytes around it when the report is not the
     # whole story.
@@ -191,6 +322,11 @@ def run_row(
     except json.JSONDecodeError:
         report = {}
     stages = report.get("stages", {})
+    route_debug_artifacts = (
+        preserve_route_debug_artifacts(stages, out_dir, row["id"])
+        if preserve_route_debug
+        else {}
+    )
 
     record = {
         "id": row["id"],
@@ -202,7 +338,15 @@ def run_row(
         if "expect_fab" in row
         else None,
         "command": command,
+        "command_timeout_secs": check_timeout,
+        "stage_budget_secs": stage_budget_secs,
         "exit": started["exit"],
+        "runtime_seconds": started["runtime_seconds"],
+        "peak_rss_bytes": started["peak_rss_bytes"],
+        "peak_rss_status": started["peak_rss_status"],
+        "declared_skip_reason": row.get("skip_reason"),
+        "python_hash_seed": environment["PYTHONHASHSEED"],
+        "route_debug_artifacts": route_debug_artifacts,
         "source_status": stages.get("source", {}).get("status"),
         "drc_status": stages.get("drc", {}).get("status"),
         "drc_state": (stages.get("drc", {}).get("result") or {}).get("state"),
@@ -232,7 +376,7 @@ def run_row(
         fab_environment = dict(environment)
         fab_environment["SYNTH_QUALIFY_ROUTER"] = fab_router
         fab_argv = [str(synth), "check", str(board), "--fab", "--json", *flags]
-        fab = invoke(fab_argv, 90 * 60, fab_environment)
+        fab = run_monitored_command(fab_argv, 90 * 60, fab_environment)
         (out_dir / f"{row['id']}.fab.stdout").write_text(fab["stdout"])
         (out_dir / f"{row['id']}.fab.stderr").write_text(fab["stderr"] or "")
         record["fab_stderr_tail"] = "\n".join((fab["stderr"] or "").splitlines()[-8:])
@@ -243,6 +387,9 @@ def run_row(
         fab_stages = fab_report.get("stages", {})
         record["manufacturing_status"] = fab_stages.get("manufacturing", {}).get("status")
         record["fab_exit"] = fab["exit"]
+        record["fab_runtime_seconds"] = fab["runtime_seconds"]
+        record["fab_peak_rss_bytes"] = fab["peak_rss_bytes"]
+        record["fab_peak_rss_status"] = fab["peak_rss_status"]
         record["artifacts"] = (
             fab_stages.get("manufacturing", {}).get("artifacts") or record["artifacts"]
         )
@@ -284,6 +431,8 @@ def judge(row: dict, record: dict) -> str:
         reasons.append(f"declared sources drifted: {record['declared_sources']['reason']}")
     if record["exit"] is None:
         reasons.append("the release command timed out")
+    if record.get("runtime_seconds") is None:
+        reasons.append("runtime metric is missing")
     return "pass" if not reasons else "fail: " + "; ".join(reasons)
 
 
@@ -293,6 +442,16 @@ def main() -> int:
     parser.add_argument("--synth", type=Path, default=None, help="path to the synth binary")
     parser.add_argument("--only", nargs="*", default=None, help="run only these row ids")
     parser.add_argument("--skip", nargs="*", default=[], help="skip these row ids")
+    parser.add_argument(
+        "--run-skipped",
+        action="store_true",
+        help="run selected rows even when the matrix declares a skip reason",
+    )
+    parser.add_argument(
+        "--preserve-route-debug",
+        action="store_true",
+        help="copy bounded session and route reports beside the JSON result",
+    )
     parser.add_argument(
         "--qualify-router",
         default="kicad-routing-tools",
@@ -334,22 +493,23 @@ def main() -> int:
                 "or pass --synth"
             )
 
-    selected = [
-        row
-        for row in boards
-        if (args.only is None or row["id"] in args.only) and row["id"] not in args.skip
-    ]
+    runnable, skipped_rows = select_rows(boards, args.only, args.skip, args.run_skipped)
     # A row the corpus cannot run on this code declares why (`skip_reason`):
     # it is recorded, never silently dropped, and never counted as a matrix
     # failure. What cannot run is part of what the matrix reports (issue #45).
     skipped = [
         {"id": row["id"], "path": row["path"], "reason": row["skip_reason"]}
-        for row in selected
-        if row.get("skip_reason")
+        for row in skipped_rows
     ]
-    runnable = [row for row in selected if not row.get("skip_reason")]
     records = [
-        run_row(row, synth, out_dir, args.qualify_router, args.stage_budget_secs)
+        run_row(
+            row,
+            synth,
+            out_dir,
+            args.qualify_router,
+            args.stage_budget_secs,
+            args.preserve_route_debug,
+        )
         for row in runnable
     ]
 
@@ -359,6 +519,8 @@ def main() -> int:
         "fab_command": matrix["matrix"]["fab_command"],
         "qualify_router": args.qualify_router,
         "stage_budget_secs": args.stage_budget_secs,
+        "run_skipped_rows": args.run_skipped,
+        "python_hash_seed": os.environ.get("PYTHONHASHSEED", "701"),
         "kicad_cli_version": records[0]["kicad_cli_version"] if records else kicad_cli_version(),
         "skipped_rows": skipped,
         "rows": records,

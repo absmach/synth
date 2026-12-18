@@ -322,6 +322,16 @@ const RULES: &[(&str, &str, &str)] = &[
         include_str!("../../../docs/diagnostics/W-SYNTH-DRC-021.md"),
     ),
     (
+        "W-SYNTH-DRC-034",
+        "placement",
+        include_str!("../../../docs/diagnostics/W-SYNTH-DRC-034.md"),
+    ),
+    (
+        "W-SYNTH-DRC-035",
+        "placement",
+        include_str!("../../../docs/diagnostics/W-SYNTH-DRC-035.md"),
+    ),
+    (
         "W-SYNTH-DRC-026",
         "placement",
         include_str!("../../../docs/diagnostics/W-SYNTH-DRC-026.md"),
@@ -390,6 +400,11 @@ const RULES: &[(&str, &str, &str)] = &[
         "W-SYNTH-DRC-020",
         "routing",
         include_str!("../../../docs/diagnostics/W-SYNTH-DRC-020.md"),
+    ),
+    (
+        "W-SYNTH-DRC-036",
+        "routing",
+        include_str!("../../../docs/diagnostics/W-SYNTH-DRC-036.md"),
     ),
 ];
 
@@ -1057,6 +1072,21 @@ mod tests {
             let (title, summary) = page_title_and_summary(page);
             assert!(!title.is_empty(), "{code} has no title");
             assert!(!summary.is_empty(), "{code} has no summary");
+        }
+    }
+
+    #[test]
+    fn power_layout_rules_are_available_to_the_design_context() {
+        for (code, title) in [
+            ("W-SYNTH-DRC-034", "surge clamp far from where power enters"),
+            ("W-SYNTH-DRC-035", "bulk capacitor far from its rail"),
+            (
+                "W-SYNTH-DRC-036",
+                "switching node leaves its layer or is too thin",
+            ),
+        ] {
+            let page = rule_page(code).unwrap_or_else(|| panic!("{code} is missing from RULES"));
+            assert!(page.contains(title), "{code} has the wrong page: {page}");
         }
     }
 }

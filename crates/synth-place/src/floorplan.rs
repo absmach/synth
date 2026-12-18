@@ -298,6 +298,42 @@ pub fn connector_depth_issues(
     issues
 }
 
+/// The board edge a connector may reach past: the one it opens through, when
+/// the depth check (`E-SYNTH-DRC-024`) accepts how far it stands out there and
+/// its pads keep the copper edge clearance. `None` for every other part.
+///
+/// The outline checks ask this so that they never refuse an overhang the depth
+/// check allows, or asks for.
+pub(crate) fn overhang_edge(
+    board: &Board,
+    outline: Rect,
+    placed: &crate::ComponentPlacement,
+) -> Option<BoardEdge> {
+    let one = std::slice::from_ref(placed);
+    let edge = edge_connectors(board, outline, one)
+        .into_iter()
+        .find(|found| found.placement.rotation == found.expected)?
+        .edge;
+    if !connector_depth_issues(board, outline, one).is_empty() {
+        return None;
+    }
+    let copper = crate::exported_pad_bounds(board.component(placed.id)?, placed);
+    copper
+        .is_none_or(|copper| copper_clears(edge, copper, outline))
+        .then_some(edge)
+}
+
+/// Whether `copper` keeps the copper edge clearance on `edge` of `outline`.
+fn copper_clears(edge: BoardEdge, copper: Rect, outline: Rect) -> bool {
+    let room = match edge {
+        BoardEdge::Top => copper.min.y_nm - outline.min.y_nm,
+        BoardEdge::Bottom => outline.max.y_nm - copper.max.y_nm,
+        BoardEdge::Left => copper.min.x_nm - outline.min.x_nm,
+        BoardEdge::Right => outline.max.x_nm - copper.max.x_nm,
+    };
+    room >= synth_geometry::mm_to_nm(crate::COPPER_EDGE_CLEARANCE_MM)
+}
+
 /// The furthest [`seat_connectors`] slides a connector, in mm. It covers the
 /// rim between a courtyard-flush position and the seat. A connector further in
 /// than this is not on the edge, and sliding it alone would leave its passives
@@ -322,7 +358,6 @@ pub fn seat_connectors<S: std::hash::BuildHasher>(
     fixed: &std::collections::HashSet<synth_ir::ComponentId, S>,
 ) {
     let outline = placement.board_outline;
-    let clearance = synth_geometry::mm_to_nm(crate::COPPER_EDGE_CLEARANCE_MM);
     let travel = synth_geometry::mm_to_nm(SEAT_TRAVEL_MM);
     let docked: Vec<(synth_ir::ComponentId, BoardEdge)> =
         edge_connectors(board, outline, &placement.components)
@@ -358,13 +393,8 @@ pub fn seat_connectors<S: std::hash::BuildHasher>(
             BoardEdge::Left => seated.center.x_nm -= out,
             BoardEdge::Right => seated.center.x_nm += out,
         }
-        let copper_clear =
-            crate::exported_pad_bounds(component, &seated).is_none_or(|copper| match edge {
-                BoardEdge::Top => copper.min.y_nm - outline.min.y_nm >= clearance,
-                BoardEdge::Bottom => outline.max.y_nm - copper.max.y_nm >= clearance,
-                BoardEdge::Left => copper.min.x_nm - outline.min.x_nm >= clearance,
-                BoardEdge::Right => outline.max.x_nm - copper.max.x_nm >= clearance,
-            });
+        let copper_clear = crate::exported_pad_bounds(component, &seated)
+            .is_none_or(|copper| copper_clears(edge, copper, outline));
         let courtyard = crate::sidecar_courtyard_rect(board, component, &seated);
         // A connector is drilled through, so a part on the other side under
         // its new footprint blocks the move as one on its own side does.

@@ -927,6 +927,34 @@ fn component_edge_bounds(
     )
 }
 
+/// `bounds` with the overhang its connector is allowed past `outline` taken
+/// off: a plug connector's opening may stand past the edge it faces
+/// ([`floorplan::overhang_edge`]), and its other three sides may not.
+fn bounds_less_overhang(
+    board: &Board,
+    outline: Rect,
+    placed: &ComponentPlacement,
+    mut bounds: Rect,
+    inset: i64,
+) -> Rect {
+    match floorplan::overhang_edge(board, outline, placed) {
+        Some(floorplan::BoardEdge::Left) => {
+            bounds.min.x_nm = bounds.min.x_nm.max(outline.min.x_nm + inset);
+        }
+        Some(floorplan::BoardEdge::Top) => {
+            bounds.min.y_nm = bounds.min.y_nm.max(outline.min.y_nm + inset);
+        }
+        Some(floorplan::BoardEdge::Right) => {
+            bounds.max.x_nm = bounds.max.x_nm.min(outline.max.x_nm - inset);
+        }
+        Some(floorplan::BoardEdge::Bottom) => {
+            bounds.max.y_nm = bounds.max.y_nm.min(outline.max.y_nm - inset);
+        }
+        None => {}
+    }
+    bounds
+}
+
 fn expand_outline_for_pinned(
     board: &Board,
     placement: &mut Placement,
@@ -1364,6 +1392,7 @@ fn declared_outline_violation(
             continue;
         }
         let inset = courtyard_edge_inset_nm(component);
+        let rect = bounds_less_overhang(board, declared, placed, *rect, inset);
         if rect.min.x_nm < declared.min.x_nm + inset
             || rect.min.y_nm < declared.min.y_nm + inset
             || rect.max.x_nm > declared.max.x_nm - inset
@@ -2379,6 +2408,11 @@ fn validate_sidecar_inside_outline(
         let courtyard = sidecar_courtyard_rect(board, component, &placed);
         let bounds = component_edge_bounds(component, &placed, courtyard);
         let inset = courtyard_edge_inset_nm(component);
+        let bounds = if outline.shape.is_rect() {
+            bounds_less_overhang(board, board_rect, &placed, bounds, inset)
+        } else {
+            bounds
+        };
         // A shaped outline judges by the shape, not its bounding box: a
         // part in the corner of a round board's square is outside the
         // board the fab will cut.
@@ -2424,7 +2458,18 @@ fn sidecar_position_is_legal(
     } else {
         courtyard_edge_inset_nm(candidate_component)
     };
-    let edge_bounds = component_edge_bounds(candidate_component, &candidate, candidate_rect);
+    let mut edge_bounds = component_edge_bounds(candidate_component, &candidate, candidate_rect);
+    // A declared rectangle lets a connector stand past its edge exactly as far
+    // as the depth check does. A fitted outline moves to the connector instead.
+    if board.outline.as_ref().is_some_and(|o| o.shape.is_rect()) {
+        edge_bounds = bounds_less_overhang(
+            board,
+            placement.board_outline,
+            &candidate,
+            edge_bounds,
+            edge_inset_nm,
+        );
+    }
     if edge_bounds.min.x_nm < placement.board_outline.min.x_nm + edge_inset_nm
         || edge_bounds.min.y_nm < placement.board_outline.min.y_nm + edge_inset_nm
         || edge_bounds.max.x_nm > placement.board_outline.max.x_nm - edge_inset_nm
@@ -4313,9 +4358,12 @@ fn place_with_export_winner(
     let mut best = candidates
         .into_iter()
         .min_by_key(|placement| {
+            let estimate = routability(board, placement);
             (
-                routability(board, placement).overlong_nets,
+                estimate.overlong_nets,
                 area_nm2(placement),
+                estimate.peak_net_span_overlap,
+                estimate.copper_length_nm,
             )
         })
         .ok_or_else(|| first_error.expect("a failed solve records its error"))?;
@@ -12677,7 +12725,7 @@ fn compact_placement(board: &Board, placement: Placement) -> Placement {
 /// Nets with more pins than this are power rails or buses. They are
 /// routed as pours or trunks, so pulling parts toward their middle only
 /// scatters everything else.
-const HPWL_MAX_NET_MEMBERS: usize = 6;
+pub(crate) const HPWL_MAX_NET_MEMBERS: usize = 6;
 
 /// Wirelength passes `shorten_wires` may spend.
 const HPWL_PASSES: usize = 3;
@@ -14176,6 +14224,61 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    /// The outline check and the depth check (`E-SYNTH-DRC-024`) agree on a
+    /// connector that has to stand past the edge of a declared outline: what
+    /// the depth check accepts is not refused, and the sidecar's position is
+    /// kept. Too far out, off a side it does not open through, or facing
+    /// inward, it is still outside.
+    #[test]
+    fn a_declared_outline_lets_a_connector_stand_out_as_far_as_the_depth_check() {
+        let mut board = mechanical_board(
+            "mating_plane_offset_mm = 3.31\nmating_overhang_mm = [0.6, 1.0]",
+            false,
+        );
+        let bounds = synth_geometry::mm_to_nm(20.0);
+        board.outline = Some(BoardOutline {
+            width: Length(bounds),
+            height: Length(bounds),
+            reason: None,
+            shape: synth_ir::BoardOutlineShape::default(),
+            source_span: board.components[0].source_span,
+        });
+        let dir = std::env::temp_dir().join(format!("synth-overhang-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let load = |x: f64, y: f64, rotation: u32| {
+            let path = dir.join("j.toml");
+            std::fs::write(
+                &path,
+                format!("[components.J1]\nx = {x}\ny = {y}\nrotation = {rotation}\n"),
+            )
+            .expect("write sidecar");
+            synth_layout::sidecar::SidecarLayout::load_from_file(&path)
+                .expect("sidecar")
+                .expect("present")
+        };
+        let ok =
+            |x, y, rotation| validate_sidecar_inside_outline(&board, &load(x, y, rotation)).is_ok();
+        // The plane is 3.31 mm below the origin: 0.8 mm out at y = 17.49.
+        assert!(ok(10.0, 17.49, 0), "an overhang in range");
+        assert!(!ok(10.0, 18.2, 0), "an overhang past the range");
+        assert!(!ok(4.0, 17.49, 0), "the side it does not open through");
+        assert!(!ok(10.0, 17.49, 180), "facing inward");
+
+        let mut placement = mechanical_placement(&board);
+        placement.board_outline = Rect::new(Point::new(0, 0), Point::new(bounds, bounds));
+        apply_sidecar_overrides(&board, &mut placement, &load(10.0, 17.49, 0));
+        let j1 = placement.components[0];
+        assert_eq!(
+            j1.center,
+            Point::new(mm_to_nm(10.0), mm_to_nm(17.49)),
+            "legalisation keeps the position"
+        );
+        assert!(
+            floorplan::connector_depth_issues(&board, placement.board_outline, &[j1]).is_empty()
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
     /// A round board's corners are air: a sidecar part in the corner of the
     /// bounding square is outside the declared circle even though it fits
     /// the square, and the same part at the centre fits.
@@ -14619,6 +14722,62 @@ mod tests {
         assert!(
             routability(&board, &stretched).key() > baseline.key(),
             "a part dragged off its nets must not score better"
+        );
+    }
+
+    #[test]
+    fn co_located_net_spans_raise_the_pre_route_congestion_estimate() {
+        let board = load_board("../../examples/sensor_logger/sensor_logger.synth");
+        let placement = place(&board).expect("place");
+        let baseline = routability(&board, &placement);
+        let anchor = placement.components[0].center;
+        let mut clustered = placement.clone();
+        for component in &mut clustered.components {
+            component.center = anchor;
+        }
+        let crowded = routability(&board, &clustered);
+        assert!(
+            crowded.peak_net_span_overlap > baseline.peak_net_span_overlap,
+            "packing every connected endpoint into one cell must expose more estimated crowding: baseline={baseline:?}, clustered={crowded:?}"
+        );
+    }
+
+    #[test]
+    fn ground_and_high_fanout_nets_do_not_dominate_span_overlap() {
+        let board = load_board("../../examples/env_logger/env_logger.synth");
+        let placement = place(&board).expect("place");
+        let mut ground = board
+            .nets
+            .iter()
+            .find(|net| net.endpoints.len() >= 2)
+            .cloned()
+            .expect("fixture has a multi-pin net");
+        ground.name = "GND".to_owned();
+        let mut ground_only = board.clone();
+        ground_only.nets = vec![ground];
+        assert_eq!(
+            routability(&ground_only, &placement).peak_net_span_overlap,
+            0,
+            "a poured ground plane is not predicted routed demand"
+        );
+
+        let Some(mut bus) = board
+            .nets
+            .iter()
+            .find(|net| net.endpoints.len() >= 2)
+            .cloned()
+        else {
+            panic!("fixture needs a non-ground net to exercise the high-fanout cap");
+        };
+        while bus.endpoints.len() <= HPWL_MAX_NET_MEMBERS {
+            bus.endpoints.push(bus.endpoints[0].clone());
+        }
+        let mut bus_only = board.clone();
+        bus_only.nets = vec![bus];
+        assert_eq!(
+            routability(&bus_only, &placement).peak_net_span_overlap,
+            0,
+            "a high-fanout bus is not counted as a collection of ordinary routes"
         );
     }
 

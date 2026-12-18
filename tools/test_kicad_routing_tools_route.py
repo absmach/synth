@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Run: python3 tools/test_kicad_routing_tools_route.py
 
-The adapter routes at a high via cost first and again at the engine's default
-when the first attempt leaves anything open. A controlled stub stands in for
-KiCadRoutingTools: it logs each invocation and answers with the next summary
-from a script.
+The adapter routes at a high via cost first, tries named opens locally, then
+falls back to one bounded full-board run at KRT's default via cost. A
+controlled stub stands in for KiCadRoutingTools and answers each invocation.
 """
 
 import json
@@ -12,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -41,7 +41,10 @@ sys.exit(step.get("exit", 0))
 """
 
 
-def run_adapter(summaries, extra=(), calls_out=None, stats_out=None, rules=None, rules_out=None):
+def run_adapter(
+    summaries, extra=(), calls_out=None, stats_out=None, rules=None, rules_out=None,
+    stderr_out=None,
+):
     """Run the adapter against the stub; return (exit code, via costs requested).
 
     Each step is a summary, or `{"summary": ..., "exit": n, "board": bool}`;
@@ -82,6 +85,8 @@ def run_adapter(summaries, extra=(), calls_out=None, stats_out=None, rules=None,
         if stats_out is not None:
             stats = Path(tmp) / "out.krt-stats.json"
             stats_out.append(json.loads(stats.read_text()) if stats.exists() else None)
+        if stderr_out is not None:
+            stderr_out.append(done.stderr)
         costs = [
             line.split("--via-cost ")[1].split()[0] if "--via-cost" in line else "default"
             for line in calls
@@ -110,7 +115,7 @@ print("JSON_SUMMARY: " + json.dumps({
 """
 
 
-def run_perimeter(plan=None, summaries=None, extra=()):
+def run_perimeter(plan=None, summaries=None, extra=(), route_calls_out=None):
     """Run the adapter with one perimeter package; return (exit code, last route input, qfn calls)."""
     with tempfile.TemporaryDirectory() as tmp:
         repo = Path(tmp) / "krt"
@@ -130,11 +135,13 @@ def run_perimeter(plan=None, summaries=None, extra=()):
             capture_output=True, text=True, check=False,
         )
         routed = (repo / "py_router" / "calls.log").read_text().splitlines()[-1].split()[0]
+        if route_calls_out is not None:
+            route_calls_out.extend((repo / "py_router" / "calls.log").read_text().splitlines())
         log = repo / "py_router" / "perimeter.log"
         return done.returncode, Path(routed).name, log.read_text().splitlines() if log.exists() else []
 
 
-FAILED = {"summary": {"successful": 1, "failed": 1}}
+FAILED = {"summary": {"successful": 1, "failed": 1, "failed_single": ["N1"]}}
 
 
 class PerimeterTest(unittest.TestCase):
@@ -145,21 +152,42 @@ class PerimeterTest(unittest.TestCase):
         self.assertEqual(routed, "in.kicad_pcb")
 
     def test_a_board_that_fails_plainly_is_routed_again_with_the_stubs(self):
-        code, routed, calls = run_perimeter(summaries=[FAILED, FAILED, {"summary": CLEAN}])
+        route_calls = []
+        code, routed, calls = run_perimeter(
+            summaries=[FAILED, FAILED, FAILED, {"summary": CLEAN}],
+            route_calls_out=route_calls,
+        )
         self.assertEqual(code, 0)
         self.assertEqual(len(calls), 1)
+        self.assertEqual(len(route_calls), 4)
+        self.assertIn("--nets *", route_calls[-1])
         self.assertIn("--component U2", calls[0])
-        self.assertNotEqual(routed, "in.kicad_pcb", "the retry must route the fanned board")
+        self.assertEqual(Path(calls[0].split()[0]).name, "in.kicad_pcb")
+        self.assertEqual(routed, "in.perimeter0.kicad_pcb")
 
     def test_the_stage_leaves_the_projects_clearances_alone(self):
-        _, _, calls = run_perimeter(summaries=[FAILED, FAILED, {"summary": CLEAN}])
+        _, _, calls = run_perimeter(
+            summaries=[FAILED, FAILED, FAILED, {"summary": CLEAN}]
+        )
         self.assertIn("--no-fix-drc-settings", calls[0])
 
     def test_a_perimeter_fanout_that_fails_leaves_the_failed_route_as_it_was(self):
-        code, routed, calls = run_perimeter({"exit": 1}, summaries=[FAILED])
+        code, routed, calls = run_perimeter(
+            {"exit": 1}, summaries=[FAILED, FAILED]
+        )
         self.assertNotEqual(code, 0)
         self.assertEqual(len(calls), 1)
-        self.assertEqual(routed, "in.kicad_pcb")
+        self.assertEqual(routed, "in.kicad_pcb", "keep the first partial route for diagnosis")
+
+    def test_perimeter_fanout_is_skipped_when_the_router_wrote_no_candidate(self):
+        code, _, calls = run_perimeter(
+            summaries=[
+                {"summary": FAILED["summary"], "board": False},
+                {"summary": FAILED["summary"], "board": False},
+            ]
+        )
+        self.assertNotEqual(code, 0)
+        self.assertEqual(calls, [])
 
 
 # The defect this class reproduces: a package mistaken for a grid array (a
@@ -506,29 +534,71 @@ class BgaZonesTest(unittest.TestCase):
 
 
 class RetryTest(unittest.TestCase):
+    def test_retry_timeout_terminates_the_router_process_group(self):
+        adapter = load_adapter()
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "slow_route.py"
+            script.write_text("import time; time.sleep(5)\n")
+            started = time.monotonic()
+            result = adapter._run_bounded([sys.executable, str(script)], 0.05)
+            elapsed = time.monotonic() - started
+        self.assertIsNone(result)
+        self.assertLess(elapsed, 3, "the retry must stop at its bounded budget")
+
     def test_a_clean_high_via_cost_attempt_is_not_retried(self):
         code, costs = run_adapter([CLEAN])
         self.assertEqual(costs, ["1000"])
         self.assertEqual(code, 0)
 
     def test_a_listed_open_group_retries_at_the_default_cost(self):
+        calls = []
+        stats = []
         code, costs = run_adapter(
-            [{"successful": 1, "failed": 1, "failed_single": ["net_3"]}, CLEAN]
+            [{"successful": 1, "failed": 1, "failed_single": ["net_3"]}, CLEAN],
+            calls_out=calls,
+            stats_out=stats,
         )
         self.assertEqual(costs, ["1000", "default"])
         self.assertEqual(code, 0)
+        self.assertIn("--nets net_3", calls[1])
+        self.assertNotIn("--nets *", calls[1])
+        self.assertIn("out.kicad_pcb", calls[1])
+        self.assertEqual(stats[0]["retry_scope"], "unresolved_nets")
+        self.assertEqual(stats[0]["retried_nets"], ["net_3"])
+        self.assertGreater(stats[0]["retry_budget_seconds"], 0)
+        self.assertLessEqual(stats[0]["retry_budget_seconds"], 50)
 
-    def test_a_count_only_failure_retries_at_the_default_cost(self):
-        code, costs = run_adapter([{"successful": 0, "failed": 1}, CLEAN])
+    def test_targeted_retry_is_bounded_to_one_attempt(self):
+        calls = []
+        code, costs = run_adapter(
+            [
+                {"successful": 1, "failed": 1, "open_single": ["N1", "N2"]},
+                {"successful": 2, "failed": 0},
+            ],
+            calls_out=calls,
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(costs, ["1000", "default"])
+        self.assertIn("--nets N1 N2", calls[1])
+
+    def test_a_count_only_failure_gets_a_full_board_default_cost_retry(self):
+        stats = []
+        code, costs = run_adapter(
+            [{"successful": 0, "failed": 1}, CLEAN], stats_out=stats
+        )
         self.assertEqual(costs, ["1000", "default"])
         self.assertEqual(code, 0)
+        self.assertEqual(stats[0]["retry_scope"], "full_board_default_fallback")
+        self.assertEqual(stats[0]["retry_result"], "passed")
 
-    def test_a_count_only_failure_that_persists_is_rejected(self):
-        code, costs = run_adapter([{"successful": 0, "failed": 1}])
+    def test_a_count_only_failure_that_persists_keeps_the_first_report(self):
+        stats = []
+        code, costs = run_adapter([{"successful": 0, "failed": 1}], stats_out=stats)
         self.assertEqual(costs, ["1000", "default"])
         self.assertNotEqual(code, 0)
+        self.assertEqual(stats[0]["retry_result"], "failed_with_exit_0")
 
-    def test_a_failed_high_cost_attempt_retries_and_the_retry_is_judged(self):
+    def test_nonzero_exit_with_clean_summary_gets_default_cost_fallback(self):
         code, costs = run_adapter([{"summary": CLEAN, "exit": 1}, CLEAN])
         self.assertEqual(costs, ["1000", "default"])
         self.assertEqual(code, 0)
@@ -539,6 +609,18 @@ class RetryTest(unittest.TestCase):
         )
         self.assertEqual(costs, ["1000", "default"])
         self.assertNotEqual(code, 0)
+
+    def test_missing_initial_and_retry_summaries_fail_cleanly(self):
+        stats = []
+        stderr = []
+        code, costs = run_adapter(
+            [{"summary": None}, {"summary": None}], stats_out=stats, stderr_out=stderr
+        )
+        self.assertEqual(costs, ["1000", "default"])
+        self.assertNotEqual(code, 0)
+        self.assertIsNone(stats[0])
+        self.assertIn("first route summary unavailable", stderr[0])
+        self.assertNotIn("Traceback", stderr[0])
 
     def test_a_retry_that_follows_a_failed_attempt_needs_its_own_summary(self):
         code, costs = run_adapter([{"summary": CLEAN, "exit": 1}, {"summary": None}])
@@ -554,6 +636,60 @@ class RetryTest(unittest.TestCase):
         )
         self.assertEqual(costs, ["1000", "default"])
         self.assertNotEqual(code, 0)
+
+    def test_a_failed_targeted_retry_keeps_the_first_partial_report(self):
+        stats = []
+        code, costs = run_adapter(
+            [
+                {"successful": 1, "failed": 1, "open_single": ["N1"]},
+                {"successful": 1, "failed": 1, "open_single": ["N1"]},
+            ],
+            stats_out=stats,
+        )
+        self.assertEqual(costs, ["1000", "default", "default"])
+        self.assertNotEqual(code, 0)
+        self.assertEqual(stats[0]["open_single"], ["N1"])
+        self.assertEqual(stats[0]["retry_result"], "failed_with_exit_0")
+
+    def test_failed_targeted_retry_falls_back_to_a_full_board_route(self):
+        calls = []
+        stats = []
+        code, costs = run_adapter(
+            [FAILED, FAILED, CLEAN], calls_out=calls, stats_out=stats
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(costs, ["1000", "default", "default"])
+        self.assertIn("--nets N1", calls[1])
+        self.assertIn("--nets *", calls[2])
+        self.assertEqual(stats[0]["retry_scope"], "full_board_default_fallback")
+        self.assertEqual(stats[0]["targeted_retry_result"], "failed_with_exit_0")
+        self.assertGreater(stats[0]["targeted_retry_budget_seconds"], 0)
+        self.assertLessEqual(stats[0]["targeted_retry_budget_seconds"], 50)
+        self.assertGreater(stats[0]["retry_budget_seconds"], 0)
+        self.assertLessEqual(stats[0]["retry_budget_seconds"], 90)
+
+    def test_retry_shares_scale_with_a_large_caller_budget(self):
+        stats = []
+        code, _ = run_adapter(
+            [FAILED, FAILED, CLEAN],
+            ("--wall-clock-budget-seconds", "1000"),
+            stats_out=stats,
+        )
+        self.assertEqual(code, 0)
+        self.assertLessEqual(stats[0]["targeted_retry_budget_seconds"], 475)
+        self.assertLessEqual(stats[0]["retry_budget_seconds"], 950)
+
+    def test_retries_stop_when_the_callers_budget_is_exhausted(self):
+        stats = []
+        code, costs = run_adapter(
+            [FAILED, CLEAN],
+            ("--wall-clock-budget-seconds", "0"),
+            stats_out=stats,
+        )
+        self.assertNotEqual(code, 0)
+        self.assertEqual(costs, ["1000"])
+        self.assertEqual(stats[0]["retry_result"], "no_budget_for_full_board_retry")
+        self.assertEqual(stats[0]["targeted_retry_result"], "no_budget")
 
 
 FANOUT_STUB = """\
@@ -1199,13 +1335,14 @@ class FastModeTest(unittest.TestCase):
         self.assertEqual(routed, "in.kicad_pcb")
         self.assertEqual(calls, [], "no second pass after the failed route")
 
-    def test_a_shipping_route_is_unchanged(self):
+    def test_a_named_shipping_failure_is_retried_without_rerouting_other_nets(self):
         calls = []
         code, costs = run_adapter([FAILED, CLEAN], calls_out=calls)
         self.assertEqual(code, 0)
-        self.assertEqual(len(calls), 2, "the via-cost ladder still runs")
+        self.assertEqual(len(calls), 2, "only the named net gets one retry")
         self.assertEqual(costs, ["1000", "default"])
         self.assertNotIn("--quick", calls[0])
+        self.assertIn("--nets N1", calls[1])
 
 
 if __name__ == "__main__":

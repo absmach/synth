@@ -1363,7 +1363,7 @@ impl Parser {
         if let TokenKind::Ident(name) = self.peek_kind()
             && matches!(
                 name.as_str(),
-                "lcsc_pn" | "mpn" | "tempco" | "temp_range" | "vout_margin"
+                "lcsc_pn" | "mpn" | "tempco" | "temp_range" | "vout_margin" | "covers"
             )
         {
             let key = name.clone();

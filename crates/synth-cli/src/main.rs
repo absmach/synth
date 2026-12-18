@@ -9373,6 +9373,11 @@ fn synth_drc_on_routed(
         info!("{note}");
     }
     violations.extend(relief.violations);
+    // A switching node drawn as a copper area is only visible in the board file.
+    violations.extend(synth_drc::power_layout::check_switch_nodes(board, &routed));
+    violations.extend(synth_drc::power_layout::check_pairs_near_inductors(
+        board, &routed,
+    ));
     violations
 }
 

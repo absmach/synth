@@ -10,8 +10,13 @@ sidecar puts a part's courtyard outside it. A declared outline is authoritative:
 Synth reports the part instead of silently growing the board or sliding the
 part inward.
 
-A mounting hole is the one exception: only its drill has to stay inside the
-outline, so the hole may sit on the edge.
+Two kinds of part may reach past a declared rectangle:
+
+- A mounting hole: only its drill has to stay inside, so the hole may sit on
+  the edge.
+- A connector, on the side its plug enters from. It may stand out as far as
+  [`E-SYNTH-DRC-024`](E-SYNTH-DRC-024.md) allows, as long as its pads keep the
+  copper edge clearance. Its other three sides stay inside.
 
 ## Minimal reproduction
 
