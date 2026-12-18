@@ -18,7 +18,9 @@
 //!   are known.
 //! - A switching regulator's output is behind its inductor (or, in a boost, its
 //!   diode): the rails one inductor or diode away from its pins.
-//! - A part on two rails draws its whole current from each: a worst case.
+//! - A part on two rails may draw its whole current from either, so each rail
+//!   carries all of it: a worst case. A rail that feeds both carries it once,
+//!   by the way that asks the most of that rail.
 //! - A part whose `max_current_ma` is a rating, not a draw (a connector, a
 //!   protection part, a zener), draws nothing; nor does a rail's own supply.
 //!
@@ -168,6 +170,7 @@ pub fn power_tree(board: &Board) -> PowerTree {
     orient(series, &sources, &volts, &mut feeds);
 
     let mut found = BTreeMap::new();
+    let mut parts = BTreeMap::new();
     for net in &board.nets {
         if rail(net.id) {
             carried(
@@ -176,6 +179,7 @@ pub fn power_tree(board: &Board) -> PowerTree {
                 &loads,
                 &feeds,
                 &mut found,
+                &mut parts,
                 &mut BTreeSet::new(),
             );
         }
@@ -479,37 +483,60 @@ fn depths(
     depth
 }
 
+/// What each part draws through `net`, by reference. Records the rail's total
+/// in `found` and the parts behind it in `parts`.
 fn carried(
     board: &Board,
     net: NetId,
     loads: &BTreeMap<NetId, Vec<(String, f64)>>,
     feeds: &BTreeMap<NetId, Vec<Feed>>,
     found: &mut BTreeMap<NetId, RailCurrent>,
+    parts: &mut BTreeMap<NetId, BTreeMap<String, f64>>,
     on_the_way: &mut BTreeSet<NetId>,
-) -> f64 {
-    if let Some(known) = found.get(&net) {
-        return known.ma;
+) -> BTreeMap<String, f64> {
+    if let Some(known) = parts.get(&net) {
+        return known.clone();
     }
     // A loop of parts passes nothing more round it.
     if !on_the_way.insert(net) {
-        return 0.0;
+        return BTreeMap::new();
     }
-    let mut draws: Vec<(String, f64)> = loads.get(&net).cloned().unwrap_or_default();
+    // Each part's largest draw and the way it takes. A part reached by several
+    // ways still has one maximum, so the ways compete rather than add up.
+    let mut largest: BTreeMap<String, (f64, String)> = loads
+        .get(&net)
+        .into_iter()
+        .flatten()
+        .map(|(who, ma)| (who.clone(), (*ma, who.clone())))
+        .collect();
     for feed in feeds.get(&net).into_iter().flatten() {
-        let onward = carried(board, feed.to, loads, feeds, found, on_the_way) * feed.ratio;
-        if onward > 0.0 {
-            let part = board
-                .component(feed.part)
-                .map_or("?", |component| component.refdes.as_str());
-            let rail = board.net(feed.to).map_or("?", |net| net.name.as_str());
-            draws.push((format!("{part} for {rail}"), onward));
+        let onward = carried(board, feed.to, loads, feeds, found, parts, on_the_way);
+        let part = board
+            .component(feed.part)
+            .map_or("?", |component| component.refdes.as_str());
+        let rail = board.net(feed.to).map_or("?", |net| net.name.as_str());
+        for (who, ma) in onward {
+            let ma = ma * feed.ratio;
+            if largest.get(&who).is_none_or(|(most, _)| ma > *most) {
+                largest.insert(who, (ma, format!("{part} for {rail}")));
+            }
         }
     }
     on_the_way.remove(&net);
+    let mut by_way: BTreeMap<String, f64> = BTreeMap::new();
+    for (ma, way) in largest.values() {
+        *by_way.entry(way.clone()).or_default() += ma;
+    }
+    let mut draws: Vec<(String, f64)> = by_way.into_iter().collect();
     draws.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     let ma = draws.iter().map(|(_, ma)| ma).sum();
     found.insert(net, RailCurrent { ma, draws });
-    ma
+    let through: BTreeMap<String, f64> = largest
+        .into_iter()
+        .map(|(who, (ma, _))| (who, ma))
+        .collect();
+    parts.insert(net, through.clone());
+    through
 }
 
 /// True when `part` is a protection device — a TVS/ESD diode, a varistor, a
@@ -714,6 +741,33 @@ mod tests {
 
         let output = carried(&board, "+5V").expect("fallback preserves output rail");
         assert!((output.ma - 150.0).abs() < 1e-6, "{output:?}");
+    }
+
+    /// The microcontroller has one 150 mA maximum. Its analogue supply comes
+    /// off the same rail through a ferrite, so the rail must not carry it twice.
+    #[test]
+    fn a_part_on_two_rails_is_counted_once_where_they_meet() {
+        let board = board(
+            r#"board "analogue" { layers 2
+                component J1: connector "micro_usb_b"
+                component U1: regulator "ams1117_3v3"
+                component FB1: inductor "ferrite_bead_0603"
+                component U2: mcu "stm32f103c8"
+                component U3: mcu "stm32g030f6p6"
+                power "+3V3" 3.3v
+                power "+3V3A" 3.3v
+                net "VBUS" { J1.vbus U1.vin }
+                net "+3V3" { U1.vout U2.vdd FB1.p1 }
+                net "+3V3A" { FB1.p2 U2.vdda U3.vdd }
+                net "GND" { J1.gnd U1.gnd U2.vss U2.vssa U3.vss }
+            }"#,
+        );
+        let analogue = carried(&board, "+3V3A").expect("+3V3A");
+        assert_eq!(analogue.described(), "U2 150 mA, U3 100 mA");
+        let shared = carried(&board, "+3V3").expect("+3V3");
+        assert_eq!(shared.described(), "U2 150 mA, FB1 for +3V3A 100 mA");
+        let input = carried(&board, "VBUS").expect("VBUS");
+        assert!((input.ma - 250.0).abs() < 1e-6, "{input:?}");
     }
 
     #[test]
