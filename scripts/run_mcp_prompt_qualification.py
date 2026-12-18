@@ -194,6 +194,29 @@ def main() -> int:
             f"{generated_ir_run.stderr[-4000:]}"
         )
     generated_ir = json.loads(generated_ir_run.stdout)
+    validation_run = subprocess.run(
+        [str(args.synth), "validate", str(generated_path), "--format", "json", "--jobs", "2"],
+        capture_output=True,
+        text=True,
+        timeout=180,
+        check=False,
+    )
+    if validation_run.returncode not in (0, 1):
+        raise SystemExit(
+            f"independent validation failed to run ({validation_run.returncode}): "
+            f"{validation_run.stderr[-4000:]}"
+        )
+    compiler_validation = json.loads(validation_run.stdout)
+    compiler_diagnostics = compiler_validation.get("diagnostics", [])
+    error_count = sum(item.get("severity") == "error" for item in compiler_diagnostics)
+    if validation_run.returncode != 0 or error_count:
+        raise SystemExit(
+            "independent validation found errors: "
+            + json.dumps(
+                [item for item in compiler_diagnostics if item.get("severity") == "error"],
+                indent=2,
+            )[:8000]
+        )
     input_topology = topology_signature(ir)
     generated_topology = topology_signature(generated_ir)
     if generated_topology != input_topology:
@@ -238,6 +261,15 @@ def main() -> int:
         "mcp_tool": "synth_synthesize",
         "dry_run": True,
         "validation": synthesis["validation"],
+        "independent_validation": {
+            "command": "synth validate <generated-source> --format json --jobs 2",
+            "exit_code": validation_run.returncode,
+            "valid": error_count == 0,
+            "errors": error_count,
+            "warnings": sum(item.get("severity") == "warning" for item in compiler_diagnostics),
+            "info": sum(item.get("severity") == "info" for item in compiler_diagnostics),
+            "diagnostics": compiler_diagnostics,
+        },
         "scope": "MCP generation and structural compile only; no routing, DRC, fab, or hardware claim",
     }
     (args.out / "evidence.json").write_text(json.dumps(evidence, indent=2, sort_keys=True) + "\n")
