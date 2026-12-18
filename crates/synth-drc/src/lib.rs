@@ -71,7 +71,6 @@ pub mod kicad_cli;
 pub mod pcb_read;
 pub mod plane_split;
 pub mod power_layout;
-mod profile;
 mod rules;
 mod signal_integrity;
 pub mod thermal_relief;
@@ -97,16 +96,16 @@ use synth_ir::{Board, NetId};
 use synth_pcb::Routing;
 use synth_place::Placement;
 
-pub use profile::{
-    ClearanceRow, Coating, ManufacturerProfile, ProfileError, VoltageClearanceRules,
-    ipc_2221b_table,
-};
 pub use rules::{
     DRC_STAGE, DrcCounts, NativeDrcOutcome, check_soldermask_sliver, replay, run_kicad_cli_drc,
 };
 /// Re-exported so a DRC caller can resolve and hand in a board's physical
 /// stack without depending on `synth-geometry` directly.
 pub use synth_geometry::StackupProfile;
+pub use synth_geometry::profile::{
+    ClearanceRow, Coating, ManufacturerProfile, ProfileError, VoltageClearanceRules,
+    ipc_2221b_table,
+};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SuggestedOverride {

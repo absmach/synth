@@ -10,8 +10,8 @@
 //! All rule values are in millimetres at the TOML boundary;
 //! the IR converts to nanometers on load.
 
+use crate::mm_to_nm;
 use serde::{Deserialize, Serialize};
-use synth_geometry::mm_to_nm;
 use thiserror::Error;
 
 /// A complete manufacturer DRC profile. Slice 1A carried the

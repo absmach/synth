@@ -18,7 +18,7 @@ use synth_place::Placement;
 
 use crate::Violation;
 use crate::kicad_cli;
-use crate::profile::ManufacturerProfile;
+use synth_geometry::profile::ManufacturerProfile;
 
 pub const DRC_STAGE: &str = "kicad_drc";
 
@@ -733,10 +733,11 @@ pub fn check_min_drill_to_copper(
 ///
 /// The pair is judged per board side, as KiCad judges it: a part on the
 /// bottom and a part on the top may share a courtyard footprint without
-/// interfering — the board itself is between them. A part whose leads go
-/// through the board (or one whose footprint cannot be read) occupies both
-/// faces, so it still collides with a part on the other side, as the
-/// two-sided placer treats it.
+/// interfering — the board itself is between them. Where a part's leads come
+/// through, its pins are what a part on the other face can meet: the other
+/// part's courtyard must clear every drilled pad, not the body, so a clamp may
+/// sit under a USB socket between its pins. A part whose footprint cannot be
+/// read occupies both faces whole.
 #[must_use]
 #[allow(clippy::too_many_lines)]
 pub fn check_courtyard_overlap(board: &synth_ir::Board, placement: &Placement) -> Vec<Violation> {
@@ -780,10 +781,29 @@ pub fn check_courtyard_overlap(board: &synth_ir::Board, placement: &Placement) -
             let Some(rect_j) = courtyard_rect(comp_j, cp_j) else {
                 continue;
             };
-            if rect_i.intersects(&rect_j) {
+            let overlap = if cp_i.layer == cp_j.layer {
+                rect_i.intersects(&rect_j)
+            } else {
+                let meets = |part, cp, other: &Rect| {
+                    synth_place::drilled_pad_rects(part, cp).map_or_else(
+                        || rect_i.intersects(&rect_j),
+                        |pads| pads.iter().any(|pad| pad.intersects(other)),
+                    )
+                };
+                (drilled[i] && meets(part_i, cp_i, &rect_j))
+                    || (drilled[j] && meets(part_j, cp_j, &rect_i))
+            };
+            if overlap {
                 violations.push(Violation {
                     code: "E-SYNTH-DRC-008".to_string(),
-                    message: format!("components {ref_i} and {ref_j} courtyards overlap"),
+                    message: if cp_i.layer == cp_j.layer {
+                        format!("components {ref_i} and {ref_j} courtyards overlap")
+                    } else {
+                        format!(
+                            "components {ref_i} and {ref_j} are on opposite sides and one's pins come \
+                             through in the other's courtyard"
+                        )
+                    },
                     witness: vec![cp_i.center, cp_j.center],
                     nets: Vec::new(),
                     components: vec![ref_i.clone(), ref_j.clone()],
@@ -1580,6 +1600,77 @@ mod tests {
     #[test]
     fn a_connector_facing_inward_is_left_to_the_orientation_rule() {
         assert!(usb_c_at_bottom_edge(1.71, Rotation::OneEighty).is_empty());
+    }
+
+    /// A part on the back may sit under a header's body, but not where a pin
+    /// comes through.
+    #[test]
+    fn a_part_behind_a_header_must_clear_its_pins_and_not_its_body() {
+        use synth_geometry::{Layer, Point, Rotation};
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let registry = synth_registry::load_dir(&root.join("registry/parts")).expect("registry");
+        let source = "board \"b\" {\n  layers 2\n  requires double_sided_assembly\n  \
+                      component J1: connector \"header_1x2\"\n  \
+                      component R1: resistor \"r_generic_0603\"\n}\n";
+        let parsed = synth_parser::parse(source, "b.synth");
+        let board = synth_ir::lower(&parsed.ast.expect("ast"), &registry, "b.synth")
+            .board
+            .expect("board");
+        let id = |refdes: &str| {
+            board
+                .components
+                .iter()
+                .find(|c| c.refdes == refdes)
+                .expect("placed part")
+                .id
+        };
+        let place = |refdes, center, layer| synth_place::ComponentPlacement {
+            id: id(refdes),
+            center,
+            rotation: Rotation::Zero,
+            layer,
+        };
+        let header = place("J1", Point::new(0, 0), Layer::Top);
+        let part = board
+            .component(header.id)
+            .and_then(|c| c.part.as_ref())
+            .expect("header part");
+        let pins =
+            synth_place::drilled_pad_rects(part, &header).expect("the header's pads are readable");
+        assert_eq!(pins.len(), 2);
+        let clashes = |center, layer| {
+            let placement = Placement {
+                board_outline: Rect::new(
+                    Point::new(-20_000_000, -20_000_000),
+                    Point::new(20_000_000, 20_000_000),
+                ),
+                components: vec![header, place("R1", center, layer)],
+            };
+            !check_courtyard_overlap(&board, &placement).is_empty()
+        };
+        let pin = pins[0];
+        let on_pin = Point::new(
+            i64::midpoint(pin.min.x_nm, pin.max.x_nm),
+            i64::midpoint(pin.min.y_nm, pin.max.y_nm),
+        );
+        assert!(clashes(on_pin, Layer::Bottom), "R1 on a pin");
+        // Beside the pins, its courtyard still under the header's own.
+        let body = courtyard_rect(board.component(header.id).expect("J1"), &header).expect("body");
+        let half = courtyard_rect(
+            board.component(id("R1")).expect("R1"),
+            &place("R1", Point::new(0, 0), Layer::Bottom),
+        )
+        .expect("R1 courtyard")
+        .max
+        .x_nm;
+        let right = pins.iter().map(|pad| pad.max.x_nm).max().expect("a pin");
+        let beside = Point::new(right + half + 10_000, on_pin.y_nm);
+        assert!(
+            beside.x_nm - half < body.max.x_nm,
+            "the test must overlap the body"
+        );
+        assert!(!clashes(beside, Layer::Bottom), "R1 beside the pins");
+        assert!(clashes(beside, Layer::Top), "the same spot on the top");
     }
 
     /// Two 0603 resistors turned a quarter, side by side with their courtyards

@@ -47,6 +47,10 @@ tiers.
 > [!NOTE]
 > An SMD connector is not drilled through, so it does not block the other side. A
 > through-hole connector or pin header does.
+>
+> A position you pin yourself is judged more finely: a part on the other side only has
+> to clear the drilled pads, not the whole body, so a clamp may sit under a USB socket
+> between its pins. `E-SYNTH-DRC-008` uses the same rule.
 
 A `placement_hint` still applies: `edge` and `region` fix a part's position, and `near`
 puts a part next to its anchor. A connector with a hard `edge` hint slides along its edge

@@ -60,6 +60,7 @@
     clippy::similar_names,
 )]
 
+pub mod profile;
 pub mod sim_oracles;
 pub mod stackup;
 
