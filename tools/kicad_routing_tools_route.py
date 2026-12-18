@@ -53,7 +53,10 @@ KEEP_LAYER_VIA_COST = 1000
 # the engine's under-pad fanout's to make.
 LASER_DRILL_MAX_MM = 0.15
 DEFAULT_WALL_CLOCK_BUDGET_SECONDS = 120
-ROUTER_BUDGET_RESERVE_SECONDS = 10
+POSTPROCESS_RESERVE_MIN_SECONDS = 30
+POSTPROCESS_RESERVE_PERCENT = 5
+TARGETED_RETRY_BUDGET_SHARE = 0.5
+FALLBACK_BUDGET_SHARE_WITH_PERIMETER = 0.5
 
 
 
@@ -715,10 +718,12 @@ def _select_nets(command: list[str], source: Path, output: Path,
     return selected
 
 
-def _retry_budget_seconds(deadline: float) -> int:
-    """Give recovery the caller's remaining budget, reserving shutdown time."""
-    remaining = int(deadline - time.monotonic()) - ROUTER_BUDGET_RESERVE_SECONDS
-    return max(0, remaining)
+def _retry_budget_seconds(
+    deadline: float, reserve_seconds: int, share: float = 1.0
+) -> int:
+    """Bound recovery and leave startup/validation time before the caller's kill."""
+    remaining = max(0, int(deadline - time.monotonic()) - reserve_seconds)
+    return max(0, int(remaining * share))
 
 
 def _default_retry_command(
@@ -782,8 +787,8 @@ def main() -> int:
     parser.add_argument(
         "--wall-clock-budget-seconds",
         type=int,
-        default=DEFAULT_WALL_CLOCK_BUDGET_SECONDS + ROUTER_BUDGET_RESERVE_SECONDS,
-        help="total route-stage budget supplied by Synth; retries use only its remaining time",
+        default=DEFAULT_WALL_CLOCK_BUDGET_SECONDS,
+        help="total route-stage budget supplied by Synth; retries leave finalization time and share the remainder",
     )
     parser.add_argument(
         "--no-write-fill", action="store_true", help="Do not write filled zone polygons"
@@ -861,6 +866,11 @@ def main() -> int:
         "board, so a real BGA keeps its keep-out",
     )
     args = parser.parse_args()
+    postprocess_reserve_seconds = max(
+        POSTPROCESS_RESERVE_MIN_SECONDS,
+        (max(0, args.wall_clock_budget_seconds) * POSTPROCESS_RESERVE_PERCENT + 99)
+        // 100,
+    )
     route_deadline = time.monotonic() + max(0, args.wall_clock_budget_seconds)
 
     route = args.repo / "py_router" / "route.py"
@@ -1026,7 +1036,11 @@ def main() -> int:
                     "retrying KiCadRoutingTools for unresolved nets:",
                     ", ".join(retry_nets), flush=True,
                 )
-                retry_budget = _retry_budget_seconds(route_deadline)
+                retry_budget = _retry_budget_seconds(
+                    route_deadline,
+                    postprocess_reserve_seconds,
+                    TARGETED_RETRY_BUDGET_SHARE,
+                )
                 targeted_retry_budget = retry_budget
                 try:
                     targeted = (
@@ -1069,7 +1083,14 @@ def main() -> int:
             # as a fallback. It handles count-only summaries and non-zero
             # exits with otherwise clean summaries, and preserves the first
             # partial board/report unless a fresh full route passes.
-            fallback_budget = _retry_budget_seconds(route_deadline)
+            fallback_share = (
+                FALLBACK_BUDGET_SHARE_WITH_PERIMETER
+                if args.perimeter_component and retry_nets
+                else 1.0
+            )
+            fallback_budget = _retry_budget_seconds(
+                route_deadline, postprocess_reserve_seconds, fallback_share
+            )
             fallback_board = args.output_board.with_name(
                 args.output_board.stem + ".default-retry" + args.output_board.suffix
             )
@@ -1164,7 +1185,9 @@ def main() -> int:
                 retry_stats = stats.with_name(stats.stem + ".perimeter-retry" + stats.suffix)
                 retry_board.unlink(missing_ok=True)
                 retry_stats.unlink(missing_ok=True)
-                retry_budget = _retry_budget_seconds(route_deadline)
+                retry_budget = _retry_budget_seconds(
+                    route_deadline, postprocess_reserve_seconds
+                )
                 targeted = None
                 if retry_budget > 0:
                     retry_command = _default_retry_command(

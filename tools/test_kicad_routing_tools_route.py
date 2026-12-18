@@ -566,7 +566,7 @@ class RetryTest(unittest.TestCase):
         self.assertEqual(stats[0]["retry_scope"], "unresolved_nets")
         self.assertEqual(stats[0]["retried_nets"], ["net_3"])
         self.assertGreater(stats[0]["retry_budget_seconds"], 0)
-        self.assertLessEqual(stats[0]["retry_budget_seconds"], 120)
+        self.assertLessEqual(stats[0]["retry_budget_seconds"], 50)
 
     def test_targeted_retry_is_bounded_to_one_attempt(self):
         calls = []
@@ -663,6 +663,21 @@ class RetryTest(unittest.TestCase):
         self.assertIn("--nets *", calls[2])
         self.assertEqual(stats[0]["retry_scope"], "full_board_default_fallback")
         self.assertEqual(stats[0]["targeted_retry_result"], "failed_with_exit_0")
+        self.assertGreater(stats[0]["targeted_retry_budget_seconds"], 0)
+        self.assertLessEqual(stats[0]["targeted_retry_budget_seconds"], 50)
+        self.assertGreater(stats[0]["retry_budget_seconds"], 0)
+        self.assertLessEqual(stats[0]["retry_budget_seconds"], 90)
+
+    def test_retry_shares_scale_with_a_large_caller_budget(self):
+        stats = []
+        code, _ = run_adapter(
+            [FAILED, FAILED, CLEAN],
+            ("--wall-clock-budget-seconds", "1000"),
+            stats_out=stats,
+        )
+        self.assertEqual(code, 0)
+        self.assertLessEqual(stats[0]["targeted_retry_budget_seconds"], 475)
+        self.assertLessEqual(stats[0]["retry_budget_seconds"], 950)
 
     def test_retries_stop_when_the_callers_budget_is_exhausted(self):
         stats = []
