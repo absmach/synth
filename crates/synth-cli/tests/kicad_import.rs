@@ -80,6 +80,31 @@ fn the_cli_and_the_mcp_tool_agree_when_a_schematic_is_given() {
     }
     let source = std::fs::read_to_string(cli_out.join("grouped.synth")).unwrap();
     assert!(source.contains("group \"POWER\""), "{source}");
+    assert!(
+        source.contains("outline 30mm x 20mm"),
+        "the imported board outline must survive in the Synth source: {source}"
+    );
+    assert!(
+        source.contains("no_connect R1.p2"),
+        "the schematic's intentional no-connect must survive in the Synth source: {source}"
+    );
+    let placement = std::fs::read_to_string(cli_out.join("grouped.placement.layout.toml"))
+        .expect("the import writes a placement sidecar");
+    assert_eq!(placement.matches("[[outline]]").count(), 4, "{placement}");
+    assert!(placement.contains("x = 30.0"), "{placement}");
+    assert!(placement.contains("y = 20.0"), "{placement}");
+
+    let mcp_source = std::fs::read_to_string(mcp_out.join("grouped.synth")).unwrap();
+    assert_eq!(
+        source, mcp_source,
+        "CLI and MCP must preserve the same design facts"
+    );
+    let mcp_placement =
+        std::fs::read_to_string(mcp_out.join("grouped.placement.layout.toml")).unwrap();
+    assert_eq!(
+        placement, mcp_placement,
+        "CLI and MCP placement sidecars differ"
+    );
 
     let _ = std::fs::remove_dir_all(&cli_out);
     let _ = std::fs::remove_dir_all(&mcp_out);
