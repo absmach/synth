@@ -977,6 +977,16 @@ def drop_permissive_rule_areas(board) -> list[str]:
     return dropped
 
 
+def lock_copper(board) -> None:
+    """Lock every track and via, so the DSN carries them as fixed wiring.
+
+    The router then routes only what the board has open, and its SES holds
+    only the new wires. The input board is left as it is: it is the merge base.
+    """
+    for track in all_tracks(board):
+        track.SetLocked(True)
+
+
 def strip_copper(board) -> None:
     """Take every track and via off the board but the poured nets' vias.
 
@@ -1677,6 +1687,12 @@ def main() -> int:
         "own net that is as wide as the via may hold one",
     )
     parser.add_argument(
+        "--open-only",
+        action="store_true",
+        help="route only the connections the board has open: its tracks and vias go to "
+        "the router as fixed wiring and stay in the result",
+    )
+    parser.add_argument(
         "--no-import",
         action="store_true",
         help="stop after routing and SES export",
@@ -1728,7 +1744,10 @@ def main() -> int:
         # objects from `GetTracks()` instead; this works with KiCad 9/10
         # and avoids the `SwigPyObject.thisown` failure.
         export_board = pcbnew.LoadBoard(args.input_board)
-        strip_copper(export_board)
+        if args.open_only:
+            lock_copper(export_board)
+        else:
+            strip_copper(export_board)
         ground_net_codes = {zone.GetNetCode() for zone in export_board.Zones()}
         for name in keep_out_netless_pad_clearances(export_board):
             print(f"{name} keeps its own clearance: sent to the router as a keepout", flush=True)
@@ -1982,7 +2001,8 @@ def main() -> int:
             here = os.path.dirname(__file__)
             merger = os.path.join(here, "import_freerouting_ses_text.py")
             subprocess.run(
-                [sys.executable, merger, args.input_board, ses_path, output],
+                [sys.executable, merger, args.input_board, ses_path, output]
+                + (["--keep-existing"] if args.open_only else []),
                 check=True,
             )
             postprocess = [

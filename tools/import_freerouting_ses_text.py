@@ -210,6 +210,11 @@ def main() -> int:
     parser.add_argument("input_board")
     parser.add_argument("input_ses")
     parser.add_argument("output_board")
+    parser.add_argument(
+        "--keep-existing",
+        action="store_true",
+        help="keep the board's own tracks and vias and add the SES records to them",
+    )
     args = parser.parse_args()
 
     board = Path(args.input_board).read_text()
@@ -220,7 +225,7 @@ def main() -> int:
     rebuilt = []
     cursor = 0
     for start, end, block in spans:
-        if block_name(block) in {"segment", "via"}:
+        if block_name(block) in {"segment", "via"} and not args.keep_existing:
             rebuilt.append(board[cursor:start])
             cursor = end
     rebuilt.append(board[cursor:])
