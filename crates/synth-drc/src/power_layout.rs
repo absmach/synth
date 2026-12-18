@@ -165,16 +165,16 @@ pub fn check_switch_nodes(board: &Board, pcb: &PcbBoard) -> Vec<Violation> {
             .filter_map(|rail| tree.currents.get(rail))
             .map(|current| current.ma)
             .fold(0.0, f64::max);
-        if let Some(widest) = tracks.iter().map(|track| track.width_nm).max()
+        if let Some(narrowest) = tracks.iter().map(|track| track.width_nm).min()
             && !poured
             && output_ma > 0.0
         {
             #[allow(clippy::cast_possible_truncation)] // mA to uA, far below i64::MAX
             let needed = crate::current_width_nm(board, (output_ma * 1000.0).round() as i64);
-            if widest < needed {
+            if narrowest < needed {
                 faults.push(format!(
-                    "is at most {:.2} mm wide where {:.2} A needs about {:.2} mm",
-                    nm_to_mm(widest),
+                    "narrows to {:.2} mm where {:.2} A needs about {:.2} mm",
+                    nm_to_mm(narrowest),
                     output_ma / 1000.0,
                     nm_to_mm(needed),
                 ));
@@ -648,6 +648,16 @@ mod tests {
     fn a_short_wide_switching_node_on_one_side_is_clean() {
         let found = routed(r#"(segment (start 0 0) (end 2 0) (width 2) (layer "F.Cu") (net 1))"#);
         assert!(found.is_empty(), "{found:?}");
+    }
+
+    #[test]
+    fn a_narrow_segment_is_reported_even_when_another_segment_is_wide() {
+        let found = routed(
+            r#"(segment (start 0 0) (end 1 0) (width 2) (layer "F.Cu") (net 1))
+               (segment (start 1 0) (end 2 0) (width 0.01) (layer "F.Cu") (net 1))"#,
+        );
+        assert_eq!(codes(&found), [("W-SYNTH-DRC-036", "U1")], "{found:?}");
+        assert!(found[0].message.contains("narrows to 0.01 mm"), "{found:?}");
     }
 
     /// The supply with a pair declared, and a board file with its inductor at
