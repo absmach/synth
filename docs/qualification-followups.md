@@ -98,20 +98,19 @@ It does not by itself identify the installed CPU or prove the module's pin map,
 memory topology, power sequencing, or firmware. Pairing it with an exact,
 documented module and its authorized interface data is still required before
 it can serve as the processor-mainboard fixture. Its checked-in routed PCB is
-reference material, not Synth-generated route evidence. It is not yet a usable
-C7 qualification fixture: the baseline import at
+reference material, not Synth-generated route evidence. The baseline import at
 `d0815646d5ddabe2c7932c00112a651fc31e3fc3` reported 1,003 warnings and no
 errors, including 675 unimported no-connect markers, 288 DNP parts treated as
 populated, an unclosed board outline, and loss of the 8-layer stackup and
-conditional length/skew rules. The current PR preserves a footprint's DNP
-state in Synth source; an MCP import/export regression confirms it remains
-marked DNP in the schematic and is omitted from the BOM. It now also imports
-and re-exports an 8-layer stackup without dropping its copper and dielectric
-entries. The unresolved no-connect markers, outline and scoped channel rules
-could still change the design graph or invalidate its constraints. Do not route
-or qualify the imported project until those remaining semantics are preserved
-or a reviewed, rights-cleared reduced fixture is prepared from the source
-schematic.
+conditional length/skew rules. The current importer preserves no-connects,
+stores exact non-rectangular outlines in the placement sidecar, keeps DNP state
+in Synth source, and imports/re-exports the 8-layer copper/dielectric stackup.
+The DNP/stackup behavior have import/export regressions; no-connect and outline
+preservation are now covered by the CLI+MCP integration test. Scoped length/skew
+rules remain KiCad-only and are reported as unmapped. The Antmicro project has
+not been re-imported against this branch, so it is not yet a qualified fixture.
+Do not route or qualify it until its imported graph and channel constraints have
+been independently reviewed.
 
 [MinnowBoard Turbot B, dual-core F400_R302](https://github.com/MinnowBoard-org/design-files/tree/master/minnowboard-turbot-dual-core/pcb-F400_R302_Turbot-B)
 is a second candidate with a distinct Intel platform. The board-specific
@@ -150,6 +149,46 @@ author a Tier-2 profile and that the manifest keeps it partial/unverified; it
 does not prove external-source acquisition or a real Intel profile. The live
 Intel gap query and the CM4 MCP run above still leave that cross-vendor
 qualification open.
+
+### Intel processor mainboard source trial
+
+The public [M8SBC-486 project](https://github.com/maniekx86/M8SBC-486) is a
+documented Intel 486 mainboard with a PGA-168 CPU socket, a Spartan II FPGA
+chipset, SRAM/ROM, and two external 16-bit ISA slots. Its PCB source directory
+declares GPL-3.0. At source commit
+`9e0c9d987628b49decad9bfa9c32ed7bf34aecee`, the KiCad board SHA-256 is
+`302e4bd6ce02d252c96f1f4a24d9e07da486488afc202f3fa7347bd743974d75` and the
+top-level schematic SHA-256 is
+`af157b6255b6cce71cebfecad03ed0020eca05dbe2ff4b9372243a38ae1d556d`. The
+source was fetched shallowly for a local trial and is not redistributed in this
+Apache-2.0 repository.
+
+The current importer produced a 4-layer Synth source with 127 components,
+335 PCB nets (204 connected nets and 131 explicit no-connects), and 974
+connections. The schematic does not provide MPN/LCSC properties for these
+symbols, so all 127 parts were written as generated, unverified Tier-2 parts.
+Independent `synth validate` reported zero errors but hundreds of warnings,
+including unverified part identities and incomplete power evidence; that is a
+structural import result, not a release pass. A regression prevents a TQFP-144
+footprint alone from mapping the board's XC2S100 Spartan II to an unrelated
+iCE40 registry part. Exact identity must include the board's actual footprint,
+and an obsolete part's substitute must preserve that footprint too. When a
+schematic supplies exact MPN/LCSC metadata, the importer now uses it before a
+generic board value; conflicting board/schematic metadata stays unverified
+with a warning.
+
+The real stdio MCP `synth_synthesize` workflow accepted a motherboard-class
+prompt naming the Intel CPU, FPGA chipset, memory/ROM, ISA slots, and documented
+support circuitry. It regenerated a valid Synth source with matching topology:
+127 components, 204 connected nets, 974 connections, and 131 no-connects. The
+qualification runner now records an independent `synth validate` report as
+well as the MCP summary; this run had zero errors, 310 warnings, and one info
+diagnostic. The input spec was derived from the imported source IR, so this
+verifies vendor-neutral source ingestion, MCP structured synthesis, and graph
+preservation, not natural-language interpretation. It did not regenerate PCB
+placement/copper, route, run KiCad ERC/DRC, produce fabrication outputs, or
+establish reviewed pin maps or hardware operation. This Intel trial is useful
+cross-vendor evidence, but it does not satisfy the mainboard release gate.
 
 AMD's public [AM5 platform overview](https://www.amd.com/en/products/processors/chipsets/am5.html)
 and [Ryzen 7000 platform introduction](https://www.amd.com/en/partner/articles/amd-ryzen-7000-series-desktop-processors.html)
@@ -226,10 +265,13 @@ substitute for regenerating copper from the Synth inputs.
   expansion interfaces before asking the planner to instantiate them. Do not
   invent pins, mappings, clearances, or power requirements to make a prompt
   compile.
-- Exercise the same profile acquisition and capability-search path with a
-  sourced non-AMD processor profile (the Intel MinnowBoard candidate above is
-  still incomplete). Keep any undocumented pinout, topology, routing or power
-  requirement as a named evidence gap rather than claiming motherboard support.
+- Exercise the profile acquisition and capability-search path with a sourced
+  non-AMD processor profile. The Intel M8SBC trial has an actual processor
+  mainboard and prompt, but its 127 generated parts remain unverified and its
+  structured spec came from the imported reference graph. The Intel
+  MinnowBoard candidate also remains incomplete. Keep undocumented pinout,
+  topology, routing, or power requirements as named evidence gaps rather than
+  claiming motherboard support.
 - Reproduce route, KiCad ERC/DRC, netlist comparison, BOM, schematic, and
   fabrication outputs from those inputs; bind every report to one source
   revision. Keep external SI/PI analysis and physical bring-up marked

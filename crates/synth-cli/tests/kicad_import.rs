@@ -111,12 +111,227 @@ fn the_cli_and_the_mcp_tool_agree_when_a_schematic_is_given() {
 }
 
 #[test]
+fn an_unknown_value_does_not_inherit_registry_pins_from_a_shared_footprint() {
+    let root = repo();
+    let original = std::fs::read_to_string(root.join("fixtures/kicad-import/grouped.kicad_pcb"))
+        .expect("the grouped fixture exists");
+    let input_dir = scratch("foreign_value_input");
+    std::fs::create_dir_all(&input_dir).unwrap();
+    let stem = format!("foreign_value_{}", std::process::id());
+    let input = input_dir.join(format!("{stem}.kicad_pcb"));
+    std::fs::write(&input, original.replace("r_generic_0603", "XC2S100TQ144")).unwrap();
+    let out = scratch("foreign_value_import");
+    let user_registry = scratch("foreign_value_registry");
+
+    let output = registry_isolation::synth()
+        .args(["import", "kicad"])
+        .arg(&input)
+        .arg("--out")
+        .arg(&out)
+        .arg("--registry")
+        .arg(root.join("registry/parts"))
+        .arg("--user-registry")
+        .arg(&user_registry)
+        .arg("--json")
+        .output()
+        .expect("the CLI runs");
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("the CLI prints JSON");
+    let parts = report["parts"].as_array().expect("parts are an array");
+    assert_eq!(parts.len(), 2, "{report}");
+    assert!(
+        parts.iter().all(|part| part["matched_by"] == "generated"),
+        "a shared resistor footprint cannot establish that XC2S100TQ144 is a resistor: {report}"
+    );
+    assert!(
+        parts.iter().all(|part| part["part"] != "r_generic_0603"),
+        "unknown identity must not inherit the registry's pin mapping: {report}"
+    );
+    let source = std::fs::read_to_string(out.join(format!("{stem}.synth")))
+        .expect("the import wrote Synth source");
+    assert!(source.contains("value \"XC2S100TQ144\""), "{source}");
+    assert!(
+        user_registry.exists(),
+        "generated parts stay in the requested registry"
+    );
+
+    let _ = std::fs::remove_dir_all(&input_dir);
+    let _ = std::fs::remove_dir_all(&out);
+    let _ = std::fs::remove_dir_all(&user_registry);
+}
+
+#[test]
+fn an_obsolete_substitute_with_a_different_package_does_not_move_imported_pads() {
+    let root = repo();
+    let original = std::fs::read_to_string(
+        root.join("qualification/class-a/i2c-sensor-node/kicad/i2c_sensor_node.kicad_pcb"),
+    )
+    .expect("the BME680 KiCad fixture exists");
+    let current = "Package_LGA:Bosch_LGA-8_3x3mm_P0.8mm_ClockwisePinNumbering";
+    let obsolete = "Package_LGA:Bosch_LGA-8_2.5x2.5mm_P0.65mm_ClockwisePinNumbering";
+    assert_eq!(original.matches(current).count(), 1);
+
+    let input_dir = scratch("obsolete_package_input");
+    std::fs::create_dir_all(&input_dir).unwrap();
+    let input = input_dir.join("obsolete_package.kicad_pcb");
+    std::fs::write(&input, original.replace(current, obsolete)).unwrap();
+    let out = scratch("obsolete_package_import");
+    let user_registry = scratch("obsolete_package_registry");
+    let output = registry_isolation::synth()
+        .args(["import", "kicad"])
+        .arg(&input)
+        .arg("--out")
+        .arg(&out)
+        .arg("--registry")
+        .arg(root.join("registry/parts"))
+        .arg("--user-registry")
+        .arg(&user_registry)
+        .arg("--json")
+        .output()
+        .expect("the CLI runs");
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("the CLI prints JSON");
+    let sensor = report["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|part| part["refdes"] == "U3")
+        .expect("the BME680 is imported");
+    assert_eq!(sensor["matched_by"], "lcsc");
+    assert_eq!(sensor["part"], "bme680_env");
+    assert_eq!(sensor["footprint"], obsolete);
+
+    let _ = std::fs::remove_dir_all(&input_dir);
+    let _ = std::fs::remove_dir_all(&out);
+    let _ = std::fs::remove_dir_all(&user_registry);
+}
+
+#[test]
+fn ambiguous_cm4_connector_pin_maps_are_left_unverified() {
+    let root = repo();
+    let board = root.join("qualification/class-d/cm4-carrier/kicad/cm4_carrier.kicad_pcb");
+    let out = scratch("cm4_ambiguous_identity_import");
+    let user_registry = scratch("cm4_ambiguous_identity_registry");
+    let output = registry_isolation::synth()
+        .args(["import", "kicad"])
+        .arg(&board)
+        .arg("--out")
+        .arg(&out)
+        .arg("--registry")
+        .arg(root.join("registry/parts"))
+        .arg("--user-registry")
+        .arg(&user_registry)
+        .arg("--json")
+        .output()
+        .expect("the CLI runs");
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("the CLI prints JSON");
+    for refdes in ["J_CM4A", "J_CM4B"] {
+        let part = report["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|part| part["refdes"] == refdes)
+            .unwrap_or_else(|| panic!("{refdes} is imported: {report}"));
+        assert_eq!(
+            part["matched_by"], "generated",
+            "ambiguous connector pin semantics must remain unverified: {part}"
+        );
+    }
+
+    let _ = std::fs::remove_dir_all(&out);
+    let _ = std::fs::remove_dir_all(&user_registry);
+}
+
+#[test]
+fn schematic_identity_matches_a_registry_part_when_board_value_is_generic() {
+    let root = repo();
+    let input_dir = scratch("schematic_identity_input");
+    std::fs::create_dir_all(&input_dir).unwrap();
+    let board = std::fs::read_to_string(root.join("fixtures/kicad-import/grouped.kicad_pcb"))
+        .expect("the grouped fixture exists");
+    let schematic = std::fs::read_to_string(root.join("fixtures/kicad-import/grouped.kicad_sch"))
+        .expect("the grouped schematic exists");
+    let board_value = "property \"Value\" \"r_generic_0603\"";
+    assert_eq!(board.matches(board_value).count(), 2);
+    std::fs::write(
+        input_dir.join("grouped.kicad_pcb"),
+        board.replacen(board_value, "property \"Value\" \"10\"", 1),
+    )
+    .unwrap();
+    let schematic = schematic
+        .replace("\"RC0603FR-071KL\"", "\"CRCW060310R0JNEAHP\"")
+        .replace("\"C843814\"", "\"C844519\"")
+        .replace("\"1k\"", "\"10\"");
+    std::fs::write(input_dir.join("grouped.kicad_sch"), schematic).unwrap();
+    std::fs::copy(
+        root.join("fixtures/kicad-import/grouped_power.kicad_sch"),
+        input_dir.join("grouped_power.kicad_sch"),
+    )
+    .unwrap();
+
+    let out = scratch("schematic_identity_import");
+    let user_registry = scratch("schematic_identity_registry");
+    let output = registry_isolation::synth()
+        .args(["import", "kicad"])
+        .arg(input_dir.join("grouped.kicad_pcb"))
+        .arg("--sch")
+        .arg(input_dir.join("grouped.kicad_sch"))
+        .arg("--out")
+        .arg(&out)
+        .arg("--registry")
+        .arg(root.join("registry/parts"))
+        .arg("--user-registry")
+        .arg(&user_registry)
+        .arg("--json")
+        .output()
+        .expect("the CLI runs");
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("the CLI prints JSON");
+    let r1 = report["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|part| part["refdes"] == "R1")
+        .expect("R1 is imported");
+    assert_eq!(r1["part"], "r_pulse_10r_0603");
+    assert_eq!(r1["matched_by"], "lcsc");
+    assert_eq!(r1["value"], "10");
+
+    let _ = std::fs::remove_dir_all(&input_dir);
+    let _ = std::fs::remove_dir_all(&out);
+    let _ = std::fs::remove_dir_all(&user_registry);
+}
+
+#[test]
 fn the_cli_and_the_mcp_tool_report_the_same_import() {
     let root = repo();
     let board = root.join("fixtures/kicad-import/led.kicad_pcb");
     let registry = root.join("registry/parts");
     let cli_out = scratch("import_cli");
     let mcp_out = scratch("import_mcp");
+    let cli_user_registry = scratch("import_cli_user_registry");
+    let mcp_user_registry = scratch("import_mcp_user_registry");
 
     let output = registry_isolation::synth()
         .args(["import", "kicad"])
@@ -125,6 +340,8 @@ fn the_cli_and_the_mcp_tool_report_the_same_import() {
         .arg(&cli_out)
         .arg("--registry")
         .arg(&registry)
+        .arg("--user-registry")
+        .arg(&cli_user_registry)
         .arg("--json")
         .output()
         .expect("the CLI runs");
@@ -142,6 +359,7 @@ fn the_cli_and_the_mcp_tool_report_the_same_import() {
             "board_path": board.to_str().unwrap(),
             "out_dir": mcp_out.to_str().unwrap(),
             "registry_path": registry.to_str().unwrap(),
+            "user_registry": mcp_user_registry.to_str().unwrap(),
         }),
         None,
     )
@@ -167,6 +385,7 @@ fn the_cli_and_the_mcp_tool_report_the_same_import() {
     assert_eq!(
         written,
         [
+            "imported_resistor_smd_r_0805_2012metric.synth.toml",
             "led.copper.toml",
             "led.import-report.json",
             "led.placement.layout.toml",
@@ -189,6 +408,8 @@ fn the_cli_and_the_mcp_tool_report_the_same_import() {
 
     let _ = std::fs::remove_dir_all(&cli_out);
     let _ = std::fs::remove_dir_all(&mcp_out);
+    let _ = std::fs::remove_dir_all(&cli_user_registry);
+    let _ = std::fs::remove_dir_all(&mcp_user_registry);
 }
 
 /// BUG-023. A stock KiCad net class carries KiCad's default via, 0.889 mm

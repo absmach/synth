@@ -54,7 +54,8 @@ pub struct ImportedPart {
     pub value: String,
     pub footprint: String,
     /// How the registry match was made: `lcsc`, `mpn`, `footprint_value`,
-    /// `footprint`, or `generated` for a part the import had to make.
+    /// `value_mpn`, or `generated` when the board did not identify an exact
+    /// registry part.
     pub matched_by: String,
 }
 
@@ -262,12 +263,20 @@ pub fn import_kicad_project(
     })?;
 
     let generated_dir = generated_dir(request);
-    let mut matched = match_parts(&board, request.registry, &generated_dir, &mut report)?;
-    if let Some(schematic_path) = request.schematic {
-        let drawing = schematic::read(schematic_path, &mut report);
+    let drawing = request
+        .schematic
+        .map(|schematic_path| schematic::read(schematic_path, &mut report));
+    let mut matched = match_parts(
+        &board,
+        request.registry,
+        &generated_dir,
+        drawing.as_ref(),
+        &mut report,
+    )?;
+    if let (Some(schematic_path), Some(drawing)) = (request.schematic, drawing.as_ref()) {
         report.schematic = Some(schematic_path.display().to_string());
         report.sheets.clone_from(&drawing.sheets);
-        reconcile(&mut matched, &drawing, &mut report);
+        reconcile(&mut matched, drawing, &mut report);
     } else {
         report.no_groups_reason =
             Some("no .kicad_sch was given, so the source has no sheet groups".to_string());
@@ -430,6 +439,7 @@ fn match_parts<'a>(
     board: &'a PcbBoard,
     registry: &'a synth_registry::Registry,
     generated_dir: &Path,
+    drawing: Option<&schematic::Schematic>,
     report: &mut ImportReport,
 ) -> Result<MatchedBoard<'a>, ProjectImportError> {
     let mut matched = MatchedBoard {
@@ -475,7 +485,8 @@ fn match_parts<'a>(
             continue;
         }
         // Decided once per footprint id, on its first instance, like the copy.
-        let match_result = find_part(footprint, registry).filter(|(_, how)| {
+        let symbol = drawing.and_then(|drawing| drawing.symbols.get(&refdes));
+        let match_result = find_part(footprint, registry, symbol).filter(|(_, how)| {
             !(matches!(*how, "footprint" | "footprint_value")
                 && *copy_differs
                     .entry(footprint.lib_id.clone())
@@ -1137,13 +1148,16 @@ fn toml_string(text: &str) -> String {
     out
 }
 
-/// Match a footprint to a registry part by LCSC, MPN, part id plus footprint,
-/// then footprint alone.
+/// Match a footprint to a registry part by PCB/schematic LCSC, MPN, or exact
+/// part id plus footprint. Package shape alone is not part identity; an
+/// unknown component with a known footprint stays unverified rather than
+/// inheriting unrelated pin semantics.
 fn find_part<'a>(
     footprint: &Footprint,
     registry: &'a synth_registry::Registry,
+    symbol: Option<&schematic::Symbol>,
 ) -> Option<(&'a synth_registry::Part, &'static str)> {
-    let (part, how) = find_part_any(footprint, registry)?;
+    let (part, how) = find_part_any(footprint, registry, symbol)?;
     Some((live(registry, part, footprint), how))
 }
 
@@ -1171,6 +1185,10 @@ fn live<'a>(
     for id in &part.substitutes {
         if let Some(candidate) = registry.lookup(id.as_str())
             && candidate.lifecycle != synth_registry::Lifecycle::Obsolete
+            && candidate
+                .kicad_footprint
+                .as_deref()
+                .is_some_and(|f| f.eq_ignore_ascii_case(&footprint.lib_id))
             && pads
                 .iter()
                 .all(|pad| candidate.pins.iter().any(|pin| pin.number.0 == *pad))
@@ -1184,27 +1202,60 @@ fn live<'a>(
 fn find_part_any<'a>(
     footprint: &Footprint,
     registry: &'a synth_registry::Registry,
+    symbol: Option<&schematic::Symbol>,
 ) -> Option<(&'a synth_registry::Part, &'static str)> {
-    if let Some(code) = property_any(footprint, &["LCSC", "LCSC Part", "LCSC Part #"])
+    let board_lcsc = property_any(footprint, &["LCSC", "LCSC Part", "LCSC Part #"]);
+    let schematic_lcsc = symbol
+        .and_then(|symbol| symbol.lcsc.as_deref())
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    let board_mpn = property_any(footprint, &["MPN", "Manufacturer Part Number"]);
+    let schematic_mpn = symbol
+        .and_then(|symbol| symbol.mpn.as_deref())
+        .map(str::trim)
+        .filter(|value| !value.is_empty());
+    if board_lcsc
+        .as_deref()
+        .zip(schematic_lcsc)
+        .is_some_and(|(board, schematic)| !board.eq_ignore_ascii_case(schematic))
+        || board_mpn
+            .as_deref()
+            .zip(schematic_mpn)
+            .is_some_and(|(board, schematic)| !board.eq_ignore_ascii_case(schematic))
+    {
+        return None;
+    }
+    let lcsc = board_lcsc.as_deref().or(schematic_lcsc);
+    let mpn = board_mpn.as_deref().or(schematic_mpn);
+
+    if let Some(code) = lcsc
         && let Some(part) = find_by(
             registry,
             |p| {
                 p.lcsc_pn
                     .as_deref()
-                    .is_some_and(|v| v.eq_ignore_ascii_case(&code))
+                    .is_some_and(|v| v.eq_ignore_ascii_case(code))
             },
             footprint,
         )
     {
+        if mpn.is_some_and(|mpn| {
+            !part
+                .mpn
+                .as_deref()
+                .is_some_and(|candidate| candidate.eq_ignore_ascii_case(mpn))
+        }) {
+            return None;
+        }
         return Some((part, "lcsc"));
     }
-    if let Some(mpn) = property_any(footprint, &["MPN", "Manufacturer Part Number"])
+    if let Some(mpn) = mpn
         && let Some(part) = find_by(
             registry,
             |p| {
                 p.mpn
                     .as_deref()
-                    .is_some_and(|v| v.eq_ignore_ascii_case(&mpn))
+                    .is_some_and(|v| v.eq_ignore_ascii_case(mpn))
             },
             footprint,
         )
@@ -1222,51 +1273,68 @@ fn find_part_any<'a>(
     {
         return Some((part, "footprint_value"));
     }
-    let candidates: Vec<&synth_registry::Part> = registry
-        .iter()
-        .filter(|(_, p)| {
-            p.kicad_footprint
-                .as_deref()
-                .is_some_and(|f| f.eq_ignore_ascii_case(&footprint.lib_id))
-        })
-        .map(|(_, p)| p)
-        .collect();
-    if candidates.len() == 1 {
-        return Some((candidates[0], "footprint"));
+    let value = symbol
+        .and_then(|symbol| symbol.value.as_deref())
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| footprint.value.trim());
+    if let Some(part) = registry.lookup(value.trim())
+        && part
+            .kicad_footprint
+            .as_deref()
+            .is_some_and(|f| f.eq_ignore_ascii_case(&footprint.lib_id))
+    {
+        return Some((part, "footprint_value"));
+    }
+    if !value.is_empty()
+        && let Some(part) = find_by(
+            registry,
+            |p| {
+                p.mpn
+                    .as_deref()
+                    .is_some_and(|mpn| mpn.eq_ignore_ascii_case(value))
+            },
+            footprint,
+        )
+    {
+        return Some((part, "value_mpn"));
     }
     None
 }
 
-/// The best candidate for a match, preferring the part whose KiCad footprint
-/// is the one on the board.
+/// Match an identity only when its KiCad footprint is the one on the board.
 ///
 /// One chip is often in the registry twice, once per package (`w25q128_flash`
-/// and `w25q128_flash_208mil` share an LCSC number). Picking the first by id
-/// imports the board's 208-mil flash as the narrower package, and the export
-/// then moves every pad out from under the copper that was routed to it. The
-/// board says which package it has; that part wins.
+/// and `w25q128_flash_208mil` share an LCSC number). Matching by identity when
+/// the package differs imports a board's 208-mil flash as the narrower
+/// package and moves its pads away from the copper. When there is no exact
+/// identity/package pair, the importer generates an unverified part.
 fn find_by<'a>(
     registry: &'a synth_registry::Registry,
     predicate: impl Fn(&synth_registry::Part) -> bool,
     footprint: &Footprint,
 ) -> Option<&'a synth_registry::Part> {
-    let mut candidates: Vec<&synth_registry::Part> = registry
+    let candidates: Vec<&synth_registry::Part> = registry
         .iter()
         .filter(|(_, part)| predicate(part))
         .map(|(_, part)| part)
+        .filter(|part| {
+            part.kicad_footprint
+                .as_deref()
+                .is_some_and(|f| f.eq_ignore_ascii_case(&footprint.lib_id))
+        })
         .collect();
-    candidates.sort_by(|a, b| {
-        let a_matches = a
-            .kicad_footprint
-            .as_deref()
-            .is_some_and(|f| f.eq_ignore_ascii_case(&footprint.lib_id));
-        let b_matches = b
-            .kicad_footprint
-            .as_deref()
-            .is_some_and(|f| f.eq_ignore_ascii_case(&footprint.lib_id));
-        (!a_matches, a.id.as_str()).cmp(&(!b_matches, b.id.as_str()))
-    });
-    candidates.first().copied()
+    let first = *candidates.first()?;
+    if candidates
+        .iter()
+        .any(|candidate| candidate.kind != first.kind || candidate.pins != first.pins)
+    {
+        return None;
+    }
+    candidates
+        .iter()
+        .find(|candidate| candidate.lifecycle != synth_registry::Lifecycle::Obsolete)
+        .copied()
+        .or(Some(first))
 }
 
 fn property_any(footprint: &Footprint, names: &[&str]) -> Option<String> {
@@ -1296,6 +1364,32 @@ fn reconcile(
         let refdes = part.footprint.reference.trim().to_string();
         if let Some(symbol) = drawing.symbols.get(&refdes) {
             part.sheet = Some(symbol.sheet.clone());
+            for (name, board_value, schematic_value) in [
+                (
+                    "MPN",
+                    property_any(part.footprint, &["MPN", "Manufacturer Part Number"]),
+                    symbol.mpn.as_deref().map(str::to_string),
+                ),
+                (
+                    "LCSC",
+                    property_any(part.footprint, &["LCSC", "LCSC Part", "LCSC Part #"]),
+                    symbol.lcsc.as_deref().map(str::to_string),
+                ),
+            ] {
+                if let (Some(board), Some(schematic)) = (board_value, schematic_value)
+                    && !board.eq_ignore_ascii_case(&schematic)
+                {
+                    report.warn_in(
+                        &drawing.file,
+                        "W-SYNTH-KICAD-104",
+                        "schematic",
+                        &refdes,
+                        format!(
+                            "board and schematic {name} values disagree (`{board}` vs `{schematic}`); no registry identity was trusted and the imported part remains unverified"
+                        ),
+                    );
+                }
+            }
             if let Some(mpn) = symbol.mpn.as_deref().filter(|mpn| !mpn.is_empty()) {
                 part.mpn = Some(mpn.to_string());
             }
