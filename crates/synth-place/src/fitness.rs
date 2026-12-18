@@ -184,6 +184,133 @@ pub fn is_support_role(role: MemberRole) -> bool {
     )
 }
 
+/// One capacitor and the pin it is measured against.
+#[derive(Debug, Clone, Copy)]
+struct BoundSupport {
+    anchor: ComponentId,
+    member: ComponentId,
+    anchor_pin: PinId,
+    member_pin: PinId,
+    role: MemberRole,
+}
+
+/// Every placed support capacitor with the anchor it is measured against.
+///
+/// The recogniser reads the schematic only, so when several identical chips
+/// share a rail it hands the rail's capacitors out in declaration order: the
+/// first chip gets the first capacitors, the last may get none. Which capacitor
+/// decouples which of those chips is a fact of the layout. Among such chips
+/// the capacitors are therefore paired again by pad distance, nearest first,
+/// no chip taking more than the most the recogniser gave any one of them.
+fn bound_supports(
+    board: &Board,
+    by_id: &std::collections::HashMap<ComponentId, &crate::ComponentPlacement>,
+    pad_offsets: &crate::PadOffsetLookup,
+) -> Vec<BoundSupport> {
+    let mut bound = Vec::new();
+    // (net, role, part, anchor pin) -> indices into `bound`.
+    let mut groups: std::collections::BTreeMap<(u32, u8, String, u32), Vec<usize>> =
+        std::collections::BTreeMap::new();
+    for cluster in recognize_clusters(board) {
+        if !by_id.contains_key(&cluster.anchor) {
+            continue;
+        }
+        let part = board
+            .component(cluster.anchor)
+            .and_then(|component| component.part.as_ref())
+            .map(|part| part.id.0.clone());
+        for member in &cluster.members {
+            if !is_support_role(member.role) || !by_id.contains_key(&member.component) {
+                continue;
+            }
+            if let Some(part) = &part {
+                groups
+                    .entry((
+                        member.binding.net.0,
+                        member.role as u8,
+                        part.clone(),
+                        member.binding.anchor_pin.0,
+                    ))
+                    .or_default()
+                    .push(bound.len());
+            }
+            bound.push(BoundSupport {
+                anchor: cluster.anchor,
+                member: member.component,
+                anchor_pin: member.binding.anchor_pin,
+                member_pin: member.binding.member_pin,
+                role: member.role,
+            });
+        }
+    }
+
+    let distance = |anchor: ComponentId, one: &BoundSupport| {
+        let anchor_pad = pad_position(
+            by_id[&anchor],
+            pad_offsets.lookup(anchor, one.anchor_pin.0 as usize),
+        );
+        let member_pad = pad_position(
+            by_id[&one.member],
+            pad_offsets.lookup(one.member, one.member_pin.0 as usize),
+        );
+        pad_distance_nm(anchor_pad, member_pad)
+    };
+    for ((net, _, part, pin), members) in groups {
+        // Every placed chip of this part with this pin on this rail, whether
+        // the recogniser gave it a capacitor or not.
+        let Some(rail) = board.nets.iter().find(|one| one.id.0 == net) else {
+            continue;
+        };
+        let mut chips: Vec<ComponentId> = rail
+            .endpoints
+            .iter()
+            .filter(|end| end.pin.0 == pin && by_id.contains_key(&end.component))
+            .filter(|end| {
+                board
+                    .component(end.component)
+                    .and_then(|component| component.part.as_ref())
+                    .is_some_and(|theirs| theirs.id.0 == part)
+            })
+            .map(|end| end.component)
+            .collect();
+        chips.sort_unstable();
+        chips.dedup();
+        if chips.len() < 2 {
+            continue;
+        }
+        let most = chips
+            .iter()
+            .map(|chip| {
+                members
+                    .iter()
+                    .filter(|index| bound[**index].anchor == *chip)
+                    .count()
+            })
+            .max()
+            .unwrap_or(0);
+        let mut choices: Vec<(i64, ComponentId, usize)> = members
+            .iter()
+            .flat_map(|index| {
+                chips
+                    .iter()
+                    .map(|chip| (distance(*chip, &bound[*index]), *chip, *index))
+            })
+            .collect();
+        choices.sort_unstable();
+        let mut taken: std::collections::HashMap<ComponentId, usize> =
+            std::collections::HashMap::new();
+        let mut paired: std::collections::HashSet<usize> = std::collections::HashSet::new();
+        for (_, chip, index) in choices {
+            let count = taken.entry(chip).or_default();
+            if *count < most && paired.insert(index) {
+                *count += 1;
+                bound[index].anchor = chip;
+            }
+        }
+    }
+    bound
+}
+
 /// Pad-to-pad support distance for every bound capacitor.
 ///
 /// Pairs come from the cluster recognizer's `MemberBinding`, so a capacitor is
@@ -200,21 +327,12 @@ fn support_distance(
     let mut missing_pads = 0_usize;
     let mut worst: Option<(f64, f64, f64)> = None;
 
-    for cluster in recognize_clusters(board) {
-        let Some(anchor) = by_id.get(&cluster.anchor) else {
-            continue;
-        };
-        for member in &cluster.members {
-            if !is_support_role(member.role) {
-                continue;
-            }
-            let Some(placed_member) = by_id.get(&member.component) else {
-                continue;
-            };
-            let anchor_offset =
-                pad_offsets.lookup(cluster.anchor, member.binding.anchor_pin.0 as usize);
-            let member_offset =
-                pad_offsets.lookup(member.component, member.binding.member_pin.0 as usize);
+    for one in bound_supports(board, by_id, pad_offsets) {
+        {
+            let anchor = &by_id[&one.anchor];
+            let placed_member = &by_id[&one.member];
+            let anchor_offset = pad_offsets.lookup(one.anchor, one.anchor_pin.0 as usize);
+            let member_offset = pad_offsets.lookup(one.member, one.member_pin.0 as usize);
             if anchor_offset.is_none() || member_offset.is_none() {
                 missing_pads += 1;
             }
@@ -222,11 +340,9 @@ fn support_distance(
             let member_pad = pad_position(placed_member, member_offset);
             let distance_mm = nm_to_mm(pad_distance_nm(anchor_pad, member_pad));
             let limit = support_limit(
-                board
-                    .component(cluster.anchor)
-                    .and_then(|c| c.part.as_ref()),
-                member.binding.anchor_pin,
-                member.role,
+                board.component(one.anchor).and_then(|c| c.part.as_ref()),
+                one.anchor_pin,
+                one.role,
             );
             distances.push(clamp_unit(1.0 - distance_mm / limit));
             raw_distances.push(distance_mm);
@@ -296,38 +412,25 @@ pub fn support_pairs(board: &Board, placement: &crate::Placement) -> Vec<Support
         .collect();
     let pad_offsets = crate::build_pad_offset_lookup(board);
     let mut pairs = Vec::new();
-    for cluster in recognize_clusters(board) {
-        let Some(anchor) = by_id.get(&cluster.anchor) else {
-            continue;
-        };
-        for member in &cluster.members {
-            if !is_support_role(member.role) {
-                continue;
-            }
-            let Some(placed_member) = by_id.get(&member.component) else {
-                continue;
-            };
-            let anchor_pad = pad_position(
-                anchor,
-                pad_offsets.lookup(cluster.anchor, member.binding.anchor_pin.0 as usize),
-            );
-            let member_pad = pad_position(
-                placed_member,
-                pad_offsets.lookup(member.component, member.binding.member_pin.0 as usize),
-            );
-            pairs.push(SupportPair {
-                anchor: cluster.anchor,
-                member: member.component,
-                distance_mm: nm_to_mm(pad_distance_nm(anchor_pad, member_pad)),
-                limit_mm: support_limit(
-                    board
-                        .component(cluster.anchor)
-                        .and_then(|c| c.part.as_ref()),
-                    member.binding.anchor_pin,
-                    member.role,
-                ),
-            });
-        }
+    for one in bound_supports(board, &by_id, &pad_offsets) {
+        let anchor_pad = pad_position(
+            by_id[&one.anchor],
+            pad_offsets.lookup(one.anchor, one.anchor_pin.0 as usize),
+        );
+        let member_pad = pad_position(
+            by_id[&one.member],
+            pad_offsets.lookup(one.member, one.member_pin.0 as usize),
+        );
+        pairs.push(SupportPair {
+            anchor: one.anchor,
+            member: one.member,
+            distance_mm: nm_to_mm(pad_distance_nm(anchor_pad, member_pad)),
+            limit_mm: support_limit(
+                board.component(one.anchor).and_then(|c| c.part.as_ref()),
+                one.anchor_pin,
+                one.role,
+            ),
+        });
     }
     pairs
 }
@@ -742,5 +845,61 @@ mod tests {
             rotate_face(MatingFace::Bottom, Rotation::TwoSeventy),
             MatingFace::Left
         );
+    }
+
+    /// Four identical power switches on one rail, one input capacitor beside
+    /// each. The recogniser hands the capacitors to the first chips in
+    /// declaration order; the measurement must follow the layout.
+    #[test]
+    fn capacitors_on_a_shared_rail_are_measured_against_the_chip_beside_them() {
+        use std::fmt::Write as _;
+        let mut source = String::from("board \"switches\" { layers 2\n power \"+5V\" 5v\n");
+        for n in 1..=4 {
+            let _ = writeln!(
+                source,
+                "component U{n}: regulator \"tps2553_sot23_6\"\n\
+                 component C{n}: capacitor \"c_generic_0603\" value \"100nF\""
+            );
+        }
+        source.push_str(
+            "net \"+5V\" { U1.vin U2.vin U3.vin U4.vin C1.p1 C2.p1 C3.p1 C4.p1 }\n\
+             net \"GND\" { U1.gnd U2.gnd U3.gnd U4.gnd C1.p2 C2.p2 C3.p2 C4.p2 }\n}",
+        );
+        let board = crate::tests::board_from_source(&source, "switches.synth");
+        let at = |refdes: &str| {
+            let n: f64 = refdes[1..].parse().expect("number");
+            let x = if refdes.starts_with('U') { 10.0 } else { 12.5 };
+            Point::new(mm_to_nm(x), mm_to_nm(n * 20.0))
+        };
+        let placement = Placement {
+            board_outline: Rect::new(
+                Point::new(0, 0),
+                Point::new(mm_to_nm(40.0), mm_to_nm(100.0)),
+            ),
+            components: board
+                .components
+                .iter()
+                .map(|part| crate::ComponentPlacement {
+                    id: part.id,
+                    center: at(&part.refdes),
+                    rotation: Rotation::Zero,
+                    layer: Layer::Top,
+                })
+                .collect(),
+        };
+        let pairs = support_pairs(&board, &placement);
+        assert_eq!(pairs.len(), 4, "{pairs:?}");
+        let name = |id| board.component(id).expect("part").refdes.clone();
+        for pair in &pairs {
+            assert_eq!(
+                name(pair.anchor)[1..],
+                name(pair.member)[1..],
+                "{} is measured against {} at {:.1} mm",
+                name(pair.member),
+                name(pair.anchor),
+                pair.distance_mm
+            );
+            assert!(pair.distance_mm < 5.0, "{pair:?}");
+        }
     }
 }
