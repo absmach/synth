@@ -9,6 +9,8 @@ mod registry_isolation;
 
 use std::path::{Path, PathBuf};
 
+use sha2::{Digest, Sha256};
+
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
@@ -17,6 +19,122 @@ fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("synth_cli_{name}_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     dir
+}
+
+#[test]
+fn the_pinned_intel_processor_mainboard_imports_without_verified_parts() {
+    let root = repo();
+    let fixture = root.join("qualification/fixtures/m8sbc-486");
+    let board = fixture.join("source/homebrew_486.kicad_pcb");
+    let schematic = fixture.join("source/homebrew_486.kicad_sch");
+    let manifest = std::fs::read_to_string(fixture.join("SOURCE.SHA256SUMS"))
+        .expect("the pinned fixture has a source hash manifest");
+    let mut hashed = 0;
+    for line in manifest.lines() {
+        let (expected, path) = line.split_once("  ").expect("each source hash has a path");
+        let bytes = std::fs::read(fixture.join(path)).expect("the pinned source file exists");
+        let actual: String = Sha256::digest(bytes)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        assert_eq!(actual, expected, "pinned source changed: {path}");
+        hashed += 1;
+    }
+    assert!(hashed >= 20, "the complete KiCad source set is hashed");
+
+    let out = scratch("m8sbc_import");
+    let user_registry = scratch("m8sbc_registry");
+    let output = registry_isolation::synth()
+        .args(["import", "kicad"])
+        .arg(&board)
+        .arg("--sch")
+        .arg(&schematic)
+        .arg("--out")
+        .arg(&out)
+        .arg("--registry")
+        .arg(root.join("registry/parts"))
+        .arg("--user-registry")
+        .arg(&user_registry)
+        .arg("--json")
+        .output()
+        .expect("the CLI imports the external board");
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("the import report is JSON");
+    assert_eq!(report["layers"], 4, "{report}");
+    assert_eq!(report["nets"], 335, "{report}");
+    let parts = report["parts"].as_array().expect("parts are an array");
+    assert_eq!(parts.len(), 127, "{report}");
+    assert!(
+        parts.iter().all(|part| part["matched_by"] == "generated"),
+        "the upstream source has no MPN/LCSC data, so no part may be claimed as verified: {report}"
+    );
+    for (refdes, value) in [
+        ("U1", "486Socket"),
+        ("U2", "XC2S100TQ144"),
+        ("U22", "ATmega128L-8A"),
+    ] {
+        assert!(
+            parts
+                .iter()
+                .any(|part| part["refdes"] == refdes && part["value"] == value),
+            "the Intel CPU socket, FPGA chipset, and configuration MCU must remain distinct: {report}"
+        );
+    }
+
+    let source_path = out.join("homebrew_486.synth");
+    let source = std::fs::read_to_string(&source_path).expect("the import wrote Synth source");
+    assert!(source.contains("value \"486Socket\""), "{source}");
+    assert!(source.contains("value \"XC2S100TQ144\""), "{source}");
+    assert!(source.contains("value \"ATmega128L-8A\""), "{source}");
+    assert_eq!(
+        std::fs::read_to_string(out.join("homebrew_486.copper.toml"))
+            .expect("the import wrote its copper sidecar")
+            .matches("kind = \"track\"")
+            .count(),
+        10_279,
+        "the sidecar preserves the source board copper, not a Synth route"
+    );
+
+    let validation = registry_isolation::synth()
+        .env("SYNTH_USER_REGISTRY_DIR", &user_registry)
+        .args(["validate"])
+        .arg(&source_path)
+        .args(["--format", "json", "--jobs", "1"])
+        .arg("--registry")
+        .arg(root.join("registry/parts"))
+        .output()
+        .expect("Synth validates the imported board");
+    assert!(
+        validation.status.success(),
+        "stderr: {}\nstdout: {}",
+        String::from_utf8_lossy(&validation.stderr),
+        String::from_utf8_lossy(&validation.stdout)
+    );
+    let validation: serde_json::Value =
+        serde_json::from_slice(&validation.stdout).expect("the validation report is JSON");
+    let diagnostics = validation["diagnostics"]
+        .as_array()
+        .expect("diagnostics are reported");
+    assert!(
+        diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic["severity"] != "error"),
+        "the imported graph must compile, even while it remains unverified: {validation}"
+    );
+    assert!(
+        diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic["severity"] == "warning"),
+        "unverified parts and missing power evidence must remain visible: {validation}"
+    );
+
+    let _ = std::fs::remove_dir_all(&out);
+    let _ = std::fs::remove_dir_all(&user_registry);
 }
 
 fn file_names(value: &serde_json::Value) -> Vec<String> {
