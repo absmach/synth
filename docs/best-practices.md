@@ -93,7 +93,7 @@ filled from the diagnostics index, not from reading the rule's code; confirm bef
 | MF-7 | Test points reachable (back side, one per key net) | OWN | Missing | none | Today a qualification-review convention, not a rule. |
 | MF-8 | Fiducials, panelisation, tooling holes | FAB | Missing | none | |
 | MF-9 | Assembly yield feedback from the assembler into rules | OWN | Missing | none | Long term: each assembly review adds a rule. Needs a partner feed. |
-| MF-10 | Thermal reliefs on power pads for hand and reflow soldering | STD | Partial | [W-SYNTH-DRC-030](diagnostics/W-SYNTH-DRC-030.md) | Info note only: a large exposed or power pad solid to a pour with one paste aperture is noted. No rule requires a relief on a power pad. |
+| MF-10 | Thermal reliefs on power pads for hand and reflow soldering | STD | Partial | [W-SYNTH-DRC-030](diagnostics/W-SYNTH-DRC-030.md) | The exporter gives plated holes four spokes into ground and supply planes; cooling vias, RF parts and declared pours stay solid. Info note: a large exposed or power pad solid to a pour with one paste aperture is noted. No rule checks an edited board for a relief on a power pad. |
 
 ## Adding a row
 
