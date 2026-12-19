@@ -37,6 +37,8 @@ board "ice40_bga_node" {
   netclass "FPGA_IO"  { trace_width 0.15mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow layers "F.Cu" "In2.Cu" "In3.Cu" "B.Cu" }
   netclass "STATIC"   { trace_width 0.2mm  clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow layers "F.Cu" "In2.Cu" "In3.Cu" "B.Cu" }
   netclass "CONFIG"   { trace_width 0.15mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow layers "F.Cu" "In2.Cu" "In3.Cu" "B.Cu" }
+  // The flash bus and the clock have fast edges: each layer change needs a ground via beside it.
+  netclass "FAST_IO"  { trace_width 0.15mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm layers "F.Cu" "In2.Cu" "In3.Cu" "B.Cu" }
 
   // ---- Power entry ---------------------------------------------------------
   group "POWER ENTRY" color "#b91c1c" {
@@ -199,7 +201,7 @@ board "ice40_bga_node" {
     U4.vout C7.p1 C8.p1 U1.vcc U1.vcc_2 U1.vcc_3 U1.vcc_4
     C9.p1 C10.p1 C11.p1 C12.p1 FB1.p1 TP3.p1
   }
-  net "FPGA_CLK" class "FPGA_IO" { X1.out U1.iot_197_gbin1 }
+  net "FPGA_CLK" class "FAST_IO" { X1.out U1.iot_197_gbin1 }
   net "VCCPLL" class "PWR_PLL" { FB1.p2 U1.vccpll0 U1.vccpll1 C20.p1 C21.p1 C22.p1 }
 
   net "GND" class "GND" {
@@ -230,10 +232,10 @@ board "ice40_bga_node" {
   // ---- Configuration -------------------------------------------------------
   net "CRESET_B" class "CONFIG" { U1.creset R5.p1 TP4.p1 J2.p5 }
   net "CDONE" class "CONFIG" { U1.cdone R4.p2 TP5.p1 Q2.g }
-  net "CFG_SS_B" class "CONFIG" { U1.iob_108_ss U2.cs R20.p2 J2.p1 }
-  net "CFG_SCK" class "CONFIG" { U1.iob_107_sck U2.clk J2.p2 }
-  net "CFG_SDO" class "CONFIG" { U1.iob_105_sdo U2.io0 J2.p4 }
-  net "CFG_SDI" class "CONFIG" { U1.iob_106_sdi U2.io1 J2.p3 }
+  net "CFG_SS_B" class "FAST_IO" { U1.iob_108_ss U2.cs R20.p2 J2.p1 }
+  net "CFG_SCK" class "FAST_IO" { U1.iob_107_sck U2.clk J2.p2 }
+  net "CFG_SDO" class "FAST_IO" { U1.iob_105_sdo U2.io0 J2.p4 }
+  net "CFG_SDI" class "FAST_IO" { U1.iob_106_sdi U2.io1 J2.p3 }
   net "FLASH_WPHOLD" class "STATIC" { U2.io2 U2.io3 R19.p2 }
 
   // ---- LEDs ----------------------------------------------------------------

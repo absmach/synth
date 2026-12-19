@@ -142,3 +142,11 @@
   (layer "In4.Cu")
   (condition "A.NetClass == 'CONFIG'")
   (constraint disallow track))
+(rule "netclass FAST_IO stays off In1.Cu"
+  (layer "In1.Cu")
+  (condition "A.NetClass == 'FAST_IO'")
+  (constraint disallow track))
+(rule "netclass FAST_IO stays off In4.Cu"
+  (layer "In4.Cu")
+  (condition "A.NetClass == 'FAST_IO'")
+  (constraint disallow track))
