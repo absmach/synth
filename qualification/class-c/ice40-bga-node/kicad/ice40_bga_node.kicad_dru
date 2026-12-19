@@ -8,5 +8,145 @@
   (constraint hole_clearance (min 0.2mm)))
 (rule "filled and capped via in pad U1"
   (constraint annular_width (min 0.075mm))
-  (constraint via_diameter (min 0.35mm))
+  (constraint via_diameter (min 0.3mm))
+  (constraint hole_size (min 0.15mm))
   (condition "A.Type == 'Via' && A.Diameter <= 0.35mm && A.insideCourtyard('U1')"))
+(rule "filled and capped via in pad C9"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.3mm))
+  (constraint hole_size (min 0.15mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.35mm && A.insideCourtyard('C9')"))
+(rule "filled and capped via in pad C10"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.3mm))
+  (constraint hole_size (min 0.15mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.35mm && A.insideCourtyard('C10')"))
+(rule "filled and capped via in pad C11"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.3mm))
+  (constraint hole_size (min 0.15mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.35mm && A.insideCourtyard('C11')"))
+(rule "filled and capped via in pad C12"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.3mm))
+  (constraint hole_size (min 0.15mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.35mm && A.insideCourtyard('C12')"))
+(rule "filled and capped via in pad C13"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.3mm))
+  (constraint hole_size (min 0.15mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.35mm && A.insideCourtyard('C13')"))
+(rule "filled and capped via in pad C14"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.3mm))
+  (constraint hole_size (min 0.15mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.35mm && A.insideCourtyard('C14')"))
+(rule "filled and capped via in pad C15"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.3mm))
+  (constraint hole_size (min 0.15mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.35mm && A.insideCourtyard('C15')"))
+(rule "filled and capped via in pad C16"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.3mm))
+  (constraint hole_size (min 0.15mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.35mm && A.insideCourtyard('C16')"))
+(rule "filled and capped via in pad C17"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.3mm))
+  (constraint hole_size (min 0.15mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.35mm && A.insideCourtyard('C17')"))
+(rule "filled and capped via in pad C18"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.3mm))
+  (constraint hole_size (min 0.15mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.35mm && A.insideCourtyard('C18')"))
+(rule "filled and capped via in pad C19"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.3mm))
+  (constraint hole_size (min 0.15mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.35mm && A.insideCourtyard('C19')"))
+(rule "filled and capped via in pad C20"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.3mm))
+  (constraint hole_size (min 0.15mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.35mm && A.insideCourtyard('C20')"))
+(rule "filled and capped via in pad C21"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.3mm))
+  (constraint hole_size (min 0.15mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.35mm && A.insideCourtyard('C21')"))
+(rule "filled and capped via in pad R4"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.3mm))
+  (constraint hole_size (min 0.15mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.35mm && A.insideCourtyard('R4')"))
+(rule "filled and capped via in pad R5"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.3mm))
+  (constraint hole_size (min 0.15mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.35mm && A.insideCourtyard('R5')"))
+(rule "netclass PWR_5V stays off In1.Cu"
+  (layer "In1.Cu")
+  (condition "A.NetClass == 'PWR_5V'")
+  (constraint disallow track))
+(rule "netclass PWR_5V stays off In4.Cu"
+  (layer "In4.Cu")
+  (condition "A.NetClass == 'PWR_5V'")
+  (constraint disallow track))
+(rule "netclass PWR_3V3 stays off In1.Cu"
+  (layer "In1.Cu")
+  (condition "A.NetClass == 'PWR_3V3'")
+  (constraint disallow track))
+(rule "netclass PWR_3V3 stays off In4.Cu"
+  (layer "In4.Cu")
+  (condition "A.NetClass == 'PWR_3V3'")
+  (constraint disallow track))
+(rule "netclass PWR_CORE stays off In1.Cu"
+  (layer "In1.Cu")
+  (condition "A.NetClass == 'PWR_CORE'")
+  (constraint disallow track))
+(rule "netclass PWR_CORE stays off In4.Cu"
+  (layer "In4.Cu")
+  (condition "A.NetClass == 'PWR_CORE'")
+  (constraint disallow track))
+(rule "netclass PWR_PLL stays off In1.Cu"
+  (layer "In1.Cu")
+  (condition "A.NetClass == 'PWR_PLL'")
+  (constraint disallow track))
+(rule "netclass PWR_PLL stays off In4.Cu"
+  (layer "In4.Cu")
+  (condition "A.NetClass == 'PWR_PLL'")
+  (constraint disallow track))
+(rule "netclass FPGA_IO stays off In1.Cu"
+  (layer "In1.Cu")
+  (condition "A.NetClass == 'FPGA_IO'")
+  (constraint disallow track))
+(rule "netclass FPGA_IO stays off In4.Cu"
+  (layer "In4.Cu")
+  (condition "A.NetClass == 'FPGA_IO'")
+  (constraint disallow track))
+(rule "netclass STATIC stays off In1.Cu"
+  (layer "In1.Cu")
+  (condition "A.NetClass == 'STATIC'")
+  (constraint disallow track))
+(rule "netclass STATIC stays off In4.Cu"
+  (layer "In4.Cu")
+  (condition "A.NetClass == 'STATIC'")
+  (constraint disallow track))
+(rule "netclass CONFIG stays off In1.Cu"
+  (layer "In1.Cu")
+  (condition "A.NetClass == 'CONFIG'")
+  (constraint disallow track))
+(rule "netclass CONFIG stays off In4.Cu"
+  (layer "In4.Cu")
+  (condition "A.NetClass == 'CONFIG'")
+  (constraint disallow track))
+(rule "netclass FAST_IO stays off In1.Cu"
+  (layer "In1.Cu")
+  (condition "A.NetClass == 'FAST_IO'")
+  (constraint disallow track))
+(rule "netclass FAST_IO stays off In4.Cu"
+  (layer "In4.Cu")
+  (condition "A.NetClass == 'FAST_IO'")
+  (constraint disallow track))

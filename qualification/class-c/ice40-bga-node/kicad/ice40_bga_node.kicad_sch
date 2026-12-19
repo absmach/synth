@@ -11799,7 +11799,7 @@
 		)
 		(property
 			"Value"
-			"0603-RED"
+			"KT-0603R"
 			(at 671.29 458.47 90)
 			(effects
 				(font
@@ -11832,7 +11832,7 @@
 		)
 		(property
 			"MPN"
-			"0603-RED"
+			"KT-0603R"
 			(at 666.75 457.2 0)
 			(effects
 				(font
@@ -11947,7 +11947,7 @@
 		)
 		(property
 			"Value"
-			"0603-RED"
+			"KT-0603R"
 			(at 730.98 458.47 90)
 			(effects
 				(font
@@ -11980,7 +11980,7 @@
 		)
 		(property
 			"MPN"
-			"0603-RED"
+			"KT-0603R"
 			(at 726.44 457.2 0)
 			(effects
 				(font
@@ -17854,7 +17854,7 @@
 		(stroke
 			(width 0)
 			(type default)
-			(color 67 191 75 1)
+			(color 191 108 67 1)
 		)
 		(uuid "9404ba1a-ac23-5c51-91e3-6748ed7d4d0a")
 	)
@@ -17865,7 +17865,7 @@
 		(effects
 			(font
 				(size 1.15 1.15)
-				(color 67 191 75 1)
+				(color 191 108 67 1)
 			)
 			(justify left)
 		)
@@ -17879,7 +17879,7 @@
 		(stroke
 			(width 0)
 			(type default)
-			(color 67 191 75 1)
+			(color 191 108 67 1)
 		)
 		(uuid "fe385d6a-b882-5d43-a9be-f4bb0a5db5f8")
 	)
@@ -17890,7 +17890,7 @@
 		(effects
 			(font
 				(size 1.15 1.15)
-				(color 67 191 75 1)
+				(color 191 108 67 1)
 			)
 			(justify right)
 		)
@@ -18152,7 +18152,7 @@
 		(stroke
 			(width 0)
 			(type default)
-			(color 67 135 191 1)
+			(color 191 108 67 1)
 		)
 		(uuid "48adc2f1-b6a6-5ece-8488-d07ee6dd553f")
 	)
@@ -18163,7 +18163,7 @@
 		(effects
 			(font
 				(size 1.15 1.15)
-				(color 67 135 191 1)
+				(color 191 108 67 1)
 			)
 			(justify right)
 		)
@@ -18177,7 +18177,7 @@
 		(stroke
 			(width 0)
 			(type default)
-			(color 67 135 191 1)
+			(color 191 108 67 1)
 		)
 		(uuid "e3d7755c-9b17-5cd8-a934-7847d4b5cb9b")
 	)
@@ -18188,7 +18188,7 @@
 		(effects
 			(font
 				(size 1.15 1.15)
-				(color 67 135 191 1)
+				(color 191 108 67 1)
 			)
 			(justify right)
 		)
@@ -18202,7 +18202,7 @@
 		(stroke
 			(width 0)
 			(type default)
-			(color 67 135 191 1)
+			(color 191 108 67 1)
 		)
 		(uuid "46cf8abe-7a34-5758-b79b-00a6026f5047")
 	)
@@ -18213,7 +18213,7 @@
 		(effects
 			(font
 				(size 1.15 1.15)
-				(color 67 135 191 1)
+				(color 191 108 67 1)
 			)
 			(justify right)
 		)
@@ -18227,7 +18227,7 @@
 		(stroke
 			(width 0)
 			(type default)
-			(color 67 135 191 1)
+			(color 191 108 67 1)
 		)
 		(uuid "d9ea3e0c-e015-55ee-a591-0493f7bae862")
 	)
@@ -18238,7 +18238,7 @@
 		(effects
 			(font
 				(size 1.15 1.15)
-				(color 67 135 191 1)
+				(color 191 108 67 1)
 			)
 			(justify right)
 		)
@@ -18252,7 +18252,7 @@
 		(stroke
 			(width 0)
 			(type default)
-			(color 67 135 191 1)
+			(color 191 108 67 1)
 		)
 		(uuid "42b65ef7-b402-5175-b891-e081aca558eb")
 	)
@@ -18263,7 +18263,7 @@
 		(effects
 			(font
 				(size 1.15 1.15)
-				(color 67 135 191 1)
+				(color 191 108 67 1)
 			)
 			(justify right)
 		)
@@ -18277,7 +18277,7 @@
 		(stroke
 			(width 0)
 			(type default)
-			(color 67 135 191 1)
+			(color 191 108 67 1)
 		)
 		(uuid "bc6b3604-76a6-5296-a046-cff2b62ea9ac")
 	)
@@ -18288,7 +18288,7 @@
 		(effects
 			(font
 				(size 1.15 1.15)
-				(color 67 135 191 1)
+				(color 191 108 67 1)
 			)
 			(justify right)
 		)
@@ -18302,7 +18302,7 @@
 		(stroke
 			(width 0)
 			(type default)
-			(color 67 135 191 1)
+			(color 191 108 67 1)
 		)
 		(uuid "48b0b82d-3d89-5ea3-a3b4-ed04f75f27ec")
 	)
@@ -18313,7 +18313,7 @@
 		(effects
 			(font
 				(size 1.15 1.15)
-				(color 67 135 191 1)
+				(color 191 108 67 1)
 			)
 			(justify right)
 		)
@@ -18327,7 +18327,7 @@
 		(stroke
 			(width 0)
 			(type default)
-			(color 67 135 191 1)
+			(color 191 108 67 1)
 		)
 		(uuid "0d895efe-1d46-5121-b452-5010503edf46")
 	)
@@ -18338,7 +18338,7 @@
 		(effects
 			(font
 				(size 1.15 1.15)
-				(color 67 135 191 1)
+				(color 191 108 67 1)
 			)
 			(justify right)
 		)
@@ -19158,7 +19158,7 @@
 		(stroke
 			(width 0)
 			(type default)
-			(color 67 135 191 1)
+			(color 191 108 67 1)
 		)
 		(uuid "98776e1a-6d15-5bd7-955c-32b75e2c66b7")
 	)
@@ -19170,7 +19170,7 @@
 		(stroke
 			(width 0)
 			(type default)
-			(color 67 135 191 1)
+			(color 191 108 67 1)
 		)
 		(uuid "dc37e4ce-b80d-5269-b8bf-e26153e1d950")
 	)
@@ -19181,7 +19181,7 @@
 		(effects
 			(font
 				(size 1.15 1.15)
-				(color 67 135 191 1)
+				(color 191 108 67 1)
 			)
 			(justify left)
 		)
@@ -19195,7 +19195,7 @@
 		(stroke
 			(width 0)
 			(type default)
-			(color 67 135 191 1)
+			(color 191 108 67 1)
 		)
 		(uuid "a6393710-a63b-5d1c-8427-afa55d463794")
 	)
@@ -19206,7 +19206,7 @@
 		(effects
 			(font
 				(size 1.15 1.15)
-				(color 67 135 191 1)
+				(color 191 108 67 1)
 			)
 			(justify right)
 		)
@@ -19220,7 +19220,7 @@
 		(stroke
 			(width 0)
 			(type default)
-			(color 67 135 191 1)
+			(color 191 108 67 1)
 		)
 		(uuid "354d1c66-ad1c-5d60-9c9e-91712538e016")
 	)
@@ -19231,7 +19231,7 @@
 		(effects
 			(font
 				(size 1.15 1.15)
-				(color 67 135 191 1)
+				(color 191 108 67 1)
 			)
 			(justify right)
 		)
@@ -19245,7 +19245,7 @@
 		(stroke
 			(width 0)
 			(type default)
-			(color 67 135 191 1)
+			(color 191 108 67 1)
 		)
 		(uuid "4875a8a5-32b0-54fd-bac5-3c4c03be414c")
 	)
@@ -19256,7 +19256,7 @@
 		(effects
 			(font
 				(size 1.15 1.15)
-				(color 67 135 191 1)
+				(color 191 108 67 1)
 			)
 			(justify right)
 		)
@@ -19270,7 +19270,7 @@
 		(stroke
 			(width 0)
 			(type default)
-			(color 67 135 191 1)
+			(color 191 108 67 1)
 		)
 		(uuid "15a30b46-d49a-54dd-9108-0fd4c0b23c68")
 	)
@@ -19281,7 +19281,7 @@
 		(effects
 			(font
 				(size 1.15 1.15)
-				(color 67 135 191 1)
+				(color 191 108 67 1)
 			)
 			(justify right)
 		)
@@ -20076,127 +20076,6 @@
 		(at 220.98 416.56)
 		(uuid "e61c4ef4-be8f-54cd-9a57-49ea8fe4052d")
 	)
-	(wire
-		(pts
-			(xy 372.11 414.02)
-			(xy 372.11 411.48)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "3c3dc30c-2441-5cd9-a8bd-5e003d4bdb4b")
-	)
-	(symbol
-		(lib_id "power:+3V3")
-		(at 372.11 411.48 0)
-		(unit 1)
-		(in_bom no)
-		(on_board no)
-		(uuid "dd87a82a-d39e-55d6-bd5f-e1bd17a7ade0")
-		(property
-			"Reference"
-			"#PWR8424"
-			(at 372.11 411.48 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property
-			"Value"
-			"+3V3"
-			(at 354.97 408.94 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(justify right)
-			)
-		)
-	)
-	(wire
-		(pts
-			(xy 389.89 441.96)
-			(xy 392.43 441.96)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "897d2ebf-831c-5d68-9e23-a1b46df0f436")
-	)
-	(symbol
-		(lib_id "power:GND")
-		(at 392.43 441.96 0)
-		(unit 1)
-		(in_bom no)
-		(on_board no)
-		(uuid "c7771992-84a3-5ab6-9707-ee0710f70069")
-		(property
-			"Reference"
-			"#PWR8977"
-			(at 392.43 441.96 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property
-			"Value"
-			"GND"
-			(at 392.43 445.77 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-	)
-	(wire
-		(pts
-			(xy 389.89 431.8)
-			(xy 392.43 431.8)
-		)
-		(stroke
-			(width 0)
-			(type default)
-		)
-		(uuid "86d5733d-6490-5392-8de9-6b84ca0bb6e8")
-	)
-	(symbol
-		(lib_id "power:GND")
-		(at 392.43 431.8 0)
-		(unit 1)
-		(in_bom no)
-		(on_board no)
-		(uuid "9af979f4-8d68-512e-9512-669f124e7d70")
-		(property
-			"Reference"
-			"#PWR5736"
-			(at 392.43 431.8 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-				(hide yes)
-			)
-		)
-		(property
-			"Value"
-			"GND"
-			(at 392.43 435.61 0)
-			(effects
-				(font
-					(size 1.27 1.27)
-				)
-			)
-		)
-	)
 	(no_connect
 		(at 361.95 149.86)
 		(uuid "d365c74e-5b7b-543d-a56d-5e5c3ae710c3")
@@ -20524,6 +20403,18 @@
 	(no_connect
 		(at 361.95 398.78)
 		(uuid "c48ccfe6-b4ae-50b1-9fca-68bc2d47e682")
+	)
+	(no_connect
+		(at 372.11 414.02)
+		(uuid "694dde3f-3b15-50d7-926d-0f05ccc2c1c0")
+	)
+	(no_connect
+		(at 389.89 441.96)
+		(uuid "37d14d99-8241-5a41-98c8-ec2a4a600ba9")
+	)
+	(no_connect
+		(at 389.89 431.8)
+		(uuid "20b53fd3-e950-5518-a510-a66a10dd0d45")
 	)
 	(no_connect
 		(at 808.99 303.53)

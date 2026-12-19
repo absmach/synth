@@ -327,9 +327,28 @@
         "line_style": 0,
         "microvia_diameter": 0.3,
         "microvia_drill": 0.1,
+        "name": "FAST_IO",
+        "pcb_color": "rgb(191, 108, 67)",
+        "priority": 0,
+        "schematic_color": "rgb(191, 108, 67)",
+        "track_width": 0.15,
+        "tuning_profile": "",
+        "via_diameter": 0.46,
+        "via_drill": 0.2,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.127,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
         "name": "FPGA_IO",
         "pcb_color": "rgb(67, 191, 75)",
-        "priority": 0,
+        "priority": 6,
         "schematic_color": "rgb(67, 191, 75)",
         "track_width": 0.15,
         "tuning_profile": "",
@@ -367,7 +386,7 @@
         "microvia_drill": 0.1,
         "name": "PWR_3V3",
         "pcb_color": "rgb(67, 191, 73)",
-        "priority": 6,
+        "priority": 7,
         "schematic_color": "rgb(67, 191, 73)",
         "track_width": 0.2,
         "tuning_profile": "",
@@ -405,7 +424,7 @@
         "microvia_drill": 0.1,
         "name": "PWR_CORE",
         "pcb_color": "rgb(67, 183, 191)",
-        "priority": 7,
+        "priority": 8,
         "schematic_color": "rgb(67, 183, 191)",
         "track_width": 0.32,
         "tuning_profile": "",
@@ -470,16 +489,16 @@
         "CONFIG"
       ],
       "/CFG_SCK": [
-        "CONFIG"
+        "FAST_IO"
       ],
       "/CFG_SDI": [
-        "CONFIG"
+        "FAST_IO"
       ],
       "/CFG_SDO": [
-        "CONFIG"
+        "FAST_IO"
       ],
       "/CFG_SS_B": [
-        "CONFIG"
+        "FAST_IO"
       ],
       "/CRESET_B": [
         "CONFIG"
@@ -497,7 +516,7 @@
         "FPGA_IO"
       ],
       "/FPGA_CLK": [
-        "FPGA_IO"
+        "FAST_IO"
       ],
       "/HA6": [
         "FPGA_IO"
@@ -527,16 +546,16 @@
         "CONFIG"
       ],
       "CFG_SCK": [
-        "CONFIG"
+        "FAST_IO"
       ],
       "CFG_SDI": [
-        "CONFIG"
+        "FAST_IO"
       ],
       "CFG_SDO": [
-        "CONFIG"
+        "FAST_IO"
       ],
       "CFG_SS_B": [
-        "CONFIG"
+        "FAST_IO"
       ],
       "CRESET_B": [
         "CONFIG"
@@ -557,7 +576,7 @@
         "STATIC"
       ],
       "FPGA_CLK": [
-        "FPGA_IO"
+        "FAST_IO"
       ],
       "GND": [
         "GND"
@@ -610,7 +629,7 @@
     },
     "netclass_patterns": [
       {
-        "netclass": "FPGA_IO",
+        "netclass": "FAST_IO",
         "pattern": "/*/FPGA_CLK"
       },
       {
@@ -630,19 +649,19 @@
         "pattern": "/*/CDONE"
       },
       {
-        "netclass": "CONFIG",
+        "netclass": "FAST_IO",
         "pattern": "/*/CFG_SS_B"
       },
       {
-        "netclass": "CONFIG",
+        "netclass": "FAST_IO",
         "pattern": "/*/CFG_SCK"
       },
       {
-        "netclass": "CONFIG",
+        "netclass": "FAST_IO",
         "pattern": "/*/CFG_SDO"
       },
       {
-        "netclass": "CONFIG",
+        "netclass": "FAST_IO",
         "pattern": "/*/CFG_SDI"
       },
       {

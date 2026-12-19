@@ -5,12 +5,15 @@
 //   The FPGA boots in master SPI mode from a W25Q128 flash that an external programmer writes through the 6-pin header J2.
 board "ice40_bga_node" {
   layers 6
+  outline 42mm x 38mm
   manufacturer "jlc-advanced"
   revision "A"
   company "Synth QualiBoard"
+  // Decoupling and pull-ups sit on the back, under the pins they serve.
+  requires double_sided_assembly
   requires via_in_pad
 
-  // F.Cu signal, In1 ground, In2 signal, In3 signal, In4 ground, B.Cu signal
+  // F.Cu signal, In1 ground, In2 +3V3, In3 +3V3, In4 ground, B.Cu signal
   stackup {
     copper 0.035mm
     insulator 0.1mm er 4.4 material "FR4"
@@ -26,14 +29,16 @@ board "ice40_bga_node" {
   }
 
   // ---- Net classes ---------------------------------------------------------
-  netclass "PWR_5V"   { trace_width 0.4mm  clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow current 0.5A voltage 5v }
-  netclass "PWR_3V3"  { trace_width 0.2mm  clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow voltage 3.3v plane }
-  netclass "PWR_CORE" { trace_width 0.32mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow current 1A voltage 1.2v }
-  netclass "PWR_PLL"  { trace_width 0.25mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow voltage 1.2v }
+  netclass "PWR_5V"   { trace_width 0.4mm  clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow current 0.5A voltage 5v layers "F.Cu" "In2.Cu" "In3.Cu" "B.Cu" }
+  netclass "PWR_3V3"  { trace_width 0.2mm  clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow layers "F.Cu" "In2.Cu" "In3.Cu" "B.Cu" voltage 3.3v plane }
+  netclass "PWR_CORE" { trace_width 0.32mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow current 0.2A voltage 1.2v layers "F.Cu" "In2.Cu" "In3.Cu" "B.Cu" }
+  netclass "PWR_PLL"  { trace_width 0.25mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow current 0.2A voltage 1.2v layers "F.Cu" "In2.Cu" "In3.Cu" "B.Cu" }
   netclass "GND"      { trace_width 0.2mm  clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow }
-  netclass "FPGA_IO"  { trace_width 0.15mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow }
-  netclass "STATIC"   { trace_width 0.2mm  clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow }
-  netclass "CONFIG"   { trace_width 0.15mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow }
+  netclass "FPGA_IO"  { trace_width 0.15mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow layers "F.Cu" "In2.Cu" "In3.Cu" "B.Cu" }
+  netclass "STATIC"   { trace_width 0.2mm  clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow layers "F.Cu" "In2.Cu" "In3.Cu" "B.Cu" }
+  netclass "CONFIG"   { trace_width 0.15mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm edge_rate slow layers "F.Cu" "In2.Cu" "In3.Cu" "B.Cu" }
+  // The flash bus and the clock have fast edges: each layer change needs a ground via beside it.
+  netclass "FAST_IO"  { trace_width 0.15mm clearance 0.127mm via_diameter 0.46mm via_drill 0.2mm layers "F.Cu" "In2.Cu" "In3.Cu" "B.Cu" }
 
   // ---- Power entry ---------------------------------------------------------
   group "POWER ENTRY" color "#b91c1c" {
@@ -90,17 +95,17 @@ board "ice40_bga_node" {
   }
 
   group "FPGA DECOUPLING" color "#7c3aed" {
-    component C9: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vcc" priority: hard } }
-    component C10: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vcc_2" priority: hard } }
-    component C11: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vcc_3" priority: hard } }
-    component C12: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vcc_4" priority: hard } }
-    component C13: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vccio_0" priority: hard } }
-    component C14: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vccio_1" priority: hard } }
-    component C15: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vccio_2" priority: hard } }
-    component C16: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vccio_3" priority: hard } }
-    component C17: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vccio_3_2" priority: hard } }
-    component C18: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vcc_spi" priority: hard } }
-    component C19: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vpp_2v5" priority: hard } }
+    component C9: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { escape { method underpad } placement_hint { near: "U1.vcc" priority: hard } }
+    component C10: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { escape { method underpad } placement_hint { near: "U1.vcc_2" priority: hard } }
+    component C11: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { escape { method underpad } placement_hint { near: "U1.vcc_3" priority: hard } }
+    component C12: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { escape { method underpad } placement_hint { near: "U1.vcc_4" priority: hard } }
+    component C13: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { escape { method underpad } placement_hint { near: "U1.vccio_0" priority: hard } }
+    component C14: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { escape { method underpad } placement_hint { near: "U1.vccio_1" priority: hard } }
+    component C15: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { escape { method underpad } placement_hint { near: "U1.vccio_2" priority: hard } }
+    component C16: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { escape { method underpad } placement_hint { near: "U1.vccio_3" priority: hard } }
+    component C17: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { escape { method underpad } placement_hint { near: "U1.vccio_3_2" priority: hard } }
+    component C18: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { escape { method underpad } placement_hint { near: "U1.vcc_spi" priority: hard } }
+    component C19: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { escape { method underpad } placement_hint { near: "U1.vpp_2v5" priority: hard } }
     notes "" {
       "One 100 nF per supply ball: C9-C12 core, C13-C17 bank VCCIO, C18 VCC_SPI, C19 VPP_2V5."
     }
@@ -108,8 +113,8 @@ board "ice40_bga_node" {
 
   group "PLL FILTER" color "#a21caf" {
     component FB1: inductor "ferrite_bead_0603" { placement_hint { near: "C21" priority: hard } }
-    component C20: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vccpll0" priority: hard } }
-    component C21: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { placement_hint { near: "U1.vccpll1" priority: hard } }
+    component C20: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { escape { method underpad } placement_hint { near: "U1.vccpll0" priority: hard } }
+    component C21: capacitor "c_generic_0402" value "100nF" dielectric "X7R" voltage "25V" { escape { method underpad } placement_hint { near: "U1.vccpll1" priority: hard } }
     component C22: capacitor "c_generic_0603" value "1uF" dielectric "X7R" voltage "25V" { placement_hint { near: "FB1" priority: hard } }
     notes "" {
       "PLL supply: 1.2 V through a ferrite bead, 100 nF at each PLL ball, 1 uF bulk."
@@ -118,8 +123,8 @@ board "ice40_bga_node" {
 
   // ---- Configuration -------------------------------------------------------
   group "CONFIG" color "#be185d" {
-    component R4: resistor "r_generic_0402" value "10k" tolerance "5%" { placement_hint { near: "U1.cdone" priority: hard } }
-    component R5: resistor "r_generic_0402" value "10k" tolerance "5%" { placement_hint { near: "U1.creset" priority: hard } }
+    component R4: resistor "r_generic_0402" value "10k" tolerance "5%" { escape { method underpad } placement_hint { near: "U1.cdone" priority: hard } }
+    component R5: resistor "r_generic_0402" value "10k" tolerance "5%" { escape { method underpad } placement_hint { near: "U1.creset" priority: hard } }
     notes "" {
       "CDONE and CRESET_B 10k pull-ups to 3V3."
     }
@@ -196,7 +201,7 @@ board "ice40_bga_node" {
     U4.vout C7.p1 C8.p1 U1.vcc U1.vcc_2 U1.vcc_3 U1.vcc_4
     C9.p1 C10.p1 C11.p1 C12.p1 FB1.p1 TP3.p1
   }
-  net "FPGA_CLK" class "FPGA_IO" { X1.out U1.iot_197_gbin1 }
+  net "FPGA_CLK" class "FAST_IO" { X1.out U1.iot_197_gbin1 }
   net "VCCPLL" class "PWR_PLL" { FB1.p2 U1.vccpll0 U1.vccpll1 C20.p1 C21.p1 C22.p1 }
 
   net "GND" class "GND" {
@@ -214,6 +219,8 @@ board "ice40_bga_node" {
   // PLL's DC ground connection is made on the FPGA, so GNDPLL "must NOT be
   // connected to the board's ground". The PLL is not used on this board.
   no_connect U1.gndpll0, U1.gndpll1
+  // VPP_FAST is the factory programming supply; Lattice says to leave it open.
+  no_connect U1.vpp_fast
 
   // ---- Input chain nets ----------------------------------------------------
   net "VBUS" class "PWR_5V" { J1.vbus J1.vbus_a9 J1.vbus_b4 J1.vbus_b9 F1.p1 }
@@ -225,10 +232,10 @@ board "ice40_bga_node" {
   // ---- Configuration -------------------------------------------------------
   net "CRESET_B" class "CONFIG" { U1.creset R5.p1 TP4.p1 J2.p5 }
   net "CDONE" class "CONFIG" { U1.cdone R4.p2 TP5.p1 Q2.g }
-  net "CFG_SS_B" class "CONFIG" { U1.iob_108_ss U2.cs R20.p2 J2.p1 }
-  net "CFG_SCK" class "CONFIG" { U1.iob_107_sck U2.clk J2.p2 }
-  net "CFG_SDO" class "CONFIG" { U1.iob_105_sdo U2.io0 J2.p4 }
-  net "CFG_SDI" class "CONFIG" { U1.iob_106_sdi U2.io1 J2.p3 }
+  net "CFG_SS_B" class "FAST_IO" { U1.iob_108_ss U2.cs R20.p2 J2.p1 }
+  net "CFG_SCK" class "FAST_IO" { U1.iob_107_sck U2.clk J2.p2 }
+  net "CFG_SDO" class "FAST_IO" { U1.iob_105_sdo U2.io0 J2.p4 }
+  net "CFG_SDI" class "FAST_IO" { U1.iob_106_sdi U2.io1 J2.p3 }
   net "FLASH_WPHOLD" class "STATIC" { U2.io2 U2.io3 R19.p2 }
 
   // ---- LEDs ----------------------------------------------------------------
