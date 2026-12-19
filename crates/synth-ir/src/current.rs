@@ -542,12 +542,14 @@ pub fn is_protection_part(part: &synth_registry::Part) -> bool {
 /// for a converter, so it never sits on a switching node.
 #[must_use]
 pub fn is_ferrite_bead(part: &synth_registry::Part) -> bool {
+    // "Ferrite" alone also names the core of an ordinary inductor.
     let text = format!(
         "{} {}",
         part.id.as_str(),
         part.description.as_deref().unwrap_or("")
     );
-    part.kind.eq_ignore_ascii_case("ferrite") || text.to_ascii_lowercase().contains("ferrite")
+    let text = text.to_ascii_lowercase().replace(['_', '-'], " ");
+    part.kind.eq_ignore_ascii_case("ferrite") || text.contains("ferrite bead")
 }
 
 /// Whether a rail member's `max_current_ma` is a rating rather than a draw, so
