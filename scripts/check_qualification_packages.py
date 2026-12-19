@@ -6,7 +6,7 @@ same things in the same places on every board, and should be able to trust
 that what is committed is what the hashes say it is. This script is the gate
 that keeps that true; CI runs it from `.github/workflows/ci.yml`.
 
-Three things are checked for each board in `qualification/matrix.toml`:
+Four things are checked for each board in `qualification/matrix.toml`:
 
 1. the required files exist, at the paths the corpus uses everywhere --
    `fab/` holds the manufacturing package, `images/` the renders a reviewer
@@ -14,7 +14,10 @@ Three things are checked for each board in `qualification/matrix.toml`:
 2. every line of `SHA256SUMS` matches the file on disk, so an edit to a
    committed fixture cannot quietly change what the package means;
 3. `SHA256SUMS` actually covers each required file, because a hash list that
-   omits `fab/gerbers.zip` protects nothing a fabricator would use.
+   omits `fab/gerbers.zip` protects nothing a fabricator would use;
+4. `fab/cpl.csv` is in the frame of the Gerbers it is laid over, whose y grows up
+   while the board file's grows down. A file in the board's own frame has every
+   part mirrored, and nothing else in the package shows it.
 
 A negative row (`expect = "fail"`) is a source-gate test: it must fail to
 compile, so it has no board package to check and is reported as skipped
@@ -24,8 +27,10 @@ rather than silently passed over.
 from __future__ import annotations
 
 import argparse
+import csv
 import hashlib
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -97,6 +102,53 @@ def parse_sums(text: str) -> tuple[dict[str, str], list[str]]:
     return entries, malformed
 
 
+# KiCad's older files put each value on a line of its own, so any whitespace
+# separates a token from its value.
+FOOTPRINT = re.compile(r"^[ \t]+\(footprint\s", re.M)
+AT = re.compile(r"\(at\s+(-?[\d.]+)\s+(-?[\d.]+)[\s)]")
+REFERENCE = re.compile(r'\(property\s+"Reference"\s+"([^"]*)"')
+
+
+def footprint_origins(pcb: str) -> dict[str, tuple[float, float]]:
+    """Each footprint's `(at x y)` in a `.kicad_pcb`, by reference."""
+    origins = {}
+    for footprint in FOOTPRINT.split(pcb)[1:]:
+        at, reference = AT.search(footprint), REFERENCE.search(footprint)
+        if at and reference:
+            origins[reference[1]] = (float(at[1]), float(at[2]))
+    return origins
+
+
+def placement_problems(cpl: str, pcb: str) -> list[str]:
+    """Rows of a placement file that are not in the Gerber frame of `pcb`.
+
+    An assembler's correction may move a row a few millimetres off the
+    footprint's origin, so a row is wrong when it is nearer the part's place in
+    the board's y-down frame than its place in the Gerbers' y-up one.
+    """
+    origins = footprint_origins(pcb)
+    rows = list(csv.DictReader(cpl.splitlines()))
+    if not rows:
+        return ["fab/cpl.csv lists no parts"]
+    problems = []
+    mirrored = []
+    for row in rows:
+        reference = row["Designator"]
+        if reference not in origins:
+            problems.append(f"fab/cpl.csv places {reference}, which is not on the board")
+            continue
+        y, board_y = float(row["Mid Y"]), origins[reference][1]
+        if abs(y - board_y) < abs(y + board_y):
+            mirrored.append(reference)
+    if mirrored:
+        problems.append(
+            f"fab/cpl.csv has {len(mirrored)} of {len(rows)} part(s) mirrored against "
+            f"the Gerbers: Mid Y must be the negative of the board file's y "
+            f"({', '.join(mirrored[:5])}{', ...' if len(mirrored) > 5 else ''})"
+        )
+    return problems
+
+
 def check_board(board_id: str, board_dir: Path) -> list[str]:
     """Return the problems with one board package; empty means it passed."""
     problems: list[str] = []
@@ -106,6 +158,14 @@ def check_board(board_id: str, board_dir: Path) -> list[str]:
     for name in REQUIRED_FILES:
         if not (board_dir / name).is_file():
             problems.append(f"{board_id}: missing {name}")
+
+    cpl = board_dir / "fab" / "cpl.csv"
+    for pcb in sorted((board_dir / "kicad").glob("*.kicad_pcb")):
+        if cpl.is_file():
+            problems.extend(
+                f"{board_id}: {line}"
+                for line in placement_problems(cpl.read_text(), pcb.read_text())
+            )
 
     sums_path = board_dir / "SHA256SUMS"
     if not sums_path.is_file():

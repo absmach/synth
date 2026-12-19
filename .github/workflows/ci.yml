@@ -72,6 +72,9 @@ jobs:
       - name: Test routing-engine setup interpreter discovery
         run: bash scripts/test_setup_routing_engines.sh
 
+      - name: Test the qualification package checks
+        run: python3 scripts/test_check_qualification_packages.py
+
       - name: Test qualification matrix selection and resource parsing
         run: python3 scripts/test_run_qualification_matrix.py
 
