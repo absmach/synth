@@ -2729,6 +2729,19 @@ fn route_design_externally(
     route_design_externally_with(args, default_registry, None)
 }
 
+/// A folder of its own for one route of the design `stem`.
+///
+/// The answer names files in it, and another client may route a design of the
+/// same name at the same time, so no two routes share one.
+fn route_folder(stem: &str) -> PathBuf {
+    static ROUTES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let route = ROUTES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    std::env::temp_dir().join(format!(
+        "synth-mcp-route-{stem}-{}-{route}",
+        std::process::id()
+    ))
+}
+
 /// As [`route_design_externally`], with a caller-supplied request used
 /// instead of one built from the arguments.
 ///
@@ -2809,7 +2822,7 @@ fn route_design_externally_with(
     }
 
     let stem = synth_router::sanitize_stem(&board.name);
-    let out_dir = std::env::temp_dir().join(format!("synth-mcp-route-{stem}"));
+    let out_dir = route_folder(&stem);
     let _ = std::fs::remove_dir_all(&out_dir);
     let schematic_sidecar =
         resolve_schematic_sidecar_with(args, file_name, "schematic_layout_file_path");
@@ -9489,6 +9502,14 @@ mod tool_path_tests {
 mod import_tool_tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn two_routes_of_one_design_never_share_a_folder() {
+        let (first, second) = (route_folder("board"), route_folder("board"));
+        assert_ne!(first, second);
+        let process = std::process::id().to_string();
+        assert!(first.to_string_lossy().contains(&process), "{first:?}");
+    }
 
     fn scratch(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("synth_mcp_{name}_{}", std::process::id()));
