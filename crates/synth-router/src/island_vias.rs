@@ -2368,6 +2368,10 @@ fn stitch(
             .filter(|(_, pad)| pad.kind == "thru_hole")
             .map(|(_, pad)| PadBox::new(pad))
             .collect();
+        // A pad's via has the whole reach to choose from, so it keeps the usual gap
+        // where it can and the board's own minimum only where it must.
+        let roomy_keepout = Keepout::from_board(board, net, declared.gap_mm());
+        let roomy_apart = nm_to_mm(size_nm) + roomy_keepout.gap_mm;
         let lands: Vec<PadBox> = own_pads
             .iter()
             .filter(|(_, pad)| pad.kind == "smd")
@@ -2412,16 +2416,20 @@ fn stitch(
                         .count(),
                 )
             });
-            let usual = nearest_return_spot(
-                land.at,
-                &offsets,
-                apart,
-                &ground,
-                &|p| room_both(p) && clear_ink(p, drill_nm),
-                &keepout,
-                radius,
-            )
-            .map(|p| (p, size_nm, drill_nm));
+            let usual = [(&roomy_keepout, roomy_apart), (&keepout, apart)]
+                .into_iter()
+                .find_map(|(keepout, apart)| {
+                    nearest_return_spot(
+                        land.at,
+                        &offsets,
+                        apart,
+                        &ground,
+                        &|p| room_both(p) && clear_ink(p, drill_nm),
+                        keepout,
+                        radius,
+                    )
+                })
+                .map(|p| (p, size_nm, drill_nm));
             let compact = || {
                 if size_nm <= compact_size {
                     return None;
@@ -4269,6 +4277,25 @@ mod tests {
             REACH,
         );
         assert_eq!(apart.vias.len(), 2, "{apart:?}");
+    }
+
+    #[test]
+    fn a_ground_pads_via_keeps_the_usual_gap_where_there_is_room() {
+        let board = plane_board(
+            true,
+            &(ground_part("C1", 25.0, CHIP_PAD)
+                + r#"(segment (start 20 10.6) (end 30 10.6) (width 0.2) (layer "B.Cu") (net 2))
+                  (segment (start 20 9.4) (end 30 9.4) (width 0.2) (layer "B.Cu") (net 2))"#),
+        );
+        let tight = ViaDeclarations {
+            clearance_mm: Some(0.1),
+            ..ViaDeclarations::new()
+        };
+        let plan = plan_all_with(&board, REACH, &Ground::default(), &tight);
+        assert_eq!(plan.vias.len(), 1, "{plan:?}");
+        let at = at_mm(&plan.vias[0]);
+        let gap = |y: f64| (at.1 - y).abs() - 0.1 - 0.3;
+        assert!(gap(10.6).min(gap(9.4)) >= VIA_GAP_MM - EPS, "{at:?}");
     }
 
     #[test]
