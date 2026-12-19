@@ -1852,8 +1852,13 @@ fn main() -> ExitCode {
                         let clean = routed_clean();
                         // No routing report: the export was refused before it
                         // routed, or was asked not to route. Another size changes
-                        // neither, and a refusal is the answer.
-                        if !report.exists() {
+                        // neither, and a refusal is the answer. Nor does it
+                        // bring a missing router.
+                        let missing = std::fs::read_to_string(&report)
+                            .ok()
+                            .and_then(|text| serde_json::from_str(&text).ok())
+                            .is_some_and(|json| router_missing(&json));
+                        if missing || !report.exists() {
                             final_outcome = Some(outcome);
                             refused = true;
                             break;
@@ -7364,7 +7369,8 @@ enum SizesAtOnce {
 /// that misses by `near_miss` problems or fewer gets its next seed, up to
 /// `tries`; one further off is given up. An export that writes no routing
 /// report was refused before it routed (or asked not to route), which no
-/// other size changes: its output and exit code are this run's.
+/// other size changes: its output and exit code are this run's. The same goes
+/// for one whose router could not run.
 #[cfg(unix)]
 fn export_sizes_at_once(
     out: &Path,
@@ -7471,6 +7477,10 @@ fn export_sizes_at_once(
                 refused = Some((tier, seed, code));
                 break;
             };
+            if router_missing(&report) {
+                refused = Some((tier, seed, code));
+                break;
+            }
             let clean = report["state"] == "routed";
             let area = kicad_pcb_area_mm2(&dir.join(format!("{stem}.kicad_pcb"))).unwrap_or(0.0);
             eprintln!(
@@ -7511,6 +7521,9 @@ fn export_sizes_at_once(
                 break SizesAtOnce::Done(1);
             }
             replay(tier, seed);
+            // It has ended, so there is nothing left to stop.
+            tidy(tier, seed);
+            states[tier] = State::Failed;
             break SizesAtOnce::Done(code);
         }
         // The smallest size still in play decides.
@@ -7880,6 +7893,24 @@ fn export_kicad(
         krt_fast,
         fine_pitch_advisory,
     );
+
+    // A missing engine is worth knowing before minutes of placement. No size can
+    // route without one, so the board is placed once, by the plain placer, which
+    // is where the size search would end.
+    if !best_of && needs_router(board, input) {
+        let mut request = synth_router::RouteRequest::new(input, out_dir, router.into());
+        apply_tool_flags(&mut request.tools, &options);
+        if let Some(failure) = synth_router::ready(&request).failure() {
+            error!(
+                "{} cannot run: {}. {} The board is exported without copper.",
+                router.as_str(),
+                failure.detail,
+                failure.remediation
+            );
+            synth_place::set_placement_size(None);
+            synth_place::set_anneal_off(true);
+        }
+    }
 
     // Opt-in place→route→re-place: route each candidate placement and keep
     // the one that routes best, rather than trusting the export path's
@@ -8898,6 +8929,19 @@ fn router_options(
         fine_pitch_return_via_advisory: fine_pitch_advisory,
         timeout_secs: default_router_timeout_secs(),
     }
+}
+
+/// Whether the export needs an engine: some net joins two pins, and the design
+/// brings no copper of its own.
+fn needs_router(board: &synth_ir::Board, input: &Path) -> bool {
+    board.nets.iter().any(|net| net.endpoints.len() > 1)
+        && !synth_kicad::copper::sidecar_path_for(input).is_file()
+}
+
+/// Whether a routing report says the engine could not run. Another board size
+/// changes nothing then.
+fn router_missing(report: &serde_json::Value) -> bool {
+    report["state"] == synth_router::RouteState::RouterUnavailable.as_str()
 }
 
 /// Overlay the CLI's tool-location flags on the locations a request read
