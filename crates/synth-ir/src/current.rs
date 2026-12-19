@@ -537,6 +537,19 @@ pub fn is_protection_part(part: &synth_registry::Part) -> bool {
         || hay.contains("ideal diode")
 }
 
+/// Whether `part` is a ferrite bead. The registry files a bead under the kind
+/// `inductor`, but it is a small filter in a supply line. It stores no energy
+/// for a converter, so it never sits on a switching node.
+#[must_use]
+pub fn is_ferrite_bead(part: &synth_registry::Part) -> bool {
+    let text = format!(
+        "{} {}",
+        part.id.as_str(),
+        part.description.as_deref().unwrap_or("")
+    );
+    part.kind.eq_ignore_ascii_case("ferrite") || text.to_ascii_lowercase().contains("ferrite")
+}
+
 /// Whether a rail member's `max_current_ma` is a rating rather than a draw, so
 /// it is not counted as load on the rail.
 ///

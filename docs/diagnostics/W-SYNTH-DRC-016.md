@@ -20,7 +20,9 @@ not checked either, because the distance is a property of the dielectric.
 
 A supply rail, found by power-domain inference, is not checked and is not given
 a return via: it is DC, and its return current is held by its decoupling, not by
-a via beside each layer change. A rail whose own pins prove a fast edge, such as
+a via beside each layer change. The same holds for what a supply feeds through a
+fuse, ferrite bead or filter inductor, such as a PLL supply behind its bead. A
+rail whose own pins prove a fast edge, such as
 a regulator's switching node, keeps the requirement.
 
 The router's return-via repair adds a ground via beside the layer change of
