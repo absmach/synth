@@ -1074,7 +1074,13 @@ fn kind_from_footprint(footprint: &str) -> &'static str {
     let lower = footprint.to_ascii_lowercase();
     if lower.contains("mountinghole") || lower.contains("mounting_hole") {
         "mounting_hole"
-    } else if lower.contains("pinheader") || lower.contains("connector") || lower.contains("usb") {
+    } else if lower.contains("pinheader")
+        || lower.contains("connector")
+        || lower.contains("usb")
+        || lower.contains("isa16")
+        || lower.contains("pcie")
+        || lower.contains("expansion_slot")
+    {
         "connector"
     } else if lower.contains("capacitor") {
         "capacitor"
@@ -2569,5 +2575,13 @@ mod tests {
         assert_eq!(infer_kind("R1", "footprints:SIP9", 9), "ic");
         assert_eq!(infer_kind("U8", "footprints:PLCC84", 84), "ic");
         assert_eq!(infer_kind("", "Capacitor_SMD:C_0402", 2), "capacitor");
+    }
+
+    #[test]
+    fn imported_expansion_slots_are_connectors_not_ics() {
+        assert_eq!(infer_kind("", "ultimateretro:ISA16", 100), "connector");
+        assert_eq!(infer_kind("", "Connector_PCIe:PCIe_Slot", 100), "connector");
+        assert_eq!(infer_kind("", "Socket_Strip:TestPoint_Slot", 2), "ic");
+        assert_eq!(infer_kind("", "Package_DIP:DIP-32_W15.24mm", 32), "ic");
     }
 }
