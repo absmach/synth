@@ -395,7 +395,9 @@ router evidence; it does not establish that KRT cannot route the design.
   1-second route budget. It emitted the timeout route record plus
   `copper_export_error`, returned exit code 1, and wrote no copper file. This
   end-to-end check confirms a failed route remains machine-readable while
-  making no fabricated copper claim.
+  making no fabricated copper claim. A CLI regression test also verifies the
+  helper rejects a report with no candidate board and leaves the requested
+  copper path absent.
 - Preserve the remaining KiCad import semantics needed to make external
   references safe Synth inputs, including no-connects, board outline, and
   scoped channel constraints; DNP state and 8-layer stackup now have MCP

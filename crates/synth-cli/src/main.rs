@@ -6285,44 +6285,12 @@ fn dump_route(
         placement.as_ref(),
     )?;
     let mut copper_export_error = None;
-    if let Some(copper_out) = copper_out {
-        let routed = report
-            .artifacts
-            .candidate
-            .clone()
-            .filter(|path| path.exists())
-            .or_else(|| {
-                report
-                    .artifacts
-                    .delivered
-                    .clone()
-                    .filter(|path| path.exists())
-            });
-        let export_result = routed
-            .ok_or_else(|| anyhow::anyhow!("the router left no board to read copper from"))
-            .and_then(|routed| {
-                let text = std::fs::read_to_string(&routed)?;
-                let board = synth_router::pcb_read::PcbBoard::parse(&text)
-                    .map_err(|e| anyhow::anyhow!("the routed board does not read back: {e}"))?;
-                let copper = synth_kicad::model_layout::copper_from_board(&board);
-                if let Some(parent) = copper_out.parent().filter(|p| !p.as_os_str().is_empty()) {
-                    std::fs::create_dir_all(parent)?;
-                }
-                std::fs::write(copper_out, copper.to_toml()?)?;
-                eprintln!(
-                    "wrote {} ({} tracks, {} vias, {} zones)",
-                    copper_out.display(),
-                    copper.tracks.len(),
-                    copper.vias.len(),
-                    copper.zones.len()
-                );
-                Ok(())
-            });
-        if let Err(error) = export_result {
-            let message = format!("could not write {}: {error:#}", copper_out.display());
-            error!("{message}");
-            copper_export_error = Some(message);
-        }
+    if let Some(copper_out) = copper_out
+        && let Err(error) = write_route_copper(&report.artifacts, copper_out)
+    {
+        let message = format!("could not write {}: {error:#}", copper_out.display());
+        error!("{message}");
+        copper_export_error = Some(message);
     }
     print_route_report(&report);
     let si_blocking = print_signal_integrity(&signal_integrity);
@@ -6350,6 +6318,38 @@ fn dump_route(
     } else {
         EXIT_VALIDATION_ERRORS
     })
+}
+
+/// Export copper only from a board artifact the router actually produced.
+fn write_route_copper(
+    artifacts: &synth_router::result::RouteArtifacts,
+    copper_out: &Path,
+) -> anyhow::Result<()> {
+    let routed = artifacts
+        .candidate
+        .as_ref()
+        .filter(|path| path.exists())
+        .or(artifacts.delivered.as_ref().filter(|path| path.exists()))
+        .ok_or_else(|| anyhow::anyhow!("the router left no board to read copper from"))?;
+    let text = std::fs::read_to_string(routed)?;
+    let board = synth_router::pcb_read::PcbBoard::parse(&text)
+        .map_err(|error| anyhow::anyhow!("the routed board does not read back: {error}"))?;
+    let copper = synth_kicad::model_layout::copper_from_board(&board);
+    if let Some(parent) = copper_out
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+    {
+        std::fs::create_dir_all(parent)?;
+    }
+    std::fs::write(copper_out, copper.to_toml()?)?;
+    eprintln!(
+        "wrote {} ({} tracks, {} vias, {} zones)",
+        copper_out.display(),
+        copper.tracks.len(),
+        copper.vias.len(),
+        copper.zones.len()
+    );
+    Ok(())
 }
 
 /// Print the routed signal/power-integrity findings, one per line, and return
@@ -10564,6 +10564,26 @@ fn render(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_failed_route_without_a_board_does_not_write_copper() {
+        let copper_out = std::env::temp_dir().join(format!(
+            "synth-failed-route-copper-{}.toml",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&copper_out);
+        let error = super::write_route_copper(
+            &synth_router::result::RouteArtifacts::default(),
+            &copper_out,
+        )
+        .expect_err("a route with no candidate cannot export copper");
+
+        assert!(error.to_string().contains("router left no board"));
+        assert!(
+            !copper_out.exists(),
+            "failed routes must not create fake copper"
+        );
+    }
+
     /// A model's placement routes with FastRoute, then FreeRouting; a named
     /// router or `--best-of` is still obeyed, and a design Synth places keeps
     /// the default engine.
