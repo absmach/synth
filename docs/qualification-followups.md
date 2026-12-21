@@ -417,6 +417,20 @@ router evidence; it does not establish that KRT cannot route the design.
   derived from the imported reference IR, and placement is source-derived, so
   this proves export/draft refusal and resource capture, not autonomous
   motherboard architecture or floorplanning. CI now uploads this artifact.
+  A direct `synth place` replay on the imported 127-part design, with its
+  explicit Tier-2 registry and two workers under a 6 GiB address-space cap,
+  also exceeded a 90-second bound without emitting placement JSON. This
+  confirms the timeout is already present in automatic placement; the
+  source-derived sidecar bypasses that stage and is not a generated layout.
+- The live PCIe-profile MCP workflow now runs `synth place` with its explicit
+  Tier-2 overlay after authoring the external connector profile. Placement
+  resolves both externally authored connectors without relying on
+  `SYNTH_USER_REGISTRY_DIR` or `KICAD_FOOTPRINT_DIR`, and its JSON is hashed
+  with the route evidence. This exposed and fixes a CLI parity gap:
+  `synth place` previously ignored an explicit user registry while
+  `synth route` and MCP export accepted it. The OCuLink coupon still routes
+  all 19 nets with no opens but retains four connector-to-NPTH DRC errors;
+  release and fabrication remain blocked.
 - A follow-up used the explicit source-derived placement with a `jlc-hdi`
   process profile, isolating the route stage from lowering and baseline
   placement. FastRoute 0.1.16 timed out at 1, 5, and 30 seconds; the 30-second
