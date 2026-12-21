@@ -129,6 +129,30 @@ jobs:
       - name: Install kicad-cli and the stock symbol/footprint libraries
         run: .github/scripts/install-kicad.sh
 
+      - name: Build Synth for the Intel mainboard MCP qualification
+        run: cargo build --release -p synth-cli --locked -j 2
+
+      - name: Regenerate the Intel mainboard source graph through Synth MCP
+        run: |
+          out="$RUNNER_TEMP/m8sbc-mcp-qualification"
+          user_registry="$out/tier2"
+          mkdir -p "$out"
+          target/release/synth import kicad \
+            qualification/fixtures/m8sbc-486/source/homebrew_486.kicad_pcb \
+            --sch qualification/fixtures/m8sbc-486/source/homebrew_486.kicad_sch \
+            --out "$out/import" \
+            --registry registry/parts \
+            --user-registry "$user_registry" \
+            --json > "$out/import-report.json"
+          python3 scripts/run_mcp_prompt_qualification.py \
+            --synth target/release/synth \
+            --design "$out/import/homebrew_486.synth" \
+            --prompt qualification/fixtures/m8sbc-486/PROMPT.md \
+            --registry registry/parts \
+            --user-registry "$user_registry" \
+            --name intel_486_mainboard_prompt \
+            --out "$out/evidence"
+
       - name: Import, export and compare every qualification board
         run: |
           cargo test -p synth-cli --locked --test kicad_roundtrip_gate \
