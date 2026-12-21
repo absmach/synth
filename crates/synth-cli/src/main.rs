@@ -443,6 +443,9 @@ enum Command {
         input: PathBuf,
         #[arg(long, value_name = "DIR")]
         registry: Option<PathBuf>,
+        /// Explicit Tier-2 registry overlay for agent-authored platform parts.
+        #[arg(long, value_name = "DIR")]
+        user_registry: Option<PathBuf>,
         /// Explicit board width in millimetres. Must be supplied with height.
         #[arg(long)]
         width: Option<f64>,
@@ -1982,6 +1985,7 @@ fn main() -> ExitCode {
         Command::Place {
             input,
             registry,
+            user_registry,
             width,
             height,
             board_family,
@@ -1989,6 +1993,7 @@ fn main() -> ExitCode {
         } => dump_place(
             &input,
             registry.as_deref(),
+            user_registry.as_deref(),
             width,
             height,
             board_family.as_deref(),
@@ -6109,6 +6114,7 @@ fn dump_layout(
 fn dump_place(
     input: &Path,
     registry_dir: Option<&Path>,
+    user_registry_dir: Option<&Path>,
     width: Option<f64>,
     height: Option<f64>,
     board_family: Option<&str>,
@@ -6135,7 +6141,7 @@ fn dump_place(
         {
             has_errors = true;
         }
-        let registry = load_registry(registry_dir)?;
+        let registry = load_registry_strict(registry_dir, user_registry_dir, false)?;
         let lowered = synth_ir::lower(&resolved.program, &registry, &file);
         write_diagnostics_to_stderr(&lowered.diagnostics)?;
         if lowered.has_errors() {

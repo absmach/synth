@@ -451,11 +451,46 @@ def main() -> int:
                 SOURCE / "antmicro-footprints.pretty/Amphenol_G14A421211112HR.kicad_mod",
                 footprint_dir / "Amphenol_G14A421211112HR.kicad_mod",
             )
-            cli_copper = temp / "cli-route.copper.toml"
             cli_env = dict(os.environ)
             cli_env.pop("SYNTH_USER_REGISTRY_DIR", None)
             cli_env.pop("KICAD_FOOTPRINT_DIR", None)
             cli_env["RAYON_NUM_THREADS"] = "1"
+            placement_path = temp / "tier2-placement.json"
+            place_run = subprocess.run(
+                [
+                    str(synth),
+                    "place",
+                    str(coupon_path),
+                    "--registry",
+                    str(REGISTRY),
+                    "--user-registry",
+                    str(user_registry),
+                    "--jobs",
+                    "1",
+                    "--quiet",
+                ],
+                capture_output=True,
+                text=True,
+                env=cli_env,
+                timeout=45,
+                check=False,
+            )
+            try:
+                placement = json.loads(place_run.stdout)
+            except json.JSONDecodeError as error:
+                raise ValueError(
+                    "synth place --user-registry did not emit placement JSON: "
+                    f"exit={place_run.returncode}, stderr={place_run.stderr[-4000:]}"
+                ) from error
+            if place_run.returncode != 0 or len(placement.get("components", [])) != 2:
+                raise ValueError(
+                    "synth place --user-registry did not place both externally profiled connectors: "
+                    f"exit={place_run.returncode}, placement={placement}, stderr={place_run.stderr[-4000:]}"
+                )
+            placement_path.write_text(
+                json.dumps(placement, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+            )
+            cli_copper = temp / "cli-route.copper.toml"
             cli_run = subprocess.run(
                 [
                     str(synth),
@@ -525,6 +560,7 @@ def main() -> int:
                     "synth_search_platform_capabilities",
                     "synth_synthesize(dry_run)",
                     "synth_export(fastroute, 30-second router budget)",
+                    "synth place --user-registry (two external connectors)",
                     "synth route --user-registry(fastroute, 30-second router budget)",
                 ],
                 "profile_toml_sha256": part_digest,
@@ -549,6 +585,7 @@ def main() -> int:
                 "cli_kicad_drc_errors": cli_drc.get("errors"),
                 "cli_release_ready": cli_release_ready,
                 "cli_route_exit_code": cli_run.returncode,
+                "tier2_placement_components": len(placement.get("components", [])),
                 "cli_user_registry_explicit": True,
                 "candidate_route_generated": True,
                 "manufacturable_route_claimed": False,
@@ -561,6 +598,7 @@ def main() -> int:
                 temp / "export/oculink_pcie_channel_coupon.routing.json",
                 temp / "export/oculink_pcie_channel_coupon.drc.json",
                 temp / "export/oculink_pcie_channel_coupon.quality.json",
+                placement_path,
                 cli_copper,
                 cli_route_path,
             ]
