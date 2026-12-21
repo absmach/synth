@@ -251,6 +251,7 @@ pub fn build_pcb_with(
         &label_overrides_by_id(board, label_overrides),
         &via_copper(routing),
     );
+    let roles = synth_place::roles::classify(board);
     for component in &board.components {
         let Some(part) = component.part.as_ref() else {
             continue;
@@ -269,6 +270,7 @@ pub fn build_pcb_with(
             &pad_net_lookup,
             labels[&component.id],
             board.labels,
+            roles.has(component.id, synth_place::roles::PartRole::Rf),
         ));
     }
 
@@ -385,6 +387,7 @@ pub fn build_pcb_with(
                 &zone_key,
                 ground_zone_priority(plane_index, plane_nets.len()),
                 region.as_deref(),
+                plane_joins(board, *net_id),
             ));
         }
         // A zone on each copper layer is only a plane, not an electrical
@@ -686,6 +689,7 @@ pub fn build_pcb_with(
                     &zone_key,
                     POWER_ZONE_PRIORITY,
                     None,
+                    plane_joins(board, net.id),
                 ));
             }
             for target in plane_stitch_targets(board, placement, net) {
@@ -2839,6 +2843,8 @@ fn pour_zones(
                 &format!("pour/{index}/{}/{layer}", net.name),
                 POUR_ZONE_PRIORITY,
                 Some(&region),
+                // Asked for by name to carry heat or current: no spokes.
+                ZoneJoins::Solid,
             ));
         }
     }
@@ -2932,6 +2938,33 @@ const PLANE_VIA_OFFSET_NM: i64 = 1_000_000; // 1 mm
 /// Width of the pad-to-via fanout stub, in nanometres.
 const PLANE_STUB_WIDTH_NM: i64 = 250_000; // 0.25 mm
 
+/// Narrowest and widest spoke between a plane and a plated hole, in
+/// millimetres. A wider one no longer fits between header pins.
+const SPOKE_MM: (f64, f64) = (0.5, 1.0);
+
+/// How a zone meets the pads on its own net.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum ZoneJoins {
+    /// Solid copper on every pad.
+    Solid,
+    /// Solid on surface-mount pads, four spokes of this width on plated holes.
+    HoleSpokes(f64),
+}
+
+/// How a plane meets its pads. A pin in a plated hole is soldered by hand or
+/// by wave, and a solid plane on every layer draws the heat away before the
+/// solder fills the hole. A spoke is half as wide as the net's own tracks, so
+/// the two KiCad asks for on each plane carry what one track does.
+fn plane_joins(board: &Board, net: synth_ir::NetId) -> ZoneJoins {
+    let width = board
+        .net(net)
+        .and_then(|net| net.netclass.as_deref())
+        .and_then(|name| board.netclasses.iter().find(|class| class.name == name))
+        .and_then(|class| class_width_mm(board, class))
+        .unwrap_or_default();
+    ZoneJoins::HoleSpokes((width / 2.0).clamp(SPOKE_MM.0, SPOKE_MM.1))
+}
+
 /// Emit a `(zone ...)` S-expression for a copper flood on one layer.
 ///
 /// Used for both the automatic ground planes and the opt-in power planes.
@@ -2947,6 +2980,7 @@ fn build_zone(
     zone_key: &str,
     priority: u8,
     region: Option<&[synth_geometry::Point]>,
+    joins: ZoneJoins,
 ) -> Sexp {
     // Keep the zone just inside Edge.Cuts.  A polygon whose vertices lie
     // exactly on the board boundary can be entirely removed by KiCad's edge
@@ -2988,14 +3022,26 @@ fn build_zone(
                 // 0.3 mm plane clearance leaves no legal thermal connection
                 // to those pads, so use a fabrication-safe but QFN-aware
                 // clearance for the generated ground plane.
-                vec![Sexp::atom("yes"), Sexp::list("clearance", vec![num(0.15)])],
+                vec![
+                    Sexp::atom(match joins {
+                        ZoneJoins::Solid => "yes",
+                        ZoneJoins::HoleSpokes(_) => "thru_hole_only",
+                    }),
+                    Sexp::list("clearance", vec![num(0.15)]),
+                ],
             ),
             Sexp::list(
                 "fill",
                 vec![
                     Sexp::atom("yes"),
                     Sexp::list("thermal_gap", vec![num(0.2)]),
-                    Sexp::list("thermal_bridge_width", vec![num(0.25)]),
+                    Sexp::list(
+                        "thermal_bridge_width",
+                        vec![num(match joins {
+                            ZoneJoins::Solid => 0.25,
+                            ZoneJoins::HoleSpokes(width_mm) => width_mm,
+                        })],
+                    ),
                     // A pour can be cut into islands by traces and keepouts;
                     // an island touches no pad, so keeping it only adds copper
                     // that KiCad reports as an unconnected zone.
@@ -3957,6 +4003,7 @@ fn build_footprint_instance(
     pad_net_lookup: &PadNetLookup,
     ref_label: silk_labels::LabelPos,
     labels_on: bool,
+    rf: bool,
 ) -> Sexp {
     // Route the origin through the same helper the external placement
     // contract uses (`synth_place::to_external`), so the exported `(at x y)`
@@ -4208,6 +4255,7 @@ fn build_footprint_instance(
         let body = add_footprint_angle_to_pads(&body, pad_angle);
         let body = place_footprint_zones(&body, (x, y), instance_angle);
         let body_with_nets = inject_pad_nets(&body, component.id, pad_net_lookup);
+        let body_with_nets = keep_holes_solid(&body_with_nets, rf);
         let body_with_nets = if component.dnp {
             mark_footprint_dnp(&body_with_nets)
         } else {
@@ -5122,6 +5170,83 @@ fn mark_footprint_dnp(body: &str) -> String {
     format!("{} dnp{}", &body[..close], &body[close..])
 }
 
+/// Join some plated holes to their plane with solid copper, where the zone
+/// would give them spokes: the cooling vias inside a surface-mount pad, which
+/// nobody solders, and every hole of an RF part, whose ground return must not
+/// run through spokes. A choice the library footprint makes itself stands.
+type CoolingViaLand<'a> = (&'a str, (f64, f64), (f64, f64), f64);
+
+fn pad_number(block: &str) -> Option<&str> {
+    let rest = block.strip_prefix("(pad ")?;
+    rest.strip_prefix('"')?.split('"').next()
+}
+
+fn keep_holes_solid(body: &str, rf: bool) -> String {
+    let mut pads = vec![];
+    let mut pos = 0;
+    while let Some(start) = body[pos..].find("(pad ").map(|i| pos + i) {
+        let Some(end) = balanced_close(body, start) else {
+            break;
+        };
+        pads.push((start, end));
+        pos = end;
+    }
+    let numbers = |block: &str, key: &str| -> Option<Vec<f64>> {
+        let rest = &block[block.find(key)? + key.len()..];
+        rest[..rest.find(')')?]
+            .split_whitespace()
+            .map(str::parse)
+            .collect::<Result<_, _>>()
+            .ok()
+    };
+    // A cooling via is part of the same numbered pad and lies inside that
+    // land's rotated rectangle. Bounding circles misclassify pins alongside
+    // long, narrow lands as cooling vias.
+    let lands: Vec<CoolingViaLand<'_>> = pads
+        .iter()
+        .map(|&(start, end)| &body[start..end])
+        .filter(|block| block.contains(" smd ") && block.contains(".Cu\""))
+        .filter_map(|block| {
+            let size = numbers(block, "(size ")?;
+            let at = numbers(block, "(at ")?;
+            Some((
+                pad_number(block)?,
+                (at[0], at[1]),
+                (size[0], size[1]),
+                at.get(2).copied().unwrap_or(0.0).to_radians(),
+            ))
+        })
+        .collect();
+    let mut out = String::with_capacity(body.len() + 64);
+    let mut pos = 0;
+    for (start, end) in pads {
+        let block = &body[start..end];
+        let in_land = || {
+            numbers(block, "(at ").is_some_and(|at| {
+                let (x, y) = (at[0], at[1]);
+                lands.iter().any(|&(number, (lx, ly), (w, h), angle)| {
+                    if pad_number(block) != Some(number) {
+                        return false;
+                    }
+                    let (dx, dy) = (x - lx, y - ly);
+                    let (u, v) = (
+                        dx * angle.cos() + dy * angle.sin(),
+                        -dx * angle.sin() + dy * angle.cos(),
+                    );
+                    u.abs() < w / 2.0 && v.abs() < h / 2.0
+                })
+            })
+        };
+        if block.contains(" thru_hole ") && !block.contains("(zone_connect") && (rf || in_land()) {
+            out.push_str(&body[pos..end - 1]);
+            out.push_str("\t(zone_connect 2)\n\t)");
+            pos = end;
+        }
+    }
+    out.push_str(&body[pos..]);
+    out
+}
+
 fn inject_pad_nets(body: &str, component: ComponentId, lookup: &PadNetLookup) -> String {
     use std::fmt::Write;
     // Some library footprints keep pours off a pad, so that whoever routes it
@@ -5484,8 +5609,18 @@ mod tests {
         assert_eq!(edge, Rect::new(mm(2.5, 0.0), mm(42.5, 44.2)));
         assert_eq!(delivered_edge(&[], &placement), placement.board_outline);
 
-        let zone =
-            build_zone(edge, "F.Cu", 1, "GND", &Uuid::nil(), "F.Cu", 0, None).to_string_pretty();
+        let zone = build_zone(
+            edge,
+            "F.Cu",
+            1,
+            "GND",
+            &Uuid::nil(),
+            "F.Cu",
+            0,
+            None,
+            ZoneJoins::Solid,
+        )
+        .to_string_pretty();
         let ys: Vec<f64> = zone
             .split("(xy ")
             .skip(1)
@@ -5826,6 +5961,21 @@ mod tests {
         assert!(out.contains("(net 3 \"GND\")"), "{out}");
     }
 
+    #[test]
+    fn cooling_vias_and_rf_grounds_stay_solid_and_pins_get_spokes() {
+        let body = r#"(pad "57" smd roundrect (at 0 0) (size 3.2 3.2) (layers "F.Cu" "F.Mask"))
+    (pad "57" thru_hole circle (at 1.2 1.2) (size 0.6 0.6) (drill 0.3) (layers "*.Cu"))
+    (pad "2" thru_hole circle (at 5.08 0) (size 1.7 1.7) (drill 1) (layers "*.Cu"))
+    (pad "3" thru_hole circle (at 7.62 0) (size 1.7 1.7) (layers "*.Cu") (zone_connect 1))"#;
+        let solid = |text: &str| text.matches("(zone_connect 2)").count();
+        let out = keep_holes_solid(body, false);
+        assert_eq!(solid(&out), 1, "{out}");
+        assert!(out.contains("(drill 0.3) (layers \"*.Cu\")\t(zone_connect 2)"));
+        assert_eq!(out.matches('(').count(), out.matches(')').count());
+        // The library asked for spokes on pin 3, and keeps them.
+        assert_eq!(solid(&keep_holes_solid(body, true)), 2);
+    }
+
     /// Regression test for the KiCad `--save-board` determinism hole:
     /// every uuid-bearing footprint-body block must carry a deterministic
     /// UUID before KiCad sees the file, or the gate fills random v4 UUIDs
@@ -5938,6 +6088,7 @@ mod tests {
                 hidden: false,
             },
             true,
+            false,
         )
         .to_string_pretty();
         let pad_ats: Vec<&str> = instance
@@ -6122,6 +6273,7 @@ mod tests {
                 hidden: false,
             },
             true,
+            false,
         )
     }
 
@@ -6343,6 +6495,7 @@ mod tests {
                 hidden: false,
             },
             true,
+            false,
         )
         .to_string_pretty();
         assert!(rendered.contains("MPN") && rendered.contains("MFG-123"));
@@ -6407,6 +6560,7 @@ mod tests {
                 hidden: false,
             },
             true,
+            false,
         );
         let instance_text = instance.to_string_pretty();
 
@@ -6979,6 +7133,7 @@ mod tests {
                     hidden: false,
                 },
                 true,
+                false,
             )
             .to_string_pretty();
             assert_eq!(
