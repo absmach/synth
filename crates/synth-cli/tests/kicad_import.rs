@@ -7,6 +7,7 @@
 #[path = "support/registry_isolation.rs"]
 mod registry_isolation;
 
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
@@ -21,26 +22,90 @@ fn scratch(name: &str) -> PathBuf {
     dir
 }
 
-#[test]
-fn the_pinned_intel_processor_mainboard_imports_without_verified_parts() {
-    let root = repo();
-    let fixture = root.join("qualification/fixtures/m8sbc-486");
-    let board = fixture.join("source/homebrew_486.kicad_pcb");
-    let schematic = fixture.join("source/homebrew_486.kicad_sch");
+fn assert_pinned_fixture_hashes(fixture: &Path) {
     let manifest = std::fs::read_to_string(fixture.join("SOURCE.SHA256SUMS"))
         .expect("the pinned fixture has a source hash manifest");
     let mut hashed = 0;
     for line in manifest.lines() {
         let (expected, path) = line.split_once("  ").expect("each source hash has a path");
         let bytes = std::fs::read(fixture.join(path)).expect("the pinned source file exists");
-        let actual: String = Sha256::digest(bytes)
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
+        let mut actual = String::with_capacity(64);
+        for byte in Sha256::digest(bytes) {
+            write!(&mut actual, "{byte:02x}").expect("writing to a string cannot fail");
+        }
         assert_eq!(actual, expected, "pinned source changed: {path}");
         hashed += 1;
     }
     assert!(hashed >= 20, "the complete KiCad source set is hashed");
+}
+
+fn assert_import_validation(root: &Path, source_path: &Path, user_registry: &Path) {
+    let validation = registry_isolation::synth()
+        .env("SYNTH_USER_REGISTRY_DIR", user_registry)
+        .args(["validate"])
+        .arg(source_path)
+        .args(["--format", "json", "--jobs", "1"])
+        .arg("--registry")
+        .arg(root.join("registry/parts"))
+        .output()
+        .expect("Synth validates the imported board");
+    assert!(
+        validation.status.success(),
+        "stderr: {}\nstdout: {}",
+        String::from_utf8_lossy(&validation.stderr),
+        String::from_utf8_lossy(&validation.stdout)
+    );
+    let validation: serde_json::Value =
+        serde_json::from_slice(&validation.stdout).expect("the validation report is JSON");
+    let diagnostics = validation["diagnostics"]
+        .as_array()
+        .expect("diagnostics are reported");
+    assert!(
+        diagnostics
+            .iter()
+            .all(|diagnostic| diagnostic["severity"] != "error"),
+        "the imported graph must compile, even while it remains unverified: {validation}"
+    );
+    assert!(
+        diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic["severity"] == "warning"),
+        "unverified parts and missing power evidence must remain visible: {validation}"
+    );
+
+    let lowered = registry_isolation::synth()
+        .args(["dump-ir"])
+        .arg(source_path)
+        .arg("--registry")
+        .arg(root.join("registry/parts"))
+        .arg("--user-registry")
+        .arg(user_registry)
+        .args(["--jobs", "1", "--quiet"])
+        .output()
+        .expect("dump-ir lowers the imported board with its explicit Tier-2 registry");
+    assert!(
+        lowered.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&lowered.stderr)
+    );
+    let lowered: serde_json::Value =
+        serde_json::from_slice(&lowered.stdout).expect("dump-ir writes the canonical IR");
+    assert_eq!(lowered["components"].as_array().unwrap().len(), 127);
+    assert_eq!(
+        lowered["nets"].as_array().unwrap().len(),
+        204,
+        "only physically connected nets appear in IR"
+    );
+    assert_eq!(lowered["no_connects"].as_array().unwrap().len(), 131);
+}
+
+#[test]
+fn the_pinned_intel_processor_mainboard_imports_without_verified_parts() {
+    let root = repo();
+    let fixture = root.join("qualification/fixtures/m8sbc-486");
+    let board = fixture.join("source/homebrew_486.kicad_pcb");
+    let schematic = fixture.join("source/homebrew_486.kicad_sch");
+    assert_pinned_fixture_hashes(&fixture);
 
     let out = scratch("m8sbc_import");
     let user_registry = scratch("m8sbc_registry");
@@ -100,63 +165,7 @@ fn the_pinned_intel_processor_mainboard_imports_without_verified_parts() {
         "the sidecar preserves the source board copper, not a Synth route"
     );
 
-    let validation = registry_isolation::synth()
-        .env("SYNTH_USER_REGISTRY_DIR", &user_registry)
-        .args(["validate"])
-        .arg(&source_path)
-        .args(["--format", "json", "--jobs", "1"])
-        .arg("--registry")
-        .arg(root.join("registry/parts"))
-        .output()
-        .expect("Synth validates the imported board");
-    assert!(
-        validation.status.success(),
-        "stderr: {}\nstdout: {}",
-        String::from_utf8_lossy(&validation.stderr),
-        String::from_utf8_lossy(&validation.stdout)
-    );
-    let validation: serde_json::Value =
-        serde_json::from_slice(&validation.stdout).expect("the validation report is JSON");
-    let diagnostics = validation["diagnostics"]
-        .as_array()
-        .expect("diagnostics are reported");
-    assert!(
-        diagnostics
-            .iter()
-            .all(|diagnostic| diagnostic["severity"] != "error"),
-        "the imported graph must compile, even while it remains unverified: {validation}"
-    );
-    assert!(
-        diagnostics
-            .iter()
-            .any(|diagnostic| diagnostic["severity"] == "warning"),
-        "unverified parts and missing power evidence must remain visible: {validation}"
-    );
-
-    let lowered = registry_isolation::synth()
-        .args(["dump-ir"])
-        .arg(&source_path)
-        .arg("--registry")
-        .arg(root.join("registry/parts"))
-        .arg("--user-registry")
-        .arg(&user_registry)
-        .args(["--jobs", "1", "--quiet"])
-        .output()
-        .expect("dump-ir lowers the imported board with its explicit Tier-2 registry");
-    assert!(
-        lowered.status.success(),
-        "stderr: {}",
-        String::from_utf8_lossy(&lowered.stderr)
-    );
-    let lowered: serde_json::Value =
-        serde_json::from_slice(&lowered.stdout).expect("dump-ir writes the canonical IR");
-    assert_eq!(lowered["components"].as_array().unwrap().len(), 127);
-    assert_eq!(
-        lowered["nets"].as_array().unwrap().len(),
-        204,
-        "only physically connected nets appear in IR"
-    );
-    assert_eq!(lowered["no_connects"].as_array().unwrap().len(), 131);
+    assert_import_validation(&root, &source_path, &user_registry);
 
     let _ = std::fs::remove_dir_all(&out);
     let _ = std::fs::remove_dir_all(&user_registry);
