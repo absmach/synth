@@ -292,6 +292,23 @@ This shows the revised placement clears the earlier placement failure; the
 route remains unreproduced. The committed manual route in #728 is not a
 substitute for regenerating copper from the Synth inputs.
 
+### Intel mainboard bounded routing probe
+
+The M8SBC-486 Tier-2 MCP replay was also used for a bounded route probe. The
+probe exported a fresh baseline PCB and supplied a converted placement
+sidecar, but deliberately did not supply the imported board's copper sidecar.
+It therefore tested whether Synth could route from the imported graph and
+placement, rather than reusing the upstream route. FastRoute 0.1.16 was given
+30 seconds with one Rayon worker. Both the `jlc-standard` and `jlc-advanced`
+profiles timed out with zero connected nets, segments, or vias; neither
+produced candidate copper. The standard profile reported escape gaps below
+its 0.254 mm minimum-track requirement at U2 (TQFP-144, 0.5 mm pitch) and U22
+(TQFP-64, 0.8 mm pitch). The advanced profile removed the U22 finding but
+still reported U2, with a 0.217 mm minimum-track gap. These are router
+feasibility diagnostics for a board whose 127 parts are unverified, not a
+manufacturing assessment of the historical board. The profile change did not
+make routing complete, and no route pass or DRC result is claimed.
+
 ### Remaining C7 evidence
 
 - Add rights-cleared, source-backed fixtures for PCIe channels and a complete
