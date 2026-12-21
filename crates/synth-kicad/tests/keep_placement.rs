@@ -125,9 +125,13 @@ fn read_pcb(text: &str) -> (BTreeMap<String, Pose>, (f64, f64, f64, f64)) {
 }
 
 fn export(poses: &[(&str, Pose)], keep: bool, outline: bool, pcb_only: bool) -> Exported {
+    export_text(&sidecar_text(poses, keep, outline), pcb_only)
+}
+
+fn export_text(text: &str, pcb_only: bool) -> Exported {
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join("three_headers.placement.layout.toml");
-    std::fs::write(&path, sidecar_text(poses, keep, outline)).expect("write sidecar");
+    std::fs::write(&path, text).expect("write sidecar");
     let sidecars = synth_kicad::Sidecars {
         schematic: None,
         placement: Some(path),
@@ -268,4 +272,55 @@ fn without_the_flag_the_placer_still_owns_the_layout() {
         "{:?}",
         out.warnings
     );
+}
+
+/// A component table that exists but leaves out its x, y or rotation reads
+/// back as 0 there. That is not a pin: `keep_placement` is ignored and the
+/// placer runs, with or without a declared outline.
+#[test]
+fn a_component_table_missing_x_y_or_rotation_is_not_kept() {
+    for (omitted, pose, expect_warning) in [
+        ("x", (34.0, 10.0, 0.0), "W-SYNTH-PLACE-011"),
+        ("y", (34.0, 10.0, 0.0), "W-SYNTH-PLACE-011"),
+        ("rotation", (22.5, 10.0, 0.0), "W-SYNTH-PLACE-010"),
+    ] {
+        let complete = sidecar_text(&with("J3", pose), true, true);
+        // The complete table is taken verbatim: the warning is the proof.
+        let kept = export_text(&complete, true);
+        assert!(
+            kept.warnings.iter().any(|w| w.starts_with(expect_warning)) || omitted != "rotation",
+            "{omitted}: control run {:?}",
+            kept.warnings
+        );
+        let stripped: String = complete
+            .split_inclusive('\n')
+            .scan(false, |in_j3, line| {
+                if line.starts_with('[') {
+                    *in_j3 = line.starts_with("[components.J3]");
+                }
+                Some(if *in_j3 && line.starts_with(&format!("{omitted} =")) {
+                    String::new()
+                } else {
+                    line.to_string()
+                })
+            })
+            .collect();
+        assert_ne!(stripped, complete, "{omitted} was not removed");
+        for outline in [true, false] {
+            let text = if outline {
+                stripped.clone()
+            } else {
+                stripped.replace(OUTLINE, "")
+            };
+            let out = export_text(&text, true);
+            assert!(
+                out.warnings
+                    .iter()
+                    .all(|w| !w.starts_with("W-SYNTH-PLACE-010")
+                        && !w.starts_with("W-SYNTH-PLACE-011")),
+                "{omitted} omitted (outline {outline}) was taken verbatim: {:?}",
+                out.warnings
+            );
+        }
+    }
 }

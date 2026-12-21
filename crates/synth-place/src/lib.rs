@@ -19396,6 +19396,7 @@ board "ring" {
             vias: Vec::new(),
             fit_sheet: false,
             keep_placement: false,
+            unpinned: Vec::new(),
         };
 
         let mut legalized = dragged;
@@ -19462,6 +19463,7 @@ board "ring" {
             vias: Vec::new(),
             fit_sheet: false,
             keep_placement: false,
+            unpinned: Vec::new(),
         };
 
         let mut placement = auto.clone();

@@ -439,6 +439,11 @@ fn placement_from_sidecar(
     board: &Board,
     sidecar: &synth_layout::sidecar::SidecarLayout,
 ) -> Option<synth_place::Placement> {
+    // `keep_placement` over a table that omits x, y or rotation is ignored
+    // whole: the placer runs, not this path with a part at the origin.
+    if sidecar.keep_placement && !sidecar.keeps_placement() {
+        return None;
+    }
     let declared = sidecar_envelope(board, sidecar);
     if declared.is_none() && !sidecar.keep_placement {
         return None;
@@ -498,7 +503,7 @@ fn kept_placement(
     board: &Board,
     sidecar: Option<&synth_layout::sidecar::SidecarLayout>,
 ) -> Option<(synth_place::Placement, Vec<synth_diagnostics::Diagnostic>)> {
-    let sidecar = sidecar.filter(|s| s.keep_placement)?;
+    let sidecar = sidecar.filter(|s| s.keeps_placement())?;
     let placement = placement_from_sidecar(board, sidecar)?;
     let warnings = synth_place::verbatim_placement_diagnostics(board, &placement, &board.name);
     Some((placement, warnings))

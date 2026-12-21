@@ -241,6 +241,12 @@ pub struct SidecarLayout {
     /// fitted once round the parts as given; set `[[outline]]` to freeze it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub keep_placement: bool,
+    /// Components whose table, as loaded from a file, leaves out its `x`, `y`
+    /// or `rotation`: serde reads each omitted field as 0, which is not a
+    /// position the author gave. Filled by [`SidecarLayout::load_from_file`],
+    /// never written back.
+    #[serde(skip)]
+    pub unpinned: Vec<String>,
 }
 
 /// One vertex of an explicit board outline, in board millimetres.
@@ -436,6 +442,24 @@ pub fn has_component_overrides(path: Option<&Path>) -> bool {
         .is_some_and(|sidecar| !sidecar.components.is_empty())
 }
 
+/// The components, sorted, whose table lacks `x`, `y` or `rotation`.
+fn components_without_absolute_pose(value: &toml::Value) -> Vec<String> {
+    let mut names: Vec<String> = value
+        .get("components")
+        .and_then(toml::Value::as_table)
+        .into_iter()
+        .flatten()
+        .filter(|(_, table)| {
+            ["x", "y", "rotation"]
+                .iter()
+                .any(|key| table.get(key).is_none())
+        })
+        .map(|(name, _)| name.clone())
+        .collect();
+    names.sort();
+    names
+}
+
 impl SidecarLayout {
     /// Load a sidecar, refusing rotations the layout model cannot express.
     ///
@@ -450,7 +474,21 @@ impl SidecarLayout {
             return Ok(None);
         };
         validate_component_rotations(path, &value)?;
-        Ok(value.try_into().ok())
+        let mut sidecar: Self = match value.clone().try_into() {
+            Ok(sidecar) => sidecar,
+            Err(_) => return Ok(None),
+        };
+        sidecar.unpinned = components_without_absolute_pose(&value);
+        Ok(Some(sidecar))
+    }
+
+    /// Whether `keep_placement` is in force: asked for, and every component
+    /// table carries an explicit `x`, `y` and `rotation`. A table that omits
+    /// one would be taken at the origin, so the key is ignored instead and
+    /// the placer runs as it does without it.
+    #[must_use]
+    pub fn keeps_placement(&self) -> bool {
+        self.keep_placement && self.unpinned.is_empty()
     }
     pub fn save_to_file(&self, path: &Path) -> std::io::Result<()> {
         let content = toml::to_string_pretty(self)

@@ -1708,7 +1708,7 @@ fn main() -> ExitCode {
                         .ok()
                         .flatten()
                 })
-                .is_some_and(|sidecar| sidecar.keep_placement);
+                .is_some_and(|sidecar| sidecar.keeps_placement());
             let sizes = if keeps_placement {
                 Vec::new()
             } else {
