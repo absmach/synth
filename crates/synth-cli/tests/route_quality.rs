@@ -22,6 +22,8 @@ fn unavailable_router_does_not_claim_zero_open_nets() {
             "examples/divider/divider.synth",
             "--router",
             "fastroute",
+            // This machine may lack KiCad's footprint libraries.
+            "--force",
         ])
         .output()
         .expect("run synth route");
@@ -47,4 +49,38 @@ fn unavailable_router_does_not_claim_zero_open_nets() {
         quality["unavailable_checks"],
         serde_json::json!(["independent route validation"])
     );
+}
+
+/// Guessed pads can sit closer together than the board allows, so a route
+/// on them wastes the run. Only a machine without KiCad's footprint
+/// libraries can show this.
+#[test]
+fn route_stops_before_routing_on_guessed_pads_unless_forced() {
+    let stock = [
+        "/usr/share/kicad/footprints",
+        "/usr/local/share/kicad/footprints",
+    ];
+    if stock.iter().any(|dir| std::path::Path::new(dir).is_dir()) {
+        return;
+    }
+    let output = registry_isolation::synth()
+        .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+        .env_remove("KICAD_FOOTPRINT_DIR")
+        .env_remove("KICAD10_FOOTPRINT_DIR")
+        .env_remove("KICAD9_FOOTPRINT_DIR")
+        .env_remove("SYNTH_USER_FOOTPRINT_DIR")
+        .args([
+            "route",
+            "examples/divider/divider.synth",
+            "--router",
+            "fastroute",
+        ])
+        .output()
+        .expect("run synth route");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(output.status.code(), Some(2), "{stderr}");
+    assert!(stderr.contains("E-SYNTH-EXPORT-001"), "{stderr}");
+    assert!(stderr.contains("r_generic_0805"), "{stderr}");
+    assert!(stderr.contains("--force"), "{stderr}");
+    assert!(output.stdout.is_empty());
 }

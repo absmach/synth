@@ -598,6 +598,11 @@ enum Command {
         #[arg(long, value_name = "FILE")]
         copper_out: Option<PathBuf>,
 
+        /// Route a preview even when a part has no real footprint. Its pads
+        /// are then a guess, and the result is not fabricable.
+        #[arg(long)]
+        force: bool,
+
         #[arg(long)]
         pretty: bool,
     },
@@ -1989,6 +1994,7 @@ fn main() -> ExitCode {
             best_of,
             placement,
             copper_out,
+            force,
             pretty,
         } => {
             let engines = Engines::for_route(router, best_of, placement.is_some());
@@ -2016,6 +2022,9 @@ fn main() -> ExitCode {
             )
             .with_timeout(router_timeout);
             options.tau_span_vias = tau_span_vias;
+            if !force {
+                options.synthesized_pads = SynthesizedPads::Refuse;
+            }
             dump_route(
                 &input,
                 registry.as_deref(),
@@ -6671,9 +6680,21 @@ fn route_design(
     let board = &lowered;
     let missing = synth_layout::kicad_footprint_loader::parts_without_real_footprint(board);
     if !missing.is_empty() {
+        let list = missing.join(", ");
+        // The guessed pads can sit closer together than the board allows, so
+        // a router that keeps the rules finds no legal way to them.
+        if options.synthesized_pads == SynthesizedPads::Refuse {
+            anyhow::bail!(
+                "[E-SYNTH-EXPORT-001] no real footprint for: {list}. Synth would route on \
+                 guessed pads, which is not the manufacturer's land pattern. Install the KiCad \
+                 footprint libraries or set KICAD_FOOTPRINT_DIR to their folder. Pass --force \
+                 to route a preview anyway."
+            );
+        }
         warn!(
-            "routing with synthesized pads for {}. Their pads are a guess that can sit closer together than the board allows, so this run shows preview geometry only and a router may find no legal way to them. Install the KiCad footprint libraries, or set KICAD_FOOTPRINT_DIR to their folder.",
-            missing.join(", ")
+            "routing a preview with synthesized pads for {list}. Their pads are a guess that \
+             can sit closer together than the board allows, so a router may find no legal way \
+             to them."
         );
     }
 
@@ -8860,6 +8881,16 @@ struct RouterOptions {
     fine_pitch_return_via_advisory: bool,
     /// Wall-clock budget for the whole external run.
     timeout_secs: u64,
+    synthesized_pads: SynthesizedPads,
+}
+
+/// What routing does when a part has no real footprint and gets guessed pads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SynthesizedPads {
+    /// Route a preview and warn.
+    Preview,
+    /// Stop before routing. `synth route` asks for this unless `--force`.
+    Refuse,
 }
 
 impl RouterOptions {
@@ -8920,6 +8951,7 @@ fn router_options(
         krt_fast,
         fine_pitch_return_via_advisory: fine_pitch_advisory,
         timeout_secs: default_router_timeout_secs(),
+        synthesized_pads: SynthesizedPads::Preview,
     }
 }
 
@@ -10582,6 +10614,7 @@ mod tests {
             krt_fast: false,
             fine_pitch_return_via_advisory: false,
             timeout_secs: 60,
+            synthesized_pads: SynthesizedPads::Preview,
         };
         apply_tool_flags(&mut tools, &options);
         assert_eq!(tools.freerouting_jar, Some(PathBuf::from("/flag/fr.jar")));
@@ -10709,6 +10742,7 @@ mod tests {
             krt_fast: false,
             fine_pitch_return_via_advisory: false,
             timeout_secs: 60,
+            synthesized_pads: SynthesizedPads::Preview,
         };
         let request = build_route_request(
             &board,
