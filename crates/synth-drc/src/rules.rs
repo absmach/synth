@@ -499,7 +499,9 @@ fn edge_distance_nm(pt: Point, half_extent: i64, outline: Rect) -> i64 {
 /// `escape { method underpad }`, on a board that `requires via_in_pad`, is held
 /// to the process's via-in-pad hole instead
 /// ([`ManufacturerProfile::via_in_pad_drill_nm`]), which a tier may state finer
-/// than its ordinary one.
+/// than its ordinary one. The full via land must fit inside the declared pad;
+/// a via merely under the footprint courtyard remains subject to the ordinary
+/// drill floor.
 #[must_use]
 pub fn check_min_drill_diameter(
     board: &synth_ir::Board,
@@ -508,17 +510,19 @@ pub fn check_min_drill_diameter(
     profile: &ManufacturerProfile,
 ) -> Vec<Violation> {
     let underpad = declared_via_in_pad_pads(board, placement);
-    check_min_drill_diameter_in(routing, profile, |at| {
-        underpad.iter().any(|rect| rect.contains(at))
+    check_min_drill_diameter_in(routing, profile, |at, diameter| {
+        underpad
+            .iter()
+            .any(|rect| via_fits_pad_area(*rect, at, diameter))
     })
 }
 
 /// [`check_min_drill_diameter`] with the via-in-pad test given: `in_declared_pad`
-/// says whether a point lies where a filled and capped via is declared.
+/// says whether the via's complete land fits in a declared pad area.
 fn check_min_drill_diameter_in(
     routing: &Routing,
     profile: &ManufacturerProfile,
-    in_declared_pad: impl Fn(Point) -> bool,
+    in_declared_pad: impl Fn(Point, i64) -> bool,
 ) -> Vec<Violation> {
     routing
         .vias
@@ -533,7 +537,7 @@ fn check_min_drill_diameter_in(
             // or under a land too narrow or too wide to be one, keeps the
             // ordinary floor.
             let mut floor_nm = profile.min_drill_diameter_nm;
-            if in_declared_pad(v.at) {
+            if in_declared_pad(v.at, v.pad_diameter_nm) {
                 if profile.builds_via_in_pad(v.drill_nm, v.pad_diameter_nm) {
                     return None;
                 }
@@ -579,8 +583,10 @@ pub fn check_min_annular_ring(
     profile: &ManufacturerProfile,
 ) -> Vec<Violation> {
     let underpad = declared_via_in_pad_pads(board, placement);
-    check_min_annular_ring_in(routing, profile, |at| {
-        underpad.iter().any(|rect| rect.contains(at))
+    check_min_annular_ring_in(routing, profile, |at, diameter| {
+        underpad
+            .iter()
+            .any(|rect| via_fits_pad_area(*rect, at, diameter))
     })
 }
 
@@ -603,8 +609,8 @@ fn declared_via_in_pad_pads(board: &synth_ir::Board, placement: &Placement) -> V
 
 /// The pads of the components that declare `escape { method underpad }`: the only
 /// places a filled and capped via in a pad is declared, on a board that requires
-/// via-in-pad. A via is in a pad when its centre is in the copper of one, not when
-/// it is merely under the part's courtyard, where a dog-bone via sits too.
+/// via-in-pad. A via qualifies only when its complete land fits inside one of
+/// the component pads, not merely because its centre lies under the courtyard.
 fn underpad_pads(board: &synth_ir::Board, placement: &Placement) -> Vec<Rect> {
     let mut out = Vec::new();
     for cp in &placement.components {
@@ -644,12 +650,22 @@ fn underpad_pads(board: &synth_ir::Board, placement: &Placement) -> Vec<Rect> {
     out
 }
 
+/// Whether the via's complete circular land fits in the pad rectangle used by
+/// both the KiCad rule-area export and the in-memory DRC.
+fn via_fits_pad_area(rect: Rect, at: Point, diameter_nm: i64) -> bool {
+    let half = diameter_nm / 2;
+    at.x_nm - half >= rect.min.x_nm
+        && at.x_nm + half <= rect.max.x_nm
+        && at.y_nm - half >= rect.min.y_nm
+        && at.y_nm + half <= rect.max.y_nm
+}
+
 /// [`check_min_annular_ring`] with the via-in-pad test given: `in_declared_pad`
 /// says whether a point lies where a filled and capped via is declared.
 fn check_min_annular_ring_in(
     routing: &Routing,
     profile: &ManufacturerProfile,
-    in_declared_pad: impl Fn(Point) -> bool,
+    in_declared_pad: impl Fn(Point, i64) -> bool,
 ) -> Vec<Violation> {
     routing
         .vias
@@ -659,12 +675,12 @@ fn check_min_annular_ring_in(
             if ring_nm >= profile.min_annular_ring_nm {
                 return None;
             }
-            // A via no wider than the process's via-in-pad land, inside the
-            // courtyard of a component that declares an under-pad escape, is a
+            // A via no wider than the process's via-in-pad land, wholly inside
+            // a declared under-pad component pad, is a
             // filled and capped via, judged by the land the manufacturer's
             // guide gives (drill plus 0.15 mm) and not by the plated-barrel
             // ring. An ordinary small via elsewhere keeps the floor.
-            if in_declared_pad(v.at)
+            if in_declared_pad(v.at, v.pad_diameter_nm)
                 && profile.via_in_pad_land_nm().is_some_and(|land| {
                     v.pad_diameter_nm <= land
                         && v.pad_diameter_nm >= v.drill_nm + profile.via_in_pad_land_extra_nm
@@ -1931,7 +1947,7 @@ mod tests {
             drill_nm: mm_to_nm(0.15),
             pad_diameter_nm: mm_to_nm(0.5),
         });
-        let vs = check_min_drill_diameter_in(&r, &jlc(), |_| false);
+        let vs = check_min_drill_diameter_in(&r, &jlc(), |_, _| false);
         assert_eq!(vs.len(), 1);
         assert_eq!(vs[0].code, "E-SYNTH-DRC-004");
         assert_eq!(vs[0].nets, vec![NetId(7)]);
@@ -1946,7 +1962,45 @@ mod tests {
             drill_nm: mm_to_nm(0.3),
             pad_diameter_nm: mm_to_nm(0.6),
         });
-        assert!(check_min_drill_diameter_in(&r, &jlc(), |_| false).is_empty());
+        assert!(check_min_drill_diameter_in(&r, &jlc(), |_, _| false).is_empty());
+    }
+
+    #[test]
+    fn fine_drill_exception_requires_the_complete_via_land_inside_the_pad() {
+        let mut r = empty_routing();
+        r.vias.push(Via {
+            net: NetId(7),
+            at: Point::new(0, 0),
+            drill_nm: mm_to_nm(0.15),
+            pad_diameter_nm: mm_to_nm(0.30),
+        });
+        let profile = ManufacturerProfile::jlc_advanced();
+        assert!(
+            check_min_drill_diameter_in(&r, &profile, |at, diameter| {
+                via_fits_pad_area(
+                    Rect::from_center_half_extents(at, mm_to_nm(0.20), mm_to_nm(0.20)),
+                    at,
+                    diameter,
+                )
+            })
+            .is_empty()
+        );
+        assert_eq!(
+            check_min_drill_diameter_in(&r, &profile, |at, diameter| {
+                via_fits_pad_area(
+                    Rect::from_center_half_extents(
+                        Point::new(at.x_nm + mm_to_nm(0.10), at.y_nm),
+                        mm_to_nm(0.20),
+                        mm_to_nm(0.20),
+                    ),
+                    at,
+                    diameter,
+                )
+            })
+            .len(),
+            1,
+            "the same fine via cannot use the exception when only its edge overlaps the pad"
+        );
     }
 
     #[test]
@@ -1959,7 +2013,7 @@ mod tests {
             drill_nm: mm_to_nm(0.3),
             pad_diameter_nm: mm_to_nm(0.5),
         });
-        let vs = check_min_annular_ring_in(&r, &jlc(), |_| false);
+        let vs = check_min_annular_ring_in(&r, &jlc(), |_, _| false);
         assert_eq!(vs.len(), 1);
         assert_eq!(vs[0].code, "E-SYNTH-DRC-005");
     }
@@ -1974,7 +2028,7 @@ mod tests {
             drill_nm: mm_to_nm(0.3),
             pad_diameter_nm: mm_to_nm(0.6),
         });
-        assert!(check_min_annular_ring_in(&r, &jlc(), |_| false).is_empty());
+        assert!(check_min_annular_ring_in(&r, &jlc(), |_, _| false).is_empty());
     }
 
     /// JLCPCB's via-in-pad guide gives a filled and capped via's land as the
@@ -1995,14 +2049,14 @@ mod tests {
             r
         };
         let advanced = ManufacturerProfile::jlc_advanced();
-        assert!(check_min_annular_ring_in(&via(0.35), &advanced, |_| true).is_empty());
+        assert!(check_min_annular_ring_in(&via(0.35), &advanced, |_, _| true).is_empty());
         assert_eq!(
-            check_min_annular_ring_in(&via(0.35), &jlc(), |_| true).len(),
+            check_min_annular_ring_in(&via(0.35), &jlc(), |_, _| true).len(),
             1,
             "the standard tier does not fill and cap, so it keeps the floor"
         );
         assert_eq!(
-            check_min_annular_ring_in(&via(0.40), &advanced, |_| true).len(),
+            check_min_annular_ring_in(&via(0.40), &advanced, |_, _| true).len(),
             1,
             "a via wider than the land is an ordinary via"
         );
@@ -2020,9 +2074,9 @@ mod tests {
             pad_diameter_nm: mm_to_nm(0.35),
         });
         let advanced = ManufacturerProfile::jlc_advanced();
-        assert!(check_min_annular_ring_in(&r, &advanced, |_| true).is_empty());
+        assert!(check_min_annular_ring_in(&r, &advanced, |_, _| true).is_empty());
         assert_eq!(
-            check_min_annular_ring_in(&r, &advanced, |_| false).len(),
+            check_min_annular_ring_in(&r, &advanced, |_, _| false).len(),
             1,
             "outside a declared under-pad escape the via is an ordinary one"
         );

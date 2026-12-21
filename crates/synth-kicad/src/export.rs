@@ -2297,12 +2297,10 @@ fn design_rules(profile: &synth_drc::ManufacturerProfile, board: &Board) -> Stri
          (rule \"manufacturer copper to NPTH hole\"\n  (constraint edge_clearance (min {hole}mm))\n  (condition \"A.Pad_Type == 'NPTH, mechanical'\"))\n\
          (rule \"manufacturer copper to hole\"\n  (constraint hole_clearance (min {hole}mm)))\n"
     );
-    // A via no wider than the process's via-in-pad land, inside the courtyard of
-    // a component that declares an under-pad escape, is a filled and capped via:
-    // the manufacturer's guide gives its land as the drill plus 0.15 mm, which
-    // leaves less ring than the plain via floor the project states board-wide.
-    // An ordinary small via elsewhere keeps the floor. KiCad applies the last
-    // matching rule, so these come last.
+    // The named pad areas are emitted with the PCB. Scoping the relaxation to
+    // the area, rather than the component courtyard, prevents an unrelated
+    // ordinary via below a footprint from inheriting the filled-via process.
+    // KiCad applies the last matching rule, so these come last.
     // A filled and capped via is declared by the board's `requires via_in_pad` as
     // well as by the component's escape, as the in-memory DRC reads it.
     let via_in_pad_required = board
@@ -2327,15 +2325,11 @@ fn design_rules(profile: &synth_drc::ManufacturerProfile, board: &Board) -> Stri
             String::new()
         };
         let ring = synth_geometry::nm_to_mm(profile.via_in_pad_land_extra_nm / 2);
-        for component in board.components.iter().filter(|c| {
-            c.escape
-                .as_ref()
-                .is_some_and(|e| !e.off && e.method == Some(synth_ir::EscapeMethod::Underpad))
-        }) {
-            let refdes = &component.refdes;
+        for pad in crate::pcb::via_in_pad_rule_pads(board) {
             let _ = writeln!(
                 rules,
-                "(rule \"filled and capped via in pad {refdes}\"\n  (constraint annular_width (min {ring}mm))\n  (constraint via_diameter (min {min_land}mm)){fine_hole}\n  (condition \"A.Type == 'Via' && A.Diameter <= {land}mm && A.insideCourtyard('{refdes}')\"))"
+                "(rule \"filled and capped via in pad {}\"\n  (constraint annular_width (min {ring}mm))\n  (constraint via_diameter (min {min_land}mm)){fine_hole}\n  (condition \"A.Type == 'Via' && A.Diameter <= {land}mm && A.enclosedByArea('{}')\"))",
+                pad.area_name, pad.area_name
             );
         }
     }
@@ -4013,18 +4007,37 @@ mod tests {
         let source = r#"board "b" { layers 6
             requires via_in_pad
             component U1: fpga "ice40hx4k_bg121" { escape { method underpad } }
-            component U2: fpga "ice40hx4k_bg121" { escape { off } } }"#;
-        let advanced = design_rules(
-            &synth_drc::ManufacturerProfile::jlc_advanced(),
-            &board_from(source),
+            component U2: fpga "ice40hx4k_bg121" { escape { off } }
+            net "SIG" { U1.iot_225 } }"#;
+        let mut board = board_from(source);
+        board.manufacturer = Some("jlc-advanced".to_string());
+        let area_pads = crate::pcb::via_in_pad_rule_pads(&board);
+        assert!(
+            !area_pads.is_empty(),
+            "the declared under-pad part has copper pads"
         );
+        assert!(
+            area_pads
+                .iter()
+                .all(|pad| pad.area_name.starts_with("via-in-pad U1 pad ")),
+            "only the component with an under-pad escape gets rule areas: {:?}",
+            area_pads
+                .iter()
+                .map(|pad| &pad.area_name)
+                .collect::<Vec<_>>()
+        );
+        let advanced = design_rules(&synth_drc::ManufacturerProfile::jlc_advanced(), &board);
         assert!(
             advanced.contains("(constraint annular_width (min 0.075mm))"),
             "{advanced}"
         );
         assert!(
-            advanced.contains("A.Type == 'Via' && A.Diameter <= 0.35mm && A.insideCourtyard('U1')"),
+            advanced.contains("A.enclosedByArea('via-in-pad U1 pad"),
             "{advanced}"
+        );
+        assert!(
+            !advanced.contains("insideCourtyard('U1')"),
+            "the drill exception must not cover the whole footprint courtyard: {advanced}"
         );
         assert!(
             advanced.contains(
@@ -4032,10 +4045,7 @@ mod tests {
             ),
             "JLCPCB's 0.15 mm hole, for the filled via only: {advanced}"
         );
-        let filled = design_rules(
-            &synth_drc::ManufacturerProfile::jlc_filled_via(),
-            &board_from(source),
-        );
+        let filled = design_rules(&synth_drc::ManufacturerProfile::jlc_filled_via(), &board);
         assert!(
             filled.contains("(constraint via_diameter (min 0.35mm))"),
             "{filled}"
@@ -4045,9 +4055,108 @@ mod tests {
             "a tier with one hole floor states it once, board-wide: {filled}"
         );
         assert!(
-            !advanced.contains("insideCourtyard('U2')"),
-            "a part that does not escape under its pads has no filled via: {advanced}"
+            !advanced.contains("enclosedByArea('via-in-pad U2"),
+            "a part that does not escape under its pads has no filled via area: {advanced}"
         );
+        let placement = synth_place::place(&board).expect("place BGA footprints");
+        let first_pad = area_pads.first().expect("under-pad rule pad");
+        let component = board.component(first_pad.component_id).expect("component");
+        let part = component.part.as_ref().expect("part");
+        let placed = placement
+            .components
+            .iter()
+            .find(|placed| placed.id == first_pad.component_id)
+            .expect("placement");
+        let origin = synth_place::footprint_origin(Some(part), placed);
+        let (dx, dy) = synth_place::footprint_board_offset(first_pad.pad.center_mm, placed);
+        let pad_center = synth_geometry::Point::new(origin.x_nm + dx, origin.y_nm + dy);
+        let mut routing = synth_pcb::Routing::default();
+        for at in [
+            pad_center,
+            synth_geometry::Point::new(pad_center.x_nm + 500_000, pad_center.y_nm),
+        ] {
+            routing.vias.push(synth_pcb::Via {
+                net: board.nets[0].id,
+                at,
+                drill_nm: 150_000,
+                pad_diameter_nm: 300_000,
+            });
+        }
+        let pcb = crate::pcb::build_pcb(
+            &board,
+            &placement,
+            &routing,
+            &uuid::Uuid::nil(),
+            &std::collections::HashMap::new(),
+            &[],
+            &[],
+        )
+        .expect("export PCB")
+        .to_string_pretty();
+        assert!(pcb.contains("(name \"via-in-pad U1 pad "), "{pcb}");
+        assert!(!pcb.contains("(name \"via-in-pad U2 pad "), "{pcb}");
+        if std::process::Command::new("kicad-cli")
+            .arg("version")
+            .output()
+            .is_ok()
+        {
+            let dir = std::env::temp_dir()
+                .join(format!("synth-via-in-pad-rule-area-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).expect("temp directory");
+            let pcb_path = dir.join("via-in-pad.kicad_pcb");
+            let rules_path = dir.join("via-in-pad.kicad_dru");
+            std::fs::write(&pcb_path, &pcb).expect("write test PCB");
+            std::fs::write(&rules_path, kicad_design_rules(&board)).expect("write test rules");
+            let result = std::process::Command::new("kicad-cli")
+                .args(["pcb", "drc", "--format", "json", "--output"])
+                .arg(dir.join("drc.json"))
+                .arg(&pcb_path)
+                .output()
+                .expect("run KiCad DRC");
+            let report = std::fs::read_to_string(dir.join("drc.json")).expect("read DRC report");
+            let _ = std::fs::remove_dir_all(&dir);
+            assert!(
+                result.status.success(),
+                "KiCad must parse the generated pad areas and matching rule: {}",
+                String::from_utf8_lossy(&result.stderr)
+            );
+            let report: serde_json::Value = serde_json::from_str(&report).expect("parse DRC JSON");
+            let violations = report["violations"].as_array().expect("DRC violations");
+            for kind in ["via_diameter", "drill_out_of_range", "annular_width"] {
+                let at_pad = violations.iter().any(|violation| {
+                    violation["type"] == kind
+                        && violation["items"].as_array().is_some_and(|items| {
+                            items.iter().any(|item| {
+                                item["description"]
+                                    .as_str()
+                                    .is_some_and(|description| description.starts_with("Via [SIG]"))
+                                    && item["pos"]["x"] == 2.5
+                                    && item["pos"]["y"] == 2.5
+                            })
+                        })
+                });
+                assert!(
+                    !at_pad,
+                    "{kind} must be relaxed for the via enclosed by its pad area"
+                );
+                let outside = violations.iter().any(|violation| {
+                    violation["type"] == kind
+                        && violation["items"].as_array().is_some_and(|items| {
+                            items.iter().any(|item| {
+                                item["description"]
+                                    .as_str()
+                                    .is_some_and(|description| description.starts_with("Via [SIG]"))
+                                    && item["pos"]["x"] == 3.0
+                                    && item["pos"]["y"] == 2.5
+                            })
+                        })
+                });
+                assert!(
+                    outside,
+                    "{kind} must remain enforced for a fine via outside the pad"
+                );
+            }
+        }
         let undeclared = design_rules(
             &synth_drc::ManufacturerProfile::jlc_advanced(),
             &board_from(r#"board "b" { layers 6 }"#),

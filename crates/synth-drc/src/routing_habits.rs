@@ -315,6 +315,23 @@ fn joined_on_layer(pcb: &PcbBoard, from: &Pad, to: &Pad, net: &str, layer: &str)
             || to_line(b.start, a.start, a.end).0 <= reach
             || to_line(b.end, a.start, a.end).0 <= reach
     };
+    let track_touches_fill = |track: &Segment, polygon: &[Point]| {
+        let reach = half_width(track);
+        let edges = polygon
+            .iter()
+            .copied()
+            .zip(polygon.iter().copied().cycle().skip(1))
+            .take(polygon.len());
+        contains(polygon, track.start)
+            || contains(polygon, track.end)
+            || edges.into_iter().any(|(a, b)| {
+                segments_intersect(track.start, track.end, a, b)
+                    || to_line(track.start, a, b).0 <= reach
+                    || to_line(track.end, a, b).0 <= reach
+                    || to_line(a, track.start, track.end).0 <= reach
+                    || to_line(b, track.start, track.end).0 <= reach
+            })
+    };
     // Tracks first, then filled areas, in one index.
     let mut reached: Vec<bool> = tracks
         .iter()
@@ -338,7 +355,7 @@ fn joined_on_layer(pcb: &PcbBoard, from: &Pad, to: &Pad, net: &str, layer: &str)
                 (Some(a), Some(b)) => touch(a, b),
                 (Some(track), None) | (None, Some(track)) => {
                     let piece = fills[i.max(j) - tracks.len()];
-                    contains(piece, track.start) || contains(piece, track.end)
+                    track_touches_fill(track, piece)
                 }
                 (None, None) => false,
             };
@@ -349,6 +366,36 @@ fn joined_on_layer(pcb: &PcbBoard, from: &Pad, to: &Pad, net: &str, layer: &str)
         }
     }
     false
+}
+
+/// Whether two closed segments intersect, including collinear overlap.
+fn segments_intersect(a: Point, b: Point, c: Point, d: Point) -> bool {
+    fn orientation(a: Point, b: Point, c: Point) -> i128 {
+        let ab_x = i128::from(b.x_nm - a.x_nm);
+        let ab_y = i128::from(b.y_nm - a.y_nm);
+        let ac_x = i128::from(c.x_nm - a.x_nm);
+        let ac_y = i128::from(c.y_nm - a.y_nm);
+        ab_x * ac_y - ab_y * ac_x
+    }
+    fn on_segment(a: Point, b: Point, p: Point) -> bool {
+        p.x_nm >= a.x_nm.min(b.x_nm)
+            && p.x_nm <= a.x_nm.max(b.x_nm)
+            && p.y_nm >= a.y_nm.min(b.y_nm)
+            && p.y_nm <= a.y_nm.max(b.y_nm)
+    }
+
+    let (o1, o2, o3, o4) = (
+        orientation(a, b, c),
+        orientation(a, b, d),
+        orientation(c, d, a),
+        orientation(c, d, b),
+    );
+    (o1 == 0 && on_segment(a, b, c))
+        || (o2 == 0 && on_segment(a, b, d))
+        || (o3 == 0 && on_segment(c, d, a))
+        || (o4 == 0 && on_segment(c, d, b))
+        || (((o1 < 0 && o2 > 0) || (o1 > 0 && o2 < 0))
+            && ((o3 < 0 && o4 > 0) || (o3 > 0 && o4 < 0)))
 }
 
 /// A part whose job on a pair is to clamp it. Chips and connectors that only
@@ -653,6 +700,21 @@ mod tests {
                    (pts (xy 16 17) (xy 21 17) (xy 21 22) (xy 16 22))))"#,
         );
         assert!(fill.is_empty(), "{fill:?}");
+    }
+
+    #[test]
+    fn a_track_crossing_a_filled_area_connects_it_even_with_both_ends_outside() {
+        let found = ground(
+            r#"(segment (start 17.3 18.1) (end 23 20) (width 0.4) (layer "F.Cu") (net 1))
+               (zone (net 1) (net_name "GND") (layer "F.Cu") (fill yes)
+                 (polygon (pts (xy 18.8 18.45) (xy 21.2 18.45) (xy 21.2 21.55) (xy 18.8 21.55)))
+                 (filled_polygon (layer "F.Cu")
+                   (pts (xy 18.8 18.45) (xy 21.2 18.45) (xy 21.2 21.55) (xy 18.8 21.55))))"#,
+        );
+        assert!(
+            found.is_empty(),
+            "the track cuts through the filled GND area: {found:?}"
+        );
     }
 
     /// `D_P` from J1 at (0, 0) to J2 at (20, 0), with the clamp's pad at
