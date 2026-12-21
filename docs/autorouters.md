@@ -68,7 +68,9 @@ again with its own pipeline, as for every engine.
 Synth passes its decisions to Tau as a plan (`<name>.tau.work/plan.json`):
 the retry order of the request becomes the nets to lay first, and each
 netclass layer pin becomes the layers that net keeps its tracks to. Names
-the board no longer has are left out.
+the board no longer has are left out. Unless the design approves via-in-pad,
+the plan also bars vias from every surface pad, the large pad under a chip
+included.
 
 When connections stay open, the failure names the open nets and what is in
 their way, for example `D+ is blocked by D- on F.Cu at (27.5, 24.9) mm`, or

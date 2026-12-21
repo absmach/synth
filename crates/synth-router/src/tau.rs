@@ -508,7 +508,13 @@ fn plan(request: &RouteRequest, nets: &std::collections::BTreeSet<&str>) -> Valu
         .filter(|pin| nets.contains(pin.net.as_str()))
         .map(|pin| (&pin.net, &pin.layers))
         .collect();
-    json!({"first": first, "layers": layers})
+    // Synth rejects a via in any pad unless the design approves it, so Tau
+    // must not use even the large pad under a chip.
+    json!({
+        "first": first,
+        "layers": layers,
+        "no_via_in_pad": !request.policy.allow_via_in_pad
+    })
 }
 
 /// Which nets stay open and what is in their way, for whoever decides the
@@ -1082,8 +1088,10 @@ mod tests {
         let nets = ["REF", "VBUS"].into_iter().collect();
         assert_eq!(
             plan(&req, &nets),
-            json!({"first":["VBUS"],"layers":{"REF":["B.Cu"]}})
+            json!({"first":["VBUS"],"layers":{"REF":["B.Cu"]},"no_via_in_pad":true})
         );
+        req.policy.allow_via_in_pad = true;
+        assert_eq!(plan(&req, &nets)["no_via_in_pad"], false);
     }
 
     #[test]
