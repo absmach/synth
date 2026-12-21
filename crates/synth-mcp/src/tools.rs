@@ -75,7 +75,6 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "min_evidence": { "type": "string", "enum": ["unverified", "reviewed", "datasheet_backed"] },
                     "limit": { "type": "integer" },
                     "registry_path": { "type": "string" },
-                    "user_registry": { "type": "string" },
                     "workspace_root": { "type": "string", "description": "Optional workspace root" }
                 }
             }),
@@ -146,6 +145,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "source": { "type": "string", "description": "SynthSpec source code string" },
                     "file_path": { "type": "string", "description": "Optional path to .synth source file on disk" },
                     "registry_path": { "type": "string", "description": "Custom component registry" },
+                    "user_registry": { "type": "string" },
                     "workspace_root": { "type": "string", "description": "Workspace root; locates the registry" }
                 }
             }),
@@ -243,6 +243,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "fine_pitch_return_via_advisory": { "type": "boolean", "description": "Breakout wording for a missing return via by a fine-pitch pad row (wording only; default false)" },
                     "log_routing_outcomes": { "type": "string", "description": "Directory to append a routing outcome record to; later runs read it as retry advice" },
                     "registry_path": { "type": "string", "description": "Custom component registry" },
+                    "user_registry": { "type": "string" },
                     "workspace_root": { "type": "string", "description": "Workspace root; locates the registry" }
                 }
             }),
@@ -9580,6 +9581,7 @@ mod tool_path_tests {
             "krt_ordering",
             "krt_via_cost",
             "krt_fast",
+            "user_registry",
         ] {
             assert!(
                 route.input_schema["properties"].get(key).is_some(),
