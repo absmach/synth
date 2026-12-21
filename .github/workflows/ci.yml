@@ -132,6 +132,9 @@ jobs:
       - name: Verify the pinned COM Express PCIe channel graph
         run: python3 scripts/check_pcie_graph_fixture.py
 
+      - name: Verify the pinned Intel mainboard subsystem graph
+        run: python3 scripts/check_m8sbc_subsystem_graph.py
+
       - name: Build Synth for the Intel mainboard MCP qualification
         run: cargo build --release -p synth-cli --locked -j 2
 

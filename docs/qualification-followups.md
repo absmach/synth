@@ -231,6 +231,17 @@ and still reports warnings for unresolved parts and power evidence. Its copper
 sidecar preserves the board's 10,279 existing tracks and 1,150 vias; that is
 source-board import fidelity, not Synth routing or release evidence.
 
+The KiCad round-trip gate also independently exports the pinned schematic
+netlist and checks an upstream-documented subsystem inventory: the 486 socket,
+Spartan II chipset, eight SRAMs, ROM, 8254 timer, 8259 interrupt controller,
+ATmega configuration controller, and both 16-bit ISA slots. It checks critical
+connectivity between the CPU/chipset, chipset/memory and peripheral blocks, and
+each ISA slot. A negative mutation disconnects the second ISA slot and must be
+rejected. This catches a missing or disconnected mainboard subsystem without
+depending on Synth's importer output; it is source-topology evidence only and
+does not establish electrical correctness, routing, fabrication readiness, or
+hardware operation.
+
 AMD's public [AM5 platform overview](https://www.amd.com/en/products/processors/chipsets/am5.html)
 and [Ryzen 7000 platform introduction](https://www.amd.com/en/partner/articles/amd-ryzen-7000-series-desktop-processors.html)
 establish family-level socket, DDR5, and PCIe expectations. They do not
