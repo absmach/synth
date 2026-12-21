@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import select
 import subprocess
 import sys
@@ -18,6 +19,7 @@ from check_pcie_graph_fixture import (
     FIXTURE,
     ROOT,
     SCHEMATIC,
+    SOURCE,
     SOURCE_REVISION,
     verify_source_hashes,
 )
@@ -30,9 +32,10 @@ KICAD_ELECTRICAL_TYPES = {
     "no_connect": "do_not_connect",
 }
 PROMPT = (
-    "Compile a source-backed PCIe x4 external connector profile from the "
-    "pinned COM Express 7 schematic. Keep the missing footprint and physical "
-    "routing evidence explicit."
+    "Generate a passive OCuLink x4 PCIe channel coupon from the two exact "
+    "Amphenol connectors in the pinned COM Express 7 schematic. Preserve all "
+    "four TX pairs, four RX pairs and the reference clock. Do not claim a "
+    "processor, GPU, or complete motherboard."
 )
 
 
@@ -113,6 +116,7 @@ def connector_part_toml(netlist: ET.Element) -> str:
         f"id = {quoted(PROFILE_ID)}",
         'kind = "connector"',
         'mpn = "G14A421211112HR"',
+        'kicad_footprint = "antmicro-footprints:Amphenol_G14A421211112HR"',
         "",
         "[footprint_dimensions]",
         "width_mm = 15.3",
@@ -195,19 +199,106 @@ def connector_part_toml(netlist: ET.Element) -> str:
     return "\n".join(lines) + "\n"
 
 
+def coupon_connections() -> list[dict[str, str]]:
+    connections = []
+    lanes = [("A3", "A4", "B3", "B4"), ("A6", "A7", "B6", "B7"),
+             ("A15", "A16", "B15", "B16"), ("A18", "A19", "B18", "B19")]
+    for lane, (rx_p, rx_n, tx_p, tx_n) in enumerate(lanes):
+        for src, dst in (("J4", "J5"), ("J5", "J4")):
+            tx_p_pin = tx_p
+            tx_n_pin = tx_n
+            connections.extend(
+                [
+                    {"from": f"{src}.J4_{tx_p_pin}", "to": f"{dst}.J4_{rx_p}", "net": f"PCIe_L{lane}_{src}_P"},
+                    {"from": f"{src}.J4_{tx_n_pin}", "to": f"{dst}.J4_{rx_n}", "net": f"PCIe_L{lane}_{src}_N"},
+                ]
+            )
+    connections.extend(
+        [
+            {"from": "J4.J4_A12", "to": "J5.J4_A12", "net": "PCIe_REF_P"},
+            {"from": "J4.J4_A13", "to": "J5.J4_A13", "net": "PCIe_REF_N"},
+            {"from": "J4.J4_SH", "to": "J5.J4_SH", "net": "CHASSIS_SHIELD"},
+        ]
+    )
+    return connections
+
+
+def coupon_no_connects() -> list[str]:
+    connected = {"A3", "A4", "A6", "A7", "A12", "A13", "A15", "A16", "A18", "A19",
+                 "B3", "B4", "B6", "B7", "B15", "B16", "B18", "B19", "SH"}
+    return [
+        f"{ref}.J4_{row}{number}"
+        for ref in ("J4", "J5")
+        for row in ("A", "B")
+        for number in range(1, 22)
+        if f"{row}{number}" not in connected
+    ]
+
+
+def add_coupon_stackup_and_pair_rules(source: str) -> str:
+    stackup = '''  stackup {
+    copper 0.035mm
+    insulator 0.0994mm er 4.1 material "3313"
+    copper 0.0152mm
+    insulator 0.55mm er 4.6 material "core"
+    copper 0.0152mm
+    insulator 0.1088mm er 4.16 material "2116"
+    copper 0.0152mm
+    insulator 0.55mm er 4.6 material "core"
+    copper 0.0152mm
+    insulator 0.0994mm er 4.1 material "3313"
+    copper 0.035mm
+  }
+'''
+    source = source.replace('  manufacturer "jlcpcb"\n', '  manufacturer "jlcpcb"\n' + stackup, 1)
+    pairs = []
+    for ref in ("J4", "J5"):
+        for p, n in (
+            ("A3", "A4"), ("A6", "A7"), ("A15", "A16"), ("A18", "A19"),
+            ("B3", "B4"), ("B6", "B7"), ("B15", "B16"), ("B18", "B19"),
+        ):
+            pairs.append(f"  diff_pair {ref}_J4_{p} {ref}_J4_{n} {{ impedance 85ohm }}")
+    pairs.extend(
+        [
+            "  diff_pair J4_J4_A12 J4_J4_A13 { impedance 85ohm }",
+            "  diff_pair J5_J4_A12 J5_J4_A13 { impedance 85ohm }",
+        ]
+    )
+    return source.rsplit("}", 1)[0] + "\n".join(pairs) + "\n}\n"
+
+
 def main() -> int:
     import argparse
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--synth", type=Path, required=True, help="built synth CLI binary")
+    parser.add_argument("--out", type=Path, help="directory for the reproducible route evidence bundle")
     args = parser.parse_args()
     synth = args.synth.resolve()
     if not synth.is_file():
         raise SystemExit(f"Synth binary does not exist: {synth}")
     if not REGISTRY.is_dir():
         raise SystemExit(f"Tier-1 registry does not exist: {REGISTRY}")
+    if args.out:
+        args.out.mkdir(parents=True, exist_ok=True)
 
     manifest_sha256 = verify_source_hashes()
+    git_revision = subprocess.run(
+        ["git", "-C", str(ROOT), "rev-parse", "HEAD"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+    worktree_diff = subprocess.run(
+        ["git", "-C", str(ROOT), "diff", "--binary", "HEAD"],
+        check=True,
+        capture_output=True,
+    ).stdout
+    git_worktree_dirty = bool(worktree_diff)
+    git_worktree_diff_sha256 = sha256(worktree_diff) if worktree_diff else None
+    kicad_version = subprocess.run(
+        ["kicad-cli", "version"], check=True, capture_output=True, text=True
+    ).stdout.strip()
     with tempfile.TemporaryDirectory(prefix="synth-pcie-mcp-") as temp_name:
         temp = Path(temp_name)
         netlist = export_netlist(temp)
@@ -218,8 +309,21 @@ def main() -> int:
 
         env = dict(os.environ)
         env["RAYON_NUM_THREADS"] = "1"
+        env["KICAD_FOOTPRINT_DIR"] = str(SOURCE)
         process = subprocess.Popen(
-            [str(synth), "mcp", "--stdio", "--quiet", "--jobs", "1"],
+            [
+                *(
+                    [shutil.which("prlimit"), "--as=6442450944", "--"]
+                    if shutil.which("prlimit")
+                    else []
+                ),
+                str(synth),
+                "mcp",
+                "--stdio",
+                "--quiet",
+                "--jobs",
+                "1",
+            ],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -266,8 +370,10 @@ def main() -> int:
                 raise ValueError(f"MCP did not expose the part as a partial profile: {manifest}")
             if match.get("evidence_level") != "unverified":
                 raise ValueError(f"incomplete connector profile was overstated: {match}")
-            if "footprint is not recorded" not in match.get("evidence_gaps", []):
-                raise ValueError(f"MCP overstated footprint evidence: {match}")
+            if match.get("footprint") != "antmicro-footprints:Amphenol_G14A421211112HR":
+                raise ValueError(f"MCP did not resolve the source-backed footprint: {match}")
+            if "footprint is not recorded" in match.get("evidence_gaps", []):
+                raise ValueError(f"MCP reported a gap for the source-backed footprint: {match}")
 
             synthesized = call_tool(
                 process,
@@ -276,8 +382,8 @@ def main() -> int:
                 {
                     "prompt": PROMPT,
                     "spec": {
-                        "name": "oculink_external_profile_probe",
-                        "layers": 2,
+                    "name": "oculink_pcie_channel_coupon",
+                    "layers": 6,
                         "manufacturer": "jlcpcb",
                         "components": [
                             {
@@ -285,8 +391,16 @@ def main() -> int:
                                 "kind": "connector",
                                 "part_id": PROFILE_ID,
                                 "value": "G14A421211112HR",
-                            }
+                        },
+                        {
+                            "refdes": "J5",
+                            "kind": "connector",
+                            "part_id": PROFILE_ID,
+                            "value": "G14A421211112HR",
+                        },
                         ],
+                    "connections": coupon_connections(),
+                    "no_connects": coupon_no_connects(),
                     },
                     "dry_run": True,
                     "registry_path": str(REGISTRY),
@@ -296,15 +410,51 @@ def main() -> int:
             if not synthesized.get("synthesized") or not synthesized.get("validation", {}).get("valid"):
                 raise ValueError(f"MCP failed to compile the explicit Tier-2 profile: {synthesized}")
             source = synthesized.get("source", "").encode()
+            source = add_coupon_stackup_and_pair_rules(source.decode()).encode()
+            coupon_path = temp / "oculink_pcie_channel_coupon.synth"
+            coupon_path.write_bytes(source)
+            exported = call_tool(
+                process,
+                5,
+                "synth_export",
+                {
+                    "source": source.decode(),
+                    "file_path": str(coupon_path),
+                    "out_dir": str(temp / "export"),
+                    "router": "fastroute",
+                    "router_timeout_secs": 30,
+                    "allow_incomplete": True,
+                    "fab_outputs": True,
+                    "registry_path": str(REGISTRY),
+                    "user_registry": str(user_registry),
+                },
+            )
+            route = exported.get("routing", {})
+            route_stats = route.get("statistics", {})
+            drc = route.get("validation", {}).get("kicad_drc", {})
+            blockers = route.get("validation", {}).get("blocking_reasons", [])
+            if route_stats.get("connected_nets") != 19 or route_stats.get("open_nets") != 0:
+                raise ValueError(f"PCIe channel coupon did not route all 19 nets: {route}")
+            if drc.get("errors", 0) == 0 or not any("hole_clearance" in item for item in blockers):
+                raise ValueError(f"expected documented manufacturer hole-clearance blockers: {route}")
+            fab_outputs = exported.get("fab_outputs", {})
+            if fab_outputs.get("written") is not False:
+                raise ValueError(f"failed route unexpectedly emitted fabrication outputs: {fab_outputs}")
             evidence = {
                 "schema_version": "synth.pcie-profile-mcp.v1",
                 "upstream_revision": SOURCE_REVISION,
                 "source_manifest_sha256": manifest_sha256,
+                "git_revision": git_revision,
+                "git_worktree_dirty": git_worktree_dirty,
+                "git_worktree_diff_sha256": git_worktree_diff_sha256,
+                "synth_binary_sha256": sha256(synth.read_bytes()),
+                "kicad_cli_version": kicad_version,
                 "prompt": PROMPT,
                 "mcp_tool_sequence": [
                     "synth_author_part",
                     "synth_search_platform_capabilities",
                     "synth_synthesize(dry_run)",
+                    "synth_export(fastroute, 30-second router budget)",
                 ],
                 "profile_toml_sha256": part_digest,
                 "capability_status": manifest["status"],
@@ -312,8 +462,42 @@ def main() -> int:
                 "evidence_gaps": match["evidence_gaps"],
                 "generated_source_sha256": sha256(source),
                 "compile_valid": synthesized["validation"]["valid"],
-                "physical_route_claimed": False,
+                "route_state": route.get("state"),
+                "routed_nets": route_stats.get("connected_nets"),
+                "open_nets": route_stats.get("open_nets"),
+                "route_segments": route_stats.get("segments"),
+                "route_vias": route_stats.get("vias"),
+                "kicad_drc_errors": drc.get("errors"),
+                "routing_blockers": blockers,
+                "release_ready": exported.get("release_ready"),
+                "fabrication_outputs_written": fab_outputs.get("written"),
+                "fabrication_output_blockers": fab_outputs.get("blocking_reasons", []),
+                "candidate_route_generated": True,
+                "manufacturable_route_claimed": False,
             }
+            evidence_files = [
+                coupon_path,
+                user_registry / f"{PROFILE_ID}.synth.toml",
+                Path(exported["pcb_path"]),
+                Path(exported["bom_path"]),
+                temp / "export/oculink_pcie_channel_coupon.routing.json",
+                temp / "export/oculink_pcie_channel_coupon.drc.json",
+                temp / "export/oculink_pcie_channel_coupon.quality.json",
+            ]
+            artifact_hashes = {}
+            for artifact in evidence_files:
+                if not artifact.is_file():
+                    continue
+                artifact_hashes[artifact.name] = sha256(artifact.read_bytes())
+                if args.out:
+                    if artifact.stat().st_size > 5 * 1024 * 1024:
+                        raise ValueError(f"qualification artifact exceeds 5 MiB cap: {artifact}")
+                    shutil.copyfile(artifact, args.out / artifact.name)
+            evidence["artifact_sha256"] = artifact_hashes
+            if args.out:
+                (args.out / "evidence.json").write_text(
+                    json.dumps(evidence, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+                )
             print(json.dumps(evidence, sort_keys=True))
         finally:
             process.terminate()

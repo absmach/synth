@@ -322,23 +322,29 @@ router evidence; it does not establish that KRT cannot route the design.
 
 - The real stdio MCP flow now authors a source-derived Amphenol OCuLink x4
   Tier-2 profile, searches platform capabilities, and compiles an explicit
-  connector dry-run from a prompt. It returns a valid partial/unverified
-  capability record and names missing footprint linkage, electrical ratings,
-  mating keepout, and datasheet revision; the flow does not claim a physical
-  route. The profile's pin map comes from the pinned COM Express schematic,
+  channel coupon from a prompt. It returns a valid partial/unverified
+  capability record; exact footprint linkage resolves, while electrical
+  ratings, mating-part keepout, and datasheet revision remain gaps. The
+  profile's pin map comes from the pinned COM Express schematic,
   and its body envelope comes from the separately pinned Apache-2.0 Antmicro
-  hardware-components footprint. This is evidence that sourced external
-  profiles can be authored and consumed through MCP, not evidence that Synth
-  can yet synthesize or route a processor mainboard.
+  hardware-components footprint. FastRoute completes the coupon's 19 nets
+  with zero opens (233 segments, 40 vias) under a 30-second router budget.
+  KiCad DRC then finds four pad-to-NPTH mounting-hole clearance blockers;
+  `release_ready` is false and no fabrication outputs are emitted. This is
+  candidate copper and end-to-end MCP/validation evidence, not a manufacturable
+  route, SI/timing qualification, or processor mainboard. The artifact bundle
+  records source/profile/PCB/BOM/route/DRC/quality hashes and a digest of the
+  dirty-tree patch, and CI uploads it for inspection.
 - A rights-cleared PCIe channel graph fixture now lives in
   `qualification/fixtures/com-express-7-pcie/`. Its pinned Apache-2.0
   Antmicro schematic source is netlisted by KiCad in CI; the check covers the
   OCuLink x4 TX/RX pairs and reference clock, and rejects a disconnected lane
   and swapped polarity. Its JSON evidence binds the source manifest and tool
   version and includes a normalized netlist digest; two consecutive local
-  KiCad exports produced the same digest. This fixture has no PCB layout or
-  route evidence. The remaining physical PCIe route fixture and independent
-  checks still need to be generated from Synth inputs.
+  KiCad exports produced the same digest. The upstream fixture has no PCB
+  layout and its routed copper is not reused. The separate coupon above is
+  generated from Synth inputs and fails DRC, so it does not close physical
+  PCIe or motherboard qualification.
 - Complete the documented processor-mainboard fixture with reviewed parts and
   profiles. The M8SBC-486 source is present and its graph survives MCP
   round-trip, but the 127 imported parts remain unverified and no Synth route

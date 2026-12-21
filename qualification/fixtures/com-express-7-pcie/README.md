@@ -21,7 +21,10 @@ netlist digest. Its timestamp and checkout-specific source path are removed
 before hashing, so repeated exports of the same source/tool pair have the
 same digest.
 
-This is a channel-graph fixture. It does not include Antmicro's 64 MB PCB,
-reuse its routed copper, or claim Synth placement, routing, stackup, timing,
-DRC, or fabrication evidence. The corresponding physical PCIe fixture and
-release checks remain open under #702.
+This is a channel-graph fixture. It does not include Antmicro's 64 MB PCB or
+reuse its routed copper. The bounded MCP qualification builds a separate
+two-connector OCuLink coupon and obtains candidate copper, but KiCad DRC finds
+four connector-pad-to-mounting-hole clearance errors. The release gate rejects
+the coupon and emits no fabrication outputs. It therefore does not establish
+a manufacturable PCIe route, electrical timing, signal integrity, or
+motherboard qualification; those checks remain open under #702.

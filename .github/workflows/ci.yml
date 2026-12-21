@@ -157,7 +157,18 @@ jobs:
             --out "$out/evidence"
 
       - name: Author and compile the external OCuLink profile through Synth MCP
-        run: python3 scripts/run_pcie_profile_mcp_qualification.py --synth target/release/synth
+        run: >-
+          python3 scripts/run_pcie_profile_mcp_qualification.py
+          --synth target/release/synth
+          --out "$RUNNER_TEMP/pcie-channel-qualification"
+
+      - name: Upload OCuLink MCP route evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pcie-channel-mcp-qualification
+          path: ${{ runner.temp }}/pcie-channel-qualification/
+          if-no-files-found: warn
 
       - name: Import, export and compare every qualification board
         run: |
