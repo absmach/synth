@@ -210,6 +210,15 @@ def main() -> int:
         "runtime_seconds": export.get("placement_runtime_seconds"),
         "resource_metrics": export.get("placement_resource_metrics"),
         "sidecar": export.get("placement_sidecar"),
+        "review_gate": next(
+            (
+                gate
+                for gate in mcp_evidence.get("physical_export", {}).get("placement_gates", [])
+                if gate.get("name") == "placement_review"
+            ),
+            None,
+        ),
+        "visual_review": mcp_evidence.get("physical_export", {}).get("placement_visual_review"),
     }
     qualification = {
         "schema_version": "synth.m8sbc-mainboard-qualification.v1",
@@ -229,7 +238,14 @@ def main() -> int:
         "generated_placement": generated_placement,
         "release_ready": release_ready,
         "fabrication_outputs_written": fab_written,
-        "qualification_outcome": "release_ready" if release_ready and fab_written else "blocked_incomplete_draft",
+        "qualification_outcome": (
+            "release_ready"
+            if release_ready and fab_written
+            else "blocked_placement_review"
+            if generated_placement["review_gate"]
+            and generated_placement["review_gate"].get("status") == "fail"
+            else "blocked_incomplete_draft"
+        ),
     }
     (out / "qualification.json").write_text(json.dumps(qualification, indent=2, sort_keys=True) + "\n")
     print(json.dumps({
@@ -246,7 +262,17 @@ def main() -> int:
             and generated_placement["component_count"] == len(qualification["import"]["parts"])
             and not export.get("client_timed_out")
         )
-        return 0 if complete_generated_placement and not release_ready and not fab_written else 1
+        placement_review_failed = (
+            generated_placement["review_gate"] is not None
+            and generated_placement["review_gate"].get("status") == "fail"
+            and isinstance(generated_placement["visual_review"], dict)
+            and generated_placement["visual_review"].get("requires_revision") is True
+        )
+        return (
+            0
+            if complete_generated_placement and placement_review_failed and not release_ready and not fab_written
+            else 1
+        )
     return 0 if release_ready and fab_written else 1
 
 
