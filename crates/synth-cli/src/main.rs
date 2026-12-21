@@ -160,6 +160,9 @@ enum Command {
         input: PathBuf,
         #[arg(long, value_name = "DIR")]
         registry: Option<PathBuf>,
+        /// Path to the Tier-2 (per-user) registry directory.
+        #[arg(long, value_name = "DIR")]
+        user_registry: Option<PathBuf>,
         #[arg(long)]
         pretty: bool,
     },
@@ -1648,8 +1651,14 @@ fn main() -> ExitCode {
         Command::DumpIr {
             input,
             registry,
+            user_registry,
             pretty,
-        } => dump_ir(&input, registry.as_deref(), pretty),
+        } => dump_ir(
+            &input,
+            registry.as_deref(),
+            user_registry.as_deref(),
+            pretty,
+        ),
         Command::RoutingRules { input, registry } => {
             dump_routing_rules(&input, registry.as_deref())
         }
@@ -5941,7 +5950,12 @@ fn copper(board: &Path, pretty: bool) -> anyhow::Result<u8> {
     Ok(EXIT_SUCCESS)
 }
 
-fn dump_ir(input: &Path, registry_dir: Option<&Path>, pretty: bool) -> anyhow::Result<u8> {
+fn dump_ir(
+    input: &Path,
+    registry_dir: Option<&Path>,
+    user_registry_dir: Option<&Path>,
+    pretty: bool,
+) -> anyhow::Result<u8> {
     let (source, file) = read_source(input)?;
     let parse = synth_parser::parse(&source, file.clone());
     write_diagnostics_to_stderr(&parse.diagnostics)?;
@@ -5962,7 +5976,7 @@ fn dump_ir(input: &Path, registry_dir: Option<&Path>, pretty: bool) -> anyhow::R
         {
             has_errors = true;
         }
-        let registry = load_registry(registry_dir)?;
+        let registry = load_registry_strict(registry_dir, user_registry_dir, false)?;
         let lowered = synth_ir::lower(&resolved.program, &registry, &file);
         write_diagnostics_to_stderr(&lowered.diagnostics)?;
         if lowered.has_errors() {

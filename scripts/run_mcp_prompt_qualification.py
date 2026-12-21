@@ -20,8 +20,24 @@ import sys
 from pathlib import Path
 
 
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
 def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def registry_sha256(registry: Path) -> str:
+    """Hash a Tier-2 tree by relative path and content, independent of mtimes."""
+    digest = hashlib.sha256()
+    for path in sorted(item for item in registry.rglob("*") if item.is_file()):
+        relative = path.relative_to(registry).as_posix().encode()
+        digest.update(len(relative).to_bytes(8, "big"))
+        digest.update(relative)
+        data = path.read_bytes()
+        digest.update(len(data).to_bytes(8, "big"))
+        digest.update(data)
+    return digest.hexdigest()
 
 
 def structured_spec(ir: dict, name: str) -> dict:
@@ -117,12 +133,26 @@ def main() -> int:
     parser.add_argument("--prompt", type=Path, required=True, help="paired human-readable prompt")
     parser.add_argument("--out", type=Path, required=True, help="evidence output directory")
     parser.add_argument("--name", default="complex_prompt_qualification")
+    parser.add_argument("--registry", type=Path, help="Tier-1 registry; defaults to this checkout")
+    parser.add_argument(
+        "--user-registry",
+        type=Path,
+        help="optional Tier-2 directory containing externally researched platform profiles",
+    )
     args = parser.parse_args()
 
     design = args.design.resolve()
     prompt = args.prompt.read_text()
+    registry = (args.registry or REPO_ROOT / "registry" / "parts").resolve()
+    if not registry.is_dir():
+        raise SystemExit(f"Tier-1 registry is not a directory: {registry}")
+    if args.user_registry is not None and not args.user_registry.is_dir():
+        raise SystemExit(f"Tier-2 user registry is not a directory: {args.user_registry}")
+    registry_args = ["--registry", str(registry)]
+    if args.user_registry is not None:
+        registry_args.extend(["--user-registry", str(args.user_registry.resolve())])
     ir_run = subprocess.run(
-        [str(args.synth), "dump-ir", str(design), "--quiet"],
+        [str(args.synth), "dump-ir", str(design), *registry_args, "--jobs", "2", "--quiet"],
         capture_output=True,
         text=True,
         timeout=120,
@@ -154,13 +184,21 @@ def main() -> int:
                 "clientInfo": {"name": "qualification-suite", "version": "1"},
             },
         )
+        mcp_arguments = {
+            "prompt": prompt,
+            "spec": spec,
+            "dry_run": True,
+            "registry_path": str(registry),
+        }
+        if args.user_registry is not None:
+            mcp_arguments["user_registry"] = str(args.user_registry.resolve())
         result = rpc(
             process,
             2,
             "tools/call",
             {
                 "name": "synth_synthesize",
-                "arguments": {"prompt": prompt, "spec": spec, "dry_run": True},
+                "arguments": mcp_arguments,
             },
         )
     finally:
@@ -182,7 +220,15 @@ def main() -> int:
     generated_path = args.out / f"{args.name}.synth"
     generated_path.write_bytes(generated)
     generated_ir_run = subprocess.run(
-        [str(args.synth), "dump-ir", str(generated_path), "--quiet"],
+        [
+            str(args.synth),
+            "dump-ir",
+            str(generated_path),
+            *registry_args,
+            "--jobs",
+            "2",
+            "--quiet",
+        ],
         capture_output=True,
         text=True,
         timeout=120,
@@ -195,7 +241,16 @@ def main() -> int:
         )
     generated_ir = json.loads(generated_ir_run.stdout)
     validation_run = subprocess.run(
-        [str(args.synth), "validate", str(generated_path), "--format", "json", "--jobs", "2"],
+        [
+            str(args.synth),
+            "validate",
+            str(generated_path),
+            *registry_args,
+            "--format",
+            "json",
+            "--jobs",
+            "2",
+        ],
         capture_output=True,
         text=True,
         timeout=180,
@@ -246,8 +301,17 @@ def main() -> int:
         "synth_version": version_run.stdout.strip(),
         "design": str(design),
         "design_sha256": sha256(design.read_bytes()),
+        "registry": {"path": str(registry), "sha256": registry_sha256(registry)},
         "prompt": str(args.prompt.resolve()),
         "prompt_sha256": sha256(prompt.encode()),
+        "user_registry": (
+            {
+                "path": str(args.user_registry.resolve()),
+                "sha256": registry_sha256(args.user_registry),
+            }
+            if args.user_registry is not None
+            else None
+        ),
         "generated_source": f"{args.name}.synth",
         "generated_source_sha256": sha256(generated),
         "generated_topology_sha256": sha256(

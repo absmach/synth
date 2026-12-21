@@ -133,6 +133,31 @@ fn the_pinned_intel_processor_mainboard_imports_without_verified_parts() {
         "unverified parts and missing power evidence must remain visible: {validation}"
     );
 
+    let lowered = registry_isolation::synth()
+        .args(["dump-ir"])
+        .arg(&source_path)
+        .arg("--registry")
+        .arg(root.join("registry/parts"))
+        .arg("--user-registry")
+        .arg(&user_registry)
+        .args(["--jobs", "1", "--quiet"])
+        .output()
+        .expect("dump-ir lowers the imported board with its explicit Tier-2 registry");
+    assert!(
+        lowered.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&lowered.stderr)
+    );
+    let lowered: serde_json::Value =
+        serde_json::from_slice(&lowered.stdout).expect("dump-ir writes the canonical IR");
+    assert_eq!(lowered["components"].as_array().unwrap().len(), 127);
+    assert_eq!(
+        lowered["nets"].as_array().unwrap().len(),
+        204,
+        "only physically connected nets appear in IR"
+    );
+    assert_eq!(lowered["no_connects"].as_array().unwrap().len(), 131);
+
     let _ = std::fs::remove_dir_all(&out);
     let _ = std::fs::remove_dir_all(&user_registry);
 }
