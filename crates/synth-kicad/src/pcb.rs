@@ -5174,6 +5174,13 @@ fn mark_footprint_dnp(body: &str) -> String {
 /// would give them spokes: the cooling vias inside a surface-mount pad, which
 /// nobody solders, and every hole of an RF part, whose ground return must not
 /// run through spokes. A choice the library footprint makes itself stands.
+type CoolingViaLand<'a> = (&'a str, (f64, f64), (f64, f64), f64);
+
+fn pad_number(block: &str) -> Option<&str> {
+    let rest = block.strip_prefix("(pad ")?;
+    rest.strip_prefix('"')?.split('"').next()
+}
+
 fn keep_holes_solid(body: &str, rf: bool) -> String {
     let mut pads = vec![];
     let mut pos = 0;
@@ -5192,14 +5199,10 @@ fn keep_holes_solid(body: &str, rf: bool) -> String {
             .collect::<Result<_, _>>()
             .ok()
     };
-    fn pad_number(block: &str) -> Option<&str> {
-        let rest = block.strip_prefix("(pad ")?;
-        rest.strip_prefix('"')?.split('"').next()
-    }
     // A cooling via is part of the same numbered pad and lies inside that
     // land's rotated rectangle. Bounding circles misclassify pins alongside
     // long, narrow lands as cooling vias.
-    let lands: Vec<(&str, (f64, f64), (f64, f64), f64)> = pads
+    let lands: Vec<CoolingViaLand<'_>> = pads
         .iter()
         .map(|&(start, end)| &body[start..end])
         .filter(|block| block.contains(" smd ") && block.contains(".Cu\""))
