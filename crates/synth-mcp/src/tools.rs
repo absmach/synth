@@ -233,6 +233,13 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "pcb_router_python": { "type": "string", "description": "pcb-router Python (pcbnew)" },
                     "kicad_routing_tools_repo": { "type": "string", "description": "KiCadRoutingTools checkout directory" },
                     "kicad_routing_tools_python": { "type": "string", "description": "Python interpreter with KiCadRoutingTools dependencies" },
+                    "krt_escalation": { "type": "string", "enum": ["off", "board", "fab"], "description": "KiCadRoutingTools rule floor. Default board preserves the design's declared minima; fab may use the selected manufacturer's floor." },
+                    "krt_fab_tier": { "type": "string", "enum": ["auto", "standard", "advanced"], "description": "KiCadRoutingTools fabrication capability floor; must match the board's manufacturer and declared process." },
+                    "krt_ordering": { "type": "string", "enum": ["mps", "inside_out", "original", "bus"], "description": "KRT net ordering for one bounded attempt; use only when investigating route feedback." },
+                    "krt_via_cost": { "type": "integer", "minimum": 0, "description": "KRT via cost. If omitted, Synth tries its normal cost ladder; setting this fixes the cost for the run." },
+                    "krt_same_net_pad_clearance_mm": { "type": "number", "minimum": 0, "description": "KRT same-net pad clearance in millimetres." },
+                    "krt_strict_sizes": { "type": "boolean", "description": "Keep the board's declared track and via sizes strict (default true)." },
+                    "krt_fast": { "type": "boolean", "description": "Run one KRT diagnostic pass without shipping polish/retries. Always review_required; never fabrication evidence." },
                     "router_timeout_secs": { "type": "number", "description": "Wall-clock budget for the whole external run" },
                     "allow_via_in_pad": { "type": "boolean", "description": "Permit via-in-pad in the fabrication gate (default false)" },
                     "fine_pitch_return_via_advisory": { "type": "boolean", "description": "Breakout wording for a missing return via by a fine-pitch pad row (wording only; default false)" },
@@ -344,6 +351,13 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "pcb_router_python": { "type": "string", "description": "pcb-router Python (pcbnew)" },
                     "kicad_routing_tools_repo": { "type": "string", "description": "KiCadRoutingTools checkout directory" },
                     "kicad_routing_tools_python": { "type": "string", "description": "Python interpreter with KiCadRoutingTools dependencies" },
+                    "krt_escalation": { "type": "string", "enum": ["off", "board", "fab"], "description": "KRT rule floor. `fab` is an explicit permission to use the selected manufacturer's declared floor." },
+                    "krt_fab_tier": { "type": "string", "enum": ["auto", "standard", "advanced"], "description": "KRT fabrication capability floor, consistent with the source board's manufacturer and process." },
+                    "krt_ordering": { "type": "string", "enum": ["mps", "inside_out", "original", "bus"], "description": "KRT net ordering for a bounded diagnostic attempt." },
+                    "krt_via_cost": { "type": "integer", "minimum": 0, "description": "Fix KRT's via cost instead of using Synth's normal cost ladder." },
+                    "krt_same_net_pad_clearance_mm": { "type": "number", "minimum": 0, "description": "KRT same-net pad clearance in millimetres." },
+                    "krt_strict_sizes": { "type": "boolean", "description": "Keep declared track and via sizes strict (default true)." },
+                    "krt_fast": { "type": "boolean", "description": "One diagnostic pass only; result is review_required and cannot produce release files." },
                     "router_timeout_secs": { "type": "number", "description": "Wall-clock budget for the whole external run" },
                     "allow_via_in_pad": { "type": "boolean", "description": "Permit via-in-pad in the fabrication gate (default false)" },
                     "fine_pitch_return_via_advisory": { "type": "boolean", "description": "Breakout wording for a missing return via by a fine-pitch pad row (wording only; default false)" },
@@ -642,10 +656,19 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "source":        { "type": "string", "description": "SynthSpec source (layers ladder rewrites its layers statement per attempt)" },
                     "out_dir":       { "type": "string", "description": "Base output dir; attempts land in L<layers>-<router> subdirs" },
                     "router":        { "type": "string", "description": "Preferred engine; tried first when available" },
+                    "kicad_routing_tools_repo": { "type": "string", "description": "Optional KiCadRoutingTools checkout" },
+                    "kicad_routing_tools_python": { "type": "string", "description": "Python interpreter with KRT dependencies" },
                     "max_layers":  { "type": "integer", "description": "Layer ladder ceiling, snapped to 2/4/6/8 (default 8)" },
                     "max_attempts":{ "type": "integer", "description": "Attempt budget across ladder x routers (default 6, max 12)" },
                     "place_route_iterate": { "type": "boolean", "description": "Pass through to synth_export placement search" },
                     "router_timeout_secs": { "type": "integer", "description": "Per-attempt router budget seconds" },
+                    "krt_escalation": { "type": "string", "enum": ["off", "board", "fab"], "description": "KRT rule floor; `fab` may use the board manufacturer's declared floor." },
+                    "krt_fab_tier": { "type": "string", "enum": ["auto", "standard", "advanced"], "description": "KRT fabrication tier consistent with the .synth board manufacturer." },
+                    "krt_ordering": { "type": "string", "enum": ["mps", "inside_out", "original", "bus"] },
+                    "krt_via_cost": { "type": "integer", "minimum": 0 },
+                    "krt_same_net_pad_clearance_mm": { "type": "number", "minimum": 0 },
+                    "krt_strict_sizes": { "type": "boolean" },
+                    "krt_fast": { "type": "boolean", "description": "Diagnostic pass only; never release evidence." },
                     "layout_file_path": { "type": "string", "description": "Placement sidecar (board mm)" },
                     "schematic_layout_file_path": { "type": "string", "description": "Schematic sidecar (sheet mm)" },
                     "registry_path": { "type": "string", "description": "Optional custom registry" },
@@ -672,6 +695,15 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "router":    { "type": "string", "description": "Preferred router passed to synth_build" },
                     "max_layers": { "type": "integer", "description": "Layer ladder ceiling for the build" },
                     "max_attempts": { "type": "integer", "description": "Attempt budget for the build" },
+                    "kicad_routing_tools_repo": { "type": "string", "description": "Optional KiCadRoutingTools checkout" },
+                    "kicad_routing_tools_python": { "type": "string", "description": "Python interpreter with KRT dependencies" },
+                    "krt_escalation": { "type": "string", "enum": ["off", "board", "fab"] },
+                    "krt_fab_tier": { "type": "string", "enum": ["auto", "standard", "advanced"] },
+                    "krt_ordering": { "type": "string", "enum": ["mps", "inside_out", "original", "bus"] },
+                    "krt_via_cost": { "type": "integer", "minimum": 0 },
+                    "krt_same_net_pad_clearance_mm": { "type": "number", "minimum": 0 },
+                    "krt_strict_sizes": { "type": "boolean" },
+                    "krt_fast": { "type": "boolean", "description": "Diagnostic pass only; never release evidence." },
                     "registry_path": { "type": "string", "description": "Optional custom Tier-1 registry" },
                     "user_registry": { "type": "string", "description": "Optional Tier-2 registry for source-backed parts authored/imported during platform research" },
                     "workspace_root": { "type": "string", "description": "Optional workspace root" }
@@ -704,10 +736,20 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "file_path":        { "type": "string", "description": "Optional path to .synth source file on disk" },
                     "layout_file_path": { "type": "string", "description": "Optional path to the PCB placement sidecar (<design>.placement.layout.toml; board millimetres). Do not point this at the schematic sidecar — its coordinates are sheet millimetres." },
                     "allow_placement_warnings": { "type": "boolean", "description": "Allow routing despite visual-review findings; use only for deliberate manual/debug routing (default false)" },
+                    "router": { "type": "string", "description": "Optional router override; otherwise use the design's recommendation" },
+                    "kicad_routing_tools_repo": { "type": "string", "description": "Optional KiCadRoutingTools checkout" },
+                    "kicad_routing_tools_python": { "type": "string", "description": "Python interpreter with KRT dependencies" },
                     "profile":          { "type": "string", "description": "Optional manufacturer DRC profile ('jlcpcb_standard' or path to toml)" },
                     "log_routing_outcomes": { "type": "string", "description": "Directory to append a routing outcome record to; later runs read it as retry advice" },
                     "registry_path":    { "type": "string", "description": "Custom component registry" },
                     "workspace_root":   { "type": "string", "description": "Optional workspace root path" },
+                    "krt_escalation": { "type": "string", "enum": ["off", "board", "fab"] },
+                    "krt_fab_tier": { "type": "string", "enum": ["auto", "standard", "advanced"] },
+                    "krt_ordering": { "type": "string", "enum": ["mps", "inside_out", "original", "bus"] },
+                    "krt_via_cost": { "type": "integer", "minimum": 0 },
+                    "krt_same_net_pad_clearance_mm": { "type": "number", "minimum": 0 },
+                    "krt_strict_sizes": { "type": "boolean" },
+                    "krt_fast": { "type": "boolean", "description": "Diagnostic pass only; never release evidence." },
                     "net_constraints": {
                         "type": "array",
                         "description": "Per-net routing rules",
@@ -2258,6 +2300,33 @@ fn routing_request(args: &Value, engine: synth_router::RouterEngine) -> synth_ro
         request.limits = request.limits.with_wall_clock(secs);
     }
     request.policy.allow_via_in_pad = args["allow_via_in_pad"].as_bool().unwrap_or(false);
+    if engine == synth_router::RouterEngine::KiCadRoutingTools {
+        let krt = &mut request.kicad_routing_tools;
+        krt.escalation = match args["krt_escalation"].as_str() {
+            Some("off") => synth_router::KrtEscalation::Off,
+            Some("fab") => synth_router::KrtEscalation::Fab,
+            _ => synth_router::KrtEscalation::Board,
+        };
+        if let Some(tier) = args["krt_fab_tier"].as_str() {
+            krt.fab_tier = tier.to_string();
+        }
+        if let Some(ordering) = args["krt_ordering"].as_str() {
+            krt.ordering = Some(ordering.to_string());
+        }
+        if let Some(cost) = args["krt_via_cost"]
+            .as_u64()
+            .and_then(|value| u32::try_from(value).ok())
+        {
+            krt.via_cost = Some(cost);
+        }
+        if let Some(clearance) = args["krt_same_net_pad_clearance_mm"].as_f64() {
+            krt.same_net_pad_clearance_mm = clearance;
+        }
+        if let Some(strict) = args["krt_strict_sizes"].as_bool() {
+            krt.strict_sizes = strict;
+        }
+        krt.fast = args["krt_fast"].as_bool().unwrap_or(false);
+    }
     request.fine_pitch_return_via_advisory = args["fine_pitch_return_via_advisory"]
         .as_bool()
         .unwrap_or(false);
@@ -7792,6 +7861,13 @@ fn execute_synthesize(args: &Value, default_registry: Option<&Path>) -> Result<V
         "pcb_router_python",
         "kicad_routing_tools_repo",
         "kicad_routing_tools_python",
+        "krt_escalation",
+        "krt_fab_tier",
+        "krt_ordering",
+        "krt_via_cost",
+        "krt_same_net_pad_clearance_mm",
+        "krt_strict_sizes",
+        "krt_fast",
     ] {
         if !args[key].is_null() {
             build_args[key] = args[key].clone();
@@ -9515,6 +9591,39 @@ mod tool_path_tests {
         };
         apply_tool_args(&mut tools, &json!({ "freerouting_java": "" }));
         assert_eq!(tools.freerouting_java, Some(PathBuf::from("/env/java")));
+    }
+
+    #[test]
+    fn krt_controls_are_applied_only_to_krt_route_requests() {
+        let args = json!({
+            "krt_escalation": "fab",
+            "krt_fab_tier": "advanced",
+            "krt_ordering": "inside_out",
+            "krt_via_cost": 750,
+            "krt_same_net_pad_clearance_mm": 0.12,
+            "krt_strict_sizes": false,
+            "krt_fast": true,
+        });
+        let krt = routing_request(&args, synth_router::RouterEngine::KiCadRoutingTools);
+        assert_eq!(
+            krt.kicad_routing_tools.escalation,
+            synth_router::KrtEscalation::Fab
+        );
+        assert_eq!(krt.kicad_routing_tools.fab_tier, "advanced");
+        assert_eq!(
+            krt.kicad_routing_tools.ordering.as_deref(),
+            Some("inside_out")
+        );
+        assert_eq!(krt.kicad_routing_tools.via_cost, Some(750));
+        assert_eq!(krt.kicad_routing_tools.same_net_pad_clearance_mm, 0.12);
+        assert!(!krt.kicad_routing_tools.strict_sizes);
+        assert!(krt.kicad_routing_tools.fast);
+
+        let fastroute = routing_request(&args, synth_router::RouterEngine::Fastroute);
+        assert_eq!(
+            fastroute.kicad_routing_tools,
+            synth_router::KiCadRoutingToolsOptions::default()
+        );
     }
 }
 
