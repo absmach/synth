@@ -691,6 +691,8 @@ def main() -> int:
             ),
             "placement_component_count": len(placement_result.get("component_placements", [])),
             "placement_status": placement_result.get("status") if placement_result else None,
+            "placement_gates": placement_result.get("gates", []),
+            "placement_visual_review": (placement_result.get("placement_quality") or {}).get("visual_review"),
             "placement_runtime_seconds": round(placement_elapsed_secs or 0, 3),
             "placement_timed_out": placement_timed_out,
             "placement_resource_metrics": placement_resource_metrics,

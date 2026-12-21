@@ -477,6 +477,19 @@ router evidence; it does not establish that KRT cannot route the design.
   generated board image below is the current 213 x 213 mm placed baseline, not
   a routed or release-ready PCB. The runner and CI now require complete
   placement before accepting this expected-unqualified result.
+- The placement tool's own review gate for this run is `fail` with
+  `requires_revision=true`: all 22 external connectors are held away from the
+  board edge by mounting-hole placements, 57 small/rail components are too far
+  from the parts they serve, and multiple through-hole/SMD pairs violate the
+  suggested 2.1 mm clearance. KiCad independently confirms the layout is not a
+  usable routing baseline (373 DRC errors, including 114 shorts, 100 solder
+  mask bridges, 81 through-hole pads inside courtyards and 74 clearances).
+  The MCP qualification evidence now retains the placement review gate and
+  findings, and the one-command runner reports `blocked_placement_review`.
+  The FastRoute timeout on this layout is recorded only as an observation; it
+  does not establish router performance on a validly placed board. The previous
+  no-outline timeout is superseded for this explicit-outline run, while
+  placement quality remains a blocking core issue.
 - On the same M8SBC source, `synth route --copper-out` was replayed with a
   1-second route budget. It emitted the timeout route record plus
   `copper_export_error`, returned exit code 1, and wrote no copper file. This
