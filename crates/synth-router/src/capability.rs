@@ -632,6 +632,11 @@ pub const KRT_ENTRYPOINT: &str = "py_router/route.py";
 /// named rather than as a validation failure after a wasted route.
 pub const KRT_CAPABILITIES_SCRIPT: &str = "krt_capabilities.py";
 
+/// KRT's routing dependencies are checked independently from its CLI
+/// capability manifest. The manifest can pass while `route.py` immediately
+/// exits because (for example) Shapely is absent from the selected Python.
+const KRT_STARTUP_CHECKS: &str = "py_router/startup_checks.py";
+
 /// The modules and flags the KRT helper drives.
 ///
 /// Keep this list in step with `tools/kicad_routing_tools_route.py`. A token
@@ -709,6 +714,43 @@ fn verify_krt_router_module(repo: &Path, python: &Path) -> Result<(), String> {
         },
         repo.display()
     ))
+}
+
+/// Check KRT's runtime libraries using the same interpreter that will route.
+/// This mirrors the router's own preflight without loading KiCad boards or
+/// doing any installation. Reporting it at discovery time lets an MCP agent
+/// distinguish an unavailable tool from a board that the tool could not route.
+fn verify_krt_python_dependencies(repo: &Path, python: &Path) -> Result<(), String> {
+    let checks = repo.join(KRT_STARTUP_CHECKS);
+    if !checks.is_file() {
+        return Err(format!(
+            "{} is missing from {}; cannot verify KiCadRoutingTools Python dependencies",
+            KRT_STARTUP_CHECKS,
+            repo.display()
+        ));
+    }
+    let script = format!(
+        "import sys; sys.path.insert(0, sys.argv[1]); from startup_checks import check_python_dependencies; check_python_dependencies()"
+    );
+    let argv = vec![
+        "-c".to_string(),
+        script,
+        checks.parent().unwrap_or(repo).display().to_string(),
+    ];
+    let invocation = crate::process::run(python, &argv, PROBE_BUDGET, 8192)
+        .map_err(|error| format!("could not run {}: {}", python.display(), error.detail))?;
+    if invocation.succeeded() {
+        return Ok(());
+    }
+    let detail = invocation.combined_output().trim().to_string();
+    Err(if detail.is_empty() {
+        format!(
+            "KiCadRoutingTools Python dependency check failed with exit {:?}",
+            invocation.exit_code
+        )
+    } else {
+        detail
+    })
 }
 
 /// Assert that a checkout provides every module and flag Synth drives.
@@ -809,6 +851,14 @@ fn krt_capability(request: &RouteRequest) -> RouterCapability {
     // the pour and fanout steps import is present. A checkout without it
     // fails every stage at startup, which reads as a board failure.
     if let Err(detail) = verify_krt_router_module(&repo, &python) {
+        return RouterCapability::unavailable(
+            RouterEngine::KiCadRoutingTools,
+            RouterFailureReason::NotInstalled,
+            detail,
+        );
+    }
+
+    if let Err(detail) = verify_krt_python_dependencies(&repo, &python) {
         return RouterCapability::unavailable(
             RouterEngine::KiCadRoutingTools,
             RouterFailureReason::NotInstalled,
@@ -1313,6 +1363,43 @@ mod tests {
         std::fs::create_dir_all(&dir).expect("scratch");
         let python = fake_python(&dir, "exit 0");
         assert!(verify_krt_router_module(&dir, &python).is_ok());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn missing_krt_python_dependencies_are_reported_before_routing() {
+        let dir = std::env::temp_dir().join(format!(
+            "krt-no-python-deps-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos())
+        ));
+        std::fs::create_dir_all(dir.join("py_router")).expect("scratch");
+        std::fs::write(dir.join(KRT_STARTUP_CHECKS), "checks").expect("startup checks");
+        let python = fake_python(
+            &dir,
+            "echo 'ERROR: Python libraries missing or too old for KiCad Routing Tools:' >&2\necho '  shapely: not installed' >&2\nexit 1",
+        );
+        let error = verify_krt_python_dependencies(&dir, &python)
+            .expect_err("missing KRT dependencies must be reported by discovery");
+        assert!(error.contains("shapely: not installed"), "{error}");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn krt_python_dependencies_are_verified_with_the_selected_interpreter() {
+        let dir = std::env::temp_dir().join(format!(
+            "krt-python-deps-ok-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos())
+        ));
+        std::fs::create_dir_all(dir.join("py_router")).expect("scratch");
+        std::fs::write(dir.join(KRT_STARTUP_CHECKS), "checks").expect("startup checks");
+        let python = fake_python(&dir, "exit 0");
+        assert!(verify_krt_python_dependencies(&dir, &python).is_ok());
         std::fs::remove_dir_all(&dir).ok();
     }
 

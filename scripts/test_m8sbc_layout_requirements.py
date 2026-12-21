@@ -2,8 +2,13 @@
 """Tests for generated mainboard layout requirements."""
 
 import unittest
+import tomllib
 
-from run_m8sbc_mainboard_qualification import mounting_holes_placed_near_distinct_corners
+from run_mcp_prompt_qualification import MINI_ITX_HOLES_MM, placement_sidecar_text
+from run_m8sbc_mainboard_qualification import (
+    mounting_holes_match_mini_itx,
+    mounting_holes_placed_near_distinct_corners,
+)
 
 
 class MountingHoleLayoutTests(unittest.TestCase):
@@ -39,6 +44,43 @@ class MountingHoleLayoutTests(unittest.TestCase):
         self.placement["components"]["H3"] = {"x": 90.0, "y": 90.0}
         with self.assertRaisesRegex(ValueError, "not near a board corner"):
             mounting_holes_placed_near_distinct_corners(self.parts, self.placement, 160, 160)
+
+    def test_standard_mini_itx_c_f_h_j_positions_are_reported(self):
+        self.placement["components"] = {
+            ref: {"x": x, "y": y} for ref, (x, y) in MINI_ITX_HOLES_MM.items()
+        }
+        holes = mounting_holes_match_mini_itx(self.parts, self.placement)
+        self.assertEqual(
+            {ref: item["mini_itx_mounting_hole"] for ref, item in holes.items()},
+            {"H1": "C", "H2": "F", "H4": "H", "H3": "J"},
+        )
+
+    def test_nonstandard_mini_itx_hole_position_fails(self):
+        self.placement["components"] = {
+            ref: {"x": x, "y": y} for ref, (x, y) in MINI_ITX_HOLES_MM.items()
+        }
+        self.placement["components"]["H4"]["y"] = 153.0
+        with self.assertRaisesRegex(ValueError, "Mini-ITX hole H"):
+            mounting_holes_match_mini_itx(self.parts, self.placement)
+
+    def test_mini_itx_sidecar_overrides_agent_holes_with_standard_pattern(self):
+        ir = {"components": [{"refdes": ref, "kind": "mounting_hole"} for ref in ("H1", "H2", "H3", "H4")]}
+        placement = {
+            "component_placements": [
+                {"id": i, "rotation": "Zero", "layer": "Top", "center": {"x_nm": 50_000_000, "y_nm": 50_000_000}}
+                for i in range(4)
+            ]
+        }
+        sidecar = tomllib.loads(placement_sidecar_text(placement, ir, 170.0, 170.0, "mini-itx"))
+        self.assertEqual(
+            {ref: (entry["x"], entry["y"]) for ref, entry in sidecar["components"].items()},
+            MINI_ITX_HOLES_MM,
+        )
+        self.assertTrue(all(item["source"] == "imported" for item in sidecar["components"].values()))
+
+    def test_mini_itx_rejects_nonstandard_outline(self):
+        with self.assertRaisesRegex(ValueError, "Mini-ITX requires"):
+            placement_sidecar_text({"component_placements": []}, {"components": []}, 160, 160, "mini-itx")
 
 
 if __name__ == "__main__":

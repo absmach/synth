@@ -6,8 +6,10 @@ electrical evidence explicit. This run verifies MCP source generation and
 graph preservation only; do not claim routing, fabrication readiness, or
 hardware operation.
 
-Keep the generated placement compact: target a 160 x 160 mm outline, 6.67% more
-linear room than the 150 x 150 mm reference for future board additions. Keep
-the four documented corner mounting holes. Do not add speculative components
-to consume the growth allowance; report that allowance as available physical
-area rather than as electrical or routing capacity.
+Use the Mini-ITX case form factor: a 170 x 170 mm outline and the C/F/H/J
+mounting pattern. Preserve those standard standoff locations as exact hard
+mechanical constraints, along with the board's rear-I/O and expansion-card
+edge access. Keep component groups compact and leave only the natural open area
+within the Mini-ITX outline for later, explicitly specified components. Do not
+add speculative parts to fill space or call gross board area a reserved
+electrical or routing capacity.

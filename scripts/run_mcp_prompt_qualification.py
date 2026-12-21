@@ -26,6 +26,17 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
+# Mini-ITX 170 x 170 mm outline and the C/F/H/J ATX mounting subset. The
+# coordinates are measured from the bottom-left board corner and follow the
+# dimensioned mounting drawing in the Intel Mini-ITX addendum (v1.1): C/F at
+# y=165.10 mm, H at y=33.02 mm, J at y=10.16 mm, and x=6.35/163.83 mm.
+MINI_ITX_HOLES_MM = {
+    "H1": (6.35, 165.10),  # C
+    "H2": (163.83, 165.10),  # F
+    "H4": (6.35, 33.02),  # H
+    "H3": (163.83, 10.16),  # J
+}
+
 
 def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
@@ -60,7 +71,9 @@ def registry_sha256(registry: Path) -> str:
     return digest.hexdigest()
 
 
-def placement_sidecar_text(placement: dict, ir: dict, width_mm: float, height_mm: float) -> str:
+def placement_sidecar_text(
+    placement: dict, ir: dict, width_mm: float, height_mm: float, form_factor: str = "custom"
+) -> str:
     """Translate the public MCP placement into the closed Synth layout format."""
     placed = placement.get("component_placements", [])
     components = ir.get("components", [])
@@ -79,6 +92,19 @@ def placement_sidecar_text(placement: dict, ir: dict, width_mm: float, height_mm
     outline_toml = "[" + ", ".join(
         f"{{ x = {point['x']:.6f}, y = {point['y']:.6f} }}" for point in outline
     ) + "]"
+    if form_factor == "mini-itx" and (width_mm, height_mm) != (170.0, 170.0):
+        raise ValueError("Mini-ITX requires a 170 x 170 mm board outline")
+    if form_factor not in ("custom", "mini-itx"):
+        raise ValueError(f"unsupported board form factor: {form_factor}")
+    ref_to_position = {}
+    if form_factor == "mini-itx":
+        ref_to_position = {
+            component["refdes"]: MINI_ITX_HOLES_MM[component["refdes"]]
+            for component in components
+            if component.get("kind") == "mounting_hole" and component.get("refdes") in MINI_ITX_HOLES_MM
+        }
+        if set(ref_to_position) != set(MINI_ITX_HOLES_MM):
+            raise ValueError("Mini-ITX requires the four mounting-hole references H1-H4")
     lines = ["schema_version = 2", f"outline = {outline_toml}", ""]
     for item in sorted(placed, key=lambda component: component["id"]):
         rotation = item.get("rotation")
@@ -88,13 +114,19 @@ def placement_sidecar_text(placement: dict, ir: dict, width_mm: float, height_mm
             raise ValueError(f"unsupported placement transform for component {item['id']}: {item}")
         if not isinstance(center.get("x_nm"), int) or not isinstance(center.get("y_nm"), int):
             raise ValueError(f"placement has invalid footprint-origin coordinates: {item}")
+        refdes = components[item["id"]]["refdes"]
+        x_mm, y_mm = center["x_nm"] / 1_000_000, center["y_nm"] / 1_000_000
+        source = "agent"
+        if refdes in ref_to_position:
+            x_mm, y_mm = ref_to_position[refdes]
+            source = "imported"
         lines.extend([
-            f"[components.{json.dumps(components[item['id']]['refdes'])}]",
-            f"x = {center['x_nm'] / 1_000_000:.6f}",
-            f"y = {center['y_nm'] / 1_000_000:.6f}",
+            f"[components.{json.dumps(refdes)}]",
+            f"x = {x_mm:.6f}",
+            f"y = {y_mm:.6f}",
             f"rotation = {rotations[rotation]}",
             'priority = "hard"',
-            'source = "agent"',
+            f'source = "{source}"',
             "",
         ])
     text = "\n".join(lines)
@@ -341,6 +373,10 @@ def main() -> int:
     parser.add_argument("--export-board-width-mm", type=float, help="explicit board width for generated MCP placement")
     parser.add_argument("--export-board-height-mm", type=float, help="explicit board height for generated MCP placement")
     parser.add_argument(
+        "--form-factor", choices=("custom", "mini-itx"), default="custom",
+        help="apply a documented case form factor and its mounting-hole pattern",
+    )
+    parser.add_argument(
         "--placement-response-timeout-secs",
         type=float,
         default=90,
@@ -370,6 +406,8 @@ def main() -> int:
         raise SystemExit("--export-board-width-mm and --export-board-height-mm must be supplied together")
     if args.export_board_width_mm is not None and args.export_layout is not None:
         raise SystemExit("generated explicit-dimension placement cannot be combined with --export-layout")
+    if args.form_factor == "mini-itx" and (args.export_board_width_mm, args.export_board_height_mm) != (170.0, 170.0):
+        raise SystemExit("--form-factor mini-itx requires --export-board-width-mm 170 --export-board-height-mm 170")
     registry_args = ["--registry", str(registry)]
     if args.user_registry is not None:
         registry_args.extend(["--user-registry", str(args.user_registry.resolve())])
@@ -472,7 +510,8 @@ def main() -> int:
                     generated_layout_path = args.out / f"{args.name}.generated-placement.layout.toml"
                     generated_layout_path.write_text(
                         placement_sidecar_text(
-                            placement_result, ir, args.export_board_width_mm, args.export_board_height_mm
+                            placement_result, ir, args.export_board_width_mm, args.export_board_height_mm,
+                            args.form_factor,
                         ),
                         encoding="utf-8",
                     )
