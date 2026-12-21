@@ -19,6 +19,7 @@ import signal
 import subprocess
 import sys
 import time
+import tomllib
 from pathlib import Path
 
 
@@ -56,6 +57,50 @@ def registry_sha256(registry: Path) -> str:
         digest.update(len(data).to_bytes(8, "big"))
         digest.update(data)
     return digest.hexdigest()
+
+
+def placement_sidecar_text(placement: dict, ir: dict, width_mm: float, height_mm: float) -> str:
+    """Translate the public MCP placement into the closed Synth layout format."""
+    placed = placement.get("component_placements", [])
+    components = ir.get("components", [])
+    ids = [item.get("id") for item in placed]
+    if len(placed) != len(components) or sorted(ids) != list(range(len(components))):
+        raise ValueError(
+            f"placement IDs must cover all {len(components)} components exactly once; got {ids}"
+        )
+    rotations = {"Zero": 0, "Ninety": 90, "OneEighty": 180, "TwoSeventy": 270}
+    outline = [
+        {"x": 0.0, "y": 0.0},
+        {"x": width_mm, "y": 0.0},
+        {"x": width_mm, "y": height_mm},
+        {"x": 0.0, "y": height_mm},
+    ]
+    outline_toml = "[" + ", ".join(
+        f"{{ x = {point['x']:.6f}, y = {point['y']:.6f} }}" for point in outline
+    ) + "]"
+    lines = ["schema_version = 2", f"outline = {outline_toml}", ""]
+    for item in sorted(placed, key=lambda component: component["id"]):
+        rotation = item.get("rotation")
+        side = item.get("layer")
+        center = item.get("center", {})
+        if rotation not in rotations or side not in ("Top", "Bottom"):
+            raise ValueError(f"unsupported placement transform for component {item['id']}: {item}")
+        if not isinstance(center.get("x_nm"), int) or not isinstance(center.get("y_nm"), int):
+            raise ValueError(f"placement has invalid footprint-origin coordinates: {item}")
+        lines.extend([
+            f"[components.{json.dumps(components[item['id']]['refdes'])}]",
+            f"x = {center['x_nm'] / 1_000_000:.6f}",
+            f"y = {center['y_nm'] / 1_000_000:.6f}",
+            f"rotation = {rotations[rotation]}",
+            'priority = "hard"',
+            'source = "agent"',
+            "",
+        ])
+    text = "\n".join(lines)
+    parsed = tomllib.loads(text)
+    if parsed.get("schema_version") != 2 or len(parsed.get("components", {})) != len(components):
+        raise ValueError("generated placement sidecar did not round-trip all components")
+    return text
 
 
 def structured_spec(ir: dict, name: str) -> dict:
@@ -219,6 +264,14 @@ def main() -> int:
         type=Path,
         help="optional source-derived placement sidecar for synth_export; copper is not imported",
     )
+    parser.add_argument("--export-board-width-mm", type=float, help="explicit board width for generated MCP placement")
+    parser.add_argument("--export-board-height-mm", type=float, help="explicit board height for generated MCP placement")
+    parser.add_argument(
+        "--placement-response-timeout-secs",
+        type=float,
+        default=90,
+        help="maximum MCP response wait for explicit-dimension placement (default: 90)",
+    )
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
 
@@ -233,6 +286,12 @@ def main() -> int:
         raise SystemExit("--export-timeout-secs must be positive")
     if args.export_response_timeout_secs <= 0:
         raise SystemExit("--export-response-timeout-secs must be positive")
+    if args.placement_response_timeout_secs <= 0:
+        raise SystemExit("--placement-response-timeout-secs must be positive")
+    if (args.export_board_width_mm is None) != (args.export_board_height_mm is None):
+        raise SystemExit("--export-board-width-mm and --export-board-height-mm must be supplied together")
+    if args.export_board_width_mm is not None and args.export_layout is not None:
+        raise SystemExit("generated explicit-dimension placement cannot be combined with --export-layout")
     registry_args = ["--registry", str(registry)]
     if args.user_registry is not None:
         registry_args.extend(["--user-registry", str(args.user_registry.resolve())])
@@ -262,6 +321,11 @@ def main() -> int:
     export_result: dict = {}
     export_elapsed_secs: float | None = None
     export_timed_out = False
+    placement_result: dict = {}
+    placement_elapsed_secs: float | None = None
+    placement_timed_out = False
+    generated_layout_path: Path | None = None
+    placement_resource_metrics: dict = {"peak_process_tree_rss_bytes": None, "sampling": "unavailable"}
     export_resource_metrics: dict = {"peak_process_tree_rss_bytes": None, "sampling": "unavailable"}
     try:
         rpc(
@@ -295,6 +359,52 @@ def main() -> int:
         response_text = next((entry["text"] for entry in content if entry.get("type") == "text"), "")
         synthesis = json.loads(response_text)
         if args.export_router and synthesis.get("synthesized") and synthesis.get("validation", {}).get("valid"):
+            export_request_id = 3
+            placement_resource_metrics = {"peak_process_tree_rss_bytes": 0, "sampling": "procfs_500ms"}
+            if args.export_board_width_mm is not None:
+                placement_started = time.monotonic()
+                placement_arguments = {
+                    "source": synthesis["source"],
+                    "file_path": str(args.out / f"{args.name}.synth"),
+                    "board_width_mm": args.export_board_width_mm,
+                    "board_height_mm": args.export_board_height_mm,
+                    "run_routing": False,
+                    "registry_path": str(registry),
+                }
+                if args.user_registry is not None:
+                    placement_arguments["user_registry"] = str(args.user_registry.resolve())
+                try:
+                    placed_response = rpc(
+                        process,
+                        export_request_id,
+                        "tools/call",
+                        {"name": "synth_place_with_hints", "arguments": placement_arguments},
+                        timeout_secs=args.placement_response_timeout_secs,
+                        metrics=placement_resource_metrics,
+                    )
+                    placed_text = next(
+                        (entry.get("text", "") for entry in placed_response.get("content", [])
+                         if entry.get("type") == "text"),
+                    )
+                    if not placed_text:
+                        raise RuntimeError("synth_place_with_hints returned no JSON text result")
+                    placement_result = json.loads(placed_text)
+                    if placement_result.get("status") != "placed":
+                        raise RuntimeError(f"synth_place_with_hints did not pass placement: {placement_result}")
+                    generated_layout_path = args.out / f"{args.name}.generated-placement.layout.toml"
+                    generated_layout_path.write_text(
+                        placement_sidecar_text(
+                            placement_result, ir, args.export_board_width_mm, args.export_board_height_mm
+                        ),
+                        encoding="utf-8",
+                    )
+                    export_request_id += 1
+                except TimeoutError as error:
+                    placement_timed_out = True
+                    placement_result = {"status": "client_timeout", "error": str(error)}
+                finally:
+                    placement_elapsed_secs = time.monotonic() - placement_started
+
             export_dir = args.out / f"{args.name}-export"
             export_arguments = {
                 "source": synthesis["source"],
@@ -308,35 +418,46 @@ def main() -> int:
             }
             if args.user_registry is not None:
                 export_arguments["user_registry"] = str(args.user_registry.resolve())
-            if args.export_layout is not None:
+            if generated_layout_path is not None:
+                export_arguments["layout_file_path"] = str(generated_layout_path.resolve())
+            elif args.export_layout is not None:
                 export_arguments["layout_file_path"] = str(args.export_layout.resolve())
-            export_started = time.monotonic()
-            export_resource_metrics = {"peak_process_tree_rss_bytes": 0, "sampling": "procfs_500ms"}
-            try:
-                exported = rpc(
-                    process,
-                    3,
-                    "tools/call",
-                    {"name": "synth_export", "arguments": export_arguments},
-                    timeout_secs=args.export_response_timeout_secs,
-                    metrics=export_resource_metrics,
-                )
-                export_content = exported.get("content", [])
-                export_text = next((entry["text"] for entry in export_content if entry.get("type") == "text"), "")
-                if not export_text:
-                    raise RuntimeError("synth_export returned no JSON text result")
-                export_result = json.loads(export_text)
-            except TimeoutError as error:
-                export_timed_out = True
+            if placement_timed_out or (args.export_board_width_mm is not None and not generated_layout_path):
+                export_timed_out = placement_timed_out
                 export_result = {
-                    "state": "client_timeout",
-                    "error": str(error),
+                    "state": "placement_client_timeout" if placement_timed_out else "placement_failed",
+                    "placement": placement_result,
                     "router": args.export_router,
-                    "router_timeout_secs": args.export_timeout_secs,
-                    "response_timeout_secs": args.export_response_timeout_secs,
                 }
-            finally:
-                export_elapsed_secs = time.monotonic() - export_started
+                export_elapsed_secs = placement_elapsed_secs
+            else:
+                export_started = time.monotonic()
+                export_resource_metrics = {"peak_process_tree_rss_bytes": 0, "sampling": "procfs_500ms"}
+                try:
+                    exported = rpc(
+                        process,
+                        export_request_id,
+                        "tools/call",
+                        {"name": "synth_export", "arguments": export_arguments},
+                        timeout_secs=args.export_response_timeout_secs,
+                        metrics=export_resource_metrics,
+                    )
+                    export_content = exported.get("content", [])
+                    export_text = next((entry["text"] for entry in export_content if entry.get("type") == "text"), "")
+                    if not export_text:
+                        raise RuntimeError("synth_export returned no JSON text result")
+                    export_result = json.loads(export_text)
+                except TimeoutError as error:
+                    export_timed_out = True
+                    export_result = {
+                        "state": "client_timeout",
+                        "error": str(error),
+                        "router": args.export_router,
+                        "router_timeout_secs": args.export_timeout_secs,
+                        "response_timeout_secs": args.export_response_timeout_secs,
+                    }
+                finally:
+                    export_elapsed_secs = time.monotonic() - export_started
             (args.out / f"{args.name}-export-result.json").write_text(
                 json.dumps(export_result, indent=2, sort_keys=True) + "\n", encoding="utf-8"
             )
@@ -543,6 +664,11 @@ def main() -> int:
                     "sha256": sha256_file(artifact),
                     "bytes": artifact.stat().st_size,
                 }
+        if generated_layout_path is not None and generated_layout_path.is_file():
+            export_artifacts[generated_layout_path.name] = {
+                "sha256": sha256_file(generated_layout_path),
+                "bytes": generated_layout_path.stat().st_size,
+            }
         export_result = json.loads(export_payload.read_text(encoding="utf-8")) if export_payload.is_file() else {}
         routing = export_result.get("routing", {})
         evidence["physical_export"] = {
@@ -553,8 +679,21 @@ def main() -> int:
             "placement_sidecar": (
                 {"path": str(args.export_layout.resolve()), "sha256": sha256_file(args.export_layout)}
                 if args.export_layout is not None
-                else None
+                else (
+                    {"path": str(generated_layout_path.resolve()), "sha256": sha256_file(generated_layout_path)}
+                    if generated_layout_path is not None else None
+                )
             ),
+            "placement_tool": "synth_place_with_hints" if args.export_board_width_mm is not None else None,
+            "placement_board_size_mm": (
+                [args.export_board_width_mm, args.export_board_height_mm]
+                if args.export_board_width_mm is not None else None
+            ),
+            "placement_component_count": len(placement_result.get("component_placements", [])),
+            "placement_status": placement_result.get("status") if placement_result else None,
+            "placement_runtime_seconds": round(placement_elapsed_secs or 0, 3),
+            "placement_timed_out": placement_timed_out,
+            "placement_resource_metrics": placement_resource_metrics,
             "runtime_seconds": round(export_elapsed_secs or 0, 3),
             "client_timed_out": export_timed_out,
             "resource_metrics": export_resource_metrics,

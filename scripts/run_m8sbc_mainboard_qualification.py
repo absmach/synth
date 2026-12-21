@@ -116,6 +116,8 @@ def main() -> int:
     parser.add_argument("--out", type=Path, required=True, help="new or empty output directory")
     parser.add_argument("--router-timeout-secs", type=int, default=20)
     parser.add_argument("--export-response-timeout-secs", type=float, default=90)
+    parser.add_argument("--generated-placement-width-mm", type=float)
+    parser.add_argument("--generated-placement-height-mm", type=float)
     parser.add_argument("--expected-unqualified", action="store_true", help="succeed only if physical release remains blocked")
     args = parser.parse_args()
 
@@ -128,6 +130,10 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     if args.router_timeout_secs < 1 or args.export_response_timeout_secs <= 0:
         raise SystemExit("router and export response timeouts must be positive")
+    if (args.generated_placement_width_mm is None) != (args.generated_placement_height_mm is None):
+        raise SystemExit("generated placement width and height must be supplied together")
+    if args.expected_unqualified and args.generated_placement_width_mm is None:
+        raise SystemExit("--expected-unqualified requires generated placement dimensions")
 
     source = out / "source"
     shutil.copytree(FIXTURE / "source", source)
@@ -163,14 +169,22 @@ def main() -> int:
         )
         return 1
 
-    prompt_run = run_stage(
-        [sys.executable, str(ROOT / "scripts/run_mcp_prompt_qualification.py"), "--synth", str(synth),
+    prompt_command = [
+        sys.executable, str(ROOT / "scripts/run_mcp_prompt_qualification.py"), "--synth", str(synth),
          "--design", str(import_dir / "homebrew_486.synth"), "--prompt", str(FIXTURE / "PROMPT.md"),
          "--registry", str(ROOT / "registry/parts"), "--user-registry", str(tier2),
          "--name", "intel_486_mainboard_prompt", "--out", str(mcp_out),
          "--export-router", "fastroute", "--export-timeout-secs", str(args.router_timeout_secs),
-         "--export-response-timeout-secs", str(args.export_response_timeout_secs),
-         "--export-layout", str(import_dir / "homebrew_486.placement.layout.toml")],
+         "--export-response-timeout-secs", str(args.export_response_timeout_secs)]
+    if args.generated_placement_width_mm is not None:
+        prompt_command.extend([
+            "--export-board-width-mm", str(args.generated_placement_width_mm),
+            "--export-board-height-mm", str(args.generated_placement_height_mm),
+        ])
+    else:
+        prompt_command.extend(["--export-layout", str(import_dir / "homebrew_486.placement.layout.toml")])
+    prompt_run = run_stage(
+        prompt_command,
         args.export_response_timeout_secs + 120,
         env,
     )
@@ -188,6 +202,15 @@ def main() -> int:
     export = mcp_evidence.get("physical_export", {})
     release_ready = export.get("release_ready") is True
     fab_written = export.get("fab_outputs", {}).get("written") is True
+    generated_placement = {
+        "tool": export.get("placement_tool"),
+        "status": export.get("placement_status"),
+        "component_count": export.get("placement_component_count"),
+        "board_size_mm": export.get("placement_board_size_mm"),
+        "runtime_seconds": export.get("placement_runtime_seconds"),
+        "resource_metrics": export.get("placement_resource_metrics"),
+        "sidecar": export.get("placement_sidecar"),
+    }
     qualification = {
         "schema_version": "synth.m8sbc-mainboard-qualification.v1",
         "git_revision": git("rev-parse", "HEAD"),
@@ -203,6 +226,7 @@ def main() -> int:
         "import": json.loads(import_report_path.read_text(encoding="utf-8")),
         "subsystem_graph": json.loads(graph_path.read_text(encoding="utf-8")),
         "mcp_evidence": mcp_evidence,
+        "generated_placement": generated_placement,
         "release_ready": release_ready,
         "fabrication_outputs_written": fab_written,
         "qualification_outcome": "release_ready" if release_ready and fab_written else "blocked_incomplete_draft",
@@ -217,7 +241,12 @@ def main() -> int:
         "route_failure": export.get("routing_failure"),
     }, sort_keys=True))
     if args.expected_unqualified:
-        return 0 if not release_ready and not fab_written else 1
+        complete_generated_placement = (
+            generated_placement["status"] == "placed"
+            and generated_placement["component_count"] == len(qualification["import"]["parts"])
+            and not export.get("client_timed_out")
+        )
+        return 0 if complete_generated_placement and not release_ready and not fab_written else 1
     return 0 if release_ready and fab_written else 1
 
 

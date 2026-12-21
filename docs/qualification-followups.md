@@ -464,6 +464,19 @@ router evidence; it does not establish that KRT cannot route the design.
   candidate was available for independent readback. This is valid evidence
   that FreeRouting began but did not complete under these budgets; it does not
   establish that longer routing cannot succeed.
+- On 2026-12-21, the one-command mainboard runner was extended to call the real
+  MCP `synth_place_with_hints` tool with an explicit 213 x 213 mm board outline,
+  translate the returned footprint-origin coordinates into the layout sidecar,
+  and pass that generated placement to `synth_export`. This addresses the
+  prior no-outline placement timeout for this fixture: all 127 components were
+  placed in 32.15 seconds, with sampled process-tree RSS of 65.3 MB. MCP export
+  returned within its 90-second budget. FastRoute then timed out at 20 seconds
+  with zero connected nets, segments, or vias; independent KiCad checks found
+  zero ERC errors but 373 DRC errors, 63 warnings, 499 unconnected items, and
+  199 schematic-parity issues. No fabrication outputs were written. The
+  generated board image below is the current 213 x 213 mm placed baseline, not
+  a routed or release-ready PCB. The runner and CI now require complete
+  placement before accepting this expected-unqualified result.
 - On the same M8SBC source, `synth route --copper-out` was replayed with a
   1-second route budget. It emitted the timeout route record plus
   `copper_export_error`, returned exit code 1, and wrote no copper file. This
