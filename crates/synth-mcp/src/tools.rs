@@ -10895,8 +10895,10 @@ mod import_project_tests {
         )
         .expect("the import should succeed");
         assert_eq!(imported["status"], "imported", "{imported}");
-        assert_eq!(imported["parts_matched"], 2, "{imported}");
-        assert_eq!(imported["parts_generated"], 0, "{imported}");
+        // Only the LED has an exact manufacturer identity in the board. The
+        // resistor's footprint/value is not enough to claim a registry match.
+        assert_eq!(imported["parts_matched"], 1, "{imported}");
+        assert_eq!(imported["parts_generated"], 1, "{imported}");
 
         let source = out.join("led.synth");
         assert!(source.is_file(), "the source is written");
@@ -11221,10 +11223,16 @@ mod import_project_tests {
     #[test]
     fn editing_one_part_drops_its_copper_and_keeps_the_others() {
         let exported = edit_and_export("edit_part", |source, _| {
-            *source = source.replace(
-                "component R1: resistor \"r_generic_0805\"",
-                "component R1: resistor \"r_generic_0603\"",
-            );
+            let line = source
+                .lines()
+                .find(|line| line.trim_start().starts_with("component R1:"))
+                .expect("R1 is declared");
+            let previous = line
+                .split_once('"')
+                .and_then(|(_, rest)| rest.split_once('"').map(|(part, _)| part))
+                .expect("R1 has a quoted part id");
+            assert_ne!(previous, "r_generic_0603", "the edit changes the part");
+            *source = source.replace(previous, "r_generic_0603");
         });
         assert_eq!(
             exported["copper"]["dropped_nets"],
@@ -11717,8 +11725,15 @@ mod import_project_tests {
             "every copied footprint's pads come back at the same place, with the same size, shape, drill and layers"
         );
 
-        // A second import of the same board reuses the part and its footprint
-        // instead of adding numbered copies.
+        let first_ids: Vec<&str> = imported["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|part| part["part"].as_str().unwrap())
+            .collect();
+
+        // A second import cannot claim a generated part as an exact registry
+        // identity, but must deterministically reuse its ID and footprint copy.
         let again_dir = user.join("import_again");
         let again = call_tool(
             "synth_import_project",
@@ -11730,11 +11745,15 @@ mod import_project_tests {
             }),
             None,
         )
-        .expect("a second import reuses what the first wrote");
-        assert_eq!(
-            again["parts_generated"], 0,
-            "the parts the first import wrote are found again: {again}"
-        );
+        .expect("a second import preserves generated identities and footprints");
+        assert_eq!(again["parts_generated"], imported["parts_generated"]);
+        let again_ids: Vec<&str> = again["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|part| part["part"].as_str().unwrap())
+            .collect();
+        assert_eq!(again_ids, first_ids, "generated IDs remain deterministic");
         let footprint_files = walk_files(&footprint_dir)
             .iter()
             .filter(|path| path.extension().is_some_and(|e| e == "kicad_mod"))
