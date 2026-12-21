@@ -399,6 +399,17 @@ This shortens the route stage only. The deterministic export, schematic auto-lay
 synth route board.synth --router fastroute
 ```
 
+When a design uses agent-authored Tier-2 parts, pass that registry explicitly
+through route and DRC; these commands do not require a host-wide
+`SYNTH_USER_REGISTRY_DIR`:
+
+```text
+synth route board.synth --registry registry/parts --user-registry research/tier2 \
+  --router fastroute --router-timeout 30
+synth drc board.synth --registry registry/parts --user-registry research/tier2 \
+  --router fastroute --router-timeout 30
+```
+
 To point at a binary you built or installed yourself:
 
 ```text

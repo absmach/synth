@@ -334,7 +334,10 @@ router evidence; it does not establish that KRT cannot route the design.
   candidate copper and end-to-end MCP/validation evidence, not a manufacturable
   route, SI/timing qualification, or processor mainboard. The artifact bundle
   records source/profile/PCB/BOM/route/DRC/quality hashes and a digest of the
-  dirty-tree patch, and CI uploads it for inspection.
+  dirty-tree patch, and CI uploads it for inspection. The same qualification
+  now also invokes `synth route --user-registry` with both host registry
+  environment variables unset; it loads the caller's profile and footprint
+  directly and reproduces the same routed-but-DRC-blocked result.
 - A rights-cleared PCIe channel graph fixture now lives in
   `qualification/fixtures/com-express-7-pcie/`. Its pinned Apache-2.0
   Antmicro schematic source is netlisted by KiCad in CI; the check covers the
@@ -349,6 +352,18 @@ router evidence; it does not establish that KRT cannot route the design.
   profiles. The M8SBC-486 source is present and its graph survives MCP
   round-trip, but the 127 imported parts remain unverified and no Synth route
   has completed. The current CM4 carrier is not a processor mainboard.
+- On 2026-12-21, the pinned M8SBC-486 was freshly imported, passed through the
+  real stdio MCP `synth_synthesize` prompt workflow, and independently
+  validated. The regenerated source kept all 127 components, 204 connected
+  nets, 974 connections and 131 no-connects (SHA-256
+  `831345e57ba4c95706037f366b4f7559f201754d26bd5cd3ade75c147575ccf1`), but
+  still had 310 warnings and an estimated 212.8 x 212.8 mm placement envelope
+  versus the 150 x 150 mm reference board. FastRoute was then given 30 seconds;
+  a 90-second outer guard ended `synth route` before it wrote a route record or
+  copper. This is not proof the router itself failed: the command includes
+  lowering and baseline PCB export before invoking it. It is direct evidence
+  that the generated mainboard path did not finish within the bounded run and
+  remains unqualified.
 - Preserve the remaining KiCad import semantics needed to make external
   references safe Synth inputs, including no-connects, board outline, and
   scoped channel constraints; DNP state and 8-layer stackup now have MCP
