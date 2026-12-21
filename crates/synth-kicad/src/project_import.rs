@@ -1080,6 +1080,9 @@ fn kind_from_footprint(footprint: &str) -> &'static str {
         || lower.contains("isa16")
         || lower.contains("pcie")
         || lower.contains("expansion_slot")
+        || lower.contains("dimm")
+        || lower.contains("sodimm")
+        || lower.contains("card_edge")
     {
         "connector"
     } else if lower.contains("capacitor") {
@@ -2581,6 +2584,7 @@ mod tests {
     fn imported_expansion_slots_are_connectors_not_ics() {
         assert_eq!(infer_kind("", "ultimateretro:ISA16", 100), "connector");
         assert_eq!(infer_kind("", "Connector_PCIe:PCIe_Slot", 100), "connector");
+        assert_eq!(infer_kind("", "Memory_Module:DDR5_DIMM", 288), "connector");
         assert_eq!(infer_kind("", "Socket_Strip:TestPoint_Slot", 2), "ic");
         assert_eq!(infer_kind("", "Package_DIP:DIP-32_W15.24mm", 32), "ic");
     }
