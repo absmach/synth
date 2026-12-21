@@ -440,35 +440,7 @@ fn route_once(request: &RouteRequest) -> RouteReport {
         return report;
     }
 
-    let mut capability = capability::discover(request);
-    if capability.failure().is_some() {
-        // First routing use on a fresh install: provision the missing
-        // engine into the conventional directory, then look again. This
-        // is the single choke point every surface (CLI route, MCP
-        // synth_route/synth_export/synth_build) passes through, which is
-        // what makes "install synth, run a routing command" work with no
-        // separate setup step on any install channel. Explicitly
-        // configured missing paths and SYNTH_NO_AUTO_SETUP are respected
-        // inside `ensure_engine`; a still-unavailable engine falls
-        // through to the same structured report as before.
-        let provisioning = setup::ensure_engine(&request.tools, request.engine);
-        if provisioning
-            .steps
-            .iter()
-            .any(|s| s.status == "installed" || s.status == "failed")
-        {
-            info!(
-                "provisioned missing router {}: {:?}",
-                request.engine,
-                provisioning
-                    .steps
-                    .iter()
-                    .map(|s| format!("{}={}", s.step, s.status))
-                    .collect::<Vec<_>>()
-            );
-            capability = capability::discover(request);
-        }
-    }
+    let capability = ready(request);
     if let Some(failure) = capability.failure() {
         let mut report = RouteReport::unavailable(request, &Some(capability.clone()), failure);
         report.escape = escape::analyse_baseline(request);
@@ -498,6 +470,46 @@ fn route_once(request: &RouteRequest) -> RouteReport {
     report.escape = escape::analyse_baseline(request);
     write_report(&mut report, request);
     report
+}
+
+/// Whether the engine of `request` can run, after one try at installing it when
+/// it is missing.
+///
+/// [`route`] asks this before it starts an engine. A caller whose own work
+/// comes first, such as an export that places the board, asks it too, so that a
+/// missing engine is reported at the start and not after minutes of placement.
+#[must_use]
+pub fn ready(request: &RouteRequest) -> RouterCapability {
+    let mut capability = capability::discover(request);
+    if capability.failure().is_some() {
+        // First routing use on a fresh install: provision the missing
+        // engine into the conventional directory, then look again. This
+        // is the single choke point every surface (CLI route, MCP
+        // synth_route/synth_export/synth_build) passes through, which is
+        // what makes "install synth, run a routing command" work with no
+        // separate setup step on any install channel. Explicitly
+        // configured missing paths and SYNTH_NO_AUTO_SETUP are respected
+        // inside `ensure_engine`; a still-unavailable engine falls
+        // through to the same structured report as before.
+        let provisioning = setup::ensure_engine(&request.tools, request.engine);
+        if provisioning
+            .steps
+            .iter()
+            .any(|s| s.status == "installed" || s.status == "failed")
+        {
+            info!(
+                "provisioned missing router {}: {:?}",
+                request.engine,
+                provisioning
+                    .steps
+                    .iter()
+                    .map(|s| format!("{}={}", s.step, s.status))
+                    .collect::<Vec<_>>()
+            );
+            capability = capability::discover(request);
+        }
+    }
+    capability
 }
 
 /// Whether the board carries nothing a router could route.

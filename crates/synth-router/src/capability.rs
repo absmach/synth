@@ -118,6 +118,37 @@ impl RouterCapability {
 /// side-effect free: it stats files and probes versions, and never writes.
 #[must_use]
 pub fn discover(request: &RouteRequest) -> RouterCapability {
+    let mut capability = look_up(request);
+    // A path the caller named is never replaced by another install, so the
+    // answer to a wrong one is that path, not "none configured".
+    if let Some(failure) = &mut capability.failure
+        && let Some((name, Some(named))) = configured_path(&request.tools, request.engine)
+        && !named.exists()
+    {
+        failure.detail = format!("the {name} path {} does not exist", named.display());
+        capability.detail = Some(failure.detail.clone());
+    }
+    capability
+}
+
+/// The name of an external engine, and where the caller said it is, if they did.
+fn configured_path(
+    tools: &ToolPaths,
+    engine: RouterEngine,
+) -> Option<(&'static str, Option<&PathBuf>)> {
+    match engine {
+        RouterEngine::Freerouting => Some(("FreeRouting", tools.freerouting_jar.as_ref())),
+        RouterEngine::KiCadRoutingTools => Some(("KiCadRoutingTools", tools.krt_repo.as_ref())),
+        RouterEngine::Fastroute => Some(("FastRoute", tools.fastroute_bin.as_ref())),
+        RouterEngine::Oxitrace => Some(("Oxitrace", tools.oxitrace_bin.as_ref())),
+        RouterEngine::Trouting => Some(("Trouting", tools.trouting_repo.as_ref())),
+        RouterEngine::PcbRouter => Some(("pcb-router", tools.pcb_router_bin.as_ref())),
+        RouterEngine::Tau => Some(("Tau", tools.tau_bin.as_ref())),
+        RouterEngine::Internal | RouterEngine::Imported => None,
+    }
+}
+
+fn look_up(request: &RouteRequest) -> RouterCapability {
     match request.engine {
         RouterEngine::Freerouting => freerouting_capability(request),
         RouterEngine::KiCadRoutingTools => krt_capability(request),
@@ -1073,6 +1104,31 @@ mod tests {
             capability.failure().expect("failure").reason,
             RouterFailureReason::CheckoutMissing
         );
+    }
+
+    #[test]
+    fn a_named_path_that_does_not_exist_is_named_in_the_failure() {
+        let gone = Some(PathBuf::from("/nonexistent/engine"));
+        let tools = ToolPaths {
+            freerouting_jar: gone.clone(),
+            krt_repo: gone.clone(),
+            fastroute_bin: gone.clone(),
+            oxitrace_bin: gone.clone(),
+            trouting_repo: gone.clone(),
+            pcb_router_bin: gone.clone(),
+            tau_bin: gone,
+            ..ToolPaths::default()
+        };
+        for engine in RouterEngine::all() {
+            let capability = discover(&isolated_request(engine, tools.clone()));
+            let failure = capability.failure().expect("failure");
+            let detail = &failure.detail;
+            assert!(
+                detail.ends_with(" path /nonexistent/engine does not exist"),
+                "{detail}"
+            );
+            assert_eq!(capability.detail.as_ref(), Some(&failure.detail));
+        }
     }
 
     #[test]
