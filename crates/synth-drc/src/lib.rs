@@ -519,6 +519,59 @@ mod tests {
         assert!(critical.iter().any(|n| n == "SIGNAL"), "{critical:?}");
     }
 
+    /// A supply stays DC past the part that filters or protects it. The node a
+    /// regulator switches does not become one by feeding an inductor.
+    #[test]
+    fn a_rail_behind_a_bead_or_a_fuse_is_still_a_supply() {
+        let board = board_from_source(
+            r#"board "returns" { layers 2
+                component U1: mcu "rp2350"
+                component U2: regulator "ams1117_5v"
+                component FB1: inductor "ferrite_bead_0603"
+                component F1: fuse "polyfuse_1r5a"
+                component C1: capacitor "c_generic_0603" value "100nF"
+                component R1: resistor "r_generic_0603" value "10k"
+                net "V5" { U2.vout FB1.p1 F1.p1 }
+                net "VCCPLL" { FB1.p2 C1.p1 }
+                net "FUSED" { F1.p2 R1.p2 }
+                net "GND" { U2.gnd U1.gnd C1.p2 }
+                net "SIGNAL" { U1.gp0 R1.p1 }
+            }"#,
+        );
+        let roles = super::return_via_roles(&board);
+        let role = |name: &str| roles[&board.nets.iter().find(|n| n.name == name).unwrap().id];
+        for rail in ["V5", "VCCPLL", "FUSED"] {
+            assert_eq!(role(rail), super::ReturnViaRole::DcRail, "{rail}");
+        }
+        assert_eq!(role("GND"), super::ReturnViaRole::Ground);
+        // A resistor is no supply path.
+        assert_eq!(role("SIGNAL"), super::ReturnViaRole::Signal);
+    }
+
+    /// The first capacitor of an input may sit past its filter. The input is
+    /// a supply all the same, while an inductor on a net of no known voltage
+    /// still marks the node a regulator switches.
+    #[test]
+    fn an_inductor_makes_a_switching_node_only_of_an_unknown_net() {
+        let board = board_from_source(
+            r#"board "input" { layers 2
+                component L1: inductor "l_generic_0603"
+                component L2: inductor "l_generic_0603"
+                component C1: capacitor "c_generic_0603" value "100nF"
+                component R1: resistor "r_generic_0603" value "10k"
+                net "VBUS" { L1.p1 }
+                net "V_FILTERED" { L1.p2 C1.p1 }
+                net "SW_NODE" { L2.p1 R1.p1 }
+                net "GND" { C1.p2 R1.p2 }
+            }"#,
+        );
+        let roles = super::return_via_roles(&board);
+        let role = |name: &str| roles[&board.nets.iter().find(|n| n.name == name).unwrap().id];
+        assert_eq!(role("VBUS"), super::ReturnViaRole::DcRail);
+        assert_eq!(role("V_FILTERED"), super::ReturnViaRole::DcRail);
+        assert_eq!(role("SW_NODE"), super::ReturnViaRole::Signal);
+    }
+
     /// The declaration the reviewer asked for: a class saying its nets change
     /// slowly is the one piece of evidence that allows an advisory. A fast
     /// class, and a net in no class, stay critical.

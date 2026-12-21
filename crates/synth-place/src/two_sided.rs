@@ -169,7 +169,8 @@ const HEAVY_AREA_MM2: f64 = 100.0;
 ///
 /// The bottom goes through the second reflow upside down, so a heavy or tall
 /// part there can drop off. Inductors, electrolytics, through-hole parts and
-/// parts above [`HEAVY_AREA_MM2`] stay on the top.
+/// parts above [`HEAVY_AREA_MM2`] stay on the top. A ferrite bead is as light as
+/// a resistor, so it may go below, beside the pins it filters a supply for.
 fn stays_on_top(item: &Item<'_>) -> bool {
     let component = item.component;
     if component.kind == "testpoint" {
@@ -185,7 +186,11 @@ fn stays_on_top(item: &Item<'_>) -> bool {
                 .as_deref()
                 .is_some_and(|text| text.to_ascii_lowercase().contains("electrolytic"))
     });
-    component.kind == "inductor"
+    let bead = component
+        .part
+        .as_ref()
+        .is_some_and(synth_ir::current::is_ferrite_bead);
+    (component.kind == "inductor" && !bead)
         || electrolytic
         || item.both_sides
         || item.area_mm2() >= HEAVY_AREA_MM2
@@ -999,6 +1004,18 @@ mod tests {
                 .any(|r| at(&board, &placement, r).layer == Layer::Bottom),
             "the free parts still balance onto the bottom"
         );
+    }
+
+    #[test]
+    fn a_ferrite_bead_is_not_held_on_top_as_an_inductor_is() {
+        let board = lower(
+            "component L1: inductor \"l_generic_0603\"\n\
+             component FB1: inductor \"ferrite_bead_0603\"",
+            "",
+        );
+        let placement = run(&board).expect("places");
+        assert_eq!(at(&board, &placement, "L1").layer, Layer::Top);
+        assert_eq!(at(&board, &placement, "FB1").layer, Layer::Bottom);
     }
 
     #[test]

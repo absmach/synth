@@ -932,6 +932,7 @@ fn return_path_net_classes(
         .filter(|class| class.edge_rate == Some(synth_ir::EdgeRate::Medium))
         .map(|class| class.name.as_str())
         .collect();
+    let domains = synth_ir::infer_power_domains(board);
     let mut critical: std::collections::BTreeSet<NetId> = board
         .nets
         .iter()
@@ -956,36 +957,13 @@ fn return_path_net_classes(
             pin_of(endpoint)
                 .is_some_and(|pin| pin.capabilities.contains(&PinCapability::SwitchNode))
         });
-        // An inductor marks its net as a switching node, except on its filtered
-        // side: the net the output capacitors hold to ground carries the ripple
-        // current of the inductor as a rail, not a fast edge, and the node the
-        // regulator switches is the other one.
-        let on_inductor = net.endpoints.iter().any(|endpoint| {
-            board
-                .component(endpoint.component)
-                .is_some_and(|component| component.kind == "inductor")
-        });
-        let filtered_rail = on_inductor
-            && !switch_pin
-            && net.endpoints.iter().any(|endpoint| {
-                board
-                    .component(endpoint.component)
-                    .is_some_and(|component| component.kind == "capacitor")
-                    && board.nets.iter().any(|other| {
-                        other.id != net.id
-                            && ground.contains(&other.id)
-                            && other
-                                .endpoints
-                                .iter()
-                                .any(|e| e.component == endpoint.component)
-                    })
-            });
+        let at_inductor = !switch_pin && inductor_marks_switching(board, net, &ground, &domains);
         let declared_medium = net
             .netclass
             .as_deref()
             .is_some_and(|name| medium.contains(name));
         let rides_fast = switch_pin
-            || (on_inductor && !filtered_rail)
+            || at_inductor
             || net.endpoints.iter().any(|endpoint| {
                 let Some(component) = board.component(endpoint.component) else {
                     return false;
@@ -1031,14 +1009,70 @@ fn return_path_net_classes(
     (critical, proven_fast)
 }
 
-/// Supply rails by power-domain inference, less any net whose pins prove a
-/// fast edge.
+/// Whether an inductor marks `net` as the node a regulator switches.
+///
+/// It does, except on three kinds of net:
+///
+/// - its filtered side: the net the output capacitors hold to ground carries
+///   the ripple current of the inductor as a rail, not a fast edge;
+/// - a net whose only inductor is a ferrite bead, which filters a supply;
+/// - a supply that comes from elsewhere, such as a USB input whose first
+///   capacitor sits past its filter. A regulator may type the node it switches
+///   as a power output, so a rail that meets such a pin is not let off.
+fn inductor_marks_switching(
+    board: &Board,
+    net: &synth_ir::Net,
+    ground: &std::collections::BTreeSet<NetId>,
+    domains: &synth_ir::PowerDomainMap,
+) -> bool {
+    let has = |test: &dyn Fn(&synth_ir::Component) -> bool| {
+        net.endpoints
+            .iter()
+            .any(|endpoint| board.component(endpoint.component).is_some_and(test))
+    };
+    let from_regulator = net.endpoints.iter().any(|endpoint| {
+        board
+            .pin(endpoint.component, endpoint.pin)
+            .is_some_and(|pin| pin.electrical_type == synth_registry::ElectricalType::PowerOutput)
+    });
+    let supply = !from_regulator
+        && domains
+            .get(net.id)
+            .is_some_and(synth_ir::PowerDomainKind::is_rail);
+    let inductor = has(&|c| {
+        c.kind == "inductor"
+            && !c
+                .part
+                .as_ref()
+                .is_some_and(synth_ir::current::is_ferrite_bead)
+    });
+    let filtered = has(&|c| {
+        c.kind == "capacitor"
+            && board.nets.iter().any(|other| {
+                other.id != net.id
+                    && ground.contains(&other.id)
+                    && other.endpoints.iter().any(|e| e.component == c.id)
+            })
+    });
+    inductor && !supply && !filtered
+}
+
+/// Supply rails by power-domain inference, and the nets they feed through a
+/// fuse, ferrite bead or filter inductor, less any net whose pins prove a fast
+/// edge. Inference knows a rail by its name or its source, so it misses the far
+/// side of such a part, which is no less DC: a PLL supply behind a bead, or an
+/// input behind its fuse.
 fn dc_rail_net_ids(
     board: &Board,
     proven_fast: &std::collections::BTreeSet<NetId>,
 ) -> std::collections::BTreeSet<NetId> {
     let domains = synth_ir::infer_power_domains(board);
-    board
+    let is_ground = |id| {
+        domains
+            .get(id)
+            .is_some_and(synth_ir::PowerDomainKind::is_ground)
+    };
+    let mut queue: Vec<NetId> = board
         .nets
         .iter()
         .filter(|net| {
@@ -1046,9 +1080,35 @@ fn dc_rail_net_ids(
                 .get(net.id)
                 .is_some_and(synth_ir::PowerDomainKind::is_rail)
         })
-        .filter(|net| !proven_fast.contains(&net.id))
         .map(|net| net.id)
-        .collect()
+        .collect();
+    let mut rails = std::collections::BTreeSet::new();
+    while let Some(id) = queue.pop() {
+        // A switching node ends the walk: what lies past it is not this rail.
+        if proven_fast.contains(&id) || is_ground(id) || !rails.insert(id) {
+            continue;
+        }
+        let Some(net) = board.net(id) else {
+            continue;
+        };
+        for endpoint in &net.endpoints {
+            let in_series = board.component(endpoint.component).is_some_and(|c| {
+                !c.dnp
+                    && c.part.as_ref().is_some_and(|p| {
+                        p.pins.len() == 2 && matches!(p.kind.as_str(), "fuse" | "inductor")
+                    })
+            });
+            if in_series {
+                let far = synth_ir::PinId(u32::from(endpoint.pin.0 == 0));
+                queue.extend(
+                    board
+                        .nets_containing(endpoint.component, far)
+                        .map(|(id, _)| id),
+                );
+            }
+        }
+    }
+    rails
 }
 
 /// Whether a net or pin name is a ground: it contains `gnd` or `vss`, or is
