@@ -5184,20 +5184,33 @@ fn keep_holes_solid(body: &str, rf: bool) -> String {
         pads.push((start, end));
         pos = end;
     }
-    let numbers = |block: &str, key: &str| -> Option<(f64, f64)> {
+    let numbers = |block: &str, key: &str| -> Option<Vec<f64>> {
         let rest = &block[block.find(key)? + key.len()..];
-        let mut words = rest[..rest.find(')')?].split_whitespace();
-        Some((words.next()?.parse().ok()?, words.next()?.parse().ok()?))
+        rest[..rest.find(')')?]
+            .split_whitespace()
+            .map(str::parse)
+            .collect::<Result<_, _>>()
     };
-    // Where each surface-mount pad is, and how far its copper reaches to each
-    // side, whichever way it is turned.
-    let lands: Vec<((f64, f64), f64)> = pads
+    let pad_number = |block: &str| -> Option<&str> {
+        let rest = block.strip_prefix("(pad ")?;
+        Some(rest.strip_prefix('"')?.split('"').next()?)
+    };
+    // A cooling via is part of the same numbered pad and lies inside that
+    // land's rotated rectangle. Bounding circles misclassify pins alongside
+    // long, narrow lands as cooling vias.
+    let lands: Vec<(&str, (f64, f64), (f64, f64), f64)> = pads
         .iter()
         .map(|&(start, end)| &body[start..end])
         .filter(|block| block.contains(" smd ") && block.contains(".Cu\""))
         .filter_map(|block| {
-            let (w, h) = numbers(block, "(size ")?;
-            Some((numbers(block, "(at ")?, w.max(h) / 2.0))
+            let size = numbers(block, "(size ")?;
+            let at = numbers(block, "(at ")?;
+            Some((
+                pad_number(block)?,
+                (at[0], at[1]),
+                (size[0], size[1]),
+                at.get(2).copied().unwrap_or(0.0).to_radians(),
+            ))
         })
         .collect();
     let mut out = String::with_capacity(body.len() + 64);
@@ -5205,10 +5218,19 @@ fn keep_holes_solid(body: &str, rf: bool) -> String {
     for (start, end) in pads {
         let block = &body[start..end];
         let in_land = || {
-            numbers(block, "(at ").is_some_and(|(x, y)| {
-                lands
-                    .iter()
-                    .any(|&((lx, ly), reach)| (x - lx).abs().max((y - ly).abs()) < reach)
+            numbers(block, "(at ").is_some_and(|at| {
+                let (x, y) = (at[0], at[1]);
+                lands.iter().any(|&(number, (lx, ly), (w, h), angle)| {
+                    if pad_number(block) != Some(number) {
+                        return false;
+                    }
+                    let (dx, dy) = (x - lx, y - ly);
+                    let (u, v) = (
+                        dx * angle.cos() + dy * angle.sin(),
+                        -dx * angle.sin() + dy * angle.cos(),
+                    );
+                    u.abs() < w / 2.0 && v.abs() < h / 2.0
+                })
             })
         };
         if block.contains(" thru_hole ") && !block.contains("(zone_connect") && (rf || in_land()) {
