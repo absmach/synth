@@ -146,7 +146,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: m8sbc-subsystem-graph
-          path: ${{ runner.temp }}/m8sbc-qualification/subsystem-graph.json
+          path: ${{ runner.temp }}/m8sbc-qualification/subsystem-graph*
           if-no-files-found: warn
 
       - name: Regenerate the Intel mainboard source graph through Synth MCP

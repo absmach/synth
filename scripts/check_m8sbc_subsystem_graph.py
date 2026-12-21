@@ -10,6 +10,7 @@ import json
 import shutil
 import subprocess
 import tempfile
+import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -107,6 +108,20 @@ def check_netlist_match(schematic: ET.Element, ir: dict) -> int:
     return len(expected)
 
 
+def run_kicad_json_report(command: list[str], output: Path) -> tuple[dict, float]:
+    started = time.monotonic()
+    subprocess.run(command, check=True, capture_output=True, text=True, timeout=90)
+    return json.loads(output.read_text(encoding="utf-8")), time.monotonic() - started
+
+
+def severity_counts(violations: list[dict]) -> dict[str, int]:
+    counts = {"error": 0, "warning": 0, "exclusion": 0}
+    for violation in violations:
+        severity = violation.get("severity", "unknown")
+        counts[severity] = counts.get(severity, 0) + 1
+    return counts
+
+
 def check_graph(netlist: ET.Element) -> None:
     values = component_values(netlist)
     missing = [f"{ref}={value}" for ref, value in EXPECTED_COMPONENTS.items() if values.get(ref) != value]
@@ -159,6 +174,21 @@ def main() -> None:
         check_graph(netlist)
         matched_groups = check_netlist_match(netlist, ir)
 
+        erc_path = temp_root / "m8sbc.erc.json"
+        erc, erc_seconds = run_kicad_json_report(
+            ["kicad-cli", "sch", "erc", "--severity-all", "--format", "json", "--output",
+             str(erc_path), str(schematic_path)],
+            erc_path,
+        )
+        erc_violations = [item for sheet in erc.get("sheets", []) for item in sheet.get("violations", [])]
+        drc_path = temp_root / "m8sbc.drc.json"
+        drc, drc_seconds = run_kicad_json_report(
+            ["kicad-cli", "pcb", "drc", "--severity-all", "--schematic-parity", "--refill-zones",
+             "--format", "json", "--output", str(drc_path), str(board_path)],
+            drc_path,
+        )
+        drc_violations = drc.get("violations", [])
+
         mutated_ir = copy.deepcopy(ir)
         j2_index = next(i for i, component in enumerate(mutated_ir["components"]) if component["refdes"] == "J2")
         for net in mutated_ir["nets"]:
@@ -197,6 +227,26 @@ def main() -> None:
                 "imported_components": len(report["parts"]),
                 "imported_physical_nets": report["nets"],
             },
+            "independent_kicad_checks": {
+                "version": version,
+                "erc": {
+                    "severity_counts": severity_counts(erc_violations),
+                    "violations_by_type": {
+                        kind: sum(item.get("type") == kind for item in erc_violations)
+                        for kind in sorted({item.get("type", "unknown") for item in erc_violations})
+                    },
+                    "runtime_seconds": round(erc_seconds, 3),
+                    "status": "blocked" if any(item.get("severity") == "error" for item in erc_violations) else "pass",
+                },
+                "drc": {
+                    "severity_counts": severity_counts(drc_violations),
+                    "unconnected_items": len(drc.get("unconnected_items", [])),
+                    "schematic_parity_violations": len(drc.get("schematic_parity", [])),
+                    "runtime_seconds": round(drc_seconds, 3),
+                    "status": "blocked" if any(item.get("severity") == "error" for item in drc_violations)
+                        or drc.get("unconnected_items") or drc.get("schematic_parity") else "pass",
+                },
+            },
             "negative_mutations": [
                 "disconnected_second_isa_slot_rejected",
                 "independent_kicad_synth_netlist_mismatch_rejected",
@@ -208,6 +258,8 @@ def main() -> None:
         if args.out:
             args.out.parent.mkdir(parents=True, exist_ok=True)
             args.out.write_text(json.dumps(evidence, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            shutil.copyfile(erc_path, args.out.with_suffix(".erc.json"))
+            shutil.copyfile(drc_path, args.out.with_suffix(".drc.json"))
         print(serialized)
 
 
