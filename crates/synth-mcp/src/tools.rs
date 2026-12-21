@@ -10527,39 +10527,7 @@ pin = "TX_N"
         assert!(authored_toml.contains("generator = \"synth_author_part\""));
 
         let registry = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../registry/parts");
-        let manifest = call_tool(
-            "synth_search_platform_capabilities",
-            &json!({
-                "role": "compute_module_socket",
-                "family": "fixture_com_module",
-                "package": "FIXTURE-COM",
-                "min_evidence": "unverified",
-                "registry_path": registry.to_str().unwrap(),
-                "user_registry": user.to_str().unwrap(),
-            }),
-            Some(&registry),
-        )
-        .expect("the external profile is visible in the platform manifest");
-        assert_eq!(manifest["status"], "partial", "{manifest}");
-        assert_eq!(
-            manifest["matches"].as_array().unwrap().len(),
-            1,
-            "{manifest}"
-        );
-        assert_eq!(
-            manifest["matches"][0]["id"],
-            "fixture_compute_module_socket"
-        );
-        assert_eq!(manifest["matches"][0]["evidence_level"], "unverified");
-        assert!(
-            manifest["matches"][0]["evidence_gaps"]
-                .as_array()
-                .is_some_and(|gaps| gaps.iter().any(|gap| gap == "footprint is not recorded"))
-        );
-        assert_eq!(
-            manifest["matches"][0]["platform"]["interfaces"][0]["signals"][0]["signal"],
-            "TX_P"
-        );
+        assert_external_profile_searchable(&user, &registry);
 
         // The same explicitly supplied Tier-2 directory must feed the
         // prompt-to-source compile gate; a host-wide environment variable is
@@ -10593,6 +10561,42 @@ pin = "TX_N"
             "{synthesized:#}"
         );
         let _ = std::fs::remove_dir_all(user);
+    }
+
+    fn assert_external_profile_searchable(user: &Path, registry: &Path) {
+        let manifest = call_tool(
+            "synth_search_platform_capabilities",
+            &json!({
+                "role": "compute_module_socket",
+                "family": "fixture_com_module",
+                "package": "FIXTURE-COM",
+                "min_evidence": "unverified",
+                "registry_path": registry.to_str().unwrap(),
+                "user_registry": user.to_str().unwrap(),
+            }),
+            Some(registry),
+        )
+        .expect("the external profile is visible in the platform manifest");
+        assert_eq!(manifest["status"], "partial", "{manifest}");
+        assert_eq!(
+            manifest["matches"].as_array().unwrap().len(),
+            1,
+            "{manifest}"
+        );
+        assert_eq!(
+            manifest["matches"][0]["id"],
+            "fixture_compute_module_socket"
+        );
+        assert_eq!(manifest["matches"][0]["evidence_level"], "unverified");
+        assert!(
+            manifest["matches"][0]["evidence_gaps"]
+                .as_array()
+                .is_some_and(|gaps| gaps.iter().any(|gap| gap == "footprint is not recorded"))
+        );
+        assert_eq!(
+            manifest["matches"][0]["platform"]["interfaces"][0]["signals"][0]["signal"],
+            "TX_P"
+        );
     }
 
     #[test]
@@ -12505,6 +12509,8 @@ mod import_project_tests {
 
     #[test]
     fn an_eight_layer_stackup_survives_kicad_import_and_export() {
+        use std::fmt::Write as _;
+
         let dir = scratch("stackup8");
         let board = dir.join("stackup8.kicad_pcb");
         let original = std::fs::read_to_string(fixture("stackup4.kicad_pcb")).unwrap();
@@ -12523,14 +12529,18 @@ mod import_project_tests {
         ];
         let mut stackup_layers = String::new();
         for (index, name) in copper_names.iter().enumerate() {
-            stackup_layers.push_str(&format!(
-                "\t\t\t(layer \"{name}\" (type \"copper\") (thickness 0.035))\n"
-            ));
+            writeln!(
+                stackup_layers,
+                "\t\t\t(layer \"{name}\" (type \"copper\") (thickness 0.035))"
+            )
+            .expect("writing to a string cannot fail");
             if index + 1 < copper_names.len() {
-                stackup_layers.push_str(&format!(
-                    "\t\t\t(layer \"dielectric {}\" (type \"core\") (thickness 0.2) (material \"FR4\") (epsilon_r 4.2))\n",
+                writeln!(
+                    stackup_layers,
+                    "\t\t\t(layer \"dielectric {}\" (type \"core\") (thickness 0.2) (material \"FR4\") (epsilon_r 4.2))",
                     index + 1
-                ));
+                )
+                .expect("writing to a string cannot fail");
             }
         }
         eight_layer.replace_range(stackup_start..stackup_end, &stackup_layers);
