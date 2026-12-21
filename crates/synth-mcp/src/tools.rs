@@ -2743,7 +2743,7 @@ fn route_folder(stem: &str) -> Result<PathBuf, String> {
         ));
         match std::fs::create_dir(&path) {
             Ok(()) => return Ok(path),
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(format!("could not create route folder: {error}")),
         }
     }
@@ -9511,10 +9511,13 @@ mod import_tool_tests {
 
     #[test]
     fn two_routes_of_one_design_never_share_a_folder() {
-        let (first, second) = (route_folder("board"), route_folder("board"));
+        let first = route_folder("board").expect("first route folder");
+        let second = route_folder("board").expect("second route folder");
         assert_ne!(first, second);
         let process = std::process::id().to_string();
         assert!(first.to_string_lossy().contains(&process), "{first:?}");
+        std::fs::remove_dir(first).expect("remove first route folder");
+        std::fs::remove_dir(second).expect("remove second route folder");
     }
 
     fn scratch(name: &str) -> PathBuf {
