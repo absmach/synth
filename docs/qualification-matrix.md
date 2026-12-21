@@ -140,6 +140,7 @@ verified there on 2026-12-04, and the skipped rows were not re-run at it:
 | `class-b/usb-uart` | B | cannot run: the source gate rejects it with E-SYNTH-POWER-010 (see the row's `skip_reason`) |
 | `class-b/rtd-afe` | B | cannot run: the route does not validate (13 blocking findings; see the row's `skip_reason`) |
 | `class-b/ble_node` | B | runs, expect `pass`: KiCadRoutingTools routes it, KiCad DRC 0 errors and 0 unconnected; loads its unreviewed parts from the row's `user_registry` |
+| `class-b/handheld-barometer` | B | cannot run: the committed route is FastRoute 0.1.14, not the pinned router, so no verdict is asserted (see the row's `skip_reason`) |
 
 A row that cannot run is recorded by the runner and named in the job log;
 its `skip_reason` says exactly what blocked it and what would lift it. The
