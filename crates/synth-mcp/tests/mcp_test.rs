@@ -35,7 +35,11 @@ fn test_mcp_initialize_carries_instructions() {
     let instructions = resp["result"]["instructions"]
         .as_str()
         .expect("initialize result must carry instructions");
-    assert_eq!(instructions, SERVER_INSTRUCTIONS);
+    assert!(instructions.starts_with(SERVER_INSTRUCTIONS));
+    assert!(
+        instructions[SERVER_INSTRUCTIONS.len()..].contains("Platform sourcing is vendor-neutral"),
+        "platform research guidance missing from initialize instructions"
+    );
     assert!(
         instructions.contains("never hand-edit"),
         "ownership doctrine (no hand-editing generated files) missing"
