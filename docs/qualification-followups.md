@@ -241,16 +241,18 @@ controller, ATmega configuration controller, and both 16-bit ISA slots, plus
 critical inter-block links, including all eight separate SRAM banks. Negative
 mutations disconnect the second ISA slot and alter the imported netlist; both
 must be rejected. CI uploads the resulting
-JSON evidence and the raw KiCad reports. On KiCad 10.0.8, the upstream source
-schematic reports 12 ERC errors and 10 warnings. The errors include shared ISA
-bus pins classified as multiple outputs in the upstream connector symbols; this
-classification needs review and is not suppressed by the qualification gate.
-Independent DRC on the source PCB reports zero errors, unconnected items, or
-schematic-parity mismatches, plus 108 warnings (104 footprint-library mismatch
-warnings, three footprint issues, and one silkscreen overlap). These are source
-board results, not a DRC pass for Synth-generated copper. The check compares
-source topology only; it does not establish electrical correctness, routing,
-fabrication readiness, or hardware operation.
+JSON evidence and the raw KiCad reports. On KiCad 10.0.8, the pinned upstream
+ISA connector symbol produced ERC output-to-output errors because all 15
+contacts were marked as outputs. The fixture now retains the original sheet
+and applies a hash-checked qualification overlay changing only these connector
+contact types to passive; pin numbers, connectivity, footprint and copper are
+unchanged. ERC then reports zero errors and 10 warnings. Independent DRC on
+the source PCB reports zero errors, unconnected items, or schematic-parity
+mismatches, plus 108 warnings (104 footprint-library mismatch warnings, three
+footprint issues, and one silkscreen overlap). These are source-board results,
+not a DRC pass for Synth-generated copper. The check compares source topology
+only; it does not establish electrical correctness, routing, fabrication
+readiness, or hardware operation.
 
 AMD's public [AM5 platform overview](https://www.amd.com/en/products/processors/chipsets/am5.html)
 and [Ryzen 7000 platform introduction](https://www.amd.com/en/partner/articles/amd-ryzen-7000-series-desktop-processors.html)
