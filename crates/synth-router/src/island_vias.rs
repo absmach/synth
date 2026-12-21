@@ -2381,14 +2381,28 @@ fn stitch(
         for (name, pad) in own_pads.iter().filter(|(_, pad)| pad.kind == "smd") {
             let land = PadBox::copper(pad);
             let near = |p: (f64, f64)| land.distance(p) <= GROUND_PAD_REACH_MM + EPS;
-            if ground.iter().any(|g| near(*g)) || pins.iter().any(|pin| near(pin.at)) {
-                continue;
-            }
             // Only the pour that meets the pad on its own layer joins a via to it.
             let pour: Vec<&Region> = regions
                 .iter()
                 .filter(|r| pad.layers.contains(&r.layer) && r.touches_pad(&land))
                 .collect();
+            let via_in_pour = |p: (f64, f64)| pour.iter().any(|r| r.contains(p));
+            // Distance alone does not mean the pad reaches a nearby via: its
+            // annular land (or the plated pin's copper) must join this pad's pour.
+            let existing_via_serves = board.vias.iter().filter(|via| is_ground(via)).any(|via| {
+                let at = (via.at.x_mm(), via.at.y_mm());
+                near(at)
+                    && pour
+                        .iter()
+                        .any(|r| r.touches_disc(at, nm_to_mm(via.size_nm) / 2.0))
+            });
+            let planned_via_serves = ground.iter().any(|g| near(*g) && via_in_pour(*g));
+            let pin_serves = pins
+                .iter()
+                .any(|pin| near(pin.at) && pour.iter().any(|r| r.touches_pad(pin)));
+            if existing_via_serves || planned_via_serves || pin_serves {
+                continue;
+            }
             let joined = |p: (f64, f64)| near(p) && pour.iter().any(|r| r.contains(p));
             let window = land.half.0.hypot(land.half.1) + GROUND_PAD_REACH_MM;
             // The spot that serves the most pads still waiting comes first, and the
@@ -4245,6 +4259,27 @@ mod tests {
         .expect("board must parse")
     }
 
+    /// A four-layer board whose front ground fill is an isolated island around
+    /// the target pad, rather than a continuous pour reaching the nearby via/pin.
+    fn isolated_front_pour_board(extra: &str) -> PcbBoard {
+        let inner = r#"(zone (net 1) (net_name "GND") (layer "In1.Cu") (fill yes)
+          (polygon (pts (xy 0 0) (xy 40 0) (xy 40 20) (xy 0 20)))
+          (filled_polygon (layer "In1.Cu") (pts (xy 0 0) (xy 40 0) (xy 40 20) (xy 0 20))))"#;
+        let mut board = stitched_text(
+            r#"(0 "F.Cu" signal) (4 "In1.Cu" power) (6 "In2.Cu" power) (2 "B.Cu" signal)"#,
+            &format!(
+                r#"(via (at 11 10) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1)) {inner} {extra}"#
+            ),
+        );
+        let full_front_fill =
+            r#"(filled_polygon (layer "F.Cu") (pts (xy 0 0) (xy 40 0) (xy 40 20) (xy 0 20)))"#;
+        let isolated_front_fill =
+            r#"(filled_polygon (layer "F.Cu") (pts (xy 24 8) (xy 26 8) (xy 26 12) (xy 24 12)))"#;
+        assert!(board.contains(full_front_fill), "fixture changed");
+        board = board.replace(full_front_fill, isolated_front_fill);
+        PcbBoard::parse(&board).expect("board must parse")
+    }
+
     /// A ground pad of a part `name` at `(x, 10)`.
     fn ground_part(name: &str, x: f64, pad: &str) -> String {
         format!(
@@ -4308,6 +4343,39 @@ mod tests {
             &(ground_part("J1", 25.0, pin) + &ground_part("C1", 27.0, CHIP_PAD)),
         );
         assert!(plan_all(&near_pin, REACH).vias.is_empty());
+    }
+
+    #[test]
+    fn a_nearby_ground_via_only_serves_a_pad_when_its_land_joins_the_pad_pour() {
+        let board = isolated_front_pour_board(
+            &(ground_part("C1", 25.0, CHIP_PAD)
+                + r#"(via (at 26.8 10) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1))"#),
+        );
+        let plan = plan_all(&board, REACH);
+        assert_eq!(plan.vias.len(), 1, "{plan:?}");
+        let pad = PadBox::copper(&board.footprints[0].pads[0]);
+        assert!(pad.distance(at_mm(&plan.vias[0])) <= GROUND_PAD_REACH_MM + EPS);
+        assert!(plan.advisory.is_empty(), "{plan:?}");
+    }
+
+    #[test]
+    fn a_nearby_ground_pin_only_serves_a_pad_when_its_copper_joins_the_pad_pour() {
+        let pin = r#"thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.9) (layers "*.Cu")"#;
+        let board = isolated_front_pour_board(
+            &(ground_part("C1", 25.0, CHIP_PAD) + &ground_part("J1", 27.0, pin)),
+        );
+        let plan = plan_all(&board, REACH);
+        assert_eq!(plan.vias.len(), 1, "{plan:?}");
+        let pad = PadBox::copper(
+            &board
+                .footprints
+                .iter()
+                .find(|f| f.reference == "C1")
+                .expect("C1")
+                .pads[0],
+        );
+        assert!(pad.distance(at_mm(&plan.vias[0])) <= GROUND_PAD_REACH_MM + EPS);
+        assert!(plan.advisory.is_empty(), "{plan:?}");
     }
 
     #[test]
