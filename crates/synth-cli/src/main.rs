@@ -6672,7 +6672,7 @@ fn route_design(
     let missing = synth_layout::kicad_footprint_loader::parts_without_real_footprint(board);
     if !missing.is_empty() {
         warn!(
-            "routing with synthesized pads for {}. This check covers preview geometry only. Install the matching KiCad footprints before fabrication.",
+            "routing with synthesized pads for {}. Their pads are a guess that can sit closer together than the board allows, so this run shows preview geometry only and a router may find no legal way to them. Install the KiCad footprint libraries, or set KICAD_FOOTPRINT_DIR to their folder.",
             missing.join(", ")
         );
     }
@@ -6690,14 +6690,6 @@ fn route_design(
         }
         recommended
     });
-
-    let missing = synth_layout::kicad_footprint_loader::parts_without_real_footprint(board);
-    if !missing.is_empty() {
-        warn!(
-            "routing with synthesized pads for {}. This check covers preview geometry only. Install the matching KiCad footprints before fabrication.",
-            missing.join(", ")
-        );
-    }
 
     // The qualification pin outranks the flag, so a recorded run names the
     // engine the corpus used.
