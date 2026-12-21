@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import math
 import os
 import re
 import sys
@@ -107,6 +108,7 @@ def parse_sums(text: str) -> tuple[dict[str, str], list[str]]:
 FOOTPRINT = re.compile(r"^[ \t]+\(footprint\s", re.M)
 AT = re.compile(r"\(at\s+(-?[\d.]+)\s+(-?[\d.]+)[\s)]")
 REFERENCE = re.compile(r'\(property\s+"Reference"\s+"([^"]*)"')
+PLACEMENT_TOLERANCE_MM = 2.0
 
 
 def footprint_origins(pcb: str) -> dict[str, tuple[float, float]]:
@@ -122,29 +124,32 @@ def footprint_origins(pcb: str) -> dict[str, tuple[float, float]]:
 def placement_problems(cpl: str, pcb: str) -> list[str]:
     """Rows of a placement file that are not in the Gerber frame of `pcb`.
 
-    An assembler's correction may move a row a few millimetres off the
-    footprint's origin, so a row is wrong when it is nearer the part's place in
-    the board's y-down frame than its place in the Gerbers' y-up one.
+    An assembler's correction may move a row a little off the footprint's
+    origin, but the placement must remain within a bounded tolerance in both
+    axes. The Gerber frame keeps x and reverses y.
     """
     origins = footprint_origins(pcb)
     rows = list(csv.DictReader(cpl.splitlines()))
     if not rows:
         return ["fab/cpl.csv lists no parts"]
     problems = []
-    mirrored = []
+    misplaced = []
     for row in rows:
         reference = row["Designator"]
         if reference not in origins:
             problems.append(f"fab/cpl.csv places {reference}, which is not on the board")
             continue
-        y, board_y = float(row["Mid Y"]), origins[reference][1]
-        if abs(y - board_y) < abs(y + board_y):
-            mirrored.append(reference)
-    if mirrored:
+        board_x, board_y = origins[reference]
+        x, y = float(row["Mid X"]), float(row["Mid Y"])
+        error = math.hypot(x - board_x, y + board_y)
+        if error > PLACEMENT_TOLERANCE_MM:
+            misplaced.append((reference, error))
+    if misplaced:
         problems.append(
-            f"fab/cpl.csv has {len(mirrored)} of {len(rows)} part(s) mirrored against "
-            f"the Gerbers: Mid Y must be the negative of the board file's y "
-            f"({', '.join(mirrored[:5])}{', ...' if len(mirrored) > 5 else ''})"
+            f"fab/cpl.csv has {len(misplaced)} of {len(rows)} part(s) more than "
+            f"{PLACEMENT_TOLERANCE_MM:.1f} mm from their Gerber-frame footprint origins "
+            f"({', '.join(f'{ref} {error:.2f} mm' for ref, error in misplaced[:5])}"
+            f"{', ...' if len(misplaced) > 5 else ''})"
         )
     return problems
 

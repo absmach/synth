@@ -33,14 +33,22 @@ def cpl(*rows):
 
 class PlacementFrameTests(unittest.TestCase):
     def test_accepts_the_gerber_frame_and_an_assemblers_offset(self):
-        rows = cpl('"R1","1k","R",10.000,-20.000,90,"Top"', "J1,,,12.23,-31.75,180,Top")
+        rows = cpl('"R1","1k","R",10.000,-20.000,90,"Top"', "J1,,,8.65,-31.75,180,Top")
         self.assertEqual(placement_problems(rows, PCB), [])
 
     def test_refuses_the_board_frame(self):
         rows = cpl('"R1","1k","R",10.000,20.000,90,"Top"', "J1,,,7.15,-31.75,0,Top")
         (problem,) = placement_problems(rows, PCB)
-        self.assertIn("1 of 2 part(s) mirrored", problem)
+        self.assertIn("1 of 2 part(s) more than 2.0 mm", problem)
         self.assertIn("R1", problem)
+
+    def test_refuses_an_excessive_x_offset(self):
+        (problem,) = placement_problems(cpl("J1,,,12.23,-31.75,180,Top"), PCB)
+        self.assertIn("J1 5.08 mm", problem)
+
+    def test_refuses_an_excessive_y_offset_in_the_gerber_frame(self):
+        (problem,) = placement_problems(cpl("J1,,,7.15,-35.50,180,Top"), PCB)
+        self.assertIn("J1 3.75 mm", problem)
 
     def test_refuses_a_part_the_board_does_not_hold(self):
         (problem,) = placement_problems(cpl("R9,,,1,-1,0,Top"), PCB)
