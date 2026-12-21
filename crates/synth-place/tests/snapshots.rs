@@ -419,7 +419,9 @@ fn jst_connectors_face_outward_on_every_edge() {
     );
 }
 
-const TOP_ENTRY_CONNECTORS: [&str; 4] = [
+const TOP_ENTRY_CONNECTORS: [&str; 6] = [
+    "hirose_df40c_100ds_0v4_51",
+    "hirose_df40c_100ds_0v4_51_b",
     "jst_b2b_xh_a_2pin",
     "jst_b4b_xh_a_4pin",
     "ufl_hirose_u_fl_r_smt_1",
@@ -431,7 +433,9 @@ const TOP_ENTRY_CONNECTORS: [&str; 4] = [
 /// pin headers are the exception: their opening faces up, not out of an edge.
 /// The parts listed by id open upward too: the two top-entry JST XH headers,
 /// the vertical u.FL receptacle, and the hinged nano SIM holder, whose card
-/// drops into its lid from above.
+/// drops into its lid from above, and the DF40 sockets a compute module is
+/// pressed onto. A battery holder has no plug: its cell goes in
+/// from above, anywhere on the board, and the loader refuses a face on it.
 #[test]
 fn every_edge_connector_declares_which_way_its_plug_opens() {
     let registry = synth_registry::load_dir(&workspace_root().join("registry").join("parts"))
@@ -442,6 +446,10 @@ fn every_edge_connector_declares_which_way_its_plug_opens() {
         if !matches!(part.kind.as_str(), "connector" | "jack")
             || part.id.0.starts_with("header_")
             || TOP_ENTRY_CONNECTORS.contains(&part.id.0.as_str())
+            || part
+                .kicad_footprint
+                .as_deref()
+                .is_some_and(|footprint| footprint.starts_with("Battery:BatteryHolder_"))
         {
             continue;
         }

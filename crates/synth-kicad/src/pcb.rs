@@ -607,6 +607,21 @@ pub fn build_pcb_with(
         }
     }
 
+    // The filled-via drill exception is limited to actual component pads.
+    // KiCad custom rules cannot test a via centre against a footprint pad, so
+    // export a named rule area for each declared under-pad escape pad. The
+    // paired `.kicad_dru` rule uses `enclosedByArea` to keep a via wholly in
+    // that pad instead of granting the exception across the whole courtyard.
+    if board
+        .required_processes
+        .contains(&synth_ir::ProcessRequirement::ViaInPad)
+        && synth_drc::ManufacturerProfile::for_board(board)
+            .via_in_pad_land_nm()
+            .is_some()
+    {
+        children.extend(via_in_pad_rule_areas(board, placement, project));
+    }
+
     // Declared copper fills (`pour "NET" { around … }`): one zone per layer
     // round the named parts' pads on the net, above the ground pours so the
     // fill wins where the two overlap.
@@ -2440,6 +2455,141 @@ fn build_named_rule_area(
                     Sexp::list("vias", vec![Sexp::atom("allowed")]),
                     Sexp::list("pads", vec![Sexp::atom("allowed")]),
                     Sexp::list("copperpour", vec![Sexp::atom(copperpour)]),
+                    Sexp::list("footprints", vec![Sexp::atom("allowed")]),
+                ],
+            ),
+            Sexp::list("polygon", vec![Sexp::list("pts", points)]),
+        ],
+    )
+}
+
+/// One pad for which KiCad may apply the filled-via-in-pad exception.
+pub(crate) struct ViaInPadRulePad {
+    pub area_name: String,
+    pub component_id: ComponentId,
+    pub pad: synth_layout::kicad_footprint_loader::Pad,
+}
+
+/// The pads declared by under-pad escapes, in the same order used by PCB export
+/// and the in-memory DRC.
+pub(crate) fn via_in_pad_rule_pads(board: &Board) -> Vec<ViaInPadRulePad> {
+    if !board
+        .required_processes
+        .contains(&synth_ir::ProcessRequirement::ViaInPad)
+    {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for component in &board.components {
+        let declared = component.escape.as_ref().is_some_and(|escape| {
+            !escape.off && escape.method == Some(synth_ir::EscapeMethod::Underpad)
+        });
+        let Some(part) = component.part.as_ref().filter(|_| declared) else {
+            continue;
+        };
+        let Some(pads) = part
+            .kicad_footprint
+            .as_deref()
+            .and_then(synth_layout::kicad_footprint_loader::pads)
+            .filter(|pads| !pads.is_empty())
+            .or_else(|| synth_layout::kicad_footprint_loader::synth_part_pads(part))
+        else {
+            continue;
+        };
+        for (index, pad) in pads.into_iter().enumerate().filter(|(_, pad)| !pad.is_npth) {
+            let refdes = component.refdes.replace('\'', "");
+            let number = pad.number.replace('\'', "");
+            out.push(ViaInPadRulePad {
+                area_name: format!("via-in-pad {refdes} pad {number} {index}"),
+                component_id: component.id,
+                pad,
+            });
+        }
+    }
+    out
+}
+
+/// Named areas let the custom rule limit the relaxed drill to the declared
+/// under-pad geometry instead of the footprint's entire courtyard.
+fn via_in_pad_rule_areas(board: &Board, placement: &Placement, project: &Uuid) -> Vec<Sexp> {
+    let layers = copper_layers(board.layers);
+    let placements: HashMap<ComponentId, &ComponentPlacement> = placement
+        .components
+        .iter()
+        .map(|placed| (placed.id, placed))
+        .collect();
+    via_in_pad_rule_pads(board)
+        .into_iter()
+        .filter_map(|entry| {
+            let component = board.component(entry.component_id)?;
+            let part = component.part.as_ref()?;
+            let placed = placements.get(&entry.component_id)?;
+            let origin = synth_place::footprint_origin(Some(part), placed);
+            let (dx, dy) = synth_place::footprint_board_offset(entry.pad.center_mm, placed);
+            let (w, h) = match placed.rotation {
+                Rotation::Zero | Rotation::OneEighty => entry.pad.size_mm,
+                Rotation::Ninety | Rotation::TwoSeventy => {
+                    (entry.pad.size_mm.1, entry.pad.size_mm.0)
+                }
+            };
+            let half_w = mm_to_nm(w) / 2;
+            let half_h = mm_to_nm(h) / 2;
+            let center = Point::new(origin.x_nm + dx, origin.y_nm + dy);
+            let polygon = [
+                Point::new(center.x_nm - half_w, center.y_nm - half_h),
+                Point::new(center.x_nm + half_w, center.y_nm - half_h),
+                Point::new(center.x_nm + half_w, center.y_nm + half_h),
+                Point::new(center.x_nm - half_w, center.y_nm + half_h),
+            ];
+            Some(build_pad_rule_area(
+                &polygon,
+                &layers,
+                project,
+                &entry.area_name,
+                &format!("via-in-pad {}", entry.area_name),
+            ))
+        })
+        .collect()
+}
+
+fn build_pad_rule_area(
+    polygon: &[Point],
+    layers: &[&str],
+    project: &Uuid,
+    name: &str,
+    uuid_key: &str,
+) -> Sexp {
+    let points = polygon
+        .iter()
+        .map(|point| {
+            Sexp::list(
+                "xy",
+                vec![num(nm_to_mm(point.x_nm)), num(nm_to_mm(point.y_nm))],
+            )
+        })
+        .collect();
+    Sexp::list(
+        "zone",
+        vec![
+            Sexp::list("net", vec![Sexp::atom("0")]),
+            str_pair("net_name", ""),
+            Sexp::list(
+                "layers",
+                layers.iter().map(|layer| Sexp::str(*layer)).collect(),
+            ),
+            str_pair(
+                "uuid",
+                derive_entity_uuid(project, "via-in-pad-rule-area", uuid_key).to_string(),
+            ),
+            str_pair("name", name),
+            Sexp::list("hatch", vec![Sexp::atom("edge"), num(0.5)]),
+            Sexp::list(
+                "keepout",
+                vec![
+                    Sexp::list("tracks", vec![Sexp::atom("allowed")]),
+                    Sexp::list("vias", vec![Sexp::atom("allowed")]),
+                    Sexp::list("pads", vec![Sexp::atom("allowed")]),
+                    Sexp::list("copperpour", vec![Sexp::atom("allowed")]),
                     Sexp::list("footprints", vec![Sexp::atom("allowed")]),
                 ],
             ),

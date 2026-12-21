@@ -18,7 +18,7 @@ use synth_place::Placement;
 
 use crate::Violation;
 use crate::kicad_cli;
-use crate::profile::ManufacturerProfile;
+use synth_geometry::profile::ManufacturerProfile;
 
 pub const DRC_STAGE: &str = "kicad_drc";
 
@@ -494,31 +494,77 @@ fn edge_distance_nm(pt: Point, half_extent: i64, outline: Rect) -> i64 {
 /// `E-SYNTH-DRC-004`. Catches vias the router placed without
 /// regard to the manufacturer tier (e.g., a 0.2 mm drill on
 /// JLC standard, which incurs a surcharge).
+///
+/// A filled and capped via in a pad of a component that declares
+/// `escape { method underpad }`, on a board that `requires via_in_pad`, is held
+/// to the process's via-in-pad hole instead
+/// ([`ManufacturerProfile::via_in_pad_drill_nm`]), which a tier may state finer
+/// than its ordinary one. The full via land must fit inside the declared pad;
+/// a via merely under the footprint courtyard remains subject to the ordinary
+/// drill floor.
 #[must_use]
 pub fn check_min_drill_diameter(
+    board: &synth_ir::Board,
+    placement: &Placement,
     routing: &Routing,
     profile: &ManufacturerProfile,
+) -> Vec<Violation> {
+    let underpad = declared_via_in_pad_pads(board, placement);
+    check_min_drill_diameter_in(routing, profile, |at, diameter| {
+        underpad
+            .iter()
+            .any(|rect| via_fits_pad_area(*rect, at, diameter))
+    })
+}
+
+/// [`check_min_drill_diameter`] with the via-in-pad test given: `in_declared_pad`
+/// says whether the via's complete land fits in a declared pad area.
+fn check_min_drill_diameter_in(
+    routing: &Routing,
+    profile: &ManufacturerProfile,
+    in_declared_pad: impl Fn(Point, i64) -> bool,
 ) -> Vec<Violation> {
     routing
         .vias
         .iter()
-        .filter(|v| v.drill_nm < profile.min_drill_diameter_nm)
-        .map(|v| Violation {
-            code: "E-SYNTH-DRC-004".to_string(),
-            message: format!(
-                "net {} via at ({:.2}, {:.2}) mm has drill {:.3} mm \
-                 (< {:.3} mm minimum)",
-                v.net.0,
-                nm_to_mm(v.at.x_nm),
-                nm_to_mm(v.at.y_nm),
-                nm_to_mm(v.drill_nm),
-                nm_to_mm(profile.min_drill_diameter_nm),
-            ),
-            witness: vec![v.at],
-            nets: vec![v.net],
-            components: Vec::new(),
-            pos_mm: Some((nm_to_mm(v.at.x_nm), nm_to_mm(v.at.y_nm))),
-            suggested_override: None,
+        .filter_map(|v| {
+            if v.drill_nm >= profile.min_drill_diameter_nm {
+                return None;
+            }
+            // A hole finer than an ordinary via's is one the process drills
+            // only for a filled and capped via: where one is declared, and
+            // with the land the guide gives it. The same hole anywhere else,
+            // or under a land too narrow or too wide to be one, keeps the
+            // ordinary floor.
+            let mut floor_nm = profile.min_drill_diameter_nm;
+            if in_declared_pad(v.at, v.pad_diameter_nm) {
+                if profile.builds_via_in_pad(v.drill_nm, v.pad_diameter_nm) {
+                    return None;
+                }
+                // Finer than even a via-in-pad may be: name that floor. A hole
+                // the process does drill, under a land that is not a
+                // via-in-pad's, is an ordinary via and keeps the ordinary one.
+                if v.drill_nm < profile.via_in_pad_drill_nm() {
+                    floor_nm = profile.via_in_pad_drill_nm();
+                }
+            }
+            Some(Violation {
+                code: "E-SYNTH-DRC-004".to_string(),
+                message: format!(
+                    "net {} via at ({:.2}, {:.2}) mm has drill {:.3} mm \
+                     (< {:.3} mm minimum)",
+                    v.net.0,
+                    nm_to_mm(v.at.x_nm),
+                    nm_to_mm(v.at.y_nm),
+                    nm_to_mm(v.drill_nm),
+                    nm_to_mm(floor_nm),
+                ),
+                witness: vec![v.at],
+                nets: vec![v.net],
+                components: Vec::new(),
+                pos_mm: Some((nm_to_mm(v.at.x_nm), nm_to_mm(v.at.y_nm))),
+                suggested_override: None,
+            })
         })
         .collect()
 }
@@ -536,26 +582,35 @@ pub fn check_min_annular_ring(
     routing: &Routing,
     profile: &ManufacturerProfile,
 ) -> Vec<Violation> {
-    // The filled and capped via is declared by the board's `requires via_in_pad`
-    // as well as by the component's escape: an escape alone buys the process
-    // nothing, and no one fills or caps a via the board did not ask to.
-    let underpad = if board
+    let underpad = declared_via_in_pad_pads(board, placement);
+    check_min_annular_ring_in(routing, profile, |at, diameter| {
+        underpad
+            .iter()
+            .any(|rect| via_fits_pad_area(*rect, at, diameter))
+    })
+}
+
+/// The pads a filled and capped via is declared in, or none where the board does
+/// not require via-in-pad.
+///
+/// The filled and capped via is declared by the board's `requires via_in_pad` as
+/// well as by the component's escape: an escape alone buys the process nothing,
+/// and no one fills or caps a via the board did not ask to.
+fn declared_via_in_pad_pads(board: &synth_ir::Board, placement: &Placement) -> Vec<Rect> {
+    if board
         .required_processes
         .contains(&synth_ir::ProcessRequirement::ViaInPad)
     {
         underpad_pads(board, placement)
     } else {
         Vec::new()
-    };
-    check_min_annular_ring_in(routing, profile, |at| {
-        underpad.iter().any(|rect| rect.contains(at))
-    })
+    }
 }
 
 /// The pads of the components that declare `escape { method underpad }`: the only
 /// places a filled and capped via in a pad is declared, on a board that requires
-/// via-in-pad. A via is in a pad when its centre is in the copper of one, not when
-/// it is merely under the part's courtyard, where a dog-bone via sits too.
+/// via-in-pad. A via qualifies only when its complete land fits inside one of
+/// the component pads, not merely because its centre lies under the courtyard.
 fn underpad_pads(board: &synth_ir::Board, placement: &Placement) -> Vec<Rect> {
     let mut out = Vec::new();
     for cp in &placement.components {
@@ -595,12 +650,22 @@ fn underpad_pads(board: &synth_ir::Board, placement: &Placement) -> Vec<Rect> {
     out
 }
 
+/// Whether the via's complete circular land fits in the pad rectangle used by
+/// both the KiCad rule-area export and the in-memory DRC.
+fn via_fits_pad_area(rect: Rect, at: Point, diameter_nm: i64) -> bool {
+    let half = diameter_nm / 2;
+    at.x_nm - half >= rect.min.x_nm
+        && at.x_nm + half <= rect.max.x_nm
+        && at.y_nm - half >= rect.min.y_nm
+        && at.y_nm + half <= rect.max.y_nm
+}
+
 /// [`check_min_annular_ring`] with the via-in-pad test given: `in_declared_pad`
 /// says whether a point lies where a filled and capped via is declared.
 fn check_min_annular_ring_in(
     routing: &Routing,
     profile: &ManufacturerProfile,
-    in_declared_pad: impl Fn(Point) -> bool,
+    in_declared_pad: impl Fn(Point, i64) -> bool,
 ) -> Vec<Violation> {
     routing
         .vias
@@ -610,12 +675,12 @@ fn check_min_annular_ring_in(
             if ring_nm >= profile.min_annular_ring_nm {
                 return None;
             }
-            // A via no wider than the process's via-in-pad land, inside the
-            // courtyard of a component that declares an under-pad escape, is a
+            // A via no wider than the process's via-in-pad land, wholly inside
+            // a declared under-pad component pad, is a
             // filled and capped via, judged by the land the manufacturer's
             // guide gives (drill plus 0.15 mm) and not by the plated-barrel
             // ring. An ordinary small via elsewhere keeps the floor.
-            if in_declared_pad(v.at)
+            if in_declared_pad(v.at, v.pad_diameter_nm)
                 && profile.via_in_pad_land_nm().is_some_and(|land| {
                     v.pad_diameter_nm <= land
                         && v.pad_diameter_nm >= v.drill_nm + profile.via_in_pad_land_extra_nm
@@ -684,10 +749,11 @@ pub fn check_min_drill_to_copper(
 ///
 /// The pair is judged per board side, as KiCad judges it: a part on the
 /// bottom and a part on the top may share a courtyard footprint without
-/// interfering — the board itself is between them. A part whose leads go
-/// through the board (or one whose footprint cannot be read) occupies both
-/// faces, so it still collides with a part on the other side, as the
-/// two-sided placer treats it.
+/// interfering — the board itself is between them. Where a part's leads come
+/// through, its pins are what a part on the other face can meet: the other
+/// part's courtyard must clear every drilled pad, not the body, so a clamp may
+/// sit under a USB socket between its pins. A part whose footprint cannot be
+/// read occupies both faces whole.
 #[must_use]
 #[allow(clippy::too_many_lines)]
 pub fn check_courtyard_overlap(board: &synth_ir::Board, placement: &Placement) -> Vec<Violation> {
@@ -731,10 +797,29 @@ pub fn check_courtyard_overlap(board: &synth_ir::Board, placement: &Placement) -
             let Some(rect_j) = courtyard_rect(comp_j, cp_j) else {
                 continue;
             };
-            if rect_i.intersects(&rect_j) {
+            let overlap = if cp_i.layer == cp_j.layer {
+                rect_i.intersects(&rect_j)
+            } else {
+                let meets = |part, cp, other: &Rect| {
+                    synth_place::drilled_pad_rects(part, cp).map_or_else(
+                        || rect_i.intersects(&rect_j),
+                        |pads| pads.iter().any(|pad| pad.intersects(other)),
+                    )
+                };
+                (drilled[i] && meets(part_i, cp_i, &rect_j))
+                    || (drilled[j] && meets(part_j, cp_j, &rect_i))
+            };
+            if overlap {
                 violations.push(Violation {
                     code: "E-SYNTH-DRC-008".to_string(),
-                    message: format!("components {ref_i} and {ref_j} courtyards overlap"),
+                    message: if cp_i.layer == cp_j.layer {
+                        format!("components {ref_i} and {ref_j} courtyards overlap")
+                    } else {
+                        format!(
+                            "components {ref_i} and {ref_j} are on opposite sides and one's pins come \
+                             through in the other's courtyard"
+                        )
+                    },
                     witness: vec![cp_i.center, cp_j.center],
                     nets: Vec::new(),
                     components: vec![ref_i.clone(), ref_j.clone()],
@@ -1533,6 +1618,77 @@ mod tests {
         assert!(usb_c_at_bottom_edge(1.71, Rotation::OneEighty).is_empty());
     }
 
+    /// A part on the back may sit under a header's body, but not where a pin
+    /// comes through.
+    #[test]
+    fn a_part_behind_a_header_must_clear_its_pins_and_not_its_body() {
+        use synth_geometry::{Layer, Point, Rotation};
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let registry = synth_registry::load_dir(&root.join("registry/parts")).expect("registry");
+        let source = "board \"b\" {\n  layers 2\n  requires double_sided_assembly\n  \
+                      component J1: connector \"header_1x2\"\n  \
+                      component R1: resistor \"r_generic_0603\"\n}\n";
+        let parsed = synth_parser::parse(source, "b.synth");
+        let board = synth_ir::lower(&parsed.ast.expect("ast"), &registry, "b.synth")
+            .board
+            .expect("board");
+        let id = |refdes: &str| {
+            board
+                .components
+                .iter()
+                .find(|c| c.refdes == refdes)
+                .expect("placed part")
+                .id
+        };
+        let place = |refdes, center, layer| synth_place::ComponentPlacement {
+            id: id(refdes),
+            center,
+            rotation: Rotation::Zero,
+            layer,
+        };
+        let header = place("J1", Point::new(0, 0), Layer::Top);
+        let part = board
+            .component(header.id)
+            .and_then(|c| c.part.as_ref())
+            .expect("header part");
+        let pins =
+            synth_place::drilled_pad_rects(part, &header).expect("the header's pads are readable");
+        assert_eq!(pins.len(), 2);
+        let clashes = |center, layer| {
+            let placement = Placement {
+                board_outline: Rect::new(
+                    Point::new(-20_000_000, -20_000_000),
+                    Point::new(20_000_000, 20_000_000),
+                ),
+                components: vec![header, place("R1", center, layer)],
+            };
+            !check_courtyard_overlap(&board, &placement).is_empty()
+        };
+        let pin = pins[0];
+        let on_pin = Point::new(
+            i64::midpoint(pin.min.x_nm, pin.max.x_nm),
+            i64::midpoint(pin.min.y_nm, pin.max.y_nm),
+        );
+        assert!(clashes(on_pin, Layer::Bottom), "R1 on a pin");
+        // Beside the pins, its courtyard still under the header's own.
+        let body = courtyard_rect(board.component(header.id).expect("J1"), &header).expect("body");
+        let half = courtyard_rect(
+            board.component(id("R1")).expect("R1"),
+            &place("R1", Point::new(0, 0), Layer::Bottom),
+        )
+        .expect("R1 courtyard")
+        .max
+        .x_nm;
+        let right = pins.iter().map(|pad| pad.max.x_nm).max().expect("a pin");
+        let beside = Point::new(right + half + 10_000, on_pin.y_nm);
+        assert!(
+            beside.x_nm - half < body.max.x_nm,
+            "the test must overlap the body"
+        );
+        assert!(!clashes(beside, Layer::Bottom), "R1 beside the pins");
+        assert!(clashes(beside, Layer::Top), "the same spot on the top");
+    }
+
     /// Two 0603 resistors turned a quarter, side by side with their courtyards
     /// 0.05 mm apart, have no pad near another: each one's pads run along y.
     /// The check placed them unturned, along x, past the courtyard, and
@@ -1586,6 +1742,7 @@ mod tests {
     /// under-pad escape, on a board that requires via-in-pad: the same 0.35/0.2 mm via
     /// between the balls, or on a board that never asked for via-in-pad, keeps the floor.
     #[test]
+    #[allow(clippy::too_many_lines)]
     fn the_ring_exemption_needs_a_via_in_a_declared_pad_on_a_board_that_requires_it() {
         use synth_place::{ComponentPlacement, Placement};
         let registry = synth_registry::load_dir(
@@ -1668,6 +1825,31 @@ mod tests {
             violations(&board_for(""), on_ball),
             1,
             "a board that never required via-in-pad keeps the floor"
+        );
+
+        // A 0.15 mm hole under a 0.30 mm land: both checks accept it in the
+        // pad on `jlc-advanced`, and nowhere else.
+        let fine = |board: &synth_ir::Board, at: Point, profile: &ManufacturerProfile| {
+            let mut routing = empty_routing();
+            routing.vias.push(Via {
+                net: NetId(2),
+                at,
+                drill_nm: mm_to_nm(0.15),
+                pad_diameter_nm: mm_to_nm(0.30),
+            });
+            (
+                check_min_drill_diameter(board, &placement, &routing, profile).len(),
+                check_min_annular_ring(board, &placement, &routing, profile).len(),
+            )
+        };
+        let advanced = ManufacturerProfile::jlc_advanced();
+        assert_eq!(fine(&board, on_ball, &advanced), (0, 0));
+        assert_eq!(fine(&board, between, &advanced), (1, 1));
+        assert_eq!(fine(&board_for(""), on_ball, &advanced), (1, 1));
+        assert_eq!(
+            fine(&board, on_ball, &ManufacturerProfile::jlc_filled_via()).0,
+            1,
+            "the filled-via option alone buys no finer hole"
         );
     }
 
@@ -1765,7 +1947,7 @@ mod tests {
             drill_nm: mm_to_nm(0.15),
             pad_diameter_nm: mm_to_nm(0.5),
         });
-        let vs = check_min_drill_diameter(&r, &jlc());
+        let vs = check_min_drill_diameter_in(&r, &jlc(), |_, _| false);
         assert_eq!(vs.len(), 1);
         assert_eq!(vs[0].code, "E-SYNTH-DRC-004");
         assert_eq!(vs[0].nets, vec![NetId(7)]);
@@ -1780,7 +1962,45 @@ mod tests {
             drill_nm: mm_to_nm(0.3),
             pad_diameter_nm: mm_to_nm(0.6),
         });
-        assert!(check_min_drill_diameter(&r, &jlc()).is_empty());
+        assert!(check_min_drill_diameter_in(&r, &jlc(), |_, _| false).is_empty());
+    }
+
+    #[test]
+    fn fine_drill_exception_requires_the_complete_via_land_inside_the_pad() {
+        let mut r = empty_routing();
+        r.vias.push(Via {
+            net: NetId(7),
+            at: Point::new(0, 0),
+            drill_nm: mm_to_nm(0.15),
+            pad_diameter_nm: mm_to_nm(0.30),
+        });
+        let profile = ManufacturerProfile::jlc_advanced();
+        assert!(
+            check_min_drill_diameter_in(&r, &profile, |at, diameter| {
+                via_fits_pad_area(
+                    Rect::from_center_half_extents(at, mm_to_nm(0.20), mm_to_nm(0.20)),
+                    at,
+                    diameter,
+                )
+            })
+            .is_empty()
+        );
+        assert_eq!(
+            check_min_drill_diameter_in(&r, &profile, |at, diameter| {
+                via_fits_pad_area(
+                    Rect::from_center_half_extents(
+                        Point::new(at.x_nm + mm_to_nm(0.10), at.y_nm),
+                        mm_to_nm(0.20),
+                        mm_to_nm(0.20),
+                    ),
+                    at,
+                    diameter,
+                )
+            })
+            .len(),
+            1,
+            "the same fine via cannot use the exception when only its edge overlaps the pad"
+        );
     }
 
     #[test]
@@ -1793,7 +2013,7 @@ mod tests {
             drill_nm: mm_to_nm(0.3),
             pad_diameter_nm: mm_to_nm(0.5),
         });
-        let vs = check_min_annular_ring_in(&r, &jlc(), |_| false);
+        let vs = check_min_annular_ring_in(&r, &jlc(), |_, _| false);
         assert_eq!(vs.len(), 1);
         assert_eq!(vs[0].code, "E-SYNTH-DRC-005");
     }
@@ -1808,7 +2028,7 @@ mod tests {
             drill_nm: mm_to_nm(0.3),
             pad_diameter_nm: mm_to_nm(0.6),
         });
-        assert!(check_min_annular_ring_in(&r, &jlc(), |_| false).is_empty());
+        assert!(check_min_annular_ring_in(&r, &jlc(), |_, _| false).is_empty());
     }
 
     /// JLCPCB's via-in-pad guide gives a filled and capped via's land as the
@@ -1829,14 +2049,14 @@ mod tests {
             r
         };
         let advanced = ManufacturerProfile::jlc_advanced();
-        assert!(check_min_annular_ring_in(&via(0.35), &advanced, |_| true).is_empty());
+        assert!(check_min_annular_ring_in(&via(0.35), &advanced, |_, _| true).is_empty());
         assert_eq!(
-            check_min_annular_ring_in(&via(0.35), &jlc(), |_| true).len(),
+            check_min_annular_ring_in(&via(0.35), &jlc(), |_, _| true).len(),
             1,
             "the standard tier does not fill and cap, so it keeps the floor"
         );
         assert_eq!(
-            check_min_annular_ring_in(&via(0.40), &advanced, |_| true).len(),
+            check_min_annular_ring_in(&via(0.40), &advanced, |_, _| true).len(),
             1,
             "a via wider than the land is an ordinary via"
         );
@@ -1854,9 +2074,9 @@ mod tests {
             pad_diameter_nm: mm_to_nm(0.35),
         });
         let advanced = ManufacturerProfile::jlc_advanced();
-        assert!(check_min_annular_ring_in(&r, &advanced, |_| true).is_empty());
+        assert!(check_min_annular_ring_in(&r, &advanced, |_, _| true).is_empty());
         assert_eq!(
-            check_min_annular_ring_in(&r, &advanced, |_| false).len(),
+            check_min_annular_ring_in(&r, &advanced, |_, _| false).len(),
             1,
             "outside a declared under-pad escape the via is an ordinary one"
         );

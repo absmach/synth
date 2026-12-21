@@ -339,7 +339,7 @@ fn pad_box(footprint: &crate::pcb_read::Footprint) -> Option<[i64; 4]> {
 
 /// The first point of the line from `start` to `end` that is within `grow` of
 /// the rectangle, walking it in 0.1 mm steps.
-fn crosses(
+pub(crate) fn crosses(
     start: crate::pcb_read::Point,
     end: crate::pcb_read::Point,
     area: [i64; 4],

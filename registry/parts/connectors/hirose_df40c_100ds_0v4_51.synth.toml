@@ -11,7 +11,6 @@ kicad_footprint = "Connector_Hirose_DF40:Hirose_DF40C-100DS-0.4V_2x50_P0.4mm"
 width_mm = 26.0
 height_mm = 4.2
 courtyard_margin_mm = 0.25
-mating_face = "top"
 
 # Reviewed 2026-12-04. Contact ratings: Hirose DF40C specification sheet (0.3 A per contact
 # for 100 contacts or fewer, 50 V AC, -55 C to +85 C). Pad-to-signal map and pin types: Raspberry Pi

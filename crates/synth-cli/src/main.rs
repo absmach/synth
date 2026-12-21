@@ -9422,6 +9422,15 @@ fn synth_drc_on_routed(
     violations.extend(synth_drc::power_layout::check_pairs_near_inductors(
         board, &routed,
     ));
+    violations.extend(synth_drc::routing_habits::check_signals_under_converters(
+        board, &routed,
+    ));
+    violations.extend(synth_drc::routing_habits::check_converter_ground_pins(
+        board, &routed,
+    ));
+    violations.extend(synth_drc::routing_habits::check_protection_stubs(
+        board, &routed,
+    ));
     violations
 }
 

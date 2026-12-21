@@ -47,6 +47,7 @@ filled from the diagnostics index, not from reading the rule's code; confirm bef
 | SI-14 | Parts spread over the board, not crammed beside unused area | OWN | Covered | [W-SYNTH-DRC-037](diagnostics/W-SYNTH-DRC-037.md) | Reported, not fixed: the placer does not spread parts by itself yet. |
 | SI-15 | Parts near the connector they serve, `near:` hints honoured | OWN | Covered | [W-SYNTH-DRC-038](diagnostics/W-SYNTH-DRC-038.md) | Capacitors, regulators and level shifters by declared group; any part by hint. |
 | SI-16 | Fast pairs kept clear of a converter's inductor and switching node | OWN | Covered | [W-SYNTH-DRC-039](diagnostics/W-SYNTH-DRC-039.md) | Under the inductor on any layer, or within 1 mm on its own layer. |
+| SI-17 | Protection in line on a fast pair, not on a branch | DS | Covered | [W-SYNTH-DRC-042](diagnostics/W-SYNTH-DRC-042.md) | Declared pairs, routed copper. 2 mm is Synth's own limit. |
 
 ## Power
 
@@ -65,6 +66,8 @@ filled from the diagnostics index, not from reading the rule's code; confirm bef
 | PW-11 | Surge clamp at the power input connector | OWN | Covered | [W-SYNTH-DRC-034](diagnostics/W-SYNTH-DRC-034.md) | Through fuses, polarity parts and ferrites. 25 mm is Synth's own limit. |
 | PW-12 | Bulk capacitor near its input or load | OWN | Covered | [W-SYNTH-DRC-035](diagnostics/W-SYNTH-DRC-035.md) | 22 uF and up. 30 mm is Synth's own limit. |
 | PW-13 | Switching node short, wide and on one layer | DS | Covered | [W-SYNTH-DRC-036](diagnostics/W-SYNTH-DRC-036.md) | Vias, inner layers and width; length is not judged. |
+| PW-14 | No foreign signal under a switching converter | OWN | Covered | [W-SYNTH-DRC-040](diagnostics/W-SYNTH-DRC-040.md) | On the converter's own layer, between its pins. |
+| PW-15 | Converter ground pin joined to its exposed pad under the chip | DS | Covered | [W-SYNTH-DRC-041](diagnostics/W-SYNTH-DRC-041.md) | Track or filled area on the converter's own layer. |
 
 ## Interfaces and pin handling
 
