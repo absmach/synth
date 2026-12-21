@@ -499,7 +499,10 @@ router evidence; it does not establish that KRT cannot route the design.
   no legal courtyard after 792 attempts on the 201 x 201 mm usable area. These
   are placement-tool limits, not evidence for or against routing after valid
   placement. No repaired layout passed review, so no router conclusion can be
-  drawn from these probes.
+  drawn from these probes. Tracked as
+  [#745](https://github.com/absmach/synth/issues/745), which requires a bounded
+  repair loop and a reviewed placement on this 127-part fixture before router
+  qualification can be meaningful.
 - On the same M8SBC source, `synth route --copper-out` was replayed with a
   1-second route budget. It emitted the timeout route record plus
   `copper_export_error`, returned exit code 1, and wrote no copper file. This
