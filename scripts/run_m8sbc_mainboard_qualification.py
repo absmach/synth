@@ -151,10 +151,10 @@ def main() -> int:
     parser.add_argument(
         "--generated-placement-width-mm",
         type=float,
-        default=165.0,
-        help="generated square board width; 165 mm adds 10%% linear growth over the 150 mm reference",
+        default=160.0,
+        help="generated square board width; 160 mm adds 6.67%% linear growth over the 150 mm reference",
     )
-    parser.add_argument("--generated-placement-height-mm", type=float, default=165.0)
+    parser.add_argument("--generated-placement-height-mm", type=float, default=160.0)
     parser.add_argument("--expected-unqualified", action="store_true", help="succeed only if physical release remains blocked")
     args = parser.parse_args()
 
