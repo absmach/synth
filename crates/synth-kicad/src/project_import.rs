@@ -1249,7 +1249,13 @@ fn kind_from_footprint(footprint: &str) -> &'static str {
     } else if lower.contains("fiducial") {
         // A mark for the assembly camera: copper, and nothing to connect.
         "fiducial"
-    } else if lower.contains("pinheader") || lower.contains("connector") || lower.contains("usb") {
+    } else if lower.contains("pinheader")
+        || lower.contains("connector")
+        || lower.contains("usb")
+        || lower.contains("isa16")
+        || lower.contains("pcie")
+        || lower.contains("expansion_slot")
+    {
         "connector"
     } else if lower.contains("capacitor") {
         "capacitor"
@@ -3763,5 +3769,13 @@ mod tests {
         let pins = super::part_no_connect_pins(&[matched]);
         assert!(pins.contains("U3.nc"), "{pins:?}");
         assert_eq!(pins.len(), 1, "{pins:?}");
+    }
+
+    #[test]
+    fn imported_expansion_slots_are_connectors_not_ics() {
+        assert_eq!(infer_kind("", "ultimateretro:ISA16", 100), "connector");
+        assert_eq!(infer_kind("", "Connector_PCIe:PCIe_Slot", 100), "connector");
+        assert_eq!(infer_kind("", "Socket_Strip:TestPoint_Slot", 2), "ic");
+        assert_eq!(infer_kind("", "Package_DIP:DIP-32_W15.24mm", 32), "ic");
     }
 }

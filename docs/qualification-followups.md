@@ -582,3 +582,17 @@ router evidence; it does not establish that KRT cannot route the design.
   slash escaping in hierarchical names are distinct from this endpoint-set
   comparison and remain visible in the raw DRC report. The 373 physical DRC
   errors still block release.
+- A footprint-kind regression found that the importer treated M8SBC's two
+  `ultimateretro:ISA16` expansion slots as ICs. The import classifier now
+  recognizes explicit ISA16, PCIe, and expansion-slot footprint names as
+  connectors while leaving generic test-point slots and DIP ICs unchanged.
+  The same real-MCP replay preserved the 127-part graph and 190/190 connected
+  net groups; classifying the two ISA slots as connectors reduced independent
+  DRC errors from 373 to 4 and warnings from 63 to 9. The four remaining
+  errors are 0.3 mm copper-to-edge violations on pads 6 and 37 of J1 and J2:
+  the generated placement seats these large through-hole slots too close to
+  the right board edge. Placement review still fails, 499 pads remain
+  unconnected in the generated draft, and FastRoute still times out without
+  candidate copper. No fabrication outputs were produced. This is a concrete
+  importer improvement, not a qualified motherboard result; placement and
+  routing remain open core blockers.
