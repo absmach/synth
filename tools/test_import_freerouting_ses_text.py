@@ -234,6 +234,19 @@ class KeepExisting(unittest.TestCase):
         kept = [x for x in items(root, "segment") if ["start", "5", "5"] in x]
         self.assertEqual(len(kept), 1)
 
+    def test_drop_net_takes_that_nets_old_copper_off(self):
+        # A net routed again has its old copper replaced by the SES wires,
+        # not doubled by them; other nets keep theirs.
+        root = self.merged(("--keep-existing", "--drop-net", "B"))
+        self.assertEqual(len(items(root, "segment")), 3)
+        self.assertEqual(len(items(root, "via")), 1)
+        self.assertEqual([x for x in items(root, "segment") if ["start", "5", "5"] in x], [])
+
+    def test_drop_net_of_another_net_leaves_the_copper(self):
+        root = self.merged(("--keep-existing", "--drop-net", "A"))
+        self.assertEqual(len(items(root, "segment")), 4)
+        self.assertEqual(len(items(root, "via")), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

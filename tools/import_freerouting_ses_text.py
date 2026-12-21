@@ -135,6 +135,12 @@ def thin_track_count(ses_text: str) -> int:
     return sum(coord(width) < MIN_TRACK_MM for width in widths)
 
 
+def block_net_code(block: str) -> str | None:
+    """The net of a segment or via block, by code or by name."""
+    found = re.search(r'\(net\s+(?:(\d+)|"([^"]+)")\)', block)
+    return (found.group(1) or found.group(2)) if found else None
+
+
 def board_net_codes(text: str) -> dict[str, str]:
     codes = {
         name: code for code, name in re.findall(r'\(net\s+(\d+)\s+"([^"]*)"\)', text)
@@ -215,17 +221,26 @@ def main() -> int:
         action="store_true",
         help="keep the board's own tracks and vias and add the SES records to them",
     )
+    parser.add_argument(
+        "--drop-net",
+        action="append",
+        default=[],
+        help="with --keep-existing, take this net's own tracks and vias off: it was routed again",
+    )
     args = parser.parse_args()
 
     board = Path(args.input_board).read_text()
     net_codes = board_net_codes(board)
+    dropped = {net_codes[name] for name in args.drop_net if name in net_codes}
     records = route_records(Path(args.input_ses).read_text(), net_codes)
     spans = list(top_level_blocks(board))
     # Remove old route blocks while preserving every other top-level object.
     rebuilt = []
     cursor = 0
     for start, end, block in spans:
-        if block_name(block) in {"segment", "via"} and not args.keep_existing:
+        if block_name(block) in {"segment", "via"} and (
+            not args.keep_existing or block_net_code(block) in dropped
+        ):
             rebuilt.append(board[cursor:start])
             cursor = end
     rebuilt.append(board[cursor:])

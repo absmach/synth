@@ -350,7 +350,7 @@ class ClearanceMargin(unittest.TestCase):
 class LocalRepair(unittest.TestCase):
     def board(self, routed):
         """Pads of nets A, B and FAR in a row; with `routed`, a track of B
-        passes 1 mm from A's pad, FAR's runs 20 mm off, and A has a via."""
+        passes 1 mm from A's pad, FAR's runs from its pad to a via 3 mm below it."""
         board = pcbnew.BOARD()
         nets = {}
         for name in ("A", "B", "FAR"):
@@ -371,7 +371,7 @@ class LocalRepair(unittest.TestCase):
             footprint.Add(pad)
             board.Add(footprint)
         if routed:
-            for name, (x1, y1, x2, y2) in (("B", (3, 6.5, 9, 6.5)), ("FAR", (28, 25, 32, 25))):
+            for name, (x1, y1, x2, y2) in (("B", (3, 6.5, 9, 6.5)), ("FAR", (30, 5, 30, 8))):
                 track = pcbnew.PCB_TRACK(board)
                 track.SetLayer(pcbnew.F_Cu)
                 track.SetNet(nets[name])
@@ -409,6 +409,39 @@ class LocalRepair(unittest.TestCase):
             self.assertEqual(router.keep_copper(bare, routed, taken_up), [])
             router.drop_copper(bare, kept)
             self.assertEqual(len(list(bare.GetTracks())), 0)
+
+    def test_a_loop_of_the_same_net_that_reaches_no_pad_is_not_kept(self):
+        import freeroute_autoroute as router
+
+        routed = self.board(routed=True)
+        for name, (x1, y1, x2, y2) in (
+            ("FAR", (20, 20, 24, 20)),
+            ("FAR", (24, 20, 24, 24)),
+            ("FAR", (24, 24, 20, 24)),
+            ("FAR", (20, 24, 20, 20)),
+        ):
+            track = pcbnew.PCB_TRACK(routed)
+            track.SetLayer(pcbnew.F_Cu)
+            track.SetNet(routed.FindNet(name))
+            track.SetWidth(mm(0.2))
+            track.SetStart(point(x1, y1))
+            track.SetEnd(point(x2, y2))
+            routed.Add(track)
+        kept = router.keep_copper(self.board(routed=False), routed, {"A", "B"})
+        spots = {(item.GetStart().x, item.GetStart().y) for item in kept if item.GetClass() == "PCB_TRACK"}
+        self.assertNotIn((point(20, 20).x, point(20, 20).y), spots)
+        self.assertEqual(sorted(item.GetClass() for item in kept), ["PCB_TRACK", "PCB_VIA"])
+
+    def test_release_copper_unlocks_only_the_named_nets_and_locks_back(self):
+        import freeroute_autoroute as router
+
+        board = self.board(routed=True)
+        router.lock_copper(board)
+        with router.released_copper(board, {"B"}):
+            states = {item.GetNetname(): item.IsLocked() for item in router.all_tracks(board)}
+            self.assertFalse(states["B"])
+            self.assertTrue(states["FAR"])
+        self.assertTrue(all(item.IsLocked() for item in router.all_tracks(board)))
 
 
 @unittest.skipIf(pcbnew is None, "pcbnew not available")

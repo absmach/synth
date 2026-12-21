@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import contextlib
 import json
 import math
 import os
@@ -709,10 +710,61 @@ def fencing_nets(board, pad_names, skip=frozenset()) -> set[str]:
     return {name for name in nets if name and name not in poured and name not in skip}
 
 
+def _reaching_pads(board) -> set[str]:
+    """The uuids of the tracks and vias of `board` joined to a pad of their net.
+
+    Traced outward from the pads: copper touching a pad, a via or a track of
+    its net on a shared layer. A loop of copper that no pad reaches is not.
+    """
+    layers = list(board.GetEnabledLayers().CuStack())
+
+    def spans(item):
+        if item.GetClass().endswith("VIA"):
+            return [layer for layer in layers if item.IsOnLayer(layer)]
+        return [item.GetLayer()]
+
+    def touches(a, b) -> bool:
+        return any(
+            a.GetEffectiveShape(layer).Collide(b.GetEffectiveShape(layer), 0)
+            for layer in set(spans(a)) & set(spans(b))
+        )
+
+    pads_of: dict[str, list] = {}
+    for pad in board.GetPads():
+        if pad.IsOnCopperLayer() and pad.GetNetname():
+            pads_of.setdefault(pad.GetNetname(), []).append(pad)
+    items_of: dict[str, list] = {}
+    for item in board.GetTracks():
+        if item.GetNetname():
+            items_of.setdefault(item.GetNetname(), []).append(item)
+    reached: set[str] = set()
+    for name, items in items_of.items():
+        front = [
+            item for item in items
+            if any(
+                pad.IsOnLayer(layer) and touches(pad, item)
+                for pad in pads_of.get(name, [])
+                for layer in spans(item)
+            )
+        ]
+        seen = {item.m_Uuid.AsString() for item in front}
+        while front:
+            current = front.pop()
+            for other in items:
+                if other.m_Uuid.AsString() not in seen and touches(current, other):
+                    seen.add(other.m_Uuid.AsString())
+                    front.append(other)
+        reached |= seen
+    return reached
+
+
 def keep_copper(board, routed, taken_up) -> list:
     """Copy the copper of `routed` onto `board`, all but the nets `taken_up`
     and what `board` already holds. Returns the items added, for
     `drop_copper`.
+
+    Only copper that reaches a pad of its net is copied: a stray loop of a
+    net's copper that no pad reaches is not a connection to keep.
 
     The router then finds the board routed but for those nets, and routes
     only them.
@@ -725,6 +777,7 @@ def keep_copper(board, routed, taken_up) -> list:
         return ("track", item.GetNetname(), item.GetLayer(), a.x, a.y, b.x, b.y)
 
     held = {key(item) for item in all_tracks(board)}
+    reached = _reaching_pads(routed)
     added = []
     # The board's own list gives each item as what it is: a via read through
     # `all_tracks` is a plain track and has no via type or drill to copy.
@@ -732,6 +785,8 @@ def keep_copper(board, routed, taken_up) -> list:
         name = item.GetNetname()
         net = board.FindNet(name) if name else None
         if net is None or name in taken_up or key(item) in held or item.GetClass().endswith("ARC"):
+            continue
+        if item.m_Uuid.AsString() not in reached:
             continue
         if item.GetClass().endswith("VIA"):
             copy = pcbnew.PCB_VIA(board)
@@ -1055,6 +1110,23 @@ def lock_copper(board) -> None:
     """
     for track in all_tracks(board):
         track.SetLocked(True)
+
+
+@contextlib.contextmanager
+def released_copper(board, names):
+    """Unlock the tracks and vias of the nets `names` while the block runs.
+
+    The router then holds them as wiring it may take up and lay again, not as
+    fixed wiring, and its SES carries them. Locked again afterwards.
+    """
+    moved = [item for item in all_tracks(board) if item.GetNetname() in names]
+    for item in moved:
+        item.SetLocked(False)
+    try:
+        yield moved
+    finally:
+        for item in moved:
+            item.SetLocked(True)
 
 
 def open_net_codes(board) -> set[int]:
@@ -2136,13 +2208,18 @@ def main() -> int:
         # records before adding the SES records, so the original source file
         # remains a suitable merge base even when the DSN was exported from a
         # copper-free duplicate.
-        def finish(ses_path: str, output: str, report: str) -> dict:
-            """Import a SES result, stitch its pours and return the report."""
+        def finish(ses_path: str, output: str, report: str, rerouted=()) -> dict:
+            """Import a SES result, stitch its pours and return the report.
+
+            `rerouted`: nets whose own copper the SES lays again, taken off
+            the merge base so it is not doubled.
+            """
             here = os.path.dirname(__file__)
             merger = os.path.join(here, "import_freerouting_ses_text.py")
             subprocess.run(
                 [sys.executable, merger, args.input_board, ses_path, output]
-                + (["--keep-existing"] if args.open_only else []),
+                + (["--keep-existing"] if args.open_only else [])
+                + [part for name in sorted(rerouted) for part in ("--drop-net", name)],
                 check=True,
             )
             postprocess = [
@@ -2209,13 +2286,17 @@ def main() -> int:
             if not taken_up:
                 break
             kept = keep_copper(export_board, routed, taken_up)
+            # Under --open-only every track is locked, the taken-up nets'
+            # too: unlocked for the export, the router may take them up.
+            moving = released_copper(export_board, taken_up) if args.open_only else contextlib.nullcontext()
             fan_out |= faulty
             fan_out_poured_pads(export_board, faulty)
             fan_out_open_pads(export_board, faulty, no_via_classes(args.input_board))
             for zone in gated:
                 export_board.Add(zone)
             try:
-                exported = export_dsn(export_board, dsn, needs, pins)
+                with moving:
+                    exported = export_dsn(export_board, dsn, needs, pins)
             finally:
                 for zone in gated:
                     export_board.Remove(zone)
@@ -2239,7 +2320,9 @@ def main() -> int:
                 break
             repair_board = os.path.join(work, f"repair-{repair}.kicad_pcb")
             try:
-                repair_report = finish(ses, repair_board, report_path)
+                repair_report = finish(
+                    ses, repair_board, report_path, taken_up if args.open_only else ()
+                )
             except subprocess.CalledProcessError:
                 break
             latest, still_open = faults(ses, repair_report), unrouted_after(again)
