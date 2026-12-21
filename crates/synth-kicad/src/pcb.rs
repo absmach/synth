@@ -5190,11 +5190,12 @@ fn keep_holes_solid(body: &str, rf: bool) -> String {
             .split_whitespace()
             .map(str::parse)
             .collect::<Result<_, _>>()
+            .ok()
     };
-    let pad_number = |block: &str| -> Option<&str> {
+    fn pad_number(block: &str) -> Option<&str> {
         let rest = block.strip_prefix("(pad ")?;
-        Some(rest.strip_prefix('"')?.split('"').next()?)
-    };
+        rest.strip_prefix('"')?.split('"').next()
+    }
     // A cooling via is part of the same numbered pad and lies inside that
     // land's rotated rectangle. Bounding circles misclassify pins alongside
     // long, narrow lands as cooling vias.
