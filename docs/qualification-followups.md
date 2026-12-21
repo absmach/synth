@@ -533,3 +533,24 @@ router evidence; it does not establish that KRT cannot route the design.
 - Preserve negative acceptance cases for a missing subsystem, dummy part,
   disconnected high-speed lane, and stale report. A generated preview or the
   CM4 graph-preservation check is not a motherboard qualification pass.
+
+### M8SBC targeted placement probe (2026-12-21)
+
+- A targeted manual sidecar layout on the 127-part Intel 486 M8SBC MCP fixture
+  raised visual placement review to score 100 with no visual findings. It
+  still emitted 59 functional placement warnings, so this is not an
+  autonomous placement or release pass.
+- Exporting that exact layout through the one-command MCP qualification runner
+  with a 2-second FastRoute budget produced no route segments or vias before
+  timeout. KiCad 10.0.8 ERC reported 0 errors and 0 warnings; independent DRC
+  reported 205 errors and 49 warnings, and netlist comparison reported 199
+  schematic parity violations with 499 unconnected items. No fabrication
+  outputs were produced. These results leave placement/graph integrity as a
+  blocking core gap and do not characterize routing performance on a valid
+  board.
+- A placement-review bug was also reproduced: rotating an asymmetric edge
+  connector recommendation converted the old courtyard centre using the new
+  rotation, shifting its KiCad origin. `describe_placement_external` now
+  preserves the existing origin for `rotate_connector_parallel_to_edge`; a
+  focused regression test covers a 1x12 header. The full placement crate
+  library suite then passed: 305 passed, 0 failed, 2 ignored (95.11 seconds).

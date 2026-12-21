@@ -10192,6 +10192,7 @@ pub fn describe_placement_external(board: &Board, placement: &Placement) -> Plac
             .iter()
             .find(|p| p.id == component.id)
             .map_or(Rotation::Zero, |p| p.rotation);
+        let current_placement = placement.components.iter().find(|p| p.id == component.id);
         let rotation = match action.suggested_rotation_deg {
             Some(90) => Rotation::Ninety,
             Some(180) => Rotation::OneEighty,
@@ -10199,15 +10200,26 @@ pub fn describe_placement_external(board: &Board, placement: &Placement) -> Plac
             Some(_) => Rotation::Zero,
             None => current,
         };
-        let origin = footprint_origin(
-            component.part.as_ref(),
-            &ComponentPlacement {
-                id: component.id,
-                center: Point::new(mm_to_nm(x), mm_to_nm(y)),
-                rotation,
-                layer: Layer::Top,
-            },
-        );
+        // Rotation feedback means "turn this footprint in place". Preserve
+        // its KiCad origin; converting the same courtyard centre at the new
+        // rotation shifts asymmetric footprints and can make the next review
+        // choose a different edge, producing a position/rotation cycle.
+        let origin = if action.action == "rotate_connector_parallel_to_edge" {
+            current_placement.map_or_else(
+                || Point::new(mm_to_nm(x), mm_to_nm(y)),
+                |placed| footprint_origin(component.part.as_ref(), placed),
+            )
+        } else {
+            footprint_origin(
+                component.part.as_ref(),
+                &ComponentPlacement {
+                    id: component.id,
+                    center: Point::new(mm_to_nm(x), mm_to_nm(y)),
+                    rotation,
+                    layer: Layer::Top,
+                },
+            )
+        };
         action.suggested_x_mm = Some(synth_geometry::nm_to_mm(origin.x_nm));
         action.suggested_y_mm = Some(synth_geometry::nm_to_mm(origin.y_nm));
     }
@@ -16995,6 +17007,48 @@ board "ring" {
             &std::collections::HashMap::new(),
         );
         assert_eq!(rotation_of(&free), Rotation::Ninety);
+    }
+
+    #[test]
+    fn rotation_review_preserves_the_footprint_origin_for_asymmetric_parts() {
+        let components = r#"
+            component J1: connector "header_1x12"
+            component R1: resistor "r_generic_0603" value "1k"
+        "#;
+        let (board, mut placement) = row_board(components, &[30.0, 10.0]);
+        move_part(&mut placement, &board, "J1", 30.0, 6.0);
+        let j1 = board.components.iter().find(|c| c.refdes == "J1").unwrap();
+        let j1_placement = placement
+            .components
+            .iter_mut()
+            .find(|p| p.id == j1.id)
+            .unwrap();
+        j1_placement.rotation = Rotation::Zero;
+
+        let external = describe_placement_external(&board, &placement);
+        let rotate = external
+            .visual_review
+            .recommended_actions
+            .iter()
+            .find(|action| {
+                action.action == "rotate_connector_parallel_to_edge" && action.refdes == "J1"
+            })
+            .unwrap_or_else(|| {
+                panic!(
+                    "expected a rotation recommendation: {:?}",
+                    external.visual_review
+                )
+            });
+        let current_origin = to_external(&board, &placement)
+            .components
+            .iter()
+            .find(|component| component.id == j1.id)
+            .unwrap()
+            .center;
+
+        assert_eq!(rotate.suggested_x_mm, Some(nm_to_mm(current_origin.x_nm)));
+        assert_eq!(rotate.suggested_y_mm, Some(nm_to_mm(current_origin.y_nm)));
+        assert_eq!(rotate.suggested_rotation_deg, Some(90));
     }
 
     /// The wirelength pass is dropped when it reopens a review finding, and
