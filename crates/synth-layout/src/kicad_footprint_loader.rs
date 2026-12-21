@@ -7,7 +7,9 @@
 //! `<bundled_dir>/<lib>.pretty/<name>.kicad_mod` on a stock install.
 //! `<bundled_dir>` is `/usr/share/kicad/footprints` on Linux,
 //! `/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints`
-//! on macOS, or whatever `KICAD_FOOTPRINT_DIR` overrides it to.
+//! on macOS, and elsewhere for a Flatpak, Snap or Windows install.
+//! `KICAD_FOOTPRINT_DIR` comes first, then KiCad's own
+//! `KICAD10_FOOTPRINT_DIR` and `KICAD9_FOOTPRINT_DIR`.
 //!
 //! Phase 7 slice 1C exposes two helpers:
 //!
@@ -102,26 +104,57 @@ pub fn register_user_footprint_dir(dir: PathBuf) {
     }
 }
 
-/// KiCad's own footprint directories: the explicit override, then a stock
-/// install.
-fn stock_footprint_roots() -> Vec<PathBuf> {
-    let mut roots = Vec::new();
-    if let Some(dir) = std::env::var_os("KICAD_FOOTPRINT_DIR")
-        .map(PathBuf::from)
-        .filter(|dir| dir.is_dir())
-    {
-        roots.push(dir);
-    }
-    for candidate in [
-        "/usr/share/kicad/footprints",
-        "/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints",
-    ] {
-        let dir = PathBuf::from(candidate);
-        if dir.is_dir() {
+/// The variables that name KiCad's footprint directory: Synth's own override
+/// first, then the ones KiCad itself reads.
+const FOOTPRINT_DIR_VARS: [&str; 3] = [
+    "KICAD_FOOTPRINT_DIR",
+    "KICAD10_FOOTPRINT_DIR",
+    "KICAD9_FOOTPRINT_DIR",
+];
+
+/// Where a KiCad install keeps its footprints, by packaging. `~` is the
+/// user's home.
+const FOOTPRINT_DIRS: [&str; 8] = [
+    "/usr/share/kicad/footprints",
+    "/usr/local/share/kicad/footprints",
+    "/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints",
+    "/var/lib/flatpak/app/org.kicad.KiCad/current/active/files/share/kicad/footprints",
+    "~/.local/share/flatpak/app/org.kicad.KiCad/current/active/files/share/kicad/footprints",
+    "/snap/kicad/current/usr/share/kicad/footprints",
+    "C:\\Program Files\\KiCad\\10.0\\share\\kicad\\footprints",
+    "C:\\Program Files\\KiCad\\9.0\\share\\kicad\\footprints",
+];
+
+/// The footprint directories to search, given how to read a variable and
+/// whether a directory exists.
+fn footprint_roots_from(
+    var: impl Fn(&str) -> Option<std::ffi::OsString>,
+    is_dir: impl Fn(&Path) -> bool,
+) -> Vec<PathBuf> {
+    let home = var("HOME").map(PathBuf::from);
+    let named = FOOTPRINT_DIR_VARS
+        .iter()
+        .filter_map(|name| var(name))
+        .map(PathBuf::from);
+    let stock = FOOTPRINT_DIRS
+        .iter()
+        .filter_map(|dir| match dir.strip_prefix("~/") {
+            Some(rest) => home.as_ref().map(|home| home.join(rest)),
+            None => Some(PathBuf::from(dir)),
+        });
+    let mut roots: Vec<PathBuf> = Vec::new();
+    for dir in named.chain(stock) {
+        if is_dir(&dir) && !roots.contains(&dir) {
             roots.push(dir);
         }
     }
     roots
+}
+
+/// KiCad's own footprint directories: the explicit override, then the
+/// variables KiCad reads, then the stock installs.
+fn stock_footprint_roots() -> Vec<PathBuf> {
+    footprint_roots_from(|name| std::env::var_os(name), Path::is_dir)
 }
 
 fn footprint_file(root: &Path, lib: &str, name: &str) -> PathBuf {
@@ -1302,6 +1335,27 @@ fn default_synth_dims(pin_count: usize) -> (f64, f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn footprints_are_found_by_kicads_own_variable_and_in_a_flatpak() {
+        let flatpak = PathBuf::from(
+            "/home/u/.local/share/flatpak/app/org.kicad.KiCad/current/active/files/share/kicad/footprints",
+        );
+        let var = |name: &str| match name {
+            "HOME" => Some("/home/u".into()),
+            "KICAD10_FOOTPRINT_DIR" => Some("/opt/kicad/footprints".into()),
+            "KICAD_FOOTPRINT_DIR" => Some("/gone".into()),
+            _ => None,
+        };
+        let roots = footprint_roots_from(var, |dir| dir != Path::new("/gone"));
+        assert_eq!(roots[0], PathBuf::from("/opt/kicad/footprints"));
+        assert_eq!(roots[1], PathBuf::from("/usr/share/kicad/footprints"));
+        assert!(roots.contains(&flatpak));
+        // Synth's own variable wins when its directory exists.
+        let roots = footprint_roots_from(var, |_| true);
+        assert_eq!(roots[0], PathBuf::from("/gone"));
+        assert!(footprint_roots_from(|_| None, |_| false).is_empty());
+    }
 
     #[test]
     fn fallback_pads_stay_separate_on_dense_and_narrow_bodies() {
