@@ -501,6 +501,12 @@ enum Command {
         #[arg(long, value_name = "DIR")]
         registry: Option<PathBuf>,
 
+        /// Explicit Tier-2 user registry containing externally researched
+        /// parts and their footprints. This avoids relying on a host-wide
+        /// SYNTH_USER_REGISTRY_DIR when an agent routes an authored design.
+        #[arg(long, value_name = "DIR")]
+        user_registry: Option<PathBuf>,
+
         /// External router to use. `tau` (default) is a local CLI;
         /// without it `fastroute`, a single managed binary, routes
         /// instead. `kicad-routing-tools` requires an installed checkout;
@@ -645,6 +651,11 @@ enum Command {
 
         #[arg(long, value_name = "DIR")]
         registry: Option<PathBuf>,
+
+        /// Explicit Tier-2 user registry containing externally researched
+        /// parts and their footprints.
+        #[arg(long, value_name = "DIR")]
+        user_registry: Option<PathBuf>,
 
         /// External router to use. `tau` (default) is a local CLI;
         /// without it `fastroute`, a single managed binary, routes
@@ -1992,6 +2003,7 @@ fn main() -> ExitCode {
         Command::Route {
             input,
             registry,
+            user_registry,
             router,
             freerouting_jar,
             freerouting_java,
@@ -2050,6 +2062,7 @@ fn main() -> ExitCode {
             dump_route(
                 &input,
                 registry.as_deref(),
+                user_registry.as_deref(),
                 router,
                 &options,
                 engines,
@@ -2067,6 +2080,7 @@ fn main() -> ExitCode {
         Command::Drc {
             input,
             registry,
+            user_registry,
             router,
             freerouting_jar,
             freerouting_java,
@@ -2092,6 +2106,7 @@ fn main() -> ExitCode {
         } => dump_drc(
             &input,
             registry.as_deref(),
+            user_registry.as_deref(),
             router,
             &router_options(
                 router.unwrap_or(ExternalRouter::Fastroute),
@@ -6248,6 +6263,7 @@ fn dump_place(
 fn dump_route(
     input: &Path,
     registry_dir: Option<&Path>,
+    user_registry_dir: Option<&Path>,
     engine: Option<ExternalRouter>,
     options: &RouterOptions,
     engines: Engines,
@@ -6267,7 +6283,11 @@ fn dump_route(
                 Ok(placement) => placement,
                 Err(error) => return refuse(vec![error]),
             };
-            let errors = placement.check(&design_refs(&lower_design(input, registry_dir)?));
+            let errors = placement.check(&design_refs(&lower_design_with_user_registry(
+                input,
+                registry_dir,
+                user_registry_dir,
+            )?));
             if !errors.is_empty() {
                 return refuse(errors);
             }
@@ -6278,6 +6298,7 @@ fn dump_route(
     let (report, signal_integrity, channel_evidence) = route_design(
         input,
         registry_dir,
+        user_registry_dir,
         engine,
         options,
         engines,
@@ -6419,9 +6440,10 @@ fn refuse_compile_errors(
 fn lower_and_export_baseline(
     input: &Path,
     registry_dir: Option<&Path>,
+    user_registry_dir: Option<&Path>,
     positions: Option<&synth_router::pcb_read::PcbBoard>,
 ) -> anyhow::Result<(synth_ir::Board, synth_kicad::ExportResult)> {
-    let board = lower_design(input, registry_dir)?;
+    let board = lower_design_with_user_registry(input, registry_dir, user_registry_dir)?;
     let positions = positions.map(synth_kicad::project_import::placement_sidecar_for_board);
     let result = export_baseline(input, &board, positions, None)?;
     Ok((board, result))
@@ -6430,6 +6452,14 @@ fn lower_and_export_baseline(
 /// Parse, resolve and lower a design to its IR, writing diagnostics to
 /// stderr.
 fn lower_design(input: &Path, registry_dir: Option<&Path>) -> anyhow::Result<synth_ir::Board> {
+    lower_design_with_user_registry(input, registry_dir, None)
+}
+
+fn lower_design_with_user_registry(
+    input: &Path,
+    registry_dir: Option<&Path>,
+    user_registry_dir: Option<&Path>,
+) -> anyhow::Result<synth_ir::Board> {
     let (source, file) = read_source(input)?;
     let parse = synth_parser::parse(&source, file.clone());
     write_diagnostics_to_stderr(&parse.diagnostics)?;
@@ -6444,7 +6474,7 @@ fn lower_design(input: &Path, registry_dir: Option<&Path>) -> anyhow::Result<syn
         .ok_or_else(|| anyhow::anyhow!("parse failed; nothing to route"))?;
     let resolved = synth_ir::resolve_imports(ast, &loader, &file);
     write_diagnostics_to_stderr(&resolved.diagnostics)?;
-    let registry = load_registry(registry_dir)?;
+    let registry = load_registry_strict(registry_dir, user_registry_dir, false)?;
     let lowered = synth_ir::lower(&resolved.program, &registry, &file);
     write_diagnostics_to_stderr(&lowered.diagnostics)?;
     refuse_compile_errors(
@@ -6698,15 +6728,16 @@ type RouteDesignOutput = (
 fn route_design(
     input: &Path,
     registry_dir: Option<&Path>,
+    user_registry_dir: Option<&Path>,
     engine: Option<ExternalRouter>,
     options: &RouterOptions,
     engines: Engines,
     placement: Option<&synth_kicad::model_layout::ModelPlacement>,
 ) -> anyhow::Result<RouteDesignOutput> {
     let (lowered, result) = match placement {
-        None => lower_and_export_baseline(input, registry_dir, None)?,
+        None => lower_and_export_baseline(input, registry_dir, user_registry_dir, None)?,
         Some(placement) => {
-            let board = lower_design(input, registry_dir)?;
+            let board = lower_design_with_user_registry(input, registry_dir, user_registry_dir)?;
             let mut sidecar = placement.to_sidecar();
             sidecar.outline = placement
                 .outline_mm
@@ -6804,6 +6835,7 @@ fn route_design(
 fn dump_drc(
     input: &Path,
     registry_dir: Option<&Path>,
+    user_registry_dir: Option<&Path>,
     engine: Option<ExternalRouter>,
     options: &RouterOptions,
     finished_board: Option<&Path>,
@@ -6815,14 +6847,22 @@ fn dump_drc(
         return dump_finished_board(
             input,
             registry_dir,
+            user_registry_dir,
             engine.unwrap_or(ExternalRouter::Fastroute),
             options,
             finished_board,
             pretty,
         );
     }
-    let (report, signal_integrity, channel_evidence) =
-        route_design(input, registry_dir, engine, options, Engines::One, None)?;
+    let (report, signal_integrity, channel_evidence) = route_design(
+        input,
+        registry_dir,
+        user_registry_dir,
+        engine,
+        options,
+        Engines::One,
+        None,
+    )?;
     print_route_report(&report);
     let si_blocking = print_signal_integrity(&signal_integrity);
 
@@ -6861,6 +6901,7 @@ fn dump_drc(
 fn dump_finished_board(
     input: &Path,
     registry_dir: Option<&Path>,
+    user_registry_dir: Option<&Path>,
     engine: ExternalRouter,
     options: &RouterOptions,
     finished_board: &Path,
@@ -6870,7 +6911,8 @@ fn dump_finished_board(
         .map_err(|e| anyhow::anyhow!("cannot read {}: {e}", finished_board.display()))?;
     let candidate = synth_router::pcb_read::PcbBoard::parse(&finished_text)
         .map_err(|e| anyhow::anyhow!("cannot read {}: {e}", finished_board.display()))?;
-    let (board, result) = lower_and_export_baseline(input, registry_dir, Some(&candidate))?;
+    let (board, result) =
+        lower_and_export_baseline(input, registry_dir, user_registry_dir, Some(&candidate))?;
     let request = build_route_request(&board, &result, engine.into(), options, &[])?;
     request
         .preserve_baseline()

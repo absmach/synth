@@ -440,6 +440,76 @@ def main() -> int:
             fab_outputs = exported.get("fab_outputs", {})
             if fab_outputs.get("written") is not False:
                 raise ValueError(f"failed route unexpectedly emitted fabrication outputs: {fab_outputs}")
+
+            # Exercise the non-MCP CLI with the same externally authored Tier-2
+            # profile. Keep the footprint under the user registry, and remove
+            # both host-wide registry variables so this proves the explicit
+            # --user-registry path is sufficient.
+            footprint_dir = user_registry / "footprints/antmicro-footprints.pretty"
+            footprint_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(
+                SOURCE / "antmicro-footprints.pretty/Amphenol_G14A421211112HR.kicad_mod",
+                footprint_dir / "Amphenol_G14A421211112HR.kicad_mod",
+            )
+            cli_copper = temp / "cli-route.copper.toml"
+            cli_env = dict(os.environ)
+            cli_env.pop("SYNTH_USER_REGISTRY_DIR", None)
+            cli_env.pop("KICAD_FOOTPRINT_DIR", None)
+            cli_env["RAYON_NUM_THREADS"] = "1"
+            cli_run = subprocess.run(
+                [
+                    str(synth),
+                    "route",
+                    str(coupon_path),
+                    "--registry",
+                    str(REGISTRY),
+                    "--user-registry",
+                    str(user_registry),
+                    "--router",
+                    "fastroute",
+                    "--router-timeout",
+                    "30",
+                    "--jobs",
+                    "1",
+                    "--copper-out",
+                    str(cli_copper),
+                    "--pretty",
+                ],
+                capture_output=True,
+                text=True,
+                env=cli_env,
+                timeout=45,
+                check=False,
+            )
+            try:
+                cli_route = json.loads(cli_run.stdout)
+            except json.JSONDecodeError as error:
+                raise ValueError(
+                    "synth route --user-registry did not emit its JSON route record: "
+                    f"exit={cli_run.returncode}, stderr={cli_run.stderr[-4000:]}"
+                ) from error
+            cli_route_stats = cli_route.get("statistics", {})
+            cli_drc = cli_route.get("validation", {}).get("kicad_drc", {})
+            cli_release_ready = cli_route.get("validation", {}).get("fabrication_ready")
+            cli_blockers = cli_route.get("validation", {}).get("blocking_reasons", [])
+            if (
+                cli_route.get("state") != "validation_failed"
+                or cli_run.returncode != 1
+                or cli_route_stats.get("connected_nets") != 19
+                or cli_route_stats.get("open_nets") != 0
+                or cli_drc.get("errors") != 4
+                or cli_release_ready is not False
+                or not any("hole_clearance" in item for item in cli_blockers)
+                or not cli_copper.is_file()
+            ):
+                raise ValueError(
+                    "synth route --user-registry did not preserve the expected coupon result: "
+                    f"exit={cli_run.returncode}, route={cli_route}, stderr={cli_run.stderr[-4000:]}"
+                )
+            cli_route_path = temp / "cli-route.json"
+            cli_route_path.write_text(
+                json.dumps(cli_route, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+            )
             evidence = {
                 "schema_version": "synth.pcie-profile-mcp.v1",
                 "upstream_revision": SOURCE_REVISION,
@@ -455,6 +525,7 @@ def main() -> int:
                     "synth_search_platform_capabilities",
                     "synth_synthesize(dry_run)",
                     "synth_export(fastroute, 30-second router budget)",
+                    "synth route --user-registry(fastroute, 30-second router budget)",
                 ],
                 "profile_toml_sha256": part_digest,
                 "capability_status": manifest["status"],
@@ -472,6 +543,13 @@ def main() -> int:
                 "release_ready": exported.get("release_ready"),
                 "fabrication_outputs_written": fab_outputs.get("written"),
                 "fabrication_output_blockers": fab_outputs.get("blocking_reasons", []),
+                "cli_route_state": cli_route.get("state"),
+                "cli_routed_nets": cli_route_stats.get("connected_nets"),
+                "cli_open_nets": cli_route_stats.get("open_nets"),
+                "cli_kicad_drc_errors": cli_drc.get("errors"),
+                "cli_release_ready": cli_release_ready,
+                "cli_route_exit_code": cli_run.returncode,
+                "cli_user_registry_explicit": True,
                 "candidate_route_generated": True,
                 "manufacturable_route_claimed": False,
             }
@@ -483,6 +561,8 @@ def main() -> int:
                 temp / "export/oculink_pcie_channel_coupon.routing.json",
                 temp / "export/oculink_pcie_channel_coupon.drc.json",
                 temp / "export/oculink_pcie_channel_coupon.quality.json",
+                cli_copper,
+                cli_route_path,
             ]
             artifact_hashes = {}
             for artifact in evidence_files:
