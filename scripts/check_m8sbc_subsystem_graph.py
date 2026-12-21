@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "qualification/fixtures/m8sbc-486"
 SOURCE = FIXTURE / "source"
 SCHEMATIC = SOURCE / "homebrew_486.kicad_sch"
+UPSTREAM_ISA = FIXTURE / "upstream-original/isa.kicad_sch"
 EXPECTED_COMPONENTS = {
     "U1": "486Socket",
     "U2": "XC2S100TQ144",
@@ -47,6 +48,43 @@ def verify_source_hashes() -> str:
         if hashlib.sha256((FIXTURE / relative).read_bytes()).hexdigest() != digest:
             raise ValueError(f"source hash mismatch: {relative}")
     return hashlib.sha256(manifest.read_bytes()).hexdigest()
+
+
+def verify_isa_connector_overlay() -> str:
+    original = UPSTREAM_ISA.read_text(encoding="utf-8")
+    start = original.index('(symbol "Connector:Bus_ISA_16bit"')
+    depth = 0
+    quoted = escaped = False
+    end = None
+    for index, character in enumerate(original[start:], start):
+        if quoted:
+            if escaped:
+                escaped = False
+            elif character == "\\":
+                escaped = True
+            elif character == '"':
+                quoted = False
+            continue
+        if character == '"':
+            quoted = True
+        elif character == "(":
+            depth += 1
+        elif character == ")":
+            depth -= 1
+            if depth == 0:
+                end = index + 1
+                break
+    if end is None:
+        raise ValueError("upstream ISA connector symbol is not balanced")
+    symbol = original[start:end]
+    count = symbol.count("(pin output line")
+    if count != 15:
+        raise ValueError(f"expected 15 upstream ISA output pin declarations, found {count}")
+    corrected = original[:start] + symbol.replace("(pin output line", "(pin passive line") + original[end:]
+    actual = (SOURCE / "isa.kicad_sch").read_text(encoding="utf-8")
+    if actual != corrected:
+        raise ValueError("ISA connector qualification overlay differs from its documented 15 pin-type correction")
+    return hashlib.sha256(actual.encode()).hexdigest()
 
 
 def component_values(netlist: ET.Element) -> dict[str, str]:
@@ -141,6 +179,7 @@ def main() -> None:
     parser.add_argument("--out", type=Path, help="optional machine-readable evidence output path")
     args = parser.parse_args()
     source_manifest_sha256 = verify_source_hashes()
+    isa_overlay_sha256 = verify_isa_connector_overlay()
     version = subprocess.run(["kicad-cli", "version"], check=True, capture_output=True, text=True).stdout.strip()
     with tempfile.TemporaryDirectory(prefix="synth-m8sbc-graph-") as temp:
         temp_root = Path(temp)
@@ -217,6 +256,11 @@ def main() -> None:
             "schema_version": "synth.m8sbc-subsystem-graph.v1",
             "fixture": "m8sbc-486",
             "source_manifest_sha256": source_manifest_sha256,
+            "qualification_overlay": {
+                "change": "15 ISA connector contact pin types corrected from output to passive",
+                "corrected_isa_schematic_sha256": isa_overlay_sha256,
+                "upstream_isa_schematic_sha256": hashlib.sha256(UPSTREAM_ISA.read_bytes()).hexdigest(),
+            },
             "tool": {"name": "kicad-cli", "version": version},
             "components_checked": len(EXPECTED_COMPONENTS),
             "subsystem_links_checked": len(EXPECTED_LINKS),

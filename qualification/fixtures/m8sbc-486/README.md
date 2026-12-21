@@ -9,6 +9,16 @@ an 8254 timer, an 8259 PIC, PS/2 keyboard support, an RTC, and two ISA slots.
 The upstream README also says the secondary PIC and DMA are missing; this is
 an experimental homebrew computer, not a complete ATX-compatible PC.
 
+The upstream `Bus_ISA_16bit` symbol marks 15 card-edge contacts as electrical
+outputs. That causes KiCad ERC to report false output-to-output conflicts
+between the two slots and the board clock. The fixture retains the exact
+upstream ISA sheet at `upstream-original/isa.kicad_sch` and changes only those
+15 pin types to passive in `source/isa.kicad_sch`, which represents a connector
+boundary without asserting signal direction. The graph checker verifies this
+overlay against the retained source before running. It changes no pin number,
+net, footprint, or board copper. The overlay and both source files are covered
+by `SOURCE.SHA256SUMS`.
+
 The KiCad board is 150 x 150 mm and 4 layers. This fixture includes the board,
 its hierarchical schematics, the project settings and symbol/footprint
 libraries needed to inspect the source. It does not include the upstream
