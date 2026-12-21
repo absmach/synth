@@ -104,6 +104,8 @@ mod spread;
 mod support_parts;
 mod symmetry;
 pub mod two_sided;
+mod verbatim;
+pub use verbatim::{COURTYARD_OVERLAP_CODE, OUTSIDE_BOARD_CODE, verbatim_placement_diagnostics};
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -19393,6 +19395,7 @@ board "ring" {
             outline: Vec::new(),
             vias: Vec::new(),
             fit_sheet: false,
+            keep_placement: false,
         };
 
         let mut legalized = dragged;
@@ -19458,6 +19461,7 @@ board "ring" {
             outline: Vec::new(),
             vias: Vec::new(),
             fit_sheet: false,
+            keep_placement: false,
         };
 
         let mut placement = auto.clone();

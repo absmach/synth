@@ -87,3 +87,32 @@ finished boards in `qualification/`. The rule against crowding beside unused
 board is ours, from the first CM4 carrier layout. The two-sided split is how
 finished single-board computers are built: the back of a Raspberry Pi 5 carries
 passives in clusters under its chips, test points, and little else.
+
+## Keeping a placement exactly as written
+
+A hand edit (turn one part, drag another) should change that part and nothing
+else. Set `keep_placement = true` at the top of `<design>.placement.layout.toml`
+and pin every part with an absolute `x`, `y`, `rotation` entry:
+
+```toml
+schema_version = 1
+keep_placement = true
+
+[components.J1]
+x = 10.0
+y = 10.0
+rotation = 90
+
+[[outline]]
+x = 0.0
+y = 0.0
+# ... the rest of the closed outline
+```
+
+The export then runs no placer, no legalisation and no outline fit. Every
+pinned origin, rotation and layer is reproduced exactly. An overlap or a part
+past the outline is reported as `W-SYNTH-PLACE-010` / `W-SYNTH-PLACE-011`
+warnings and is never repaired. Without an `[[outline]]` the outline is fitted
+once round the parts as given, so it follows an edit; add `[[outline]]` to freeze
+the board edge. If any part has no absolute entry, the flag is ignored and the
+placer runs as usual. The default (flag absent) is unchanged.

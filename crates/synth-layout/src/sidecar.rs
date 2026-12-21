@@ -231,6 +231,16 @@ pub struct SidecarLayout {
     /// discard a persisted fit.
     #[serde(default)]
     pub fit_sheet: bool,
+    /// Take every pinned part exactly where this placement sidecar puts it.
+    ///
+    /// Off by default. When on and every part has an absolute entry, the
+    /// export runs no placer, no legalisation and no outline fit: rotating or
+    /// moving one part leaves all the others where they were. Overlaps and
+    /// parts past the outline are warnings (`W-SYNTH-PLACE-010`, `-011`), not
+    /// repairs. Without an `[[outline]]` (or a declared one) the outline is
+    /// fitted once round the parts as given; set `[[outline]]` to freeze it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keep_placement: bool,
 }
 
 /// One vertex of an explicit board outline, in board millimetres.
@@ -1079,6 +1089,24 @@ mod forced_label_tests {
             junctions: Vec::new(),
         });
         (board, layout)
+    }
+
+    #[test]
+    fn keep_placement_defaults_off_and_round_trips() {
+        let off: SidecarLayout = toml::from_str("schema_version = 1\n").expect("parse");
+        assert!(!off.keep_placement);
+        assert!(
+            !toml::to_string(&off)
+                .expect("ser")
+                .contains("keep_placement")
+        );
+        let on: SidecarLayout = toml::from_str("keep_placement = true\n").expect("parse");
+        assert!(on.keep_placement);
+        assert!(
+            toml::to_string(&on)
+                .expect("ser")
+                .contains("keep_placement = true")
+        );
     }
 
     #[test]

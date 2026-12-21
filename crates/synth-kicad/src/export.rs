@@ -439,7 +439,11 @@ fn placement_from_sidecar(
     board: &Board,
     sidecar: &synth_layout::sidecar::SidecarLayout,
 ) -> Option<synth_place::Placement> {
-    let board_outline = sidecar_envelope(board, sidecar)?;
+    let declared = sidecar_envelope(board, sidecar);
+    if declared.is_none() && !sidecar.keep_placement {
+        return None;
+    }
+    let board_outline = declared.unwrap_or_else(|| Rect::new(Point::new(0, 0), Point::new(0, 0)));
     let mut components = Vec::with_capacity(board.components.len());
     for comp in &board.components {
         let sc = sidecar.components.get(&comp.refdes)?;
@@ -470,10 +474,34 @@ fn placement_from_sidecar(
             layer,
         });
     }
-    Some(synth_place::Placement {
+    let mut placement = synth_place::Placement {
         board_outline,
         components,
-    })
+    };
+    if declared.is_none() {
+        // `keep_placement` without an outline: fit one round the parts as
+        // given, once. Nothing moves; `[[outline]]` freezes the edge too.
+        synth_place::fit_outline_with_passive_margin_mm(
+            board,
+            &mut placement,
+            synth_place::tight_edge_margin_mm(board),
+            synth_place::passive_edge_margin_mm(board),
+        );
+    }
+    Some(placement)
+}
+
+/// The placement a `keep_placement` sidecar describes, with the warnings it
+/// earns, or `None` when the sidecar does not ask for it or leaves a part
+/// unpinned (the placer then runs as usual).
+fn kept_placement(
+    board: &Board,
+    sidecar: Option<&synth_layout::sidecar::SidecarLayout>,
+) -> Option<(synth_place::Placement, Vec<synth_diagnostics::Diagnostic>)> {
+    let sidecar = sidecar.filter(|s| s.keep_placement)?;
+    let placement = placement_from_sidecar(board, sidecar)?;
+    let warnings = synth_place::verbatim_placement_diagnostics(board, &placement, &board.name);
+    Some((placement, warnings))
 }
 
 /// The outline polygon the PCB is drawn with, in path order: the placement
@@ -593,7 +621,12 @@ pub fn export_pcb_only(
     )?;
 
     let mut warnings: Vec<synth_diagnostics::Diagnostic> = Vec::new();
-    let placement = if let Some(placement) = placement_sidecar
+    let placement = if let Some((placement, kept_warnings)) =
+        kept_placement(board, placement_sidecar.as_ref())
+    {
+        warnings.extend(kept_warnings);
+        placement
+    } else if let Some(placement) = placement_sidecar
         .as_ref()
         .and_then(|sidecar| placement_from_sidecar(board, sidecar))
     {
@@ -1191,6 +1224,14 @@ fn place_for_export_warned(
 ) -> Result<(synth_place::Placement, Vec<synth_diagnostics::Diagnostic>), synth_place::PlaceError> {
     // No footprint changes while a board is being placed.
     let _footprints = synth_layout::kicad_footprint_loader::hold();
+    // A `keep_placement` sidecar is taken verbatim: no placer, no seating.
+    if let Some(path) = sidecar.filter(|path| path.exists()) {
+        let layout = synth_layout::sidecar::SidecarLayout::load_from_file(path)
+            .map_err(synth_place::PlaceError::Sidecar)?;
+        if let Some(kept) = kept_placement(board, layout.as_ref()) {
+            return Ok(kept);
+        }
+    }
     let (mut placement, warnings) = place_unseated(board, sidecar, allow_replace)?;
     let fixed = sidecar_parts(board, sidecar).map_err(synth_place::PlaceError::Sidecar)?;
     synth_place::floorplan::seat_connectors(board, &mut placement, &fixed);
