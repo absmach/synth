@@ -1249,6 +1249,21 @@ pub fn synth_part_pads(part: &synth_registry::Part) -> Option<Vec<Pad>> {
     } else {
         0.45_f64.min(h_mm)
     };
+    // Two columns of a many-pin part come closer together than any board
+    // allows, and no router can then reach the pads. Use all four sides, or
+    // the whole body, as the package itself would.
+    if left > 1 && pitch_l - pad_h < MIN_SYNTH_GAP_MM {
+        let spread = ring_pads(w_mm, h_mm, n).or_else(|| grid_pads(w_mm, h_mm, n));
+        if let Some(spread) = spread {
+            return Some(
+                part.pins
+                    .iter()
+                    .zip(spread)
+                    .map(|(pin, (center_mm, size_mm))| synth_pad(&pin.number.0, center_mm, size_mm))
+                    .collect(),
+            );
+        }
+    }
     let mut pads = Vec::with_capacity(n);
     for (i, pin) in part.pins.iter().enumerate() {
         let (x, y) = if i < left {
@@ -1267,23 +1282,116 @@ pub fn synth_part_pads(part: &synth_registry::Part) -> Option<Vec<Pad>> {
             };
             (offset, y)
         };
-        pads.push(Pad {
-            number: pin.number.0.clone(),
-            center_mm: (x, y),
-            size_mm: (pad_w, pad_h),
-            copper_layers: PadCopperLayers::Front,
-            is_npth: false,
-            is_plated_through: false,
-            round: false,
-            shape: "rect".to_string(),
-            corner_ratio: 0.0,
-            angle_deg: 0.0,
-            mask_front: true,
-            mask_back: false,
-            solder_mask_margin_mm: 0.0,
-        });
+        pads.push(synth_pad(&pin.number.0, (x, y), (pad_w, pad_h)));
     }
     Some(pads)
+}
+
+/// The least space between two synthesized pads. Below it the two-column
+/// layout gives way to one that uses more of the body.
+const MIN_SYNTH_GAP_MM: f64 = 0.15;
+/// The space the wider layouts leave between pads, and their least copper.
+const SYNTH_GAP_MM: f64 = 0.2;
+const SYNTH_COPPER_MM: f64 = 0.2;
+
+type PadPlace = ((f64, f64), (f64, f64));
+
+fn synth_pad(number: &str, center_mm: (f64, f64), size_mm: (f64, f64)) -> Pad {
+    Pad {
+        number: number.to_string(),
+        center_mm,
+        size_mm,
+        copper_layers: PadCopperLayers::Front,
+        is_npth: false,
+        is_plated_through: false,
+        round: false,
+        shape: "rect".to_string(),
+        corner_ratio: 0.0,
+        angle_deg: 0.0,
+        mask_front: true,
+        mask_back: false,
+        solder_mask_margin_mm: 0.0,
+    }
+}
+
+/// Pads along all four sides, counter-clockwise from the top left as a
+/// quad package numbers them, with the corners left free. `None` when the
+/// sides are too short for the count.
+fn ring_pads(w_mm: f64, h_mm: f64, n: usize) -> Option<Vec<PadPlace>> {
+    let long = 0.6_f64.min(w_mm.min(h_mm) / 4.0);
+    // A run between two corners, each a pad's length and a gap wide.
+    let corner = long + SYNTH_GAP_MM;
+    let (run_x, run_y) = (w_mm - 2.0 * corner, h_mm - 2.0 * corner);
+    if run_x <= 0.0 || run_y <= 0.0 {
+        return None;
+    }
+    // Share the pins by the length of each side: left, bottom, right, top.
+    let around = 2.0 * (run_x + run_y);
+    let on_y = ((n as f64 * run_y / around).ceil() as usize).min(n.div_ceil(2));
+    let rest = n - (2 * on_y).min(n);
+    let counts = [
+        on_y.min(n),
+        rest.div_ceil(2),
+        on_y.min(n - on_y.min(n)),
+        rest / 2,
+    ];
+    let pitch = |run: f64, count: usize| run / count.max(1) as f64;
+    let tightest = counts
+        .iter()
+        .zip([run_y, run_x, run_y, run_x])
+        .filter(|(count, _)| **count > 0)
+        .map(|(count, run)| pitch(run, *count))
+        .fold(f64::INFINITY, f64::min);
+    if tightest < SYNTH_GAP_MM + SYNTH_COPPER_MM {
+        return None;
+    }
+    let short = 0.45_f64.min(tightest - SYNTH_GAP_MM);
+    let (edge_x, edge_y) = (w_mm / 2.0 - long / 2.0, h_mm / 2.0 - long / 2.0);
+    let mut places = Vec::with_capacity(n);
+    for (side, &count) in counts.iter().enumerate() {
+        let run = if side % 2 == 0 { run_y } else { run_x };
+        let step = pitch(run, count);
+        for i in 0..count {
+            let along = -run / 2.0 + (i as f64 + 0.5) * step;
+            places.push(match side {
+                0 => ((-edge_x, along), (long, short)),
+                1 => ((along, edge_y), (short, long)),
+                2 => ((edge_x, -along), (long, short)),
+                _ => ((-along, -edge_y), (short, long)),
+            });
+        }
+    }
+    Some(places)
+}
+
+/// Square pads in rows across the whole body, as under a ball grid. `None`
+/// when even that leaves too little copper.
+fn grid_pads(w_mm: f64, h_mm: f64, n: usize) -> Option<Vec<PadPlace>> {
+    let least = SYNTH_GAP_MM + SYNTH_COPPER_MM;
+    let mut columns = ((n as f64 * w_mm / h_mm).sqrt().ceil() as usize).max(1);
+    while columns > 1 && w_mm / (columns as f64) < least {
+        columns -= 1;
+    }
+    let rows = n.div_ceil(columns);
+    let (step_x, step_y) = (w_mm / columns as f64, h_mm / rows as f64);
+    if step_x.min(step_y) < least {
+        return None;
+    }
+    let side = 0.45_f64.min(step_x.min(step_y) - SYNTH_GAP_MM);
+    Some(
+        (0..n)
+            .map(|i| {
+                let (column, row) = (i % columns, i / columns);
+                (
+                    (
+                        -w_mm / 2.0 + (column as f64 + 0.5) * step_x,
+                        -h_mm / 2.0 + (row as f64 + 0.5) * step_y,
+                    ),
+                    (side, side),
+                )
+            })
+            .collect(),
+    )
 }
 
 /// Default body size for a part with no explicit `footprint_dimensions`:
@@ -1305,9 +1413,17 @@ mod tests {
 
     #[test]
     fn fallback_pads_stay_separate_on_dense_and_narrow_bodies() {
-        // The env_logger MCU and sensor, a narrow passive, and an odd pin count.
-        for (width, height, count) in [(9.8, 9.8, 48), (2.5, 2.5, 8), (1.0, 0.5, 2), (3.0, 1.8, 7)]
-        {
+        // The env_logger MCU and sensor, a narrow passive, an odd pin count,
+        // the 61 pins of an RP2350 on four sides and 300 pins in a grid.
+        for (width, height, count) in [
+            (9.8, 9.8, 48),
+            (2.5, 2.5, 8),
+            (1.0, 0.5, 2),
+            (3.0, 1.8, 7),
+            (7.75, 7.75, 61),
+            (7.75, 7.75, 100),
+            (10.0, 10.0, 300),
+        ] {
             use std::fmt::Write as _;
             let mut source = format!(
                 r#"id = "test_ic"
