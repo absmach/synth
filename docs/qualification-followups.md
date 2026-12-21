@@ -309,6 +309,15 @@ feasibility diagnostics for a board whose 127 parts are unverified, not a
 manufacturing assessment of the historical board. The profile change did not
 make routing complete, and no route pass or DRC result is claimed.
 
+A further diagnostic run used the pinned KiCadRoutingTools v0.24.5 helper,
+`jlc-advanced`, an explicit `requires via_in_pad`, and the same fresh placement.
+KRT fast mode was limited to a 60-second router budget and guarded by a
+70-second outer process-tree monitor (4 GiB RSS ceiling, 8 GiB system-memory
+floor). The monitor stopped the process at 70 seconds before Synth emitted a
+route record or candidate copper. Sampled peak process-tree RSS was 1,999.7
+MiB and system-available memory remained 14,407 MiB. This is inconclusive
+router evidence; it does not establish that KRT cannot route the design.
+
 ### Remaining C7 evidence
 
 - Add rights-cleared, source-backed fixtures for PCIe channels and a complete
