@@ -129,6 +129,9 @@ jobs:
       - name: Install kicad-cli and the stock symbol/footprint libraries
         run: .github/scripts/install-kicad.sh
 
+      - name: Verify the pinned COM Express PCIe channel graph
+        run: python3 scripts/check_pcie_graph_fixture.py
+
       - name: Build Synth for the Intel mainboard MCP qualification
         run: cargo build --release -p synth-cli --locked -j 2
 
@@ -152,6 +155,9 @@ jobs:
             --user-registry "$user_registry" \
             --name intel_486_mainboard_prompt \
             --out "$out/evidence"
+
+      - name: Author and compile the external OCuLink profile through Synth MCP
+        run: python3 scripts/run_pcie_profile_mcp_qualification.py --synth target/release/synth
 
       - name: Import, export and compare every qualification board
         run: |

@@ -320,9 +320,29 @@ router evidence; it does not establish that KRT cannot route the design.
 
 ### Remaining C7 evidence
 
-- Add rights-cleared, source-backed fixtures for PCIe channels and a complete
-  documented processor mainboard with external expansion. The current CM4
-  carrier is neither fixture.
+- The real stdio MCP flow now authors a source-derived Amphenol OCuLink x4
+  Tier-2 profile, searches platform capabilities, and compiles an explicit
+  connector dry-run from a prompt. It returns a valid partial/unverified
+  capability record and names missing footprint linkage, electrical ratings,
+  mating keepout, and datasheet revision; the flow does not claim a physical
+  route. The profile's pin map comes from the pinned COM Express schematic,
+  and its body envelope comes from the separately pinned Apache-2.0 Antmicro
+  hardware-components footprint. This is evidence that sourced external
+  profiles can be authored and consumed through MCP, not evidence that Synth
+  can yet synthesize or route a processor mainboard.
+- A rights-cleared PCIe channel graph fixture now lives in
+  `qualification/fixtures/com-express-7-pcie/`. Its pinned Apache-2.0
+  Antmicro schematic source is netlisted by KiCad in CI; the check covers the
+  OCuLink x4 TX/RX pairs and reference clock, and rejects a disconnected lane
+  and swapped polarity. Its JSON evidence binds the source manifest and tool
+  version and includes a normalized netlist digest; two consecutive local
+  KiCad exports produced the same digest. This fixture has no PCB layout or
+  route evidence. The remaining physical PCIe route fixture and independent
+  checks still need to be generated from Synth inputs.
+- Complete the documented processor-mainboard fixture with reviewed parts and
+  profiles. The M8SBC-486 source is present and its graph survives MCP
+  round-trip, but the 127 imported parts remain unverified and no Synth route
+  has completed. The current CM4 carrier is not a processor mainboard.
 - Preserve the remaining KiCad import semantics needed to make external
   references safe Synth inputs, including no-connects, board outline, and
   scoped channel constraints; DNP state and 8-layer stackup now have MCP
