@@ -2733,13 +2733,20 @@ fn route_design_externally(
 ///
 /// The answer names files in it, and another client may route a design of the
 /// same name at the same time, so no two routes share one.
-fn route_folder(stem: &str) -> PathBuf {
+fn route_folder(stem: &str) -> Result<PathBuf, String> {
     static ROUTES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let route = ROUTES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    std::env::temp_dir().join(format!(
-        "synth-mcp-route-{stem}-{}-{route}",
-        std::process::id()
-    ))
+    loop {
+        let route = ROUTES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!(
+            "synth-mcp-route-{stem}-{}-{route}",
+            std::process::id()
+        ));
+        match std::fs::create_dir(&path) {
+            Ok(()) => return Ok(path),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(format!("could not create route folder: {error}")),
+        }
+    }
 }
 
 /// As [`route_design_externally`], with a caller-supplied request used
@@ -2822,8 +2829,7 @@ fn route_design_externally_with(
     }
 
     let stem = synth_router::sanitize_stem(&board.name);
-    let out_dir = route_folder(&stem);
-    let _ = std::fs::remove_dir_all(&out_dir);
+    let out_dir = route_folder(&stem)?;
     let schematic_sidecar =
         resolve_schematic_sidecar_with(args, file_name, "schematic_layout_file_path");
     let res = synth_kicad::export_with_sidecars(
