@@ -490,6 +490,16 @@ router evidence; it does not establish that KRT cannot route the design.
   does not establish router performance on a validly placed board. The previous
   no-outline timeout is superseded for this explicit-outline run, while
   placement quality remains a blocking core issue.
+- Follow-up repair probes used only findings from `placement_quality`:
+  applying its 14 exact suggested coordinates (plus moving the four mounting
+  holes inward) still failed review; J3 overlapped J10 and remained misaligned
+  to the right edge. A 300 x 250 mm outline did not change the default layout
+  or clear either connector review finding. Hard edge hints for the 21
+  connector-like components refused placement with `E-SYNTH-PLACE-002`: C9 had
+  no legal courtyard after 792 attempts on the 201 x 201 mm usable area. These
+  are placement-tool limits, not evidence for or against routing after valid
+  placement. No repaired layout passed review, so no router conclusion can be
+  drawn from these probes.
 - On the same M8SBC source, `synth route --copper-out` was replayed with a
   1-second route budget. It emitted the timeout route record plus
   `copper_export_error`, returned exit code 1, and wrote no copper file. This
