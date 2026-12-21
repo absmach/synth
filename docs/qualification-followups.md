@@ -202,6 +202,24 @@ placement/copper, route, run KiCad ERC/DRC, produce fabrication outputs, or
 establish reviewed pin maps or hardware operation. This Intel trial is useful
 cross-vendor evidence, but it does not satisfy the mainboard release gate.
 
+On the #702 branch at `075abe2e2`, the
+qualification runner was extended to pass and hash an explicit Tier-2 registry
+through `synth_synthesize`, and `synth dump-ir` now accepts the same
+`--user-registry` option. A real local stdio MCP run used a newly imported
+M8SBC-486 project and its generated Tier-2 parts: 127 components, 204 connected
+nets, 974 connections, and 131 no-connects were preserved exactly. Independent
+Synth validation passed with no errors. The generated source SHA-256 is
+`cb388d8a730bb8e076c84b4593de17a72887e0a97f574e3077072be8a05d61fa`; the
+explicit Tier-2 tree SHA-256 is
+`bea0a5154a24f64287b078eaa4091b82262b8500626f7548d45814fa5f881ef1`. This
+proves the same MCP compile workflow can consume caller-supplied external
+profiles for a non-AMD processor board without a host-wide registry
+environment variable. The script derives its structured spec from the
+imported board IR, so it does not prove natural-language architecture
+inference. The generated parts remain unverified, and this dry-run did not
+regenerate placement/copper, route, run KiCad ERC/DRC, produce fabrication
+outputs, or prove hardware operation.
+
 The importer integration test now runs this pinned board and its hierarchical
 schematic in CI. It verifies the complete source hash manifest, four-layer
 stackup, 335 physical nets, and all 127 parts remaining generated/unverified;
