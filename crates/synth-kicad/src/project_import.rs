@@ -695,7 +695,14 @@ fn generated_id(
     let mut suffix = 2_u32;
     loop {
         let path = dir.join(format!("{candidate}.synth.toml"));
-        let toml = generated_part_toml(&candidate, kind, lib_id, pins);
+        // Imported parts need their real physical envelope. Without it the
+        // placer falls back to a generic component size and can put large
+        // connectors (such as ISA slots) across the board edge.
+        let module_name = lib_id.split_once(':').map_or(lib_id, |(_, name)| name);
+        let dimensions_source =
+            footprint_module(footprint, module_name).unwrap_or_else(|| footprint.source.clone());
+        let dimensions = imported_footprint_dimensions(&dimensions_source);
+        let toml = generated_part_toml(&candidate, kind, lib_id, pins, dimensions);
         // A file this import would write byte-for-byte is the same part, so a
         // second import of the same board reuses it instead of adding `_2`,
         // `_3`, … to the registry. The registry already holding this id is
@@ -1111,7 +1118,13 @@ fn kind_from_footprint(footprint: &str) -> &'static str {
 /// A generated part in the Tier-2 registry shape: pins named by pad number,
 /// `provenance.source = imported`, no reviewer. It names the KiCad footprint
 /// rather than a symbol, because a board carries no symbol.
-fn generated_part_toml(id: &str, kind: &str, footprint: &str, pins: &[GeneratedPin]) -> String {
+fn generated_part_toml(
+    id: &str,
+    kind: &str,
+    footprint: &str,
+    pins: &[GeneratedPin],
+    dimensions: Option<(f64, f64, f64, f64)>,
+) -> String {
     let mut out = String::new();
     let _ = writeln!(out, "id = \"{id}\"");
     let _ = writeln!(out, "kind = \"{kind}\"");
@@ -1121,6 +1134,15 @@ fn generated_part_toml(id: &str, kind: &str, footprint: &str, pins: &[GeneratedP
         toml_string(footprint)
     );
     let _ = writeln!(out, "kicad_footprint = \"{}\"", toml_string(footprint));
+    if let Some((width_mm, height_mm, center_x_mm, center_y_mm)) = dimensions {
+        let _ = writeln!(out);
+        let _ = writeln!(out, "[footprint_dimensions]");
+        let _ = writeln!(out, "width_mm = {width_mm}");
+        let _ = writeln!(out, "height_mm = {height_mm}");
+        let _ = writeln!(out, "courtyard_margin_mm = 0.25");
+        let _ = writeln!(out, "center_offset_x_mm = {center_x_mm}");
+        let _ = writeln!(out, "center_offset_y_mm = {center_y_mm}");
+    }
     let _ = writeln!(out);
     let _ = writeln!(out, "[provenance]");
     let _ = writeln!(out, "source = \"imported\"");
@@ -1134,6 +1156,31 @@ fn generated_part_toml(id: &str, kind: &str, footprint: &str, pins: &[GeneratedP
         let _ = writeln!(out, "electrical_type = \"passive\"");
     }
     out
+}
+
+/// Measure an imported footprint and retain the physical envelope's centre
+/// offset from KiCad's footprint origin. Large slots commonly put the origin
+/// at the end of the pad row, so a centred bounding box alone is not enough to
+/// place them or lower their pads correctly.
+fn imported_footprint_dimensions(source: &str) -> Option<(f64, f64, f64, f64)> {
+    const MARGIN_MM: f64 = 0.25;
+    if let Some((center_x, center_y, width, height)) =
+        synth_layout::kicad_footprint_loader::courtyard_rect_from_text(source)
+    {
+        let body_width = width - 2.0 * MARGIN_MM;
+        let body_height = height - 2.0 * MARGIN_MM;
+        if body_width > 0.0 && body_height > 0.0 {
+            return Some((body_width, body_height, center_x, center_y));
+        }
+    }
+    if let Some((center_x, center_y, width, height)) =
+        synth_layout::kicad_footprint_loader::pads_rect_from_text(source)
+    {
+        return Some((width, height, center_x, center_y));
+    }
+    synth_layout::kicad_footprint_loader::derive_footprint_dimensions_from_text(source, MARGIN_MM)
+        .ok()
+        .map(|(width, height)| (width, height, 0.0, 0.0))
 }
 
 /// A value safe inside a TOML basic string. `escape` alone leaves a control
@@ -2536,7 +2583,7 @@ fn escape(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::infer_kind;
+    use super::{GeneratedPin, generated_part_toml, imported_footprint_dimensions, infer_kind};
 
     #[test]
     fn a_designator_outranks_a_footprint_that_does_not_tell() {
@@ -2587,5 +2634,54 @@ mod tests {
         assert_eq!(infer_kind("", "Memory_Module:DDR5_DIMM", 288), "connector");
         assert_eq!(infer_kind("", "Socket_Strip:TestPoint_Slot", 2), "ic");
         assert_eq!(infer_kind("", "Package_DIP:DIP-32_W15.24mm", 32), "ic");
+    }
+
+    #[test]
+    fn generated_imported_part_preserves_measured_footprint_dimensions() {
+        let pins = vec![GeneratedPin {
+            name: "1".to_string(),
+            number: "1".to_string(),
+        }];
+        let toml = generated_part_toml(
+            "imported_large_slot",
+            "connector",
+            "ultimateretro:ISA16",
+            &pins,
+            Some((134.0, 12.0, 65.0, 1.0)),
+        );
+
+        assert!(toml.contains("[footprint_dimensions]"));
+        assert!(toml.contains("width_mm = 134"));
+        assert!(toml.contains("height_mm = 12"));
+        assert!(toml.contains("courtyard_margin_mm = 0.25"));
+        assert!(toml.contains("center_offset_x_mm = 65"));
+        assert!(toml.contains("center_offset_y_mm = 1"));
+    }
+
+    #[test]
+    fn imported_slot_dimensions_preserve_the_end_origin_offset() {
+        let source = r#"
+            (footprint "ISA16"
+              (fp_rect (start 0 -3.25) (end 131.564 3.25) (layer "F.CrtYd"))
+            )
+        "#;
+        assert_eq!(
+            imported_footprint_dimensions(source),
+            Some((131.064, 6.0, 65.782, 0.0))
+        );
+    }
+
+    #[test]
+    fn imported_pad_only_footprint_preserves_its_asymmetric_origin() {
+        let source = r#"
+            (footprint "ISA16"
+              (pad "1" thru_hole circle (at 0 0) (size 2 2) (drill 1))
+              (pad "2" thru_hole circle (at 130 0) (size 2 2) (drill 1))
+            )
+        "#;
+        assert_eq!(
+            imported_footprint_dimensions(source),
+            Some((132.0, 2.0, 65.0, 0.0))
+        );
     }
 }

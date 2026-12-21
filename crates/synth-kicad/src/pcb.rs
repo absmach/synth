@@ -7388,6 +7388,8 @@ mod tests {
                 part.footprint_dimensions = Some(synth_registry::FootprintDimensions {
                     width_mm: 4.0,
                     height_mm: 4.0,
+                    center_offset_x_mm: None,
+                    center_offset_y_mm: None,
                     courtyard_margin_mm: None,
                     mating_face: None,
                     mating_plane_offset_mm: None,
@@ -7920,6 +7922,8 @@ mod tests {
         part.footprint_dimensions = Some(synth_registry::FootprintDimensions {
             width_mm: 4.0,
             height_mm: 4.0,
+            center_offset_x_mm: None,
+            center_offset_y_mm: None,
             courtyard_margin_mm: None,
             mating_face: None,
             mating_plane_offset_mm: None,

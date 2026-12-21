@@ -17051,6 +17051,47 @@ board "ring" {
         assert_eq!(rotate.suggested_rotation_deg, Some(90));
     }
 
+    #[test]
+    fn imported_footprint_center_offset_moves_its_kicad_origin() {
+        let (mut board, mut placement) = row_board(
+            r#"
+                component J1: connector "header_1x12"
+                component R1: resistor "r_generic_0603" value "1k"
+            "#,
+            &[30.0, 10.0],
+        );
+        let j1 = board
+            .components
+            .iter_mut()
+            .find(|component| component.refdes == "J1")
+            .expect("J1");
+        let dimensions = j1.part.as_mut().expect("J1 part");
+        dimensions.kicad_footprint = Some("Imported:Missing".to_string());
+        let dimensions = dimensions
+            .footprint_dimensions
+            .as_mut()
+            .expect("footprint dimensions");
+        dimensions.center_offset_x_mm = Some(65.0);
+        dimensions.center_offset_y_mm = Some(0.0);
+        let j1_placement = placement
+            .components
+            .iter_mut()
+            .find(|placed| placed.id == j1.id)
+            .expect("J1 placement");
+        j1_placement.center = Point::new(mm_to_nm(100.0), mm_to_nm(50.0));
+        j1_placement.rotation = Rotation::Zero;
+
+        assert_eq!(
+            footprint_origin(Some(j1.part.as_ref().unwrap()), j1_placement),
+            Point::new(mm_to_nm(35.0), mm_to_nm(50.0))
+        );
+        j1_placement.rotation = Rotation::Ninety;
+        assert_eq!(
+            footprint_origin(Some(j1.part.as_ref().unwrap()), j1_placement),
+            Point::new(mm_to_nm(100.0), mm_to_nm(115.0))
+        );
+    }
+
     /// The wirelength pass is dropped when it reopens a review finding, and
     /// kept when it does not.
     #[test]

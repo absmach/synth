@@ -19,6 +19,7 @@ import signal
 import subprocess
 import sys
 import time
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -64,6 +65,37 @@ def process_tree_rss_bytes(root_pid: int) -> int | None:
 
 def stage_metadata(result: dict) -> dict:
     return {key: value for key, value in result.items() if key != "stdout"}
+
+
+def mounting_holes_placed_near_distinct_corners(
+    imported_parts: list[dict], placement: dict, width_mm: float, height_mm: float
+) -> dict[str, dict[str, float]]:
+    """Return the four imported mounting-hole positions or reject the draft."""
+    refs = {part["refdes"] for part in imported_parts if part.get("kind") == "mounting_hole"}
+    expected = {"H1", "H2", "H3", "H4"}
+    if not expected.issubset(refs):
+        raise ValueError(f"imported board is missing mounting-hole parts: {sorted(expected - refs)}")
+
+    components = placement.get("components", {})
+    positions: dict[str, dict[str, float]] = {}
+    corner_labels: set[tuple[str, str]] = set()
+    for refdes in sorted(expected):
+        component = components.get(refdes)
+        if component is None:
+            raise ValueError(f"generated placement is missing mounting hole {refdes}")
+        x_mm, y_mm = float(component["x"]), float(component["y"])
+        horizontal = "left" if x_mm <= 15.0 else "right" if width_mm - x_mm <= 15.0 else None
+        vertical = "top" if y_mm <= 15.0 else "bottom" if height_mm - y_mm <= 15.0 else None
+        if horizontal is None or vertical is None:
+            raise ValueError(f"mounting hole {refdes} at ({x_mm}, {y_mm}) is not near a board corner")
+        corner = (horizontal, vertical)
+        if corner in corner_labels:
+            raise ValueError(f"multiple mounting holes occupy the {vertical}-{horizontal} corner")
+        corner_labels.add(corner)
+        positions[refdes] = {"x_mm": x_mm, "y_mm": y_mm}
+    if len(corner_labels) != 4:
+        raise ValueError("generated placement does not cover all four board corners")
+    return positions
 
 
 def run_stage(command: list[str], timeout: float, env: dict[str, str]) -> dict:
@@ -116,8 +148,13 @@ def main() -> int:
     parser.add_argument("--out", type=Path, required=True, help="new or empty output directory")
     parser.add_argument("--router-timeout-secs", type=int, default=20)
     parser.add_argument("--export-response-timeout-secs", type=float, default=90)
-    parser.add_argument("--generated-placement-width-mm", type=float)
-    parser.add_argument("--generated-placement-height-mm", type=float)
+    parser.add_argument(
+        "--generated-placement-width-mm",
+        type=float,
+        default=165.0,
+        help="generated square board width; 165 mm adds 10%% linear growth over the 150 mm reference",
+    )
+    parser.add_argument("--generated-placement-height-mm", type=float, default=165.0)
     parser.add_argument("--expected-unqualified", action="store_true", help="succeed only if physical release remains blocked")
     args = parser.parse_args()
 
@@ -132,8 +169,6 @@ def main() -> int:
         raise SystemExit("router and export response timeouts must be positive")
     if (args.generated_placement_width_mm is None) != (args.generated_placement_height_mm is None):
         raise SystemExit("generated placement width and height must be supplied together")
-    if args.expected_unqualified and args.generated_placement_width_mm is None:
-        raise SystemExit("--expected-unqualified requires generated placement dimensions")
 
     source = out / "source"
     shutil.copytree(FIXTURE / "source", source)
@@ -176,13 +211,10 @@ def main() -> int:
          "--name", "intel_486_mainboard_prompt", "--out", str(mcp_out),
          "--export-router", "fastroute", "--export-timeout-secs", str(args.router_timeout_secs),
          "--export-response-timeout-secs", str(args.export_response_timeout_secs)]
-    if args.generated_placement_width_mm is not None:
-        prompt_command.extend([
-            "--export-board-width-mm", str(args.generated_placement_width_mm),
-            "--export-board-height-mm", str(args.generated_placement_height_mm),
-        ])
-    else:
-        prompt_command.extend(["--export-layout", str(import_dir / "homebrew_486.placement.layout.toml")])
+    prompt_command.extend([
+        "--export-board-width-mm", str(args.generated_placement_width_mm),
+        "--export-board-height-mm", str(args.generated_placement_height_mm),
+    ])
     prompt_run = run_stage(
         prompt_command,
         args.export_response_timeout_secs + 120,
@@ -202,6 +234,25 @@ def main() -> int:
     export = mcp_evidence.get("physical_export", {})
     release_ready = export.get("release_ready") is True
     fab_written = export.get("fab_outputs", {}).get("written") is True
+    sidecar_path = Path(export.get("placement_sidecar", {}).get("path", ""))
+    if not sidecar_path.is_file():
+        raise SystemExit(f"generated placement sidecar is missing: {sidecar_path}")
+    placement_sidecar = tomllib.loads(sidecar_path.read_text(encoding="utf-8"))
+    try:
+        mounting_holes = mounting_holes_placed_near_distinct_corners(
+            json.loads(import_report_path.read_text(encoding="utf-8"))["parts"],
+            placement_sidecar,
+            args.generated_placement_width_mm,
+            args.generated_placement_height_mm,
+        )
+    except (KeyError, TypeError, ValueError) as error:
+        raise SystemExit(f"generated placement failed the mounting-hole check: {error}") from error
+    expected_size = [args.generated_placement_width_mm, args.generated_placement_height_mm]
+    actual_size = export.get("placement_board_size_mm")
+    if actual_size != expected_size:
+        raise SystemExit(f"generated board size {actual_size} does not match requested {expected_size}")
+    reference_area_mm2 = 150.0 * 150.0
+    generated_area_mm2 = args.generated_placement_width_mm * args.generated_placement_height_mm
     generated_placement = {
         "tool": export.get("placement_tool"),
         "status": export.get("placement_status"),
@@ -210,6 +261,14 @@ def main() -> int:
         "runtime_seconds": export.get("placement_runtime_seconds"),
         "resource_metrics": export.get("placement_resource_metrics"),
         "sidecar": export.get("placement_sidecar"),
+        "mounting_holes": mounting_holes,
+        "reference_board_size_mm": [150.0, 150.0],
+        "growth_allowance": {
+            "linear_percent": round((args.generated_placement_width_mm / 150.0 - 1.0) * 100.0, 2),
+            "gross_area_mm2": round(generated_area_mm2 - reference_area_mm2, 2),
+            "gross_area_percent": round((generated_area_mm2 / reference_area_mm2 - 1.0) * 100.0, 2),
+            "interpretation": "overall board growth allowance for later parts; not an unpopulated or electrically reserved region",
+        },
         "review_gate": next(
             (
                 gate

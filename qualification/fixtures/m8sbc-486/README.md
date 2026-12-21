@@ -25,6 +25,15 @@ libraries needed to inspect the source. It does not include the upstream
 Gerber, drill, or ZIP outputs. The imported copper is source-board copper; it
 must never be reported as Synth-generated routing evidence.
 
+The MCP qualification uses a generated 165 x 165 mm placement target: 10%
+linear growth over the reference dimensions, or 21% more gross board area, as
+physical allowance for optional future parts. The generated placement must
+retain all four corner mounting holes. The allowance is reported as board area
+only; it does not imply a reserved footprint zone, routing capacity, or a
+qualified design change. In a bounded run, 150 x 150 mm was too small for the
+generic placer, while 165 x 165 mm placed all 127 components. Larger outlines
+add area without resolving the placement-review or routing blockers.
+
 The upstream PCB source is GPL-3.0 as recorded by its `pcb/LICENSE`.
 The separately contributed 486 socket symbol, footprint, and 3D model carry
 their own GPL-3.0 license notice. Both license texts and the upstream README

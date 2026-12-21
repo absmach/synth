@@ -70,6 +70,12 @@ pub fn part_to_toml(part: &Part, header: &[&str], mode: PartTomlMode) -> String 
         if let Some(m) = d.courtyard_margin_mm {
             let _ = writeln!(out, "courtyard_margin_mm = {m}");
         }
+        if let Some(offset) = d.center_offset_x_mm {
+            let _ = writeln!(out, "center_offset_x_mm = {offset}");
+        }
+        if let Some(offset) = d.center_offset_y_mm {
+            let _ = writeln!(out, "center_offset_y_mm = {offset}");
+        }
     }
     if let Some(c) = part.operating_conditions.as_ref() {
         let _ = writeln!(out);

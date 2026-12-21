@@ -317,6 +317,17 @@ def main() -> int:
         help="whole-router budget when --export-router is enabled (default: 30)",
     )
     parser.add_argument(
+        "--place-route-iterate",
+        action="store_true",
+        help="let synth_export route bounded placement candidates before choosing one",
+    )
+    parser.add_argument(
+        "--place-route-budget-secs",
+        type=int,
+        default=0,
+        help="seconds reserved for candidate placement routes (0 uses the MCP default)",
+    )
+    parser.add_argument(
         "--export-response-timeout-secs",
         type=float,
         default=180,
@@ -347,6 +358,10 @@ def main() -> int:
         raise SystemExit(f"Tier-2 user registry is not a directory: {args.user_registry}")
     if args.export_timeout_secs < 1:
         raise SystemExit("--export-timeout-secs must be positive")
+    if args.place_route_budget_secs < 0:
+        raise SystemExit("--place-route-budget-secs cannot be negative")
+    if args.place_route_iterate and not args.export_router:
+        raise SystemExit("--place-route-iterate requires --export-router")
     if args.export_response_timeout_secs <= 0:
         raise SystemExit("--export-response-timeout-secs must be positive")
     if args.placement_response_timeout_secs <= 0:
@@ -479,6 +494,10 @@ def main() -> int:
                 "fab_outputs": True,
                 "registry_path": str(registry),
             }
+            if args.place_route_iterate:
+                export_arguments["place_route_iterate"] = True
+                if args.place_route_budget_secs:
+                    export_arguments["place_route_budget_secs"] = args.place_route_budget_secs
             if args.user_registry is not None:
                 export_arguments["user_registry"] = str(args.user_registry.resolve())
             if generated_layout_path is not None:

@@ -3872,7 +3872,10 @@ pub fn pcb_courtyard_geometry_for_part(part: &synth_registry::Part) -> ((f64, f6
         // another part inside that rim when KiCad is not installed.
         let margin = dim.courtyard_margin_mm.unwrap_or(0.0);
         return (
-            (0.0, 0.0),
+            (
+                dim.center_offset_x_mm.unwrap_or(0.0),
+                dim.center_offset_y_mm.unwrap_or(0.0),
+            ),
             (dim.width_mm + 2.0 * margin, dim.height_mm + 2.0 * margin),
         );
     }

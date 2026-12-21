@@ -8254,6 +8254,8 @@ fn ensure_footprint_dimensions(part: &mut synth_registry::Part) -> Result<(), St
     part.footprint_dimensions = Some(synth_registry::FootprintDimensions {
         width_mm,
         height_mm,
+        center_offset_x_mm: None,
+        center_offset_y_mm: None,
         courtyard_margin_mm: Some(synth_registry::footprint_svg::COURTYARD_MARGIN_MM),
         mating_face: None,
         mating_plane_offset_mm: None,

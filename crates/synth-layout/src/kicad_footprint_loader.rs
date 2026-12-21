@@ -818,6 +818,14 @@ fn pad_angle_deg(pad_block: &str) -> f64 {
 /// when there is no pad.
 #[must_use]
 pub fn pads_extent_from_text(text: &str) -> Option<(f64, f64)> {
+    pads_rect_from_text(text).map(|(_, _, width, height)| (width, height))
+}
+
+/// The pad-copper bounds as `(center_x, center_y, width, height)`, including
+/// each pad's rotation and copper size. Unlike a courtyard, this is available
+/// on many imported footprints whose embedded definition has no courtyard.
+#[must_use]
+pub fn pads_rect_from_text(text: &str) -> Option<(f64, f64, f64, f64)> {
     let mut min = (f64::INFINITY, f64::INFINITY);
     let mut max = (f64::NEG_INFINITY, f64::NEG_INFINITY);
     let mut pos = 0;
@@ -836,7 +844,12 @@ pub fn pads_extent_from_text(text: &str) -> Option<(f64, f64)> {
         }
         pos = end;
     }
-    any.then_some((max.0 - min.0, max.1 - min.1))
+    any.then_some((
+        f64::midpoint(min.0, max.0),
+        f64::midpoint(min.1, max.1),
+        max.0 - min.0,
+        max.1 - min.1,
+    ))
 }
 
 /// The `footprint_dimensions` (body width and height) of a footprint file's
