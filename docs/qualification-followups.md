@@ -422,6 +422,12 @@ router evidence; it does not establish that KRT cannot route the design.
   also exceeded a 90-second bound without emitting placement JSON. This
   confirms the timeout is already present in automatic placement; the
   source-derived sidecar bypasses that stage and is not a generated layout.
+  A subsequent real stdio MCP export with no sidecar waited the full 150-second
+  response budget under the same cap. It generated the 127-part Synth source
+  and KiCad schematic, but no PCB appeared; the client killed the export before
+  routing, fabrication checks, or independent KiCad PCB DRC. The longer run
+  therefore confirms the timeout is in automatic placement/baseline export,
+  before the five-second FastRoute budget can begin.
 - The live PCIe-profile MCP workflow now runs `synth place` with its explicit
   Tier-2 overlay after authoring the external connector profile. Placement
   resolves both externally authored connectors without relying on
