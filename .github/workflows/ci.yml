@@ -135,40 +135,22 @@ jobs:
       - name: Verify the pinned COM Express PCIe channel graph
         run: python3 scripts/check_pcie_graph_fixture.py
 
-      - name: Verify the pinned Intel mainboard subsystem and netlist graph
+      - name: Run bounded Intel mainboard qualification (expected blocked draft)
         run: >-
-          python3 scripts/check_m8sbc_subsystem_graph.py
+          python3 scripts/run_m8sbc_mainboard_qualification.py
           --synth target/release/synth
-          --out "$RUNNER_TEMP/m8sbc-qualification/subsystem-graph.json"
+          --out "$RUNNER_TEMP/m8sbc-mainboard-qualification"
+          --expected-unqualified
+          --router-timeout-secs 20
+          --export-response-timeout-secs 90
 
-      - name: Upload Intel mainboard graph evidence
+      - name: Upload Intel mainboard qualification evidence
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: m8sbc-subsystem-graph
-          path: ${{ runner.temp }}/m8sbc-qualification/subsystem-graph*
+          name: m8sbc-mainboard-qualification
+          path: ${{ runner.temp }}/m8sbc-mainboard-qualification/
           if-no-files-found: warn
-
-      - name: Regenerate the Intel mainboard source graph through Synth MCP
-        run: |
-          out="$RUNNER_TEMP/m8sbc-mcp-qualification"
-          user_registry="$out/tier2"
-          mkdir -p "$out"
-          target/release/synth import kicad \
-            qualification/fixtures/m8sbc-486/source/homebrew_486.kicad_pcb \
-            --sch qualification/fixtures/m8sbc-486/source/homebrew_486.kicad_sch \
-            --out "$out/import" \
-            --registry registry/parts \
-            --user-registry "$user_registry" \
-            --json > "$out/import-report.json"
-          python3 scripts/run_mcp_prompt_qualification.py \
-            --synth target/release/synth \
-            --design "$out/import/homebrew_486.synth" \
-            --prompt qualification/fixtures/m8sbc-486/PROMPT.md \
-            --registry registry/parts \
-            --user-registry "$user_registry" \
-            --name intel_486_mainboard_prompt \
-            --out "$out/evidence"
 
       - name: Author and compile the external OCuLink profile through Synth MCP
         run: >-

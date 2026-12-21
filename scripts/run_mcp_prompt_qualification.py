@@ -15,8 +15,10 @@ import hashlib
 import json
 import os
 import select
+import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 
@@ -25,6 +27,22 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 
 def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def summarize_kicad_violations(violations: list[dict]) -> dict[str, int]:
+    counts = {"error": 0, "warning": 0, "exclusion": 0}
+    for violation in violations:
+        severity = violation.get("severity", "unknown")
+        counts[severity] = counts.get(severity, 0) + 1
+    return counts
 
 
 def registry_sha256(registry: Path) -> str:
@@ -106,16 +124,56 @@ def topology_signature(ir: dict) -> dict:
     }
 
 
-def rpc(process: subprocess.Popen[str], request_id: int, method: str, params: dict) -> dict:
+def process_tree_rss_bytes(root_pid: int) -> int | None:
+    pending = [root_pid]
+    visited: set[int] = set()
+    rss_bytes = 0
+    try:
+        page_size = os.sysconf("SC_PAGE_SIZE")
+    except (AttributeError, OSError, ValueError):
+        return None
+    while pending:
+        pid = pending.pop()
+        if pid in visited:
+            continue
+        visited.add(pid)
+        proc = Path("/proc") / str(pid)
+        try:
+            rss_bytes += int((proc / "statm").read_text().split()[1]) * page_size
+            children = (proc / "task" / str(pid) / "children").read_text().split()
+            pending.extend(int(child) for child in children)
+        except (FileNotFoundError, IndexError, PermissionError, ProcessLookupError, ValueError):
+            continue
+    return rss_bytes or None
+
+
+def rpc(
+    process: subprocess.Popen[str],
+    request_id: int,
+    method: str,
+    params: dict,
+    timeout_secs: float = 180,
+    metrics: dict | None = None,
+) -> dict:
     assert process.stdin is not None and process.stdout is not None
     process.stdin.write(
         json.dumps({"jsonrpc": "2.0", "id": request_id, "method": method, "params": params})
         + "\n"
     )
     process.stdin.flush()
-    ready, _, _ = select.select([process.stdout], [], [], 180)
-    if not ready:
-        raise TimeoutError(f"MCP {method} response exceeded 180 seconds")
+    deadline = time.monotonic() + timeout_secs
+    ready = []
+    while not ready:
+        if metrics is not None:
+            resident = process_tree_rss_bytes(process.pid)
+            if resident is not None:
+                metrics["peak_process_tree_rss_bytes"] = max(
+                    metrics.get("peak_process_tree_rss_bytes", 0), resident
+                )
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError(f"MCP {method} response exceeded {timeout_secs:g} seconds")
+        ready, _, _ = select.select([process.stdout], [], [], min(0.5, remaining))
     line = process.stdout.readline()
     if not line:
         stderr = process.stderr.read() if process.stderr else ""
@@ -139,7 +197,30 @@ def main() -> int:
         type=Path,
         help="optional Tier-2 directory containing externally researched platform profiles",
     )
+    parser.add_argument(
+        "--export-router",
+        choices=("fastroute", "freerouting", "oxitrace", "kicad-routing-tools", "tau"),
+        help="also call synth_export and capture a bounded physical draft; never relaxes release gates",
+    )
+    parser.add_argument(
+        "--export-timeout-secs",
+        type=int,
+        default=30,
+        help="whole-router budget when --export-router is enabled (default: 30)",
+    )
+    parser.add_argument(
+        "--export-response-timeout-secs",
+        type=float,
+        default=180,
+        help="maximum MCP response wait for synth_export (default: 180)",
+    )
+    parser.add_argument(
+        "--export-layout",
+        type=Path,
+        help="optional source-derived placement sidecar for synth_export; copper is not imported",
+    )
     args = parser.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
 
     design = args.design.resolve()
     prompt = args.prompt.read_text()
@@ -148,6 +229,10 @@ def main() -> int:
         raise SystemExit(f"Tier-1 registry is not a directory: {registry}")
     if args.user_registry is not None and not args.user_registry.is_dir():
         raise SystemExit(f"Tier-2 user registry is not a directory: {args.user_registry}")
+    if args.export_timeout_secs < 1:
+        raise SystemExit("--export-timeout-secs must be positive")
+    if args.export_response_timeout_secs <= 0:
+        raise SystemExit("--export-response-timeout-secs must be positive")
     registry_args = ["--registry", str(registry)]
     if args.user_registry is not None:
         registry_args.extend(["--user-registry", str(args.user_registry.resolve())])
@@ -172,7 +257,12 @@ def main() -> int:
         stderr=subprocess.PIPE,
         text=True,
         env=env,
+        start_new_session=True,
     )
+    export_result: dict = {}
+    export_elapsed_secs: float | None = None
+    export_timed_out = False
+    export_resource_metrics: dict = {"peak_process_tree_rss_bytes": None, "sampling": "unavailable"}
     try:
         rpc(
             process,
@@ -201,22 +291,73 @@ def main() -> int:
                 "arguments": mcp_arguments,
             },
         )
+        content = result.get("content", [])
+        response_text = next((entry["text"] for entry in content if entry.get("type") == "text"), "")
+        synthesis = json.loads(response_text)
+        if args.export_router and synthesis.get("synthesized") and synthesis.get("validation", {}).get("valid"):
+            export_dir = args.out / f"{args.name}-export"
+            export_arguments = {
+                "source": synthesis["source"],
+                "file_path": str(args.out / f"{args.name}.synth"),
+                "out_dir": str(export_dir),
+                "router": args.export_router,
+                "router_timeout_secs": args.export_timeout_secs,
+                "allow_incomplete": True,
+                "fab_outputs": True,
+                "registry_path": str(registry),
+            }
+            if args.user_registry is not None:
+                export_arguments["user_registry"] = str(args.user_registry.resolve())
+            if args.export_layout is not None:
+                export_arguments["layout_file_path"] = str(args.export_layout.resolve())
+            export_started = time.monotonic()
+            export_resource_metrics = {"peak_process_tree_rss_bytes": 0, "sampling": "procfs_500ms"}
+            try:
+                exported = rpc(
+                    process,
+                    3,
+                    "tools/call",
+                    {"name": "synth_export", "arguments": export_arguments},
+                    timeout_secs=args.export_response_timeout_secs,
+                    metrics=export_resource_metrics,
+                )
+                export_content = exported.get("content", [])
+                export_text = next((entry["text"] for entry in export_content if entry.get("type") == "text"), "")
+                if not export_text:
+                    raise RuntimeError("synth_export returned no JSON text result")
+                export_result = json.loads(export_text)
+            except TimeoutError as error:
+                export_timed_out = True
+                export_result = {
+                    "state": "client_timeout",
+                    "error": str(error),
+                    "router": args.export_router,
+                    "router_timeout_secs": args.export_timeout_secs,
+                    "response_timeout_secs": args.export_response_timeout_secs,
+                }
+            finally:
+                export_elapsed_secs = time.monotonic() - export_started
+            (args.out / f"{args.name}-export-result.json").write_text(
+                json.dumps(export_result, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+            )
     finally:
-        process.terminate()
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
         try:
             process.wait(timeout=5)
         except subprocess.TimeoutExpired:
-            process.kill()
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
             process.wait()
 
-    content = result.get("content", [])
-    response_text = next((entry["text"] for entry in content if entry.get("type") == "text"), "")
-    synthesis = json.loads(response_text)
     if not synthesis.get("synthesized") or not synthesis.get("validation", {}).get("valid"):
         raise SystemExit(json.dumps(synthesis.get("validation", synthesis), indent=2))
 
     generated = synthesis["source"].encode()
-    args.out.mkdir(parents=True, exist_ok=True)
     generated_path = args.out / f"{args.name}.synth"
     generated_path.write_bytes(generated)
     generated_ir_run = subprocess.run(
@@ -294,6 +435,58 @@ def main() -> int:
     version_run = subprocess.run(
         [str(args.synth), "--version"], capture_output=True, text=True, timeout=10, check=True
     )
+    independent_kicad: dict = {"status": "not_run_export_not_completed"}
+    if args.export_router:
+        export_dir = args.out / f"{args.name}-export"
+        board_path = export_dir / f"{args.name}.kicad_pcb"
+        schematic_path = export_dir / f"{args.name}.kicad_sch"
+        if board_path.is_file() and schematic_path.is_file():
+            try:
+                kicad_version = subprocess.run(
+                    ["kicad-cli", "version"], capture_output=True, text=True, timeout=30, check=True
+                ).stdout.strip()
+                reports = {}
+                for check, command, report_name in (
+                    ("erc", ["sch", "erc"], f"{args.name}.independent-erc.json"),
+                    (
+                        "drc",
+                        ["pcb", "drc", "--schematic-parity", "--refill-zones"],
+                        f"{args.name}.independent-drc.json",
+                    ),
+                ):
+                    report_path = export_dir / report_name
+                    run = subprocess.run(
+                        ["kicad-cli", *command, "--severity-all", "--format", "json", "--output",
+                         str(report_path), str(schematic_path if check == "erc" else board_path)],
+                        cwd=export_dir,
+                        capture_output=True,
+                        text=True,
+                        timeout=90,
+                        check=True,
+                    )
+                    report = json.loads(report_path.read_text(encoding="utf-8"))
+                    if check == "erc":
+                        violations = [
+                            item for sheet in report.get("sheets", []) for item in sheet.get("violations", [])
+                        ]
+                    else:
+                        violations = report.get("violations", [])
+                    counts = summarize_kicad_violations(violations)
+                    unconnected = len(report.get("unconnected_items", [])) if check == "drc" else 0
+                    parity = len(report.get("schematic_parity", [])) if check == "drc" else 0
+                    blocked = counts["error"] > 0 or unconnected > 0 or parity > 0
+                    reports[check] = {
+                        "exit_code": run.returncode,
+                        "severity_counts": counts,
+                        "unconnected_items": unconnected,
+                        "schematic_parity_violations": parity,
+                        "status": "blocked" if blocked else "pass",
+                        "report_sha256": sha256_file(report_path),
+                    }
+                independent_kicad = {"tool": "kicad-cli", "version": kicad_version, **reports}
+            except (OSError, RuntimeError, subprocess.SubprocessError, json.JSONDecodeError) as error:
+                independent_kicad = {"status": "incomplete", "error": str(error)}
+
     evidence = {
         "schema_version": "synth.prompt-qualification.v1",
         "git_revision": revision_run.stdout.strip(),
@@ -334,8 +527,55 @@ def main() -> int:
             "info": sum(item.get("severity") == "info" for item in compiler_diagnostics),
             "diagnostics": compiler_diagnostics,
         },
-        "scope": "MCP generation and structural compile only; no routing, DRC, fab, or hardware claim",
+        "scope": (
+            "MCP generation and structural compile only; no routing, DRC, fab, or hardware claim"
+            if not args.export_router
+            else "MCP synthesis plus bounded synth_export draft; no release, fabrication, or hardware claim"
+        ),
     }
+    if args.export_router:
+        export_dir = args.out / f"{args.name}-export"
+        export_payload = args.out / f"{args.name}-export-result.json"
+        export_artifacts = {}
+        if export_dir.is_dir():
+            for artifact in sorted(path for path in export_dir.rglob("*") if path.is_file()):
+                export_artifacts[str(artifact.relative_to(args.out))] = {
+                    "sha256": sha256_file(artifact),
+                    "bytes": artifact.stat().st_size,
+                }
+        export_result = json.loads(export_payload.read_text(encoding="utf-8")) if export_payload.is_file() else {}
+        routing = export_result.get("routing", {})
+        evidence["physical_export"] = {
+            "mcp_tool": "synth_export",
+            "router": args.export_router,
+            "router_timeout_secs": args.export_timeout_secs,
+            "response_timeout_secs": args.export_response_timeout_secs,
+            "placement_sidecar": (
+                {"path": str(args.export_layout.resolve()), "sha256": sha256_file(args.export_layout)}
+                if args.export_layout is not None
+                else None
+            ),
+            "runtime_seconds": round(export_elapsed_secs or 0, 3),
+            "client_timed_out": export_timed_out,
+            "resource_metrics": export_resource_metrics,
+            "allow_incomplete": True,
+            "release_ready": export_result.get("release_ready"),
+            "export_verdict": export_result.get("verdict"),
+            "route_complete": export_result.get("route_complete"),
+            "routing_state": routing.get("state"),
+            "routing_failure": routing.get("failure"),
+            "escape_findings": routing.get("escape", []),
+            "routing_statistics": routing.get("statistics") or {},
+            "blocking_reasons": (routing.get("validation") or {}).get("blocking_reasons", []),
+            "signal_integrity": export_result.get("signal_integrity"),
+            "signal_integrity_blocking": export_result.get("signal_integrity_blocking"),
+            "gates": export_result.get("gates", []),
+            "outcome": export_result.get("outcome", {}),
+            "fab_outputs": export_result.get("fab_outputs", {}),
+            "independent_kicad_checks": independent_kicad,
+            "artifact_sha256": export_artifacts,
+            "scope": "generated draft only; release readiness and fabrication remain independently gated",
+        }
     (args.out / "evidence.json").write_text(json.dumps(evidence, indent=2, sort_keys=True) + "\n")
     print(
         f"MCP prompt qualification passed: {evidence['components']} components, "

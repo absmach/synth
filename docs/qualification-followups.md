@@ -254,6 +254,21 @@ not a DRC pass for Synth-generated copper. The check compares source topology
 only; it does not establish electrical correctness, routing, fabrication
 readiness, or hardware operation.
 
+The bounded real stdio-MCP `synth_export` path was then exercised with the
+M8SBC prompt, generated structured source, and an explicit placement sidecar
+from the imported reference PCB (source copper was not supplied). Auto-placement
+without that sidecar exceeded a 45-second client response budget before a PCB
+file appeared; that run is recorded as an export timeout, not a router timeout.
+With the source placement sidecar, export returned in 21 seconds under a
+20-second FastRoute budget. Synth emitted the generated schematic, PCB, BOM,
+and PnP draft, then reported a FastRoute timeout with zero connected nets,
+segments, or vias. Fabrication output was refused. Independent KiCad 10.0.8
+checks on that generated draft found zero ERC errors and seven DRC warnings,
+but 499 unconnected items and 199 schematic-parity issues. These results
+confirm the export and refusal path while leaving full processor-board
+placement and routing unqualified; the sidecar-based run reuses source
+placement and is not proof of autonomous floorplanning.
+
 AMD's public [AM5 platform overview](https://www.amd.com/en/products/processors/chipsets/am5.html)
 and [Ryzen 7000 platform introduction](https://www.amd.com/en/partner/articles/amd-ryzen-7000-series-desktop-processors.html)
 establish family-level socket, DDR5, and PCIe expectations. They do not
@@ -387,6 +402,21 @@ router evidence; it does not establish that KRT cannot route the design.
   lowering and baseline PCB export before invoking it. It is direct evidence
   that the generated mainboard path did not finish within the bounded run and
   remains unqualified.
+- The qualification runner now optionally continues through real MCP
+  `synth_export`, records process-tree RSS, hashes each generated file, runs
+  independent KiCad ERC/DRC, and captures client timeouts as evidence instead
+  of dropping the result. Without placement input, the M8SBC export exceeded a
+  45-second MCP response budget and produced no PCB. With the explicit
+  source-derived placement sidecar and no imported copper, the call returned
+  in 21 seconds under a 20-second FastRoute budget; sampled process-tree RSS
+  peaked at 75.8 MiB in this run. It emitted a generated schematic, PCB, BOM,
+  and PnP draft, but FastRoute timed out with zero connected nets, segments,
+  or vias, and fabrication output was refused. Independent KiCad 10.0.8 checks
+  found zero ERC errors and seven DRC warnings, but also 499 unconnected items
+  and 199 schematic-parity issues. The MCP prompt's structured spec is still
+  derived from the imported reference IR, and placement is source-derived, so
+  this proves export/draft refusal and resource capture, not autonomous
+  motherboard architecture or floorplanning. CI now uploads this artifact.
 - A follow-up used the explicit source-derived placement with a `jlc-hdi`
   process profile, isolating the route stage from lowering and baseline
   placement. FastRoute 0.1.16 timed out at 1, 5, and 30 seconds; the 30-second
