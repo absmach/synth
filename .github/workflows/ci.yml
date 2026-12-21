@@ -129,14 +129,25 @@ jobs:
       - name: Install kicad-cli and the stock symbol/footprint libraries
         run: .github/scripts/install-kicad.sh
 
+      - name: Build Synth for the Intel mainboard MCP qualification
+        run: cargo build --release -p synth-cli --locked -j 2
+
       - name: Verify the pinned COM Express PCIe channel graph
         run: python3 scripts/check_pcie_graph_fixture.py
 
-      - name: Verify the pinned Intel mainboard subsystem graph
-        run: python3 scripts/check_m8sbc_subsystem_graph.py
+      - name: Verify the pinned Intel mainboard subsystem and netlist graph
+        run: >-
+          python3 scripts/check_m8sbc_subsystem_graph.py
+          --synth target/release/synth
+          --out "$RUNNER_TEMP/m8sbc-qualification/subsystem-graph.json"
 
-      - name: Build Synth for the Intel mainboard MCP qualification
-        run: cargo build --release -p synth-cli --locked -j 2
+      - name: Upload Intel mainboard graph evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: m8sbc-subsystem-graph
+          path: ${{ runner.temp }}/m8sbc-qualification/subsystem-graph.json
+          if-no-files-found: warn
 
       - name: Regenerate the Intel mainboard source graph through Synth MCP
         run: |

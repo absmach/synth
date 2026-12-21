@@ -232,15 +232,17 @@ sidecar preserves the board's 10,279 existing tracks and 1,150 vias; that is
 source-board import fidelity, not Synth routing or release evidence.
 
 The KiCad round-trip gate also independently exports the pinned schematic
-netlist and checks an upstream-documented subsystem inventory: the 486 socket,
-Spartan II chipset, eight SRAMs, ROM, 8254 timer, 8259 interrupt controller,
-ATmega configuration controller, and both 16-bit ISA slots. It checks critical
-connectivity between the CPU/chipset, chipset/memory and peripheral blocks, and
-each ISA slot. A negative mutation disconnects the second ISA slot and must be
-rejected. This catches a missing or disconnected mainboard subsystem without
-depending on Synth's importer output; it is source-topology evidence only and
-does not establish electrical correctness, routing, fabrication readiness, or
-hardware operation.
+netlist, imports the PCB through Synth, and compares connected pin groups by
+reference and pad number. All 190 connected groups match; KiCad's synthetic
+`unconnected-*` labels are excluded because these are not electrical
+connections. An upstream-documented subsystem inventory separately checks the
+486 socket, Spartan II chipset, eight SRAMs, ROM, 8254 timer, 8259 interrupt
+controller, ATmega configuration controller, and both 16-bit ISA slots, plus
+critical inter-block links, including all eight separate SRAM banks. Negative
+mutations disconnect the second ISA slot and alter the imported netlist; both
+must be rejected. CI uploads the resulting
+JSON evidence. The check compares source topology only; it does not establish
+electrical correctness, routing, fabrication readiness, or hardware operation.
 
 AMD's public [AM5 platform overview](https://www.amd.com/en/products/processors/chipsets/am5.html)
 and [Ryzen 7000 platform introduction](https://www.amd.com/en/partner/articles/amd-ryzen-7000-series-desktop-processors.html)
