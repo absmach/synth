@@ -364,6 +364,38 @@ router evidence; it does not establish that KRT cannot route the design.
   lowering and baseline PCB export before invoking it. It is direct evidence
   that the generated mainboard path did not finish within the bounded run and
   remains unqualified.
+- A follow-up used the explicit source-derived placement with a `jlc-hdi`
+  process profile, isolating the route stage from lowering and baseline
+  placement. FastRoute 0.1.16 timed out at 1, 5, and 30 seconds; the 30-second
+  report has zero connected nets, segments, and vias and no candidate board.
+  A FreeRouting 2.6.0 probe with Temurin Java 25 did not actually reach the
+  router: applying a 6 GiB virtual-address-space limit prevented the JVM from
+  mapping metaspace, and the wrapper later reported a timeout. The generated
+  `hs_err` logs confirm startup failure. The 30- and 120-second FreeRouting
+  results are invalid as route-performance evidence and must not be cited as
+  proof that FreeRouting cannot route this board. A retry needs a bounded Java
+  heap and process-tree RSS monitor without the incompatible virtual-address
+  cap. The temporary JRE and router files are not part of the fixture. The
+  [Synth-generated placement baseline](../qualification/fixtures/m8sbc-486/synth-generated-placement-unrouted.png)
+  is a component-placement view; it contains no completed route and is not
+  release evidence.
+- The FreeRouting probe was then repeated without an `RLIMIT_AS` cap, using a
+  3 GiB Java heap, four active processors, a process-tree RSS monitor with a
+  6 GiB stop threshold, and fixed router budgets of 120 and 180 seconds. These
+  runs did start the router; their preserved session log says it laid ground
+  vias at 3 of 18 fine-pitch ground pins before routing the netlist. They
+  still timed out without installing a candidate board. The 120-second run's
+  measured peak process-tree RSS was 1,471 MiB; the 180-second run's was
+  1,546 MiB, and neither reached the RSS stop threshold. The route reports
+  contain zero connected nets, segments, or vias because no completed
+  candidate was available for independent readback. This is valid evidence
+  that FreeRouting began but did not complete under these budgets; it does not
+  establish that longer routing cannot succeed.
+- On the same M8SBC source, `synth route --copper-out` was replayed with a
+  1-second route budget. It emitted the timeout route record plus
+  `copper_export_error`, returned exit code 1, and wrote no copper file. This
+  end-to-end check confirms a failed route remains machine-readable while
+  making no fabricated copper claim.
 - Preserve the remaining KiCad import semantics needed to make external
   references safe Synth inputs, including no-connects, board outline, and
   scoped channel constraints; DNP state and 8-layer stackup now have MCP
