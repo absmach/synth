@@ -282,6 +282,16 @@ Two requested engines were evaluated and deliberately **not** integrated:
   it would mean embedding a 1.4 GB application archive to reach the engine
   Synth already runs directly — at a newer pin.
 
+## Ground vias added after routing
+
+On a board with an inner ground plane, the post-route repair gives each
+surface-mount ground pad a via within 2 mm of its copper. The outer ground pour
+already joins those pads, so neither the engine nor the connectivity check sees
+that a pad's current must cross the board to reach the plane. Each via goes
+where it serves the most pads, a plated ground pin counts as one, and the vias go
+only where the routed board has room. The routing report names any pad with no spot for one as an
+advisory.
+
 ## Differences that matter in practice
 
 - **Layer pins**: KiCadRoutingTools takes netclass `layers` pins as

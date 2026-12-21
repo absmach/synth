@@ -66,6 +66,12 @@ const COMPACT_GAP_MM: f64 = 0.13;
 /// Spacing of the points tried for a return via.
 const RETURN_STEP_MM: f64 = 0.1;
 
+/// How far a ground pad's copper may be from the nearest ground via or plated
+/// ground pin on a board with an inner ground plane. The pour on the pad's own
+/// layer joins the pad to ground whatever the distance, so no connectivity check
+/// sees a pad whose current has to cross the board to reach the plane.
+const GROUND_PAD_REACH_MM: f64 = 2.0;
+
 /// How far a return via may be from a signal via when the board declares no
 /// stackup: W-SYNTH-DRC-016's own window on a 1.6 mm board.
 const DEFAULT_REACH_MM: f64 = 1.53;
@@ -255,6 +261,11 @@ fn run_rounds(
                 m.signal_net,
                 nm_to_mm(m.at_nm.0),
                 nm_to_mm(m.at_nm.1),
+                via.net
+            ));
+        } else {
+            advisory.push(format!(
+                "a ground via for a pad of net {} at ({x:.2}, {y:.2}) mm was not placed within {MAX_ROUNDS} rounds; that pad is far from its plane",
                 via.net
             ));
         }
@@ -720,8 +731,8 @@ fn plan_pad_ties(
     plan
 }
 
-/// The island ties and the return vias for one fill. The return vias are
-/// planned knowing where the tie vias will go, so neither lands on the other.
+/// The island ties, the return vias and the ground pads' vias for one fill. Each
+/// is planned knowing where the ones before it will go, so none lands on another.
 #[must_use]
 pub fn plan_all(board: &PcbBoard, reach_mm: f64) -> TiePlan {
     plan_all_with(board, reach_mm, &Ground::default(), &ViaDeclarations::new())
@@ -860,7 +871,8 @@ impl Ground {
     }
 }
 
-/// The return vias to add, and the signal vias that could not be given one.
+/// The ground vias to add for signal vias and for ground pads far from the plane,
+/// and the signal vias and pads that could not be given one.
 struct Stitched {
     vias: Vec<TieVia>,
     advisory: Vec<String>,
@@ -2327,6 +2339,153 @@ fn stitch(
         } else {
             advisory.push(format!(
                 "net {signal_net} changes layers at ({vx:.2}, {vy:.2}) mm with no ground return via within {reach_mm:.2} mm and no spot in the {net} pour for one; the loop is left as an advisory for the signal-integrity review"
+            ));
+        }
+    }
+
+    // A ground pad that the outer pour joins still needs a short way down to the
+    // plane. The signals go first, since their window is the smaller, and a via
+    // placed for one serves the pads round it.
+    let inner_plane = copper[1..copper.len() - 1]
+        .iter()
+        .any(|layer| regions.iter().any(|r| &r.layer == layer));
+    if inner_plane {
+        let own_pads: Vec<(String, &crate::pcb_read::Pad)> = board
+            .footprints
+            .iter()
+            .flat_map(|f| {
+                f.pads
+                    .iter()
+                    .map(move |pad| (format!("{}.{}", f.reference, pad.number), pad))
+            })
+            .filter(|(_, pad)| {
+                net_of(board, pad.net, pad.net_name.as_ref()).as_deref() == Some(net.as_str())
+            })
+            .collect();
+        // A plated pin reaches the plane as a via does.
+        let pins: Vec<PadBox> = own_pads
+            .iter()
+            .filter(|(_, pad)| pad.kind == "thru_hole")
+            .map(|(_, pad)| PadBox::new(pad))
+            .collect();
+        // A pad's via has the whole reach to choose from, so it keeps the usual gap
+        // where it can and the board's own minimum only where it must.
+        let roomy_keepout = Keepout::from_board(board, net, declared.gap_mm());
+        let roomy_apart = nm_to_mm(size_nm) + roomy_keepout.gap_mm;
+        let lands: Vec<PadBox> = own_pads
+            .iter()
+            .filter(|(_, pad)| pad.kind == "smd")
+            .map(|(_, pad)| PadBox::copper(pad))
+            .collect();
+        let mut far = Vec::new();
+        for (name, pad) in own_pads.iter().filter(|(_, pad)| pad.kind == "smd") {
+            let land = PadBox::copper(pad);
+            let near = |p: (f64, f64)| land.distance(p) <= GROUND_PAD_REACH_MM + EPS;
+            // Only the pour that meets the pad on its own layer joins a via to it.
+            let pour: Vec<&Region> = regions
+                .iter()
+                .filter(|r| pad.layers.contains(&r.layer) && r.touches_pad(&land))
+                .collect();
+            let via_in_pour = |p: (f64, f64)| pour.iter().any(|r| r.contains(p));
+            // Distance alone does not mean the pad reaches a nearby via: its
+            // annular land (or the plated pin's copper) must join this pad's pour.
+            let existing_via_serves = board.vias.iter().filter(|via| is_ground(via)).any(|via| {
+                let at = (via.at.x_mm(), via.at.y_mm());
+                near(at)
+                    && pour
+                        .iter()
+                        .any(|r| r.touches_disc(at, nm_to_mm(via.size_nm) / 2.0))
+            });
+            let planned_via_serves = ground.iter().any(|g| near(*g) && via_in_pour(*g));
+            let pin_serves = pins
+                .iter()
+                .any(|pin| near(pin.at) && pour.iter().any(|r| r.touches_pad(pin)));
+            if existing_via_serves || planned_via_serves || pin_serves {
+                continue;
+            }
+            let joined = |p: (f64, f64)| near(p) && pour.iter().any(|r| r.contains(p));
+            let window = land.half.0.hypot(land.half.1) + GROUND_PAD_REACH_MM;
+            // The spot that serves the most pads still waiting comes first, and the
+            // nearest of equals, so a cluster of parts takes few vias.
+            let waiting: Vec<&PadBox> = lands
+                .iter()
+                .filter(|other| {
+                    let served = |at| other.distance(at) <= GROUND_PAD_REACH_MM + EPS;
+                    !ground.iter().any(|g| served(*g)) && !pins.iter().any(|pin| served(pin.at))
+                })
+                .collect();
+            let mut offsets: Vec<(f64, f64)> = offsets_by_window
+                .entry(window.to_bits())
+                .or_insert_with(|| return_offsets(window))
+                .iter()
+                .copied()
+                .filter(|o| joined((land.at.0 + o.0, land.at.1 + o.1)))
+                .collect();
+            offsets.sort_by_cached_key(|o| {
+                let p = (land.at.0 + o.0, land.at.1 + o.1);
+                std::cmp::Reverse(
+                    waiting
+                        .iter()
+                        .filter(|other| other.distance(p) <= GROUND_PAD_REACH_MM + EPS)
+                        .count(),
+                )
+            });
+            let usual = [(&roomy_keepout, roomy_apart), (&keepout, apart)]
+                .into_iter()
+                .find_map(|(keepout, apart)| {
+                    nearest_return_spot(
+                        land.at,
+                        &offsets,
+                        apart,
+                        &ground,
+                        &|p| room_both(p) && clear_ink(p, drill_nm),
+                        keepout,
+                        radius,
+                    )
+                })
+                .map(|p| (p, size_nm, drill_nm));
+            let compact = || {
+                if size_nm <= compact_size {
+                    return None;
+                }
+                nearest_return_spot(
+                    land.at,
+                    &offsets,
+                    compact_apart,
+                    &ground,
+                    &|p| room_both(p) && clear_ink(p, compact_drill),
+                    &compact_keepout,
+                    nm_to_mm(compact_size) / 2.0,
+                )
+                .map(|p| (p, compact_size, compact_drill))
+            };
+            // Under a ball grid there is no pour beside the pad: the ball itself
+            // takes the via, where its component declares the under-pad escape.
+            let in_own_pad = || {
+                let at = (pad.at.x_mm(), pad.at.y_mm());
+                ground_pads
+                    .iter()
+                    .filter(|spot| spot.at == at && filled_under(spot))
+                    .filter(|_| {
+                        ground
+                            .iter()
+                            .all(|g| (g.0 - at.0).hypot(g.1 - at.1) >= in_pad_apart)
+                    })
+                    .any(|_| in_pad_keepout.clear(at, nm_to_mm(in_pad.0) / 2.0))
+                    .then_some((at, in_pad.0, in_pad.1))
+            };
+            if let Some((p, size, drill)) = usual.or_else(compact).or_else(in_own_pad) {
+                ground.push(p);
+                out.push(tie_via_at(net, p, size, drill));
+            } else {
+                far.push(name.as_str());
+            }
+        }
+        if !far.is_empty() {
+            advisory.push(format!(
+                "{} pad(s) of net {net} have no ground via within {GROUND_PAD_REACH_MM:.2} mm and no spot in the pour for one, so their current takes a long way to the plane: {}",
+                far.len(),
+                far.join(", ")
             ));
         }
     }
@@ -4079,6 +4238,164 @@ mod tests {
 
     fn at_mm(via: &TieVia) -> (f64, f64) {
         (via.at.x_mm(), via.at.y_mm())
+    }
+
+    /// [`stitched_text`] on four layers, with an inner ground plane when `plane`,
+    /// a ground via that serves the signal via, and `extra`.
+    fn plane_board(plane: bool, extra: &str) -> PcbBoard {
+        let inner = if plane {
+            r#"(zone (net 1) (net_name "GND") (layer "In1.Cu") (fill yes)
+              (polygon (pts (xy 0 0) (xy 40 0) (xy 40 20) (xy 0 20)))
+              (filled_polygon (layer "In1.Cu") (pts (xy 0 0) (xy 40 0) (xy 40 20) (xy 0 20))))"#
+        } else {
+            ""
+        };
+        PcbBoard::parse(&stitched_text(
+            r#"(0 "F.Cu" signal) (4 "In1.Cu" power) (6 "In2.Cu" power) (2 "B.Cu" signal)"#,
+            &format!(
+                r#"(via (at 11 10) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1)) {inner} {extra}"#
+            ),
+        ))
+        .expect("board must parse")
+    }
+
+    /// A four-layer board whose front ground fill is an isolated island around
+    /// the target pad, rather than a continuous pour reaching the nearby via/pin.
+    fn isolated_front_pour_board(extra: &str) -> PcbBoard {
+        let inner = r#"(zone (net 1) (net_name "GND") (layer "In1.Cu") (fill yes)
+          (polygon (pts (xy 0 0) (xy 40 0) (xy 40 20) (xy 0 20)))
+          (filled_polygon (layer "In1.Cu") (pts (xy 0 0) (xy 40 0) (xy 40 20) (xy 0 20))))"#;
+        let mut board = stitched_text(
+            r#"(0 "F.Cu" signal) (4 "In1.Cu" power) (6 "In2.Cu" power) (2 "B.Cu" signal)"#,
+            &format!(
+                r#"(via (at 11 10) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1)) {inner} {extra}"#
+            ),
+        );
+        let full_front_fill =
+            r#"(filled_polygon (layer "F.Cu") (pts (xy 0 0) (xy 40 0) (xy 40 20) (xy 0 20)))"#;
+        let isolated_front_fill =
+            r#"(filled_polygon (layer "F.Cu") (pts (xy 24 8) (xy 26 8) (xy 26 12) (xy 24 12)))"#;
+        assert!(board.contains(full_front_fill), "fixture changed");
+        board = board.replace(full_front_fill, isolated_front_fill);
+        PcbBoard::parse(&board).expect("board must parse")
+    }
+
+    /// A ground pad of a part `name` at `(x, 10)`.
+    fn ground_part(name: &str, x: f64, pad: &str) -> String {
+        format!(
+            r#"(footprint "p" (layer "F.Cu") (at {x} 10) (property "Reference" "{name}")
+              (pad "2" {pad} (net 1 "GND")))"#
+        )
+    }
+
+    const CHIP_PAD: &str = r#"smd rect (at 0 0) (size 0.6 0.6) (layers "F.Cu")"#;
+
+    #[test]
+    fn a_ground_pad_far_from_the_plane_gets_a_via_and_its_neighbour_shares_it() {
+        let pads = ground_part("C1", 25.0, CHIP_PAD) + &ground_part("C2", 28.0, CHIP_PAD);
+        let board = plane_board(true, &pads);
+        let plan = plan_all(&board, REACH);
+        assert_eq!(plan.vias.len(), 1, "{plan:?}");
+        assert!(plan.advisory.is_empty(), "{plan:?}");
+        let at = at_mm(&plan.vias[0]);
+        assert_eq!(plan.vias[0].net, "GND");
+        for footprint in &board.footprints {
+            let gap = PadBox::copper(&footprint.pads[0]).distance(at);
+            assert!(gap > 0.0, "beside the pad, not in it: {at:?}");
+            assert!(gap <= GROUND_PAD_REACH_MM + EPS, "{at:?}");
+        }
+        let apart = plan_all(
+            &plane_board(
+                true,
+                &(ground_part("C1", 20.0, CHIP_PAD) + &ground_part("C2", 30.0, CHIP_PAD)),
+            ),
+            REACH,
+        );
+        assert_eq!(apart.vias.len(), 2, "{apart:?}");
+    }
+
+    #[test]
+    fn a_ground_pads_via_keeps_the_usual_gap_where_there_is_room() {
+        let board = plane_board(
+            true,
+            &(ground_part("C1", 25.0, CHIP_PAD)
+                + r#"(segment (start 20 10.6) (end 30 10.6) (width 0.2) (layer "B.Cu") (net 2))
+                  (segment (start 20 9.4) (end 30 9.4) (width 0.2) (layer "B.Cu") (net 2))"#),
+        );
+        let tight = ViaDeclarations {
+            clearance_mm: Some(0.1),
+            ..ViaDeclarations::new()
+        };
+        let plan = plan_all_with(&board, REACH, &Ground::default(), &tight);
+        assert_eq!(plan.vias.len(), 1, "{plan:?}");
+        let at = at_mm(&plan.vias[0]);
+        let gap = |y: f64| (at.1 - y).abs() - 0.1 - 0.3;
+        assert!(gap(10.6).min(gap(9.4)) >= VIA_GAP_MM - EPS, "{at:?}");
+    }
+
+    #[test]
+    fn a_ground_pad_already_near_the_plane_gets_no_via() {
+        let near_via = plane_board(true, &ground_part("C1", 12.5, CHIP_PAD));
+        assert!(plan_all(&near_via, REACH).vias.is_empty());
+        let pin = r#"thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.9) (layers "*.Cu")"#;
+        let near_pin = plane_board(
+            true,
+            &(ground_part("J1", 25.0, pin) + &ground_part("C1", 27.0, CHIP_PAD)),
+        );
+        assert!(plan_all(&near_pin, REACH).vias.is_empty());
+    }
+
+    #[test]
+    fn a_nearby_ground_via_only_serves_a_pad_when_its_land_joins_the_pad_pour() {
+        let board = isolated_front_pour_board(
+            &(ground_part("C1", 25.0, CHIP_PAD)
+                + r#"(via (at 26.8 10) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1))"#),
+        );
+        let plan = plan_all(&board, REACH);
+        assert_eq!(plan.vias.len(), 1, "{plan:?}");
+        let pad = PadBox::copper(&board.footprints[0].pads[0]);
+        assert!(pad.distance(at_mm(&plan.vias[0])) <= GROUND_PAD_REACH_MM + EPS);
+        assert!(plan.advisory.is_empty(), "{plan:?}");
+    }
+
+    #[test]
+    fn a_nearby_ground_pin_only_serves_a_pad_when_its_copper_joins_the_pad_pour() {
+        let pin = r#"thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.9) (layers "*.Cu")"#;
+        let board = isolated_front_pour_board(
+            &(ground_part("C1", 25.0, CHIP_PAD) + &ground_part("J1", 27.0, pin)),
+        );
+        let plan = plan_all(&board, REACH);
+        assert_eq!(plan.vias.len(), 1, "{plan:?}");
+        let pad = PadBox::copper(
+            &board
+                .footprints
+                .iter()
+                .find(|f| f.reference == "C1")
+                .expect("C1")
+                .pads[0],
+        );
+        assert!(pad.distance(at_mm(&plan.vias[0])) <= GROUND_PAD_REACH_MM + EPS);
+        assert!(plan.advisory.is_empty(), "{plan:?}");
+    }
+
+    #[test]
+    fn a_board_with_no_inner_ground_plane_gets_no_pad_via() {
+        let board = plane_board(false, &ground_part("C1", 25.0, CHIP_PAD));
+        assert_eq!(plan_all(&board, REACH), TiePlan::default());
+    }
+
+    #[test]
+    fn a_ground_pad_with_no_room_for_a_via_is_reported() {
+        let walled = ground_part("C1", 25.0, CHIP_PAD)
+            + r#"(zone (net 0) (net_name "") (layers "F.Cu" "B.Cu")
+              (keepout (tracks allowed) (vias not_allowed) (pads allowed) (copperpour allowed))
+              (polygon (pts (xy 20 5) (xy 30 5) (xy 30 15) (xy 20 15))))"#;
+        let plan = plan_all(&plane_board(true, &walled), REACH);
+        assert!(plan.vias.is_empty(), "{plan:?}");
+        assert!(
+            plan.advisory.len() == 1 && plan.advisory[0].contains("C1.2"),
+            "{plan:?}"
+        );
     }
 
     #[test]
