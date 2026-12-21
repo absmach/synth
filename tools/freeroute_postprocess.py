@@ -29,6 +29,10 @@ def main() -> int:
         action="store_true",
         help="add no tie via on a ground pad the route did not touch",
     )
+    parser.add_argument(
+        "--floating-before",
+        help="JSON of the pour pieces already cut off before the route; with --open-only they get no via",
+    )
     parser.add_argument("--report")
     parser.add_argument(
         "--own-gap-mm",
@@ -40,7 +44,12 @@ def main() -> int:
     use_board_rules(args.board, args.own_gap_mm)
     use_filled_via_in_pad(args.allow_via_in_pad and args.filled_via_in_pad)
 
-    stitched, unresolved = stitch_floating_pour(args.board, args.allow_via_in_pad)
+    before = (
+        json.loads(Path(args.floating_before).read_text())
+        if args.open_only and args.floating_before
+        else None
+    )
+    stitched, unresolved = stitch_floating_pour(args.board, args.allow_via_in_pad, before)
     tied, tie_unresolved = ([], 0) if args.open_only else tie_distant_ground_pads(args.board)
     board = pcbnew.LoadBoard(args.board)
     tracks = all_tracks(board)

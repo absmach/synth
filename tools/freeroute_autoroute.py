@@ -355,8 +355,72 @@ def _floating_pieces(board, tracks, pads):
     return found
 
 
+def floating_outlines(board) -> list[dict]:
+    """The pour pieces already cut off from their net, as saveable outlines.
+
+    `--open-only` records these before routing: a piece cut off then is not
+    the route's doing, and the stitch leaves it as it was.
+    """
+    found = _floating_pieces(board, all_tracks(board), _pads_in_the_way(board))
+    return [
+        {
+            "net": board.FindNet(net).GetNetname(),
+            "layer": layer,
+            "outline": [
+                [piece.COutline(0).CPoint(i).x, piece.COutline(0).CPoint(i).y]
+                for i in range(piece.COutline(0).PointCount())
+            ],
+        }
+        for net, layer, piece, _pads in found
+    ]
+
+
+def _was_floating(board, net, layer, piece, before) -> bool:
+    """True if `piece` overlaps a piece of the same net and layer in `before`.
+
+    The rule is conservative: new copper may reshape a piece that was already
+    cut off, and that piece is still the old defect. Only a piece sharing no
+    copper with any earlier one is the route's doing.
+    """
+    name = board.FindNet(net).GetNetname()
+    for old in before:
+        if old["net"] != name or old["layer"] != layer:
+            continue
+        shape = pcbnew.SHAPE_POLY_SET()
+        shape.NewOutline()
+        for x, y in old["outline"]:
+            shape.Append(x, y)
+        shape.BooleanIntersection(piece)
+        if shape.OutlineCount() > 0 and shape.Area() > 0:
+            return True
+    return False
+
+
+def _drop_preexisting(board, pieces, before):
+    """`pieces` without those that were cut off before the route, which are
+    reported as left as they were."""
+    if not before:
+        return pieces
+    kept = []
+    for net, layer, piece, anchor_pads in pieces:
+        if _was_floating(board, net, layer, piece, before):
+            names = ", ".join(
+                f"{p.GetParentFootprint().GetReference()}.{p.GetNumber()}"
+                for p in anchor_pads
+            )
+            print(
+                f"pour piece on {layer} ({names}) was cut off before the route: left as it was",
+                flush=True,
+            )
+        else:
+            kept.append((net, layer, piece, anchor_pads))
+    return kept
+
+
 def stitch_floating_pour(
-    board_path: str, allow_via_in_pad: bool = False
+    board_path: str,
+    allow_via_in_pad: bool = False,
+    leave_alone: list[dict] | None = None,
 ) -> tuple[list[tuple[float, float]], int]:
     """Join outer-layer pour pieces that no via ties to the rest of their net.
 
@@ -368,6 +432,9 @@ def stitch_floating_pour(
     alone and reported: the fix there is a layout change, or approving
     via-in-pad (`allow_via_in_pad`), which is not this script's call.
 
+    `leave_alone` (`--open-only`) lists the pieces that were cut off before the
+    route: they get no via, and are reported, not counted as left cut off.
+
     Returns the via positions added and the number of pieces left cut off.
     """
     use_board_rules(board_path)
@@ -378,6 +445,7 @@ def stitch_floating_pour(
     pieces = []
     for _ in range(STITCH_ROUNDS):
         pieces = _floating_pieces(board, tracks, pads)
+        pieces = _drop_preexisting(board, pieces, leave_alone)
         added_now = 0
         round_vias = []
         for net, _layer, piece, anchor_pads in pieces:
@@ -404,7 +472,9 @@ def stitch_floating_pour(
         if added_now == 0:
             break
     else:
-        pieces = _floating_pieces(board, tracks, pads)
+        pieces = _drop_preexisting(
+            board, _floating_pieces(board, tracks, pads), leave_alone
+        )
     for _net, layer, _piece, anchor_pads in pieces:
         names = ", ".join(
             f"{p.GetParentFootprint().GetReference()}.{p.GetNumber()}"
@@ -1018,6 +1088,25 @@ def on_open_nets(board, names, open_codes):
         for pad in board.GetPads()
         if pad.GetNetCode() in open_codes and _pad_name(pad) in names
     }
+
+
+def reroute_additions(board, cut_off, boxed, open_codes, fan_out, ground_net_codes, everywhere):
+    """The pads that get a way out laid before the next route.
+
+    The cut-off and boxed-in pads not yet done, and with `everywhere` every
+    surface ground pad too; `open_codes` (`--open-only`) cuts both to the pads
+    on open nets.
+    """
+    added = on_open_nets(board, set(cut_off) | set(boxed), open_codes) - fan_out
+    if everywhere:
+        added |= {
+            _pad_name(pad)
+            for pad in board.GetPads()
+            if pad.GetNetCode() in ground_net_codes
+            and pad.GetAttribute() == pcbnew.PAD_ATTRIB_SMD
+        } - fan_out
+        added = on_open_nets(board, added, open_codes)
+    return added
 
 
 def preroute_fanout(board, ground_net_codes, no_via, open_codes=None) -> None:
@@ -1830,6 +1919,9 @@ def main() -> int:
         if args.open_only:
             lock_copper(export_board)
             open_codes = open_net_codes(export_board)
+            Path(work, "floating-before.json").write_text(
+                json.dumps(floating_outlines(export_board))
+            )
         else:
             strip_copper(export_board)
         ground_net_codes = {zone.GetNetCode() for zone in export_board.Zones()}
@@ -2063,7 +2155,11 @@ def main() -> int:
                 str(board_rule_gap(args.input_board)),
             ]
             if args.open_only:
-                postprocess.append("--open-only")
+                postprocess += [
+                    "--open-only",
+                    "--floating-before",
+                    os.path.join(work, "floating-before.json"),
+                ]
             if args.allow_via_in_pad:
                 postprocess.append("--allow-via-in-pad")
                 if args.filled_via_in_pad:
@@ -2185,20 +2281,19 @@ def main() -> int:
                 break
             # One change at a time: each takes room from the router, and the
             # first is often enough.
-            added = on_open_nets(export_board, set(latest[1]) | set(boxed), open_codes) - fan_out
             # Many pads cut off at once is the board, not the pads: the engine
             # fenced the ground in all over, and freeing those few fences in
             # others next time. Every surface ground pad gets its via, as a
             # layout engineer gives each decoupling capacitor its own.
-            if len(latest[1]) > REPAIR_MAX_PADS and not ground_everywhere and os.environ.get("SYNTH_GROUND_EVERYWHERE", "1") != "0":
-                ground_everywhere = True
-                added |= {
-                    _pad_name(pad)
-                    for pad in export_board.GetPads()
-                    if pad.GetNetCode() in ground_net_codes
-                    and pad.GetAttribute() == pcbnew.PAD_ATTRIB_SMD
-                } - fan_out
-                added = on_open_nets(export_board, added, open_codes)
+            everywhere = (
+                len(latest[1]) > REPAIR_MAX_PADS
+                and not ground_everywhere
+                and os.environ.get("SYNTH_GROUND_EVERYWHERE", "1") != "0"
+            )
+            ground_everywhere = ground_everywhere or everywhere
+            added = reroute_additions(
+                export_board, latest[1], boxed, open_codes, fan_out, ground_net_codes, everywhere
+            )
             if added:
                 fan_out |= added
                 fan_out_poured_pads(export_board, added)
