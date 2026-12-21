@@ -6,6 +6,7 @@
 //! than repaired, and the outline is not refitted when the sidecar fixes it.
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 use std::path::Path;
 
 const SOURCE: &str = r#"board "three_headers" {
@@ -66,9 +67,10 @@ fn sidecar_text(poses: &[(&str, Pose)], keep: bool, outline: bool) -> String {
         text.push_str("keep_placement = true\n");
     }
     for (refdes, (x, y, rotation)) in poses {
-        text.push_str(&format!(
+        let _ = write!(
+            text,
             "[components.{refdes}]\nx = {x}\ny = {y}\nrotation = {rotation}\npriority = \"hard\"\n"
-        ));
+        );
     }
     if outline {
         text.push_str(OUTLINE);
