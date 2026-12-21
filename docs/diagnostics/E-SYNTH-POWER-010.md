@@ -9,7 +9,9 @@ The estimated known demand across a regulator's complete downstream power
 tree exceeds its declared current limit after configured headroom. The
 estimate follows series protection parts and child regulators, applies a
 nominal 85% efficiency to switching converters when both rail voltages are
-known, and reports only loads with declared current draws. An unrated output
+known, and reports only loads with declared current draws. A part supplied
+from several rails counts once, at its declared maximum, on any rail that
+feeds them all. An unrated output
 regulator with known demand is reported separately as
 [`W-SYNTH-POWER-021`](W-SYNTH-POWER-021.md).
 
