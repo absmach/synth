@@ -816,6 +816,16 @@ def main() -> int:
             "scope": "generated draft only; release readiness and fabrication remain independently gated",
         }
     (args.out / "evidence.json").write_text(json.dumps(evidence, indent=2, sort_keys=True) + "\n")
+    if args.export_router and independent_netlist.get("status") not in {
+        "pass",
+        "not_run_export_not_completed",
+    }:
+        print(
+            "independent generated-schematic netlist comparison failed: "
+            + json.dumps(independent_netlist, sort_keys=True)
+        )
+        print(f"evidence: {args.out / 'evidence.json'}")
+        return 1
     print(
         f"MCP prompt qualification passed: {evidence['components']} components, "
         f"{evidence['nets']} nets; source {evidence['generated_source_sha256']}"
