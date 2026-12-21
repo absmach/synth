@@ -20,6 +20,7 @@ import subprocess
 import sys
 import time
 import tomllib
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 
@@ -166,6 +167,68 @@ def topology_signature(ir: dict) -> dict:
         "no_connects": sorted(
             (item["refdes"], item["pin"]) for item in ir.get("no_connects", [])
         ),
+    }
+
+
+def normalized_kicad_net_name(name: str) -> str:
+    """Decode KiCad netlist escapes used for literal slash characters."""
+    return name.replace("{slash}", "/")
+
+
+def ir_connected_net_groups(ir: dict) -> dict[str, frozenset[tuple[str, str]]]:
+    """Return named multi-pin connectivity groups from the compiled IR."""
+    components = ir["components"]
+    groups: dict[str, frozenset[tuple[str, str]]] = {}
+    for net in ir["nets"]:
+        pins = frozenset(
+            (
+                components[endpoint["component"]]["refdes"],
+                components[endpoint["component"]]["part"]["pins"][endpoint["pin"]]["number"],
+            )
+            for endpoint in net["endpoints"]
+        )
+        if len(pins) > 1:
+            groups[normalized_kicad_net_name(net["name"])] = pins
+    return groups
+
+
+def kicad_connected_net_groups(netlist: ET.Element) -> dict[str, frozenset[tuple[str, str]]]:
+    """Return KiCad's named multi-pin connectivity groups, excluding no-connects."""
+    groups: dict[str, frozenset[tuple[str, str]]] = {}
+    for net in netlist.findall("./nets/net"):
+        name = net.get("name", "")
+        if name.startswith("unconnected-"):
+            continue
+        pins = frozenset(
+            (node.get("ref", ""), node.get("pin", ""))
+            for node in net.findall("node")
+        )
+        if len(pins) > 1:
+            groups[name] = pins
+    return groups
+
+
+def compare_kicad_netlist_to_ir(ir: dict, netlist: ET.Element) -> dict:
+    """Compare every connected named KiCad pin group with the compiled IR."""
+    expected = ir_connected_net_groups(ir)
+    actual = kicad_connected_net_groups(netlist)
+    mismatches = []
+    for name in sorted(expected.keys() | actual.keys()):
+        if expected.get(name) != actual.get(name):
+            mismatches.append(
+                {
+                    "net": name,
+                    "ir_pins": sorted(expected[name]) if name in expected else None,
+                    "kicad_pins": sorted(actual[name]) if name in actual else None,
+                }
+            )
+    return {
+        "status": "pass" if not mismatches else "blocked",
+        "input_connected_nets": len(expected),
+        "kicad_connected_nets": len(actual),
+        "matched_connected_nets": len(expected) - len(mismatches),
+        "mismatches": mismatches[:20],
+        "mismatches_omitted": max(0, len(mismatches) - 20),
     }
 
 
@@ -557,11 +620,45 @@ def main() -> int:
         [str(args.synth), "--version"], capture_output=True, text=True, timeout=10, check=True
     )
     independent_kicad: dict = {"status": "not_run_export_not_completed"}
+    independent_netlist: dict = {"status": "not_run_export_not_completed"}
     if args.export_router:
         export_dir = args.out / f"{args.name}-export"
         board_path = export_dir / f"{args.name}.kicad_pcb"
         schematic_path = export_dir / f"{args.name}.kicad_sch"
         if board_path.is_file() and schematic_path.is_file():
+            try:
+                netlist_path = export_dir / f"{args.name}.independent-netlist.xml"
+                subprocess.run(
+                    [
+                        "kicad-cli",
+                        "sch",
+                        "export",
+                        "netlist",
+                        "--format",
+                        "kicadxml",
+                        "--output",
+                        str(netlist_path),
+                        str(schematic_path),
+                    ],
+                    cwd=export_dir,
+                    capture_output=True,
+                    text=True,
+                    timeout=90,
+                    check=True,
+                )
+                comparison = compare_kicad_netlist_to_ir(
+                    generated_ir, ET.parse(netlist_path).getroot()
+                )
+                comparison.update(
+                    {
+                        "tool": "kicad-cli sch export netlist",
+                        "netlist_sha256": sha256_file(netlist_path),
+                    }
+                )
+                independent_netlist = comparison
+            except (OSError, RuntimeError, subprocess.SubprocessError, ET.ParseError) as error:
+                independent_netlist = {"status": "incomplete", "error": str(error)}
+
             try:
                 kicad_version = subprocess.run(
                     ["kicad-cli", "version"], capture_output=True, text=True, timeout=30, check=True
@@ -632,6 +729,7 @@ def main() -> int:
             json.dumps(generated_topology, sort_keys=True, separators=(",", ":")).encode()
         ),
         "topology_equal": True,
+        "independent_netlist_comparison": independent_netlist,
         "components": len(ir["components"]),
         "nets": len(ir["nets"]),
         "connections": len(spec["connections"]),

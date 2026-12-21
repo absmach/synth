@@ -554,3 +554,31 @@ router evidence; it does not establish that KRT cannot route the design.
   preserves the existing origin for `rotate_connector_parallel_to_edge`; a
   focused regression test covers a 1x12 header. The full placement crate
   library suite then passed: 305 passed, 0 failed, 2 ignored (95.11 seconds).
+
+### Rebased-main M8SBC MCP replay (2026-12-21)
+
+- Replayed `scripts/run_m8sbc_mainboard_qualification.py` after rebasing onto
+  `e450ec32e` (current `main` at replay time), using the real stdio MCP
+  workflow, a 213 x 213 mm outline, a 20-second FastRoute budget, and a
+  90-second MCP response budget. The run completed in 69 seconds, preserved
+  all 127 components, and recorded the clean source revision and artifact
+  hashes. Source import and subsystem graph checks passed.
+- Generated placement took 32.0 seconds with 65.4 MB peak sampled process
+  tree RSS, but visual review scored 60, required revision, and returned 46
+  recommendations. It still found J10 7.7 mm and J3 13.1 mm from their nearest
+  board edge. This confirms the latest merged main changes did not remove the
+  large-board placement blocker.
+- Independent KiCad 10.0.8 ERC passed with 0 errors and 0 warnings. DRC on the
+  generated baseline reported 373 errors, 63 warnings, 499 unconnected items,
+  and 199 schematic parity violations. FastRoute timed out at 20 seconds
+  before producing a candidate (0 routed nets, segments, or vias), and no
+  fabrication outputs were written. Routing performance remains inconclusive
+  on this invalid placement.
+- The strengthened real-MCP runner independently exported the generated
+  schematic netlist with KiCad and compared it to the generated Synth IR by
+  normalized net name and exact `(refdes, pin)` membership. All 190 connected
+  multi-pin nets matched, with zero graph mismatches. The KiCad DRC report
+  still contains 199 schematic-parity entries; no-connect placeholders and
+  slash escaping in hierarchical names are distinct from this endpoint-set
+  comparison and remain visible in the raw DRC report. The 373 physical DRC
+  errors still block release.

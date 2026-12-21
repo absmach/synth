@@ -78,6 +78,9 @@ jobs:
       - name: Test qualification matrix selection and resource parsing
         run: python3 scripts/test_run_qualification_matrix.py
 
+      - name: Test independent MCP netlist comparison
+        run: python3 scripts/test_run_mcp_prompt_qualification.py
+
       - name: Run linter
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
