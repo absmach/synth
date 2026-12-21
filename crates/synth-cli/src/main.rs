@@ -6284,6 +6284,7 @@ fn dump_route(
         engines,
         placement.as_ref(),
     )?;
+    let mut copper_export_error = None;
     if let Some(copper_out) = copper_out {
         let routed = report
             .artifacts
@@ -6296,23 +6297,32 @@ fn dump_route(
                     .delivered
                     .clone()
                     .filter(|path| path.exists())
-            })
-            .ok_or_else(|| anyhow::anyhow!("the router left no board to read copper from"))?;
-        let text = std::fs::read_to_string(&routed)?;
-        let board = synth_router::pcb_read::PcbBoard::parse(&text)
-            .map_err(|e| anyhow::anyhow!("the routed board does not read back: {e}"))?;
-        let copper = synth_kicad::model_layout::copper_from_board(&board);
-        if let Some(parent) = copper_out.parent().filter(|p| !p.as_os_str().is_empty()) {
-            std::fs::create_dir_all(parent)?;
+            });
+        let export_result = routed
+            .ok_or_else(|| anyhow::anyhow!("the router left no board to read copper from"))
+            .and_then(|routed| {
+                let text = std::fs::read_to_string(&routed)?;
+                let board = synth_router::pcb_read::PcbBoard::parse(&text)
+                    .map_err(|e| anyhow::anyhow!("the routed board does not read back: {e}"))?;
+                let copper = synth_kicad::model_layout::copper_from_board(&board);
+                if let Some(parent) = copper_out.parent().filter(|p| !p.as_os_str().is_empty()) {
+                    std::fs::create_dir_all(parent)?;
+                }
+                std::fs::write(copper_out, copper.to_toml()?)?;
+                eprintln!(
+                    "wrote {} ({} tracks, {} vias, {} zones)",
+                    copper_out.display(),
+                    copper.tracks.len(),
+                    copper.vias.len(),
+                    copper.zones.len()
+                );
+                Ok(())
+            });
+        if let Err(error) = export_result {
+            let message = format!("could not write {}: {error:#}", copper_out.display());
+            error!("{message}");
+            copper_export_error = Some(message);
         }
-        std::fs::write(copper_out, copper.to_toml()?)?;
-        eprintln!(
-            "wrote {} ({} tracks, {} vias, {} zones)",
-            copper_out.display(),
-            copper.tracks.len(),
-            copper.vias.len(),
-            copper.zones.len()
-        );
     }
     print_route_report(&report);
     let si_blocking = print_signal_integrity(&signal_integrity);
@@ -6321,6 +6331,9 @@ fn dump_route(
     let mut out = stdout.lock();
     let mut value = serde_json::to_value(&report)?;
     value["signal_integrity"] = serde_json::json!(signal_integrity);
+    if let Some(error) = copper_export_error {
+        value["copper_export_error"] = serde_json::json!(error);
+    }
     attach_channel_evidence(&mut value, channel_evidence);
     if si_blocking > 0 {
         value["drc_clean"] = serde_json::json!(false);
