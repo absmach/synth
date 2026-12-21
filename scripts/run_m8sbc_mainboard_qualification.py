@@ -22,6 +22,8 @@ import time
 import tomllib
 from pathlib import Path
 
+from run_mcp_prompt_qualification import MINI_ITX_HOLES_MM
+
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "qualification/fixtures/m8sbc-486"
 
@@ -98,6 +100,34 @@ def mounting_holes_placed_near_distinct_corners(
     return positions
 
 
+def mounting_holes_match_mini_itx(
+    imported_parts: list[dict], placement: dict, tolerance_mm: float = 0.01
+) -> dict[str, dict[str, float | str]]:
+    """Verify H1-H4 occupy the Mini-ITX C/F/H/J standoff coordinates."""
+    refs = {part["refdes"] for part in imported_parts if part.get("kind") == "mounting_hole"}
+    expected = set(MINI_ITX_HOLES_MM)
+    if not expected.issubset(refs):
+        raise ValueError(f"imported board is missing Mini-ITX mounting holes: {sorted(expected - refs)}")
+    hole_names = {"H1": "C", "H2": "F", "H4": "H", "H3": "J"}
+    components = placement.get("components", {})
+    positions: dict[str, dict[str, float | str]] = {}
+    for refdes, expected_xy in MINI_ITX_HOLES_MM.items():
+        component = components.get(refdes)
+        if component is None:
+            raise ValueError(f"generated placement is missing Mini-ITX hole {hole_names[refdes]} ({refdes})")
+        actual_xy = (float(component["x"]), float(component["y"]))
+        if any(abs(actual - expected) > tolerance_mm for actual, expected in zip(actual_xy, expected_xy)):
+            raise ValueError(
+                f"Mini-ITX hole {hole_names[refdes]} ({refdes}) is at {actual_xy}, expected {expected_xy} mm"
+            )
+        positions[refdes] = {
+            "mini_itx_mounting_hole": hole_names[refdes],
+            "x_mm": actual_xy[0],
+            "y_mm": actual_xy[1],
+        }
+    return positions
+
+
 def run_stage(command: list[str], timeout: float, env: dict[str, str]) -> dict:
     began = time.monotonic()
     process = subprocess.Popen(
@@ -151,12 +181,15 @@ def main() -> int:
     parser.add_argument(
         "--generated-placement-width-mm",
         type=float,
-        default=160.0,
-        help="generated square board width; 160 mm adds 6.67%% linear growth over the 150 mm reference",
+        default=170.0,
+        help="Mini-ITX board width; Mini-ITX is a 170 mm square with standard C/F/H/J case holes",
     )
-    parser.add_argument("--generated-placement-height-mm", type=float, default=160.0)
+    parser.add_argument("--generated-placement-height-mm", type=float, default=170.0)
     parser.add_argument("--expected-unqualified", action="store_true", help="succeed only if physical release remains blocked")
     args = parser.parse_args()
+
+    if (args.generated_placement_width_mm, args.generated_placement_height_mm) != (170.0, 170.0):
+        raise SystemExit("this mainboard qualification targets Mini-ITX and requires a 170 x 170 mm outline")
 
     synth = args.synth.resolve()
     if not synth.is_file():
@@ -214,6 +247,7 @@ def main() -> int:
     prompt_command.extend([
         "--export-board-width-mm", str(args.generated_placement_width_mm),
         "--export-board-height-mm", str(args.generated_placement_height_mm),
+        "--form-factor", "mini-itx",
     ])
     prompt_run = run_stage(
         prompt_command,
@@ -239,11 +273,9 @@ def main() -> int:
         raise SystemExit(f"generated placement sidecar is missing: {sidecar_path}")
     placement_sidecar = tomllib.loads(sidecar_path.read_text(encoding="utf-8"))
     try:
-        mounting_holes = mounting_holes_placed_near_distinct_corners(
+        mounting_holes = mounting_holes_match_mini_itx(
             json.loads(import_report_path.read_text(encoding="utf-8"))["parts"],
             placement_sidecar,
-            args.generated_placement_width_mm,
-            args.generated_placement_height_mm,
         )
     except (KeyError, TypeError, ValueError) as error:
         raise SystemExit(f"generated placement failed the mounting-hole check: {error}") from error
@@ -258,6 +290,7 @@ def main() -> int:
         "status": export.get("placement_status"),
         "component_count": export.get("placement_component_count"),
         "board_size_mm": export.get("placement_board_size_mm"),
+        "form_factor": "Mini-ITX",
         "runtime_seconds": export.get("placement_runtime_seconds"),
         "resource_metrics": export.get("placement_resource_metrics"),
         "sidecar": export.get("placement_sidecar"),
