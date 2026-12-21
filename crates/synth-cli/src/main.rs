@@ -1700,7 +1700,20 @@ fn main() -> ExitCode {
             // Place at the smallest size and route; a board that does not route
             // clean is exported again at the next size, and past the last size
             // without the anneal, so a board is never worse off for it.
-            let sizes = placement_sizes();
+            // A kept placement is taken verbatim, so no size or seed can change
+            // it: one export is the answer, not one per size and seed.
+            let keeps_placement = synth_layout::placement_sidecar_path(&input)
+                .and_then(|path| {
+                    synth_layout::sidecar::SidecarLayout::load_from_file(&path)
+                        .ok()
+                        .flatten()
+                })
+                .is_some_and(|sidecar| sidecar.keep_placement);
+            let sizes = if keeps_placement {
+                Vec::new()
+            } else {
+                placement_sizes()
+            };
             // One size and seed, run by `export_sizes_at_once`
             // as a process of its own: `tier,seed`, written to the folder the
             // parent names.
@@ -1764,7 +1777,7 @@ fn main() -> ExitCode {
             // one-after-another loop below ends on, in the time of its
             // slowest try. When no size routed clean, the loop below starts at
             // its last step, the placer without the anneal.
-            let at_once = if child.is_none() {
+            let at_once = if child.is_none() && !sizes.is_empty() {
                 export_sizes_at_once(
                     &out,
                     &stem,
