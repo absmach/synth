@@ -24,6 +24,11 @@ def main() -> int:
     parser.add_argument("board")
     parser.add_argument("--allow-via-in-pad", action="store_true")
     parser.add_argument("--filled-via-in-pad", action="store_true")
+    parser.add_argument(
+        "--open-only",
+        action="store_true",
+        help="add no tie via on a ground pad the route did not touch",
+    )
     parser.add_argument("--report")
     parser.add_argument(
         "--own-gap-mm",
@@ -36,7 +41,7 @@ def main() -> int:
     use_filled_via_in_pad(args.allow_via_in_pad and args.filled_via_in_pad)
 
     stitched, unresolved = stitch_floating_pour(args.board, args.allow_via_in_pad)
-    tied, tie_unresolved = tie_distant_ground_pads(args.board)
+    tied, tie_unresolved = ([], 0) if args.open_only else tie_distant_ground_pads(args.board)
     board = pcbnew.LoadBoard(args.board)
     tracks = all_tracks(board)
     segments = sum(1 for track in tracks if track.GetClass().endswith("TRACK"))

@@ -987,6 +987,88 @@ def lock_copper(board) -> None:
         track.SetLocked(True)
 
 
+def open_net_codes(board) -> set[int]:
+    """The nets with a connection still open, pours counted as filled.
+
+    A net is open when the copper and pour joined to one of its pads do not
+    reach all of its pads. `--open-only` leaves every other net's copper alone.
+    """
+    pcbnew.ZONE_FILLER(board).Fill(board.Zones())
+    connectivity = board.GetConnectivity()
+    connectivity.RecalculateRatsnest()
+    pads_of: dict[int, list] = {}
+    for pad in board.GetPads():
+        if pad.IsOnCopperLayer() and pad.GetNetCode() > 0:
+            pads_of.setdefault(pad.GetNetCode(), []).append(pad)
+    return {
+        code
+        for code, pads in pads_of.items()
+        if len(pads) > 1
+        and sum(1 for item in connectivity.GetConnectedItems(pads[0]) if item.GetClass() == "PAD")
+        < len(pads)
+    }
+
+
+def on_open_nets(board, names, open_codes):
+    """`names` cut to the pads on `open_codes`; all of them when that is None."""
+    if open_codes is None:
+        return names
+    return {
+        _pad_name(pad)
+        for pad in board.GetPads()
+        if pad.GetNetCode() in open_codes and _pad_name(pad) in names
+    }
+
+
+def preroute_fanout(board, ground_net_codes, no_via, open_codes=None) -> None:
+    """Lay the ways out for ground and boxed-in pads before the first route.
+
+    With `open_codes` (`--open-only`), only pads on those nets get any: the
+    rest of the board's copper is left as it is.
+    """
+    # A ground pin in a fine-pitch row gets its stub and via before the
+    # engine routes: the engine counts it connected through the pour and
+    # runs its neighbours' tracks round it, which leaves its sliver of
+    # pour cut off with no room for a via (the fault the reroute below
+    # then chases). Laying them first is what a layout engineer does.
+    if os.environ.get("SYNTH_GROUND_FANOUT_FIRST", "1") != "0":
+        fine = on_open_nets(board, set(fine_pitch_ground_pads(board, ground_net_codes)), open_codes)
+        if fine:
+            done = fan_out_poured_pads(board, set(fine), inward=True)
+            print(
+                f"ground vias laid first at {done} of {len(fine)} fine-pitch ground pin(s): "
+                + ", ".join(sorted(fine)),
+                flush=True,
+            )
+    # A pad with no room beside it for a via, such as an inner-row ball,
+    # has one way out: the small via its net class declares, in the pad.
+    # Laid after the first route it lands among tracks already there.
+    small = on_open_nets(board, small_via_pads(board, no_via), open_codes)
+    if small:
+        done = fan_out_poured_pads(board, small, boxed_only=True)
+        done += fan_out_open_pads(board, small, no_via, boxed_only=True)
+        print(f"vias laid first in {done} boxed-in pad(s)", flush=True)
+    # The second way to route a board (`SYNTH_GROUND_FANOUT_ALL=1`): every
+    # other surface ground pad gets its via first too, as a layout
+    # engineer gives each decoupling capacitor its own. It costs routing
+    # room, so it is not how a board is first tried.
+    if os.environ.get("SYNTH_GROUND_FANOUT_ALL", "0") == "1":
+        fine_set = set(fine_pitch_ground_pads(board, ground_net_codes))
+        rest = on_open_nets(
+            board,
+            {
+                _pad_name(pad)
+                for pad in board.GetPads()
+                if pad.GetNetCode() in ground_net_codes
+                and pad.GetAttribute() == pcbnew.PAD_ATTRIB_SMD
+                and _pad_name(pad) not in fine_set
+            },
+            open_codes,
+        )
+        done = fan_out_poured_pads(board, rest)
+        print(f"ground vias laid first at {done} of {len(rest)} other ground pad(s)", flush=True)
+
+
 def strip_copper(board) -> None:
     """Take every track and via off the board but the poured nets' vias.
 
@@ -1744,8 +1826,10 @@ def main() -> int:
         # objects from `GetTracks()` instead; this works with KiCad 9/10
         # and avoids the `SwigPyObject.thisown` failure.
         export_board = pcbnew.LoadBoard(args.input_board)
+        open_codes = None
         if args.open_only:
             lock_copper(export_board)
+            open_codes = open_net_codes(export_board)
         else:
             strip_copper(export_board)
         ground_net_codes = {zone.GetNetCode() for zone in export_board.Zones()}
@@ -1761,44 +1845,8 @@ def main() -> int:
         pins = parse_net_layers(args.net_layers)
         for name in drop_permissive_rule_areas(export_board):
             print(f"rule area {name!r} keeps nothing out: not sent to the router", flush=True)
-        # A ground pin in a fine-pitch row gets its stub and via before the
-        # engine routes: the engine counts it connected through the pour and
-        # runs its neighbours' tracks round it, which leaves its sliver of
-        # pour cut off with no room for a via (the fault the reroute below
-        # then chases). Laying them first is what a layout engineer does.
-        if os.environ.get("SYNTH_GROUND_FANOUT_FIRST", "1") != "0":
-            fine = fine_pitch_ground_pads(export_board, ground_net_codes)
-            if fine:
-                done = fan_out_poured_pads(export_board, set(fine), inward=True)
-                print(
-                    f"ground vias laid first at {done} of {len(fine)} fine-pitch ground pin(s): "
-                    + ", ".join(sorted(fine)),
-                    flush=True,
-                )
-        # A pad with no room beside it for a via, such as an inner-row ball,
-        # has one way out: the small via its net class declares, in the pad.
-        # Laid after the first route it lands among tracks already there.
         no_via = no_via_classes(args.input_board)
-        small = small_via_pads(export_board, no_via)
-        if small:
-            done = fan_out_poured_pads(export_board, small, boxed_only=True)
-            done += fan_out_open_pads(export_board, small, no_via, boxed_only=True)
-            print(f"vias laid first in {done} boxed-in pad(s)", flush=True)
-        # The second way to route a board (`SYNTH_GROUND_FANOUT_ALL=1`): every
-        # other surface ground pad gets its via first too, as a layout
-        # engineer gives each decoupling capacitor its own. It costs routing
-        # room, so it is not how a board is first tried.
-        if os.environ.get("SYNTH_GROUND_FANOUT_ALL", "0") == "1":
-            fine_set = set(fine_pitch_ground_pads(export_board, ground_net_codes))
-            rest = {
-                _pad_name(pad)
-                for pad in export_board.GetPads()
-                if pad.GetNetCode() in ground_net_codes
-                and pad.GetAttribute() == pcbnew.PAD_ATTRIB_SMD
-                and _pad_name(pad) not in fine_set
-            }
-            done = fan_out_poured_pads(export_board, rest)
-            print(f"ground vias laid first at {done} of {len(rest)} other ground pad(s)", flush=True)
+        preroute_fanout(export_board, ground_net_codes, no_via, open_codes)
         # An area that lets only some nets in is a keepout for every net in the
         # DSN. FastRoute routes it in two stages: the nets it lets in first,
         # with no keepout, then everything with the keepout, starting from
@@ -2014,6 +2062,8 @@ def main() -> int:
                 "--own-gap-mm",
                 str(board_rule_gap(args.input_board)),
             ]
+            if args.open_only:
+                postprocess.append("--open-only")
             if args.allow_via_in_pad:
                 postprocess.append("--allow-via-in-pad")
                 if args.filled_via_in_pad:
@@ -2050,7 +2100,7 @@ def main() -> int:
         # every other track left where it was. A whole new route moves
         # everything and trades one fault for another.
         for repair in range(REPAIRS):
-            faulty = set(best[1]) | set(boxed)
+            faulty = on_open_nets(export_board, set(best[1]) | set(boxed), open_codes)
             if not faulty or len(faulty) > REPAIR_MAX_PADS:
                 break
             repair_timeout_s = reroute_timeout(
@@ -2135,7 +2185,7 @@ def main() -> int:
                 break
             # One change at a time: each takes room from the router, and the
             # first is often enough.
-            added = (set(latest[1]) | set(boxed)) - fan_out
+            added = on_open_nets(export_board, set(latest[1]) | set(boxed), open_codes) - fan_out
             # Many pads cut off at once is the board, not the pads: the engine
             # fenced the ground in all over, and freeing those few fences in
             # others next time. Every surface ground pad gets its via, as a
@@ -2148,6 +2198,7 @@ def main() -> int:
                     if pad.GetNetCode() in ground_net_codes
                     and pad.GetAttribute() == pcbnew.PAD_ATTRIB_SMD
                 } - fan_out
+                added = on_open_nets(export_board, added, open_codes)
             if added:
                 fan_out |= added
                 fan_out_poured_pads(export_board, added)
