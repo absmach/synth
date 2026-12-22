@@ -46,7 +46,7 @@ KiCad's own stock 3D models (resistors, capacitors, ICs, headers, the FFC connec
 
 ## CM4 assembly illustration
 
-`images/cm4-installed.png` is rendered from the committed board with the Raspberry Pi Compute Module 4 STEP model overlaid for illustration. The model comes from Raspberry Pi's official design-files page, `https://pip.raspberrypi.com/categories/1204-design-files` (archive `RP-008170-DS-1-CM4-step.zip`, downloaded 2026-12-21). It is placed at `(15.5, 29.5, 1.5) mm`, with unit scale and zero rotation. In the committed KiCad board the two receptacle centers are `(43, 33)` and `(43, 67) mm`, both at 180°; the CM4 drawing/model has matching connector datums at `(27.5, 3.5)` and `(27.5, 37.5) mm`. The translation therefore aligns both connector centers and the 34 mm spacing, while the 1.5 mm height matches Raspberry Pi's specified DF40 mating height. The model is not part of the electrical design or PCB BOM. This verifies the CAD placement against the connector geometry, not a physical fit; the board does not have holes matching the module's mounting pattern.
+`images/cm4-installed.png` shows the Raspberry Pi Compute Module 4 in the intended assembled position over the carrier receptacles. The module STEP model comes from Raspberry Pi's official design-files page, `https://pip.raspberrypi.com/categories/1204-design-files` (archive `RP-008170-DS-1-CM4-step.zip`, downloaded 2026-12-21). The CM4 is a render-only overlay; it is not part of the electrical design or PCB BOM. The carrier PCB geometry is unchanged and has no holes matching the module's mounting pattern. The image is an illustrative assembly view and does not establish a measured physical fit.
 
 ## Tried and rejected
 
