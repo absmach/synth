@@ -969,6 +969,27 @@ pub struct Pad {
     pub solder_mask_margin_mm: f64,
 }
 
+impl Pad {
+    /// The pad's size along the footprint's own axes, in millimetres, with
+    /// the pad's angle applied: a 0.3 x 0.55 mm pad turned a quarter is
+    /// 0.55 x 0.3 mm. [`Self::size_mm`] is the size before that turn, as the
+    /// library states it. At an angle that is not a quarter turn this is the
+    /// square that fits in the pad at any angle, so that what is found
+    /// inside it is inside the pad.
+    #[must_use]
+    pub fn upright_size_mm(&self) -> (f64, f64) {
+        let turn = self.angle_deg.rem_euclid(180.0);
+        if self.round || turn < 1e-6 || turn > 180.0 - 1e-6 {
+            self.size_mm
+        } else if (turn - 90.0).abs() < 1e-6 {
+            (self.size_mm.1, self.size_mm.0)
+        } else {
+            let side = self.size_mm.0.min(self.size_mm.1);
+            (side, side)
+        }
+    }
+}
+
 /// A parsed footprint.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Footprint {
@@ -1575,6 +1596,25 @@ electrical_type = "passive""#
         assert_eq!(pad.size_mm, (0.8, 0.95));
         assert_eq!(pad.copper_layers, PadCopperLayers::Front);
         assert!(!pad.round, "a rounded rectangle is not a circle");
+    }
+
+    #[test]
+    fn a_turned_pad_reports_its_size_along_the_footprint_axes() {
+        let pad = |at: &str| {
+            parse_pad(&format!(
+                "(pad \"1\" smd roundrect\n    (at {at})\n    (size 0.3 0.55)\n    \
+                 (layers \"F.Cu\" \"F.Mask\" \"F.Paste\")\n)"
+            ))
+            .unwrap()
+        };
+        assert_eq!(pad("-0.385 -1").upright_size_mm(), (0.3, 0.55));
+        assert_eq!(pad("-0.385 -1 180").upright_size_mm(), (0.3, 0.55));
+        // USON-10_2.5x1.0mm_P0.5mm states its pads this way.
+        assert_eq!(pad("-0.385 -1 270").upright_size_mm(), (0.55, 0.3));
+        assert_eq!(pad("-0.385 -1 90").upright_size_mm(), (0.55, 0.3));
+        assert_eq!(pad("-0.385 -1 45").upright_size_mm(), (0.3, 0.3));
+        // The size the library states is kept as it is.
+        assert_eq!(pad("-0.385 -1 270").size_mm, (0.3, 0.55));
     }
 
     #[test]

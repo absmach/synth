@@ -608,18 +608,23 @@ pub fn build_pcb_with(
     }
 
     // The filled-via drill exception is limited to actual component pads.
-    // KiCad custom rules cannot test a via centre against a footprint pad, so
-    // export a named rule area for each declared under-pad escape pad. The
-    // paired `.kicad_dru` rule uses `enclosedByArea` to keep a via wholly in
-    // that pad instead of granting the exception across the whole courtyard.
+    // KiCad custom rules cannot test a via hole against a footprint pad, so
+    // export a named rule area for each declared under-pad escape pad: the
+    // pad grown by the ring of a filled via. The paired `.kicad_dru` rule
+    // uses `enclosedByArea`, which then keeps the via's hole in that pad
+    // instead of granting the exception across the whole courtyard.
+    let via_in_pad_profile = synth_drc::ManufacturerProfile::for_board(board);
     if board
         .required_processes
         .contains(&synth_ir::ProcessRequirement::ViaInPad)
-        && synth_drc::ManufacturerProfile::for_board(board)
-            .via_in_pad_land_nm()
-            .is_some()
+        && via_in_pad_profile.via_in_pad_land_nm().is_some()
     {
-        children.extend(via_in_pad_rule_areas(board, placement, project));
+        children.extend(via_in_pad_rule_areas(
+            board,
+            placement,
+            project,
+            via_in_pad_profile.via_in_pad_land_extra_nm / 2,
+        ));
     }
 
     // Declared copper fills (`pour "NET" { around … }`): one zone per layer
@@ -2511,7 +2516,18 @@ pub(crate) fn via_in_pad_rule_pads(board: &Board) -> Vec<ViaInPadRulePad> {
 
 /// Named areas let the custom rule limit the relaxed drill to the declared
 /// under-pad geometry instead of the footprint's entire courtyard.
-fn via_in_pad_rule_areas(board: &Board, placement: &Placement, project: &Uuid) -> Vec<Sexp> {
+///
+/// Each area is a pad grown by `ring_nm`, the ring of a filled via. A via
+/// with at least that ring is enclosed by the area exactly when its hole is
+/// inside the pad, which is the test the in-memory DRC makes. A pad of a
+/// fine-pitch connector is narrower than the smallest filled via's land, so
+/// an area the size of the pad would refuse every via in it.
+fn via_in_pad_rule_areas(
+    board: &Board,
+    placement: &Placement,
+    project: &Uuid,
+    ring_nm: i64,
+) -> Vec<Sexp> {
     let layers = copper_layers(board.layers);
     let placements: HashMap<ComponentId, &ComponentPlacement> = placement
         .components
@@ -2526,14 +2542,15 @@ fn via_in_pad_rule_areas(board: &Board, placement: &Placement, project: &Uuid) -
             let placed = placements.get(&entry.component_id)?;
             let origin = synth_place::footprint_origin(Some(part), placed);
             let (dx, dy) = synth_place::footprint_board_offset(entry.pad.center_mm, placed);
+            // The pad's own angle counts: a library pad may lie turned in
+            // its footprint.
+            let upright = entry.pad.upright_size_mm();
             let (w, h) = match placed.rotation {
-                Rotation::Zero | Rotation::OneEighty => entry.pad.size_mm,
-                Rotation::Ninety | Rotation::TwoSeventy => {
-                    (entry.pad.size_mm.1, entry.pad.size_mm.0)
-                }
+                Rotation::Zero | Rotation::OneEighty => upright,
+                Rotation::Ninety | Rotation::TwoSeventy => (upright.1, upright.0),
             };
-            let half_w = mm_to_nm(w) / 2;
-            let half_h = mm_to_nm(h) / 2;
+            let half_w = mm_to_nm(w) / 2 + ring_nm;
+            let half_h = mm_to_nm(h) / 2 + ring_nm;
             let center = Point::new(origin.x_nm + dx, origin.y_nm + dy);
             let polygon = [
                 Point::new(center.x_nm - half_w, center.y_nm - half_h),
