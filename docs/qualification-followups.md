@@ -613,3 +613,13 @@ router evidence; it does not establish that KRT cannot route the design.
   route batch. The enclosing MCP request exceeded its 150-second response
   deadline after writing an export candidate, so this is limited routing-tool
   evidence only, not an accepted route or a complete-board route result.
+- Extended the independent M8SBC graph audit with a machine-readable
+  motherboard-role matrix. A fresh run against the pinned KiCad source matched
+  all 190 connected pin groups, passed ERC with 0 errors and DRC with 0 errors,
+  and found U1 CPU socket, U11–U18 SRAM, J1/J2 ISA expansion sockets, U21 ROM,
+  J3 ATX input, and J13 keyboard interface. It reported
+  `storage_drive_interface` as missing, so the matrix correctly remains
+  `incomplete`. The ISA slots are not treated as proof of a disk connector.
+  The audit also retained its negative disconnected-slot and netlist-mismatch
+  checks. This makes the missing motherboard role testable instead of relying
+  on the fixture title or free-text prompt.

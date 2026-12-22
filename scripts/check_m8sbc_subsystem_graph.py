@@ -39,6 +39,15 @@ EXPECTED_LINKS = {
     ("U2", "J1"): 20,   # chipset to first ISA slot
     ("U2", "J2"): 20,   # chipset to second ISA slot
 }
+MEMORY_REFS = {f"U{i}" for i in range(11, 19)}
+BOARD_ROLE_REFS = {
+    "processor_socket": {"U1": "486Socket"},
+    "installed_memory": {ref: "HM628512" for ref in MEMORY_REFS},
+    "graphics_expansion_socket": {"J1": "Bus_ISA_16bit", "J2": "Bus_ISA_16bit"},
+    "firmware_rom": {"U21": "W29C020"},
+    "system_power_input": {"J3": "ATX-20"},
+    "keyboard_interface": {"J13": "KB"},
+}
 
 
 def verify_source_hashes() -> str:
@@ -92,6 +101,31 @@ def component_values(netlist: ET.Element) -> dict[str, str]:
         component.get("ref", ""): component.findtext("value", "")
         for component in netlist.findall("./components/comp")
     }
+
+
+def motherboard_role_coverage(netlist: ET.Element) -> dict:
+    """Report concrete motherboard roles and leave absent interfaces visible."""
+    values = component_values(netlist)
+    roles = {
+        role: {"status": "present", "references": sorted(
+            ref for ref, expected in requirements.items() if values.get(ref) == expected
+        )}
+        for role, requirements in BOARD_ROLE_REFS.items()
+    }
+    for role, requirements in BOARD_ROLE_REFS.items():
+        if len(roles[role]["references"]) != len(requirements):
+            roles[role]["status"] = "missing_or_mismatched"
+
+    storage_refs = sorted(
+        ref for ref, value in values.items()
+        if ref.startswith("J") and any(token in value.upper() for token in ("SATA", "M.2", "IDE", "ATA", "NVME", "SD_CARD", "MICROSD"))
+    )
+    roles["storage_drive_interface"] = {
+        "status": "present" if storage_refs else "missing",
+        "references": storage_refs,
+    }
+    missing = sorted(role for role, evidence in roles.items() if evidence["status"] != "present")
+    return {"status": "complete" if not missing else "incomplete", "roles": roles, "missing_roles": missing}
 
 
 def shared_net_counts(netlist: ET.Element) -> dict[tuple[str, str], int]:
@@ -211,6 +245,7 @@ def main() -> None:
         )
         netlist = ET.parse(output).getroot()
         check_graph(netlist)
+        role_coverage = motherboard_role_coverage(netlist)
         matched_groups = check_netlist_match(netlist, ir)
 
         erc_path = temp_root / "m8sbc.erc.json"
@@ -264,6 +299,7 @@ def main() -> None:
             "tool": {"name": "kicad-cli", "version": version},
             "components_checked": len(EXPECTED_COMPONENTS),
             "subsystem_links_checked": len(EXPECTED_LINKS),
+            "motherboard_role_coverage": role_coverage,
             "independent_netlist_comparison": {
                 "tool": "KiCad schematic netlist vs Synth imported PCB graph",
                 "connected_pin_groups_equal": matched_groups,

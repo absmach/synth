@@ -1388,6 +1388,7 @@ fn synth_pad(number: &str, center_mm: (f64, f64), size_mm: (f64, f64)) -> Pad {
         number: number.to_string(),
         center_mm,
         size_mm,
+        drill_mm: None,
         copper_layers: PadCopperLayers::Front,
         is_npth: false,
         is_plated_through: false,
