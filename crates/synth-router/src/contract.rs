@@ -696,19 +696,46 @@ impl RouteRequest {
         unmet
     }
 
-    /// Whether Tau can honour this escape. It takes vias in the pads of a
-    /// named part, and reaches a named layer from there only by a via the
-    /// span schedule grants to that layer.
-    pub(crate) fn tau_escapes(&self, escape: &EscapeRequest) -> bool {
-        let reached = |layer: &String| {
-            self.tau_span_vias.as_ref().is_some_and(|grant| {
-                grant
-                    .types
-                    .iter()
-                    .any(|t| t.span.from == *layer || t.span.to == *layer)
-            })
+    /// Whether Tau can honour this escape from the footprint's mounted side.
+    /// Every requested layer must be reachable through a connected sequence
+    /// of granted via spans, not merely appear as an endpoint somewhere.
+    pub(crate) fn tau_escapes(
+        &self,
+        escape: &EscapeRequest,
+        footprint_layer: Option<&str>,
+    ) -> bool {
+        if escape.method.as_deref() != Some("underpad") {
+            return false;
+        }
+        if escape.layers.is_empty() {
+            return true;
+        }
+        let (Some(start), Some(grant)) = (footprint_layer, self.tau_span_vias.as_ref()) else {
+            return false;
         };
-        escape.method.as_deref() == Some("underpad") && escape.layers.iter().all(reached)
+        if grant.through {
+            return true;
+        }
+
+        let mut reached = std::collections::BTreeSet::from([start]);
+        loop {
+            let old_len = reached.len();
+            for via in &grant.types {
+                if reached.contains(via.span.from.as_str()) {
+                    reached.insert(via.span.to.as_str());
+                }
+                if reached.contains(via.span.to.as_str()) {
+                    reached.insert(via.span.from.as_str());
+                }
+            }
+            if reached.len() == old_len {
+                break;
+            }
+        }
+        escape
+            .layers
+            .iter()
+            .all(|layer| reached.contains(layer.as_str()))
     }
 
     /// An explicit engine selection must still honour the package contract.
@@ -717,7 +744,32 @@ impl RouteRequest {
         if engine == RouterEngine::KiCadRoutingTools {
             return Ok(());
         }
-        let tau_can = |e: &EscapeRequest| engine == RouterEngine::Tau && self.tau_escapes(e);
+        // Layered under-pad escapes depend on the mounted side of the actual
+        // footprint. Read the board once; if it cannot be parsed or the named
+        // footprint is absent, fail closed and leave the request unsupported.
+        let needs_escape_side = engine == RouterEngine::Tau
+            && self
+                .escapes
+                .iter()
+                .any(|e| !self.escapes_off.contains(&e.refdes) && !e.layers.is_empty());
+        let tau_board = needs_escape_side
+            .then(|| std::fs::read_to_string(&self.board_path).ok())
+            .flatten()
+            .and_then(|text| crate::pcb_read::PcbBoard::parse(&text).ok());
+        let tau_can = |e: &EscapeRequest| {
+            if engine != RouterEngine::Tau {
+                return false;
+            }
+            let side = if e.layers.is_empty() {
+                None
+            } else {
+                tau_board
+                    .as_ref()
+                    .and_then(|board| board.footprints.iter().find(|f| f.reference == e.refdes))
+                    .map(|footprint| footprint.layer.as_str())
+            };
+            self.tau_escapes(e, side)
+        };
         if let Some(escape) = self.escapes.iter().find(|e| {
             (e.method.is_some() || !e.layers.is_empty())
                 && !self.escapes_off.contains(&e.refdes)
@@ -1452,6 +1504,53 @@ mod tests {
         let mut request = RouteRequest::new(&board, &dir, RouterEngine::KiCadRoutingTools);
         request.stem = "demo".to_string();
         (request, dir)
+    }
+
+    #[test]
+    fn tau_escape_check_uses_the_footprint_side_and_connected_spans() {
+        let dir = std::env::temp_dir().join(format!(
+            "synth-tau-escape-{}-{:?}",
+            std::process::id(),
+            std::thread::current().id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+        let board = dir.join("demo.kicad_pcb");
+        std::fs::write(
+            &board,
+            crate::pcb_read::SAMPLE_BOARD.replace("\"R1\"", "\"J1\""),
+        )
+        .expect("write board");
+        let mut request = RouteRequest::new(&board, &dir, RouterEngine::Tau);
+        request.escapes.push(EscapeRequest {
+            refdes: "J1".into(),
+            method: Some("underpad".into()),
+            layers: vec!["In1.Cu".into(), "In2.Cu".into()],
+        });
+        let diameter = 300_000;
+        let drill = 100_000;
+        request.tau_span_vias = Some(serde_json::from_value(serde_json::json!({
+            "through": false,
+            "types": [
+                {"kind":"micro", "span":{"from":"F.Cu", "to":"In1.Cu", "diameter":diameter, "drill":drill}},
+                {"kind":"micro", "span":{"from":"In2.Cu", "to":"B.Cu", "diameter":diameter, "drill":drill}}
+            ]
+        })).expect("schedule"));
+        assert!(request.check_package_escapes(RouterEngine::Tau).is_err());
+        assert!(
+            request
+                .check_package_escapes(RouterEngine::Fastroute)
+                .is_err()
+        );
+
+        request.tau_span_vias.as_mut().unwrap().types.push(
+            serde_json::from_value(serde_json::json!({
+                "kind":"micro", "span":{"from":"In1.Cu", "to":"In2.Cu", "diameter":diameter, "drill":drill}
+            }))
+            .expect("connecting span"),
+        );
+        assert!(request.check_package_escapes(RouterEngine::Tau).is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The ordinary path: both files land beside each other under the

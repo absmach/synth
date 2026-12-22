@@ -671,19 +671,8 @@ fn board(
     request: &RouteRequest,
     capability: &RouterCapability,
 ) -> Result<Candidate, RouterFailure> {
-    // Vias in the pads of a named part go into the plan. Any other escape
-    // request is beyond this command.
-    if let Some(escape) = request
-        .escapes
-        .iter()
-        .find(|e| !request.escapes_off.contains(&e.refdes) && !request.tau_escapes(e))
-    {
-        return Err(unsupported(&format!(
-            "Tau cannot honour the package escape request for {}",
-            escape.refdes
-        ))
-        .with_remediation("select a router that supports the requested package escape method"));
-    }
+    // Also guard direct adapter calls that bypass the top-level dispatcher.
+    request.check_package_escapes(ENGINE)?;
     let bin = binary(&request.tools).ok_or_else(|| {
         RouterFailure::for_stage(
             ENGINE,
@@ -1135,13 +1124,13 @@ mod tests {
             method: Some("underpad".into()),
             layers: vec!["In1.Cu".into()],
         };
-        assert!(!req.tau_escapes(&escape));
+        assert!(!req.tau_escapes(&escape, Some("F.Cu")));
         req.tau_span_vias = Some(
             serde_json::from_value(json!({"through":true,"types":[{"kind":"micro",
                 "span":{"from":"F.Cu","to":"In1.Cu","diameter":300_000,"drill":100_000}}]}))
             .unwrap(),
         );
-        assert!(req.tau_escapes(&escape));
+        assert!(req.tau_escapes(&escape, Some("F.Cu")));
         let nets = std::collections::BTreeSet::new();
         assert_eq!(
             plan(&req, &nets)["vias"],
@@ -1151,7 +1140,34 @@ mod tests {
             method: Some("channel".into()),
             ..escape
         };
-        assert!(!req.tau_escapes(&other));
+        assert!(!req.tau_escapes(&other, Some("F.Cu")));
+    }
+
+    #[test]
+    fn tau_layered_escape_requires_a_connected_span_path_from_the_pad_side() {
+        let mut req = request();
+        let escape = crate::contract::EscapeRequest {
+            refdes: "J1".into(),
+            method: Some("underpad".into()),
+            layers: vec!["In1.Cu".into(), "In2.Cu".into()],
+        };
+        req.tau_span_vias = Some(
+            serde_json::from_value(json!({"through":false,"types":[
+                {"kind":"micro","span":{"from":"F.Cu","to":"In1.Cu","diameter":300_000,"drill":100_000}},
+                {"kind":"micro","span":{"from":"In2.Cu","to":"B.Cu","diameter":300_000,"drill":100_000}}
+            ]}))
+            .unwrap(),
+        );
+        assert!(!req.tau_escapes(&escape, Some("F.Cu")));
+        assert!(!req.tau_escapes(&escape, Some("B.Cu")));
+
+        req.tau_span_vias.as_mut().unwrap().types.push(
+            serde_json::from_value(json!({"kind":"micro",
+                "span":{"from":"In1.Cu","to":"In2.Cu","diameter":300_000,"drill":100_000}}))
+            .unwrap(),
+        );
+        assert!(req.tau_escapes(&escape, Some("F.Cu")));
+        assert!(req.tau_escapes(&escape, Some("B.Cu")));
     }
 
     #[test]
