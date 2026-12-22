@@ -147,6 +147,16 @@ def structured_spec(ir: dict, name: str) -> dict:
         }
         if component.get("value"):
             item["value"] = component["value"]
+        escape = component.get("escape")
+        if escape:
+            escape_spec = {}
+            if escape.get("method"):
+                escape_spec["method"] = escape["method"]
+            if escape.get("layers"):
+                escape_spec["layers"] = escape["layers"]
+            if escape.get("off"):
+                escape_spec["off"] = True
+            item["escape"] = escape_spec
         spec_components.append(item)
 
     connections = []
@@ -218,6 +228,13 @@ def structured_spec(ir: dict, name: str) -> dict:
         result["stackup"] = stackup
     if netclasses:
         result["netclasses"] = netclasses
+    required_processes = ir.get("required_processes", [])
+    if required_processes:
+        if not isinstance(required_processes, list) or not all(
+            isinstance(process, str) and process for process in required_processes
+        ):
+            raise ValueError("IR required_processes must be a list of non-empty process names")
+        result["requires"] = required_processes
     return result
 
 
@@ -377,6 +394,13 @@ def main() -> int:
     parser.add_argument("--prompt", type=Path, required=True, help="paired human-readable prompt")
     parser.add_argument("--out", type=Path, required=True, help="evidence output directory")
     parser.add_argument("--name", default="complex_prompt_qualification")
+    parser.add_argument(
+        "--jobs",
+        type=int,
+        choices=range(1, 5),
+        default=1,
+        help="bounded Synth/MCP worker count (default: 1)",
+    )
     parser.add_argument("--registry", type=Path, help="Tier-1 registry; defaults to this checkout")
     parser.add_argument(
         "--user-registry",
@@ -385,7 +409,15 @@ def main() -> int:
     )
     parser.add_argument(
         "--export-router",
-        choices=("fastroute", "freerouting", "oxitrace", "kicad-routing-tools", "tau"),
+        choices=(
+            "fastroute",
+            "freerouting",
+            "oxitrace",
+            "kicad-routing-tools",
+            "tau",
+            "trouting",
+            "pcb-router",
+        ),
         help="also call synth_export and capture a bounded physical draft; never relaxes release gates",
     )
     parser.add_argument(
@@ -398,6 +430,11 @@ def main() -> int:
         "--krt-ordering",
         choices=("mps", "inside_out", "original", "bus"),
         help="KicadRoutingTools net ordering; forwarded through synth_export",
+    )
+    parser.add_argument(
+        "--krt-grid-step-mm",
+        type=float,
+        help="KRT maze grid in millimetres (0.025 to 1.0); does not change fab floors",
     )
     parser.add_argument(
         "--krt-net",
@@ -469,7 +506,7 @@ def main() -> int:
     if args.user_registry is not None:
         registry_args.extend(["--user-registry", str(args.user_registry.resolve())])
     ir_run = subprocess.run(
-        [str(args.synth), "dump-ir", str(design), *registry_args, "--jobs", "2", "--quiet"],
+        [str(args.synth), "dump-ir", str(design), *registry_args, "--jobs", str(args.jobs), "--quiet"],
         capture_output=True,
         text=True,
         timeout=120,
@@ -481,9 +518,9 @@ def main() -> int:
     spec = structured_spec(ir, args.name)
 
     env = dict(os.environ)
-    env["RAYON_NUM_THREADS"] = "2"
+    env["RAYON_NUM_THREADS"] = str(args.jobs)
     process = subprocess.Popen(
-        [str(args.synth), "mcp", "--stdio", "--quiet", "--jobs", "2"],
+        [str(args.synth), "mcp", "--stdio", "--quiet", "--jobs", str(args.jobs)],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -594,6 +631,12 @@ def main() -> int:
                 if args.export_router != "kicad-routing-tools":
                     raise SystemExit("--krt-ordering requires --export-router kicad-routing-tools")
                 export_arguments["krt_ordering"] = args.krt_ordering
+            if args.krt_grid_step_mm is not None:
+                if args.export_router != "kicad-routing-tools":
+                    raise SystemExit("--krt-grid-step-mm requires --export-router kicad-routing-tools")
+                if not 0.025 <= args.krt_grid_step_mm <= 1.0:
+                    raise SystemExit("--krt-grid-step-mm must be between 0.025 and 1.0")
+                export_arguments["krt_grid_step_mm"] = args.krt_grid_step_mm
             if args.krt_net:
                 if args.export_router != "kicad-routing-tools":
                     raise SystemExit("--krt-net requires --export-router kicad-routing-tools")
@@ -897,6 +940,7 @@ def main() -> int:
             "router": args.export_router,
             "router_timeout_secs": args.export_timeout_secs,
             "krt_ordering": args.krt_ordering,
+            "krt_grid_step_mm": args.krt_grid_step_mm,
             "krt_nets": args.krt_net,
             "response_timeout_secs": args.export_response_timeout_secs,
             "placement_sidecar": (

@@ -289,6 +289,9 @@ pub fn build_command(
     if let Some(cost) = options.via_cost {
         args.extend(["--via-cost".to_string(), cost.to_string()]);
     }
+    if let Some(step) = options.grid_step_mm {
+        args.extend(["--grid-step".to_string(), format!("{step:.4}")]);
+    }
     for pattern in &options.net_patterns {
         args.extend(["--net-pattern".to_string(), pattern.clone()]);
     }
@@ -1003,6 +1006,7 @@ mod tests {
                 ordering: None,
                 net_patterns: Vec::new(),
                 via_cost: None,
+                grid_step_mm: None,
                 fast: false,
             },
             ..request()
@@ -1024,6 +1028,14 @@ mod tests {
         request.kicad_routing_tools.ordering = Some("inside_out".to_string());
         let joined = argv(&request);
         assert!(joined.contains("--ordering inside_out"), "{joined}");
+    }
+
+    #[test]
+    fn a_chosen_grid_step_reaches_the_engine() {
+        let mut request = request();
+        request.kicad_routing_tools.grid_step_mm = Some(0.05);
+        let joined = argv(&request);
+        assert!(joined.contains("--grid-step 0.0500"), "{joined}");
     }
 
     #[test]

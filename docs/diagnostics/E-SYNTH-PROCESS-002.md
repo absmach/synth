@@ -33,8 +33,9 @@ board "b" {
 
 ## Suggested fix
 
-Name a tier that offers the process — `manufacturer "jlc-filled-via"` for
-via-in-pad — and expect to pay for it. Otherwise redesign so the requirement
+Name a tier that offers the process — `manufacturer "jlc-filled-via"`,
+`"jlc-advanced"`, or `"jlc-hdi"` for via-in-pad — and expect to pay for it.
+Otherwise redesign so the requirement
 goes away: a coarser package, more layers, or a larger escape.
 
 Do not reach for `--krt-allow-via-in-pad`. That override exists for an

@@ -365,6 +365,25 @@ class UnderPadTest(unittest.TestCase):
         self.assertIn('"escaped": 40', self.done.stdout)
         self.assertIn('"failed": 0', self.done.stdout)
 
+    def test_double_sided_pads_use_their_own_nearest_inner_layers(self):
+        board, _ = under_pad_board()
+        pad_layer = 0
+
+        def alternate_pad_face(match):
+            nonlocal pad_layer
+            pad_layer += 1
+            face = "B.Cu" if pad_layer % 2 == 0 else "F.Cu"
+            return f'(layers "{face}" "F.Paste" "F.Mask")'
+
+        board = re.sub(r'\(layers "F\.Cu" "F\.Paste" "F\.Mask"\)',
+                       alternate_pad_face, board)
+        done, out = run(board, *UNDER_PAD, layers=("In1.Cu", "In6.Cu"))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        got = blind_vias(out)
+        self.assertEqual(len(got), 40)
+        self.assertEqual(sum(v["layers"] == ("F.Cu", "In1.Cu") for v in got), 20)
+        self.assertEqual(sum(v["layers"] == ("B.Cu", "In6.Cu") for v in got), 20)
+
 
 def zone(net: str, layer: str) -> str:
     return (f'\t(zone\n\t\t(net "{net}")\n\t\t(layer "{layer}")\n\t\t(uuid "z-{net}")\n'

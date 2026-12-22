@@ -12,7 +12,7 @@ from run_mcp_prompt_qualification import compare_kicad_netlist_to_ir, structured
 def fixture_ir() -> dict:
     return {
         "components": [
-            {"refdes": "U1", "kind": "ic", "part": {"id": "test_ic", "pins": [
+            {"refdes": "U1", "kind": "ic", "escape": {"method": "underpad", "layers": ["In1.Cu"], "off": False}, "part": {"id": "test_ic", "pins": [
                 {"number": "1", "name": "p1"}, {"number": "2", "name": "p2"}
             ]}},
             {"refdes": "J1", "kind": "connector", "part": {"id": "test_connector", "pins": [
@@ -88,6 +88,7 @@ class StructuredSpecRoutingConstraintTests(unittest.TestCase):
                 "name": "Default", "trace_width": 100000, "clearance": 100000,
                 "via_diameter": 250000, "via_drill": 100000,
             }],
+            "required_processes": ["via_in_pad"],
         })
 
         spec = structured_spec(ir, "probe")
@@ -100,6 +101,10 @@ class StructuredSpecRoutingConstraintTests(unittest.TestCase):
         self.assertEqual(spec["netclasses"][0], {
             "name": "Default", "trace_width_mm": 0.1, "clearance_mm": 0.1,
             "via_diameter_mm": 0.25, "via_drill_mm": 0.1,
+        })
+        self.assertEqual(spec["requires"], ["via_in_pad"])
+        self.assertEqual(spec["components"][0]["escape"], {
+            "method": "underpad", "layers": ["In1.Cu"]
         })
 
 
