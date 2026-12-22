@@ -400,6 +400,12 @@ def main() -> int:
         help="KicadRoutingTools net ordering; forwarded through synth_export",
     )
     parser.add_argument(
+        "--krt-net",
+        action="append",
+        default=[],
+        help="route one KRT net-name pattern; repeat for a bounded net batch",
+    )
+    parser.add_argument(
         "--place-route-iterate",
         action="store_true",
         help="let synth_export route bounded placement candidates before choosing one",
@@ -588,6 +594,10 @@ def main() -> int:
                 if args.export_router != "kicad-routing-tools":
                     raise SystemExit("--krt-ordering requires --export-router kicad-routing-tools")
                 export_arguments["krt_ordering"] = args.krt_ordering
+            if args.krt_net:
+                if args.export_router != "kicad-routing-tools":
+                    raise SystemExit("--krt-net requires --export-router kicad-routing-tools")
+                export_arguments["krt_nets"] = args.krt_net
             if args.place_route_iterate:
                 export_arguments["place_route_iterate"] = True
                 if args.place_route_budget_secs:
@@ -887,6 +897,7 @@ def main() -> int:
             "router": args.export_router,
             "router_timeout_secs": args.export_timeout_secs,
             "krt_ordering": args.krt_ordering,
+            "krt_nets": args.krt_net,
             "response_timeout_secs": args.export_response_timeout_secs,
             "placement_sidecar": (
                 {"path": str(args.export_layout.resolve()), "sha256": sha256_file(args.export_layout)}

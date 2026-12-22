@@ -289,6 +289,9 @@ pub fn build_command(
     if let Some(cost) = options.via_cost {
         args.extend(["--via-cost".to_string(), cost.to_string()]);
     }
+    for pattern in &options.net_patterns {
+        args.extend(["--net-pattern".to_string(), pattern.clone()]);
+    }
     // A pinned net is routed on its own layers before the general pass, so
     // the general router meets it as finished copper rather than free to
     // move it onto a layer the design ruled out.
@@ -998,6 +1001,7 @@ mod tests {
                 same_net_pad_clearance_mm: 0.25,
                 strict_sizes: true,
                 ordering: None,
+                net_patterns: Vec::new(),
                 via_cost: None,
                 fast: false,
             },
@@ -1020,6 +1024,15 @@ mod tests {
         request.kicad_routing_tools.ordering = Some("inside_out".to_string());
         let joined = argv(&request);
         assert!(joined.contains("--ordering inside_out"), "{joined}");
+    }
+
+    #[test]
+    fn selected_net_patterns_reach_the_engine() {
+        let mut request = request();
+        request.kicad_routing_tools.net_patterns = vec!["/CPU/*".to_string(), "+5V".to_string()];
+        let joined = argv(&request);
+        assert!(joined.contains("--net-pattern /CPU/*"), "{joined}");
+        assert!(joined.contains("--net-pattern +5V"), "{joined}");
     }
 
     /// A baseline on disk, because the escape engine reads the board the

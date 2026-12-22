@@ -783,6 +783,10 @@ def main() -> int:
     parser.add_argument(
         "--ordering", choices=("mps", "inside_out", "original", "bus"), default="mps"
     )
+    parser.add_argument(
+        "--net-pattern", action="append", default=[],
+        help="KRT net-name pattern to route; repeat to route a bounded batch",
+    )
     parser.add_argument("--stats", type=Path, help="JSON route summary output")
     parser.add_argument(
         "--wall-clock-budget-seconds",
@@ -866,6 +870,11 @@ def main() -> int:
         "board, so a real BGA keeps its keep-out",
     )
     args = parser.parse_args()
+    if any(
+        not pattern or len(pattern) > 128 or any(ord(char) < 32 for char in pattern)
+        for pattern in args.net_pattern
+    ):
+        parser.error("each --net-pattern must contain 1–128 printable characters")
     postprocess_reserve_seconds = max(
         POSTPROCESS_RESERVE_MIN_SECONDS,
         (max(0, args.wall_clock_budget_seconds) * POSTPROCESS_RESERVE_PERCENT + 99)
@@ -935,7 +944,7 @@ def main() -> int:
         str(board_to_route),
         str(args.output_board),
         "--nets",
-        "*",
+        *(args.net_pattern or ["*"]),
         # Hands off the pinned nets: KRT reads a '!'-negated name as neither
         # routed nor a rip candidate, so the general pass cannot rip one and
         # re-route it on a layer its class rules out. One the pinned pass
