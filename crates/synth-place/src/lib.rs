@@ -6352,13 +6352,20 @@ fn place_with_outline_impl<S: ::std::hash::BuildHasher>(
                 .is_some_and(|(_, _, (w, h))| w * h >= LARGE_PASSIVE_AREA_MM2)
     };
     let has_hard_edge_connector = |id: ComponentId| -> bool {
-        ordered_by_size
-            && board.component(id).is_some_and(|c| {
-                matches!(c.kind.as_str(), "connector" | "jack")
-                    && c.placement_hint.as_ref().is_some_and(|h| {
-                        h.priority == synth_ir::PlacementPriority::Hard && h.edge.is_some()
-                    })
-            })
+        board.component(id).is_some_and(|c| {
+            matches!(c.kind.as_str(), "connector" | "jack")
+                && c.placement_hint.as_ref().is_some_and(|h| {
+                    h.priority == synth_ir::PlacementPriority::Hard && h.edge.is_some()
+                })
+        })
+    };
+    let has_external_target = |id: ComponentId| -> bool {
+        board.component(id).is_some_and(|component| {
+            component
+                .placement_hint
+                .as_ref()
+                .is_some_and(|hint| hint.target_origin_mm.is_some())
+        })
     };
     all_components.sort_by(|a, b| {
         // Functional macros must claim their connected escape corridors
@@ -6372,6 +6379,16 @@ fn place_with_outline_impl<S: ::std::hash::BuildHasher>(
         let eb = has_hard_edge_connector(*b);
         if ea != eb {
             return eb.cmp(&ea);
+        }
+        // A coordinate supplied by the agent is a placement objective, not a
+        // pin. Place those anchors before free neighbours so the greedy
+        // legalization search can preserve the requested corridor and move
+        // surrounding parts around it. This is particularly important when
+        // repairing a dense connector edge from visual-review feedback.
+        let ta = has_external_target(*a);
+        let tb = has_external_target(*b);
+        if ta != tb {
+            return tb.cmp(&ta);
         }
         // The big bodies go before every other part, edge connectors aside:
         // they are the ones that need a clear square, and the small parts can
@@ -15469,6 +15486,63 @@ board "features_only" {
             overlaps(&board, &guided),
             0,
             "soft target must retain collision legalization"
+        );
+    }
+
+    #[test]
+    fn a_soft_targeted_part_claims_its_corridor_before_free_parts() {
+        let board = load_board("../../examples/sensor_logger/sensor_logger.synth");
+        let initial = place(&board).expect("initial placement");
+        let find = |placement: &Placement, refdes: &str| {
+            let component = board
+                .components
+                .iter()
+                .find(|part| part.refdes == refdes)
+                .expect("component exists");
+            placement
+                .components
+                .iter()
+                .find(|placed| placed.id == component.id)
+                .expect("component is placed")
+                .to_owned()
+        };
+        let diode = board
+            .components
+            .iter()
+            .find(|part| part.refdes == "D1")
+            .expect("D1");
+        let ic_initial = find(&initial, "U1");
+        let target = footprint_origin(diode.part.as_ref(), &ic_initial);
+        let initial_ic = ic_initial.center;
+        let hints = [ExternalHint {
+            component: Some("D1".into()),
+            target_x_mm: Some(nm_to_mm(target.x_nm)),
+            target_y_mm: Some(nm_to_mm(target.y_nm)),
+            ..ExternalHint::default()
+        }];
+
+        let (guided, _) = place_with_hints(&board, &hints).expect("guided placement");
+        let diode_placed = find(&guided, "D1");
+        let diode_origin = footprint_origin(diode.part.as_ref(), &diode_placed);
+        let guided_ic = find(&guided, "U1");
+
+        let distance = |a: Point, b: Point| (a.x_nm - b.x_nm).abs() + (a.y_nm - b.y_nm).abs();
+        assert!(
+            distance(diode_origin, target)
+                < distance(
+                    footprint_origin(diode.part.as_ref(), &find(&initial, "D1")),
+                    target,
+                ),
+            "the targeted part should retain its requested corridor"
+        );
+        assert_ne!(
+            guided_ic.center, initial_ic,
+            "the untargeted IC should move around the agent's target"
+        );
+        assert_eq!(
+            overlaps(&board, &guided),
+            0,
+            "legalization must remain intact"
         );
     }
 
