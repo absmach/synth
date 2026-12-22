@@ -95,7 +95,17 @@ fn export(label: &str, part_dir: &str, part_id: &str, footprints: bool, extra: &
     if footprints {
         command.env("KICAD_FOOTPRINT_DIR", fixture_root().join("footprints"));
     } else {
-        command.env("KICAD_FOOTPRINT_DIR", dir.join("no-footprints-here"));
+        // A library that is installed but lacks the footprint. Without one
+        // the outcome would depend on whether this machine has KiCad's.
+        let library = dir.join("other-footprints");
+        let other = library.join("Rel.pretty");
+        std::fs::create_dir_all(&other).expect("library dir");
+        std::fs::copy(
+            fixture_root().join("footprints/Rel.pretty/R-0603.kicad_mod"),
+            other.join("R-0402.kicad_mod"),
+        )
+        .expect("copy footprint");
+        command.env("KICAD_FOOTPRINT_DIR", library);
     }
 
     let output = command.output().expect("run synth export-kicad");
