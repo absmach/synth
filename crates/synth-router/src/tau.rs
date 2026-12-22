@@ -480,10 +480,294 @@ fn search(
     Ok((run, pitch, rounds))
 }
 
+/// The longest main search `tau autoroute` gets. Its repairs and KiCad's
+/// checks come on top, within the shared budget.
+const SEARCH_SECS: u64 = 300;
+
+/// The measured USB pair, and a board with no through vias, exist only in
+/// `tau route-project`.
+fn needs_project(request: &RouteRequest) -> bool {
+    request.tau_span_vias.as_ref().is_some_and(|v| !v.through)
+        || request
+            .routing_rules
+            .as_ref()
+            .is_some_and(|rules| !rules.planar_usb.is_empty())
+}
+
+/// The decisions the request carries, as the plan `tau autoroute` takes.
+/// Tau refuses a name the board lacks, so advice from an earlier revision
+/// of the design is dropped here.
+#[allow(clippy::cast_precision_loss)]
+fn plan(request: &RouteRequest, nets: &std::collections::BTreeSet<&str>) -> Value {
+    let first: Vec<&String> = request
+        .routing_order
+        .iter()
+        .filter(|net| nets.contains(net.as_str()))
+        .collect();
+    let layers: BTreeMap<&String, &Vec<String>> = request
+        .net_layers
+        .iter()
+        .filter(|pin| nets.contains(pin.net.as_str()))
+        .map(|pin| (&pin.net, &pin.layers))
+        .collect();
+    // Synth rejects a via in any pad unless the design approves it, so Tau
+    // must not use even the large pad under a chip.
+    let under: Vec<&String> = request
+        .escapes
+        .iter()
+        .filter(|e| !request.escapes_off.contains(&e.refdes))
+        .map(|e| &e.refdes)
+        .collect();
+    // The vias the fabricator makes between some layers only.
+    let vias: Vec<Value> = request
+        .tau_span_vias
+        .iter()
+        .flat_map(|grant| &grant.types)
+        .map(|t| {
+            json!({
+                "from": t.span.from,
+                "to": t.span.to,
+                "size": t.span.diameter as f64 / 1e6,
+                "drill": t.span.drill as f64 / 1e6,
+                "micro": t.kind == crate::contract::TauDrillKind::Micro,
+            })
+        })
+        .collect();
+    json!({
+        "first": first,
+        "layers": layers,
+        "no_via_in_pad": !request.policy.allow_via_in_pad,
+        "via_in_pad": under,
+        "vias": vias
+    })
+}
+
+/// Which nets stay open and what is in their way, for whoever decides the
+/// next attempt.
+fn stuck(report: &Value) -> String {
+    let mut lines = Vec::new();
+    for net in report["stuck"].as_array().into_iter().flatten().take(8) {
+        let name = net["net"].as_str().unwrap_or("?");
+        let blockers: Vec<String> = net["blockers"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .take(3)
+            .map(|b| {
+                format!(
+                    "{} on {} at ({}, {}) mm",
+                    b["net"].as_str().unwrap_or("?"),
+                    b["layer"].as_str().unwrap_or("?"),
+                    b["at"][0],
+                    b["at"][1]
+                )
+            })
+            .collect();
+        lines.push(if net["walled"] == true {
+            format!("{name} is shut in by fixed copper, a keepout or the board edge")
+        } else if blockers.is_empty() {
+            format!("{name} found no way")
+        } else {
+            format!("{name} is blocked by {}", blockers.join(", "))
+        });
+    }
+    lines.join("; ")
+}
+
+fn check_board(run: &crate::process::Invocation) -> Result<Value, RouterFailure> {
+    let fail = |reason, message: String| {
+        RouterFailure::for_stage(ENGINE, RouterStage::Route, reason, message)
+            .with_exit_code(run.exit_code)
+    };
+    if run.timed_out {
+        return Err(fail(
+            Reason::Timeout,
+            "Tau exceeded its wall-clock budget".into(),
+        ));
+    }
+    if run.cancelled {
+        return Err(fail(Reason::Cancelled, "Tau was cancelled".into()));
+    }
+    let parsed = serde_json::from_str::<Value>(run.stdout.trim());
+    match (run.exit_code, parsed) {
+        (Some(0), Ok(report))
+            if !run.output_truncated && report["status"] == "clean" && report["opens"] == 0 =>
+        {
+            Ok(report)
+        }
+        (Some(3), Ok(report)) => {
+            let why = stuck(&report);
+            let mut failure = fail(
+                Reason::Rejected,
+                format!(
+                    "Tau left {} open connections and new rule errors {}{}{}",
+                    report["opens"],
+                    report["new_errors"],
+                    if why.is_empty() { "" } else { ": " },
+                    why
+                ),
+            );
+            if !why.is_empty() {
+                failure = failure.with_remediation(
+                    "give the blocked nets room: route them first, keep the blocking nets to \
+                     another layer, or move the parts apart",
+                );
+            }
+            Err(failure)
+        }
+        (Some(0), _) => Err(fail(
+            Reason::MalformedOutput,
+            "Tau did not confirm a clean board".into(),
+        )),
+        (code, _) => Err(fail(
+            if matches!(code, Some(2 | 5)) {
+                Reason::Unsupported
+            } else {
+                Reason::Crashed
+            },
+            format!(
+                "Tau failed: {}",
+                crate::freerouting::first_line(&run.combined_output())
+                    .chars()
+                    .take(500)
+                    .collect::<String>()
+            ),
+        )),
+    }
+}
+
+fn spawn(
+    request: &RouteRequest,
+    bin: &Path,
+    args: &[String],
+) -> Result<crate::process::Invocation, RouterFailure> {
+    crate::process::run_in_process_group(
+        bin,
+        args,
+        request.limits.wall_clock,
+        request
+            .limits
+            .max_output_bytes
+            .min(usize::try_from(request.limits.max_report_bytes).unwrap_or(usize::MAX)),
+    )
+    .map_err(|e| {
+        RouterFailure::for_stage(
+            ENGINE,
+            RouterStage::Route,
+            if e.not_found {
+                Reason::NotInstalled
+            } else {
+                Reason::SpawnFailed
+            },
+            e.detail,
+        )
+    })
+}
+
+/// Route the exported board as it stands. Tau reads the widths, clearances
+/// and custom rules from the KiCad project beside it, and KiCad judges the
+/// result inside Tau before Synth judges it again.
+fn board(
+    request: &RouteRequest,
+    capability: &RouterCapability,
+) -> Result<Candidate, RouterFailure> {
+    // Also guard direct adapter calls that bypass the top-level dispatcher.
+    request.check_package_escapes(ENGINE)?;
+    let bin = binary(&request.tools).ok_or_else(|| {
+        RouterFailure::for_stage(
+            ENGINE,
+            RouterStage::Capability,
+            Reason::NotInstalled,
+            "Tau binary disappeared",
+        )
+    })?;
+    let work = request.work_dir();
+    if work.try_exists().map_err(io)? {
+        fs::remove_dir_all(&work).map_err(io)?;
+    }
+    fs::create_dir_all(&work).map_err(io)?;
+    for path in [request.candidate_path(), request.router_report_path()] {
+        if path.try_exists().map_err(io)? {
+            fs::remove_file(path).map_err(io)?;
+        }
+    }
+    let baseline = request.baseline_path();
+    let source = fs::read_to_string(&baseline).map_err(io)?;
+    let parsed = crate::pcb_read::PcbBoard::parse(&source)
+        .map_err(|e| unsupported(&format!("cannot read Tau baseline: {e}")))?;
+    let nets = parsed.nets.values().map(String::as_str).collect();
+    let decisions = plan(request, &nets);
+    let plan_path = work.join("plan.json");
+    crate::write_artifact(&plan_path, &decisions).map_err(io)?;
+    let routed = work.join(baseline.file_name().expect("baseline filename"));
+    let search = (request.limits.wall_clock.as_secs() / 3).clamp(1, SEARCH_SECS);
+    let args = vec![
+        "autoroute".to_string(),
+        baseline.display().to_string(),
+        "--output".into(),
+        routed.display().to_string(),
+        "--plan".into(),
+        plan_path.display().to_string(),
+        "--timeout-s".into(),
+        search.to_string(),
+    ];
+    let start = std::time::Instant::now();
+    let run = spawn(request, &bin, &args)?;
+    let duration_ms = start.elapsed().as_millis() as u64;
+    fs::write(request.session_log_path(), run.combined_output()).map_err(io)?;
+    // Keep what Tau said about an unfinished board: it names the nets in the way.
+    if let Ok(report) = serde_json::from_str::<Value>(run.stdout.trim()) {
+        crate::write_artifact(&request.router_report_path(), &report).map_err(io)?;
+    }
+    let report = check_board(&run)?;
+    if !routed.is_file() {
+        return Err(RouterFailure::for_stage(
+            ENGINE,
+            RouterStage::Import,
+            Reason::NoOutput,
+            format!("Tau did not write {}", routed.display()),
+        ));
+    }
+    fs::copy(&routed, request.candidate_path()).map_err(io)?;
+    Ok(Candidate {
+        candidate_path: request.candidate_path(),
+        artifacts: RouteArtifacts {
+            baseline,
+            candidate: Some(request.candidate_path()),
+            delivered: Some(request.board_path.clone()),
+            session_log: Some(request.session_log_path()),
+            router_report: Some(request.router_report_path()),
+            ..RouteArtifacts::default()
+        }
+        .resolved(),
+        provenance: RouterProvenance {
+            engine: ENGINE.as_str().into(),
+            engine_version: capability.version.clone(),
+            runtime_version: capability.runtime_version.clone(),
+            profile: request.profile_name.clone(),
+            command: run.command,
+            settings: BTreeMap::from([
+                ("command".into(), "autoroute".into()),
+                ("pitch_mm".into(), report["pitch_mm"].to_string()),
+                ("search_seconds".into(), search.to_string()),
+                ("plan".into(), decisions.to_string()),
+            ]),
+            input_hash: request.input_hash.clone(),
+            output_hash: String::new(),
+            source_revision: request.source_revision.clone(),
+            duration_ms,
+        },
+        statistics: RouteStatistics::default(),
+    })
+}
+
 pub(crate) fn route(
     request: &RouteRequest,
     capability: &RouterCapability,
 ) -> Result<Candidate, RouterFailure> {
+    if !needs_project(request) {
+        return board(request, capability);
+    }
     let (policy, repour) = project_policy(request)?;
     let bin = binary(&request.tools).ok_or_else(|| {
         RouterFailure::for_stage(
@@ -781,6 +1065,139 @@ mod tests {
         assert_eq!(check_result(&run).unwrap_err().reason, Reason::Rejected);
         run.timed_out = true;
         assert_eq!(check_result(&run).unwrap_err().reason, Reason::Timeout);
+    }
+
+    fn finished(code: i32, stdout: &Value) -> Invocation {
+        Invocation {
+            command: vec![],
+            stdout: stdout.to_string(),
+            stderr: String::new(),
+            exit_code: Some(code),
+            timed_out: false,
+            cancelled: false,
+            output_truncated: false,
+            cwd: PathBuf::new(),
+        }
+    }
+
+    #[test]
+    fn tau_routes_the_exported_board_unless_only_the_project_route_measures_it() {
+        let mut req = request();
+        assert!(!needs_project(&req));
+        req.tau_span_vias = Some(crate::contract::TauSpanVias {
+            through: true,
+            types: vec![],
+        });
+        assert!(!needs_project(&req));
+        req.tau_span_vias.as_mut().unwrap().through = false;
+        assert!(needs_project(&req));
+    }
+
+    #[test]
+    fn tau_plan_carries_the_order_and_layer_pins_of_nets_on_the_board() {
+        let mut req = request();
+        req.routing_order = vec!["VBUS".into(), "GONE".into()];
+        req.net_layers = vec![
+            crate::NetLayers {
+                net: "REF".into(),
+                layers: vec!["B.Cu".into()],
+            },
+            crate::NetLayers {
+                net: "GONE".into(),
+                layers: vec!["F.Cu".into()],
+            },
+        ];
+        let nets = ["REF", "VBUS"].into_iter().collect();
+        assert_eq!(
+            plan(&req, &nets),
+            json!({"first":["VBUS"],"layers":{"REF":["B.Cu"]},"no_via_in_pad":true,"via_in_pad":[],"vias":[]})
+        );
+        req.policy.allow_via_in_pad = true;
+        assert_eq!(plan(&req, &nets)["no_via_in_pad"], false);
+    }
+
+    #[test]
+    fn tau_plan_carries_span_vias_and_they_reach_a_layered_escape() {
+        let mut req = request();
+        let escape = crate::contract::EscapeRequest {
+            refdes: "J1".into(),
+            method: Some("underpad".into()),
+            layers: vec!["In1.Cu".into()],
+        };
+        assert!(!req.tau_escapes(&escape, Some("F.Cu")));
+        req.tau_span_vias = Some(
+            serde_json::from_value(json!({"through":true,"types":[{"kind":"micro",
+                "span":{"from":"F.Cu","to":"In1.Cu","diameter":300_000,"drill":100_000}}]}))
+            .unwrap(),
+        );
+        assert!(req.tau_escapes(&escape, Some("F.Cu")));
+        let nets = std::collections::BTreeSet::new();
+        assert_eq!(
+            plan(&req, &nets)["vias"],
+            json!([{"from":"F.Cu","to":"In1.Cu","size":0.3,"drill":0.1,"micro":true}])
+        );
+        let other = crate::contract::EscapeRequest {
+            method: Some("channel".into()),
+            ..escape
+        };
+        assert!(!req.tau_escapes(&other, Some("F.Cu")));
+    }
+
+    #[test]
+    fn tau_layered_escape_requires_a_connected_span_path_from_the_pad_side() {
+        let mut req = request();
+        let escape = crate::contract::EscapeRequest {
+            refdes: "J1".into(),
+            method: Some("underpad".into()),
+            layers: vec!["In1.Cu".into(), "In2.Cu".into()],
+        };
+        req.tau_span_vias = Some(
+            serde_json::from_value(json!({"through":false,"types":[
+                {"kind":"micro","span":{"from":"F.Cu","to":"In1.Cu","diameter":300_000,"drill":100_000}},
+                {"kind":"micro","span":{"from":"In2.Cu","to":"B.Cu","diameter":300_000,"drill":100_000}}
+            ]}))
+            .unwrap(),
+        );
+        assert!(!req.tau_escapes(&escape, Some("F.Cu")));
+        assert!(!req.tau_escapes(&escape, Some("B.Cu")));
+
+        req.tau_span_vias.as_mut().unwrap().types.push(
+            serde_json::from_value(json!({"kind":"micro",
+                "span":{"from":"In1.Cu","to":"In2.Cu","diameter":300_000,"drill":100_000}}))
+            .unwrap(),
+        );
+        assert!(req.tau_escapes(&escape, Some("F.Cu")));
+        assert!(req.tau_escapes(&escape, Some("B.Cu")));
+    }
+
+    #[test]
+    fn tau_accepts_only_a_clean_board_and_says_what_blocks_an_open_net() {
+        let clean = json!({"status":"clean","opens":0,"new_errors":{},"pitch_mm":0.1});
+        assert_eq!(check_board(&finished(0, &clean)).unwrap(), clean);
+        let lying = json!({"status":"incomplete","opens":1});
+        assert_eq!(
+            check_board(&finished(0, &lying)).unwrap_err().reason,
+            Reason::MalformedOutput
+        );
+        let open = json!({"status":"incomplete","opens":2,"new_errors":{},"stuck":[
+            {"net":"D+","missing":1,"walled":false,"pieces":[],"blockers":[
+                {"net":"D-","layer":"F.Cu","at":[27.5,24.9],"cells":115}]},
+            {"net":"VBUS","missing":1,"walled":true,"pieces":[],"blockers":[]}]});
+        let failure = check_board(&finished(3, &open)).unwrap_err();
+        assert_eq!(failure.reason, Reason::Rejected);
+        assert!(
+            failure
+                .detail
+                .contains("D+ is blocked by D- on F.Cu at (27.5, 24.9) mm")
+        );
+        assert!(failure.detail.contains("VBUS is shut in"));
+        assert!(failure.remediation.contains("route them first"));
+        assert_eq!(
+            check_board(&finished(5, &json!({"error":"x","exit":5})))
+                .unwrap_err()
+                .reason,
+            Reason::Unsupported
+        );
     }
 
     #[test]

@@ -59,6 +59,36 @@ looks for `tau` on `PATH`. MCP calls can pass `tau_binary`. Select Tau explicitl
 Automatic placement routing, the default engine and the `--best-of` portfolio
 keep their existing choices during qualification.
 
+Synth hands the exported board to `tau autoroute`. Tau reads widths,
+clearances, via sizes and custom rules from the KiCad project beside the
+board, routes it, has KiCad pour the copper areas and run its design rule
+check, and repairs what the pour left apart. Synth then judges the result
+again with its own pipeline, as for every engine.
+
+Synth passes its decisions to Tau as a plan (`<name>.tau.work/plan.json`):
+the retry order of the request becomes the nets to lay first, and each
+netclass layer pin becomes the layers that net keeps its tracks to. Names
+the board no longer has are left out. Unless the design approves via-in-pad,
+the plan also bars vias from every surface pad, the large pad under a chip
+included.
+
+When connections stay open, the failure names the open nets and what is in
+their way, for example `D+ is blocked by D- on F.Cu at (27.5, 24.9) mm`, or
+says that fixed copper, a keepout or the board edge shuts a net in. The
+full list with coordinates is in the router report (`<name>.tau.json`,
+`stuck`). A caller can change the order, the layer pins or the placement on
+that evidence.
+
+The span vias of `--tau-span-vias` go into the plan too: Tau takes a
+microvia, blind or buried via for a layer change inside a granted span, and
+stacks microvias of one net. With them, an `escape { method underpad }` that
+names layers is accepted when a granted span reaches each of those layers.
+
+Two features exist only in Tau's older `route-project` command, so a design
+that uses either still takes that path, described in the rest of this
+section: a span schedule with `"through": false`, and the measured planar
+USB pair.
+
 Synth builds the same rules as `routing-rules`, combines them with the
 fabrication profile, and passes the preserved KiCad project to `tau route-project`.
 Tau applies the profile's pad spacing to the gap from a via land to a pad,

@@ -2061,9 +2061,8 @@ fn tau_success_claim_cannot_promote_an_open_board() {
         r#"#!/bin/sh
 set -eu
 if [ "$1" = --version ]; then echo "tau 0.1-stub"; exit 0; fi
-mkdir "$6"
-cp "$2" "$6/"
-echo '{"status":"complete_verified","scope_complete":true,"saved":true,"verification":{"opens":0},"reopened":{"opens":0},"synth_returns":{"code":"W-SYNTH-DRC-016","warnings":[]}}'
+cp "$2" "$4"
+echo '{"status":"clean","opens":0,"new_errors":{},"pitch_mm":0.1}'
 "#,
     );
     let Some(request) = tau_request(&scratch, bin) else {
@@ -2126,46 +2125,37 @@ sleep 30
 }
 
 #[test]
-fn tau_retries_only_an_unsaved_open_or_refill_cut_with_remaining_passes() {
-    for (mode, passes, attempts) in [
-        ("open", 17, 2),
-        ("cut", 40, 2),
-        ("spent", 16, 1),
-        ("unexpected_output", 40, 1),
-        ("invalid", 40, 1),
-        ("malformed", 40, 1),
-    ] {
-        let scratch = Scratch::new(&format!("tau_retry_{mode}"));
+fn tau_failure_never_leaves_a_candidate() {
+    for mode in ["open", "open_with_board", "invalid", "malformed"] {
+        let scratch = Scratch::new(&format!("tau_fail_{mode}"));
         let bin = scratch.write(
             "bin/tau",
             r#"#!/bin/sh
 set -eu
 if [ "$1" = --version ]; then echo "tau 0.1-stub"; exit 0; fi
-echo "$8 ${11}" >> "$2.attempts"
+echo "$1 $5" >> "$2.attempts"
 case "$(cat "$2.mode")" in
-    unexpected_output) mkdir "$6" ;;
-    invalid) echo '{"exit":4,"error":"source project changed during routing"}' >&2; exit 4 ;;
-    malformed) echo '{}'; exit 0 ;;
-    cut) echo '{"exit":4,"error":"refill disconnected existing terminals on GND"}' >&2; exit 4 ;;
+    open_with_board) cp "$2" "$4" ;;
+    invalid) echo '{"exit":4,"error":"kicad-cli failed"}' >&2; exit 4 ;;
+    malformed) cp "$2" "$4"; echo '{}'; exit 0 ;;
 esac
-echo '{"status":"partial_legal","saved":false,"scope_complete":false,"verification":{"opens":1}}'
+echo '{"status":"incomplete","opens":1,"new_errors":{},"stuck":[{"net":"SIG","missing":1,"walled":true,"pieces":[],"blockers":[]}]}'
 exit 3
 "#,
         );
-        let Some(mut req) = tau_request(&scratch, bin) else {
+        let Some(req) = tau_request(&scratch, bin) else {
             return;
         };
-        req.limits.max_passes = passes;
         scratch.write("demo.synth.kicad_pcb.mode", mode);
         let report = synth_router::route(&req);
+        // One run with the plan: Tau goes finer and repairs by itself.
         let log = std::fs::read_to_string(scratch.file("demo.synth.kicad_pcb.attempts")).unwrap();
-        let mut expected = "235000 16\n".to_string();
-        if attempts == 2 {
-            use std::fmt::Write as _;
-            writeln!(expected, "228000 {}", (passes - 16).min(16)).unwrap();
-        }
-        assert_eq!(log, expected, "{mode}");
+        assert_eq!(log, "autoroute --plan\n", "{mode}");
         assert_ne!(report.state, RouteState::Routed);
+        if mode.starts_with("open") {
+            let failure = report.failure.as_ref().expect("failure");
+            assert!(failure.detail.contains("SIG is shut in"), "{mode}");
+        }
         assert!(!req.candidate_path().exists());
         assert_eq!(
             std::fs::read_to_string(&req.board_path).unwrap(),
