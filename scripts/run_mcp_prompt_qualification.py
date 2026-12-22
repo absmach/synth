@@ -4,8 +4,8 @@
 The design IR is converted to the structured spec expected from an agent after
 reading the paired prompt. This isolates the MCP generation/compile path from
 LLM variance while retaining the original prompt and real registry part IDs.
-It is a structural qualification step; it deliberately does not assert that
-MCP-generated source preserves layout constraints or that a route is clean.
+Optional physical export exercises placement, routing, and independent KiCad
+checks separately from source/topology parity.
 """
 
 from __future__ import annotations
@@ -162,7 +162,48 @@ def structured_spec(ir: dict, name: str) -> dict:
                 for endpoint in endpoints[1:]
             )
 
-    return {
+    stackup = None
+    if isinstance(ir.get("stackup"), dict):
+        stackup = []
+        for layer in ir["stackup"].get("layers", []):
+            converted = {
+                "kind": layer["kind"],
+                "thickness_mm": layer["thickness"] / 1_000_000,
+            }
+            if layer["kind"] == "insulator":
+                converted["er"] = layer["er"] / 1_000_000
+                if layer.get("material"):
+                    converted["material"] = layer["material"]
+            stackup.append(converted)
+
+    netclasses = []
+    for netclass in ir.get("netclasses", []):
+        converted = {"name": netclass["name"]}
+        for source, target in (
+            ("trace_width", "trace_width_mm"),
+            ("clearance", "clearance_mm"),
+            ("via_diameter", "via_diameter_mm"),
+            ("via_drill", "via_drill_mm"),
+            ("max_length", "max_length_mm"),
+            ("max_skew", "max_skew_mm"),
+        ):
+            if netclass.get(source) is not None:
+                converted[target] = netclass[source] / 1_000_000
+        if netclass.get("impedance") is not None:
+            converted["impedance_ohm"] = netclass["impedance"] / 1_000_000
+        if netclass.get("current") is not None:
+            converted["current_a"] = netclass["current"] / 1_000_000
+        if netclass.get("plane"):
+            converted["plane"] = True
+        if netclass.get("edge_rate"):
+            converted["edge_rate"] = netclass["edge_rate"]
+        if netclass.get("protected") is not None:
+            converted["protected"] = netclass["protected"]
+        if netclass.get("layers"):
+            converted["layers"] = netclass["layers"]
+        netclasses.append(converted)
+
+    result = {
         "name": name,
         "layers": ir["layers"],
         "manufacturer": ir.get("manufacturer") or "jlcpcb",
@@ -173,6 +214,11 @@ def structured_spec(ir: dict, name: str) -> dict:
             for endpoint in ir.get("no_connects", [])
         ],
     }
+    if stackup is not None:
+        result["stackup"] = stackup
+    if netclasses:
+        result["netclasses"] = netclasses
+    return result
 
 
 def topology_signature(ir: dict) -> dict:
@@ -347,6 +393,11 @@ def main() -> int:
         type=int,
         default=30,
         help="whole-router budget when --export-router is enabled (default: 30)",
+    )
+    parser.add_argument(
+        "--krt-ordering",
+        choices=("mps", "inside_out", "original", "bus"),
+        help="KicadRoutingTools net ordering; forwarded through synth_export",
     )
     parser.add_argument(
         "--place-route-iterate",
@@ -533,6 +584,10 @@ def main() -> int:
                 "fab_outputs": True,
                 "registry_path": str(registry),
             }
+            if args.krt_ordering is not None:
+                if args.export_router != "kicad-routing-tools":
+                    raise SystemExit("--krt-ordering requires --export-router kicad-routing-tools")
+                export_arguments["krt_ordering"] = args.krt_ordering
             if args.place_route_iterate:
                 export_arguments["place_route_iterate"] = True
                 if args.place_route_budget_secs:
@@ -831,6 +886,7 @@ def main() -> int:
             "mcp_tool": "synth_export",
             "router": args.export_router,
             "router_timeout_secs": args.export_timeout_secs,
+            "krt_ordering": args.krt_ordering,
             "response_timeout_secs": args.export_response_timeout_secs,
             "placement_sidecar": (
                 {"path": str(args.export_layout.resolve()), "sha256": sha256_file(args.export_layout)}
