@@ -710,24 +710,31 @@ def fencing_nets(board, pad_names, skip=frozenset()) -> set[str]:
     return {name for name in nets if name and name not in poured and name not in skip}
 
 
-def _reaching_pads(board) -> set[str]:
+# Side of a square of the grid `_reaching_pads` looks for neighbours in.
+REACH_CELL_MM = 2.0
+
+
+def _reaching_pads(board, skip=frozenset()) -> set[str]:
     """The uuids of the tracks and vias of `board` joined to a pad of their net.
 
     Traced outward from the pads: copper touching a pad, a via or a track of
     its net on a shared layer. A loop of copper that no pad reaches is not.
+    The nets named in `skip` are not traced.
     """
     layers = list(board.GetEnabledLayers().CuStack())
+    cell = _mm(REACH_CELL_MM)
 
     def spans(item):
-        if item.GetClass().endswith("VIA"):
+        kind = item.GetClass()
+        if kind == "PAD" or kind.endswith("VIA"):
             return [layer for layer in layers if item.IsOnLayer(layer)]
         return [item.GetLayer()]
 
-    def touches(a, b) -> bool:
-        return any(
-            a.GetEffectiveShape(layer).Collide(b.GetEffectiveShape(layer), 0)
-            for layer in set(spans(a)) & set(spans(b))
-        )
+    def cells(item, layer):
+        box = item.GetBoundingBox()
+        for x in range(box.GetLeft() // cell, box.GetRight() // cell + 1):
+            for y in range(box.GetTop() // cell, box.GetBottom() // cell + 1):
+                yield layer, x, y
 
     pads_of: dict[str, list] = {}
     for pad in board.GetPads():
@@ -735,26 +742,28 @@ def _reaching_pads(board) -> set[str]:
             pads_of.setdefault(pad.GetNetname(), []).append(pad)
     items_of: dict[str, list] = {}
     for item in board.GetTracks():
-        if item.GetNetname():
-            items_of.setdefault(item.GetNetname(), []).append(item)
+        name = item.GetNetname()
+        if name and name not in skip:
+            items_of.setdefault(name, []).append(item)
     reached: set[str] = set()
     for name, items in items_of.items():
-        front = [
-            item for item in items
-            if any(
-                pad.IsOnLayer(layer) and touches(pad, item)
-                for pad in pads_of.get(name, [])
-                for layer in spans(item)
-            )
-        ]
-        seen = {item.m_Uuid.AsString() for item in front}
+        # Copper can only touch what shares a grid cell with it.
+        grid: dict[tuple, list] = {}
+        for item in items:
+            uid = item.m_Uuid.AsString()
+            for layer in spans(item):
+                for key in cells(item, layer):
+                    grid.setdefault(key, []).append((uid, item))
+        front = list(pads_of.get(name, []))
         while front:
             current = front.pop()
-            for other in items:
-                if other.m_Uuid.AsString() not in seen and touches(current, other):
-                    seen.add(other.m_Uuid.AsString())
-                    front.append(other)
-        reached |= seen
+            for layer in spans(current):
+                shape = current.GetEffectiveShape(layer)
+                for key in cells(current, layer):
+                    for uid, other in grid.get(key, ()):
+                        if uid not in reached and shape.Collide(other.GetEffectiveShape(layer), 0):
+                            reached.add(uid)
+                            front.append(other)
     return reached
 
 
@@ -777,7 +786,7 @@ def keep_copper(board, routed, taken_up) -> list:
         return ("track", item.GetNetname(), item.GetLayer(), a.x, a.y, b.x, b.y)
 
     held = {key(item) for item in all_tracks(board)}
-    reached = _reaching_pads(routed)
+    reached = _reaching_pads(routed, skip=taken_up)
     added = []
     # The board's own list gives each item as what it is: a via read through
     # `all_tracks` is a plain track and has no via type or drill to copy.
