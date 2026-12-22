@@ -408,6 +408,7 @@ fn via_as_pad(via: &Via) -> Pad {
         solder_mask_margin_nm: 0,
         kept_off_zones: false,
         copper_extensions: Vec::new(),
+        copper_polygons: Vec::new(),
         bbox: None,
         layers: via.layers.clone(),
         zone_connect: None,
