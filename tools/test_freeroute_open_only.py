@@ -5,7 +5,10 @@
 fan-out that runs before the route must then touch pads on open nets only.
 """
 
+import json
 import os
+import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -391,6 +394,97 @@ class OpenOnlyFanout(unittest.TestCase):
         self.assertGreater(ties[()], 0)
         self.assertEqual(ties[("--open-only",)], 0)
 
+
+# Stands in for the router. Keeps each DSN it is given. The first run lays
+# nothing; the second lays OPEN straight across and moves SIG aside.
+STUB_ROUTER = """#!{python}
+import shutil, sys
+from pathlib import Path
+
+args = sys.argv
+dsn, ses = args[args.index("-de") + 1], args[args.index("-do") + 1]
+log = Path({log!r})
+run = len(list(log.glob("*.dsn")))
+shutil.copyfile(dsn, log / f"{{run}}.dsn")
+
+
+def wire(*points):
+    # SES units of 0.1 um, y negated.
+    xy = " ".join(f"{{round(x * 10000)}} {{round(-y * 10000)}}" for x, y in points)
+    return f"(wire (path F.Cu 2000 {{xy}}))"
+
+
+nets = ""
+if run:
+    nets = f"(net OPEN {{wire((13, 10), (17, 10))}})"
+    nets += f"(net SIG {{wire((15, 5), (22, 5), (22, 15), (15, 15))}})"
+Path(ses).write_text(f"(session s (routes (resolution um 10) (network_out {{nets}})))")
+print(f"final score: 1.0 ({{0 if run else 1}} unrouted)")
+"""
+
+
+@unittest.skipIf(pcbnew is None, "pcbnew not available")
+class OpenOnlyRepair(unittest.TestCase):
+    """The whole `--open-only` run: a track of SIG stands between the two pads
+    of OPEN, and the first route leaves them open."""
+
+    def test_a_repair_moves_an_existing_track(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            board = pcbnew.BOARD()
+            nets = {}
+            for name in ("SIG", "OPEN"):
+                nets[name] = pcbnew.NETINFO_ITEM(board, name)
+                board.Add(nets[name])
+            add_pad(board, "R1", "1", 13, 10, nets["OPEN"], (1, 1))
+            add_pad(board, "R2", "1", 17, 10, nets["OPEN"], (1, 1))
+            add_pad(board, "R3", "1", 15, 5, nets["SIG"], (1, 1))
+            add_pad(board, "R4", "1", 15, 15, nets["SIG"], (1, 1))
+            add_track(board, nets["SIG"], 15, 5, 15, 15)
+            edge = pcbnew.PCB_SHAPE(board)
+            edge.SetShape(pcbnew.SHAPE_T_RECT)
+            edge.SetLayer(pcbnew.Edge_Cuts)
+            edge.SetStart(point(0, 0))
+            edge.SetEnd(point(30, 20))
+            board.Add(edge)
+            source, routed, report = tmp / "in.kicad_pcb", tmp / "out.kicad_pcb", tmp / "report.json"
+            pcbnew.SaveBoard(str(source), board)
+            stub = tmp / "router.py"
+            stub.write_text(STUB_ROUTER.format(python=sys.executable, log=str(tmp)))
+            stub.chmod(0o755)
+
+            run = subprocess.run(
+                [sys.executable, str(Path(__file__).with_name("freeroute_autoroute.py")),
+                 str(source), str(routed), "--open-only", "--binary", str(stub),
+                 "--engine-name", "stub", "--report", str(report)],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+
+            def sig_wiring(n):
+                text = (tmp / f"{n}.dsn").read_text()
+                return [line for line in text.splitlines() if "(wire" in line or "(type" in line]
+
+            self.assertTrue((tmp / "1.dsn").exists(), run.stdout)
+            # Fixed for the first route, free to be taken up in the repair.
+            self.assertIn("(type fix)", "\n".join(sig_wiring(0)))
+            self.assertNotIn("(type fix)", "\n".join(sig_wiring(1)))
+            self.assertIn("(wire", "\n".join(sig_wiring(1)))
+            # The old SIG track is gone, not merged beside the new one.
+            ends = sorted(
+                (item.GetNetname(), *(tuple(round(v / 1e6, 1) for v in p)
+                                      for p in sorted((tuple(item.GetStart()), tuple(item.GetEnd())))))
+                for item in pcbnew.LoadBoard(str(routed)).GetTracks()
+            )
+            self.assertEqual(
+                ends,
+                [
+                    ("OPEN", (13.0, 10.0), (17.0, 10.0)),
+                    ("SIG", (15.0, 5.0), (22.0, 5.0)),
+                    ("SIG", (15.0, 15.0), (22.0, 15.0)),
+                    ("SIG", (22.0, 5.0), (22.0, 15.0)),
+                ],
+            )
 
 if __name__ == "__main__":
     unittest.main()
