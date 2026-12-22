@@ -44,6 +44,10 @@ KiCad's own stock 3D models (resistors, capacitors, ICs, headers, the FFC connec
 
 `J_HDMI` (Molex 46765 micro HDMI), `J_BT1` (Keystone 3000) and `D_HDMI1`/`D_HDMI2` (USON-10) use KiCad's own models. Checked by rendering the board: each body sits on its pads, and the HDMI opening faces off the bottom edge. By eye, not measured.
 
+## CM4 assembly illustration
+
+`images/cm4-installed.png` is rendered from the committed board with the Raspberry Pi Compute Module 4 STEP model overlaid for illustration. The official design-files page is https://pip.raspberrypi.com/categories/1204-design-files (CM4 STEP archive `RP-008170-DS-1-CM4-step.zip`, downloaded 2026-12-21). The model is placed at `(15.5, 29.5, 1.5) mm`, with unit scale and zero rotation. It is not part of the electrical design or PCB BOM. The image confirms the intended connector alignment visually only; the board does not have holes matching the module's mounting pattern, and no mechanical fit has been measured.
+
 ## Tried and rejected
 
 - GrabCAD `L-KLS12-108-8P8C-1x1-2-YG-0-01`: a different part (no magnetics, other body and pins).

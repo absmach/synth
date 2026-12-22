@@ -15,6 +15,10 @@ The prompt to reproduce the board is in [`PROMPT.md`](PROMPT.md), written from t
 
 The track pictures leave out the ground areas. The bottom is seen from below.
 
+The assembled view below overlays Raspberry Pi's CM4 STEP model on the two carrier receptacles. It shows the CM4 alongside the carrier's microSD holder, Ethernet jack, stacked USB-A connectors and input fuse F1. The CM4 model is a render-only overlay; it is not an electrically mounted board component or evidence of a physical fit check. The carrier retains its four corner mounting holes; it does not add holes that line up with the CM4's module mounting pattern.
+
+![CM4 installed on the carrier in the 3D assembly view](images/cm4-installed.png)
+
 ### Parts
 
 | Group          | Parts                                                                                                                                                                                                                                                                                                                                                                                                |
@@ -33,7 +37,7 @@ The track pictures leave out the ground areas. The bottom is seen from below.
 | Controls       | `SW1` GLOBAL_EN tactile switch, `J_BOOT` nRPIBOOT jumper, `J_VREF` GPIO_VREF selection (1-2 `CM4_3V3`, 2-3 `CM4_1V8`), a 2-pin fan header with a flyback diode.                                                                                                                                                                                                                                      |
 | Indicators     | Ethernet and Pi activity LEDs driven by the CM4 outputs, and a power LED.                                                                                                                                                                                                                                                                                                                            |
 | Test points | `TP_*`, ten 1.5 mm pads, four on the top (`5V`, `3V3`, `CM4_3V3`, `CM4_1V8`) and six on the back: `5V`, `3V3`, `CM4_3V3`, `CM4_1V8`, `RUN_PG`, `nEXTRST`, `GLOBAL_EN`, `PG_5V`, `PG_3V3` and `HDMI_FLT`. |
-| Mechanical | Four M2.5 mounting holes `H1` to `H4` in the corners. The two DF40 receptacles sit 34 mm centre to centre in Y at the same X, per the CM4 datasheet mechanical drawing, with pin 1 of `J_CM4A` towards the outer edge of the module. No part sits under the module on the top side. The connectors, chips and both converters are on the top; resistors, small capacitors and the small power switches are on the back, under the part they serve. Edge connectors face off the board: `J_USB1`, `J_USB2` and `J_ETH` on the right edge, `J_HDMI`, `J_DSI` and `J_CAM` on the bottom edge, `J_SD` and `J1` on the left. The HDMI shell stands 0.7 mm past the edge, as its footprint asks. No CM4 was fitted. |
+| Mechanical | Four M2.5 mounting holes `H1` to `H4` in the corners. The two DF40 receptacles sit 34 mm centre to centre in Y at the same X, per the CM4 datasheet mechanical drawing, with pin 1 of `J_CM4A` towards the outer edge of the module. No part sits under the module on the top side. The connectors, chips and both converters are on the top; resistors, small capacitors and the small power switches are on the back, under the part they serve. Edge connectors face off the board: `J_USB1`, `J_USB2` and `J_ETH` on the right edge, `J_HDMI`, `J_DSI` and `J_CAM` on the bottom edge, `J_SD` and `J1` on the left. The HDMI shell stands 0.7 mm past the edge, as its footprint asks. The CM4 is not physically fitted, and its mounting-hole pattern is not carried through the PCB. |
 
 ### Layout
 
