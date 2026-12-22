@@ -105,6 +105,15 @@ pub struct RouteStatistics {
     pub vias: usize,
     /// Total copper length in millimetres.
     pub wire_length_mm: f64,
+    /// Track segments that were on the board before the engine ran. They
+    /// are part of `segments` when the engine kept them, and they are not
+    /// the engine's work.
+    #[serde(default)]
+    pub baseline_segments: usize,
+    /// Vias that were on the board before the engine ran: declared by the
+    /// design, or laid by someone else. Not the engine's work.
+    #[serde(default)]
+    pub baseline_vias: usize,
     /// Pads the engine could not escape from.
     #[serde(default)]
     pub pad_escape_rejections: usize,
@@ -557,18 +566,29 @@ impl RouteReport {
     /// One-line summary for stderr.
     #[must_use]
     pub fn summary(&self) -> String {
-        match &self.failure {
-            Some(failure) => format!("{}: {}", self.state, failure.summary()),
-            None => format!(
-                "{}: {} ({} connected net(s), {} open, {} segment(s), {} via(s))",
-                self.state,
-                self.engine,
-                self.statistics.connected_nets,
-                self.statistics.open_nets,
-                self.statistics.segments,
-                self.statistics.vias
-            ),
+        if let Some(failure) = &self.failure {
+            return format!("{}: {}", self.state, failure.summary());
         }
+        let (tracks, vias) = (
+            self.statistics.baseline_segments,
+            self.statistics.baseline_vias,
+        );
+        // Say what the engine did not lay, so that a count is never read as
+        // the router's work when part of it was there before.
+        let before = if tracks + vias == 0 {
+            String::new()
+        } else {
+            format!("; {tracks} segment(s) and {vias} via(s) were on the board before routing")
+        };
+        format!(
+            "{}: {} ({} connected net(s), {} open, {} segment(s), {} via(s){before})",
+            self.state,
+            self.engine,
+            self.statistics.connected_nets,
+            self.statistics.open_nets,
+            self.statistics.segments,
+            self.statistics.vias
+        )
     }
 
     /// Promote a verdict into the state this run ended in.
