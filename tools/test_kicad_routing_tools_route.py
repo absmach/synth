@@ -163,23 +163,24 @@ class PerimeterTest(unittest.TestCase):
         self.assertEqual(calls, [], "the stubs must not touch a board that routed")
         self.assertEqual(routed, "in.kicad_pcb")
 
-    def test_a_board_that_fails_plainly_is_routed_again_with_the_stubs(self):
+    def test_perimeter_retry_precedes_expensive_full_board_fallback(self):
         route_calls = []
         code, routed, calls = run_perimeter(
-            summaries=[FAILED, FAILED, FAILED, {"summary": CLEAN}],
+            summaries=[FAILED, FAILED, {"summary": CLEAN}],
             route_calls_out=route_calls,
         )
         self.assertEqual(code, 0)
         self.assertEqual(len(calls), 1)
-        self.assertEqual(len(route_calls), 4)
-        self.assertIn("--nets *", route_calls[-1])
+        self.assertEqual(len(route_calls), 3)
+        self.assertIn("in.perimeter0.kicad_pcb", route_calls[-1])
+        self.assertNotIn("default-retry", " ".join(route_calls))
         self.assertIn("--component U2", calls[0])
         self.assertEqual(Path(calls[0].split()[0]).name, "in.kicad_pcb")
         self.assertEqual(routed, "in.perimeter0.kicad_pcb")
 
     def test_the_stage_leaves_the_projects_clearances_alone(self):
         _, _, calls = run_perimeter(
-            summaries=[FAILED, FAILED, FAILED, {"summary": CLEAN}]
+            summaries=[FAILED, FAILED, {"summary": CLEAN}]
         )
         self.assertIn("--no-fix-drc-settings", calls[0])
 
