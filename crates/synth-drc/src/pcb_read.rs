@@ -900,6 +900,29 @@ fn segment_polygon_distance_nm(ax: f64, ay: f64, bx: f64, by: f64, polygon: &[Po
     best
 }
 
+/// Distance from a filled polygon to an axis-aligned rectangle centred at
+/// the origin. Zero means the shapes overlap or touch.
+fn polygon_rect_distance_nm(polygon: &[Point], hx: f64, hy: f64) -> f64 {
+    let in_rect = |p: &Point| (p.x_nm as f64).abs() <= hx && (p.y_nm as f64).abs() <= hy;
+    if polygon.iter().any(in_rect) {
+        return 0.0;
+    }
+    let corners = [(-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy)];
+    if corners
+        .iter()
+        .any(|&(x, y)| point_polygon_distance_nm(x, y, polygon) <= 0.0)
+    {
+        return 0.0;
+    }
+    let mut distance = f64::INFINITY;
+    for i in 0..corners.len() {
+        let (ax, ay) = corners[i];
+        let (bx, by) = corners[(i + 1) % corners.len()];
+        distance = distance.min(segment_polygon_distance_nm(ax, ay, bx, by, polygon));
+    }
+    distance
+}
+
 fn point_segment_distance_nm(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64) -> f64 {
     let dx = bx - ax;
     let dy = by - ay;
@@ -2030,7 +2053,10 @@ fn custom_pad_polygons(pad: &Node, size: (i64, i64)) -> Vec<(Vec<Point>, i64)> {
     let Some(primitives) = pad.find("primitives") else {
         return Vec::new();
     };
-    let reach = size.0.min(size.1) as f64 / 2.0;
+    let rectangular_anchor = pad
+        .find("options")
+        .and_then(|options| options.child_atom("anchor"))
+        == Some("rect");
     primitives
         .find_all("gr_poly")
         .filter_map(|poly| {
@@ -2047,8 +2073,14 @@ fn custom_pad_polygons(pad: &Node, size: (i64, i64)) -> Vec<(Vec<Point>, i64)> {
                     .or_else(|| poly.child_f64("width"))
                     .unwrap_or(0.0),
             ) / 2;
-            let centre = point_polygon_distance_nm(0.0, 0.0, &vertices) - grow as f64;
-            (centre < reach).then_some((vertices, grow))
+            let reaches_anchor = if rectangular_anchor {
+                polygon_rect_distance_nm(&vertices, size.0 as f64 / 2.0, size.1 as f64 / 2.0)
+                    <= grow as f64
+            } else {
+                point_polygon_distance_nm(0.0, 0.0, &vertices)
+                    <= size.0.min(size.1) as f64 / 2.0 + grow as f64
+            };
+            reaches_anchor.then_some((vertices, grow))
         })
         .collect()
 }
