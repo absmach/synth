@@ -114,6 +114,10 @@ pub struct RouteStatistics {
     /// design, or laid by someone else. Not the engine's work.
     #[serde(default)]
     pub baseline_vias: usize,
+    /// Whether the baseline board was read and parsed to obtain the copper
+    /// counts. False means the counts are unknown, not that the board is empty.
+    #[serde(default)]
+    pub baseline_copper_known: bool,
     /// Pads the engine could not escape from.
     #[serde(default)]
     pub pad_escape_rejections: usize,
@@ -566,20 +570,23 @@ impl RouteReport {
     /// One-line summary for stderr.
     #[must_use]
     pub fn summary(&self) -> String {
-        if let Some(failure) = &self.failure {
-            return format!("{}: {}", self.state, failure.summary());
-        }
         let (tracks, vias) = (
             self.statistics.baseline_segments,
             self.statistics.baseline_vias,
         );
         // Say what the engine did not lay, so that a count is never read as
-        // the router's work when part of it was there before.
-        let before = if tracks + vias == 0 {
+        // the router's work when part of it was there before. Preserve the
+        // distinction between an empty baseline and unavailable data.
+        let before = if !self.statistics.baseline_copper_known {
+            "; baseline copper count unavailable".to_string()
+        } else if tracks + vias == 0 {
             String::new()
         } else {
             format!("; {tracks} segment(s) and {vias} via(s) were on the board before routing")
         };
+        if let Some(failure) = &self.failure {
+            return format!("{}: {}{before}", self.state, failure.summary());
+        }
         format!(
             "{}: {} ({} connected net(s), {} open, {} segment(s), {} via(s){before})",
             self.state,

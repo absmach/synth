@@ -938,6 +938,16 @@ pub fn sanitize_stem(name: &str) -> String {
 /// problem surfaces as a warning. Losing the verdict would be the worse
 /// failure.
 fn write_report(report: &mut RouteReport, request: &RouteRequest) {
+    // Every record says how much copper the engine found on the board.
+    if let Some((segments, vias)) = baseline_copper(request) {
+        report.statistics.baseline_segments = segments;
+        report.statistics.baseline_vias = vias;
+        report.statistics.baseline_copper_known = true;
+    } else {
+        report.statistics.baseline_segments = 0;
+        report.statistics.baseline_vias = 0;
+        report.statistics.baseline_copper_known = false;
+    }
     // The quality verdict is derived from the independent validation, not
     // from the engine, so it is written from the same report the run record
     // describes. Write it before the run record so the record can point at
