@@ -1408,6 +1408,9 @@ class FastModeTest(unittest.TestCase):
         self.assertTrue(manifests[0]["checkpointed"])
         self.assertTrue(manifests[0]["complete"])
         self.assertEqual(manifests[0]["completed_batches"], 2)
+        self.assertEqual(manifests[0]["saved_batches"], 2)
+        self.assertEqual(manifests[0]["completed_nets"], ["N1", "N2"])
+        self.assertEqual(manifests[0]["remaining_nets"], [])
 
     def test_checkpoint_mode_keeps_last_board_when_a_batch_fails(self):
         calls, manifests = [], []
@@ -1422,18 +1425,24 @@ class FastModeTest(unittest.TestCase):
         self.assertEqual(len(calls), 2)
         self.assertTrue(manifests[0]["checkpointed"])
         self.assertFalse(manifests[0]["complete"])
-        self.assertEqual(manifests[0]["completed_batches"], 2)
+        self.assertEqual(manifests[0]["completed_batches"], 1)
+        self.assertEqual(manifests[0]["saved_batches"], 2)
+        self.assertEqual(manifests[0]["completed_nets"], ["N1"])
+        self.assertEqual(manifests[0]["remaining_nets"], ["N2"])
 
     def test_checkpoint_mode_keeps_the_resumed_input_if_first_batch_times_out(self):
-        output_exists = []
+        output_exists, manifests = [], []
         code, _ = run_adapter(
             [{"summary": None, "board": False}],
             extra=("--checkpoint-batch-size", "1", "--net-pattern", "*"),
             output_exists_out=output_exists,
+            stats_out=manifests,
             board_text='(kicad_pcb (net 0 "") (net 1 "N1"))',
         )
         self.assertNotEqual(code, 0)
         self.assertEqual(output_exists, [True])
+        self.assertEqual(manifests[0]["completed_nets"], [])
+        self.assertEqual(manifests[0]["remaining_nets"], ["N1"])
 
 
 if __name__ == "__main__":

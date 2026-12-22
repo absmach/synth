@@ -2811,14 +2811,25 @@ impl ExternalRoute {
                 .get("checkpoint_complete")
                 .is_some_and(|value| value == "true")
         {
+            let completed_nets = findings
+                .get("checkpoint_completed_nets")
+                .and_then(|value| serde_json::from_str::<Value>(value).ok())
+                .unwrap_or_else(|| Value::Null);
+            let remaining_nets = findings
+                .get("checkpoint_remaining_nets")
+                .and_then(|value| serde_json::from_str::<Value>(value).ok())
+                .unwrap_or_else(|| Value::Null);
             payload["route_complete"] = serde_json::json!(false);
             payload["statistics"]["connected_nets"] = Value::Null;
             payload["statistics"]["open_nets"] = Value::Null;
             payload["statistics"]["open_net_names"] = Value::Null;
             payload["routing_checkpoint"] = serde_json::json!({
                 "completed_batches": findings.get("checkpoint_completed_batches"),
+                "saved_batches": findings.get("checkpoint_saved_batches"),
                 "total_batches": findings.get("checkpoint_total_batches"),
                 "requested_nets": findings.get("checkpoint_requested_nets"),
+                "completed_nets": completed_nets,
+                "remaining_nets": remaining_nets,
                 "connectivity_status": "unverified",
                 "release_checks_status": "not_run_until_all_batches_complete"
             });

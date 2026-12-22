@@ -868,23 +868,36 @@ def _route_checkpoint_batches(
                 report = {}
                 clean = False
             record["summary"] = report
-            if _failed_count(report) or any(
+            batch_failed = _failed_count(report) or any(
                 report.get(key) for key in ("failed_single", "open_single", "failed_multipoint")
-            ):
+            )
+            if batch_failed:
                 clean = False
-            record.setdefault("result", "complete" if completed and completed.returncode == 0
-                              else "partial")
+            record["result"] = (
+                "complete" if completed and completed.returncode == 0 and not batch_failed
+                else "partial"
+            )
         else:
             clean = False
-            record.setdefault("result", "missing_summary")
+            record["result"] = "missing_summary"
         records.append(record)
+        completed_nets = [
+            net for item in records
+            if item.get("result") == "complete"
+            for net in item.get("nets", [])
+        ]
+        completed_set = set(completed_nets)
+        remaining_nets = [net for net in nets if net not in completed_set]
         stats.write_text(json.dumps({
             "checkpointed": True,
             "complete": False,
             "batch_size": batch_size,
-            "completed_batches": sum(1 for item in records if item.get("checkpoint")),
+            "completed_batches": sum(1 for item in records if item.get("result") == "complete"),
+            "saved_batches": sum(1 for item in records if item.get("checkpoint")),
             "total_batches": len(batches),
             "requested_nets": len(nets),
+            "completed_nets": completed_nets,
+            "remaining_nets": remaining_nets,
             "batches": records,
             "note": "Checkpoint output is resumable diagnostic copper, not release evidence.",
         }, indent=2))
@@ -913,6 +926,9 @@ def _route_checkpoint_batches(
                       file=sys.stderr)
     manifest = json.loads(stats.read_text())
     manifest["complete"] = complete
+    if complete:
+        manifest["completed_nets"] = nets
+        manifest["remaining_nets"] = []
     manifest["note"] = (
         "All selected nets passed their batches and final connectivity check."
         if complete else
@@ -920,7 +936,8 @@ def _route_checkpoint_batches(
     )
     stats.write_text(json.dumps(manifest, indent=2))
     print(f"checkpoint retained at {output_board}; "
-          f"{manifest['completed_batches']}/{len(batches)} batches wrote copper; "
+          f"{manifest['saved_batches']} batches saved copper, "
+          f"{manifest['completed_batches']}/{len(batches)} passed; "
           f"selected-net pass complete={complete}", flush=True)
     return 0 if complete else 1
 

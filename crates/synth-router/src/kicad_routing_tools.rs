@@ -80,10 +80,19 @@ pub struct KrtReport {
     pub complete: Option<bool>,
     #[serde(default)]
     pub completed_batches: Option<usize>,
+    /// Batches that wrote a board snapshot, including incomplete batches.
+    #[serde(default)]
+    pub saved_batches: Option<usize>,
     #[serde(default)]
     pub total_batches: Option<usize>,
     #[serde(default)]
     pub requested_nets: Option<usize>,
+    /// Net names whose complete KRT batch passed in checkpoint mode.
+    #[serde(default)]
+    pub completed_nets: Vec<String>,
+    /// Net names that still need a routing attempt or connectivity review.
+    #[serde(default)]
+    pub remaining_nets: Vec<String>,
 }
 
 impl KrtReport {
@@ -831,6 +840,12 @@ pub fn statistics_from(
                     .map_or_else(|| "unknown".to_string(), |n| n.to_string()),
             );
             findings.insert(
+                "checkpoint_saved_batches".to_string(),
+                report
+                    .saved_batches
+                    .map_or_else(|| "unknown".to_string(), |n| n.to_string()),
+            );
+            findings.insert(
                 "checkpoint_total_batches".to_string(),
                 report
                     .total_batches
@@ -841,6 +856,14 @@ pub fn statistics_from(
                 report
                     .requested_nets
                     .map_or_else(|| "unknown".to_string(), |n| n.to_string()),
+            );
+            findings.insert(
+                "checkpoint_completed_nets".to_string(),
+                serde_json::to_string(&report.completed_nets).unwrap_or_else(|_| "[]".to_string()),
+            );
+            findings.insert(
+                "checkpoint_remaining_nets".to_string(),
+                serde_json::to_string(&report.remaining_nets).unwrap_or_else(|_| "[]".to_string()),
             );
         }
         let below = report.below_floor();
@@ -1720,7 +1743,7 @@ mod tests {
     #[test]
     fn statistics_identify_incomplete_checkpoint_batches() {
         let report: KrtReport = serde_json::from_str(
-            r#"{"checkpointed":true,"complete":false,"completed_batches":2,"total_batches":9,"requested_nets":267}"#,
+            r#"{"checkpointed":true,"complete":false,"completed_batches":1,"saved_batches":2,"total_batches":9,"requested_nets":267,"completed_nets":["N1"],"remaining_nets":["N2"]}"#,
         )
         .expect("checkpoint manifest parses as a route report");
         let statistics = statistics_from(None, Some(&report));
@@ -1728,12 +1751,21 @@ mod tests {
         assert_eq!(statistics.engine_findings["checkpoint_complete"], "false");
         assert_eq!(
             statistics.engine_findings["checkpoint_completed_batches"],
-            "2"
+            "1"
         );
+        assert_eq!(statistics.engine_findings["checkpoint_saved_batches"], "2");
         assert_eq!(statistics.engine_findings["checkpoint_total_batches"], "9");
         assert_eq!(
             statistics.engine_findings["checkpoint_requested_nets"],
             "267"
+        );
+        assert_eq!(
+            statistics.engine_findings["checkpoint_completed_nets"],
+            r#"["N1"]"#
+        );
+        assert_eq!(
+            statistics.engine_findings["checkpoint_remaining_nets"],
+            r#"["N2"]"#
         );
     }
 
