@@ -702,8 +702,18 @@ impl RouteRequest {
         if engine == RouterEngine::KiCadRoutingTools {
             return Ok(());
         }
+        // Tau takes vias in the pads of a named part. It has no way to pin
+        // the layers of that first transition.
+        let tau_can = |e: &EscapeRequest| {
+            engine == RouterEngine::Tau
+                && self.tau_span_vias.is_none()
+                && e.method.as_deref() == Some("underpad")
+                && e.layers.is_empty()
+        };
         if let Some(escape) = self.escapes.iter().find(|e| {
-            (e.method.is_some() || !e.layers.is_empty()) && !self.escapes_off.contains(&e.refdes)
+            (e.method.is_some() || !e.layers.is_empty())
+                && !self.escapes_off.contains(&e.refdes)
+                && !tau_can(e)
         }) {
             return Err(RouterFailure::for_stage(
                 engine,

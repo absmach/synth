@@ -510,10 +510,17 @@ fn plan(request: &RouteRequest, nets: &std::collections::BTreeSet<&str>) -> Valu
         .collect();
     // Synth rejects a via in any pad unless the design approves it, so Tau
     // must not use even the large pad under a chip.
+    let under: Vec<&String> = request
+        .escapes
+        .iter()
+        .filter(|e| !request.escapes_off.contains(&e.refdes))
+        .map(|e| &e.refdes)
+        .collect();
     json!({
         "first": first,
         "layers": layers,
-        "no_via_in_pad": !request.policy.allow_via_in_pad
+        "no_via_in_pad": !request.policy.allow_via_in_pad,
+        "via_in_pad": under
     })
 }
 
@@ -646,7 +653,12 @@ fn board(
     request: &RouteRequest,
     capability: &RouterCapability,
 ) -> Result<Candidate, RouterFailure> {
-    if let Some(escape) = request.escapes.first() {
+    // Vias in the pads of a named part go into the plan. Any other escape
+    // request is beyond this command.
+    if let Some(escape) = request.escapes.iter().find(|e| {
+        !request.escapes_off.contains(&e.refdes)
+            && (e.method.as_deref() != Some("underpad") || !e.layers.is_empty())
+    }) {
         return Err(unsupported(&format!(
             "Tau cannot honour the package escape request for {}",
             escape.refdes
@@ -1088,7 +1100,7 @@ mod tests {
         let nets = ["REF", "VBUS"].into_iter().collect();
         assert_eq!(
             plan(&req, &nets),
-            json!({"first":["VBUS"],"layers":{"REF":["B.Cu"]},"no_via_in_pad":true})
+            json!({"first":["VBUS"],"layers":{"REF":["B.Cu"]},"no_via_in_pad":true,"via_in_pad":[]})
         );
         req.policy.allow_via_in_pad = true;
         assert_eq!(plan(&req, &nets)["no_via_in_pad"], false);
