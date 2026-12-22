@@ -1,0 +1,192 @@
+// Handheld barometer / altimeter: ESP32-C3 reads a BMP280 and draws on an I2C
+// OLED. A single LiPo cell is charged from USB-C by a BQ24074 power-path
+// charger; an AP7361C (1 A) makes the 3.3 V rail. The battery level is read on GPIO0.
+// USB (GPIO18/19) is for programming and serial; a button wakes the display.
+//
+// Charger settings (TI BQ24074 datasheet): EN1 high / EN2 low = 500 mA USB
+// input limit, ISET 3.0k = about 300 mA charge, no thermistor so TS has 10k.
+// The OLED header is GND, VCC, SCL, SDA (the common 0.96 in module order).
+board "handheld_barometer" {
+  layers 4
+  manufacturer "jlcpcb"
+
+  // ---- USB-C sink and data protection ---------------------------------------
+  component J1: connector "usb_c_receptacle"
+  component R1: resistor "r_generic_0603" value "5.1k" { placement_hint { near: "J1" priority: hard } }
+  component R2: resistor "r_generic_0603" value "5.1k" { placement_hint { near: "J1" priority: hard } }
+  component D1: diode "esd_usb"
+  component D2: diode "esd_usb"
+
+  connect J1.cc1 -> R1.p1
+  connect J1.gnd -> R1.p2
+  connect J1.cc2 -> R2.p1
+  connect J1.gnd -> R2.p2
+  connect J1.dp -> D1.io
+  connect J1.gnd -> D1.gnd
+  connect J1.dn -> D2.io
+  connect J1.gnd -> D2.gnd
+
+  // ---- LiPo charger and power path -------------------------------------------
+  component U5: charger "bq24074"
+  component J2: connector "jst_ph_2pin"
+  component C1: capacitor "c_generic_0603" value "1uF"
+  component C2: capacitor "c_generic_0805" value "4.7uF"
+  component C3: capacitor "c_generic_0805" value "4.7uF"
+  component R11: resistor "r_generic_0603" value "10k"
+  component R12: resistor "r_generic_0603" value "3k"
+  component R13: resistor "r_generic_0603" value "3.3k"
+  component R14: resistor "r_generic_0603" value "50k"
+  component R15: resistor "r_generic_0603" value "1k"
+  component D3: led "ltst_c190krkt"
+
+  connect J1.vbus -> U5.in
+  connect U5.in -> C1.p1
+  connect U5.vss -> C1.p2
+  connect J1.gnd -> U5.vss
+  connect J1.gnd -> U5.vss_2
+  connect U5.out -> U5.out_2
+  connect U5.out -> C2.p1
+  connect U5.vss -> C2.p2
+  connect U5.bat -> U5.bat_2
+  connect U5.bat -> C3.p1
+  connect U5.vss -> C3.p2
+  connect U5.bat -> J2.p1
+  connect U5.vss -> J2.p2
+  connect U5.out -> U5.en1
+  connect U5.vss -> U5.en2
+  connect U5.vss -> U5.ce
+  connect U5.ts -> R11.p1
+  connect U5.vss -> R11.p2
+  connect U5.iset -> R12.p1
+  connect U5.vss -> R12.p2
+  connect U5.ilim -> R13.p1
+  connect U5.vss -> R13.p2
+  connect U5.tmr -> R14.p1
+  connect U5.vss -> R14.p2
+  // CHG is open drain: the LED lights while the cell charges.
+  connect U5.out -> R15.p1
+  connect R15.p2 -> D3.anode
+  connect D3.cathode -> U5.chg
+
+  // ---- 3.3 V rail -------------------------------------------------------------
+  component U1: regulator "ap7361c_33e"
+  component C4: capacitor "c_generic_0805" value "10uF"
+  connect U5.out -> U1.vin
+  connect U5.vss -> U1.gnd
+  connect U1.vout -> C4.p1
+  connect U5.vss -> C4.p2
+
+  // ---- ESP32-C3 module ---------------------------------------------------------
+  component U2: mcu "esp32_c3_mini"
+  component C5: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U2.vdd" priority: hard } }
+  component C6: capacitor "c_generic_0805" value "10uF"
+  component R3: resistor "r_generic_0603" value "10k"
+  component C7: capacitor "c_generic_0603" value "1uF"
+  component R4: resistor "r_generic_0603" value "10k"
+  component R5: resistor "r_generic_0603" value "10k"
+  component R6: resistor "r_generic_0603" value "10k"
+  component C8: capacitor "c_generic_0603" value "100nF"
+  component SW1: switch "spst_tactile"
+  component SW2: switch "spst_tactile"
+
+  connect U1.vout -> U2.vdd
+  connect U5.vss -> U2.gnd
+  connect U5.vss -> U2.gnd_2
+  connect U5.vss -> U2.gnd_3
+  connect U5.vss -> U2.gnd_4
+  connect U5.vss -> U2.gnd_5
+  connect U5.vss -> U2.gnd_6
+  connect U5.vss -> U2.gnd_7
+  connect U5.vss -> U2.gnd_8
+  connect U5.vss -> U2.gnd_9
+  connect U5.vss -> U2.gnd_10
+  connect U5.vss -> U2.gnd_11
+  connect U5.vss -> U2.gnd_12
+  connect U5.vss -> U2.gnd_13
+  connect U5.vss -> U2.gnd_14
+  connect U5.vss -> U2.gnd_15
+  connect U5.vss -> U2.gnd_16
+  connect U5.vss -> U2.gnd_17
+  connect U5.vss -> U2.gnd_18
+  connect U5.vss -> U2.gnd_19
+  connect U5.vss -> U2.gnd_20
+  connect U5.vss -> U2.gnd_21
+  connect U5.vss -> U2.gnd_22
+  connect U2.vdd -> C5.p1
+  connect U5.vss -> C5.p2
+  connect U2.vdd -> C6.p1
+  connect U5.vss -> C6.p2
+
+  // EN: pull-up, RC delay and reset button.
+  connect U2.vdd -> R3.p1
+  connect R3.p2 -> U2.en
+  connect U2.en -> C7.p1
+  connect U5.vss -> C7.p2
+  connect U2.en -> SW1.p1
+  connect U5.vss -> SW1.p2
+
+  // Strapping: GPIO2 and GPIO8 high at reset; GPIO9 low enters download mode.
+  connect U2.vdd -> R4.p1
+  connect R4.p2 -> U2.io2
+  connect U2.vdd -> R5.p1
+  connect R5.p2 -> U2.io8
+  connect U2.vdd -> R6.p1
+  connect R6.p2 -> U2.io9
+  connect U2.io9 -> C8.p1
+  connect U5.vss -> C8.p2
+  connect U2.io9 -> SW2.p1
+  connect U5.vss -> SW2.p2
+
+  // Native USB on GPIO18/19.
+  connect D2.io -> U2.io18
+  connect D1.io -> U2.io19
+
+  // ---- BMP280 pressure sensor and OLED on one I2C bus -----------------------------
+  component U3: sensor "bmp280_pressure"
+  component J3: connector "header_1x4"
+  component C9: capacitor "c_generic_0603" value "100nF" { placement_hint { near: "U3" priority: hard } }
+  component R7: resistor "r_generic_0603" value "4.7k"
+  component R8: resistor "r_generic_0603" value "4.7k"
+
+  connect U1.vout -> U3.vdd
+  connect U1.vout -> U3.vddio
+  connect U1.vout -> U3.csb
+  connect U5.vss -> U3.gnd
+  connect U5.vss -> U3.gnd2
+  connect U5.vss -> U3.sdo
+  connect U3.vdd -> C9.p1
+  connect U5.vss -> C9.p2
+  connect U2.io4 -> U3.sda
+  connect U2.io5 -> U3.scl
+  connect U2.vdd -> R7.p1
+  connect R7.p2 -> U2.io4
+  connect U2.vdd -> R8.p1
+  connect R8.p2 -> U2.io5
+
+  connect U5.vss -> J3.p1
+  connect U1.vout -> J3.p2
+  connect U2.io5 -> J3.p3
+  connect U2.io4 -> J3.p4
+
+  // ---- Battery level on GPIO0 and a display button on GPIO3 -------------------------
+  component R9: resistor "r_generic_0603" value "100k"
+  component R10: resistor "r_generic_0603" value "100k"
+  component C10: capacitor "c_generic_0603" value "100nF"
+  component R16: resistor "r_generic_0603" value "10k"
+  component C11: capacitor "c_generic_0603" value "100nF"
+  component SW3: switch "spst_tactile"
+
+  connect U5.bat -> R9.p1
+  connect R9.p2 -> U2.io0
+  connect U2.io0 -> R10.p1
+  connect U5.vss -> R10.p2
+  connect U2.io0 -> C10.p1
+  connect U5.vss -> C10.p2
+
+  connect U2.vdd -> R16.p1
+  connect R16.p2 -> U2.io3
+  connect U2.io3 -> C11.p1
+  connect U5.vss -> C11.p2
+  connect U2.io3 -> SW3.p1
+  connect U5.vss -> SW3.p2
+}

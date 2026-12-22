@@ -1,0 +1,226 @@
+{
+  "board": {
+    "design_settings": {
+      "defaults": {
+        "min_clearance": 0.127,
+        "min_copper_edge_clearance": 0.3,
+        "min_hole_clearance": 0.2,
+        "min_through_hole_diameter": 0.2,
+        "min_track_width": 0.127,
+        "min_via_annular_width": 0.13,
+        "min_via_diameter": 0.46
+      },
+      "rules": {
+        "min_clearance": 0.127,
+        "min_copper_edge_clearance": 0.3,
+        "min_hole_clearance": 0.2,
+        "min_through_hole_diameter": 0.2,
+        "min_track_width": 0.127,
+        "min_via_annular_width": 0.13,
+        "min_via_diameter": 0.46
+      }
+    }
+  },
+  "boards": [],
+  "meta": {
+    "filename": "handheld_barometer.kicad_pro",
+    "uuid": "c1dd6805-db25-5653-87ef-3e9aea59ea27",
+    "version": 3
+  },
+  "net_settings": {
+    "classes": [
+      {
+        "bus_width": 12,
+        "clearance": 0.127,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "Power",
+        "pcb_color": "rgba(213, 94, 0, 1.000)",
+        "priority": 0,
+        "schematic_color": "rgba(213, 94, 0, 1.000)",
+        "track_width": 0.2,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.127,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "Ground",
+        "pcb_color": "rgba(51, 51, 51, 1.000)",
+        "priority": 1,
+        "schematic_color": "rgba(51, 51, 51, 1.000)",
+        "track_width": 0.2,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.127,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "I2C",
+        "pcb_color": "rgba(0, 114, 178, 1.000)",
+        "priority": 2,
+        "schematic_color": "rgba(0, 114, 178, 1.000)",
+        "track_width": 0.2,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.127,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "USB",
+        "pcb_color": "rgba(86, 180, 233, 1.000)",
+        "priority": 3,
+        "schematic_color": "rgba(86, 180, 233, 1.000)",
+        "track_width": 0.2,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.127,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "Reset",
+        "pcb_color": "rgba(192, 57, 43, 1.000)",
+        "priority": 4,
+        "schematic_color": "rgba(192, 57, 43, 1.000)",
+        "track_width": 0.2,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6
+      },
+      {
+        "bus_width": 12,
+        "clearance": 0.127,
+        "diff_pair_gap": 0.25,
+        "diff_pair_via_gap": 0.25,
+        "diff_pair_width": 0.2,
+        "line_style": 0,
+        "microvia_diameter": 0.3,
+        "microvia_drill": 0.1,
+        "name": "Default",
+        "pcb_color": "rgba(0, 0, 0, 1.000)",
+        "priority": 2147483647,
+        "schematic_color": "rgba(0, 0, 0, 1.000)",
+        "track_width": 0.2,
+        "via_diameter": 0.6,
+        "via_drill": 0.3,
+        "wire_width": 6
+      }
+    ],
+    "meta": {
+      "version": 4
+    },
+    "net_colors": null,
+    "netclass_assignments": {
+      "+3V": "Power",
+      "/BOOT": "Reset",
+      "/D+": "USB",
+      "/D-": "USB",
+      "/RESET": "Reset",
+      "/SCL": "I2C",
+      "/SCL_U2": "I2C",
+      "/SCL_U2_": "I2C",
+      "/SCL_U2__": "I2C",
+      "/SCL_U2___": "I2C",
+      "/SCL_U2____": "I2C",
+      "BAT": "Power",
+      "BOOT": "Reset",
+      "D+": "USB",
+      "D-": "USB",
+      "GND": "Ground",
+      "OUT": "Power",
+      "RESET": "Reset",
+      "SCL": "I2C",
+      "SCL_U2": "I2C",
+      "SCL_U2_": "I2C",
+      "SCL_U2__": "I2C",
+      "SCL_U2___": "I2C",
+      "SCL_U2____": "I2C",
+      "VBUS": "Power"
+    },
+    "netclass_patterns": [
+      {
+        "netclass": "USB",
+        "pattern": "/*/D+"
+      },
+      {
+        "netclass": "USB",
+        "pattern": "/*/D-"
+      },
+      {
+        "netclass": "Reset",
+        "pattern": "/*/RESET"
+      },
+      {
+        "netclass": "I2C",
+        "pattern": "/*/SCL"
+      },
+      {
+        "netclass": "I2C",
+        "pattern": "/*/SCL_U2___"
+      },
+      {
+        "netclass": "Reset",
+        "pattern": "/*/BOOT"
+      },
+      {
+        "netclass": "I2C",
+        "pattern": "/*/SCL_U2____"
+      },
+      {
+        "netclass": "I2C",
+        "pattern": "/*/SCL_U2"
+      },
+      {
+        "netclass": "I2C",
+        "pattern": "/*/SCL_U2_"
+      },
+      {
+        "netclass": "I2C",
+        "pattern": "/*/SCL_U2__"
+      }
+    ]
+  },
+  "schematic": {
+    "annotate_start_num": 0,
+    "drawing": {},
+    "variants": []
+  },
+  "sheets": [
+    [
+      "f06163d8-4a44-59bb-b735-b0386315ce24",
+      ""
+    ]
+  ]
+}
