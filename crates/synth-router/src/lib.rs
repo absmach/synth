@@ -694,6 +694,20 @@ fn overlapping_pads(board: &pcb_read::PcbBoard) -> Vec<String> {
     found
 }
 
+/// Tracks and vias on the un-routed baseline: copper the design declares,
+/// such as thermal vias, or copper someone laid before the engine.
+fn baseline_copper(request: &RouteRequest) -> Option<(usize, usize)> {
+    let Ok(text) = std::fs::read_to_string(request.baseline_path()) else {
+        return None;
+    };
+    pcb_read::PcbBoard::parse(&text).ok().map(|board| {
+        (
+            board.segments.len() + board.arc_chords.len(),
+            board.vias.len(),
+        )
+    })
+}
+
 /// Route a board that needs no copper: validate the empty route honestly.
 ///
 /// The baseline is copied to the candidate path and run through the same
@@ -924,6 +938,16 @@ pub fn sanitize_stem(name: &str) -> String {
 /// problem surfaces as a warning. Losing the verdict would be the worse
 /// failure.
 fn write_report(report: &mut RouteReport, request: &RouteRequest) {
+    // Every record says how much copper the engine found on the board.
+    if let Some((segments, vias)) = baseline_copper(request) {
+        report.statistics.baseline_segments = segments;
+        report.statistics.baseline_vias = vias;
+        report.statistics.baseline_copper_known = true;
+    } else {
+        report.statistics.baseline_segments = 0;
+        report.statistics.baseline_vias = 0;
+        report.statistics.baseline_copper_known = false;
+    }
     // The quality verdict is derived from the independent validation, not
     // from the engine, so it is written from the same report the run record
     // describes. Write it before the run record so the record can point at
@@ -2679,5 +2703,52 @@ mod placement_short_tests {
         ] {
             assert!(pads(second).is_empty(), "{second}");
         }
+    }
+}
+
+#[cfg(test)]
+mod baseline_copper_tests {
+    use super::*;
+
+    #[test]
+    fn a_record_counts_the_copper_that_was_there_before_the_engine() {
+        let dir = std::env::temp_dir().join(format!("synth_baseline_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+        let bare = r#"(kicad_pcb (layers (0 "F.Cu" signal) (2 "B.Cu" signal)) (net 1 "A")
+          (footprint "R" (layer "F.Cu") (at 10 10) (property "Reference" "R1")
+            (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "A")))
+          TRACK)"#;
+        let board = dir.join("demo.kicad_pcb");
+        let track = r#"(segment (start 10 10) (end 15 10) (width 0.2) (layer "F.Cu") (net 1))
+          (via (at 15 10) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1))"#;
+        std::fs::write(&board, bare.replace("TRACK", track)).expect("write board");
+        let mut request = RouteRequest::new(&board, &dir, RouterEngine::Freerouting);
+        request.stem = "demo".to_string();
+        request.preserve_baseline().expect("baseline");
+        assert_eq!(baseline_copper(&request), Some((1, 1)));
+        let mut report = RouteReport::failed(
+            &request,
+            &None,
+            failure::RouterFailure::io(request.engine, "none"),
+        );
+        write_report(&mut report, &request);
+        assert_eq!(
+            (
+                report.statistics.baseline_segments,
+                report.statistics.baseline_vias
+            ),
+            (1, 1)
+        );
+        report.failure = None;
+        assert!(
+            report
+                .summary()
+                .contains("1 segment(s) and 1 via(s) were on the board")
+        );
+
+        std::fs::write(&board, bare.replace("TRACK", "")).expect("write board");
+        request.preserve_baseline().expect("baseline");
+        assert_eq!(baseline_copper(&request), Some((0, 0)));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
