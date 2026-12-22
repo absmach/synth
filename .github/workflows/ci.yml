@@ -81,6 +81,9 @@ jobs:
       - name: Test independent MCP netlist comparison
         run: python3 scripts/test_run_mcp_prompt_qualification.py
 
+      - name: Test motherboard role coverage
+        run: python3 scripts/test_check_m8sbc_subsystem_graph.py
+
       - name: Run linter
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
