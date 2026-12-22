@@ -957,6 +957,8 @@ pub struct Pad {
     pub center_mm: (f64, f64),
     /// Pad rectangle size in millimetres.
     pub size_mm: (f64, f64),
+    /// Drill size in millimetres, including oval drills.
+    pub drill_mm: Option<(f64, f64)>,
     /// Copper layers this pad exists on.
     pub copper_layers: PadCopperLayers,
     /// True when this pad is a non-plated through hole (NPTH mechanical mounting hole).
@@ -1124,6 +1126,7 @@ fn parse_pad(block: &str) -> Option<Pad> {
 
     let center = xy_after(block, "(at ").unwrap_or((0.0, 0.0));
     let size = xy_after(block, "(size ").unwrap_or((0.0, 0.0));
+    let drill = drill_after(block);
     let round = shape == "circle" || (shape == "oval" && (size.0 - size.1).abs() < 1e-9);
     let (mask_front, mask_back) = parse_mask_layers(block);
     let corner_ratio = if shape == "roundrect" {
@@ -1135,6 +1138,7 @@ fn parse_pad(block: &str) -> Option<Pad> {
         number,
         center_mm: center,
         size_mm: size,
+        drill_mm: drill,
         copper_layers,
         is_npth,
         is_plated_through: pad_type == "thru_hole" && block.contains("(drill "),
@@ -1175,6 +1179,17 @@ fn value_after(text: &str, key: &str) -> Option<f64> {
         .trim_end_matches(')')
         .parse::<f64>()
         .ok()
+}
+
+/// The pad drill width/height from `(drill D)` or `(drill oval W H)`.
+fn drill_after(text: &str) -> Option<(f64, f64)> {
+    let start = text.find("(drill ")? + "(drill ".len();
+    let end = text[start..].find(')')? + start;
+    let mut values = text[start..end]
+        .split_whitespace()
+        .filter_map(|token| token.parse::<f64>().ok());
+    let first = values.next()?;
+    Some((first, values.next().unwrap_or(first)))
 }
 
 /// Derive the copper layer set from a pad block's `(layers ...)`
@@ -1612,6 +1627,7 @@ electrical_type = "passive""#
         assert!((pad.center_mm.1).abs() < 1e-9);
         assert_eq!(pad.size_mm, (0.8, 0.95));
         assert_eq!(pad.copper_layers, PadCopperLayers::Front);
+        assert_eq!(pad.drill_mm, None);
         assert!(!pad.round, "a rounded rectangle is not a circle");
     }
 
@@ -1636,6 +1652,22 @@ electrical_type = "passive""#
         );
         // The size the library states is kept as it is.
         assert_eq!(pad("-0.385 -1 270").size_mm, (0.3, 0.55));
+    }
+
+    #[test]
+    fn parse_pad_extracts_round_and_oval_drills() {
+        assert_eq!(
+            parse_pad(r#"(pad "" np_thru_hole circle (size 4 4) (drill 4))"#)
+                .unwrap()
+                .drill_mm,
+            Some((4.0, 4.0))
+        );
+        assert_eq!(
+            parse_pad(r#"(pad "" np_thru_hole oval (size 3 5) (drill oval 2 4))"#)
+                .unwrap()
+                .drill_mm,
+            Some((2.0, 4.0))
+        );
     }
 
     #[test]
