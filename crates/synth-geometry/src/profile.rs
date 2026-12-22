@@ -602,8 +602,15 @@ impl ManufacturerProfile {
             // sides; filled vias are a fabrication option and change nothing here.
             double_sided_assembly: true,
             via_in_pad_land_extra_nm: mm_to_nm(0.15),
-            // JLCPCB offers the filled-via process on 2- and 4-layer builds.
-            supported_layers: vec![2, 4],
+            // Filled/capped via-in-pad holes can be 0.15 mm on JLCPCB's
+            // multilayer process; ordinary through vias retain the standard
+            // drill floor.
+            via_in_pad_min_drill_nm: mm_to_nm(0.15),
+            // JLCPCB's current capability table offers filled/capped
+            // via-in-pad as the default process on 6-layer and higher
+            // multilayer builds. Four-layer boards can order it as an option.
+            // Do not grant the process on ordinary two-layer boards.
+            supported_layers: (4..=32).step_by(2).collect(),
             ..Self::jlc_standard()
         }
     }
@@ -621,7 +628,7 @@ impl ManufacturerProfile {
     /// source note on [`Self::jlc_standard`]. A profile names the fabrication
     /// tier, so a board that orders Economic PCBA must not rely on this.
     pub const OFFERING_DOUBLE_SIDED_ASSEMBLY: &'static [&'static str] =
-        &["jlc-standard", "jlc-filled-via", "jlc-advanced"];
+        &["jlc-standard", "jlc-filled-via", "jlc-advanced", "jlc-hdi"];
 
     /// JLCPCB's advanced tier: the filled-via process plus the 0.2 mm
     /// minimum via hole, which JLCPCB offers on four- and six-layer builds
@@ -681,8 +688,8 @@ impl ManufacturerProfile {
     /// JLCPCB's HDI microvia tier: 0.1 mm laser drill, 0.075 mm annular ring,
     /// 0.1 mm track/clearance, 0.15 mm copper-to-hole, with the filled/capped
     /// via-in-pad process. JLCPCB sells HDI from 4 to 24 layers
-    /// (<https://jlcpcb.com/pcb-fabrication/hdi-pcb>); the profile lists the
-    /// counts the exporter writes that are 4 or more: 4, 6 and 8.
+    /// (<https://jlcpcb.com/pcb-fabrication/hdi-pcb>); the profile supports
+    /// the even layer counts from 4 through 24.
     ///
     /// This is the tier a 0.4 mm-pitch package needs: the 0.25 mm via it
     /// yields is the largest that can sit at a 0.4 mm pitch with the 0.1 mm
@@ -698,7 +705,7 @@ impl ManufacturerProfile {
             min_annular_ring_nm: mm_to_nm(0.075),
             design_via_diameter_nm: 0,
             min_drill_to_copper_nm: mm_to_nm(0.15),
-            supported_layers: vec![4, 6, 8],
+            supported_layers: (4..=24).step_by(2).collect(),
             via_in_pad: true,
             ..Self::jlc_advanced()
         }
@@ -1081,9 +1088,13 @@ mod tests {
     fn jlc_hdi_uses_the_microvia_floor() {
         let hdi = ManufacturerProfile::jlc_hdi();
         assert_eq!(hdi.name, "jlc-hdi");
-        assert_eq!(hdi.supported_layers, vec![4, 6, 8]);
-        assert!(hdi.supports_layers(4) && hdi.supports_layers(6) && hdi.supports_layers(8));
+        assert_eq!(
+            hdi.supported_layers,
+            (4..=24).step_by(2).collect::<Vec<_>>()
+        );
+        assert!(hdi.supports_layers(4) && hdi.supports_layers(6) && hdi.supports_layers(24));
         assert!(!hdi.supports_layers(2));
+        assert!(!hdi.supports_layers(26));
         assert!(hdi.via_in_pad);
         assert_eq!(hdi.min_trace_width_nm, mm_to_nm(0.1));
         assert_eq!(hdi.min_copper_clearance_nm, mm_to_nm(0.1));
@@ -1104,18 +1115,25 @@ mod tests {
         assert_eq!(hdi.min_drill_diameter_nm, mm_to_nm(0.1));
     }
 
-    /// `jlc-filled-via` is only offered on 2- and 4-layer builds, so a 6-layer
-    /// board must not receive its via-in-pad capability.
+    /// Filled/capped via-in-pad is available on JLCPCB multilayer builds from
+    /// four layers upward; a two-layer board must not receive that capability.
     #[test]
-    fn jlc_filled_via_is_offered_on_two_and_four_layers_only() {
+    fn jlc_filled_via_is_offered_on_multilayer_builds() {
         let filled = ManufacturerProfile::jlc_filled_via();
-        assert_eq!(filled.supported_layers, vec![2, 4]);
-        assert!(filled.supports_layers(2));
+        assert_eq!(
+            filled.supported_layers,
+            (4..=32).step_by(2).collect::<Vec<_>>()
+        );
+        assert!(!filled.supports_layers(2));
         assert!(filled.supports_layers(4));
-        assert!(!filled.supports_layers(6));
+        assert!(filled.supports_layers(6));
+        assert!(filled.supports_layers(8));
+        assert!(filled.supports_layers(32));
+        assert!(!filled.supports_layers(3));
+        assert!(!filled.supports_layers(34));
 
         let standard = ManufacturerProfile::jlc_standard();
-        let resolved = ManufacturerProfile::for_layers("jlc-filled-via", 6);
+        let resolved = ManufacturerProfile::for_layers("jlc-filled-via", 2);
         assert_eq!(resolved.name, standard.name);
         assert!(!resolved.via_in_pad);
     }

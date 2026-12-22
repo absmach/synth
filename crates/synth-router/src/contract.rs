@@ -466,6 +466,10 @@ pub struct KiCadRoutingToolsOptions {
     /// every attempt uses this cost (absmach/synth#434).
     #[serde(default)]
     pub via_cost: Option<u32>,
+    /// Optional KRT maze-grid step, in millimetres. A finer grid can align
+    /// off-grid package pads without relaxing track or clearance floors.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid_step_mm: Option<f64>,
     /// Diagnose-speed routing: one KRT pass at `--quick 2`, without the
     /// via-cost ladder, the perimeter retry, Synth's net-order retries or the
     /// engine's shipping-polish laps.
@@ -489,6 +493,7 @@ impl Default for KiCadRoutingToolsOptions {
             ordering: None,
             net_patterns: Vec::new(),
             via_cost: None,
+            grid_step_mm: None,
             fast: false,
         }
     }

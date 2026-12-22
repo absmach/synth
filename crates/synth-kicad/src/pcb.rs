@@ -3559,11 +3559,12 @@ fn build_layers(layer_count: u32, power_layers: &[&str]) -> Sexp {
     }
     let bottom = if layer_count == 2 { 31 } else { 2 };
     layers.push(layer(bottom, "B.Cu", "signal", None));
-    // Preserve shallow project bytes. For deeper stacks legacy technical
-    // IDs starting at 32 would collide with In15.Cu and later layers.
+    // KiCad 10 uses the odd technical-layer IDs on multilayer stacks. A
+    // two-layer board still assigns ID 31 to B.Cu, which conflicts with the
+    // modern B.CrtYd ID, so retain the legacy technical IDs for that format.
     let technical = |legacy: i32, modern: i32, name, alias| {
         layer(
-            if layer_count > 8 { modern } else { legacy },
+            if layer_count == 2 { legacy } else { modern },
             name,
             "user",
             alias,
@@ -5114,8 +5115,10 @@ fn mirror_number(value: f64) -> String {
 /// double-transform the STEP body.
 pub(crate) fn flip_footprint_body(body: &str) -> String {
     // An `(at …)` can belong to a pad or to a text item; they use different
-    // angle transforms, so record which byte ranges are pads first.
+    // angle transforms. Graphic points have only x/y coordinates, so record
+    // text and pad ranges and leave other `(at …)` forms at their native arity.
     let mut pad_ranges = Vec::new();
+    let mut text_ranges = Vec::new();
     let mut scan = 0;
     while let Some(rel) = body[scan..].find("(pad ") {
         let pad_start = scan + rel;
@@ -5124,6 +5127,15 @@ pub(crate) fn flip_footprint_body(body: &str) -> String {
         };
         pad_ranges.push((pad_start, pad_end));
         scan = pad_end;
+    }
+    scan = 0;
+    while let Some(rel) = body[scan..].find("(fp_text ") {
+        let text_start = scan + rel;
+        let Some(text_end) = balanced_close(body, text_start) else {
+            break;
+        };
+        text_ranges.push((text_start, text_end));
+        scan = text_end;
     }
     let mut out = String::with_capacity(body.len() + 128);
     let mut pos = 0;
@@ -5147,15 +5159,20 @@ pub(crate) fn flip_footprint_body(body: &str) -> String {
             let is_pad = pad_ranges
                 .iter()
                 .any(|(pad_start, pad_end)| *pad_start <= start && start < *pad_end);
+            let is_text = text_ranges
+                .iter()
+                .any(|(text_start, text_end)| *text_start <= start && start < *text_end);
             if words.len() >= 3
                 && let Ok(angle) = words[2].parse::<f64>()
             {
                 words[2] = if is_pad {
                     mirror_number(angle)
-                } else {
+                } else if is_text {
                     format_angle(mirrored_text_angle(angle))
+                } else {
+                    words[2].clone()
                 };
-            } else if !is_pad {
+            } else if is_text {
                 // KiCad writes the half turn even when the source text had no
                 // explicit angle (a missing angle means 0 on load).
                 words.push("180".to_string());
@@ -5989,6 +6006,15 @@ mod tests {
         let flipped = flip_footprint_body(body);
         assert!(flipped.contains("(justify mirror)"), "{flipped}");
         assert!(flipped.contains("\"B.Fab\""));
+    }
+
+    #[test]
+    fn flipped_fp_point_keeps_its_two_coordinate_at_form() {
+        let body = "(point (at 2.625 0.635) (size 0.635) (layer \"F.Fab\"))";
+        let flipped = flip_footprint_body(body);
+        assert!(flipped.contains("(at 2.625 -0.635)"), "{flipped}");
+        assert!(!flipped.contains("(at 2.625 -0.635 180)"), "{flipped}");
+        assert!(flipped.contains("(layer \"B.Fab\")"), "{flipped}");
     }
 
     #[test]
@@ -6951,6 +6977,39 @@ mod tests {
                     layer_count >= 8,
                     "In5/In6 require at least eight copper layers"
                 );
+            }
+            let expected_technical_ids = [
+                ("F.Mask", 39, 1),
+                ("B.Mask", 38, 3),
+                ("F.SilkS", 37, 5),
+                ("B.SilkS", 36, 7),
+                ("F.Adhes", 33, 9),
+                ("B.Adhes", 32, 11),
+                ("F.Paste", 35, 13),
+                ("B.Paste", 34, 15),
+                ("Dwgs.User", 40, 17),
+                ("Cmts.User", 41, 19),
+                ("Eco1.User", 42, 21),
+                ("Eco2.User", 43, 23),
+                ("Edge.Cuts", 44, 25),
+                ("Margin", 45, 27),
+                ("F.CrtYd", 47, 29),
+                ("B.CrtYd", 46, 31),
+                ("F.Fab", 49, 33),
+                ("B.Fab", 48, 35),
+            ];
+            if let Sexp::List { children, .. } = build_layers(layer_count, &[]) {
+                for (name, legacy_id, modern_id) in expected_technical_ids {
+                    let id = if layer_count == 2 {
+                        legacy_id
+                    } else {
+                        modern_id
+                    };
+                    assert!(
+                        children.iter().any(|item| matches!(item, Sexp::List { head, children } if head == &id.to_string() && matches!(children.first(), Some(Sexp::Str(layer_name)) if layer_name == name))),
+                        "KiCad 10 technical layer {name} must use ID {id} on {layer_count}-layer boards"
+                    );
+                }
             }
             // Every copper layer the helpers name is in the table.
             for copper in copper_layers(layer_count) {

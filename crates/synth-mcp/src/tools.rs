@@ -250,6 +250,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "krt_escalation": { "type": "string", "enum": ["off", "board", "fab"], "description": "Rule floor." },
                     "krt_fab_tier": { "type": "string", "enum": ["auto", "standard", "advanced"], "description": "Fabrication tier." },
                     "krt_ordering": { "type": "string", "enum": ["mps", "inside_out", "original", "bus"], "description": "Net ordering." },
+                    "krt_grid_step_mm": { "type": "number", "minimum": 0.025, "maximum": 1, "description": "KRT maze search grid in mm. Use a finer grid such as 0.05 for off-grid pads; fabrication clearances and track widths remain unchanged." },
                     "krt_nets": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "KRT net patterns for this batch; omit to route all nets" },
                     "krt_via_cost": { "type": "integer", "minimum": 0, "description": "Fixed via cost." },
                     "krt_fast": { "type": "boolean", "description": "Single diagnostic pass; no release evidence." },
@@ -366,6 +367,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "kicad_routing_tools_repo": { "type": "string", "description": "KiCadRoutingTools checkout directory" },
                     "kicad_routing_tools_python": { "type": "string", "description": "Python interpreter with KiCadRoutingTools dependencies" },
                     "krt_ordering": { "type": "string", "enum": ["mps", "inside_out", "original", "bus"], "description": "KiCadRoutingTools net order" },
+                    "krt_grid_step_mm": { "type": "number", "minimum": 0.025, "maximum": 1, "description": "KRT maze search grid in mm. Finer grids help route off-grid pads without relaxing fabrication floors." },
                     "krt_nets": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "KRT net patterns for this batch; omit to route all nets" },
                     "router_timeout_secs": { "type": "number", "description": "Wall-clock budget for the whole external run" },
                     "allow_via_in_pad": { "type": "boolean", "description": "Permit via-in-pad in the fabrication gate (default false)" },
@@ -690,7 +692,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                 "type": "object",
                 "properties": {
                     "prompt":    { "type": "string", "description": "Design brief" },
-                    "spec":      { "type": "object", "description": "Name/layers/manufacturer/outline/power/parts/connections. Optional stackup and netclasses preserve fabrication and routing constraints." },
+                    "spec":      { "type": "object", "description": "Name/layers/manufacturer/outline/power/parts/connections. Optional stackup, netclasses, requires, and per-component escape controls preserve fabrication and routing intent." },
                     "out_dir":   { "type": "string", "description": "Design written to <out_dir>/<name>.synth; build under <out_dir>/build" },
                     "file_path": { "type": "string", "description": "Explicit design path (overrides out_dir naming)" },
                     "dry_run":   { "type": "boolean", "description": "Generate+validate only, no build, nothing written" },
@@ -1587,7 +1589,7 @@ fn execute_language_reference(_args: &Value) -> Value {
                 },
                 {
                     "form": "requires <process>",
-                    "description": "Declares a fabrication process the board cannot be built without. `via_in_pad` is the only one today: the process must fill and cap a via drilled inside an SMD pad, which at fine pitch is the only escape the geometry leaves. A requirement is not a permission — it is matched against the `manufacturer` profile's capability, and a tier that does not offer the process is an error rather than a silent downgrade. `jlcpcb`, `pcbway` and `oshpark` do not offer `via_in_pad`; `manufacturer \"jlc-filled-via\"` (JLCPCB with the resin-filled via option) does. Repeat the statement for several processes; declaring one twice is one requirement.",
+                    "description": "Declares a fabrication process the board cannot be built without. `via_in_pad` is the only one today: the process must fill and cap a via drilled inside an SMD pad, which at fine pitch is the only escape the geometry leaves. A requirement is not a permission — it is matched against the `manufacturer` profile's capability, and a tier that does not offer the process is an error rather than a silent downgrade. `jlc-filled-via`, `jlc-advanced`, and `jlc-hdi` offer it; `jlcpcb`, `pcbway`, and `oshpark` do not. Repeat the statement for several processes; declaring one twice is one requirement.",
                     "example": "requires via_in_pad"
                 },
                 {
@@ -2296,6 +2298,13 @@ fn routing_request(args: &Value, engine: synth_router::RouterEngine) -> synth_ro
         }
         if let Some(ordering) = args["krt_ordering"].as_str() {
             krt.ordering = Some(ordering.to_string());
+        }
+        if let Some(step) = args["krt_grid_step_mm"].as_f64()
+            && step.is_finite()
+            && step >= 0.025
+            && step <= 1.0
+        {
+            krt.grid_step_mm = Some(step);
         }
         if let Some(patterns) = args["krt_nets"].as_array() {
             krt.net_patterns = patterns
@@ -7457,7 +7466,14 @@ fn build_attempts(
 
 /// (refdes, kind, part_id, value, near) for a spec component during
 /// design generation.
-type SynthesizedComponent = (String, String, String, Option<String>, Option<String>);
+type SynthesizedComponent = (
+    String,
+    String,
+    String,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+);
 
 fn synth_token_ok(token: &str) -> bool {
     !token.is_empty()
@@ -7527,6 +7543,30 @@ fn generate_design_source(prompt: &str, spec: &Value) -> Result<(String, String)
     let _ = writeln!(out, "board \"{board_name}\" {{");
     let _ = writeln!(out, "  layers {layers}");
     let _ = writeln!(out, "  manufacturer \"{}\"", escape_reason(manufacturer));
+
+    if let Some(requires) = spec.get("requires").filter(|value| !value.is_null()) {
+        let entries = requires.as_array().ok_or_else(|| {
+            refusal(
+                Some("spec.requires"),
+                "requires must be an array of process names",
+            )
+        })?;
+        let mut processes = std::collections::BTreeSet::new();
+        for entry in entries {
+            let process = entry
+                .as_str()
+                .filter(|process| synth_token_ok(process))
+                .ok_or_else(|| {
+                    refusal(
+                        Some("spec.requires"),
+                        "required process names must be plain identifiers",
+                    )
+                })?;
+            if processes.insert(process) {
+                let _ = writeln!(out, "  requires {process}");
+            }
+        }
+    }
 
     // The structured prompt path must carry the physical stack and routing
     // minima into the source it asks the router to build. Omitting these
@@ -7599,11 +7639,11 @@ fn generate_design_source(prompt: &str, spec: &Value) -> Result<(String, String)
         for netclass in entries {
             let name = netclass["name"]
                 .as_str()
-                .filter(|name| synth_token_ok(name))
+                .filter(|name| !name.trim().is_empty() && !name.chars().any(char::is_control))
                 .ok_or_else(|| {
                     refusal(
                         Some("spec.netclasses.name"),
-                        "every netclass needs a plain identifier name",
+                        "every netclass needs a non-empty name without control characters",
                     )
                 })?;
             if !names.insert(name.to_ascii_lowercase()) {
@@ -7844,7 +7884,7 @@ fn generate_design_source(prompt: &str, spec: &Value) -> Result<(String, String)
         };
         if assigned
             .iter()
-            .any(|(existing, _, _, _, _)| existing == &refdes)
+            .any(|(existing, _, _, _, _, _)| existing == &refdes)
         {
             return Err(refusal(
                 Some("spec.components.refdes"),
@@ -7856,9 +7896,76 @@ fn generate_design_source(prompt: &str, spec: &Value) -> Result<(String, String)
             .as_str()
             .filter(|n| synth_token_ok(n))
             .map(str::to_string);
-        assigned.push((refdes, kind.to_string(), part_id.to_string(), value, near));
+        let escape = comp
+            .get("escape")
+            .filter(|value| !value.is_null())
+            .map(|value| {
+                let object = value.as_object().ok_or_else(|| {
+                    refusal(Some("spec.components.escape"), "escape must be an object")
+                })?;
+                let mut fields = Vec::new();
+                if let Some(method) = object.get("method") {
+                    let method = method.as_str().filter(|method| {
+                        matches!(*method, "channel" | "underpad" | "connector_dogbone")
+                    }).ok_or_else(|| refusal(
+                        Some("spec.components.escape.method"),
+                        "escape method must be channel, underpad, or connector_dogbone",
+                    ))?;
+                    fields.push(format!("method {method}"));
+                }
+                if let Some(layers) = object.get("layers") {
+                    let layers = layers.as_array().ok_or_else(|| refusal(
+                        Some("spec.components.escape.layers"),
+                        "escape layers must be an array of layer names",
+                    ))?;
+                    let mut names = Vec::with_capacity(layers.len());
+                    for layer in layers {
+                        let layer = layer.as_str().filter(|name| {
+                            !name.trim().is_empty() && !name.chars().any(char::is_control)
+                        }).ok_or_else(|| refusal(
+                            Some("spec.components.escape.layers"),
+                            "escape layer names must be non-empty strings without control characters",
+                        ))?;
+                        names.push(format!("\"{}\"", escape_reason(layer)));
+                    }
+                    if names.is_empty() {
+                        return Err(refusal(
+                            Some("spec.components.escape.layers"),
+                            "escape layers must contain at least one layer",
+                        ));
+                    }
+                    fields.push(format!("layers {}", names.join(", ")));
+                }
+                if let Some(off) = object.get("off") {
+                    if !off.is_boolean() {
+                        return Err(refusal(
+                            Some("spec.components.escape.off"),
+                            "escape off must be a boolean",
+                        ));
+                    }
+                    if off.as_bool() == Some(true) {
+                        fields.push("off".to_string());
+                    }
+                }
+                if fields.is_empty() {
+                    return Err(refusal(
+                        Some("spec.components.escape"),
+                        "escape must set method, layers, or off",
+                    ));
+                }
+                Ok::<_, String>(format!(" {{ escape {{ {} }} }}", fields.join(" ")))
+            })
+            .transpose()?;
+        assigned.push((
+            refdes,
+            kind.to_string(),
+            part_id.to_string(),
+            value,
+            near,
+            escape,
+        ));
     }
-    for (refdes, kind, part_id, value, near) in &assigned {
+    for (refdes, kind, part_id, value, near, escape) in &assigned {
         let _ = write!(out, "  component {refdes}: {kind} \"{part_id}\"");
         if let Some(v) = value {
             let _ = write!(out, " value \"{}\"", escape_reason(v));
@@ -7868,6 +7975,9 @@ fn generate_design_source(prompt: &str, spec: &Value) -> Result<(String, String)
                 out,
                 " {{ placement_hint {{ near: \"{near}\" priority: hard }} }}"
             );
+        }
+        if let Some(escape) = escape {
+            out.push_str(escape);
         }
         out.push('\n');
     }
@@ -9849,6 +9959,7 @@ mod tool_path_tests {
             "krt_escalation": "fab",
             "krt_fab_tier": "advanced",
             "krt_ordering": "inside_out",
+            "krt_grid_step_mm": 0.05,
             "krt_nets": ["/CPU/*", "+5V"],
             "krt_via_cost": 750,
             "krt_fast": true,
@@ -9863,6 +9974,7 @@ mod tool_path_tests {
             krt.kicad_routing_tools.ordering.as_deref(),
             Some("inside_out")
         );
+        assert_eq!(krt.kicad_routing_tools.grid_step_mm, Some(0.05));
         assert_eq!(
             krt.kicad_routing_tools.net_patterns,
             vec!["/CPU/*".to_string(), "+5V".to_string()]
@@ -9878,6 +9990,7 @@ mod tool_path_tests {
             "krt_escalation",
             "krt_fab_tier",
             "krt_ordering",
+            "krt_grid_step_mm",
             "krt_via_cost",
             "krt_fast",
             "user_registry",
@@ -15039,6 +15152,100 @@ mod gate_outcome_tests {
             ),
             "{source}"
         );
+    }
+
+    #[test]
+    fn synthesize_preserves_quoted_kicad_netclass_names() {
+        let mut spec = led_spec();
+        spec["netclasses"] = json!([
+            {"name":"90ohm Inner", "trace_width_mm":0.2, "clearance_mm":0.2},
+            {"name":"USB3 (outer)", "trace_width_mm":0.15, "clearance_mm":0.15}
+        ]);
+        let value = call_tool(
+            "synth_synthesize",
+            &json!({"prompt":"preserve imported high-speed netclasses", "spec":spec, "dry_run":true}),
+            None,
+        )
+        .unwrap();
+        assert_eq!(value["validation"]["valid"], true, "{value:#}");
+        let source = value["source"].as_str().unwrap();
+        assert!(
+            source.contains("netclass \"90ohm Inner\" { trace_width 0.2mm clearance 0.2mm }"),
+            "{source}"
+        );
+        assert!(
+            source.contains("netclass \"USB3 (outer)\" { trace_width 0.15mm clearance 0.15mm }"),
+            "{source}"
+        );
+    }
+
+    #[test]
+    fn synthesize_preserves_required_fabrication_processes() {
+        let mut spec = led_spec();
+        spec["manufacturer"] = json!("jlc-filled-via");
+        spec["requires"] = json!(["via_in_pad", "via_in_pad"]);
+        let value = call_tool(
+            "synth_synthesize",
+            &json!({"prompt":"fine pitch board requiring filled and capped via-in-pad", "spec":spec, "dry_run":true}),
+            None,
+        )
+        .unwrap();
+        assert_eq!(value["validation"]["valid"], true, "{value:#}");
+        assert_eq!(
+            value["source"]
+                .as_str()
+                .unwrap()
+                .matches("requires via_in_pad")
+                .count(),
+            1
+        );
+
+        let mut unsupported = led_spec();
+        unsupported["requires"] = json!(["via_in_pad"]);
+        let value = call_tool(
+            "synth_synthesize",
+            &json!({"prompt":"board requiring filled and capped via-in-pad", "spec":unsupported, "dry_run":true}),
+            None,
+        )
+        .unwrap();
+        let source = value["source"].as_str().unwrap();
+        assert!(source.contains("manufacturer \"jlcpcb\""), "{source}");
+        assert!(source.contains("requires via_in_pad"), "{source}");
+    }
+
+    #[test]
+    fn synthesize_preserves_component_escape_intent() {
+        let mut spec = led_spec();
+        spec["layers"] = json!(6);
+        spec["manufacturer"] = json!("jlc-hdi");
+        spec["requires"] = json!(["via_in_pad"]);
+        spec["components"][0]["escape"] = json!({
+            "method": "connector_dogbone",
+            "layers": ["In1.Cu"]
+        });
+        let value = call_tool(
+            "synth_synthesize",
+            &json!({"prompt":"fine-pitch board with an explicit connector escape", "spec":spec, "dry_run":true}),
+            None,
+        )
+        .unwrap();
+        assert_eq!(value["validation"]["valid"], true, "{value:#}");
+        assert!(
+            value["source"].as_str().unwrap().contains(
+                "component J1: connector \"jst_ph_2pin\" { escape { method connector_dogbone layers \"In1.Cu\" } }"
+            ),
+            "{}",
+            value["source"]
+        );
+
+        spec["components"][0]["escape"]["method"] = json!("invented");
+        let refused = call_tool(
+            "synth_synthesize",
+            &json!({"prompt":"invalid escape method", "spec":spec, "dry_run":true}),
+            None,
+        )
+        .unwrap_err();
+        assert!(refused.contains("escape method must be channel, underpad, or connector_dogbone"));
     }
 
     #[test]

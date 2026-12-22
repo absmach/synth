@@ -3502,13 +3502,12 @@ impl ErcRule for NetClassImpedanceCurrentRule {
 
 /// A surcharged tier is quoted against a stackup, not sold outright.
 ///
-/// JLCPCB offers the 0.2 mm drill on its 4- and 6-layer builds; a 2-layer
-/// board cannot buy it. Profile resolution matches on the manufacturer string
-/// alone, so without this a 2-layer board could declare `jlc-advanced`, clear
-/// the 0.2 mm drill and via-in-pad checks against a floor no fabricator had
-/// agreed to, and be reported fabrication-ready. The capability descriptor
-/// advertised the restriction and nothing enforced it, which is the gap this
-/// closes.
+/// Surcharged JLCPCB fabrication options are quoted against a stackup.
+/// Profile resolution matches on the manufacturer string alone, so without
+/// this a board could declare a process on a stackup the fabricator does not
+/// offer, clear its checks against a floor no fabricator agreed to, and be
+/// reported fabrication-ready. The capability descriptor advertises these
+/// restrictions and this rule enforces them.
 ///
 /// A profile that names no layer counts is offered on every stackup, which is
 /// every stock tier: their floors are the fabricator's baseline and do not
@@ -3595,7 +3594,7 @@ impl ErcRule for ManufacturerNameRecognisedRule {
                 "the declared manufacturer is not a known profile; `jlc-standard` floors apply",
             )
             .location(Location::from_span(file.to_string(), board.source_span))
-            .expected("`jlc-standard`, `jlc-filled-via`, `jlc-advanced`, `pcbway` or `oshpark`")
+            .expected("`jlc-standard`, `jlc-filled-via`, `jlc-advanced`, `jlc-hdi`, `pcbway` or `oshpark`")
             .found(format!("`manufacturer \"{declared}\"`"))
             .explanation_url(format!("synth.docs/diagnostics/{}", self.code()))
             .build(),

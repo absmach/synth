@@ -784,6 +784,10 @@ def main() -> int:
         "--ordering", choices=("mps", "inside_out", "original", "bus"), default="mps"
     )
     parser.add_argument(
+        "--grid-step", type=float,
+        help="KRT maze-grid resolution in millimetres; changes search precision, not fabrication floors",
+    )
+    parser.add_argument(
         "--net-pattern", action="append", default=[],
         help="KRT net-name pattern to route; repeat to route a bounded batch",
     )
@@ -930,6 +934,8 @@ def main() -> int:
             str(args.same_net_pad_clearance),
             "--fab-tier", args.fab_tier,
         ]
+        if args.grid_step is not None:
+            pinned_base.extend(("--grid-step", str(args.grid_step)))
         if args.fab_overrides:
             pinned_base.extend(("--fab-overrides", str(args.fab_overrides)))
         if args.strict_sizes:
@@ -966,6 +972,8 @@ def main() -> int:
         "--fab-tier",
         args.fab_tier,
     ]
+    if args.grid_step is not None:
+        command.extend(("--grid-step", str(args.grid_step)))
     if args.fab_overrides:
         command.extend(("--fab-overrides", str(args.fab_overrides)))
     if args.strict_sizes:
