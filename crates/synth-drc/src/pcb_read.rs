@@ -3065,7 +3065,7 @@ mod tests {
     }
 
     #[test]
-    fn rotated_custom_pad_measures_only_its_filled_rectangles() {
+    fn rotated_custom_pad_measures_all_its_filled_shapes() {
         let text = r#"(kicad_pcb (footprint "F" (layer "F.Cu") (at 8 7)
           (pad "1" smd custom (at 0 0 90) (size 1 1) (layers "F.Cu")
             (options (anchor rect))
@@ -3079,9 +3079,13 @@ mod tests {
         assert_eq!(pad.copper_extensions.len(), 1);
         let point = |x, y| Point::new(mm_to_nm(x), mm_to_nm(y));
         assert!(pad.signed_distance_nm(point(8.1, 6.0)) < 0.0);
-        assert!(pad.signed_distance_nm(point(7.9, 6.0)) > 0.0);
+        // The shape with a slanted end is copper too.
+        assert!(pad.signed_distance_nm(point(7.9, 6.0)) < 0.0);
+        // Past that shape, and in the gap before the next one, there is none.
+        assert!(pad.signed_distance_nm(point(7.7, 6.0)) > 0.0);
+        assert!(pad.signed_distance_nm(point(8.4, 6.0)) > 0.0);
         // Both endpoints are outside, but the segment crosses the finger.
-        assert!(pad.segment_distance_nm(point(7.8, 6.0), point(8.4, 6.0)) < 1.0);
+        assert!(pad.segment_distance_nm(point(7.7, 6.0), point(8.4, 6.0)) < 1.0);
     }
 
     #[test]
