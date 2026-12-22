@@ -1,8 +1,535 @@
 (version 1)
 (rule "manufacturer copper to board edge"
-  (constraint edge_clearance (min 0.2mm)))
+  (constraint edge_clearance (min 0.3mm)))
 (rule "manufacturer copper to NPTH hole"
-  (constraint edge_clearance (min 0.15mm))
+  (constraint edge_clearance (min 0.2mm))
   (condition "A.Pad_Type == 'NPTH, mechanical'"))
 (rule "manufacturer copper to hole"
-  (constraint hole_clearance (min 0.15mm)))
+  (constraint hole_clearance (min 0.2mm)))
+(rule "filled and capped via in pad J_HDMI"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.3mm))
+  (constraint hole_size (min 0.15mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.35mm && A.insideCourtyard('J_HDMI')"))
+(rule "filled and capped via in pad D_HDMI1"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.3mm))
+  (constraint hole_size (min 0.15mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.35mm && A.insideCourtyard('D_HDMI1')"))
+(rule "filled and capped via in pad D_HDMI2"
+  (constraint annular_width (min 0.075mm))
+  (constraint via_diameter (min 0.3mm))
+  (constraint hole_size (min 0.15mm))
+  (condition "A.Type == 'Via' && A.Diameter <= 0.35mm && A.insideCourtyard('D_HDMI2')"))
+(rule "voltage +3V3 to VIN_12V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'VIN_12V'"))
+(rule "voltage +3V3 to VIN_12V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'VIN_12V'"))
+(rule "voltage +3V3 to VIN_12V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'VIN_12V'"))
+(rule "voltage +3V3 to VIN_12V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == '+3V3' && B.NetName == 'VIN_12V'"))
+(rule "voltage +5V to VIN_12V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+5V' && B.NetName == 'VIN_12V'"))
+(rule "voltage +5V to VIN_12V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+5V' && B.NetName == 'VIN_12V'"))
+(rule "voltage +5V to VIN_12V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+5V' && B.NetName == 'VIN_12V'"))
+(rule "voltage +5V to VIN_12V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == '+5V' && B.NetName == 'VIN_12V'"))
+(rule "voltage +5V_AUX to VIN_12V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == '+5V_AUX' && B.NetName == 'VIN_12V'"))
+(rule "voltage +5V_AUX to VIN_12V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == '+5V_AUX' && B.NetName == 'VIN_12V'"))
+(rule "voltage +5V_AUX to VIN_12V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == '+5V_AUX' && B.NetName == 'VIN_12V'"))
+(rule "voltage +5V_AUX to VIN_12V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == '+5V_AUX' && B.NetName == 'VIN_12V'"))
+(rule "voltage CAM_GPIO to VIN_12V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'CAM_GPIO' && B.NetName == 'VIN_12V'"))
+(rule "voltage CAM_GPIO to VIN_12V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'CAM_GPIO' && B.NetName == 'VIN_12V'"))
+(rule "voltage CAM_GPIO to VIN_12V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'CAM_GPIO' && B.NetName == 'VIN_12V'"))
+(rule "voltage CAM_GPIO to VIN_12V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == 'CAM_GPIO' && B.NetName == 'VIN_12V'"))
+(rule "voltage CM4_1V8 to VIN_12V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'CM4_1V8' && B.NetName == 'VIN_12V'"))
+(rule "voltage CM4_1V8 to VIN_12V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'CM4_1V8' && B.NetName == 'VIN_12V'"))
+(rule "voltage CM4_1V8 to VIN_12V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'CM4_1V8' && B.NetName == 'VIN_12V'"))
+(rule "voltage CM4_1V8 to VIN_12V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == 'CM4_1V8' && B.NetName == 'VIN_12V'"))
+(rule "voltage CM4_3V3 to VIN_12V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'CM4_3V3' && B.NetName == 'VIN_12V'"))
+(rule "voltage CM4_3V3 to VIN_12V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'CM4_3V3' && B.NetName == 'VIN_12V'"))
+(rule "voltage CM4_3V3 to VIN_12V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'CM4_3V3' && B.NetName == 'VIN_12V'"))
+(rule "voltage CM4_3V3 to VIN_12V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == 'CM4_3V3' && B.NetName == 'VIN_12V'"))
+(rule "voltage ETH_LED_ACT to VIN_12V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'ETH_LED_ACT' && B.NetName == 'VIN_12V'"))
+(rule "voltage ETH_LED_ACT to VIN_12V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'ETH_LED_ACT' && B.NetName == 'VIN_12V'"))
+(rule "voltage ETH_LED_ACT to VIN_12V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'ETH_LED_ACT' && B.NetName == 'VIN_12V'"))
+(rule "voltage ETH_LED_ACT to VIN_12V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == 'ETH_LED_ACT' && B.NetName == 'VIN_12V'"))
+(rule "voltage ETH_LED_SPD to VIN_12V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'ETH_LED_SPD' && B.NetName == 'VIN_12V'"))
+(rule "voltage ETH_LED_SPD to VIN_12V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'ETH_LED_SPD' && B.NetName == 'VIN_12V'"))
+(rule "voltage ETH_LED_SPD to VIN_12V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'ETH_LED_SPD' && B.NetName == 'VIN_12V'"))
+(rule "voltage ETH_LED_SPD to VIN_12V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == 'ETH_LED_SPD' && B.NetName == 'VIN_12V'"))
+(rule "voltage GND to VIN_12V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'VIN_12V'"))
+(rule "voltage GND to VIN_12V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'VIN_12V'"))
+(rule "voltage GND to VIN_12V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'VIN_12V'"))
+(rule "voltage GND to VIN_12V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == 'GND' && B.NetName == 'VIN_12V'"))
+(rule "voltage GPIO26 to VIN_12V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'GPIO26' && B.NetName == 'VIN_12V'"))
+(rule "voltage GPIO26 to VIN_12V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'GPIO26' && B.NetName == 'VIN_12V'"))
+(rule "voltage GPIO26 to VIN_12V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'GPIO26' && B.NetName == 'VIN_12V'"))
+(rule "voltage GPIO26 to VIN_12V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == 'GPIO26' && B.NetName == 'VIN_12V'"))
+(rule "voltage HDMI_FAULT to VIN_12V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'HDMI_FAULT' && B.NetName == 'VIN_12V'"))
+(rule "voltage HDMI_FAULT to VIN_12V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'HDMI_FAULT' && B.NetName == 'VIN_12V'"))
+(rule "voltage HDMI_FAULT to VIN_12V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'HDMI_FAULT' && B.NetName == 'VIN_12V'"))
+(rule "voltage HDMI_FAULT to VIN_12V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == 'HDMI_FAULT' && B.NetName == 'VIN_12V'"))
+(rule "voltage HUB_OCS1 to VIN_12V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'HUB_OCS1' && B.NetName == 'VIN_12V'"))
+(rule "voltage HUB_OCS1 to VIN_12V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'HUB_OCS1' && B.NetName == 'VIN_12V'"))
+(rule "voltage HUB_OCS1 to VIN_12V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'HUB_OCS1' && B.NetName == 'VIN_12V'"))
+(rule "voltage HUB_OCS1 to VIN_12V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == 'HUB_OCS1' && B.NetName == 'VIN_12V'"))
+(rule "voltage HUB_OCS2 to VIN_12V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'HUB_OCS2' && B.NetName == 'VIN_12V'"))
+(rule "voltage HUB_OCS2 to VIN_12V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'HUB_OCS2' && B.NetName == 'VIN_12V'"))
+(rule "voltage HUB_OCS2 to VIN_12V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'HUB_OCS2' && B.NetName == 'VIN_12V'"))
+(rule "voltage HUB_OCS2 to VIN_12V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == 'HUB_OCS2' && B.NetName == 'VIN_12V'"))
+(rule "voltage HUB_OCS3 to VIN_12V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'HUB_OCS3' && B.NetName == 'VIN_12V'"))
+(rule "voltage HUB_OCS3 to VIN_12V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'HUB_OCS3' && B.NetName == 'VIN_12V'"))
+(rule "voltage HUB_OCS3 to VIN_12V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'HUB_OCS3' && B.NetName == 'VIN_12V'"))
+(rule "voltage HUB_OCS3 to VIN_12V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == 'HUB_OCS3' && B.NetName == 'VIN_12V'"))
+(rule "voltage HUB_OCS4 to VIN_12V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'HUB_OCS4' && B.NetName == 'VIN_12V'"))
+(rule "voltage HUB_OCS4 to VIN_12V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'HUB_OCS4' && B.NetName == 'VIN_12V'"))
+(rule "voltage HUB_OCS4 to VIN_12V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'HUB_OCS4' && B.NetName == 'VIN_12V'"))
+(rule "voltage HUB_OCS4 to VIN_12V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == 'HUB_OCS4' && B.NetName == 'VIN_12V'"))
+(rule "voltage HUB_XTAL2 to VIN_12V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'HUB_XTAL2' && B.NetName == 'VIN_12V'"))
+(rule "voltage HUB_XTAL2 to VIN_12V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'HUB_XTAL2' && B.NetName == 'VIN_12V'"))
+(rule "voltage HUB_XTAL2 to VIN_12V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'HUB_XTAL2' && B.NetName == 'VIN_12V'"))
+(rule "voltage HUB_XTAL2 to VIN_12V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == 'HUB_XTAL2' && B.NetName == 'VIN_12V'"))
+(rule "voltage NEXTRST to VIN_12V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'NEXTRST' && B.NetName == 'VIN_12V'"))
+(rule "voltage NEXTRST to VIN_12V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'NEXTRST' && B.NetName == 'VIN_12V'"))
+(rule "voltage NEXTRST to VIN_12V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'NEXTRST' && B.NetName == 'VIN_12V'"))
+(rule "voltage NEXTRST to VIN_12V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == 'NEXTRST' && B.NetName == 'VIN_12V'"))
+(rule "voltage PG_3V3 to VIN_12V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'PG_3V3' && B.NetName == 'VIN_12V'"))
+(rule "voltage PG_3V3 to VIN_12V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'PG_3V3' && B.NetName == 'VIN_12V'"))
+(rule "voltage PG_3V3 to VIN_12V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'PG_3V3' && B.NetName == 'VIN_12V'"))
+(rule "voltage PG_3V3 to VIN_12V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == 'PG_3V3' && B.NetName == 'VIN_12V'"))
+(rule "voltage PG_5V to VIN_12V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'PG_5V' && B.NetName == 'VIN_12V'"))
+(rule "voltage PG_5V to VIN_12V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'PG_5V' && B.NetName == 'VIN_12V'"))
+(rule "voltage PG_5V to VIN_12V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'PG_5V' && B.NetName == 'VIN_12V'"))
+(rule "voltage PG_5V to VIN_12V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == 'PG_5V' && B.NetName == 'VIN_12V'"))
+(rule "voltage PI_LED_ACT to VIN_12V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'PI_LED_ACT' && B.NetName == 'VIN_12V'"))
+(rule "voltage PI_LED_ACT to VIN_12V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'PI_LED_ACT' && B.NetName == 'VIN_12V'"))
+(rule "voltage PI_LED_ACT to VIN_12V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'PI_LED_ACT' && B.NetName == 'VIN_12V'"))
+(rule "voltage PI_LED_ACT to VIN_12V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == 'PI_LED_ACT' && B.NetName == 'VIN_12V'"))
+(rule "voltage PI_LED_NPWR to VIN_12V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'PI_LED_NPWR' && B.NetName == 'VIN_12V'"))
+(rule "voltage PI_LED_NPWR to VIN_12V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'PI_LED_NPWR' && B.NetName == 'VIN_12V'"))
+(rule "voltage PI_LED_NPWR to VIN_12V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'PI_LED_NPWR' && B.NetName == 'VIN_12V'"))
+(rule "voltage PI_LED_NPWR to VIN_12V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == 'PI_LED_NPWR' && B.NetName == 'VIN_12V'"))
+(rule "voltage RTC_BAT to VIN_12V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'RTC_BAT' && B.NetName == 'VIN_12V'"))
+(rule "voltage RTC_BAT to VIN_12V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'RTC_BAT' && B.NetName == 'VIN_12V'"))
+(rule "voltage RTC_BAT to VIN_12V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'RTC_BAT' && B.NetName == 'VIN_12V'"))
+(rule "voltage RTC_BAT to VIN_12V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == 'RTC_BAT' && B.NetName == 'VIN_12V'"))
+(rule "voltage RTC_OSC2 to VIN_12V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'RTC_OSC2' && B.NetName == 'VIN_12V'"))
+(rule "voltage RTC_OSC2 to VIN_12V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'RTC_OSC2' && B.NetName == 'VIN_12V'"))
+(rule "voltage RTC_OSC2 to VIN_12V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'RTC_OSC2' && B.NetName == 'VIN_12V'"))
+(rule "voltage RTC_OSC2 to VIN_12V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == 'RTC_OSC2' && B.NetName == 'VIN_12V'"))
+(rule "voltage RTC_VDD to VIN_12V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'RTC_VDD' && B.NetName == 'VIN_12V'"))
+(rule "voltage RTC_VDD to VIN_12V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'RTC_VDD' && B.NetName == 'VIN_12V'"))
+(rule "voltage RTC_VDD to VIN_12V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'RTC_VDD' && B.NetName == 'VIN_12V'"))
+(rule "voltage RTC_VDD to VIN_12V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == 'RTC_VDD' && B.NetName == 'VIN_12V'"))
+(rule "voltage SD_CT to VIN_12V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'SD_CT' && B.NetName == 'VIN_12V'"))
+(rule "voltage SD_CT to VIN_12V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'SD_CT' && B.NetName == 'VIN_12V'"))
+(rule "voltage SD_CT to VIN_12V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'SD_CT' && B.NetName == 'VIN_12V'"))
+(rule "voltage SD_CT to VIN_12V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == 'SD_CT' && B.NetName == 'VIN_12V'"))
+(rule "voltage SD_PWR_ON to VIN_12V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'SD_PWR_ON' && B.NetName == 'VIN_12V'"))
+(rule "voltage SD_PWR_ON to VIN_12V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'SD_PWR_ON' && B.NetName == 'VIN_12V'"))
+(rule "voltage SD_PWR_ON to VIN_12V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'SD_PWR_ON' && B.NetName == 'VIN_12V'"))
+(rule "voltage SD_PWR_ON to VIN_12V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == 'SD_PWR_ON' && B.NetName == 'VIN_12V'"))
+(rule "voltage USB_ON1 to VIN_12V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'USB_ON1' && B.NetName == 'VIN_12V'"))
+(rule "voltage USB_ON1 to VIN_12V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'USB_ON1' && B.NetName == 'VIN_12V'"))
+(rule "voltage USB_ON1 to VIN_12V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'USB_ON1' && B.NetName == 'VIN_12V'"))
+(rule "voltage USB_ON1 to VIN_12V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == 'USB_ON1' && B.NetName == 'VIN_12V'"))
+(rule "voltage USB_ON2 to VIN_12V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'USB_ON2' && B.NetName == 'VIN_12V'"))
+(rule "voltage USB_ON2 to VIN_12V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'USB_ON2' && B.NetName == 'VIN_12V'"))
+(rule "voltage USB_ON2 to VIN_12V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'USB_ON2' && B.NetName == 'VIN_12V'"))
+(rule "voltage USB_ON2 to VIN_12V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == 'USB_ON2' && B.NetName == 'VIN_12V'"))
+(rule "voltage USB_ON3 to VIN_12V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'USB_ON3' && B.NetName == 'VIN_12V'"))
+(rule "voltage USB_ON3 to VIN_12V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'USB_ON3' && B.NetName == 'VIN_12V'"))
+(rule "voltage USB_ON3 to VIN_12V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'USB_ON3' && B.NetName == 'VIN_12V'"))
+(rule "voltage USB_ON3 to VIN_12V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == 'USB_ON3' && B.NetName == 'VIN_12V'"))
+(rule "voltage USB_ON4 to VIN_12V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'USB_ON4' && B.NetName == 'VIN_12V'"))
+(rule "voltage USB_ON4 to VIN_12V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'USB_ON4' && B.NetName == 'VIN_12V'"))
+(rule "voltage USB_ON4 to VIN_12V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'USB_ON4' && B.NetName == 'VIN_12V'"))
+(rule "voltage USB_ON4 to VIN_12V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == 'USB_ON4' && B.NetName == 'VIN_12V'"))
+(rule "voltage VIN_12V clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'VIN_12V' && B.NetName != '+3V3' && B.NetName != '+5V' && B.NetName != '+5V_AUX' && B.NetName != 'CAM_GPIO' && B.NetName != 'CM4_1V8' && B.NetName != 'CM4_3V3' && B.NetName != 'ETH_LED_ACT' && B.NetName != 'ETH_LED_SPD' && B.NetName != 'GND' && B.NetName != 'GPIO26' && B.NetName != 'HDMI_FAULT' && B.NetName != 'HUB_OCS1' && B.NetName != 'HUB_OCS2' && B.NetName != 'HUB_OCS3' && B.NetName != 'HUB_OCS4' && B.NetName != 'HUB_XTAL2' && B.NetName != 'NEXTRST' && B.NetName != 'PG_3V3' && B.NetName != 'PG_5V' && B.NetName != 'PI_LED_ACT' && B.NetName != 'PI_LED_NPWR' && B.NetName != 'RTC_BAT' && B.NetName != 'RTC_OSC2' && B.NetName != 'RTC_VDD' && B.NetName != 'SD_CT' && B.NetName != 'SD_PWR_ON' && B.NetName != 'USB_ON1' && B.NetName != 'USB_ON2' && B.NetName != 'USB_ON3' && B.NetName != 'USB_ON4' && B.NetName != 'VIN_12V' && B.NetName != 'VIN_PROT'"))
+(rule "voltage VIN_12V hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'VIN_12V' && B.NetName != '+3V3' && B.NetName != '+5V' && B.NetName != '+5V_AUX' && B.NetName != 'CAM_GPIO' && B.NetName != 'CM4_1V8' && B.NetName != 'CM4_3V3' && B.NetName != 'ETH_LED_ACT' && B.NetName != 'ETH_LED_SPD' && B.NetName != 'GND' && B.NetName != 'GPIO26' && B.NetName != 'HDMI_FAULT' && B.NetName != 'HUB_OCS1' && B.NetName != 'HUB_OCS2' && B.NetName != 'HUB_OCS3' && B.NetName != 'HUB_OCS4' && B.NetName != 'HUB_XTAL2' && B.NetName != 'NEXTRST' && B.NetName != 'PG_3V3' && B.NetName != 'PG_5V' && B.NetName != 'PI_LED_ACT' && B.NetName != 'PI_LED_NPWR' && B.NetName != 'RTC_BAT' && B.NetName != 'RTC_OSC2' && B.NetName != 'RTC_VDD' && B.NetName != 'SD_CT' && B.NetName != 'SD_PWR_ON' && B.NetName != 'USB_ON1' && B.NetName != 'USB_ON2' && B.NetName != 'USB_ON3' && B.NetName != 'USB_ON4' && B.NetName != 'VIN_12V' && B.NetName != 'VIN_PROT'"))
+(rule "voltage VIN_12V to VIN_PROT clearance outer"
+  (layer outer)
+  (constraint clearance (min 0.3mm))
+  (condition "A.NetName == 'VIN_12V' && B.NetName == 'VIN_PROT'"))
+(rule "voltage VIN_12V to VIN_PROT hole outer"
+  (layer outer)
+  (constraint hole_clearance (min 0.3mm))
+  (condition "A.NetName == 'VIN_12V' && B.NetName == 'VIN_PROT'"))
+(rule "voltage VIN_12V clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'VIN_12V' && B.NetName != '+3V3' && B.NetName != '+5V' && B.NetName != '+5V_AUX' && B.NetName != 'CAM_GPIO' && B.NetName != 'CM4_1V8' && B.NetName != 'CM4_3V3' && B.NetName != 'ETH_LED_ACT' && B.NetName != 'ETH_LED_SPD' && B.NetName != 'GND' && B.NetName != 'GPIO26' && B.NetName != 'HDMI_FAULT' && B.NetName != 'HUB_OCS1' && B.NetName != 'HUB_OCS2' && B.NetName != 'HUB_OCS3' && B.NetName != 'HUB_OCS4' && B.NetName != 'HUB_XTAL2' && B.NetName != 'NEXTRST' && B.NetName != 'PG_3V3' && B.NetName != 'PG_5V' && B.NetName != 'PI_LED_ACT' && B.NetName != 'PI_LED_NPWR' && B.NetName != 'RTC_BAT' && B.NetName != 'RTC_OSC2' && B.NetName != 'RTC_VDD' && B.NetName != 'SD_CT' && B.NetName != 'SD_PWR_ON' && B.NetName != 'USB_ON1' && B.NetName != 'USB_ON2' && B.NetName != 'USB_ON3' && B.NetName != 'USB_ON4' && B.NetName != 'VIN_12V' && B.NetName != 'VIN_PROT'"))
+(rule "voltage VIN_12V hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == 'VIN_12V' && B.NetName != '+3V3' && B.NetName != '+5V' && B.NetName != '+5V_AUX' && B.NetName != 'CAM_GPIO' && B.NetName != 'CM4_1V8' && B.NetName != 'CM4_3V3' && B.NetName != 'ETH_LED_ACT' && B.NetName != 'ETH_LED_SPD' && B.NetName != 'GND' && B.NetName != 'GPIO26' && B.NetName != 'HDMI_FAULT' && B.NetName != 'HUB_OCS1' && B.NetName != 'HUB_OCS2' && B.NetName != 'HUB_OCS3' && B.NetName != 'HUB_OCS4' && B.NetName != 'HUB_XTAL2' && B.NetName != 'NEXTRST' && B.NetName != 'PG_3V3' && B.NetName != 'PG_5V' && B.NetName != 'PI_LED_ACT' && B.NetName != 'PI_LED_NPWR' && B.NetName != 'RTC_BAT' && B.NetName != 'RTC_OSC2' && B.NetName != 'RTC_VDD' && B.NetName != 'SD_CT' && B.NetName != 'SD_PWR_ON' && B.NetName != 'USB_ON1' && B.NetName != 'USB_ON2' && B.NetName != 'USB_ON3' && B.NetName != 'USB_ON4' && B.NetName != 'VIN_12V' && B.NetName != 'VIN_PROT'"))
+(rule "voltage VIN_12V to VIN_PROT clearance inner"
+  (layer inner)
+  (constraint clearance (min 0.25mm))
+  (condition "A.NetName == 'VIN_12V' && B.NetName == 'VIN_PROT'"))
+(rule "voltage VIN_12V to VIN_PROT hole inner"
+  (layer inner)
+  (constraint hole_clearance (min 0.25mm))
+  (condition "A.NetName == 'VIN_12V' && B.NetName == 'VIN_PROT'"))

@@ -34,6 +34,20 @@ KiCad's own stock 3D models (resistors, capacitors, ICs, headers, the FFC connec
 - Source: EasyEDA/LCSC 3D model for C404360 (`DFN-10_L2.6-W2.6-H0.5-P0.50`), fetched on 2026-12-01 with `easyeda2kicad --3d --lcsc_id=C404360`. LCSC/EasyEDA terms apply. 1.8 MB, millimetres.
 - Alignment to KiCad's `Package_DFN_QFN:DFN-10-1EP_2.6x2.6mm_P0.5mm_EP1.3x2.2mm` footprint: no offset and no rotation. Checked by rendering the board: the package sits on its pads. By eye, not measured.
 
+## F1812_SMD1812P260TF.step
+
+- Part: 1812 resettable fuse SMD1812P260TF/16, LCSC C438899 (F1). This is the exact board part.
+- Source: EasyEDA/LCSC 3D model for C438899 (`F1812_L4.5-W3.2-H1.0`), fetched on 2026-12-17. LCSC/EasyEDA terms apply; confirm them before any wider redistribution. 1.3 MB, millimetres.
+- Alignment to KiCad's `Fuse:Fuse_1812_4532Metric` footprint: no offset and no rotation. Checked by rendering the board: the body sits on its two pads. By eye, not measured. KiCad's own library has no model for this footprint.
+
+## From KiCad's library, not vendored
+
+`J_HDMI` (Molex 46765 micro HDMI), `J_BT1` (Keystone 3000) and `D_HDMI1`/`D_HDMI2` (USON-10) use KiCad's own models. Checked by rendering the board: each body sits on its pads, and the HDMI opening faces off the bottom edge. By eye, not measured.
+
+## CM4 assembly illustration
+
+`images/cm4-installed.png` shows the Raspberry Pi Compute Module 4 in the intended assembled position over the carrier receptacles. The module STEP model comes from Raspberry Pi's official design-files page, `https://pip.raspberrypi.com/categories/1204-design-files` (archive `RP-008170-DS-1-CM4-step.zip`, downloaded 2026-12-21). The CM4 is a render-only overlay; it is not part of the electrical design or PCB BOM. The carrier PCB geometry is unchanged and has no holes matching the module's mounting pattern. The image is an illustrative assembly view and does not establish a measured physical fit.
+
 ## Tried and rejected
 
 - GrabCAD `L-KLS12-108-8P8C-1x1-2-YG-0-01`: a different part (no magnetics, other body and pins).
@@ -42,4 +56,4 @@ KiCad's own stock 3D models (resistors, capacitors, ICs, headers, the FFC connec
 
 Not modelled, by design: the four mounting holes and the ten test points are pads or holes with no body.
 
-The committed `cm4_carrier.kicad_pcb` still names the stock model paths for every part above, because the exporter has no custom-model path. The renders in the PR use a scratch copy of the PCB that points at these files with the offsets and rotations above.
+The committed `cm4_carrier.kicad_pcb` names these files through `${KIPRJMOD}/../models/` with the offsets and rotations above, and KiCad's stock models through `${KICAD10_3DMODEL_DIR}`.
