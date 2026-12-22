@@ -596,3 +596,20 @@ router evidence; it does not establish that KRT cannot route the design.
   candidate copper. No fabrication outputs were produced. This is a concrete
   importer improvement, not a qualified motherboard result; placement and
   routing remain open core blockers.
+
+### Required subsystem coverage and batched KRT route probe (2026-12-22)
+
+- Tightened the M8SBC qualification prompt to require evidence for a processor,
+  installed or socketed memory, graphics capability, persistent storage,
+  firmware, clocks/reset, power, cooling, rear I/O, and case mounting. Every
+  role must map to an installed part or a compatible, electrically connected
+  interface with documented pin mapping. A generic ISA slot is not accepted as
+  proof of graphics or storage support. Missing documented roles must fail
+  complete-board qualification; the 486 fixture remains a legacy graph/import
+  test and is not a desktop motherboard pass.
+- A real MCP KRT batch selected `+5V` and `/CPU_RESET`. KRT routed both selected
+  nets with zero failures and one via. The batch checker now receives the same
+  net patterns so intentionally unselected nets do not invalidate a partial
+  route batch. The enclosing MCP request exceeded its 150-second response
+  deadline after writing an export candidate, so this is limited routing-tool
+  evidence only, not an accepted route or a complete-board route result.

@@ -1294,8 +1294,19 @@ def main() -> int:
     # missing checker must not silently skip the gate: say so instead.
     checker = args.repo / "py_router" / "check_connected.py"
     if checker.is_file():
+        check_command = [
+            args.python,
+            str(checker),
+            str(args.output_board),
+            "--quiet",
+        ]
+        # A bounded route batch is intentionally incomplete at the board
+        # level. Check only the requested nets here; Synth's downstream gate
+        # still reports every net left for later batches.
+        if args.net_pattern:
+            check_command.extend(("--nets", *args.net_pattern))
         connected = subprocess.run(
-            [args.python, str(checker), str(args.output_board), "--quiet"], check=False
+            check_command, check=False
         )
         if connected.returncode:
             print(

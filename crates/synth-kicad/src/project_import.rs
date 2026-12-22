@@ -613,6 +613,31 @@ fn match_parts<'a>(
         endpoints.sort();
         endpoints.dedup();
     }
+    if let Some(drawing) = drawing {
+        let unplaced: Vec<_> = drawing
+            .symbols
+            .keys()
+            .filter(|reference| !seen_refdes.contains(*reference))
+            .collect();
+        if !unplaced.is_empty() {
+            let sample = unplaced
+                .iter()
+                .take(32)
+                .map(|reference| reference.as_str())
+                .collect::<Vec<_>>()
+                .join(", ");
+            report.warn_in(
+                &drawing.file,
+                "W-SYNTH-KICAD-105",
+                "schematic components",
+                "not placed on PCB",
+                format!(
+                    "{} schematic component(s) have no matching PCB footprint (for example: {sample}); they were not imported",
+                    unplaced.len()
+                ),
+            );
+        }
+    }
     Ok(matched)
 }
 

@@ -40,10 +40,16 @@ if step.get("board", True):
 sys.exit(step.get("exit", 0))
 """
 
+CHECK_CONNECTED_STUB = """\\
+import sys
+from pathlib import Path
+Path(__file__).with_name("connectivity.log").write_text(" ".join(sys.argv[1:]))
+"""
+
 
 def run_adapter(
     summaries, extra=(), calls_out=None, stats_out=None, rules=None, rules_out=None,
-    stderr_out=None,
+    stderr_out=None, checker_calls_out=None,
 ):
     """Run the adapter against the stub; return (exit code, via costs requested).
 
@@ -54,6 +60,8 @@ def run_adapter(
         repo = Path(tmp) / "krt"
         (repo / "py_router").mkdir(parents=True)
         (repo / "py_router" / "route.py").write_text(STUB)
+        if checker_calls_out is not None:
+            (repo / "py_router" / "check_connected.py").write_text(CHECK_CONNECTED_STUB)
         (repo / "py_router" / "summaries.json").write_text(json.dumps(summaries))
         board = Path(tmp) / "in.kicad_pcb"
         board.write_text("(kicad_pcb)")
@@ -87,6 +95,10 @@ def run_adapter(
             stats_out.append(json.loads(stats.read_text()) if stats.exists() else None)
         if stderr_out is not None:
             stderr_out.append(done.stderr)
+        if checker_calls_out is not None:
+            checker_calls_out.append(
+                (repo / "py_router" / "connectivity.log").read_text()
+            )
         costs = [
             line.split("--via-cost ")[1].split()[0] if "--via-cost" in line else "default"
             for line in calls
@@ -1345,15 +1357,20 @@ class FastModeTest(unittest.TestCase):
         self.assertIn("--nets N1", calls[1])
 
     def test_selected_net_patterns_are_forwarded_as_a_bounded_route_batch(self):
-        calls = []
+        calls, checker_calls = [], []
         code, _ = run_adapter(
             [CLEAN], extra=("--net-pattern", "/CPU/*", "--net-pattern", "+5V"),
-            calls_out=calls,
+            calls_out=calls, checker_calls_out=checker_calls,
         )
         self.assertEqual(code, 0)
         self.assertEqual(len(calls), 1)
         self.assertIn("--nets /CPU/* +5V", calls[0])
         self.assertNotIn("--nets *", calls[0])
+        self.assertEqual(len(checker_calls), 1)
+        self.assertTrue(
+            checker_calls[0].endswith("out.kicad_pcb --quiet --nets /CPU/* +5V"),
+            checker_calls[0],
+        )
 
 
 if __name__ == "__main__":
