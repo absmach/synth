@@ -533,13 +533,27 @@ fn plan(request: &RouteRequest, nets: &std::collections::BTreeSet<&str>) -> Valu
             })
         })
         .collect();
-    json!({
+    let mut plan = json!({
         "first": first,
         "layers": layers,
         "no_via_in_pad": !request.policy.allow_via_in_pad,
         "via_in_pad": under,
         "vias": vias
-    })
+    });
+    // The filled and capped via the process makes in a pad: the size the
+    // board's own rule allows in the pads of an under-pad escape. Left out
+    // when there is none, so a Tau without the field still takes the plan.
+    let policy = &request.policy;
+    let filled: Vec<String> = crate::underpad_components(request).into_iter().collect();
+    if policy.allow_via_in_pad && policy.via_in_pad_land_extra_nm > 0 && !filled.is_empty() {
+        let drill = policy.via_in_pad_drill_nm();
+        plan["pad_vias"] = json!([{
+            "parts": filled,
+            "size": (drill + policy.via_in_pad_land_extra_nm) as f64 / 1e6,
+            "drill": drill as f64 / 1e6,
+        }]);
+    }
+    plan
 }
 
 /// Which nets stay open and what is in their way, for whoever decides the
@@ -1114,6 +1128,36 @@ mod tests {
         );
         req.policy.allow_via_in_pad = true;
         assert_eq!(plan(&req, &nets)["no_via_in_pad"], false);
+    }
+
+    #[test]
+    fn tau_plan_sizes_the_filled_via_for_the_pads_of_an_underpad_escape() {
+        let mut req = request();
+        let nets = std::collections::BTreeSet::new();
+        req.escapes = vec![
+            crate::contract::EscapeRequest {
+                refdes: "J1".into(),
+                method: Some("underpad".into()),
+                layers: vec![],
+            },
+            crate::contract::EscapeRequest {
+                refdes: "U1".into(),
+                method: Some("channel".into()),
+                layers: vec![],
+            },
+        ];
+        req.policy.via_in_pad_land_extra_nm = 150_000;
+        req.policy.via_in_pad_min_drill_nm = 150_000;
+        // Not without the board's approval of vias in pads.
+        assert!(plan(&req, &nets).get("pad_vias").is_none());
+        req.policy.allow_via_in_pad = true;
+        assert_eq!(
+            plan(&req, &nets)["pad_vias"],
+            json!([{"parts":["J1"],"size":0.3,"drill":0.15}])
+        );
+        // A part declared `escape off` takes no via in its pads.
+        req.escapes_off = ["J1".to_string()].into_iter().collect();
+        assert!(plan(&req, &nets).get("pad_vias").is_none());
     }
 
     #[test]

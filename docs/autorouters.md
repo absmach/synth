@@ -72,6 +72,12 @@ the board no longer has are left out. Unless the design approves via-in-pad,
 the plan also bars vias from every surface pad, the large pad under a chip
 included.
 
+Where the design approves via-in-pad and the process fills and caps such a
+via, the plan gives Tau its size for the pads of each component with
+`escape { method underpad }`: the finer drill of the profile and its land.
+Tau uses that via only in those pads, which is where the board's own rule
+allows it.
+
 When connections stay open, the failure names the open nets and what is in
 their way, for example `D+ is blocked by D- on F.Cu at (27.5, 24.9) mm`, or
 says that fixed copper, a keepout or the board edge shuts a net in. The
