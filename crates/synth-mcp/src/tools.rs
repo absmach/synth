@@ -253,6 +253,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "krt_ordering": { "type": "string", "enum": ["mps", "inside_out", "original", "bus"], "description": "Net ordering." },
                     "krt_grid_step_mm": { "type": "number", "minimum": 0.025, "maximum": 1, "description": "KRT maze search grid in mm. Use a finer grid such as 0.05 for off-grid pads; fabrication clearances and track widths remain unchanged." },
                     "krt_nets": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "KRT net patterns for this batch; omit to route all nets" },
+                    "krt_checkpoint_batch_size": { "type": "integer", "minimum": 1, "description": "Optional checkpoint mode for large KRT runs: route selected nets in groups of this size and return the latest saved partial PCB if a later group cannot finish. The board remains a draft until all release gates pass." },
                     "krt_via_cost": { "type": "integer", "minimum": 0, "description": "Fixed via cost." },
                     "krt_fast": { "type": "boolean", "description": "Single diagnostic pass; no release evidence." },
                     "router_timeout_secs": { "type": "number", "description": "Wall-clock budget for the whole external run" },
@@ -2313,6 +2314,12 @@ fn routing_request(args: &Value, engine: synth_router::RouterEngine) -> synth_ro
                 .map(|pattern| pattern.as_str().unwrap_or("\0").to_string())
                 .collect();
         }
+        if let Some(batch_size) = args["krt_checkpoint_batch_size"].as_u64()
+            && let Ok(batch_size) = usize::try_from(batch_size)
+            && batch_size > 0
+        {
+            krt.checkpoint_batch_size = batch_size;
+        }
         if let Some(cost) = args["krt_via_cost"]
             .as_u64()
             .and_then(|value| u32::try_from(value).ok())
@@ -2770,7 +2777,7 @@ fn after_compile_gates(compile: &Gate, names: &[&str], why: &str) -> Vec<Gate> {
 struct ExternalRoute {
     report: synth_router::RouteReport,
     out_dir: PathBuf,
-    signal_integrity: synth_drc::Findings,
+    signal_integrity: Option<synth_drc::Findings>,
     process_warnings: Vec<String>,
     /// The gates established before routing: the design and placement review.
     pre_gates: Vec<Gate>,
@@ -2784,7 +2791,11 @@ impl ExternalRoute {
     fn payload(&self) -> Value {
         let mut payload =
             with_process_warnings(route_report_payload(&self.report), &self.process_warnings);
-        attach_signal_integrity(&mut payload, &self.signal_integrity);
+        if let Some(signal_integrity) = &self.signal_integrity {
+            attach_signal_integrity(&mut payload, signal_integrity);
+        } else {
+            payload["signal_integrity_status"] = serde_json::json!("not_run_checkpoint_incomplete");
+        }
         if let Some(report) = &self.resumed_copper {
             payload["resumed_copper"] = serde_json::json!({
                 "source": "resume_from_pcb_path",
@@ -2792,13 +2803,40 @@ impl ExternalRoute {
                 "hint": "Only copper compatible with the current nets, pads, parts, and placement was retained."
             });
         }
-        if let Some(path) = self
+        let findings = &self.report.statistics.engine_findings;
+        if findings
+            .get("checkpointed")
+            .is_some_and(|value| value == "true")
+            && !findings
+                .get("checkpoint_complete")
+                .is_some_and(|value| value == "true")
+        {
+            payload["route_complete"] = serde_json::json!(false);
+            payload["statistics"]["connected_nets"] = Value::Null;
+            payload["statistics"]["open_nets"] = Value::Null;
+            payload["statistics"]["open_net_names"] = Value::Null;
+            payload["routing_checkpoint"] = serde_json::json!({
+                "completed_batches": findings.get("checkpoint_completed_batches"),
+                "total_batches": findings.get("checkpoint_total_batches"),
+                "requested_nets": findings.get("checkpoint_requested_nets"),
+                "connectivity_status": "unverified",
+                "release_checks_status": "not_run_until_all_batches_complete"
+            });
+        }
+        let resume_path = self
             .report
             .artifacts
-            .delivered
+            .candidate
             .as_ref()
             .filter(|path| path.is_file())
-        {
+            .or_else(|| {
+                self.report
+                    .artifacts
+                    .delivered
+                    .as_ref()
+                    .filter(|path| path.is_file())
+            });
+        if let Some(path) = resume_path {
             payload["resume_board_path"] = serde_json::json!(path);
             payload["resume_hint"] = serde_json::json!(
                 "For a targeted KRT continuation, pass this path as resume_from_pcb_path and select only remaining nets with krt_nets. The route remains a draft until connectivity, KiCad DRC, and signal-integrity gates pass."
@@ -2807,7 +2845,9 @@ impl ExternalRoute {
         let mut gates = self.pre_gates.clone();
         gates.extend(route_gates(
             &self.report,
-            Some(&self.signal_integrity.violations),
+            self.signal_integrity
+                .as_ref()
+                .map(|findings| findings.violations.as_slice()),
         ));
         attach_gates(&mut payload, gates, &self.design_hash);
         payload
@@ -3074,7 +3114,18 @@ fn route_design_externally_with(
         .delivered
         .clone()
         .unwrap_or_else(|| request.board_path.clone());
-    let signal_integrity = routed_signal_integrity(&board, &delivered);
+    let checkpoint_incomplete = report
+        .statistics
+        .engine_findings
+        .get("checkpointed")
+        .is_some_and(|value| value == "true")
+        && report
+            .statistics
+            .engine_findings
+            .get("checkpoint_complete")
+            .is_some_and(|value| value != "true");
+    let signal_integrity =
+        (!checkpoint_incomplete).then(|| routed_signal_integrity(&board, &delivered));
     Ok(ExternalRoute {
         report,
         out_dir: res.out_dir,
@@ -10016,6 +10067,7 @@ mod tool_path_tests {
             "krt_ordering": "inside_out",
             "krt_grid_step_mm": 0.05,
             "krt_nets": ["/CPU/*", "+5V"],
+            "krt_checkpoint_batch_size": 8,
             "krt_via_cost": 750,
             "krt_fast": true,
         });
@@ -10034,6 +10086,7 @@ mod tool_path_tests {
             krt.kicad_routing_tools.net_patterns,
             vec!["/CPU/*".to_string(), "+5V".to_string()]
         );
+        assert_eq!(krt.kicad_routing_tools.checkpoint_batch_size, 8);
         assert_eq!(krt.kicad_routing_tools.via_cost, Some(750));
         assert!(krt.kicad_routing_tools.fast);
 
@@ -10046,6 +10099,7 @@ mod tool_path_tests {
             "krt_fab_tier",
             "krt_ordering",
             "krt_grid_step_mm",
+            "krt_checkpoint_batch_size",
             "krt_via_cost",
             "krt_fast",
             "user_registry",
@@ -14011,6 +14065,10 @@ mod tool_registration_tests {
         assert_eq!(
             route.input_schema["properties"]["resume_from_pcb_path"]["type"],
             "string"
+        );
+        assert_eq!(
+            route.input_schema["properties"]["krt_checkpoint_batch_size"]["minimum"],
+            1
         );
         assert!(
             route.input_schema["properties"]["resume_from_pcb_path"]["description"]

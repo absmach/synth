@@ -673,7 +673,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("board", type=Path)
     parser.add_argument("--component", required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--layers", nargs="+", default=["F.Cu", "In1.Cu", "In2.Cu"])
+    parser.add_argument(
+        "--layers", nargs="+", default=None,
+        help="escape landing layers; under-pad defaults to the inner layer next to each face",
+    )
     parser.add_argument("--via-size", type=float, default=0.25)
     parser.add_argument("--via-drill", type=float, default=0.1)
     parser.add_argument("--stub-width", type=float, default=0.15)
@@ -710,6 +713,18 @@ def main(argv: list[str] | None = None) -> int:
     # The board's own stack decides the neighbour. A board file without a
     # layer table can only be read as F.Cu over In1.Cu.
     stack = copper_stack(text) or ["F.Cu", "In1.Cu"]
+    if args.layers is None:
+        if args.under_pad and len(stack) >= 4:
+            # A laser microvia is a one-dielectric escape. Going to a deeper
+            # default layer can cross a thick core the fab cannot laser drill,
+            # even though the adjacent surface-to-inner span is valid. For a
+            # two-sided board name the nearest inner layer on both faces;
+            # pad_blind_span selects the right one for each pad.
+            args.layers = list(dict.fromkeys((stack[1], stack[-2])))
+        elif args.under_pad:
+            args.layers = stack[1:-1]
+        else:
+            args.layers = ["F.Cu", "In1.Cu", "In2.Cu"]
     if args.under_pad:
         if not outer or any(layer not in {"F.Cu", "B.Cu"} for layer in outer):
             print(f"error: cannot escape {args.component} under-pad: unsupported pad layers "

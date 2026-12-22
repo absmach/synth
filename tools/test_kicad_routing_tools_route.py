@@ -51,7 +51,8 @@ Path(__file__).with_name("connectivity.log").write_text(" ".join(sys.argv[1:]))
 
 def run_adapter(
     summaries, extra=(), calls_out=None, stats_out=None, rules=None, rules_out=None,
-    stderr_out=None, checker_calls_out=None,
+    stderr_out=None, checker_calls_out=None, output_exists_out=None,
+    board_text="(kicad_pcb)",
 ):
     """Run the adapter against the stub; return (exit code, via costs requested).
 
@@ -66,7 +67,7 @@ def run_adapter(
             (repo / "py_router" / "check_connected.py").write_text(CHECK_CONNECTED_STUB)
         (repo / "py_router" / "summaries.json").write_text(json.dumps(summaries))
         board = Path(tmp) / "in.kicad_pcb"
-        board.write_text("(kicad_pcb)")
+        board.write_text(board_text)
         if rules is not None:
             board.with_suffix(".kicad_dru").write_text(rules)
         done = subprocess.run(
@@ -96,6 +97,8 @@ def run_adapter(
         if stats_out is not None:
             stats = Path(tmp) / "out.krt-stats.json"
             stats_out.append(json.loads(stats.read_text()) if stats.exists() else None)
+        if output_exists_out is not None:
+            output_exists_out.append((Path(tmp) / "out.kicad_pcb").is_file())
         if stderr_out is not None:
             stderr_out.append(done.stderr)
         if checker_calls_out is not None:
@@ -1387,6 +1390,50 @@ class FastModeTest(unittest.TestCase):
             checker_calls[0].endswith("out.kicad_pcb --quiet --nets /CPU/* +5V"),
             checker_calls[0],
         )
+
+    def test_checkpoint_batches_save_each_completed_board_and_manifest(self):
+        calls, manifests = [], []
+        code, _ = run_adapter(
+            [CLEAN, CLEAN],
+            extra=("--checkpoint-batch-size", "1", "--net-pattern", "*"),
+            calls_out=calls,
+            stats_out=manifests,
+            board_text='(kicad_pcb (net 0 "") (net 1 "N1") (net 2 "N2"))',
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(len(calls), 2)
+        self.assertIn("--nets N1", calls[0])
+        self.assertIn("--nets N2", calls[1])
+        self.assertIn("out.kicad_pcb", calls[1], "the next batch starts from saved copper")
+        self.assertTrue(manifests[0]["checkpointed"])
+        self.assertTrue(manifests[0]["complete"])
+        self.assertEqual(manifests[0]["completed_batches"], 2)
+
+    def test_checkpoint_mode_keeps_last_board_when_a_batch_fails(self):
+        calls, manifests = [], []
+        code, _ = run_adapter(
+            [CLEAN, {"summary": FAILED["summary"], "exit": 1}],
+            extra=("--checkpoint-batch-size", "1", "--net-pattern", "*"),
+            calls_out=calls,
+            stats_out=manifests,
+            board_text='(kicad_pcb (net 0 "") (net 1 "N1") (net 2 "N2"))',
+        )
+        self.assertNotEqual(code, 0)
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(manifests[0]["checkpointed"])
+        self.assertFalse(manifests[0]["complete"])
+        self.assertEqual(manifests[0]["completed_batches"], 2)
+
+    def test_checkpoint_mode_keeps_the_resumed_input_if_first_batch_times_out(self):
+        output_exists = []
+        code, _ = run_adapter(
+            [{"summary": None, "board": False}],
+            extra=("--checkpoint-batch-size", "1", "--net-pattern", "*"),
+            output_exists_out=output_exists,
+            board_text='(kicad_pcb (net 0 "") (net 1 "N1"))',
+        )
+        self.assertNotEqual(code, 0)
+        self.assertEqual(output_exists, [True])
 
 
 if __name__ == "__main__":

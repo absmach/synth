@@ -1107,8 +1107,43 @@ fn repair_dropped_stubs(candidate: &Path) -> (Vec<String>, Vec<String>) {
 pub fn finalize_candidate(
     request: &RouteRequest,
     capability: Option<&RouterCapability>,
-    candidate: freerouting::Candidate,
+    mut candidate: freerouting::Candidate,
 ) -> RouteReport {
+    // An incomplete batch checkpoint is a restart point, not a routed
+    // candidate. Avoid running the expensive release repair/validation stack
+    // on every intermediate checkpoint; keep all release checks blocked and
+    // return the saved board to the agent for its next batch decision.
+    if candidate
+        .statistics
+        .engine_findings
+        .get("checkpointed")
+        .is_some_and(|value| value == "true")
+        && !candidate
+            .statistics
+            .engine_findings
+            .get("checkpoint_complete")
+            .is_some_and(|value| value == "true")
+    {
+        candidate.statistics.engine_findings.insert(
+            "independent_validation".to_string(),
+            "not_run_checkpoint_incomplete".to_string(),
+        );
+        return RouteReport {
+            schema_version: ROUTE_REPORT_SCHEMA.to_string(),
+            state: RouteState::ReviewRequired,
+            engine: request.engine,
+            capability: capability.cloned(),
+            provenance: candidate.provenance,
+            statistics: candidate.statistics,
+            artifacts: candidate.artifacts,
+            validation: None,
+            failure: None,
+            escape: Vec::new(),
+            congestion_map: None,
+            recommended_routing_order: Vec::new(),
+            length_tuning: None,
+        };
+    }
     // Repairs read the project by the candidate's stem. Give them the
     // same exported limits DRC will use, even for an engine-suffixed board.
     let project =
@@ -1808,7 +1843,42 @@ mod checkout_tests {
 #[cfg(test)]
 mod repair_tests {
     use super::*;
+    use crate::result::RouteArtifacts;
     use crate::validate::FabricationVerdict;
+
+    #[test]
+    fn an_incomplete_checkpoint_returns_for_resume_without_claiming_validation() {
+        let dir = std::env::temp_dir();
+        let board_path = dir.join("checkpoint.kicad_pcb");
+        let mut request = RouteRequest::new(&board_path, &dir, RouterEngine::KiCadRoutingTools);
+        request.stem = "checkpoint".to_string();
+        let checkpoint_path = dir.join("checkpoint.partial.kicad_pcb");
+        let mut statistics = RouteStatistics::default();
+        statistics
+            .engine_findings
+            .insert("checkpointed".to_string(), "true".to_string());
+        statistics
+            .engine_findings
+            .insert("checkpoint_complete".to_string(), "false".to_string());
+        let candidate = freerouting::Candidate {
+            candidate_path: checkpoint_path.clone(),
+            artifacts: RouteArtifacts {
+                candidate: Some(checkpoint_path),
+                ..RouteArtifacts::default()
+            },
+            provenance: RouterProvenance::default(),
+            statistics,
+        };
+
+        let report = finalize_candidate(&request, None, candidate);
+        assert_eq!(report.state, RouteState::ReviewRequired);
+        assert!(report.validation.is_none());
+        assert_eq!(
+            report.statistics.engine_findings["independent_validation"],
+            "not_run_checkpoint_incomplete"
+        );
+        assert!(report.artifacts.candidate.is_some());
+    }
 
     #[test]
     fn a_repair_that_did_not_run_keeps_a_clean_candidate_from_being_promoted() {

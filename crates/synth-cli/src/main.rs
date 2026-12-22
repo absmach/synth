@@ -2420,6 +2420,17 @@ fn manufacturer_profile_entry(name: &str, layers: &[u32]) -> serde_json::Value {
     });
     if synth_drc::ManufacturerProfile::OFFERING_VIA_IN_PAD.contains(&name) {
         entry["offers"] = serde_json::json!(["via_in_pad"]);
+    } else {
+        let via_layers = layers
+            .iter()
+            .copied()
+            .filter(|count| synth_drc::ManufacturerProfile::for_layers(name, *count).via_in_pad)
+            .collect::<Vec<_>>();
+        if !via_layers.is_empty() {
+            entry["conditional_offers"] = serde_json::json!({
+                "via_in_pad": {"layers": via_layers}
+            });
+        }
     }
     entry
 }
@@ -2471,11 +2482,14 @@ fn capability_descriptor() -> serde_json::Value {
             {"name": "kicad_export", "evidence": ["artifact_hashes", "archive_sha256"]}
         ],
         "manufacturer_profiles": [
-            manufacturer_profile_entry("jlc-standard", &[2, 4]),
+            manufacturer_profile_entry(
+                "jlcpcb",
+                &[2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32],
+            ),
             manufacturer_profile_entry("pcbway-standard", &[2, 4]),
             manufacturer_profile_entry("oshpark-4layer", &[4]),
             manufacturer_profile_entry("jlc-filled-via", &(4..=32).step_by(2).collect::<Vec<_>>()),
-            manufacturer_profile_entry("jlc-advanced", &[4, 6]),
+            manufacturer_profile_entry("jlc-advanced", &(4..=32).step_by(2).collect::<Vec<_>>()),
             manufacturer_profile_entry("jlc-hdi", &(4..=24).step_by(2).collect::<Vec<_>>()),
         ],
         "language": {
@@ -10676,7 +10690,7 @@ mod tests {
         let profiles = descriptor["manufacturer_profiles"]
             .as_array()
             .expect("a profile list");
-        assert_eq!(profiles.len(), 5);
+        assert_eq!(profiles.len(), 6);
         for entry in profiles {
             let name = entry["name"].as_str().expect("a name");
             let profile = synth_drc::ManufacturerProfile::from_name(name);
@@ -10687,10 +10701,7 @@ mod tests {
                 entry["min_drill_mm"]
             );
         }
-        let jlc = profiles
-            .iter()
-            .find(|p| p["name"] == "jlc-standard")
-            .unwrap();
+        let jlc = profiles.iter().find(|p| p["name"] == "jlcpcb").unwrap();
         assert_eq!(
             jlc["min_drill_mm"].as_f64(),
             Some(0.2),
@@ -10704,6 +10715,19 @@ mod tests {
                 assert!(entry.get("offers").is_none(), "{name}");
             }
         }
+        let jlc_conditional = profiles.iter().find(|p| p["name"] == "jlcpcb").unwrap();
+        assert_eq!(
+            jlc_conditional["conditional_offers"]["via_in_pad"]["layers"],
+            serde_json::json!([6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32])
+        );
+        let advanced = profiles
+            .iter()
+            .find(|p| p["name"] == "jlc-advanced")
+            .unwrap();
+        assert_eq!(
+            advanced["layers"],
+            serde_json::json!([4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32])
+        );
     }
     use super::*;
 

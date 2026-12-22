@@ -68,15 +68,19 @@ def connector_board(row_spacing: float = 3.08, angle: float = 90.0,
     return text, pads
 
 
-def run(board: str, *extra: str, layers: tuple[str, ...] = ("F.Cu", "In1.Cu")
+def run(board: str, *extra: str, layers: tuple[str, ...] | None = None
         ) -> tuple[subprocess.CompletedProcess, str | None]:
     with tempfile.TemporaryDirectory() as tmp:
         src = Path(tmp) / "in.kicad_pcb"
         out = Path(tmp) / "out.kicad_pcb"
         src.write_text(board)
+        command = [sys.executable, str(HELPER), str(src), "--component", "J1",
+                   "--output", str(out)]
+        if layers is not None:
+            command.extend(("--layers", *layers))
+        command.extend(extra)
         done = subprocess.run(
-            [sys.executable, str(HELPER), str(src), "--component", "J1", "--output", str(out),
-             "--layers", *layers, *extra],
+            command,
             capture_output=True, text=True, check=False,
         )
         return done, out.read_text() if out.is_file() else None
@@ -378,6 +382,25 @@ class UnderPadTest(unittest.TestCase):
         board = re.sub(r'\(layers "F\.Cu" "F\.Paste" "F\.Mask"\)',
                        alternate_pad_face, board)
         done, out = run(board, *UNDER_PAD, layers=("In1.Cu", "In6.Cu"))
+        self.assertEqual(done.returncode, 0, done.stderr)
+        got = blind_vias(out)
+        self.assertEqual(len(got), 40)
+        self.assertEqual(sum(v["layers"] == ("F.Cu", "In1.Cu") for v in got), 20)
+        self.assertEqual(sum(v["layers"] == ("B.Cu", "In6.Cu") for v in got), 20)
+
+    def test_default_under_pad_landing_uses_nearest_inner_layer_on_each_face(self):
+        board, _ = under_pad_board()
+        pad_layer = 0
+
+        def alternate_pad_face(match):
+            nonlocal pad_layer
+            pad_layer += 1
+            face = "B.Cu" if pad_layer % 2 == 0 else "F.Cu"
+            return f'(layers "{face}" "F.Paste" "F.Mask")'
+
+        board = re.sub(r'\(layers "F\.Cu" "F\.Paste" "F\.Mask"\)',
+                       alternate_pad_face, board)
+        done, out = run(board, *UNDER_PAD)
         self.assertEqual(done.returncode, 0, done.stderr)
         got = blind_vias(out)
         self.assertEqual(len(got), 40)

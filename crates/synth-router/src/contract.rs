@@ -461,6 +461,11 @@ pub struct KiCadRoutingToolsOptions {
     /// then import the candidate and continue with the remaining nets.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub net_patterns: Vec<String>,
+    /// Preserve each completed group of selected nets when routing a large
+    /// board. The output remains diagnostic until the normal release gates
+    /// pass.
+    #[serde(default)]
+    pub checkpoint_batch_size: usize,
     /// The engine's via cost. Absent, the helper prices vias at 1000 first,
     /// to keep signals on one layer, and retries at the engine's default; set,
     /// every attempt uses this cost (absmach/synth#434).
@@ -492,6 +497,7 @@ impl Default for KiCadRoutingToolsOptions {
             strict_sizes: true,
             ordering: None,
             net_patterns: Vec::new(),
+            checkpoint_batch_size: 0,
             via_cost: None,
             grid_step_mm: None,
             fast: false,

@@ -4797,7 +4797,7 @@ fn ensure_level(
     seen: &mut std::collections::HashMap<String, usize>,
     nested: bool,
 ) -> String {
-    // `point` blocks only ever occur nested (fp_text designator locks).
+    // `point` graphics may occur directly in a footprint or nested under text.
     const NESTED_UUID_HEADS: &[&str] = &["point"];
     let bytes = text.as_bytes();
     let mut out = String::with_capacity(text.len() + 256);
@@ -4827,6 +4827,15 @@ fn ensure_level(
         let key = first_quoted_after(block, head).unwrap_or("").to_string();
         let full_path = format!("{path}/{head}:{key}");
         let mut block = block.to_string();
+        // KiCad's `(point ...)` graphic uses a two-coordinate `(at x y)`.
+        // Some imported bottom-side footprint bodies carry the parent
+        // footprint's rotation as a third coordinate. Unlike pads and text,
+        // a point has no angle field; leaving it in the board makes KiCad
+        // reject the entire PCB even though the router's permissive parser
+        // accepts it.
+        if head == "point" {
+            block = normalize_point_at(&block);
+        }
         // NB: only a *direct* `(uuid ...)` child counts — a nested one
         // (e.g. an fp_text whose `point` child already has one) must not
         // suppress the parent's own UUID.
@@ -4864,6 +4873,34 @@ fn ensure_level(
     }
     out.push_str(&text[seg_start..]);
     out
+}
+
+/// KiCad footprint graphic points have `(at x y)` only. Normalize point
+/// blocks copied from imported boards that append the footprint angle.
+fn normalize_point_at(block: &str) -> String {
+    let Some(at_start) = block.find("(at ") else {
+        return block.to_string();
+    };
+    let args_start = at_start + "(at ".len();
+    let Some(relative_end) = block[args_start..].find(')') else {
+        return block.to_string();
+    };
+    let args_end = args_start + relative_end;
+    let words: Vec<&str> = block[args_start..args_end].split_whitespace().collect();
+    if words.len() != 3
+        || words[0].parse::<f64>().is_err()
+        || words[1].parse::<f64>().is_err()
+        || words[2].parse::<f64>().is_err()
+    {
+        return block.to_string();
+    }
+    let mut normalized = String::with_capacity(block.len());
+    normalized.push_str(&block[..args_start]);
+    normalized.push_str(words[0]);
+    normalized.push(' ');
+    normalized.push_str(words[1]);
+    normalized.push_str(&block[args_end..]);
+    normalized
 }
 
 /// Set the value of the block's direct `(uuid "...")` child, adding one
@@ -6374,6 +6411,25 @@ mod tests {
             r1,
             super::ensure_body_uuids(body, &project, "lib:part", "R1"),
             "uuid pass must be deterministic"
+        );
+    }
+
+    #[test]
+    fn imported_footprint_point_drops_unsupported_angle() {
+        let project = Uuid::parse_str("3fdfb8c8-a99f-5b2d-bfa7-a8c3023a8f32").unwrap();
+        let body = r#"(point (at 2.625 -0.635 180) (size 0.635) (layer "B.Fab"))
+(fp_line (start 0 0) (end 1 1) (layer "B.Fab"))"#;
+
+        let rendered = super::ensure_body_uuids(body, &project, "switch", "SW1");
+
+        assert!(rendered.contains("(point (at 2.625 -0.635)"), "{rendered}");
+        assert!(
+            !rendered.contains("(point (at 2.625 -0.635 180)"),
+            "{rendered}"
+        );
+        assert!(
+            rendered.contains("(fp_line (start 0 0) (end 1 1)"),
+            "{rendered}"
         );
     }
 
