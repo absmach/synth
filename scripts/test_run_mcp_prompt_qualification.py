@@ -6,14 +6,18 @@ from __future__ import annotations
 import unittest
 import xml.etree.ElementTree as ET
 
-from run_mcp_prompt_qualification import compare_kicad_netlist_to_ir
+from run_mcp_prompt_qualification import compare_kicad_netlist_to_ir, structured_spec
 
 
 def fixture_ir() -> dict:
     return {
         "components": [
-            {"refdes": "U1", "part": {"pins": [{"number": "1"}, {"number": "2"}]}},
-            {"refdes": "J1", "part": {"pins": [{"number": "A"}, {"number": "B"}]}},
+            {"refdes": "U1", "kind": "ic", "part": {"id": "test_ic", "pins": [
+                {"number": "1", "name": "p1"}, {"number": "2", "name": "p2"}
+            ]}},
+            {"refdes": "J1", "kind": "connector", "part": {"id": "test_connector", "pins": [
+                {"number": "A", "name": "a"}, {"number": "B", "name": "b"}
+            ]}},
         ],
         "nets": [
             {"name": "/CPU/RESET", "endpoints": [{"component": 0, "pin": 0}, {"component": 1, "pin": 0}]},
@@ -63,6 +67,40 @@ class IndependentNetlistComparisonTests(unittest.TestCase):
         self.assertEqual(result["status"], "blocked")
         self.assertEqual(result["matched_connected_nets"], 1)
         self.assertEqual(result["mismatches"][0]["net"], "CLK")
+
+
+class StructuredSpecRoutingConstraintTests(unittest.TestCase):
+    def test_preserves_exact_stackup_and_fabrication_netclass_values(self):
+        ir = fixture_ir()
+        ir.update({
+            "layers": 4,
+            "manufacturer": "jlc-hdi",
+            "stackup": {"layers": [
+                {"kind": "copper", "thickness": 35000},
+                {"kind": "insulator", "thickness": 100000, "er": 4200000, "material": "FR4"},
+                {"kind": "copper", "thickness": 18000},
+                {"kind": "insulator", "thickness": 200000, "er": 4200000, "material": "FR4"},
+                {"kind": "copper", "thickness": 18000},
+                {"kind": "insulator", "thickness": 100000, "er": 4200000, "material": "FR4"},
+                {"kind": "copper", "thickness": 35000},
+            ]},
+            "netclasses": [{
+                "name": "Default", "trace_width": 100000, "clearance": 100000,
+                "via_diameter": 250000, "via_drill": 100000,
+            }],
+        })
+
+        spec = structured_spec(ir, "probe")
+
+        self.assertEqual(spec["manufacturer"], "jlc-hdi")
+        self.assertEqual(len(spec["stackup"]), 7)
+        self.assertEqual(spec["stackup"][1], {
+            "kind": "insulator", "thickness_mm": 0.1, "er": 4.2, "material": "FR4"
+        })
+        self.assertEqual(spec["netclasses"][0], {
+            "name": "Default", "trace_width_mm": 0.1, "clearance_mm": 0.1,
+            "via_diameter_mm": 0.25, "via_drill_mm": 0.1,
+        })
 
 
 if __name__ == "__main__":

@@ -213,7 +213,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_route".into(),
-            description: "Route a SynthSpec board with an external engine. Dimensions and placement hints are legalized and visually reviewed first. Returned copper is independently validated; exit code alone is not a pass. Results distinguish routed, review_required, router_unavailable and validation_failed.".into(),
+            description: "Route a SynthSpec board with an external engine. Placement is reviewed and returned copper is independently validated; check the verdict, not only the exit code.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -337,7 +337,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_export".into(),
-            description: "Export a validated design to KiCad and BOM; fab_outputs adds Gerbers and drill files. Copper is routed or merged from a sidecar, then independently validated. allow_incomplete emits a draft. PCB and schematic sidecars use separate coordinates.".into(),
+            description: "Export validated designs to KiCad and BOM; optionally add Gerbers. Copper is routed or merged, then independently checked. allow_incomplete emits a draft. Full aesthetic findings: aesthetic_findings_path; counts and truncation: aesthetic_violation_counts, aesthetic_violations_truncated, aesthetic_violations_omitted.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -682,12 +682,12 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_synthesize".into(),
-            description: "Prompt-to-PCB from a structured spec with exact registry part IDs, pin connections and optional outline/power requirements. Search the registry first. For missing platform parts, the calling agent researches vendor sources and authors/imports Tier-2 parts with source, revision, license, full pin map and interface data; do not invent or silently substitute parts. Unknown data stays unverified. Generates and validates SynthSpec, then runs synth_build; dry_run stops before building.".into(),
+            description: "Prompt-to-PCB from exact part IDs, pin connections, outline and power requirements. Search the registry first; agents can consult authoritative public vendor datasheets/reference designs and author Tier-2 parts with source URLs, revisions, license, full pin maps and interface data. Never invent pins/ratings or silently substitute parts. This tool does not browse. Unknown data stays unverified. Generates, validates and builds SynthSpec; dry_run stops before building.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
-                    "prompt":    { "type": "string", "description": "Design brief, recorded verbatim in the generated design" },
-                    "spec":      { "type": "object", "description": "Structured design: name, layers, manufacturer, outline, power, components, nets/connections, and optional no_connects (REF.PIN strings)" },
+                    "prompt":    { "type": "string", "description": "Design brief" },
+                    "spec":      { "type": "object", "description": "Structured design: name, layers, manufacturer, outline, power, parts and connectivity. Optional ordered stackup and netclasses preserve dielectric, fabrication and routing constraints, including layer, trace, clearance, via, impedance, current, length, skew, plane and edge-rate rules." },
                     "out_dir":   { "type": "string", "description": "Design written to <out_dir>/<name>.synth; build under <out_dir>/build" },
                     "file_path": { "type": "string", "description": "Explicit design path (overrides out_dir naming)" },
                     "dry_run":   { "type": "boolean", "description": "Generate+validate only, no build, nothing written" },
@@ -7518,6 +7518,184 @@ fn generate_design_source(prompt: &str, spec: &Value) -> Result<(String, String)
     let _ = writeln!(out, "board \"{board_name}\" {{");
     let _ = writeln!(out, "  layers {layers}");
     let _ = writeln!(out, "  manufacturer \"{}\"", escape_reason(manufacturer));
+
+    // The structured prompt path must carry the physical stack and routing
+    // minima into the source it asks the router to build. Omitting these
+    // silently replaced an authored 0.10 mm HDI signal class with the
+    // exporter's 0.20 mm default, which cannot escape common 0.5 mm pitch
+    // packages even when the selected process supports it.
+    if let Some(stackup) = spec.get("stackup").filter(|value| !value.is_null()) {
+        let entries = stackup.as_array().ok_or_else(|| {
+            refusal(
+                Some("spec.stackup"),
+                "stackup must be an ordered array of copper and insulator layers",
+            )
+        })?;
+        if entries.len() != layers as usize * 2 - 1 {
+            return Err(refusal(
+                Some("spec.stackup"),
+                format!(
+                    "an {layers}-copper-layer board needs {} alternating stackup entries",
+                    layers as usize * 2 - 1
+                ),
+            ));
+        }
+        let mut rendered = Vec::with_capacity(entries.len());
+        for (index, entry) in entries.iter().enumerate() {
+            let expected = if index % 2 == 0 {
+                "copper"
+            } else {
+                "insulator"
+            };
+            let kind = entry["kind"].as_str().unwrap_or("");
+            if kind != expected {
+                return Err(refusal(
+                    Some("spec.stackup.kind"),
+                    format!("stackup entry {index} must be {expected}"),
+                ));
+            }
+            let thickness = spec_positive(entry, "thickness_mm", kind)?;
+            if kind == "copper" {
+                rendered.push(format!("copper {}mm", fmt_mm(thickness)));
+            } else {
+                let er = entry["er"]
+                    .as_f64()
+                    .filter(|value| value.is_finite() && *value > 1.0 && *value < 100.0)
+                    .ok_or_else(|| {
+                        refusal(
+                            Some("spec.stackup.er"),
+                            "insulator er must be a finite number between 1 and 100",
+                        )
+                    })?;
+                let material = entry["material"]
+                    .as_str()
+                    .map(|value| format!(" material \"{}\"", escape_reason(value)))
+                    .unwrap_or_default();
+                rendered.push(format!(
+                    "insulator {}mm er {}{}",
+                    fmt_mm(thickness),
+                    fmt_mm(er),
+                    material
+                ));
+            }
+        }
+        let _ = writeln!(out, "  stackup {{ {} }}", rendered.join(" "));
+    }
+
+    if let Some(netclasses) = spec.get("netclasses").filter(|value| !value.is_null()) {
+        let entries = netclasses
+            .as_array()
+            .ok_or_else(|| refusal(Some("spec.netclasses"), "netclasses must be an array"))?;
+        let mut names = std::collections::BTreeSet::new();
+        for netclass in entries {
+            let name = netclass["name"]
+                .as_str()
+                .filter(|name| synth_token_ok(name))
+                .ok_or_else(|| {
+                    refusal(
+                        Some("spec.netclasses.name"),
+                        "every netclass needs a plain identifier name",
+                    )
+                })?;
+            if !names.insert(name.to_ascii_lowercase()) {
+                return Err(refusal(
+                    Some("spec.netclasses.name"),
+                    format!("duplicate netclass '{name}'"),
+                ));
+            }
+            let mut attrs = Vec::new();
+            for (field, attr) in [
+                ("trace_width_mm", "trace_width"),
+                ("clearance_mm", "clearance"),
+                ("via_diameter_mm", "via_diameter"),
+                ("via_drill_mm", "via_drill"),
+                ("max_length_mm", "max_length"),
+                ("max_skew_mm", "max_skew"),
+            ] {
+                if !netclass[field].is_null() {
+                    attrs.push(format!(
+                        "{attr} {}mm",
+                        fmt_mm(spec_positive(netclass, field, "netclass")?)
+                    ));
+                }
+            }
+            if let Some(current) = netclass["current_a"].as_f64() {
+                if !current.is_finite() || current <= 0.0 {
+                    return Err(refusal(
+                        Some("spec.netclasses.current_a"),
+                        "current_a must be finite and positive",
+                    ));
+                }
+                attrs.push(format!("current {}A", fmt_mm(current)));
+            }
+            if let Some(impedance) = netclass["impedance_ohm"].as_f64() {
+                if !impedance.is_finite() || impedance <= 0.0 {
+                    return Err(refusal(
+                        Some("spec.netclasses.impedance_ohm"),
+                        "impedance_ohm must be finite and positive",
+                    ));
+                }
+                attrs.push(format!("impedance {}ohm", fmt_mm(impedance)));
+            }
+            if let Some(plane) = netclass["plane"].as_bool().filter(|plane| *plane) {
+                let _ = plane;
+                attrs.push("plane".to_string());
+            }
+            if let Some(layers) = netclass["layers"].as_array() {
+                let mut names = Vec::new();
+                for layer in layers {
+                    let layer = layer
+                        .as_str()
+                        .filter(|layer| {
+                            !layer.is_empty()
+                                && layer.chars().all(|c| {
+                                    c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.')
+                                })
+                        })
+                        .ok_or_else(|| {
+                            refusal(
+                                Some("spec.netclasses.layers"),
+                                "netclass layers must be plain KiCad layer names",
+                            )
+                        })?;
+                    names.push(format!("\"{}\"", escape_reason(layer)));
+                }
+                if names.is_empty() {
+                    return Err(refusal(
+                        Some("spec.netclasses.layers"),
+                        "a declared layer list cannot be empty",
+                    ));
+                }
+                attrs.push(format!("layers {}", names.join(", ")));
+            }
+            if let Some(edge_rate) = netclass["edge_rate"].as_str() {
+                if !matches!(edge_rate, "slow" | "medium" | "fast") {
+                    return Err(refusal(
+                        Some("spec.netclasses.edge_rate"),
+                        "edge_rate must be slow, medium, or fast",
+                    ));
+                }
+                attrs.push(format!("edge_rate {edge_rate}"));
+            }
+            if netclass["protected"].as_bool() == Some(true) {
+                attrs.push("protected".to_string());
+            } else if netclass["protected"].as_bool() == Some(false) {
+                attrs.push("unprotected".to_string());
+            }
+            if attrs.is_empty() {
+                return Err(refusal(
+                    Some("spec.netclasses"),
+                    format!("netclass '{name}' needs at least one routing attribute"),
+                ));
+            }
+            let _ = writeln!(
+                out,
+                "  netclass \"{}\" {{ {} }}",
+                escape_reason(name),
+                attrs.join(" ")
+            );
+        }
+    }
 
     // Outline (same statement forms synth_set_board_shape writes).
     if let Some(outline) = spec.get("outline").filter(|o| !o.is_null()) {
@@ -14786,6 +14964,51 @@ mod gate_outcome_tests {
         assert!(source.contains("connect D1.cathode -> J1.p2"), "{source}");
         assert!(source.contains("power \"VBUS\" 5v"), "{source}");
         assert!(source.contains("no_connect J2.p1, J2.p2"), "{source}");
+    }
+
+    #[test]
+    fn synthesize_preserves_stackup_and_netclass_fabrication_constraints() {
+        let mut spec = led_spec();
+        spec["layers"] = json!(4);
+        spec["manufacturer"] = json!("jlc-hdi");
+        spec["stackup"] = json!([
+            {"kind":"copper", "thickness_mm":0.035},
+            {"kind":"insulator", "thickness_mm":0.1, "er":4.2, "material":"FR4"},
+            {"kind":"copper", "thickness_mm":0.018},
+            {"kind":"insulator", "thickness_mm":0.2, "er":4.2, "material":"FR4"},
+            {"kind":"copper", "thickness_mm":0.018},
+            {"kind":"insulator", "thickness_mm":0.1, "er":4.2, "material":"FR4"},
+            {"kind":"copper", "thickness_mm":0.035}
+        ]);
+        spec["netclasses"] = json!([
+            {"name":"Default", "trace_width_mm":0.1, "clearance_mm":0.1, "layers":["F.Cu", "In1.Cu"]},
+            {"name":"POWER", "trace_width_mm":0.3, "clearance_mm":0.2, "current_a":1.5, "plane":true}
+        ]);
+        let v = call_tool(
+            "synth_synthesize",
+            &json!({"prompt":"four-layer HDI board", "spec":spec, "dry_run":true}),
+            None,
+        )
+        .unwrap();
+        assert_eq!(v["validation"]["valid"], true, "{v:#}");
+        let source = v["source"].as_str().unwrap();
+        assert!(source.contains("manufacturer \"jlc-hdi\""), "{source}");
+        assert!(
+            source.contains("stackup { copper 0.035mm insulator 0.1mm er 4.2 material \"FR4\""),
+            "{source}"
+        );
+        assert!(
+            source.contains(
+                "netclass \"Default\" { trace_width 0.1mm clearance 0.1mm layers \"F.Cu\", \"In1.Cu\" }"
+            ),
+            "{source}"
+        );
+        assert!(
+            source.contains(
+                "netclass \"POWER\" { trace_width 0.3mm clearance 0.2mm current 1.5A plane }"
+            ),
+            "{source}"
+        );
     }
 
     #[test]
