@@ -18,7 +18,7 @@ from pathlib import Path
 ADAPTER = Path(__file__).parent / "kicad_routing_tools_route.py"
 
 STUB = """\\
-import json, sys
+import json, sys, time
 from pathlib import Path
 
 here = Path(__file__).parent
@@ -33,6 +33,8 @@ plan = json.loads((here / "summaries.json").read_text())
 step = plan[min(count, len(plan) - 1)]
 if not isinstance(step, dict) or "summary" not in step:
     step = {"summary": step}
+if step.get("sleep"):
+    time.sleep(step["sleep"])
 if step["summary"] is not None and "--json-out" in sys.argv:
     Path(sys.argv[sys.argv.index("--json-out") + 1]).write_text(json.dumps(step["summary"]))
 if step.get("board", True):
@@ -83,7 +85,8 @@ def run_adapter(
             text=True,
             check=False,
         )
-        calls = (repo / "py_router" / "calls.log").read_text().splitlines()
+        calls_file = repo / "py_router" / "calls.log"
+        calls = calls_file.read_text().splitlines() if calls_file.exists() else []
         if calls_out is not None:
             calls_out.extend(calls)
         if rules_out is not None:
@@ -183,6 +186,19 @@ class PerimeterTest(unittest.TestCase):
             summaries=[FAILED, FAILED, {"summary": CLEAN}]
         )
         self.assertIn("--no-fix-drc-settings", calls[0])
+
+    def test_initial_route_timeout_still_gets_a_bounded_perimeter_attempt(self):
+        route_calls = []
+        code, routed, calls = run_perimeter(
+            summaries=[{"summary": FAILED["summary"], "sleep": 20}, CLEAN],
+            extra=("--wall-clock-budget-seconds", "50"),
+            route_calls_out=route_calls,
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(len(route_calls), 2)
+        self.assertIn("in.perimeter0.kicad_pcb", route_calls[-1])
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(routed, "in.perimeter0.kicad_pcb")
 
     def test_a_perimeter_fanout_that_fails_leaves_the_failed_route_as_it_was(self):
         code, routed, calls = run_perimeter(
@@ -700,9 +716,8 @@ class RetryTest(unittest.TestCase):
             stats_out=stats,
         )
         self.assertNotEqual(code, 0)
-        self.assertEqual(costs, ["1000"])
-        self.assertEqual(stats[0]["retry_result"], "no_budget_for_full_board_retry")
-        self.assertEqual(stats[0]["targeted_retry_result"], "no_budget")
+        self.assertEqual(costs, [])
+        self.assertEqual(stats, [None])
 
 
 FANOUT_STUB = """\
