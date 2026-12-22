@@ -1206,6 +1206,7 @@ fn xy_after(text: &str, key: &str) -> Option<(f64, f64)> {
 /// Keeping both sides in lock-step means the exported copper lands
 /// exactly where the maze router planned traces, so the part connects
 /// instead of leaving dangling/via-dangling copper.
+/// Returns `None` when no safe synthesized layout fits the declared body.
 ///
 /// Pads are laid out in two columns (left/right) straddling the part's
 /// `footprint_dimensions` rectangle, one pad per IR pin, named by the
@@ -1251,18 +1252,18 @@ pub fn synth_part_pads(part: &synth_registry::Part) -> Option<Vec<Pad>> {
     };
     // Two columns of a many-pin part come closer together than any board
     // allows, and no router can then reach the pads. Use all four sides, or
-    // the whole body, as the package itself would.
+    // the whole body, as the package itself would. If neither layout fits,
+    // omit the guessed pads rather than returning the too-tight two-column
+    // layout below.
     if left > 1 && pitch_l - pad_h < MIN_SYNTH_GAP_MM {
-        let spread = ring_pads(w_mm, h_mm, n).or_else(|| grid_pads(w_mm, h_mm, n));
-        if let Some(spread) = spread {
-            return Some(
-                part.pins
-                    .iter()
-                    .zip(spread)
-                    .map(|(pin, (center_mm, size_mm))| synth_pad(&pin.number.0, center_mm, size_mm))
-                    .collect(),
-            );
-        }
+        let spread = ring_pads(w_mm, h_mm, n).or_else(|| grid_pads(w_mm, h_mm, n))?;
+        return Some(
+            part.pins
+                .iter()
+                .zip(spread)
+                .map(|(pin, (center_mm, size_mm))| synth_pad(&pin.number.0, center_mm, size_mm))
+                .collect(),
+        );
     }
     let mut pads = Vec::with_capacity(n);
     for (i, pin) in part.pins.iter().enumerate() {
