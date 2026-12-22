@@ -431,6 +431,28 @@ fn route_once(request: &RouteRequest) -> RouteReport {
         return report;
     }
 
+    // Pads of two nets that already touch are a short no route can undo.
+    // Say so now, not after an engine has spent its budget on nets that
+    // cannot leave their pads.
+    let shorts = placement_shorts(request);
+    if let Some((first, _)) = shorts.split_first() {
+        let failure = failure::RouterFailure::for_stage(
+            request.engine,
+            RouterStage::Baseline,
+            RouterFailureReason::ValidationFailed,
+            format!(
+                "the placement shorts {} pad pair(s) of different nets before any routing, \
+                 first {first}; no router was run",
+                shorts.len()
+            ),
+        )
+        .with_remediation("move the parts apart, or re-run placement, and route again");
+        let mut report = RouteReport::failed(request, &None, failure);
+        report.escape = escape::analyse_baseline(request);
+        write_report(&mut report, request);
+        return report;
+    }
+
     // Reject unsupported intent before provisioning an engine. The public
     // adapters also check direct calls that bypass this dispatcher.
     if let Err(failure) = request.check_package_escapes(request.engine) {
@@ -533,6 +555,67 @@ fn nothing_to_route(request: &RouteRequest) -> bool {
         }
     }
     pads_per_net.into_values().all(|count| count < 2)
+}
+
+/// Pairs of pads on different nets whose copper overlaps on a shared layer
+/// in the un-routed baseline, as `R1.1 [A] over C2.2 [B]`.
+fn placement_shorts(request: &RouteRequest) -> Vec<String> {
+    let Ok(text) = std::fs::read_to_string(request.baseline_path()) else {
+        return Vec::new();
+    };
+    let Ok(board) = pcb_read::PcbBoard::parse(&text) else {
+        return Vec::new();
+    };
+    overlapping_pads(&board)
+}
+
+/// How far one pad must reach into another to count: under this the two
+/// only share an edge, which a clearance check reports, not a short.
+const SHORT_DEPTH_NM: f64 = 10_000.0;
+const SHORT_SAMPLE_NM: f64 = 50_000.0;
+
+#[allow(clippy::cast_precision_loss)]
+fn overlapping_pads(board: &pcb_read::PcbBoard) -> Vec<String> {
+    let layers = board.copper_layers();
+    let pads: Vec<&pcb_read::Pad> = board
+        .pads()
+        .filter(|p| p.net.is_some_and(|net| net != 0))
+        .collect();
+    let name = |p: &pcb_read::Pad| {
+        let net = p.net.and_then(|n| board.nets.get(&n)).cloned();
+        format!("{} [{}]", p.id(), net.unwrap_or_default())
+    };
+    // The anchor shape only: a custom pad's drawn outline may be wider, and
+    // a refusal has to be certain.
+    let inside = |from: &pcb_read::Pad, to: &pcb_read::Pad| {
+        std::iter::once(from.at)
+            .chain(from.outline_points_nm(SHORT_SAMPLE_NM))
+            .any(|p| {
+                from.signed_distance_nm(p) <= 1.0 && to.signed_distance_nm(p) < -SHORT_DEPTH_NM
+            })
+    };
+    let mut found = Vec::new();
+    for (i, a) in pads.iter().enumerate() {
+        for b in &pads[i + 1..] {
+            if a.net == b.net {
+                continue;
+            }
+            let (dx, dy) = (
+                a.at.x_nm.saturating_sub(b.at.x_nm) as f64,
+                a.at.y_nm.saturating_sub(b.at.y_nm) as f64,
+            );
+            if dx.hypot(dy) > a.reach_nm() + b.reach_nm() {
+                continue;
+            }
+            if !layers.iter().any(|l| a.copper_on(l) && b.copper_on(l)) {
+                continue;
+            }
+            if inside(a, b) || inside(b, a) {
+                found.push(format!("{} over {}", name(a), name(b)));
+            }
+        }
+    }
+    found
 }
 
 /// Route a board that needs no copper: validate the empty route honestly.
@@ -2479,5 +2562,46 @@ mod via_in_pad_repair_tests {
             ),
             Ok(1)
         );
+    }
+}
+
+#[cfg(test)]
+mod placement_short_tests {
+    use super::*;
+
+    fn pads(second: &str) -> Vec<String> {
+        let text = format!(
+            r#"(kicad_pcb (layers (0 "F.Cu" signal) (2 "B.Cu" signal)) (net 1 "A") (net 2 "B")
+              (footprint "R" (layer "F.Cu") (at 10 10)
+                (pad "1" smd rect (at 0 0) (size 1 2) (layers "F.Cu") (net 1 "A")))
+              (footprint "C" (layer "F.Cu") (at 10.6 10.5 90)
+                (property "Reference" "C1")
+                {second}))"#
+        );
+        overlapping_pads(&pcb_read::PcbBoard::parse(&text).expect("parses"))
+    }
+
+    #[test]
+    fn pads_of_two_nets_on_top_of_each_other_are_a_short() {
+        let over =
+            pads(r#"(pad "2" smd roundrect (at 0 0) (size 1 1) (layers "F.Cu") (net 2 "B"))"#);
+        assert_eq!(over.len(), 1, "{over:?}");
+        assert!(
+            over[0].contains("[A]") && over[0].contains("[B]"),
+            "{over:?}"
+        );
+    }
+
+    #[test]
+    fn pads_apart_of_one_net_or_on_other_sides_are_not() {
+        for second in [
+            r#"(pad "2" smd rect (at 0 -3) (size 1 1) (layers "F.Cu") (net 2 "B"))"#,
+            r#"(pad "2" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "A"))"#,
+            r#"(pad "2" smd rect (at 0 0) (size 1 1) (layers "B.Cu") (net 2 "B"))"#,
+            // Edge to edge: a clearance error, not a short.
+            r#"(pad "2" smd rect (at 0 0.4) (size 1 1) (layers "F.Cu") (net 2 "B"))"#,
+        ] {
+            assert!(pads(second).is_empty(), "{second}");
+        }
     }
 }
