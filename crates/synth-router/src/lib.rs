@@ -569,10 +569,75 @@ fn placement_shorts(request: &RouteRequest) -> Vec<String> {
     overlapping_pads(&board)
 }
 
-/// How far one pad must reach into another to count: under this the two
-/// only share an edge, which a clearance check reports, not a short.
-const SHORT_DEPTH_NM: f64 = 10_000.0;
-const SHORT_SAMPLE_NM: f64 = 50_000.0;
+/// Ignore only a few nanometres of coordinate-transform noise; measurable
+/// copper overlap between different nets is a short.
+const SHORT_TOLERANCE_NM: f64 = 2.0;
+const SHORT_SAMPLE_NM: f64 = 5_000.0;
+
+/// Drop collinear outline samples so straight edges contribute one axis to
+/// the separating-axis check rather than one per subdivision.
+fn convex_outline_vertices(points: &[pcb_read::Point]) -> Vec<pcb_read::Point> {
+    if points.len() < 3 {
+        return points.to_vec();
+    }
+    (0..points.len())
+        .filter_map(|i| {
+            let a = points[(i + points.len() - 1) % points.len()];
+            let b = points[i];
+            let c = points[(i + 1) % points.len()];
+            let cross = (i128::from(b.x_nm) - i128::from(a.x_nm))
+                * (i128::from(c.y_nm) - i128::from(b.y_nm))
+                - (i128::from(b.y_nm) - i128::from(a.y_nm))
+                    * (i128::from(c.x_nm) - i128::from(b.x_nm));
+            (cross != 0).then_some(b)
+        })
+        .collect()
+}
+
+/// Whether two convex sampled pad outlines overlap with positive area.
+/// Separating-axis projections detect even narrow crossings that have no
+/// outline sample inside the other pad; edge-only contact is not a short.
+#[allow(clippy::cast_precision_loss)]
+fn pad_outlines_overlap(a: &[pcb_read::Point], b: &[pcb_read::Point]) -> bool {
+    let a = convex_outline_vertices(a);
+    let b = convex_outline_vertices(b);
+    if a.len() < 3 || b.len() < 3 {
+        return false;
+    }
+    let origin = a[0];
+    for outline in [a.as_slice(), b.as_slice()] {
+        for i in 0..outline.len() {
+            let p = outline[i];
+            let q = outline[(i + 1) % outline.len()];
+            let (dx, dy) = (
+                i128::from(q.x_nm) - i128::from(p.x_nm),
+                i128::from(q.y_nm) - i128::from(p.y_nm),
+            );
+            if dx == 0 && dy == 0 {
+                continue;
+            }
+            let project = |outline: &[pcb_read::Point]| {
+                outline
+                    .iter()
+                    .map(|point| {
+                        (i128::from(point.x_nm) - i128::from(origin.x_nm)) * -dy
+                            + (i128::from(point.y_nm) - i128::from(origin.y_nm)) * dx
+                    })
+                    .fold((i128::MAX, i128::MIN), |(lo, hi), value| {
+                        (lo.min(value), hi.max(value))
+                    })
+            };
+            let (a_lo, a_hi) = project(a.as_slice());
+            let (b_lo, b_hi) = project(b.as_slice());
+            let overlap = a_hi.min(b_hi) - a_lo.max(b_lo);
+            let tolerance = SHORT_TOLERANCE_NM * (dx as f64).hypot(dy as f64);
+            if overlap as f64 <= tolerance {
+                return false;
+            }
+        }
+    }
+    true
+}
 
 #[allow(clippy::cast_precision_loss)]
 fn overlapping_pads(board: &pcb_read::PcbBoard) -> Vec<String> {
@@ -581,22 +646,27 @@ fn overlapping_pads(board: &pcb_read::PcbBoard) -> Vec<String> {
         .pads()
         .filter(|p| p.net.is_some_and(|net| net != 0))
         .collect();
+    let outlines: Vec<Vec<pcb_read::Point>> = pads
+        .iter()
+        .map(|pad| pad.outline_points_nm(SHORT_SAMPLE_NM))
+        .collect();
     let name = |p: &pcb_read::Pad| {
         let net = p.net.and_then(|n| board.nets.get(&n)).cloned();
         format!("{} [{}]", p.id(), net.unwrap_or_default())
     };
     // The anchor shape only: a custom pad's drawn outline may be wider, and
     // a refusal has to be certain.
-    let inside = |from: &pcb_read::Pad, to: &pcb_read::Pad| {
+    let inside = |from: &pcb_read::Pad, to: &pcb_read::Pad, outline: &[pcb_read::Point]| {
         std::iter::once(from.at)
-            .chain(from.outline_points_nm(SHORT_SAMPLE_NM))
+            .chain(outline.iter().copied())
             .any(|p| {
-                from.signed_distance_nm(p) <= 1.0 && to.signed_distance_nm(p) < -SHORT_DEPTH_NM
+                from.signed_distance_nm(p) <= SHORT_TOLERANCE_NM
+                    && to.signed_distance_nm(p) < -SHORT_TOLERANCE_NM
             })
     };
     let mut found = Vec::new();
     for (i, a) in pads.iter().enumerate() {
-        for b in &pads[i + 1..] {
+        for (j, b) in pads.iter().enumerate().skip(i + 1) {
             if a.net == b.net {
                 continue;
             }
@@ -610,7 +680,13 @@ fn overlapping_pads(board: &pcb_read::PcbBoard) -> Vec<String> {
             if !layers.iter().any(|l| a.copper_on(l) && b.copper_on(l)) {
                 continue;
             }
-            if inside(a, b) || inside(b, a) {
+            let point_inside = inside(a, b, &outlines[i]) || inside(b, a, &outlines[j]);
+            // A custom pad's outline is its bounding box rather than its
+            // exact copper boundary, so use point evidence for those pads.
+            let outline_crossing = a.bbox.is_none()
+                && b.bbox.is_none()
+                && pad_outlines_overlap(&outlines[i], &outlines[j]);
+            if point_inside || outline_crossing {
                 found.push(format!("{} over {}", name(a), name(b)));
             }
         }
