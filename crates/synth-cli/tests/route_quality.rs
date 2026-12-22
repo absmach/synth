@@ -59,6 +59,7 @@ fn route_stops_before_routing_on_guessed_pads_unless_forced() {
     let stock = [
         "/usr/share/kicad/footprints",
         "/usr/local/share/kicad/footprints",
+        "/Applications/KiCad/KiCad.app/Contents/SharedSupport/footprints",
     ];
     if stock.iter().any(|dir| std::path::Path::new(dir).is_dir()) {
         return;
