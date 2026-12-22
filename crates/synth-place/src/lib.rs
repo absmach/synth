@@ -926,6 +926,46 @@ fn component_edge_bounds(
     if component.kind != "mounting_hole" {
         return courtyard;
     }
+    if let Some(part) = component.part.as_ref()
+        && let Some(pads) = part
+            .kicad_footprint
+            .as_deref()
+            .and_then(synth_layout::kicad_footprint_loader::pads)
+    {
+        let origin = footprint_origin(Some(part), placed);
+        let mut drill_bounds: Option<Rect> = None;
+        for pad in pads.iter().filter(|pad| pad.is_npth) {
+            let Some((drill_w_mm, drill_h_mm)) = pad.drill_mm else {
+                continue;
+            };
+            let local = footprint_board_offset(pad.center_mm, placed);
+            let center = Point::new(origin.x_nm + local.0, origin.y_nm + local.1);
+            let (w, h) = if placed.rotation.swaps_extents() {
+                (mm_to_nm(drill_h_mm), mm_to_nm(drill_w_mm))
+            } else {
+                (mm_to_nm(drill_w_mm), mm_to_nm(drill_h_mm))
+            };
+            let bounds = Rect::new(
+                Point::new(center.x_nm - w / 2, center.y_nm - h / 2),
+                Point::new(center.x_nm + w / 2, center.y_nm + h / 2),
+            );
+            drill_bounds = Some(drill_bounds.map_or(bounds, |current| {
+                Rect::new(
+                    Point::new(
+                        current.min.x_nm.min(bounds.min.x_nm),
+                        current.min.y_nm.min(bounds.min.y_nm),
+                    ),
+                    Point::new(
+                        current.max.x_nm.max(bounds.max.x_nm),
+                        current.max.y_nm.max(bounds.max.y_nm),
+                    ),
+                )
+            }));
+        }
+        if let Some(bounds) = drill_bounds {
+            return bounds;
+        }
+    }
     let radius_nm = component
         .part
         .as_ref()
@@ -6316,6 +6356,12 @@ fn place_with_outline_impl<S: ::std::hash::BuildHasher>(
             .iter()
             .any(|keepout| keepout_anchor(board, keepout) == Some(id))
     };
+    let is_dense_connector = |id: ComponentId| -> bool {
+        board.component(id).is_some_and(|c| {
+            matches!(c.kind.as_str(), "connector" | "jack")
+                && c.part.as_ref().is_some_and(|part| part.pins.len() >= 8)
+        })
+    };
 
     let is_macro = |id: ComponentId| -> bool {
         let Some(comp) = board.component(id) else {
@@ -6330,12 +6376,6 @@ fn place_with_outline_impl<S: ::std::hash::BuildHasher>(
         board
             .component(id)
             .is_some_and(|c| c.placement_hint.as_ref().is_some_and(|h| h.near.is_some()))
-    };
-    let is_dense_connector = |id: ComponentId| -> bool {
-        board.component(id).is_some_and(|c| {
-            matches!(c.kind.as_str(), "connector" | "jack")
-                && c.part.as_ref().is_some_and(|part| part.pins.len() >= 8)
-        })
     };
     // A bulk capacitor or a power shunt is a passive by kind, but it needs a
     // clear square of its own. Left to the passive pass it meets a board the
@@ -6403,6 +6443,8 @@ fn place_with_outline_impl<S: ::std::hash::BuildHasher>(
         if ma != mb {
             return mb.cmp(&ma);
         }
+        // Auto-targeted multi-pin connectors need to claim their edge and
+        // breakout corridors before free parts and macro bodies consume them.
         let dca = is_dense_connector(*a);
         let dcb = is_dense_connector(*b);
         if dca != dcb {
@@ -7309,12 +7351,24 @@ fn place_with_outline_impl<S: ::std::hash::BuildHasher>(
 
     // Explicit board dimensions are a user/agent constraint. Preserve that
     // rectangle after solving; only automatic sizing should compact the
-    // outline around the component envelope.
+    // outline around the component envelope. Dense edge connectors still
+    // need their breakout seats in this path: MCP placement uses explicit
+    // dimensions and must not skip that final legalization pass.
     if !tighten_outline {
-        return Ok(Placement {
+        let mut dense_layout = Placement {
             board_outline,
             components: placements,
-        });
+        };
+        seat_unhinted_dense_connectors(board, &mut dense_layout, &fp_targets);
+        face_edge_connectors_outward(
+            board,
+            board_outline,
+            &mut dense_layout.components,
+            &courtyard_lookup,
+            pinned,
+            rotation_overrides,
+        );
+        return Ok(dense_layout);
     }
 
     let mut min_x_nm = i64::MAX;
@@ -7755,6 +7809,270 @@ fn place_with_outline_impl<S: ::std::hash::BuildHasher>(
         board_outline: adaptive_board_outline,
         components: placements,
     })
+}
+
+/// Seat unhinted high-pin-count connectors at the edge selected by their
+/// footprint-axis floorplan target. The bounded along-edge sweep preserves
+/// mounting-hole and courtyard clearances, so the review feedback is applied
+/// by placement itself instead of being left for an agent to replay.
+fn seat_unhinted_dense_connectors(
+    board: &Board,
+    placement: &mut Placement,
+    targets: &std::collections::HashMap<ComponentId, floorplan::FloorplanTarget>,
+) {
+    // Use the same 1.5 mm edge seat that the first-pass floorplan targets.
+    // A 4 mm inset needlessly burns the short normal corridor on crowded
+    // expansion boards and can make an otherwise clear board fail review.
+    const EDGE_INSET_MM: f64 = 1.5;
+    const MAX_ALONG_EDGE_STEPS: i64 = 100;
+    let edge_inset_nm = mm_to_nm(EDGE_INSET_MM);
+    let step_nm = mm_to_nm(GRID_PITCH_MM);
+
+    let mut ids: Vec<_> = board
+        .components
+        .iter()
+        .filter(|component| {
+            matches!(component.kind.as_str(), "connector" | "jack")
+                && component.placement_hint.is_none()
+                && component
+                    .part
+                    .as_ref()
+                    .is_some_and(|part| part.pins.len() >= 8)
+                && targets.contains_key(&component.id)
+        })
+        .map(|component| component.id)
+        .collect();
+    ids.sort_by_key(|id| id.0);
+
+    for id in ids {
+        let Some(placement_index) = placement
+            .components
+            .iter()
+            .position(|placed| placed.id == id)
+        else {
+            continue;
+        };
+        // `sidecar_position_is_legal` indexes the board's component vector;
+        // placement output order is independent and often sorted by ID.
+        let Some(board_index) = board
+            .components
+            .iter()
+            .position(|component| component.id == id)
+        else {
+            continue;
+        };
+        let Some(target) = targets.get(&id) else {
+            continue;
+        };
+        let Some(component) = board.component(id) else {
+            continue;
+        };
+        let mut base = placement.components[placement_index];
+        base.center = target.point;
+        base.rotation = target.rotation;
+        let rect = sidecar_courtyard_rect(board, component, &base);
+        let outline = placement.board_outline;
+        let edges = [
+            (
+                rect.min.x_nm - outline.min.x_nm,
+                synth_ir::PlacementEdge::Left,
+            ),
+            (
+                rect.min.y_nm - outline.min.y_nm,
+                synth_ir::PlacementEdge::Top,
+            ),
+            (
+                outline.max.x_nm - rect.max.x_nm,
+                synth_ir::PlacementEdge::Right,
+            ),
+            (
+                outline.max.y_nm - rect.max.y_nm,
+                synth_ir::PlacementEdge::Bottom,
+            ),
+        ];
+        let Some((_, edge)) = edges.into_iter().min_by_key(|(gap, _)| *gap) else {
+            continue;
+        };
+        let horizontal_edge = matches!(
+            edge,
+            synth_ir::PlacementEdge::Top | synth_ir::PlacementEdge::Bottom
+        );
+        if let Some(dimensions) = component
+            .part
+            .as_ref()
+            .and_then(|part| part.footprint_dimensions.as_ref())
+        {
+            let long_axis_horizontal = dimensions.width_mm >= dimensions.height_mm;
+            base.rotation = if horizontal_edge == long_axis_horizontal {
+                Rotation::Zero
+            } else {
+                Rotation::Ninety
+            };
+        }
+        match edge {
+            synth_ir::PlacementEdge::Left => {
+                base.center.x_nm += outline.min.x_nm + edge_inset_nm - rect.min.x_nm
+            }
+            synth_ir::PlacementEdge::Right => {
+                base.center.x_nm -= rect.max.x_nm - (outline.max.x_nm - edge_inset_nm)
+            }
+            synth_ir::PlacementEdge::Top => {
+                base.center.y_nm += outline.min.y_nm + edge_inset_nm - rect.min.y_nm
+            }
+            synth_ir::PlacementEdge::Bottom => {
+                base.center.y_nm -= rect.max.y_nm - (outline.max.y_nm - edge_inset_nm)
+            }
+        }
+        let base_rect = sidecar_courtyard_rect(board, component, &base);
+        let (along_min, along_max) = if horizontal_edge {
+            (
+                outline.min.x_nm + mm_to_nm(COPPER_EDGE_CLEARANCE_MM) - base_rect.min.x_nm,
+                outline.max.x_nm - mm_to_nm(COPPER_EDGE_CLEARANCE_MM) - base_rect.max.x_nm,
+            )
+        } else {
+            (
+                outline.min.y_nm + mm_to_nm(COPPER_EDGE_CLEARANCE_MM) - base_rect.min.y_nm,
+                outline.max.y_nm - mm_to_nm(COPPER_EDGE_CLEARANCE_MM) - base_rect.max.y_nm,
+            )
+        };
+        if along_min > 0 || along_max < 0 {
+            let mut correction = 0;
+            if along_min > 0 {
+                correction = along_min;
+            } else if along_max < 0 {
+                correction = along_max;
+            }
+            if horizontal_edge {
+                base.center.x_nm += correction;
+            } else {
+                base.center.y_nm += correction;
+            }
+        }
+
+        let steps =
+            std::iter::once(0).chain((1..=MAX_ALONG_EDGE_STEPS).flat_map(|step| [step, -step]));
+        for step in steps {
+            let mut candidate = base;
+            if horizontal_edge {
+                candidate.center.x_nm += step * step_nm;
+            } else {
+                candidate.center.y_nm += step * step_nm;
+            }
+            if sidecar_position_is_legal(board, placement, board_index, candidate) {
+                placement.components[placement_index] = candidate;
+                break;
+            }
+            // The edge can be geometrically sound but occupied by small,
+            // unconstrained circuitry placed earlier. Give the connector
+            // first claim on its edge corridor and relocate only those
+            // blockers; retain the original layout if the bounded repair
+            // cannot find legal homes for all of them.
+            if step.abs() <= 12
+                && relocate_edge_blockers(board, placement, placement_index, board_index, candidate)
+            {
+                break;
+            }
+        }
+    }
+}
+
+fn relocate_edge_blockers(
+    board: &Board,
+    placement: &mut Placement,
+    connector_placement_index: usize,
+    connector_board_index: usize,
+    connector_candidate: ComponentPlacement,
+) -> bool {
+    const MAX_RELOCATION_RING: i64 = 12;
+    let Some(connector) = board.components.get(connector_board_index) else {
+        return false;
+    };
+    let connector_rect = sidecar_courtyard_rect(board, connector, &connector_candidate);
+    let mut blockers: Vec<(usize, usize)> = placement
+        .components
+        .iter()
+        .enumerate()
+        .filter_map(|(placement_index, other)| {
+            if other.id == connector_candidate.id {
+                return None;
+            }
+            let board_index = board
+                .components
+                .iter()
+                .position(|part| part.id == other.id)?;
+            let component = &board.components[board_index];
+            let other_rect = sidecar_courtyard_rect(board, component, other);
+            if !connector_rect.intersects(&other_rect)
+                || component.placement_hint.is_some()
+                || is_netless_board_feature(board, component.id)
+                || is_macro_kind(component)
+                || (matches!(component.kind.as_str(), "connector" | "jack")
+                    && component
+                        .part
+                        .as_ref()
+                        .is_some_and(|part| part.pins.len() >= 8))
+                || component.part.as_ref().is_some_and(|part| {
+                    let (_, (width, height)) = synth_layout::pcb_courtyard_geometry_for_part(part);
+                    width * height >= LARGE_PASSIVE_AREA_MM2
+                })
+            {
+                return None;
+            }
+            Some((placement_index, board_index))
+        })
+        .collect();
+    if blockers.is_empty() {
+        return false;
+    }
+    blockers.sort_by_key(|(_, board_index)| {
+        board.components[*board_index]
+            .part
+            .as_ref()
+            .map_or(i64::MAX, |part| {
+                let (_, (width, height)) = synth_layout::pcb_courtyard_geometry_for_part(part);
+                mm_to_nm(width * height)
+            })
+    });
+
+    let original_components = placement.components.clone();
+    placement.components[connector_placement_index] = connector_candidate;
+    let pitch_nm = mm_to_nm(GRID_PITCH_MM);
+    for (placement_index, board_index) in blockers {
+        let original = placement.components[placement_index];
+        let mut relocated = false;
+        'rings: for radius in 1..=MAX_RELOCATION_RING {
+            for dx in -radius..=radius {
+                for dy in -radius..=radius {
+                    if dx.abs().max(dy.abs()) != radius {
+                        continue;
+                    }
+                    let candidate = ComponentPlacement {
+                        center: Point::new(
+                            original.center.x_nm + dx * pitch_nm,
+                            original.center.y_nm + dy * pitch_nm,
+                        ),
+                        ..original
+                    };
+                    if sidecar_position_is_legal(board, placement, board_index, candidate) {
+                        placement.components[placement_index] = candidate;
+                        relocated = true;
+                        break 'rings;
+                    }
+                }
+            }
+        }
+        if !relocated {
+            placement.components = original_components;
+            return false;
+        }
+    }
+
+    let legal =
+        sidecar_position_is_legal(board, placement, connector_board_index, connector_candidate);
+    if !legal {
+        placement.components = original_components;
+    }
+    legal
 }
 
 /// Turn every edge-mounted connector so its plug opens out of the board.
@@ -10707,27 +11025,44 @@ pub fn describe_placement(board: &Board, placement: &Placement) -> PlacementDesc
     // that KiCad will reject immediately.
     let board_keepin_nm = mm_to_nm(1.0);
     for (refdes, rect) in &courtyard_rects {
-        // A connector that overhangs its edge as its part declares reaches past
-        // that edge by design; its other sides are judged like any part's.
-        let open_side = board
+        let component = board
             .components
             .iter()
-            .find(|component| component.refdes == *refdes)
-            .and_then(|component| {
-                let placed = placement.components.iter().find(|p| p.id == component.id)?;
-                floorplan::overhangs_as_declared(component, placed, placement.board_outline)
-            });
+            .find(|component| component.refdes == *refdes);
+        let placed = component.and_then(|component| {
+            placement
+                .components
+                .iter()
+                .find(|placed| placed.id == component.id)
+        });
+        // A mounting-hole courtyard marks screw-head clearance and may
+        // intentionally straddle Edge.Cuts. Only the drill must remain on the
+        // board; judging the courtyard rejects standard case standoffs.
+        let checked_bounds = component.zip(placed).map_or(*rect, |(component, placed)| {
+            component_edge_bounds(component, placed, *rect)
+        });
+        // A connector that overhangs its edge as its part declares reaches past
+        // that edge by design; its other sides are judged like any part's.
+        let open_side = component.zip(placed).and_then(|(component, placed)| {
+            floorplan::overhangs_as_declared(component, placed, placement.board_outline)
+        });
         let outline = placement.board_outline;
         let outside = [
-            (floorplan::BoardEdge::Left, rect.min.x_nm < outline.min.x_nm),
-            (floorplan::BoardEdge::Top, rect.min.y_nm < outline.min.y_nm),
+            (
+                floorplan::BoardEdge::Left,
+                checked_bounds.min.x_nm < outline.min.x_nm,
+            ),
+            (
+                floorplan::BoardEdge::Top,
+                checked_bounds.min.y_nm < outline.min.y_nm,
+            ),
             (
                 floorplan::BoardEdge::Right,
-                rect.max.x_nm > outline.max.x_nm,
+                checked_bounds.max.x_nm > outline.max.x_nm,
             ),
             (
                 floorplan::BoardEdge::Bottom,
-                rect.max.y_nm > outline.max.y_nm,
+                checked_bounds.max.y_nm > outline.max.y_nm,
             ),
         ]
         .into_iter()
@@ -10754,14 +11089,11 @@ pub fn describe_placement(board: &Board, placement: &Placement) -> PlacementDesc
                 "courtyard for {refdes} is outside the board outline"
             ));
         }
-        let Some(component) = board.components.iter().find(|c| c.refdes == *refdes) else {
+        let Some(current) = placed.map(|placed| placed.center) else {
             continue;
         };
-        let Some(current) = center_of(component.id) else {
-            continue;
-        };
-        let half_w = rect.width_nm() / 2;
-        let half_h = rect.height_nm() / 2;
+        let half_w = checked_bounds.width_nm() / 2;
+        let half_h = checked_bounds.height_nm() / 2;
         let min_center_x = placement.board_outline.min.x_nm + board_keepin_nm + half_w;
         let max_center_x = placement.board_outline.max.x_nm - board_keepin_nm - half_w;
         let min_center_y = placement.board_outline.min.y_nm + board_keepin_nm + half_h;
@@ -10794,10 +11126,7 @@ pub fn describe_placement(board: &Board, placement: &Placement) -> PlacementDesc
     // reset button: a hard `edge:` hint is what makes the solver put it there.
     for connector in &board.components {
         if !matches!(connector.kind.as_str(), "connector" | "jack")
-            || connector
-                .part
-                .as_ref()
-                .is_none_or(|part| part.id.0.to_ascii_lowercase().starts_with("header"))
+            || connector.part.as_ref().is_none_or(is_pin_header_part)
         {
             continue;
         }
@@ -10830,7 +11159,16 @@ pub fn describe_placement(board: &Board, placement: &Placement) -> PlacementDesc
             };
             let blocker = courtyard_rects
                 .iter()
-                .filter(|(refdes, _)| *refdes != connector.refdes.as_str())
+                .filter(|(refdes, _)| {
+                    *refdes != connector.refdes.as_str()
+                        && board
+                            .components
+                            .iter()
+                            .find(|component| component.refdes == *refdes)
+                            .is_some_and(|component| {
+                                !synth_layout::is_board_feature_kind(&component.kind)
+                            })
+                })
                 .map(|(refdes, rect)| (edge_gap(rect), *refdes))
                 .min_by_key(|(gap, _)| *gap);
             let (reason, fix) = match blocker {
@@ -10867,6 +11205,17 @@ pub fn describe_placement(board: &Board, placement: &Placement) -> PlacementDesc
                 rationale: fix,
             });
         }
+    }
+
+    /// Imported connector ids are synthesized from library names and do not
+    /// preserve the `header_` prefix. The KiCad footprint identifier remains
+    /// stable across both imported and registry parts.
+    fn is_pin_header_part(part: &synth_registry::Part) -> bool {
+        part.id.0.to_ascii_lowercase().starts_with("header")
+            || part.kicad_footprint.as_deref().is_some_and(|footprint| {
+                let footprint = footprint.to_ascii_lowercase();
+                footprint.contains("pinheader") || footprint.contains("pinsocket")
+            })
     }
 
     // A support part belongs beside the pad it serves. Advice, not a visual
@@ -18414,7 +18763,16 @@ board "ring" {
                component J2: connector "header_1x3"
                component R1: resistor "r_generic_0603" value "10k"
                component R2: resistor "r_generic_0603" value "10k""#;
-        let (board, mut placement) = row_board(components, &[0.0; 4]);
+        let (mut board, mut placement) = row_board(components, &[0.0; 4]);
+        // Imported Tier-2 parts receive generated IDs, while retaining their
+        // KiCad footprint identity. Review must still recognize this as a
+        // board header and avoid asking an agent to move it to an outer edge.
+        let header = board
+            .components
+            .iter_mut()
+            .find(|component| component.refdes == "J2")
+            .expect("J2 header exists");
+        header.part.as_mut().expect("header part").id.0 = "imported_connector_pinheader_1x3".into();
         move_part(&mut placement, &board, "J1", 30.0, 20.0);
         move_part(&mut placement, &board, "J2", 30.0, 32.0);
         move_part(&mut placement, &board, "R1", 10.0, 10.0);
@@ -18440,12 +18798,17 @@ board "ring" {
                 && (a.rationale.contains("edge:") || a.rationale.contains("move "))
         }));
         assert!(!desc.visual_review.requires_revision);
+        assert!(
+            !desc.visual_review.recommended_actions.iter().any(|action| {
+                action.action == "place_connector_flush" && action.refdes == "J2"
+            })
+        );
     }
 
-    /// When another part's courtyard reaches the edge first, the advice names
-    /// that part and points at moving it, not at adding a hint to the connector.
+    /// A case mounting hole is fixed to its standoff coordinate and must not
+    /// be recommended as the blocker for an external connector.
     #[test]
-    fn a_connector_kept_inside_the_edge_names_the_part_that_holds_it_out() {
+    fn a_case_mounting_hole_does_not_become_a_connector_edge_blocker() {
         let components = r#"component J1: connector "jst_xh_2pin"
                component H1: mounting_hole "mounting_hole_m2_5_clearance"
                component R1: resistor "r_generic_0603" value "10k""#;
@@ -18455,22 +18818,93 @@ board "ring" {
         move_part(&mut placement, &board, "R1", 10.0, 10.0);
         tighten_outline_after_sidecar(&board, &mut placement);
         let desc = describe_placement(&board, &placement);
-        let warning = desc
-            .functional_warnings
-            .iter()
-            .find(|w| w.starts_with("J1 sits "))
-            .unwrap_or_else(|| panic!("{:?}", desc.functional_warnings));
         assert!(
-            warning.contains("reaches") && warning.contains("holds it out"),
-            "the warning must name the blocker: {warning}"
-        );
-        assert!(
-            desc.visual_review
-                .recommended_actions
-                .iter()
-                .any(|a| { a.action == "place_connector_flush" && a.rationale.contains("move ") }),
+            desc.visual_review.recommended_actions.iter().any(|a| {
+                a.action == "place_connector_flush"
+                    && a.refdes == "J1"
+                    && !a.rationale.contains("move H1")
+            }),
             "{:?}",
             desc.visual_review.recommended_actions
+        );
+    }
+
+    #[test]
+    fn a_mounting_hole_courtyard_may_overhang_when_its_drill_is_inside() {
+        let (board, mut placement) = row_board(
+            r#"component H1: mounting_hole "mounting_hole_m2_5_clearance"
+               component R1: resistor "r_generic_0603" value "10k""#,
+            &[3.0, 30.0],
+        );
+        move_part(&mut placement, &board, "H1", 2.0, 15.0);
+        move_part(&mut placement, &board, "R1", 30.0, 15.0);
+        let review = describe_placement(&board, &placement).visual_review;
+        assert!(
+            !review
+                .findings
+                .iter()
+                .any(|finding| finding.contains("H1") && finding.contains("outside")),
+            "the courtyard may cross the edge while the 2.7 mm drill stays inside: {:?}",
+            review.findings
+        );
+    }
+
+    #[test]
+    fn an_unhinted_dense_connector_is_seated_at_its_footprint_axis_edge() {
+        let (board, mut placement) = row_board(
+            r#"component J1: connector "header_1x12"
+               component R1: resistor "r_generic_0603" value "10k""#,
+            &[0.0, 0.0],
+        );
+        placement.board_outline =
+            Rect::new(Point::new(0, 0), Point::new(mm_to_nm(80.0), mm_to_nm(50.0)));
+        move_part(&mut placement, &board, "J1", 40.0, 25.0);
+        move_part(&mut placement, &board, "R1", 3.0, 25.0);
+        let courtyards: std::collections::HashMap<_, _> = board
+            .components
+            .iter()
+            .map(|component| {
+                let part = component.part.as_ref().expect("registered part");
+                let (_, size) = synth_layout::pcb_courtyard_geometry_for_part(part);
+                (component.id, size)
+            })
+            .collect();
+        let targets =
+            floorplan::compute_floorplan_targets(&board, placement.board_outline, &courtyards);
+        placement.components.reverse();
+        seat_unhinted_dense_connectors(&board, &mut placement, &targets);
+
+        let connector = board
+            .components
+            .iter()
+            .find(|component| component.refdes == "J1")
+            .expect("connector");
+        let index = placement
+            .components
+            .iter()
+            .position(|placed| placed.id == connector.id)
+            .expect("placed connector");
+        let placed = placement.components[index];
+        let rect = sidecar_courtyard_rect(&board, connector, &placed);
+        let left = synth_geometry::nm_to_mm(rect.min.x_nm - placement.board_outline.min.x_nm);
+        assert!(
+            (left - 1.5).abs() <= 0.01,
+            "the dense vertical header should be seated 1.5 mm from the left edge, got {left:.2}"
+        );
+        assert!(sidecar_position_is_legal(&board, &placement, index, placed));
+        let resistor = board
+            .components
+            .iter()
+            .find(|component| component.refdes == "R1")
+            .expect("resistor");
+        let resistor_placement = placement
+            .components
+            .iter()
+            .find(|placed| placed.id == resistor.id)
+            .expect("placed resistor");
+        assert_ne!(
+            resistor_placement.center,
+            Point::new(mm_to_nm(3.0), mm_to_nm(25.0))
         );
     }
 

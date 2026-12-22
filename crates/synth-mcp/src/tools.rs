@@ -213,7 +213,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_route".into(),
-            description: "Route a SynthSpec design with an external autorouter. Optional placement hints include soft KiCad footprint-origin targets and rotations; these are passed into the placer so it can legalize the complete board before routing. Synth exports an un-routed board, hands it to the selected engine, and re-derives connectivity from returned copper; a poor layout returns `placement_requires_revision` before the router. Terminal state: routed / review_required / router_unavailable / validation_failed — a zero router exit is never success alone. Run `synth_router_capabilities` first when the engine may be missing.".into(),
+            description: "Route a SynthSpec board with an external engine. Dimensions and placement hints are legalized and visually reviewed first. Returned copper is independently validated; exit code alone is not a pass. Results distinguish routed, review_required, router_unavailable and validation_failed.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -656,7 +656,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_build".into(),
-            description: "Autonomous design-to-PCB: compile gate, then full release export falling back across installed routing engines and climbing layers (declared,+2,..max_layers) until fabrication-ready or max_attempts. Every attempt (layers/router/verdict/error) is reported; an unavailable preferred router is named, not silently swapped — fallback happens only inside this tool where it is explicit. No engine available: one labelled draft export + INCOMPLETE.".into(),
+            description: "Compile and try release exports across installed routers and a layer ladder up to max_layers/max_attempts. Reports every router, layer count and verdict; router fallback is explicit. If no engine is available, returns a labelled incomplete draft.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -682,7 +682,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_synthesize".into(),
-            description: "Prompt-to-PCB after evidence-based platform research: translate the brief into spec {name,layers,manufacturer,outline?,power?,components:[{refdes?,kind,part_id,value?,near?}],nets?/connections?,no_connects?}. Search local registry first. If the exact part or platform profile is absent, research authoritative public vendor datasheets/reference designs with the calling agent's available web tools, then import or author exact Tier-2 parts via synth_import_part/synth_author_part with source URLs, revisions, license, complete pin maps and interface data. Never invent pins/ratings or silently substitute a lookalike; keep incomplete data unverified and report specific evidence gaps. This tool does not browse: its caller supplies the researched spec and exact part IDs. Synth generates+validates the .synth and runs synth_build (router fallback + layer ladder + provisioning); dry_run stops after validation. Compile failures return diagnostics for spec revision.".into(),
+            description: "Prompt-to-PCB from a structured spec with exact registry part IDs, pin connections and optional outline/power requirements. Search the registry first. For missing platform parts, the calling agent researches vendor sources and authors/imports Tier-2 parts with source, revision, license, full pin map and interface data; do not invent or silently substitute parts. Unknown data stays unverified. Generates and validates SynthSpec, then runs synth_build; dry_run stops before building.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -3001,7 +3001,7 @@ fn route_design_externally_with(
     let out_dir = route_folder(&stem)?;
     let schematic_sidecar =
         resolve_schematic_sidecar_with(args, file_name, "schematic_layout_file_path");
-    let res = synth_kicad::export_with_sidecars(
+    let res = synth_kicad::export_with_placement(
         &board,
         &out_dir,
         &synth_kicad::Sidecars {
@@ -3010,6 +3010,7 @@ fn route_design_externally_with(
 
             copper: None,
         },
+        &placement,
         false,
     )
     .map_err(|e| format!("Export failed: {e}"))?;
