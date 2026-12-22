@@ -3959,7 +3959,7 @@ impl ErcRule for ProcessLayerApplicabilityRule {
         if board.manufacturer_def().is_some() {
             return Vec::new();
         }
-        let profile = synth_drc::ManufacturerProfile::from_name(declared);
+        let profile = synth_drc::ManufacturerProfile::for_layers(declared, board.layers);
         if profile.supports_layers(board.layers) {
             return Vec::new();
         }
@@ -6623,6 +6623,28 @@ mod tests {
             .check(&board, "test.synth")
             .is_empty()
         );
+    }
+
+    #[test]
+    fn jlcpcb_six_and_eight_layer_boards_satisfy_the_default_fill_requirement() {
+        for layers in [6, 8] {
+            let mut board = board_requiring_via_in_pad(Some("jlcpcb"));
+            board.layers = layers;
+            assert!(
+                RequiredProcessOfferedRule {
+                    via_in_pad_override: false
+                }
+                .check(&board, "test.synth")
+                .is_empty(),
+                "JLCPCB's default multilayer process fills and caps VIP vias on {layers} layers"
+            );
+            assert!(
+                ProcessLayerApplicabilityRule
+                    .check(&board, "test.synth")
+                    .is_empty(),
+                "JLCPCB offers {layers}-layer builds"
+            );
+        }
     }
 
     /// A refusal that names no way out leaves an agent guessing at profile

@@ -72,6 +72,18 @@ pub struct KrtReport {
     /// `--quick` level KRT was given; 0 for a shipping route.
     #[serde(default)]
     pub quick_level: Option<u8>,
+    /// The helper preserved a resumable board across bounded KRT passes.
+    #[serde(default)]
+    pub checkpointed: Option<bool>,
+    /// Whether all selected net batches passed KRT's final connectivity check.
+    #[serde(default)]
+    pub complete: Option<bool>,
+    #[serde(default)]
+    pub completed_batches: Option<usize>,
+    #[serde(default)]
+    pub total_batches: Option<usize>,
+    #[serde(default)]
+    pub requested_nets: Option<usize>,
 }
 
 impl KrtReport {
@@ -294,6 +306,12 @@ pub fn build_command(
     }
     for pattern in &options.net_patterns {
         args.extend(["--net-pattern".to_string(), pattern.clone()]);
+    }
+    if options.checkpoint_batch_size > 0 {
+        args.extend([
+            "--checkpoint-batch-size".to_string(),
+            options.checkpoint_batch_size.to_string(),
+        ]);
     }
     // A pinned net is routed on its own layers before the general pass, so
     // the general router meets it as finished copper rather than free to
@@ -800,6 +818,31 @@ pub fn statistics_from(
                 report.quick_level.unwrap_or(0).to_string(),
             );
         }
+        if let Some(checkpointed) = report.checkpointed {
+            findings.insert("checkpointed".to_string(), checkpointed.to_string());
+            findings.insert(
+                "checkpoint_complete".to_string(),
+                report.complete.unwrap_or(false).to_string(),
+            );
+            findings.insert(
+                "checkpoint_completed_batches".to_string(),
+                report
+                    .completed_batches
+                    .map_or_else(|| "unknown".to_string(), |n| n.to_string()),
+            );
+            findings.insert(
+                "checkpoint_total_batches".to_string(),
+                report
+                    .total_batches
+                    .map_or_else(|| "unknown".to_string(), |n| n.to_string()),
+            );
+            findings.insert(
+                "checkpoint_requested_nets".to_string(),
+                report
+                    .requested_nets
+                    .map_or_else(|| "unknown".to_string(), |n| n.to_string()),
+            );
+        }
         let below = report.below_floor();
         findings.insert(
             "rules_below_board_floor".to_string(),
@@ -1005,6 +1048,7 @@ mod tests {
                 strict_sizes: true,
                 ordering: None,
                 net_patterns: Vec::new(),
+                checkpoint_batch_size: 0,
                 via_cost: None,
                 grid_step_mm: None,
                 fast: false,
@@ -1463,6 +1507,15 @@ mod tests {
         assert!(!argv(&request()).contains("--via-cost"));
     }
 
+    #[test]
+    fn checkpoint_batch_size_reaches_the_helper_only_when_requested() {
+        let mut checkpointed = request();
+        checkpointed.kicad_routing_tools.checkpoint_batch_size = 8;
+        let joined = argv(&checkpointed);
+        assert!(joined.contains("--checkpoint-batch-size 8"), "{joined}");
+        assert!(!argv(&request()).contains("--checkpoint-batch-size"));
+    }
+
     /// Fast mode is explicit: the adapter asks the helper for one quick pass
     /// and does not put its own via-cost ladder on top of it.
     #[test]
@@ -1661,6 +1714,26 @@ mod tests {
                 .get("claimed_via_in_pad")
                 .map(String::as_str),
             Some("2")
+        );
+    }
+
+    #[test]
+    fn statistics_identify_incomplete_checkpoint_batches() {
+        let report: KrtReport = serde_json::from_str(
+            r#"{"checkpointed":true,"complete":false,"completed_batches":2,"total_batches":9,"requested_nets":267}"#,
+        )
+        .expect("checkpoint manifest parses as a route report");
+        let statistics = statistics_from(None, Some(&report));
+        assert_eq!(statistics.engine_findings["checkpointed"], "true");
+        assert_eq!(statistics.engine_findings["checkpoint_complete"], "false");
+        assert_eq!(
+            statistics.engine_findings["checkpoint_completed_batches"],
+            "2"
+        );
+        assert_eq!(statistics.engine_findings["checkpoint_total_batches"], "9");
+        assert_eq!(
+            statistics.engine_findings["checkpoint_requested_nets"],
+            "267"
         );
     }
 

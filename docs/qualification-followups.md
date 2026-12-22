@@ -358,6 +358,30 @@ router evidence; it does not establish that KRT cannot route the design.
 
 ### Remaining C7 evidence
 
+- On 2026-12-23, the new `synth_route` resume input was exercised against the
+  MNT Reform Next board using the pinned KRT checkout and `jlc-advanced`.
+  Synth safely merged a saved `+5V` checkpoint onto a fresh export, retaining
+  all 5,601 tracks, 306 vias and eight zones. A targeted `+3V3` KRT fast pass
+  then connected 65 of 66 pads; J10 pad 2 remained open. The 5.4 MB candidate
+  is retained under `/tmp/synth-mcp-route-mnt_reform_next_mainboard-12-1/`.
+  Independent KiCad DRC reports 175 violations and 168 unconnected items, so
+  this is resumable diagnostic copper, not release evidence. KRT completed
+  its pass, but the stdio MCP caller exceeded a 135-second response bound
+  before receiving the final tool result. The saved artifact and direct DRC
+  result prove the partial route was written; they do not prove the MCP call
+  completed successfully. Large-board route response latency remains open.
+- A subsequent all-net MCP call allowed placement warnings for this imported
+  diagnostic board and gave KRT 300 seconds. The ordinary KRT run timed out
+  after its 159-second initial-pass budget while working through 62 open nets,
+  before it wrote a candidate. Synth's KRT helper already supported bounded
+  checkpoint batches, so the MCP route schema and adapter now expose that
+  option. The first 32-name batch also timed out before KRT wrote a board; the
+  helper retained the merged input PCB as a fallback checkpoint instead of
+  losing the prior copper. MCP returned that candidate in 46 seconds with
+  `state=review_required`, `route_complete=false`, and connectivity, KiCad
+  DRC, and signal-integrity explicitly unverified. The route report records
+  0/9 completed batches. This fixes continuation and response behavior; it
+  does not improve route coverage or count as a motherboard route pass.
 - The real stdio MCP flow now authors a source-derived Amphenol OCuLink x4
   Tier-2 profile, searches platform capabilities, and compiles an explicit
   channel coupon from a prompt. It returns a valid partial/unverified

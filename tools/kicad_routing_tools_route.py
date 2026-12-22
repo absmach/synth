@@ -26,6 +26,7 @@ unparseable JSON could produce a board that no check had ever read.
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
 import os
 import re
@@ -549,7 +550,8 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
 
 
 def _perimeter(python: str, repo: Path, board: Path, components: list[str],
-               clearance: float, track_width: float | None = None) -> Path:
+               clearance: float, track_width: float | None = None,
+               budget_seconds: int | None = None) -> Path:
     """Fan the pads of fine-pitch perimeter packages out, for a second routing attempt.
 
     A TSSOP at 0.65 mm leaves a maze router a gap it finds on one pose of a
@@ -569,9 +571,19 @@ def _perimeter(python: str, repo: Path, board: Path, components: list[str],
               file=sys.stderr)
         return board
     current = board
+    deadline = (
+        time.monotonic() + budget_seconds
+        if budget_seconds is not None else None
+    )
+    intermediates: list[Path] = []
     for index, refdes in enumerate(components):
+        if deadline is not None and time.monotonic() >= deadline:
+            print("perimeter escape budget expired; keeping the original board",
+                  file=sys.stderr, flush=True)
+            break
         fanned = board.with_suffix(f".perimeter{index}.kicad_pcb")
         fanned.unlink(missing_ok=True)
+        intermediates.append(fanned)
         command = [
             python, str(fanout), str(current),
             "--component", refdes,
@@ -584,11 +596,37 @@ def _perimeter(python: str, repo: Path, board: Path, components: list[str],
             # track floor; draw the stubs at the floor the board declares.
             command.extend(["--width", str(track_width)])
         print(f"escaping {refdes} (perimeter):", " ".join(command), flush=True)
-        done = subprocess.run(command, check=False, stdout=subprocess.PIPE, text=True)
-        sys.stdout.write(done.stdout)
+        process = subprocess.Popen(
+            command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, start_new_session=True,
+        )
+        try:
+            remaining = (
+                max(0.1, deadline - time.monotonic())
+                if deadline is not None else None
+            )
+            output, _ = process.communicate(timeout=remaining)
+            returncode = process.returncode
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+            try:
+                output, _ = process.communicate(timeout=5)
+            except subprocess.TimeoutExpired:
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                output, _ = process.communicate()
+            print(f"perimeter escape of {refdes} exceeded its remaining budget",
+                  file=sys.stderr, flush=True)
+            break
+        sys.stdout.write(output)
         sys.stdout.flush()
-        summary = _escape_summary(done.stdout)
-        if done.returncode != 0 or not fanned.is_file() or summary is None:
+        summary = _escape_summary(output)
+        if returncode != 0 or not fanned.is_file() or summary is None:
             print(f"warning: perimeter escape of {refdes} did not complete; "
                   "routing it unescaped", file=sys.stderr)
             continue
@@ -598,6 +636,11 @@ def _perimeter(python: str, repo: Path, board: Path, components: list[str],
         if int(summary.get("escaped") or 0):
             _carry_rules(current, fanned)
             current = fanned
+    for intermediate in intermediates:
+        if intermediate != current:
+            intermediate.unlink(missing_ok=True)
+            intermediate.with_suffix(".kicad_pro").unlink(missing_ok=True)
+            intermediate.with_suffix(".kicad_dru").unlink(missing_ok=True)
     return current
 
 
@@ -718,6 +761,170 @@ def _select_nets(command: list[str], source: Path, output: Path,
     return selected
 
 
+def _board_net_names(board: Path) -> list[str]:
+    """Read named board nets in KiCad order, excluding the empty net."""
+    names: list[str] = []
+    for match in re.finditer(r'\(net(?:\s+\d+)?\s+"((?:\\.|[^"\\])*)"\)',
+                             board.read_text()):
+        name = re.sub(r"\\(.)", r"\1", match.group(1))
+        if name and name not in names:
+            names.append(name)
+    return names
+
+
+def _nets_for_patterns(board: Path, patterns: list[str]) -> list[str]:
+    """Resolve KRT-style positive and `!`-negative patterns for checkpointing."""
+    names = _board_net_names(board)
+    positive = [pattern for pattern in patterns if not pattern.startswith("!")]
+    negative = [pattern[1:] for pattern in patterns if pattern.startswith("!")]
+    if not positive:
+        positive = ["*"]
+    return [
+        name for name in names
+        if any(fnmatch.fnmatchcase(name, pattern) for pattern in positive)
+        and not any(fnmatch.fnmatchcase(name, pattern) for pattern in negative)
+    ]
+
+
+def _route_checkpoint_batches(
+    command: list[str], input_board: Path, output_board: Path, stats: Path,
+    batch_size: int, deadline: float, reserve_seconds: int,
+) -> int:
+    """Route bounded batches and keep each completed board as a resumable checkpoint.
+
+    KRT writes the board only after a pass finishes. Batching the requested nets
+    gives the adapter a durable output boundary before the entire board is
+    complete; a timed-out batch leaves the preceding checkpoint intact.
+    """
+    patterns_at = command.index("--nets")
+    patterns_end = next(
+        (i for i in range(patterns_at + 1, len(command))
+         if command[i].startswith("--")), len(command),
+    )
+    patterns = command[patterns_at + 1:patterns_end]
+    nets = _nets_for_patterns(input_board, patterns)
+    if not nets:
+        print("error: checkpoint mode found no nets matching the requested patterns",
+              file=sys.stderr)
+        return 1
+
+    batches = [nets[i:i + batch_size] for i in range(0, len(nets), batch_size)]
+    current = input_board
+    records: list[dict] = []
+    clean = True
+    stage = output_board.with_name(output_board.stem + ".checkpoint-stage.kicad_pcb")
+    stage_stats = stats.with_name(stats.stem + ".checkpoint-stage.json")
+    output_board.unlink(missing_ok=True)
+    # The input may already contain copper resumed from a previous MCP call.
+    # Preserve that snapshot before the first bounded batch: if its first KRT
+    # pass times out before writing a board, returning no candidate would lose
+    # the only resumable checkpoint the agent supplied.
+    shutil.copyfile(input_board, output_board)
+    source_project = input_board.with_suffix(".kicad_pro")
+    if source_project.is_file():
+        shutil.copyfile(source_project, output_board.with_suffix(".kicad_pro"))
+    _carry_rules(input_board, output_board)
+    stats.unlink(missing_ok=True)
+
+    for index, batch in enumerate(batches, start=1):
+        remaining_batches = len(batches) - index + 1
+        budget = _retry_budget_seconds(deadline, reserve_seconds)
+        if budget <= 0:
+            clean = False
+            records.append({"batch": index, "nets": batch, "result": "no_budget"})
+            break
+        batch_budget = max(1, budget // remaining_batches)
+        stage.unlink(missing_ok=True)
+        stage_stats.unlink(missing_ok=True)
+        selected = _select_nets(command, current, stage, stage_stats, batch)
+        print(f"routing checkpoint batch {index}/{len(batches)} "
+              f"({len(batch)} nets, {batch_budget}s): {', '.join(batch)}", flush=True)
+        completed = _run_bounded(selected, batch_budget)
+        record: dict = {
+            "batch": index,
+            "nets": batch,
+            "budget_seconds": batch_budget,
+            "return_code": None if completed is None else completed.returncode,
+        }
+        has_checkpoint = stage.is_file()
+        stage_project = stage.with_suffix(".kicad_pro")
+        stage_rules = stage.with_suffix(".kicad_dru")
+        if has_checkpoint:
+            _carry_rules(current, stage)
+            shutil.copyfile(stage, output_board)
+            if stage_project.is_file():
+                shutil.copyfile(stage_project, output_board.with_suffix(".kicad_pro"))
+            if stage_rules.is_file():
+                shutil.copyfile(stage_rules, output_board.with_suffix(".kicad_dru"))
+            current = output_board
+            record["checkpoint"] = str(output_board)
+        else:
+            clean = False
+            record["result"] = "timed_out_without_checkpoint" if completed is None else "no_board_written"
+        if stage_stats.is_file():
+            try:
+                report = json.loads(stage_stats.read_text())
+            except (OSError, json.JSONDecodeError):
+                report = {}
+                clean = False
+            record["summary"] = report
+            if _failed_count(report) or any(
+                report.get(key) for key in ("failed_single", "open_single", "failed_multipoint")
+            ):
+                clean = False
+            record.setdefault("result", "complete" if completed and completed.returncode == 0
+                              else "partial")
+        else:
+            clean = False
+            record.setdefault("result", "missing_summary")
+        records.append(record)
+        stats.write_text(json.dumps({
+            "checkpointed": True,
+            "complete": False,
+            "batch_size": batch_size,
+            "completed_batches": sum(1 for item in records if item.get("checkpoint")),
+            "total_batches": len(batches),
+            "requested_nets": len(nets),
+            "batches": records,
+            "note": "Checkpoint output is resumable diagnostic copper, not release evidence.",
+        }, indent=2))
+        stage.unlink(missing_ok=True)
+        stage_project.unlink(missing_ok=True)
+        stage.with_suffix(".kicad_dru").unlink(missing_ok=True)
+        stage_stats.unlink(missing_ok=True)
+        if completed is None or not has_checkpoint:
+            break
+
+    if not output_board.is_file():
+        print("error: no completed checkpoint batch wrote a board", file=sys.stderr)
+        return 1
+    complete = clean and len(records) == len(batches)
+    if complete:
+        checker = Path(command[1]).parent / "check_connected.py"
+        if checker.is_file():
+            remaining = _retry_budget_seconds(deadline, 0)
+            checked = _run_bounded([
+                command[0], str(checker), str(output_board), "--quiet",
+                "--nets", *patterns,
+            ], remaining) if remaining > 0 else None
+            if checked is None or checked.returncode:
+                complete = False
+                print("error: checkpoint batches did not pass KRT's final connectivity check",
+                      file=sys.stderr)
+    manifest = json.loads(stats.read_text())
+    manifest["complete"] = complete
+    manifest["note"] = (
+        "All selected nets passed their batches and final connectivity check."
+        if complete else
+        "Last completed batch is resumable diagnostic copper, not release evidence."
+    )
+    stats.write_text(json.dumps(manifest, indent=2))
+    print(f"checkpoint retained at {output_board}; "
+          f"{manifest['completed_batches']}/{len(batches)} batches wrote copper; "
+          f"selected-net pass complete={complete}", flush=True)
+    return 0 if complete else 1
+
+
 def _retry_budget_seconds(
     deadline: float, reserve_seconds: int, share: float = 1.0
 ) -> int:
@@ -797,6 +1004,11 @@ def main() -> int:
         type=int,
         default=DEFAULT_WALL_CLOCK_BUDGET_SECONDS,
         help="total route-stage budget supplied by Synth; retries leave finalization time and share the remainder",
+    )
+    parser.add_argument(
+        "--checkpoint-batch-size", type=int, default=0,
+        help="route at most this many selected nets per KRT pass, saving the last "
+        "completed board and a resumable manifest if a later batch fails",
     )
     parser.add_argument(
         "--no-write-fill", action="store_true", help="Do not write filled zone polygons"
@@ -990,6 +1202,18 @@ def main() -> int:
         # Synth's independent checks still run on whatever copper it wrote.
         command.extend(("--quick", "2"))
 
+    if args.checkpoint_batch_size:
+        if args.checkpoint_batch_size < 1:
+            parser.error("--checkpoint-batch-size must be positive")
+        checkpoint_command = command.copy()
+        if args.via_cost is not None:
+            checkpoint_command.extend(("--via-cost", str(args.via_cost)))
+        return _route_checkpoint_batches(
+            checkpoint_command, board_to_route, args.output_board, stats,
+            args.checkpoint_batch_size, route_deadline,
+            postprocess_reserve_seconds,
+        )
+
     # A layer change on a signal net cuts its return path and W-SYNTH-DRC-016
     # flags it, so the first attempt prices vias high and keeps nets on one
     # layer. A board that does not route that way is routed again at the
@@ -1146,9 +1370,13 @@ def main() -> int:
                 # Fan out the unrouted input: qfn_fanout is not designed to place
                 # stubs alongside partial-route copper. Then make a full-board
                 # default-cost attempt so already-routed nets are not omitted.
+                perimeter_budget = _retry_budget_seconds(
+                    route_deadline, postprocess_reserve_seconds, 0.75
+                )
                 fanned = _perimeter(
                     args.python, args.repo, board_to_route, args.perimeter_component,
                     args.escape_clearance, args.escape_track_width,
+                    perimeter_budget,
                 )
                 if fanned != board_to_route:
                     retry_board = args.output_board.with_name(
