@@ -456,6 +456,11 @@ pub struct KiCadRoutingToolsOptions {
     /// others (see `route`).
     #[serde(default)]
     pub ordering: Option<String>,
+    /// Optional KRT net-name patterns to route in this pass. Empty means all
+    /// nets. This enables an agent to complete and preserve bounded batches,
+    /// then import the candidate and continue with the remaining nets.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub net_patterns: Vec<String>,
     /// The engine's via cost. Absent, the helper prices vias at 1000 first,
     /// to keep signals on one layer, and retries at the engine's default; set,
     /// every attempt uses this cost (absmach/synth#434).
@@ -482,6 +487,7 @@ impl Default for KiCadRoutingToolsOptions {
             same_net_pad_clearance_mm: 0.1,
             strict_sizes: true,
             ordering: None,
+            net_patterns: Vec::new(),
             via_cost: None,
             fast: false,
         }

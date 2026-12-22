@@ -213,7 +213,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_route".into(),
-            description: "Route a SynthSpec board with an external engine. Placement is reviewed and returned copper is independently validated; check the verdict, not only the exit code.".into(),
+            description: "Route board, review placement, independently validate copper.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -250,6 +250,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "krt_escalation": { "type": "string", "enum": ["off", "board", "fab"], "description": "Rule floor." },
                     "krt_fab_tier": { "type": "string", "enum": ["auto", "standard", "advanced"], "description": "Fabrication tier." },
                     "krt_ordering": { "type": "string", "enum": ["mps", "inside_out", "original", "bus"], "description": "Net ordering." },
+                    "krt_nets": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "KRT net patterns for this batch; omit to route all nets" },
                     "krt_via_cost": { "type": "integer", "minimum": 0, "description": "Fixed via cost." },
                     "krt_fast": { "type": "boolean", "description": "Single diagnostic pass; no release evidence." },
                     "router_timeout_secs": { "type": "number", "description": "Wall-clock budget for the whole external run" },
@@ -337,7 +338,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_export".into(),
-            description: "Export KiCad/BOM and optionally Gerbers. Route/merge copper; check independently. Drafts need allow_incomplete. Fields: aesthetic_findings_path aesthetic_violation_counts aesthetic_violations_truncated aesthetic_violations_omitted.".into(),
+            description: "KiCad/BOM/Gerber export; independently checks routed copper. Drafts need allow_incomplete. Aesthetic fields: aesthetic_findings_path, aesthetic_violation_counts, aesthetic_violations_truncated, aesthetic_violations_omitted.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -364,7 +365,8 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "pcb_router_python": { "type": "string", "description": "pcb-router Python (pcbnew)" },
                     "kicad_routing_tools_repo": { "type": "string", "description": "KiCadRoutingTools checkout directory" },
                     "kicad_routing_tools_python": { "type": "string", "description": "Python interpreter with KiCadRoutingTools dependencies" },
-                    "krt_ordering": { "type": "string", "enum": ["mps", "inside_out", "original", "bus"], "description": "KiCadRoutingTools net order; choose bus for repeated bus groups or inside_out for dense layouts" },
+                    "krt_ordering": { "type": "string", "enum": ["mps", "inside_out", "original", "bus"], "description": "KiCadRoutingTools net order" },
+                    "krt_nets": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "KRT net patterns for this batch; omit to route all nets" },
                     "router_timeout_secs": { "type": "number", "description": "Wall-clock budget for the whole external run" },
                     "allow_via_in_pad": { "type": "boolean", "description": "Permit via-in-pad in the fabrication gate (default false)" },
                     "fine_pitch_return_via_advisory": { "type": "boolean", "description": "Breakout wording for a missing return via by a fine-pitch pad row (wording only; default false)" },
@@ -683,12 +685,12 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_synthesize".into(),
-            description: "Prompt-to-PCB from exact part IDs, pin connections, outline and power requirements. Search the registry first; agents can consult authoritative public vendor datasheets/reference designs and author Tier-2 parts with source URLs, revisions, license, full pin maps and interface data. Never invent pins/ratings or silently substitute parts. This tool does not browse. Unknown data stays unverified. Generates, validates and builds SynthSpec; dry_run stops before building.".into(),
+            description: "Build a PCB from exact part IDs, pins, outline and power. Search the registry first. For missing parts, agents may consult authoritative public vendor datasheets/reference designs and author Tier-2 parts with source URLs, revisions, license and full pin maps. Never invent pins/ratings or silently substitute. This tool does not browse; unknown data stays unverified. dry_run validates without building.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
                     "prompt":    { "type": "string", "description": "Design brief" },
-                    "spec":      { "type": "object", "description": "Structured name/layers/manufacturer/outline/power/parts/connections. Optional ordered stackup and netclasses preserve fabrication and routing constraints." },
+                    "spec":      { "type": "object", "description": "Name/layers/manufacturer/outline/power/parts/connections. Optional stackup and netclasses preserve fabrication and routing constraints." },
                     "out_dir":   { "type": "string", "description": "Design written to <out_dir>/<name>.synth; build under <out_dir>/build" },
                     "file_path": { "type": "string", "description": "Explicit design path (overrides out_dir naming)" },
                     "dry_run":   { "type": "boolean", "description": "Generate+validate only, no build, nothing written" },
@@ -2294,6 +2296,12 @@ fn routing_request(args: &Value, engine: synth_router::RouterEngine) -> synth_ro
         }
         if let Some(ordering) = args["krt_ordering"].as_str() {
             krt.ordering = Some(ordering.to_string());
+        }
+        if let Some(patterns) = args["krt_nets"].as_array() {
+            krt.net_patterns = patterns
+                .iter()
+                .map(|pattern| pattern.as_str().unwrap_or("\0").to_string())
+                .collect();
         }
         if let Some(cost) = args["krt_via_cost"]
             .as_u64()
@@ -9841,6 +9849,7 @@ mod tool_path_tests {
             "krt_escalation": "fab",
             "krt_fab_tier": "advanced",
             "krt_ordering": "inside_out",
+            "krt_nets": ["/CPU/*", "+5V"],
             "krt_via_cost": 750,
             "krt_fast": true,
         });
@@ -9853,6 +9862,10 @@ mod tool_path_tests {
         assert_eq!(
             krt.kicad_routing_tools.ordering.as_deref(),
             Some("inside_out")
+        );
+        assert_eq!(
+            krt.kicad_routing_tools.net_patterns,
+            vec!["/CPU/*".to_string(), "+5V".to_string()]
         );
         assert_eq!(krt.kicad_routing_tools.via_cost, Some(750));
         assert!(krt.kicad_routing_tools.fast);
@@ -13814,6 +13827,18 @@ mod tool_registration_tests {
         assert_eq!(
             export.input_schema["properties"]["krt_ordering"]["enum"],
             serde_json::json!(["mps", "inside_out", "original", "bus"])
+        );
+        assert_eq!(
+            export.input_schema["properties"]["krt_nets"]["items"]["type"],
+            "string"
+        );
+        let route = list_tools()
+            .into_iter()
+            .find(|tool| tool.name == "synth_route")
+            .expect("synth_route is listed");
+        assert_eq!(
+            route.input_schema["properties"]["krt_nets"]["items"]["type"],
+            "string"
         );
     }
 

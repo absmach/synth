@@ -1344,6 +1344,17 @@ class FastModeTest(unittest.TestCase):
         self.assertNotIn("--quick", calls[0])
         self.assertIn("--nets N1", calls[1])
 
+    def test_selected_net_patterns_are_forwarded_as_a_bounded_route_batch(self):
+        calls = []
+        code, _ = run_adapter(
+            [CLEAN], extra=("--net-pattern", "/CPU/*", "--net-pattern", "+5V"),
+            calls_out=calls,
+        )
+        self.assertEqual(code, 0)
+        self.assertEqual(len(calls), 1)
+        self.assertIn("--nets /CPU/* +5V", calls[0])
+        self.assertNotIn("--nets *", calls[0])
+
 
 if __name__ == "__main__":
     unittest.main()
