@@ -88,6 +88,22 @@ fn test_mcp_list_tools() {
 }
 
 #[test]
+fn test_mcp_route_exposes_agent_placement_targets_and_board_size() {
+    let route = list_tools()
+        .into_iter()
+        .find(|tool| tool.name == "synth_route")
+        .expect("synth_route tool");
+    let properties = &route.input_schema["properties"];
+    assert!(properties["hints"].is_object());
+    assert!(properties["board_width_mm"].is_object());
+    assert!(properties["board_height_mm"].is_object());
+    let hint_properties = &properties["hints"]["items"]["properties"];
+    assert!(hint_properties["target_x_mm"].is_object());
+    assert!(hint_properties["target_y_mm"].is_object());
+    assert!(hint_properties["rotation"].is_object());
+}
+
+#[test]
 fn test_mcp_call_synth_search_registry() {
     let req = json!({
         "jsonrpc": "2.0",
@@ -318,6 +334,58 @@ fn test_mcp_call_synth_place_with_hints() {
     assert!(content_text.contains("hint_satisfaction"));
     assert!(content_text.contains("\"routing_status\": \"not_run\""));
     assert!(content_text.contains("\"drc_status\": \"not_run\""));
+}
+
+#[test]
+fn test_mcp_soft_footprint_origin_target_is_accepted() {
+    let resp = handle_jsonrpc_request(
+        json!({
+            "jsonrpc": "2.0",
+            "id": 31,
+            "method": "tools/call",
+            "params": {
+                "name": "synth_place_with_hints",
+                "arguments": {
+                    "source": LED_INDICATOR_SOURCE,
+                    "hints": [{
+                        "component": "D1",
+                        "target_x_mm": 20.0,
+                        "target_y_mm": 15.0
+                    }]
+                }
+            }
+        }),
+        None,
+    );
+    let text = resp["result"]["content"][0]["text"].as_str().unwrap();
+    let placement: serde_json::Value = serde_json::from_str(text).unwrap();
+    assert_eq!(placement["status"], "placed");
+    assert!(placement.get("hint_satisfaction").is_some());
+}
+
+#[test]
+fn test_mcp_rejects_incomplete_soft_footprint_origin_target() {
+    let resp = handle_jsonrpc_request(
+        json!({
+            "jsonrpc": "2.0",
+            "id": 37,
+            "method": "tools/call",
+            "params": {
+                "name": "synth_place_with_hints",
+                "arguments": {
+                    "source": LED_INDICATOR_SOURCE,
+                    "hints": [{ "component": "D1", "target_x_mm": 20.0 }]
+                }
+            }
+        }),
+        None,
+    );
+    assert!(
+        resp["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("must be provided together")
+    );
 }
 
 #[test]

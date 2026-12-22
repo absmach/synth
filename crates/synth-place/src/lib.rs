@@ -4718,6 +4718,7 @@ pub fn with_hard_net_hints(board: &Board, hints: &[(ComponentId, String)]) -> Bo
                 edge: None,
                 near: Some(anchor.clone()),
                 side: None,
+                target_origin_mm: None,
                 priority: synth_ir::PlacementPriority::Soft,
             });
         }
@@ -6744,6 +6745,19 @@ fn place_with_outline_impl<S: ::std::hash::BuildHasher>(
             let res = resolve_hint_target(&effective_hint, usable, &placed_refdes_rects);
             hint_target = res.target;
             hard_region = res.hard_region;
+            if let Some([x_mm, y_mm]) = hint.target_origin_mm
+                && let Some(component) = board.component(id)
+            {
+                // External review recommendations use KiCad footprint-origin
+                // coordinates. Convert to the placer’s courtyard-centre space
+                // using the chosen rotation; grid search still legalizes it.
+                hint_target = Some(courtyard_center_from_origin(
+                    component.part.as_ref(),
+                    Point::new(mm_to_nm(x_mm), mm_to_nm(y_mm)),
+                    rotation,
+                    Layer::Top,
+                ));
+            }
         }
 
         // Computed after the dense-connector rewrite above, which is the last
@@ -8780,6 +8794,12 @@ pub struct ExternalHint {
     pub near: Option<String>,
     pub side: Option<String>,
     pub priority: Option<String>,
+    /// Soft KiCad footprint-origin target in board millimetres. The placer
+    /// converts this into its courtyard-centre space and legalizes nearby.
+    #[serde(default)]
+    pub target_x_mm: Option<f64>,
+    #[serde(default)]
+    pub target_y_mm: Option<f64>,
     /// Orientation in degrees (0, 90, 180 or 270), applied as an explicit
     /// rotation the placer keeps, so the placement review's
     /// `rotate_connector_parallel_to_edge` advice can be followed without a
@@ -9201,6 +9221,10 @@ fn board_with_external_hints(board: &Board, external_hints: &[ExternalHint]) -> 
             edge: hint.edge.as_deref().and_then(parse_edge_str),
             near: hint.near.clone(),
             side: hint.side.as_deref().and_then(parse_side_str),
+            target_origin_mm: match (hint.target_x_mm, hint.target_y_mm) {
+                (Some(x), Some(y)) if x.is_finite() && y.is_finite() => Some([x, y]),
+                _ => None,
+            },
             priority: match hint.priority.as_deref() {
                 Some("hard") => synth_ir::PlacementPriority::Hard,
                 _ => synth_ir::PlacementPriority::Soft,
@@ -15398,6 +15422,53 @@ board "features_only" {
                 .hints
                 .iter()
                 .any(|h| h.component == "U1" && h.status == HintStatus::Honoured)
+        );
+    }
+
+    #[test]
+    fn soft_origin_target_guides_placement_without_overlaps() {
+        let board = load_board("../../examples/sensor_logger/sensor_logger.synth");
+        let initial = place(&board).expect("initial placement");
+        let d1 = board
+            .components
+            .iter()
+            .find(|part| part.refdes == "D1")
+            .expect("D1");
+        let initial_d1 = initial
+            .components
+            .iter()
+            .find(|placed| placed.id == d1.id)
+            .expect("placed D1");
+        let initial_origin = footprint_origin(d1.part.as_ref(), initial_d1);
+        let target = Point::new(
+            initial_origin.x_nm + mm_to_nm(5.0),
+            initial_origin.y_nm + mm_to_nm(3.0),
+        );
+        let hints = [ExternalHint {
+            component: Some("D1".into()),
+            target_x_mm: Some(nm_to_mm(target.x_nm)),
+            target_y_mm: Some(nm_to_mm(target.y_nm)),
+            ..ExternalHint::default()
+        }];
+        let (guided, _) = place_with_hints(&board, &hints).expect("guided placement");
+        let guided_d1 = guided
+            .components
+            .iter()
+            .find(|placed| placed.id == d1.id)
+            .expect("guided D1");
+        let guided_origin = footprint_origin(d1.part.as_ref(), guided_d1);
+        let initial_distance =
+            (initial_origin.x_nm - target.x_nm).abs() + (initial_origin.y_nm - target.y_nm).abs();
+        let guided_distance =
+            (guided_origin.x_nm - target.x_nm).abs() + (guided_origin.y_nm - target.y_nm).abs();
+        assert!(
+            guided_distance < initial_distance,
+            "soft target should influence placement"
+        );
+        assert_eq!(
+            overlaps(&board, &guided),
+            0,
+            "soft target must retain collision legalization"
         );
     }
 
