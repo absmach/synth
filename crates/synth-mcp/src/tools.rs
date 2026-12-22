@@ -213,13 +213,27 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_route".into(),
-            description: "Route a SynthSpec design with an external autorouter. Synth exports an un-routed board, hands it to the selected engine, and re-derives connectivity from the returned copper; a poor layout returns `placement_requires_revision` before the router. Terminal state: routed / review_required / router_unavailable / validation_failed — a zero router exit is never success alone. Run `synth_router_capabilities` first when the engine may be missing.".into(),
+            description: "Route a SynthSpec design with an external autorouter. Optional placement hints include soft KiCad footprint-origin targets and rotations; these are passed into the placer so it can legalize the complete board before routing. Synth exports an un-routed board, hands it to the selected engine, and re-derives connectivity from returned copper; a poor layout returns `placement_requires_revision` before the router. Terminal state: routed / review_required / router_unavailable / validation_failed — a zero router exit is never success alone. Run `synth_router_capabilities` first when the engine may be missing.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
                     "source": { "type": "string", "description": "SynthSpec source code string" },
                     "file_path": { "type": "string", "description": "Optional path to .synth source file on disk" },
                     "layout_file_path": { "type": "string", "description": "Optional agent or human placement sidecar" },
+                    "board_width_mm": { "type": "number", "description": "Optional fixed board width in mm; provide with board_height_mm" },
+                    "board_height_mm": { "type": "number", "description": "Optional fixed board height in mm; provide with board_width_mm" },
+                    "hints": { "type": "array", "description": "Optional placement guidance applied by the placer before routing. target_x_mm/target_y_mm are soft KiCad footprint-origin positions; the legalizer can move components to avoid collisions. Rotation is retained.", "items": { "type": "object", "properties": {
+                        "component": { "type": "string" },
+                        "components": { "type": "array", "items": { "type": "string" } },
+                        "region": { "type": "string", "enum": ["top_left","top_right","bottom_left","bottom_right","centre","top_edge","bottom_edge","left_edge","right_edge"] },
+                        "edge": { "type": "string", "enum": ["top","bottom","left","right"] },
+                        "near": { "type": "string" },
+                        "side": { "type": "string", "enum": ["above","below","left","right"] },
+                        "priority": { "type": "string", "enum": ["hard","soft"] },
+                        "target_x_mm": { "type": "number" },
+                        "target_y_mm": { "type": "number" },
+                        "rotation": { "type": "integer", "enum": [0,90,180,270] }
+                    } } },
                     "allow_placement_warnings": { "type": "boolean", "description": "Route despite visual-review findings; use only for deliberate manual/debug routing (default false)" },
                     "router": { "type": "string", "description": "External engine: fastroute (default), kicad-routing-tools, freerouting, oxitrace, trouting, tau, pcb-router" },
                     "freerouting_jar": { "type": "string", "description": "Path to the FreeRouting JAR" },
@@ -505,7 +519,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_place_with_hints".into(),
-            description: "Run the PCB placer with explicit hints (region, edge, near/side); does not modify the source. Returns placements, hint satisfaction, visual-review findings, warnings, unrouted count and DRC reports. Call with run_routing=false first; if visual_review.requires_revision is true, fix hints/sidecar before routing (allow_placement_warnings=true is debug-only). `center` values are footprint origins in nanometres, not sidecar coordinates.".into(),
+            description: "Run the PCB placer with explicit hints (region, edge, near/side, or a soft footprint-origin target); does not modify the source. Target coordinates are advisory: the placer may move parts to legalize collisions and board bounds. Returns placements, hint satisfaction, visual-review findings, warnings, unrouted count and DRC reports. Call with run_routing=false first; if visual_review.requires_revision is true, revise hints and rerun before routing (allow_placement_warnings=true is debug-only).".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -532,6 +546,8 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                                 "near":       { "type": "string", "description": "Anchor component refdes" },
                                 "side":       { "type": "string", "enum": ["above","below","left","right"] },
                                 "priority":   { "type": "string", "enum": ["hard","soft"] },
+                                "target_x_mm": { "type": "number", "description": "Optional soft target footprint-origin X in board millimetres; pair with target_y_mm. The legalizer may adjust it." },
+                                "target_y_mm": { "type": "number", "description": "Optional soft target footprint-origin Y in board millimetres; pair with target_x_mm. The legalizer may adjust it." },
                                 "rotation":   { "type": "integer", "enum": [0, 90, 180, 270], "description": "Orientation in degrees the placer keeps, e.g. the suggested angle from a rotate_connector_parallel_to_edge review finding" }
                             }
                         }
@@ -2821,6 +2837,57 @@ fn route_design_externally_with(
     }
     let board = lowered.board.ok_or("Lowering failed")?;
 
+    let hints: Vec<synth_place::ExternalHint> = match args.get("hints") {
+        None | Some(Value::Null) => Vec::new(),
+        Some(value) => serde_json::from_value(value.clone())
+            .map_err(|e| refusal(Some("hints"), format!("Invalid 'hints': {e}")))?,
+    };
+    for (index, hint) in hints.iter().enumerate() {
+        if hint.target_x_mm.is_some() != hint.target_y_mm.is_some() {
+            return Err(refusal(
+                Some("hints"),
+                format!("hint {index}: target_x_mm and target_y_mm must be provided together"),
+            ));
+        }
+        if hint.target_x_mm.is_some_and(|value| !value.is_finite())
+            || hint.target_y_mm.is_some_and(|value| !value.is_finite())
+        {
+            return Err(refusal(
+                Some("hints"),
+                format!("hint {index}: target coordinates must be finite numbers"),
+            ));
+        }
+    }
+    let dimensions = match (
+        args.get("board_width_mm").and_then(Value::as_f64),
+        args.get("board_height_mm").and_then(Value::as_f64),
+    ) {
+        (Some(width), Some(height))
+            if width.is_finite() && height.is_finite() && width > 0.0 && height > 0.0 =>
+        {
+            Some((width, height))
+        }
+        (None, None) => None,
+        (Some(_), None) => {
+            return Err(refusal(
+                Some("board_height_mm"),
+                "board_width_mm and board_height_mm must be supplied together",
+            ));
+        }
+        (None, Some(_)) => {
+            return Err(refusal(
+                Some("board_width_mm"),
+                "board_width_mm and board_height_mm must be supplied together",
+            ));
+        }
+        _ => {
+            return Err(refusal(
+                Some("board_width_mm"),
+                "board dimensions must be finite positive numbers",
+            ));
+        }
+    };
+
     // A prepared request (synth_route_with_constraints) already resolved
     // its engine against this board; otherwise resolve now that the
     // design is known, so an unnamed router follows the design.
@@ -2830,8 +2897,27 @@ fn route_design_externally_with(
     };
 
     let placement_sidecar = resolve_placement_sidecar(args, file_name);
-    let placement = synth_place::place_with_sidecar(&board, placement_sidecar.as_deref())
-        .map_err(|e| format!("Placement failed: {e}"))?;
+    let compact = !placement_sidecar
+        .as_deref()
+        .is_some_and(std::path::Path::exists);
+    let mut placement = match dimensions {
+        Some((width, height)) => {
+            synth_place::place_with_hints_and_dimensions(&board, &hints, width, height)
+                .map(|(placement, _)| placement)
+        }
+        None if !hints.is_empty() => {
+            synth_place::place_with_hints_compacting(&board, &hints, compact)
+                .map(|(placement, _)| placement)
+        }
+        None => synth_place::place_with_sidecar(&board, placement_sidecar.as_deref()),
+    }
+    .map_err(|e| format!("Placement failed: {e}"))?;
+    if let Some(sc_path) = placement_sidecar.as_deref()
+        && let Some(sidecar) = synth_layout::sidecar::SidecarLayout::load_from_file(sc_path)
+            .map_err(|e| e.to_string())?
+    {
+        synth_place::apply_sidecar_overrides(&board, &mut placement, &sidecar);
+    }
     let description = synth_place::describe_placement_external(&board, &placement);
     let design_hash = design_hash_for(args, file_name, &source, Some(&board));
     let pre_gates = vec![
@@ -5826,6 +5912,26 @@ fn execute_place_with_hints(
         Some(hints_val) => serde_json::from_value(hints_val.clone())
             .map_err(|e| refusal(Some("hints"), format!("Invalid 'hints': {e}")))?,
     };
+    for (index, hint) in hints.iter().enumerate() {
+        let has_x = hint.target_x_mm.is_some();
+        let has_y = hint.target_y_mm.is_some();
+        if has_x != has_y {
+            return Ok(Outcome::refused(
+                Some("hints"),
+                format!("hint {index}: target_x_mm and target_y_mm must be provided together"),
+            )
+            .to_value());
+        }
+        if hint.target_x_mm.is_some_and(|value| !value.is_finite())
+            || hint.target_y_mm.is_some_and(|value| !value.is_finite())
+        {
+            return Ok(Outcome::refused(
+                Some("hints"),
+                format!("hint {index}: target coordinates must be finite numbers"),
+            )
+            .to_value());
+        }
+    }
     let refused = |field: &str, mut payload: Value| -> Result<Value, String> {
         let reason = payload["error"].as_str().unwrap_or("refused").to_string();
         payload["outcome"] = Outcome::refused(Some(field), reason).to_value();
