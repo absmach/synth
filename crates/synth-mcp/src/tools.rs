@@ -337,7 +337,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_export".into(),
-            description: "Export validated designs to KiCad and BOM; optionally add Gerbers. Copper is routed or merged, then independently checked. allow_incomplete emits a draft. Full aesthetic findings: aesthetic_findings_path; counts and truncation: aesthetic_violation_counts, aesthetic_violations_truncated, aesthetic_violations_omitted.".into(),
+            description: "Export KiCad/BOM and optionally Gerbers. Route/merge copper; check independently. Drafts need allow_incomplete. Fields: aesthetic_findings_path aesthetic_violation_counts aesthetic_violations_truncated aesthetic_violations_omitted.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -364,6 +364,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "pcb_router_python": { "type": "string", "description": "pcb-router Python (pcbnew)" },
                     "kicad_routing_tools_repo": { "type": "string", "description": "KiCadRoutingTools checkout directory" },
                     "kicad_routing_tools_python": { "type": "string", "description": "Python interpreter with KiCadRoutingTools dependencies" },
+                    "krt_ordering": { "type": "string", "enum": ["mps", "inside_out", "original", "bus"], "description": "KiCadRoutingTools net order; choose bus for repeated bus groups or inside_out for dense layouts" },
                     "router_timeout_secs": { "type": "number", "description": "Wall-clock budget for the whole external run" },
                     "allow_via_in_pad": { "type": "boolean", "description": "Permit via-in-pad in the fabrication gate (default false)" },
                     "fine_pitch_return_via_advisory": { "type": "boolean", "description": "Breakout wording for a missing return via by a fine-pitch pad row (wording only; default false)" },
@@ -687,7 +688,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                 "type": "object",
                 "properties": {
                     "prompt":    { "type": "string", "description": "Design brief" },
-                    "spec":      { "type": "object", "description": "Structured design: name, layers, manufacturer, outline, power, parts and connectivity. Optional ordered stackup and netclasses preserve dielectric, fabrication and routing constraints, including layer, trace, clearance, via, impedance, current, length, skew, plane and edge-rate rules." },
+                    "spec":      { "type": "object", "description": "Structured name/layers/manufacturer/outline/power/parts/connections. Optional ordered stackup and netclasses preserve fabrication and routing constraints." },
                     "out_dir":   { "type": "string", "description": "Design written to <out_dir>/<name>.synth; build under <out_dir>/build" },
                     "file_path": { "type": "string", "description": "Explicit design path (overrides out_dir naming)" },
                     "dry_run":   { "type": "boolean", "description": "Generate+validate only, no build, nothing written" },
@@ -13810,6 +13811,10 @@ mod tool_registration_tests {
                 "the description must mention {word}"
             );
         }
+        assert_eq!(
+            export.input_schema["properties"]["krt_ordering"]["enum"],
+            serde_json::json!(["mps", "inside_out", "original", "bus"])
+        );
     }
 
     /// Every tool `tools/list` advertises must actually be reachable
