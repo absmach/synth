@@ -55,6 +55,8 @@ fn routing_a_design_with_a_copper_sidecar_keeps_the_automatic_plane() {
         .arg(&source)
         .arg("--registry")
         .arg(&registry)
+        // This machine may lack KiCad's footprint libraries.
+        .arg("--force")
         .output()
         .expect("the route command runs");
     let report: serde_json::Value = serde_json::from_slice(&run.stdout).unwrap_or_else(|error| {
