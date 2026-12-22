@@ -79,9 +79,15 @@ full list with coordinates is in the router report (`<name>.tau.json`,
 `stuck`). A caller can change the order, the layer pins or the placement on
 that evidence.
 
+The span vias of `--tau-span-vias` go into the plan too: Tau takes a
+microvia, blind or buried via for a layer change inside a granted span, and
+stacks microvias of one net. With them, an `escape { method underpad }` that
+names layers is accepted when a granted span reaches each of those layers.
+
 Two features exist only in Tau's older `route-project` command, so a design
 that uses either still takes that path, described in the rest of this
-section: span vias from `--tau-span-vias`, and the measured planar USB pair.
+section: a span schedule with `"through": false`, and the measured planar
+USB pair.
 
 Synth builds the same rules as `routing-rules`, combines them with the
 fabrication profile, and passes the preserved KiCad project to `tau route-project`.

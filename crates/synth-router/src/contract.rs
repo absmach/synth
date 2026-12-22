@@ -696,20 +696,28 @@ impl RouteRequest {
         unmet
     }
 
+    /// Whether Tau can honour this escape. It takes vias in the pads of a
+    /// named part, and reaches a named layer from there only by a via the
+    /// span schedule grants to that layer.
+    pub(crate) fn tau_escapes(&self, escape: &EscapeRequest) -> bool {
+        let reached = |layer: &String| {
+            self.tau_span_vias.as_ref().is_some_and(|grant| {
+                grant
+                    .types
+                    .iter()
+                    .any(|t| t.span.from == *layer || t.span.to == *layer)
+            })
+        };
+        escape.method.as_deref() == Some("underpad") && escape.layers.iter().all(reached)
+    }
+
     /// An explicit engine selection must still honour the package contract.
     /// Net-wide layer pins cannot express the first transition from a pad.
     pub(crate) fn check_package_escapes(&self, engine: RouterEngine) -> Result<(), RouterFailure> {
         if engine == RouterEngine::KiCadRoutingTools {
             return Ok(());
         }
-        // Tau takes vias in the pads of a named part. It has no way to pin
-        // the layers of that first transition.
-        let tau_can = |e: &EscapeRequest| {
-            engine == RouterEngine::Tau
-                && self.tau_span_vias.is_none()
-                && e.method.as_deref() == Some("underpad")
-                && e.layers.is_empty()
-        };
+        let tau_can = |e: &EscapeRequest| engine == RouterEngine::Tau && self.tau_escapes(e);
         if let Some(escape) = self.escapes.iter().find(|e| {
             (e.method.is_some() || !e.layers.is_empty())
                 && !self.escapes_off.contains(&e.refdes)

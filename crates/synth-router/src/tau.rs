@@ -484,9 +484,10 @@ fn search(
 /// checks come on top, within the shared budget.
 const SEARCH_SECS: u64 = 300;
 
-/// Span vias and the measured USB pair exist only in `tau route-project`.
+/// The measured USB pair, and a board with no through vias, exist only in
+/// `tau route-project`.
 fn needs_project(request: &RouteRequest) -> bool {
-    request.tau_span_vias.is_some()
+    request.tau_span_vias.as_ref().is_some_and(|v| !v.through)
         || request
             .routing_rules
             .as_ref()
@@ -496,6 +497,7 @@ fn needs_project(request: &RouteRequest) -> bool {
 /// The decisions the request carries, as the plan `tau autoroute` takes.
 /// Tau refuses a name the board lacks, so advice from an earlier revision
 /// of the design is dropped here.
+#[allow(clippy::cast_precision_loss)]
 fn plan(request: &RouteRequest, nets: &std::collections::BTreeSet<&str>) -> Value {
     let first: Vec<&String> = request
         .routing_order
@@ -516,11 +518,27 @@ fn plan(request: &RouteRequest, nets: &std::collections::BTreeSet<&str>) -> Valu
         .filter(|e| !request.escapes_off.contains(&e.refdes))
         .map(|e| &e.refdes)
         .collect();
+    // The vias the fabricator makes between some layers only.
+    let vias: Vec<Value> = request
+        .tau_span_vias
+        .iter()
+        .flat_map(|grant| &grant.types)
+        .map(|t| {
+            json!({
+                "from": t.span.from,
+                "to": t.span.to,
+                "size": t.span.diameter as f64 / 1e6,
+                "drill": t.span.drill as f64 / 1e6,
+                "micro": t.kind == crate::contract::TauDrillKind::Micro,
+            })
+        })
+        .collect();
     json!({
         "first": first,
         "layers": layers,
         "no_via_in_pad": !request.policy.allow_via_in_pad,
-        "via_in_pad": under
+        "via_in_pad": under,
+        "vias": vias
     })
 }
 
@@ -655,10 +673,11 @@ fn board(
 ) -> Result<Candidate, RouterFailure> {
     // Vias in the pads of a named part go into the plan. Any other escape
     // request is beyond this command.
-    if let Some(escape) = request.escapes.iter().find(|e| {
-        !request.escapes_off.contains(&e.refdes)
-            && (e.method.as_deref() != Some("underpad") || !e.layers.is_empty())
-    }) {
+    if let Some(escape) = request
+        .escapes
+        .iter()
+        .find(|e| !request.escapes_off.contains(&e.refdes) && !request.tau_escapes(e))
+    {
         return Err(unsupported(&format!(
             "Tau cannot honour the package escape request for {}",
             escape.refdes
@@ -1080,6 +1099,8 @@ mod tests {
             through: true,
             types: vec![],
         });
+        assert!(!needs_project(&req));
+        req.tau_span_vias.as_mut().unwrap().through = false;
         assert!(needs_project(&req));
     }
 
@@ -1100,10 +1121,37 @@ mod tests {
         let nets = ["REF", "VBUS"].into_iter().collect();
         assert_eq!(
             plan(&req, &nets),
-            json!({"first":["VBUS"],"layers":{"REF":["B.Cu"]},"no_via_in_pad":true,"via_in_pad":[]})
+            json!({"first":["VBUS"],"layers":{"REF":["B.Cu"]},"no_via_in_pad":true,"via_in_pad":[],"vias":[]})
         );
         req.policy.allow_via_in_pad = true;
         assert_eq!(plan(&req, &nets)["no_via_in_pad"], false);
+    }
+
+    #[test]
+    fn tau_plan_carries_span_vias_and_they_reach_a_layered_escape() {
+        let mut req = request();
+        let escape = crate::contract::EscapeRequest {
+            refdes: "J1".into(),
+            method: Some("underpad".into()),
+            layers: vec!["In1.Cu".into()],
+        };
+        assert!(!req.tau_escapes(&escape));
+        req.tau_span_vias = Some(
+            serde_json::from_value(json!({"through":true,"types":[{"kind":"micro",
+                "span":{"from":"F.Cu","to":"In1.Cu","diameter":300_000,"drill":100_000}}]}))
+            .unwrap(),
+        );
+        assert!(req.tau_escapes(&escape));
+        let nets = std::collections::BTreeSet::new();
+        assert_eq!(
+            plan(&req, &nets)["vias"],
+            json!([{"from":"F.Cu","to":"In1.Cu","size":0.3,"drill":0.1,"micro":true}])
+        );
+        let other = crate::contract::EscapeRequest {
+            method: Some("channel".into()),
+            ..escape
+        };
+        assert!(!req.tau_escapes(&other));
     }
 
     #[test]
