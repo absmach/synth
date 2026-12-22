@@ -1096,6 +1096,84 @@ def main() -> int:
                         else f"failed_with_exit_{targeted.returncode}"
                     )
 
+            # Give named fine-pitch perimeter packages their recovery attempt before
+            # the expensive whole-board default-cost retry. The targeted retry above
+            # already had its share; reserve half the remaining route budget for this
+            # geometry-specific recovery and leave the rest for the general fallback.
+            if (not args.fast and (completed.returncode or _failed_nets(stats))
+                    and args.perimeter_component and args.output_board.is_file()):
+                try:
+                    unresolved = _failed_net_names(_load_summary(stats))
+                except RuntimeError:
+                    unresolved = []
+                pinned_names = {spec.rpartition("=")[0] for spec in args.net_layers}
+                unresolved = [name for name in unresolved if name not in pinned_names]
+                if unresolved:
+                    # Fan out the unrouted input: qfn_fanout is not designed to place
+                    # stubs alongside partial-route copper. Then make a full-board
+                    # default-cost attempt so already-routed nets are not omitted.
+                    fanned = _perimeter(
+                        args.python, args.repo, board_to_route, args.perimeter_component,
+                        args.escape_clearance, args.escape_track_width,
+                    )
+                    if fanned != board_to_route:
+                        retry_board = args.output_board.with_name(
+                            args.output_board.stem + ".perimeter-retry" + args.output_board.suffix
+                        )
+                        retry_stats = stats.with_name(stats.stem + ".perimeter-retry" + stats.suffix)
+                        retry_board.unlink(missing_ok=True)
+                        retry_stats.unlink(missing_ok=True)
+                        retry_budget = _retry_budget_seconds(
+                            route_deadline, postprocess_reserve_seconds, 0.5
+                        )
+                        targeted = None
+                        if retry_budget > 0:
+                            retry_command = _default_retry_command(
+                                command, fanned, retry_board, retry_stats
+                            )
+                            print(
+                                "retrying the full board after perimeter escape for unresolved nets:",
+                                ", ".join(unresolved), flush=True,
+                            )
+                            try:
+                                targeted = _run_bounded(retry_command, retry_budget)
+                            except OSError as error:
+                                print(f"could not start perimeter retry: {error}", file=sys.stderr)
+                        if (
+                            targeted is not None
+                            and targeted.returncode == 0
+                            and retry_board.is_file()
+                            and retry_stats.is_file()
+                            and not _failed_nets(retry_stats)
+                        ):
+                            report = _load_summary(retry_stats)
+                            report["retry_scope"] = "perimeter_full_board"
+                            report["retried_nets"] = unresolved
+                            report["retry_budget_seconds"] = retry_budget
+                            report["retry_result"] = "passed"
+                            stats.write_text(json.dumps(report, indent=2))
+                            shutil.move(retry_board, args.output_board)
+                            via_cost = "default"
+                            completed = targeted
+                            retry_result = "perimeter_passed"
+                        else:
+                            try:
+                                report = _load_summary(stats)
+                            except RuntimeError as error:
+                                print(f"error: first route summary unavailable: {error}", file=sys.stderr)
+                            else:
+                                report["perimeter_retry_result"] = (
+                                    "no_budget" if retry_budget == 0 else
+                                    "timed_out" if targeted is None
+                                    else f"failed_with_exit_{targeted.returncode}"
+                                )
+                                report["perimeter_retry_nets"] = unresolved
+                                report["perimeter_retry_budget_seconds"] = retry_budget
+                                stats.write_text(json.dumps(report, indent=2))
+                        retry_board.unlink(missing_ok=True)
+                        retry_stats.unlink(missing_ok=True)
+                        fanned.unlink(missing_ok=True)
+
             # Keep the historical whole-board retry at KRT's default via cost
             # as a fallback. It handles count-only summaries and non-zero
             # exits with otherwise clean summaries, and preserves the first
@@ -1115,7 +1193,7 @@ def main() -> int:
             fallback_board.unlink(missing_ok=True)
             fallback_stats.unlink(missing_ok=True)
             fallback = None
-            if retry_result in {"targeted_passed", "full_board_passed"}:
+            if retry_result in {"targeted_passed", "full_board_passed", "perimeter_passed"}:
                 pass
             elif fallback_budget > 0:
                 print(
@@ -1161,7 +1239,7 @@ def main() -> int:
             fallback_board.unlink(missing_ok=True)
             fallback_stats.unlink(missing_ok=True)
 
-            if retry_result != "full_board_passed" and retry_result != "targeted_passed":
+            if retry_result not in {"full_board_passed", "targeted_passed", "perimeter_passed"}:
                 try:
                     report = _load_summary(stats)
                 except RuntimeError as error:
@@ -1174,84 +1252,6 @@ def main() -> int:
                     report["targeted_retry_result"] = targeted_retry_result
                     report["targeted_retry_budget_seconds"] = targeted_retry_budget
                     stats.write_text(json.dumps(report, indent=2))
-    # A fine-pitch package whose pads the maze router could not leave is given
-    # a stub on every pad and the board is routed once more. Only after a plain
-    # route has failed: a stub commits each pad's first lane, and a board that
-    # routed without one came back from the stage with a net open and a via in
-    # a pad.
-    if (not args.fast and (completed.returncode or _failed_nets(stats))
-            and args.perimeter_component and args.output_board.is_file()):
-        try:
-            unresolved = _failed_net_names(_load_summary(stats))
-        except RuntimeError:
-            unresolved = []
-        pinned_names = {spec.rpartition("=")[0] for spec in args.net_layers}
-        unresolved = [name for name in unresolved if name not in pinned_names]
-        if unresolved:
-            # Fan out the unrouted input: qfn_fanout is not designed to place
-            # stubs alongside partial-route copper. Then make a full-board
-            # default-cost attempt so already-routed nets are not omitted.
-            fanned = _perimeter(
-                args.python, args.repo, board_to_route, args.perimeter_component,
-                args.escape_clearance, args.escape_track_width,
-            )
-            if fanned != board_to_route:
-                retry_board = args.output_board.with_name(
-                    args.output_board.stem + ".perimeter-retry" + args.output_board.suffix
-                )
-                retry_stats = stats.with_name(stats.stem + ".perimeter-retry" + stats.suffix)
-                retry_board.unlink(missing_ok=True)
-                retry_stats.unlink(missing_ok=True)
-                retry_budget = _retry_budget_seconds(
-                    route_deadline, postprocess_reserve_seconds
-                )
-                targeted = None
-                if retry_budget > 0:
-                    retry_command = _default_retry_command(
-                        command, fanned, retry_board, retry_stats
-                    )
-                    print(
-                        "retrying the full board after perimeter escape for unresolved nets:",
-                        ", ".join(unresolved), flush=True,
-                    )
-                    try:
-                        targeted = _run_bounded(retry_command, retry_budget)
-                    except OSError as error:
-                        print(f"could not start perimeter retry: {error}", file=sys.stderr)
-                if (
-                    targeted is not None
-                    and targeted.returncode == 0
-                    and retry_board.is_file()
-                    and retry_stats.is_file()
-                    and not _failed_nets(retry_stats)
-                ):
-                    report = _load_summary(retry_stats)
-                    report["retry_scope"] = "perimeter_full_board"
-                    report["retried_nets"] = unresolved
-                    report["retry_budget_seconds"] = retry_budget
-                    report["retry_result"] = "passed"
-                    stats.write_text(json.dumps(report, indent=2))
-                    shutil.move(retry_board, args.output_board)
-                    via_cost = "default"
-                    completed = targeted
-                else:
-                    try:
-                        report = _load_summary(stats)
-                    except RuntimeError as error:
-                        print(f"error: first route summary unavailable: {error}", file=sys.stderr)
-                    else:
-                        report["perimeter_retry_result"] = (
-                            "no_budget" if retry_budget == 0 else
-                            "timed_out" if targeted is None
-                            else f"failed_with_exit_{targeted.returncode}"
-                        )
-                        report["perimeter_retry_nets"] = unresolved
-                        report["perimeter_retry_budget_seconds"] = retry_budget
-                        stats.write_text(json.dumps(report, indent=2))
-                retry_board.unlink(missing_ok=True)
-                retry_stats.unlink(missing_ok=True)
-                fanned.unlink(missing_ok=True)
-
     if _failed_nets(stats):
         try:
             report = _load_summary(stats)
