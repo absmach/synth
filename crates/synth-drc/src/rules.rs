@@ -1081,6 +1081,7 @@ fn placed_mask_pads(board: &synth_ir::Board, placement: &Placement) -> Vec<crate
                 solder_mask_margin_nm: mm_to_nm(pad.solder_mask_margin_mm),
                 kept_off_zones: false,
                 copper_extensions: Vec::new(),
+                copper_polygons: Vec::new(),
                 bbox: None,
                 layers,
                 zone_connect: None,

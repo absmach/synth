@@ -459,6 +459,10 @@ pub struct Pad {
     /// Opposite corners of filled rectangles joined to the custom pad's
     /// rectangular anchor, in local pad coordinates. Gaps remain empty.
     pub copper_extensions: Vec<(Point, Point)>,
+    /// Filled polygons of a custom pad that overlap its anchor, in local pad
+    /// coordinates, each with half its outline width. The chamfered corner
+    /// pads of a quad package are drawn this way, around a small anchor.
+    pub copper_polygons: Vec<(Vec<Point>, i64)>,
     /// For a `custom` pad, the bounding box of its anchor and primitives; for
     /// a `trapezoid`, the box around its corners (`size` plus `rect_delta`);
     /// as `(centre offset, size)` in the pad's own frame. `None` for every
@@ -552,12 +556,27 @@ impl Pad {
     pub fn signed_distance_nm(&self, p: Point) -> f64 {
         let size = (self.size_nm.0 as f64, self.size_nm.1 as f64);
         let anchor = self.distance_in_frame(p, (0.0, 0.0), size);
-        self.copper_extensions
+        let boxes = self
+            .copper_extensions
             .iter()
             .fold(anchor, |distance, &(a, b)| {
                 let (offset, extent) = extension_frame(a, b);
                 distance.min(self.distance_in_frame(p, offset, extent))
+            });
+        let (x, y) = self.to_pad_frame(p);
+        self.copper_polygons
+            .iter()
+            .fold(boxes, |distance, (polygon, grow)| {
+                distance.min(point_polygon_distance_nm(x, y, polygon) - *grow as f64)
             })
+    }
+
+    /// A board point in this pad's own frame.
+    fn to_pad_frame(&self, p: Point) -> (f64, f64) {
+        let (sin, cos) = self.angle_deg.to_radians().sin_cos();
+        let dx = p.x_nm.saturating_sub(self.at.x_nm) as f64;
+        let dy = p.y_nm.saturating_sub(self.at.y_nm) as f64;
+        (dx * cos - dy * sin, dx * sin + dy * cos)
     }
 
     /// Distance in nanometres from a track centreline `a`-`b` to this pad's
@@ -583,7 +602,8 @@ impl Pad {
         let radius = self.corner_radius_nm(size);
         let (ix, iy) = ((hx - radius).max(0.0), (hy - radius).max(0.0));
         let anchor = segment_rect_distance_nm(ax, ay, bx, by, ix, iy) - radius;
-        self.copper_extensions
+        let boxes = self
+            .copper_extensions
             .iter()
             .fold(anchor, |distance, &(lo, hi)| {
                 let ((cx, cy), (width, height)) = extension_frame(lo, hi);
@@ -595,6 +615,11 @@ impl Pad {
                     width / 2.0,
                     height / 2.0,
                 ))
+            });
+        self.copper_polygons
+            .iter()
+            .fold(boxes, |distance, (polygon, grow)| {
+                distance.min(segment_polygon_distance_nm(ax, ay, bx, by, polygon) - *grow as f64)
             })
     }
 
@@ -828,6 +853,74 @@ fn segment_rect_distance_nm(ax: f64, ay: f64, bx: f64, by: f64, hx: f64, hy: f64
         best = best.min(point_segment_distance_nm(cx, cy, ax, ay, bx, by));
     }
     best
+}
+
+/// The corners of a polygon as pairs of neighbours, the last joined to the first.
+fn polygon_edges(polygon: &[Point]) -> impl Iterator<Item = [(f64, f64); 2]> + '_ {
+    let at = |p: &Point| (p.x_nm as f64, p.y_nm as f64);
+    (0..polygon.len()).map(move |i| [at(&polygon[i]), at(&polygon[(i + 1) % polygon.len()])])
+}
+
+/// Signed distance from a point to a filled polygon: negative inside.
+fn point_polygon_distance_nm(x: f64, y: f64, polygon: &[Point]) -> f64 {
+    let mut inside = false;
+    let mut edge = f64::INFINITY;
+    for [(ax, ay), (bx, by)] in polygon_edges(polygon) {
+        if (ay > y) != (by > y) && x < ax + (y - ay) / (by - ay) * (bx - ax) {
+            inside = !inside;
+        }
+        edge = edge.min(point_segment_distance_nm(x, y, ax, ay, bx, by));
+    }
+    if inside { -edge } else { edge }
+}
+
+/// Distance from the segment `a`-`b` to a filled polygon: zero when it
+/// enters or crosses it.
+fn segment_polygon_distance_nm(ax: f64, ay: f64, bx: f64, by: f64, polygon: &[Point]) -> f64 {
+    if point_polygon_distance_nm(ax, ay, polygon) <= 0.0
+        || point_polygon_distance_nm(bx, by, polygon) <= 0.0
+    {
+        return 0.0;
+    }
+    let side = |px: f64, py: f64, qx: f64, qy: f64, rx: f64, ry: f64| {
+        (qx - px) * (ry - py) - (qy - py) * (rx - px)
+    };
+    let mut best = f64::INFINITY;
+    for [(cx, cy), (dx, dy)] in polygon_edges(polygon) {
+        let crosses = side(ax, ay, bx, by, cx, cy) * side(ax, ay, bx, by, dx, dy) < 0.0
+            && side(cx, cy, dx, dy, ax, ay) * side(cx, cy, dx, dy, bx, by) < 0.0;
+        if crosses {
+            return 0.0;
+        }
+        best = best
+            .min(point_segment_distance_nm(ax, ay, cx, cy, dx, dy))
+            .min(point_segment_distance_nm(bx, by, cx, cy, dx, dy))
+            .min(point_segment_distance_nm(cx, cy, ax, ay, bx, by));
+    }
+    best
+}
+
+/// Distance from a filled polygon to an axis-aligned rectangle centred at
+/// the origin. Zero means the shapes overlap or touch.
+fn polygon_rect_distance_nm(polygon: &[Point], hx: f64, hy: f64) -> f64 {
+    let in_rect = |p: &Point| (p.x_nm as f64).abs() <= hx && (p.y_nm as f64).abs() <= hy;
+    if polygon.iter().any(in_rect) {
+        return 0.0;
+    }
+    let corners = [(-hx, -hy), (hx, -hy), (hx, hy), (-hx, hy)];
+    if corners
+        .iter()
+        .any(|&(x, y)| point_polygon_distance_nm(x, y, polygon) <= 0.0)
+    {
+        return 0.0;
+    }
+    let mut distance = f64::INFINITY;
+    for i in 0..corners.len() {
+        let (ax, ay) = corners[i];
+        let (bx, by) = corners[(i + 1) % corners.len()];
+        distance = distance.min(segment_polygon_distance_nm(ax, ay, bx, by, polygon));
+    }
+    distance
 }
 
 fn point_segment_distance_nm(px: f64, py: f64, ax: f64, ay: f64, bx: f64, by: f64) -> f64 {
@@ -1954,6 +2047,44 @@ fn custom_pad_extensions(pad: &Node, size: (i64, i64)) -> Vec<(Point, Point)> {
         .collect()
 }
 
+// The filled polygons of a custom pad that reach into its anchor. One that
+// only touches the anchor's rim, or lies apart from it, is left out.
+fn custom_pad_polygons(pad: &Node, size: (i64, i64)) -> Vec<(Vec<Point>, i64)> {
+    let Some(primitives) = pad.find("primitives") else {
+        return Vec::new();
+    };
+    let rectangular_anchor = pad
+        .find("options")
+        .and_then(|options| options.child_atom("anchor"))
+        == Some("rect");
+    primitives
+        .find_all("gr_poly")
+        .filter_map(|poly| {
+            if poly.child_atom("fill") != Some("yes") {
+                return None;
+            }
+            let vertices = polygon_vertices(poly)?;
+            if vertices.len() < 3 {
+                return None;
+            }
+            let grow = mm_to_nm(
+                poly.find("stroke")
+                    .and_then(|s| s.child_f64("width"))
+                    .or_else(|| poly.child_f64("width"))
+                    .unwrap_or(0.0),
+            ) / 2;
+            let reaches_anchor = if rectangular_anchor {
+                polygon_rect_distance_nm(&vertices, size.0 as f64 / 2.0, size.1 as f64 / 2.0)
+                    <= grow as f64
+            } else {
+                point_polygon_distance_nm(0.0, 0.0, &vertices)
+                    <= size.0.min(size.1) as f64 / 2.0 + grow as f64
+            };
+            reaches_anchor.then_some((vertices, grow))
+        })
+        .collect()
+}
+
 /// Bounding box `(centre offset, size)` of a custom pad's anchor and
 /// `(primitives ...)`, in the pad's own frame.
 fn custom_pad_bbox(pad: &Node, anchor: (i64, i64)) -> Option<((i64, i64), (i64, i64))> {
@@ -2176,10 +2307,13 @@ fn parse_pad(pad: &Node, footprint: &Node, to_board: impl Fn(Point) -> Point) ->
             0.0
         });
     let size_nm = pad_size_nm(pad);
-    let copper_extensions = if shape == "custom" {
-        custom_pad_extensions(pad, size_nm)
+    let (copper_extensions, copper_polygons) = if shape == "custom" {
+        (
+            custom_pad_extensions(pad, size_nm),
+            custom_pad_polygons(pad, size_nm),
+        )
     } else {
-        Vec::new()
+        (Vec::new(), Vec::new())
     };
     let bbox = match shape.as_str() {
         "custom" => custom_pad_bbox(pad, size_nm),
@@ -2213,6 +2347,7 @@ fn parse_pad(pad: &Node, footprint: &Node, to_board: impl Fn(Point) -> Point) ->
             .child_i64("zone_connect")
             .and_then(|value| u8::try_from(value).ok()),
         copper_extensions,
+        copper_polygons,
         bbox,
         layers,
         net,
@@ -2477,6 +2612,7 @@ mod tests {
             solder_mask_margin_nm: 0,
             kept_off_zones: false,
             copper_extensions: Vec::new(),
+            copper_polygons: Vec::new(),
             bbox: None,
             layers: vec!["F.Cu".to_string()],
             zone_connect: None,
@@ -2901,6 +3037,31 @@ mod tests {
         assert!(pad.copper_distance_nm(at(18.5)) > 0.0);
         // The router's measure is untouched by the offset.
         assert!(pad.signed_distance_nm(at(21.5)).abs() < 1.0);
+    }
+
+    #[test]
+    fn a_chamfered_corner_pad_connects_along_its_whole_polygon() {
+        // Pad 8 of a quad package: a small round anchor inside a polygon
+        // with one corner cut off, turned by 90 degrees.
+        let text = r#"(kicad_pcb (footprint "F" (layer "F.Cu") (at 12 25.1 90)
+          (pad "8" smd custom (at -2.4375 1.75 90) (size 0.18636 0.18636) (layers "F.Cu")
+            (options (clearance outline) (anchor circle))
+            (primitives
+              (gr_poly (pts (xy -0.35 -0.0625) (xy 0.35 -0.0625) (xy 0.35 0.009112)
+                (xy 0.296612 0.0625) (xy -0.35 0.0625)) (width 0.125) (fill yes))
+            ))))"#;
+        let board = PcbBoard::parse(text).expect("parses");
+        let pad = board.pads().next().expect("a pad");
+        assert_eq!(pad.copper_polygons.len(), 1);
+        let point = |x, y| Point::new(mm_to_nm(x), mm_to_nm(y));
+        // A track that ends 0.36 mm from the anchor is still on the copper.
+        assert!(pad.signed_distance_nm(point(13.8, 27.9)) < 0.0);
+        assert!(pad.segment_distance_nm(point(13.8, 27.9), point(13.8, 28.6)) < 1.0);
+        // Beside the pad it is not.
+        assert!(pad.signed_distance_nm(point(14.1, 27.9)) > 0.0);
+        assert!(pad.segment_distance_nm(point(14.1, 27.2), point(14.1, 28.6)) > 100_000.0);
+        // A track straight across the narrow pad touches it.
+        assert!(pad.segment_distance_nm(point(13.4, 27.7), point(14.1, 27.7)) < 1.0);
     }
 
     #[test]
