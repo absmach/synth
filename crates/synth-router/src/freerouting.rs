@@ -400,7 +400,9 @@ fn run_with(
         }
     };
     let start = std::time::Instant::now();
-    let invocation = crate::process::run(
+    // The helper starts the engine as a child of its own, which must not
+    // outlive it on a timeout or when synth is stopped.
+    let invocation = crate::process::run_in_process_group(
         &python,
         &argv,
         request.limits.wall_clock,

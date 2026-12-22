@@ -7393,13 +7393,13 @@ fn export_sizes_at_once(
     near_miss: u64,
     verification_report: Option<&Path>,
 ) -> SizesAtOnce {
-    use std::os::unix::process::CommandExt;
     use std::process::{Command, Stdio};
+    use synth_router::process::{GroupChild, spawn_group};
 
     enum State {
         /// Not started: the larger sizes wait for the smallest's first try.
         Waiting,
-        Running(u64, std::process::Child),
+        Running(u64, GroupChild),
         Clean(u64, u8),
         Failed,
     }
@@ -7410,7 +7410,7 @@ fn export_sizes_at_once(
     let log = |tier: usize, seed: u64, stream: &str| {
         next_to(out, &format!(".size{tier}-{seed}.{stream}"))
     };
-    let start = |tier: usize, seed: u64| -> Option<std::process::Child> {
+    let start = |tier: usize, seed: u64| -> Option<GroupChild> {
         let _ = std::fs::remove_dir_all(folder(tier, seed));
         if let Some(parent) = out.parent() {
             let _ = std::fs::create_dir_all(parent);
@@ -7430,14 +7430,13 @@ fn export_sizes_at_once(
             .env("SYNTH_PLACEMENT_TRY_OUT", folder(tier, seed))
             .stdin(Stdio::null())
             .stdout(std::fs::File::create(log(tier, seed, "stdout")).ok()?)
-            .stderr(std::fs::File::create(log(tier, seed, "stderr")).ok()?)
-            // A group of its own, so the router and KiCad it starts are
-            // stopped with it.
-            .process_group(0)
-            .spawn()
-            .ok()
+            .stderr(std::fs::File::create(log(tier, seed, "stderr")).ok()?);
+        // A group of its own, so the router and KiCad it starts are stopped
+        // with it, also when this export is itself stopped.
+        spawn_group(&mut command).ok()
     };
-    let stop = |child: &mut std::process::Child| {
+    let stop = |running: &mut GroupChild| {
+        let child = &mut running.child;
         let _ = Command::new("kill")
             .args(["-TERM", "--", &format!("-{}", child.id())])
             .status();
@@ -7476,7 +7475,7 @@ fn export_sizes_at_once(
                 continue;
             };
             let seed = *seed;
-            let Ok(Some(exit)) = child.try_wait() else {
+            let Ok(Some(exit)) = child.child.try_wait() else {
                 continue;
             };
             let code = exit
