@@ -503,7 +503,8 @@ fn kept_placement(
     board: &Board,
     sidecar: Option<&synth_layout::sidecar::SidecarLayout>,
 ) -> Option<(synth_place::Placement, Vec<synth_diagnostics::Diagnostic>)> {
-    let sidecar = sidecar.filter(|s| s.keeps_placement())?;
+    let sidecar = sidecar
+        .filter(|s| s.keeps_placement_of(board.components.iter().map(|c| c.refdes.as_str())))?;
     let placement = placement_from_sidecar(board, sidecar)?;
     let warnings = synth_place::verbatim_placement_diagnostics(board, &placement, &board.name);
     Some((placement, warnings))

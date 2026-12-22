@@ -490,6 +490,19 @@ impl SidecarLayout {
     pub fn keeps_placement(&self) -> bool {
         self.keep_placement && self.unpinned.is_empty()
     }
+
+    /// Whether `keep_placement` decides where this board's parts go:
+    /// [`Self::keeps_placement`], and every part has a table of its own with
+    /// no `relative_to`. Otherwise the placer runs.
+    #[must_use]
+    pub fn keeps_placement_of<'a>(&self, refdes: impl IntoIterator<Item = &'a str>) -> bool {
+        self.keeps_placement()
+            && refdes.into_iter().all(|refdes| {
+                self.components
+                    .get(refdes)
+                    .is_some_and(|placement| placement.relative_to.is_none())
+            })
+    }
     pub fn save_to_file(&self, path: &Path) -> std::io::Result<()> {
         let content = toml::to_string_pretty(self)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;

@@ -1702,14 +1702,12 @@ fn main() -> ExitCode {
             // without the anneal, so a board is never worse off for it.
             // A kept placement is taken verbatim, so no size or seed can change
             // it: one export is the answer, not one per size and seed.
-            let keeps_placement = synth_layout::placement_sidecar_path(&input)
-                .and_then(|path| {
-                    synth_layout::sidecar::SidecarLayout::load_from_file(&path)
-                        .ok()
-                        .flatten()
-                })
-                .is_some_and(|sidecar| sidecar.keeps_placement());
-            let sizes = if keeps_placement {
+            let sizes = if keeps_placement(
+                &input,
+                registry.as_deref(),
+                user_registry.as_deref(),
+                strict_registry,
+            ) {
                 Vec::new()
             } else {
                 placement_sizes()
@@ -7357,6 +7355,46 @@ const TRY_VERIFICATION_REPORT: &str = ".synth-try-verification.json";
 /// A try this close to clean is worth another seed at the same size. One
 /// further off is a board too tight to route: the next size is tried at once.
 const NEAR_MISS: u64 = 3;
+
+/// Whether the design's sidecar keeps the placement of every part on the
+/// board. A design that does not compile keeps nothing: the export reports why.
+fn keeps_placement(
+    input: &Path,
+    registry_dir: Option<&Path>,
+    user_registry: Option<&Path>,
+    strict_registry: bool,
+) -> bool {
+    let Some(sidecar) = synth_layout::placement_sidecar_path(input)
+        .and_then(|path| {
+            synth_layout::sidecar::SidecarLayout::load_from_file(&path)
+                .ok()
+                .flatten()
+        })
+        .filter(synth_layout::sidecar::SidecarLayout::keeps_placement)
+    else {
+        return false;
+    };
+    let Ok((source, file)) = read_source(input) else {
+        return false;
+    };
+    let Some(ast) = synth_parser::parse(&source, file.clone()).ast else {
+        return false;
+    };
+    let loader = synth_ir::FsImportLoader {
+        root: input
+            .parent()
+            .map_or_else(|| PathBuf::from("."), Path::to_path_buf),
+    };
+    let resolved = synth_ir::resolve_imports(&ast, &loader, &file);
+    let Ok(registry) = load_registry_strict(registry_dir, user_registry, strict_registry) else {
+        return false;
+    };
+    synth_ir::lower(&resolved.program, &registry, &file)
+        .board
+        .is_some_and(|board| {
+            sidecar.keeps_placement_of(board.components.iter().map(|c| c.refdes.as_str()))
+        })
+}
 
 /// What trying the sizes side by side came to.
 enum SizesAtOnce {

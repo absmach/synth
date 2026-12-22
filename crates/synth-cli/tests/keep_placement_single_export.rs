@@ -8,8 +8,8 @@
 
 use std::path::PathBuf;
 
-#[path = "support/registry_isolation.rs"]
-mod registry_isolation;
+mod stub_router;
+use stub_router::registry_isolation;
 
 fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("synth_keep_single_{name}_{}", std::process::id()));
@@ -113,4 +113,50 @@ fn a_kept_placement_is_exported_once_not_once_per_size_and_seed() {
         "the board was not written:\n{stderr}"
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Exports with a stub router, so the export reaches its routing report and
+/// says which sizes it tried whatever routers are installed.
+fn sizes_are_tried_for(name: &str, sidecar: &str) {
+    assert_ne!(sidecar, SIDECAR, "the sidecar was not changed");
+    let dir = scratch(name);
+    let design = dir.join("three_headers.synth");
+    std::fs::write(&design, SOURCE).expect("write design");
+    std::fs::write(dir.join("three_headers.placement.layout.toml"), sidecar)
+        .expect("write sidecar");
+
+    let router = stub_router::install(&dir);
+    let output = registry_isolation::synth()
+        .envs(router.envs())
+        .arg("export-kicad")
+        .arg(&design)
+        .arg("--allow-incomplete")
+        .arg("--out")
+        .arg(dir.join("out"))
+        .output()
+        .expect("run synth export-kicad");
+
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("placement: size 0, try 0"),
+        "the placer ran, so the sizes must be tried:\n{stderr}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_sidecar_missing_a_component_still_tries_the_sizes() {
+    let entry = r#"[components."R2"]
+x = 12.8
+y = 5.24
+rotation = 270
+priority = "hard"
+"#;
+    sizes_are_tried_for("missing", &SIDECAR.replace(entry, ""));
+}
+
+#[test]
+fn a_sidecar_with_a_relative_component_still_tries_the_sizes() {
+    let sidecar = SIDECAR.replace("rotation = 270\n", "rotation = 270\nrelative_to = \"R1\"\n");
+    sizes_are_tried_for("relative", &sidecar);
 }
