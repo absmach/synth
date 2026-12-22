@@ -213,7 +213,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
         },
         McpToolInfo {
             name: "synth_route".into(),
-            description: "Route board, review placement, independently validate copper.".into(),
+            description: "Route the board, review placement, and independently validate copper. For staged KRT work, select a net batch with krt_nets; if it is partial, pass the returned resume_board_path as resume_from_pcb_path on the next call and target only the remaining nets. Saved copper is merged only when current nets, pads, parts, and placement match, and remains a draft until all release gates pass.".into(),
             input_schema: serde_json::json!({
                 "type": "object",
                 "properties": {
@@ -235,6 +235,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                         "rotation": { "type": "integer", "enum": [0,90,180,270] }
                     } } },
                     "allow_placement_warnings": { "type": "boolean", "description": "Route despite visual-review findings; use only for deliberate manual/debug routing (default false)" },
+                    "resume_from_pcb_path": { "type": "string", "description": "Optional saved KiCad PCB from an earlier partial synth_route run. Its copper is merged onto the freshly exported board only where nets, pads, parts, and placement still match; pass the previous response's resume_board_path to continue a partial route." },
                     "router": { "type": "string", "description": "External engine: fastroute (default), kicad-routing-tools, freerouting, oxitrace, trouting, tau, pcb-router" },
                     "freerouting_jar": { "type": "string", "description": "Path to the FreeRouting JAR" },
                     "freerouting_java": { "type": "string", "description": "Java executable for FreeRouting" },
@@ -1589,7 +1590,7 @@ fn execute_language_reference(_args: &Value) -> Value {
                 },
                 {
                     "form": "requires <process>",
-                    "description": "Declares a fabrication process the board cannot be built without. `via_in_pad` is the only one today: the process must fill and cap a via drilled inside an SMD pad, which at fine pitch is the only escape the geometry leaves. A requirement is not a permission — it is matched against the `manufacturer` profile's capability, and a tier that does not offer the process is an error rather than a silent downgrade. `jlc-filled-via`, `jlc-advanced`, and `jlc-hdi` offer it; `jlcpcb`, `pcbway`, and `oshpark` do not. Repeat the statement for several processes; declaring one twice is one requirement.",
+                    "description": "Declares a fabrication process the board cannot be built without. `via_in_pad` is the only one today: the process must fill and cap a via drilled inside an SMD pad, which at fine pitch is the only escape the geometry leaves. A requirement is not a permission — it is matched against the `manufacturer` profile's capability, and a tier that does not offer the process is an error rather than a silent downgrade. `jlcpcb` offers filled/capped via-in-pad by default on 6-layer and higher boards; on 4-layer boards, choose `jlc-filled-via`, `jlc-advanced`, or `jlc-hdi`. `pcbway` and `oshpark` do not offer it. Repeat the statement for several processes; declaring one twice is one requirement.",
                     "example": "requires via_in_pad"
                 },
                 {
@@ -2774,6 +2775,8 @@ struct ExternalRoute {
     /// The gates established before routing: the design and placement review.
     pre_gates: Vec<Gate>,
     design_hash: crate::evidence::DesignHash,
+    /// Copper that was safely carried forward from a prior partial run.
+    resumed_copper: Option<synth_kicad::copper::CopperMergeReport>,
 }
 
 impl ExternalRoute {
@@ -2782,6 +2785,25 @@ impl ExternalRoute {
         let mut payload =
             with_process_warnings(route_report_payload(&self.report), &self.process_warnings);
         attach_signal_integrity(&mut payload, &self.signal_integrity);
+        if let Some(report) = &self.resumed_copper {
+            payload["resumed_copper"] = serde_json::json!({
+                "source": "resume_from_pcb_path",
+                "merge_report": report,
+                "hint": "Only copper compatible with the current nets, pads, parts, and placement was retained."
+            });
+        }
+        if let Some(path) = self
+            .report
+            .artifacts
+            .delivered
+            .as_ref()
+            .filter(|path| path.is_file())
+        {
+            payload["resume_board_path"] = serde_json::json!(path);
+            payload["resume_hint"] = serde_json::json!(
+                "For a targeted KRT continuation, pass this path as resume_from_pcb_path and select only remaining nets with krt_nets. The route remains a draft until connectivity, KiCad DRC, and signal-integrity gates pass."
+            );
+        }
         let mut gates = self.pre_gates.clone();
         gates.extend(route_gates(
             &self.report,
@@ -2986,6 +3008,38 @@ fn route_design_externally_with(
     )
     .map_err(|e| format!("Export failed: {e}"))?;
 
+    // A partial route is useful only if the next MCP call can continue from
+    // its copper. Import the prior board as a checked copper snapshot, then
+    // merge it onto this call's fresh export. CopperSidecar::merge drops any
+    // geometry whose net endpoints, component identity, or placement changed.
+    let resume_report = if let Some(path) = args["resume_from_pcb_path"].as_str() {
+        let saved_text = std::fs::read_to_string(path)
+            .map_err(|error| format!("could not read saved route board `{path}`: {error}"))?;
+        let saved_board = synth_drc::pcb_read::PcbBoard::parse(&saved_text)
+            .map_err(|error| format!("saved route board `{path}` is invalid: {error}"))?;
+        let exported_parts: std::collections::BTreeMap<String, String> = board
+            .components
+            .iter()
+            .filter_map(|component| {
+                component
+                    .part
+                    .as_ref()
+                    .map(|part| (component.refdes.clone(), part.id.as_str().to_string()))
+            })
+            .collect();
+        let sidecar = synth_kicad::copper::CopperSidecar::from_board(&saved_board, &exported_parts);
+        let fresh_text = std::fs::read_to_string(&res.pcb_path)
+            .map_err(|error| format!("could not read fresh export: {error}"))?;
+        let merged = sidecar
+            .merge(&fresh_text, &exported_parts)
+            .map_err(|error| format!("could not resume saved route copper: {error}"))?;
+        std::fs::write(&res.pcb_path, merged.text)
+            .map_err(|error| format!("could not write resumed route board: {error}"))?;
+        Some(merged.report)
+    } else {
+        None
+    };
+
     let mut request = prepared.unwrap_or_else(|| routing_request(args, engine));
     request.ground_nets = synth_drc::ground_net_names(&board);
     request.return_via_critical_nets = Some(synth_drc::return_path_critical_net_names(&board));
@@ -3028,6 +3082,7 @@ fn route_design_externally_with(
         process_warnings,
         pre_gates,
         design_hash,
+        resumed_copper: resume_report,
     })
 }
 
@@ -13953,6 +14008,16 @@ mod tool_registration_tests {
             route.input_schema["properties"]["krt_nets"]["items"]["type"],
             "string"
         );
+        assert_eq!(
+            route.input_schema["properties"]["resume_from_pcb_path"]["type"],
+            "string"
+        );
+        assert!(
+            route.input_schema["properties"]["resume_from_pcb_path"]["description"]
+                .as_str()
+                .unwrap()
+                .contains("resume_board_path")
+        );
     }
 
     /// Every tool `tools/list` advertises must actually be reachable
@@ -14740,6 +14805,38 @@ mod gate_outcome_tests {
         let evidence = crate::evidence::Evidence::read(&evidence_path).unwrap();
         assert_eq!(evidence.design_hash, v["design_hash"].as_str().unwrap());
         assert_eq!(evidence.verdict, synth_diagnostics::Verdict::Incomplete);
+
+        // The MCP route tool can resume from a saved KiCad board, merge its
+        // copper onto a fresh deterministic export, and explain what survived.
+        // The intentionally missing router keeps this focused on the resume
+        // boundary instead of running an external routing engine.
+        let saved_board = v["outcome"]["written_paths"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|path| path["path"].as_str())
+            .map(PathBuf::from)
+            .find(|path| {
+                path.extension()
+                    .is_some_and(|extension| extension == "kicad_pcb")
+            })
+            .expect("export outcome names its saved PCB");
+        assert!(saved_board.is_file(), "exported PCB is the resume artifact");
+        let resumed = call_tool(
+            "synth_route",
+            &merge(
+                json!({
+                    "file_path": path.to_str().unwrap(),
+                    "resume_from_pcb_path": saved_board,
+                }),
+                &missing_router(),
+            ),
+            None,
+        )
+        .unwrap();
+        assert_eq!(resumed["state"], "router_unavailable", "{resumed:#}");
+        assert_eq!(resumed["resumed_copper"]["source"], "resume_from_pcb_path");
+        assert!(resumed["resumed_copper"]["merge_report"].is_object());
 
         // Writing evidence did not change the design's identity.
         let file_name = path.to_str().unwrap();

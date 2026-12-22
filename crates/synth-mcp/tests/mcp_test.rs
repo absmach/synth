@@ -609,6 +609,70 @@ fn test_mcp_call_synth_route_with_constraints_returns_drc_and_trace_info() {
     assert!(content_text.contains("total_trace_length_mm"));
 }
 
+/// A real router result from one MCP call can be fed into the next call as a
+/// checked copper checkpoint. This exercises route -> returned path -> resume,
+/// rather than just checking the schema or the sidecar merge in isolation.
+#[test]
+fn test_mcp_route_can_resume_from_a_saved_routed_board() {
+    let first_req = json!({
+        "jsonrpc": "2.0",
+        "id": 52,
+        "method": "tools/call",
+        "params": {
+            "name": "synth_route",
+            "arguments": {
+                "source": LED_INDICATOR_SOURCE,
+                "allow_placement_warnings": true,
+                "router": "fastroute",
+                "router_timeout_secs": 30
+            }
+        }
+    });
+    let first = handle_jsonrpc_request(first_req, None);
+    let first_text = first["result"]["content"][0]["text"]
+        .as_str()
+        .expect("MCP route payload");
+    let first: serde_json::Value = serde_json::from_str(first_text).expect("route JSON");
+    assert_eq!(first["state"], "routed", "{first:#}");
+    assert_eq!(first["statistics"]["open_nets"], 0, "{first:#}");
+    let resume_board = first["resume_board_path"]
+        .as_str()
+        .expect("route response exposes a saved board path");
+    assert!(
+        std::path::Path::new(resume_board).is_file(),
+        "{resume_board}"
+    );
+
+    let second_req = json!({
+        "jsonrpc": "2.0",
+        "id": 53,
+        "method": "tools/call",
+        "params": {
+            "name": "synth_route",
+            "arguments": {
+                "source": LED_INDICATOR_SOURCE,
+                "allow_placement_warnings": true,
+                "router": "fastroute",
+                "router_timeout_secs": 30,
+                "resume_from_pcb_path": resume_board
+            }
+        }
+    });
+    let second = handle_jsonrpc_request(second_req, None);
+    let second_text = second["result"]["content"][0]["text"]
+        .as_str()
+        .expect("MCP resume payload");
+    let second: serde_json::Value = serde_json::from_str(second_text).expect("resume JSON");
+    assert_eq!(second["resumed_copper"]["source"], "resume_from_pcb_path");
+    assert!(second["resumed_copper"]["merge_report"].is_object());
+    assert_eq!(second["state"], "routed", "{second:#}");
+    assert_eq!(second["statistics"]["open_nets"], 0, "{second:#}");
+    assert!(
+        second["drc_performed"].as_bool().unwrap_or(false),
+        "{second:#}"
+    );
+}
+
 #[test]
 fn test_closed_loop_agent_drc_repair_convergence() {
     let sensor_logger_path =
@@ -1480,8 +1544,8 @@ fn test_mcp_fit_sheet_result_reload_and_preview_agree() {
     }
 }
 
-/// `jlcpcb` does not fill and cap, so a board declaring `requires via_in_pad`
-/// against it has an unmet requirement.
+/// The two-layer JLCPCB profile does not fill and cap, so a board declaring
+/// `requires via_in_pad` against it has an unmet requirement.
 const VIA_IN_PAD_ON_A_STANDARD_TIER: &str = r#"board "needs_via_in_pad" {
   layers 2
   manufacturer "jlcpcb"
@@ -1558,6 +1622,27 @@ fn test_mcp_route_is_quiet_when_the_profile_offers_the_process() {
     assert!(
         !text.contains("process_warnings"),
         "a met requirement must not be reported: {text}"
+    );
+}
+
+#[test]
+fn test_mcp_route_grants_jlcpcb_multilayer_via_in_pad_by_default() {
+    let source = VIA_IN_PAD_ON_A_STANDARD_TIER.replace("layers 2", "layers 8");
+    let req = json!({
+        "jsonrpc": "2.0",
+        "id": 72,
+        "method": "tools/call",
+        "params": {
+            "name": "synth_route",
+            "arguments": { "source": source, "allow_placement_warnings": true }
+        }
+    });
+    let resp = handle_jsonrpc_request(req, None);
+    assert_eq!(resp["id"], 72);
+    let text = resp["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(
+        !text.contains("E-SYNTH-PROCESS-002"),
+        "the 8-layer JLCPCB process includes filled/capped via-in-pad: {text}"
     );
 }
 
