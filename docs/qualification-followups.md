@@ -380,8 +380,13 @@ router evidence; it does not establish that KRT cannot route the design.
   losing the prior copper. MCP returned that candidate in 46 seconds with
   `state=review_required`, `route_complete=false`, and connectivity, KiCad
   DRC, and signal-integrity explicitly unverified. The route report records
-  0/9 completed batches. This fixes continuation and response behavior; it
-  does not improve route coverage or count as a motherboard route pass.
+  0/9 completed batches. The response and checkpoint manifest now also carry
+  exact `completed_nets` and `remaining_nets` names, plus separate counts for
+  batches that passed and batches that only saved a partial, so an agent can
+  choose a targeted retry and review each saved batch. A focused timeout test
+  confirms the unattempted net remains in the retry list. This improves the
+  agent's next-step decision data; it does not improve route coverage or count
+  as a motherboard route pass.
 - The real stdio MCP flow now authors a source-derived Amphenol OCuLink x4
   Tier-2 profile, searches platform capabilities, and compiles an explicit
   channel coupon from a prompt. It returns a valid partial/unverified
