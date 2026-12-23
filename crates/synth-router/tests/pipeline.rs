@@ -2085,7 +2085,7 @@ fn tau_cancellation_keeps_the_baseline_and_discards_stale_output() {
         "bin/tau",
         r#"#!/bin/sh
 if [ "$1" = --version ]; then echo "tau 0.1-stub"; exit 0; fi
-touch "$2.started"
+touch "$0.started"
 sleep 30
 "#,
     );
@@ -2094,7 +2094,7 @@ sleep 30
     };
     request.limits.wall_clock = std::time::Duration::from_secs(8);
     let stale = scratch.write("demo.tau.work/routed/demo.synth.kicad_pcb", ROUTED_BOARD);
-    let started = scratch.file("demo.synth.kicad_pcb.started");
+    let started = scratch.file("bin/tau.started");
     let token = CancelToken::new();
     set_ambient_cancel(Some(token.clone()));
     let watcher = std::thread::spawn(move || {
@@ -2133,8 +2133,8 @@ fn tau_failure_never_leaves_a_candidate() {
             r#"#!/bin/sh
 set -eu
 if [ "$1" = --version ]; then echo "tau 0.1-stub"; exit 0; fi
-echo "$1 $5" >> "$2.attempts"
-case "$(cat "$2.mode")" in
+echo "$1 $5" >> "$0.attempts"
+case "$(cat "$0.mode")" in
     open_with_board) cp "$2" "$4" ;;
     invalid) echo '{"exit":4,"error":"kicad-cli failed"}' >&2; exit 4 ;;
     malformed) cp "$2" "$4"; echo '{}'; exit 0 ;;
@@ -2146,10 +2146,10 @@ exit 3
         let Some(req) = tau_request(&scratch, bin) else {
             return;
         };
-        scratch.write("demo.synth.kicad_pcb.mode", mode);
+        scratch.write("bin/tau.mode", mode);
         let report = synth_router::route(&req);
         // One run with the plan: Tau goes finer and repairs by itself.
-        let log = std::fs::read_to_string(scratch.file("demo.synth.kicad_pcb.attempts")).unwrap();
+        let log = std::fs::read_to_string(scratch.file("bin/tau.attempts")).unwrap();
         assert_eq!(log, "autoroute --plan\n", "{mode}");
         assert_ne!(report.state, RouteState::Routed);
         if mode.starts_with("open") {
