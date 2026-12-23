@@ -528,6 +528,21 @@ fn placement_from_sidecar(
     })
 }
 
+/// Whether the placement sidecar decides where every part goes and what the
+/// board's edge is. Nothing is left to place then: every export of the design
+/// is the same board.
+#[must_use]
+pub fn placement_is_fixed(board: &Board, sidecars: &Sidecars) -> bool {
+    sidecars
+        .placement_path()
+        .and_then(|path| {
+            synth_layout::sidecar::SidecarLayout::load_from_file(path)
+                .ok()
+                .flatten()
+        })
+        .is_some_and(|sidecar| placement_from_sidecar(board, &sidecar).is_some())
+}
+
 /// The outline polygon the PCB is drawn with, in path order: the placement
 /// sidecar's `[[outline]]` when it carries one (the exact-placement and
 /// import flows; their coordinates are the board's own), else the shape the
