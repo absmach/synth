@@ -237,3 +237,62 @@ fn a_stock_netclass_below_the_process_floor_validates_after_import() {
 
     let _ = std::fs::remove_dir_all(&out);
 }
+
+/// A supply that fills an inner layer has to be declared, or the export pours
+/// ground there and every pin of the supply needs a track.
+#[test]
+fn a_supply_plane_and_a_class_given_by_pattern_reach_the_source() {
+    let root = repo();
+    let out = scratch("import_planes");
+    let output = registry_isolation::synth()
+        .args(["import", "kicad"])
+        .arg(root.join("fixtures/kicad-import/planes.kicad_pcb"))
+        .arg("--sch")
+        .arg(root.join("fixtures/kicad-import/planes.kicad_sch"))
+        .arg("--out")
+        .arg(&out)
+        .arg("--registry")
+        .arg(root.join("registry/parts"))
+        .arg("--json")
+        .output()
+        .expect("the CLI runs");
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let source = std::fs::read_to_string(out.join("planes.synth")).unwrap();
+    // The supply gets a class of its own, with the widths of the class that
+    // the pattern `+*` gave it.
+    let class = source
+        .split("netclass \"+3V3 plane\" {")
+        .nth(1)
+        .and_then(|rest| rest.split('}').next())
+        .unwrap_or_else(|| panic!("no plane class in {source}"));
+    assert!(class.contains("trace_width 0.5mm"), "{class}");
+    assert!(class.contains("plane\n"), "{class}");
+    assert!(
+        class.contains("layers \"F.Cu\", \"In2.Cu\", \"B.Cu\""),
+        "{class}"
+    );
+    // The board's own power symbol, from a library not called `power`, makes
+    // the net a supply.
+    assert!(
+        source.contains("power \"+3V3\" 3.3v class \"+3V3 plane\""),
+        "{source}"
+    );
+    assert!(!source.contains("netclass \"GND"), "{source}");
+
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let details: Vec<&str> = report["skipped"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|item| item["detail"].as_str())
+        .collect();
+    assert!(
+        details.iter().any(|detail| detail.contains("`VBAT*`")),
+        "a pattern that names no net is reported: {details:?}"
+    );
+    let _ = std::fs::remove_dir_all(&out);
+}

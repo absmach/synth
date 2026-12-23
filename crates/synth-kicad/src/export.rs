@@ -175,6 +175,58 @@ impl Sidecars {
     }
 }
 
+/// The net and layer of every zone the copper sidecar brings, or `None` when
+/// the export has no copper sidecar. A sidecar that cannot be read brings
+/// nothing here; the merge that follows the export reports it.
+fn imported_zones(sidecars: &Sidecars) -> Option<std::collections::BTreeSet<(String, String)>> {
+    sidecars.copper.as_deref().map(|path| {
+        crate::copper::CopperSidecar::load(path).map_or_default(|copper| copper.poured())
+    })
+}
+
+const UNSTITCHED_PAD_CODE: &str = "W-SYNTH-PLANE-001";
+
+/// A warning naming the plane pads the export found no room to stitch.
+fn unstitched_diagnostic(
+    board: &Board,
+    pads: &[pcb::PlaneFanoutError],
+) -> Option<synth_diagnostics::Diagnostic> {
+    use std::fmt::Write as _;
+    const SHOWN: usize = 3;
+    if pads.is_empty() {
+        return None;
+    }
+    let mut detail = pads
+        .iter()
+        .take(SHOWN)
+        .map(|pad| format!("net `{}`: {}", pad.net, pad.detail))
+        .collect::<Vec<_>>()
+        .join("; ");
+    if pads.len() > SHOWN {
+        let _ = write!(detail, "; and {} more", pads.len() - SHOWN);
+    }
+    Some(
+        synth_diagnostics::DiagnosticBuilder::new(
+            UNSTITCHED_PAD_CODE,
+            synth_diagnostics::Severity::Warning,
+            "plane pad left for the router",
+        )
+        .location(synth_diagnostics::Location::from_span(
+            board.name.clone(),
+            board.source_span,
+        ))
+        .message(format!(
+            "{} pad(s) of a declared plane have no room for a stitching via, so the router has \
+             to connect them: {detail}",
+            pads.len()
+        ))
+        .expected("a stitching via beside every surface pad of a declared plane")
+        .found(format!("{} pad(s) without one", pads.len()))
+        .explanation_url(format!("synth.docs/diagnostics/{UNSTITCHED_PAD_CODE}"))
+        .build(),
+    )
+}
+
 /// [`export`] honouring a single **schematic** layout sidecar (sheet
 /// millimetres).
 ///
@@ -615,7 +667,7 @@ pub fn export_pcb_only(
         .as_ref()
         .map_or_default(|sidecar| (sidecar.labels.clone(), sidecar.vias.clone()));
     let outline = effective_outline_points(board, placement_sidecar.as_ref());
-    let pcb_text = pcb::build_pcb_with(
+    let built = pcb::build_pcb_with(
         board,
         &placement,
         &synth_pcb::Routing::default(),
@@ -623,7 +675,7 @@ pub fn export_pcb_only(
         &label_overrides,
         &fixed_vias,
         &outline,
-        sidecars.copper.is_none(),
+        imported_zones(sidecars).as_ref(),
     )
     .map_err(|error| match error {
         pcb::PcbBuildError::PlaneFanout(e) => ExportError::PlaneFanout {
@@ -635,8 +687,9 @@ pub fn export_pcb_only(
             detail: e.detail,
         },
         pcb::PcbBuildError::UnsupportedLayers(count) => ExportError::UnsupportedLayers { count },
-    })?
-    .to_string_pretty();
+    })?;
+    warnings.extend(unstitched_diagnostic(board, &built.unstitched));
+    let pcb_text = built.pcb.to_string_pretty();
     write_file(&pcb_path, &pcb_text)?;
 
     write_file(&bom_path, &bom::build_bom_csv(board))?;
@@ -922,7 +975,7 @@ fn export_inner(
         .as_ref()
         .map_or_default(|sidecar| (sidecar.labels.clone(), sidecar.vias.clone()));
     let outline = effective_outline_points(board, placement_sidecar.as_ref());
-    let pcb_text = pcb::build_pcb_with(
+    let built = pcb::build_pcb_with(
         board,
         &placement,
         &synth_pcb::Routing::default(),
@@ -930,7 +983,7 @@ fn export_inner(
         &label_overrides,
         &fixed_vias,
         &outline,
-        sidecars.copper.is_none(),
+        imported_zones(sidecars).as_ref(),
     )
     .map_err(|error| match error {
         pcb::PcbBuildError::PlaneFanout(e) => ExportError::PlaneFanout {
@@ -942,8 +995,9 @@ fn export_inner(
             detail: e.detail,
         },
         pcb::PcbBuildError::UnsupportedLayers(count) => ExportError::UnsupportedLayers { count },
-    })?
-    .to_string_pretty();
+    })?;
+    warnings.extend(unstitched_diagnostic(board, &built.unstitched));
+    let pcb_text = built.pcb.to_string_pretty();
     write_file(&pcb_path, &pcb_text)?;
 
     // BOM CSV.
@@ -1622,9 +1676,9 @@ fn finish_best_candidate(
             // export a plane no via can reach.
             if !pcb::plane_pad_rim_kept(source, &best) {
                 best = uncompacted_plane_fit(source, &placed);
-                // A plane pad that a rim this wide still blocks fails the
-                // export with its own PlaneFanoutError. Say so here, so that
-                // error is not read as a compaction regression.
+                // A plane pad that a rim this wide still blocks is left for
+                // the router. Say so here, so that the export's warning is
+                // not read as a compaction regression.
                 if !pcb::plane_pads_stitchable(source, &best) {
                     eprintln!(
                         "note: a plane pad has no stitching-via room even on the uncompacted \
@@ -4235,5 +4289,58 @@ mod tests {
                 class["name"]
             );
         }
+    }
+
+    /// A plane pad with no room for a stitching via is the router's to
+    /// connect. It must not stop the export, nor go unmentioned.
+    #[test]
+    fn a_plane_pad_with_no_room_for_a_via_is_a_warning() {
+        const SOURCE: &str = r#"board "tight" {
+  layers 4
+  netclass "PWR" { trace_width 0.3mm clearance 0.2mm plane layers "F.Cu", "In2.Cu", "B.Cu" }
+  component R1: resistor "r_generic_0603" value "10k"
+  power "+5V" 5v class "PWR" { R1.p1 }
+  power "GND" 0v { R1.p2 }
+}
+"#;
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let registry = synth_registry::load_dir(&root.join("registry/parts")).expect("registry");
+        let parsed = synth_parser::parse(SOURCE, "tight.synth");
+        let board = synth_ir::lower(&parsed.ast.expect("ast"), &registry, "tight.synth")
+            .board
+            .expect("board");
+        // A board so small that every position beside the pad is too close to
+        // its edge.
+        let placement = synth_place::Placement {
+            board_outline: Rect::from_center_half_extents(
+                Point::new(0, 0),
+                mm_to_nm(1.8),
+                mm_to_nm(1.0),
+            ),
+            components: vec![synth_place::ComponentPlacement {
+                id: board.components[0].id,
+                center: Point::new(0, 0),
+                rotation: Rotation::Zero,
+                layer: synth_geometry::Layer::Top,
+            }],
+        };
+        let built = pcb::build_pcb_with(
+            &board,
+            &placement,
+            &synth_pcb::Routing::default(),
+            &uuid::Uuid::nil(),
+            &std::collections::HashMap::new(),
+            &[],
+            &[],
+            None,
+        )
+        .expect("a pad with no room does not stop the export");
+        assert!(
+            built.pcb.to_string_pretty().contains("(net_name \"+5V\")"),
+            "the plane is still poured"
+        );
+        let warning = unstitched_diagnostic(&board, &built.unstitched).expect("a warning");
+        assert!(format!("{warning:?}").contains("net `+5V`"), "{warning:?}");
+        assert!(unstitched_diagnostic(&board, &[]).is_none());
     }
 }

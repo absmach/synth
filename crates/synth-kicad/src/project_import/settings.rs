@@ -21,6 +21,10 @@ pub(crate) struct NetClasses {
     pub classes: Vec<ImportedNetClass>,
     /// Net name to class name, as the project assigns them.
     pub assignments: BTreeMap<String, String>,
+    /// Net-name patterns and the class each gives, in the project's order.
+    patterns: Vec<(String, String)>,
+    /// The project file, for diagnostics.
+    file: String,
 }
 
 #[derive(Debug, Clone)]
@@ -30,6 +34,33 @@ pub(crate) struct ImportedNetClass {
     pub clearance_mm: Option<f64>,
     pub via_diameter_mm: Option<f64>,
     pub via_drill_mm: Option<f64>,
+    /// The inner layers this class floods. Empty for a class with no plane.
+    pub plane_layers: Vec<String>,
+}
+
+/// Whether a KiCad net-class pattern names `net`: `*` stands for any run of
+/// characters and `?` for one, over the whole name.
+fn pattern_names(pattern: &str, net: &str) -> bool {
+    let pattern: Vec<char> = pattern.chars().collect();
+    let net: Vec<char> = net.chars().collect();
+    let (mut p, mut n) = (0, 0);
+    let mut star: Option<(usize, usize)> = None;
+    while n < net.len() {
+        if pattern.get(p) == Some(&'*') {
+            star = Some((p, n));
+            p += 1;
+        } else if pattern.get(p).is_some_and(|c| *c == '?' || *c == net[n]) {
+            p += 1;
+            n += 1;
+        } else if let Some((at, from)) = star {
+            p = at + 1;
+            n = from + 1;
+            star = Some((at, from + 1));
+        } else {
+            return false;
+        }
+    }
+    pattern[p..].iter().all(|c| *c == '*')
 }
 
 /// A net class whose via geometry had to be raised to the process floor.
@@ -82,6 +113,62 @@ fn raise_via_to_process_floor(
 }
 
 impl NetClasses {
+    /// Give each net the class of the first pattern that names it. A net the
+    /// project assigns by name keeps that class.
+    pub fn assign_patterns<'a>(
+        &mut self,
+        nets: &(impl Iterator<Item = &'a str> + Clone),
+        report: &mut ImportReport,
+    ) {
+        for (pattern, class) in std::mem::take(&mut self.patterns) {
+            let mut named = false;
+            for net in nets.clone().filter(|net| pattern_names(&pattern, net)) {
+                named = true;
+                self.assignments
+                    .entry(net.to_string())
+                    .or_insert_with(|| class.clone());
+            }
+            if !named {
+                report.warn_in(
+                    &self.file,
+                    "W-SYNTH-KICAD-103",
+                    "netclass",
+                    &class,
+                    format!(
+                        "netclass pattern `{pattern}` names no net on the board and was not imported; only `*` and `?` are read, not regular expressions"
+                    ),
+                );
+            }
+        }
+    }
+
+    /// Give `net` a class of its own that floods `layers`. It keeps the
+    /// widths and clearance of the class the net was in, so its neighbours
+    /// there do not become planes with it.
+    pub fn add_plane(&mut self, net: &str, layers: Vec<String>) {
+        let base = self
+            .assignments
+            .get(net)
+            .and_then(|name| self.classes.iter().find(|class| class.name == *name))
+            .or_else(|| self.classes.iter().find(|class| class.name == "Default"));
+        let mut class = base.cloned().unwrap_or(ImportedNetClass {
+            name: String::new(),
+            trace_width_mm: None,
+            clearance_mm: None,
+            via_diameter_mm: None,
+            via_drill_mm: None,
+            plane_layers: Vec::new(),
+        });
+        let mut name = format!("{net} plane");
+        while self.declared(&name) {
+            name.push('_');
+        }
+        class.name.clone_from(&name);
+        class.plane_layers = layers;
+        self.classes.push(class);
+        self.assignments.insert(net.to_string(), name);
+    }
+
     pub fn declared(&self, name: &str) -> bool {
         self.classes.iter().any(|class| class.name == name)
     }
@@ -172,6 +259,7 @@ pub(crate) fn read(board: &Path, report: &mut ImportReport) -> NetClasses {
             clearance_mm: number("clearance"),
             via_diameter_mm: number("via_diameter"),
             via_drill_mm: number("via_drill"),
+            plane_layers: Vec::new(),
         };
         if imported.trace_width_mm.is_none()
             && imported.clearance_mm.is_none()
@@ -262,20 +350,33 @@ pub(crate) fn read(board: &Path, report: &mut ImportReport) -> NetClasses {
             }
         }
     }
-    let patterns = settings
+    for entry in settings
         .get("netclass_patterns")
         .and_then(Value::as_array)
-        .map_or(0, Vec::len);
-    if patterns > 0 {
-        report.warn_in(
-            &file,
-            "W-SYNTH-KICAD-103",
-            "netclass",
-            &board_name,
-            format!(
-                "{patterns} netclass pattern(s) are not mapped; classes are assigned per net from netclass_assignments"
-            ),
-        );
+        .into_iter()
+        .flatten()
+    {
+        let text = |key: &str| entry.get(key).and_then(Value::as_str);
+        if let (Some(pattern), Some(class)) = (text("pattern"), text("netclass")) {
+            out.patterns.push((pattern.to_string(), class.to_string()));
+        }
     }
+    out.file = file;
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pattern_names;
+
+    #[test]
+    fn a_pattern_covers_the_whole_net_name() {
+        assert!(pattern_names("+12V", "+12V"));
+        assert!(!pattern_names("+12V", "+12V_IN"));
+        assert!(pattern_names("USB_*", "USB_DP"));
+        assert!(pattern_names("*_P", "/eth/TX_P"));
+        assert!(pattern_names("*a*b", "xaab"));
+        assert!(!pattern_names("D?", "D10"));
+        assert!(pattern_names("D?*", "D10"));
+    }
 }

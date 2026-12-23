@@ -35,7 +35,7 @@
 //! )
 //! ```
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write as _;
 
 use synth_geometry::{Layer, Point, Rect, Rotation, mm_to_nm, nm_to_mm};
@@ -60,12 +60,13 @@ const EDGE_CUT_WIDTH_MM: f64 = 0.1;
 /// `project` namespaces deterministic uuids the same way the
 /// schematic exporter does — re-running on identical IR + identical
 /// placement produces byte-identical output.
-/// A declared power plane could not be fanned out without a via-in-pad.
+/// A pad of a declared power plane that no stitching via could be placed for.
 ///
 /// The plane is opt-in and its stitching vias are placed beside the pad on
 /// purpose, so the board never depends on a filled/capped via-in-pad process.
-/// When no side location is legal, export stops with this instead of quietly
-/// emitting a via-in-pad the board was not designed around.
+/// When no side location is legal the pad is reported with this and left for
+/// the router, instead of quietly emitting a via-in-pad the board was not
+/// designed around.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PlaneFanoutError {
     /// The plane net whose pad could not be fanned out.
@@ -129,17 +130,28 @@ pub fn build_pcb(
         label_overrides,
         fixed_vias,
         outline,
-        true,
+        None,
     )
+    .map(|built| built.pcb)
 }
 
-/// [`build_pcb`] with the automatic ground planes and their fence vias on or
-/// off.
+/// A board as [`build_pcb_with`] wrote it.
+pub struct BuiltPcb {
+    /// The `kicad_pcb` document.
+    pub pcb: Sexp,
+    /// The plane pads no stitching via had room beside. The router has to
+    /// reach them with a track.
+    pub unstitched: Vec<PlaneFanoutError>,
+}
+
+/// [`build_pcb`] for a board that may bring its own copper.
 ///
-/// They are on for a board Synth builds from a netlist: the planes are the
-/// connection the netlist describes. They are off for an imported board,
-/// which brought the copper it was actually made with; a pour Synth invents
-/// on top of that is new copper the import never saw.
+/// `imported` is `None` for a board Synth builds from a netlist: the planes are
+/// the connection the netlist describes. An imported board brought the copper
+/// it was actually made with, and names the net and layer of every zone in it.
+/// Ground is then not poured at all, and neither is a declared plane whose
+/// layers the import already pours; its vias came with it. A pour Synth
+/// invents on top of that is new copper the import never saw.
 #[allow(clippy::implicit_hasher, clippy::too_many_arguments)]
 pub fn build_pcb_with(
     board: &Board,
@@ -149,8 +161,8 @@ pub fn build_pcb_with(
     label_overrides: &HashMap<String, synth_layout::sidecar::SidecarLabel>,
     fixed_vias: &[synth_layout::sidecar::SidecarVia],
     outline: &[synth_layout::sidecar::SidecarPoint],
-    auto_planes: bool,
-) -> Result<Sexp, PcbBuildError> {
+    imported: Option<&BTreeSet<(String, String)>>,
+) -> Result<BuiltPcb, PcbBuildError> {
     if !synth_geometry::valid_copper_count(board.layers) {
         return Err(PcbBuildError::UnsupportedLayers(board.layers));
     }
@@ -367,7 +379,7 @@ pub fn build_pcb_with(
     let board_edge = delivered_edge(outline, placement);
 
     for (plane_index, (pcb_net, net_name, net_id)) in plane_nets.iter().enumerate() {
-        if !auto_planes {
+        if imported.is_some() {
             break;
         }
         let region = ground_zone_region(board, placement, board_edge, *net_id, &plane_nets);
@@ -670,7 +682,11 @@ pub fn build_pcb_with(
     // beside-pad via needs more clearance than that leaves. The export failed
     // and told the user to "allow via-in-pad explicitly", which nothing could
     // do — the CLI's flag is a router option and never reached here.
-    let stitching = PlaneStitching::new(board);
+    let mut stitching = PlaneStitching::new(board);
+    stitching.edge = outline
+        .iter()
+        .map(|point| Point::new(mm_to_nm(point.x), mm_to_nm(point.y)))
+        .collect();
     // One rail per layer. Pouring every plane net on every power layer puts
     // two rails at the same priority on the same copper, which is the
     // starvation described above with ground swapped out for a second rail:
@@ -685,11 +701,19 @@ pub fn build_pcb_with(
     // outnumber the layers does a layer carry two, and then each rail still
     // gets exactly one.
 
+    let mut unstitched = Vec::new();
     let mut plane_via_index = 0usize;
     let mut plane_stub_index = 0usize;
     if !power_layers.is_empty() {
         for (rail_index, (pcb_net, net)) in rails.iter().copied().enumerate() {
             let rail_layers = rail_plane_layers[rail_index].clone();
+            if imported.is_some_and(|zones| {
+                rail_layers
+                    .iter()
+                    .all(|layer| zones.contains(&(net.name.clone(), (*layer).to_string())))
+            }) {
+                continue;
+            }
             // A microvia can reach one plane layer. A rail that owns more than
             // one layer keeps the through via so every layer it pours is tied.
             let rail_microvia_layer = (rail_layers.len() == 1).then_some(rail_layers[0]);
@@ -722,7 +746,7 @@ pub fn build_pcb_with(
                 let via = match plan.chosen {
                     Ok(at) => at,
                     Err(refusal) => {
-                        return Err(PlaneFanoutError {
+                        unstitched.push(PlaneFanoutError {
                             net: net.name.clone(),
                             detail: plane_via_refusal(
                                 &refusal,
@@ -735,8 +759,8 @@ pub fn build_pcb_with(
                                     offered: stitching.pad_via.filter(|_| !target.underpad),
                                 },
                             ),
-                        }
-                        .into());
+                        });
+                        continue;
                     }
                 };
                 let (used, span, kind) = (plan.used, plan.span, plan.kind);
@@ -775,7 +799,10 @@ pub fn build_pcb_with(
         }
     }
 
-    Ok(Sexp::list("kicad_pcb", children))
+    Ok(BuiltPcb {
+        pcb: Sexp::list("kicad_pcb", children),
+        unstitched,
+    })
 }
 
 /// Routed segments in a deterministic order, independent of the order the
@@ -1073,6 +1100,18 @@ struct PlanePad {
     declared: Option<PlaneVia>,
 }
 
+/// The board side a surface pad's copper is on. It is the side the part is
+/// placed on for most pads; a card-edge connector has contacts on both, and a
+/// stub drawn on the wrong one crosses the contact opposite.
+fn pad_side(copper: synth_layout::kicad_footprint_loader::PadCopperLayers, placed: Layer) -> Layer {
+    use synth_layout::kicad_footprint_loader::PadCopperLayers;
+    match (copper, placed) {
+        (PadCopperLayers::Back, Layer::Top) => Layer::Bottom,
+        (PadCopperLayers::Back, Layer::Bottom) => Layer::Top,
+        _ => placed,
+    }
+}
+
 // A plated barrel already connects to the inner plane. Keep these pads
 // in the pour geometry and clearance checks, but skip a second drill in
 // both the placement check and the final export.
@@ -1136,7 +1175,7 @@ fn plane_pad_targets(board: &Board, placement: &Placement, net: &synth_ir::Net) 
                 plated_through: pad.is_plated_through,
                 centre: center,
                 origin,
-                layer: placed.layer,
+                layer: pad_side(pad.copper_layers, placed.layer),
                 underpad: component.escape.as_ref().is_some_and(|escape| {
                     !escape.off && escape.method == Some(synth_ir::EscapeMethod::Underpad)
                 }),
@@ -1176,6 +1215,8 @@ struct PlaneStitching {
     /// by the plane via alone, so compaction never spends the rim a regular
     /// stitching via needs and leaves the pad to the compact via.
     compact_via: Option<PlaneVia>,
+    /// The delivered outline's corners, where the design gives one.
+    edge: Vec<Point>,
 }
 
 /// One planned stitching via: where it goes (or why it cannot), the land
@@ -1211,6 +1252,7 @@ impl PlaneStitching {
             filled_via: PlaneVia::for_filled_in_pad(&process),
             compact_via: Some(PlaneVia::compact(&process)),
             via_in_pad_allowed,
+            edge: Vec::new(),
             process,
         }
     }
@@ -1235,7 +1277,12 @@ impl PlaneStitching {
         placed_vias: &[(synth_geometry::Point, i64)],
         rail_microvia_layer: Option<&'static str>,
     ) -> PlannedVia {
+        let edge = BoardEdge {
+            corners: &self.edge,
+            clearance_nm: self.process.min_copper_to_edge_nm,
+        };
         let copper = || PlaneCopper {
+            edge,
             pads: pad_rects,
             vias: placed_vias,
         };
@@ -1247,6 +1294,7 @@ impl PlaneStitching {
             &self.plane_via,
         );
         let in_pad_rules = InPadRules {
+            edge,
             pads: pad_rects,
             vias: placed_vias,
             clearance_nm: self.process.min_copper_clearance_nm,
@@ -1412,8 +1460,8 @@ pub(crate) fn plane_pad_rim_kept(board: &Board, placement: &Placement) -> bool {
 }
 
 /// Whether the exporter can stitch every declared-plane pad on `placement`,
-/// the dog-bone last resort included. A pad no step reaches makes the export
-/// fail with a [`PlaneFanoutError`].
+/// the dog-bone last resort included. A pad no step reaches is left for the
+/// router and reported as a [`PlaneFanoutError`].
 pub(crate) fn plane_pads_stitchable(board: &Board, placement: &Placement) -> bool {
     plane_pads_stitched(board, placement, true)
 }
@@ -1943,7 +1991,7 @@ fn plane_via_dogbone(
                 && gap >= hole_gap + *radius as f64
                 && stub_gap >= (stub_half_nm + rules.clearance_nm + *radius) as f64
         });
-        pads_clear && vias_clear
+        pads_clear && vias_clear && rules.edge.clears(pad, candidate, via.pad_radius_nm)
     };
     candidates
         .map(|(dx, dy)| synth_geometry::Point::new(pad.x_nm + dx, pad.y_nm + dy))
@@ -2051,7 +2099,7 @@ fn plane_via_search(
             );
             vx.hypot(vy) >= (via.pad_radius_nm + PLANE_VIA_FAB_CLEARANCE_NM + radius) as f64
         });
-        pads_clear && vias_clear
+        pads_clear && vias_clear && copper.edge.clears(pad, candidate, via.pad_radius_nm)
     };
     for &distance in distances {
         for (ux, uy) in axes {
@@ -2068,8 +2116,40 @@ fn plane_via_search(
 /// The pads (by real rectangle) and the stitching vias a new via has to keep
 /// clear of.
 struct PlaneCopper<'a> {
+    edge: BoardEdge<'a>,
     pads: &'a [PadRect],
     vias: &'a [(synth_geometry::Point, i64)],
+}
+
+/// The delivered outline a stub and its via keep clear of. The placer's
+/// rectangle does not show a notch or a cut corner.
+#[derive(Clone, Copy, Default)]
+struct BoardEdge<'a> {
+    /// The corners in order, closed back to the first. Empty when the board is
+    /// the placer's rectangle.
+    corners: &'a [Point],
+    clearance_nm: i64,
+}
+
+impl BoardEdge<'_> {
+    /// Whether the stub from `pad` to a via of `radius_nm` at `via` stays on the
+    /// board, with the edge clearance round both.
+    #[allow(clippy::cast_precision_loss)] // nanometres on a board are far below 2^52
+    fn clears(&self, pad: Point, via: Point, radius_nm: i64) -> bool {
+        let on_board = |p: Point| synth_drc::pcb_read::Point {
+            x_nm: p.x_nm,
+            y_nm: p.y_nm,
+        };
+        let (pad, via) = (on_board(pad), on_board(via));
+        let next = self.corners.iter().cycle().skip(1);
+        self.corners.iter().zip(next).all(|(&a, &b)| {
+            let (a, b) = (on_board(a), on_board(b));
+            let stub = synth_drc::dfm::segment_distance_nm((pad, via), (a, b));
+            let land = synth_drc::dfm::segment_distance_nm((via, via), (a, b));
+            stub >= (PLANE_STUB_WIDTH_NM / 2 + self.clearance_nm) as f64
+                && land >= (radius_nm + self.clearance_nm) as f64
+        })
+    }
 }
 
 /// A pad's centre and half sizes in board axes, in nanometres.
@@ -2078,6 +2158,7 @@ type PadRect = (synth_geometry::Point, (i64, i64));
 /// The copper a via in a pad has to keep clear of: every other pad's real
 /// shape, every via already placed, and the process's limits.
 struct InPadRules<'a> {
+    edge: BoardEdge<'a>,
     pads: &'a [PadRect],
     vias: &'a [(synth_geometry::Point, i64)],
     /// Least copper-to-copper clearance of the process.
@@ -5903,6 +5984,7 @@ mod tests {
             (Point::new(400_000, 0), (50_000, 50_000)),
         ];
         let copper = PlaneCopper {
+            edge: BoardEdge::default(),
             pads: &pads,
             vias: &[],
         };
@@ -5919,6 +6001,7 @@ mod tests {
             Point::new(10_000_000, 10_000_000),
         );
         let copper = PlaneCopper {
+            edge: BoardEdge::default(),
             pads: &[(pad, (750_000, 250_000))],
             vias: &[],
         };
@@ -5935,6 +6018,7 @@ mod tests {
             Point::new(20_000_000, 20_000_000),
         );
         let copper = PlaneCopper {
+            edge: BoardEdge::default(),
             pads: &[(pad, (3_000_000, 2_000_000))],
             vias: &[],
         };
@@ -7892,9 +7976,9 @@ mod tests {
 #[cfg(test)]
 mod plane_via_in_pad_tests {
     use super::{
-        InPadRules, Layer, PLANE_STUB_WIDTH_NM, PLANE_VIA_DRILL_NM, PLANE_VIA_RADIUS_NM, PadRect,
-        PlaneCopper, PlanePad, PlaneStitching, PlaneVia, ViaRefusal, choose_plane_via,
-        plane_via_dogbone, plane_via_in_pad, plane_via_offset, plane_via_past_tips,
+        BoardEdge, InPadRules, Layer, PLANE_STUB_WIDTH_NM, PLANE_VIA_DRILL_NM, PLANE_VIA_RADIUS_NM,
+        PadRect, PlaneCopper, PlanePad, PlaneStitching, PlaneVia, ViaRefusal, choose_plane_via,
+        pad_side, plane_via_dogbone, plane_via_in_pad, plane_via_offset, plane_via_past_tips,
         segment_to_pad_nm,
     };
     use synth_geometry::{Point, Rect};
@@ -7949,11 +8033,58 @@ mod plane_via_in_pad_tests {
 
     fn rules<'a>(pads: &'a [(Point, (i64, i64))], vias: &'a [(Point, i64)]) -> InPadRules<'a> {
         InPadRules {
+            edge: BoardEdge::default(),
             pads,
             vias,
             clearance_nm: 127_000,
             drill_to_copper_nm: 200_000,
         }
+    }
+
+    /// A card-edge connector has contacts on both sides, one over the other.
+    #[test]
+    fn a_stub_is_drawn_on_the_side_its_pad_is_on() {
+        use synth_layout::kicad_footprint_loader::PadCopperLayers;
+        assert_eq!(pad_side(PadCopperLayers::Front, Layer::Top), Layer::Top);
+        assert_eq!(pad_side(PadCopperLayers::Back, Layer::Top), Layer::Bottom);
+        assert_eq!(pad_side(PadCopperLayers::Back, Layer::Bottom), Layer::Top);
+        assert_eq!(
+            pad_side(PadCopperLayers::Both, Layer::Bottom),
+            Layer::Bottom
+        );
+    }
+
+    /// A notch beside the pad is inside the placer's rectangle, but a stub
+    /// cannot cross it.
+    #[test]
+    fn a_stitching_via_stays_on_this_side_of_a_notch() {
+        let pad = pad_at(700_000);
+        let mm = |x, y| Point::new(synth_geometry::mm_to_nm(x), synth_geometry::mm_to_nm(y));
+        let find = |corners: &[Point]| {
+            let copper = PlaneCopper {
+                edge: BoardEdge {
+                    corners,
+                    clearance_nm: 300_000,
+                },
+                pads: &[],
+                vias: &[],
+            };
+            plane_via_offset(pad.centre, pad.origin, outline(), &copper, &via()).expect("a via")
+        };
+        // The first choice is away from the package, to the right.
+        assert!(find(&[]).x_nm > pad.centre.x_nm);
+        let notched = [
+            mm(0.0, 0.0),
+            mm(100.0, 0.0),
+            mm(100.0, 100.0),
+            mm(52.0, 100.0),
+            mm(52.0, 40.0),
+            mm(50.6, 40.0),
+            mm(50.6, 100.0),
+            mm(0.0, 100.0),
+        ];
+        let at = find(&notched);
+        assert!(at.x_nm <= pad.centre.x_nm, "{at:?}");
     }
 
     /// A pad ringed by neighbours on all four sides, close enough that no
@@ -7964,6 +8095,7 @@ mod plane_via_in_pad_tests {
         let pad = pad_at(700_000);
         let pads = ring(pad.centre, 700_000);
         let copper = PlaneCopper {
+            edge: BoardEdge::default(),
             pads: &pads,
             vias: &[],
         };
@@ -8014,6 +8146,7 @@ mod plane_via_in_pad_tests {
         let pads = ball_grid(origin);
         let pad = Point::new(origin.x_nm + PITCH_NM, origin.y_nm + 2 * PITCH_NM);
         let copper = PlaneCopper {
+            edge: BoardEdge::default(),
             pads: &pads,
             vias: &[],
         };
@@ -8127,6 +8260,7 @@ mod plane_via_in_pad_tests {
             .map(|i| (Point::new(pad.x_nm, pad.y_nm + i * 500_000), half))
             .collect();
         let copper = PlaneCopper {
+            edge: BoardEdge::default(),
             pads: &pads,
             vias: &[],
         };
@@ -8342,6 +8476,7 @@ mod plane_via_in_pad_tests {
     fn a_pad_with_room_still_gets_an_offset_via() {
         let pad = pad_at(700_000);
         let copper = PlaneCopper {
+            edge: BoardEdge::default(),
             pads: &[],
             vias: &[],
         };
@@ -8367,6 +8502,7 @@ mod plane_via_in_pad_tests {
             (Point::new(2_880_000, 2_000_000), (400_000, 475_000)),
         ];
         let copper = PlaneCopper {
+            edge: BoardEdge::default(),
             pads: &pads,
             vias: &[],
         };
@@ -8410,6 +8546,7 @@ mod plane_via_in_pad_tests {
             pad_via: None,
             filled_via: None,
             compact_via: None,
+            edge: Vec::new(),
             process,
         };
         let declared = PlaneVia {
@@ -8448,6 +8585,7 @@ mod plane_via_in_pad_tests {
     fn the_planned_via_is_the_land_the_exporter_writes() {
         let process = synth_drc::ManufacturerProfile::jlc_advanced();
         let stitching = PlaneStitching {
+            edge: Vec::new(),
             via_in_pad_allowed: true,
             plane_via: PlaneVia::for_process(&process),
             pad_via: PlaneVia::for_via_in_pad(&process),
