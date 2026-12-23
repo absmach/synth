@@ -31,7 +31,8 @@
         "min_track_width": 0.15,
         "min_clearance": 0.0,
         "min_via_diameter": 0.7,
-        "min_through_hole_diameter": 0.3
+        "min_through_hole_diameter": 0.3,
+        "min_hole_to_hole": 0.4
       }
     }
   }

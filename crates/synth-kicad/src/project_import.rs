@@ -296,6 +296,7 @@ pub fn import_kicad_project(
         &mut report,
     );
     report.nets = matched.nets.len();
+    settings::compare(request.board, &source, &mut report);
 
     let source_path = request.out_dir.join(format!("{stem}.synth"));
     write_file(&source_path, source.as_bytes())?;

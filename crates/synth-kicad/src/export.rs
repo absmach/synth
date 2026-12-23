@@ -2601,7 +2601,7 @@ fn layer_pin_rules(board: &Board, derived: &[crate::pcb::DerivedNetClass]) -> St
 /// drill floor to hold, took the 0.15 mm rung its fabrication tier allows,
 /// and Synth then rejected the board against the profile's 0.3 mm. Native
 /// DRC passed the same board, having been given no drill rule either.
-fn design_settings(board: &Board) -> serde_json::Value {
+pub(crate) fn design_settings(board: &Board) -> serde_json::Value {
     let profile = manufacturer_profile(board);
     let mm = synth_geometry::nm_to_mm;
     // KiCad enforces the annular ring as (diameter - drill) / 2, so the

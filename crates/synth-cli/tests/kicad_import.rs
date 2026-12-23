@@ -317,6 +317,15 @@ fn a_supply_plane_and_a_class_given_by_pattern_reach_the_source() {
             .any(|detail| detail.contains("written as 0.600 mm")),
         "{details:?}"
     );
+    // What an export would hold to less than this board did is named.
+    let looser: Vec<_> = details
+        .iter()
+        .filter(|detail| detail.contains("held to less"))
+        .collect();
+    assert_eq!(looser.len(), 1, "{details:?}");
+    assert!(looser[0].contains("min_via_diameter 0.7 became 0.6"));
+    assert!(looser[0].contains("min_hole_to_hole 0.4 is not carried"));
+    assert!(!looser[0].contains("min_track_width"), "{looser:?}");
     assert!(
         details.iter().any(|detail| detail.contains("`VBAT*`")),
         "a pattern that names no net is reported: {details:?}"

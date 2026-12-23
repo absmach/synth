@@ -66,6 +66,8 @@ minimum {
 
 The stricter of this block and the manufacturer's limit holds for the exported project, the router and every check. Without the block a router may use the smallest via the factory can drill, even where every class asks for a larger one. A `netclass` that asks for less than the block allows is an error (`E-SYNTH-BOARD-014`).
 
+When the source is written, the import compiles it and compares the rules an export would write with those of the original project. A board rule or class size that would come out smaller, or not at all, is reported as `W-SYNTH-KICAD-103` with both values.
+
 Tracks, arcs, vias and zones (with their fills) are read into `<board>.copper.toml`, a versioned sidecar keyed by net name, with a snapshot of every part and pad the copper was taken against. Each item is kept as the KiCad block it came from, so a re-export writes the board's own geometry — arc tracks stay arcs, a via that spans the top copper to an inner layer still spans it, and a pour keeps its filled polygons.
 
 A normal export (`synth export-kicad`, `synth_export`) finds the sidecar beside the source, merges it into the exported `.kicad_pcb`, and reports `copper.kept` / `copper.dropped` with per-kind counts. An unchanged import keeps everything and drops nothing. Copper on a net is kept only while that net still has the same pads and every part on it is in the same place, on the same side, at the same rotation; copper on a moved, removed or re-netted part is dropped, so the board never carries stale copper. The un-routed export is preserved as `<board>.synth.kicad_pcb`.
