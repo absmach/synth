@@ -147,6 +147,16 @@ fn read_file(
                     .collect()
             });
 
+    // A power symbol is one whose definition says so. KiCad's own live in
+    // `power:`; a project may keep its own in any library.
+    let power: BTreeSet<&str> = root
+        .find("lib_symbols")
+        .into_iter()
+        .flat_map(|libs| libs.find_all("symbol"))
+        .filter(|symbol| symbol.find("power").is_some())
+        .filter_map(|symbol| symbol.body().first().and_then(Node::as_str))
+        .collect();
+
     let mut pin_positions: Vec<(f64, f64, String, String)> = Vec::new();
     for instance in root.find_all("symbol") {
         let lib_id = instance
@@ -155,7 +165,7 @@ fn read_file(
             .and_then(Node::as_str)
             .unwrap_or_default();
         let value = instance.property("Value").unwrap_or_default();
-        if lib_id.starts_with("power:") {
+        if lib_id.starts_with("power:") || power.contains(lib_id) {
             if value != "PWR_FLAG" && !value.is_empty() {
                 schematic.power_nets.insert(value.to_string());
             }

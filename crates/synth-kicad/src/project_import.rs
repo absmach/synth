@@ -275,7 +275,11 @@ pub fn import_kicad_project(
     let outline = board_outline(&board, &mut report);
     let stackup = import_stackup(&board, &mut report);
     let mut net_classes = settings::read(request.board, &mut report);
+    net_classes.assign_patterns(&matched.nets.keys().map(String::as_str), &mut report);
     rules::read(request.board).apply(&mut net_classes, &mut report);
+    for (net, layers) in supply_planes(&board, &matched, outline.as_ref()) {
+        net_classes.add_plane(&net, layers);
+    }
     report.netclasses = net_classes
         .classes
         .iter()
@@ -1525,6 +1529,17 @@ fn render_source(
         if let Some(drill) = class.via_drill_mm {
             let _ = writeln!(out, "    via_drill {}mm", trim_mm(drill));
         }
+        if !class.plane_layers.is_empty() {
+            let _ = writeln!(out, "    plane");
+            // The faces stay open to the short tracks that reach the plane.
+            let layers = std::iter::once("F.Cu")
+                .chain(class.plane_layers.iter().map(String::as_str))
+                .chain(std::iter::once("B.Cu"))
+                .map(|layer| format!("\"{layer}\""))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let _ = writeln!(out, "    layers {layers}");
+        }
         let _ = writeln!(out, "  }}");
     }
 
@@ -1711,6 +1726,66 @@ struct BoardOutline {
     /// whose lower-left corner is the origin: the only shape an `outline`
     /// statement can express exactly.
     rectangle: Option<(f64, f64)>,
+}
+
+/// How much of the board a supply's zones cover on an inner layer that is its
+/// plane. Less is a local fill, which stays with the imported copper.
+const PLANE_SHARE: f64 = 0.5;
+
+/// The supplies that own an inner layer, each with its layers.
+///
+/// The exporter pours ground on every plane layer nothing else claims, so a
+/// supply plane that is not declared comes back as ground, and every pin of
+/// the supply then needs a track. Ground itself needs no declaration.
+fn supply_planes(
+    board: &PcbBoard,
+    matched: &MatchedBoard<'_>,
+    outline: Option<&BoardOutline>,
+) -> BTreeMap<String, Vec<String>> {
+    let area = |points: &[(f64, f64)]| {
+        let next = points.iter().cycle().skip(1);
+        let twice: f64 = points
+            .iter()
+            .zip(next)
+            .map(|(a, b)| a.0 * b.1 - b.0 * a.1)
+            .sum();
+        twice.abs() / 2.0
+    };
+    let whole = outline.map_or(0.0, |outline| area(&outline.polygon));
+    let mut covered: BTreeMap<(String, String), f64> = BTreeMap::new();
+    for zone in board.zones.iter().filter(|zone| !zone.rule_area) {
+        let Some(net) = zone.net_name.as_deref() else {
+            continue;
+        };
+        if net_voltage(net) == Some(0.0) || !matched.nets.contains_key(net) {
+            continue;
+        }
+        for (layer, points) in &zone.outlines {
+            if !layer.starts_with("In") {
+                continue;
+            }
+            let points: Vec<(f64, f64)> = points
+                .iter()
+                .map(|p| {
+                    (
+                        synth_geometry::nm_to_mm(p.x_nm),
+                        synth_geometry::nm_to_mm(p.y_nm),
+                    )
+                })
+                .collect();
+            *covered.entry((layer.clone(), net.to_string())).or_default() += area(&points);
+        }
+    }
+    let mut planes: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    if whole <= 0.0 {
+        return planes;
+    }
+    for ((layer, net), size) in covered {
+        if size >= PLANE_SHARE * whole {
+            planes.entry(net).or_default().push(layer);
+        }
+    }
+    planes
 }
 
 /// Read the outer Edge.Cuts loop. Cutouts (inner loops) are reported, not

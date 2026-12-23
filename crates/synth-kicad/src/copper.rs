@@ -251,6 +251,19 @@ impl CopperSidecar {
         })
     }
 
+    /// Every net and layer this sidecar brings a zone for.
+    pub(crate) fn poured(&self) -> BTreeSet<(String, String)> {
+        self.items
+            .iter()
+            .filter(|item| item.kind == CopperKind::Zone && !item.net.is_empty())
+            .flat_map(|item| {
+                zone_layers(&item.sexp)
+                    .into_iter()
+                    .map(|layer| (item.net.clone(), layer))
+            })
+            .collect()
+    }
+
     /// How many items of each kind this sidecar holds.
     #[must_use]
     pub fn counts(&self) -> CopperCounts {
