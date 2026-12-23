@@ -354,6 +354,7 @@ fn missing_stackup_reports_a_pair_once_even_when_its_legs_have_a_netclass() {
         via_diameter: None,
         via_drill: None,
         plane: false,
+        plane_layers: Vec::new(),
         max_length: None,
         max_skew: None,
         edge_rate: None,

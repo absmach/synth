@@ -1967,9 +1967,8 @@ impl Parser {
         })
     }
 
-    /// The layer list after a netclass's `layers`, `None` when it names none
-    /// (having reported that).
-    fn parse_netclass_layers(&mut self) -> Option<NetclassAttr> {
+    /// The quoted copper layer names that follow, separated by commas or not.
+    fn parse_layer_names(&mut self) -> Vec<String> {
         let mut layers = Vec::new();
         while let TokenKind::StringLit(_) = self.peek_kind() {
             if let Some(layer) =
@@ -1981,6 +1980,13 @@ impl Parser {
                 self.bump();
             }
         }
+        layers
+    }
+
+    /// The layer list after a netclass's `layers`, `None` when it names none
+    /// (having reported that).
+    fn parse_netclass_layers(&mut self) -> Option<NetclassAttr> {
+        let layers = self.parse_layer_names();
         if layers.is_empty() {
             self.emit(
                 self.peek().span,
@@ -2034,7 +2040,12 @@ impl Parser {
             }
             TokenKind::Ident(name) if name == "plane" => {
                 self.bump();
-                return Some(NetclassAttr::Plane);
+                let layers = self.parse_layer_names();
+                return Some(if layers.is_empty() {
+                    NetclassAttr::Plane
+                } else {
+                    NetclassAttr::PlaneOn { layers }
+                });
             }
             TokenKind::Ident(name) if name == "max_length" => {
                 self.bump();

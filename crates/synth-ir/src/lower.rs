@@ -465,7 +465,7 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
     // name the board does not have would reach the router and the DRC rule
     // as a layer nothing can route on, and every member net would fail.
     for class in &netclasses {
-        for layer in &class.layers {
+        for layer in class.layers.iter().chain(&class.plane_layers) {
             if copper.iter().any(|known| known == layer) {
                 continue;
             }
@@ -1032,6 +1032,7 @@ impl<'a> LowerCtx<'a> {
         let mut via_diameter: Option<Length> = None;
         let mut via_drill: Option<Length> = None;
         let mut plane = false;
+        let mut plane_layers: Vec<String> = Vec::new();
         let mut max_length: Option<Length> = None;
         let mut max_skew: Option<Length> = None;
         let mut edge_rate: Option<EdgeRate> = None;
@@ -1067,6 +1068,14 @@ impl<'a> LowerCtx<'a> {
                     Err(e) => self.emit_unit_error(&e, "netclass via_drill"),
                 },
                 NetclassAttr::Plane => plane = true,
+                NetclassAttr::PlaneOn { layers: names } => {
+                    plane = true;
+                    for name in names {
+                        if !plane_layers.contains(name) {
+                            plane_layers.push(name.clone());
+                        }
+                    }
+                }
                 NetclassAttr::MaxLength(v) => match Length::try_from(v) {
                     Ok(l) => max_length = Some(l),
                     Err(e) => self.emit_unit_error(&e, "netclass max_length"),
@@ -1130,6 +1139,7 @@ impl<'a> LowerCtx<'a> {
             via_diameter,
             via_drill,
             plane,
+            plane_layers,
             max_length,
             max_skew,
             edge_rate,

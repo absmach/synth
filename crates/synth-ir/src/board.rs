@@ -932,6 +932,11 @@ pub struct NetClass {
     /// zone for each member net on the plane layers too, not only for ground.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub plane: bool,
+    /// The copper layers the plane fills (`plane "In1.Cu"`), KiCad names.
+    /// Empty leaves the choice to the exporter. A supply fills the inner
+    /// layers named; a ground fills every one, faces included.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub plane_layers: Vec<String>,
     /// Maximum routed length for the class's nets (`max_length 50mm`), checked
     /// against the routed copper.
     #[serde(default, skip_serializing_if = "Option::is_none")]

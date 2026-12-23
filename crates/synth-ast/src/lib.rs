@@ -989,6 +989,12 @@ pub enum NetclassAttr {
     /// routed traces. Opt-in, because on a two-layer board a plane competes
     /// with signal routing.
     Plane,
+    /// The same, on the named copper layers and no other
+    /// (`plane "In1.Cu"`), KiCad names. On a ground net this replaces the
+    /// exporter's own choice of layers.
+    PlaneOn {
+        layers: Vec<String>,
+    },
     /// Maximum routed length for the class's nets (`max_length 50mm`), a
     /// length-match/ propagation-delay budget.
     MaxLength(ValueWithUnit),
