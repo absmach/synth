@@ -158,6 +158,20 @@ to ground. Inner layers reserved for a package's escape routing are never
 given to a supply, pinned or not. The KiCad layer table marks each assigned supply layer
 as `power`, so tools reading the board can identify it as a plane.
 
+`plane` can name the layers itself, which leaves `layers` to say only where
+the net may have tracks. On a ground net this is how a design says where its
+ground goes:
+
+```synth
+netclass "GND plane" { plane "In1.Cu" }
+power "GND" 0v class "GND plane" { U1.GND, C1.p2, C2.p2 }
+```
+
+Ground then fills `In1.Cu` and nothing else: both faces stay free for
+signals. A ground may name any copper layer, a face included; a supply fills
+the inner layers named. Without a list, ground is poured on every layer no
+supply takes. `synth import kicad` writes the layers the imported board uses.
+
 ---
 
 ## 1. Validating the schematic

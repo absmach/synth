@@ -711,3 +711,42 @@ fn pinned_rails_keep_their_layers_among_several_supplies() {
         assert!(read.plane_layers.iter().any(|name| name == layer));
     }
 }
+
+/// Where ground goes is the design's to say: `plane "In1.Cu"` fills that layer
+/// and leaves the faces and the other inner layer to signals.
+#[test]
+fn a_ground_fills_just_the_layers_its_plane_names() {
+    let source = |plane: &str, layers: u32| {
+        format!(
+            r#"board "ground_layers" {{
+  layers {layers}
+  netclass "GND plane" {{ {plane} }}
+  component C1: capacitor "c_generic_0603" value "100nF"
+  component C2: capacitor "c_generic_0603" value "100nF"
+  component C3: capacitor "c_generic_0603" value "100nF"
+  power "GND" 0v class "GND plane" {{ C1.p2, C2.p2, C3.p2 }}
+  power "VCC" 3.3v {{ C1.p1, C2.p1, C3.p1 }}
+}}
+"#
+        )
+    };
+    let filled = |plane: &str, layers: u32, label: &str| -> Vec<String> {
+        let pcb = export_pcb(&source(plane, layers), label);
+        top_level_blocks_at(&pcb, 1)
+            .into_iter()
+            .filter(|b| b.starts_with("(zone") && b.contains("net_name \"GND\""))
+            .filter_map(|b| Some(b.split("(layer \"").nth(1)?.split('"').next()?.to_string()))
+            .collect()
+    };
+    assert_eq!(filled("plane \"In1.Cu\"", 4, "gnd-one"), ["In1.Cu"]);
+    assert_eq!(
+        filled("plane \"In2.Cu\", \"B.Cu\"", 4, "gnd-two"),
+        ["In2.Cu", "B.Cu"]
+    );
+    assert_eq!(filled("plane \"B.Cu\"", 2, "gnd-face"), ["B.Cu"]);
+    // A design that names no layer keeps the exporter's choice, and its ground
+    // is poured once, not again as a supply.
+    let all = ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"];
+    assert_eq!(filled("plane", 4, "gnd-any"), all);
+    assert_eq!(filled("trace_width 0.3mm", 4, "gnd-none"), all);
+}

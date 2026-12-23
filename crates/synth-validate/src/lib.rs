@@ -6138,6 +6138,7 @@ mod tests {
             impedance: None,
             current: None,
             plane: false,
+            plane_layers: Vec::new(),
             layers: Vec::new(),
             voltage: None,
             protected: None,

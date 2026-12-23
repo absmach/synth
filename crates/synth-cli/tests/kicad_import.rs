@@ -270,7 +270,7 @@ fn a_supply_plane_and_a_class_given_by_pattern_reach_the_source() {
         .and_then(|rest| rest.split('}').next())
         .unwrap_or_else(|| panic!("no plane class in {source}"));
     assert!(class.contains("trace_width 0.5mm"), "{class}");
-    assert!(class.contains("plane\n"), "{class}");
+    assert!(class.contains("plane \"In2.Cu\"\n"), "{class}");
     assert!(
         class.contains("layers \"F.Cu\", \"In2.Cu\", \"B.Cu\""),
         "{class}"
@@ -281,7 +281,15 @@ fn a_supply_plane_and_a_class_given_by_pattern_reach_the_source() {
         source.contains("power \"+3V3\" 3.3v class \"+3V3 plane\""),
         "{source}"
     );
-    assert!(!source.contains("netclass \"GND"), "{source}");
+    // Ground fills one inner layer and neither face, which the export would
+    // flood if the source did not say so.
+    let ground = source
+        .split("netclass \"GND plane\" {")
+        .nth(1)
+        .and_then(|rest| rest.split('}').next())
+        .unwrap_or_else(|| panic!("no ground class in {source}"));
+    assert!(ground.contains("plane \"In1.Cu\"\n"), "{ground}");
+    assert!(!ground.contains("layers"), "{ground}");
 
     let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     let details: Vec<&str> = report["skipped"]

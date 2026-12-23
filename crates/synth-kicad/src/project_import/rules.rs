@@ -144,6 +144,7 @@ impl DrcRules {
                     via_diameter_mm: None,
                     via_drill_mm: None,
                     plane_layers: Vec::new(),
+                    ground: false,
                 };
                 net_classes.classes.push(class);
                 net_classes.classes.last_mut().expect("just pushed")
