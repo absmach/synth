@@ -2839,17 +2839,19 @@ fn build_ground_stitch_via(
     (via_size_mm, via_drill_mm): (f64, f64),
 ) -> Sexp {
     let via_uuid = derive_entity_uuid(project, crate::uuid_v5::GROUND_VIA, &idx.to_string());
-    Sexp::list(
-        "via",
-        vec![
-            Sexp::list("at", vec![num(nm_to_mm(x_nm)), num(nm_to_mm(y_nm))]),
-            Sexp::list("size", vec![num(via_size_mm)]),
-            Sexp::list("drill", vec![num(via_drill_mm)]),
-            Sexp::list("layers", vec![Sexp::str("F.Cu"), Sexp::str("B.Cu")]),
-            Sexp::list("net", vec![Sexp::atom(pcb_net.to_string())]),
-            str_pair("uuid", via_uuid.to_string()),
-        ],
-    )
+    let mut fields = vec![
+        Sexp::list("at", vec![num(nm_to_mm(x_nm)), num(nm_to_mm(y_nm))]),
+        Sexp::list("size", vec![num(via_size_mm)]),
+        Sexp::list("drill", vec![num(via_drill_mm)]),
+        Sexp::list("layers", vec![Sexp::str("F.Cu"), Sexp::str("B.Cu")]),
+    ];
+    // A via the design fixes is locked, so that no router moves it.
+    if idx >= crate::uuid_v5::FIXED_VIA_BASE {
+        fields.push(Sexp::list("locked", vec![Sexp::atom("yes")]));
+    }
+    fields.push(Sexp::list("net", vec![Sexp::atom(pcb_net.to_string())]));
+    fields.push(str_pair("uuid", via_uuid.to_string()));
+    Sexp::list("via", fields)
 }
 
 /// Priority of a generated ground plane: distinct per ground net, and every
