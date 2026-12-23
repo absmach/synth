@@ -1732,14 +1732,19 @@ struct BoardOutline {
 /// plane. Less is a local fill, which stays with the imported copper.
 const PLANE_SHARE: f64 = 0.5;
 
+type CoveragePoint = (f64, f64);
+type CoveragePolygon = Vec<CoveragePoint>;
+type CoverageMap = BTreeMap<(String, String), Vec<CoveragePolygon>>;
+type PolygonEdges = Vec<Vec<(CoveragePoint, CoveragePoint)>>;
+
 /// Area covered by the union of the supplied simple polygons.
 ///
 /// A scanline sweep adds every vertex and every crossing between polygon
 /// edges as an event. Between consecutive events, the union's horizontal
 /// width is linear, so the trapezoid area is exact. This avoids counting
 /// overlapping KiCad zone fills more than once.
-fn polygon_union_area(polygons: &[Vec<(f64, f64)>]) -> f64 {
-    let edges: Vec<Vec<((f64, f64), (f64, f64))>> = polygons
+fn polygon_union_area(polygons: &[CoveragePolygon]) -> f64 {
+    let edges: PolygonEdges = polygons
         .iter()
         .map(|polygon| {
             polygon
@@ -1793,7 +1798,12 @@ fn polygon_union_area(polygons: &[Vec<(f64, f64)>]) -> f64 {
                 })
                 .collect();
             crossings.sort_by(f64::total_cmp);
-            intervals.extend(crossings.chunks_exact(2).map(|pair| (pair[0], pair[1])));
+            intervals.extend(
+                crossings
+                    .windows(2)
+                    .step_by(2)
+                    .map(|pair| (pair[0], pair[1])),
+            );
         }
         intervals.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.total_cmp(&b.1)));
         let mut width = 0.0;
@@ -1845,7 +1855,7 @@ fn supply_planes(
         twice.abs() / 2.0
     };
     let whole = outline.map_or(0.0, |outline| area(&outline.polygon));
-    let mut covered: BTreeMap<(String, String), Vec<Vec<(f64, f64)>>> = BTreeMap::new();
+    let mut covered = CoverageMap::new();
     for zone in board.zones.iter().filter(|zone| !zone.rule_area) {
         let Some(net) = zone.net_name.as_deref() else {
             continue;
@@ -1857,7 +1867,7 @@ fn supply_planes(
             if !layer.starts_with("In") {
                 continue;
             }
-            let points: Vec<(f64, f64)> = points
+            let points: CoveragePolygon = points
                 .iter()
                 .map(|p| {
                     (
