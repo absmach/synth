@@ -190,6 +190,10 @@ pub struct RouteArtifacts {
     /// The router's output, whether or not it was installed.
     #[serde(default)]
     pub candidate: Option<PathBuf>,
+    /// A Tau output retained after its search was stopped before completion.
+    /// It is diagnostic only and must not be treated as a validated candidate.
+    #[serde(default)]
+    pub partial_candidate: Option<PathBuf>,
     /// The board as delivered: the installed candidate when validated,
     /// otherwise the untouched baseline.
     #[serde(default)]
@@ -225,6 +229,10 @@ impl RouteArtifacts {
         self.baseline = resolve(&self.baseline);
         self.candidate = self
             .candidate
+            .map(|p| resolve(&p))
+            .filter(|p| !p.as_os_str().is_empty());
+        self.partial_candidate = self
+            .partial_candidate
             .map(|p| resolve(&p))
             .filter(|p| !p.as_os_str().is_empty());
         self.delivered = self
@@ -495,6 +503,9 @@ impl RouteReport {
                 // any file at that path belongs to an earlier attempt.
                 session_log: (failure.stage >= RouterStage::Route)
                     .then(|| request.session_log_path()),
+                partial_candidate: (request.engine == RouterEngine::Tau
+                    && request.partial_candidate_path().is_file())
+                .then(|| request.partial_candidate_path()),
                 ..RouteArtifacts::default()
             }
             .resolved(),

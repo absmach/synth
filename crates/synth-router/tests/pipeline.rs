@@ -2124,6 +2124,42 @@ sleep 30
     assert!(!request.candidate_path().exists());
 }
 
+/// A search that is stuck is ended while Tau runs, not after its time is up.
+#[test]
+fn tau_is_told_to_end_a_search_that_gets_nowhere() {
+    let scratch = Scratch::new("tau_stuck");
+    let bin = scratch.write(
+        "bin/tau",
+        r#"#!/bin/sh
+if [ "$1" = --version ]; then echo "tau 0.1-stub"; exit 0; fi
+if [ "$1" = --help ]; then echo "tau autoroute [--progress] [--stop-file PATH]"; exit 0; fi
+while [ "$1" != --stop-file ]; do shift; done
+round=0
+while [ ! -e "$2" ] && [ $round -lt 400 ]; do
+    round=$((round + 1))
+    echo "progress {\"stage\":\"search\",\"round\":$round,\"shared\":5000,\"open\":0}" >&2
+    sleep 0.05
+done
+echo '{"status":"incomplete","opens":1,"new_errors":{},"stuck":[],"stopped":true}'
+exit 3
+"#,
+    );
+    let Some(request) = tau_request(&scratch, bin) else {
+        return;
+    };
+    let report = synth_router::route(&request);
+    let failure = report.failure.as_ref().expect("the board is not finished");
+    assert!(
+        failure.detail.contains("search ended early"),
+        "{}",
+        failure.detail
+    );
+    let heard = std::fs::read_to_string(scratch.file("demo.tau.work/progress.jsonl")).unwrap();
+    let rounds = heard.lines().count();
+    assert!((11..100).contains(&rounds), "{rounds} rounds");
+    assert_board(&request.board_path, PARTIAL_BOARD);
+}
+
 #[test]
 fn tau_failure_never_leaves_a_candidate() {
     for mode in ["open", "open_with_board", "invalid", "malformed"] {
@@ -2133,6 +2169,7 @@ fn tau_failure_never_leaves_a_candidate() {
             r#"#!/bin/sh
 set -eu
 if [ "$1" = --version ]; then echo "tau 0.1-stub"; exit 0; fi
+if [ "$1" = --help ]; then echo "tau autoroute"; exit 0; fi
 echo "$1 $5" >> "$0.attempts"
 case "$(cat "$0.mode")" in
     open_with_board) cp "$2" "$4" ;;

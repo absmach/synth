@@ -973,23 +973,22 @@ fn plane_layers(board: &Board, rails: &[(u32, &synth_ir::Net)]) -> PlaneLayers {
             .components
             .iter()
             .all(|c| c.escape.as_ref().is_none_or(|e| e.off))
+        && let Some(selected) = pins(&inner_plane_layers(board.layers)).remove(0)
     {
-        if let Some(selected) = pins(&inner_plane_layers(board.layers)).remove(0) {
-            if selected.is_empty() {
-                return PlaneLayers {
-                    ground: ground(),
-                    power: Vec::new(),
-                    per_rail: vec![Vec::new()],
-                };
-            }
-            let mut other = ground();
-            other.retain(|name| !selected.contains(name));
+        if selected.is_empty() {
             return PlaneLayers {
-                ground: other,
-                power: selected.clone(),
-                per_rail: vec![selected],
+                ground: ground(),
+                power: Vec::new(),
+                per_rail: vec![Vec::new()],
             };
         }
+        let mut other = ground();
+        other.retain(|name| !selected.contains(name));
+        return PlaneLayers {
+            ground: other,
+            power: selected.clone(),
+            per_rail: vec![selected],
+        };
     }
 
     // Several supplies, or packages that reserve inner layers for escape.
@@ -1052,9 +1051,10 @@ fn plane_layers(board: &Board, rails: &[(u32, &synth_ir::Net)]) -> PlaneLayers {
     let mut dealt = 0usize;
     let per_rail: Vec<Vec<&'static str>> = pinned
         .into_iter()
-        .map(|pin| match pin {
-            Some(layers) => layers,
-            None => {
+        .map(|pin| {
+            if let Some(layers) = pin {
+                layers
+            } else {
                 dealt += 1;
                 plane_rail_layers(pool, unpinned, dealt - 1)
             }
