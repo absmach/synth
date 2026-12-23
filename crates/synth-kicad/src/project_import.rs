@@ -1902,9 +1902,10 @@ fn planes(
     }
     for ((layer, net), polygons) in covered {
         let size = if net_voltage(&net) == Some(0.0) {
-            grounded
-                .get(&layer)
-                .map_or_else(|| polygon_union_area(&polygons), |ground| polygon_union_area(ground))
+            grounded.get(&layer).map_or_else(
+                || polygon_union_area(&polygons),
+                |ground| polygon_union_area(ground),
+            )
         } else {
             polygon_union_area(&polygons)
         };

@@ -922,8 +922,10 @@ fn plane_layers(board: &Board, rails: &[(u32, &synth_ir::Net)]) -> PlaneLayers {
             per_rail: vec![Vec::new(); rails.len()],
         };
     }
-    // The inner layers each rail's class names in `layers`, among `among`.
-    let pins = |among: &[&'static str]| -> Vec<Vec<&'static str>> {
+    // `Some(layers)` pins a rail to those inner layers. An explicitly named
+    // plane with no usable inner layer is `Some(empty)`: it must not silently
+    // fall back to a different layer. `None` keeps the legacy allocation.
+    let pins = |among: &[&'static str]| -> Vec<Option<Vec<&'static str>>> {
         rails
             .iter()
             .map(|(_, net)| {
@@ -931,21 +933,27 @@ fn plane_layers(board: &Board, rails: &[(u32, &synth_ir::Net)]) -> PlaneLayers {
                     .netclasses
                     .iter()
                     .find(|class| net.netclass.as_ref() == Some(&class.name))
-                    .map_or_else(Vec::new, |class| {
-                        among
+                    .and_then(|class| {
+                        let explicit_plane = !class.plane_layers.is_empty();
+                        let named = if explicit_plane {
+                            &class.plane_layers
+                        } else {
+                            &class.layers
+                        };
+                        let selected: Vec<_> = among
                             .iter()
                             .copied()
                             .filter(|layer| {
                                 // `plane` says where the copper goes; `layers`
                                 // alone, where the net may be at all.
-                                let named = if class.plane_layers.is_empty() {
-                                    &class.layers
-                                } else {
-                                    &class.plane_layers
-                                };
                                 named.iter().any(|name| name == layer)
                             })
-                            .collect()
+                            .collect();
+                        if !selected.is_empty() || explicit_plane {
+                            Some(selected)
+                        } else {
+                            None
+                        }
                     })
             })
             .collect()
@@ -961,8 +969,14 @@ fn plane_layers(board: &Board, rails: &[(u32, &synth_ir::Net)]) -> PlaneLayers {
             .iter()
             .all(|c| c.escape.as_ref().is_none_or(|e| e.off))
     {
-        let selected = pins(&inner_plane_layers(board.layers)).remove(0);
-        if !selected.is_empty() {
+        if let Some(selected) = pins(&inner_plane_layers(board.layers)).remove(0) {
+            if selected.is_empty() {
+                return PlaneLayers {
+                    ground: ground(),
+                    power: Vec::new(),
+                    per_rail: vec![Vec::new()],
+                };
+            }
             let mut other = ground();
             other.retain(|name| !selected.contains(name));
             return PlaneLayers {
@@ -1013,7 +1027,11 @@ fn plane_layers(board: &Board, rails: &[(u32, &synth_ir::Net)]) -> PlaneLayers {
     let taken: Vec<&'static str> = free
         .iter()
         .copied()
-        .filter(|layer| pinned.iter().any(|pin| pin.contains(layer)))
+        .filter(|layer| {
+            pinned
+                .iter()
+                .any(|pin| pin.as_ref().is_some_and(|layers| layers.contains(layer)))
+        })
         .collect();
     let remaining: Vec<&'static str> = free
         .iter()
@@ -1025,16 +1043,15 @@ fn plane_layers(board: &Board, rails: &[(u32, &synth_ir::Net)]) -> PlaneLayers {
     } else {
         &remaining
     };
-    let unpinned = pinned.iter().filter(|pin| pin.is_empty()).count();
+    let unpinned = pinned.iter().filter(|pin| pin.is_none()).count();
     let mut dealt = 0usize;
     let per_rail: Vec<Vec<&'static str>> = pinned
         .into_iter()
-        .map(|pin| {
-            if pin.is_empty() {
+        .map(|pin| match pin {
+            Some(layers) => layers,
+            None => {
                 dealt += 1;
                 plane_rail_layers(pool, unpinned, dealt - 1)
-            } else {
-                pin
             }
         })
         .collect();
