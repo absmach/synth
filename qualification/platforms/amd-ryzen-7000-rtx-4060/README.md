@@ -18,14 +18,16 @@ The supplied data supports architecture selection only:
 - AMD's public AM5 platform overview gives chipset lane and I/O capabilities.
   The Commons pin-map file is only an unverified research lead; it is not
   treated as an authoritative socket land pattern.
-- LOTES's public product catalogue lists its AZIFS055 Socket AM5 (LGA1718)
-  family. The exact suffix/orderable variant and a manufacturer-approved PCB
-  land-pattern drawing were not available from that catalogue, so the profile
-  remains an unbuildable capability marker.
+- LOTES's public product page identifies the actual board-mounted socket as
+  **AZIFS055** (distinct from the CPU), with 1,718 SMT contacts, 0.94 x
+  0.81 mm pitch, 1.4 A contact rating, 650 VAC maximum, and a 245 C reflow
+  limit. It does not publish the recommended PCB land pattern or complete
+  contact coordinate map, so the profile remains unbuildable. No LCSC/JLCPCB
+  catalog listing for AZIFS055 was found in web search; procurement should be
+  through the socket supplier/distributor, not the CPU storefront.
 - DEREN's public LGA1718 family sheet documents 1,718 contacts, 0.94 x
   0.81 mm pitch, a derated 1.4 A/contact rating, and up to 32 GT/s. It gives a
-  part-number format but not the concrete suffix for an orderable variant or
-  a full contact-to-land drawing. These ratings cannot replace the missing
+  part-number format but not a full contact-to-land drawing. These ratings cannot replace the missing
   package map or AMD board-level power and signal-integrity guidance.
 
 ## Hard gates still required before board generation can be called qualified
