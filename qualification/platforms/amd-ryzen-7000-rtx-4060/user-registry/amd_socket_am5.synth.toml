@@ -2,15 +2,16 @@ id = "amd_socket_am5"
 kind = "connector"
 version = 0
 lifecycle = "active"
-description = "AM5 processor-socket capability marker. LOTES lists the AZIFS055 Socket AM5 (LGA1718) family and DEREN publishes a family sheet with contact and electrical ratings, but no exact orderable variant, complete contact-to-land map, or manufacturer-approved PCB land pattern is identified here. Not a buildable socket part."
+description = "LOTES AZIFS055 Socket AM5 (LGA1718), the physical board-mounted CPU socket, distinct from the Ryzen processor. LOTES publishes MPN and package/electrical characteristics, but no complete contact-to-land map or manufacturer-approved PCB land pattern is available in this profile. Not yet a buildable socket part."
+mpn = "AZIFS055"
 
 [provenance]
 source = "authored"
 generator = "Synth public-source platform intake"
-manufacturer = "AMD platform; LOTES/DEREN families identified, exact supplier variant unresolved"
+manufacturer = "LOTES"
 package = "AM5"
-datasheet_url = "https://www.amd.com/en/products/processors/chipsets/am5.html"
-datasheet_revision = "AMD AM5 platform page, accessed 2026-12-24"
+datasheet_url = "https://www.lotes.cc/en/product.php?act=view&id=1169"
+datasheet_revision = "LOTES AZIFS055 Product Introduction, accessed 2026-12-24"
 license = "NOASSERTION"
 
 [provenance.platform]
@@ -19,15 +20,15 @@ families = ["amd_am5"]
 package = "AM5"
 
 [[provenance.references]]
-purpose = "public AM5 platform identity and chipset-level capabilities; not a socket package drawing"
+purpose = "AMD AM5 platform identity and chipset-level capabilities; not a socket package drawing"
 url = "https://www.amd.com/en/products/processors/chipsets/am5.html"
 revision = "accessed 2026-12-24"
 license = "NOASSERTION"
 
 [[provenance.references]]
-purpose = "manufacturer catalogue listing of the AZIFS055 Socket AM5 (LGA1718) family; variant drawing and footprint not available from this listing"
-url = "https://www.lotes.cc/en/product.php"
-revision = "accessed 2026-12-24"
+purpose = "exact LOTES socket MPN and published SMT, contact count, pitch, rating and reflow characteristics; no recommended land pattern or complete contact coordinate map"
+url = "https://www.lotes.cc/en/product.php?act=view&id=1169"
+revision = "AZIFS055 Product Introduction, accessed 2026-12-24"
 license = "NOASSERTION"
 
 [[provenance.references]]
