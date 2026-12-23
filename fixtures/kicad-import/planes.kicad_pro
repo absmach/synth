@@ -1,0 +1,26 @@
+{
+  "net_settings": {
+    "classes": [
+      {
+        "name": "Default",
+        "track_width": 0.2,
+        "clearance": 0.2
+      },
+      {
+        "name": "Power",
+        "track_width": 0.5,
+        "clearance": 0.25
+      }
+    ],
+    "netclass_patterns": [
+      {
+        "netclass": "Power",
+        "pattern": "+*"
+      },
+      {
+        "netclass": "Power",
+        "pattern": "VBAT*"
+      }
+    ]
+  }
+}

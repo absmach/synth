@@ -711,7 +711,7 @@ fn nearest_sample(pad: &Pad, stroke: &(Point, Point)) -> (f64, Point) {
 }
 
 /// The smallest distance between two segments; zero if they cross.
-fn segment_distance_nm(a: (Point, Point), b: (Point, Point)) -> f64 {
+pub fn segment_distance_nm(a: (Point, Point), b: (Point, Point)) -> f64 {
     let side = |p: Point, q: Point, r: Point| {
         (q.x_nm.saturating_sub(p.x_nm) as f64) * (r.y_nm.saturating_sub(p.y_nm) as f64)
             - (q.y_nm.saturating_sub(p.y_nm) as f64) * (r.x_nm.saturating_sub(p.x_nm) as f64)

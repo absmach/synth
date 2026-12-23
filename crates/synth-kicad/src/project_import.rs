@@ -275,7 +275,11 @@ pub fn import_kicad_project(
     let outline = board_outline(&board, &mut report);
     let stackup = import_stackup(&board, &mut report);
     let mut net_classes = settings::read(request.board, &mut report);
+    net_classes.assign_patterns(&matched.nets.keys().map(String::as_str), &mut report);
     rules::read(request.board).apply(&mut net_classes, &mut report);
+    for (net, layers) in supply_planes(&board, &matched, outline.as_ref()) {
+        net_classes.add_plane(&net, layers);
+    }
     report.netclasses = net_classes
         .classes
         .iter()
@@ -1525,6 +1529,17 @@ fn render_source(
         if let Some(drill) = class.via_drill_mm {
             let _ = writeln!(out, "    via_drill {}mm", trim_mm(drill));
         }
+        if !class.plane_layers.is_empty() {
+            let _ = writeln!(out, "    plane");
+            // The faces stay open to the short tracks that reach the plane.
+            let layers = std::iter::once("F.Cu")
+                .chain(class.plane_layers.iter().map(String::as_str))
+                .chain(std::iter::once("B.Cu"))
+                .map(|layer| format!("\"{layer}\""))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let _ = writeln!(out, "    layers {layers}");
+        }
         let _ = writeln!(out, "  }}");
     }
 
@@ -1711,6 +1726,173 @@ struct BoardOutline {
     /// whose lower-left corner is the origin: the only shape an `outline`
     /// statement can express exactly.
     rectangle: Option<(f64, f64)>,
+}
+
+/// How much of the board a supply's zones cover on an inner layer that is its
+/// plane. Less is a local fill, which stays with the imported copper.
+const PLANE_SHARE: f64 = 0.5;
+
+type CoveragePoint = (f64, f64);
+type CoveragePolygon = Vec<CoveragePoint>;
+type CoverageMap = BTreeMap<(String, String), Vec<CoveragePolygon>>;
+type PolygonEdges = Vec<Vec<(CoveragePoint, CoveragePoint)>>;
+
+/// Area covered by the union of the supplied simple polygons.
+///
+/// A scanline sweep adds every vertex and every crossing between polygon
+/// edges as an event. Between consecutive events, the union's horizontal
+/// width is linear, so the trapezoid area is exact. This avoids counting
+/// overlapping KiCad zone fills more than once.
+fn polygon_union_area(polygons: &[CoveragePolygon]) -> f64 {
+    let edges: PolygonEdges = polygons
+        .iter()
+        .map(|polygon| {
+            polygon
+                .iter()
+                .copied()
+                .zip(polygon.iter().copied().cycle().skip(1))
+                .take(polygon.len())
+                .collect()
+        })
+        .collect();
+    let mut events: Vec<f64> = polygons
+        .iter()
+        .flat_map(|polygon| polygon.iter().map(|point| point.1))
+        .collect();
+
+    // Polygon edges can exchange their left-to-right order inside a slab;
+    // include those crossings so the union width stays linear there.
+    for (first, first_edges) in edges.iter().enumerate() {
+        for second_edges in edges.iter().skip(first + 1) {
+            for &((ax, ay), (bx, by)) in first_edges {
+                for &((cx, cy), (dx, dy)) in second_edges {
+                    let (rx, ry, sx, sy) = (bx - ax, by - ay, dx - cx, dy - cy);
+                    let denominator = rx * sy - ry * sx;
+                    if denominator.abs() <= f64::EPSILON {
+                        continue;
+                    }
+                    let (qx, qy) = (cx - ax, cy - ay);
+                    let t = (qx * sy - qy * sx) / denominator;
+                    let u = (qx * ry - qy * rx) / denominator;
+                    if t > 0.0 && t < 1.0 && u > 0.0 && u < 1.0 {
+                        events.push(ay + t * ry);
+                    }
+                }
+            }
+        }
+    }
+    events.sort_by(f64::total_cmp);
+    events.dedup_by(|a, b| (*a - *b).abs() <= 1.0e-10);
+
+    let union_width = |y: f64| {
+        let mut intervals = Vec::new();
+        for polygon_edges in &edges {
+            let mut crossings: Vec<f64> = polygon_edges
+                .iter()
+                .filter_map(|&((ax, ay), (bx, by))| {
+                    if (ay <= y && y < by) || (by <= y && y < ay) {
+                        Some(ax + (y - ay) * (bx - ax) / (by - ay))
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            crossings.sort_by(f64::total_cmp);
+            intervals.extend(
+                crossings
+                    .windows(2)
+                    .step_by(2)
+                    .map(|pair| (pair[0], pair[1])),
+            );
+        }
+        intervals.sort_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.total_cmp(&b.1)));
+        let mut width = 0.0;
+        let mut current: Option<(f64, f64)> = None;
+        for (start, end) in intervals {
+            match current {
+                Some((left, right)) if start <= right => current = Some((left, right.max(end))),
+                Some((left, right)) => {
+                    width += right - left;
+                    current = Some((start, end));
+                }
+                None => current = Some((start, end)),
+            }
+        }
+        if let Some((left, right)) = current {
+            width += right - left;
+        }
+        width
+    };
+
+    events
+        .windows(2)
+        .filter(|slab| slab[1] > slab[0])
+        .map(|slab| {
+            let height = slab[1] - slab[0];
+            (union_width(slab[0] + height * 0.25) + union_width(slab[0] + height * 0.75)) * height
+                / 2.0
+        })
+        .sum()
+}
+
+/// The supplies that own an inner layer, each with its layers.
+///
+/// The exporter pours ground on every plane layer nothing else claims, so a
+/// supply plane that is not declared comes back as ground, and every pin of
+/// the supply then needs a track. Ground itself needs no declaration.
+fn supply_planes(
+    board: &PcbBoard,
+    matched: &MatchedBoard<'_>,
+    outline: Option<&BoardOutline>,
+) -> BTreeMap<String, Vec<String>> {
+    let area = |points: &[(f64, f64)]| {
+        let next = points.iter().cycle().skip(1);
+        let twice: f64 = points
+            .iter()
+            .zip(next)
+            .map(|(a, b)| a.0 * b.1 - b.0 * a.1)
+            .sum();
+        twice.abs() / 2.0
+    };
+    let whole = outline.map_or(0.0, |outline| area(&outline.polygon));
+    let mut covered = CoverageMap::new();
+    for zone in board.zones.iter().filter(|zone| !zone.rule_area) {
+        let Some(net) = zone.net_name.as_deref() else {
+            continue;
+        };
+        if net_voltage(net) == Some(0.0) || !matched.nets.contains_key(net) {
+            continue;
+        }
+        for (layer, points) in &zone.outlines {
+            if !layer.starts_with("In") {
+                continue;
+            }
+            let points: CoveragePolygon = points
+                .iter()
+                .map(|p| {
+                    (
+                        synth_geometry::nm_to_mm(p.x_nm),
+                        synth_geometry::nm_to_mm(p.y_nm),
+                    )
+                })
+                .collect();
+            covered
+                .entry((layer.clone(), net.to_string()))
+                .or_default()
+                .push(points);
+        }
+    }
+    let mut planes: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    if whole <= 0.0 {
+        return planes;
+    }
+    for ((layer, net), polygons) in covered {
+        let size = polygon_union_area(&polygons);
+        if size >= PLANE_SHARE * whole {
+            planes.entry(net).or_default().push(layer);
+        }
+    }
+    planes
 }
 
 /// Read the outer Edge.Cuts loop. Cutouts (inner loops) are reported, not
