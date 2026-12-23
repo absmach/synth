@@ -652,3 +652,30 @@ router evidence; it does not establish that KRT cannot route the design.
   The audit also retained its negative disconnected-slot and netlist-mismatch
   checks. This makes the missing motherboard role testable instead of relying
   on the fixture title or free-text prompt.
+
+### AM5 user-registry socket sourcing (2026-12-24)
+
+- Added `qualification/platforms/amd-ryzen-7000-rtx-4060` as an explicit
+  source-backed Tier-2 intake package. It distinguishes the Ryzen 7 7700X CPU,
+  the physical AM5 socket, and the selected RTX 4060 card.
+- The CPU profile is sourced from AMD's exact 7700X product page. The socket
+  profile now names the board-mounted LOTES **AZIFS055** (MPN confirmed on
+  LOTES's product page), rather than leaving the socket supplier unresolved.
+  LOTES lists 1,718 SMT contacts, 0.94 x 0.81 mm pitch, 1.4 A current rating,
+  650 VAC maximum and a 245 C reflow process limit.
+- JLCPCB/LCSC web search returned no AZIFS055 catalog listing. This is not
+  treated as a proof of unavailability; the source package points to the socket
+  manufacturer for procurement. The sourced product page still lacks a
+  recommended PCB land pattern and complete contact coordinates. Therefore the
+  profile remains `unverified` and `synth registry qualify --part amd_socket_am5`
+  correctly fails for missing footprint and reviewer evidence. Capability
+  search returns the exact LOTES MPN with `status: partial`; it does not claim a
+  buildable socket or motherboard.
+- Focused registry CLI capability and qualification checks completed. The
+  router helper tests completed with 123 passed and 1 skipped under a 2 GiB
+  process address-space cap; one toy-board KiCad DRC subprocess could not start
+  under that cap, then passed when rerun alone without the cap. No full suite or
+  motherboard route was run in this check.
+- Memory inspection showed 4.5 GiB available and only the Codex process and its
+  short-lived shell/tools in this session's process namespace. There were no
+  idle background jobs here to kill. `/tmp` remains at approximately 1 GiB free.
