@@ -21,6 +21,7 @@ const SOURCE: &str = r#"board "fixed" {
 /// Notes each run and leaves the board unfinished.
 const TAU: &str = r#"#!/bin/sh
 if [ "$1" = --version ]; then echo "tau 0.1-stub"; exit 0; fi
+if [ "$1" = --help ]; then echo "--progress --stop-file"; exit 0; fi
 echo run >> "$0.runs"
 cp "$2" "$4"
 echo '{"status":"incomplete","opens":1,"new_errors":{},"stuck":[]}'
