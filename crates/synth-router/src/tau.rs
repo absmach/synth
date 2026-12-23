@@ -481,9 +481,10 @@ fn search(
     Ok((run, pitch, rounds))
 }
 
-/// The longest main search `tau autoroute` gets. Its repairs and KiCad's
-/// checks come on top, within the shared budget.
-const SEARCH_SECS: u64 = 300;
+/// The longest main search `tau autoroute` gets, whatever the budget. Its
+/// repairs and KiCad's checks come on top, within the budget. Tau ends by
+/// itself once nothing is shared, and [`Follow`] ends a search that is stuck.
+const SEARCH_SECS: u64 = 1200;
 
 /// The measured USB pair, and a board with no through vias, exist only in
 /// `tau route-project`.
