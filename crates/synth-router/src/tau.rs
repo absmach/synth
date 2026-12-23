@@ -556,6 +556,69 @@ fn plan(request: &RouteRequest, nets: &std::collections::BTreeSet<&str>) -> Valu
     plan
 }
 
+/// The board without the vias and stubs the export laid from plane pads to
+/// their planes, and how many of them there were.
+///
+/// They help a router that cannot reach an inner plane. Tau can, keeps copper
+/// it is given where it is, and lets pads near each other share a via, so for
+/// Tau they are only in the way. A via the design fixes stays.
+fn without_plane_copper(text: &str) -> (String, usize) {
+    use crate::island_vias::{block_end, next_block};
+    let quoted = |block: &str, tag: &str| {
+        let rest = &block[block.find(tag)? + tag.len()..];
+        rest.split('"').next().map(ToString::to_string)
+    };
+    // The export writes the board's name as the title, and derives every id
+    // from it.
+    let Some(name) = quoted(text, "(title \"") else {
+        return (text.to_string(), 0);
+    };
+    let count = text.matches("(via").count() + text.matches("(segment").count();
+    let laid = synth_pcb::uuid_v5::plane_copper(&name, count);
+    let (mut out, mut rest, mut gone) = (String::with_capacity(text.len()), text, 0);
+    while let Some(at) = next_block(rest) {
+        let Some(end) = block_end(&rest[at..]).map(|end| at + end) else {
+            break;
+        };
+        if quoted(&rest[at..end], "(uuid \"").is_some_and(|id| laid.contains(&id)) {
+            out.push_str(rest[..at].trim_end_matches([' ', '\t']));
+            rest = rest[end..].trim_start_matches('\n');
+            gone += 1;
+        } else {
+            out.push_str(&rest[..end]);
+            rest = &rest[end..];
+        }
+    }
+    out.push_str(rest);
+    (out, gone)
+}
+
+/// Write the board Tau starts from, with its project and rules beside it,
+/// where Tau reads them. Returns its path and how many plane vias and stubs
+/// were left out.
+fn write_input(
+    request: &RouteRequest,
+    source: &str,
+    work: &Path,
+) -> Result<(PathBuf, usize), RouterFailure> {
+    let baseline = request.baseline_path();
+    let dir = work.join("input");
+    fs::create_dir_all(&dir).map_err(io)?;
+    let (bare, removed) = without_plane_copper(source);
+    let input = dir.join(baseline.file_name().expect("baseline filename"));
+    fs::write(&input, bare).map_err(io)?;
+    for path in [
+        request.baseline_project_path(),
+        request.baseline_rules_path(),
+    ] {
+        if path.is_file() {
+            let beside = path.file_name().expect("a file in the output directory");
+            fs::copy(&path, input.with_file_name(beside)).map_err(io)?;
+        }
+    }
+    Ok((input, removed))
+}
+
 /// Which nets stay open and what is in their way, for whoever decides the
 /// next attempt.
 fn stuck(report: &Value) -> String {
@@ -713,11 +776,13 @@ fn board(
     let decisions = plan(request, &nets);
     let plan_path = work.join("plan.json");
     crate::write_artifact(&plan_path, &decisions).map_err(io)?;
-    let routed = work.join(baseline.file_name().expect("baseline filename"));
+    let name = baseline.file_name().expect("baseline filename");
+    let routed = work.join(name);
+    let (input, removed) = write_input(request, &source, &work)?;
     let search = (request.limits.wall_clock.as_secs() / 3).clamp(1, SEARCH_SECS);
     let args = vec![
         "autoroute".to_string(),
-        baseline.display().to_string(),
+        input.display().to_string(),
         "--output".into(),
         routed.display().to_string(),
         "--plan".into(),
@@ -764,6 +829,7 @@ fn board(
                 ("command".into(), "autoroute".into()),
                 ("pitch_mm".into(), report["pitch_mm"].to_string()),
                 ("search_seconds".into(), search.to_string()),
+                ("plane_copper_removed".into(), removed.to_string()),
                 ("plan".into(), decisions.to_string()),
             ]),
             input_hash: request.input_hash.clone(),
@@ -1105,6 +1171,51 @@ mod tests {
         assert!(!needs_project(&req));
         req.tau_span_vias.as_mut().unwrap().through = false;
         assert!(needs_project(&req));
+    }
+
+    #[test]
+    fn tau_gets_planes_without_vias_but_keeps_the_ones_the_design_fixes() {
+        const SOURCE: &str = r#"board "planes" {
+  layers 4
+  outline 30mm x 20mm
+  netclass "PWR" { trace_width 0.3mm clearance 0.2mm plane layers "F.Cu", "In2.Cu", "B.Cu" }
+  component R1: resistor "r_generic_0603" value "10k"
+  component R2: resistor "r_generic_0603" value "10k"
+  power "+5V" 5v class "PWR" { R1.p1, R2.p1 }
+  power "GND" 0v { R1.p2, R2.p2 }
+}
+"#;
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let registry = synth_registry::load_dir(&root.join("registry/parts")).unwrap();
+        let parsed = synth_parser::parse(SOURCE, "planes.synth");
+        let board = synth_ir::lower(&parsed.ast.unwrap(), &registry, "planes.synth")
+            .board
+            .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let placement = dir.path().join("fixed.placement.layout.toml");
+        std::fs::write(&placement, "[[vias]]\nx = 3.5\ny = -4.25\nnet = \"+5V\"\n").unwrap();
+        let sidecars = synth_kicad::Sidecars {
+            placement: Some(placement),
+            ..synth_kicad::Sidecars::default()
+        };
+        let exported =
+            synth_kicad::export_with_sidecars(&board, &dir.path().join("out"), &sidecars, false)
+                .unwrap();
+        let text = std::fs::read_to_string(exported.pcb_path).unwrap();
+        let before = crate::pcb_read::PcbBoard::parse(&text).unwrap();
+        let (bare, gone) = without_plane_copper(&text);
+        let after = crate::pcb_read::PcbBoard::parse(&bare).unwrap();
+
+        assert_eq!(after.vias.len(), 1, "only the fixed via stays");
+        assert_eq!(
+            (after.vias[0].at.x_nm, after.vias[0].at.y_nm),
+            (3_500_000, -4_250_000)
+        );
+        assert!(after.segments.is_empty());
+        assert!(before.vias.len() > 2 && !before.segments.is_empty());
+        assert_eq!(gone, before.vias.len() - 1 + before.segments.len());
+        assert_eq!(after.zones.len(), before.zones.len(), "the planes stay");
+        assert_eq!(after.footprints.len(), before.footprints.len());
     }
 
     #[test]

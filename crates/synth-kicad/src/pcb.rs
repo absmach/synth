@@ -324,7 +324,7 @@ pub fn build_pcb_with(
             *pcb_net,
             project,
             // Past every stitch via the exporter itself places, so the uuids stay distinct.
-            FIXED_VIA_UUID_BASE + idx,
+            crate::uuid_v5::FIXED_VIA_BASE + idx,
             stitch_via_size(
                 board,
                 board
@@ -2231,7 +2231,7 @@ fn build_plane_via(
     project: &Uuid,
     idx: usize,
 ) -> Sexp {
-    let via_uuid = derive_entity_uuid(project, "plane-via", &idx.to_string());
+    let via_uuid = derive_entity_uuid(project, crate::uuid_v5::PLANE_VIA, &idx.to_string());
     let mut children = Vec::new();
     if let Some(kind) = kind {
         children.push(Sexp::atom(kind));
@@ -2801,9 +2801,6 @@ fn clear_of_mounting_holes(via: Point, inward: i64, holes: &[(Point, i64)]) -> P
     via
 }
 
-/// Uuid index of the first sidecar-fixed via, clear of the stitch vias the exporter derives.
-const FIXED_VIA_UUID_BASE: usize = 1_000_000;
-
 /// The via a generated ground stitch uses: the board's `Default` net class when
 /// it declares one, otherwise the 0.6 / 0.3 mm every class falls back to, so a
 /// board that asks for a 0.2 mm drill gets it on the stitching vias too.
@@ -2841,7 +2838,7 @@ fn build_ground_stitch_via(
     idx: usize,
     (via_size_mm, via_drill_mm): (f64, f64),
 ) -> Sexp {
-    let via_uuid = derive_entity_uuid(project, "ground-stitch-via", &idx.to_string());
+    let via_uuid = derive_entity_uuid(project, crate::uuid_v5::GROUND_VIA, &idx.to_string());
     Sexp::list(
         "via",
         vec![
@@ -3309,7 +3306,7 @@ fn build_segment(
 ) -> Sexp {
     let pcb_net = net_id_lookup.get(&seg.net).copied().unwrap_or(0);
     let layer_name = seg.layer.name_for_stackup(board_layers as usize);
-    let seg_uuid = derive_entity_uuid(project, "segment", &format!("{idx}"));
+    let seg_uuid = derive_entity_uuid(project, crate::uuid_v5::SEGMENT, &format!("{idx}"));
     Sexp::list(
         "segment",
         vec![

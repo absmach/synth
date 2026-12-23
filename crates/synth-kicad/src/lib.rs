@@ -70,7 +70,7 @@ pub mod schematic;
 pub mod sexp;
 mod silk_labels;
 mod symbol_lib;
-pub mod uuid_v5;
+pub use synth_pcb::uuid_v5;
 
 pub use erc_validate::{
     ERC_STAGE, KicadErcItem, KicadErcViolation, NativeErcOutcome, run_kicad_erc,
