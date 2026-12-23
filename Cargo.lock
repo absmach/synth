@@ -2534,6 +2534,7 @@ dependencies = [
  "synth-diagnostics",
  "synth-geometry",
  "synth-ir",
+ "uuid",
 ]
 
 [[package]]
@@ -2592,6 +2593,7 @@ dependencies = [
  "synth-pcb",
  "synth-place",
  "synth-registry",
+ "tempfile",
  "thiserror 2.0.21",
  "tracing",
 ]

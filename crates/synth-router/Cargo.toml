@@ -29,6 +29,7 @@ nix = { version = "0.32", features = ["signal"] }
 signal-hook = "0.4"
 
 [dev-dependencies]
+tempfile = "3"
 synth-kicad = { workspace = true }
 synth-parser = { workspace = true }
 synth-registry = { workspace = true }

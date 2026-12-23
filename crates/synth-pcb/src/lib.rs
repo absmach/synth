@@ -18,6 +18,8 @@
 
 #![forbid(unsafe_code)]
 
+pub mod uuid_v5;
+
 use serde::{Deserialize, Serialize};
 use synth_diagnostics::{Diagnostic, DiagnosticBuilder, Location, Severity, Span};
 use synth_geometry::{Layer, Point};
