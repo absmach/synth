@@ -6,6 +6,7 @@
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use crate::capability::{probe_version, which};
@@ -713,12 +714,114 @@ fn check_board(run: &crate::process::Invocation) -> Result<Value, RouterFailure>
     }
 }
 
+/// Rounds without a new low in the room nets still share, after which a search
+/// has stopped getting anywhere. Tau alone goes on for 20.
+const STUCK_ROUNDS: u64 = 10;
+
+/// What part of the first round's conflicts has to be left for a search to be
+/// called stuck, as one in so many. Fewer may still settle, and those rounds
+/// cost little: on real boards the last dozen has gone after such a wait.
+const STUCK_SHARE: u64 = 100;
+
+/// Follows a run by what Tau says after each round, and ends one that has
+/// stopped getting anywhere. Fixed rules only: nobody has to read along.
+#[derive(Default)]
+struct Follow {
+    /// The least room shared so far, and the round it was reached in.
+    low: Option<(u64, u64)>,
+    /// The room shared after the first round.
+    first: u64,
+    /// How many rounds of search were reported.
+    rounds: u64,
+    /// Why the search was ended.
+    ended: Option<String>,
+}
+
+impl Follow {
+    /// Take in one line of Tau's stderr. True once the search should end.
+    fn hear(&mut self, line: &str) -> bool {
+        let Some(now) = line
+            .strip_prefix("progress ")
+            .and_then(|text| serde_json::from_str::<Value>(text).ok())
+        else {
+            return false;
+        };
+        let (round, shared) = (now["round"].as_u64(), now["shared"].as_u64());
+        let search = now["stage"] == "search";
+        self.rounds += u64::from(search);
+        let (true, None, Some(round), Some(shared)) = (search, &self.ended, round, shared) else {
+            return false;
+        };
+        // A new search starts over, on a finer raster for example.
+        if round == 1 {
+            self.first = shared;
+        }
+        if round == 1 || self.low.is_none_or(|(_, low)| shared < low) {
+            self.low = Some((round, shared));
+        }
+        let Some((best, low)) = self.low else {
+            return false;
+        };
+        if low.saturating_mul(STUCK_SHARE) > self.first && round >= best + STUCK_ROUNDS {
+            self.ended = Some(format!(
+                "nets still shared {low} cells after round {round}, no fewer than after round {best}"
+            ));
+            return true;
+        }
+        false
+    }
+}
+
+/// Whether this Tau reports its progress and can be told to end a search.
+fn reports_progress(bin: &Path) -> bool {
+    crate::process::run(
+        bin,
+        &["--help".to_string()],
+        std::time::Duration::from_secs(10),
+        1 << 16,
+    )
+    .is_ok_and(|run| run.combined_output().contains("--progress"))
+}
+
+/// Run Tau, following it when it can be followed.
+fn follow(
+    request: &RouteRequest,
+    bin: &Path,
+    mut args: Vec<String>,
+    work: &Path,
+) -> Result<(crate::process::Invocation, Follow), RouterFailure> {
+    let mut follow = Follow::default();
+    if !reports_progress(bin) {
+        return Ok((spawn(request, bin, &args, &mut |_| {})?, follow));
+    }
+    let stop = work.join("stop");
+    args.extend([
+        "--progress".into(),
+        "--stop-file".into(),
+        stop.display().to_string(),
+    ]);
+    // Written as it comes in, so that a run can be looked at while it goes on.
+    let mut log = fs::File::create(work.join("progress.jsonl")).map_err(io)?;
+    let run = spawn(request, bin, &args, &mut |line| {
+        if let Some(now) = line.strip_prefix("progress ") {
+            let _ = writeln!(log, "{now}");
+        }
+        if follow.hear(line) {
+            // Tau looks for the file after each round. Should it not appear,
+            // the search ends by its own limit as it always did.
+            let _ = fs::write(&stop, "");
+        }
+    })?;
+    Ok((run, follow))
+}
+
 fn spawn(
     request: &RouteRequest,
     bin: &Path,
     args: &[String],
+    heard: &mut dyn FnMut(&str),
 ) -> Result<crate::process::Invocation, RouterFailure> {
-    crate::process::run_in_process_group(
+    crate::process::run_heard(
         bin,
         args,
         request.limits.wall_clock,
@@ -726,6 +829,7 @@ fn spawn(
             .limits
             .max_output_bytes
             .min(usize::try_from(request.limits.max_report_bytes).unwrap_or(usize::MAX)),
+        heard,
     )
     .map_err(|e| {
         RouterFailure::for_stage(
@@ -791,14 +895,19 @@ fn board(
         search.to_string(),
     ];
     let start = std::time::Instant::now();
-    let run = spawn(request, &bin, &args)?;
+    let (run, follow) = follow(request, &bin, args, &work)?;
     let duration_ms = start.elapsed().as_millis() as u64;
     fs::write(request.session_log_path(), run.combined_output()).map_err(io)?;
     // Keep what Tau said about an unfinished board: it names the nets in the way.
     if let Ok(report) = serde_json::from_str::<Value>(run.stdout.trim()) {
         crate::write_artifact(&request.router_report_path(), &report).map_err(io)?;
     }
-    let report = check_board(&run)?;
+    let report = check_board(&run).map_err(|mut failure| {
+        if let Some(why) = &follow.ended {
+            failure.detail = format!("{} (search ended early: {why})", failure.detail);
+        }
+        failure
+    })?;
     if !routed.is_file() {
         return Err(RouterFailure::for_stage(
             ENGINE,
@@ -829,6 +938,11 @@ fn board(
                 ("command".into(), "autoroute".into()),
                 ("pitch_mm".into(), report["pitch_mm"].to_string()),
                 ("search_seconds".into(), search.to_string()),
+                ("search_rounds".into(), follow.rounds.to_string()),
+                (
+                    "search_ended".into(),
+                    follow.ended.unwrap_or_else(|| "by Tau".into()),
+                ),
                 ("plane_copper_removed".into(), removed.to_string()),
                 ("plan".into(), decisions.to_string()),
             ]),
@@ -1158,6 +1272,37 @@ mod tests {
             output_truncated: false,
             cwd: PathBuf::new(),
         }
+    }
+
+    fn told(follow: &mut Follow, shared: &[u64]) -> Option<usize> {
+        shared.iter().enumerate().position(|(i, shared)| {
+            let now = json!({"stage": "search", "round": i + 1, "shared": shared, "open": 0});
+            follow.hear(&format!("progress {now}"))
+        })
+    }
+
+    #[test]
+    fn a_search_that_gets_nowhere_is_ended_and_one_that_gains_is_not() {
+        let gains: Vec<u64> = (0..40).map(|i| 4000 - i * 50).collect();
+        assert_eq!(told(&mut Follow::default(), &gains), None);
+        // A new low every few rounds is slow, but it is a gain.
+        let slow: Vec<u64> = (0..40).map(|i| 4000 - i / 6 * 50 + i % 6).collect();
+        assert_eq!(told(&mut Follow::default(), &slow), None);
+        // The low of round 5 stands: ten rounds later it is over, once.
+        let mut stuck = vec![9000, 7000, 6000, 5500, 5000];
+        stuck.extend([5200; 20]);
+        let mut follow = Follow::default();
+        assert_eq!(told(&mut follow, &stuck), Some(14));
+        assert!(follow.ended.as_ref().unwrap().contains("5000 cells"));
+        assert!(!follow.hear(r#"progress {"stage":"search","round":26,"shared":5200}"#));
+        assert_eq!(follow.rounds, 16);
+        // The last few may still settle, and nothing shared is a finished
+        // search. Other lines say nothing.
+        let mut few = vec![9000, 800, 80];
+        few.extend([85; 30]);
+        assert_eq!(told(&mut Follow::default(), &few), None);
+        assert_eq!(told(&mut Follow::default(), &[0; 30]), None);
+        assert!(!Follow::default().hear("round 3: 12 nets moved"));
     }
 
     #[test]
