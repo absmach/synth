@@ -507,9 +507,11 @@ fn match_parts<'a>(
                 copied_footprints.insert(footprint.lib_id.clone(), copied.clone());
                 copied
             };
+            let kind = infer_kind(&refdes, &footprint_id, pins.len());
             let (id, written) = generated_id(
                 footprint,
                 &footprint_id,
+                &kind,
                 &pins,
                 registry,
                 &generated,
@@ -527,10 +529,11 @@ fn match_parts<'a>(
             generated.push(Generated {
                 id: id.clone(),
                 footprint: footprint_id.clone(),
+                kind: kind.clone(),
                 pins,
             });
             report.parts_generated += 1;
-            (None, id, infer_kind(&footprint_id), "generated".to_string())
+            (None, id, kind, "generated".to_string())
         };
         if part.is_some() {
             report.parts_matched += 1;
@@ -612,6 +615,7 @@ fn match_parts<'a>(
 struct Generated {
     id: String,
     footprint: String,
+    kind: String,
     pins: Vec<GeneratedPin>,
 }
 
@@ -661,22 +665,24 @@ fn footprint_pins(footprint: &Footprint, report: &mut ImportReport) -> Vec<Gener
 }
 
 /// The id and file for a generated part, or `None` when this import already
-/// wrote one with the same footprint and pins.
+/// wrote one with the same footprint, kind and pins. One footprint can serve
+/// two kinds (an 0805 land takes a resistor or a capacitor); each kind gets
+/// its own part.
 ///
 /// `lib_id` is the footprint the part names: the board's own id when KiCad
 /// carries it, the copy's id when the board does.
 fn generated_id(
     footprint: &Footprint,
     lib_id: &str,
+    kind: &str,
     pins: &[GeneratedPin],
     registry: &synth_registry::Registry,
     planned: &[Generated],
     dir: &Path,
 ) -> Result<(String, Option<(PathBuf, bool)>), ProjectImportError> {
-    if let Some(existing) = planned
-        .iter()
-        .find(|entry| entry.footprint.eq_ignore_ascii_case(lib_id) && entry.pins == pins)
-    {
+    if let Some(existing) = planned.iter().find(|entry| {
+        entry.footprint.eq_ignore_ascii_case(lib_id) && entry.kind == kind && entry.pins == pins
+    }) {
         return Ok((existing.id.clone(), None));
     }
     let base = format!("imported_{}", sanitize_id(&footprint.lib_id));
@@ -684,7 +690,7 @@ fn generated_id(
     let mut suffix = 2_u32;
     loop {
         let path = dir.join(format!("{candidate}.synth.toml"));
-        let toml = generated_part_toml(&candidate, &infer_kind(lib_id), lib_id, pins);
+        let toml = generated_part_toml(&candidate, kind, lib_id, pins);
         // A file this import would write byte-for-byte is the same part, so a
         // second import of the same board reuses it instead of adding `_2`,
         // `_3`, … to the registry. The registry already holding this id is
@@ -1025,10 +1031,43 @@ fn sanitize_id(text: &str) -> String {
     out.trim_matches('_').to_string()
 }
 
+/// What a part is, from its reference designator where that is telling, else
+/// from its footprint's library and name.
+///
+/// The designator comes first because a land pattern does not say what is
+/// soldered to it: capacitors sit on `R_1206` lands, and a board's own
+/// library (`footprints:R_1206`) says nothing either. The pin count guards
+/// against a designator that is used loosely, such as `R1` for a resistor
+/// array.
+fn infer_kind(refdes: &str, footprint: &str, pins: usize) -> String {
+    let letters: String = refdes
+        .trim()
+        .chars()
+        .take_while(char::is_ascii_alphabetic)
+        .collect::<String>()
+        .to_ascii_uppercase();
+    let by_name = kind_from_footprint(footprint);
+    let by_refdes = match (letters.as_str(), pins) {
+        ("R", 2) => Some("resistor"),
+        ("C", 2) => Some("capacitor"),
+        ("L", 2) => Some("inductor"),
+        // An LED is a `D` too; only its footprint tells.
+        ("D", 2) if by_name != "led" => Some("diode"),
+        ("LED", 2) => Some("led"),
+        ("Q", 3..) => Some("transistor"),
+        ("X" | "Y", 2..=4) => Some("crystal"),
+        ("F", 2) => Some("fuse"),
+        ("J" | "P" | "CON", _) => Some("connector"),
+        ("SW", 2..) => Some("switch"),
+        _ => None,
+    };
+    by_refdes.unwrap_or(by_name).to_string()
+}
+
 /// Conservative kind from the footprint's library and name.
-fn infer_kind(footprint: &str) -> String {
+fn kind_from_footprint(footprint: &str) -> &'static str {
     let lower = footprint.to_ascii_lowercase();
-    let kind = if lower.contains("mountinghole") || lower.contains("mounting_hole") {
+    if lower.contains("mountinghole") || lower.contains("mounting_hole") {
         "mounting_hole"
     } else if lower.contains("pinheader") || lower.contains("connector") || lower.contains("usb") {
         "connector"
@@ -1052,8 +1091,7 @@ fn infer_kind(footprint: &str) -> String {
         "relay"
     } else {
         "ic"
-    };
-    kind.to_string()
+    }
 }
 
 /// A generated part in the Tier-2 registry shape: pins named by pad number,
@@ -2348,4 +2386,51 @@ fn is_identifier(name: &str) -> bool {
 
 fn escape(text: &str) -> String {
     text.replace('\\', "\\\\").replace('"', "\\\"")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::infer_kind;
+
+    #[test]
+    fn a_designator_outranks_a_footprint_that_does_not_tell() {
+        // A capacitor on a resistor's land, and lands from a board's own
+        // library, whose name says nothing.
+        assert_eq!(
+            infer_kind("C1", "Resistor_SMD:R_1206_3216Metric", 2),
+            "capacitor"
+        );
+        assert_eq!(infer_kind("R13", "footprints:R_1206", 2), "resistor");
+        assert_eq!(infer_kind("L1", "footprints:R_1812", 2), "inductor");
+        assert_eq!(infer_kind("Q1", "footprints:SOT23EBC", 3), "transistor");
+        assert_eq!(infer_kind("D1", "footprints:DO-34", 2), "diode");
+    }
+
+    #[test]
+    fn an_led_keeps_its_kind_under_a_diode_designator() {
+        assert_eq!(infer_kind("D6", "footprints:LED_D3.0mm", 2), "led");
+    }
+
+    #[test]
+    fn a_connector_with_mounting_holes_is_a_connector() {
+        assert_eq!(
+            infer_kind(
+                "J4",
+                "footprints:DSUB-9_Female_Housed_MountingHolesOffset15.98mm",
+                9
+            ),
+            "connector"
+        );
+        assert_eq!(
+            infer_kind("H1", "MountingHole:MountingHole_3.2mm_M3", 1),
+            "mounting_hole"
+        );
+    }
+
+    #[test]
+    fn a_loosely_used_designator_falls_back_to_the_footprint() {
+        assert_eq!(infer_kind("R1", "footprints:SIP9", 9), "ic");
+        assert_eq!(infer_kind("U8", "footprints:PLCC84", 84), "ic");
+        assert_eq!(infer_kind("", "Capacitor_SMD:C_0402", 2), "capacitor");
+    }
 }
