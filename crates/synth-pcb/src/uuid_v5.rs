@@ -41,6 +41,32 @@ pub fn derive_entity_uuid(project: &Uuid, kind: &str, name: &str) -> Uuid {
     Uuid::new_v5(project, buf.as_bytes())
 }
 
+/// Entity kind of a via the export puts beside a pad of a declared plane.
+pub const PLANE_VIA: &str = "plane-via";
+/// Entity kind of a via the export ties the ground pours with, and of a via the
+/// design fixes: those are numbered from [`FIXED_VIA_BASE`].
+pub const GROUND_VIA: &str = "ground-stitch-via";
+/// Entity kind of a track, the stub from a plane pad to its via included.
+pub const SEGMENT: &str = "segment";
+/// Number of the first via the design fixes, clear of every via the export
+/// places by itself.
+pub const FIXED_VIA_BASE: usize = 1_000_000;
+
+/// The UUIDs of the first `count` tracks and vias of each kind that the export
+/// lays by itself so that a pad reaches its plane. A via the design fixes is
+/// not one of them.
+#[must_use]
+pub fn plane_copper(board_name: &str, count: usize) -> std::collections::HashSet<String> {
+    let project = project_namespace(board_name);
+    [PLANE_VIA, GROUND_VIA, SEGMENT]
+        .iter()
+        .flat_map(|kind| {
+            (0..count.min(FIXED_VIA_BASE))
+                .map(move |i| derive_entity_uuid(&project, kind, &i.to_string()).to_string())
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

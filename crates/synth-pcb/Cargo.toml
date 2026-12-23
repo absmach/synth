@@ -19,3 +19,4 @@ serde = { workspace = true }
 synth-diagnostics = { workspace = true }
 synth-geometry = { workspace = true }
 synth-ir = { workspace = true }
+uuid = { workspace = true }

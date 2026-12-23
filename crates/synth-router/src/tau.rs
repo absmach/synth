@@ -6,6 +6,7 @@
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::fs;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use crate::capability::{probe_version, which};
@@ -416,14 +417,14 @@ fn search(
     output: &Path,
     repour: bool,
     start: std::time::Instant,
-) -> Result<(crate::process::Invocation, i64, u32), RouterFailure> {
+) -> Result<(crate::process::Invocation, Follow, i64, u32), RouterFailure> {
     use std::fmt::Write as _;
     let baseline = request.baseline_path();
     let mut rounds = REPAIR_ROUNDS.min(request.limits.max_passes);
     let mut pitch = PITCH_NM;
     let rounds_left = request.limits.max_passes - rounds;
     let mut history = String::new();
-    let run = loop {
+    let (run, followed) = loop {
         let args = arguments(&baseline, config, output, repour, rounds, pitch);
         let budget = request.limits.wall_clock.saturating_sub(start.elapsed());
         if budget.is_zero() {
@@ -434,27 +435,7 @@ fn search(
                 "Tau exhausted the shared routing budget",
             ));
         }
-        let run = crate::process::run_in_process_group(
-            bin,
-            &args,
-            budget,
-            request
-                .limits
-                .max_output_bytes
-                .min(usize::try_from(request.limits.max_report_bytes).unwrap_or(usize::MAX)),
-        )
-        .map_err(|e| {
-            RouterFailure::for_stage(
-                ENGINE,
-                RouterStage::Route,
-                if e.not_found {
-                    Reason::NotInstalled
-                } else {
-                    Reason::SpawnFailed
-                },
-                e.detail,
-            )
-        })?;
+        let (run, followed) = follow(request, bin, args, &request.work_dir(), budget)?;
         let _ = writeln!(
             history,
             "pitch_nm={pitch} repair_rounds={rounds}\n{}",
@@ -464,7 +445,7 @@ fn search(
         // Both searches start from the preserved export with the same
         // process limits. A failed trial must never leave a board to import.
         if pitch != PITCH_NM || rounds_left == 0 || output.try_exists().map_err(io)? {
-            break run;
+            break (run, followed);
         }
         let layers = request
             .routing_rules
@@ -472,17 +453,18 @@ fn search(
             .map_or(2, |rules| rules.layers);
         let hdi = request.profile_name.eq_ignore_ascii_case("jlc-hdi");
         let Some(next) = retry_pitch(layers, hdi, &run) else {
-            break run;
+            break (run, followed);
         };
         pitch = next;
         rounds = rounds_left.min(REPAIR_ROUNDS);
     };
-    Ok((run, pitch, rounds))
+    Ok((run, followed, pitch, rounds))
 }
 
-/// The longest main search `tau autoroute` gets. Its repairs and KiCad's
-/// checks come on top, within the shared budget.
-const SEARCH_SECS: u64 = 300;
+/// The longest main search `tau autoroute` gets, whatever the budget. Its
+/// repairs and KiCad's checks come on top, within the budget. Tau ends by
+/// itself once nothing is shared, and [`Follow`] ends a search that is stuck.
+const SEARCH_SECS: u64 = 1200;
 
 /// The measured USB pair, and a board with no through vias, exist only in
 /// `tau route-project`.
@@ -533,13 +515,90 @@ fn plan(request: &RouteRequest, nets: &std::collections::BTreeSet<&str>) -> Valu
             })
         })
         .collect();
-    json!({
+    let mut plan = json!({
         "first": first,
         "layers": layers,
         "no_via_in_pad": !request.policy.allow_via_in_pad,
         "via_in_pad": under,
         "vias": vias
-    })
+    });
+    // The filled and capped via the process makes in a pad: the size the
+    // board's own rule allows in the pads of an under-pad escape. Left out
+    // when there is none, so a Tau without the field still takes the plan.
+    let policy = &request.policy;
+    let filled: Vec<String> = crate::underpad_components(request).into_iter().collect();
+    if policy.allow_via_in_pad && policy.via_in_pad_land_extra_nm > 0 && !filled.is_empty() {
+        let drill = policy.via_in_pad_drill_nm();
+        plan["pad_vias"] = json!([{
+            "parts": filled,
+            "size": (drill + policy.via_in_pad_land_extra_nm) as f64 / 1e6,
+            "drill": drill as f64 / 1e6,
+        }]);
+    }
+    plan
+}
+
+/// The board without the vias and stubs the export laid from plane pads to
+/// their planes, and how many of them there were.
+///
+/// They help a router that cannot reach an inner plane. Tau can, keeps copper
+/// it is given where it is, and lets pads near each other share a via, so for
+/// Tau they are only in the way. A via the design fixes stays.
+fn without_plane_copper(text: &str) -> (String, usize) {
+    use crate::island_vias::{block_end, next_block};
+    let quoted = |block: &str, tag: &str| {
+        let rest = &block[block.find(tag)? + tag.len()..];
+        rest.split('"').next().map(ToString::to_string)
+    };
+    // The export writes the board's name as the title, and derives every id
+    // from it.
+    let Some(name) = quoted(text, "(title \"") else {
+        return (text.to_string(), 0);
+    };
+    let count = text.matches("(via").count() + text.matches("(segment").count();
+    let laid = synth_pcb::uuid_v5::plane_copper(&name, count);
+    let (mut out, mut rest, mut gone) = (String::with_capacity(text.len()), text, 0);
+    while let Some(at) = next_block(rest) {
+        let Some(end) = block_end(&rest[at..]).map(|end| at + end) else {
+            break;
+        };
+        if quoted(&rest[at..end], "(uuid \"").is_some_and(|id| laid.contains(&id)) {
+            out.push_str(rest[..at].trim_end_matches([' ', '\t']));
+            rest = rest[end..].trim_start_matches('\n');
+            gone += 1;
+        } else {
+            out.push_str(&rest[..end]);
+            rest = &rest[end..];
+        }
+    }
+    out.push_str(rest);
+    (out, gone)
+}
+
+/// Write the board Tau starts from, with its project and rules beside it,
+/// where Tau reads them. Returns its path and how many plane vias and stubs
+/// were left out.
+fn write_input(
+    request: &RouteRequest,
+    source: &str,
+    work: &Path,
+) -> Result<(PathBuf, usize), RouterFailure> {
+    let baseline = request.baseline_path();
+    let dir = work.join("input");
+    fs::create_dir_all(&dir).map_err(io)?;
+    let (bare, removed) = without_plane_copper(source);
+    let input = dir.join(baseline.file_name().expect("baseline filename"));
+    fs::write(&input, bare).map_err(io)?;
+    for path in [
+        request.baseline_project_path(),
+        request.baseline_rules_path(),
+    ] {
+        if path.is_file() {
+            let beside = path.file_name().expect("a file in the output directory");
+            fs::copy(&path, input.with_file_name(beside)).map_err(io)?;
+        }
+    }
+    Ok((input, removed))
 }
 
 /// Which nets stay open and what is in their way, for whoever decides the
@@ -636,19 +695,127 @@ fn check_board(run: &crate::process::Invocation) -> Result<Value, RouterFailure>
     }
 }
 
+/// Rounds without a new low in the room nets still share, after which a search
+/// has stopped getting anywhere. Tau alone goes on for 20.
+const STUCK_ROUNDS: u64 = 10;
+
+/// What part of the first round's conflicts has to be left for a search to be
+/// called stuck, as one in so many. Fewer may still settle, and those rounds
+/// cost little: on real boards the last dozen has gone after such a wait.
+const STUCK_SHARE: u64 = 100;
+
+/// Follows a run by what Tau says after each round, and ends one that has
+/// stopped getting anywhere. Fixed rules only: nobody has to read along.
+#[derive(Default)]
+struct Follow {
+    /// The least room shared so far, and the round it was reached in.
+    low: Option<(u64, u64)>,
+    /// The room shared after the first round.
+    first: u64,
+    /// How many rounds of search were reported.
+    rounds: u64,
+    /// Why the search was ended.
+    ended: Option<String>,
+}
+
+impl Follow {
+    /// Take in one line of Tau's stderr. True once the search should end.
+    fn hear(&mut self, line: &str) -> bool {
+        let Some(now) = line
+            .strip_prefix("progress ")
+            .and_then(|text| serde_json::from_str::<Value>(text).ok())
+        else {
+            return false;
+        };
+        let (round, shared) = (now["round"].as_u64(), now["shared"].as_u64());
+        let search = now["stage"] == "search";
+        self.rounds += u64::from(search);
+        let (true, None, Some(round), Some(shared)) = (search, &self.ended, round, shared) else {
+            return false;
+        };
+        // A new search starts over, on a finer raster for example.
+        if round == 1 {
+            self.first = shared;
+        }
+        if round == 1 || self.low.is_none_or(|(_, low)| shared < low) {
+            self.low = Some((round, shared));
+        }
+        let Some((best, low)) = self.low else {
+            return false;
+        };
+        if low.saturating_mul(STUCK_SHARE) > self.first && round >= best + STUCK_ROUNDS {
+            self.ended = Some(format!(
+                "nets still shared {low} cells after round {round}, no fewer than after round {best}"
+            ));
+            return true;
+        }
+        false
+    }
+}
+
+/// Whether this Tau reports its progress and can be told to end a search.
+fn reports_progress(bin: &Path) -> bool {
+    crate::process::run(
+        bin,
+        &["--help".to_string()],
+        std::time::Duration::from_secs(10),
+        1 << 16,
+    )
+    .is_ok_and(|run| {
+        let help = run.combined_output();
+        help.contains("--progress") && help.contains("--stop-file")
+    })
+}
+
+/// Run Tau, following it when it can be followed.
+fn follow(
+    request: &RouteRequest,
+    bin: &Path,
+    mut args: Vec<String>,
+    work: &Path,
+    timeout: std::time::Duration,
+) -> Result<(crate::process::Invocation, Follow), RouterFailure> {
+    let mut follow = Follow::default();
+    if !reports_progress(bin) {
+        return Ok((spawn(request, bin, &args, timeout, &mut |_| {})?, follow));
+    }
+    let stop = work.join("stop");
+    args.extend([
+        "--progress".into(),
+        "--stop-file".into(),
+        stop.display().to_string(),
+    ]);
+    // Written as it comes in, so that a run can be looked at while it goes on.
+    let mut log = fs::File::create(work.join("progress.jsonl")).map_err(io)?;
+    let run = spawn(request, bin, &args, timeout, &mut |line| {
+        if let Some(now) = line.strip_prefix("progress ") {
+            let _ = writeln!(log, "{now}");
+        }
+        if follow.hear(line) {
+            // Tau looks for the file after each round. Should it not appear,
+            // the search ends by its own limit as it always did.
+            let _ = fs::write(&stop, "");
+        }
+    })?;
+    Ok((run, follow))
+}
+
 fn spawn(
     request: &RouteRequest,
     bin: &Path,
     args: &[String],
+    timeout: std::time::Duration,
+    heard: &mut dyn FnMut(&str),
 ) -> Result<crate::process::Invocation, RouterFailure> {
-    crate::process::run_in_process_group(
+    crate::process::run_heard(
         bin,
         args,
-        request.limits.wall_clock,
+        timeout,
         request
             .limits
             .max_output_bytes
             .min(usize::try_from(request.limits.max_report_bytes).unwrap_or(usize::MAX)),
+        heard,
     )
     .map_err(|e| {
         RouterFailure::for_stage(
@@ -662,6 +829,28 @@ fn spawn(
             e.detail,
         )
     })
+}
+
+/// Keep a diagnostic copy when stopping a search leaves a board behind.
+fn retain_partial(
+    request: &RouteRequest,
+    routed: &Path,
+    followed: &Follow,
+    mut failure: RouterFailure,
+) -> RouterFailure {
+    if let Some(why) = &followed.ended {
+        let partial = request.partial_candidate_path();
+        if routed.is_file() && fs::copy(routed, &partial).is_ok() {
+            failure.detail = format!(
+                "{} (search ended early: {why}; partial board saved to {})",
+                failure.detail,
+                partial.display()
+            );
+        } else {
+            failure.detail = format!("{} (search ended early: {why})", failure.detail);
+        }
+    }
+    failure
 }
 
 /// Route the exported board as it stands. Tau reads the widths, clearances
@@ -686,7 +875,11 @@ fn board(
         fs::remove_dir_all(&work).map_err(io)?;
     }
     fs::create_dir_all(&work).map_err(io)?;
-    for path in [request.candidate_path(), request.router_report_path()] {
+    for path in [
+        request.candidate_path(),
+        request.partial_candidate_path(),
+        request.router_report_path(),
+    ] {
         if path.try_exists().map_err(io)? {
             fs::remove_file(path).map_err(io)?;
         }
@@ -699,11 +892,13 @@ fn board(
     let decisions = plan(request, &nets);
     let plan_path = work.join("plan.json");
     crate::write_artifact(&plan_path, &decisions).map_err(io)?;
-    let routed = work.join(baseline.file_name().expect("baseline filename"));
+    let name = baseline.file_name().expect("baseline filename");
+    let routed = work.join(name);
+    let (input, removed) = write_input(request, &source, &work)?;
     let search = (request.limits.wall_clock.as_secs() / 3).clamp(1, SEARCH_SECS);
     let args = vec![
         "autoroute".to_string(),
-        baseline.display().to_string(),
+        input.display().to_string(),
         "--output".into(),
         routed.display().to_string(),
         "--plan".into(),
@@ -712,14 +907,15 @@ fn board(
         search.to_string(),
     ];
     let start = std::time::Instant::now();
-    let run = spawn(request, &bin, &args)?;
+    let (run, follow) = follow(request, &bin, args, &work, request.limits.wall_clock)?;
     let duration_ms = start.elapsed().as_millis() as u64;
     fs::write(request.session_log_path(), run.combined_output()).map_err(io)?;
     // Keep what Tau said about an unfinished board: it names the nets in the way.
     if let Ok(report) = serde_json::from_str::<Value>(run.stdout.trim()) {
         crate::write_artifact(&request.router_report_path(), &report).map_err(io)?;
     }
-    let report = check_board(&run)?;
+    let report =
+        check_board(&run).map_err(|failure| retain_partial(request, &routed, &follow, failure))?;
     if !routed.is_file() {
         return Err(RouterFailure::for_stage(
             ENGINE,
@@ -750,6 +946,12 @@ fn board(
                 ("command".into(), "autoroute".into()),
                 ("pitch_mm".into(), report["pitch_mm"].to_string()),
                 ("search_seconds".into(), search.to_string()),
+                ("search_rounds".into(), follow.rounds.to_string()),
+                (
+                    "search_ended".into(),
+                    follow.ended.unwrap_or_else(|| "by Tau".into()),
+                ),
+                ("plane_copper_removed".into(), removed.to_string()),
                 ("plan".into(), decisions.to_string()),
             ]),
             input_hash: request.input_hash.clone(),
@@ -786,23 +988,28 @@ pub(crate) fn route(
     if output.try_exists().map_err(io)? {
         fs::remove_dir_all(&output).map_err(io)?;
     }
-    for path in [request.candidate_path(), request.router_report_path()] {
+    for path in [
+        request.candidate_path(),
+        request.partial_candidate_path(),
+        request.router_report_path(),
+    ] {
         if path.try_exists().map_err(io)? {
             fs::remove_file(path).map_err(io)?;
         }
     }
     let baseline = request.baseline_path();
     let start = std::time::Instant::now();
-    let (run, pitch, rounds) = search(request, &bin, &config, &output, repour, start)?;
+    let (run, followed, pitch, rounds) = search(request, &bin, &config, &output, repour, start)?;
     let duration_ms = start.elapsed().as_millis() as u64;
-    let report = check_result(&run)?;
+    let routed = output.join(baseline.file_name().expect("baseline filename"));
+    let report = check_result(&run)
+        .map_err(|failure| retain_partial(request, &routed, &followed, failure))?;
     if let Some(rules) = &request.routing_rules {
         for pair in &rules.planar_usb {
             check_usb(&report, pair)?;
         }
     }
     crate::write_artifact(&request.router_report_path(), &report).map_err(io)?;
-    let routed = output.join(baseline.file_name().expect("baseline filename"));
     if !routed.is_file() {
         return Err(RouterFailure::for_stage(
             ENGINE,
@@ -1080,6 +1287,37 @@ mod tests {
         }
     }
 
+    fn told(follow: &mut Follow, shared: &[u64]) -> Option<usize> {
+        shared.iter().enumerate().position(|(i, shared)| {
+            let now = json!({"stage": "search", "round": i + 1, "shared": shared, "open": 0});
+            follow.hear(&format!("progress {now}"))
+        })
+    }
+
+    #[test]
+    fn a_search_that_gets_nowhere_is_ended_and_one_that_gains_is_not() {
+        let gains: Vec<u64> = (0..40).map(|i| 4000 - i * 50).collect();
+        assert_eq!(told(&mut Follow::default(), &gains), None);
+        // A new low every few rounds is slow, but it is a gain.
+        let slow: Vec<u64> = (0..40).map(|i| 4000 - i / 6 * 50 + i % 6).collect();
+        assert_eq!(told(&mut Follow::default(), &slow), None);
+        // The low of round 5 stands: ten rounds later it is over, once.
+        let mut stuck = vec![9000, 7000, 6000, 5500, 5000];
+        stuck.extend([5200; 20]);
+        let mut follow = Follow::default();
+        assert_eq!(told(&mut follow, &stuck), Some(14));
+        assert!(follow.ended.as_ref().unwrap().contains("5000 cells"));
+        assert!(!follow.hear(r#"progress {"stage":"search","round":26,"shared":5200}"#));
+        assert_eq!(follow.rounds, 16);
+        // The last few may still settle, and nothing shared is a finished
+        // search. Other lines say nothing.
+        let mut few = vec![9000, 800, 80];
+        few.extend([85; 30]);
+        assert_eq!(told(&mut Follow::default(), &few), None);
+        assert_eq!(told(&mut Follow::default(), &[0; 30]), None);
+        assert!(!Follow::default().hear("round 3: 12 nets moved"));
+    }
+
     #[test]
     fn tau_routes_the_exported_board_unless_only_the_project_route_measures_it() {
         let mut req = request();
@@ -1091,6 +1329,52 @@ mod tests {
         assert!(!needs_project(&req));
         req.tau_span_vias.as_mut().unwrap().through = false;
         assert!(needs_project(&req));
+    }
+
+    #[test]
+    fn tau_gets_planes_without_vias_but_keeps_the_ones_the_design_fixes() {
+        const SOURCE: &str = r#"board "planes" {
+  layers 4
+  outline 30mm x 20mm
+  netclass "PWR" { trace_width 0.3mm clearance 0.2mm plane layers "F.Cu", "In2.Cu", "B.Cu" }
+  component R1: resistor "r_generic_0603" value "10k"
+  component R2: resistor "r_generic_0603" value "10k"
+  power "+5V" 5v class "PWR" { R1.p1, R2.p1 }
+  power "GND" 0v { R1.p2, R2.p2 }
+}
+"#;
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let registry = synth_registry::load_dir(&root.join("registry/parts")).unwrap();
+        let parsed = synth_parser::parse(SOURCE, "planes.synth");
+        let board = synth_ir::lower(&parsed.ast.unwrap(), &registry, "planes.synth")
+            .board
+            .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let placement = dir.path().join("fixed.placement.layout.toml");
+        std::fs::write(&placement, "[[vias]]\nx = 3.5\ny = -4.25\nnet = \"+5V\"\n").unwrap();
+        let sidecars = synth_kicad::Sidecars {
+            placement: Some(placement),
+            ..synth_kicad::Sidecars::default()
+        };
+        let exported =
+            synth_kicad::export_with_sidecars(&board, &dir.path().join("out"), &sidecars, false)
+                .unwrap();
+        let text = std::fs::read_to_string(exported.pcb_path).unwrap();
+        let before = crate::pcb_read::PcbBoard::parse(&text).unwrap();
+        let (bare, gone) = without_plane_copper(&text);
+        let after = crate::pcb_read::PcbBoard::parse(&bare).unwrap();
+
+        assert_eq!(after.vias.len(), 1, "only the fixed via stays");
+        assert!(after.vias[0].source.contains("(locked yes)"));
+        assert_eq!(
+            (after.vias[0].at.x_nm, after.vias[0].at.y_nm),
+            (3_500_000, -4_250_000)
+        );
+        assert!(after.segments.is_empty());
+        assert!(before.vias.len() > 2 && !before.segments.is_empty());
+        assert_eq!(gone, before.vias.len() - 1 + before.segments.len());
+        assert_eq!(after.zones.len(), before.zones.len(), "the planes stay");
+        assert_eq!(after.footprints.len(), before.footprints.len());
     }
 
     #[test]
@@ -1114,6 +1398,36 @@ mod tests {
         );
         req.policy.allow_via_in_pad = true;
         assert_eq!(plan(&req, &nets)["no_via_in_pad"], false);
+    }
+
+    #[test]
+    fn tau_plan_sizes_the_filled_via_for_the_pads_of_an_underpad_escape() {
+        let mut req = request();
+        let nets = std::collections::BTreeSet::new();
+        req.escapes = vec![
+            crate::contract::EscapeRequest {
+                refdes: "J1".into(),
+                method: Some("underpad".into()),
+                layers: vec![],
+            },
+            crate::contract::EscapeRequest {
+                refdes: "U1".into(),
+                method: Some("channel".into()),
+                layers: vec![],
+            },
+        ];
+        req.policy.via_in_pad_land_extra_nm = 150_000;
+        req.policy.via_in_pad_min_drill_nm = 150_000;
+        // Not without the board's approval of vias in pads.
+        assert!(plan(&req, &nets).get("pad_vias").is_none());
+        req.policy.allow_via_in_pad = true;
+        assert_eq!(
+            plan(&req, &nets)["pad_vias"],
+            json!([{"parts":["J1"],"size":0.3,"drill":0.15}])
+        );
+        // A part declared `escape off` takes no via in its pads.
+        req.escapes_off = ["J1".to_string()].into_iter().collect();
+        assert!(plan(&req, &nets).get("pad_vias").is_none());
     }
 
     #[test]

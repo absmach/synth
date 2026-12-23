@@ -1237,6 +1237,13 @@ impl RouteRequest {
         ))
     }
 
+    /// A Tau board returned after its search was stopped before completion.
+    #[must_use]
+    pub fn partial_candidate_path(&self) -> PathBuf {
+        self.work_dir()
+            .join(format!("{}.partial.kicad_pcb", self.stem))
+    }
+
     /// The router's own run record, when it produces one.
     #[must_use]
     pub fn router_report_path(&self) -> PathBuf {

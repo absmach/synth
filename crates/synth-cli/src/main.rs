@@ -1705,7 +1705,14 @@ fn main() -> ExitCode {
             // Place at the smallest size and route; a board that does not route
             // clean is exported again at the next size, and past the last size
             // without the anneal, so a board is never worse off for it.
-            let sizes = placement_sizes();
+            // A board whose parts and edge are all fixed is the same at every
+            // size: it is exported and routed once.
+            let sizes = if placement_is_fixed(&input, registry.as_deref(), user_registry.as_deref())
+            {
+                Vec::new()
+            } else {
+                placement_sizes()
+            };
             // One size and seed, run by `export_sizes_at_once`
             // as a process of its own: `tier,seed`, written to the folder the
             // parent names.
@@ -1769,7 +1776,7 @@ fn main() -> ExitCode {
             // one-after-another loop below ends on, in the time of its
             // slowest try. When no size routed clean, the loop below starts at
             // its last step, the placer without the anneal.
-            let at_once = if child.is_none() {
+            let at_once = if child.is_none() && !sizes.is_empty() {
                 export_sizes_at_once(
                     &out,
                     &stem,
@@ -7393,13 +7400,13 @@ fn export_sizes_at_once(
     near_miss: u64,
     verification_report: Option<&Path>,
 ) -> SizesAtOnce {
-    use std::os::unix::process::CommandExt;
     use std::process::{Command, Stdio};
+    use synth_router::process::{GroupChild, spawn_group};
 
     enum State {
         /// Not started: the larger sizes wait for the smallest's first try.
         Waiting,
-        Running(u64, std::process::Child),
+        Running(u64, GroupChild),
         Clean(u64, u8),
         Failed,
     }
@@ -7410,7 +7417,7 @@ fn export_sizes_at_once(
     let log = |tier: usize, seed: u64, stream: &str| {
         next_to(out, &format!(".size{tier}-{seed}.{stream}"))
     };
-    let start = |tier: usize, seed: u64| -> Option<std::process::Child> {
+    let start = |tier: usize, seed: u64| -> Option<GroupChild> {
         let _ = std::fs::remove_dir_all(folder(tier, seed));
         if let Some(parent) = out.parent() {
             let _ = std::fs::create_dir_all(parent);
@@ -7430,14 +7437,13 @@ fn export_sizes_at_once(
             .env("SYNTH_PLACEMENT_TRY_OUT", folder(tier, seed))
             .stdin(Stdio::null())
             .stdout(std::fs::File::create(log(tier, seed, "stdout")).ok()?)
-            .stderr(std::fs::File::create(log(tier, seed, "stderr")).ok()?)
-            // A group of its own, so the router and KiCad it starts are
-            // stopped with it.
-            .process_group(0)
-            .spawn()
-            .ok()
+            .stderr(std::fs::File::create(log(tier, seed, "stderr")).ok()?);
+        // A group of its own, so the router and KiCad it starts are stopped
+        // with it, also when this export is itself stopped.
+        spawn_group(&mut command).ok()
     };
-    let stop = |child: &mut std::process::Child| {
+    let stop = |running: &mut GroupChild| {
+        let child = &mut running.child;
         let _ = Command::new("kill")
             .args(["-TERM", "--", &format!("-{}", child.id())])
             .status();
@@ -7476,7 +7482,7 @@ fn export_sizes_at_once(
                 continue;
             };
             let seed = *seed;
-            let Ok(Some(exit)) = child.try_wait() else {
+            let Ok(Some(exit)) = child.child.try_wait() else {
                 continue;
             };
             let code = exit
@@ -7586,6 +7592,29 @@ fn export_sizes_at_once(
     _: Option<&Path>,
 ) -> SizesAtOnce {
     SizesAtOnce::NotRun
+}
+
+/// Whether the design's placement sidecar leaves nothing to place. A design
+/// that does not compile answers no: the export reports what is wrong with it.
+fn placement_is_fixed(
+    input: &Path,
+    registry_dir: Option<&Path>,
+    user_registry: Option<&Path>,
+) -> bool {
+    let sidecars = synth_kicad::Sidecars::resolve_for(input);
+    // Most designs have none, and need not be compiled twice.
+    if sidecars.placement.is_none() {
+        return false;
+    }
+    let compiled = || -> Option<synth_ir::Board> {
+        let (source, file) = read_source(input).ok()?;
+        let ast = synth_parser::parse(&source, file.clone()).ast?;
+        let root = input.parent().map_or_else(|| ".".into(), Path::to_path_buf);
+        let resolved = synth_ir::resolve_imports(&ast, &synth_ir::FsImportLoader { root }, &file);
+        let registry = load_registry_strict(registry_dir, user_registry, false).ok()?;
+        synth_ir::lower(&resolved.program, &registry, &file).board
+    };
+    compiled().is_some_and(|board| synth_kicad::placement_is_fixed(&board, &sidecars))
 }
 
 /// The sizes the export tries, smallest first.
@@ -11312,6 +11341,7 @@ mod gate_tests {
         let artifacts = RouteArtifacts {
             baseline: baseline.clone(),
             candidate: Some(candidate.clone()),
+            partial_candidate: None,
             delivered: Some(candidate.clone()),
             session_log: None,
             ses: None,

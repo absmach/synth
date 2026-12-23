@@ -3431,7 +3431,7 @@ fn remove_via_in_text(text: &str, at: (f64, f64)) -> String {
 }
 
 /// The index of the next `(via` or `(segment` block in `text`.
-fn next_block(text: &str) -> Option<usize> {
+pub(crate) fn next_block(text: &str) -> Option<usize> {
     let via = text.find("(via");
     let segment = text.find("(segment");
     match (via, segment) {
@@ -3441,7 +3441,7 @@ fn next_block(text: &str) -> Option<usize> {
 }
 
 /// The length of the balanced `(...)` block `text` starts with.
-fn block_end(text: &str) -> Option<usize> {
+pub(crate) fn block_end(text: &str) -> Option<usize> {
     let mut depth = 0_i32;
     for (i, c) in text.char_indices() {
         match c {

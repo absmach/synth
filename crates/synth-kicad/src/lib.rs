@@ -70,7 +70,7 @@ pub mod schematic;
 pub mod sexp;
 mod silk_labels;
 mod symbol_lib;
-pub mod uuid_v5;
+pub use synth_pcb::uuid_v5;
 
 pub use erc_validate::{
     ERC_STAGE, KicadErcItem, KicadErcViolation, NativeErcOutcome, run_kicad_erc,
@@ -80,7 +80,8 @@ pub use export::{
     export_pcb_only, export_schematic_only, export_with_placement, export_with_sidecar,
     export_with_sidecar_and_routing_order, export_with_sidecars,
     export_with_sidecars_and_routing_order, export_with_sidecars_default, kicad_design_rules,
-    kicad_net_classes, placement_candidates, placement_for_export, repacked_placement_candidates,
+    kicad_net_classes, placement_candidates, placement_for_export, placement_is_fixed,
+    repacked_placement_candidates,
 };
 pub use pcb::silk_label_overlaps;
 pub use sch_svg::{SvgExportError, run_kicad_svg_export};

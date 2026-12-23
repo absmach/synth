@@ -324,7 +324,7 @@ pub fn build_pcb_with(
             *pcb_net,
             project,
             // Past every stitch via the exporter itself places, so the uuids stay distinct.
-            FIXED_VIA_UUID_BASE + idx,
+            crate::uuid_v5::FIXED_VIA_BASE + idx,
             stitch_via_size(
                 board,
                 board
@@ -604,18 +604,23 @@ pub fn build_pcb_with(
     }
 
     // The filled-via drill exception is limited to actual component pads.
-    // KiCad custom rules cannot test a via centre against a footprint pad, so
-    // export a named rule area for each declared under-pad escape pad. The
-    // paired `.kicad_dru` rule uses `enclosedByArea` to keep a via wholly in
-    // that pad instead of granting the exception across the whole courtyard.
+    // KiCad custom rules cannot test a via hole against a footprint pad, so
+    // export a named rule area for each declared under-pad escape pad: the
+    // pad grown by the ring of a filled via. The paired `.kicad_dru` rule
+    // uses `enclosedByArea`, which then keeps the via's hole in that pad
+    // instead of granting the exception across the whole courtyard.
+    let via_in_pad_profile = synth_drc::ManufacturerProfile::for_board(board);
     if board
         .required_processes
         .contains(&synth_ir::ProcessRequirement::ViaInPad)
-        && synth_drc::ManufacturerProfile::for_board(board)
-            .via_in_pad_land_nm()
-            .is_some()
+        && via_in_pad_profile.via_in_pad_land_nm().is_some()
     {
-        children.extend(via_in_pad_rule_areas(board, placement, project));
+        children.extend(via_in_pad_rule_areas(
+            board,
+            placement,
+            project,
+            via_in_pad_profile.via_in_pad_land_extra_nm / 2,
+        ));
     }
 
     // Declared copper fills (`pour "NET" { around … }`): one zone per layer
@@ -922,8 +927,10 @@ fn plane_layers(board: &Board, rails: &[(u32, &synth_ir::Net)]) -> PlaneLayers {
             per_rail: vec![Vec::new(); rails.len()],
         };
     }
-    // The inner layers each rail's class names in `layers`, among `among`.
-    let pins = |among: &[&'static str]| -> Vec<Vec<&'static str>> {
+    // `Some(layers)` pins a rail to those inner layers. An explicitly named
+    // plane with no usable inner layer is `Some(empty)`: it must not silently
+    // fall back to a different layer. `None` keeps the legacy allocation.
+    let pins = |among: &[&'static str]| -> Vec<Option<Vec<&'static str>>> {
         rails
             .iter()
             .map(|(_, net)| {
@@ -931,21 +938,27 @@ fn plane_layers(board: &Board, rails: &[(u32, &synth_ir::Net)]) -> PlaneLayers {
                     .netclasses
                     .iter()
                     .find(|class| net.netclass.as_ref() == Some(&class.name))
-                    .map_or_else(Vec::new, |class| {
-                        among
+                    .and_then(|class| {
+                        let explicit_plane = !class.plane_layers.is_empty();
+                        let named = if explicit_plane {
+                            &class.plane_layers
+                        } else {
+                            &class.layers
+                        };
+                        let selected: Vec<_> = among
                             .iter()
                             .copied()
                             .filter(|layer| {
                                 // `plane` says where the copper goes; `layers`
                                 // alone, where the net may be at all.
-                                let named = if class.plane_layers.is_empty() {
-                                    &class.layers
-                                } else {
-                                    &class.plane_layers
-                                };
                                 named.iter().any(|name| name == layer)
                             })
-                            .collect()
+                            .collect();
+                        if !selected.is_empty() || explicit_plane {
+                            Some(selected)
+                        } else {
+                            None
+                        }
                     })
             })
             .collect()
@@ -960,17 +973,22 @@ fn plane_layers(board: &Board, rails: &[(u32, &synth_ir::Net)]) -> PlaneLayers {
             .components
             .iter()
             .all(|c| c.escape.as_ref().is_none_or(|e| e.off))
+        && let Some(selected) = pins(&inner_plane_layers(board.layers)).remove(0)
     {
-        let selected = pins(&inner_plane_layers(board.layers)).remove(0);
-        if !selected.is_empty() {
-            let mut other = ground();
-            other.retain(|name| !selected.contains(name));
+        if selected.is_empty() {
             return PlaneLayers {
-                ground: other,
-                power: selected.clone(),
-                per_rail: vec![selected],
+                ground: ground(),
+                power: Vec::new(),
+                per_rail: vec![Vec::new()],
             };
         }
+        let mut other = ground();
+        other.retain(|name| !selected.contains(name));
+        return PlaneLayers {
+            ground: other,
+            power: selected.clone(),
+            per_rail: vec![selected],
+        };
     }
 
     // Several supplies, or packages that reserve inner layers for escape.
@@ -1013,7 +1031,11 @@ fn plane_layers(board: &Board, rails: &[(u32, &synth_ir::Net)]) -> PlaneLayers {
     let taken: Vec<&'static str> = free
         .iter()
         .copied()
-        .filter(|layer| pinned.iter().any(|pin| pin.contains(layer)))
+        .filter(|layer| {
+            pinned
+                .iter()
+                .any(|pin| pin.as_ref().is_some_and(|layers| layers.contains(layer)))
+        })
         .collect();
     let remaining: Vec<&'static str> = free
         .iter()
@@ -1025,16 +1047,16 @@ fn plane_layers(board: &Board, rails: &[(u32, &synth_ir::Net)]) -> PlaneLayers {
     } else {
         &remaining
     };
-    let unpinned = pinned.iter().filter(|pin| pin.is_empty()).count();
+    let unpinned = pinned.iter().filter(|pin| pin.is_none()).count();
     let mut dealt = 0usize;
     let per_rail: Vec<Vec<&'static str>> = pinned
         .into_iter()
         .map(|pin| {
-            if pin.is_empty() {
+            if let Some(layers) = pin {
+                layers
+            } else {
                 dealt += 1;
                 plane_rail_layers(pool, unpinned, dealt - 1)
-            } else {
-                pin
             }
         })
         .collect();
@@ -2258,7 +2280,7 @@ fn build_plane_via(
     project: &Uuid,
     idx: usize,
 ) -> Sexp {
-    let via_uuid = derive_entity_uuid(project, "plane-via", &idx.to_string());
+    let via_uuid = derive_entity_uuid(project, crate::uuid_v5::PLANE_VIA, &idx.to_string());
     let mut children = Vec::new();
     if let Some(kind) = kind {
         children.push(Sexp::atom(kind));
@@ -2624,7 +2646,18 @@ pub(crate) fn via_in_pad_rule_pads(board: &Board) -> Vec<ViaInPadRulePad> {
 
 /// Named areas let the custom rule limit the relaxed drill to the declared
 /// under-pad geometry instead of the footprint's entire courtyard.
-fn via_in_pad_rule_areas(board: &Board, placement: &Placement, project: &Uuid) -> Vec<Sexp> {
+///
+/// Each area is a pad grown by `ring_nm`, the ring of a filled via. A via
+/// with at least that ring is enclosed by the area exactly when its hole is
+/// inside the pad, which is the test the in-memory DRC makes. A pad of a
+/// fine-pitch connector is narrower than the smallest filled via's land, so
+/// an area the size of the pad would refuse every via in it.
+fn via_in_pad_rule_areas(
+    board: &Board,
+    placement: &Placement,
+    project: &Uuid,
+    ring_nm: i64,
+) -> Vec<Sexp> {
     let layers = copper_layers(board.layers);
     let placements: HashMap<ComponentId, &ComponentPlacement> = placement
         .components
@@ -2639,14 +2672,15 @@ fn via_in_pad_rule_areas(board: &Board, placement: &Placement, project: &Uuid) -
             let placed = placements.get(&entry.component_id)?;
             let origin = synth_place::footprint_origin(Some(part), placed);
             let (dx, dy) = synth_place::footprint_board_offset(entry.pad.center_mm, placed);
+            // The pad's own angle counts: a library pad may lie turned in
+            // its footprint.
+            let upright = entry.pad.upright_size_mm();
             let (w, h) = match placed.rotation {
-                Rotation::Zero | Rotation::OneEighty => entry.pad.size_mm,
-                Rotation::Ninety | Rotation::TwoSeventy => {
-                    (entry.pad.size_mm.1, entry.pad.size_mm.0)
-                }
+                Rotation::Zero | Rotation::OneEighty => upright,
+                Rotation::Ninety | Rotation::TwoSeventy => (upright.1, upright.0),
             };
-            let half_w = mm_to_nm(w) / 2;
-            let half_h = mm_to_nm(h) / 2;
+            let half_w = mm_to_nm(w) / 2 + ring_nm;
+            let half_h = mm_to_nm(h) / 2 + ring_nm;
             let center = Point::new(origin.x_nm + dx, origin.y_nm + dy);
             let polygon = [
                 Point::new(center.x_nm - half_w, center.y_nm - half_h),
@@ -2816,9 +2850,6 @@ fn clear_of_mounting_holes(via: Point, inward: i64, holes: &[(Point, i64)]) -> P
     via
 }
 
-/// Uuid index of the first sidecar-fixed via, clear of the stitch vias the exporter derives.
-const FIXED_VIA_UUID_BASE: usize = 1_000_000;
-
 /// The via a generated ground stitch uses: the board's `Default` net class when
 /// it declares one, otherwise the 0.6 / 0.3 mm every class falls back to, so a
 /// board that asks for a 0.2 mm drill gets it on the stitching vias too.
@@ -2861,18 +2892,20 @@ fn build_ground_stitch_via(
     idx: usize,
     (via_size_mm, via_drill_mm): (f64, f64),
 ) -> Sexp {
-    let via_uuid = derive_entity_uuid(project, "ground-stitch-via", &idx.to_string());
-    Sexp::list(
-        "via",
-        vec![
-            Sexp::list("at", vec![num(nm_to_mm(x_nm)), num(nm_to_mm(y_nm))]),
-            Sexp::list("size", vec![num(via_size_mm)]),
-            Sexp::list("drill", vec![num(via_drill_mm)]),
-            Sexp::list("layers", vec![Sexp::str("F.Cu"), Sexp::str("B.Cu")]),
-            Sexp::list("net", vec![Sexp::atom(pcb_net.to_string())]),
-            str_pair("uuid", via_uuid.to_string()),
-        ],
-    )
+    let via_uuid = derive_entity_uuid(project, crate::uuid_v5::GROUND_VIA, &idx.to_string());
+    let mut fields = vec![
+        Sexp::list("at", vec![num(nm_to_mm(x_nm)), num(nm_to_mm(y_nm))]),
+        Sexp::list("size", vec![num(via_size_mm)]),
+        Sexp::list("drill", vec![num(via_drill_mm)]),
+        Sexp::list("layers", vec![Sexp::str("F.Cu"), Sexp::str("B.Cu")]),
+    ];
+    // A via the design fixes is locked, so that no router moves it.
+    if idx >= crate::uuid_v5::FIXED_VIA_BASE {
+        fields.push(Sexp::list("locked", vec![Sexp::atom("yes")]));
+    }
+    fields.push(Sexp::list("net", vec![Sexp::atom(pcb_net.to_string())]));
+    fields.push(str_pair("uuid", via_uuid.to_string()));
+    Sexp::list("via", fields)
 }
 
 /// Priority of a generated ground plane: distinct per ground net, and every
@@ -3329,7 +3362,7 @@ fn build_segment(
 ) -> Sexp {
     let pcb_net = net_id_lookup.get(&seg.net).copied().unwrap_or(0);
     let layer_name = seg.layer.name_for_stackup(board_layers as usize);
-    let seg_uuid = derive_entity_uuid(project, "segment", &format!("{idx}"));
+    let seg_uuid = derive_entity_uuid(project, crate::uuid_v5::SEGMENT, &format!("{idx}"));
     Sexp::list(
         "segment",
         vec![

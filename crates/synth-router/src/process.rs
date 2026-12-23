@@ -85,6 +85,9 @@ const POLL_INTERVAL: Duration = Duration::from_millis(25);
 /// leaves the reader thread blocked forever.
 const DRAIN_GRACE: Duration = Duration::from_secs(5);
 
+/// The longest line handed on while an engine works.
+const MAX_LINE: usize = 64 * 1024;
+
 /// Grace allowed between the process group's SIGTERM and SIGKILL.
 #[cfg(unix)]
 const KILL_GRACE: Duration = Duration::from_millis(500);
@@ -96,7 +99,7 @@ const KILL_GRACE: Duration = Duration::from_millis(500);
 /// are safe.
 #[cfg(unix)]
 mod signal_cleanup {
-    use std::sync::atomic::{AtomicI32, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
     use std::sync::{Mutex, MutexGuard, Once};
 
     use nix::sys::signal::{Signal, killpg};
@@ -108,6 +111,9 @@ mod signal_cleanup {
     static ACTIVE_GROUPS: [AtomicI32; MAX_ACTIVE_GROUPS] =
         [const { AtomicI32::new(0) }; MAX_ACTIVE_GROUPS];
     static INSTALL: Once = Once::new();
+    /// Set once a group's leader is synth itself, which has groups of its own
+    /// to stop and needs its grace period for that.
+    static NESTED: AtomicBool = AtomicBool::new(false);
     /// Serialises spawn-and-register against the signal supervisor's snapshot.
     static SPAWN_LOCK: Mutex<()> = Mutex::new(());
 
@@ -115,6 +121,10 @@ mod signal_cleanup {
         SPAWN_LOCK
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    pub(super) fn expect_nested_groups() {
+        NESTED.store(true, Ordering::SeqCst);
     }
 
     pub(super) fn install() {
@@ -133,6 +143,7 @@ mod signal_cleanup {
     }
 
     /// Keeps one helper's process group registered until its run returns.
+    #[derive(Debug)]
     pub(super) struct ActiveGroup {
         slot: usize,
     }
@@ -169,11 +180,43 @@ mod signal_cleanup {
         for pid in &groups {
             let _ = killpg(Pid::from_raw(*pid), Signal::SIGTERM);
         }
-        std::thread::sleep(super::KILL_GRACE);
+        let nested = NESTED.load(Ordering::SeqCst);
+        std::thread::sleep(super::KILL_GRACE * if nested { 3 } else { 1 });
         for pid in &groups {
             let _ = killpg(Pid::from_raw(*pid), Signal::SIGKILL);
         }
     }
+}
+
+/// A child that leads a process group of its own, stopped with everything it
+/// started when synth is told to exit.
+///
+/// A terminal's Ctrl-C and a supervisor's SIGTERM do not reach a group that
+/// synth made, so a child started without this outlives synth, with the
+/// routers it runs. The caller still waits for the child and stops it when it
+/// is no longer wanted; dropping this only takes the group off the list.
+#[cfg(unix)]
+#[derive(Debug)]
+pub struct GroupChild {
+    /// The child itself.
+    pub child: std::process::Child,
+    _active: Option<signal_cleanup::ActiveGroup>,
+}
+
+/// Start `command`, synth run again, as the leader of its own process group;
+/// see [`GroupChild`].
+#[cfg(unix)]
+pub fn spawn_group(command: &mut Command) -> std::io::Result<GroupChild> {
+    use std::os::unix::process::CommandExt as _;
+    signal_cleanup::install();
+    signal_cleanup::expect_nested_groups();
+    let _spawn = signal_cleanup::lock_spawn();
+    let child = command.process_group(0).spawn()?;
+    let active = signal_cleanup::ActiveGroup::register(child.id());
+    Ok(GroupChild {
+        child,
+        _active: active,
+    })
 }
 
 /// How much of the spawned process tree to stop on timeout or cancellation.
@@ -224,6 +267,32 @@ pub fn run_in_process_group(
     run_with_scope(binary, args, budget, max_output_bytes, kill)
 }
 
+/// [`run_in_process_group`] for an engine that reports while it works: `heard`
+/// gets each line of its stderr as it is written, on the calling thread.
+pub fn run_heard(
+    binary: &Path,
+    args: &[String],
+    budget: Duration,
+    max_output_bytes: usize,
+    heard: &mut dyn FnMut(&str),
+) -> Result<Invocation, SpawnError> {
+    #[cfg(unix)]
+    let kill = KillScope::ProcessTree;
+    #[cfg(not(unix))]
+    let kill = KillScope::Child;
+    run_cancellable_inner(
+        binary,
+        args,
+        budget,
+        max_output_bytes,
+        ambient_cancel().as_ref(),
+        None,
+        kill,
+        kill == KillScope::ProcessTree,
+        Some(heard),
+    )
+}
+
 fn run_with_scope(
     binary: &Path,
     args: &[String],
@@ -241,6 +310,7 @@ fn run_with_scope(
         None,
         kill,
         kill == KillScope::ProcessTree,
+        None,
     )
 }
 
@@ -283,10 +353,11 @@ pub fn run_cancellable(
         cwd,
         kill,
         false,
+        None,
     )
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 fn run_cancellable_inner(
     binary: &Path,
     args: &[String],
@@ -296,6 +367,7 @@ fn run_cancellable_inner(
     cwd: Option<&Path>,
     kill: KillScope,
     announce_group: bool,
+    mut heard: Option<&mut dyn FnMut(&str)>,
 ) -> Result<Invocation, SpawnError> {
     #[cfg(unix)]
     if announce_group {
@@ -346,13 +418,23 @@ fn run_cancellable_inner(
     #[cfg(unix)]
     drop(spawn_guard);
 
-    let stdout_reader = drain(child.stdout.take(), max_output_bytes);
-    let stderr_reader = drain(child.stderr.take(), max_output_bytes);
+    let (tell, lines) = mpsc::channel::<String>();
+    let stdout_reader = drain(child.stdout.take(), max_output_bytes, None);
+    let stderr_reader = drain(
+        child.stderr.take(),
+        max_output_bytes,
+        heard.is_some().then_some(tell),
+    );
 
     let deadline = Instant::now() + budget;
     let mut timed_out = false;
     let mut cancelled = false;
     let status = loop {
+        if let Some(heard) = &mut heard {
+            for line in lines.try_iter() {
+                heard(&line);
+            }
+        }
         match child.try_wait() {
             Ok(Some(status)) => break Some(status),
             Ok(None) => {}
@@ -381,6 +463,11 @@ fn run_cancellable_inner(
     let drain_deadline = Instant::now() + DRAIN_GRACE;
     let (stdout, stdout_truncated) = collect(&stdout_reader, drain_deadline, max_output_bytes);
     let (stderr, stderr_truncated) = collect(&stderr_reader, drain_deadline, max_output_bytes);
+    if let Some(heard) = &mut heard {
+        for line in lines.try_iter() {
+            heard(&line);
+        }
+    }
 
     Ok(Invocation {
         command: command_repr,
@@ -448,17 +535,37 @@ use std::path::PathBuf;
 /// Reading on a separate thread is what prevents the classic deadlock: a
 /// child that fills a pipe buffer blocks in `write` until someone reads,
 /// and a parent that polls `try_wait` without reading never does.
-fn drain(pipe: Option<impl Read + Send + 'static>, cap: usize) -> Receiver<Drain> {
+///
+/// `tell` gets each whole line as it arrives, past the cap too.
+fn drain(
+    pipe: Option<impl Read + Send + 'static>,
+    cap: usize,
+    tell: Option<mpsc::Sender<String>>,
+) -> Receiver<Drain> {
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let mut buf = Vec::new();
         let mut chunk = [0u8; 8192];
         let mut truncated = false;
+        let mut line = Vec::new();
         if let Some(mut pipe) = pipe {
             loop {
                 match pipe.read(&mut chunk) {
                     Ok(0) | Err(_) => break,
                     Ok(n) => {
+                        for &byte in chunk[..n].iter().filter(|_| tell.is_some()) {
+                            if byte != b'\n' {
+                                // A line without an end must not take all memory.
+                                if line.len() < MAX_LINE {
+                                    line.push(byte);
+                                }
+                                continue;
+                            }
+                            if let Some(tell) = &tell {
+                                let _ = tell.send(String::from_utf8_lossy(&line).into_owned());
+                            }
+                            line.clear();
+                        }
                         if buf.len() + n <= cap {
                             buf.extend_from_slice(&chunk[..n]);
                         } else {
@@ -636,6 +743,34 @@ mod tests {
     }
 
     #[test]
+    fn lines_are_heard_while_the_engine_still_runs() {
+        let dir = std::env::temp_dir().join(format!("synth_heard_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let answer = dir.join("answer");
+        // The engine ends only once its first line has been answered.
+        let script = format!(
+            "echo one >&2; while [ ! -e '{0}' ]; do sleep 0.02; done; echo two >&2",
+            answer.display()
+        );
+        let mut heard = Vec::new();
+        let run = run_heard(
+            &shell(),
+            &sh(&script),
+            Duration::from_secs(20),
+            1 << 16,
+            &mut |line| {
+                heard.push(line.to_string());
+                std::fs::write(&answer, "").unwrap();
+            },
+        )
+        .unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(run.succeeded(), "{run:?}");
+        assert_eq!(heard, ["one", "two"]);
+        assert_eq!(run.stderr, "one\ntwo\n");
+    }
+
+    #[test]
     fn a_nonzero_exit_keeps_its_code_and_output() {
         let run = run(
             &shell(),
@@ -784,8 +919,16 @@ mod tests {
         let helper_pid = dir.join("helper.pid");
         let grandchild_pid = dir.join("grandchild.pid");
         let script = helper_group_script(&helper_pid, &grandchild_pid);
+        let spawned = std::env::var_os("SYNTH_SIGNAL_CHILD_SPAWN").is_some();
         std::thread::spawn(move || {
-            let _ = run_in_process_group(&shell(), &sh(&script), Duration::from_secs(60), 4096);
+            if spawned {
+                let mut command = Command::new(shell());
+                command.args(sh(&script)).stdin(Stdio::null());
+                let mut running = spawn_group(&mut command).expect("the group starts");
+                let _ = running.child.wait();
+            } else {
+                let _ = run_in_process_group(&shell(), &sh(&script), Duration::from_secs(60), 4096);
+            }
         });
         let deadline = Instant::now() + Duration::from_secs(2);
         while !(helper_pid.exists() && grandchild_pid.exists()) {
@@ -810,15 +953,18 @@ mod tests {
 
         let test_name =
             "process::tests::a_sigint_or_sigterm_stops_the_helper_group_before_synth_exits";
-        for signal in [15, 2] {
+        for (signal, spawned) in [(15, false), (2, false), (15, true), (2, true)] {
             let dir = std::env::temp_dir().join(format!(
-                "synth_proc_signal_{}_{}",
+                "synth_proc_signal_{}_{signal}_{spawned}",
                 std::process::id(),
-                signal
             ));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).expect("scratch");
-            let mut child = Command::new(std::env::current_exe().expect("test binary"))
+            let mut command = Command::new(std::env::current_exe().expect("test binary"));
+            if spawned {
+                command.env("SYNTH_SIGNAL_CHILD_SPAWN", "1");
+            }
+            let mut child = command
                 .args(["--exact", test_name])
                 .env("SYNTH_SIGNAL_CHILD_SIGNAL", signal.to_string())
                 .env("SYNTH_SIGNAL_CHILD_DIR", &dir)

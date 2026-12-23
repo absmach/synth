@@ -63,6 +63,10 @@ pub struct TopologyReport {
     /// side. One reason per footprint, naming it.
     #[serde(default)]
     pub changed_footprints: Vec<String>,
+    /// Locked tracks and vias of the baseline that the candidate moved,
+    /// resized, put on another net or dropped.
+    #[serde(default)]
+    pub lost_locked_copper: Vec<String>,
     /// `true` when the board outline survived.
     pub outline_present: bool,
 }
@@ -99,6 +103,11 @@ impl TopologyReport {
             ));
         }
         reasons.extend(self.changed_footprints.iter().cloned());
+        for copper in &self.lost_locked_copper {
+            reasons.push(format!(
+                "the locked {copper} is not on the routed board as the design fixed it"
+            ));
+        }
         if !self.outline_present {
             reasons.push("the routed board has no board outline".to_string());
         }
@@ -520,8 +529,96 @@ pub fn compare_topology(baseline: &PcbBoard, routed: &PcbBoard) -> TopologyRepor
         missing_pads,
         renet_pads,
         changed_footprints: crate::footprint_identity::changed_footprints(baseline, routed),
+        lost_locked_copper: lost_locked_copper(baseline, routed),
         outline_present: !routed.edge_cuts.is_empty(),
     }
+}
+
+/// The locked tracks and vias of `baseline` that `routed` does not have as they
+/// were. A board can pass every other check without them, but the design put
+/// them there on purpose. A router may cut a locked track into pieces.
+fn lost_locked_copper(baseline: &PcbBoard, routed: &PcbBoard) -> Vec<String> {
+    let locked = |source: &str| {
+        let head = source.split_whitespace().nth(1);
+        source.contains("(locked yes)") || head == Some("locked")
+    };
+    let near = |a: Point, b: Point| {
+        (a.x_nm - b.x_nm).abs() <= TOUCH_TOLERANCE_NM
+            && (a.y_nm - b.y_nm).abs() <= TOUCH_TOLERANCE_NM
+    };
+    let same = |a: i64, b: i64| (a - b).abs() <= TOUCH_TOLERANCE_NM;
+    let net = |board: &PcbBoard, code: Option<u32>, name: Option<&String>| {
+        code.and_then(|code| board.nets.get(&code))
+            .or(name)
+            .cloned()
+            .unwrap_or_default()
+    };
+
+    let mut lost = Vec::new();
+    for via in baseline.vias.iter().filter(|via| locked(&via.source)) {
+        let name = net(baseline, via.net, via.net_name.as_ref());
+        let layers: BTreeSet<&String> = via.layers.iter().collect();
+        let kept = routed.vias.iter().any(|other| {
+            near(via.at, other.at)
+                && same(via.size_nm, other.size_nm)
+                && same(via.drill_nm, other.drill_nm)
+                && other.layers.iter().collect::<BTreeSet<_>>() == layers
+                && net(routed, other.net, other.net_name.as_ref()) == name
+        });
+        if !kept {
+            lost.push(format!("{via} of net {name}"));
+        }
+    }
+    for track in baseline.segments.iter().filter(|t| locked(&t.source)) {
+        let name = net(baseline, track.net, track.net_name.as_ref());
+        // The part of the track, as a share of its length, that each piece
+        // still covers.
+        let (dx, dy) = (
+            (track.end.x_nm - track.start.x_nm) as f64,
+            (track.end.y_nm - track.start.y_nm) as f64,
+        );
+        let length = dx.hypot(dy).max(1.0);
+        let slack = TOUCH_TOLERANCE_NM as f64 / length;
+        let along = |p: Point| {
+            let (px, py) = (
+                (p.x_nm - track.start.x_nm) as f64,
+                (p.y_nm - track.start.y_nm) as f64,
+            );
+            let off = (px * dy - py * dx).abs() / length;
+            (off <= TOUCH_TOLERANCE_NM as f64).then_some((px * dx + py * dy) / (length * length))
+        };
+        let mut pieces: Vec<(f64, f64)> = routed
+            .segments
+            .iter()
+            .filter(|other| {
+                other.layer == track.layer
+                    && same(other.width_nm, track.width_nm)
+                    && net(routed, other.net, other.net_name.as_ref()) == name
+            })
+            .filter_map(|other| {
+                let (a, b) = (along(other.start)?, along(other.end)?);
+                Some((a.min(b), a.max(b)))
+            })
+            .collect();
+        pieces.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut reached = 0.0;
+        for (from, to) in pieces {
+            if from <= reached + slack && to > reached {
+                reached = to;
+            }
+        }
+        if reached < 1.0 - slack {
+            lost.push(format!(
+                "track from ({:.3}, {:.3}) to ({:.3}, {:.3}) mm on {} of net {name}",
+                track.start.x_mm(),
+                track.start.y_mm(),
+                track.end.x_mm(),
+                track.end.y_mm(),
+                track.layer
+            ));
+        }
+    }
+    lost
 }
 
 /// A copper item participating in the connectivity graph.
@@ -1942,6 +2039,54 @@ mod tests {
         assert!(!report.is_clean());
         assert!(report.missing_footprints.contains(&"U1".to_string()));
         assert!(report.extra_footprints.contains(&"U9".to_string()));
+    }
+
+    #[test]
+    fn locked_copper_has_to_survive_the_routing() {
+        let with = |copper: &str| {
+            let text = SAMPLE_BOARD.trim_end();
+            board(&format!("{}\n{copper}\n)", text.strip_suffix(')').unwrap()))
+        };
+        let via = |x: &str, size: &str, lock: &str| {
+            format!(
+                "(via (at {x} 5) (size {size}) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") {lock} (net 1))"
+            )
+        };
+        let track = |a: &str, b: &str, lock: &str| {
+            format!(
+                "(segment (start {a} 6) (end {b} 6) (width 0.2) {lock} (layer \"F.Cu\") (net 1))"
+            )
+        };
+        let locked = "(locked yes)";
+        let baseline = with(&format!(
+            "{}{}",
+            via("5", "0.6", locked),
+            track("1", "4", locked)
+        ));
+        let lost = |copper: &str| compare_topology(&baseline, &with(copper)).lost_locked_copper;
+
+        // The lock itself may go, and the track may come back in pieces.
+        let pieces = format!(
+            "{}{}{}",
+            via("5", "0.6", ""),
+            track("4", "2", ""),
+            track("1", "2", "")
+        );
+        assert_eq!(lost(&pieces), Vec::<String>::new());
+        // Moved, resized, gone, and cut short.
+        let whole = track("1", "4", "");
+        assert_eq!(lost(&format!("{whole}{}", via("5.1", "0.6", ""))).len(), 1);
+        assert_eq!(lost(&format!("{whole}{}", via("5", "0.5", ""))).len(), 1);
+        assert_eq!(lost("").len(), 2);
+        let short = format!("{}{}", via("5", "0.6", ""), track("1", "3", ""));
+        let reasons = compare_topology(&baseline, &with(&short)).blocking_reasons();
+        assert!(
+            reasons.iter().any(|r| r.contains("the locked track from")),
+            "{reasons:?}"
+        );
+        // Copper that is not locked may go.
+        let free = with(&via("5", "0.6", ""));
+        assert!(compare_topology(&free, &with("")).is_clean());
     }
 
     #[test]
