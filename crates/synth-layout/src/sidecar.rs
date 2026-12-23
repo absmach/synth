@@ -231,6 +231,22 @@ pub struct SidecarLayout {
     /// discard a persisted fit.
     #[serde(default)]
     pub fit_sheet: bool,
+    /// Take every pinned part exactly where this placement sidecar puts it.
+    ///
+    /// Off by default. When on and every part has an absolute entry, the
+    /// export runs no placer, no legalisation and no outline fit: rotating or
+    /// moving one part leaves all the others where they were. Overlaps and
+    /// parts past the outline are warnings (`W-SYNTH-PLACE-010`, `-011`), not
+    /// repairs. Without an `[[outline]]` (or a declared one) the outline is
+    /// fitted once round the parts as given; set `[[outline]]` to freeze it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keep_placement: bool,
+    /// Components whose table, as loaded from a file, leaves out its `x`, `y`
+    /// or `rotation`: serde reads each omitted field as 0, which is not a
+    /// position the author gave. Filled by [`SidecarLayout::load_from_file`],
+    /// never written back.
+    #[serde(skip)]
+    pub unpinned: Vec<String>,
 }
 
 /// One vertex of an explicit board outline, in board millimetres.
@@ -426,6 +442,24 @@ pub fn has_component_overrides(path: Option<&Path>) -> bool {
         .is_some_and(|sidecar| !sidecar.components.is_empty())
 }
 
+/// The components, sorted, whose table lacks `x`, `y` or `rotation`.
+fn components_without_absolute_pose(value: &toml::Value) -> Vec<String> {
+    let mut names: Vec<String> = value
+        .get("components")
+        .and_then(toml::Value::as_table)
+        .into_iter()
+        .flatten()
+        .filter(|(_, table)| {
+            ["x", "y", "rotation"]
+                .iter()
+                .any(|key| table.get(key).is_none())
+        })
+        .map(|(name, _)| name.clone())
+        .collect();
+    names.sort();
+    names
+}
+
 impl SidecarLayout {
     /// Load a sidecar, refusing rotations the layout model cannot express.
     ///
@@ -440,7 +474,34 @@ impl SidecarLayout {
             return Ok(None);
         };
         validate_component_rotations(path, &value)?;
-        Ok(value.try_into().ok())
+        let mut sidecar: Self = match value.clone().try_into() {
+            Ok(sidecar) => sidecar,
+            Err(_) => return Ok(None),
+        };
+        sidecar.unpinned = components_without_absolute_pose(&value);
+        Ok(Some(sidecar))
+    }
+
+    /// Whether `keep_placement` is in force: asked for, and every component
+    /// table carries an explicit `x`, `y` and `rotation`. A table that omits
+    /// one would be taken at the origin, so the key is ignored instead and
+    /// the placer runs as it does without it.
+    #[must_use]
+    pub fn keeps_placement(&self) -> bool {
+        self.keep_placement && self.unpinned.is_empty()
+    }
+
+    /// Whether `keep_placement` decides where this board's parts go:
+    /// [`Self::keeps_placement`], and every part has a table of its own with
+    /// no `relative_to`. Otherwise the placer runs.
+    #[must_use]
+    pub fn keeps_placement_of<'a>(&self, refdes: impl IntoIterator<Item = &'a str>) -> bool {
+        self.keeps_placement()
+            && refdes.into_iter().all(|refdes| {
+                self.components
+                    .get(refdes)
+                    .is_some_and(|placement| placement.relative_to.is_none())
+            })
     }
     pub fn save_to_file(&self, path: &Path) -> std::io::Result<()> {
         let content = toml::to_string_pretty(self)
@@ -1079,6 +1140,24 @@ mod forced_label_tests {
             junctions: Vec::new(),
         });
         (board, layout)
+    }
+
+    #[test]
+    fn keep_placement_defaults_off_and_round_trips() {
+        let off: SidecarLayout = toml::from_str("schema_version = 1\n").expect("parse");
+        assert!(!off.keep_placement);
+        assert!(
+            !toml::to_string(&off)
+                .expect("ser")
+                .contains("keep_placement")
+        );
+        let on: SidecarLayout = toml::from_str("keep_placement = true\n").expect("parse");
+        assert!(on.keep_placement);
+        assert!(
+            toml::to_string(&on)
+                .expect("ser")
+                .contains("keep_placement = true")
+        );
     }
 
     #[test]
