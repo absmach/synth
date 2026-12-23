@@ -1,0 +1,31 @@
+id = "pny_geforce_rtx_4060_verto_dual_fan"
+kind = "off_board_device"
+version = 0
+lifecycle = "active"
+description = "PNY GeForce RTX 4060 8GB VERTO Dual Fan Edition, VCG40608DFXPB1. Vendor specifies a PCIe 4.0 x16 mechanical card with x8 active lanes, 115 W TDP, one 8-pin auxiliary input, and a 550 W minimum system PSU for the reference configuration. External card only; this does not specify the motherboard slot footprint or PSU design."
+mpn = "VCG40608DFXPB1"
+
+[provenance]
+source = "authored"
+generator = "Synth public-source platform intake"
+manufacturer = "PNY Technologies"
+package = "PCIe x16 mechanical, x8 active; dual-slot card"
+datasheet_url = "https://www.pny.com/file%20library/company/support/product%20brochures/geforce%20graphics/english/pny-geforce-rtx-4060-8gb-df-b.pdf"
+datasheet_revision = "PNY brochure ver. 05-18-23"
+license = "NOASSERTION"
+
+[provenance.platform]
+roles = ["off_board_device"]
+families = ["nvidia_geforce_rtx_4060"]
+package = "PCIe 4.0 x16 mechanical / x8 active"
+
+[[provenance.platform.interfaces]]
+name = "PCI Express graphics link"
+family = "pcie"
+lanes = 8
+
+[[provenance.references]]
+purpose = "exact card identity, slot, active lane count, auxiliary power, thermal power, and card dimensions"
+url = "https://www.pny.com/file%20library/company/support/product%20brochures/geforce%20graphics/english/pny-geforce-rtx-4060-8gb-df-b.pdf"
+revision = "ver. 05-18-23"
+license = "NOASSERTION"

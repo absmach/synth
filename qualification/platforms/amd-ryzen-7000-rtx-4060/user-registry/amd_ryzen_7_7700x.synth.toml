@@ -1,0 +1,35 @@
+id = "amd_ryzen_7_7700x"
+kind = "processor"
+version = 0
+lifecycle = "active"
+description = "AMD Ryzen 7 7700X desktop processor. Public product data: AM5, Ryzen 7000, 105 W default TDP, two-channel DDR5, PCIe 5.0 with 24 usable CPU lanes. Tier-2 intake candidate only: no socket contact map, board power profile, or firmware package is asserted."
+mpn = "100-100000591WOF"
+
+[provenance]
+source = "authored"
+generator = "Synth public-source platform intake"
+manufacturer = "AMD"
+package = "AM5"
+datasheet_url = "https://www.amd.com/en/products/processors/desktops/ryzen/7000-series/amd-ryzen-7-7700x.html"
+datasheet_revision = "AMD product page, accessed 2026-12-24"
+license = "NOASSERTION"
+
+[provenance.platform]
+roles = ["installed_processor"]
+families = ["amd_ryzen_7000"]
+package = "AM5"
+
+[[provenance.platform.interfaces]]
+name = "DDR5 system memory"
+family = "ddr5_udimm"
+
+[[provenance.platform.interfaces]]
+name = "CPU PCI Express"
+family = "pcie"
+lanes = 24
+
+[[provenance.references]]
+purpose = "processor identity, socket, memory, PCIe, TDP, and product identifier"
+url = "https://www.amd.com/en/products/processors/desktops/ryzen/7000-series/amd-ryzen-7-7700x.html"
+revision = "accessed 2026-12-24"
+license = "NOASSERTION"
