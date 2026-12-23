@@ -1705,7 +1705,14 @@ fn main() -> ExitCode {
             // Place at the smallest size and route; a board that does not route
             // clean is exported again at the next size, and past the last size
             // without the anneal, so a board is never worse off for it.
-            let sizes = placement_sizes();
+            // A board whose parts and edge are all fixed is the same at every
+            // size: it is exported and routed once.
+            let sizes = if placement_is_fixed(&input, registry.as_deref(), user_registry.as_deref())
+            {
+                Vec::new()
+            } else {
+                placement_sizes()
+            };
             // One size and seed, run by `export_sizes_at_once`
             // as a process of its own: `tier,seed`, written to the folder the
             // parent names.
@@ -1769,7 +1776,7 @@ fn main() -> ExitCode {
             // one-after-another loop below ends on, in the time of its
             // slowest try. When no size routed clean, the loop below starts at
             // its last step, the placer without the anneal.
-            let at_once = if child.is_none() {
+            let at_once = if child.is_none() && !sizes.is_empty() {
                 export_sizes_at_once(
                     &out,
                     &stem,
@@ -7585,6 +7592,29 @@ fn export_sizes_at_once(
     _: Option<&Path>,
 ) -> SizesAtOnce {
     SizesAtOnce::NotRun
+}
+
+/// Whether the design's placement sidecar leaves nothing to place. A design
+/// that does not compile answers no: the export reports what is wrong with it.
+fn placement_is_fixed(
+    input: &Path,
+    registry_dir: Option<&Path>,
+    user_registry: Option<&Path>,
+) -> bool {
+    let sidecars = synth_kicad::Sidecars::resolve_for(input);
+    // Most designs have none, and need not be compiled twice.
+    if sidecars.placement.is_none() {
+        return false;
+    }
+    let compiled = || -> Option<synth_ir::Board> {
+        let (source, file) = read_source(input).ok()?;
+        let ast = synth_parser::parse(&source, file.clone()).ast?;
+        let root = input.parent().map_or_else(|| ".".into(), Path::to_path_buf);
+        let resolved = synth_ir::resolve_imports(&ast, &synth_ir::FsImportLoader { root }, &file);
+        let registry = load_registry_strict(registry_dir, user_registry, false).ok()?;
+        synth_ir::lower(&resolved.program, &registry, &file).board
+    };
+    compiled().is_some_and(|board| synth_kicad::placement_is_fixed(&board, &sidecars))
 }
 
 /// The sizes the export tries, smallest first.
