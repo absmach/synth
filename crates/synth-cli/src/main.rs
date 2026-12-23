@@ -11341,6 +11341,7 @@ mod gate_tests {
         let artifacts = RouteArtifacts {
             baseline: baseline.clone(),
             candidate: Some(candidate.clone()),
+            partial_candidate: None,
             delivered: Some(candidate.clone()),
             session_log: None,
             ses: None,

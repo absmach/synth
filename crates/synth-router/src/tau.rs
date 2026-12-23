@@ -417,14 +417,14 @@ fn search(
     output: &Path,
     repour: bool,
     start: std::time::Instant,
-) -> Result<(crate::process::Invocation, i64, u32), RouterFailure> {
+) -> Result<(crate::process::Invocation, Follow, i64, u32), RouterFailure> {
     use std::fmt::Write as _;
     let baseline = request.baseline_path();
     let mut rounds = REPAIR_ROUNDS.min(request.limits.max_passes);
     let mut pitch = PITCH_NM;
     let rounds_left = request.limits.max_passes - rounds;
     let mut history = String::new();
-    let run = loop {
+    let (run, followed) = loop {
         let args = arguments(&baseline, config, output, repour, rounds, pitch);
         let budget = request.limits.wall_clock.saturating_sub(start.elapsed());
         if budget.is_zero() {
@@ -435,27 +435,7 @@ fn search(
                 "Tau exhausted the shared routing budget",
             ));
         }
-        let run = crate::process::run_in_process_group(
-            bin,
-            &args,
-            budget,
-            request
-                .limits
-                .max_output_bytes
-                .min(usize::try_from(request.limits.max_report_bytes).unwrap_or(usize::MAX)),
-        )
-        .map_err(|e| {
-            RouterFailure::for_stage(
-                ENGINE,
-                RouterStage::Route,
-                if e.not_found {
-                    Reason::NotInstalled
-                } else {
-                    Reason::SpawnFailed
-                },
-                e.detail,
-            )
-        })?;
+        let (run, followed) = follow(request, bin, args, &request.work_dir(), budget)?;
         let _ = writeln!(
             history,
             "pitch_nm={pitch} repair_rounds={rounds}\n{}",
@@ -465,7 +445,7 @@ fn search(
         // Both searches start from the preserved export with the same
         // process limits. A failed trial must never leave a board to import.
         if pitch != PITCH_NM || rounds_left == 0 || output.try_exists().map_err(io)? {
-            break run;
+            break (run, followed);
         }
         let layers = request
             .routing_rules
@@ -473,12 +453,12 @@ fn search(
             .map_or(2, |rules| rules.layers);
         let hdi = request.profile_name.eq_ignore_ascii_case("jlc-hdi");
         let Some(next) = retry_pitch(layers, hdi, &run) else {
-            break run;
+            break (run, followed);
         };
         pitch = next;
         rounds = rounds_left.min(REPAIR_ROUNDS);
     };
-    Ok((run, pitch, rounds))
+    Ok((run, followed, pitch, rounds))
 }
 
 /// The longest main search `tau autoroute` gets, whatever the budget. Its
@@ -781,7 +761,10 @@ fn reports_progress(bin: &Path) -> bool {
         std::time::Duration::from_secs(10),
         1 << 16,
     )
-    .is_ok_and(|run| run.combined_output().contains("--progress"))
+    .is_ok_and(|run| {
+        let help = run.combined_output();
+        help.contains("--progress") && help.contains("--stop-file")
+    })
 }
 
 /// Run Tau, following it when it can be followed.
@@ -790,10 +773,11 @@ fn follow(
     bin: &Path,
     mut args: Vec<String>,
     work: &Path,
+    timeout: std::time::Duration,
 ) -> Result<(crate::process::Invocation, Follow), RouterFailure> {
     let mut follow = Follow::default();
     if !reports_progress(bin) {
-        return Ok((spawn(request, bin, &args, &mut |_| {})?, follow));
+        return Ok((spawn(request, bin, &args, timeout, &mut |_| {})?, follow));
     }
     let stop = work.join("stop");
     args.extend([
@@ -803,7 +787,7 @@ fn follow(
     ]);
     // Written as it comes in, so that a run can be looked at while it goes on.
     let mut log = fs::File::create(work.join("progress.jsonl")).map_err(io)?;
-    let run = spawn(request, bin, &args, &mut |line| {
+    let run = spawn(request, bin, &args, timeout, &mut |line| {
         if let Some(now) = line.strip_prefix("progress ") {
             let _ = writeln!(log, "{now}");
         }
@@ -820,12 +804,13 @@ fn spawn(
     request: &RouteRequest,
     bin: &Path,
     args: &[String],
+    timeout: std::time::Duration,
     heard: &mut dyn FnMut(&str),
 ) -> Result<crate::process::Invocation, RouterFailure> {
     crate::process::run_heard(
         bin,
         args,
-        request.limits.wall_clock,
+        timeout,
         request
             .limits
             .max_output_bytes
@@ -844,6 +829,28 @@ fn spawn(
             e.detail,
         )
     })
+}
+
+/// Keep a diagnostic copy when stopping a search leaves a board behind.
+fn retain_partial(
+    request: &RouteRequest,
+    routed: &Path,
+    followed: &Follow,
+    mut failure: RouterFailure,
+) -> RouterFailure {
+    if let Some(why) = &followed.ended {
+        let partial = request.partial_candidate_path();
+        if routed.is_file() && fs::copy(routed, &partial).is_ok() {
+            failure.detail = format!(
+                "{} (search ended early: {why}; partial board saved to {})",
+                failure.detail,
+                partial.display()
+            );
+        } else {
+            failure.detail = format!("{} (search ended early: {why})", failure.detail);
+        }
+    }
+    failure
 }
 
 /// Route the exported board as it stands. Tau reads the widths, clearances
@@ -868,7 +875,11 @@ fn board(
         fs::remove_dir_all(&work).map_err(io)?;
     }
     fs::create_dir_all(&work).map_err(io)?;
-    for path in [request.candidate_path(), request.router_report_path()] {
+    for path in [
+        request.candidate_path(),
+        request.partial_candidate_path(),
+        request.router_report_path(),
+    ] {
         if path.try_exists().map_err(io)? {
             fs::remove_file(path).map_err(io)?;
         }
@@ -896,19 +907,15 @@ fn board(
         search.to_string(),
     ];
     let start = std::time::Instant::now();
-    let (run, follow) = follow(request, &bin, args, &work)?;
+    let (run, follow) = follow(request, &bin, args, &work, request.limits.wall_clock)?;
     let duration_ms = start.elapsed().as_millis() as u64;
     fs::write(request.session_log_path(), run.combined_output()).map_err(io)?;
     // Keep what Tau said about an unfinished board: it names the nets in the way.
     if let Ok(report) = serde_json::from_str::<Value>(run.stdout.trim()) {
         crate::write_artifact(&request.router_report_path(), &report).map_err(io)?;
     }
-    let report = check_board(&run).map_err(|mut failure| {
-        if let Some(why) = &follow.ended {
-            failure.detail = format!("{} (search ended early: {why})", failure.detail);
-        }
-        failure
-    })?;
+    let report =
+        check_board(&run).map_err(|failure| retain_partial(request, &routed, &follow, failure))?;
     if !routed.is_file() {
         return Err(RouterFailure::for_stage(
             ENGINE,
@@ -981,23 +988,28 @@ pub(crate) fn route(
     if output.try_exists().map_err(io)? {
         fs::remove_dir_all(&output).map_err(io)?;
     }
-    for path in [request.candidate_path(), request.router_report_path()] {
+    for path in [
+        request.candidate_path(),
+        request.partial_candidate_path(),
+        request.router_report_path(),
+    ] {
         if path.try_exists().map_err(io)? {
             fs::remove_file(path).map_err(io)?;
         }
     }
     let baseline = request.baseline_path();
     let start = std::time::Instant::now();
-    let (run, pitch, rounds) = search(request, &bin, &config, &output, repour, start)?;
+    let (run, followed, pitch, rounds) = search(request, &bin, &config, &output, repour, start)?;
     let duration_ms = start.elapsed().as_millis() as u64;
-    let report = check_result(&run)?;
+    let routed = output.join(baseline.file_name().expect("baseline filename"));
+    let report = check_result(&run)
+        .map_err(|failure| retain_partial(request, &routed, &followed, failure))?;
     if let Some(rules) = &request.routing_rules {
         for pair in &rules.planar_usb {
             check_usb(&report, pair)?;
         }
     }
     crate::write_artifact(&request.router_report_path(), &report).map_err(io)?;
-    let routed = output.join(baseline.file_name().expect("baseline filename"));
     if !routed.is_file() {
         return Err(RouterFailure::for_stage(
             ENGINE,
