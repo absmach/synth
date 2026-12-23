@@ -350,7 +350,7 @@ class ClearanceMargin(unittest.TestCase):
 class LocalRepair(unittest.TestCase):
     def board(self, routed):
         """Pads of nets A, B and FAR in a row; with `routed`, a track of B
-        passes 1 mm from A's pad, FAR's runs 20 mm off, and A has a via."""
+        passes 1 mm from A's pad, FAR's runs from its pad to a via 3 mm below it."""
         board = pcbnew.BOARD()
         nets = {}
         for name in ("A", "B", "FAR"):
@@ -371,7 +371,7 @@ class LocalRepair(unittest.TestCase):
             footprint.Add(pad)
             board.Add(footprint)
         if routed:
-            for name, (x1, y1, x2, y2) in (("B", (3, 6.5, 9, 6.5)), ("FAR", (28, 25, 32, 25))):
+            for name, (x1, y1, x2, y2) in (("B", (3, 6.5, 9, 6.5)), ("FAR", (30, 5, 30, 8))):
                 track = pcbnew.PCB_TRACK(board)
                 track.SetLayer(pcbnew.F_Cu)
                 track.SetNet(nets[name])
@@ -409,6 +409,146 @@ class LocalRepair(unittest.TestCase):
             self.assertEqual(router.keep_copper(bare, routed, taken_up), [])
             router.drop_copper(bare, kept)
             self.assertEqual(len(list(bare.GetTracks())), 0)
+
+    def test_a_loop_of_the_same_net_that_reaches_no_pad_is_not_kept(self):
+        import freeroute_autoroute as router
+
+        routed = self.board(routed=True)
+        for name, (x1, y1, x2, y2) in (
+            ("FAR", (20, 20, 24, 20)),
+            ("FAR", (24, 20, 24, 24)),
+            ("FAR", (24, 24, 20, 24)),
+            ("FAR", (20, 24, 20, 20)),
+        ):
+            track = pcbnew.PCB_TRACK(routed)
+            track.SetLayer(pcbnew.F_Cu)
+            track.SetNet(routed.FindNet(name))
+            track.SetWidth(mm(0.2))
+            track.SetStart(point(x1, y1))
+            track.SetEnd(point(x2, y2))
+            routed.Add(track)
+        kept = router.keep_copper(self.board(routed=False), routed, {"A", "B"})
+        spots = {(item.GetStart().x, item.GetStart().y) for item in kept if item.GetClass() == "PCB_TRACK"}
+        self.assertNotIn((point(20, 20).x, point(20, 20).y), spots)
+        self.assertEqual(sorted(item.GetClass() for item in kept), ["PCB_TRACK", "PCB_VIA"])
+
+    def test_release_copper_unlocks_only_the_named_nets_and_locks_back(self):
+        import freeroute_autoroute as router
+
+        board = self.board(routed=True)
+        router.lock_copper(board)
+        with router.released_copper(board, {"B"}):
+            states = {item.GetNetname(): item.IsLocked() for item in router.all_tracks(board)}
+            self.assertFalse(states["B"])
+            self.assertTrue(states["FAR"])
+        self.assertTrue(all(item.IsLocked() for item in router.all_tracks(board)))
+
+
+@unittest.skipIf(pcbnew is None, "pcbnew not available")
+class ReachingPads(unittest.TestCase):
+    def board(self, nets=("A",)):
+        board = pcbnew.BOARD()
+        for name in nets:
+            board.Add(pcbnew.NETINFO_ITEM(board, name))
+        return board
+
+    def pad(self, board, net, x, y):
+        footprint = pcbnew.FOOTPRINT(board)
+        footprint.SetReference(f"P{len(board.GetFootprints()) + 1}")
+        footprint.SetPosition(point(x, y))
+        pad = pcbnew.PAD(footprint)
+        pad.SetNumber("1")
+        pad.SetShape(pcbnew.PAD_SHAPE_RECT)
+        pad.SetAttribute(pcbnew.PAD_ATTRIB_SMD)
+        pad.SetLayerSet(pad.SMDMask())
+        pad.SetSize(point(1, 1))
+        pad.SetPosition(point(x, y))
+        pad.SetNet(board.FindNet(net))
+        footprint.Add(pad)
+        board.Add(footprint)
+
+    def track(self, board, net, start, end, layer=None, width=0.2):
+        track = pcbnew.PCB_TRACK(board)
+        track.SetLayer(pcbnew.F_Cu if layer is None else layer)
+        track.SetNet(board.FindNet(net))
+        track.SetWidth(mm(width))
+        track.SetStart(point(*start))
+        track.SetEnd(point(*end))
+        board.Add(track)
+        return track.m_Uuid.AsString()
+
+    def via(self, board, net, at):
+        via = pcbnew.PCB_VIA(board)
+        via.SetPosition(point(*at))
+        via.SetViaType(pcbnew.VIATYPE_THROUGH)
+        via.SetWidth(pcbnew.F_Cu, mm(0.6))
+        via.SetDrill(mm(0.3))
+        via.SetNet(board.FindNet(net))
+        board.Add(via)
+        return via.m_Uuid.AsString()
+
+    def test_copper_is_traced_through_joins_vias_and_layers_but_not_across_them(self):
+        import freeroute_autoroute as router
+
+        board = self.board()
+        self.pad(board, "A", 5, 5)
+        joined = {
+            self.track(board, "A", (5, 5), (25, 5)),
+            self.track(board, "A", (15, 5), (15, 12)),  # T onto the middle
+            self.track(board, "A", (10, 3), (10, 7)),  # crosses mid-segment
+            self.track(board, "A", (20, 5.19), (23, 8)),  # edges overlap only
+            self.via(board, "A", (25, 5)),
+            self.track(board, "A", (25, 5), (25, 20), pcbnew.B_Cu),
+        }
+        apart = {
+            self.track(board, "A", (5, 9), (12, 9)),  # near, not touching
+            self.track(board, "A", (12, 5), (12, 8), pcbnew.B_Cu),  # no via
+        }
+        for start, end in (((30, 30), (34, 30)), ((34, 30), (34, 34)),
+                           ((34, 34), (30, 34)), ((30, 34), (30, 30))):
+            apart.add(self.track(board, "A", start, end))
+        reached = router._reaching_pads(board)
+        self.assertEqual(reached, joined)
+        self.assertFalse(reached & apart)
+
+    def test_a_through_hole_pad_is_reached_on_every_layer(self):
+        import freeroute_autoroute as router
+
+        board = self.board()
+        self.pad(board, "A", 5, 5)
+        pad = board.GetPads()[0]
+        pad.SetAttribute(pcbnew.PAD_ATTRIB_PTH)
+        pad.SetLayerSet(pad.PTHMask())
+        pad.SetDrillSize(point(0.5, 0.5))
+        back = self.track(board, "A", (5, 5), (9, 5), pcbnew.B_Cu)
+        self.assertEqual(router._reaching_pads(board), {back})
+
+    def test_nets_that_will_not_be_copied_are_not_traced(self):
+        import freeroute_autoroute as router
+
+        board = self.board(("A", "GND"))
+        self.pad(board, "A", 5, 5)
+        self.pad(board, "GND", 5, 9)
+        kept = self.track(board, "A", (5, 5), (9, 5))
+        self.track(board, "GND", (5, 9), (9, 9))
+        self.assertEqual(router._reaching_pads(board, skip={"GND"}), {kept})
+
+    def test_a_large_net_is_traced_in_seconds(self):
+        import time
+
+        import freeroute_autoroute as router
+
+        board = self.board()
+        chain = set()
+        for row in range(30):
+            y = 2 + row * 2
+            self.pad(board, "A", 2, y)
+            for i in range(200):
+                chain.add(self.track(board, "A", (2 + i * 0.5, y), (2.5 + i * 0.5, y)))
+        began = time.monotonic()
+        reached = router._reaching_pads(board)
+        self.assertLess(time.monotonic() - began, 5)
+        self.assertEqual(reached, chain)
 
 
 @unittest.skipIf(pcbnew is None, "pcbnew not available")
