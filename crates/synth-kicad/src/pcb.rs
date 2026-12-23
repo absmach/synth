@@ -346,26 +346,8 @@ pub fn build_pcb_with(
     let plane_nets: Vec<(u32, &str, synth_ir::NetId)> = board
         .nets
         .iter()
-        .filter(|net| net.endpoints.len() >= 3)
+        .filter(|net| net.endpoints.len() >= 3 && is_ground_net(board, &power_domains, net))
         .filter_map(|net| {
-            let domain = power_domains.get(net.id)?;
-            let name_lower = net.name.to_ascii_lowercase();
-            let explicit_ground = name_lower.contains("gnd")
-                || name_lower.contains("vss")
-                || name_lower == "0v"
-                || net.endpoints.iter().any(|endpoint| {
-                    board
-                        .component(endpoint.component)
-                        .and_then(|component| component.part.as_ref())
-                        .and_then(|part| part.pins.get(endpoint.pin.0 as usize))
-                        .is_some_and(|pin| {
-                            let pin_name = pin.name.to_ascii_lowercase();
-                            pin_name.contains("gnd") || pin_name.contains("vss") || pin_name == "0v"
-                        })
-                });
-            if !(domain.is_ground() || explicit_ground) {
-                return None;
-            }
             net_id_lookup
                 .get(&net.id)
                 .copied()
@@ -383,7 +365,8 @@ pub fn build_pcb_with(
             break;
         }
         let region = ground_zone_region(board, placement, board_edge, *net_id, &plane_nets);
-        for layer in &gnd_layers {
+        let layers = declared_plane_layers(board, *net_id).unwrap_or_else(|| gnd_layers.clone());
+        for layer in &layers {
             // The first plane keeps the layer-only key so single-ground uuids stay unchanged.
             let zone_key = if plane_index == 0 {
                 (*layer).to_string()
@@ -409,7 +392,8 @@ pub fn build_pcb_with(
         // own routed segments and vias.
         // Each ground fences only the corners inside its own pour region: a corner via
         // in another split ground's half is a dangling island of the wrong net.
-        if board.layers >= 4 {
+        // One layer of ground has nothing to be tied to.
+        if board.layers >= 4 && layers.len() > 1 {
             let inset = mm_to_nm(1.5);
             let holes: Vec<(Point, i64)> = board
                 .components
@@ -839,6 +823,41 @@ fn ordered_vias(vias: &[synth_pcb::Via]) -> Vec<&synth_pcb::Via> {
     ordered
 }
 
+/// Whether the exporter treats `net` as a ground: by its power domain, its
+/// name, or the name of a pin on it.
+fn is_ground_net(board: &Board, domains: &synth_ir::PowerDomainMap, net: &synth_ir::Net) -> bool {
+    let named = |name: &str| {
+        let name = name.to_ascii_lowercase();
+        name.contains("gnd") || name.contains("vss") || name == "0v"
+    };
+    let Some(domain) = domains.get(net.id) else {
+        return false;
+    };
+    domain.is_ground()
+        || named(&net.name)
+        || net.endpoints.iter().any(|endpoint| {
+            board
+                .component(endpoint.component)
+                .and_then(|component| component.part.as_ref())
+                .and_then(|part| part.pins.get(endpoint.pin.0 as usize))
+                .is_some_and(|pin| named(&pin.name))
+        })
+}
+
+/// The copper layers the net's class says its plane fills, top to bottom, or
+/// `None` when it leaves the choice to the exporter.
+fn declared_plane_layers(board: &Board, net: synth_ir::NetId) -> Option<Vec<&'static str>> {
+    let class = board.net(net)?.netclass.as_deref()?;
+    let class = board.netclasses.iter().find(|c| c.name == class)?;
+    if class.plane_layers.is_empty() {
+        return None;
+    }
+    let mut layers = copper_layers(board.layers);
+    layers.retain(|layer| class.plane_layers.iter().any(|name| name == layer));
+    Some(layers)
+}
+
+/// The layers ground fills when the design does not say.
 fn ground_plane_layers(layer_count: u32, hdi: bool) -> Vec<&'static str> {
     match layer_count {
         4 => vec!["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"],
@@ -916,7 +935,16 @@ fn plane_layers(board: &Board, rails: &[(u32, &synth_ir::Net)]) -> PlaneLayers {
                         among
                             .iter()
                             .copied()
-                            .filter(|layer| class.layers.iter().any(|name| name == layer))
+                            .filter(|layer| {
+                                // `plane` says where the copper goes; `layers`
+                                // alone, where the net may be at all.
+                                let named = if class.plane_layers.is_empty() {
+                                    &class.layers
+                                } else {
+                                    &class.plane_layers
+                                };
+                                named.iter().any(|name| name == layer)
+                            })
                             .collect()
                     })
             })
@@ -1403,12 +1431,14 @@ impl PlaneStitching {
     }
 }
 
-/// The declared-plane rails with their PCB net ids. A rail with no id on the
+/// The declared-plane rails with their PCB net ids. A ground is not one: it
+/// has its own planes. A rail with no id on the
 /// board is dropped, as the exporter drops it.
 fn plane_rails<'a>(
     board: &'a Board,
     net_id_lookup: &HashMap<synth_ir::NetId, u32>,
 ) -> Vec<(u32, &'a synth_ir::Net)> {
+    let domains = synth_ir::infer_power_domains(board);
     board
         .netclasses
         .iter()
@@ -1419,6 +1449,7 @@ fn plane_rails<'a>(
                 .iter()
                 .filter(move |net| net.netclass.as_deref() == Some(class.name.as_str()))
         })
+        .filter(|net| !is_ground_net(board, &domains, net))
         .filter_map(|net| net_id_lookup.get(&net.id).copied().map(|id| (id, net)))
         .collect()
 }
@@ -7192,6 +7223,7 @@ mod tests {
                 impedance: None,
                 current: None,
                 plane: false,
+                plane_layers: Vec::new(),
                 max_length: None,
                 max_skew: None,
                 edge_rate: None,
@@ -7588,6 +7620,7 @@ mod tests {
             impedance: None,
             current: None,
             plane: false,
+            plane_layers: Vec::new(),
             layers: Vec::new(),
             voltage: None,
             protected: None,

@@ -1201,6 +1201,7 @@ mod tests {
             via_diameter: None,
             via_drill: None,
             plane: false,
+            plane_layers: Vec::new(),
             max_length: None,
             max_skew: None,
             edge_rate: Some(synth_ir::EdgeRate::Slow),

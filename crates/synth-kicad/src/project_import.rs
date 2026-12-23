@@ -277,8 +277,8 @@ pub fn import_kicad_project(
     let mut net_classes = settings::read(request.board, &mut report);
     net_classes.assign_patterns(&matched.nets.keys().map(String::as_str), &mut report);
     rules::read(request.board).apply(&mut net_classes, &mut report);
-    for (net, layers) in supply_planes(&board, &matched, outline.as_ref()) {
-        net_classes.add_plane(&net, layers);
+    for (net, layers) in planes(&board, &matched, outline.as_ref()) {
+        net_classes.add_plane(&net, layers, net_voltage(&net) == Some(0.0));
     }
     report.netclasses = net_classes
         .classes
@@ -1530,15 +1530,21 @@ fn render_source(
             let _ = writeln!(out, "    via_drill {}mm", trim_mm(drill));
         }
         if !class.plane_layers.is_empty() {
-            let _ = writeln!(out, "    plane");
-            // The faces stay open to the short tracks that reach the plane.
-            let layers = std::iter::once("F.Cu")
-                .chain(class.plane_layers.iter().map(String::as_str))
-                .chain(std::iter::once("B.Cu"))
-                .map(|layer| format!("\"{layer}\""))
-                .collect::<Vec<_>>()
-                .join(", ");
-            let _ = writeln!(out, "    layers {layers}");
+            let quoted = |layers: &mut dyn Iterator<Item = &str>| {
+                layers
+                    .map(|layer| format!("\"{layer}\""))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            };
+            let mut filled = class.plane_layers.iter().map(String::as_str);
+            let _ = writeln!(out, "    plane {}", quoted(&mut filled));
+            if !class.ground {
+                // The faces stay open to the short tracks that reach the plane.
+                let mut layers = std::iter::once("F.Cu")
+                    .chain(class.plane_layers.iter().map(String::as_str))
+                    .chain(std::iter::once("B.Cu"));
+                let _ = writeln!(out, "    layers {}", quoted(&mut layers));
+            }
         }
         let _ = writeln!(out, "  }}");
     }
@@ -1728,16 +1734,18 @@ struct BoardOutline {
     rectangle: Option<(f64, f64)>,
 }
 
-/// How much of the board a supply's zones cover on an inner layer that is its
-/// plane. Less is a local fill, which stays with the imported copper.
+/// How much of the board a supply's zones, or those of all grounds together,
+/// cover on a layer that is a plane. Less is a local fill, which stays with the
+/// imported copper.
 const PLANE_SHARE: f64 = 0.5;
 
-/// The supplies that own an inner layer, each with its layers.
+/// The nets that fill a layer, each with its layers: a supply the inner layers
+/// it owns, a ground any layer, faces included.
 ///
-/// The exporter pours ground on every plane layer nothing else claims, so a
-/// supply plane that is not declared comes back as ground, and every pin of
-/// the supply then needs a track. Ground itself needs no declaration.
-fn supply_planes(
+/// The exporter pours ground on every plane layer the design says nothing
+/// about. A supply plane that is not declared would come back as ground, and a
+/// face the board keeps for signals would be flooded.
+fn planes(
     board: &PcbBoard,
     matched: &MatchedBoard<'_>,
     outline: Option<&BoardOutline>,
@@ -1753,15 +1761,18 @@ fn supply_planes(
     };
     let whole = outline.map_or(0.0, |outline| area(&outline.polygon));
     let mut covered: BTreeMap<(String, String), f64> = BTreeMap::new();
+    // Split grounds share a layer, so they are measured together.
+    let mut grounded: BTreeMap<String, f64> = BTreeMap::new();
     for zone in board.zones.iter().filter(|zone| !zone.rule_area) {
         let Some(net) = zone.net_name.as_deref() else {
             continue;
         };
-        if net_voltage(net) == Some(0.0) || !matched.nets.contains_key(net) {
+        if !matched.nets.contains_key(net) {
             continue;
         }
+        let ground = net_voltage(net) == Some(0.0);
         for (layer, points) in &zone.outlines {
-            if !layer.starts_with("In") {
+            if !ground && !layer.starts_with("In") {
                 continue;
             }
             let points: Vec<(f64, f64)> = points
@@ -1773,7 +1784,11 @@ fn supply_planes(
                     )
                 })
                 .collect();
-            *covered.entry((layer.clone(), net.to_string())).or_default() += area(&points);
+            let size = area(&points);
+            *covered.entry((layer.clone(), net.to_string())).or_default() += size;
+            if ground {
+                *grounded.entry(layer.clone()).or_default() += size;
+            }
         }
     }
     let mut planes: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -1781,6 +1796,11 @@ fn supply_planes(
         return planes;
     }
     for ((layer, net), size) in covered {
+        let size = if net_voltage(&net) == Some(0.0) {
+            grounded.get(&layer).copied().unwrap_or(size)
+        } else {
+            size
+        };
         if size >= PLANE_SHARE * whole {
             planes.entry(net).or_default().push(layer);
         }

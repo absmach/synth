@@ -34,8 +34,10 @@ pub(crate) struct ImportedNetClass {
     pub clearance_mm: Option<f64>,
     pub via_diameter_mm: Option<f64>,
     pub via_drill_mm: Option<f64>,
-    /// The inner layers this class floods. Empty for a class with no plane.
+    /// The layers this class floods. Empty for a class with no plane.
     pub plane_layers: Vec<String>,
+    /// Whether that plane is a ground.
+    pub ground: bool,
 }
 
 /// Whether a KiCad net-class pattern names `net`: `*` stands for any run of
@@ -145,7 +147,7 @@ impl NetClasses {
     /// Give `net` a class of its own that floods `layers`. It keeps the
     /// widths and clearance of the class the net was in, so its neighbours
     /// there do not become planes with it.
-    pub fn add_plane(&mut self, net: &str, layers: Vec<String>) {
+    pub fn add_plane(&mut self, net: &str, layers: Vec<String>, ground: bool) {
         let base = self
             .assignments
             .get(net)
@@ -158,6 +160,7 @@ impl NetClasses {
             via_diameter_mm: None,
             via_drill_mm: None,
             plane_layers: Vec::new(),
+            ground: false,
         });
         let mut name = format!("{net} plane");
         while self.declared(&name) {
@@ -165,6 +168,7 @@ impl NetClasses {
         }
         class.name.clone_from(&name);
         class.plane_layers = layers;
+        class.ground = ground;
         self.classes.push(class);
         self.assignments.insert(net.to_string(), name);
     }
@@ -260,6 +264,7 @@ pub(crate) fn read(board: &Path, report: &mut ImportReport) -> NetClasses {
             via_diameter_mm: number("via_diameter"),
             via_drill_mm: number("via_drill"),
             plane_layers: Vec::new(),
+            ground: false,
         };
         if imported.trace_width_mm.is_none()
             && imported.clearance_mm.is_none()
