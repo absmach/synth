@@ -2020,6 +2020,23 @@ mod tests {
     }
 
     #[test]
+    fn fine_drill_exception_does_not_use_a_diagonal_corner_of_a_turned_pad() {
+        let profile = ManufacturerProfile::jlc_advanced();
+        let ring = profile.via_in_pad_land_extra_nm / 2;
+        // For a 0.23 mm pad turned 45 degrees, the conservative axis-aligned
+        // square is inscribed in the pad's 0.23 mm-diameter inner circle.
+        let side = mm_to_nm(0.23 / std::f64::consts::SQRT_2);
+        let pad = Rect::from_center_half_extents(Point::new(0, 0), side / 2, side / 2);
+        let via_land = mm_to_nm(0.30);
+        assert!(via_fits_pad_area(pad, Point::new(0, 0), via_land, ring));
+
+        // The hole at this diagonal offset fits the old axis-aligned pad box,
+        // but its circular edge lies outside the actual rotated pad.
+        let outside = Point::new(mm_to_nm(0.04), mm_to_nm(0.04));
+        assert!(!via_fits_pad_area(pad, outside, via_land, ring));
+    }
+
+    #[test]
     fn annular_ring_flags_thin_pad() {
         let mut r = empty_routing();
         // 0.3 mm drill, 0.5 mm pad → 0.1 mm ring < 0.13 mm min.

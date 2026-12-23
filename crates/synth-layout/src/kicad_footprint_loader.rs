@@ -970,21 +970,25 @@ pub struct Pad {
 }
 
 impl Pad {
-    /// The pad's size along the footprint's own axes, in millimetres, with
-    /// the pad's angle applied: a 0.3 x 0.55 mm pad turned a quarter is
-    /// 0.55 x 0.3 mm. [`Self::size_mm`] is the size before that turn, as the
-    /// library states it. At an angle that is not a quarter turn this is the
-    /// square that fits in the pad at any angle, so that what is found
-    /// inside it is inside the pad.
+    /// A conservative, axis-aligned rectangle inside this pad, in millimetres.
+    /// [`Self::size_mm`] is the pad's library size before its own angle. A
+    /// quarter-turn rectangular pad swaps its dimensions. For a circular pad
+    /// or any other angle, the returned square is inscribed in the pad's
+    /// centred circle of radius half its shorter dimension. Its corners are
+    /// therefore inside the pad at every angle; using the full bounding box
+    /// here could admit a via hole outside a rotated pad.
     #[must_use]
     pub fn upright_size_mm(&self) -> (f64, f64) {
         let turn = self.angle_deg.rem_euclid(180.0);
-        if self.round || turn < 1e-6 || turn > 180.0 - 1e-6 {
+        if self.round {
+            let side = self.size_mm.0.min(self.size_mm.1) / std::f64::consts::SQRT_2;
+            (side, side)
+        } else if turn < 1e-6 || turn > 180.0 - 1e-6 {
             self.size_mm
         } else if (turn - 90.0).abs() < 1e-6 {
             (self.size_mm.1, self.size_mm.0)
         } else {
-            let side = self.size_mm.0.min(self.size_mm.1);
+            let side = self.size_mm.0.min(self.size_mm.1) / std::f64::consts::SQRT_2;
             (side, side)
         }
     }
@@ -1612,7 +1616,11 @@ electrical_type = "passive""#
         // USON-10_2.5x1.0mm_P0.5mm states its pads this way.
         assert_eq!(pad("-0.385 -1 270").upright_size_mm(), (0.55, 0.3));
         assert_eq!(pad("-0.385 -1 90").upright_size_mm(), (0.55, 0.3));
-        assert_eq!(pad("-0.385 -1 45").upright_size_mm(), (0.3, 0.3));
+        let inscribed = 0.3 / std::f64::consts::SQRT_2;
+        assert_eq!(
+            pad("-0.385 -1 45").upright_size_mm(),
+            (inscribed, inscribed)
+        );
         // The size the library states is kept as it is.
         assert_eq!(pad("-0.385 -1 270").size_mm, (0.3, 0.55));
     }
