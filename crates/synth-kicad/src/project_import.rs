@@ -1514,6 +1514,15 @@ fn render_source(
         let _ = writeln!(out, "  }}");
     }
 
+    if !net_classes.minimum.is_empty() {
+        out.push('\n');
+        let _ = writeln!(out, "  minimum {{");
+        for (name, value) in &net_classes.minimum {
+            let _ = writeln!(out, "    {name} {}mm", trim_mm(*value));
+        }
+        let _ = writeln!(out, "  }}");
+    }
+
     for class in &net_classes.classes {
         out.push('\n');
         let _ = writeln!(out, "  netclass \"{}\" {{", escape(&class.name));

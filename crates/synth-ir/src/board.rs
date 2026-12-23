@@ -29,6 +29,26 @@ pub struct PinId(pub u32);
 #[serde(transparent)]
 pub struct NetId(pub u32);
 
+/// The design's own floor for copper, whatever the manufacturer can make.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DesignMinimum {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trace_width: Option<Length>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clearance: Option<Length>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via_diameter: Option<Length>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via_drill: Option<Length>,
+}
+
+impl DesignMinimum {
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Board {
     pub name: String,
@@ -67,6 +87,10 @@ pub struct Board {
     /// leaves the placer's own clearances untouched.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub placement_spacing_nm: Option<i64>,
+    /// The smallest copper the design allows (`minimum { … }`). The stricter
+    /// of this and the manufacturer's own limit holds.
+    #[serde(default, skip_serializing_if = "DesignMinimum::is_empty")]
+    pub minimum: DesignMinimum,
     pub components: Vec<Component>,
     pub nets: Vec<Net>,
     pub diff_pairs: Vec<DiffPair>,

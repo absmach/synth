@@ -1621,6 +1621,7 @@ mod tests {
             schematic_paper: None,
             schematic_overflow: None,
             placement_spacing_nm: None,
+            minimum: synth_ir::DesignMinimum::default(),
             components: Vec::new(),
             nets: Vec::new(),
             diff_pairs: Vec::new(),

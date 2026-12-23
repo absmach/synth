@@ -1263,13 +1263,13 @@ impl PlaneStitching {
     fn builds_smaller(&self, via: &PlaneVia) -> bool {
         via.pad_radius_nm < self.plane_via.pad_radius_nm
             && via.drill_nm >= self.process.min_drill_diameter_nm
-            && 2 * via.pad_radius_nm >= via.drill_nm + 2 * self.process.min_annular_ring_nm
+            && 2 * via.pad_radius_nm
+                >= (via.drill_nm + 2 * self.process.min_annular_ring_nm)
+                    .max(self.process.design_via_diameter_nm)
     }
 
     fn new(board: &Board) -> Self {
-        let process = synth_drc::ManufacturerProfile::from_name(
-            board.manufacturer.as_deref().unwrap_or("jlc-standard"),
-        );
+        let process = synth_drc::ManufacturerProfile::for_board(board);
         let via_in_pad_allowed = board
             .required_processes
             .contains(&synth_ir::ProcessRequirement::ViaInPad)
@@ -1566,7 +1566,8 @@ struct PlaneVia {
 impl PlaneVia {
     fn for_process(profile: &synth_drc::ManufacturerProfile) -> Self {
         let drill_nm = PLANE_VIA_DRILL_NM.max(profile.min_drill_diameter_nm);
-        let ring_pad_nm = drill_nm + 2 * profile.min_annular_ring_nm;
+        let ring_pad_nm =
+            (drill_nm + 2 * profile.min_annular_ring_nm).max(profile.design_via_diameter_nm);
         Self {
             pad_radius_nm: PLANE_VIA_RADIUS_NM.max((ring_pad_nm + 1) / 2),
             drill_nm,
@@ -1600,7 +1601,7 @@ impl PlaneVia {
     fn compact(profile: &synth_drc::ManufacturerProfile) -> Self {
         let drill_nm = profile.min_drill_diameter_nm;
         Self {
-            pad_radius_nm: (drill_nm + 2 * profile.min_annular_ring_nm + 1) / 2,
+            pad_radius_nm: (profile.min_via_diameter_nm() + 1) / 2,
             drill_nm,
         }
     }
@@ -2823,6 +2824,7 @@ const FIXED_VIA_UUID_BASE: usize = 1_000_000;
 /// board that asks for a 0.2 mm drill gets it on the stitching vias too.
 fn stitch_via_size(board: &Board, class_name: Option<&str>) -> (f64, f64) {
     let name = class_name.unwrap_or("Default");
+    let floor = |own: Option<synth_ir::Length>| own.map_or(0.0, synth_ir::Length::to_mm);
     board
         .netclasses
         .iter()
@@ -2835,8 +2837,12 @@ fn stitch_via_size(board: &Board, class_name: Option<&str>) -> (f64, f64) {
         })
         .map_or(
             (
-                synth_ir::NetClass::DEFAULT_VIA_DIAMETER.to_mm(),
-                synth_ir::NetClass::DEFAULT_VIA_DRILL.to_mm(),
+                synth_ir::NetClass::DEFAULT_VIA_DIAMETER
+                    .to_mm()
+                    .max(floor(board.minimum.via_diameter)),
+                synth_ir::NetClass::DEFAULT_VIA_DRILL
+                    .to_mm()
+                    .max(floor(board.minimum.via_drill)),
             ),
             |class| {
                 (
@@ -3572,8 +3578,7 @@ fn layer(id: i32, name: &str, kind: &str, alias: Option<&str>) -> Sexp {
 /// every via the router placed at the legal 0.56 mm was reported as an error
 /// and the board was refused.
 fn build_setup(profile: &synth_drc::ManufacturerProfile) -> Sexp {
-    let via_min_size =
-        synth_geometry::nm_to_mm(profile.min_drill_diameter_nm + 2 * profile.min_annular_ring_nm);
+    let via_min_size = synth_geometry::nm_to_mm(profile.min_via_diameter_nm());
     let via_min_drill = synth_geometry::nm_to_mm(profile.min_drill_diameter_nm);
     let trace_min = synth_geometry::nm_to_mm(profile.min_trace_width_nm);
     let clearance_min = synth_geometry::nm_to_mm(profile.min_copper_clearance_nm);
@@ -7035,6 +7040,7 @@ mod tests {
             outline: None,
             schematic_overflow: None,
             placement_spacing_nm: None,
+            minimum: synth_ir::DesignMinimum::default(),
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -7176,6 +7182,7 @@ mod tests {
             outline: None,
             schematic_overflow: None,
             placement_spacing_nm: None,
+            minimum: synth_ir::DesignMinimum::default(),
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -7274,6 +7281,7 @@ mod tests {
             outline: None,
             schematic_overflow: None,
             placement_spacing_nm: None,
+            minimum: synth_ir::DesignMinimum::default(),
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,
@@ -7727,6 +7735,7 @@ mod tests {
             ground_domains: Vec::new(),
             pours: Vec::new(),
             placement_spacing_nm: None,
+            minimum: synth_ir::DesignMinimum::default(),
             name: "revision_board".to_string(),
             layers: 2,
             outline: None,
@@ -7780,6 +7789,7 @@ mod tests {
             outline: None,
             schematic_overflow: None,
             placement_spacing_nm: None,
+            minimum: synth_ir::DesignMinimum::default(),
             schematic_paper: None,
             groups: Vec::new(),
             legends: false,

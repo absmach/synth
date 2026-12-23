@@ -143,6 +143,7 @@ fn build(
     Board {
         outline: None,
         placement_spacing_nm: None,
+        minimum: synth_ir::DesignMinimum::default(),
         schematic_overflow: Some(SchematicOverflow::Hierarchy),
         schematic_paper: paper,
         groups: Vec::new(),

@@ -42,6 +42,10 @@ pub struct ManufacturerProfile {
     /// and 0.25 mm for PTH; the profile carries the smaller
     /// value (vias are the common case).
     pub min_annular_ring_nm: i64,
+    /// Smallest via the design allows, in nanometers. 0 where only the drill
+    /// and its ring count. Read it through [`Self::min_via_diameter_nm`].
+    #[serde(default)]
+    pub design_via_diameter_nm: i64,
     /// Minimum clearance from any drilled hole's edge to copper
     /// belonging to a different net, in nanometers.
     pub min_drill_to_copper_nm: i64,
@@ -463,6 +467,7 @@ impl ManufacturerProfile {
             min_copper_to_edge_nm: mm_to_nm(0.3),
             min_drill_diameter_nm: mm_to_nm(0.2),
             min_annular_ring_nm: mm_to_nm(0.13),
+            design_via_diameter_nm: 0,
             microvia_drill_nm: 0,
             microvia_diameter_nm: 0,
             min_drill_to_copper_nm: mm_to_nm(0.2),
@@ -510,6 +515,7 @@ impl ManufacturerProfile {
             min_copper_to_edge_nm: mm_to_nm(0.3),
             min_drill_diameter_nm: mm_to_nm(0.3),
             min_annular_ring_nm: mm_to_nm(0.15),
+            design_via_diameter_nm: 0,
             microvia_drill_nm: 0,
             microvia_diameter_nm: 0,
             min_drill_to_copper_nm: drill_to_copper_nm,
@@ -553,6 +559,7 @@ impl ManufacturerProfile {
             min_copper_to_edge_nm: mm_to_nm(0.3),
             min_drill_diameter_nm: mm_to_nm(0.25),
             min_annular_ring_nm: mm_to_nm(0.125),
+            design_via_diameter_nm: 0,
             microvia_drill_nm: 0,
             microvia_diameter_nm: 0,
             min_drill_to_copper_nm: drill_to_copper_nm,
@@ -689,6 +696,7 @@ impl ManufacturerProfile {
             min_copper_to_edge_nm: mm_to_nm(0.2),
             min_drill_diameter_nm: mm_to_nm(0.1),
             min_annular_ring_nm: mm_to_nm(0.075),
+            design_via_diameter_nm: 0,
             min_drill_to_copper_nm: mm_to_nm(0.15),
             supported_layers: vec![4, 6, 8],
             via_in_pad: true,
@@ -781,13 +789,31 @@ impl ManufacturerProfile {
 
     /// The profile a board fabricates on: its declared `manufacturer`, on
     /// its layer count, the way the router, the exporter and the DRC resolve
-    /// it. An undeclared manufacturer is `jlc-standard`.
+    /// it. An undeclared manufacturer is `jlc-standard`. Where the design sets a
+    /// stricter `minimum` of its own, that holds.
     #[must_use]
     pub fn for_board(board: &synth_ir::Board) -> Self {
-        Self::for_layers(
+        let mut profile = Self::for_layers(
             board.manufacturer.as_deref().unwrap_or_default(),
             board.layers,
-        )
+        );
+        let own = &board.minimum;
+        for (limit, own) in [
+            (&mut profile.min_trace_width_nm, own.trace_width),
+            (&mut profile.min_copper_clearance_nm, own.clearance),
+            (&mut profile.min_drill_diameter_nm, own.via_drill),
+            (&mut profile.design_via_diameter_nm, own.via_diameter),
+        ] {
+            *limit = own.map_or(*limit, |own| own.0.max(*limit));
+        }
+        profile
+    }
+
+    /// The smallest via: a ring around the smallest drill, or the design's own
+    /// minimum where that is larger.
+    #[must_use]
+    pub fn min_via_diameter_nm(&self) -> i64 {
+        (self.min_drill_diameter_nm + 2 * self.min_annular_ring_nm).max(self.design_via_diameter_nm)
     }
 
     /// The `pad_to_mask_clearance` the KiCad export writes on the board's
@@ -849,6 +875,7 @@ impl ManufacturerProfile {
             min_copper_to_edge_nm: mm_to_nm(raw.min_copper_to_edge_mm),
             min_drill_diameter_nm: mm_to_nm(raw.min_drill_diameter_mm),
             min_annular_ring_nm: mm_to_nm(raw.min_annular_ring_mm),
+            design_via_diameter_nm: 0,
             min_drill_to_copper_nm: mm_to_nm(raw.min_drill_to_copper_mm),
             min_silk_to_pad_nm: mm_to_nm(raw.min_silk_to_pad_mm),
             min_silk_to_hole_nm: mm_to_nm(raw.min_silk_to_hole_mm),

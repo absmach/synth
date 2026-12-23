@@ -143,6 +143,7 @@ pub fn board(
         schematic_paper: None,
         schematic_overflow: None,
         placement_spacing_nm: None,
+        minimum: crate::DesignMinimum::default(),
         components,
         nets,
         diff_pairs,

@@ -72,6 +72,7 @@ pub enum StatementAst {
     Sheet(SheetStmt),
     Schematic(SchematicStmt),
     Placement(PlacementStmt),
+    Minimum(MinimumStmt),
     Stackup(StackupStmt),
     Requires(RequiresStmt),
     Requirements(RequirementsStmt),
@@ -110,6 +111,7 @@ impl StatementAst {
             StatementAst::Sheet(s) => s.span,
             StatementAst::Schematic(s) => s.span,
             StatementAst::Placement(s) => s.span,
+            StatementAst::Minimum(s) => s.span,
             StatementAst::Stackup(s) => s.span,
             StatementAst::Requires(s) => s.span,
             StatementAst::Requirements(s) => s.span,
@@ -184,6 +186,21 @@ pub struct PlacementStmt {
     /// Least courtyard-to-courtyard gap between any two parts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spacing: Option<ValueWithUnit>,
+    pub span: Span,
+}
+
+/// `minimum { trace_width 0.2mm via_diameter 0.8mm }` — the smallest copper the
+/// design allows, on top of what the manufacturer can make.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MinimumStmt {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trace_width: Option<ValueWithUnit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clearance: Option<ValueWithUnit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via_diameter: Option<ValueWithUnit>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via_drill: Option<ValueWithUnit>,
     pub span: Span,
 }
 

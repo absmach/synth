@@ -2573,7 +2573,7 @@ fn design_settings(board: &Board) -> serde_json::Value {
     // KiCad enforces the annular ring as (diameter - drill) / 2, so the
     // smallest legal via diameter follows from the two minima the profile
     // does carry rather than being a fourth number to pick.
-    let min_via_diameter = mm(profile.min_drill_diameter_nm + 2 * profile.min_annular_ring_nm);
+    let min_via_diameter = mm(profile.min_via_diameter_nm());
     let rules = json!({
         "min_clearance": mm(profile.min_copper_clearance_nm),
         "min_track_width": mm(profile.min_trace_width_nm),
@@ -2646,6 +2646,14 @@ fn build_net_settings<'a>(
     // minimum the router works to. KiCad checks the larger clearance of the
     // two classes involved, so KiCad's own 0.2 mm default would flag copper
     // the router placed legally.
+    // A default never goes under the design's own minimum.
+    let smallest = |usual: synth_ir::Length, own: Option<synth_ir::Length>| {
+        own.map_or(usual.to_mm(), |own| own.to_mm().max(usual.to_mm()))
+    };
+    let floor_width = board
+        .minimum
+        .trace_width
+        .map_or(0.0, synth_ir::Length::to_mm);
     let default_clearance =
         synth_geometry::nm_to_mm(manufacturer_profile(board).min_copper_clearance_nm);
     // Declared width/clearance per class, where the author set them.
@@ -2734,9 +2742,16 @@ fn build_net_settings<'a>(
         // annular ring, under JLC's 0.13 mm floor, so every net class Synth
         // wrote asked for a via the declared process would not plate.
         let (via_diameter, via_drill) = vias.get(name.as_str()).copied().unwrap_or((
-            synth_ir::NetClass::DEFAULT_VIA_DIAMETER.to_mm(),
-            synth_ir::NetClass::DEFAULT_VIA_DRILL.to_mm(),
+            smallest(
+                synth_ir::NetClass::DEFAULT_VIA_DIAMETER,
+                board.minimum.via_diameter,
+            ),
+            smallest(
+                synth_ir::NetClass::DEFAULT_VIA_DRILL,
+                board.minimum.via_drill,
+            ),
         ));
+        let track_width = track_width.max(floor_width);
         let (pair_width, pair_gap) = pairs.get(name.as_str()).copied().unwrap_or((0.2, 0.25));
         // KiCad gives Default the max priority so it always loses to a
         // specific class; specific classes count up from 0.

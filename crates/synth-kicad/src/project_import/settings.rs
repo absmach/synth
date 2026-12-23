@@ -23,6 +23,8 @@ pub(crate) struct NetClasses {
     pub assignments: BTreeMap<String, String>,
     /// Net-name patterns and the class each gives, in the project's order.
     patterns: Vec<(String, String)>,
+    /// The board's own smallest track, clearance, via and drill, in mm.
+    pub minimum: Vec<(&'static str, f64)>,
     /// The project file, for diagnostics.
     file: String,
 }
@@ -366,7 +368,70 @@ pub(crate) fn read(board: &Path, report: &mut ImportReport) -> NetClasses {
             out.patterns.push((pattern.to_string(), class.to_string()));
         }
     }
+    out.minimum = minimums(&json, &out.classes, &file, report);
     out.file = file;
+    out
+}
+
+/// The board's own minimums, where they ask for more than the process the
+/// import is judged by. KiCad lets a class go below them and reports it only
+/// in DRC, so such a minimum is written as the smallest size a class uses.
+fn minimums(
+    project: &Value,
+    classes: &[ImportedNetClass],
+    file: &str,
+    report: &mut ImportReport,
+) -> Vec<(&'static str, f64)> {
+    type Of = fn(&ImportedNetClass) -> Option<f64>;
+    let process = ManufacturerProfile::jlc_standard();
+    let table: [(&'static str, &str, i64, Of); 4] = [
+        (
+            "trace_width",
+            "min_track_width",
+            process.min_trace_width_nm,
+            |c| c.trace_width_mm,
+        ),
+        (
+            "clearance",
+            "min_clearance",
+            process.min_copper_clearance_nm,
+            |c| c.clearance_mm,
+        ),
+        (
+            "via_diameter",
+            "min_via_diameter",
+            process.min_via_diameter_nm(),
+            |c| c.via_diameter_mm,
+        ),
+        (
+            "via_drill",
+            "min_through_hole_diameter",
+            process.min_drill_diameter_nm,
+            |c| c.via_drill_mm,
+        ),
+    ];
+    let mut out = Vec::new();
+    for (name, key, floor_nm, of) in table {
+        let rule = &project["board"]["design_settings"]["rules"][key];
+        let Some(asked) = rule.as_f64() else {
+            continue;
+        };
+        let least = classes.iter().filter_map(of).fold(asked, f64::min);
+        if least < asked {
+            report.warn_in(
+                file,
+                "W-SYNTH-KICAD-103",
+                "minimum",
+                name,
+                format!(
+                    "the board's minimum of {asked:.3} mm is more than a net class of its own uses; written as {least:.3} mm"
+                ),
+            );
+        }
+        if synth_geometry::mm_to_nm(least) > floor_nm {
+            out.push((name, least));
+        }
+    }
     out
 }
 
