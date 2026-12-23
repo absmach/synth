@@ -130,7 +130,9 @@ fn assign(board: &Board) -> Option<BTreeMap<ComponentId, String>> {
     // A net no inference called a rail still carries a supply when many pins
     // share it. Ground, however shared, ties no part to another.
     let is_ground = |net: &synth_ir::Net| {
-        domains.get(net.id).is_some_and(synth_ir::PowerDomainKind::is_ground)
+        domains
+            .get(net.id)
+            .is_some_and(synth_ir::PowerDomainKind::is_ground)
             || net.endpoints.iter().any(|e| {
                 board.pin(e.component, e.pin).is_some_and(|pin| {
                     let name = pin.name.to_ascii_lowercase();
@@ -147,7 +149,9 @@ fn assign(board: &Board) -> Option<BTreeMap<ComponentId, String>> {
         .map(|net| net.id)
         .collect();
     let is_supply = |net: &synth_ir::Net| {
-        domains.get(net.id).is_some_and(synth_ir::PowerDomainKind::is_rail)
+        domains
+            .get(net.id)
+            .is_some_and(synth_ir::PowerDomainKind::is_rail)
             || net.endpoints.len() > PRIVATE_NET_MAX_ENDPOINTS
     };
 

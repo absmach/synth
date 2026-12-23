@@ -6263,9 +6263,12 @@ electrical_type = "bidirectional"
         assert!(synth_layout::sections::with_inferred_sections(&small).is_none());
         let mut parts = String::new();
         for n in 1..=7 {
-            parts.push_str(&format!(
-                "component U{n}: regulator \"ap7361c_33e\"\ncomponent C{n}: capacitor \"c_generic_0603\" value \"10uF\"\nconnect U{n}.vout -> C{n}.p1\n"
-            ));
+            use std::fmt::Write as _;
+            writeln!(
+                parts,
+                "component U{n}: regulator \"ap7361c_33e\"\ncomponent C{n}: capacitor \"c_generic_0603\" value \"10uF\"\nconnect U{n}.vout -> C{n}.p1"
+            )
+            .unwrap();
         }
         let big = lower_inline(&format!("board \"b\" {{\n{parts}}}"));
         let sectioned = synth_layout::sections::with_inferred_sections(&big).expect("sections");
