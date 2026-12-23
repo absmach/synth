@@ -33,6 +33,11 @@ A declared `diff_pair` is routed **as a pair**:
   skew and the budget. A board that releases with 9.9 mm of skew on a
   `max_skew 0.15mm` pair is no longer possible.
 
+- **No budget declared.** The KiCad rules (`.kicad_dru`) then hold the pair to
+  0.25 mm, unless a netclass budget covers it. That rule is a warning: KiCad
+  shows the pair and an outside router can read the limit, but it does not
+  block a board.
+
 What is still advisory: the coupling lane biases the negative half toward the
 positive's corridor but cannot force *geometric* coupling end to end — a
 detour around an obstacle is a legal outcome, and the skew budget, not the

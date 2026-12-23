@@ -1721,6 +1721,10 @@ fn finish_best_candidate(
         .expect("the hinted placement is always a candidate")
 }
 
+/// Skew a declared pair is held to when the design names no budget, in mm. At
+/// about 7 ps per mm it is under 2 ps, a small part of a bit even at 10 Gb/s.
+const DEFAULT_PAIR_SKEW_MM: f64 = 0.25;
+
 /// How far, in mm, [`uncompacted_plane_fit`] widens the rim at each step.
 const PLANE_RIM_STEP_MM: f64 = 0.5;
 /// How many steps [`uncompacted_plane_fit`] takes at most: 2 mm in all, a
@@ -2414,15 +2418,30 @@ fn design_rules(profile: &synth_drc::ManufacturerProfile, board: &Board) -> Stri
         }
     }
     for pair in &board.diff_pairs {
-        if let Some(max) = pair.max_skew {
-            let positive = pair.positive.replace('\'', "");
-            let negative = pair.negative.replace('\'', "");
-            let _ = writeln!(
-                rules,
-                "(rule \"diff pair {positive}/{negative} skew\"\n  (constraint skew (max {}mm))\n  (condition \"A.NetName == '{positive}' || A.NetName == '{negative}'\"))",
-                max.to_mm()
-            );
-        }
+        // A class budget covers the pair, and KiCad lets the last rule win, so
+        // the default must not follow one.
+        let in_class = [&pair.positive, &pair.negative].into_iter().any(|name| {
+            let class = board
+                .nets
+                .iter()
+                .find(|n| n.name == *name)
+                .and_then(|n| n.netclass.as_deref());
+            board
+                .netclasses
+                .iter()
+                .any(|c| c.max_skew.is_some() && Some(c.name.as_str()) == class)
+        });
+        let (max, severity) = match pair.max_skew {
+            Some(max) => (max.to_mm(), ""),
+            None if in_class => continue,
+            None => (DEFAULT_PAIR_SKEW_MM, "\n  (severity warning)"),
+        };
+        let positive = pair.positive.replace('\'', "");
+        let negative = pair.negative.replace('\'', "");
+        let _ = writeln!(
+            rules,
+            "(rule \"diff pair {positive}/{negative} skew\"{severity}\n  (constraint skew (max {max}mm))\n  (condition \"A.NetName == '{positive}' || A.NetName == '{negative}'\"))",
+        );
     }
     // A rail whose class says nothing of its current is routed at the width
     // the current its parts draw through it needs (`E-SYNTH-DRC-015`): the
@@ -4050,6 +4069,34 @@ mod tests {
             ),
             "{rules}"
         );
+    }
+
+    /// A declared pair with no budget anywhere still tells the router and
+    /// KiCad to keep its halves even, as a warning. A class budget stands alone.
+    #[test]
+    fn a_pair_without_a_budget_gets_a_default_skew_warning() {
+        let rules = |class: &str| {
+            design_rules(
+                &synth_drc::ManufacturerProfile::jlc_standard(),
+                &board_from(&format!(
+                    r#"board "b" {{ layers 4
+                       component R1: resistor "r_generic_0603"
+                       netclass "USB" {{ {class} }}
+                       net "USB_DP" class "USB" {{ R1.p1 }}
+                       net "USB_DN" class "USB" {{ R1.p2 }}
+                       diff_pair USB_DP USB_DN {{ impedance 90ohm }} }}"#
+                )),
+            )
+        };
+        let plain = rules("max_length 50mm");
+        assert!(
+            plain.contains(
+                "(rule \"diff pair USB_DP/USB_DN skew\"\n  (severity warning)\n  (constraint skew (max 0.25mm))\n  (condition \"A.NetName == 'USB_DP' || A.NetName == 'USB_DN'\"))"
+            ),
+            "{plain}"
+        );
+        let budget = rules("max_skew 0.5mm");
+        assert!(!budget.contains("diff pair USB_DP"), "{budget}");
     }
 
     /// A via-in-pad tier states the guide's land for a filled and capped via
