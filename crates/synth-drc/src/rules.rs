@@ -499,7 +499,7 @@ fn edge_distance_nm(pt: Point, half_extent: i64, outline: Rect) -> i64 {
 /// `escape { method underpad }`, on a board that `requires via_in_pad`, is held
 /// to the process's via-in-pad hole instead
 /// ([`ManufacturerProfile::via_in_pad_drill_nm`]), which a tier may state finer
-/// than its ordinary one. The full via land must fit inside the declared pad;
+/// than its ordinary one. The via's hole must lie inside the declared pad;
 /// a via merely under the footprint courtyard remains subject to the ordinary
 /// drill floor.
 #[must_use]
@@ -510,15 +510,16 @@ pub fn check_min_drill_diameter(
     profile: &ManufacturerProfile,
 ) -> Vec<Violation> {
     let underpad = declared_via_in_pad_pads(board, placement);
+    let ring = profile.via_in_pad_land_extra_nm / 2;
     check_min_drill_diameter_in(routing, profile, |at, diameter| {
         underpad
             .iter()
-            .any(|rect| via_fits_pad_area(*rect, at, diameter))
+            .any(|rect| via_fits_pad_area(*rect, at, diameter, ring))
     })
 }
 
 /// [`check_min_drill_diameter`] with the via-in-pad test given: `in_declared_pad`
-/// says whether the via's complete land fits in a declared pad area.
+/// says whether the via's hole lies in a declared pad.
 fn check_min_drill_diameter_in(
     routing: &Routing,
     profile: &ManufacturerProfile,
@@ -583,10 +584,11 @@ pub fn check_min_annular_ring(
     profile: &ManufacturerProfile,
 ) -> Vec<Violation> {
     let underpad = declared_via_in_pad_pads(board, placement);
+    let ring = profile.via_in_pad_land_extra_nm / 2;
     check_min_annular_ring_in(routing, profile, |at, diameter| {
         underpad
             .iter()
-            .any(|rect| via_fits_pad_area(*rect, at, diameter))
+            .any(|rect| via_fits_pad_area(*rect, at, diameter, ring))
     })
 }
 
@@ -609,7 +611,7 @@ fn declared_via_in_pad_pads(board: &synth_ir::Board, placement: &Placement) -> V
 
 /// The pads of the components that declare `escape { method underpad }`: the only
 /// places a filled and capped via in a pad is declared, on a board that requires
-/// via-in-pad. A via qualifies only when its complete land fits inside one of
+/// via-in-pad. A via qualifies only when its hole lies inside one of
 /// the component pads, not merely because its centre lies under the courtyard.
 fn underpad_pads(board: &synth_ir::Board, placement: &Placement) -> Vec<Rect> {
     let mut out = Vec::new();
@@ -636,9 +638,12 @@ fn underpad_pads(board: &synth_ir::Board, placement: &Placement) -> Vec<Rect> {
         let origin = synth_place::footprint_origin(Some(part), cp);
         for pad in pads.iter().filter(|pad| !pad.is_npth) {
             let (dx, dy) = synth_place::footprint_board_offset(pad.center_mm, cp);
+            // The pad's own angle counts: a library pad may lie turned in
+            // its footprint.
+            let upright = pad.upright_size_mm();
             let (w, h) = match cp.rotation {
-                Rotation::Zero | Rotation::OneEighty => pad.size_mm,
-                Rotation::Ninety | Rotation::TwoSeventy => (pad.size_mm.1, pad.size_mm.0),
+                Rotation::Zero | Rotation::OneEighty => upright,
+                Rotation::Ninety | Rotation::TwoSeventy => (upright.1, upright.0),
             };
             out.push(Rect::from_center_half_extents(
                 Point::new(origin.x_nm + dx, origin.y_nm + dy),
@@ -650,10 +655,13 @@ fn underpad_pads(board: &synth_ir::Board, placement: &Placement) -> Vec<Rect> {
     out
 }
 
-/// Whether the via's complete circular land fits in the pad rectangle used by
-/// both the KiCad rule-area export and the in-memory DRC.
-fn via_fits_pad_area(rect: Rect, at: Point, diameter_nm: i64) -> bool {
-    let half = diameter_nm / 2;
+/// Whether the via's hole lies in the pad rectangle: its land fits in the pad
+/// grown by the ring of a filled via, `ring_nm`. The hole is what the process
+/// fills and caps. On a fine-pitch pad narrower than the smallest land the
+/// ring stands past the pad edge, and the clearance rules judge it there like
+/// any other copper. The KiCad rule-area export draws the same grown pad.
+fn via_fits_pad_area(rect: Rect, at: Point, diameter_nm: i64, ring_nm: i64) -> bool {
+    let half = (diameter_nm / 2 - ring_nm).max(0);
     at.x_nm - half >= rect.min.x_nm
         && at.x_nm + half <= rect.max.x_nm
         && at.y_nm - half >= rect.min.y_nm
@@ -675,8 +683,8 @@ fn check_min_annular_ring_in(
             if ring_nm >= profile.min_annular_ring_nm {
                 return None;
             }
-            // A via no wider than the process's via-in-pad land, wholly inside
-            // a declared under-pad component pad, is a
+            // A via no wider than the process's via-in-pad land, with its hole
+            // inside a declared under-pad component pad, is a
             // filled and capped via, judged by the land the manufacturer's
             // guide gives (drill plus 0.15 mm) and not by the plated-barrel
             // ring. An ordinary small via elsewhere keeps the floor.
@@ -1967,7 +1975,7 @@ mod tests {
     }
 
     #[test]
-    fn fine_drill_exception_requires_the_complete_via_land_inside_the_pad() {
+    fn fine_drill_exception_requires_the_via_hole_inside_the_pad() {
         let mut r = empty_routing();
         r.vias.push(Via {
             net: NetId(7),
@@ -1976,32 +1984,56 @@ mod tests {
             pad_diameter_nm: mm_to_nm(0.30),
         });
         let profile = ManufacturerProfile::jlc_advanced();
+        let ring = profile.via_in_pad_land_extra_nm / 2;
+        // A 0.23 mm pad of a 0.4 mm pitch connector: narrower than the land,
+        // wider than the hole.
+        let pad = |dx: f64| {
+            Rect::from_center_half_extents(
+                Point::new(mm_to_nm(dx), 0),
+                mm_to_nm(0.115),
+                mm_to_nm(0.5),
+            )
+        };
         assert!(
             check_min_drill_diameter_in(&r, &profile, |at, diameter| {
-                via_fits_pad_area(
-                    Rect::from_center_half_extents(at, mm_to_nm(0.20), mm_to_nm(0.20)),
-                    at,
-                    diameter,
-                )
+                via_fits_pad_area(pad(0.0), at, diameter, ring)
             })
-            .is_empty()
+            .is_empty(),
+            "the hole is in the pad, though the land is wider than the pad"
         );
         assert_eq!(
             check_min_drill_diameter_in(&r, &profile, |at, diameter| {
-                via_fits_pad_area(
-                    Rect::from_center_half_extents(
-                        Point::new(at.x_nm + mm_to_nm(0.10), at.y_nm),
-                        mm_to_nm(0.20),
-                        mm_to_nm(0.20),
-                    ),
-                    at,
-                    diameter,
-                )
+                via_fits_pad_area(pad(0.10), at, diameter, ring)
             })
             .len(),
             1,
-            "the same fine via cannot use the exception when only its edge overlaps the pad"
+            "the same fine via cannot use the exception when its hole leaves the pad"
         );
+        assert_eq!(
+            check_min_drill_diameter_in(&r, &profile, |at, diameter| {
+                via_fits_pad_area(pad(0.30), at, diameter, ring)
+            })
+            .len(),
+            1,
+            "nor beside the pad, under the courtyard"
+        );
+    }
+
+    #[test]
+    fn fine_drill_exception_does_not_use_a_diagonal_corner_of_a_turned_pad() {
+        let profile = ManufacturerProfile::jlc_advanced();
+        let ring = profile.via_in_pad_land_extra_nm / 2;
+        // For a 0.23 mm pad turned 45 degrees, the conservative axis-aligned
+        // square is inscribed in the pad's 0.23 mm-diameter inner circle.
+        let side = mm_to_nm(0.23 / std::f64::consts::SQRT_2);
+        let pad = Rect::from_center_half_extents(Point::new(0, 0), side / 2, side / 2);
+        let via_land = mm_to_nm(0.30);
+        assert!(via_fits_pad_area(pad, Point::new(0, 0), via_land, ring));
+
+        // The hole at this diagonal offset fits the old axis-aligned pad box,
+        // but its circular edge lies outside the actual rotated pad.
+        let outside = Point::new(mm_to_nm(0.04), mm_to_nm(0.04));
+        assert!(!via_fits_pad_area(pad, outside, via_land, ring));
     }
 
     #[test]
