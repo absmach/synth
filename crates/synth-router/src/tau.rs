@@ -1207,6 +1207,7 @@ mod tests {
         let after = crate::pcb_read::PcbBoard::parse(&bare).unwrap();
 
         assert_eq!(after.vias.len(), 1, "only the fixed via stays");
+        assert!(after.vias[0].source.contains("(locked yes)"));
         assert_eq!(
             (after.vias[0].at.x_nm, after.vias[0].at.y_nm),
             (3_500_000, -4_250_000)
