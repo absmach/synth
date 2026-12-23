@@ -829,7 +829,7 @@ pub(crate) fn build_sheet_schematic(
                     "stroke",
                     vec![
                         Sexp::list("width", vec![num(0.254)]),
-                        Sexp::list("type", vec![Sexp::atom("solid")]),
+                        Sexp::list("type", vec![Sexp::atom("dot")]),
                         Sexp::list(
                             "color",
                             vec![
@@ -4298,11 +4298,8 @@ mod tests {
         let text = build_schematic(&board, &project).to_string_pretty();
         assert!(text.contains("(polyline"), "group outline must render");
         assert!(text.contains("\"Input\""), "group caption must render");
-        // Thin solid stroke in the one region colour.
-        assert!(
-            text.contains("(type solid)"),
-            "outline stroke must be solid"
-        );
+        // Thin dotted stroke in the one region colour.
+        assert!(text.contains("(type dot)"), "outline stroke must be dotted");
         // Phase B4: the caption renders bold.
         assert!(
             text.contains("bold"),
@@ -6215,5 +6212,86 @@ electrical_type = "bidirectional"
         // matching the hand-drawn reference design.
         assert!(text.contains(r#""SDA""#), "SDA net must carry its name");
         assert!(text.contains(r#""SCL""#), "SCL net must carry its name");
+    }
+    /// A board that declares no `group` still exports in sections, each framed
+    /// by a dotted outline and named by a caption.
+    #[test]
+    fn an_ungrouped_board_exports_in_dotted_sections() {
+        let board = lower_inline(
+            r#"board "b" {
+                component J1: connector "usb_c_receptacle"
+                component U1: regulator "ap7361c_33e"
+                component C1: capacitor "c_generic_0603" value "10uF"
+                component C2: capacitor "c_generic_0603" value "100nF"
+                component U2: mcu "esp32_c3_mini"
+                component R1: resistor "r_generic_0603" value "10k"
+                component C3: capacitor "c_generic_0603" value "100nF"
+                component C4: capacitor "c_generic_0603" value "100nF"
+                component C5: capacitor "c_generic_0603" value "100nF"
+                component C6: capacitor "c_generic_0603" value "100nF"
+                connect U2.vdd -> C3.p1
+                connect U2.vdd -> C4.p1
+                connect U2.vdd -> C5.p1
+                connect U2.vdd -> C6.p1
+                connect J1.vbus -> U1.vin
+                connect U1.vout -> U2.vdd
+                connect U1.vout -> C1.p1
+                connect U2.vdd -> C2.p1
+                connect U2.en -> R1.p1
+                connect R1.p2 -> U1.vout
+            }"#,
+        );
+        assert!(board.groups.is_empty());
+        let project = crate::uuid_v5::project_namespace(&board.name);
+        let text = build_schematic(&board, &project).to_string_pretty();
+        assert!(text.contains("(type dot)"), "dotted section outline");
+        assert!(text.contains("Regulator U1"), "regulator section caption");
+        assert!(text.contains("Controller U2"), "controller section caption");
+    }
+
+    /// A small board reads at a glance, so it gets no sections, and a large one
+    /// never gets more than five.
+    #[test]
+    fn inferred_sections_skip_small_boards_and_stay_few() {
+        let small = lower_inline(
+            r#"board "b" {
+                component R1: resistor "r_generic_0603" value "10k"
+                component U1: regulator "ap7361c_33e"
+                connect U1.vout -> R1.p1
+            }"#,
+        );
+        assert!(synth_layout::sections::with_inferred_sections(&small).is_none());
+        let mut parts = String::new();
+        for n in 1..=7 {
+            use std::fmt::Write as _;
+            writeln!(
+                parts,
+                "component U{n}: regulator \"ap7361c_33e\"\ncomponent C{n}: capacitor \"c_generic_0603\" value \"10uF\"\nconnect U{n}.vout -> C{n}.p1"
+            )
+            .unwrap();
+        }
+        let big = lower_inline(&format!("board \"b\" {{\n{parts}}}"));
+        let sectioned = synth_layout::sections::with_inferred_sections(&big).expect("sections");
+        assert!(sectioned.groups.len() <= 5, "{:?}", sectioned.groups);
+    }
+
+    /// A board that declares its own groups keeps exactly those.
+    #[test]
+    fn declared_groups_are_not_replaced_by_inferred_sections() {
+        let board = lower_inline(
+            r#"board "b" {
+                group "Input" {
+                    component R1: resistor "r_generic_0603" value "10k"
+                    component C1: capacitor "c_generic_0603" value "100nF"
+                }
+                component U1: regulator "ap7361c_33e"
+                connect R1.p1 -> C1.p1
+                connect U1.vout -> R1.p2
+            }"#,
+        );
+        assert!(synth_layout::sections::with_inferred_sections(&board).is_none());
+        let project = crate::uuid_v5::project_namespace(&board.name);
+        let text = build_schematic(&board, &project).to_string_pretty();
+        assert!(!text.contains("Regulator U1"));
     }
 }
