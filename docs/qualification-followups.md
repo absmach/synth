@@ -949,3 +949,8 @@ python3 scripts/run_m8sbc_mainboard_qualification.py \
   pass, using 0.127 mm track and clearance, 0.46/0.20 mm vias, advanced
   fabrication tier, and escalation off. In the next pass, protect those
   names and GND with KRT exclusion patterns.
+- A separate saved-board connectivity invocation confirmed all 51 escape
+  nets. The subsequent 138-net microATX pass reached multipoint routing but
+  hit the 345-second limit before writing a candidate. The 51-net checkpoint
+  remains the best saved microATX escape result. The 48-open Mini-ITX board
+  remains the most complete route.
