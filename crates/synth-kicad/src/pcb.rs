@@ -3395,6 +3395,17 @@ fn build_segment(
 /// `(component, pad_number_string) → (pcb_net_id, net_name)`.
 type PadNetLookup = HashMap<(ComponentId, String), (u32, String)>;
 
+/// Legacy connector pin numbers can be written as p1 or Pin1 in the registry.
+/// A single uppercase letter followed by digits is a literal grid coordinate.
+fn legacy_numeric_pin(number: &str) -> Option<&str> {
+    let digits = number
+        .strip_prefix("pin")
+        .or_else(|| number.strip_prefix("Pin"))
+        .or_else(|| number.strip_prefix("PIN"))
+        .or_else(|| number.strip_prefix('p'))?;
+    (!digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())).then_some(digits)
+}
+
 /// Both outputs are deterministic — net id assignment follows
 /// IR net declaration order.
 fn build_net_assignments(board: &Board) -> (Vec<(u32, String)>, PadNetLookup) {
@@ -3427,11 +3438,13 @@ fn build_net_assignments(board: &Board) -> (Vec<(u32, String)>, PadNetLookup) {
                 (component.id, pin_raw.clone()),
                 (pcb_net_id, net_name.clone()),
             );
-            let pin_norm = pin_raw
-                .trim_start_matches(['p', 'P', 'i', 'N', 'I', 'N'])
-                .to_string();
-            if !pin_norm.is_empty() && pin_norm != pin_raw {
-                lookup.insert((component.id, pin_norm), (pcb_net_id, net_name.clone()));
+            if let Some(number) = legacy_numeric_pin(&pin_raw)
+                && !part.pins.iter().any(|pin| pin.number.0 == number)
+            {
+                lookup.insert(
+                    (component.id, number.to_string()),
+                    (pcb_net_id, net_name.clone()),
+                );
             }
         }
     }
@@ -5635,10 +5648,10 @@ fn inject_pad_nets(body: &str, component: ComponentId, lookup: &PadNetLookup) ->
             return out;
         };
         let block = &body[abs..block_end];
-        let pad_norm = pad_number.trim_start_matches(['p', 'P', 'i', 'n', 'I', 'N']);
-        let matched = lookup
-            .get(&(component, pad_number.clone()))
-            .or_else(|| lookup.get(&(component, pad_norm.to_string())));
+        let matched = lookup.get(&(component, pad_number.clone())).or_else(|| {
+            let number = legacy_numeric_pin(&pad_number)?;
+            lookup.get(&(component, number.to_string()))
+        });
         if let Some((net_id, net_name)) = matched {
             // Strip the closing paren so we can append the net
             // declaration before it, preserving everything else.
@@ -6325,6 +6338,31 @@ mod tests {
         assert!(!out.contains("(zone_connect 0)"), "{out}");
         assert!(out.contains("(zone_connect 1)"), "{out}");
         assert!(out.contains("(net 3 \"GND\")"), "{out}");
+    }
+
+    #[test]
+    fn grid_pads_do_not_inherit_another_rows_net() {
+        let body = r#"(pad "N2" thru_hole circle) (pad "P2" thru_hole circle) (pad "p2" thru_hole circle)"#;
+        let component = ComponentId(0);
+        let lookup = HashMap::from([
+            ((component, "N2".to_string()), (1, "CPU_DATA".to_string())),
+            (
+                (component, "2".to_string()),
+                (2, "HEADER_SIGNAL".to_string()),
+            ),
+        ]);
+        let rendered = inject_pad_nets(body, component, &lookup);
+        assert_eq!(legacy_numeric_pin("N2"), None);
+        assert_eq!(legacy_numeric_pin("P2"), None);
+        for (pad, net) in [
+            ("N2", "(net 1 \"CPU_DATA\")"),
+            ("P2", "(net 0 \"\")"),
+            ("p2", "(net 2 \"HEADER_SIGNAL\")"),
+        ] {
+            let start = rendered.find(&format!("(pad \"{pad}\"")).unwrap();
+            let end = balanced_close(&rendered, start).unwrap();
+            assert!(rendered[start..end].contains(net), "{rendered}");
+        }
     }
 
     #[test]
