@@ -889,3 +889,17 @@ uses the KiCad Python bindings for direct pad readback.
 python3 scripts/run_m8sbc_mainboard_qualification.py \
   --synth target/debug/synth --out /tmp/m8sbc-replay --expected-unqualified
 ```
+
+### U2-first 486 routing follow-up
+
+- Starting with the unrouted Synth PCB, a KRT pass escaped the 51 previously
+  trapped U2 nets first. The second pass routed the remaining non-GND nets on
+  top of that copper at 0.127 mm track and clearance, 0.46 mm vias, and
+  0.20 mm drills. Whole-board copper readback counted 26 incomplete nets,
+  including 7 unrouted. Independent KiCad reported 65 unconnected items,
+  zero schematic-parity findings, and three isolated ground thermals.
+- On a copy of the verified KiCad project, changing only U1 ground pads A9,
+  A11 and M17 to solid zone connections cleared the three thermal errors.
+  A fresh KiCad refill and DRC found zero errors and zero schematic-parity
+  findings, with 65 unconnected items and 11 warnings. The solid connections
+  need assembly review before release. The board remains a routing draft.
