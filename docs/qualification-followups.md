@@ -781,6 +781,17 @@ router evidence; it does not establish that KRT cannot route the design.
   items, 64 warnings, zero layout-rule errors and zero schematic-parity
   findings. The MCP call took 159.4 seconds and used approximately 201 MiB
   peak sampled process-tree RSS.
+- A compact placement probe translated the reference component coordinates
+  into the Mini-ITX outline while preserving the new mounting pattern.
+  The probe started without reference tracks or vias. Synth placement
+  review flagged through-hole courtyard and connector conflicts. A
+  diagnostic MCP run on this placement generated 1,750 segments and 101
+  vias from scratch. Copper readback confirmed the CPU clock and the GND,
+  +5V and +12V rails connected, with 161 incomplete nets overall.
+  Independent KiCad reported zero layout-rule errors, zero parity findings
+  and 499 unconnected items. A separate six-layer trial timed out before
+  delivering any tracks. The four-layer, 78-incomplete-net checkpoint
+  remains the most complete route tested.
 - The 486 draft has no onboard drive connector. The graph audit now checks
   38 ISA contacts per slot against the pinned KiCad netlist for a primary
   parallel ATA adapter. This covers all 16 data bits, 10 address bits, bus
@@ -800,10 +811,20 @@ router evidence; it does not establish that KRT cannot route the design.
   `374518674d54ca3e576c7308789df295fa61801bab3d1f8269c66e64e117ced8`.
   The build used NASM 2.16.03, GCC 16.2.1 in 32-bit mode, GNU binutils 2.47,
   and the upstream commit timestamp to freeze embedded build dates.
-  The ROM offset and reset-vector bytes were checked. The Spartan II
-  bitstream requires Xilinx ISE 10.1, and the AVR loader embeds that bitstream.
-  Those builds, case fit beyond the outline and hole coordinates, and physical
-  bring-up remain open.
+  The ROM offset and reset-vector bytes were checked.
+- The upstream `20260124` release at `0af2c89cfa35050be8608b9359cf4eeb726c3d9a`
+  supplies a matched SeaPig A2.00 BIOS, chipset 0001 bitstream and ATmega128
+  loader. All four downloaded artifacts, including the ISE reports, matched
+  GitHub's release digests. The AVR HEX checksums and address ranges passed,
+  and the loader embeds the full 97,652-byte FPGA payload at byte 140. All
+  91 pin assignments in the XC2S100-TQ144-6 ISE pad report matched both
+  revisions' UCF assignments. The pinned source PCB has the same Git blob
+  as the release PCB, and the generated schematic assigns nets to all 91
+  FPGA pads. The release timing report has no user constraints. The pinned
+  revision adds timing constraints and changes FPGA and AVR source, so it
+  still needs a fresh ISE 10.1 build and a matching loader. The release
+  images are available for bring-up with their paired A2.00 BIOS. Case fit
+  and hardware operation remain unverified. [Upstream firmware release](https://github.com/maniekx86/M8SBC-486/releases/tag/20260124).
 
 Reproduce the BIOS build from the pinned upstream `bios/` directory with
 NASM 2.16.03 and Python with Pillow installed.
