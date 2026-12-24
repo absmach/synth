@@ -59,6 +59,7 @@ def run_adapter(
     project_text=None,
     with_diff=False,
     diff_calls_out=None,
+    checkpoint_issues=None,
 ):
     """Run the adapter against the stub; return (exit code, via costs requested).
 
@@ -77,6 +78,11 @@ def run_adapter(
             )
         if checker_calls_out is not None:
             (repo / "py_router" / "check_connected.py").write_text(CHECK_CONNECTED_STUB)
+        if checkpoint_issues is not None:
+            (repo / "py_router" / "check_connected.py").write_text(
+                "def run_connectivity_check(board, *, net_patterns):\n"
+                f"    return {checkpoint_issues!r}\n"
+            )
         (repo / "py_router" / "summaries.json").write_text(json.dumps(summaries))
         board = Path(tmp) / "in.kicad_pcb"
         board.write_text(board_text)
@@ -1761,6 +1767,21 @@ class FastModeTest(unittest.TestCase):
         self.assertEqual(output_exists, [True])
         self.assertEqual(manifests[0]["completed_nets"], [])
         self.assertEqual(manifests[0]["remaining_nets"], ["N1"])
+
+    def test_partial_checkpoint_reports_only_nets_open_on_saved_copper(self):
+        manifests = []
+        code, _ = run_adapter(
+            [{"summary": CLEAN, "exit": 1, "preserve_input": True}],
+            extra=("--checkpoint-batch-size", "2"),
+            stats_out=manifests,
+            board_text='(kicad_pcb (net 0 "") (net 1 "N1") (net 2 "N2"))',
+            checkpoint_issues=[{"net_name": "N2"}],
+        )
+        self.assertNotEqual(code, 0)
+        self.assertFalse(manifests[0]["complete"])
+        self.assertTrue(manifests[0]["checked_checkpoint_nets"])
+        self.assertEqual(manifests[0]["completed_nets"], ["N1"])
+        self.assertEqual(manifests[0]["remaining_nets"], ["N2"])
 
 
 if __name__ == "__main__":

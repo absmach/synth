@@ -87,12 +87,15 @@ pub struct KrtReport {
     pub total_batches: Option<usize>,
     #[serde(default)]
     pub requested_nets: Option<usize>,
-    /// Net names whose complete KRT batch passed in checkpoint mode.
+    /// Net names connected on checkpoint readback, or reported by complete batches.
     #[serde(default)]
     pub completed_nets: Vec<String>,
     /// Net names that still need a routing attempt or connectivity review.
     #[serde(default)]
     pub remaining_nets: Vec<String>,
+    /// Whether the retry list was read from final checkpoint copper by KRT.
+    #[serde(default)]
+    pub checked_checkpoint_nets: bool,
 }
 
 impl KrtReport {
@@ -864,6 +867,15 @@ pub fn statistics_from(
             findings.insert(
                 "checkpoint_remaining_nets".to_string(),
                 serde_json::to_string(&report.remaining_nets).unwrap_or_else(|_| "[]".to_string()),
+            );
+            findings.insert(
+                "checkpoint_retry_net_source".to_string(),
+                if report.checked_checkpoint_nets {
+                    "krt_checkpoint_readback"
+                } else {
+                    "batch_results"
+                }
+                .to_string(),
             );
         }
         let below = report.below_floor();
