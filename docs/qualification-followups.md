@@ -960,3 +960,18 @@ to read the microATX board datums directly with KiCad's Python bindings.
 The check examines the four edge segments, the nine NPTH centers and drill
 diameters, and both ends of the ISA connector pin rows. It passed on the
 routed microATX checkpoint and rejected the Mini-ITX board on its outline.
+
+The microATX board is the 486 desktop target. Its two rear-facing ISA slots
+accommodate the intended VGA and parallel ATA adapter positions. The earlier
+Mini-ITX runs provide routing experiments for the same electrical graph.
+
+On microATX, dividing the 138-net second pass into groups of 18 saved seven
+checkpoints while preserving the U2-first selection and GND as exclusions.
+One group timed out before saving copper. Whole-board readback on the
+seventh saved checkpoint found 57 incomplete nets, including 28 unrouted.
+KiCad reported 186 unconnected items and zero parity findings. The only five
+layout-rule errors were isolated U1 ground thermals. Narrowing the spokes
+on the prior checkpoint did not clear the errors. Solid connections on the
+four implicated pads cleared them in the verification copy. That copy
+retained 186 unconnected items and eight warnings. The solid connections
+require assembly review.
