@@ -2,8 +2,8 @@ id = "intel_core_i5_9400"
 kind = "processor"
 version = 0
 lifecycle = "active"
-description = "Intel Core i5-9400 desktop Coffee Lake Refresh processor, 6 cores/6 threads, 65 W TDP, LGA1151, dual-channel DDR4-2666 and 16 CPU PCIe 3.0 lanes. Tier-2 platform intake only; exact board design requirements are tracked in the platform README."
-mpn = "BX80684I59400"
+description = "Intel Core i5-9400 desktop Coffee Lake Refresh processor, S-Spec SRELV, P0 stepping, FC-LGA14A, 6 cores/6 threads, 65 W TDP, LGA1151, dual-channel DDR4-2666 and 16 CPU PCIe 3.0 lanes. Tier-2 platform intake only; exact board design requirements are tracked in the platform README."
+mpn = "CM8068403875504"
 
 [provenance]
 source = "authored"
@@ -31,7 +31,13 @@ family = "pcie_gen3"
 lanes = 16
 
 [[provenance.references]]
-purpose = "Exact processor identity, 65 W base power, LGA1151 package, memory type/rate, and PCIe capabilities"
+purpose = "Tray order code CM8068403875504, S-Spec SRELV, P0 stepping, and FC-LGA14A package variant"
+url = "https://www.intel.com/content/www/us/en/products/sku/134898/intel-core-i59400-processor-9m-cache-up-to-4-10-ghz/ordering.html"
+revision = "accessed 2026-12-24"
+license = "NOASSERTION"
+
+[[provenance.references]]
+purpose = "Processor family, 65 W TDP, LGA1151 socket, memory type and rate, and PCIe capabilities"
 url = "https://www.intel.com/content/www/us/en/products/sku/134898/intel-core-i59400-processor-9m-cache-up-to-4-10-ghz/specifications.html"
 revision = "accessed 2026-12-24"
 license = "NOASSERTION"

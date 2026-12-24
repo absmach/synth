@@ -732,6 +732,33 @@ router evidence; it does not establish that KRT cannot route the design.
   158 MiB peak sampled process-tree RSS over 94.1 seconds. Both resume calls
   returned `review_required`. All checkpoint copper originated in the latest
   Synth generation and routing workflow.
+- A third full-board resume retained the generated copper and saved 7,942
+  segments and 472 vias. KRT's copper check reported 104 incomplete nets,
+  including 57 with no routed copper. A focused MCP continuation selected
+  ten open power, clock and reset nets and saved 9,429 segments and 611 vias.
+  The new checkpoint readback returned all ten as connected, and the
+  full-board checker confirmed those ten nets cleared while reporting
+  95 incomplete nets overall. The independent KiCad DRC recorded 450
+  unconnected items, 31 warnings and zero layout-rule errors, with 199
+  strict schematic-parity findings. The focused MCP call took 186.6 seconds
+  at 180 MiB peak sampled process-tree RSS and returned `review_required`.
+  Checkpoint retry lists identify whether they came from KRT copper readback
+  or from batch results. The release gates still evaluate the full board.
+  Retrying only the 95 named open nets saved 10,559 segments and 699 vias.
+  KRT readback marked eight of the selected nets connected. The full-board
+  check counted 90 incomplete nets, including 48 without routed copper.
+  Independent KiCad readback still matched all 190 connected pin groups.
+  KiCad DRC reported 41 warnings, 440 unconnected items, 199 strict parity
+  findings and zero layout-rule errors. This call took 143.7 seconds with
+  199 MiB peak sampled process-tree RSS.
+- For parity diagnosis, a separate copy of the 7,942-segment checkpoint
+  encoded 160 literal-slash net names and assigned 145 singleton no-connect
+  net names from the KiCad schematic netlist. Independent KiCad DRC then
+  reported zero schematic-parity findings, and the normalized readback still
+  matched all 190 connected pin groups. All 8,414 tracks and vias retained
+  their endpoints, net membership and geometry. The diagnostic copy still had open
+  connections. It establishes the two exporter changes needed for strict
+  KiCad parity.
 - The M8SBC graph audit still lacks a documented storage-drive interface.
   SeaPig BIOS A2.03 built twice from the [pinned upstream source](https://github.com/maniekx86/M8SBC-486/tree/9e0c9d987628b49decad9bfa9c32ed7bf34aecee/bios)
   with identical results. The 256 KiB flash image has SHA-256
