@@ -46,13 +46,21 @@ the exact CPU land assignments or the board-specific firmware work.
 
 | Role | Exact target | Public evidence |
 |---|---|---|
-| CPU | Intel Core i5-9400, boxed MPN BX80684I59400 | [Intel product specifications](https://www.intel.com/content/www/us/en/products/sku/134898/intel-core-i59400-processor-9m-cache-up-to-4-10-ghz/specifications.html) and [8th-gen S-platform datasheet with LGA1151 ball/land map](https://www.intel.com/content/dam/www/public/us/en/documents/datasheets/8th-gen-processor-family-s-platform-datasheet-vol-1.pdf) and [Intel 8th/9th-gen platform compatibility](https://www.intel.com/content/www/us/en/support/articles/000025694/processors/intel-core-processors.html) |
+| CPU | Intel Core i5-9400, tray MPN CM8068403875504, S-Spec SRELV, P0 stepping, FC-LGA14A | [Intel ordering and compliance](https://www.intel.com/content/www/us/en/products/sku/134898/intel-core-i59400-processor-9m-cache-up-to-4-10-ghz/ordering.html) and [Intel product specifications](https://www.intel.com/content/www/us/en/products/sku/134898/intel-core-i59400-processor-9m-cache-up-to-4-10-ghz/specifications.html) |
 | CPU socket | Foxconn PE115127-4041-01H, LGA1151 H4 | [LCSC listing](https://www.lcsc.com/product-detail/C2761532.html) confirms the exact MPN, 1,151 contacts, 0.9144 mm pitch, and 47.1 × 42.5 mm package envelope. It does not publish a complete PCB contact-land drawing. |
 | PCH | Intel B360, desktop 300-series | [Intel B360 specifications](https://www.intel.com/content/www/us/en/products/sku/133332/intel-b360-chipset/specifications.html), [300-series PCH datasheet volume 1](https://cdrdv2-public.intel.com/337347/337347_CNL_PCH_EDS_H_009.pdf) |
 | Memory | Two DDR4 UDIMMs, dual channel, operate at CPU-supported DDR4-2666 | Intel i5-9400 product specification and CPU datasheet |
 | Graphics | PCIe 3.0 x16 board slot; PNY RTX 4060 VCG40608DFXPB1 is an external card | Intel CPU datasheet and the existing PNY RTX 4060 Tier-2 profile in the AMD platform intake |
 | Storage | One CPU/PCH-mapped M.2 NVMe socket and SATA ports from B360 | Intel 300-series PCH datasheets; exact lane allocation and connector maps remain to be authored |
 | Board power | ATX 24-pin plus CPU EPS input; VRM sized to the exact CPU electrical limits | CPU and PCH datasheets; rails, controllers, sequencing, and protection remain to be designed |
+
+The boxed order code BX80684I59400 covers more than one stepping. Intel's own
+product change notices associate it with [SR3X5 (U0)](https://cdrdv2-public.intel.com/798513/PCN117079-00.pdf#page=5)
+and [SRG0Y (R0)](https://cdrdv2-public.intel.com/799495/PCN117911-00.pdf#page=3).
+Use the SRELV lid marking and tray order code to qualify P0. Intel lists U0
+as FC-LGA14C and P0 and R0 as FC-LGA14A. Confirm the pin map, electrical
+requirements and firmware for SRELV specifically before assigning pads or
+qualifying another stepping.
 
 ## B360 resource limits and ballout intake
 
