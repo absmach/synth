@@ -765,6 +765,16 @@ router evidence; it does not establish that KRT cannot route the design.
   zero schematic-parity findings and zero layout-rule errors, with 440
   unconnected items. The original MCP PCB stays available for route resumption
   with its original net names.
+- A scoped MCP checkpoint can now finish all requested nets while keeping
+  whole-board qualification open. A live retry of `/CPU/CPU_CLK` returned
+  `review_required` with that net completed and a resumable PCB containing
+  10,574 segments and 712 vias. It took 87.1 seconds at approximately 204 MiB
+  sampled process-tree RSS. A whole-board copper readback confirmed the clock
+  connected and counted 89 incomplete nets, including 47 unrouted. Independent
+  KiCad 10.0.9 DRC on the parity project reported 439 unconnected items,
+  49 warnings, zero layout-rule errors and zero schematic-parity findings.
+  A clean run of the qualification runner also passed ERC and both netlist
+  comparisons. The routing and fabrication gates remain open.
 - The M8SBC graph audit still lacks a documented storage-drive interface.
   SeaPig BIOS A2.03 built twice from the [pinned upstream source](https://github.com/maniekx86/M8SBC-486/tree/9e0c9d987628b49decad9bfa9c32ed7bf34aecee/bios)
   with identical results. The 256 KiB flash image has SHA-256
