@@ -1302,6 +1302,45 @@ def _nets_for_patterns(board: Path, patterns: list[str]) -> list[str]:
     ]
 
 
+def _checkpoint_open_nets(
+    command: list[str], board: Path, stats: Path, patterns: list[str],
+    requested: list[str], budget: int,
+) -> set[str] | None:
+    """Read retry candidates from the saved copper using KRT's checker API."""
+    checker = Path(command[1]).parent / "check_connected.py"
+    if budget <= 0 or not checker.is_file():
+        return None
+    requested_set = set(requested)
+    if not requested_set.issubset(_board_net_names(board)):
+        return None
+    report = stats.with_name(stats.stem + ".checkpoint-open.json")
+    report.unlink(missing_ok=True)
+    try:
+        checked = _run_bounded([
+            command[0], "-c",
+            """import json, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from check_connected import run_connectivity_check
+issues = run_connectivity_check(sys.argv[2], net_patterns=sys.argv[4:])
+Path(sys.argv[3]).write_text(json.dumps([issue["net_name"] for issue in issues]))
+""",
+            str(checker.parent), str(board), str(report), *patterns,
+        ], budget)
+        if checked is None or checked.returncode or not report.is_file():
+            return None
+        names = json.loads(report.read_text())
+        if isinstance(names, list) and all(
+            isinstance(name, str) and name in requested_set for name in names
+        ):
+            return set(names)
+        return None
+    except (OSError, ValueError):
+        return None
+    finally:
+        report.unlink(missing_ok=True)
+
+
 def _route_checkpoint_batches(
     command: list[str], input_board: Path, output_board: Path, stats: Path,
     batch_size: int, deadline: float, reserve_seconds: int,
@@ -1341,6 +1380,27 @@ def _route_checkpoint_batches(
         shutil.copyfile(source_project, output_board.with_suffix(".kicad_pro"))
     _carry_rules(input_board, output_board)
     stats.unlink(missing_ok=True)
+
+    def manifest(complete: bool = False, open_nets: set[str] | None = None) -> dict:
+        completed_set = set(nets) if complete else {
+            net for item in records if item.get("result") == "complete"
+            for net in item.get("nets", [])
+        }
+        if open_nets is not None:
+            completed_set = set(nets) - open_nets
+        return {
+            "checkpointed": True,
+            "complete": complete,
+            "batch_size": batch_size,
+            "completed_batches": sum(1 for item in records if item.get("result") == "complete"),
+            "saved_batches": sum(1 for item in records if item.get("checkpoint")),
+            "total_batches": len(batches),
+            "requested_nets": len(nets),
+            "completed_nets": [net for net in nets if net in completed_set],
+            "remaining_nets": [net for net in nets if net not in completed_set],
+            "checked_checkpoint_nets": open_nets is not None,
+            "batches": records,
+        }
 
     for index, batch in enumerate(batches, start=1):
         remaining_batches = len(batches) - index + 1
@@ -1387,36 +1447,16 @@ def _route_checkpoint_batches(
             batch_failed = _failed_count(report) or any(
                 report.get(key) for key in ("failed_single", "open_single", "failed_multipoint")
             )
-            if batch_failed:
-                clean = False
             record["result"] = (
                 "complete" if completed and completed.returncode == 0 and not batch_failed
                 else "partial"
             )
+            clean = clean and record["result"] == "complete"
         else:
             clean = False
             record["result"] = "missing_summary"
         records.append(record)
-        completed_nets = [
-            net for item in records
-            if item.get("result") == "complete"
-            for net in item.get("nets", [])
-        ]
-        completed_set = set(completed_nets)
-        remaining_nets = [net for net in nets if net not in completed_set]
-        stats.write_text(json.dumps({
-            "checkpointed": True,
-            "complete": False,
-            "batch_size": batch_size,
-            "completed_batches": sum(1 for item in records if item.get("result") == "complete"),
-            "saved_batches": sum(1 for item in records if item.get("checkpoint")),
-            "total_batches": len(batches),
-            "requested_nets": len(nets),
-            "completed_nets": completed_nets,
-            "remaining_nets": remaining_nets,
-            "batches": records,
-            "note": "Checkpoint output is resumable diagnostic copper, not release evidence.",
-        }, indent=2))
+        stats.write_text(json.dumps(manifest(), indent=2))
         stage.unlink(missing_ok=True)
         stage_project.unlink(missing_ok=True)
         stage.with_suffix(".kicad_dru").unlink(missing_ok=True)
@@ -1428,6 +1468,7 @@ def _route_checkpoint_batches(
         print("error: no completed checkpoint batch wrote a board", file=sys.stderr)
         return 1
     complete = clean and len(records) == len(batches)
+    final_check_failed = False
     if complete:
         checker = Path(command[1]).parent / "check_connected.py"
         if checker.is_file():
@@ -1438,22 +1479,28 @@ def _route_checkpoint_batches(
             ], remaining) if remaining > 0 else None
             if checked is None or checked.returncode:
                 complete = False
+                final_check_failed = True
                 print("error: checkpoint batches did not pass KRT's final connectivity check",
                       file=sys.stderr)
-    manifest = json.loads(stats.read_text())
-    manifest["complete"] = complete
-    if complete:
-        manifest["completed_nets"] = nets
-        manifest["remaining_nets"] = []
-    manifest["note"] = (
+    open_nets = None if complete else _checkpoint_open_nets(
+        command, output_board, stats, patterns, nets, _retry_budget_seconds(deadline, 2),
+    )
+    report = manifest(complete, open_nets)
+    if final_check_failed and not open_nets:
+        # Keep the entire selection retryable when the final check failed and
+        # the checkpoint readback did not identify which nets were affected.
+        report["completed_nets"] = []
+        report["remaining_nets"] = nets
+        report["checked_checkpoint_nets"] = False
+    report["note"] = (
         "All selected nets passed their batches and final connectivity check."
         if complete else
         "Last completed batch is resumable diagnostic copper, not release evidence."
     )
-    stats.write_text(json.dumps(manifest, indent=2))
+    stats.write_text(json.dumps(report, indent=2))
     print(f"checkpoint retained at {output_board}; "
-          f"{manifest['saved_batches']} batches saved copper, "
-          f"{manifest['completed_batches']}/{len(batches)} passed; "
+          f"{report['saved_batches']} batches saved copper, "
+          f"{report['completed_batches']}/{len(batches)} passed; "
           f"selected-net pass complete={complete}", flush=True)
     return 0 if complete else 1
 

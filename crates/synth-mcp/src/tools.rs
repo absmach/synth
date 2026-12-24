@@ -2830,6 +2830,7 @@ impl ExternalRoute {
                 "requested_nets": findings.get("checkpoint_requested_nets"),
                 "completed_nets": completed_nets,
                 "remaining_nets": remaining_nets,
+                "retry_net_source": findings.get("checkpoint_retry_net_source"),
                 "connectivity_status": "unverified",
                 "release_checks_status": "not_run_until_all_batches_complete"
             });
