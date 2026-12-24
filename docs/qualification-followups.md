@@ -912,3 +912,20 @@ python3 scripts/run_m8sbc_mainboard_qualification.py \
   Making U1 ground pads A9, A11, M17 and M1 solid in the verification project
   cleared all four thermal errors. KiCad then reported zero DRC errors and
   zero schematic-parity findings, with 50 unconnected items and 19 warnings.
+
+### Two-card microATX placement trial
+
+- `scripts/prepare_m8sbc_microatx.py` takes the MCP-generated 486 source
+  and the KiCad import's placement sidecar. It emits a fresh Synth source
+  and a 243.84 × 243.84 mm placement with nine mounting holes and two
+  rear-facing ISA slots on 20.32 mm centers. It uses reference component
+  coordinates, without importing any reference-board copper. Its mating
+  datums come from figures 2 and 3 of the
+  [microATX Motherboard Interface Specification 1.2](https://doc.xdevs.com/doc/_PC_HW/Form_factors/matxspe1.2.pdf#page=12).
+- The generated KiCad PCB measured 132 footprints, nine 4.0 mm NPTHs
+  at the specified centers, and J1/J2 pin 1 at (3.81, 25.40) and
+  (24.13, 25.40) mm. Repositioning three headers cleared standoff conflicts.
+  The baseline export had zero tracks and two generated ground vias.
+  KiCad reported zero ERC findings, zero layout-rule errors and zero
+  schematic-parity findings. The placement remains an unrouted trial.
+  The ATX I/O shield, card envelopes and assembled fit still need checks.
