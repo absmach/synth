@@ -711,12 +711,46 @@ router evidence; it does not establish that KRT cannot route the design.
   58 single-pad unconnected placeholders. They still block the strict KiCad
   gate even though the connected endpoint sets match. Synth refused
   fabrication output.
+- A clean replay at `f064eaf1e` exported the corrected Mini-ITX coordinates.
+  It again passed both 190-net comparisons and ERC. FastRoute reached its
+  20-second limit. The independent DRC results remained two warnings,
+  499 reported unconnected items, and 199 schematic-parity findings.
+  Fabrication output was refused.
+- KiCadRoutingTools v0.24.5 generated new copper on that export through the
+  real MCP `synth_route` tool. The first bounded checkpoint contained 2,692
+  track segments and 95 vias. Resuming the same design through MCP retained
+  all 2,692 tracks and saved 4,797 segments and 221 vias. The resumed candidate
+  preserved the 190 schematic pin groups. The independent DRC reported nine
+  warnings, 499 unconnected items and 199 schematic-parity findings. The
+  routing connectivity check found 151 issues, including 91 unrouted nets.
+  The resumed call took 76.4 seconds with 150 MiB peak sampled process-tree
+  RSS. A second resume retained all 4,797 tracks and saved 6,303 segments and
+  332 vias. KiCad readback again matched all 190 connected pin groups.
+  Independent DRC reported zero errors, 14 warnings, 499 unconnected items
+  and 199 schematic-parity findings. The routing connectivity checker counted
+  81 unrouted nets and 55 partially routed nets. The second resume used
+  158 MiB peak sampled process-tree RSS over 94.1 seconds. Both resume calls
+  returned `review_required`. All checkpoint copper originated in the latest
+  Synth generation and routing workflow.
 - The M8SBC graph audit still lacks a documented storage-drive interface.
-  The [upstream project](https://github.com/maniekx86/M8SBC-486) provides
-  SeaPig BIOS, AVR boot-loader and Spartan II chipset sources. This replay
-  checks the generated circuit graph and layout and does not build or exercise
-  those firmware images. Case fit beyond the outline and hole coordinates
-  and physical bring-up remain open.
+  SeaPig BIOS A2.03 built twice from the [pinned upstream source](https://github.com/maniekx86/M8SBC-486/tree/9e0c9d987628b49decad9bfa9c32ed7bf34aecee/bios)
+  with identical results. The 256 KiB flash image has SHA-256
+  `374518674d54ca3e576c7308789df295fa61801bab3d1f8269c66e64e117ced8`.
+  The build used NASM 2.16.03, GCC 16.2.1 in 32-bit mode, GNU binutils 2.47,
+  and the upstream commit timestamp to freeze embedded build dates.
+  The ROM offset and reset-vector bytes were checked. The Spartan II
+  bitstream requires Xilinx ISE 10.1, and the AVR loader embeds that bitstream.
+  Those builds, case fit beyond the outline and hole coordinates, and physical
+  bring-up remain open.
+
+Reproduce the BIOS build from the pinned upstream `bios/` directory with
+NASM 2.16.03 and Python with Pillow installed.
+
+```sh
+SOURCE_DATE_EPOCH=1791678268 TZ=UTC make -j 1 \
+  'CC=gcc -m32 -fcf-protection=none -Wa,-mx86-used-note=no' \
+  'LD=ld -m elf_i386' PYTHON3=/usr/bin/python3
+```
 
 Reproduce the bounded replay with a built Synth CLI and KiCad 10. The runner
 uses the KiCad Python bindings for direct pad readback.
