@@ -5178,14 +5178,18 @@ pub(crate) fn flip_footprint_body(body: &str) -> String {
         pad_ranges.push((pad_start, pad_end));
         scan = pad_end;
     }
-    scan = 0;
-    while let Some(rel) = body[scan..].find("(fp_text ") {
-        let text_start = scan + rel;
-        let Some(text_end) = balanced_close(body, text_start) else {
-            break;
-        };
-        text_ranges.push((text_start, text_end));
-        scan = text_end;
+    for head in ["(fp_text ", "(property "] {
+        scan = 0;
+        while let Some(rel) = body[scan..].find(head) {
+            let text_start = scan + rel;
+            let Some(text_end) = balanced_close(body, text_start) else {
+                break;
+            };
+            if body[text_start..text_end].contains("(layer ") {
+                text_ranges.push((text_start, text_end));
+            }
+            scan = text_end;
+        }
     }
     let mut out = String::with_capacity(body.len() + 128);
     let mut pos = 0;

@@ -4178,12 +4178,14 @@ mod tests {
         );
         let filled = design_rules(&synth_drc::ManufacturerProfile::jlc_filled_via(), &board);
         assert!(
-            filled.contains("(constraint via_diameter (min 0.35mm))"),
-            "{filled}"
+            filled.contains(
+                "(constraint via_diameter (min 0.3mm))\n  (constraint hole_size (min 0.15mm))"
+            ),
+            "the filled-via option also has a dedicated drill floor: {filled}"
         );
         assert!(
-            !filled.contains("hole_size"),
-            "a tier with one hole floor states it once, board-wide: {filled}"
+            filled.contains("A.enclosedByArea('via-in-pad U1 pad"),
+            "the filled-via drill floor is scoped to the declared pads: {filled}"
         );
         assert!(
             !advanced.contains("enclosedByArea('via-in-pad U2"),
