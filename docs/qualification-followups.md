@@ -775,8 +775,27 @@ router evidence; it does not establish that KRT cannot route the design.
   49 warnings, zero layout-rule errors and zero schematic-parity findings.
   A clean run of the qualification runner also passed ERC and both netlist
   comparisons. The routing and fabrication gates remain open.
-- The M8SBC graph audit still lacks a documented storage-drive interface.
-  SeaPig BIOS A2.03 built twice from the [pinned upstream source](https://github.com/maniekx86/M8SBC-486/tree/9e0c9d987628b49decad9bfa9c32ed7bf34aecee/bios)
+- The next focused MCP retry saved 11,098 segments and 787 vias. Full-board
+  readback confirmed the CPU clock remained connected and counted 78
+  incomplete nets, including 35 unrouted. KiCad reported 426 unconnected
+  items, 64 warnings, zero layout-rule errors and zero schematic-parity
+  findings. The MCP call took 159.4 seconds and used approximately 201 MiB
+  peak sampled process-tree RSS.
+- The 486 draft has no onboard drive connector. The graph audit now checks
+  38 ISA contacts per slot against the pinned KiCad netlist for a primary
+  parallel ATA adapter. This covers all 16 data bits, 10 address bits, bus
+  strobes, the 16-bit handshake, reset, clock, power and grounded AEN.
+  Removing the second slot's I/O width signal fails the check. The board
+  author reports booting DOS from a parallel ATA disk on the original hardware.
+  [Original M8SBC BIOS and disk bring-up](https://maniek86.xyz/projects/m8sbc_486_bios.php).
+- The Kentech IDEPLUS-V4L is a candidate adapter for the fallback. Its
+  jumpers enable the 40-pin ATA interface at primary address `0x1f0` and
+  let the user disable floppy and IRQ14. SeaPig polls the drive via
+  `0x1f0–0x1f7` and `0x3f6` without DMA. The generated board still needs an
+  assembled-card fit, primary-port decode and boot test. The storage role
+  remains open. [IDEPLUS-V4L jumper settings](https://www.elhvb.com/mobokive/th99/c/U-Z/20784.htm),
+  [SeaPig IDE driver](https://github.com/maniekx86/M8SBC-486/blob/9e0c9d987628b49decad9bfa9c32ed7bf34aecee/bios/drivers/ide.asm).
+- SeaPig BIOS A2.03 built twice from the [pinned upstream source](https://github.com/maniekx86/M8SBC-486/tree/9e0c9d987628b49decad9bfa9c32ed7bf34aecee/bios)
   with identical results. The 256 KiB flash image has SHA-256
   `374518674d54ca3e576c7308789df295fa61801bab3d1f8269c66e64e117ced8`.
   The build used NASM 2.16.03, GCC 16.2.1 in 32-bit mode, GNU binutils 2.47,
