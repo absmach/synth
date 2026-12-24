@@ -800,8 +800,38 @@ router evidence; it does not establish that KRT cannot route the design.
   +5V and +12V rails connected, with 161 incomplete nets overall.
   Independent KiCad reported zero layout-rule errors, zero parity findings
   and 499 unconnected items. A separate six-layer trial timed out before
-  delivering any tracks. The four-layer, 78-incomplete-net checkpoint
-  remains the most complete route tested.
+  delivering any tracks.
+- Inspecting the 78-incomplete-net checkpoint showed that 10,515 of 10,516
+  segments used 0.20 mm width and 790 of 794 vias used 0.60/0.30 mm, matching
+  the board's `Default` net class rather than the advanced manufacturing floor
+  (`0.127 mm` track, `0.46/0.20 mm` via, `0.127 mm` clearance) recorded in
+  `krt-fab-overrides.txt`. Running KRT directly from scratch on the unrouted
+  Synth-generated PCB with `--track-width 0.127 --via-size 0.46 --via-drill
+  0.2 --clearance 0.127 --fab-tier advanced --escalation off --ordering mps`
+  generated 24,134 segments and 1,983 vias with zero fab-floor escalations
+  and closest edge clearance 0.3365 mm (vs 0.30 mm min). Full-board
+  connectivity fell from 78 incomplete nets to **52** (27 unrouted, 25
+  partially routed, 953/977 multi-point pads connected). Independent KiCad
+  10.0.9 DRC on the parity project dropped from 425 unconnected items to
+  **65** (an 85% reduction), with **0 schematic-parity violations** and 7 DRC
+  errors (6 `starved_thermal` zone-island errors and 1 `clearance` violation at
+  `U2.32`, `/FPGA/TDI`, 0.0700 mm vs 0.1280 mm). KRT reported the remaining
+  escape bottleneck on 0.50 mm pitch TQFP-144 `U2`: the 0.46 mm via is large
+  for 0.50 mm pitch at 0.127 mm track/clearance, and the `GND` pour
+  (0.15 mm clearance, 0.25 mm min width) creates isolated islands under `U2`.
+  This four-layer, 52-incomplete-net / 65-unconnected-item route is now the
+  most complete generated route tested; routing and fabrication gates remain
+  open. A second KRT pass (`--escalation off`) over the 51 non-`GND` open nets
+  routed 0/51 (`lost: []`, `gained: []`, `62` disconnected pads unchanged) and
+  confirmed that nearly every remaining multi-point net (`/A0`, `/A1`, `/A3`,
+  `/A4`, `/A6`, `/A9`, `/A18`–`/A20`, `/Bus transceivers/~{W{slash}R}`,
+  `/DT5`, `/~{RAM_CS0}`, `/~{RAM_CS1}`) is missing only a single `U2` pad,
+  while `/FPGA/~{RAM_WE_B2}` (`U13`/`U17`) and `/FPGA/~{RAM_OE_B0}`
+  (`U11`/`U15`) each miss two pads. The `GND` refill contained 208 islands
+  across the four layers (`F.Cu`: 58, `In2.Cu`: 56, `In1.Cu`: 48, `B.Cu`: 46).
+  Closing the remaining 52 nets requires either narrower/smaller via geometry
+  (or via-less escape) around 0.50 mm pitch `U2` and a lower `GND` pour
+  clearance, or an alternative placement/layer stackup.
 - The physical PCB pad coordinates expose an enclosure constraint. On the
   best routed draft, the two ISA sockets run parallel to the rear edge.
   On the compact probe they are perpendicular, with 20.828 mm between
