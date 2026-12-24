@@ -929,3 +929,14 @@ python3 scripts/run_m8sbc_mainboard_qualification.py \
   KiCad reported zero ERC findings, zero layout-rule errors and zero
   schematic-parity findings. The placement remains an unrouted trial.
   The ATX I/O shield, card envelopes and assembled fit still need checks.
+- A live MCP pass on the revised microATX placement saved 1,363 tracks and
+  59 vias. Copper readback confirmed all 12 selected power, clock, reset and
+  ISA control nets. KiCad retained zero layout-rule errors and zero parity
+  findings. Its 499 reported unconnected items still block release.
+- On the Mini-ITX checkpoint, selecting the advanced fabrication geometry as
+  the Synth Default net class and retrying A11, A13 and A16 through MCP
+  reduced KiCad's unconnected items from 50 to 48. All three requested nets
+  remain partly open. Whole-board readback found 26 incomplete nets,
+  including five unrouted. The same four solid socket-ground connections
+  cleared the thermal errors in the independent copy, which reported zero
+  DRC errors, zero parity findings and 18 warnings.
