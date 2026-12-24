@@ -342,6 +342,22 @@ class UnderPadTest(unittest.TestCase):
             self.assertAlmostEqual(mine[0]["x"], pad["x"], places=3)
             self.assertAlmostEqual(mine[0]["y"], pad["y"], places=3)
 
+    def test_selected_nets_escape_without_ignoring_other_connector_pads(self):
+        done, out = run(self.board, *UNDER_PAD, "--nets", "S1", "S2",
+                        layers=ESCAPE_LAYERS)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        got = blind_vias(out)
+        self.assertEqual({v["net"] for v in got}, {1, 2})
+        self.assertEqual(len(got), 2)
+        self.assertIn('"requested": 2, "escaped": 2', done.stdout)
+
+    def test_selected_net_must_exist_on_the_connector(self):
+        done, out = run(self.board, *UNDER_PAD, "--nets", "NOT_ON_J1",
+                        layers=ESCAPE_LAYERS)
+        self.assertEqual(done.returncode, 4)
+        self.assertIsNone(out)
+        self.assertIn("has no pads on requested net(s): NOT_ON_J1", done.stderr)
+
     def test_the_via_is_a_filled_capped_locked_microvia_to_the_deepest_declared_layer(self):
         for via in blind_vias(self.out):
             self.assertEqual(via["layers"], ("F.Cu", "In3.Cu"))
