@@ -1389,6 +1389,12 @@ def _route_checkpoint_batches(
         }
         if open_nets is not None:
             completed_set = set(nets) - open_nets
+        reported_reopened = {
+            name
+            for item in records
+            for name in ((item.get("summary", {}).get("regrade") or {}).get("broken_by_run") or [])
+            if isinstance(name, str)
+        }
         return {
             "checkpointed": True,
             "complete": selected_complete and set(nets) == board_nets,
@@ -1400,6 +1406,7 @@ def _route_checkpoint_batches(
             "requested_nets": len(nets),
             "completed_nets": [net for net in nets if net in completed_set],
             "remaining_nets": [net for net in nets if net not in completed_set],
+            "reported_reopened_nets": sorted(reported_reopened),
             "checked_checkpoint_nets": open_nets is not None,
             "batches": records,
         }
@@ -1582,6 +1589,10 @@ def main() -> int:
         help="KRT net-name pattern to route; repeat to route a bounded batch",
     )
     parser.add_argument(
+        "--rip-existing-net-pattern", action="append", default=[],
+        help="Existing KRT net that may be rerouted if it blocks a selected net; repeat to add patterns",
+    )
+    parser.add_argument(
         "--diff-net-pattern", action="append", default=None,
         help="Select differential pairs independently of the full-board net pass; "
              "repeatable, primarily for resuming pair checkpoints",
@@ -1710,10 +1721,12 @@ def main() -> int:
     args = parser.parse_args()
     if any(
         not pattern or len(pattern) > 128 or any(ord(char) < 32 for char in pattern)
-        for pattern in [*args.net_pattern, *(args.diff_net_pattern or []),
+        for pattern in [*args.net_pattern, *(args.diff_net_pattern or []), *args.rip_existing_net_pattern,
                         *args.priority_net_pattern]
     ):
         parser.error("each net pattern must contain 1–128 printable characters")
+    if any(pattern.startswith("-") for pattern in args.rip_existing_net_pattern):
+        parser.error("a rip-existing pattern cannot start with a hyphen")
     postprocess_reserve_seconds = max(
         POSTPROCESS_RESERVE_MIN_SECONDS,
         (max(0, args.wall_clock_budget_seconds) * POSTPROCESS_RESERVE_PERCENT + 99)
@@ -1898,6 +1911,8 @@ def main() -> int:
     ]
     if args.grid_step is not None:
         command.extend(("--grid-step", str(args.grid_step)))
+    if args.rip_existing_net_pattern:
+        command.extend(("--rip-existing-nets", *args.rip_existing_net_pattern))
     if args.fab_overrides:
         command.extend(("--fab-overrides", str(args.fab_overrides)))
     if args.strict_sizes:

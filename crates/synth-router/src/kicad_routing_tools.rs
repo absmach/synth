@@ -96,6 +96,9 @@ pub struct KrtReport {
     /// Net names that still need a routing attempt or connectivity review.
     #[serde(default)]
     pub remaining_nets: Vec<String>,
+    /// Nets KRT reported as broken by any pass in this checkpoint.
+    #[serde(default)]
+    pub reported_reopened_nets: Vec<String>,
     /// Whether the retry list was read from final checkpoint copper by KRT.
     #[serde(default)]
     pub checked_checkpoint_nets: bool,
@@ -321,6 +324,9 @@ pub fn build_command(
     }
     for pattern in &options.net_patterns {
         args.extend(["--net-pattern".to_string(), pattern.clone()]);
+    }
+    for pattern in &options.rip_existing_net_patterns {
+        args.push(format!("--rip-existing-net-pattern={pattern}"));
     }
     if options.checkpoint_batch_size > 0 {
         args.extend([
@@ -876,6 +882,11 @@ pub fn statistics_from(
                 serde_json::to_string(&report.remaining_nets).unwrap_or_else(|_| "[]".to_string()),
             );
             findings.insert(
+                "checkpoint_reported_reopened_nets".to_string(),
+                serde_json::to_string(&report.reported_reopened_nets)
+                    .unwrap_or_else(|_| "[]".to_string()),
+            );
+            findings.insert(
                 "checkpoint_retry_net_source".to_string(),
                 if report.checked_checkpoint_nets {
                     "krt_checkpoint_readback"
@@ -1090,6 +1101,7 @@ mod tests {
                 strict_sizes: true,
                 ordering: None,
                 net_patterns: Vec::new(),
+                rip_existing_net_patterns: Vec::new(),
                 checkpoint_batch_size: 0,
                 via_cost: None,
                 grid_step_mm: None,
@@ -1128,9 +1140,14 @@ mod tests {
     fn selected_net_patterns_reach_the_engine() {
         let mut request = request();
         request.kicad_routing_tools.net_patterns = vec!["/CPU/*".to_string(), "+5V".to_string()];
+        request.kicad_routing_tools.rip_existing_net_patterns = vec!["/FPGA/TCK".to_string()];
         let joined = argv(&request);
         assert!(joined.contains("--net-pattern /CPU/*"), "{joined}");
         assert!(joined.contains("--net-pattern +5V"), "{joined}");
+        assert!(
+            joined.contains("--rip-existing-net-pattern=/FPGA/TCK"),
+            "{joined}"
+        );
     }
 
     /// A baseline on disk, because the escape engine reads the board the
@@ -1762,7 +1779,7 @@ mod tests {
     #[test]
     fn statistics_identify_incomplete_checkpoint_batches() {
         let report: KrtReport = serde_json::from_str(
-            r#"{"checkpointed":true,"complete":false,"completed_batches":1,"saved_batches":2,"total_batches":9,"requested_nets":267,"completed_nets":["N1"],"remaining_nets":["N2"]}"#,
+            r#"{"checkpointed":true,"complete":false,"completed_batches":1,"saved_batches":2,"total_batches":9,"requested_nets":267,"completed_nets":["N1"],"remaining_nets":["N2"],"reported_reopened_nets":["N3"]}"#,
         )
         .expect("checkpoint manifest parses as a route report");
         let statistics = statistics_from(None, Some(&report));
@@ -1785,6 +1802,10 @@ mod tests {
         assert_eq!(
             statistics.engine_findings["checkpoint_remaining_nets"],
             r#"["N2"]"#
+        );
+        assert_eq!(
+            statistics.engine_findings["checkpoint_reported_reopened_nets"],
+            r#"["N3"]"#
         );
     }
 
