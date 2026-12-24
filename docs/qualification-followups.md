@@ -940,3 +940,12 @@ python3 scripts/run_m8sbc_mainboard_qualification.py \
   including five unrouted. The same four solid socket-ground connections
   cleared the thermal errors in the independent copy, which reported zero
   DRC errors, zero parity findings and 18 warnings.
+- The microATX layout also passed the U2-first diagnostic. KRT routed all 51
+  requested nets and connected 191 of 191 multipoint pads on that selection.
+  The saved PCB had 2,263 segments and 267 vias, with 20.32 mm ISA spacing
+  still measured on the board. Independent KiCad retained zero layout-rule
+  errors and zero parity findings. The whole-board result is still
+  incomplete. The fixture's `krt-u2-first-nets.txt` records the exact first
+  pass, using 0.127 mm track and clearance, 0.46/0.20 mm vias, advanced
+  fabrication tier, and escalation off. In the next pass, protect those
+  names and GND with KRT exclusion patterns.
