@@ -25,12 +25,13 @@ libraries needed to inspect the source. It does not include the upstream
 Gerber, drill, or ZIP outputs. The imported copper is source-board copper; it
 must never be reported as Synth-generated routing evidence.
 
-The MCP qualification targets Mini-ITX: a 170 x 170 mm board with the exact
-C/F/H/J case mounting pattern (hole centers at 6.35/163.83 mm horizontally,
-165.10 mm for C/F, 33.02 mm for H, and 10.16 mm for J, measured from the
-bottom-left board corner). These locations come from the Mini-ITX mechanical
-dimensions in the dimensioned motherboard drawing and are checked as hard
-placement constraints. The outline is the smallest common PC case form factor
+The MCP qualification targets the 170 x 170 mm Mini-ITX outline and C/F/H/J
+mounting pattern. In the KiCad top view, the hole centers are at 6.35/163.83 mm
+horizontally and 4.90 mm for C/F, 136.98 mm for H, and 159.84 mm for J from
+the rear edge. These are the [Mini-ITX mechanical drawing](https://cdn.instructables.com/ORIG/FJD/TETT/GU59XBKK/FJDTETTGU59XBKK.pdf#page=9)
+coordinates converted from the drawing's bottom-left datum to KiCad's
+top-left datum. The runner checks them as hard placement constraints.
+The outline is the smallest common PC case form factor
 that satisfies the tested 127-part placement. Its extra gross area relative to
 the 150 x 150 mm source is general physical growth room; it is not a contiguous
 reserved footprint, routing capacity, or qualified design change. No

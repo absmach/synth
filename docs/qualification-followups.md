@@ -696,7 +696,9 @@ router evidence; it does not establish that KRT cannot route the design.
   pad assignments from KiCad against the exported schematic netlist.
 - A clean replay at `f120dec9d` used the actual stdio MCP server and KiCad
   10.0.9. It placed 127 parts on a 170 × 170 mm outline. The four exported
-  4 mm mounting holes occupy the Mini-ITX C/F/H/J centers. Placement review
+  4 mm mounting holes still used the drawing's bottom-left Y ordinates in
+  KiCad's top-left frame. The fixture now converts the ordinates before export.
+  Placement review for this replay
   returned 45 functional warnings. Both independent comparisons matched all
   190 connected nets, from Synth IR to the schematic and from that schematic
   to the PCB. The generated export took 75.5 seconds including placement,
