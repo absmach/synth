@@ -48,6 +48,23 @@ BOARD_ROLE_REFS = {
     "system_power_input": {"J3": "ATX-20"},
     "keyboard_interface": {"J13": "KB"},
 }
+ISA_PATA_HOST_NETS = {
+    **{str(62 - bit): f"/A{bit}" for bit in range(10)},
+    **{str(40 - bit): f"/DT{bit}" for bit in range(8)},
+    **{str(83 + bit): f"/DT{bit}" for bit in range(8, 16)},
+    "1": "GND",
+    "2": "/CPU_RESET",
+    "3": "+5V",
+    "13": "/FPGA/~{IO_WR}",
+    "14": "/FPGA/~{IO_RD}",
+    "20": "/FPGA/CLK_ISA",
+    "41": "/FPGA/ISA_IO_READY",
+    "42": "GND",  # AEN held low for CPU I/O on this DMA-free board.
+    "64": "/FPGA/~{ISA_IOCS16}",
+    "78": "+5V",
+    "80": "GND",
+    "81": "/FPGA/ISA_SBHE",
+}
 
 
 def verify_source_hashes() -> str:
@@ -126,6 +143,33 @@ def motherboard_role_coverage(netlist: ET.Element) -> dict:
     }
     missing = sorted(role for role, evidence in roles.items() if evidence["status"] != "present")
     return {"status": "complete" if not missing else "incomplete", "roles": roles, "missing_roles": missing}
+
+
+def isa_pata_host_mapping(netlist: ET.Element) -> dict:
+    """Check both ISA sockets for the nets used by a polled primary ATA adapter."""
+    slots = {"J1", "J2"}
+    connected = {}
+    for net in netlist.findall("./nets/net"):
+        nodes = net.findall("node")
+        if not any(node.get("ref") not in slots for node in nodes):
+            continue
+        for node in nodes:
+            ref, pin = node.get("ref"), node.get("pin")
+            if ref in slots and pin in ISA_PATA_HOST_NETS:
+                connected.setdefault((ref, pin), []).append(net.get("name"))
+    mismatches = [
+        {"slot": slot, "pin": pin, "expected_net": expected, "actual_nets": actual}
+        for slot in sorted(slots)
+        for pin, expected in ISA_PATA_HOST_NETS.items()
+        if (actual := connected.get((slot, pin), [])) != [expected]
+    ]
+    return {
+        "status": "mapped" if not mismatches else "mismatch",
+        "slots": sorted(slots),
+        "contacts_per_slot": len(ISA_PATA_HOST_NETS),
+        "expected_nets_by_contact": ISA_PATA_HOST_NETS,
+        "mismatches": mismatches,
+    }
 
 
 def shared_net_counts(netlist: ET.Element) -> dict[tuple[str, str], int]:
@@ -246,6 +290,9 @@ def main() -> None:
         netlist = ET.parse(output).getroot()
         check_graph(netlist)
         role_coverage = motherboard_role_coverage(netlist)
+        pata_mapping = isa_pata_host_mapping(netlist)
+        if pata_mapping["mismatches"]:
+            raise ValueError(f"ISA primary ATA host mapping changed: {pata_mapping['mismatches']}")
         matched_groups = check_netlist_match(netlist, ir)
 
         erc_path = temp_root / "m8sbc.erc.json"
@@ -287,6 +334,14 @@ def main() -> None:
         else:
             raise SystemExit("negative test failed: disconnected second ISA slot passed")
 
+        missing_iocs16 = ET.fromstring(ET.tostring(netlist))
+        for net in missing_iocs16.findall("./nets/net"):
+            node = net.find("node[@ref='J2'][@pin='64']")
+            if node is not None:
+                net.remove(node)
+        if isa_pata_host_mapping(missing_iocs16)["status"] != "mismatch":
+            raise SystemExit("negative test failed: missing ISA I/O width signal passed")
+
         evidence = {
             "schema_version": "synth.m8sbc-subsystem-graph.v1",
             "fixture": "m8sbc-486",
@@ -300,6 +355,7 @@ def main() -> None:
             "components_checked": len(EXPECTED_COMPONENTS),
             "subsystem_links_checked": len(EXPECTED_LINKS),
             "motherboard_role_coverage": role_coverage,
+            "isa_pata_host_mapping": pata_mapping,
             "independent_netlist_comparison": {
                 "tool": "KiCad schematic netlist vs Synth imported PCB graph",
                 "connected_pin_groups_equal": matched_groups,
@@ -330,6 +386,7 @@ def main() -> None:
             "negative_mutations": [
                 "disconnected_second_isa_slot_rejected",
                 "independent_kicad_synth_netlist_mismatch_rejected",
+                "missing_isa_iocs16_rejected",
             ],
             "netlist_sha256": hashlib.sha256(output.read_bytes()).hexdigest(),
             "qualification_scope": "source-topology-only; not part, electrical, routing, or fabrication qualification",
