@@ -903,3 +903,12 @@ python3 scripts/run_m8sbc_mainboard_qualification.py \
   A fresh KiCad refill and DRC found zero errors and zero schematic-parity
   findings, with 65 unconnected items and 11 warnings. The solid connections
   need assembly review before release. The board remains a routing draft.
+- A Synth MCP resume of the U2-first board returned `review_required`.
+  Its scoped A31 pass kept the whole-board count at 26 incomplete nets.
+  A separate fine-geometry KRT retry left the same 26 nets incomplete, with
+  five completely unrouted, and reduced KiCad's unconnected items to 50.
+  The bounded process stopped during cleanup after writing that checkpoint.
+  The saved PCB matched the independently inspected snapshot by SHA-256.
+  Making U1 ground pads A9, A11, M17 and M1 solid in the verification project
+  cleared all four thermal errors. KiCad then reported zero DRC errors and
+  zero schematic-parity findings, with 50 unconnected items and 19 warnings.
