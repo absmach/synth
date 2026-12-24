@@ -679,3 +679,47 @@ router evidence; it does not establish that KRT cannot route the design.
 - Memory inspection showed 4.5 GiB available and only the Codex process and its
   short-lived shell/tools in this session's process namespace. There were no
   idle background jobs here to kill. `/tmp` remains at approximately 1 GiB free.
+
+### Intel platform intake and M8SBC PCB netlist replay (2026-12-24)
+
+- [TE Connectivity 2287402-1](https://www.te.com/en/product-2287402-1.html)
+  is an obsolete LGA1151 socket. TE lists revision-B DXF, STEP, IGES and
+  3D PDF files and links to ECAD. The exact ECAD land map and its redistribution
+  terms still need verification. The [i5-9400/B360 intake](../qualification/platforms/intel-coffee-lake-i5-9400-rtx-4060/README.md)
+  retains Foxconn as the candidate and records the exact CPU land-map and
+  board-specific firmware gaps. The routing replay uses M8SBC-486.
+- KiCad's PCB readback initially found two extra PGA socket connections:
+  U1 P2 had inherited N2's `/D1` net, and P3 had inherited N3's
+  `Net-(U1-DP0)`. The exporter had reduced both grid rows to numeric aliases.
+  It now preserves literal grid coordinates and limits numeric aliasing to
+  legacy registry pin spellings. Qualification now compares the PCB's actual
+  pad assignments from KiCad against the exported schematic netlist.
+- A clean replay at `f120dec9d` used the actual stdio MCP server and KiCad
+  10.0.9. It placed 127 parts on a 170 × 170 mm outline. The four exported
+  4 mm mounting holes occupy the Mini-ITX C/F/H/J centers. Placement review
+  returned 45 functional warnings. Both independent comparisons matched all
+  190 connected nets, from Synth IR to the schematic and from that schematic
+  to the PCB. The generated export took 75.5 seconds including placement,
+  routing and independent checks, with about 1.9 GiB peak sampled process-tree
+  RSS in that stage.
+- FastRoute reached its 20-second limit without delivering a route. KiCad
+  ERC reported zero errors and warnings. KiCad DRC reported zero layout-rule
+  errors, two warnings, 499 unconnected items and 199 schematic-parity
+  findings. The parity findings comprise 141 escaped literal-slash names and
+  58 single-pad unconnected placeholders. They still block the strict KiCad
+  gate even though the connected endpoint sets match. Synth refused
+  fabrication output.
+- The M8SBC graph audit still lacks a documented storage-drive interface.
+  The [upstream project](https://github.com/maniekx86/M8SBC-486) provides
+  SeaPig BIOS, AVR boot-loader and Spartan II chipset sources. This replay
+  checks the generated circuit graph and layout and does not build or exercise
+  those firmware images. Case fit beyond the outline and hole coordinates
+  and physical bring-up remain open.
+
+Reproduce the bounded replay with a built Synth CLI and KiCad 10. The runner
+uses the KiCad Python bindings for direct pad readback.
+
+```sh
+python3 scripts/run_m8sbc_mainboard_qualification.py \
+  --synth target/debug/synth --out /tmp/m8sbc-replay --expected-unqualified
+```
