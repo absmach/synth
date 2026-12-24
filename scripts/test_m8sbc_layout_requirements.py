@@ -12,6 +12,30 @@ from run_m8sbc_mainboard_qualification import (
     mounting_holes_placed_near_distinct_corners,
     run_stage,
 )
+from verify_kicad_parity import plan_bindings
+
+
+class KiCadParityTests(unittest.TestCase):
+    def test_plan_preserves_connected_endpoints_and_assigns_singletons(self):
+        endpoints = frozenset({("U1", "2"), ("U2", "5")})
+        actual = {"/CPU/CLK": endpoints}
+        expected = {
+            "{slash}CPU{slash}CLK": endpoints,
+            "unconnected-(U1-TEST-Pad3)": frozenset({("U1", "3")}),
+        }
+        self.assertEqual(
+            plan_bindings(actual, expected),
+            (
+                {"/CPU/CLK": "{slash}CPU{slash}CLK"},
+                {"unconnected-(U1-TEST-Pad3)": ("U1", "3")},
+            ),
+        )
+
+    def test_matching_spelling_cannot_override_a_disconnected_endpoint(self):
+        actual = {"/CPU/CLK": frozenset({("U1", "2"), ("U2", "6")})}
+        expected = {"{slash}CPU{slash}CLK": frozenset({("U1", "2"), ("U2", "5")})}
+        with self.assertRaisesRegex(ValueError, "PCB endpoints differ"):
+            plan_bindings(actual, expected)
 
 
 class QualificationStageTests(unittest.TestCase):

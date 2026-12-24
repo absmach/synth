@@ -270,6 +270,8 @@ def main() -> int:
     mcp_out = out / "mcp"
     env = dict(os.environ)
     env["RAYON_NUM_THREADS"] = "2"
+    env.setdefault("OMP_NUM_THREADS", "2")
+    env.setdefault("OPENBLAS_NUM_THREADS", "2")
     synth_args = ["--registry", str((ROOT / "registry/parts").resolve()), "--user-registry", str(tier2)]
 
     import_report_path = out / "import-report.json"
@@ -379,12 +381,33 @@ def main() -> int:
         export_dir / "intel_486_mainboard_prompt.kicad_pcb",
         export_dir / "intel_486_mainboard_prompt.independent-netlist.xml",
     )
+    parity_dir = out / "kicad-parity"
+    parity_run = run_stage([
+        str(args.pcbnew_python), str(ROOT / "scripts/verify_kicad_parity.py"),
+        "--board", str(export_dir / "intel_486_mainboard_prompt.kicad_pcb"),
+        "--schematic", str(export_dir / "intel_486_mainboard_prompt.kicad_sch"),
+        "--out", str(parity_dir),
+    ], 135, env)
+    parity_report = parity_dir / "parity.json"
+    parity = (
+        json.loads(parity_report.read_text(encoding="utf-8"))
+        if parity_report.is_file() and parity_run["exit_code"] in (0, 1)
+        else {"status": "incomplete"}
+    )
+    parity_pass = parity.get("status") == "pass"
+    raw_drc = independent_checks.get("drc", {})
     release_gates = {
         "motherboard_roles": graph_evidence["motherboard_role_coverage"]["status"] == "complete",
         "placement_review": (generated_placement["review_gate"] or {}).get("status") == "pass",
         "routing": export.get("route_complete") is True,
         "kicad_erc": independent_checks.get("erc", {}).get("status") == "pass",
-        "kicad_drc": independent_checks.get("drc", {}).get("status") == "pass",
+        "kicad_drc": (
+            raw_drc.get("severity_counts", {}).get("error") == 0
+            and raw_drc.get("unconnected_items") == 0
+            and parity.get("drc_errors") == 0
+            and parity.get("unconnected_items") == 0
+        ),
+        "kicad_schematic_parity": parity_pass,
         "schematic_netlist": mcp_evidence["independent_netlist_comparison"]["status"] == "pass",
         "pcb_netlist": pcb_netlist["status"] == "pass",
         "synth_release": export.get("release_ready") is True,
@@ -402,12 +425,14 @@ def main() -> int:
             "import": stage_metadata(imported),
             "independent_graph_and_kicad": stage_metadata(graph),
             "mcp_prompt_and_export": stage_metadata(prompt_run),
+            "kicad_parity_export": stage_metadata(parity_run),
         },
         "import": json.loads(import_report_path.read_text(encoding="utf-8")),
         "subsystem_graph": graph_evidence,
         "mcp_evidence": mcp_evidence,
         "generated_placement": generated_placement,
         "independent_pcb_netlist_comparison": pcb_netlist,
+        "kicad_parity": parity,
         "release_gates": release_gates,
         "release_ready": release_ready,
         "fabrication_outputs_written": fab_written,
@@ -441,6 +466,7 @@ def main() -> int:
             0
             if complete_generated_placement and checks_ran
             and release_gates["schematic_netlist"] and release_gates["pcb_netlist"]
+            and parity_pass
             and not export.get("release_ready") and not fab_written
             else 1
         )
