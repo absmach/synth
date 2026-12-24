@@ -373,6 +373,94 @@ pub(crate) fn read(board: &Path, report: &mut ImportReport) -> NetClasses {
     out
 }
 
+/// Compare the project the import read with the one an export of `source`
+/// would write, and report every size that came out smaller or not at all.
+///
+/// A looser rule shows nowhere else: the board routes and passes its checks,
+/// with copper its own project forbids.
+pub(crate) fn compare(board: &Path, source: &str, report: &mut ImportReport) {
+    let path = board.with_extension("kicad_pro");
+    let text = std::fs::read_to_string(&path).unwrap_or_default();
+    let Ok(before) = serde_json::from_str::<Value>(&text) else {
+        return;
+    };
+    let file = path.display().to_string();
+    let parsed = synth_parser::parse(source, &file);
+    let Some(ast) = parsed.ast.filter(|_| parsed.diagnostics.is_empty()) else {
+        return;
+    };
+    // The parts do not matter here, so they need not resolve.
+    let lowered = synth_ir::lower(&ast, &synth_registry::Registry::default(), &file);
+    let Some(design) = lowered.board else {
+        return;
+    };
+    let looser = |before: &Value, after: &Value, keys: &[&str]| -> Vec<String> {
+        let mm = |value: &Value, key: &str| value.get(key).and_then(Value::as_f64);
+        keys.iter()
+            .filter_map(|key| {
+                let asked = mm(before, key).filter(|asked| *asked > 0.0)?;
+                match mm(after, key) {
+                    Some(now) if now > asked - 1e-6 => None,
+                    Some(now) => Some(format!("{key} {asked} became {now}")),
+                    // What KiCad itself holds a project to that says nothing.
+                    None if *key == "min_hole_to_hole" && asked <= 0.25 => None,
+                    None => Some(format!("{key} {asked} is not carried")),
+                }
+            })
+            .collect()
+    };
+    let rules = &before["board"]["design_settings"]["rules"];
+    let mut keys = vec![
+        "min_clearance",
+        "min_track_width",
+        "min_via_diameter",
+        "min_via_annular_width",
+        "min_through_hole_diameter",
+        "min_hole_clearance",
+        "min_hole_to_hole",
+        "min_copper_edge_clearance",
+    ];
+    if rules["allow_microvias"] == Value::Bool(true) {
+        keys.extend(["min_microvia_diameter", "min_microvia_drill"]);
+    }
+    let exported = crate::export::design_settings(&design);
+    let mut found = Vec::new();
+    let lost = looser(rules, &exported["design_settings"]["rules"], &keys);
+    if !lost.is_empty() {
+        found.push(("board rules".to_string(), lost));
+    }
+    let classes = crate::export::kicad_net_classes(&design);
+    let named = |name: &str| -> Option<&Value> {
+        let mut all = classes.as_array()?.iter();
+        all.find(|class| class["name"] == name)
+    };
+    let all = &before["net_settings"]["classes"];
+    for class in all.as_array().into_iter().flatten() {
+        let name = class["name"].as_str().unwrap_or_default();
+        // A class that was skipped as a whole has its own warning.
+        let Some(after) = named(name) else {
+            continue;
+        };
+        let keys = ["clearance", "track_width", "via_diameter", "via_drill"];
+        let lost = looser(class, after, &keys);
+        if !lost.is_empty() {
+            found.push((format!("netclass {name}"), lost));
+        }
+    }
+    for (what, lost) in found {
+        report.warn_in(
+            &file,
+            "W-SYNTH-KICAD-103",
+            "rules",
+            &what,
+            format!(
+                "an export of this design would be held to less than the original board: {}",
+                lost.join(", ")
+            ),
+        );
+    }
+}
+
 /// The board's own minimums, where they ask for more than the process the
 /// import is judged by. KiCad lets a class go below them and reports it only
 /// in DRC, so such a minimum is written as the smallest size a class uses.
