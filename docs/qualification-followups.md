@@ -747,6 +747,8 @@ router evidence; it does not establish that KRT cannot route the design.
   Retrying only the 95 named open nets saved 10,559 segments and 699 vias.
   KRT readback marked eight of the selected nets connected. The full-board
   check counted 90 incomplete nets, including 48 without routed copper.
+  The full-board check also found `/CPU/CPU_CLK` open again after it had
+  passed the focused batch. The other nine focused nets stayed connected.
   Independent KiCad readback still matched all 190 connected pin groups.
   KiCad DRC reported 41 warnings, 440 unconnected items, 199 strict parity
   findings and zero layout-rule errors. This call took 143.7 seconds with
