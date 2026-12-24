@@ -954,3 +954,9 @@ python3 scripts/run_m8sbc_mainboard_qualification.py \
   hit the 345-second limit before writing a candidate. The 51-net checkpoint
   remains the best saved microATX escape result. The 48-open Mini-ITX board
   remains the most complete route.
+
+Use `/usr/bin/python3 scripts/prepare_m8sbc_microatx.py --verify-pcb <board>`
+to read the microATX board datums directly with KiCad's Python bindings.
+The check examines the four edge segments, the nine NPTH centers and drill
+diameters, and both ends of the ISA connector pin rows. It passed on the
+routed microATX checkpoint and rejected the Mini-ITX board on its outline.
