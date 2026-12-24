@@ -2828,11 +2828,14 @@ impl ExternalRoute {
                 "saved_batches": findings.get("checkpoint_saved_batches"),
                 "total_batches": findings.get("checkpoint_total_batches"),
                 "requested_nets": findings.get("checkpoint_requested_nets"),
+                "selected_nets_complete": findings
+                    .get("checkpoint_selected_nets_complete")
+                    .is_some_and(|value| value == "true"),
                 "completed_nets": completed_nets,
                 "remaining_nets": remaining_nets,
                 "retry_net_source": findings.get("checkpoint_retry_net_source"),
                 "connectivity_status": "unverified",
-                "release_checks_status": "not_run_until_all_batches_complete"
+                "release_checks_status": "not_run_until_whole_board_checkpoint_complete"
             });
         }
         let resume_path = self

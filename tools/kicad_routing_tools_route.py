@@ -1357,6 +1357,7 @@ def _route_checkpoint_batches(
          if command[i].startswith("--")), len(command),
     )
     patterns = command[patterns_at + 1:patterns_end]
+    board_nets = set(_board_net_names(input_board))
     nets = _nets_for_patterns(input_board, patterns)
     if not nets:
         print("error: checkpoint mode found no nets matching the requested patterns",
@@ -1381,8 +1382,8 @@ def _route_checkpoint_batches(
     _carry_rules(input_board, output_board)
     stats.unlink(missing_ok=True)
 
-    def manifest(complete: bool = False, open_nets: set[str] | None = None) -> dict:
-        completed_set = set(nets) if complete else {
+    def manifest(selected_complete: bool = False, open_nets: set[str] | None = None) -> dict:
+        completed_set = set(nets) if selected_complete else {
             net for item in records if item.get("result") == "complete"
             for net in item.get("nets", [])
         }
@@ -1390,7 +1391,8 @@ def _route_checkpoint_batches(
             completed_set = set(nets) - open_nets
         return {
             "checkpointed": True,
-            "complete": complete,
+            "complete": selected_complete and set(nets) == board_nets,
+            "selected_nets_complete": selected_complete,
             "batch_size": batch_size,
             "completed_batches": sum(1 for item in records if item.get("result") == "complete"),
             "saved_batches": sum(1 for item in records if item.get("checkpoint")),
@@ -1467,9 +1469,9 @@ def _route_checkpoint_batches(
     if not output_board.is_file():
         print("error: no completed checkpoint batch wrote a board", file=sys.stderr)
         return 1
-    complete = clean and len(records) == len(batches)
+    selected_complete = clean and len(records) == len(batches)
     final_check_failed = False
-    if complete:
+    if selected_complete:
         checker = Path(command[1]).parent / "check_connected.py"
         if checker.is_file():
             remaining = _retry_budget_seconds(deadline, 0)
@@ -1478,14 +1480,14 @@ def _route_checkpoint_batches(
                 "--nets", *patterns,
             ], remaining) if remaining > 0 else None
             if checked is None or checked.returncode:
-                complete = False
+                selected_complete = False
                 final_check_failed = True
                 print("error: checkpoint batches did not pass KRT's final connectivity check",
                       file=sys.stderr)
-    open_nets = None if complete else _checkpoint_open_nets(
+    open_nets = None if selected_complete else _checkpoint_open_nets(
         command, output_board, stats, patterns, nets, _retry_budget_seconds(deadline, 2),
     )
-    report = manifest(complete, open_nets)
+    report = manifest(selected_complete, open_nets)
     if final_check_failed and not open_nets:
         # Keep the entire selection retryable when the final check failed and
         # the checkpoint readback did not identify which nets were affected.
@@ -1494,15 +1496,16 @@ def _route_checkpoint_batches(
         report["checked_checkpoint_nets"] = False
     report["note"] = (
         "All selected nets passed their batches and final connectivity check."
-        if complete else
+        if selected_complete else
         "Last completed batch is resumable diagnostic copper, not release evidence."
     )
     stats.write_text(json.dumps(report, indent=2))
     print(f"checkpoint retained at {output_board}; "
           f"{report['saved_batches']} batches saved copper, "
           f"{report['completed_batches']}/{len(batches)} passed; "
-          f"selected-net pass complete={complete}", flush=True)
-    return 0 if complete else 1
+          f"selected-net pass complete={selected_complete}; "
+          f"whole-board pass complete={report['complete']}", flush=True)
+    return 0 if selected_complete else 1
 
 
 def _retry_budget_seconds(

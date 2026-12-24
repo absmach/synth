@@ -1731,9 +1731,24 @@ class FastModeTest(unittest.TestCase):
         self.assertIn("out.kicad_pcb", calls[1], "the next batch starts from saved copper")
         self.assertTrue(manifests[0]["checkpointed"])
         self.assertTrue(manifests[0]["complete"])
+        self.assertTrue(manifests[0]["selected_nets_complete"])
         self.assertEqual(manifests[0]["completed_batches"], 2)
         self.assertEqual(manifests[0]["saved_batches"], 2)
         self.assertEqual(manifests[0]["completed_nets"], ["N1", "N2"])
+        self.assertEqual(manifests[0]["remaining_nets"], [])
+
+    def test_checkpoint_completing_one_net_does_not_complete_the_board(self):
+        manifests = []
+        code, _ = run_adapter(
+            [CLEAN],
+            extra=("--checkpoint-batch-size", "1", "--net-pattern", "N1"),
+            stats_out=manifests,
+            board_text='(kicad_pcb (net 0 "") (net 1 "N1") (net 2 "N2"))',
+        )
+        self.assertEqual(code, 0)
+        self.assertFalse(manifests[0]["complete"])
+        self.assertTrue(manifests[0]["selected_nets_complete"])
+        self.assertEqual(manifests[0]["completed_nets"], ["N1"])
         self.assertEqual(manifests[0]["remaining_nets"], [])
 
     def test_checkpoint_mode_keeps_last_board_when_a_batch_fails(self):
