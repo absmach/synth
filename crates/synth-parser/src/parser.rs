@@ -17,12 +17,12 @@ use synth_ast::{
     BindStmt, BoardAst, BusDeclStmt, ClaimStmt, CompanyStmt, ComponentDeclAst, ConnectionAst,
     DiffPairAttr, DiffPairStmt, EndpointAst, EscapeAst, GroundCrossingAst, GroundDomainStmt,
     GroupAttr, GroupStmt, ImportAst, InterfaceDeclStmt, KeepoutAttr, KeepoutStmt, LabelsStmt,
-    LayersStmt, LegendsStmt, ManufacturerStmt, ModuleDeclStmt, NetDeclAst, NetclassAttr,
-    NetclassStmt, NoConnectStmt, NotesDeclAst, OutlineKindAst, OutlineStmt, ParamDeclAst,
-    PlacementHintAst, PlacementHintAttr, PlacementStmt, PortBindingAst, PortDeclAst, PourStmt,
-    PowerDeclAst, ProgramAst, RequirementAst, RequirementsStmt, RequiresStmt, RevisionStmt,
-    SchematicOverflowAst, SchematicPaperAst, SchematicStmt, SheetStmt, StackupLayerAst,
-    StackupStmt, StatementAst, UseStmt, ValueWithUnit, VariantDeclStmt, WaiveStmt,
+    LayersStmt, LegendsStmt, ManufacturerStmt, MinimumStmt, ModuleDeclStmt, NetDeclAst,
+    NetclassAttr, NetclassStmt, NoConnectStmt, NotesDeclAst, OutlineKindAst, OutlineStmt,
+    ParamDeclAst, PlacementHintAst, PlacementHintAttr, PlacementStmt, PortBindingAst, PortDeclAst,
+    PourStmt, PowerDeclAst, ProgramAst, RequirementAst, RequirementsStmt, RequiresStmt,
+    RevisionStmt, SchematicOverflowAst, SchematicPaperAst, SchematicStmt, SheetStmt,
+    StackupLayerAst, StackupStmt, StatementAst, UseStmt, ValueWithUnit, VariantDeclStmt, WaiveStmt,
 };
 
 use synth_diagnostics::{
@@ -367,6 +367,10 @@ impl Parser {
             TokenKind::Ident(name) if name == "no_connect" => {
                 Some(StatementAst::NoConnect(self.parse_no_connect()))
             }
+            // Contextual, like `placement`: `minimum` stays usable as a name.
+            TokenKind::Ident(name) if name == "minimum" => {
+                self.parse_minimum().map(StatementAst::Minimum)
+            }
             // Contextual, like `placement`: `ground_domain` stays usable as
             // a name elsewhere (absmach/synth#464).
             TokenKind::Ident(name) if name == "ground_domain" => {
@@ -379,7 +383,7 @@ impl Parser {
                     self.peek().span,
                     "E-SYNTH-PARSE-011",
                     "expected statement keyword",
-                    "one of: layers, manufacturer, revision, company, legends, labels, schematic, stackup, component, variant, connect, net, power, notes, module, interface, bus, use, bind, diff_pair, netclass, keepout, group, sheet, requires, requirements, ground_domain, pour",
+                    "one of: layers, manufacturer, revision, company, legends, labels, schematic, stackup, component, variant, connect, net, power, notes, module, interface, bus, use, bind, diff_pair, netclass, keepout, group, sheet, requires, requirements, minimum, ground_domain, pour",
                     self.describe_current(),
                     None,
                 );
@@ -2453,6 +2457,78 @@ impl Parser {
             spacing,
             span: Span::new(start, end),
         })
+    }
+
+    /// `minimum { trace_width 0.2mm clearance 0.2mm via_diameter 0.8mm
+    /// via_drill 0.4mm }`, in the words a net class uses.
+    fn parse_minimum(&mut self) -> Option<MinimumStmt> {
+        let start = self.peek().span.byte_start;
+        self.bump(); // consume `minimum`
+        if !matches!(self.peek_kind(), TokenKind::LBrace) {
+            self.emit(
+                self.peek().span,
+                "E-SYNTH-PARSE-003",
+                "expected `{` to open minimum body",
+                "`minimum { via_diameter 0.8mm }`",
+                self.describe_current(),
+                None,
+            );
+            return None;
+        }
+        self.bump();
+        let mut minimum = MinimumStmt {
+            trace_width: None,
+            clearance: None,
+            via_diameter: None,
+            via_drill: None,
+            span: Span::new(start, start),
+        };
+        loop {
+            self.skip_error_tokens();
+            let (name, slot) = match self.peek_kind() {
+                TokenKind::RBrace | TokenKind::Eof => break,
+                TokenKind::KwTraceWidth => ("trace_width", &mut minimum.trace_width),
+                TokenKind::KwClearance => ("clearance", &mut minimum.clearance),
+                TokenKind::Ident(name) if name == "via_diameter" => {
+                    ("via_diameter", &mut minimum.via_diameter)
+                }
+                TokenKind::Ident(name) if name == "via_drill" => {
+                    ("via_drill", &mut minimum.via_drill)
+                }
+                _ => {
+                    self.emit(
+                        self.peek().span,
+                        "E-SYNTH-PARSE-012",
+                        "unknown minimum",
+                        "one of: trace_width, clearance, via_diameter, via_drill",
+                        self.describe_current(),
+                        None,
+                    );
+                    self.bump();
+                    continue;
+                }
+            };
+            if slot.is_some() {
+                self.emit(
+                    self.peek().span,
+                    "E-SYNTH-PARSE-046",
+                    &format!("duplicate `{name}` minimum"),
+                    &format!("one `{name}` per minimum block"),
+                    format!("a second `{name}`; the first one stands"),
+                    None,
+                );
+            }
+            self.bump();
+            let value = self.expect_value();
+            if slot.is_none() {
+                *slot = value;
+            }
+        }
+        if matches!(self.peek_kind(), TokenKind::RBrace) {
+            self.bump();
+        }
+        minimum.span = Span::new(start, self.last_offset());
+        Some(minimum)
     }
 
     /// `stackup { copper 0.035mm insulator 0.2mm er 4.2 material "FR4" … }`.

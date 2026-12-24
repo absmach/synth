@@ -291,6 +291,17 @@ fn a_supply_plane_and_a_class_given_by_pattern_reach_the_source() {
     assert!(ground.contains("plane \"In1.Cu\"\n"), "{ground}");
     assert!(!ground.contains("layers"), "{ground}");
 
+    // The board's own limits come across where they are stricter than the
+    // process. A clearance of 0 asks for nothing.
+    let minimum = source
+        .split("  minimum {")
+        .nth(1)
+        .and_then(|rest| rest.split('}').next())
+        .unwrap_or_else(|| panic!("no minimum in {source}"));
+    assert!(minimum.contains("trace_width 0.15mm"), "{minimum}");
+    assert!(minimum.contains("via_drill 0.3mm"), "{minimum}");
+    assert!(!minimum.contains("clearance"), "{minimum}");
+
     let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     let details: Vec<&str> = report["skipped"]
         .as_array()
@@ -298,6 +309,14 @@ fn a_supply_plane_and_a_class_given_by_pattern_reach_the_source() {
         .iter()
         .filter_map(|item| item["detail"].as_str())
         .collect();
+    // A class of this board uses a smaller via than its minimum allows.
+    assert!(minimum.contains("via_diameter 0.6mm"), "{minimum}");
+    assert!(
+        details
+            .iter()
+            .any(|detail| detail.contains("written as 0.600 mm")),
+        "{details:?}"
+    );
     assert!(
         details.iter().any(|detail| detail.contains("`VBAT*`")),
         "a pattern that names no net is reported: {details:?}"

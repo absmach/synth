@@ -54,6 +54,18 @@ A class-scoped custom DRC rule is mapped onto the net class it names. If no net 
 
 A supply whose zones cover at least half the board on an inner layer comes across as a plane: the net gets a class of its own (`+5V plane`) that declares `plane` and names the layer, with the widths of the class it was in. Without that the export would pour ground there. Ground needs no declaration. A net class given by a pattern (`*` and `?`) is resolved to the nets it names.
 
+The board's own smallest track, clearance, via and drill come across as a `minimum` block, where they are stricter than the process:
+
+```synth
+minimum {
+  trace_width 0.2mm
+  via_diameter 0.8mm
+  via_drill 0.4mm
+}
+```
+
+The stricter of this block and the manufacturer's limit holds for the exported project, the router and every check. Without the block a router may use the smallest via the factory can drill, even where every class asks for a larger one. A `netclass` that asks for less than the block allows is an error (`E-SYNTH-BOARD-014`).
+
 Tracks, arcs, vias and zones (with their fills) are read into `<board>.copper.toml`, a versioned sidecar keyed by net name, with a snapshot of every part and pad the copper was taken against. Each item is kept as the KiCad block it came from, so a re-export writes the board's own geometry — arc tracks stay arcs, a via that spans the top copper to an inner layer still spans it, and a pour keeps its filled polygons.
 
 A normal export (`synth export-kicad`, `synth_export`) finds the sidecar beside the source, merges it into the exported `.kicad_pcb`, and reports `copper.kept` / `copper.dropped` with per-kind counts. An unchanged import keeps everything and drops nothing. Copper on a net is kept only while that net still has the same pads and every part on it is in the same place, on the same side, at the same rotation; copper on a moved, removed or re-netted part is dropped, so the board never carries stale copper. The un-routed export is preserved as `<board>.synth.kicad_pcb`.

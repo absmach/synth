@@ -76,6 +76,7 @@ fn board(name: &str, component: Component, nets: Vec<(&str, Option<f64>, Vec<Pin
         waivers: vec![],
         claims: vec![],
         placement_spacing_nm: None,
+        minimum: synth_ir::DesignMinimum::default(),
         no_connects: vec![],
         ground_domains: vec![],
         pours: Vec::new(),

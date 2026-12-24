@@ -461,7 +461,7 @@ pub fn build(board: &Board) -> Pack {
         min_copper_to_board_edge_mm: mm(profile.min_copper_to_edge_nm),
         min_drill_mm: mm(profile.min_drill_diameter_nm),
         min_annular_ring_mm: mm(profile.min_annular_ring_nm),
-        min_via_diameter_mm: mm(profile.min_drill_diameter_nm + 2 * profile.min_annular_ring_nm),
+        min_via_diameter_mm: mm(profile.min_via_diameter_nm()),
         min_hole_to_copper_mm: mm(profile.min_drill_to_copper_nm),
     };
     let (max_outline_mm, outline_note) = match &board.outline {

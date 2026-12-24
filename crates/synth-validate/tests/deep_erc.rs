@@ -1446,6 +1446,7 @@ fn multi_unit_rails_split_is_an_error() {
         outline: None,
         schematic_overflow: None,
         placement_spacing_nm: None,
+        minimum: synth_ir::DesignMinimum::default(),
         schematic_paper: None,
         groups: Vec::new(),
         legends: false,

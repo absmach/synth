@@ -9,7 +9,9 @@
       {
         "name": "Power",
         "track_width": 0.5,
-        "clearance": 0.25
+        "clearance": 0.25,
+        "via_diameter": 0.6,
+        "via_drill": 0.3
       }
     ],
     "netclass_patterns": [
@@ -22,5 +24,15 @@
         "pattern": "VBAT*"
       }
     ]
+  },
+  "board": {
+    "design_settings": {
+      "rules": {
+        "min_track_width": 0.15,
+        "min_clearance": 0.0,
+        "min_via_diameter": 0.7,
+        "min_through_hole_diameter": 0.3
+      }
+    }
   }
 }

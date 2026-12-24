@@ -66,6 +66,13 @@ fn export_pcb(source: &str, label: &str) -> String {
     text
 }
 
+fn export_project(source: &str, label: &str) -> serde_json::Value {
+    let result = export_board(source, label);
+    let text = fs::read_to_string(result.pcb_path.with_extension("kicad_pro"));
+    let _ = fs::remove_dir_all(&result.out_dir);
+    serde_json::from_str(&text.expect(".kicad_pro written")).unwrap()
+}
+
 fn quoted_values_after<'a>(text: &'a str, key: &str) -> Vec<&'a str> {
     text.match_indices(key)
         .filter_map(|(at, _)| text[at + key.len()..].split('"').next())
@@ -749,4 +756,44 @@ fn a_ground_fills_just_the_layers_its_plane_names() {
     let all = ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"];
     assert_eq!(filled("plane", 4, "gnd-any"), all);
     assert_eq!(filled("trace_width 0.3mm", 4, "gnd-none"), all);
+}
+
+/// The project file states the design's own minimums, so that KiCad and the
+/// router hold them. A weaker one leaves the manufacturer's limit.
+#[test]
+fn the_design_minimum_reaches_the_project_rules() {
+    let rules = |minimum: &str| {
+        let source = format!(
+            r#"board "limits" {{
+  layers 4
+  {minimum}
+  component C1: capacitor "c_generic_0603" value "100nF"
+  component C2: capacitor "c_generic_0603" value "100nF"
+  power "GND" 0v {{ C1.p2, C2.p2 }}
+  power "VCC" 3.3v {{ C1.p1, C2.p1 }}
+}}
+"#
+        );
+        let project = export_project(&source, "limits");
+        let class = &project["net_settings"]["classes"][0];
+        let rules = &project["board"]["design_settings"]["rules"];
+        let mm = |value: &serde_json::Value| value.as_f64().unwrap();
+        [
+            mm(&rules["min_track_width"]),
+            mm(&rules["min_via_diameter"]),
+            mm(&rules["min_through_hole_diameter"]),
+            mm(&class["via_diameter"]),
+            mm(&class["via_drill"]),
+        ]
+    };
+    let usual = rules("");
+    assert_eq!(usual[..3], [0.127, 0.46, 0.2]);
+    assert_eq!(
+        rules("minimum { trace_width 0.1mm via_drill 0.1mm }"),
+        usual
+    );
+    assert_eq!(
+        rules("minimum { trace_width 0.2mm via_diameter 0.8mm via_drill 0.4mm }"),
+        [0.2, 0.8, 0.4, 0.8, 0.4]
+    );
 }

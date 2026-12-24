@@ -47,10 +47,10 @@ use synth_diagnostics::{
 use synth_registry::{Lifecycle, Part, PinCapability, Registry};
 
 use crate::board::{
-    Board, BoardOutline, BoardOutlineShape, Claim, Component, ComponentId, Couple, DiffPair,
-    EdgeRate, Keepout, Net, NetClass, NetEndpoint, NetId, NoConnect, Note, PinId, PlacementEdge,
-    PlacementRegion, PlacementSide, ProcessRequirement, SchematicOverflow, SchematicPaper, Stackup,
-    StackupLayer, Variant, Waiver,
+    Board, BoardOutline, BoardOutlineShape, Claim, Component, ComponentId, Couple, DesignMinimum,
+    DiffPair, EdgeRate, Keepout, Net, NetClass, NetEndpoint, NetId, NoConnect, Note, PinId,
+    PlacementEdge, PlacementRegion, PlacementSide, ProcessRequirement, SchematicOverflow,
+    SchematicPaper, Stackup, StackupLayer, Variant, Waiver,
 };
 use crate::requirements::{
     AmbientRequirement, LayersRequirement, MustRequirement, Requirements, SizeFitRequirement,
@@ -199,6 +199,8 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
     let mut schematic_paper: Option<SchematicPaper> = None;
     let mut schematic_overflow: Option<SchematicOverflow> = None;
     let mut placement_spacing_nm: Option<i64> = None;
+    let mut minimum = DesignMinimum::default();
+    let mut minimum_span: Option<Span> = None;
     let mut placement_span: Option<synth_diagnostics::Span> = None;
     // Declared fabrication processes. A set, because declaring the same
     // requirement in two places is a duplicate rather than a conflict.
@@ -262,6 +264,14 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
                             Err(e) => ctx.emit_unit_error(&e, "placement spacing"),
                         }
                     }
+                }
+            }
+            StatementAst::Minimum(m) => {
+                if minimum_span.is_some() {
+                    ctx.emit_duplicate_minimum(m.span);
+                } else {
+                    minimum_span = Some(m.span);
+                    minimum = ctx.lower_minimum(m);
                 }
             }
             StatementAst::Schematic(sc) => {
@@ -567,12 +577,15 @@ pub fn lower(ast: &ProgramAst, registry: &Registry, file: &str) -> LowerResult {
         );
     }
 
+    ctx.hold_to_minimum(&minimum, &mut netclasses);
+
     let board = Board {
         legends,
         labels,
         schematic_paper,
         schematic_overflow,
         placement_spacing_nm,
+        minimum,
         name: ast.board.name.clone(),
         layers,
         manufacturer,
@@ -2151,6 +2164,87 @@ impl<'a> LowerCtx<'a> {
             .explanation_url("synth.docs/diagnostics/E-SYNTH-BOARD-008")
             .build(),
         );
+    }
+
+    /// A second `minimum` block. The first one stands (E-SYNTH-BOARD-013).
+    fn emit_duplicate_minimum(&mut self, again: Span) {
+        self.diagnostics.push(
+            DiagnosticBuilder::new(
+                "E-SYNTH-BOARD-013",
+                Severity::Error,
+                "duplicate minimum statement",
+            )
+            .location(Location::from_span(self.file.to_string(), again))
+            .expected("a board declares one `minimum` block at most")
+            .found("a second `minimum`; the first one stands")
+            .explanation_url("synth.docs/diagnostics/E-SYNTH-BOARD-013")
+            .build(),
+        );
+    }
+
+    fn lower_minimum(&mut self, m: &synth_ast::MinimumStmt) -> DesignMinimum {
+        let mut length = |value: &Option<synth_ast::ValueWithUnit>, what: &str| {
+            let read = Length::try_from(value.as_ref()?);
+            read.map_err(|e| self.emit_unit_error(&e, what)).ok()
+        };
+        DesignMinimum {
+            trace_width: length(&m.trace_width, "minimum trace_width"),
+            clearance: length(&m.clearance, "minimum clearance"),
+            via_diameter: length(&m.via_diameter, "minimum via_diameter"),
+            via_drill: length(&m.via_drill, "minimum via_drill"),
+        }
+    }
+
+    /// A net class may not ask for less than the design's own minimum
+    /// (E-SYNTH-BOARD-014). A via size it leaves open is at least the minimum.
+    fn hold_to_minimum(&mut self, minimum: &DesignMinimum, classes: &mut [NetClass]) {
+        for class in classes {
+            for (what, asked, floor) in [
+                ("trace_width", class.trace_width, minimum.trace_width),
+                ("clearance", class.clearance, minimum.clearance),
+                ("via_diameter", class.via_diameter, minimum.via_diameter),
+                ("via_drill", class.via_drill, minimum.via_drill),
+            ] {
+                let (Some(asked), Some(floor)) = (asked, floor) else {
+                    continue;
+                };
+                if asked.0 >= floor.0 {
+                    continue;
+                }
+                self.diagnostics.push(
+                    DiagnosticBuilder::new(
+                        "E-SYNTH-BOARD-014",
+                        Severity::Error,
+                        "net class below the design's own minimum",
+                    )
+                    .location(Location::from_span(
+                        self.file.to_string(),
+                        class.source_span,
+                    ))
+                    .expected(format!("{what} of at least {:.3} mm", floor.to_mm()))
+                    .found(format!(
+                        "netclass \"{}\" asks for {what} {:.3} mm",
+                        class.name,
+                        asked.to_mm()
+                    ))
+                    .explanation_url("synth.docs/diagnostics/E-SYNTH-BOARD-014")
+                    .build(),
+                );
+            }
+            let open = |own: Option<Length>, usual: Length, floor: Option<Length>| {
+                own.or(floor.filter(|f| f.0 > usual.0))
+            };
+            class.via_diameter = open(
+                class.via_diameter,
+                NetClass::DEFAULT_VIA_DIAMETER,
+                minimum.via_diameter,
+            );
+            class.via_drill = open(
+                class.via_drill,
+                NetClass::DEFAULT_VIA_DRILL,
+                minimum.via_drill,
+            );
+        }
     }
 
     /// A second `placement` block. The first one stands; the duplicate is
