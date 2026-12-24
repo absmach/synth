@@ -253,6 +253,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "krt_ordering": { "type": "string", "enum": ["mps", "inside_out", "original", "bus"], "description": "Net ordering." },
                     "krt_grid_step_mm": { "type": "number", "minimum": 0.025, "maximum": 1, "description": "KRT maze search grid in mm. Use a finer grid such as 0.05 for off-grid pads; fabrication clearances and track widths remain unchanged." },
                     "krt_nets": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "KRT net patterns for this batch; omit to route all nets" },
+                    "krt_rip_existing_nets": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "Existing KRT net patterns whose copper may be rerouted if they block a selected net. The result still requires whole-board validation." },
                     "krt_checkpoint_batch_size": { "type": "integer", "minimum": 1, "description": "Optional checkpoint mode for large KRT runs: route selected nets in groups of this size and return the latest saved partial PCB if a later group cannot finish. The board remains a draft until all release gates pass." },
                     "krt_via_cost": { "type": "integer", "minimum": 0, "description": "Fixed via cost." },
                     "krt_fast": { "type": "boolean", "description": "Single diagnostic pass; no release evidence." },
@@ -371,6 +372,7 @@ pub fn list_tools() -> Vec<McpToolInfo> {
                     "krt_ordering": { "type": "string", "enum": ["mps", "inside_out", "original", "bus"], "description": "KiCadRoutingTools net order" },
                     "krt_grid_step_mm": { "type": "number", "minimum": 0.025, "maximum": 1, "description": "KRT maze search grid in mm. Finer grids help route off-grid pads without relaxing fabrication floors." },
                     "krt_nets": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "KRT net patterns for this batch; omit to route all nets" },
+                    "krt_rip_existing_nets": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "Existing KRT net patterns whose copper may be rerouted if they block a selected net. The result still requires whole-board validation." },
                     "router_timeout_secs": { "type": "number", "description": "Wall-clock budget for the whole external run" },
                     "allow_via_in_pad": { "type": "boolean", "description": "Permit via-in-pad in the fabrication gate (default false)" },
                     "fine_pitch_return_via_advisory": { "type": "boolean", "description": "Breakout wording for a missing return via by a fine-pitch pad row (wording only; default false)" },
@@ -2314,6 +2316,12 @@ fn routing_request(args: &Value, engine: synth_router::RouterEngine) -> synth_ro
                 .map(|pattern| pattern.as_str().unwrap_or("\0").to_string())
                 .collect();
         }
+        if let Some(patterns) = args["krt_rip_existing_nets"].as_array() {
+            krt.rip_existing_net_patterns = patterns
+                .iter()
+                .map(|pattern| pattern.as_str().unwrap_or("\0").to_string())
+                .collect();
+        }
         if let Some(batch_size) = args["krt_checkpoint_batch_size"].as_u64()
             && let Ok(batch_size) = usize::try_from(batch_size)
             && batch_size > 0
@@ -2819,6 +2827,10 @@ impl ExternalRoute {
                 .get("checkpoint_remaining_nets")
                 .and_then(|value| serde_json::from_str::<Value>(value).ok())
                 .unwrap_or_else(|| Value::Null);
+            let reported_reopened_nets = findings
+                .get("checkpoint_reported_reopened_nets")
+                .and_then(|value| serde_json::from_str::<Value>(value).ok())
+                .unwrap_or_else(|| Value::Null);
             payload["route_complete"] = serde_json::json!(false);
             payload["statistics"]["connected_nets"] = Value::Null;
             payload["statistics"]["open_nets"] = Value::Null;
@@ -2833,6 +2845,7 @@ impl ExternalRoute {
                     .is_some_and(|value| value == "true"),
                 "completed_nets": completed_nets,
                 "remaining_nets": remaining_nets,
+                "reported_reopened_nets": reported_reopened_nets,
                 "retry_net_source": findings.get("checkpoint_retry_net_source"),
                 "connectivity_status": "unverified",
                 "release_checks_status": "not_run_until_whole_board_checkpoint_complete"
@@ -10082,6 +10095,7 @@ mod tool_path_tests {
             "krt_ordering": "inside_out",
             "krt_grid_step_mm": 0.05,
             "krt_nets": ["/CPU/*", "+5V"],
+            "krt_rip_existing_nets": ["/FPGA/TCK"],
             "krt_checkpoint_batch_size": 8,
             "krt_via_cost": 750,
             "krt_fast": true,
@@ -10102,6 +10116,10 @@ mod tool_path_tests {
             vec!["/CPU/*".to_string(), "+5V".to_string()]
         );
         assert_eq!(krt.kicad_routing_tools.checkpoint_batch_size, 8);
+        assert_eq!(
+            krt.kicad_routing_tools.rip_existing_net_patterns,
+            vec!["/FPGA/TCK".to_string()]
+        );
         assert_eq!(krt.kicad_routing_tools.via_cost, Some(750));
         assert!(krt.kicad_routing_tools.fast);
 
@@ -10115,6 +10133,7 @@ mod tool_path_tests {
             "krt_ordering",
             "krt_grid_step_mm",
             "krt_checkpoint_batch_size",
+            "krt_rip_existing_nets",
             "krt_via_cost",
             "krt_fast",
             "user_registry",

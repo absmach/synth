@@ -1702,12 +1702,15 @@ class FastModeTest(unittest.TestCase):
     def test_selected_net_patterns_are_forwarded_as_a_bounded_route_batch(self):
         calls, checker_calls = [], []
         code, _ = run_adapter(
-            [CLEAN], extra=("--net-pattern", "/CPU/*", "--net-pattern", "+5V"),
+            [CLEAN], extra=("--net-pattern", "/CPU/*", "--net-pattern", "+5V",
+                            "--rip-existing-net-pattern=/FPGA/TCK",
+                            "--rip-existing-net-pattern=/FPGA/PS2_DATA"),
             calls_out=calls, checker_calls_out=checker_calls,
         )
         self.assertEqual(code, 0)
         self.assertEqual(len(calls), 1)
         self.assertIn("--nets /CPU/* +5V", calls[0])
+        self.assertIn("--rip-existing-nets /FPGA/TCK /FPGA/PS2_DATA", calls[0])
         self.assertNotIn("--nets *", calls[0])
         self.assertEqual(len(checker_calls), 1)
         self.assertTrue(
@@ -1750,6 +1753,20 @@ class FastModeTest(unittest.TestCase):
         self.assertTrue(manifests[0]["selected_nets_complete"])
         self.assertEqual(manifests[0]["completed_nets"], ["N1"])
         self.assertEqual(manifests[0]["remaining_nets"], [])
+
+    def test_checkpoint_reports_a_reopened_net_outside_the_selection(self):
+        manifests = []
+        code, _ = run_adapter(
+            [{"summary": {"successful": 1, "failed": 1, "failed_single": ["N2"],
+                          "regrade": {"broken_by_run": ["N2"]}}, "exit": 1}],
+            extra=("--checkpoint-batch-size", "1", "--net-pattern", "N1",
+                   "--rip-existing-net-pattern=N2"),
+            stats_out=manifests,
+            board_text='(kicad_pcb (net 0 "") (net 1 "N1") (net 2 "N2"))',
+        )
+        self.assertNotEqual(code, 0)
+        self.assertFalse(manifests[0]["complete"])
+        self.assertEqual(manifests[0]["reported_reopened_nets"], ["N2"])
 
     def test_checkpoint_mode_keeps_last_board_when_a_batch_fails(self):
         calls, manifests = [], []

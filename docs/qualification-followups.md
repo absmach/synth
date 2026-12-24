@@ -781,6 +781,16 @@ router evidence; it does not establish that KRT cannot route the design.
   items, 64 warnings, zero layout-rule errors and zero schematic-parity
   findings. The MCP call took 159.4 seconds and used approximately 201 MiB
   peak sampled process-tree RSS.
+- KRT can now take a separate `krt_rip_existing_nets` list through Synth
+  MCP so it can move selected existing tracks that block a requested net.
+  A live retry saved `/CPU/~{M{slash}IO}` and exposed a reopened
+  `/CPU/~{BE3}` connection. Whole-board readback found 78 incomplete nets,
+  including 34 unrouted. Independent KiCad found 425 unconnected items,
+  zero layout-rule errors and zero parity findings. The original checkpoint
+  is retained. The MCP checkpoint also exposes nets KRT reported reopening
+  during its passes, so the retry list can account for regressions outside
+  the requested scope. A separate 0.05 mm grid retry left all eight
+  selected nets open and produced no new completed batch.
 - A compact placement probe translated the reference component coordinates
   into the Mini-ITX outline while preserving the new mounting pattern.
   The probe started without reference tracks or vias. Synth placement
@@ -792,6 +802,13 @@ router evidence; it does not establish that KRT cannot route the design.
   and 499 unconnected items. A separate six-layer trial timed out before
   delivering any tracks. The four-layer, 78-incomplete-net checkpoint
   remains the most complete route tested.
+- The physical PCB pad coordinates expose an enclosure constraint. On the
+  best routed draft, the two ISA sockets run parallel to the rear edge.
+  On the compact probe they are perpendicular, with 20.828 mm between
+  centerlines versus the standard 20.32 mm slot pitch. Neither placement
+  has been demonstrated to fit a stock case with both cards installed.
+  The separate Mini-ITX outline and four standoff measurements still pass.
+  [ATX 2.2 connector layout, figure 3](https://analytika.sk/fileadmin/user_upload/developer_specs_atx2_2.PDF#page=12).
 - The 486 draft has no onboard drive connector. The graph audit now checks
   38 ISA contacts per slot against the pinned KiCad netlist for a primary
   parallel ATA adapter. This covers all 16 data bits, 10 address bits, bus

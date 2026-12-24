@@ -461,6 +461,9 @@ pub struct KiCadRoutingToolsOptions {
     /// then import the candidate and continue with the remaining nets.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub net_patterns: Vec<String>,
+    /// Existing nets KRT may rip up and reroute if they block a selected net.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rip_existing_net_patterns: Vec<String>,
     /// Preserve each completed group of selected nets when routing a large
     /// board. The output remains diagnostic until the normal release gates
     /// pass.
@@ -497,6 +500,7 @@ impl Default for KiCadRoutingToolsOptions {
             strict_sizes: true,
             ordering: None,
             net_patterns: Vec::new(),
+            rip_existing_net_patterns: Vec::new(),
             checkpoint_batch_size: 0,
             via_cost: None,
             grid_step_mm: None,
