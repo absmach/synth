@@ -1,14 +1,33 @@
 #!/usr/bin/env python3
 """Tests for generated mainboard layout requirements."""
 
-import unittest
+import os
+import sys
 import tomllib
+import unittest
 
 from run_mcp_prompt_qualification import MINI_ITX_HOLES_MM, placement_sidecar_text
 from run_m8sbc_mainboard_qualification import (
     mounting_holes_match_mini_itx,
     mounting_holes_placed_near_distinct_corners,
+    run_stage,
 )
+
+
+class QualificationStageTests(unittest.TestCase):
+    def test_large_output_does_not_stall_the_child(self):
+        result = run_stage(
+            [
+                sys.executable, "-c",
+                "import sys; sys.stderr.write('e' * 131072); print('x' * 131072)",
+            ],
+            timeout=5,
+            env=dict(os.environ),
+        )
+        self.assertEqual(result["exit_code"], 0)
+        self.assertFalse(result["timed_out"])
+        self.assertEqual(result["stdout"], "x" * 131072 + "\n")
+        self.assertEqual(result["stderr_tail"], "e" * 4000)
 
 
 class MountingHoleLayoutTests(unittest.TestCase):

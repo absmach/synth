@@ -16,6 +16,32 @@ and platform requirements. CPU/PCH pin maps must be transcribed into Synth
 parts and checked against applicable package and socket evidence before they
 can be used to claim a buildable board.
 
+## Alternate socket CAD intake
+
+[TE Connectivity 2287402-1](https://www.te.com/en/product-2287402-1.html)
+is an obsolete LGA1151 solder-ball socket with 1,151 positions and a
+0.914 mm contact pitch. TE lists customer-view revision B in DXF, IGES,
+STEP, and 3D PDF, product specification 108-78586 revision F, and a
+SnapEDA symbol and footprint entry. [DigiKey's model page](https://www.digikey.com/en/models/5430730)
+also lists CAD for this exact part.
+
+Before selecting this socket, obtain the exact ECAD files and verify their
+license, revision, and pad numbering. The customer-view files are mechanical
+source candidates. Footprint qualification also needs the recommended
+PCB land and mask dimensions, board-side orientation, the full pad map,
+and socket retention and cooler keepouts. [TE's site terms](https://www.te.com/en/policies-agreements/terms-of-use-te-com.html)
+and [SnapMagic's design-file terms](https://www.snapeda.com/about/terms/)
+apply to different downloads. This intake records the links only. The
+SnapMagic entry has not yielded a verified part-specific footprint for this
+repository, and TE's catalog marks the part unavailable. Keep the Foxconn
+candidate until an exact socket and its validated footprint can be sourced.
+
+[Intel lists B360 for the i5-9400](https://www.intel.com/content/www/us/en/products/sku/134898/intel-core-i59400-processor-9m-cache-up-to-4-10-ghz/compatible.html)
+and [documents the 9th-generation BIOS requirement](https://www.intel.com/content/www/us/en/support/articles/000033135/processors.html).
+A new board still needs a firmware build and provisioning procedure for its
+own memory topology and PCH configuration. The socket CAD does not resolve
+the exact CPU land assignments or the board-specific firmware work.
+
 ## Selected target and evidence
 
 | Role | Exact target | Public evidence |

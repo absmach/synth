@@ -18,11 +18,17 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 import tomllib
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
-from run_mcp_prompt_qualification import MINI_ITX_HOLES_MM
+from run_mcp_prompt_qualification import (
+    MINI_ITX_HOLES_MM,
+    kicad_connected_net_groups,
+    normalized_kicad_net_name,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "qualification/fixtures/m8sbc-486"
@@ -67,6 +73,53 @@ def process_tree_rss_bytes(root_pid: int) -> int | None:
 
 def stage_metadata(result: dict) -> dict:
     return {key: value for key, value in result.items() if key != "stdout"}
+
+
+def check_pcb_pin_groups(pcbnew_python: Path, board: Path, schematic_netlist: Path) -> dict:
+    """Read the final PCB's pad assignments using KiCad's own board parser."""
+    command = [
+        str(pcbnew_python), "-c",
+        """import collections, json, sys, pcbnew
+board = pcbnew.LoadBoard(sys.argv[1])
+groups = collections.defaultdict(set)
+for footprint in board.GetFootprints():
+    for pad in footprint.Pads():
+        if pad.GetNetCode() > 0 and pad.GetNumber():
+            groups[pad.GetNetname()].add((footprint.GetReference(), pad.GetNumber()))
+print(json.dumps({name: sorted(pins) for name, pins in groups.items() if len(pins) > 1}))
+""",
+        str(board),
+    ]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True, check=True, timeout=30)
+        pcb_groups = {
+            normalized_kicad_net_name(name): frozenset(map(tuple, pins))
+            for name, pins in json.loads(result.stdout).items()
+        }
+        schematic_groups = {
+            normalized_kicad_net_name(name): pins
+            for name, pins in kicad_connected_net_groups(ET.parse(schematic_netlist).getroot()).items()
+        }
+    except (OSError, ValueError, subprocess.SubprocessError, ET.ParseError) as error:
+        return {"status": "incomplete", "error": str(error)}
+    mismatches = [
+        {
+            "net": name,
+            "schematic_only": sorted(schematic_groups.get(name, frozenset()) - pcb_groups.get(name, frozenset())),
+            "pcb_only": sorted(pcb_groups.get(name, frozenset()) - schematic_groups.get(name, frozenset())),
+        }
+        for name in sorted(schematic_groups.keys() | pcb_groups.keys())
+        if schematic_groups.get(name) != pcb_groups.get(name)
+    ]
+    return {
+        "status": "blocked" if mismatches else "pass",
+        "tool": "KiCad pcbnew",
+        "pcb_sha256": sha256_file(board),
+        "schematic_netlist_sha256": sha256_file(schematic_netlist),
+        "schematic_connected_nets": len(schematic_groups),
+        "pcb_connected_nets": len(pcb_groups),
+        "mismatches": mismatches,
+    }
 
 
 def mounting_holes_placed_near_distinct_corners(
@@ -130,37 +183,40 @@ def mounting_holes_match_mini_itx(
 
 def run_stage(command: list[str], timeout: float, env: dict[str, str]) -> dict:
     began = time.monotonic()
-    process = subprocess.Popen(
-        command,
-        cwd=ROOT,
-        env=env,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        start_new_session=True,
-    )
     peak = 0
     deadline = began + timeout
-    timed_out = False
-    try:
-        while process.poll() is None:
-            peak = max(peak, process_tree_rss_bytes(process.pid) or 0)
-            if time.monotonic() >= deadline:
-                timed_out = True
-                os.killpg(process.pid, signal.SIGTERM)
-                try:
-                    process.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    os.killpg(process.pid, signal.SIGKILL)
-                break
-            time.sleep(0.5)
-        stdout, stderr = process.communicate()
-    except BaseException:
+    # Drain output while sampling, so a large import report cannot fill a pipe
+    # and stall the child before it exits.
+    with tempfile.TemporaryFile() as stdout_file, tempfile.TemporaryFile() as stderr_file:
+        process = subprocess.Popen(
+            command, cwd=ROOT, env=env, stdout=stdout_file, stderr=stderr_file,
+            start_new_session=True,
+        )
+        timed_out = False
         try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-        raise
+            while process.poll() is None:
+                peak = max(peak, process_tree_rss_bytes(process.pid) or 0)
+                if time.monotonic() >= deadline:
+                    timed_out = True
+                    os.killpg(process.pid, signal.SIGTERM)
+                    try:
+                        process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        os.killpg(process.pid, signal.SIGKILL)
+                        process.wait()
+                    break
+                time.sleep(0.5)
+        except BaseException:
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            process.wait()
+            raise
+        stdout_file.seek(0)
+        stdout = stdout_file.read().decode("utf-8", errors="replace")
+        stderr_file.seek(max(0, stderr_file.tell() - 4000))
+        stderr = stderr_file.read().decode("utf-8", errors="replace")
     return {
         "command": command,
         "exit_code": None if timed_out else process.returncode,
@@ -168,7 +224,7 @@ def run_stage(command: list[str], timeout: float, env: dict[str, str]) -> dict:
         "runtime_seconds": round(time.monotonic() - began, 3),
         "peak_process_tree_rss_bytes": peak or None,
         "stdout": stdout,
-        "stderr_tail": stderr[-4000:],
+        "stderr_tail": stderr,
     }
 
 
@@ -176,6 +232,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--synth", type=Path, required=True, help="built Synth CLI binary")
     parser.add_argument("--out", type=Path, required=True, help="new or empty output directory")
+    parser.add_argument(
+        "--pcbnew-python", type=Path, default=Path("/usr/bin/python3"),
+        help="Python interpreter with KiCad's pcbnew module for PCB pin-group readback",
+    )
     parser.add_argument("--router-timeout-secs", type=int, default=20)
     parser.add_argument("--export-response-timeout-secs", type=float, default=90)
     parser.add_argument(
@@ -266,7 +326,6 @@ def main() -> int:
     mcp_evidence_path = mcp_out / "evidence.json"
     mcp_evidence = json.loads(mcp_evidence_path.read_text(encoding="utf-8"))
     export = mcp_evidence.get("physical_export", {})
-    release_ready = export.get("release_ready") is True
     fab_written = export.get("fab_outputs", {}).get("written") is True
     sidecar_path = Path(export.get("placement_sidecar", {}).get("path", ""))
     if not sidecar_path.is_file():
@@ -312,27 +371,49 @@ def main() -> int:
         ),
         "visual_review": mcp_evidence.get("physical_export", {}).get("placement_visual_review"),
     }
+    graph_evidence = json.loads(graph_path.read_text(encoding="utf-8"))
+    independent_checks = export.get("independent_kicad_checks", {})
+    export_dir = mcp_out / "intel_486_mainboard_prompt-export"
+    pcb_netlist = check_pcb_pin_groups(
+        args.pcbnew_python,
+        export_dir / "intel_486_mainboard_prompt.kicad_pcb",
+        export_dir / "intel_486_mainboard_prompt.independent-netlist.xml",
+    )
+    release_gates = {
+        "motherboard_roles": graph_evidence["motherboard_role_coverage"]["status"] == "complete",
+        "placement_review": (generated_placement["review_gate"] or {}).get("status") == "pass",
+        "routing": export.get("route_complete") is True,
+        "kicad_erc": independent_checks.get("erc", {}).get("status") == "pass",
+        "kicad_drc": independent_checks.get("drc", {}).get("status") == "pass",
+        "schematic_netlist": mcp_evidence["independent_netlist_comparison"]["status"] == "pass",
+        "pcb_netlist": pcb_netlist["status"] == "pass",
+        "synth_release": export.get("release_ready") is True,
+        "fabrication_outputs": fab_written,
+    }
+    release_ready = all(release_gates.values())
     qualification = {
         "schema_version": "synth.m8sbc-mainboard-qualification.v1",
         "git_revision": git("rev-parse", "HEAD"),
         "git_worktree_dirty": bool(git("status", "--porcelain")),
         "synth_binary_sha256": sha256_file(synth),
         "source_manifest_sha256": sha256_file(FIXTURE / "SOURCE.SHA256SUMS"),
-        "kicad_version": json.loads((out / "subsystem-graph.json").read_text())["tool"]["version"],
+        "kicad_version": graph_evidence["tool"]["version"],
         "stages": {
             "import": stage_metadata(imported),
             "independent_graph_and_kicad": stage_metadata(graph),
             "mcp_prompt_and_export": stage_metadata(prompt_run),
         },
         "import": json.loads(import_report_path.read_text(encoding="utf-8")),
-        "subsystem_graph": json.loads(graph_path.read_text(encoding="utf-8")),
+        "subsystem_graph": graph_evidence,
         "mcp_evidence": mcp_evidence,
         "generated_placement": generated_placement,
+        "independent_pcb_netlist_comparison": pcb_netlist,
+        "release_gates": release_gates,
         "release_ready": release_ready,
         "fabrication_outputs_written": fab_written,
         "qualification_outcome": (
             "release_ready"
-            if release_ready and fab_written
+            if release_ready
             else "blocked_placement_review"
             if generated_placement["review_gate"]
             and generated_placement["review_gate"].get("status") == "fail"
@@ -354,18 +435,16 @@ def main() -> int:
             and generated_placement["component_count"] == len(qualification["import"]["parts"])
             and not export.get("client_timed_out")
         )
-        placement_review_failed = (
-            generated_placement["review_gate"] is not None
-            and generated_placement["review_gate"].get("status") == "fail"
-            and isinstance(generated_placement["visual_review"], dict)
-            and generated_placement["visual_review"].get("requires_revision") is True
-        )
+        checks_ran = all(independent_checks.get(check, {}).get("status") in {"blocked", "pass"}
+                         for check in ("erc", "drc"))
         return (
             0
-            if complete_generated_placement and placement_review_failed and not release_ready and not fab_written
+            if complete_generated_placement and checks_ran
+            and release_gates["schematic_netlist"] and release_gates["pcb_netlist"]
+            and not export.get("release_ready") and not fab_written
             else 1
         )
-    return 0 if release_ready and fab_written else 1
+    return 0 if release_ready else 1
 
 
 if __name__ == "__main__":

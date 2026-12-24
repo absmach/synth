@@ -82,7 +82,9 @@ jobs:
         run: python3 scripts/test_run_mcp_prompt_qualification.py
 
       - name: Test motherboard role coverage
-        run: python3 scripts/test_check_m8sbc_subsystem_graph.py
+        run: |
+          python3 scripts/test_check_m8sbc_subsystem_graph.py
+          python3 scripts/test_m8sbc_layout_requirements.py
 
       - name: Run linter
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -149,8 +151,6 @@ jobs:
           --expected-unqualified
           --router-timeout-secs 20
           --export-response-timeout-secs 90
-          --generated-placement-width-mm 213
-          --generated-placement-height-mm 213
 
       - name: Upload Intel mainboard qualification evidence
         if: always()
