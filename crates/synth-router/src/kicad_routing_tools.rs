@@ -75,9 +75,12 @@ pub struct KrtReport {
     /// The helper preserved a resumable board across bounded KRT passes.
     #[serde(default)]
     pub checkpointed: Option<bool>,
-    /// Whether all selected net batches passed KRT's final connectivity check.
+    /// Whether the completed checkpoint selection covered the entire board.
     #[serde(default)]
     pub complete: Option<bool>,
+    /// Whether all selected net batches passed KRT's final connectivity check.
+    #[serde(default)]
+    pub selected_nets_complete: Option<bool>,
     #[serde(default)]
     pub completed_batches: Option<usize>,
     /// Batches that wrote a board snapshot, including incomplete batches.
@@ -835,6 +838,10 @@ pub fn statistics_from(
             findings.insert(
                 "checkpoint_complete".to_string(),
                 report.complete.unwrap_or(false).to_string(),
+            );
+            findings.insert(
+                "checkpoint_selected_nets_complete".to_string(),
+                report.selected_nets_complete.unwrap_or(false).to_string(),
             );
             findings.insert(
                 "checkpoint_completed_batches".to_string(),
