@@ -1,0 +1,27 @@
+id = "intel_b360_pch"
+kind = "ic"
+version = 0
+lifecycle = "active"
+description = "Intel B360 desktop Platform Controller Hub for 8th/9th-generation LGA1151 processors. Tier-2 platform intake only; the exact package pin map, board wiring, power tree, and firmware remain to be implemented and checked."
+mpn = "FH82B360"
+
+[provenance]
+source = "authored"
+generator = "Synth public-source platform intake"
+manufacturer = "Intel"
+package = "FCBGA"
+datasheet_url = "https://cdrdv2-public.intel.com/337347/337347_CNL_PCH_EDS_H_009.pdf"
+datasheet_revision = "Intel 300 Series Chipset Family PCH Datasheet, Volume 1 of 2, accessed 2026-12-24"
+license = "NOASSERTION"
+
+[[provenance.references]]
+purpose = "B360 chipset identity and top-level feature counts"
+url = "https://www.intel.com/content/www/us/en/products/sku/133332/intel-b360-chipset/specifications.html"
+revision = "accessed 2026-12-24"
+license = "NOASSERTION"
+
+[[provenance.references]]
+purpose = "300-series PCH package, pin descriptions, interfaces, electrical characteristics, and platform requirements"
+url = "https://cdrdv2-public.intel.com/337347/337347_CNL_PCH_EDS_H_009.pdf"
+revision = "Intel B360 and 300-series Chipset Platform Controller Hub Datasheet, Volume 1 of 2"
+license = "NOASSERTION"
