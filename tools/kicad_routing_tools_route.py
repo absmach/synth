@@ -140,7 +140,7 @@ def hold_voltage_clearances(board: Path) -> list[str]:
 
 
 def _carry_rules(source: Path, staged: Path) -> None:
-    """Put the design rules of `source` beside `staged`, under its name.
+    """Put the project and design rules of `source` beside `staged`.
 
     KiCadRoutingTools reads `<board stem>.kicad_dru`, as KiCad does. Each
     stage of this helper writes a new board (poured, fanned, perimeter,
@@ -153,6 +153,13 @@ def _carry_rules(source: Path, staged: Path) -> None:
     target = staged.with_suffix(".kicad_dru")
     if rules.is_file() and rules != target:
         shutil.copyfile(rules, target)
+    project = source.with_suffix(".kicad_pro")
+    staged_project = staged.with_suffix(".kicad_pro")
+    # KRT may write an updated project during routing. Keep that output when
+    # present; otherwise carry the source project so the next stage sees the
+    # same net classes and board floors instead of KiCad defaults.
+    if project.is_file() and project != staged_project and not staged_project.exists():
+        shutil.copyfile(project, staged_project)
 
 def _plane_zones(board: Path) -> list[tuple[str, str]]:
     """Each zone's net and the one copper layer it pours on, in file order.
@@ -207,8 +214,30 @@ def _escape_summary(stdout: str) -> dict | None:
     return None
 
 
+def _component_net_names(board: Path, refdes: str) -> set[str]:
+    """Netted pads on a package, deduplicated by net name.
+
+    Connector fanout reports escaped pads, while the board-level copper
+    verifier can only count distinct nets. A multi-pad connector often has
+    several pads on GND or a supply, so compare the copper ledger with the
+    package's unique net names rather than its pad count.
+    """
+    block = _footprint_block(board.read_text(), refdes)
+    if block is None:
+        return set()
+    names: set[str] = set()
+    starts = list(re.finditer(r'\(pad\s+', block))
+    for index, match in enumerate(starts):
+        end = starts[index + 1].start() if index + 1 < len(starts) else len(block)
+        net = re.search(r'\(net\s+(?:\d+\s+)?"([^"]+)"\)', block[match.start():end])
+        if net:
+            names.add(net.group(1))
+    return names
+
+
 def _verify_escape(refdes: str, origin: str, summary: dict | None,
-                   before: Path, after: Path) -> None:
+                   before: Path, after: Path,
+                   expected_nets: set[str] | None = None) -> None:
     """Fail unless the fanout escaped every ball it was asked to, in copper.
 
     bga_fanout exits 0 when it drops balls it could not escape, so its exit
@@ -232,19 +261,32 @@ def _verify_escape(refdes: str, origin: str, summary: dict | None,
             "the route fails rather than handing them to the general router"
         )
     escaped = int(summary.get("escaped") or 0)
+    requested = int(summary.get("requested") or 0)
+    if expected_nets is not None and escaped != requested:
+        raise RuntimeError(
+            f"{origin} escape of {refdes} reports {escaped} of {requested} "
+            "requested pads escaped; the route fails rather than handing any "
+            "unescaped pad to the general router"
+        )
     before_counts = _copper_by_net(before.read_text())
     gained = {
         net
         for net, count in _copper_by_net(after.read_text()).items()
         if count > before_counts.get(net, 0)
     }
-    if len(gained) < escaped:
+    required_copper = len(expected_nets) if expected_nets is not None else escaped
+    missing = sorted(expected_nets - gained) if expected_nets is not None else []
+    if len(gained) < required_copper or missing:
+        detail = f"; missing copper for {', '.join(missing[:8])}" if missing else ""
         raise RuntimeError(
-            f"{origin} escape of {refdes} reports {escaped} escaped net(s), but "
-            f"the board it wrote adds copper to only {len(gained)}; the escape "
-            "geometry is not there"
+            f"{origin} escape of {refdes} reports {escaped} escaped "
+            f"{'pad(s)' if expected_nets is not None else 'net(s)'}, but the "
+            f"board it wrote adds copper on {len(gained)} net(s); the escape "
+            f"geometry is not there{detail}"
         )
-    print(f"verified escape of {refdes}: {escaped} net(s), copper added on {len(gained)}",
+    print(f"verified escape of {refdes}: {escaped} "
+          f"{'pad(s)' if expected_nets is not None else 'net(s)'}, "
+          f"copper added on {len(gained)} net(s)",
           flush=True)
 
 
@@ -351,12 +393,13 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
     # names its own engine and layers, and one that declared nothing takes the
     # defaults. Split on ':' rather than parsing a second flag so the
     # per-package choice cannot drift from the package it belongs to.
-    plan: list[tuple[str, str, list[str]]] = []
+    plan: list[tuple[str, str, list[str], list[str]]] = []
     for spec in components:
         parts = spec.split(":")
         refdes = parts[0]
         want_method = parts[1] if len(parts) > 1 and parts[1] else method
         want_layers = [l for l in (parts[2].split(",") if len(parts) > 2 else []) if l]
+        want_nets = [n for n in (parts[3].split(",") if len(parts) > 3 else []) if n]
         # Under-pad escape puts a via inside a pad, which is a fabrication
         # decision and not the escape engine's to make. The board declares
         # `requires via_in_pad` and the manufacturer profile offers it, or it
@@ -382,7 +425,7 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
                 file=sys.stderr,
             )
             want_method = "channel"
-        plan.append((refdes, want_method, want_layers))
+        plan.append((refdes, want_method, want_layers, want_nets))
     if not plan:
         return board
 
@@ -391,7 +434,7 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
     fanout = repo / "py_router" / "bga_fanout.py"
     current = board
 
-    escaping = ", ".join(refdes for refdes, _, _ in plan)
+    escaping = ", ".join(refdes for refdes, _, _, _ in plan)
     if pairs:
         if not planes.is_file():
             raise RuntimeError(
@@ -424,19 +467,47 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
     laser = bool(via_drill) and via_drill <= LASER_DRILL_MAX_MM + 1e-9
 
     def ours(method: str) -> bool:
-        return method == "connector_dogbone" or (method == "underpad" and laser)
+        return method in {"connector_dogbone", "qfn_stub"} or (
+            method == "underpad" and laser
+        )
 
-    if any(not ours(m) for _, m, _ in plan) and not fanout.is_file():
+    if any(not ours(m) for _, m, _, _ in plan) and not fanout.is_file():
         raise RuntimeError(
             f"escaping {escaping} needs bga_fanout.py, which is not under "
             f"{repo}; the escape cannot run"
         )
 
     asked = 0
-    for index, (refdes, want_method, want_layers) in enumerate(plan):
+    for index, (refdes, want_method, want_layers, want_nets) in enumerate(plan):
         fanned = board.with_suffix(f".fanned{index}.kicad_pcb")
         fanned.unlink(missing_ok=True)
-        if ours(want_method):
+        if want_method == "qfn_stub":
+            qfn = repo / "py_router" / "qfn_fanout.py"
+            if not qfn.is_file():
+                raise RuntimeError(
+                    f"escaping {refdes} needs qfn_fanout.py, which is not under {repo}"
+                )
+            command = [
+                python, str(qfn), str(current),
+                "--component", refdes,
+                "--output", str(fanned),
+                "--layer", want_layers[0] if want_layers else "F.Cu",
+                "--clearance", str(clearance),
+                "--escape-method", "stub",
+                "--fab-tier", fab_tier, "--escalation", escalation,
+                "--no-fix-drc-settings",
+            ]
+            if track_width is not None:
+                command.extend(("--width", str(track_width)))
+            if want_nets:
+                command.extend(("--nets", *want_nets))
+            if allow_via_in_pad:
+                command.append("--allow-via-in-pad")
+            if fab_overrides:
+                command.extend(("--fab-overrides", str(fab_overrides)))
+            if strict_sizes:
+                command.append("--strict-sizes")
+        elif ours(want_method):
             # Microvias in the channel between the rows, then the general
             # router takes the board. Its own sizes (0.25/0.1 mm) unless the
             # net class declared the escape via.
@@ -453,6 +524,8 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
                 command.extend(("--via-size", str(via_size), "--via-drill", str(via_drill)))
             if want_method == "underpad":
                 command.append("--under-pad")
+            if want_nets:
+                command.extend(("--nets", *want_nets))
         else:
             command = [
                 python, str(fanout), str(current),
@@ -531,7 +604,16 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
                 "than handing the package to the general router unescaped"
             )
         summary = _escape_summary(done.stdout)
-        _verify_escape(refdes, origin, summary, current, fanned)
+        expected_nets = (
+            _component_net_names(current, refdes)
+            if want_method == "connector_dogbone" else
+            set(want_nets) if want_method == "underpad" and want_nets else
+            set(want_nets) if want_method == "qfn_stub" and want_nets else None
+        )
+        _verify_escape(
+            refdes, origin, summary, current, fanned,
+            expected_nets=expected_nets,
+        )
         asked += int((summary or {}).get("requested") or 0)
         _carry_rules(current, fanned)
         current = fanned
@@ -644,6 +726,325 @@ def _perimeter(python: str, repo: Path, board: Path, components: list[str],
     return current
 
 
+def _copper_layers(board: Path) -> list[str]:
+    """Return the board's copper layers in stack order from its layer table."""
+    try:
+        text = board.read_text()
+    except OSError:
+        return []
+    table = re.search(r"\(layers\s*(.*?)\n\s*\)", text, re.DOTALL)
+    if not table:
+        return []
+    layers = [
+        (int(number), name)
+        for number, name in re.findall(
+            r'\(\s*(\d+)\s+"((?:F|In\d+|B)\.Cu)"\s+signal\b',
+            table.group(1),
+        )
+    ]
+    def stack_order(item: tuple[int, str]) -> tuple[int, int]:
+        number, name = item
+        if name == "F.Cu":
+            return (0, 0)
+        if name == "B.Cu":
+            return (2, 0)
+        return (1, number)
+
+    return [name for _, name in sorted(layers, key=stack_order)]
+
+
+def _differential_pair_selectors(board: Path, patterns: list[str],
+                                 excluded: set[str]) -> list[str]:
+    """Select one positive net name per conventional pair on the board.
+
+    route_diff.py accepts one member as a selector and resolves its mate. The
+    adapter splits the work into small groups so a difficult pair cannot erase
+    checkpoints for pairs the coupled router already completed.
+    """
+    names = _board_net_names(board)
+    name_set = set(names)
+    positive = [p for p in patterns if not p.startswith("!")] or ["*"]
+    negative = [p[1:] for p in patterns if p.startswith("!")]
+    pairs: list[tuple[str, str]] = []
+
+    def add_pair(pos: str, neg: str) -> None:
+        if pos == neg or pos in excluded or neg in excluded:
+            return
+        if any(pos in pair and neg in pair for pair in pairs):
+            return
+        if any(fnmatch.fnmatchcase(member, pattern) for member in (pos, neg)
+               for pattern in negative):
+            return
+        if any(fnmatch.fnmatchcase(member, pattern) for member in (pos, neg)
+               for pattern in positive):
+            pairs.append((pos, neg))
+
+    for pos_suffix, neg_suffix in (
+        ("_DPLUS", "_DMINUS"), ("DPLUS", "DMINUS"),
+        ("_DP", "_DN"), ("_DP", "_DM"), ("DP", "DN"), ("DP", "DM"),
+        ("_P", "_N"), ("-P", "-N"), ("+", "-"),
+        ("_T", "_C"), ("_t", "_c"),
+    ):
+        for name in names:
+            if name.endswith(pos_suffix):
+                mate = name[:-len(pos_suffix)] + neg_suffix
+                if mate in name_set:
+                    add_pair(name, mate)
+
+    # Cover TXP/TXN, RX_P/RX_N, and indexed P0/N0 conventions.
+    for name in names:
+        match = re.match(r"^(.*?)(?:_P|P)(\d+)$", name)
+        if match:
+            base, index = match.groups()
+            separator = "_" if "_P" in name else ""
+            mate = f"{base}{separator}N{index}"
+            if mate in name_set:
+                add_pair(name, mate)
+        elif name.endswith("P") and len(name) > 1:
+            mate = name[:-1] + "N"
+            if mate in name_set:
+                add_pair(name, mate)
+
+    # DQS0_TA / DQS0_CA is a recognized channel convention.
+    for name in names:
+        match = re.match(r"^(.*)_T([A-Z])$", name)
+        if match:
+            mate = f"{match.group(1)}_C{match.group(2)}"
+            if mate in name_set:
+                add_pair(name, mate)
+    return [positive for positive, _ in pairs]
+
+
+def _differential_pair_members(board: Path, selectors: list[str]) -> list[tuple[str, str]]:
+    """Resolve each route_diff selector to its P/N net names."""
+    names = set(_board_net_names(board))
+    suffixes = (
+        ("_DPLUS", "_DMINUS"), ("DPLUS", "DMINUS"),
+        ("_DP", "_DN"), ("_DP", "_DM"), ("DP", "DN"), ("DP", "DM"),
+        ("_P", "_N"), ("-P", "-N"), ("+", "-"),
+        ("_T", "_C"), ("_t", "_c"),
+    )
+    result = []
+    for selector in selectors:
+        for positive_suffix, negative_suffix in suffixes:
+            if not selector.endswith(positive_suffix):
+                continue
+            mate = selector[:-len(positive_suffix)] + negative_suffix
+            if mate in names:
+                result.append((selector, mate))
+                break
+    return result
+
+
+def _install_pair_clearance_rules(board: Path, selectors: list[str],
+                                  clearance: float) -> Path | None:
+    """Declare a pair-specific lead-in clearance while preserving pair gap.
+
+    KiCad grades a P/N breakout as ordinary net-to-net clearance before the
+    coupled trunk. Keep the class differential gap unchanged and scope the
+    tighter fabrication clearance to each declared pair only.
+    """
+    pairs = _differential_pair_members(board, selectors)
+    if not pairs:
+        return None
+    rules_path = board.with_suffix(".kicad_dru")
+    existing = rules_path.read_text() if rules_path.is_file() else "(version 1)\n"
+    additions = []
+    for positive, negative in pairs:
+        rule_name = f"Synth diff breakout {positive} {negative}"
+        if f'(rule "{rule_name}"' in existing:
+            continue
+        condition = (
+            f"(A.NetName == '{positive}' && B.NetName == '{negative}') || "
+            f"(A.NetName == '{negative}' && B.NetName == '{positive}')"
+        )
+        additions.append(
+            f'\n(rule "{rule_name}"\n'
+            f'  (constraint clearance (min {clearance:g}mm))\n'
+            f'  (condition "{condition}"))\n'
+        )
+    if additions:
+        rules_path.write_text(existing.rstrip() + "\n" + "".join(additions))
+    return rules_path
+
+
+def _route_differential_pairs(
+    python: str, repo: Path, board: Path, output: Path, stats: Path,
+    selectors: list[str], layers: list[str], ordering: str,
+    grid_step: float | None, via_cost: int | None,
+    same_net_pad_clearance: float, budget_seconds: int,
+    track_width: float | None = None, clearance: float | None = None,
+    allow_via_in_pad: bool = False,
+    via_size: float | None = None, via_drill: float | None = None,
+) -> Path:
+    """Route coupled P/N pairs before the single-ended KRT pass.
+
+    KRT's documented workflow routes differential pairs first. Leaving them
+    for route.py makes each leg compete as an independent net, so a routed P
+    leg can box in its N leg and vice versa. route_diff.py keeps their spacing
+    and direction coupled; the ordinary pass then works on the same board and
+    can finish nets the pair router deferred.
+    """
+    route_diff = repo / "py_router" / "route_diff.py"
+    if not route_diff.is_file():
+        print(f"warning: {route_diff} is absent; differential pairs use the "
+              "single-ended pass", file=sys.stderr, flush=True)
+        return board
+    if not selectors:
+        return board
+    if len(layers) < 2:
+        print("warning: the board layer table has fewer than two copper layers; "
+              "skipping differential-pair routing", file=sys.stderr, flush=True)
+        return board
+    if budget_seconds <= 0:
+        print("warning: no budget remains for differential-pair routing; "
+              "continuing with single-ended routing", file=sys.stderr, flush=True)
+        return board
+
+    if clearance is not None:
+        _install_pair_clearance_rules(board, selectors, clearance)
+
+    output.unlink(missing_ok=True)
+    stats.unlink(missing_ok=True)
+    current = board
+    # One pair per checkpoint prevents a second interface's failed terminal
+    # search from discarding the first pair's valid copper. It also preserves
+    # a checkpoint after each long KRT startup/finalization on motherboard files.
+    batch_size = 1
+    batches = [selectors[i:i + batch_size]
+               for i in range(0, len(selectors), batch_size)]
+    records: list[dict] = []
+    deadline = time.monotonic() + budget_seconds
+    for index, batch in enumerate(batches, start=1):
+        remaining = len(batches) - index + 1
+        time_left = int(deadline - time.monotonic())
+        if time_left <= 0:
+            records.extend({
+                "batch": later,
+                "selectors": batches[later - 1],
+                "result": "no_budget",
+            } for later in range(index, len(batches) + 1))
+            break
+        batch_budget = max(1, time_left // remaining)
+        stage = output.with_name(
+            f"{output.stem}.batch{index}{output.suffix}"
+        )
+        stage_stats = stats.with_name(f"{stats.stem}.batch{index}.json")
+        stage.unlink(missing_ok=True)
+        stage_stats.unlink(missing_ok=True)
+        command = [
+            python, str(route_diff), str(current), str(stage),
+            "--nets", *batch,
+            "--layers", *layers,
+            "--ordering", ordering,
+            "--same-net-pad-clearance",
+            "-1" if allow_via_in_pad else str(same_net_pad_clearance),
+            "--keep-input-copper",
+            "--json-out", str(stage_stats),
+        ]
+        if clearance is not None:
+            pair_clearances = {
+                net: clearance
+                for pair in _differential_pair_members(current, batch)
+                for net in pair
+            }
+            if pair_clearances:
+                net_clearances = stats.with_name(
+                    f"{stats.stem}.batch{index}.net-clearances.json"
+                )
+                net_clearances.write_text(json.dumps(pair_clearances))
+                command.extend(("--net-clearances", str(net_clearances)))
+        else:
+            net_clearances = None
+        if via_size is not None and via_drill is not None:
+            command.extend(("--via-size", str(via_size), "--via-drill", str(via_drill)))
+        if grid_step is not None:
+            command.extend(("--grid-step", str(grid_step)))
+        if via_cost is not None:
+            command.extend(("--via-cost", str(via_cost)))
+        if track_width is not None:
+            command.extend(("--track-width", str(track_width)))
+        if clearance is not None:
+            command.extend(("--clearance", str(clearance)))
+        print(f"routing differential-pair batch {index}/{len(batches)} "
+              f"({len(batch)} pairs, {batch_budget}s):", " ".join(command),
+              flush=True)
+        completed = _run_bounded(command, batch_budget)
+        record = {
+            "batch": index, "selectors": batch,
+            "budget_seconds": batch_budget,
+            "return_code": None if completed is None else completed.returncode,
+            "board_written": stage.is_file(),
+        }
+        if stage.is_file():
+            _carry_rules(current, stage)
+            source_project = current.with_suffix(".kicad_pro")
+            stage_project = stage.with_suffix(".kicad_pro")
+            if source_project.is_file() and not stage_project.is_file():
+                shutil.copyfile(source_project, stage_project)
+            shutil.copyfile(stage, output)
+            if stage_project.is_file():
+                shutil.copyfile(stage_project, output.with_suffix(".kicad_pro"))
+            _carry_rules(stage, output)
+            current = output
+            record["checkpoint"] = str(output)
+            if completed is None or completed.returncode:
+                print(f"warning: differential-pair batch {index} did not pass; "
+                      "keeping its candidate copper and continuing", file=sys.stderr,
+                      flush=True)
+        else:
+            print(f"warning: differential-pair batch {index} wrote no board; "
+                  "keeping earlier checkpoints and continuing", file=sys.stderr,
+                  flush=True)
+            record["result"] = "timed_out_without_checkpoint" if completed is None else "no_board_written"
+            records.append(record)
+            stage.unlink(missing_ok=True)
+            stage.with_suffix(".kicad_pro").unlink(missing_ok=True)
+            stage.with_suffix(".kicad_dru").unlink(missing_ok=True)
+            stage_stats.unlink(missing_ok=True)
+            if net_clearances is not None:
+                net_clearances.unlink(missing_ok=True)
+            continue
+        if stage_stats.is_file():
+            try:
+                report = json.loads(stage_stats.read_text())
+                record["summary"] = report
+            except (OSError, json.JSONDecodeError):
+                record["result"] = "invalid_summary"
+            else:
+                routed = report.get("routed_diff_pairs") or []
+                open_pairs = any(report.get(key) for key in (
+                    "failed_diff_pairs", "partial_diff_pairs",
+                    "member_incomplete_pairs", "single_ended_diff_pairs",
+                ))
+                passed = (
+                    completed is not None and completed.returncode == 0
+                    and len(routed) == len(batch) and not open_pairs
+                )
+                record["result"] = "complete" if passed else "partial"
+        else:
+            record["result"] = "missing_summary"
+        records.append(record)
+        stage.unlink(missing_ok=True)
+        stage.with_suffix(".kicad_pro").unlink(missing_ok=True)
+        stage.with_suffix(".kicad_dru").unlink(missing_ok=True)
+        stage_stats.unlink(missing_ok=True)
+        if net_clearances is not None:
+            net_clearances.unlink(missing_ok=True)
+    stats.write_text(json.dumps({
+        "checkpointed": True,
+        "selected_pairs": selectors,
+        "batches": records,
+        "completed_batches": sum(r.get("result") == "complete" for r in records),
+        "saved_batches": sum(bool(r.get("checkpoint")) for r in records),
+        "remaining_pairs": [
+            selector for record in records if record.get("result") != "complete"
+            for selector in record["selectors"]
+        ] + [selector for batch in batches[len(records):] for selector in batch],
+    }, indent=2))
+    return current
+
+
 def _route_pinned(python: str, route: Path, board: Path, output: Path,
                   net_layers: list[str], base: list[str]) -> Path:
     """Route each `NET=LAYER[,LAYER]` pin on its own layers, grouped by layer set.
@@ -676,6 +1077,121 @@ def _route_pinned(python: str, route: Path, board: Path, output: Path,
             print(f"warning: the pinned pass for {', '.join(nets)} on "
                   f"{', '.join(layers)} exited {completed.returncode}", file=sys.stderr)
     return current
+
+
+def _route_priority_nets(python: str, route: Path, board: Path, output: Path,
+                         stats: Path, nets: list[str], ordering: str,
+                         grid_step: float | None, track_width: float,
+                         clearance: float, via_size: float, via_drill: float,
+                         via_cost: int | None,
+                         same_net_pad_clearance: float, fab_tier: str,
+                         escalation: str, fab_overrides: Path | None,
+                         strict_sizes: bool, write_fill: bool,
+                         budget_seconds: int) -> Path:
+    """Route measured, narrow-access nets before the dense differential pairs.
+
+    Callers should select nets whose pads are geometrically passable at
+    ``track_width`` but whose escape is blocked when the general pass uses a
+    wider default track or when later pair copper occupies the channel. The
+    saved board then becomes the input to pair routing, preserving this
+    priority copper and giving the pair router the freedom to route around it.
+    """
+    staged = output.with_name(f"{output.stem}.priority{output.suffix}")
+    priority_stats = stats.with_name(f"{stats.stem}.priority.json")
+    command = [
+        python, str(route), str(board), str(staged),
+        "--nets", *nets,
+        "--ordering", ordering,
+        "--stats", "--json-out", str(priority_stats),
+        "--escalation", escalation,
+        "--same-net-pad-clearance", str(same_net_pad_clearance),
+        "--fab-tier", fab_tier,
+        "--track-width", str(track_width),
+        "--clearance", str(clearance),
+        "--via-size", str(via_size),
+        "--via-drill", str(via_drill),
+    ]
+    if grid_step is not None:
+        command.extend(("--grid-step", str(grid_step)))
+    if via_cost is not None:
+        command.extend(("--via-cost", str(via_cost)))
+    if fab_overrides is not None:
+        command.extend(("--fab-overrides", str(fab_overrides)))
+    if strict_sizes:
+        command.append("--strict-sizes")
+    if write_fill:
+        command.append("--write-fill")
+    print("routing measured priority nets before differential pairs:",
+          " ".join(command), flush=True)
+    staged.unlink(missing_ok=True)
+    priority_stats.unlink(missing_ok=True)
+    completed = _run_bounded(command, budget_seconds) if budget_seconds > 0 else None
+    if completed is None:
+        raise RuntimeError("priority-net route exceeded its bounded time budget")
+    if completed.returncode not in (0, POLICY_REJECTED):
+        raise RuntimeError(
+            f"priority-net route for {', '.join(nets)} exited {completed.returncode}"
+        )
+    report = _load_summary(priority_stats)
+    failed = _failed_net_names(report)
+    if _failed_count(report) or failed:
+        raise RuntimeError(
+            "priority-net route did not close every selected connection: "
+            + ", ".join(failed or [str(_failed_count(report)) + " failed group(s)"])
+        )
+    if not staged.is_file():
+        raise RuntimeError("priority-net route reported success without a board")
+    _carry_rules(board, staged)
+    _align_priority_via_floors(staged, via_size, via_drill)
+    return staged
+
+
+def _parse_priority_stage(spec: str) -> tuple[float, float, float, float, list[str]]:
+    """Parse ``track/clearance/via/drill=pattern,pattern`` stage syntax."""
+    settings, separator, pattern_text = spec.partition("=")
+    values = settings.split("/")
+    patterns = [pattern.strip() for pattern in pattern_text.split(",") if pattern.strip()]
+    if not separator or len(values) != 4 or not patterns:
+        raise argparse.ArgumentTypeError(
+            "expected TRACK/CLEARANCE/VIA/DRILL=NET_PATTERN[,NET_PATTERN...]"
+        )
+    try:
+        track, clearance, via, drill = (float(value) for value in values)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("priority-stage sizes must be numbers") from error
+    if track <= 0 or clearance < 0 or via <= 0 or drill <= 0 or drill >= via:
+        raise argparse.ArgumentTypeError(
+            "priority-stage sizes require track/via/drill > 0, clearance >= 0, and drill < via"
+        )
+    return track, clearance, via, drill, patterns
+
+
+def _align_priority_via_floors(board: Path, via_size: float,
+                               via_drill: float) -> None:
+    """Declare the fab-tier microvia floor used by the priority pass.
+
+    KRT's JLC Advanced ladder can place 0.25/0.15 mm microvias while the
+    source project still declares 0.30/0.10 in each netclass. KiCad then
+    reports the route as a via-diameter error despite the selected Advanced
+    process supporting it. Bring the output project rules and class defaults
+    into line with the exact sizes passed to KRT; this records the process
+    floor and lets independent KiCad DRC grade the same geometry.
+    """
+    project = board.with_suffix(".kicad_pro")
+    if not project.is_file():
+        raise RuntimeError(f"priority-net route did not write {project.name}")
+    try:
+        data = json.loads(project.read_text())
+    except (OSError, json.JSONDecodeError) as error:
+        raise RuntimeError(f"could not align microvia floors in {project}: {error}") from error
+    rules = data.setdefault("board", {}).setdefault("design_settings", {}).setdefault("rules", {})
+    rules["min_microvia_diameter"] = via_size
+    rules["min_microvia_drill"] = via_drill
+    classes = data.setdefault("net_settings", {}).get("classes", [])
+    for netclass in classes:
+        netclass["microvia_diameter"] = via_size
+        netclass["microvia_drill"] = via_drill
+    project.write_text(json.dumps(data, indent=2) + "\n")
 
 
 def _load_summary(stats: Path) -> dict:
@@ -1015,6 +1531,35 @@ def main() -> int:
         "--net-pattern", action="append", default=[],
         help="KRT net-name pattern to route; repeat to route a bounded batch",
     )
+    parser.add_argument(
+        "--diff-net-pattern", action="append", default=None,
+        help="Select differential pairs independently of the full-board net pass; "
+             "repeatable, primarily for resuming pair checkpoints",
+    )
+    parser.add_argument(
+        "--priority-stage", action="append", default=[],
+        help="Ordered single-ended priority stage: TRACK/CLEARANCE/VIA/DRILL=PATTERN[,PATTERN...]; repeat to establish wider escape copper before narrow nets",
+    )
+    parser.add_argument(
+        "--priority-net-pattern", action="append", default=[],
+        help="Append measured narrow-access nets as a stage using the priority size flags",
+    )
+    parser.add_argument(
+        "--priority-track-width", type=float, default=0.0762,
+        help="Track width for the priority-net stage (default: 0.0762 mm)",
+    )
+    parser.add_argument(
+        "--priority-clearance", type=float, default=0.09,
+        help="Clearance for the priority-net stage (default: 0.09 mm)",
+    )
+    parser.add_argument(
+        "--priority-via-size", type=float, default=0.25,
+        help="Via diameter for the priority-net stage (default: JLC Advanced 0.25 mm)",
+    )
+    parser.add_argument(
+        "--priority-via-drill", type=float, default=0.15,
+        help="Via drill for the priority-net stage (default: 0.15 mm)",
+    )
     parser.add_argument("--stats", type=Path, help="JSON route summary output")
     parser.add_argument(
         "--wall-clock-budget-seconds",
@@ -1038,6 +1583,14 @@ def main() -> int:
     )
     parser.add_argument("--fab-overrides", type=Path)
     parser.add_argument("--same-net-pad-clearance", type=float, default=0.1)
+    parser.add_argument(
+        "--diff-track-width", type=float, default=None,
+        help="Override KRT differential-pair leg width in mm; otherwise use board rules.",
+    )
+    parser.add_argument(
+        "--diff-clearance", type=float, default=None,
+        help="Override KRT differential-pair routing clearance in mm; otherwise use board rules.",
+    )
     parser.add_argument("--strict-sizes", action="store_true", default=True)
     parser.add_argument("--allow-via-in-pad", action="store_true")
     parser.add_argument(
@@ -1061,11 +1614,13 @@ def main() -> int:
         "--fanout-component",
         action="append",
         default=[],
-        metavar="REFDES[:METHOD[:LAYERS]]",
+        metavar="REFDES[:METHOD[:LAYERS[:NETS]]]",
         help="Escape this package before routing. Repeatable. Synth passes the "
-        "packages a board declared an `escape` block on, plus the dense grid "
-        "arrays it found, minus any the board declared `escape { off }` on. "
-        "METHOD and LAYERS come from that block; omitted, the defaults apply.",
+             "packages a board declared an `escape` block on, plus the dense grid "
+             "arrays it found, minus any the board declared `escape { off }` on. "
+             "METHOD and LAYERS come from that block; omitted, the defaults apply. "
+             "Use qfn_stub for fine-pitch packages whose pads need short surface "
+             "escapes; optional comma-separated NETS limits those stubs to named nets.",
     )
     parser.add_argument(
         "--escape-method",
@@ -1105,9 +1660,10 @@ def main() -> int:
     args = parser.parse_args()
     if any(
         not pattern or len(pattern) > 128 or any(ord(char) < 32 for char in pattern)
-        for pattern in args.net_pattern
+        for pattern in [*args.net_pattern, *(args.diff_net_pattern or []),
+                        *args.priority_net_pattern]
     ):
-        parser.error("each --net-pattern must contain 1–128 printable characters")
+        parser.error("each net pattern must contain 1–128 printable characters")
     postprocess_reserve_seconds = max(
         POSTPROCESS_RESERVE_MIN_SECONDS,
         (max(0, args.wall_clock_budget_seconds) * POSTPROCESS_RESERVE_PERCENT + 99)
@@ -1173,6 +1729,94 @@ def main() -> int:
             args.python, route, board_to_route, args.output_board,
             args.net_layers, pinned_base,
         )
+    priority_net_names: list[str] = []
+    priority_stages: list[tuple[float, float, float, float, list[str]]] = []
+    if not args.fast:
+        for spec in args.priority_stage:
+            try:
+                priority_stages.append(_parse_priority_stage(spec))
+            except argparse.ArgumentTypeError as error:
+                parser.error(f"invalid --priority-stage {spec!r}: {error}")
+        if args.priority_net_pattern:
+            priority_stages.append((
+                args.priority_track_width, args.priority_clearance,
+                args.priority_via_size, args.priority_via_drill,
+                args.priority_net_pattern,
+            ))
+    if priority_stages:
+        all_names = _board_net_names(board_to_route)
+        all_pair_members = {
+            name
+            for selector in _differential_pair_selectors(board_to_route, ["*"], set())
+            for pair in _differential_pair_members(board_to_route, [selector])
+            for name in pair
+        }
+        for index, (track_width, clearance, via_size, via_drill, patterns) in enumerate(
+            priority_stages, start=1
+        ):
+            stage_nets = sorted({
+                name for name in all_names
+                if any(fnmatch.fnmatchcase(name, pattern) for pattern in patterns)
+            })
+            if not stage_nets:
+                parser.error(f"priority stage {index} did not match any board nets")
+            overlap = sorted(set(stage_nets) & all_pair_members)
+            if overlap:
+                parser.error(
+                    f"priority stage {index} must be single-ended; matched "
+                    "differential-pair members: " + ", ".join(overlap)
+                )
+            duplicate = sorted(set(stage_nets) & set(priority_net_names))
+            if duplicate:
+                parser.error(
+                    "a net can appear in only one priority stage: " + ", ".join(duplicate)
+                )
+            stage_output = args.output_board.with_name(
+                f"{args.output_board.stem}.priority-stage-{index}{args.output_board.suffix}"
+            )
+            stage_stats = stats.with_name(f"{stats.stem}.priority-stage-{index}.json")
+            priority_budget = _retry_budget_seconds(
+                route_deadline, postprocess_reserve_seconds, 0.1
+            )
+            try:
+                board_to_route = _route_priority_nets(
+                    args.python, route, board_to_route, stage_output, stage_stats,
+                    stage_nets, args.ordering, args.grid_step,
+                    track_width, clearance, via_size, via_drill,
+                    args.via_cost, args.same_net_pad_clearance, args.fab_tier,
+                    args.escalation, args.fab_overrides, args.strict_sizes,
+                    not args.no_write_fill, priority_budget,
+                )
+            except RuntimeError as error:
+                print(f"error: priority stage {index}: {error}", file=sys.stderr)
+                return ROUTE_FAILED
+            priority_net_names.extend(stage_nets)
+    differential_pairs_routed = False
+    pair_selectors = _differential_pair_selectors(
+        board_to_route,
+        args.net_pattern if args.diff_net_pattern is None else args.diff_net_pattern,
+        {spec.rpartition("=")[0] for spec in args.net_layers},
+    )
+    if not args.fast and pair_selectors:
+        pair_budget = _retry_budget_seconds(
+            route_deadline, postprocess_reserve_seconds, 0.9
+        )
+        pair_board = args.output_board.with_name(
+            args.output_board.stem + ".diff-pairs" + args.output_board.suffix
+        )
+        pair_stats = stats.with_name(stats.stem + ".diff-pairs.json")
+        before_pair_route = board_to_route
+        board_to_route = _route_differential_pairs(
+            args.python, args.repo, board_to_route, pair_board, pair_stats,
+            pair_selectors, _copper_layers(board_to_route),
+            "mps" if args.ordering == "bus" else args.ordering,
+            args.grid_step, args.via_cost,
+            args.same_net_pad_clearance, pair_budget,
+            args.diff_track_width, args.diff_clearance,
+            args.allow_via_in_pad,
+            args.escape_via_size, args.escape_via_drill,
+        )
+        differential_pairs_routed = board_to_route != before_pair_route
     command = [
         args.python,
         str(route),
@@ -1185,6 +1829,7 @@ def main() -> int:
         # re-route it on a layer its class rules out. One the pinned pass
         # could not finish stays open and fails the route.
         *(f"!{spec.rpartition('=')[0]}" for spec in args.net_layers),
+        *(f"!{name}" for name in priority_net_names),
         "--ordering",
         args.ordering,
         "--stats",
@@ -1246,7 +1891,10 @@ def main() -> int:
     # consume the caller's entire wall-clock budget before Synth gets a chance
     # to run geometry-specific recovery. Keep a share for named perimeter
     # escapes; ordinary routes may use the full budget minus finalization time.
-    initial_share = 0.65 if args.perimeter_component and not args.fast else 1.0
+    initial_share = (
+        1.0 if differential_pairs_routed else
+        0.65 if args.perimeter_component and not args.fast else 1.0
+    )
     initial_budget = _retry_budget_seconds(
         route_deadline, postprocess_reserve_seconds, initial_share
     )
@@ -1575,6 +2223,13 @@ def main() -> int:
         return completed.returncode or POLICY_REJECTED
     # The checks below and Synth's own read the routed board with its rules.
     _carry_rules(board_to_route, args.output_board)
+    # KRT's Advanced ladder can use 0.25/0.15 mm microvias on an 8-layer
+    # board. Keep KiCad's project-wide and netclass floors consistent so DRC
+    # grades the geometry against the selected fabrication process.
+    if args.fab_tier == "advanced":
+        _align_priority_via_floors(
+            args.output_board, args.priority_via_size, args.priority_via_drill
+        )
 
     # The engine's own connectivity checker is a useful cross-check, but a
     # missing checker must not silently skip the gate: say so instead.
