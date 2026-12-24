@@ -66,7 +66,10 @@ class MountingHoleLayoutTests(unittest.TestCase):
 
     def test_standard_mini_itx_c_f_h_j_positions_are_reported(self):
         self.placement["components"] = {
-            ref: {"x": x, "y": y} for ref, (x, y) in MINI_ITX_HOLES_MM.items()
+            "H1": {"x": 6.35, "y": 4.90},
+            "H2": {"x": 163.83, "y": 4.90},
+            "H4": {"x": 6.35, "y": 136.98},
+            "H3": {"x": 163.83, "y": 159.84},
         }
         holes = mounting_holes_match_mini_itx(self.parts, self.placement)
         self.assertEqual(

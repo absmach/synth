@@ -26,15 +26,14 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
-# Mini-ITX 170 x 170 mm outline and the C/F/H/J ATX mounting subset. The
-# coordinates are measured from the bottom-left board corner and follow the
-# dimensioned mounting drawing in the Intel Mini-ITX addendum (v1.1): C/F at
-# y=165.10 mm, H at y=33.02 mm, J at y=10.16 mm, and x=6.35/163.83 mm.
+# Mini-ITX C/F/H/J mounting coordinates in the KiCad top view, with the
+# rear edge at y=0. The dimensioned Intel Mini-ITX drawing (v1.1, figure 3)
+# uses a bottom-left datum. KiCad's y is 170 mm minus that ordinate.
 MINI_ITX_HOLES_MM = {
-    "H1": (6.35, 165.10),  # C
-    "H2": (163.83, 165.10),  # F
-    "H4": (6.35, 33.02),  # H
-    "H3": (163.83, 10.16),  # J
+    "H1": (6.35, 4.90),  # C
+    "H2": (163.83, 4.90),  # F
+    "H4": (6.35, 136.98),  # H
+    "H3": (163.83, 159.84),  # J
 }
 
 
