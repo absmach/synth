@@ -2229,9 +2229,15 @@ fn outline_loops(
     // KiCad joins outline ends up to 0.01 mm apart (its default chaining
     // tolerance), so a board it reads as closed has gaps up to that size.
     const TOL_NM: i64 = 10_000;
-    let near = |a: &synth_drc::pcb_read::Point, b: &synth_drc::pcb_read::Point| {
-        (a.x_nm - b.x_nm).abs() <= TOL_NM && (a.y_nm - b.y_nm).abs() <= TOL_NM
+    type P = synth_drc::pcb_read::Point;
+    // How far apart two ends are, when that is within the tolerance. An
+    // outline can have segments shorter than the tolerance, so a chain goes on
+    // from the nearest end, not the first one in reach.
+    let gap = |a: &P, b: &P| -> Option<i64> {
+        let (dx, dy) = ((a.x_nm - b.x_nm).abs(), (a.y_nm - b.y_nm).abs());
+        (dx <= TOL_NM && dy <= TOL_NM).then_some(dx.max(dy))
     };
+    let near = |a: &P, b: &P| gap(a, b).is_some();
     let mut remaining = segments.to_vec();
     let mut loops = Vec::new();
     let mut open = 0_usize;
@@ -2239,17 +2245,29 @@ fn outline_loops(
         let mut points = vec![start, end];
         loop {
             let tip = *points.last().expect("the chain has a tip");
-            if points.len() > 2 && near(&tip, &points[0]) {
+            let next = remaining
+                .iter()
+                .enumerate()
+                .filter_map(|(index, (a, b))| {
+                    let (to_a, to_b) = (gap(a, &tip), gap(b, &tip));
+                    match (to_a, to_b) {
+                        (Some(x), Some(y)) if y < x => Some((y, index, false)),
+                        (Some(x), _) => Some((x, index, true)),
+                        (None, Some(y)) => Some((y, index, false)),
+                        (None, None) => None,
+                    }
+                })
+                .min();
+            // Back at the start, unless a segment begins nearer than that.
+            let home = (points.len() > 2).then(|| gap(&tip, &points[0])).flatten();
+            if home.is_some_and(|home| next.is_none_or(|(far, _, _)| home <= far)) {
                 break;
             }
-            let Some(index) = remaining
-                .iter()
-                .position(|(a, b)| near(a, &tip) || near(b, &tip))
-            else {
+            let Some((_, index, from_a)) = next else {
                 break;
             };
             let (a, b) = remaining.swap_remove(index);
-            points.push(if near(&a, &tip) { b } else { a });
+            points.push(if from_a { b } else { a });
         }
         if points.len() > 2 && near(points.last().expect("a tip"), &points[0]) {
             points.pop();
@@ -2841,6 +2859,41 @@ mod tests {
              (gr_line (start 0 10) (end 0 {end}) (layer \"Edge.Cuts\")))"
         ))
         .expect("the board parses")
+    }
+
+    #[test]
+    fn an_outline_of_segments_shorter_than_the_join_gap_is_one_loop() {
+        // A fine curve: 400 points 5 um apart round a small circle. Each end
+        // has several others within the 0.01 mm KiCad joins, and only the
+        // nearest is the next point of the outline.
+        let count = 400;
+        let radius = 0.005 * f64::from(count) / std::f64::consts::TAU;
+        let point = |i: i32| {
+            let turn = std::f64::consts::TAU * f64::from(i % count) / f64::from(count);
+            format!(
+                "{:.6} {:.6}",
+                10.0 + radius * turn.cos(),
+                10.0 + radius * turn.sin()
+            )
+        };
+        let lines: String = (0..count)
+            .map(|i| {
+                format!(
+                    "(gr_line (start {}) (end {}) (layer \"Edge.Cuts\"))\n",
+                    point(i),
+                    point(i + 1)
+                )
+            })
+            .collect::<Vec<_>>()
+            .concat();
+        let board = PcbBoard::parse(&format!(
+            "(kicad_pcb (version 20240108) (generator \"pcbnew\")\n\
+             (layers (0 \"F.Cu\" signal) (44 \"Edge.Cuts\" user))\n{lines})"
+        ))
+        .expect("the board parses");
+        let (loops, open) = outline_loops(&board.edge_cuts);
+        assert_eq!((loops.len(), open), (1, 0));
+        assert_eq!(loops[0].len(), 400);
     }
 
     #[test]
