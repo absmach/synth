@@ -1,0 +1,1843 @@
+id = "intel_i5_9400_lga1151_prototype"
+kind = "processor"
+version = 1
+lifecycle = "active"
+description = "Intel Core i5-9400 board-level prototype; active contact numbering is synthetic, socket geometry approximate, not manufacturing-qualified."
+kicad_footprint = "DesktopProto:LGA1151_Concept_37p5mm"
+mpn = "CM8068403875504 / SRELV"
+
+[footprint_dimensions]
+width_mm = 37.5
+height_mm = 37.5
+courtyard_margin_mm = 0.5
+
+[provenance]
+source = "authored"
+generator = "generate_desktop_board.py"
+license = "NOASSERTION"
+reviewed_by = ""
+datasheet_revision = "prototype; not manufacturing-qualified"
+
+[[pins]]
+name = "PEG0_TXP"
+number = "1"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG0_TXN"
+number = "2"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG0_RXP"
+number = "3"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG0_RXN"
+number = "4"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG1_TXP"
+number = "5"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG1_TXN"
+number = "6"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG1_RXP"
+number = "7"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG1_RXN"
+number = "8"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG2_TXP"
+number = "9"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG2_TXN"
+number = "10"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG2_RXP"
+number = "11"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG2_RXN"
+number = "12"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG3_TXP"
+number = "13"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG3_TXN"
+number = "14"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG3_RXP"
+number = "15"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG3_RXN"
+number = "16"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG4_TXP"
+number = "17"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG4_TXN"
+number = "18"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG4_RXP"
+number = "19"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG4_RXN"
+number = "20"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG5_TXP"
+number = "21"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG5_TXN"
+number = "22"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG5_RXP"
+number = "23"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG5_RXN"
+number = "24"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG6_TXP"
+number = "25"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG6_TXN"
+number = "26"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG6_RXP"
+number = "27"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG6_RXN"
+number = "28"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG7_TXP"
+number = "29"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG7_TXN"
+number = "30"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG7_RXP"
+number = "31"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG7_RXN"
+number = "32"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG8_TXP"
+number = "33"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG8_TXN"
+number = "34"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG8_RXP"
+number = "35"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG8_RXN"
+number = "36"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG9_TXP"
+number = "37"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG9_TXN"
+number = "38"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG9_RXP"
+number = "39"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG9_RXN"
+number = "40"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG10_TXP"
+number = "41"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG10_TXN"
+number = "42"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG10_RXP"
+number = "43"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG10_RXN"
+number = "44"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG11_TXP"
+number = "45"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG11_TXN"
+number = "46"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG11_RXP"
+number = "47"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG11_RXN"
+number = "48"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG12_TXP"
+number = "49"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG12_TXN"
+number = "50"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG12_RXP"
+number = "51"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG12_RXN"
+number = "52"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG13_TXP"
+number = "53"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG13_TXN"
+number = "54"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG13_RXP"
+number = "55"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG13_RXN"
+number = "56"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG14_TXP"
+number = "57"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG14_TXN"
+number = "58"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG14_RXP"
+number = "59"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG14_RXN"
+number = "60"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG15_TXP"
+number = "61"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG15_TXN"
+number = "62"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG15_RXP"
+number = "63"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "PEG15_RXN"
+number = "64"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DMI0_TXP"
+number = "65"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DMI0_TXN"
+number = "66"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DMI0_RXP"
+number = "67"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DMI0_RXN"
+number = "68"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ0"
+number = "69"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ1"
+number = "70"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ2"
+number = "71"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ3"
+number = "72"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ4"
+number = "73"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ5"
+number = "74"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ6"
+number = "75"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ7"
+number = "76"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ8"
+number = "77"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ9"
+number = "78"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ10"
+number = "79"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ11"
+number = "80"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ12"
+number = "81"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ13"
+number = "82"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ14"
+number = "83"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ15"
+number = "84"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ16"
+number = "85"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ17"
+number = "86"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ18"
+number = "87"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ19"
+number = "88"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ20"
+number = "89"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ21"
+number = "90"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ22"
+number = "91"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ23"
+number = "92"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ24"
+number = "93"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ25"
+number = "94"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ26"
+number = "95"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ27"
+number = "96"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ28"
+number = "97"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ29"
+number = "98"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ30"
+number = "99"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ31"
+number = "100"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ32"
+number = "101"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ33"
+number = "102"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ34"
+number = "103"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ35"
+number = "104"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ36"
+number = "105"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ37"
+number = "106"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ38"
+number = "107"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ39"
+number = "108"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ40"
+number = "109"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ41"
+number = "110"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ42"
+number = "111"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ43"
+number = "112"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ44"
+number = "113"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ45"
+number = "114"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ46"
+number = "115"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ47"
+number = "116"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ48"
+number = "117"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ49"
+number = "118"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ50"
+number = "119"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ51"
+number = "120"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ52"
+number = "121"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ53"
+number = "122"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ54"
+number = "123"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ55"
+number = "124"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ56"
+number = "125"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ57"
+number = "126"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ58"
+number = "127"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ59"
+number = "128"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ60"
+number = "129"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ61"
+number = "130"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ62"
+number = "131"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQ63"
+number = "132"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQS0P"
+number = "133"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQS0N"
+number = "134"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQS1P"
+number = "135"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQS1N"
+number = "136"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQS2P"
+number = "137"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQS2N"
+number = "138"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQS3P"
+number = "139"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQS3N"
+number = "140"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQS4P"
+number = "141"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQS4N"
+number = "142"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQS5P"
+number = "143"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQS5N"
+number = "144"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQS6P"
+number = "145"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQS6N"
+number = "146"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQS7P"
+number = "147"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_DQS7N"
+number = "148"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_A0"
+number = "149"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_A1"
+number = "150"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_A2"
+number = "151"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_A3"
+number = "152"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_A4"
+number = "153"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_A5"
+number = "154"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_A6"
+number = "155"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_A7"
+number = "156"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_A8"
+number = "157"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_A9"
+number = "158"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_A10"
+number = "159"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_A11"
+number = "160"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_A12"
+number = "161"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_A13"
+number = "162"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_A14"
+number = "163"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_A15"
+number = "164"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_A16"
+number = "165"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_BA0"
+number = "166"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_BA1"
+number = "167"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_BG0"
+number = "168"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_ACTN"
+number = "169"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_CKP"
+number = "170"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_CKN"
+number = "171"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_CKE"
+number = "172"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_CSN"
+number = "173"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_ODT"
+number = "174"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_RESETN"
+number = "175"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_ALERTN"
+number = "176"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRA_PARITY"
+number = "177"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ0"
+number = "178"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ1"
+number = "179"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ2"
+number = "180"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ3"
+number = "181"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ4"
+number = "182"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ5"
+number = "183"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ6"
+number = "184"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ7"
+number = "185"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ8"
+number = "186"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ9"
+number = "187"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ10"
+number = "188"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ11"
+number = "189"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ12"
+number = "190"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ13"
+number = "191"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ14"
+number = "192"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ15"
+number = "193"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ16"
+number = "194"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ17"
+number = "195"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ18"
+number = "196"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ19"
+number = "197"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ20"
+number = "198"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ21"
+number = "199"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ22"
+number = "200"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ23"
+number = "201"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ24"
+number = "202"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ25"
+number = "203"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ26"
+number = "204"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ27"
+number = "205"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ28"
+number = "206"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ29"
+number = "207"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ30"
+number = "208"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ31"
+number = "209"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ32"
+number = "210"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ33"
+number = "211"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ34"
+number = "212"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ35"
+number = "213"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ36"
+number = "214"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ37"
+number = "215"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ38"
+number = "216"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ39"
+number = "217"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ40"
+number = "218"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ41"
+number = "219"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ42"
+number = "220"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ43"
+number = "221"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ44"
+number = "222"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ45"
+number = "223"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ46"
+number = "224"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ47"
+number = "225"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ48"
+number = "226"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ49"
+number = "227"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ50"
+number = "228"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ51"
+number = "229"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ52"
+number = "230"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ53"
+number = "231"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ54"
+number = "232"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ55"
+number = "233"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ56"
+number = "234"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ57"
+number = "235"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ58"
+number = "236"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ59"
+number = "237"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ60"
+number = "238"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ61"
+number = "239"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ62"
+number = "240"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQ63"
+number = "241"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQS0P"
+number = "242"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQS0N"
+number = "243"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQS1P"
+number = "244"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQS1N"
+number = "245"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQS2P"
+number = "246"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQS2N"
+number = "247"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQS3P"
+number = "248"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQS3N"
+number = "249"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQS4P"
+number = "250"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQS4N"
+number = "251"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQS5P"
+number = "252"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQS5N"
+number = "253"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQS6P"
+number = "254"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQS6N"
+number = "255"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQS7P"
+number = "256"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_DQS7N"
+number = "257"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_A0"
+number = "258"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_A1"
+number = "259"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_A2"
+number = "260"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_A3"
+number = "261"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_A4"
+number = "262"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_A5"
+number = "263"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_A6"
+number = "264"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_A7"
+number = "265"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_A8"
+number = "266"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_A9"
+number = "267"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_A10"
+number = "268"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_A11"
+number = "269"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_A12"
+number = "270"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_A13"
+number = "271"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_A14"
+number = "272"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_A15"
+number = "273"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_A16"
+number = "274"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_BA0"
+number = "275"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_BA1"
+number = "276"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_BG0"
+number = "277"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_ACTN"
+number = "278"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_CKP"
+number = "279"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_CKN"
+number = "280"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_CKE"
+number = "281"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_CSN"
+number = "282"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_ODT"
+number = "283"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_RESETN"
+number = "284"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_ALERTN"
+number = "285"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "DDRB_PARITY"
+number = "286"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "CPU_VCORE"
+number = "287"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "CPU_VCCGT"
+number = "288"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "CPU_VCCSA"
+number = "289"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "CPU_VCCIO"
+number = "290"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "CPU_VDDQ"
+number = "291"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "CPU_GND"
+number = "292"
+electrical_type = "power_input"
+required = false
+
+[[pins]]
+name = "CPU_RESETN"
+number = "293"
+electrical_type = "input"
+required = false
+
+[[pins]]
+name = "CPU_PWRGD"
+number = "294"
+electrical_type = "input"
+required = false
+
+[[pins]]
+name = "CPU_CLKP"
+number = "295"
+electrical_type = "input"
+required = false
+
+[[pins]]
+name = "CPU_CLKN"
+number = "296"
+electrical_type = "input"
+required = false
+
+[[pins]]
+name = "SVID_CLK"
+number = "297"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "SVID_DATA"
+number = "298"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "THERMTRIPN"
+number = "299"
+electrical_type = "input"
+required = false
+
+[[pins]]
+name = "PROCHOTN"
+number = "300"
+electrical_type = "input"
+required = false
+
+[[pins]]
+name = "CPU_FAN_PWM"
+number = "301"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "CPU_FAN_TACH"
+number = "302"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "CPU_SMB_CLK"
+number = "303"
+electrical_type = "bidirectional"
+required = false
+
+[[pins]]
+name = "CPU_SMB_DATA"
+number = "304"
+electrical_type = "bidirectional"
+required = false

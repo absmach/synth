@@ -1,0 +1,61 @@
+id = "sata_7pin_prototype"
+kind = "connector"
+version = 1
+lifecycle = "active"
+description = "7-contact SATA data receptacle prototype"
+kicad_footprint = "DesktopProto:SATA_7_Prototype"
+mpn = "PROTOTYPE"
+
+[footprint_dimensions]
+width_mm = 10
+height_mm = 5
+courtyard_margin_mm = 0.5
+
+[provenance]
+source = "authored"
+generator = "generate_desktop_board.py"
+license = "NOASSERTION"
+reviewed_by = ""
+datasheet_revision = "prototype; not manufacturing-qualified"
+
+[[pins]]
+name = "p1"
+number = "1"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "p2"
+number = "2"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "p3"
+number = "3"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "p4"
+number = "4"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "p5"
+number = "5"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "p6"
+number = "6"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "p7"
+number = "7"
+electrical_type = "passive"
+required = false

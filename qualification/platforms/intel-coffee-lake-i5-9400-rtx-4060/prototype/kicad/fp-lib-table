@@ -1,0 +1,8 @@
+(fp_lib_table
+  (lib
+    (name "DesktopProto")
+    (type "KiCad")
+    (uri "${KIPRJMOD}/../../user-registry/prototype/parts/footprints/DesktopProto.pretty")
+    (options "")
+    (descr "Synth-generated prototype motherboard footprints"))
+)

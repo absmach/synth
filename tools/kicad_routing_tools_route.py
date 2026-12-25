@@ -42,6 +42,10 @@ from pathlib import Path
 # router refused this board" from "the router broke".
 POLICY_REJECTED = 3
 
+# The router command or a bounded routing stage failed before a reviewable
+# candidate could be accepted. Keep this distinct from POLICY_REJECTED.
+ROUTE_FAILED = 5
+
 # Exit code used when a package the board needs escaped was not escaped, so
 # the general router never ran. No output board is written.
 ESCAPE_FAILED = 4
@@ -554,10 +558,22 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
                 command.append("--strict-sizes")
         print(f"escaping {refdes}:", " ".join(command), flush=True)
         origin = "declared" if refdes in required else "grid-array"
-        done = subprocess.run(command, check=False, stdout=subprocess.PIPE,
-                              stderr=subprocess.STDOUT, text=True)
-        sys.stdout.write(done.stdout)
-        sys.stdout.flush()
+        # Fanout can be the longest opaque stage on dense CPU/BGA boards.
+        # Stream its output instead of buffering it until the entire component
+        # escape finishes, so Synth's live route observer can report progress.
+        with subprocess.Popen(
+            command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, bufsize=1,
+        ) as process:
+            output_lines: list[str] = []
+            assert process.stdout is not None
+            for output_line in process.stdout:
+                output_lines.append(output_line)
+                sys.stdout.write(output_line)
+                sys.stdout.flush()
+            returncode = process.wait()
+        output = "".join(output_lines)
+        done = subprocess.CompletedProcess(command, returncode, output, None)
         if (want_method != "connector_dogbone" and done.returncode != 0
                 and "is not a grid array" in done.stdout):
             # A two-row package (the nRF52840 aQFN-73) reads as a grid to
@@ -594,10 +610,19 @@ def _fanout(python: str, repo: Path, board: Path, components: list[str],
             if strict_sizes:
                 command.append("--strict-sizes")
             print(f"escaping {refdes} (inner ring):", " ".join(command), flush=True)
-            done = subprocess.run(command, check=False, stdout=subprocess.PIPE,
-                                  stderr=subprocess.STDOUT, text=True)
-            sys.stdout.write(done.stdout)
-            sys.stdout.flush()
+            with subprocess.Popen(
+                command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                text=True, bufsize=1,
+            ) as process:
+                output_lines = []
+                assert process.stdout is not None
+                for output_line in process.stdout:
+                    output_lines.append(output_line)
+                    sys.stdout.write(output_line)
+                    sys.stdout.flush()
+                returncode = process.wait()
+            done = subprocess.CompletedProcess(command, returncode,
+                                               "".join(output_lines), None)
         if done.returncode != 0 or not fanned.is_file():
             raise RuntimeError(
                 f"{origin} escape of {refdes} failed; the route fails rather "

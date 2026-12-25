@@ -616,6 +616,11 @@ enum Command {
         #[arg(long)]
         force: bool,
 
+        /// Net names to route first, one per line (or comma-separated). This
+        /// is passed to the selected router as a reservation order.
+        #[arg(long, value_name = "FILE")]
+        routing_order: Option<PathBuf>,
+
         #[arg(long)]
         pretty: bool,
     },
@@ -2034,6 +2039,7 @@ fn main() -> ExitCode {
             placement,
             copper_out,
             force,
+            routing_order,
             pretty,
         } => {
             let engines = Engines::for_route(router, best_of, placement.is_some());
@@ -2064,17 +2070,20 @@ fn main() -> ExitCode {
             if !force {
                 options.synthesized_pads = SynthesizedPads::Refuse;
             }
-            dump_route(
-                &input,
-                registry.as_deref(),
-                user_registry.as_deref(),
-                router,
-                &options,
-                engines,
-                placement.as_deref(),
-                copper_out.as_deref(),
-                pretty,
-            )
+            read_routing_order(routing_order.as_deref()).and_then(|routing_order| {
+                dump_route(
+                    &input,
+                    registry.as_deref(),
+                    user_registry.as_deref(),
+                    router,
+                    &options,
+                    engines,
+                    placement.as_deref(),
+                    copper_out.as_deref(),
+                    &routing_order,
+                    pretty,
+                )
+            })
         }
         Command::Assembly {
             board,
@@ -6290,6 +6299,7 @@ fn dump_route(
     engines: Engines,
     placement_path: Option<&Path>,
     copper_out: Option<&Path>,
+    routing_order: &[String],
     pretty: bool,
 ) -> anyhow::Result<u8> {
     let placement = match placement_path {
@@ -6324,6 +6334,7 @@ fn dump_route(
         options,
         engines,
         placement.as_ref(),
+        routing_order,
     )?;
     let mut copper_export_error = None;
     if let Some(copper_out) = copper_out
@@ -6359,6 +6370,31 @@ fn dump_route(
     } else {
         EXIT_VALIDATION_ERRORS
     })
+}
+
+/// Read an ordered list of net names for `synth route`. Commas and newlines
+/// are both separators so the file is easy to edit and can mirror a router
+/// report's one-line retry order. Blank lines and `#` comments are ignored.
+fn read_routing_order(path: Option<&Path>) -> anyhow::Result<Vec<String>> {
+    let Some(path) = path else {
+        return Ok(Vec::new());
+    };
+    let text = std::fs::read_to_string(path).map_err(|error| {
+        anyhow::anyhow!("could not read routing order {}: {error}", path.display())
+    })?;
+    let mut order = Vec::new();
+    for line in text.lines() {
+        let line = line.split('#').next().unwrap_or_default();
+        order.extend(
+            line.split(',')
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .map(str::to_owned),
+        );
+    }
+    let mut seen = std::collections::HashSet::new();
+    order.retain(|name| seen.insert(name.clone()));
+    Ok(order)
 }
 
 /// Export copper only from a board artifact the router actually produced.
@@ -6767,6 +6803,7 @@ fn route_design(
     options: &RouterOptions,
     engines: Engines,
     placement: Option<&synth_kicad::model_layout::ModelPlacement>,
+    routing_order: &[String],
 ) -> anyhow::Result<RouteDesignOutput> {
     let (lowered, result) = match placement {
         None => lower_and_export_baseline(input, registry_dir, user_registry_dir, None)?,
@@ -6829,7 +6866,15 @@ fn route_design(
     } else {
         Engines::One
     };
-    let report = route_externally(board, &result, input, pinned, options, engines, &[])?;
+    let report = route_externally(
+        board,
+        &result,
+        input,
+        pinned,
+        options,
+        engines,
+        routing_order,
+    )?;
 
     // Signal/power-integrity on the delivered copper, so `synth route` and
     // `synth drc` see the same findings the export gate does instead of only
@@ -6896,6 +6941,7 @@ fn dump_drc(
         options,
         Engines::One,
         None,
+        &[],
     )?;
     print_route_report(&report);
     let si_blocking = print_signal_integrity(&signal_integrity);

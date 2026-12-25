@@ -1,0 +1,156 @@
+version = 1
+outline_mm = [[0, 0], [244, 0], [244, 244], [0, 244]]
+
+[[part]]
+ref = "U1"
+x_mm = 120
+y_mm = 112
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "U2"
+x_mm = 120
+y_mm = 165
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "J1"
+x_mm = 105
+y_mm = 32
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "J2"
+x_mm = 105
+y_mm = 47
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "J3"
+x_mm = 120
+y_mm = 220
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "J4"
+x_mm = 156
+y_mm = 138
+rotation_deg = 90
+side = "top"
+
+[[part]]
+ref = "J5"
+x_mm = 227
+y_mm = 75
+rotation_deg = 90
+side = "top"
+
+[[part]]
+ref = "J6"
+x_mm = 227
+y_mm = 90
+rotation_deg = 90
+side = "top"
+
+[[part]]
+ref = "J7"
+x_mm = 227
+y_mm = 105
+rotation_deg = 90
+side = "top"
+
+[[part]]
+ref = "J8"
+x_mm = 227
+y_mm = 120
+rotation_deg = 90
+side = "top"
+
+[[part]]
+ref = "J9"
+x_mm = 229
+y_mm = 178
+rotation_deg = 90
+side = "top"
+
+[[part]]
+ref = "J10"
+x_mm = 185
+y_mm = 12
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "U3"
+x_mm = 88
+y_mm = 112
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "U4"
+x_mm = 150
+y_mm = 164
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "U5"
+x_mm = 151
+y_mm = 182
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "J11"
+x_mm = 55
+y_mm = 224
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "J12"
+x_mm = 38
+y_mm = 220
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "J13"
+x_mm = 12
+y_mm = 186
+rotation_deg = 90
+side = "top"
+
+[[part]]
+ref = "H1"
+x_mm = 6.35
+y_mm = 6.35
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "H2"
+x_mm = 160.02
+y_mm = 6.35
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "H3"
+x_mm = 6.35
+y_mm = 160.02
+rotation_deg = 0
+side = "top"
+
+[[part]]
+ref = "H4"
+x_mm = 160.02
+y_mm = 160.02
+rotation_deg = 0
+side = "top"
