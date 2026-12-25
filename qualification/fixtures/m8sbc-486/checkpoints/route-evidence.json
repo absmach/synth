@@ -1,0 +1,29 @@
+{
+  "schema_version": "synth.m8sbc-routing-checkpoint.v1",
+  "form_factor": "Mini-ITX",
+  "board_size_mm": [170, 170],
+  "source_fixture": "qualification/fixtures/m8sbc-486",
+  "generation": "Synth MCP qualification runner; fresh exported PCB",
+  "router": {
+    "name": "KiCadRoutingTools",
+    "version": "v0.24.5",
+    "track_width_mm": 0.127,
+    "clearance_mm": 0.127,
+    "via_diameter_mm": 0.46,
+    "via_drill_mm": 0.2,
+    "fab_tier": "advanced",
+    "escalation": "off",
+    "ordering": "mps",
+    "selected_nets_routed": 50,
+    "selected_nets_failed": 0,
+    "selected_multipoint_pads_connected": 183,
+    "selected_multipoint_pads_total": 183,
+    "vias_written": 327
+  },
+  "whole_board_connectivity": {
+    "status": "incomplete",
+    "issues": 139,
+    "unrouted_nets": 139
+  },
+  "release_ready": false
+}
