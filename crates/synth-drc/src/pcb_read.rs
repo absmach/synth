@@ -1478,7 +1478,26 @@ impl PcbBoard {
         // correctly routed board is reported as one whose nets went missing.
 
         for footprint in root.find_all("footprint") {
-            board.footprints.push(parse_footprint(footprint));
+            let parsed = parse_footprint(footprint);
+            // A footprint can carry part of the board's edge: a card-edge
+            // connector's profile, a slot, or the whole outline of a board
+            // drawn as one part. It is cut from the board all the same.
+            let mut own = Vec::new();
+            for drawing in footprint.body() {
+                collect_edge_cuts(drawing, &mut own);
+            }
+            let (sin, cos) = parsed.rotation_deg.to_radians().sin_cos();
+            let on_board = |p: Point| {
+                let (x, y) = (p.x_nm as f64, p.y_nm as f64);
+                Point::new(
+                    parsed.at.x_nm + (x * cos + y * sin).round() as i64,
+                    parsed.at.y_nm + (-x * sin + y * cos).round() as i64,
+                )
+            };
+            board
+                .edge_cuts
+                .extend(own.into_iter().map(|(a, b)| (on_board(a), on_board(b))));
+            board.footprints.push(parsed);
         }
         for (footprint, source) in board
             .footprints
@@ -2503,13 +2522,13 @@ fn collect_edge_cuts(node: &Node, out: &mut Vec<(Point, Point)>) {
         return;
     }
     match node.head() {
-        Some("gr_line") => {
+        Some("gr_line" | "fp_line") => {
             if let (Some(start), Some(end)) = (parse_point(node, "start"), parse_point(node, "end"))
             {
                 out.push((start, end));
             }
         }
-        Some("gr_rect") => {
+        Some("gr_rect" | "fp_rect") => {
             if let Some(corners) = rect_corners(node) {
                 // Four sides, not the diagonal. A rectangle's `start`/`end` are
                 // opposite corners, so reading it as one segment turns the
@@ -2519,21 +2538,21 @@ fn collect_edge_cuts(node: &Node, out: &mut Vec<(Point, Point)>) {
                 }
             }
         }
-        Some("gr_arc") => {
+        Some("gr_arc" | "fp_arc") => {
             if let Some(points) = arc_vertices(node) {
                 for pair in points.windows(2) {
                     out.push((pair[0], pair[1]));
                 }
             }
         }
-        Some("gr_circle") => {
+        Some("gr_circle" | "fp_circle") => {
             if let Some(points) = circle_vertices(node) {
                 for pair in points.windows(2) {
                     out.push((pair[0], pair[1]));
                 }
             }
         }
-        Some("gr_poly") => {
+        Some("gr_poly" | "fp_poly") => {
             // `polygon_vertices` samples a rounded corner's `(arc …)` too.
             if let Some(vertices) = polygon_vertices(node) {
                 for index in 0..vertices.len() {
