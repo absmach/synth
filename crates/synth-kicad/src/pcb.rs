@@ -5187,16 +5187,12 @@ pub(crate) fn flip_footprint_body(body: &str) -> String {
 fn negate_y_in_lists(body: &str, heads: &[&str]) -> String {
     let mut out = String::with_capacity(body.len());
     let mut pos = 0;
+    let mut nexts = NextOf::new(heads);
     while pos < body.len() {
-        let found = heads
-            .iter()
-            .filter_map(|head| body[pos..].find(head).map(|idx| (idx, *head)))
-            .min_by_key(|(idx, _)| *idx);
-        let Some((rel, head)) = found else {
+        let Some((start, head)) = nexts.from(body, pos) else {
             out.push_str(&body[pos..]);
             break;
         };
-        let start = pos + rel;
         let Some(end) = balanced_close(body, start) else {
             out.push_str(&body[pos..]);
             break;
@@ -5224,6 +5220,43 @@ fn negate_y_in_lists(body: &str, heads: &[&str]) -> String {
         pos = end;
     }
     out
+}
+
+/// Where the next of several list heads begins, asked for at rising offsets.
+///
+/// Each head's next place is kept until the scan passes it, so walking a
+/// body costs one pass per head. Searching afresh from every offset costs a
+/// pass per list for any head the body does not have, which on a logo of
+/// forty thousand polygons is minutes.
+pub(crate) struct NextOf<'h> {
+    heads: &'h [&'h str],
+    /// Per head: where it next begins, `usize::MAX` once there is no more.
+    at: Vec<usize>,
+}
+
+impl<'h> NextOf<'h> {
+    pub(crate) fn new(heads: &'h [&'h str]) -> Self {
+        Self {
+            heads,
+            at: vec![0; heads.len()],
+        }
+    }
+
+    /// The first head at or after `pos` in `body`, and where it begins.
+    /// `pos` must not go back between calls, and the first call starts at 0
+    /// or wherever the caller's scan does.
+    pub(crate) fn from(&mut self, body: &str, pos: usize) -> Option<(usize, &'h str)> {
+        let mut best: Option<(usize, &'h str)> = None;
+        for (head, at) in self.heads.iter().zip(self.at.iter_mut()) {
+            if *at != usize::MAX && (*at < pos || !body[*at..].starts_with(head)) {
+                *at = body[pos..].find(head).map_or(usize::MAX, |rel| pos + rel);
+            }
+            if *at != usize::MAX && best.is_none_or(|(known, _)| *at < known) {
+                best = Some((*at, head));
+            }
+        }
+        best
+    }
 }
 
 /// Toggle the mirror flag on every text item in a flipped library body, the
