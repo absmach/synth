@@ -931,6 +931,10 @@ fn footprint_module(footprint: &Footprint, name: &str) -> Option<String> {
     // The placement holds quarter turns only. Whatever the instance is turned
     // past one is turned into the copy itself, so the part placed at the
     // quarter turn has every pad where the board has it.
+    // The board's outline already holds what the footprint draws on
+    // Edge.Cuts. Left in the copy as well, the exported board would have each
+    // of those edges twice, which KiCad reads as a broken outline.
+    let body = without_edge_drawings(&body);
     let (placed_deg, left_deg) = split_turn(footprint);
     let body = if left_deg.abs() < 1e-6 {
         body
@@ -954,6 +958,25 @@ fn footprint_module(footprint: &Footprint, name: &str) -> Option<String> {
         escape(name),
         body.trim_end()
     ))
+}
+
+/// `body` less every drawing (`fp_line`, `fp_arc`, …) on Edge.Cuts.
+fn without_edge_drawings(body: &str) -> String {
+    let mut out = String::with_capacity(body.len());
+    let mut pos = 0;
+    while let Some(found) = body[pos..].find("(fp_") {
+        let start = pos + found;
+        let Some(end) = list_end(body, start) else {
+            break;
+        };
+        let drawing = &body[start..end];
+        let text = drawing.starts_with("(fp_text");
+        let keep = text || !drawing.contains("(layer \"Edge.Cuts\"");
+        out.push_str(&body[pos..if keep { end } else { start }]);
+        pos = end;
+    }
+    out.push_str(&body[pos..]);
+    out
 }
 
 /// The turn a footprint instance is placed at, as the board file would write
@@ -2162,7 +2185,27 @@ fn board_outline(board: &PcbBoard, report: &mut ImportReport) -> Option<BoardOut
         return None;
     }
     let (loops, open) = outline_loops(&board.edge_cuts);
-    if open > 0 {
+    let cutouts = loops.len().saturating_sub(1);
+    let outer = loops
+        .into_iter()
+        .map(|points| {
+            let (min_x, max_x, min_y, max_y) = bbox(&points);
+            (points, (max_x - min_x) * (max_y - min_y))
+        })
+        .max_by(|(_, a), (_, b)| a.total_cmp(b))
+        .map(|(points, _)| points);
+    // A stray line on Edge.Cuts beside a closed boundary does not take the
+    // boundary away: the loop that holds every part is the board. With no
+    // such loop there is nothing to tell the board's size from.
+    let outer = outer.filter(|points| {
+        let (min_x, max_x, min_y, max_y) = bbox(points);
+        open == 0
+            || board.footprints.iter().all(|footprint| {
+                let (x, y) = (footprint.at.x_mm(), footprint.at.y_mm());
+                (min_x..=max_x).contains(&x) && (min_y..=max_y).contains(&y)
+            })
+    });
+    let Some(outer) = outer else {
         report.warn(
             "W-SYNTH-KICAD-103",
             "outline",
@@ -2172,16 +2215,17 @@ fn board_outline(board: &PcbBoard, report: &mut ImportReport) -> Option<BoardOut
             ),
         );
         return None;
+    };
+    if open > 0 {
+        report.warn(
+            "W-SYNTH-KICAD-103",
+            "outline",
+            &board_name,
+            format!(
+                "{open} Edge.Cuts chain(s) did not close and were left out; the closed boundary round every part is the outline"
+            ),
+        );
     }
-    let cutouts = loops.len().saturating_sub(1);
-    let outer = loops
-        .into_iter()
-        .map(|points| {
-            let (min_x, max_x, min_y, max_y) = bbox(&points);
-            (points, (max_x - min_x) * (max_y - min_y))
-        })
-        .max_by(|(_, a), (_, b)| a.total_cmp(b))
-        .map(|(points, _)| points)?;
     if cutouts > 0 {
         report.warn(
             "W-SYNTH-KICAD-103",
