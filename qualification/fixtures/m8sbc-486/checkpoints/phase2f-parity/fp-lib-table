@@ -1,0 +1,6 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "486_Socket") (type "KiCad") (uri "${KIPRJMOD}/footprints/486_Socket.pretty") (options "") (descr "M8SBC-486 socket footprint"))
+  (lib (name "ultimateretro") (type "KiCad") (uri "${KIPRJMOD}/footprints/ultimateretro.pretty") (options "") (descr "M8SBC-486 ISA footprint"))
+  (lib (name "486custom") (type "KiCad") (uri "${KIPRJMOD}/footprints/486custom.pretty") (options "") (descr "M8SBC-486 connector footprints"))
+)

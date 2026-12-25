@@ -1,0 +1,28 @@
+{
+  "escalations": 0,
+  "failed": 1,
+  "failed_single": [
+    "/AVR/FPGA_DIN"
+  ],
+  "finalize_excluded_nets": [
+    "GND"
+  ],
+  "main_loop_time_s": 14.11,
+  "min_clearance_used": 0.127,
+  "multipoint_deficit": 0,
+  "open_single": [],
+  "pad_pairs_open": {
+    "count": 1,
+    "nets": [
+      "/AVR/FPGA_DIN"
+    ]
+  },
+  "pour_cuts": [
+    "GND"
+  ],
+  "regraded_nets": 12,
+  "routed": 11,
+  "scope": "merged",
+  "terminal_restores_broken": [],
+  "vias": 160
+}
