@@ -367,13 +367,7 @@ fn check_led_series(
         let Some(part) = led.part.as_ref() else {
             continue;
         };
-        let limited = part.pins.iter().enumerate().any(|(idx, _)| {
-            board
-                .nets_containing(led.id, PinId(idx as u32))
-                .next()
-                .is_some_and(|(_, n)| has_two_pin_kind(board, n, "resistor"))
-        });
-        if limited {
+        if part.pins.is_empty() || led_is_limited(board, led) {
             continue;
         }
         out.push(Violation {
@@ -390,6 +384,44 @@ fn check_led_series(
             suggested_fix: None,
         });
     }
+}
+
+/// Whether an LED's current passes through a resistor: one on either of its
+/// terminals, or on a terminal of any LED in series with it.
+///
+/// LEDs wired end to end carry one current, and a string of them has one
+/// resistor. Two LED terminals joined with nothing else on the net are
+/// such a joint; a net with a third pin on it may split the current, so the
+/// walk stops there.
+fn led_is_limited(board: &Board, led: &Component) -> bool {
+    let mut string = vec![led.id];
+    let mut walked = 0;
+    while let Some(&id) = string.get(walked) {
+        walked += 1;
+        let Some(part) = board.component(id).and_then(|c| c.part.as_ref()) else {
+            continue;
+        };
+        for idx in 0..part.pins.len() {
+            let Some((_, net)) = board.nets_containing(id, PinId(idx as u32)).next() else {
+                continue;
+            };
+            if has_two_pin_kind(board, net, "resistor") {
+                return true;
+            }
+            if let [a, b] = &net.endpoints[..] {
+                let other = if a.component == id {
+                    b.component
+                } else {
+                    a.component
+                };
+                let led = board.component(other).is_some_and(|c| c.kind == "led");
+                if led && !string.contains(&other) {
+                    string.push(other);
+                }
+            }
+        }
+    }
+    false
 }
 
 fn check_flyback(
@@ -1325,6 +1357,84 @@ mod tests {
             v.iter().all(|x| x.template_id != "led_current_limit"),
             "current-limited LED must not violate: {v:?}"
         );
+    }
+
+    /// Three LEDs end to end between `top` and `bottom`, with whatever else
+    /// the caller puts on those two nets.
+    fn led_string(extra: Vec<Component>, top: Vec<(u32, u32)>, bottom: Vec<(u32, u32)>) -> Board {
+        let mut components = vec![
+            comp(0, "D1", "led", led_part()),
+            comp(1, "D2", "led", led_part()),
+            comp(2, "D3", "led", led_part()),
+        ];
+        components.extend(extra);
+        let ends = |own: (u32, u32), more: Vec<(u32, u32)>| {
+            let mut all = vec![own];
+            all.extend(more);
+            all
+        };
+        board(
+            components,
+            vec![
+                net(1, "top", ends((0, 0), top)),
+                net(2, "d1_d2", vec![(0, 1), (1, 0)]),
+                net(3, "d2_d3", vec![(1, 1), (2, 0)]),
+                net(4, "bottom", ends((2, 1), bottom)),
+            ],
+        )
+    }
+
+    fn led_violations(board: &Board) -> Vec<String> {
+        check_board(board, &kg())
+            .into_iter()
+            .filter(|x| x.template_id == "led_current_limit")
+            .map(|x| x.refdes)
+            .collect()
+    }
+
+    #[test]
+    fn a_string_of_leds_shares_the_resistor_at_its_end() {
+        // rail - D1 - D2 - D3 - R1 - gnd: one current through all four.
+        let b = led_string(
+            vec![
+                comp(3, "R1", "resistor", r_part()),
+                comp(4, "U1", "mcu", mcu_part()),
+            ],
+            vec![(4, 0)],
+            vec![(3, 0)],
+        );
+        assert!(led_violations(&b).is_empty(), "{:?}", led_violations(&b));
+    }
+
+    #[test]
+    fn a_string_of_leds_with_no_resistor_violates_for_each() {
+        let b = led_string(
+            vec![comp(4, "U1", "mcu", mcu_part())],
+            vec![(4, 0)],
+            vec![(4, 1)],
+        );
+        assert_eq!(led_violations(&b), ["D1", "D2", "D3"]);
+    }
+
+    #[test]
+    fn a_resistor_past_a_branch_does_not_cover_the_led_before_it() {
+        // D1 and D2 both hang on `node` with a chip pin: the current may
+        // split there, so D2's resistor says nothing about D1.
+        let b = board(
+            vec![
+                comp(0, "D1", "led", led_part()),
+                comp(1, "D2", "led", led_part()),
+                comp(2, "R1", "resistor", r_part()),
+                comp(3, "U1", "mcu", mcu_part()),
+            ],
+            vec![
+                net(1, "rail", vec![(0, 0), (3, 0)]),
+                net(2, "node", vec![(0, 1), (1, 0), (3, 2)]),
+                net(3, "d2_r1", vec![(1, 1), (2, 0)]),
+                net(4, "gnd", vec![(2, 1), (3, 1)]),
+            ],
+        );
+        assert_eq!(led_violations(&b), ["D1"]);
     }
 
     #[test]
