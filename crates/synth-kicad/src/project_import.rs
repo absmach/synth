@@ -464,7 +464,11 @@ fn match_parts<'a>(
                 && *copy_differs
                     .entry(footprint.lib_id.clone())
                     .or_insert_with(|| board_copy_differs(footprint, generated_dir));
-            !odd_turn && !other_pads
+            // A match by footprint name stands for the library's pads. When
+            // the board's are others, the board's own copy is the part.
+            let library_pads = matches!(*how, "footprint" | "footprint_value")
+                && library_has_other_pads(footprint);
+            !odd_turn && !other_pads && !library_pads
         });
         let (part, part_id, kind, matched_by) = if let Some((part, how)) = match_result {
             (
@@ -725,10 +729,18 @@ fn copy_board_footprint(
     user_registry: &Path,
     report: &mut ImportReport,
 ) -> String {
-    if footprint_in_kicad_library(&footprint.lib_id) {
+    let in_library = footprint_in_kicad_library(&footprint.lib_id);
+    if in_library && !library_has_other_pads(footprint) {
         return footprint.lib_id.clone();
     }
     let (library, base) = footprint_copy_id(&footprint.lib_id);
+    // Under the library's own name the copy would be taken for the library's
+    // footprint, whose pads are others.
+    let base = if in_library {
+        format!("{base}_board")
+    } else {
+        base
+    };
     let dir = footprint_copy_dir(user_registry).join(format!("{library}.pretty"));
     let refuse = |report: &mut ImportReport, lib_id: String, detail: String| {
         report.warn("W-SYNTH-KICAD-106", "footprint", &footprint.lib_id, detail);
@@ -795,20 +807,118 @@ fn copy_board_footprint(
 /// Numbers are rounded to a tenth of a micrometre and an angle is taken as a
 /// turn from 0 to 360, so the two ways KiCad writes one pad compare equal.
 fn pad_signature(footprint: &Footprint) -> Vec<String> {
-    let Some(module) = footprint_module(footprint, "") else {
-        return Vec::new();
-    };
+    footprint_module(footprint, "").map_or_else(Vec::new, |module| pad_keys(&module))
+}
+
+/// The key of every pad in a footprint's text, sorted.
+fn pad_keys(module: &str) -> Vec<String> {
     let mut pads = Vec::new();
     let mut from = 0;
     while let Some(found) = module[from..].find("(pad ") {
         let start = from + found;
-        let Some(end) = list_end(&module, start) else {
+        let Some(end) = list_end(module, start) else {
             break;
         };
         pads.push(pad_key(&module[start..end]));
         from = end;
     }
     pads.sort();
+    pads
+}
+
+/// How far a pad may sit from, or differ in size or hole from, the library's
+/// pad of the same number and still be that pad. Library releases nudge pads
+/// by a few hundredths of a millimetre (an 0603's by 0.04 mm between two of
+/// them); that is the same land pattern, and the part stays the registry's.
+const SAME_PAD_MM: f64 = 0.05;
+
+/// True when KiCad's library has a footprint under this id whose pads are not
+/// the ones this board has under it.
+///
+/// A board keeps the footprint as it was when the part was placed, and the
+/// library moves on: a pad reshaped, resized or renumbered in a later
+/// release. The board was made with its own pads, so they are what comes
+/// in. A battery holder whose 8 mm rectangular land has since become a
+/// 17.8 mm circle is another footprint under an old name.
+fn library_has_other_pads(footprint: &Footprint) -> bool {
+    if !footprint_in_kicad_library(&footprint.lib_id) {
+        return false;
+    }
+    let Some(library) = synth_layout::kicad_footprint_loader::inline_body(&footprint.lib_id) else {
+        return false;
+    };
+    footprint_module(footprint, "").is_some_and(|module| pads_differ(&module, &library))
+}
+
+/// Whether two footprint texts have pads that are not the same land pattern:
+/// another count, number or kind of pad, another outline, or a place, size
+/// or hole further off than [`SAME_PAD_MM`]. A rounded rectangle and a
+/// square-cornered one of the same size are one outline, and layers are not
+/// compared: the library and a board write the same layers in different ways.
+fn pads_differ(a: &str, b: &str) -> bool {
+    let (a, b) = (pad_shapes(a), pad_shapes(b));
+    let near = |x: &[f64], y: &[f64]| {
+        x.len() == y.len() && x.iter().zip(y).all(|(p, q)| (p - q).abs() <= SAME_PAD_MM)
+    };
+    a.len() != b.len()
+        || a.iter()
+            .zip(&b)
+            .any(|(p, q)| p.0 != q.0 || !near(&p.1, &q.1) || !near(&p.2, &q.2) || !near(&p.3, &q.3))
+}
+
+/// A pad for [`pads_differ`]: number, kind and outline; place; size; hole.
+type PadShape = (String, Vec<f64>, Vec<f64>, Vec<f64>);
+
+/// Each pad of a footprint text as its number, kind and outline, then its
+/// place, its size and its hole; sorted so that two texts of one land
+/// pattern line up.
+fn pad_shapes(module: &str) -> Vec<PadShape> {
+    let mut pads = Vec::new();
+    let mut from = 0;
+    while let Some(found) = module[from..].find("(pad ") {
+        let start = from + found;
+        let Some(end) = list_end(module, start) else {
+            break;
+        };
+        let pad = &module[start..end];
+        let numbers = |key: &str| -> Vec<f64> {
+            pad.find(key)
+                .map(|at| &pad[at + key.len()..])
+                .and_then(|rest| rest.split(')').next())
+                .map_or_else(Vec::new, |list| {
+                    list.split_whitespace()
+                        .filter_map(|token| token.parse::<f64>().ok())
+                        .collect()
+                })
+        };
+        let head: Vec<&str> = pad.split_whitespace().skip(1).take(3).collect();
+        let outline = match head.get(2).copied().unwrap_or_default() {
+            "roundrect" => "rect",
+            other => other,
+        };
+        let name = head.first().copied().unwrap_or_default().trim_matches('"');
+        let kind = head.get(1).copied().unwrap_or_default();
+        let mut at = numbers("(at ");
+        at.truncate(2);
+        pads.push((
+            format!("{name} {kind} {outline}"),
+            at,
+            numbers("(size "),
+            numbers("(drill "),
+        ));
+        from = end;
+    }
+    pads.sort_by(|p, q| {
+        let place = |v: &[f64]| {
+            (
+                v.first().copied().unwrap_or(0.0),
+                v.get(1).copied().unwrap_or(0.0),
+            )
+        };
+        p.0.cmp(&q.0)
+            .then(place(&p.1).0.total_cmp(&place(&q.1).0))
+            .then(place(&p.1).1.total_cmp(&place(&q.1).1))
+    });
     pads
 }
 
@@ -2873,6 +2983,32 @@ mod tests {
         assert!(started.elapsed().as_secs() < 5, "{:?}", started.elapsed());
         // Mirrored to the front: y negated, layers swapped.
         assert!(module.contains("(xy 1 -1)") && module.contains("F.SilkS"));
+    }
+
+    #[test]
+    fn a_pad_the_library_nudged_is_the_same_and_one_it_reshaped_is_not() {
+        let board = "(pad \"1\" smd roundrect (at -0.7875 0) (size 0.8 0.95) \
+                     (roundrect_rratio 0.2439) (layers \"F.Cu\" \"F.Paste\" \"F.Mask\"))";
+        // Two releases of one 0603: 0.04 mm apart, corners rounded a shade more.
+        let nudged = "(pad \"1\" smd roundrect (at -0.825 0) (size 0.8 0.95) \
+                      (layers \"F.Cu\" \"F.Mask\" \"F.Paste\") (roundrect_rratio 0.25))";
+        assert!(!super::pads_differ(board, nudged));
+        // Square corners in an older release are the same land.
+        let square = "(pad \"1\" smd rect (at -0.8 0) (size 0.8 0.95) (layers \"F.Cu\"))";
+        assert!(!super::pads_differ(board, square));
+        // A battery land that became a large circle is another footprint.
+        let land = "(pad \"2\" smd rect (at 0 0) (size 8 5.56) (layers \"F.Cu\"))";
+        let circle = "(pad \"2\" smd circle (at 0 0) (size 17.8 17.8) (layers \"F.Cu\"))";
+        assert!(super::pads_differ(land, circle));
+        // So is one that moved, grew, changed its hole or gained a pad.
+        for other in [
+            "(pad \"1\" smd rect (at -0.9 0) (size 0.8 0.95) (layers \"F.Cu\"))",
+            "(pad \"1\" smd rect (at -0.8 0) (size 1.0 0.95) (layers \"F.Cu\"))",
+            "(pad \"1\" thru_hole rect (at -0.8 0) (size 0.8 0.95) (drill 0.4) (layers \"*.Cu\"))",
+            "(pad \"1\" smd rect (at -0.8 0) (size 0.8 0.95)) (pad \"2\" smd rect (at 0.8 0) (size 0.8 0.95))",
+        ] {
+            assert!(super::pads_differ(board, other), "{other}");
+        }
     }
 
     #[test]
