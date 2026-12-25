@@ -35,6 +35,7 @@ Common cases and what each means:
 | `the footprint is marked do-not-populate` | Synth has no DNP attribute, so the part is imported as populated | Remove it from the BOM yourself, or leave it unplaced in KiCad |
 | `the board has no Edge.Cuts` | No outline was imported; the export is auto-sized | Add a closed outline on Edge.Cuts |
 | `Edge.Cuts chain(s) did not close` | No outline was imported; the export is auto-sized | Close the gap, or accept that only closed loops bound the board |
+| `Edge.Cuts chain(s) did not close and were left out` | A closed boundary holds every part, so it is the outline; the open chains beside it are not on the exported board | Remove the stray lines from Edge.Cuts, or close them if they are meant as cutouts |
 | `the board outline is not a rectangle at the origin` | Only a rectangle at the origin can be an `outline` statement; the polygon is in the placement sidecar | Nothing to do: a normal export reproduces the sidecar polygon |
 | `clearance` is scoped by a condition Synth cannot express | Only `A.NetClass == 'NAME'` rules map onto a net class | Keep the rule in `.kicad_dru`, or apply it per class |
 | `Synth stackups cover 2, 4 or 6 copper layers` | The board's layer count is outside the stackup rule | Keep the stackup in KiCad; Synth routes with its default |

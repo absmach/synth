@@ -2941,6 +2941,57 @@ mod tests {
     }
 
     #[test]
+    fn an_outline_drawn_inside_a_footprint_is_the_boards_outline() {
+        // Three sides drawn on the board, the fourth by a footprint turned a
+        // quarter and placed at (10, 0): its line from (0, 0) to (10, 0) runs
+        // from (10, 0) to (10, -10) on the board... so it is drawn to fit.
+        let board = PcbBoard::parse(
+            "(kicad_pcb (version 20240108) (generator \"pcbnew\")\n\
+             (layers (0 \"F.Cu\" signal) (44 \"Edge.Cuts\" user))\n\
+             (gr_line (start 0 0) (end 10 0) (layer \"Edge.Cuts\"))\n\
+             (gr_line (start 0 0) (end 0 10) (layer \"Edge.Cuts\"))\n\
+             (gr_line (start 0 10) (end 10 10) (layer \"Edge.Cuts\"))\n\
+             (footprint \"Lib:Edge\" (layer \"F.Cu\") (at 10 10 90)\n  \
+             (property \"Reference\" \"J1\" (at 0 0) (layer \"F.SilkS\"))\n  \
+             (fp_line (start 0 0) (end 10 0) (layer \"Edge.Cuts\"))\n  \
+             (fp_line (start 1 1) (end 2 1) (layer \"F.SilkS\"))))",
+        )
+        .expect("the board parses");
+        // Turned a quarter at (10, 10), (10, 0) in the footprint is (10, 0)
+        // on the board: the missing side.
+        let (loops, open) = outline_loops(&board.edge_cuts);
+        assert_eq!((loops.len(), open), (1, 0), "{:?}", board.edge_cuts);
+        // The copy leaves the edge to the board and keeps the silk.
+        let module = footprint_module(&board.footprints[0], "Edge").expect("a copy");
+        assert!(!module.contains("Edge.Cuts"), "{module}");
+        assert!(module.contains("F.SilkS"), "{module}");
+    }
+
+    #[test]
+    fn a_stray_line_beside_a_closed_boundary_does_not_take_the_outline_away() {
+        let board = PcbBoard::parse(
+            "(kicad_pcb (version 20240108) (generator \"pcbnew\")\n\
+             (layers (0 \"F.Cu\" signal) (44 \"Edge.Cuts\" user))\n\
+             (gr_rect (start 0 0) (end 20 10) (layer \"Edge.Cuts\"))\n\
+             (gr_line (start 30 0) (end 35 0) (layer \"Edge.Cuts\"))\n\
+             (footprint \"Lib:Part\" (layer \"F.Cu\") (at 5 5)\n  \
+             (property \"Reference\" \"R1\" (at 0 0) (layer \"F.SilkS\"))))",
+        )
+        .expect("the board parses");
+        let mut report = super::ImportReport::empty(std::path::Path::new("b.kicad_pcb"), "b");
+        let outline = super::board_outline(&board, &mut report).expect("an outline");
+        assert_eq!(outline.polygon.len(), 4);
+        assert!(
+            report
+                .skipped
+                .iter()
+                .any(|s| s.detail.contains("were left out")),
+            "{:?}",
+            report.skipped
+        );
+    }
+
+    #[test]
     fn an_outline_kicad_reads_as_closed_is_closed_here_too() {
         // Ends 2.5 um apart, as old boards have them: inside the 0.01 mm
         // KiCad joins, so the board has an outline and keeps its size.
