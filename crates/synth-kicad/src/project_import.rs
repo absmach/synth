@@ -1048,10 +1048,10 @@ fn infer_kind(refdes: &str, footprint: &str, pins: usize) -> String {
         .to_ascii_uppercase();
     let by_name = kind_from_footprint(footprint);
     // A footprint with no pad is a drawing: a logo, a label. Its name may
-    // say LED or resistor, and it is neither; only a mounting hole is a part
-    // without a pad.
+    // say LED or resistor, and it is neither. It is a mechanical item: a part
+    // of the board with nothing to connect, as a mounting hole is.
     if pins == 0 && by_name != "mounting_hole" {
-        return "ic".to_string();
+        return "mechanical".to_string();
     }
     let by_refdes = match (letters.as_str(), pins) {
         ("R", 2) => Some("resistor"),
@@ -2446,8 +2446,11 @@ mod tests {
     fn an_led_keeps_its_kind_under_a_diode_designator() {
         assert_eq!(infer_kind("D6", "footprints:LED_D3.0mm", 2), "led");
         // A silkscreen drawing named after an LED has no pad and is no LED.
-        assert_eq!(infer_kind("G1", "logos:LED_smile_silkscreen_3mm", 0), "ic");
-        assert_eq!(infer_kind("R9", "logos:Resistor_art", 0), "ic");
+        assert_eq!(
+            infer_kind("G1", "logos:LED_smile_silkscreen_3mm", 0),
+            "mechanical"
+        );
+        assert_eq!(infer_kind("R9", "logos:Resistor_art", 0), "mechanical");
         assert_eq!(
             infer_kind("H2", "MountingHole:MountingHole_3.2mm_M3", 0),
             "mounting_hole"
