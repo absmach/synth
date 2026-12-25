@@ -1062,6 +1062,7 @@ fn footprint_module(footprint: &Footprint, name: &str) -> Option<String> {
         (body, -placed_deg)
     };
     let body = crate::pcb::add_footprint_angle_to_pads(&body, turn);
+    let body = bare_holes_unplated(&body);
     let body = strip_pad_nets(&body)?;
     let body = with_closed_courtyards(&body);
     Some(format!(
@@ -1069,6 +1070,57 @@ fn footprint_module(footprint: &Footprint, name: &str) -> Option<String> {
         escape(name),
         body.trim_end()
     ))
+}
+
+/// `body` with every through-hole pad that is only a hole written as one.
+///
+/// A mounting hole is often drawn as a plated pad the size of its drill: no
+/// copper round it, no net on it. A fab drills such a pad as a plain hole,
+/// and KiCad, taking the word for it, reports a plated hole with no annular
+/// ring. A pad with no copper past its hole and no net is written as the
+/// unplated hole it is. One with a net, or with any ring, stays as drawn.
+fn bare_holes_unplated(body: &str) -> String {
+    let mut out = String::with_capacity(body.len());
+    let mut pos = 0;
+    while let Some(found) = body[pos..].find("(pad ") {
+        let start = pos + found;
+        let Some(end) = list_end(body, start) else {
+            break;
+        };
+        let pad = &body[start..end];
+        let numbers = |key: &str| -> Vec<f64> {
+            pad.find(key)
+                .map(|at| &pad[at + key.len()..])
+                .and_then(|rest| rest.split(')').next())
+                .map_or_else(Vec::new, |list| {
+                    list.split_whitespace()
+                        .filter_map(|token| token.parse::<f64>().ok())
+                        .collect()
+                })
+        };
+        let (size, drill) = (numbers("(size "), numbers("(drill "));
+        let hole = (
+            drill.first().copied().unwrap_or(0.0),
+            drill.get(1).or(drill.first()).copied().unwrap_or(0.0),
+        );
+        let bare = hole.0 > 0.0
+            && size.len() == 2
+            && size[0] <= hole.0 + 1e-3
+            && size[1] <= hole.1 + 1e-3
+            && !pad.contains("(net ")
+            && !pad.contains("(primitives");
+        out.push_str(&body[pos..start]);
+        if bare && let Some(kind) = pad.find(" thru_hole ") {
+            out.push_str(&pad[..kind]);
+            out.push_str(" np_thru_hole ");
+            out.push_str(&pad[kind + " thru_hole ".len()..]);
+        } else {
+            out.push_str(pad);
+        }
+        pos = end;
+    }
+    out.push_str(&body[pos..]);
+    out
 }
 
 /// How near two ends of courtyard lines must be to count as joined, in
@@ -3129,6 +3181,27 @@ mod tests {
             "(pad \"1\" smd rect (at -0.8 0) (size 0.8 0.95)) (pad \"2\" smd rect (at 0.8 0) (size 0.8 0.95))",
         ] {
             assert!(super::pads_differ(board, other), "{other}");
+        }
+    }
+
+    #[test]
+    fn a_plated_pad_that_is_only_a_hole_becomes_a_plain_hole() {
+        let pad = |rest: &str| {
+            format!("(pad \"1\" thru_hole circle (at 0 0) {rest} (layers \"*.Cu\" \"*.Mask\"))")
+        };
+        // No copper past the drill and no net: a mounting hole.
+        let hole = super::bare_holes_unplated(&pad("(size 3.2 3.2) (drill 3.2)"));
+        assert!(hole.starts_with("(pad \"1\" np_thru_hole circle"), "{hole}");
+        let slot = super::bare_holes_unplated(&pad("(size 1 2) (drill oval 1 2)"));
+        assert!(slot.contains(" np_thru_hole "), "{slot}");
+        // A ring, however thin, or a net, and it stays the plated pad it is.
+        for kept in [
+            pad("(size 3.4 3.4) (drill 3.2)"),
+            pad("(size 3.2 3.2) (drill 3.2) (net 2 \"GND\")"),
+            pad("(size 1 2.4) (drill oval 1 2)"),
+            "(pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\"))".to_string(),
+        ] {
+            assert_eq!(super::bare_holes_unplated(&kept), kept);
         }
     }
 
