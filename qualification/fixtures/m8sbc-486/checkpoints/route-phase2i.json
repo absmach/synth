@@ -1,0 +1,192 @@
+{
+ "routed_single": [],
+ "failed_single": [],
+ "open_single": [],
+ "failed_multipoint": [
+  {
+   "net_name": "/A17",
+   "failed_pads": [
+    {
+     "x": 87.65,
+     "y": 96.0625,
+     "component_ref": "U2",
+     "pad_number": "59"
+    }
+   ]
+  },
+  {
+   "net_name": "/A8",
+   "failed_pads": [
+    {
+     "x": 81.65,
+     "y": 96.0625,
+     "component_ref": "U2",
+     "pad_number": "47"
+    }
+   ]
+  }
+ ],
+ "multipoint_nets": 2,
+ "multipoint_pads_connected": 26,
+ "multipoint_pads_total": 28,
+ "multipoint_edges_routed": 0,
+ "multipoint_edges_failed": 2,
+ "ripup_success_pairs": [],
+ "rerouted_pairs": [],
+ "single_ended_target_swaps": [],
+ "layer_swaps": 0,
+ "successful": 0,
+ "failed": 2,
+ "total_time": 2.4299999999999997,
+ "total_iterations": 20282,
+ "total_vias": 0,
+ "cleanup_disconnected": [],
+ "min_clearance_used": 0.127,
+ "design_rules": {
+  "escalation_policy": "off",
+  "fab_tier": "advanced",
+  "board_floors": {
+   "clearance": 0.127,
+   "track_width": 0.127,
+   "via_diameter": 0.46,
+   "via_drill": 0.2,
+   "hole_to_hole": 0.25,
+   "annular": 0.13,
+   "board_edge": 0.3
+  },
+  "count": 0,
+  "nets": [],
+  "narrowed": [],
+  "min_delivered": {},
+  "fab_tier_escalations": 0,
+  "fab_tier_contexts": [],
+  "fab_tier_target": "advanced",
+  "edge_rules": [
+   {
+    "rule": "manufacturer copper to board edge",
+    "min": 0.3,
+    "tracks": 6,
+    "vias": 0,
+    "closer": 0,
+    "closest": 10.5365
+   }
+  ],
+  "unsupported_rules": [],
+  "scoped_clearance": {
+   "rules": [
+    "voltage +12V clearance outer",
+    "voltage +12V to +5V clearance outer",
+    "voltage +12V to GND clearance outer",
+    "voltage +12V clearance inner",
+    "voltage +12V to +5V clearance inner",
+    "voltage +12V to GND clearance inner"
+   ],
+   "held_up": []
+  }
+ },
+ "plane_fragility": {
+  "source": "kicad_refill",
+  "islands": 62,
+  "refill_status": "ok",
+  "why": "the KiCad refill succeeded",
+  "machine_dependent": false
+ },
+ "rescue": {
+  "attempted": 2,
+  "recovered": [],
+  "improved": [],
+  "unchanged": [
+   "/A17",
+   "/A8"
+  ],
+  "pads_reconnected": 0,
+  "widths": {},
+  "time": 3.04
+ },
+ "stacked_copper": [
+  {
+   "category": "stacked-copper",
+   "net": "/A9",
+   "layer": "F.Cu",
+   "x": 74.7,
+   "y": 55.3,
+   "detail": "2 duplicate segments stacked on (74.700, 55.300)-(74.800, 55.400)",
+   "size": 0.14142135623730648
+  }
+ ],
+ "oracle_check": "disabled",
+ "pad_pairs_connected": 24,
+ "pad_pairs_total": 26,
+ "pad_pairs_open": [
+  {
+   "net": "/A17",
+   "pairs_connected": 13,
+   "pairs_total": 14,
+   "outcome": "open",
+   "open_subtype": "partial"
+  },
+  {
+   "net": "/A8",
+   "pairs_connected": 11,
+   "pairs_total": 12,
+   "outcome": "open",
+   "open_subtype": "partial"
+  }
+ ],
+ "scope": "merged",
+ "board_scoped_keys": [
+  "stacked_copper",
+  "min_clearance_used"
+ ],
+ "env_knobs": {},
+ "finalize_excluded_nets": [
+  "GND"
+ ],
+ "regrade": {
+  "board": "file",
+  "graded_nets": 2,
+  "seconds": 8.9,
+  "unowned_broken": [],
+  "recovered": [],
+  "broken_by_run": [],
+  "pour_fill": {
+   "graded_on": "kicad_refill",
+   "islands": {
+    "GND on B.Cu": 12,
+    "GND on F.Cu": 23,
+    "GND on In1.Cu": 19,
+    "GND on In2.Cu": 8
+   },
+   "poured_nothing": []
+  }
+ },
+ "via_in_pad": {
+  "count": 1,
+  "sites": [
+   "U22.63 F.Paste (pad)"
+  ],
+  "stamped": 0,
+  "restored": 0,
+  "protected": 1,
+  "unstampable": 0,
+  "site_created": 0,
+  "unprotected": [],
+  "note": "via-in-pad requires IPC-4761 Type VII (filled + capped + plated); state it on the fab drawing or solder wicks into the barrel"
+ },
+ "rule_area_keepouts": [],
+ "improvement_gate": {
+  "lost": [],
+  "gained": [],
+  "lost_zone": [],
+  "gained_zone": [],
+  "worsened": [],
+  "fragmented": [],
+  "disconnected_pads_before": 283,
+  "disconnected_pads_after": 283,
+  "joins_needed_before": 283,
+  "joins_needed_after": 283,
+  "joins_compared": 190,
+  "nets_compared": 190,
+  "verdict": "accept"
+ }
+}
