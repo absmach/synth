@@ -284,6 +284,91 @@ struct Region {
     min: (f64, f64),
     max: (f64, f64),
     area: f64,
+    /// Where the edges lie, so a point is tested against those near it only.
+    edges: EdgeIndex,
+}
+
+/// The edges of a polygon by place. A ground pour on a routed board has tens
+/// of thousands of them, and the search for a return via asks about thousands
+/// of points for each signal via: read in full for every point, that took
+/// longer than the routing itself.
+struct EdgeIndex {
+    /// The side of a square cell, in millimetres.
+    cell: f64,
+    columns: usize,
+    /// For each row of cells, the edges that reach its height. Edge `i` runs
+    /// from ring point `i - 1` to ring point `i`.
+    rows: Vec<Vec<u32>>,
+    /// For each cell, row by row, the edges that pass through it.
+    cells: Vec<Vec<u32>>,
+}
+
+impl EdgeIndex {
+    /// Cells at most, so a large board does not cost memory for nothing.
+    const MOST_CELLS: f64 = 65_536.0;
+
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::cast_precision_loss
+    )]
+    fn new(ring: &[(f64, f64)], min: (f64, f64), max: (f64, f64)) -> Self {
+        let (wide, tall) = (max.0 - min.0, max.1 - min.1);
+        let cell = (wide * tall / Self::MOST_CELLS).sqrt().max(1.0);
+        let columns = (wide / cell) as usize + 1;
+        let row_count = (tall / cell) as usize + 1;
+        let mut index = Self {
+            cell,
+            columns,
+            rows: vec![Vec::new(); row_count],
+            cells: vec![Vec::new(); columns * row_count],
+        };
+        let mut j = ring.len() - 1;
+        for i in 0..ring.len() {
+            let (a, b) = (ring[j], ring[i]);
+            j = i;
+            let edge = i as u32;
+            let (low, high) = (a.1.min(b.1), a.1.max(b.1));
+            for row in index.row(low, min)..=index.row(high, min) {
+                index.rows[row].push(edge);
+            }
+            // In pieces no longer than half a cell, each piece lies in the
+            // cells that its own box covers, and no cell it crosses is missed.
+            let pieces = ((b.0 - a.0).hypot(b.1 - a.1) / (cell / 2.0))
+                .ceil()
+                .max(1.0);
+            let at = |k: f64| {
+                (
+                    a.0 + (b.0 - a.0) * k / pieces,
+                    a.1 + (b.1 - a.1) * k / pieces,
+                )
+            };
+            for k in 0..pieces as usize {
+                let (from, to) = (at(k as f64), at(k as f64 + 1.0));
+                for row in index.row(from.1.min(to.1), min)..=index.row(from.1.max(to.1), min) {
+                    for column in
+                        index.column(from.0.min(to.0), min)..=index.column(from.0.max(to.0), min)
+                    {
+                        let list = &mut index.cells[row * columns + column];
+                        if list.last() != Some(&edge) {
+                            list.push(edge);
+                        }
+                    }
+                }
+            }
+        }
+        index
+    }
+
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    fn column(&self, x: f64, min: (f64, f64)) -> usize {
+        (((x - min.0) / self.cell).max(0.0) as usize).min(self.columns - 1)
+    }
+
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    fn row(&self, y: f64, min: (f64, f64)) -> usize {
+        (((y - min.1) / self.cell).max(0.0) as usize).min(self.rows.len() - 1)
+    }
 }
 
 impl Region {
@@ -305,12 +390,14 @@ impl Region {
             .sum::<f64>()
             .abs()
             / 2.0;
+        let edges = EdgeIndex::new(&ring, min, max);
         Some(Self {
             layer: layer.to_string(),
             ring,
             min,
             max,
             area,
+            edges,
         })
     }
 
@@ -318,17 +405,21 @@ impl Region {
         if p.0 < self.min.0 || p.0 > self.max.0 || p.1 < self.min.1 || p.1 > self.max.1 {
             return false;
         }
+        // Only an edge that reaches the point's height can lie beside it.
         let mut inside = false;
-        let mut j = self.ring.len() - 1;
-        for i in 0..self.ring.len() {
-            let (xi, yi) = self.ring[i];
-            let (xj, yj) = self.ring[j];
+        for &i in &self.edges.rows[self.edges.row(p.1, self.min)] {
+            let (xi, yi) = self.ring[i as usize];
+            let (xj, yj) = self.ring[self.before(i)];
             if (yi > p.1) != (yj > p.1) && p.0 < (xj - xi) * (p.1 - yi) / (yj - yi) + xi {
                 inside = !inside;
             }
-            j = i;
         }
         inside
+    }
+
+    /// The ring point that edge `i` starts from.
+    fn before(&self, i: u32) -> usize {
+        (if i == 0 { self.ring.len() } else { i as usize }) - 1
     }
 
     /// Whether a track from `a` to `b`, `half` wide each side, has copper in
@@ -394,10 +485,54 @@ impl Region {
     /// Distance from `p` to the nearest edge of the polygon, holes included.
     fn edge_distance(&self, p: (f64, f64)) -> f64 {
         let mut best = f64::MAX;
-        let mut j = self.ring.len() - 1;
-        for i in 0..self.ring.len() {
-            best = best.min(point_segment(p, self.ring[j], self.ring[i]));
-            j = i;
+        let outside = p.0 < self.min.0 || p.0 > self.max.0 || p.1 < self.min.1 || p.1 > self.max.1;
+        if outside {
+            let mut j = self.ring.len() - 1;
+            for i in 0..self.ring.len() {
+                best = best.min(point_segment(p, self.ring[j], self.ring[i]));
+                j = i;
+            }
+            return best;
+        }
+        // Square rings of cells round the point, nearest first. An edge not
+        // yet seen after ring `k` passes through no cell that near, so it is
+        // more than `k` cells away.
+        let index = &self.edges;
+        let (column, row) = (index.column(p.0, self.min), index.row(p.1, self.min));
+        let (columns, rows) = (index.columns, index.rows.len());
+        let near = |column: usize, row: usize, best: &mut f64| {
+            for &i in &index.cells[row * columns + column] {
+                let d = point_segment(p, self.ring[self.before(i)], self.ring[i as usize]);
+                *best = best.min(d);
+            }
+        };
+        for k in 0..columns.max(rows) {
+            let (left, right) = (column.checked_sub(k), column + k);
+            let (top, bottom) = (row.checked_sub(k), row + k);
+            let across = column.saturating_sub(k)..=right.min(columns - 1);
+            for row in [top, Some(bottom).filter(|&b| b < rows && k > 0)]
+                .into_iter()
+                .flatten()
+            {
+                for column in across.clone() {
+                    near(column, row, &mut best);
+                }
+            }
+            let down = (row + 1).saturating_sub(k)..=(bottom.saturating_sub(1)).min(rows - 1);
+            if k > 0 {
+                for column in [left, Some(right).filter(|&r| r < columns)]
+                    .into_iter()
+                    .flatten()
+                {
+                    for row in down.clone() {
+                        near(column, row, &mut best);
+                    }
+                }
+            }
+            #[allow(clippy::cast_precision_loss)]
+            if best <= k as f64 * index.cell {
+                break;
+            }
         }
         best
     }
@@ -3752,6 +3887,63 @@ mod tests {
     }
 
     use super::*;
+
+    /// The index of a polygon's edges must not change one answer: inside or
+    /// not, and how far the nearest edge is, for points in it, on it and far
+    /// outside, on a polygon with long edges, short ones and deep notches.
+    #[test]
+    fn a_region_answers_as_if_it_read_every_edge() {
+        // A ring of teeth of uneven depth, then one long edge across cells.
+        let mut ring: Vec<(f64, f64)> = (0..600)
+            .map(|i| {
+                let turn = f64::from(i) * std::f64::consts::TAU / 600.0;
+                let reach = 20.0 + f64::from(i * 7 % 13) * 1.7 + f64::from(i % 2) * 9.0;
+                (60.0 + reach * turn.cos(), 45.0 + 0.6 * reach * turn.sin())
+            })
+            .collect();
+        ring.extend([(140.0, 45.0), (140.0, 120.0), (-30.0, 119.0), (100.5, 44.0)]);
+        let points: Vec<Point> = ring
+            .iter()
+            .map(|p| Point::new(mm_to_nm(p.0), mm_to_nm(p.1)))
+            .collect();
+        let region = Region::new("F.Cu", &points).expect("a region");
+        let ring = &region.ring;
+        let edges = || ring.iter().zip(ring.iter().cycle().skip(1));
+        let inside = |p: (f64, f64)| {
+            let cuts = edges().filter(|&(&(xj, yj), &(xi, yi))| {
+                (yi > p.1) != (yj > p.1) && p.0 < (xj - xi) * (p.1 - yi) / (yj - yi) + xi
+            });
+            cuts.count() % 2 == 1
+        };
+        let nearest = |p: (f64, f64)| {
+            edges()
+                .map(|(&a, &b)| point_segment(p, a, b))
+                .fold(f64::MAX, f64::min)
+        };
+        let mut seen = [0, 0];
+        for i in -45..160 {
+            for j in -10..135 {
+                let p = (f64::from(i) * 0.97 + 0.013, f64::from(j) * 0.93 + 0.007);
+                let within = p.0 >= region.min.0
+                    && p.0 <= region.max.0
+                    && p.1 >= region.min.1
+                    && p.1 <= region.max.1;
+                assert_eq!(region.contains(p), within && inside(p), "inside at {p:?}");
+                assert_eq!(
+                    region.edge_distance(p).to_bits(),
+                    nearest(p).to_bits(),
+                    "nearest edge at {p:?}"
+                );
+                seen[usize::from(region.contains(p))] += 1;
+            }
+        }
+        assert!(seen[0] > 1_000 && seen[1] > 1_000, "{seen:?}");
+        // A corner of the ring itself, and a point on the box's own rim.
+        for p in [ring[3], (region.max.0, 80.0), (region.min.0, region.max.1)] {
+            assert_eq!(region.contains(p), inside(p), "inside at {p:?}");
+            assert_eq!(region.edge_distance(p).to_bits(), nearest(p).to_bits());
+        }
+    }
 
     /// Two layers of GND pour. On F.Cu a track splits it into the main region
     /// (0..20) and an island (25..35) that holds a GND pad; B.Cu is whole.
