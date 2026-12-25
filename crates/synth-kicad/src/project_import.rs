@@ -437,7 +437,9 @@ fn match_parts<'a>(
         power_nets: BTreeSet::new(),
         no_connects: Vec::new(),
     };
-    let mut copied_footprints: BTreeMap<String, String> = BTreeMap::new();
+    // Footprint id to each distinct set of pads the board has under it, with
+    // the copy written for that set.
+    let mut copied_footprints: BTreeMap<String, Vec<(Vec<String>, String)>> = BTreeMap::new();
     let mut copy_differs: BTreeMap<String, bool> = BTreeMap::new();
     let mut generated: Vec<Generated> = Vec::new();
 
@@ -469,15 +471,21 @@ fn match_parts<'a>(
             )
         } else {
             let pins = footprint_pins(footprint, report);
-            // Every instance of one footprint id shares the first instance's
-            // copy, as KiCad's own library would: instances differ only in
-            // their reference text and how their turn is written.
-            let footprint_id = if let Some(copied) = copied_footprints.get(&footprint.lib_id) {
-                copied.clone()
+            // Instances of one footprint id share a copy while their pads
+            // are the same, as KiCad's own library would have it. A board
+            // edited by hand can carry two different footprints under one
+            // id (a pad made larger on one instance, a hole moved); each gets
+            // a copy of its own, or one instance would take the other's pads.
+            let pads = pad_signature(footprint);
+            let known = copied_footprints
+                .entry(footprint.lib_id.clone())
+                .or_default();
+            let footprint_id = if let Some((_, id)) = known.iter().find(|(set, _)| *set == pads) {
+                id.clone()
             } else {
-                let copied = copy_board_footprint(footprint, generated_dir, report);
-                copied_footprints.insert(footprint.lib_id.clone(), copied.clone());
-                copied
+                let id = copy_board_footprint(footprint, generated_dir, report);
+                known.push((pads, id.clone()));
+                id
             };
             let kind = infer_kind(&refdes, &footprint_id, pins.len());
             let (id, written) = generated_id(
@@ -776,6 +784,60 @@ fn copy_board_footprint(
         });
     }
     lib_id
+}
+
+/// What tells two instances of one footprint id apart: each pad's number,
+/// kind, shape, place, size, hole and layers, in the footprint's own frame.
+/// Numbers are rounded to a tenth of a micrometre and an angle is taken as a
+/// turn from 0 to 360, so the two ways KiCad writes one pad compare equal.
+fn pad_signature(footprint: &Footprint) -> Vec<String> {
+    let Some(module) = footprint_module(footprint, "") else {
+        return Vec::new();
+    };
+    let mut pads = Vec::new();
+    let mut from = 0;
+    while let Some(found) = module[from..].find("(pad ") {
+        let start = from + found;
+        let Some(end) = list_end(&module, start) else {
+            break;
+        };
+        pads.push(pad_key(&module[start..end]));
+        from = end;
+    }
+    pads.sort();
+    pads
+}
+
+/// One pad of [`pad_signature`].
+fn pad_key(pad: &str) -> String {
+    let head: Vec<&str> = pad.split_whitespace().take(4).collect();
+    let numbers = |key: &str| -> Vec<f64> {
+        pad.find(key)
+            .map(|at| &pad[at + key.len()..])
+            .and_then(|rest| rest.split(')').next())
+            .map_or_else(Vec::new, |list| {
+                list.split_whitespace()
+                    .filter_map(|token| token.parse::<f64>().ok())
+                    .collect()
+            })
+    };
+    let rounded =
+        |values: &[f64]| -> Vec<i64> { values.iter().map(|v| (v * 1e4).round() as i64).collect() };
+    let at = numbers("(at ");
+    let turn = at.get(2).copied().unwrap_or(0.0).rem_euclid(360.0);
+    let layers = pad
+        .find("(layers ")
+        .and_then(|at| pad[at..].split(')').next())
+        .unwrap_or_default();
+    format!(
+        "{} at {:?} turn {} size {:?} drill {:?} offset {:?} {layers}",
+        head.join(" "),
+        rounded(&at[..at.len().min(2)]),
+        (turn * 1e4).round() as i64,
+        rounded(&numbers("(size ")),
+        rounded(&numbers("(drill ")),
+        rounded(&numbers("(offset ")),
+    )
 }
 
 /// True when the user registry already holds a copy of this board-local
@@ -2475,7 +2537,43 @@ fn escape(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{PcbBoard, footprint_names, infer_kind, outline_loops};
+    use super::{PcbBoard, footprint_names, infer_kind, outline_loops, pad_signature};
+
+    /// A board with one footprint `Lib:Hole` per entry of `pads`, each with
+    /// the pad text given.
+    fn board_of_holes(pads: &[&str]) -> PcbBoard {
+        let footprints = pads
+            .iter()
+            .enumerate()
+            .map(|(index, pad)| {
+                format!(
+                    "(footprint \"Lib:Hole\" (layer \"F.Cu\") (at {index}0 10)\n  \
+                     (property \"Reference\" \"H{index}\" (at 0 0) (layer \"F.SilkS\"))\n  {pad})"
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        PcbBoard::parse(&format!(
+            "(kicad_pcb (version 20240108) (generator \"pcbnew\")\n\
+             (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal))\n{footprints})"
+        ))
+        .expect("the board parses")
+    }
+
+    #[test]
+    fn instances_of_one_footprint_with_different_pads_are_told_apart() {
+        let board = board_of_holes(&[
+            "(pad \"0\" thru_hole circle (at 0 0) (size 0.8382 0.8382) (drill 0.7) (layers \"*.Cu\" \"*.Mask\"))",
+            // The same pad, with its turn written out and a trailing zero.
+            "(pad \"0\" thru_hole circle (at 0 0 360) (size 0.83820 0.8382) (drill 0.7) (layers \"*.Cu\" \"*.Mask\"))",
+            // A larger pad, moved: another footprint under the same id.
+            "(pad \"0\" thru_hole circle (at 0 -0.0635) (size 0.9 0.9) (drill 0.7) (layers \"*.Cu\" \"*.Mask\"))",
+        ]);
+        let [first, same, other] = [0, 1, 2].map(|i| pad_signature(&board.footprints[i]));
+        assert!(!first.is_empty());
+        assert_eq!(first, same);
+        assert_ne!(first, other);
+    }
 
     /// A board whose footprints carry `references`, in that order.
     fn board_with(references: &[&str]) -> PcbBoard {
