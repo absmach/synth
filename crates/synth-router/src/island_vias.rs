@@ -1054,7 +1054,16 @@ impl Keepout {
             for pad in &footprint.pads {
                 let own_pad = net_of(board, pad.net, pad.net_name.as_ref()).as_deref() == Some(own);
                 if !(skip_own_pads && own_pad) {
-                    pads.push(PadBox::copper(pad));
+                    let mut copper = PadBox::copper(pad);
+                    // A pad may ask more room of other nets than the board's
+                    // rule: a sense electrode with 2 mm around it. The gap
+                    // every test here adds is the rule's, so the pad stands
+                    // in for the rest.
+                    let more = nm_to_mm(pad.clearance_nm) - gap_mm;
+                    if !own_pad && more > 0.0 {
+                        copper.half = (copper.half.0 + more, copper.half.1 + more);
+                    }
+                    pads.push(copper);
                 }
             }
         }
@@ -4511,6 +4520,38 @@ mod tests {
                 "a ground via at ({x}, {y}) sits in the keepout"
             );
         }
+    }
+
+    /// A pad that asks 2 mm of other nets keeps an added via that far off, on
+    /// its own net's via no further than the rule's gap.
+    #[test]
+    fn an_added_via_keeps_the_clearance_a_pad_asks_for_itself() {
+        let text = r#"(kicad_pcb (net 1 "SENSE") (net 2 "GND")
+          (footprint "S" (layer "F.Cu") (at 10 10)
+            (pad "1" smd rect (at 0 0) (size 2 2) (layers "F.Cu") (clearance 2) (net 1 "SENSE")))
+          (footprint "C" (layer "F.Cu") (at 30 10) (clearance 1)
+            (pad "1" smd rect (at 0 0) (size 2 2) (layers "F.Cu") (net 1 "SENSE"))))"#;
+        let board = crate::pcb_read::PcbBoard::parse(text).expect("parses");
+        let pads: Vec<_> = board.pads().collect();
+        assert_eq!(
+            (pads[0].clearance_nm, pads[1].clearance_nm),
+            (2_000_000, 1_000_000)
+        );
+        let gap = 0.2;
+        let ground = Keepout::from_board(&board, "GND", gap);
+        // The pad's edge is at x = 11. A via of radius 0.3 needs its centre
+        // 2.3 mm from it, not the rule's 0.5 mm; the footprint's 1 mm, 1.3 mm.
+        let clear = |keepout: &Keepout, x: f64| {
+            keepout
+                .pads
+                .iter()
+                .all(|pad| pad.distance((x, 10.0)) >= 0.3 + gap - EPS)
+        };
+        assert!(!clear(&ground, 13.2) && clear(&ground, 13.35));
+        assert!(!clear(&ground, 28.0) && clear(&ground, 27.65));
+        // Its own net's via answers to the rule alone.
+        let sense = Keepout::from_board(&board, "SENSE", gap);
+        assert!(clear(&sense, 11.55) && !clear(&sense, 11.4));
     }
 
     /// A return via keeps the copper the board's own rules ask around it: the

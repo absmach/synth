@@ -447,6 +447,11 @@ pub struct Pad {
     /// from its hole, in the pad's own frame, in nanometres. The hole stays at
     /// the pad's `at`; the copper is centred at `at + offset`.
     pub drill_offset_nm: (i64, i64),
+    /// The clearance this pad asks of other nets' copper, in nanometres: its
+    /// own `(clearance …)`, else its footprint's, and zero when neither sets
+    /// one and the net's rule alone decides. KiCad checks the larger of this
+    /// and the rule, so copper laid by the rule alone can stand too near.
+    pub clearance_nm: i64,
     /// The footprint's `solder_mask_margin` plus the pad's own, in
     /// nanometres. The board's `pad_to_mask_clearance` is added by the DFM
     /// rule that needs the opening, because it is a property of the board
@@ -2341,6 +2346,12 @@ fn parse_pad(pad: &Node, footprint: &Node, to_board: impl Fn(Point) -> Point) ->
         corner_ratio,
         drill_nm: pad_drill_nm(pad),
         drill_offset_nm: pad_drill_offset_nm(pad),
+        clearance_nm: mm_to_nm(
+            pad.child_f64("clearance")
+                .filter(|c| *c > 0.0)
+                .or_else(|| footprint.child_f64("clearance").filter(|c| *c > 0.0))
+                .unwrap_or(0.0),
+        ),
         solder_mask_margin_nm: solder_mask_margin_nm(footprint, pad),
         kept_off_zones: kept_off_zones(footprint, pad),
         zone_connect: pad
@@ -2609,6 +2620,7 @@ mod tests {
             corner_ratio: ratio,
             drill_nm: (0, 0),
             drill_offset_nm: (0, 0),
+            clearance_nm: 0,
             solder_mask_margin_nm: 0,
             kept_off_zones: false,
             copper_extensions: Vec::new(),
