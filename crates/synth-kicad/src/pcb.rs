@@ -499,6 +499,35 @@ pub fn build_pcb_with(
                 &format!("mask-window-keepout {} {index}", component.refdes),
             ));
         }
+        // A pad whose own mask opening reaches past the gap a pour leaves
+        // round it has the pour showing inside that opening: the same bridge,
+        // from the pad's side. A pad on a poured net is left alone, since its
+        // own net's copper in its opening bridges nothing.
+        let pads = part
+            .kicad_footprint
+            .as_deref()
+            .and_then(synth_layout::kicad_footprint_loader::pads)
+            .unwrap_or_default();
+        for (index, pad) in pads.iter().enumerate() {
+            let poured = pad_net_lookup
+                .get(&(component.id, pad.number.clone()))
+                .is_some_and(|(net, _)| plane_nets.iter().any(|(plane, _, _)| plane == net));
+            if poured {
+                continue;
+            }
+            for window in pad_mask_windows(pad) {
+                children.push(build_pour_keepout(
+                    &window.placed(origin, placed),
+                    project,
+                    &format!("{}.{} mask opening", component.refdes, pad.number),
+                    &format!(
+                        "pad-mask-keepout {} {index} {}",
+                        component.refdes,
+                        if window.front { "front" } else { "back" }
+                    ),
+                ));
+            }
+        }
     }
 
     // A declared `keepout NAME { radius 5mm … }` becomes a real rule area.
@@ -2377,6 +2406,8 @@ fn build_round_keepout(
 /// counts copper of another net within the minimum mask web (0.1 mm) of it as
 /// a bridge; the rest is slack for the fill's own rounding.
 const MASK_WINDOW_POUR_MARGIN_MM: f64 = 0.2;
+/// The gap a ground pour keeps from the pads of other nets, in millimetres.
+const POUR_PAD_CLEARANCE_MM: f64 = 0.15;
 
 /// A filled shape on a footprint's mask layer: an opening in the solder mask.
 #[derive(Debug, Clone, PartialEq)]
@@ -2429,6 +2460,37 @@ impl MaskWindow {
         let layer = if self.front == bottom { "B.Cu" } else { "F.Cu" };
         PlacedWindow { layer, points }
     }
+}
+
+/// The mask openings of `pad` that a pour would show in: one for each side
+/// the pad opens the mask on, when the opening reaches at least as far from
+/// the copper as the gap a pour keeps ([`POUR_PAD_CLEARANCE_MM`]). The window
+/// is the box round the pad's copper grown by the pad's mask margin.
+fn pad_mask_windows(pad: &synth_layout::kicad_footprint_loader::Pad) -> Vec<MaskWindow> {
+    let margin = pad.solder_mask_margin_mm;
+    if margin < POUR_PAD_CLEARANCE_MM {
+        return Vec::new();
+    }
+    let (sin, cos) = pad.angle_deg.to_radians().sin_cos();
+    let (half_w, half_h) = (pad.size_mm.0 / 2.0, pad.size_mm.1 / 2.0);
+    // The box round the pad turned by its own angle.
+    let reach_x = (half_w * cos).abs() + (half_h * sin).abs() + margin;
+    let reach_y = (half_w * sin).abs() + (half_h * cos).abs() + margin;
+    let (cx, cy) = pad.center_mm;
+    let points = vec![
+        (cx - reach_x, cy - reach_y),
+        (cx + reach_x, cy - reach_y),
+        (cx + reach_x, cy + reach_y),
+        (cx - reach_x, cy + reach_y),
+    ];
+    [(pad.mask_front, true), (pad.mask_back, false)]
+        .into_iter()
+        .filter(|(open, _)| *open)
+        .map(|(_, front)| MaskWindow {
+            front,
+            points: points.clone(),
+        })
+        .collect()
 }
 
 /// The filled rectangles and polygons a footprint body draws on F.Mask or
@@ -3328,7 +3390,7 @@ fn build_zone(
                         ZoneJoins::Solid => "yes",
                         ZoneJoins::HoleSpokes(_) => "thru_hole_only",
                     }),
-                    Sexp::list("clearance", vec![num(0.15)]),
+                    Sexp::list("clearance", vec![num(POUR_PAD_CLEARANCE_MM)]),
                 ],
             ),
             Sexp::list(
@@ -5721,6 +5783,43 @@ mod tests {
 
     /// A footprint's mask window (a U.FL's centre) bares the copper under it,
     /// so pour keeps out of it by the mask margin; tracks still reach its pads.
+    #[test]
+    fn a_pad_with_a_wide_mask_opening_keeps_pour_out_of_it() {
+        use synth_layout::kicad_footprint_loader::Pad;
+        // A module pad that opens the mask 0.2 mm past its copper, front only.
+        let wide = Pad {
+            center_mm: (1.0, 2.0),
+            size_mm: (2.0, 1.0),
+            mask_front: true,
+            solder_mask_margin_mm: 0.2,
+            ..Pad::default()
+        };
+        let windows = pad_mask_windows(&wide);
+        assert_eq!(windows.len(), 1);
+        assert!(windows[0].front);
+        // The copper's box grown by the margin on every side.
+        let want = [(-0.2, 1.3), (2.2, 1.3), (2.2, 2.7), (-0.2, 2.7)];
+        for (got, want) in windows[0].points.iter().zip(want) {
+            assert!(
+                (got.0 - want.0).abs() < 1e-9 && (got.1 - want.1).abs() < 1e-9,
+                "{got:?} for {want:?}"
+            );
+        }
+        // Turned a quarter, the box turns with the pad.
+        let turned = Pad {
+            angle_deg: 90.0,
+            ..wide.clone()
+        };
+        let points = &pad_mask_windows(&turned)[0].points;
+        assert!((points[0].0 - 0.3).abs() < 1e-9 && (points[0].1 - 0.8).abs() < 1e-9);
+        // An opening inside the gap the pour already keeps needs no keepout.
+        let narrow = Pad {
+            solder_mask_margin_mm: 0.05,
+            ..wide
+        };
+        assert!(pad_mask_windows(&narrow).is_empty());
+    }
+
     #[test]
     fn pour_keeps_out_of_a_footprint_mask_window() {
         let body = "(attr smd)\n\t(fp_rect\n\t\t(start -0.99 -0.94)\n\t\t(end 1.1 0.94)\n\t\t(stroke\n\t\t\t(width 0)\n\t\t\t(type solid)\n\t\t)\n\t\t(fill yes)\n\t\t(layer \"F.Mask\")\n\t)\n\t(fp_rect (start -3 -3) (end 3 3) (stroke (width 0.05) (type solid)) (fill no) (layer \"F.CrtYd\"))\n\t(fp_rect (start -2 -2) (end 2 2) (stroke (width 0.1) (type solid)) (fill no) (layer \"F.Mask\"))";
