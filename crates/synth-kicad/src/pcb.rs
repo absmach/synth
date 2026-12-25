@@ -4561,6 +4561,13 @@ fn build_footprint_instance(
         // (e.g. a user-generated `<id>.pretty`), which is not registered in the
         // project's fp-lib-table and produces a spurious DRC error.
         let body = strip_footprint_head(body);
+        let body = replace_embedded_footprint_text(&body, "reference", &component.refdes);
+        let footprint_value = component
+            .value
+            .as_deref()
+            .or_else(|| component.part.as_ref().and_then(|p| p.mpn.as_deref()))
+            .unwrap_or("(no value)");
+        let body = replace_embedded_footprint_text(&body, "value", footprint_value);
         let body = if bottom {
             flip_footprint_body(&body)
         } else {
@@ -5079,6 +5086,24 @@ pub(crate) fn strip_footprint_head(body: &str) -> String {
     // Drop the trailing ')' that closed the original (footprint …) form.
     let interior = interior.strip_suffix(')').unwrap_or(interior).trim();
     interior.to_string()
+}
+
+/// Replace the library placeholder labels in an inlined footprint instance.
+/// The instance's KiCad `property` fields already carry the real refdes and
+/// value; leaving the footprint's own `REF**` / `PROTO` fp_text labels stale
+/// creates duplicate placeholder references in PCB readers and autorouters.
+fn replace_embedded_footprint_text(body: &str, kind: &str, value: &str) -> String {
+    let marker = format!("(fp_text {kind} \"");
+    let Some(start) = body.find(&marker) else {
+        return body.to_string();
+    };
+    let value_start = start + marker.len();
+    let Some(relative_end) = body[value_start..].find('"') else {
+        return body.to_string();
+    };
+    let value_end = value_start + relative_end;
+    let escaped = value.replace('\\', "\\\\").replace('"', "\\\"");
+    format!("{}{}{}", &body[..value_start], escaped, &body[value_end..])
 }
 
 /// Read the next s-expression token from the front of `s`: a quoted string

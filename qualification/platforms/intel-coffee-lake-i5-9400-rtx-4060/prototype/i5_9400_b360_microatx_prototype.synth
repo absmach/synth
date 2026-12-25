@@ -1,0 +1,452 @@
+// Single-board Intel i5-9400 / B360 MicroATX prototype.
+// Coffee Lake board-level CPU contact numbering is authored for this
+// electrical graph and is not Intel's land assignment. Do not build.
+board "i5_9400_b360_microatx_prototype" {
+  layers 8
+  outline 244mm x 244mm reason "desktop MicroATX prototype floorplan"
+  manufacturer "jlc-advanced"
+  // Eight-layer FR-4 HDI stack: outer signals, two references, and four inner signal/power layers.
+  // LGA/PCH escape uses filled-and-capped 0.40/0.10mm blind microvias from F.Cu to In1.Cu.
+  requires via_in_pad
+  stackup {
+    copper 0.035mm
+    insulator 0.10mm er 4.1 material "prepreg"
+    copper 0.0152mm
+    insulator 0.12mm er 4.1 material "prepreg"
+    copper 0.0152mm
+    insulator 0.18mm er 4.1 material "prepreg"
+    copper 0.0152mm
+    insulator 0.58mm er 4.6 material "core"
+    copper 0.0152mm
+    insulator 0.18mm er 4.1 material "prepreg"
+    copper 0.0152mm
+    insulator 0.12mm er 4.1 material "prepreg"
+    copper 0.0152mm
+    insulator 0.10mm er 4.1 material "prepreg"
+    copper 0.035mm
+  }
+  minimum { trace_width 0.10mm clearance 0.10mm via_diameter 0.40mm via_drill 0.10mm }
+  netclass "PROTO_SIG" { trace_width 0.10mm clearance 0.10mm via_diameter 0.40mm via_drill 0.10mm edge_rate medium }
+  netclass "PROTO_PWR" { trace_width 0.60mm clearance 0.10mm via_diameter 0.40mm via_drill 0.10mm edge_rate slow }
+  netclass "PROTO_GND" { trace_width 0.60mm clearance 0.10mm via_diameter 0.40mm via_drill 0.10mm edge_rate slow plane }
+  component U1: processor "intel_i5_9400_lga1151_prototype" value "Intel Core i5-9400 (prototype)" { placement_hint { region: centre priority: hard } }
+  component U2: ic "intel_b360_pch_prototype" value "Intel B360 PCH (prototype)" { placement_hint { region: bottom_right priority: hard } }
+  component J1: connector "ddr4_udimm_288_prototype" value "DDR4 UDIMM A" { placement_hint { region: top_right priority: hard } }
+  component J2: connector "ddr4_udimm_288_prototype" value "DDR4 UDIMM B" { placement_hint { region: right_edge priority: hard } }
+  component J3: connector "pcie_x16_slot_prototype" value "PCIe 3.0 x16 GPU slot" { placement_hint { edge: bottom priority: hard } }
+  component J4: connector "m2_key_m_nvme_prototype" value "M.2 Key-M NVMe" { placement_hint { near: "U2" priority: hard } }
+  component J5: connector "sata_7pin_prototype" value "SATA 0" { placement_hint { edge: right priority: hard } }
+  component J6: connector "sata_7pin_prototype" value "SATA 1" { placement_hint { edge: right priority: hard } }
+  component J7: connector "sata_7pin_prototype" value "SATA 2" { placement_hint { edge: right priority: hard } }
+  component J8: connector "sata_7pin_prototype" value "SATA 3" { placement_hint { edge: right priority: hard } }
+  component J9: connector "atx_24pin_prototype" value "ATX 24-pin" { placement_hint { edge: right priority: hard } }
+  component J10: connector "eps12v_8pin_prototype" value "CPU EPS12V 8-pin" { placement_hint { edge: top priority: hard } }
+  component U3: ic "cpu_vrm_6phase_prototype" value "Six-rail CPU VRM prototype" { placement_hint { near: "U1" priority: hard } }
+  component U4: ic "desktop_clock_generator_prototype" value "Desktop clock generator prototype" { placement_hint { near: "U1" priority: hard } }
+  component U5: memory "w25q128_flash" value "W25Q128JV BIOS SPI flash" { placement_hint { near: "U2" priority: hard } }
+  component J11: connector "header_1x4" value "CPU fan" { placement_hint { edge: top priority: soft } }
+  component J12: connector "header_2x10" value "Front panel and USB header" { placement_hint { edge: bottom priority: soft } }
+  component J13: connector "usb_a_stacked_cui_uj2_adh_th" value "Rear USB 2.0" { placement_hint { edge: left priority: hard } }
+  component H1: mounting_hole "mounting_hole_m2_5" value "ATX mount" { placement_hint { region: top_left priority: hard } }
+  component H2: mounting_hole "mounting_hole_m2_5" value "ATX mount" { placement_hint { region: top_right priority: hard } }
+  component H3: mounting_hole "mounting_hole_m2_5" value "ATX mount" { placement_hint { region: bottom_left priority: hard } }
+  component H4: mounting_hole "mounting_hole_m2_5" value "ATX mount" { placement_hint { region: bottom_right priority: hard } }
+  connect U1.DDRA_DQ0 -> J1.DQ0 class "PROTO_SIG"
+  connect U1.DDRA_DQ1 -> J1.DQ1 class "PROTO_SIG"
+  connect U1.DDRA_DQ2 -> J1.DQ2 class "PROTO_SIG"
+  connect U1.DDRA_DQ3 -> J1.DQ3 class "PROTO_SIG"
+  connect U1.DDRA_DQ4 -> J1.DQ4 class "PROTO_SIG"
+  connect U1.DDRA_DQ5 -> J1.DQ5 class "PROTO_SIG"
+  connect U1.DDRA_DQ6 -> J1.DQ6 class "PROTO_SIG"
+  connect U1.DDRA_DQ7 -> J1.DQ7 class "PROTO_SIG"
+  connect U1.DDRA_DQ8 -> J1.DQ8 class "PROTO_SIG"
+  connect U1.DDRA_DQ9 -> J1.DQ9 class "PROTO_SIG"
+  connect U1.DDRA_DQ10 -> J1.DQ10 class "PROTO_SIG"
+  connect U1.DDRA_DQ11 -> J1.DQ11 class "PROTO_SIG"
+  connect U1.DDRA_DQ12 -> J1.DQ12 class "PROTO_SIG"
+  connect U1.DDRA_DQ13 -> J1.DQ13 class "PROTO_SIG"
+  connect U1.DDRA_DQ14 -> J1.DQ14 class "PROTO_SIG"
+  connect U1.DDRA_DQ15 -> J1.DQ15 class "PROTO_SIG"
+  connect U1.DDRA_DQ16 -> J1.DQ16 class "PROTO_SIG"
+  connect U1.DDRA_DQ17 -> J1.DQ17 class "PROTO_SIG"
+  connect U1.DDRA_DQ18 -> J1.DQ18 class "PROTO_SIG"
+  connect U1.DDRA_DQ19 -> J1.DQ19 class "PROTO_SIG"
+  connect U1.DDRA_DQ20 -> J1.DQ20 class "PROTO_SIG"
+  connect U1.DDRA_DQ21 -> J1.DQ21 class "PROTO_SIG"
+  connect U1.DDRA_DQ22 -> J1.DQ22 class "PROTO_SIG"
+  connect U1.DDRA_DQ23 -> J1.DQ23 class "PROTO_SIG"
+  connect U1.DDRA_DQ24 -> J1.DQ24 class "PROTO_SIG"
+  connect U1.DDRA_DQ25 -> J1.DQ25 class "PROTO_SIG"
+  connect U1.DDRA_DQ26 -> J1.DQ26 class "PROTO_SIG"
+  connect U1.DDRA_DQ27 -> J1.DQ27 class "PROTO_SIG"
+  connect U1.DDRA_DQ28 -> J1.DQ28 class "PROTO_SIG"
+  connect U1.DDRA_DQ29 -> J1.DQ29 class "PROTO_SIG"
+  connect U1.DDRA_DQ30 -> J1.DQ30 class "PROTO_SIG"
+  connect U1.DDRA_DQ31 -> J1.DQ31 class "PROTO_SIG"
+  connect U1.DDRA_DQ32 -> J1.DQ32 class "PROTO_SIG"
+  connect U1.DDRA_DQ33 -> J1.DQ33 class "PROTO_SIG"
+  connect U1.DDRA_DQ34 -> J1.DQ34 class "PROTO_SIG"
+  connect U1.DDRA_DQ35 -> J1.DQ35 class "PROTO_SIG"
+  connect U1.DDRA_DQ36 -> J1.DQ36 class "PROTO_SIG"
+  connect U1.DDRA_DQ37 -> J1.DQ37 class "PROTO_SIG"
+  connect U1.DDRA_DQ38 -> J1.DQ38 class "PROTO_SIG"
+  connect U1.DDRA_DQ39 -> J1.DQ39 class "PROTO_SIG"
+  connect U1.DDRA_DQ40 -> J1.DQ40 class "PROTO_SIG"
+  connect U1.DDRA_DQ41 -> J1.DQ41 class "PROTO_SIG"
+  connect U1.DDRA_DQ42 -> J1.DQ42 class "PROTO_SIG"
+  connect U1.DDRA_DQ43 -> J1.DQ43 class "PROTO_SIG"
+  connect U1.DDRA_DQ44 -> J1.DQ44 class "PROTO_SIG"
+  connect U1.DDRA_DQ45 -> J1.DQ45 class "PROTO_SIG"
+  connect U1.DDRA_DQ46 -> J1.DQ46 class "PROTO_SIG"
+  connect U1.DDRA_DQ47 -> J1.DQ47 class "PROTO_SIG"
+  connect U1.DDRA_DQ48 -> J1.DQ48 class "PROTO_SIG"
+  connect U1.DDRA_DQ49 -> J1.DQ49 class "PROTO_SIG"
+  connect U1.DDRA_DQ50 -> J1.DQ50 class "PROTO_SIG"
+  connect U1.DDRA_DQ51 -> J1.DQ51 class "PROTO_SIG"
+  connect U1.DDRA_DQ52 -> J1.DQ52 class "PROTO_SIG"
+  connect U1.DDRA_DQ53 -> J1.DQ53 class "PROTO_SIG"
+  connect U1.DDRA_DQ54 -> J1.DQ54 class "PROTO_SIG"
+  connect U1.DDRA_DQ55 -> J1.DQ55 class "PROTO_SIG"
+  connect U1.DDRA_DQ56 -> J1.DQ56 class "PROTO_SIG"
+  connect U1.DDRA_DQ57 -> J1.DQ57 class "PROTO_SIG"
+  connect U1.DDRA_DQ58 -> J1.DQ58 class "PROTO_SIG"
+  connect U1.DDRA_DQ59 -> J1.DQ59 class "PROTO_SIG"
+  connect U1.DDRA_DQ60 -> J1.DQ60 class "PROTO_SIG"
+  connect U1.DDRA_DQ61 -> J1.DQ61 class "PROTO_SIG"
+  connect U1.DDRA_DQ62 -> J1.DQ62 class "PROTO_SIG"
+  connect U1.DDRA_DQ63 -> J1.DQ63 class "PROTO_SIG"
+  connect U1.DDRA_DQS0P -> J1.DQS0P class "PROTO_SIG"
+  connect U1.DDRA_DQS0N -> J1.DQS0N class "PROTO_SIG"
+  connect U1.DDRA_DQS1P -> J1.DQS1P class "PROTO_SIG"
+  connect U1.DDRA_DQS1N -> J1.DQS1N class "PROTO_SIG"
+  connect U1.DDRA_DQS2P -> J1.DQS2P class "PROTO_SIG"
+  connect U1.DDRA_DQS2N -> J1.DQS2N class "PROTO_SIG"
+  connect U1.DDRA_DQS3P -> J1.DQS3P class "PROTO_SIG"
+  connect U1.DDRA_DQS3N -> J1.DQS3N class "PROTO_SIG"
+  connect U1.DDRA_DQS4P -> J1.DQS4P class "PROTO_SIG"
+  connect U1.DDRA_DQS4N -> J1.DQS4N class "PROTO_SIG"
+  connect U1.DDRA_DQS5P -> J1.DQS5P class "PROTO_SIG"
+  connect U1.DDRA_DQS5N -> J1.DQS5N class "PROTO_SIG"
+  connect U1.DDRA_DQS6P -> J1.DQS6P class "PROTO_SIG"
+  connect U1.DDRA_DQS6N -> J1.DQS6N class "PROTO_SIG"
+  connect U1.DDRA_DQS7P -> J1.DQS7P class "PROTO_SIG"
+  connect U1.DDRA_DQS7N -> J1.DQS7N class "PROTO_SIG"
+  connect U1.DDRA_A0 -> J1.A0 class "PROTO_SIG"
+  connect U1.DDRA_A1 -> J1.A1 class "PROTO_SIG"
+  connect U1.DDRA_A2 -> J1.A2 class "PROTO_SIG"
+  connect U1.DDRA_A3 -> J1.A3 class "PROTO_SIG"
+  connect U1.DDRA_A4 -> J1.A4 class "PROTO_SIG"
+  connect U1.DDRA_A5 -> J1.A5 class "PROTO_SIG"
+  connect U1.DDRA_A6 -> J1.A6 class "PROTO_SIG"
+  connect U1.DDRA_A7 -> J1.A7 class "PROTO_SIG"
+  connect U1.DDRA_A8 -> J1.A8 class "PROTO_SIG"
+  connect U1.DDRA_A9 -> J1.A9 class "PROTO_SIG"
+  connect U1.DDRA_A10 -> J1.A10 class "PROTO_SIG"
+  connect U1.DDRA_A11 -> J1.A11 class "PROTO_SIG"
+  connect U1.DDRA_A12 -> J1.A12 class "PROTO_SIG"
+  connect U1.DDRA_A13 -> J1.A13 class "PROTO_SIG"
+  connect U1.DDRA_A14 -> J1.A14 class "PROTO_SIG"
+  connect U1.DDRA_A15 -> J1.A15 class "PROTO_SIG"
+  connect U1.DDRA_A16 -> J1.A16 class "PROTO_SIG"
+  connect U1.DDRA_BA0 -> J1.BA0 class "PROTO_SIG"
+  connect U1.DDRA_BA1 -> J1.BA1 class "PROTO_SIG"
+  connect U1.DDRA_BG0 -> J1.BG0 class "PROTO_SIG"
+  connect U1.DDRA_ACTN -> J1.ACTN class "PROTO_SIG"
+  connect U1.DDRA_CKP -> J1.CKP class "PROTO_SIG"
+  connect U1.DDRA_CKN -> J1.CKN class "PROTO_SIG"
+  connect U1.DDRA_CKE -> J1.CKE class "PROTO_SIG"
+  connect U1.DDRA_CSN -> J1.CSN class "PROTO_SIG"
+  connect U1.DDRA_ODT -> J1.ODT class "PROTO_SIG"
+  connect U1.DDRA_RESETN -> J1.RESETN class "PROTO_SIG"
+  connect U1.DDRA_ALERTN -> J1.ALERTN class "PROTO_SIG"
+  connect U1.DDRA_PARITY -> J1.PARITY class "PROTO_SIG"
+  connect U1.DDRB_DQ0 -> J2.DQ0 class "PROTO_SIG"
+  connect U1.DDRB_DQ1 -> J2.DQ1 class "PROTO_SIG"
+  connect U1.DDRB_DQ2 -> J2.DQ2 class "PROTO_SIG"
+  connect U1.DDRB_DQ3 -> J2.DQ3 class "PROTO_SIG"
+  connect U1.DDRB_DQ4 -> J2.DQ4 class "PROTO_SIG"
+  connect U1.DDRB_DQ5 -> J2.DQ5 class "PROTO_SIG"
+  connect U1.DDRB_DQ6 -> J2.DQ6 class "PROTO_SIG"
+  connect U1.DDRB_DQ7 -> J2.DQ7 class "PROTO_SIG"
+  connect U1.DDRB_DQ8 -> J2.DQ8 class "PROTO_SIG"
+  connect U1.DDRB_DQ9 -> J2.DQ9 class "PROTO_SIG"
+  connect U1.DDRB_DQ10 -> J2.DQ10 class "PROTO_SIG"
+  connect U1.DDRB_DQ11 -> J2.DQ11 class "PROTO_SIG"
+  connect U1.DDRB_DQ12 -> J2.DQ12 class "PROTO_SIG"
+  connect U1.DDRB_DQ13 -> J2.DQ13 class "PROTO_SIG"
+  connect U1.DDRB_DQ14 -> J2.DQ14 class "PROTO_SIG"
+  connect U1.DDRB_DQ15 -> J2.DQ15 class "PROTO_SIG"
+  connect U1.DDRB_DQ16 -> J2.DQ16 class "PROTO_SIG"
+  connect U1.DDRB_DQ17 -> J2.DQ17 class "PROTO_SIG"
+  connect U1.DDRB_DQ18 -> J2.DQ18 class "PROTO_SIG"
+  connect U1.DDRB_DQ19 -> J2.DQ19 class "PROTO_SIG"
+  connect U1.DDRB_DQ20 -> J2.DQ20 class "PROTO_SIG"
+  connect U1.DDRB_DQ21 -> J2.DQ21 class "PROTO_SIG"
+  connect U1.DDRB_DQ22 -> J2.DQ22 class "PROTO_SIG"
+  connect U1.DDRB_DQ23 -> J2.DQ23 class "PROTO_SIG"
+  connect U1.DDRB_DQ24 -> J2.DQ24 class "PROTO_SIG"
+  connect U1.DDRB_DQ25 -> J2.DQ25 class "PROTO_SIG"
+  connect U1.DDRB_DQ26 -> J2.DQ26 class "PROTO_SIG"
+  connect U1.DDRB_DQ27 -> J2.DQ27 class "PROTO_SIG"
+  connect U1.DDRB_DQ28 -> J2.DQ28 class "PROTO_SIG"
+  connect U1.DDRB_DQ29 -> J2.DQ29 class "PROTO_SIG"
+  connect U1.DDRB_DQ30 -> J2.DQ30 class "PROTO_SIG"
+  connect U1.DDRB_DQ31 -> J2.DQ31 class "PROTO_SIG"
+  connect U1.DDRB_DQ32 -> J2.DQ32 class "PROTO_SIG"
+  connect U1.DDRB_DQ33 -> J2.DQ33 class "PROTO_SIG"
+  connect U1.DDRB_DQ34 -> J2.DQ34 class "PROTO_SIG"
+  connect U1.DDRB_DQ35 -> J2.DQ35 class "PROTO_SIG"
+  connect U1.DDRB_DQ36 -> J2.DQ36 class "PROTO_SIG"
+  connect U1.DDRB_DQ37 -> J2.DQ37 class "PROTO_SIG"
+  connect U1.DDRB_DQ38 -> J2.DQ38 class "PROTO_SIG"
+  connect U1.DDRB_DQ39 -> J2.DQ39 class "PROTO_SIG"
+  connect U1.DDRB_DQ40 -> J2.DQ40 class "PROTO_SIG"
+  connect U1.DDRB_DQ41 -> J2.DQ41 class "PROTO_SIG"
+  connect U1.DDRB_DQ42 -> J2.DQ42 class "PROTO_SIG"
+  connect U1.DDRB_DQ43 -> J2.DQ43 class "PROTO_SIG"
+  connect U1.DDRB_DQ44 -> J2.DQ44 class "PROTO_SIG"
+  connect U1.DDRB_DQ45 -> J2.DQ45 class "PROTO_SIG"
+  connect U1.DDRB_DQ46 -> J2.DQ46 class "PROTO_SIG"
+  connect U1.DDRB_DQ47 -> J2.DQ47 class "PROTO_SIG"
+  connect U1.DDRB_DQ48 -> J2.DQ48 class "PROTO_SIG"
+  connect U1.DDRB_DQ49 -> J2.DQ49 class "PROTO_SIG"
+  connect U1.DDRB_DQ50 -> J2.DQ50 class "PROTO_SIG"
+  connect U1.DDRB_DQ51 -> J2.DQ51 class "PROTO_SIG"
+  connect U1.DDRB_DQ52 -> J2.DQ52 class "PROTO_SIG"
+  connect U1.DDRB_DQ53 -> J2.DQ53 class "PROTO_SIG"
+  connect U1.DDRB_DQ54 -> J2.DQ54 class "PROTO_SIG"
+  connect U1.DDRB_DQ55 -> J2.DQ55 class "PROTO_SIG"
+  connect U1.DDRB_DQ56 -> J2.DQ56 class "PROTO_SIG"
+  connect U1.DDRB_DQ57 -> J2.DQ57 class "PROTO_SIG"
+  connect U1.DDRB_DQ58 -> J2.DQ58 class "PROTO_SIG"
+  connect U1.DDRB_DQ59 -> J2.DQ59 class "PROTO_SIG"
+  connect U1.DDRB_DQ60 -> J2.DQ60 class "PROTO_SIG"
+  connect U1.DDRB_DQ61 -> J2.DQ61 class "PROTO_SIG"
+  connect U1.DDRB_DQ62 -> J2.DQ62 class "PROTO_SIG"
+  connect U1.DDRB_DQ63 -> J2.DQ63 class "PROTO_SIG"
+  connect U1.DDRB_DQS0P -> J2.DQS0P class "PROTO_SIG"
+  connect U1.DDRB_DQS0N -> J2.DQS0N class "PROTO_SIG"
+  connect U1.DDRB_DQS1P -> J2.DQS1P class "PROTO_SIG"
+  connect U1.DDRB_DQS1N -> J2.DQS1N class "PROTO_SIG"
+  connect U1.DDRB_DQS2P -> J2.DQS2P class "PROTO_SIG"
+  connect U1.DDRB_DQS2N -> J2.DQS2N class "PROTO_SIG"
+  connect U1.DDRB_DQS3P -> J2.DQS3P class "PROTO_SIG"
+  connect U1.DDRB_DQS3N -> J2.DQS3N class "PROTO_SIG"
+  connect U1.DDRB_DQS4P -> J2.DQS4P class "PROTO_SIG"
+  connect U1.DDRB_DQS4N -> J2.DQS4N class "PROTO_SIG"
+  connect U1.DDRB_DQS5P -> J2.DQS5P class "PROTO_SIG"
+  connect U1.DDRB_DQS5N -> J2.DQS5N class "PROTO_SIG"
+  connect U1.DDRB_DQS6P -> J2.DQS6P class "PROTO_SIG"
+  connect U1.DDRB_DQS6N -> J2.DQS6N class "PROTO_SIG"
+  connect U1.DDRB_DQS7P -> J2.DQS7P class "PROTO_SIG"
+  connect U1.DDRB_DQS7N -> J2.DQS7N class "PROTO_SIG"
+  connect U1.DDRB_A0 -> J2.A0 class "PROTO_SIG"
+  connect U1.DDRB_A1 -> J2.A1 class "PROTO_SIG"
+  connect U1.DDRB_A2 -> J2.A2 class "PROTO_SIG"
+  connect U1.DDRB_A3 -> J2.A3 class "PROTO_SIG"
+  connect U1.DDRB_A4 -> J2.A4 class "PROTO_SIG"
+  connect U1.DDRB_A5 -> J2.A5 class "PROTO_SIG"
+  connect U1.DDRB_A6 -> J2.A6 class "PROTO_SIG"
+  connect U1.DDRB_A7 -> J2.A7 class "PROTO_SIG"
+  connect U1.DDRB_A8 -> J2.A8 class "PROTO_SIG"
+  connect U1.DDRB_A9 -> J2.A9 class "PROTO_SIG"
+  connect U1.DDRB_A10 -> J2.A10 class "PROTO_SIG"
+  connect U1.DDRB_A11 -> J2.A11 class "PROTO_SIG"
+  connect U1.DDRB_A12 -> J2.A12 class "PROTO_SIG"
+  connect U1.DDRB_A13 -> J2.A13 class "PROTO_SIG"
+  connect U1.DDRB_A14 -> J2.A14 class "PROTO_SIG"
+  connect U1.DDRB_A15 -> J2.A15 class "PROTO_SIG"
+  connect U1.DDRB_A16 -> J2.A16 class "PROTO_SIG"
+  connect U1.DDRB_BA0 -> J2.BA0 class "PROTO_SIG"
+  connect U1.DDRB_BA1 -> J2.BA1 class "PROTO_SIG"
+  connect U1.DDRB_BG0 -> J2.BG0 class "PROTO_SIG"
+  connect U1.DDRB_ACTN -> J2.ACTN class "PROTO_SIG"
+  connect U1.DDRB_CKP -> J2.CKP class "PROTO_SIG"
+  connect U1.DDRB_CKN -> J2.CKN class "PROTO_SIG"
+  connect U1.DDRB_CKE -> J2.CKE class "PROTO_SIG"
+  connect U1.DDRB_CSN -> J2.CSN class "PROTO_SIG"
+  connect U1.DDRB_ODT -> J2.ODT class "PROTO_SIG"
+  connect U1.DDRB_RESETN -> J2.RESETN class "PROTO_SIG"
+  connect U1.DDRB_ALERTN -> J2.ALERTN class "PROTO_SIG"
+  connect U1.DDRB_PARITY -> J2.PARITY class "PROTO_SIG"
+  connect U1.PEG0_TXP -> J3.RX0P class "PROTO_SIG"
+  connect U1.PEG0_RXP -> J3.TX0P class "PROTO_SIG"
+  connect U1.PEG0_TXN -> J3.RX0N class "PROTO_SIG"
+  connect U1.PEG0_RXN -> J3.TX0N class "PROTO_SIG"
+  connect U1.PEG1_TXP -> J3.RX1P class "PROTO_SIG"
+  connect U1.PEG1_RXP -> J3.TX1P class "PROTO_SIG"
+  connect U1.PEG1_TXN -> J3.RX1N class "PROTO_SIG"
+  connect U1.PEG1_RXN -> J3.TX1N class "PROTO_SIG"
+  connect U1.PEG2_TXP -> J3.RX2P class "PROTO_SIG"
+  connect U1.PEG2_RXP -> J3.TX2P class "PROTO_SIG"
+  connect U1.PEG2_TXN -> J3.RX2N class "PROTO_SIG"
+  connect U1.PEG2_RXN -> J3.TX2N class "PROTO_SIG"
+  connect U1.PEG3_TXP -> J3.RX3P class "PROTO_SIG"
+  connect U1.PEG3_RXP -> J3.TX3P class "PROTO_SIG"
+  connect U1.PEG3_TXN -> J3.RX3N class "PROTO_SIG"
+  connect U1.PEG3_RXN -> J3.TX3N class "PROTO_SIG"
+  connect U1.PEG4_TXP -> J3.RX4P class "PROTO_SIG"
+  connect U1.PEG4_RXP -> J3.TX4P class "PROTO_SIG"
+  connect U1.PEG4_TXN -> J3.RX4N class "PROTO_SIG"
+  connect U1.PEG4_RXN -> J3.TX4N class "PROTO_SIG"
+  connect U1.PEG5_TXP -> J3.RX5P class "PROTO_SIG"
+  connect U1.PEG5_RXP -> J3.TX5P class "PROTO_SIG"
+  connect U1.PEG5_TXN -> J3.RX5N class "PROTO_SIG"
+  connect U1.PEG5_RXN -> J3.TX5N class "PROTO_SIG"
+  connect U1.PEG6_TXP -> J3.RX6P class "PROTO_SIG"
+  connect U1.PEG6_RXP -> J3.TX6P class "PROTO_SIG"
+  connect U1.PEG6_TXN -> J3.RX6N class "PROTO_SIG"
+  connect U1.PEG6_RXN -> J3.TX6N class "PROTO_SIG"
+  connect U1.PEG7_TXP -> J3.RX7P class "PROTO_SIG"
+  connect U1.PEG7_RXP -> J3.TX7P class "PROTO_SIG"
+  connect U1.PEG7_TXN -> J3.RX7N class "PROTO_SIG"
+  connect U1.PEG7_RXN -> J3.TX7N class "PROTO_SIG"
+  connect U1.PEG8_TXP -> J3.RX8P class "PROTO_SIG"
+  connect U1.PEG8_RXP -> J3.TX8P class "PROTO_SIG"
+  connect U1.PEG8_TXN -> J3.RX8N class "PROTO_SIG"
+  connect U1.PEG8_RXN -> J3.TX8N class "PROTO_SIG"
+  connect U1.PEG9_TXP -> J3.RX9P class "PROTO_SIG"
+  connect U1.PEG9_RXP -> J3.TX9P class "PROTO_SIG"
+  connect U1.PEG9_TXN -> J3.RX9N class "PROTO_SIG"
+  connect U1.PEG9_RXN -> J3.TX9N class "PROTO_SIG"
+  connect U1.PEG10_TXP -> J3.RX10P class "PROTO_SIG"
+  connect U1.PEG10_RXP -> J3.TX10P class "PROTO_SIG"
+  connect U1.PEG10_TXN -> J3.RX10N class "PROTO_SIG"
+  connect U1.PEG10_RXN -> J3.TX10N class "PROTO_SIG"
+  connect U1.PEG11_TXP -> J3.RX11P class "PROTO_SIG"
+  connect U1.PEG11_RXP -> J3.TX11P class "PROTO_SIG"
+  connect U1.PEG11_TXN -> J3.RX11N class "PROTO_SIG"
+  connect U1.PEG11_RXN -> J3.TX11N class "PROTO_SIG"
+  connect U1.PEG12_TXP -> J3.RX12P class "PROTO_SIG"
+  connect U1.PEG12_RXP -> J3.TX12P class "PROTO_SIG"
+  connect U1.PEG12_TXN -> J3.RX12N class "PROTO_SIG"
+  connect U1.PEG12_RXN -> J3.TX12N class "PROTO_SIG"
+  connect U1.PEG13_TXP -> J3.RX13P class "PROTO_SIG"
+  connect U1.PEG13_RXP -> J3.TX13P class "PROTO_SIG"
+  connect U1.PEG13_TXN -> J3.RX13N class "PROTO_SIG"
+  connect U1.PEG13_RXN -> J3.TX13N class "PROTO_SIG"
+  connect U1.PEG14_TXP -> J3.RX14P class "PROTO_SIG"
+  connect U1.PEG14_RXP -> J3.TX14P class "PROTO_SIG"
+  connect U1.PEG14_TXN -> J3.RX14N class "PROTO_SIG"
+  connect U1.PEG14_RXN -> J3.TX14N class "PROTO_SIG"
+  connect U1.PEG15_TXP -> J3.RX15P class "PROTO_SIG"
+  connect U1.PEG15_RXP -> J3.TX15P class "PROTO_SIG"
+  connect U1.PEG15_TXN -> J3.RX15N class "PROTO_SIG"
+  connect U1.PEG15_RXN -> J3.TX15N class "PROTO_SIG"
+  connect U1.CPU_CLKP -> U4.CPUCLKP class "PROTO_SIG"
+  connect U1.CPU_CLKN -> U4.CPUCLKN class "PROTO_SIG"
+  connect U2.CLKOUT_CPUPCIBCLK_P -> U4.PCHCLK class "PROTO_SIG"
+  connect U4.PCIECLKP -> J3.REFCLKP class "PROTO_SIG"
+  connect U4.PCIECLKN -> J3.REFCLKN class "PROTO_SIG"
+  connect U1.CPU_RESETN -> J3.PERSTN class "PROTO_SIG"
+  connect U1.CPU_RESETN -> U2.PLTRST_CPUN class "PROTO_SIG"
+  connect U1.DMI0_TXP -> U2.DMI0_RXP class "PROTO_SIG"
+  connect U1.DMI0_RXP -> U2.DMI0_TXP class "PROTO_SIG"
+  connect U2.PCIE1_TXP -> J4.RX0P class "PROTO_SIG"
+  connect U2.PCIE1_RXP -> J4.TX0P class "PROTO_SIG"
+  connect U1.DMI0_TXN -> U2.DMI0_RXN class "PROTO_SIG"
+  connect U1.DMI0_RXN -> U2.DMI0_TXN class "PROTO_SIG"
+  connect U2.PCIE1_TXN -> J4.RX0N class "PROTO_SIG"
+  connect U2.PCIE1_RXN -> J4.TX0N class "PROTO_SIG"
+  connect U2.SATA0A_TXP -> J5.p1 class "PROTO_SIG"
+  connect U2.SATA0A_RXP -> J5.p3 class "PROTO_SIG"
+  connect U2.SATA0A_TXN -> J5.p2 class "PROTO_SIG"
+  connect U2.SATA0A_RXN -> J5.p4 class "PROTO_SIG"
+  connect U2.SATA2_TXP -> J6.p1 class "PROTO_SIG"
+  connect U2.SATA2_RXP -> J6.p3 class "PROTO_SIG"
+  connect U2.SATA2_TXN -> J6.p2 class "PROTO_SIG"
+  connect U2.SATA2_RXN -> J6.p4 class "PROTO_SIG"
+  connect U2.SATA3_TXP -> J7.p1 class "PROTO_SIG"
+  connect U2.SATA3_RXP -> J7.p3 class "PROTO_SIG"
+  connect U2.SATA3_TXN -> J7.p2 class "PROTO_SIG"
+  connect U2.SATA3_RXN -> J7.p4 class "PROTO_SIG"
+  connect U2.SATA4_TXP -> J8.p1 class "PROTO_SIG"
+  connect U2.SATA4_RXP -> J8.p3 class "PROTO_SIG"
+  connect U2.SATA4_TXN -> J8.p2 class "PROTO_SIG"
+  connect U2.SATA4_RXN -> J8.p4 class "PROTO_SIG"
+  connect U2.SPI0_CS0N -> U5.cs class "PROTO_SIG"
+  connect U2.SPI0_CLK -> U5.clk class "PROTO_SIG"
+  connect U2.SPI0_MOSI -> U5.io0 class "PROTO_SIG"
+  connect U2.SPI0_MISO -> U5.io1 class "PROTO_SIG"
+  connect U2.SPI0_IO2 -> U5.io2 class "PROTO_SIG"
+  connect U2.SPI0_IO3 -> U5.io3 class "PROTO_SIG"
+  connect U1.SVID_CLK -> U3.SVIDCLK class "PROTO_SIG"
+  connect U1.SVID_DATA -> U3.SVIDDATA class "PROTO_SIG"
+  connect U3.PGOOD -> U1.CPU_PWRGD class "PROTO_SIG"
+  connect U3.ENABLE -> J9.p16 class "PROTO_SIG"
+  connect U1.CPU_FAN_PWM -> J11.p1 class "PROTO_SIG"
+  connect U1.CPU_FAN_TACH -> J11.p2 class "PROTO_SIG"
+  connect U2.USB2P_1 -> J13.d1_plus class "PROTO_SIG"
+  connect U2.USB2N_1 -> J13.d1_minus class "PROTO_SIG"
+  no_connect U2.CLKOUT_CPUPCIBCLK_N
+  no_connect U2.DMI1_RXN
+  no_connect U2.DMI1_RXP
+  no_connect U2.PCIE2_RXN
+  no_connect U2.PCIE2_RXP
+  no_connect U2.PCIE2_TXN
+  no_connect U2.PCIE3_RXN
+  no_connect U2.PCIE3_RXP
+  no_connect U2.PCIE3_TXN
+  no_connect U2.PCIE3_TXP
+  no_connect U2.PCIE4_RXN
+  no_connect U2.PCIE4_RXP
+  no_connect U2.PCIE4_TXN
+  no_connect U2.PCIE4_TXP
+  no_connect U2.SATA1A_RXN
+  no_connect U2.SATA1B_TXN
+  no_connect U2.SATA1B_TXP
+  no_connect U2.SATA5_RXN
+  no_connect U2.SATA5_RXP
+  no_connect U2.SATA5_TXN
+  no_connect U2.SATA5_TXP
+  no_connect U2.USB2P_2
+  no_connect U2.USB2P_3
+  no_connect U2.USB2P_4
+  net "GND" class "PROTO_GND" { U1.CPU_GND U3.GND U4.GND U5.gnd J1.GND J2.GND J3.GND J4.GND J9.p3 J9.p5 J9.p7 J10.p2 J10.p4 J10.p6 J10.p8 U2.VSS J13.gnd1 J13.gnd2 J13.shield }
+  net "+12V" class "PROTO_PWR" { J9.p10 J9.p11 J9.p12 J10.p1 J10.p3 J10.p5 J10.p7 U3.VIN12 }
+  net "+3V3" class "PROTO_PWR" { J9.p1 J9.p2 U2.VCCIO U2.VCCRTC U5.vcc J4.P3V3 }
+  net "VCORE" class "PROTO_PWR" { U3.VCORE U1.CPU_VCORE }
+  net "VCCGT" class "PROTO_PWR" { U3.VCCGT U1.CPU_VCCGT }
+  net "VCCSA" class "PROTO_PWR" { U3.VCCSA U1.CPU_VCCSA U2.VCC }
+  net "VCCIO" class "PROTO_PWR" { U3.VCCIO U1.CPU_VCCIO }
+  net "VDDQ" class "PROTO_PWR" { U3.VDDQ U1.CPU_VDDQ }
+  net "CPU_RESETN" class "PROTO_SIG" { J12.p1 U1.CPU_RESETN U2.PLTRST_CPUN }
+  net "USB_PWR" class "PROTO_PWR" { J9.p4 J13.vbus1 J13.vbus2 }
+  net "DIMM_1V2" class "PROTO_PWR" { J1.VDD J2.VDD }
+  diff_pair U1_PEG0_TXP U1_PEG0_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG0_RXP U1_PEG0_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG1_TXP U1_PEG1_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG1_RXP U1_PEG1_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG2_TXP U1_PEG2_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG2_RXP U1_PEG2_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG3_TXP U1_PEG3_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG3_RXP U1_PEG3_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG4_TXP U1_PEG4_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG4_RXP U1_PEG4_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG5_TXP U1_PEG5_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG5_RXP U1_PEG5_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG6_TXP U1_PEG6_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG6_RXP U1_PEG6_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG7_TXP U1_PEG7_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG7_RXP U1_PEG7_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG8_TXP U1_PEG8_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG8_RXP U1_PEG8_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG9_TXP U1_PEG9_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG9_RXP U1_PEG9_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG10_TXP U1_PEG10_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG10_RXP U1_PEG10_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG11_TXP U1_PEG11_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG11_RXP U1_PEG11_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG12_TXP U1_PEG12_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG12_RXP U1_PEG12_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG13_TXP U1_PEG13_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG13_RXP U1_PEG13_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG14_TXP U1_PEG14_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG14_RXP U1_PEG14_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG15_TXP U1_PEG15_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_PEG15_RXP U1_PEG15_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_DMI0_TXP U1_DMI0_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U1_DMI0_RXP U1_DMI0_RXN { impedance 85ohm max_skew 2mm }
+  diff_pair U2_PCIE1_TXP U2_PCIE1_TXN { impedance 85ohm max_skew 2mm }
+  diff_pair U2_PCIE1_RXP U2_PCIE1_RXN { impedance 85ohm max_skew 2mm }
+}

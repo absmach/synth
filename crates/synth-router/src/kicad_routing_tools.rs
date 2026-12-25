@@ -537,11 +537,43 @@ pub fn route(request: &RouteRequest) -> Result<Candidate, RouterFailure> {
     };
     let argv = build_command(request, &python, &helper, &repo, &fab_overrides);
     let start = std::time::Instant::now();
-    let invocation = crate::process::run_in_process_group(
+    let mut report_progress = |line: &str| {
+        let line = line.trim();
+        if line.is_empty() {
+            return;
+        }
+        // Preserve useful per-net and per-batch status without flooding an
+        // interactive terminal with the router's A* diagnostics. The full
+        // transcript is still retained in the session log and JSON report.
+        let progress = line.starts_with("Routing net ")
+            || line.starts_with("escaping ")
+            || line.starts_with("Found ")
+            || line.starts_with("  Pads:")
+            || line.starts_with("  Grid:")
+            || line.starts_with("  Escaped:")
+            || line.starts_with("  Unescaped:")
+            || line.starts_with("  Via-in-pad:")
+            || line.starts_with("Single-ended:")
+            || line.starts_with("Differential:")
+            || line.starts_with("Rescue pass:")
+            || line.starts_with("Checkpoint batch ")
+            || line.starts_with("checkpoint batch ")
+            || line.starts_with("Saving checkpoint")
+            || line.starts_with("saved checkpoint")
+            || line.starts_with("KRT batch ")
+            || line.starts_with("Batch ")
+            || line.starts_with("ERROR:")
+            || line.starts_with("WARNING:");
+        if progress {
+            eprintln!("KRT progress: {line}");
+        }
+    };
+    let invocation = crate::process::run_heard(
         &python,
         &argv,
         request.limits.wall_clock,
         request.limits.max_output_bytes,
+        &mut report_progress,
     )
     .map_err(|error| {
         RouterFailure::for_stage(

@@ -1,0 +1,163 @@
+id = "atx_24pin_prototype"
+kind = "connector"
+version = 1
+lifecycle = "active"
+description = "24-contact ATX desktop PSU connector prototype"
+kicad_footprint = "DesktopProto:ATX_24_Prototype"
+mpn = "PROTOTYPE"
+
+[footprint_dimensions]
+width_mm = 50
+height_mm = 12
+courtyard_margin_mm = 0.5
+
+[provenance]
+source = "authored"
+generator = "generate_desktop_board.py"
+license = "NOASSERTION"
+reviewed_by = ""
+datasheet_revision = "prototype; not manufacturing-qualified"
+
+[[pins]]
+name = "p1"
+number = "1"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "p2"
+number = "2"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "p3"
+number = "3"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "p4"
+number = "4"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "p5"
+number = "5"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "p6"
+number = "6"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "p7"
+number = "7"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "p8"
+number = "8"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "p9"
+number = "9"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "p10"
+number = "10"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "p11"
+number = "11"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "p12"
+number = "12"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "p13"
+number = "13"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "p14"
+number = "14"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "p15"
+number = "15"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "p16"
+number = "16"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "p17"
+number = "17"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "p18"
+number = "18"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "p19"
+number = "19"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "p20"
+number = "20"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "p21"
+number = "21"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "p22"
+number = "22"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "p23"
+number = "23"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "p24"
+number = "24"
+electrical_type = "passive"
+required = false

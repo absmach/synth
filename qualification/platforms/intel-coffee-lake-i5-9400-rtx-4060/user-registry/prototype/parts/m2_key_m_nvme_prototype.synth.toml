@@ -1,0 +1,521 @@
+id = "m2_key_m_nvme_prototype"
+kind = "connector"
+version = 1
+lifecycle = "active"
+description = "75-contact M.2 Key-M NVMe socket prototype; 4-lane PCIe and sideband map is represented."
+kicad_footprint = "DesktopProto:M2_KeyM_75_Prototype"
+mpn = "PROTOTYPE"
+
+[footprint_dimensions]
+width_mm = 30
+height_mm = 5
+courtyard_margin_mm = 0.5
+
+[provenance]
+source = "authored"
+generator = "generate_desktop_board.py"
+license = "NOASSERTION"
+reviewed_by = ""
+datasheet_revision = "prototype; not manufacturing-qualified"
+
+[[pins]]
+name = "RX0P"
+number = "1"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "RX0N"
+number = "2"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "RX1P"
+number = "3"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "RX1N"
+number = "4"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "RX2P"
+number = "5"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "RX2N"
+number = "6"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "RX3P"
+number = "7"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "RX3N"
+number = "8"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "TX0P"
+number = "9"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "TX0N"
+number = "10"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "TX1P"
+number = "11"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "TX1N"
+number = "12"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "TX2P"
+number = "13"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "TX2N"
+number = "14"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "TX3P"
+number = "15"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "TX3N"
+number = "16"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "REFCLKP"
+number = "17"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "REFCLKN"
+number = "18"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "PERSTN"
+number = "19"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "CLKREQN"
+number = "20"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "PEWAKE"
+number = "21"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "P3V3"
+number = "22"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "GND"
+number = "23"
+electrical_type = "passive"
+required = false
+
+[[pins]]
+name = "footprint_24"
+number = "24"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_25"
+number = "25"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_26"
+number = "26"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_27"
+number = "27"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_28"
+number = "28"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_29"
+number = "29"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_30"
+number = "30"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_31"
+number = "31"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_32"
+number = "32"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_33"
+number = "33"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_34"
+number = "34"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_35"
+number = "35"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_36"
+number = "36"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_37"
+number = "37"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_38"
+number = "38"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_39"
+number = "39"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_40"
+number = "40"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_41"
+number = "41"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_42"
+number = "42"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_43"
+number = "43"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_44"
+number = "44"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_45"
+number = "45"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_46"
+number = "46"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_47"
+number = "47"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_48"
+number = "48"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_49"
+number = "49"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_50"
+number = "50"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_51"
+number = "51"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_52"
+number = "52"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_53"
+number = "53"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_54"
+number = "54"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_55"
+number = "55"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_56"
+number = "56"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_57"
+number = "57"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_58"
+number = "58"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_59"
+number = "59"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_60"
+number = "60"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_61"
+number = "61"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_62"
+number = "62"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_63"
+number = "63"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_64"
+number = "64"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_65"
+number = "65"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_66"
+number = "66"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_67"
+number = "67"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_68"
+number = "68"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_69"
+number = "69"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_70"
+number = "70"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_71"
+number = "71"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_72"
+number = "72"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_73"
+number = "73"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_74"
+number = "74"
+electrical_type = "passive"
+required = false
+footprint_only = true
+
+[[pins]]
+name = "footprint_75"
+number = "75"
+electrical_type = "passive"
+required = false
+footprint_only = true

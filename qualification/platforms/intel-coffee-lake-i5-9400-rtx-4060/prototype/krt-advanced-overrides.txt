@@ -1,0 +1,7 @@
+# JLCPCB 6-layer advanced process floor for LGA via-in-pad escape.
+via_diameter = 0.4600
+via_drill = 0.2000
+track_width = 0.1000
+clearance = 0.1000
+annular = 0.1300
+board_edge = 0.3000
