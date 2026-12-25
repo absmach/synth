@@ -87,8 +87,8 @@ fn a_declared_0_6_over_0_2_via_is_exported_with_the_ring_jlcpcb_lists() {
         "a 0.20 mm annular ring, the figure JLCPCB's capabilities page lists"
     );
     assert!(
-        pcb.contains("(via_min_drill 0.2)"),
-        "the process allows the 0.2 mm drill, so the PCB's minimum follows it"
+        !pcb.contains("(via_min_drill") && !pcb.contains("(via_min_size"),
+        "the minimums are the project's: repeated in the PCB they make KiCad ignore the project"
     );
 }
 

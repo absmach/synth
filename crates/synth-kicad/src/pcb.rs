@@ -3602,24 +3602,22 @@ fn layer(id: i32, name: &str, kind: &str, alias: Option<&str>) -> Sexp {
     Sexp::list(id.to_string(), children)
 }
 
-/// Minimum `(setup ...)` block KiCad 10 will accept. Default trace
-/// widths and clearances; the via minima come from the manufacturer profile.
+/// Minimum `(setup ...)` block KiCad 10 will accept: the mask settings only.
 ///
-/// `via_min_size` was a fixed 0.60 mm while the project file, the router and
-/// Synth's own check all worked to the profile's 0.56 mm (a 0.30 mm drill and a
-/// 0.13 mm ring each side). `kicad-cli` applies the board file's figure, so
-/// every via the router placed at the legal 0.56 mm was reported as an error
-/// and the board was refused.
+/// The design minimums are in the project file and nowhere else. This block
+/// used to repeat four of them in the words old boards used (`trace_min`,
+/// `clearance_min`, `via_min_size`, `via_min_drill`, with `last_trace_width`
+/// and `trace_clearance`). KiCad takes any of those words to mean the board
+/// was made before project files held the rules, and then does not read the
+/// project's rules at all: every minimum the board does not spell out falls
+/// back to KiCad's own default. So a board made for a 0.20 mm hole clearance
+/// was checked at KiCad's 0.25 mm, and a track the router had laid within the
+/// rules was an error. KiCad drops the old words when it saves, so the same
+/// board passed once a router had been through it: two verdicts for one board.
 fn build_setup(profile: &synth_drc::ManufacturerProfile) -> Sexp {
-    let via_min_size = synth_geometry::nm_to_mm(profile.min_via_diameter_nm());
-    let via_min_drill = synth_geometry::nm_to_mm(profile.min_drill_diameter_nm);
-    let trace_min = synth_geometry::nm_to_mm(profile.min_trace_width_nm);
-    let clearance_min = synth_geometry::nm_to_mm(profile.min_copper_clearance_nm);
     Sexp::list(
         "setup",
         vec![
-            Sexp::list("last_trace_width", vec![num(trace_min)]),
-            Sexp::list("trace_clearance", vec![num(clearance_min)]),
             // JLCPCB's standard process prints a 0.10 mm minimum mask
             // opening and asks for 0.05 mm expansion, so a zero here made
             // every exported board warn in its DFM pass. Other tiers keep
@@ -3642,13 +3640,6 @@ fn build_setup(profile: &synth_drc::ManufacturerProfile) -> Sexp {
                 "allow_soldermask_bridges_in_footprints",
                 vec![Sexp::atom("yes")],
             ),
-            // Keep these minima aligned with the profile the project file and
-            // the router resolve, so an HDI board is not judged against the
-            // standard 0.127 mm floor it did not buy.
-            Sexp::list("trace_min", vec![num(trace_min)]),
-            Sexp::list("clearance_min", vec![num(clearance_min)]),
-            Sexp::list("via_min_size", vec![num(via_min_size)]),
-            Sexp::list("via_min_drill", vec![num(via_min_drill)]),
         ],
     )
 }
@@ -7003,16 +6994,27 @@ mod tests {
         assert_eq!(fixed_6(-500_000), "-0.5");
     }
 
-    /// The board file's own minimum via has to be the profile's, because
-    /// `kicad-cli` applies it, and the router places vias down to that figure.
+    /// Any of the old words for a design minimum makes KiCad set the project's
+    /// rules aside and check against its own defaults.
     #[test]
-    fn the_via_minimum_is_the_profiles_not_a_fixed_figure() {
-        let jlc = build_setup(&synth_drc::ManufacturerProfile::jlc_standard()).to_string_pretty();
-        assert!(jlc.contains("(via_min_size 0.46)"), "{jlc}");
-        assert!(jlc.contains("(via_min_drill 0.2)"), "{jlc}");
-        let pcbway =
-            build_setup(&synth_drc::ManufacturerProfile::pcbway_standard()).to_string_pretty();
-        assert!(pcbway.contains("(via_min_size 0.6)"), "{pcbway}");
+    fn the_setup_leaves_the_design_minimums_to_the_project() {
+        for profile in [
+            synth_drc::ManufacturerProfile::jlc_standard(),
+            synth_drc::ManufacturerProfile::pcbway_standard(),
+            synth_drc::ManufacturerProfile::jlc_hdi(),
+        ] {
+            let setup = build_setup(&profile).to_string_pretty();
+            for word in [
+                "last_trace_width",
+                "trace_clearance",
+                "trace_min",
+                "clearance_min",
+                "via_min_size",
+                "via_min_drill",
+            ] {
+                assert!(!setup.contains(word), "{word} in {setup}");
+            }
+        }
     }
 
     /// A zero mask expansion/minimum makes every exported board warn in its
@@ -7022,18 +7024,6 @@ mod tests {
         let setup = build_setup(&synth_drc::ManufacturerProfile::jlc_standard()).to_string_pretty();
         assert!(setup.contains("(pad_to_mask_clearance 0.05)"), "{setup}");
         assert!(setup.contains("(solder_mask_min_width 0.1)"), "{setup}");
-    }
-
-    /// An HDI board must be judged against the microvia floor it bought, not
-    /// the 0.127 mm standard floor. The setup values are what `kicad-cli`
-    /// applies, so they have to move with the profile.
-    #[test]
-    fn the_hdi_setup_uses_the_microvia_floor() {
-        let hdi = build_setup(&synth_drc::ManufacturerProfile::jlc_hdi()).to_string_pretty();
-        assert!(hdi.contains("(trace_min 0.1)"), "{hdi}");
-        assert!(hdi.contains("(clearance_min 0.1)"), "{hdi}");
-        assert!(hdi.contains("(via_min_size 0.25)"), "{hdi}");
-        assert!(hdi.contains("(via_min_drill 0.1)"), "{hdi}");
     }
 
     #[test]
