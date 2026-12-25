@@ -1,0 +1,293 @@
+{
+  "cleanup_disconnected": [],
+  "design_rules": {
+    "board_floors": {
+      "annular": 0.13,
+      "board_edge": 0.3,
+      "clearance": 0.127,
+      "track_width": 0.127,
+      "via_diameter": 0.46,
+      "via_drill": 0.2
+    },
+    "count": 0,
+    "escalation_policy": "off",
+    "fab_tier": "advanced",
+    "fab_tier_contexts": [],
+    "fab_tier_escalations": 0,
+    "fab_tier_target": "advanced",
+    "min_delivered": {},
+    "narrowed": [],
+    "nets": [],
+    "unsupported_rules": []
+  },
+  "env_knobs": {},
+  "failed": 1,
+  "failed_multipoint": [
+    {
+      "failed_pads": [
+        {
+          "component_ref": "U2",
+          "pad_number": "59",
+          "x": 87.65,
+          "y": 96.0625
+        }
+      ],
+      "net_name": "/A17"
+    }
+  ],
+  "failed_single": [],
+  "layer_swaps": 0,
+  "min_clearance_used": 0.127,
+  "multipoint_edges_failed": 43,
+  "multipoint_edges_routed": 89,
+  "multipoint_nets": 11,
+  "multipoint_pads_connected": 126,
+  "multipoint_pads_total": 127,
+  "open_single": [],
+  "oracle_check": "disabled",
+  "pad_pairs_connected": 116,
+  "pad_pairs_open": [
+    {
+      "net": "/A17",
+      "open_subtype": "partial",
+      "outcome": "open",
+      "pairs_connected": 13,
+      "pairs_total": 14
+    }
+  ],
+  "pad_pairs_total": 117,
+  "plane_fragility": {
+    "islands": 4,
+    "machine_dependent": false,
+    "refill_status": "ok",
+    "source": "kicad_refill",
+    "why": "the KiCad refill succeeded (memo hit)"
+  },
+  "pour_guard": {
+    "pours": [
+      {
+        "blocked_islands": 0,
+        "blocked_mm2": 0,
+        "crossable_islands": 1,
+        "layer": "B.Cu",
+        "minor_islands": 0,
+        "net": "GND"
+      },
+      {
+        "blocked_islands": 0,
+        "blocked_mm2": 0,
+        "crossable_islands": 1,
+        "layer": "F.Cu",
+        "minor_islands": 0,
+        "net": "GND"
+      },
+      {
+        "blocked_islands": 0,
+        "blocked_mm2": 0,
+        "crossable_islands": 1,
+        "layer": "In1.Cu",
+        "minor_islands": 0,
+        "net": "GND"
+      },
+      {
+        "blocked_islands": 0,
+        "blocked_mm2": 0,
+        "crossable_islands": 1,
+        "layer": "In2.Cu",
+        "minor_islands": 0,
+        "net": "GND"
+      }
+    ],
+    "source": "kicad_refill",
+    "why": ""
+  },
+  "rerouted_pairs": [],
+  "rescue": {
+    "attempted": 12,
+    "improved": [
+      "/A17"
+    ],
+    "pads_reconnected": 26,
+    "recovered": [
+      "/A10",
+      "/A11",
+      "/A12",
+      "/A13",
+      "/A14",
+      "/A15",
+      "/A16",
+      "/A2",
+      "/A22",
+      "/A23",
+      "/A31"
+    ],
+    "time": 18.08,
+    "unchanged": [],
+    "widths": {
+      "/A10": {
+        "delivered_mm": 0.127,
+        "requested_mm": 0.127,
+        "rescue_by_width": {
+          "0.127": 183
+        },
+        "rescue_max_mm": 0.127,
+        "rescue_min_mm": 0.127,
+        "rescue_segments_emitted": 183,
+        "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."
+      },
+      "/A11": {
+        "delivered_mm": 0.127,
+        "requested_mm": 0.127,
+        "rescue_by_width": {
+          "0.127": 63
+        },
+        "rescue_max_mm": 0.127,
+        "rescue_min_mm": 0.127,
+        "rescue_segments_emitted": 63,
+        "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."
+      },
+      "/A12": {
+        "delivered_mm": 0.127,
+        "requested_mm": 0.127,
+        "rescue_by_width": {
+          "0.127": 58
+        },
+        "rescue_max_mm": 0.127,
+        "rescue_min_mm": 0.127,
+        "rescue_segments_emitted": 58,
+        "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."
+      },
+      "/A13": {
+        "delivered_mm": 0.127,
+        "requested_mm": 0.127,
+        "rescue_by_width": {
+          "0.127": 549
+        },
+        "rescue_max_mm": 0.127,
+        "rescue_min_mm": 0.127,
+        "rescue_segments_emitted": 549,
+        "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."
+      },
+      "/A14": {
+        "delivered_mm": 0.127,
+        "requested_mm": 0.127,
+        "rescue_by_width": {
+          "0.127": 108
+        },
+        "rescue_max_mm": 0.127,
+        "rescue_min_mm": 0.127,
+        "rescue_segments_emitted": 108,
+        "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."
+      },
+      "/A15": {
+        "delivered_mm": 0.127,
+        "requested_mm": 0.127,
+        "rescue_by_width": {
+          "0.127": 175
+        },
+        "rescue_max_mm": 0.127,
+        "rescue_min_mm": 0.127,
+        "rescue_segments_emitted": 175,
+        "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."
+      },
+      "/A16": {
+        "delivered_mm": 0.127,
+        "requested_mm": 0.127,
+        "rescue_by_width": {
+          "0.127": 106
+        },
+        "rescue_max_mm": 0.127,
+        "rescue_min_mm": 0.127,
+        "rescue_segments_emitted": 106,
+        "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."
+      },
+      "/A17": {
+        "delivered_mm": 0.127,
+        "requested_mm": 0.127,
+        "rescue_by_width": {
+          "0.127": 103
+        },
+        "rescue_max_mm": 0.127,
+        "rescue_min_mm": 0.127,
+        "rescue_segments_emitted": 103,
+        "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."
+      },
+      "/A2": {
+        "delivered_mm": 0.127,
+        "requested_mm": 0.127,
+        "rescue_by_width": {
+          "0.127": 92
+        },
+        "rescue_max_mm": 0.127,
+        "rescue_min_mm": 0.127,
+        "rescue_segments_emitted": 92,
+        "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."
+      },
+      "/A22": {
+        "delivered_mm": 0.127,
+        "requested_mm": 0.127,
+        "rescue_by_width": {
+          "0.127": 142
+        },
+        "rescue_max_mm": 0.127,
+        "rescue_min_mm": 0.127,
+        "rescue_segments_emitted": 142,
+        "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."
+      },
+      "/A23": {
+        "delivered_mm": 0.127,
+        "requested_mm": 0.127,
+        "rescue_by_width": {
+          "0.127": 128
+        },
+        "rescue_max_mm": 0.127,
+        "rescue_min_mm": 0.127,
+        "rescue_segments_emitted": 128,
+        "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."
+      },
+      "/A31": {
+        "delivered_mm": 0.127,
+        "requested_mm": 0.127,
+        "rescue_by_width": {
+          "0.127": 152
+        },
+        "rescue_max_mm": 0.127,
+        "rescue_min_mm": 0.127,
+        "rescue_segments_emitted": 152,
+        "scope": "THIS RESCUE ONLY -- not the net. Counts are as EMITTED, before cycle-prune drops redundant loop segments, so the board can carry fewer. For the net's whole width profile, measure the board."
+      }
+    }
+  },
+  "ripup_success_pairs": [],
+  "routed_single": [
+    "/A2",
+    "/A22",
+    "/A12",
+    "/A11",
+    "/A10",
+    "/A13",
+    "/A23",
+    "/A15",
+    "/A14",
+    "/A16",
+    "/A31"
+  ],
+  "rule_area_keepouts": [],
+  "scope": "run",
+  "single_ended_target_swaps": [],
+  "stacked_copper": [
+    {
+      "category": "stacked-copper",
+      "detail": "2 duplicate segments stacked on (74.700, 55.300)-(74.800, 55.400)",
+      "layer": "F.Cu",
+      "net": "/A9",
+      "size": 0.14142135623730648,
+      "x": 74.7,
+      "y": 55.3
+    }
+  ],
+  "successful": 11,
+  "total_iterations": 11478911,
+  "total_time": 8.46,
+  "total_vias": 299
+}
