@@ -8,7 +8,7 @@ use synth_registry::qualify::{
     FootprintFacts, ModelFacts, NameLookup, PadFacts, PadSide, SymbolFacts,
 };
 
-use crate::kicad_footprint_loader::{self, MODEL_DIR, PadCopperLayers};
+use crate::kicad_footprint_loader::{self, MODEL_VAR, PadCopperLayers};
 
 #[derive(Debug, Default, Clone, Copy)]
 pub struct InstalledKicad;
@@ -136,6 +136,22 @@ fn file_name(path: &str) -> String {
         .map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned())
 }
 
+/// The model a footprint that names none has by its name alone: the
+/// library's `<lib>.3dshapes/<name>.step`.
+#[must_use]
+pub fn default_model(lib_id: &str) -> Option<String> {
+    let (lib, name) = lib_id.split_once(':')?;
+    Some(format!("{MODEL_VAR}/{lib}.3dshapes/{name}.step"))
+}
+
+/// Whether a model path names a file that is there. A committed
+/// qualification STEP file with the same name also counts.
+#[must_use]
+pub fn model_exists(path: &str) -> bool {
+    kicad_footprint_loader::model_file(path).exists()
+        || committed_step_models().contains(&file_name(path))
+}
+
 fn side(layers: PadCopperLayers) -> PadSide {
     match layers {
         PadCopperLayers::Front => PadSide::Front,
@@ -152,12 +168,12 @@ impl FootprintFacts for InstalledKicad {
         let Some(body) = kicad_footprint_loader::inline_body(lib_id) else {
             return Some(ModelFacts::NoFootprint);
         };
-        let (lib, name) = lib_id.split_once(':')?;
-        let default_path = format!("{MODEL_DIR}/{lib}.3dshapes/{name}.step");
-        // A committed qualification STEP file with the same name also counts.
-        Some(model_facts(&declared_models(&body), &default_path, |p| {
-            Path::new(p).exists() || committed_step_models().contains(&file_name(p))
-        }))
+        let default_path = default_model(lib_id)?;
+        Some(model_facts(
+            &declared_models(&body),
+            &default_path,
+            model_exists,
+        ))
     }
 
     fn footprint_lookup(&self, lib_id: &str) -> Option<NameLookup> {
