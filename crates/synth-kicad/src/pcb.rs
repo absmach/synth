@@ -377,7 +377,10 @@ pub fn build_pcb_with(
                 board_edge,
                 layer,
                 *pcb_net,
-                net_name,
+                // The name the pads carry, which for a board's only ground
+                // is `GND` whatever the source calls it. A pour under any
+                // other name is on a net of its own and joins no pad.
+                written_net_name(&net_table, *pcb_net).unwrap_or(net_name),
                 project,
                 &zone_key,
                 ground_zone_priority(plane_index, plane_nets.len()),
@@ -3394,6 +3397,14 @@ fn build_segment(
 ///
 /// `(component, pad_number_string) → (pcb_net_id, net_name)`.
 type PadNetLookup = HashMap<(ComponentId, String), (u32, String)>;
+
+/// The name net `pcb_net` is declared under in the board file.
+fn written_net_name(net_table: &[(u32, String)], pcb_net: u32) -> Option<&str> {
+    net_table
+        .iter()
+        .find(|(id, _)| *id == pcb_net)
+        .map(|(_, name)| name.as_str())
+}
 
 /// Both outputs are deterministic — net id assignment follows
 /// IR net declaration order.
